@@ -194,6 +194,37 @@ func TestPresenceWriter_EndedConnectionIsWrittenAtOnce(t *testing.T) {
 	}
 }
 
+// TestPresenceWriter_BurstOfEndsIsBounded (AUD-R2-03/4): a burst of ended connections within
+// KickGap costs one extra flush, not one per connection.
+func TestPresenceWriter_BurstOfEndsIsBounded(t *testing.T) {
+	t.Parallel()
+	e := newFocusEnv(t)
+	clients := make([]*client, 0, 20)
+	for range 20 {
+		clients = append(clients, e.join(e.newPerson()))
+	}
+	store := newFakePresenceStore()
+	w, err := app.NewPresenceWriter(app.PresenceWriterConfig{Node: ids.New(), FlushInterval: presenceFlush, TTL: presenceTTL,
+		KickGap: presenceFlush}, e.hub, store, e.clk, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Start()
+	testkit.Receive(t, "the first flush", store.flushed)
+	for _, cl := range clients {
+		e.hub.Detach(cl.c)
+	}
+	testkit.Receive(t, "the flush after the first end", store.flushed)
+	if err := w.Stop(testkit.Context(t)); err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if len(store.flushes) != 2 {
+		t.Fatalf("%d flushes for a burst of 20 ends", len(store.flushes))
+	}
+}
+
 // TestPresenceWriter_RefusesAnIncompleteConfiguration: the node, the hub, the store and positive
 // durations are required.
 func TestPresenceWriter_RefusesAnIncompleteConfiguration(t *testing.T) {
