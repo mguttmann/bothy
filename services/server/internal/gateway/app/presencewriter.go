@@ -41,7 +41,9 @@ type PresenceWriterConfig struct {
 // updated_at (so a connection that became live, changed its focus or idle flag, and a row lost with
 // the UNLOGGED table, are written within one interval), deletes the rows of its connections that
 // ended, and deletes the rows of nodes that stopped refreshing; a clean shutdown deletes all its
-// rows. A failed write is logged and counted and never blocks a connection: the hub is only read
+// rows. A connection that ends starts one extra flush at once (Hub.OnConnectionGone), so a worker
+// stops routing hints to it without waiting for the interval (AUD-R2-03/4); ends that come while a
+// flush is due are written by that one. A failed write is logged and counted and never blocks a connection: the hub is only read
 // under its own short locks. It is safe for concurrent use.
 type PresenceWriter struct {
 	cfg     PresenceWriterConfig
@@ -54,6 +56,8 @@ type PresenceWriter struct {
 	mu     gosync.Mutex
 	cancel context.CancelFunc
 	done   chan struct{}
+	// kick holds at most one pending extra flush after a connection ended.
+	kick chan struct{}
 }
 
 // NewPresenceWriter returns the writer over the hub and store; clk nil means clock.System(), log
@@ -71,7 +75,16 @@ func NewPresenceWriter(cfg PresenceWriterConfig, hub *Hub, store PresenceStore, 
 	if log == nil {
 		log = slog.Default()
 	}
-	return &PresenceWriter{cfg: cfg, hub: hub, store: store, clk: clk, log: log, metrics: metrics}, nil
+	return &PresenceWriter{cfg: cfg, hub: hub, store: store, clk: clk, log: log, metrics: metrics, kick: make(chan struct{}, 1)}, nil
+}
+
+// connectionGone asks the loop for one extra flush; it never blocks, and a request while one is
+// pending is the same request.
+func (w *PresenceWriter) connectionGone() {
+	select {
+	case w.kick <- struct{}{}:
+	default:
+	}
 }
 
 // Flush writes the current rows of the hub once (see PresenceWriter). Errors: those of the store,
@@ -93,13 +106,15 @@ func (w *PresenceWriter) failed(ctx context.Context) {
 	}
 }
 
-// Start runs the flush every cluster.presence_flush_interval until Stop, the first one at once.
+// Start runs the flush every cluster.presence_flush_interval until Stop, the first one at once,
+// and one more each time a connection of the hub ends.
 func (w *PresenceWriter) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	w.mu.Lock()
 	w.cancel, w.done = cancel, done
 	w.mu.Unlock()
+	w.hub.OnConnectionGone(w.connectionGone)
 	go func() {
 		defer close(done)
 		t := time.NewTicker(w.cfg.FlushInterval)
@@ -110,6 +125,7 @@ func (w *PresenceWriter) Start() {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+			case <-w.kick:
 			}
 		}
 	}()
@@ -122,6 +138,7 @@ func (w *PresenceWriter) Stop(ctx context.Context) error {
 	w.mu.Lock()
 	cancel, done := w.cancel, w.done
 	w.mu.Unlock()
+	w.hub.OnConnectionGone(nil)
 	if cancel != nil {
 		cancel()
 		select {

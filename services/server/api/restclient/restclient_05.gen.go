@@ -9,6 +9,31 @@ import (
 	"net/http"
 )
 
+type GetMySidebarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SidebarStateList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetMySidebarResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *GetMySidebarResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *GetMySidebarResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetMySidebarResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *GetMySidebarResponseDefaultHeaders
+}
+
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetMySidebarResponse) GetJSON200() *SidebarStateList {
 	return r.JSON200
@@ -4492,6 +4517,11 @@ type GetRunContextResponse404Headers struct {
 	CorrelationId *CorrelationId
 }
 
+// GetRunContextResponse409Headers the declared response headers of an HTTP 409 response for GetRunContext
+type GetRunContextResponse409Headers struct {
+	CorrelationId *CorrelationId
+}
+
 // GetRunContextResponse429Headers the declared response headers of an HTTP 429 response for GetRunContext
 type GetRunContextResponse429Headers struct {
 	CorrelationId   *CorrelationId
@@ -4516,6 +4546,8 @@ type GetRunContextResponse struct {
 	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *TooManyRequests
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
@@ -4528,6 +4560,8 @@ type GetRunContextResponse struct {
 	Headers403 *GetRunContextResponse403Headers
 	// Headers404 the parsed response headers for an HTTP 404 response
 	Headers404 *GetRunContextResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *GetRunContextResponse409Headers
 	// Headers429 the parsed response headers for an HTTP 429 response
 	Headers429 *GetRunContextResponse429Headers
 	// HeadersDefault the parsed response headers for an HTTP default response
@@ -4552,6 +4586,11 @@ func (r GetRunContextResponse) GetApplicationproblemJSON403() *Forbidden {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r GetRunContextResponse) GetApplicationproblemJSON404() *NotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetRunContextResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
@@ -23459,56 +23498,4 @@ func (c *ClientWithResponses) UpdateIdentityProviderWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseUpdateIdentityProviderResponse(rsp)
-}
-
-// ListImportsWithResponse List import sources
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /imports (the `ListImports` operationId).
-func (c *ClientWithResponses) ListImportsWithResponse(ctx context.Context, params *ListImportsParams, reqEditors ...RequestEditorFn) (*ListImportsResponse, error) {
-	rsp, err := c.ListImports(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListImportsResponse(rsp)
-}
-
-// CreateImportWithBodyWithResponse Add an import source
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /imports (the `CreateImport` operationId).
-func (c *ClientWithResponses) CreateImportWithBodyWithResponse(ctx context.Context, params *CreateImportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateImportResponse, error) {
-	rsp, err := c.CreateImportWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateImportResponse(rsp)
-}
-
-// CreateImportWithResponse Add an import source
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /imports (the `CreateImport` operationId).
-func (c *ClientWithResponses) CreateImportWithResponse(ctx context.Context, params *CreateImportParams, body CreateImportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateImportResponse, error) {
-	rsp, err := c.CreateImport(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateImportResponse(rsp)
-}
-
-// GetImportWithResponse Read progress of an import
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /imports/{import_id} (the `GetImport` operationId).
-func (c *ClientWithResponses) GetImportWithResponse(ctx context.Context, importId ImportIdPath, reqEditors ...RequestEditorFn) (*GetImportResponse, error) {
-	rsp, err := c.GetImport(ctx, importId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetImportResponse(rsp)
 }

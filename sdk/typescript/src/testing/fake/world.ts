@@ -1296,13 +1296,18 @@ export class World {
    *
    * @param runId - The run.
    * @returns The context.
-   * @throws {@link FakeProblem} `500 internal_error` for the run of a model command.
+   * @throws {@link FakeProblem} `409 conflict` with reason `trigger_kind_without_context` for the
+   *   run of a model command.
    */
   context(runId: string): RunContextDoc {
     const run = this.runOr404(runId);
     // The server defines the context for a triggering message only (09 4.6) and answers a run
-    // of any other trigger kind with 500.
-    if (run.triggerKind !== "message") throw new FakeProblem("internal_error");
+    // of any other trigger kind with 409.
+    if (run.triggerKind !== "message") {
+      throw new FakeProblem("conflict", {
+        reason: "trigger_kind_without_context",
+      });
+    }
     const items = (this.threads.get(run.threadId) ?? []).map((id) =>
       this.contextItem(this.messages.get(id) as MessageDoc, run),
     );

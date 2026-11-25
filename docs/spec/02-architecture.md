@@ -1588,7 +1588,9 @@ Multiple nodes in detail (level 2):
 - Presence for notifications (M7-17, R-DM-51): every process in role `api` (and role `all` with
   `multi`) writes its counted live connections into `gateway_presence` every
   `cluster.presence_flush_interval` (an upsert of all of them with a fresh `updated_at`, the
-  delete of ended ones and of the rows of any node older than `cluster.presence_ttl`) and deletes
+  delete of ended ones and of the rows of any node older than `cluster.presence_ttl`), writes once
+  more at once when one of its connections ends (so a worker stops routing hints to a closed
+  connection without waiting for the interval, AUD-R2-03/4), and deletes
   its rows on an orderly shutdown; the push decision of the `worker` (and of role `all` with
   `multi`) reads the table, ignoring rows older than `cluster.presence_ttl`. A failed write is
   logged and counted (`bothy.gateway.presence.write_failures`) and never blocks a connection.

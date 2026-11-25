@@ -151,6 +151,46 @@ func TestCancelRun_Queued(t *testing.T) {
 	}
 }
 
+// TestDeletedTriggerStopsRun (09 5.3, AUD-R2-03/1): deleting the triggering message stops its
+// run as a stop by the person who deleted it: a queued run ends at once with user_cancelled and
+// never reaches a start; a running or waiting run gets run.cancel_requested with requested_by and
+// the job runs.cancel_timeout.
+func TestDeletedTriggerStopsRun(t *testing.T) {
+	t.Parallel()
+	w := runsWorld(t)
+	del := func(m string) {
+		w.want(w.do("alex", http.MethodDelete, "/api/v1/messages/"+m, ""), http.StatusNoContent, "")
+	}
+	r, m := w.openRun()
+	tok := w.deliver(r.ID)
+	del(m)
+	if got := w.lifecycle(r.ID); got.State != "cancelled" || got.Reason != "user_cancelled" {
+		t.Fatalf("queued run after the deletion %+v", got)
+	}
+	if ev := w.eventsOf("run.cancel_requested", r.ID); len(ev) != 1 || ev[0]["reason"] != "user_cancelled" || ev[0]["requested_by"] != w.alex.String() {
+		t.Fatalf("events %v", ev)
+	}
+	w.want(w.start("lotse", r.ID, tok), http.StatusConflict, "already_started")
+	if n := len(w.cancels.of(r.ID)); n != 0 {
+		t.Fatalf("%d timeout jobs of a queued run", n)
+	}
+	for _, waiting := range []bool{false, true} {
+		r, m, _ := w.started()
+		if waiting {
+			w.wantOK(w.await("lotse", r.ID, "Waiting for approval"))
+		}
+		del(m)
+		got := w.lifecycle(r.ID)
+		if got.State == "cancelled" || len(w.cancels.of(r.ID)) != 1 {
+			t.Fatalf("waiting %v: run %+v, jobs %v", waiting, got, w.cancels.of(r.ID))
+		}
+		if ev := w.eventsOf("run.cancel_requested", r.ID); len(ev) != 1 || ev[0]["reason"] != "user_cancelled" || ev[0]["requested_by"] != w.alex.String() {
+			t.Fatalf("waiting %v: events %v", waiting, ev)
+		}
+		w.wantOK(w.finish("lotse", r.ID, `"state":"cancelled","reason":"user_cancelled"`))
+	}
+}
+
 // TestCancelRun_Running_AG14: a running run gets the request and one job at agent.cancel_grace;
 // the job ends it cancelled with cancel_timeout; later changes of the adapter are refused, the
 // same end state again answers without change (AG-14 server part).

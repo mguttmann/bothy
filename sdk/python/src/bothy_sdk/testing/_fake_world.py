@@ -1187,8 +1187,9 @@ class World:
     def context(self, run_id: str) -> dict[str, Any]:
         """``getRunContext``: the trigger and the other messages of the thread as marked items.
 
-        A run whose trigger is no message (a command run) has no context: ``500 internal_error``
-        as on the real server.
+        A run whose trigger is neither a message nor a team input (a command run) has no
+        context: ``409 conflict`` with reason ``trigger_kind_without_context`` as on the real
+        server.
 
         ``thread_context`` holds only the messages before the trigger, as on the real server
         (09 4.6). A follow-up comes after the trigger, so an adapter reads it with ``getMessage``.
@@ -1196,8 +1197,8 @@ class World:
         run = self.run_or_404(run_id)
         if run.trigger_kind not in ("message", "team"):
             # The real server defines the context for a triggering message only (09 4.6) and
-            # answers any other trigger kind with 500 (runs/app/runcontext.go).
-            raise FakeProblem("internal_error")
+            # answers any other trigger kind with 409 (runs/app/runcontext.go).
+            raise FakeProblem("conflict", reason="trigger_kind_without_context")
         items = [self._context_item(self.messages[m], run) for m in self.threads[run.thread_id]]
         if run.context is not None:
             doc = {**run.context, "run_id": str(run.id)}

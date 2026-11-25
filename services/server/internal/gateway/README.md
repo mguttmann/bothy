@@ -373,7 +373,8 @@ docs/spec/02-architecture.md 11.6 and 16, docs/decisions.d/M7-17.md.
 - Shared presence: `app.PresenceWriter` writes `Hub.PresenceRows` (one row per counted
   connection, the rule of "Presence for the hint decision") into `gateway_presence` every
   `cluster.presence_flush_interval` (an upsert with a fresh `updated_at`, the delete of ended
-  rows and of every node's rows older than `cluster.presence_ttl`) and deletes the node's rows
+  rows and of every node's rows older than `cluster.presence_ttl`), flushes once more at once
+  when a connection ends (`Hub.OnConnectionGone`, AUD-R2-03/4) and deletes the node's rows
   in its stop step; a failed write is logged and counted
   (`bothy.gateway.presence.write_failures`). `adapters/postgres` holds the store, the
   table-backed `presence.View` (`PresenceView`, the newest fresh row per device) and the

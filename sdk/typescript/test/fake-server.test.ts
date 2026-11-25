@@ -741,9 +741,10 @@ describe("run rules (09 4.5 and 4.5.1)", () => {
     ]).toEqual([200, "running", "command"]);
     // The server defines the run context for a triggering message only (09 4.6).
     const context = await api.get(`/runs/${triggered.runId}/context`);
-    expect([context.status, context.body.code]).toEqual([
-      500,
-      "internal_error",
+    expect([context.status, context.body.code, context.body.reason]).toEqual([
+      409,
+      "conflict",
+      "trigger_kind_without_context",
     ]);
     await expect(fake.trigger("Nothing", { command: "nope" })).rejects.toThrow(
       RangeError,

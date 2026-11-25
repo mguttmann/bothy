@@ -202,6 +202,12 @@ func (w *wakeWorld) audits(action, decision, reason string) int64 {
 	return w.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND decision = $2 AND deny_reason = $3`, action, decision, reason)
 }
 
+// unchanged counts the allow audit entries of action with no_change (06 2 "No effect").
+func (w *wakeWorld) unchanged(action string) int64 {
+	w.t.Helper()
+	return w.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND decision = 'allow' AND details->>'no_change' = 'true'`, action)
+}
+
 // due runs the job runs.wake_due of wake now.
 func (w *wakeWorld) due(wake string) {
 	w.t.Helper()

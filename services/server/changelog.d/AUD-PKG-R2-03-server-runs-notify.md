@@ -1,0 +1,14 @@
+### Fixed
+
+- Deleting the message that triggered a run stops that run as a stop by the person who deleted it:
+  a queued run ends `cancelled` with `user_cancelled` at once instead of starting on a withdrawn
+  request, and a running or waiting run gets `run.cancel_requested` naming that person.
+- `run.wake.create`, `run.wake.recover`, `run.wake.fire` and `run.wake.cancel` write an audit entry
+  for every authorized call: answers without effect are audited with `no_change: true`, and the
+  repetition of a refused outage is audited as a refusal again.
+- `GET /api/v1/runs/{run_id}/context` of a command, interaction or wake run answers `409 conflict`
+  with reason `trigger_kind_without_context` instead of `500 internal_error`, and logs at Info
+  instead of Error.
+- With separate api and worker roles the end of a closed gateway connection is written into
+  `gateway_presence` at once, so a hint decided right after the close goes to the push route
+  instead of the closed connection.

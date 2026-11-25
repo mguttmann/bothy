@@ -87,9 +87,10 @@ func (a *Acceptor) OnMessagePosted(ctx context.Context, ev messaging.MessagePost
 }
 
 // OnMessageDeleted handles a deleted message inside the deleting unit of work: it discards the
-// open follow-up of the message (M2-11 design note 9, ruling D-M2-11-7), then deletes the
-// components of a deleted card (M2-15, deleteComponentsOf), in the lock order runs before
-// message_components; unbound it writes nothing. Only infrastructure errors return an error.
+// open follow-up of the message (M2-11 design note 9, ruling D-M2-11-7), stops the active run the
+// message triggered (stopDeletedTrigger), then deletes the components of a deleted card (M2-15,
+// deleteComponentsOf), in the lock order runs before message_components; unbound it writes
+// nothing. Only infrastructure errors return an error.
 func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDeleted) error {
 	s := a.svc.Load()
 	if s == nil {
@@ -100,7 +101,25 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 			return err
 		}
 	}
+	if err := s.stopDeletedTrigger(ctx, ev); err != nil {
+		return err
+	}
 	return s.deleteComponentsOf(ctx, ev.MessageID)
+}
+
+// stopDeletedTrigger stops the active run of the thread whose triggering message ev deleted (09
+// 8, ruling AUD-R2-03/1): deleted content never triggers a run, so the withdrawn request is
+// treated as a stop by the person who deleted it. A queued run (also one whose invocation is
+// held) ends at once cancelled with user_cancelled; a running or waiting run gets
+// run.cancel_requested with user_cancelled and the job runs.cancel_timeout (requestCancel). The
+// event names the deleting principal in requested_by. Any other message is nothing.
+func (s *Service) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDeleted) error {
+	row, found, err := s.d.Repo.LockActiveRunOfThread(ctx, ev.ThreadID)
+	if err != nil || !found || row.TriggeringMessageID != ev.MessageID {
+		return err
+	}
+	end := domain.CancelDecision(row.State) == domain.CancelImmediate
+	return s.requestCancel(ctx, row, domain.RunReasonUserCancelled, ev.DeletedBy, end)
 }
 
 // accept is the acceptance of one new message. A copy of a team channel returns at once. The

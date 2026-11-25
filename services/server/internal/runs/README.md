@@ -550,7 +550,10 @@ changes a follow-up state (D-M2-11-1); it joins the unit of work of its caller.
   `queued` with `received` (D-M2-11-6).
 - **Deleted message** (`Acceptor.OnMessageDeleted`, subscriber of `messaging.MessageDeleted`): an
   open follow-up becomes `discarded` and raises `runs.version`; the tombstone keeps its trigger
-  state (D-M2-11-7).
+  state (D-M2-11-7). When the message is the trigger of the thread's active run,
+  `stopDeletedTrigger` stops that run as a stop by the deleting person (`requestCancel` with
+  `user_cancelled`: a queued run ends at once, a running or waiting run gets the request and
+  `runs.cancel_timeout`; 09 8, AUD-R2-03/1).
 - **Versions** (D-M2-11-8): acceptance, refused delivery and deletion raise `runs.version` without
   `run.updated`; the run document lists the follow-ups (`runs.Run.Followups`, REST keyed by
   message id).
@@ -763,6 +766,13 @@ and the end of that run schedules `runs.wake_due`. At most one active run per th
 (R-DM-14): the wake run is opened with the same `ON CONFLICT` as every run. A refused fire, a
 refused `run.wake.check` and a refused wake input at delivery end the wake-up `refused` with an
 audit entry, the note and `run.wake_changed`.
+
+Audit (09 5.8.2): every authorized call of `run.wake.create`, `run.wake.recover`,
+`run.wake.fire` and `run.wake.cancel` writes one entry. An answer without effect (an unchanged
+outage repetition, the loser of a concurrent insert, a repeated recovery, a skip report that finds
+the wake-up no longer fired into that run, the cancel of an ended wake-up) is an allow with
+`no_change: true` (`auditWakeUnchanged`); the repetition of a refused outage is a deny with its
+reason again.
 
 Visible ends (09 5.8.4): every end other than `fired` writes a note through
 `messaging.AppendSystemNote` (origin `system`, kind `text`, silent, authored by the agent; never

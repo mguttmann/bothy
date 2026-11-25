@@ -3237,7 +3237,9 @@ type ClientInterface interface {
 	// `not_self`, a person or an app reason `subject_kind_not_allowed`. The server computes `role` and `trust` of every
 	// element at the time of the request from the current rights; `trigger_message` is never cut
 	// and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-	// and in sum at `agent.context_max_bytes` from old to new.
+	// and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+	// or a team input has a context; any other own active run (a command, interaction or wake run)
+	// answers 409 `conflict` with reason `trigger_kind_without_context`.
 	//
 	// Corresponds with GET /runs/{run_id}/context (the `GetRunContext` operationId).
 	GetRunContext(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11495,7 +11497,9 @@ func (c *Client) CancelRun(ctx context.Context, runId RunIdPath, params *CancelR
 // `not_self`, a person or an app reason `subject_kind_not_allowed`. The server computes `role` and `trust` of every
 // element at the time of the request from the current rights; `trigger_message` is never cut
 // and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-// and in sum at `agent.context_max_bytes` from old to new.
+// and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+// or a team input has a context; any other own active run (a command, interaction or wake run)
+// answers 409 `conflict` with reason `trigger_kind_without_context`.
 //
 // Corresponds with GET /runs/{run_id}/context (the `GetRunContext` operationId).
 func (c *Client) GetRunContext(ctx context.Context, runId RunIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
