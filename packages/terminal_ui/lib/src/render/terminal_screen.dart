@@ -97,6 +97,15 @@ final class TerminalScreen extends ChangeNotifier {
   /// text is dropped. Single characters and plain text go straight to the host.
   void Function(String text)? onTextInsert;
 
+  /// Receives the requests of [revealLine]; the view sets it while it shows this screen.
+  void Function(int line)? onReveal;
+
+  /// Scrolls the view to the buffer line [line] (an index of `terminal.buffer.lines`) and
+  /// selects it: the jump of the search in the scrollback (01 7, "In the terminal";
+  /// AUD-PKG-R2-01/A5). Without a view, or for a line the buffer no longer has, nothing
+  /// happens.
+  void revealLine(int line) => onReveal?.call(line);
+
   /// The current terminal model; a replay replaces it ([replaceWith]).
   Terminal get terminal => _terminal;
 

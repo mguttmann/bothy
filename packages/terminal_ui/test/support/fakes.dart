@@ -284,6 +284,7 @@ final class Harness {
     TerminalPrompts? prompts,
     HostEvents? events,
     EphemeralKeyFactory? newEphemeralKey,
+    Map<String, String> config = const {},
   }) async {
     final log = <String>[];
     final host = await FakeHost.create(hostId: hostIdText);
@@ -307,7 +308,7 @@ final class Harness {
       clock: h.clock,
       prompts: h.prompts,
       selfUserId: selfUserId,
-      config: AppConfig.defaults(),
+      config: AppConfig.defaults().withOverrides(config),
       events: events,
       scheduleTick: h.ticks.add,
       newEphemeralKey: newEphemeralKey,

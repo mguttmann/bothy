@@ -191,8 +191,24 @@ const String internalRequestExtra = 'auth.internal';
 
 /// Key of `RequestOptions.extra` with a [Duration] that the `DpopInterceptor` sets as the
 /// connect, send and receive timeout of the request, so a request cannot outlive its proof
-/// (the refresh sets it, `refreshRequestTimeout`).
+/// (every request of `auth` itself sets it, [authRequestTimeout]).
 const String requestTimeoutExtra = 'auth.request_timeout';
+
+/// Connect, send and receive timeout of every request `auth` sends itself: the refresh, the
+/// login begins and completions, the pairing, the step-up and the logout.
+///
+/// Together they end such a request well inside `auth.dpop_proof_max_age` (default 60 s,
+/// 08 7.3), so a request whose proof was signed before the device slept fails as a network
+/// error instead of reaching the server minutes later with an expired proof, and a server that
+/// accepts and stays silent ends a login, a step-up or a logout instead of keeping its screen
+/// busy until `client.http_receive_timeout` (AUD-PKG-R2-01/A1).
+const Duration authRequestTimeout = Duration(seconds: 15);
+
+/// The `extra` of a request `auth` sends itself with [authRequestTimeout], merged over [extra].
+Map<String, Object?> boundedExtra([Map<String, Object?> extra = const {}]) => {
+  ...extra,
+  requestTimeoutExtra: authRequestTimeout,
+};
 
 /// Whether [options] belongs to an operation that needs a person's token: the generated client
 /// lists the security schemes in `extra['secure']`, empty for `security: []` (06 3).

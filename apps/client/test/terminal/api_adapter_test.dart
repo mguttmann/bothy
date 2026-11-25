@@ -11,7 +11,9 @@ import 'dart:typed_data';
 import 'package:api_client/api_client.dart';
 import 'package:client/terminal/terminal_api_adapter.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l10n/l10n.dart';
 import 'package:terminal_ui/testing.dart';
 
 import 'support.dart';
@@ -54,6 +56,9 @@ final class _Routes implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}
 }
+
+final AppLocalizations en = lookupAppLocalizations(const Locale('en'));
+final AppLocalizations de = lookupAppLocalizations(const Locale('de'));
 
 void main() {
   late FakeHostsApi fake;
@@ -120,7 +125,7 @@ void main() {
   test('lists every page, reads the host and the sessions', () async {
     final api = ApiTerminalServerApi(
       client,
-      closeReason: 'Done',
+      closeReason: () => 'Done',
       newIdempotencyKey: () => 'k',
     );
     expect(await api.listHosts(), hasLength(2));
@@ -137,7 +142,7 @@ void main() {
   test('reads a session for its stored exit code (brief M4-38)', () async {
     final api = ApiTerminalServerApi(
       client,
-      closeReason: 'Done',
+      closeReason: () => 'Done',
       newIdempotencyKey: () => 'k',
     );
     final id = FakeHostsApi.sessionId(1);
@@ -148,9 +153,10 @@ void main() {
   test(
     'attach and close send their bodies; a refused opening keeps its problem',
     () async {
+      var reason = en.terminalEndedAuditReason;
       final api = ApiTerminalServerApi(
         client,
-        closeReason: 'Ended in the view',
+        closeReason: () => reason,
         newIdempotencyKey: () => '0190a5a0-0000-7000-8000-000000000001',
       );
       final id = FakeHostsApi.sessionId(1);
@@ -164,8 +170,10 @@ void main() {
         ),
       );
       expect(grant.session.id, id);
+      // AUD-PKG-R2-01/A7: the reason is in the app's language when the session ends.
+      reason = de.terminalEndedAuditReason;
       await api.closeSession(id);
-      expect(routes.bodies.last, {'reason': 'Ended in the view'});
+      expect(routes.bodies.last, {'reason': 'In der Terminalansicht beendet'});
       // The same key header as the console's close (AUD-PKG-P01/3).
       expect(
         routes.headers.last['Idempotency-Key'],

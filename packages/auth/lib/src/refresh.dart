@@ -26,18 +26,11 @@ const String proofFromInterceptor = 'pending';
 /// session stays.
 const Set<String> _rejectedCodes = {'unauthenticated', 'token_expired'};
 
-/// Connect, send and receive timeout of one refresh request.
-///
-/// Together they end a refresh well inside `auth.dpop_proof_max_age` (default 60 s, 08 7.3),
-/// so a request whose proof was signed before the device slept fails as a network error
-/// instead of reaching the server minutes later with an expired proof.
-const Duration refreshRequestTimeout = Duration(seconds: 15);
-
 /// The longest time a caller waits for a refresh, from its call of `refreshNow` or
 /// `ensureFresh`; then it gets [RefreshUnavailable].
 ///
 /// It covers the store, the signer and up to three refresh requests (a nonce and a proof
-/// repeat, each within [refreshRequestTimeout]). The refresh itself keeps its slot until it
+/// repeat, each within [authRequestTimeout]). The refresh itself keeps its slot until it
 /// ends, so a hanging platform call fails requests instead of blocking them, and never leads to
 /// a second refresh with the same refresh token (which the server would take as reuse).
 const Duration refreshCallerDeadline = Duration(seconds: 60);
@@ -83,7 +76,7 @@ final class RefreshCoordinator {
   /// On `401 session_revoked` the session ends with [SignOutReason.sessionRevoked]; on
   /// `401 unauthenticated` or `401 token_expired` with [SignOutReason.refreshRejected]; both
   /// clear the store, emit `SignedOut` and throw [SessionEnded]. A network error, a timeout
-  /// ([refreshRequestTimeout]), a `401 invalid_dpop_proof` that remains after one repeat with a
+  /// ([authRequestTimeout]), a `401 invalid_dpop_proof` that remains after one repeat with a
   /// fresh proof, or any other answer keeps the state and the stored refresh token, emits
   /// `RefreshFailed` and throws [RefreshUnavailable]. A caller that waited [deadline] gets
   /// [RefreshUnavailable] while the refresh keeps running and holds its slot.
@@ -122,7 +115,7 @@ final class RefreshCoordinator {
         ),
         extra: {
           internalRequestExtra: true,
-          requestTimeoutExtra: refreshRequestTimeout,
+          requestTimeoutExtra: authRequestTimeout,
         },
       );
     } on DioException catch (e) {

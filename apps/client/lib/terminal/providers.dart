@@ -18,6 +18,7 @@ import 'package:api_client/api_client.dart' as rest show TerminalSessionState;
 import 'package:auth/auth.dart' show Clock;
 import 'package:domain/domain.dart' show AppConfig, AppConfigValues, HostId;
 import 'package:flutter/widgets.dart';
+import 'package:l10n/l10n.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sync_engine/sync_engine.dart' as sync;
 import 'package:sync_engine/sync_engine.dart'
@@ -29,6 +30,7 @@ import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../lock/app_lock_controller.dart';
 import '../lock/providers.dart';
+import '../settings/settings_providers.dart' show profileControllerProvider;
 import 'host_events_adapter.dart';
 import 'pin_store_adapter.dart';
 import 'reconnect.dart';
@@ -37,8 +39,18 @@ import 'terminal_transport_io.dart';
 
 part 'providers.g.dart';
 
-/// The audit reason of `closeTerminalSession` when the person ends a session in the app.
-const String terminalCloseReason = 'Ended in the terminal view';
+/// The audit reason of `closeTerminalSession` when the person ends a session in the app: a text
+/// in the app's language at the time of the close, like every reason the app writes for the
+/// person (D-M4-43-7, D-A1-08-12; AUD-PKG-R2-01/A7). The server stores it as given (SEC-AUD-5).
+String terminalCloseReason(Ref ref) => lookupAppLocalizations(
+  resolveAppLocale(
+    // A close after the services changed reads no disposed provider.
+    userLocale: ref.mounted
+        ? ref.read(profileControllerProvider).value?.locale
+        : null,
+    systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
+  ),
+).terminalEndedAuditReason;
 
 /// Opens a confirmed link in the system browser (24 11.2; `LinkOpener` of `terminal_ui`).
 final class SystemLinkOpener implements LinkOpener {
@@ -126,7 +138,7 @@ TerminalServices? terminalServices(Ref ref) {
   return TerminalServices(
     api: ApiTerminalServerApi(
       services.terminalApi,
-      closeReason: terminalCloseReason,
+      closeReason: () => terminalCloseReason(ref),
       newIdempotencyKey: services.ids.next,
     ),
     pins: LocalHostKeyPinStore(services.database.hostKeyPinsDao),
@@ -138,6 +150,7 @@ TerminalServices? terminalServices(Ref ref) {
     newTransport: () => IoTerminalTransport(
       origin: services.instance.address,
       auth: auth,
+      connectTimeout: ports.config.terminalConnectTimeout,
       allowPlainHttpForTests: ports.allowPlainHttpForTests,
     ),
     links: SystemLinkOpener(),

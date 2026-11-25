@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:auth/auth.dart' show RedirectCancelled;
 import 'package:client/app/deep_links.dart';
 import 'package:client/platform/app_lifecycle.dart';
 import 'package:client/platform/browser_launcher.dart';
@@ -332,6 +333,29 @@ void main() {
         );
       },
     );
+
+    // AUD-PKG-R2-01/A6: E2 "Cancel" frees the port at once instead of after the attempt.
+    test('cancel ends the wait and closes the listener', () async {
+      final receiver = LoopbackRedirectReceiver(doneText: () => 'done');
+      final uri = await receiver.redirectUri();
+      final waiting = receiver.waitForRedirect(
+        uri,
+        const Duration(minutes: 10),
+      );
+      receiver.cancel();
+      await expectLater(waiting, throwsA(isA<RedirectCancelled>()));
+      await expectLater(
+        HttpClient().getUrl(uri).then((r) => r.close()),
+        throwsA(isA<SocketException>()),
+      );
+      // A listener bound for an attempt that never waited closes as well.
+      final second = await receiver.redirectUri();
+      receiver.cancel();
+      await expectLater(
+        HttpClient().getUrl(second).then((r) => r.close()),
+        throwsA(isA<SocketException>()),
+      );
+    });
 
     test('times out without a redirect and needs redirectUri first', () async {
       final receiver = LoopbackRedirectReceiver(doneText: () => 'done');

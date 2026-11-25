@@ -284,6 +284,9 @@ class PhoneMePage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final colors = context.dsColors;
     final name = ref.watch(ownPrincipalProvider).value?.displayName;
+    final loggingOut = ref.watch(
+      onboardingControllerProvider.select((s) => s.busy),
+    );
     return ListView(
       key: const ValueKey('phone.me'),
       padding: const EdgeInsets.symmetric(vertical: DsSpace.s8),
@@ -358,12 +361,17 @@ class PhoneMePage extends ConsumerWidget {
             DsSpace.s16,
             0,
           ),
+          // While the logout runs (up to AppPorts.serverLogoutLimit) the button spins and
+          // takes no second tap (AUD-PKG-R2-01/A2).
           child: DsButton(
             key: const ValueKey('shell.logout'),
             label: l.onboardingLogOut,
             style: DsButtonStyle.danger,
             expand: true,
-            onPressed: () => unawaited(_logOut(context, ref)),
+            loading: loggingOut,
+            onPressed: loggingOut
+                ? null
+                : () => unawaited(_logOut(context, ref)),
           ),
         ),
       ],

@@ -2903,6 +2903,12 @@ abstract class AppLocalizations {
   /// **'Log out'**
   String get onboardingLogOut;
 
+  /// The "Log out" entry of the desktop sidebar while the logout runs (AUD-PKG-R2-01/A2).
+  ///
+  /// In en, this message translates to:
+  /// **'Logging out'**
+  String get onboardingLoggingOut;
+
   /// Title of E7 (01 section 5.6).
   ///
   /// In en, this message translates to:
@@ -3022,6 +3028,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The login is complete. You can close this window.'**
   String get onboardingLoopbackDone;
+
+  /// Hint of E2 while an OIDC login waits for the system browser, above "Cancel" (AUD-PKG-R2-01/A6).
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in the browser'**
+  String get onboardingContinueInBrowser;
 
   /// Semantics label of the sidebar column frame (01 section 5.1).
   ///
@@ -16173,6 +16185,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New project from the app'**
   String get newProjectAuditReason;
+
+  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-R2-01/A7).
+  ///
+  /// In en, this message translates to:
+  /// **'Ended in the terminal view'**
+  String get terminalEndedAuditReason;
+
+  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-R2-01/A7).
+  ///
+  /// In en, this message translates to:
+  /// **'Ended in the web console'**
+  String get consoleTerminalEndedAuditReason;
 
   /// Purpose shown by the step-up prompt of the new project dialog.
   ///

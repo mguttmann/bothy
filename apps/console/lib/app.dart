@@ -94,6 +94,13 @@ class _ConsoleAppState extends State<ConsoleApp> {
       prompt: () => _controller.stepUpPrompt,
       showSetupNotice: DialogPasskeySetupNotice(_navigatorContext).show,
     ),
+    closeReason: () {
+      final context = _navigatorContext();
+      final l = context == null
+          ? lookupAppLocalizations(const Locale('en'))
+          : AppLocalizations.of(context);
+      return l.consoleTerminalEndedAuditReason;
+    },
   );
   late final _ConsoleRouterDelegate _delegate = _ConsoleRouterDelegate(
     _controller,

@@ -23,12 +23,15 @@ import 'package:web_socket_channel/io.dart';
 /// for the stream URL: `htm = GET`, `htu` the HTTPS form of the URL, the nonce of `hello` and
 /// `ath` of the token, the form asyncapi `TerminalStreamIdentify` names (D-M4-36-1). One
 /// transport serves one tab, so the proof always names the stream the tab opened last.
+/// [connectTimeout] (`client.terminal.connect_timeout`) bounds the connection and the
+/// WebSocket upgrade; at the deadline the socket is aborted (AUD-PKG-R2-01/A4).
 ///
 /// Nothing of the stream is logged; errors carry no content (R-CL-17).
 ///
 /// Example:
 /// ```dart
-/// final transport = IoTerminalTransport(origin: instance.address, auth: services.auth);
+/// final transport = IoTerminalTransport(origin: instance.address, auth: services.auth,
+///     connectTimeout: config.terminalConnectTimeout);
 /// final channel = await transport.connect(grant.streamPath);
 /// ```
 final class IoTerminalTransport implements TerminalTransport {
@@ -36,6 +39,7 @@ final class IoTerminalTransport implements TerminalTransport {
   IoTerminalTransport({
     required this.origin,
     required this._auth,
+    required this.connectTimeout,
     this.allowPlainHttpForTests = false,
   });
 
@@ -43,6 +47,9 @@ final class IoTerminalTransport implements TerminalTransport {
   final Uri origin;
 
   final AuthSession _auth;
+
+  /// The deadline of [connect]: the connection and the WebSocket upgrade.
+  final Duration connectTimeout;
 
   /// Whether `http` origins (stream `ws`) are accepted: the fake server of the tests only.
   final bool allowPlainHttpForTests;
@@ -89,8 +96,12 @@ final class IoTerminalTransport implements TerminalTransport {
     // A client of its own per stream: the shared client of `WebSocket.connect` is created
     // once per process and ignores the HttpOverrides of the zone it runs in; this one follows
     // them like the REST client does, and closes with the stream.
-    final client = HttpClient();
-    final channel = IOWebSocketChannel.connect(url, customClient: client);
+    final client = HttpClient()..connectionTimeout = connectTimeout;
+    final channel = IOWebSocketChannel.connect(
+      url,
+      customClient: client,
+      connectTimeout: connectTimeout,
+    );
     try {
       await channel.ready;
     } on Object {

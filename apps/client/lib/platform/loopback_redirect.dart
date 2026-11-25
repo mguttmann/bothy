@@ -14,7 +14,8 @@ import 'package:auth/auth.dart';
 /// [redirectUri] starts listening and returns `http://127.0.0.1:<port>/callback`;
 /// [waitForRedirect] answers the first request on that path with [doneText] (a plain page the
 /// browser shows) and closes the listener. Any other path gets `404`. Only the loopback
-/// interface is bound, so no other machine can reach it.
+/// interface is bound, so no other machine can reach it. [cancel] closes the listener at once
+/// and ends a running wait with [RedirectCancelled] (E2 "Cancel", AUD-PKG-R2-01/A6).
 ///
 /// Example:
 /// ```dart
@@ -29,6 +30,7 @@ final class LoopbackRedirectReceiver implements RedirectReceiver {
 
   final String Function() _doneText;
   HttpServer? _server;
+  Completer<Uri>? _waiting;
 
   /// The path of the redirect.
   static const String callbackPath = '/callback';
@@ -50,7 +52,7 @@ final class LoopbackRedirectReceiver implements RedirectReceiver {
   Future<Uri> waitForRedirect(Uri expectedPrefix, Duration timeout) async {
     final server = _server;
     if (server == null) throw StateError('redirectUri was not called');
-    final completer = Completer<Uri>();
+    final completer = _waiting = Completer<Uri>();
     final subscription = server.listen((request) async {
       final matches =
           !completer.isCompleted && request.uri.path == expectedPrefix.path;
@@ -66,9 +68,22 @@ final class LoopbackRedirectReceiver implements RedirectReceiver {
     try {
       return await completer.future.timeout(timeout);
     } finally {
+      if (identical(_waiting, completer)) _waiting = null;
       await subscription.cancel();
       await server.close(force: true);
       if (identical(_server, server)) _server = null;
     }
+  }
+
+  @override
+  void cancel() {
+    final waiting = _waiting;
+    _waiting = null;
+    if (waiting != null && !waiting.isCompleted) {
+      waiting.completeError(const RedirectCancelled());
+    }
+    final server = _server;
+    _server = null;
+    unawaited(server?.close(force: true));
   }
 }

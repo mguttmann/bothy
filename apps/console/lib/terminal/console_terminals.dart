@@ -39,24 +39,28 @@ const String consoleDefaultTerminalProfile = 'shell';
 /// Example:
 /// ```dart
 /// final terminals = ConsoleTerminals(console: c, ports: ports,
-///     prompts: (me) => ConsoleTerminalPrompts(context, selfUserId: me), stepUp: stepUp);
+///     prompts: (me) => ConsoleTerminalPrompts(context, selfUserId: me), stepUp: stepUp,
+///     closeReason: () => l.consoleTerminalEndedAuditReason);
 /// await terminals.open(hostId);
 /// ```
 class ConsoleTerminals extends ChangeNotifier {
   /// Creates the terminals of [console]. [prompts] answers the dialogs, [stepUp] confirms with
-  /// the passkey, [config] gives the client settings of the view (defaults of the
-  /// configuration when null), [random] draws the idempotency keys.
+  /// the passkey, [closeReason] gives the audit reason of "End" in the console's language,
+  /// [config] gives the client settings of the view (defaults of the configuration when
+  /// null), [random] draws the idempotency keys.
   ConsoleTerminals({
     required this.console,
     required this.ports,
     required this.prompts,
     required this.stepUp,
+    required String Function() closeReason,
     AppConfig? config,
     Random? random,
   }) : config = config ?? AppConfig.defaults(),
        api = ConsoleTerminalApi(
          console.api,
          newIdempotencyKey: _ids(random ?? Random.secure()).next,
+         closeReason: closeReason,
        ) {
     console.addListener(_onConsole);
     _user = console.session?.userId;

@@ -10,9 +10,6 @@ import 'package:terminal_ui/terminal_ui.dart' show TerminalServerApi;
 
 import '../admin/step_up.dart' show consoleNoStepUpExtra;
 
-/// The reason the console gives `closeTerminalSession` when the person ends a session ("End").
-const String consoleTerminalCloseReason = 'Ended in the web console';
-
 /// [TerminalServerApi] over [api], the console's client: the cookie of the same origin, the
 /// `X-Console-Request` header on every changing request and no token (08 7.5).
 ///
@@ -28,13 +25,23 @@ const String consoleTerminalCloseReason = 'Ended in the web console';
 ///
 /// Example:
 /// ```dart
-/// final api = ConsoleTerminalApi(controller.api, newIdempotencyKey: ids.next);
+/// final api = ConsoleTerminalApi(controller.api, newIdempotencyKey: ids.next,
+///     closeReason: () => l.consoleTerminalEndedAuditReason);
 /// final grant = await api.openSession(hostId, request);
 /// api.deviceIdFor(grant.streamPath); // the device of the console session
 /// ```
 final class ConsoleTerminalApi implements TerminalServerApi {
-  /// Creates the API over [api]; [newIdempotencyKey] returns a fresh UUIDv7 for every close.
-  ConsoleTerminalApi(this.api, {required this.newIdempotencyKey});
+  /// Creates the API over [api]; [newIdempotencyKey] returns a fresh UUIDv7 for every close,
+  /// [closeReason] the audit reason of a close ("End") in the console's language at that time,
+  /// like every reason the apps write for the person (AUD-PKG-R2-01/A7).
+  ConsoleTerminalApi(
+    this.api, {
+    required this.newIdempotencyKey,
+    required this.closeReason,
+  });
+
+  /// The reason `closeTerminalSession` sends when the person ends a session ("End").
+  final String Function() closeReason;
 
   /// The console's generated client.
   final ApiClient api;
@@ -81,7 +88,7 @@ final class ConsoleTerminalApi implements TerminalServerApi {
   Future<TerminalSession> closeSession(String sessionId) async =>
       (await api.getTerminalApi().closeTerminalSession(
         sessionId: sessionId,
-        reasonBody: ReasonBody((b) => b.reason = consoleTerminalCloseReason),
+        reasonBody: ReasonBody((b) => b.reason = closeReason()),
         idempotencyKey: newIdempotencyKey(),
       )).data!;
 

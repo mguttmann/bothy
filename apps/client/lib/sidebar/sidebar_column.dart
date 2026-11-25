@@ -140,7 +140,8 @@ class SidebarView extends StatelessWidget {
   final VoidCallback onSettings;
 
   /// Logs out.
-  final VoidCallback onLogout;
+  /// Null while a logout runs: the foot shows "Logging out" and takes no second tap.
+  final VoidCallback? onLogout;
 
   /// Opens the quick switcher (01 D6), or null.
   final VoidCallback? onJumpTo;
@@ -682,8 +683,11 @@ class SidebarColumn extends ConsumerWidget {
           : () => context.go(
               adminPathOf(const AdminLocation(AdminSection.statistics)),
             ),
-      // Asks once like the phone's Me tab, naming the changes that still wait (01 6.7).
-      onLogout: () => unawaited(_logOut(context, ref)),
+      // Asks once like the phone's Me tab, naming the changes that still wait (01 6.7); while
+      // the logout runs (up to AppPorts.serverLogoutLimit) the foot says so (AUD-PKG-R2-01/A2).
+      onLogout: ref.watch(onboardingControllerProvider.select((s) => s.busy))
+          ? null
+          : () => unawaited(_logOut(context, ref)),
     );
   }
 }

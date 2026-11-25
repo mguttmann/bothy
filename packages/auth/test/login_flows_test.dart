@@ -115,6 +115,29 @@ void main() {
       expect(h.store.values.values, isNot(contains('R1')));
     });
 
+    // AUD-PKG-R2-01/A6: E2 "Cancel" ends a wait that no redirect would ever end (a closed
+    // browser tab on the desktop) and lets the receiver release its listener.
+    test('cancelOidc ends a running wait at once and releases the '
+        'receiver', () async {
+      h.server.routes['POST /auth/oidc/begin'] = (_) => const FakeReply(200, {
+        'login_attempt_id': attemptId,
+        'authorization_url': 'https://idp.example.com/authorize?client_id=c',
+        'expires_at': '2026-10-15T10:10:00.000Z',
+      });
+      h.redirects.hold = true;
+      final outcome = h.session.login.beginOidc(providerId);
+      await h.settle();
+      expect(h.redirects.waiting, isTrue);
+      h.session.login.cancelOidc();
+      final result = await outcome.timeout(const Duration(seconds: 5));
+      expect((result as LoginFailed).reason, 'cancelled');
+      expect(h.redirects.cancels, 1);
+      expect(h.server.to('/auth/oidc/complete'), isEmpty);
+      // Without a running attempt nothing changes.
+      h.session.login.cancelOidc();
+      expect(h.redirects.cancels, 1);
+    });
+
     test('client_challenge is S256 of the verifier; complete carries verifier and device', () async {
       h.server.routes['POST /auth/oidc/begin'] = (_) => const FakeReply(200, {
         'login_attempt_id': attemptId,
@@ -607,6 +630,57 @@ void main() {
       expect(r.headers['authorization'], startsWith('DPoP '));
       expect(h.log.last, 'delete refresh_token');
     });
+  });
+
+  // AUD-PKG-R2-01/A1: a server that accepts and stays silent ends a login, a pairing or a
+  // logout within the bound of the refresh, not after `client.http_receive_timeout`; the IO
+  // adapter enforces the timeouts each request carries.
+  test('every request of the login flows and the logout carries the '
+      'timeouts of the refresh', () async {
+    h.server.routes['POST /auth/password/login'] = (_) => tokens();
+    await h.session.login.loginWithPassword(
+      loginName: 'alex',
+      password: 'pw-canary',
+      totpCode: '123456',
+    );
+    h.server.routes['POST /auth/oidc/begin'] = (_) => const FakeReply(200, {
+      'login_attempt_id': attemptId,
+      'authorization_url': 'https://idp.example.com/authorize?client_id=c',
+      'expires_at': '2026-10-15T10:10:00.000Z',
+    });
+    h.server.routes['POST /auth/oidc/complete'] = (_) => tokens();
+    h.redirects.next = Uri.parse(
+      'http://127.0.0.1:49152/callback?login_code=LC&login_attempt_id=$attemptId',
+    );
+    await h.session.login.beginOidc(providerId);
+    h.server.routes['POST /auth/enroll/redeem'] = (_) => tokens();
+    await h.session.login.redeemEnrollmentCode('en_7K2M9QXA');
+    h.server.routes['POST /auth/pairing/begin'] = (_) => const FakeReply(201, {
+      'pairing_id': pairingId,
+      'pairing_code': 'K7M2Q9XA',
+      'expires_at': '2026-10-15T10:10:00.000Z',
+    });
+    h.server.routes['POST /auth/pairing/complete'] = (_) => tokens();
+    await h.session.login.pollPairing(
+      (await h.session.login.beginPairing()).pairingId,
+    );
+    h.server.routes['POST /auth/logout'] = (_) => const FakeReply(204);
+    await h.session.login.logout();
+
+    expect(h.server.requests.map((r) => r.path).toSet(), {
+      '/auth/password/login',
+      '/auth/oidc/begin',
+      '/auth/oidc/complete',
+      '/auth/enroll/redeem',
+      '/auth/pairing/begin',
+      '/auth/pairing/complete',
+      '/auth/logout',
+    });
+    for (final r in h.server.requests) {
+      expect(r.connectTimeout, const Duration(seconds: 15), reason: r.path);
+      expect(r.sendTimeout, const Duration(seconds: 15), reason: r.path);
+      expect(r.receiveTimeout, const Duration(seconds: 15), reason: r.path);
+    }
   });
 
   test('the four logins that post their app form by hand use paths whose 201 '

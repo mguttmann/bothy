@@ -1758,6 +1758,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingLogOut => 'Log out';
 
   @override
+  String get onboardingLoggingOut => 'Logging out';
+
+  @override
   String get onboardingSignedOutTitle => 'You are logged out.';
 
   @override
@@ -1829,6 +1832,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onboardingLoopbackDone =>
       'The login is complete. You can close this window.';
+
+  @override
+  String get onboardingContinueInBrowser => 'Continue in the browser';
 
   @override
   String get shellColumnSidebar => 'Spaces and channels';
@@ -10046,6 +10052,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newProjectAuditReason => 'New project from the app';
+
+  @override
+  String get terminalEndedAuditReason => 'Ended in the terminal view';
+
+  @override
+  String get consoleTerminalEndedAuditReason => 'Ended in the web console';
 
   @override
   String stepUpPurposeNewProject(String name) {

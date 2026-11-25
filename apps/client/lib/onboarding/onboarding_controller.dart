@@ -190,6 +190,26 @@ final class OnboardingState {
     waitingForBrowser: waitingForBrowser,
   );
 
+  /// The same state with [busy] set: a logout that runs keeps every field of the screen.
+  OnboardingState asBusy() => OnboardingState(
+    step: step,
+    instance: instance,
+    services: services,
+    address: address,
+    serverStatus: serverStatus,
+    minVersion: minVersion,
+    notice: notice,
+    busy: true,
+    code: code,
+    deadline: deadline,
+    pairingExpired: pairingExpired,
+    cause: cause,
+    restored: restored,
+    starting: starting,
+    wipeIncomplete: wipeIncomplete,
+    waitingForBrowser: waitingForBrowser,
+  );
+
   /// The same state for [instance] (a new discovery result).
   OnboardingState withInstance(InstanceInfo? instance) => OnboardingState(
     step: step,
@@ -742,12 +762,13 @@ class OnboardingController extends _$OnboardingController {
   );
 
   /// E2 "Cancel" while an OIDC login waits for the browser (a closed tab reports nothing on the
-  /// desktop): the screen takes the next attempt at once. A redirect that still arrives for the
-  /// cancelled attempt is not completed; the loopback receiver stays bound until the next
-  /// attempt replaces it or the attempt expires.
+  /// desktop): the screen takes the next attempt at once. The attempt ends
+  /// (`LoginService.cancelOidc`): the loopback receiver closes its listener, and a redirect
+  /// that still arrives for it is not completed.
   void cancelBrowserLogin() {
     if (!state.waitingForBrowser) return;
     _flow++;
+    _services?.auth.login.cancelOidc();
     state = state.next(step: state.step);
   }
 
@@ -860,11 +881,13 @@ class OnboardingController extends _$OnboardingController {
 
   /// Logs out (E6 "Log out", the shell): the server session ends, every local datum of the
   /// account is deleted and E7 shows. The instance has [AppPorts.serverLogoutLimit] to answer;
-  /// after it the local data go anyway.
+  /// after it the local data go anyway. Meanwhile the state is [OnboardingState.busy], so the
+  /// "Log out" entries show that it runs (AUD-PKG-R2-01/A2).
   Future<void> logout() async {
     _flow++;
     final services = _services;
     if (services == null) return;
+    if (!_ending) state = state.asBusy();
     await _endAccount(
       SignOutCause.loggedOut,
       before: () => _serverLogout(services),

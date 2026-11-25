@@ -12,7 +12,8 @@ import 'package:l10n/l10n.dart';
 ///
 /// [name] is the display name of the signed-in person, or null before the first snapshot of
 /// this process (then the avatar shows no initial). [onSettings] opens `/settings`,
-/// [onLogout] logs out (docs/DECISIONS.md D-M4-18-5).
+/// [onLogout] logs out (docs/DECISIONS.md D-M4-18-5); null while a logout runs, when the entry
+/// says "Logging out" and takes no tap (AUD-PKG-R2-01/A2).
 class SidebarFooter extends StatelessWidget {
   /// Creates the foot.
   const SidebarFooter({
@@ -29,8 +30,8 @@ class SidebarFooter extends StatelessWidget {
   /// Opens the settings.
   final VoidCallback onSettings;
 
-  /// Logs out.
-  final VoidCallback onLogout;
+  /// Logs out; null while a logout runs.
+  final VoidCallback? onLogout;
 
   /// Opens the status page (`/status`, M7-21), or null for no entry.
   final VoidCallback? onStatus;
@@ -116,7 +117,9 @@ class SidebarFooter extends StatelessWidget {
             child: DsTappable(
               key: const ValueKey('shell.logout'),
               onTap: onLogout,
-              label: l.onboardingLogOut,
+              label: onLogout == null
+                  ? l.onboardingLoggingOut
+                  : l.onboardingLogOut,
               onSidebar: true,
               hoverColor: c.surfaceSidebarHover,
               excludeChildSemantics: true,
@@ -127,7 +130,9 @@ class SidebarFooter extends StatelessWidget {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: DsSpace.s6),
                 child: Text(
-                  l.onboardingLogOut,
+                  onLogout == null
+                      ? l.onboardingLoggingOut
+                      : l.onboardingLogOut,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: dsTextStyle(DsType.caption)

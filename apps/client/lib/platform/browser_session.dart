@@ -79,6 +79,11 @@ abstract base class BrowserSessionLogin
     if (session == null) throw StateError('open was not called');
     return session.timeout(timeout);
   }
+
+  /// Nothing to release: the system's session ends when the person closes the browser, and
+  /// `LoginService.cancelOidc` stops waiting for it.
+  @override
+  void cancel() {}
 }
 
 /// [PasskeyAuthenticator] of the system for the one relying party [domain] of the build.
