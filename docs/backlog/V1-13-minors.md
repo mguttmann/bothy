@@ -23,3 +23,5 @@ them along.
 - The error texts of the Windows pipes carry two prefixes ("localchan: winpipe: ..."), and the
   no-listener test of `internal/session` (`listener_test.go`) allows `winpipe` by the name of the
   package only (red team of 2f9d650c5).
+- `computermcp` `endAfterWrite` drops frames that arrive before the end, also a `cu_state stopped`
+  with a reason of its own; then the close reason or `connection_lost` wins (review of 766d3e96b).

@@ -256,7 +256,7 @@ func windowsFailureState(t *testing.T, users []string) {
 	// The profiles the system knows (folder, SID, loaded) and the free space of the system drive:
 	// leftover profiles of earlier tests filled the drive (profile 80070070) in run 46131825212.
 	out, _ = try("powershell", "-NoProfile", "-Command",
-		"Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like '*bothy*' } | "+
+		"Get-CimInstance Win32_UserProfile | Where-Object { -not $_.Special } | "+
 			"ForEach-Object { $_.LocalPath + ' ' + $_.SID + ' loaded=' + $_.Loaded }; "+
 			"'free C: ' + [math]::Round((Get-PSDrive C).Free / 1GB, 1) + ' GB'")
 	for _, l := range tailLines(out, 60) {
