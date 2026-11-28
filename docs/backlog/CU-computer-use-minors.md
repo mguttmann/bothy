@@ -107,3 +107,15 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       `screens` in one `cu_result`, which `frame` now checks.
     - The Win32 shift of a minimized window's restored frame from workspace to screen coordinates
       is read only; no test covers `capturer.cpp`.
+- FIX-CU-MONITOR (delta red team of round 3, 28.11.):
+    - A `capture` whose `done` is refused for its size still sends its image frame afterwards; the
+      host then reads a frame that is no JSON and closes the channel (`controller.cpp`,
+      `HelperController.swift`). Needs a frame limit below about 1 KB or an app identity of the
+      size of the limit; `send` could report the refusal so the image stays back.
+    - A `done` of `do` refused for its size says `os_refused` although the input ran (same
+      condition as above).
+    - C1 logs the action name as `code` for a result that keeps the action's text before a lost
+      overview (`server.go` `callTool`), as `batch` already does; the kept text still has its
+      `image:` line although the image is dropped.
+    - Chapter 27 9.4 (row `done`) does not state that a `done` beyond the frame limit becomes
+      `os_refused` with `seq`, `screen` and `view`; 6.5 says it for the overview only.
