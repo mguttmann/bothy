@@ -76,7 +76,6 @@ VALUES ($1, $2, $3, $4, $5, $6,
     $7, $8, $9, $10, $11, $12,
     $13, $14, $15,
     CASE WHEN $13::text = 'pending' THEN NULL ELSE $15::timestamptz END)
-ON CONFLICT DO NOTHING
 RETURNING id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage, not_before, deadline, state, state_reason, result_text, fired_run_id, fired_into_run_id, created_at, ended_at, version
 `
 
@@ -104,11 +103,161 @@ type InsertWakeParams struct {
 // agent that the use case authorized in the same unit of work, or is the job runs.wake_due without a
 // principal (tools/lint/sql_visibility.yaml lists each read). Lock order (03 section 6.3): the runs
 // row first, then the wake-up, then the counts.
-// A new wake-up; the conflict targets are the idempotency keys of run.wake.recover and of an
-// outage, so a repeated request stores nothing and no row comes back. ended_at is set exactly for a
-// wake-up stored in an end state (a refused deferred request, 09 5.8.2).
+// A new wake-up without an idempotency key (reason agent); ended_at is set exactly for a wake-up
+// stored in an end state (a refused deferred request, 09 5.8.2). Every conflict is an error.
 func (q *Queries) InsertWake(ctx context.Context, arg InsertWakeParams) (RunWake, error) {
 	row := q.db.QueryRow(ctx, insertWake,
+		arg.ID,
+		arg.AgentID,
+		arg.ThreadID,
+		arg.SourceRunID,
+		arg.TriggeredBy,
+		arg.Kind,
+		arg.Condition,
+		arg.Label,
+		arg.Reason,
+		arg.Outage,
+		arg.NotBefore,
+		arg.Deadline,
+		arg.State,
+		arg.StateReason,
+		arg.CreatedAt,
+	)
+	var i RunWake
+	err := row.Scan(
+		&i.ID,
+		&i.AgentID,
+		&i.ThreadID,
+		&i.SourceRunID,
+		&i.TriggeredBy,
+		&i.Kind,
+		&i.Condition,
+		&i.Label,
+		&i.Reason,
+		&i.Outage,
+		&i.NotBefore,
+		&i.Deadline,
+		&i.State,
+		&i.StateReason,
+		&i.ResultText,
+		&i.FiredRunID,
+		&i.FiredIntoRunID,
+		&i.CreatedAt,
+		&i.EndedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const insertWakeOutage = `-- name: InsertWakeOutage :one
+INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
+    not_before, deadline, state, state_reason, created_at, ended_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11, $12,
+    $13, $14, $15,
+    CASE WHEN $13::text = 'pending' THEN NULL ELSE $15::timestamptz END)
+ON CONFLICT (source_run_id, outage) WHERE outage IS NOT NULL DO NOTHING
+RETURNING id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage, not_before, deadline, state, state_reason, result_text, fired_run_id, fired_into_run_id, created_at, ended_at, version
+`
+
+type InsertWakeOutageParams struct {
+	ID          pgtype.UUID
+	AgentID     pgtype.UUID
+	ThreadID    pgtype.UUID
+	SourceRunID pgtype.UUID
+	TriggeredBy pgtype.UUID
+	Kind        string
+	Condition   []byte
+	Label       string
+	Reason      string
+	Outage      pgtype.Int4
+	NotBefore   pgtype.Timestamptz
+	Deadline    pgtype.Timestamptz
+	State       string
+	StateReason pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+}
+
+// A new wake-up under the key run_wakes_outage_key (one usage_limit wake-up per outage of a run):
+// a repeated request stores nothing and no row comes back; any other conflict is an error.
+func (q *Queries) InsertWakeOutage(ctx context.Context, arg InsertWakeOutageParams) (RunWake, error) {
+	row := q.db.QueryRow(ctx, insertWakeOutage,
+		arg.ID,
+		arg.AgentID,
+		arg.ThreadID,
+		arg.SourceRunID,
+		arg.TriggeredBy,
+		arg.Kind,
+		arg.Condition,
+		arg.Label,
+		arg.Reason,
+		arg.Outage,
+		arg.NotBefore,
+		arg.Deadline,
+		arg.State,
+		arg.StateReason,
+		arg.CreatedAt,
+	)
+	var i RunWake
+	err := row.Scan(
+		&i.ID,
+		&i.AgentID,
+		&i.ThreadID,
+		&i.SourceRunID,
+		&i.TriggeredBy,
+		&i.Kind,
+		&i.Condition,
+		&i.Label,
+		&i.Reason,
+		&i.Outage,
+		&i.NotBefore,
+		&i.Deadline,
+		&i.State,
+		&i.StateReason,
+		&i.ResultText,
+		&i.FiredRunID,
+		&i.FiredIntoRunID,
+		&i.CreatedAt,
+		&i.EndedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const insertWakeRecovery = `-- name: InsertWakeRecovery :one
+INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
+    not_before, deadline, state, state_reason, created_at, ended_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11, $12,
+    $13, $14, $15,
+    CASE WHEN $13::text = 'pending' THEN NULL ELSE $15::timestamptz END)
+ON CONFLICT (source_run_id, reason) WHERE reason = 'recovery' OR (reason = 'usage_limit' AND outage IS NULL) DO NOTHING
+RETURNING id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage, not_before, deadline, state, state_reason, result_text, fired_run_id, fired_into_run_id, created_at, ended_at, version
+`
+
+type InsertWakeRecoveryParams struct {
+	ID          pgtype.UUID
+	AgentID     pgtype.UUID
+	ThreadID    pgtype.UUID
+	SourceRunID pgtype.UUID
+	TriggeredBy pgtype.UUID
+	Kind        string
+	Condition   []byte
+	Label       string
+	Reason      string
+	Outage      pgtype.Int4
+	NotBefore   pgtype.Timestamptz
+	Deadline    pgtype.Timestamptz
+	State       string
+	StateReason pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+}
+
+// A new wake-up under the key run_wakes_recover_key (a recovery, or a usage_limit request without
+// an outage): a repeated request stores nothing and no row comes back; any other conflict is an
+// error.
+func (q *Queries) InsertWakeRecovery(ctx context.Context, arg InsertWakeRecoveryParams) (RunWake, error) {
+	row := q.db.QueryRow(ctx, insertWakeRecovery,
 		arg.ID,
 		arg.AgentID,
 		arg.ThreadID,

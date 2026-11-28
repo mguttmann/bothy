@@ -165,7 +165,11 @@ func (r wakeResult) answer(ctx context.Context, err error) (runs.WakeResult, err
 		idempotency.KeepEffectOnFinal(ctx)
 		return runs.WakeResult{}, r.committed
 	}
-	return runs.WakeResult{Wake: wakeView(r.wake), Created: r.created}, nil
+	v, err := wakeView(r.wake)
+	if err != nil {
+		return runs.WakeResult{}, err
+	}
+	return runs.WakeResult{Wake: v, Created: r.created}, nil
 }
 
 // createTx is Create inside its unit of work.
@@ -705,7 +709,11 @@ func (w *Wakes) ListPending(ctx context.Context) ([]runs.Wake, error) {
 	}
 	out := make([]runs.Wake, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, wakeView(r))
+		v, err := wakeView(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -857,7 +865,7 @@ func (w *Wakes) Fire(ctx context.Context, in runs.FireWake) (runs.Wake, error) {
 	if res.committed != nil {
 		return runs.Wake{}, res.committed
 	}
-	return wakeView(res.wake), nil
+	return wakeView(res.wake)
 }
 
 // fireTx is Fire inside its unit of work. The thread's active run is locked before the wake-up
@@ -1118,7 +1126,7 @@ func (w *Wakes) Cancel(ctx context.Context, in runs.CancelWake) (runs.Wake, erro
 	if err != nil {
 		return runs.Wake{}, err
 	}
-	return wakeView(out), nil
+	return wakeView(out)
 }
 
 // cancelTx is Cancel inside its unit of work.
@@ -1206,7 +1214,11 @@ func (w *Wakes) ListByThread(ctx context.Context, q runs.ThreadWakesQuery) (runs
 	}
 	out := runs.WakePage{Items: make([]runs.Wake, 0, min(len(rows), limit))}
 	for _, r := range rows[:min(len(rows), limit)] {
-		out.Items = append(out.Items, wakeView(r))
+		v, err := wakeView(r)
+		if err != nil {
+			return runs.WakePage{}, err
+		}
+		out.Items = append(out.Items, v)
 	}
 	if len(rows) > limit {
 		last := rows[limit-1]
@@ -1413,16 +1425,20 @@ func conditionOf(c runs.WakeCondition) domain.WakeCondition {
 	return domain.WakeCondition{Repository: c.Repository, Number: c.Number, HeadCommit: c.HeadCommit, CommandLine: c.CommandLine}
 }
 
-// wakeView converts a row (schema RunWake).
-func wakeView(r WakeRow) runs.Wake {
-	c := domain.DecodeCondition(r.Condition)
+// wakeView converts a row (schema RunWake). Errors: internal for a stored condition that does not
+// decode.
+func wakeView(r WakeRow) (runs.Wake, error) {
+	c, err := domain.DecodeCondition(r.Condition)
+	if err != nil {
+		return runs.Wake{}, errs.Wrap(errs.CodeInternalError, err, "runs: reading a wake-up")
+	}
 	return runs.Wake{
 		ID: r.ID, AgentID: r.AgentID, ThreadID: r.ThreadID, SourceRunID: r.SourceRunID, TriggeredBy: r.TriggeredBy, Kind: string(r.Kind),
 		Reason: string(r.Reason), State: string(r.State), StateReason: r.StateReason, Label: r.Label,
 		Condition: runs.WakeCondition{Repository: c.Repository, Number: c.Number, HeadCommit: c.HeadCommit, CommandLine: c.CommandLine},
 		Outage:    r.Outage, NotBefore: r.NotBefore, Deadline: r.Deadline, CreatedAt: r.CreatedAt, EndedAt: r.EndedAt,
 		ResultText: r.ResultText, FiredRunID: r.FiredRunID, FiredIntoRunID: r.FiredIntoRunID, Version: r.Version,
-	}
+	}, nil
 }
 
 // emitWakeInvocation appends agent.invocation of the wake run sum (09 5.8.5, 04 15.9): audience the

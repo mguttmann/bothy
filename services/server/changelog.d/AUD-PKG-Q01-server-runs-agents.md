@@ -29,3 +29,8 @@
 - `AgentRuntimeStatus.degraded_reasons`: while an agent is `degraded`, the heartbeat answer,
   `getAgent`, `listAgents` and `agent.updated` carry the codes of `details.degraded_reasons` of
   its last heartbeat, which the server stored but never delivered.
+- A failed read of the gauges `bothy.run.active` and `bothy.run.wake.pending` logs a warning at most
+  once a minute instead of dropping the points silently.
+- A stored interaction, component or wake-up condition that does not decode answers
+  `500 internal_error` instead of an empty object, and a wake-up whose id collides with another is
+  an error instead of a repeated request.

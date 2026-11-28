@@ -19,19 +19,31 @@ import (
 // Compile-time check: the repository serves the wake-ups (AR-04).
 var _ app.WakeRepository = (*Repository)(nil)
 
-// InsertWake implements app.WakeRepository: no returned row means the idempotency key of the
-// wake-up exists (ON CONFLICT DO NOTHING), which gives inserted false and no error.
+// InsertWake implements app.WakeRepository: the statement names the one idempotency key of 03
+// run_wakes the wake-up falls under (an outage: run_wakes_outage_key; a recovery or a usage_limit
+// request without an outage: run_wakes_recover_key; none for reason agent). No returned row means
+// that key exists, which gives inserted false and no error; any other conflict (a colliding id) is
+// an error.
 func (r *Repository) InsertWake(ctx context.Context, w app.NewWake) (app.WakeRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.WakeRow{}, false, err
 	}
-	row, err := q.InsertWake(ctx, sqlcgen.InsertWakeParams{
+	p := sqlcgen.InsertWakeParams{
 		ID: uuid(w.ID), AgentID: uuid(w.AgentID), ThreadID: uuid(w.ThreadID), SourceRunID: uuid(w.SourceRunID),
 		TriggeredBy: uuid(w.TriggeredBy), Kind: string(w.Kind), Condition: w.Condition, Label: w.Label, Reason: string(w.Reason),
 		Outage: optionalInt4(w.Outage), NotBefore: ts(w.NotBefore), Deadline: ts(w.Deadline), State: string(w.State),
 		StateReason: optionalText(w.StateReason), CreatedAt: ts(w.CreatedAt),
-	})
+	}
+	var row sqlcgen.RunWake
+	switch {
+	case p.Outage.Valid:
+		row, err = q.InsertWakeOutage(ctx, sqlcgen.InsertWakeOutageParams(p))
+	case w.Reason == domain.WakeReasonRecovery || w.Reason == domain.WakeReasonUsageLimit:
+		row, err = q.InsertWakeRecovery(ctx, sqlcgen.InsertWakeRecoveryParams(p))
+	default:
+		row, err = q.InsertWake(ctx, p)
+	}
 	return oneWake(row, err, "inserting a wake-up")
 }
 

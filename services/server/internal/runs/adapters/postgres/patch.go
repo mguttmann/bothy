@@ -82,7 +82,11 @@ func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch domain.C
 		}
 	}
 	for _, u := range ch.UpdateSteps {
-		if err := q.UpdatePatchStep(ctx, stepUpdate(run, u)); err != nil {
+		p, err := stepUpdate(run, u)
+		if err != nil {
+			return err
+		}
+		if err := q.UpdatePatchStep(ctx, p); err != nil {
 			return mapError(err, "updating a step")
 		}
 	}
@@ -103,7 +107,8 @@ func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch domain.C
 }
 
 // stepUpdate converts the change of one step; unset members are NULL and keep their column.
-func stepUpdate(runID ids.ID, u domain.StepUpdate) sqlcgen.UpdatePatchStepParams {
+// Errors: internal for an ordinal outside 1 to maxInt32, as for an inserted step.
+func stepUpdate(runID ids.ID, u domain.StepUpdate) (sqlcgen.UpdatePatchStepParams, error) {
 	p := sqlcgen.UpdatePatchStepParams{RunID: uuid(runID), ID: uuid(u.ID), Detail: u.Detail}
 	if u.Status != nil {
 		p.Status = pgtype.Text{String: *u.Status, Valid: true}
@@ -114,10 +119,13 @@ func stepUpdate(runID ids.ID, u domain.StepUpdate) sqlcgen.UpdatePatchStepParams
 	if u.FinishedAt != nil {
 		p.FinishedAt = optionalTS(*u.FinishedAt)
 	}
-	if u.Ordinal != nil && *u.Ordinal >= 1 && *u.Ordinal <= maxInt32 {
+	if u.Ordinal != nil {
+		if *u.Ordinal < 1 || *u.Ordinal > maxInt32 {
+			return sqlcgen.UpdatePatchStepParams{}, errs.New(errs.CodeInternalError, "runs: a step update without a valid ordinal")
+		}
 		p.Ordinal = pgtype.Int4{Int32: int32(*u.Ordinal), Valid: true}
 	}
-	return p
+	return p, nil
 }
 
 // detailOf returns the stored detail, the empty object for none.

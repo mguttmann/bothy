@@ -4,6 +4,7 @@ package domain
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -335,11 +336,18 @@ func EncodeCondition(c WakeCondition) []byte {
 	return b
 }
 
-// DecodeCondition reads a stored run_wake_condition.v1; an unreadable value reads as empty.
-func DecodeCondition(raw []byte) WakeCondition {
+// DecodeCondition reads a stored run_wake_condition.v1; an empty value reads as the empty
+// condition. Errors: the decoding error of a value that is no such object (never for a row the
+// server wrote).
+func DecodeCondition(raw []byte) (WakeCondition, error) {
 	var c WakeCondition
-	_ = json.Unmarshal(raw, &c)
-	return c
+	if len(raw) == 0 {
+		return c, nil
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return WakeCondition{}, fmt.Errorf("runs: decoding a stored wake condition: %w", err)
+	}
+	return c, nil
 }
 
 // FireOutcome is the outcome a runner reports with run.wake.fire.

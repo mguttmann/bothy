@@ -6,16 +6,39 @@
 -- row first, then the wake-up, then the counts.
 
 -- name: InsertWake :one
--- A new wake-up; the conflict targets are the idempotency keys of run.wake.recover and of an
--- outage, so a repeated request stores nothing and no row comes back. ended_at is set exactly for a
--- wake-up stored in an end state (a refused deferred request, 09 5.8.2).
+-- A new wake-up without an idempotency key (reason agent); ended_at is set exactly for a wake-up
+-- stored in an end state (a refused deferred request, 09 5.8.2). Every conflict is an error.
 INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
     not_before, deadline, state, state_reason, created_at, ended_at)
 VALUES (sqlc.arg(id), sqlc.arg(agent_id), sqlc.arg(thread_id), sqlc.arg(source_run_id), sqlc.arg(triggered_by), sqlc.arg(kind),
     sqlc.arg(condition), sqlc.arg(label), sqlc.arg(reason), sqlc.narg(outage), sqlc.arg(not_before), sqlc.arg(deadline),
     sqlc.arg(state), sqlc.narg(state_reason), sqlc.arg(created_at),
     CASE WHEN sqlc.arg(state)::text = 'pending' THEN NULL ELSE sqlc.arg(created_at)::timestamptz END)
-ON CONFLICT DO NOTHING
+RETURNING *;
+
+-- name: InsertWakeRecovery :one
+-- A new wake-up under the key run_wakes_recover_key (a recovery, or a usage_limit request without
+-- an outage): a repeated request stores nothing and no row comes back; any other conflict is an
+-- error.
+INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
+    not_before, deadline, state, state_reason, created_at, ended_at)
+VALUES (sqlc.arg(id), sqlc.arg(agent_id), sqlc.arg(thread_id), sqlc.arg(source_run_id), sqlc.arg(triggered_by), sqlc.arg(kind),
+    sqlc.arg(condition), sqlc.arg(label), sqlc.arg(reason), sqlc.narg(outage), sqlc.arg(not_before), sqlc.arg(deadline),
+    sqlc.arg(state), sqlc.narg(state_reason), sqlc.arg(created_at),
+    CASE WHEN sqlc.arg(state)::text = 'pending' THEN NULL ELSE sqlc.arg(created_at)::timestamptz END)
+ON CONFLICT (source_run_id, reason) WHERE reason = 'recovery' OR (reason = 'usage_limit' AND outage IS NULL) DO NOTHING
+RETURNING *;
+
+-- name: InsertWakeOutage :one
+-- A new wake-up under the key run_wakes_outage_key (one usage_limit wake-up per outage of a run):
+-- a repeated request stores nothing and no row comes back; any other conflict is an error.
+INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
+    not_before, deadline, state, state_reason, created_at, ended_at)
+VALUES (sqlc.arg(id), sqlc.arg(agent_id), sqlc.arg(thread_id), sqlc.arg(source_run_id), sqlc.arg(triggered_by), sqlc.arg(kind),
+    sqlc.arg(condition), sqlc.arg(label), sqlc.arg(reason), sqlc.narg(outage), sqlc.arg(not_before), sqlc.arg(deadline),
+    sqlc.arg(state), sqlc.narg(state_reason), sqlc.arg(created_at),
+    CASE WHEN sqlc.arg(state)::text = 'pending' THEN NULL ELSE sqlc.arg(created_at)::timestamptz END)
+ON CONFLICT (source_run_id, outage) WHERE outage IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: GetWake :one
