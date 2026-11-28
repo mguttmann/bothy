@@ -146,7 +146,12 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
         paused != null &&
         expires != null &&
         ref.read(appPortsProvider).clock.now().isBefore(expires)) {
-      await paused.resume();
+      try {
+        await paused.resume();
+      } on Object {
+        if (mounted) setState(() => _notice = l.fileMediaFailed);
+        return;
+      }
       if (mounted) {
         setState(() {
           _playing = true;

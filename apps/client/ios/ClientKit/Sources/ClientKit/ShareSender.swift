@@ -138,7 +138,13 @@ public final class ShareSender: ShareSending {
                     content: draft.comment, fileIDs: fileIDs)
             }
         } catch let ShareError.refused(status, code) {
-            try? inbox.delete(clientMsgID: clientMsgID)
+            do {
+                try inbox.delete(clientMsgID: clientMsgID)
+            } catch {
+                // The entry stays, so the app takes it over and shows the refusal in the outbox;
+                // the sheet must not call refused what the app will still send.
+                return .queued
+            }
             return .refused(status: status, code: code)
         } catch {
             // The entry stays with the uploads completed so far, recorded after each one.

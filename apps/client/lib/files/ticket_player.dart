@@ -188,12 +188,15 @@ class _TicketVideoViewState extends State<TicketVideoView> {
   bool _failed = false;
   bool _renewing = false;
 
-  /// The position and the playing state last seen without an error.
+  /// The position, the playing state and the volume last seen without an error.
   Duration _position = Duration.zero;
   bool _wasPlaying = false;
+  double _volume = 1;
 
-  /// The position of the last renewal; a failure before the video got past it is final.
-  Duration? _renewedAt;
+  /// Whether a renewal happened, and whether the controller since then played on (its
+  /// position moved while it played); a failure after a renewal without progress is final.
+  bool _renewed = false;
+  bool _progressed = false;
 
   @override
   void initState() {
@@ -216,6 +219,8 @@ class _TicketVideoViewState extends State<TicketVideoView> {
       await controller.initialize();
       if (!mounted || controller != _controller) return;
       if (at > Duration.zero) await controller.seekTo(at);
+      // A new controller starts with sound; a muted video stays muted.
+      if (_volume != 1) await controller.setVolume(_volume);
       if (play) await controller.play();
     } on Object {
       if (mounted && controller == _controller) {
@@ -239,21 +244,23 @@ class _TicketVideoViewState extends State<TicketVideoView> {
       if (!_renewing) unawaited(_recover());
       return;
     }
+    if (value.isPlaying && value.position != _position) _progressed = true;
     _position = value.position;
     _wasPlaying = value.isPlaying;
+    _volume = value.volume;
     setState(() {});
   }
 
   /// A failure after the start: a new ticket, at the position and in the state of before.
   Future<void> _recover() async {
     final renew = widget.renew;
-    final last = _renewedAt;
-    if (renew == null || (last != null && _position <= last)) {
+    if (renew == null || (_renewed && !_progressed)) {
       setState(() => _failed = true);
       return;
     }
     _renewing = true;
-    _renewedAt = _position;
+    _renewed = true;
+    _progressed = false;
     try {
       final url = await renew();
       if (!mounted) return;

@@ -503,10 +503,13 @@ void main() {
       );
       final session = h.progress.sessionFileOf(first.key)!;
       await attach.retry(first.key);
-      final release = (await h.db.outboxDao.allEntries()).firstWhere(
-        (e) => e.kind == UploadOps.releaseUpload,
+      // The release may already be sent: the server's delete of that session is the proof.
+      await eventually(
+        'old session released',
+        () async => h.server
+            .requestsOf('deleteFile')
+            .any((r) => r.path.contains(session)),
       );
-      expect(decodePayload(release.payload)['file_id'], session);
     });
 
     // AUD-PKG-Q03 (#1247): all or none, and two calls at once respect the limit.

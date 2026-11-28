@@ -133,6 +133,8 @@ void main() {
     final first = opened.single;
     await tester.tap(find.byKey(const ValueKey('file.video.play')));
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('file.video.mute')));
+    await tester.pump();
     first.advance(const Duration(seconds: 42));
     await tester.pump();
     first.fail();
@@ -144,6 +146,7 @@ void main() {
     expect(second.url.queryParameters['ticket'], 'r1');
     expect(second.seeks, [const Duration(seconds: 42)]);
     expect(second.value.isPlaying, isTrue);
+    expect(second.value.volume, 0, reason: 'a muted video stays muted');
     expect(first.disposed, isTrue);
     expect(find.byKey(const ValueKey('file.video.failed')), findsNothing);
 
@@ -152,6 +155,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(renewals, 1);
     expect(find.text(en.fileMediaFailed), findsOneWidget);
+  });
+
+  testWidgets('progress after a renewal counts also behind the renewal point', (
+    tester,
+  ) async {
+    await pumpView(tester);
+    final first = opened.single;
+    await tester.tap(find.byKey(const ValueKey('file.video.play')));
+    await tester.pump();
+    first.advance(const Duration(seconds: 42));
+    await tester.pump();
+    first.fail();
+    await tester.pumpAndSettle();
+    final second = opened.last;
+    // The person seeks back and plays on, then the ticket expires again.
+    await second.seekTo(const Duration(seconds: 10));
+    await tester.pump();
+    second.advance(const Duration(seconds: 20));
+    await tester.pump();
+    second.fail();
+    await tester.pumpAndSettle();
+    expect(renewals, 2);
+    expect(find.byKey(const ValueKey('file.video.failed')), findsNothing);
   });
 
   testWidgets('without a way to renew, a failure shows the error text', (

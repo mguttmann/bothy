@@ -265,7 +265,18 @@ final class AttachController extends ChangeNotifier {
         }
         return _refuse(FileUnreadable(f.name), files);
       }
-      _items.add(await _hold(source, key: key));
+      final PendingAttachment held;
+      try {
+        held = await _hold(source, key: key);
+      } on Object {
+        // The outbox refused the entry: the files of this call go again before the error.
+        await _deleteFolder(dir);
+        for (final done in added) {
+          await remove(done);
+        }
+        rethrow;
+      }
+      _items.add(held);
       added.add(key);
       notifyListeners();
     }
