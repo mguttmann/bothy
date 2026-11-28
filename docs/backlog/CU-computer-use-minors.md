@@ -111,3 +111,9 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - C1 logs the action name as `code` for a result that keeps the action's text before a lost
       overview (`server.go` `callTool`), as `batch` already does; the kept text still has its
       `image:` line although the image is dropped.
+- FIX-CU-MONITOR (delta red team of round 4, 28.11.):
+    - Windows `Controller::send` ignores the result of sending the reduced `done` and still
+      reports its image, unlike the last line, which reports a failed write; harmless, because the
+      transport reports the broken channel anyway.
+    - Chapter 27 9.4 (row `done`) names `seq`, `screen` and `view` for the last refusal but not
+      `op` and the empty `app` that go with it.
