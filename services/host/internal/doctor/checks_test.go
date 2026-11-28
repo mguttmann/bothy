@@ -30,6 +30,14 @@ func TestHD1(t *testing.T) {
 			x.cfg.SessionUsers = []string{alex, "BOTHY-S-ALEX"}
 		}, CodeSessionUserDuplicate},
 		{"service user as session user", func(x *tw) { x.cfg.SessionUsers = []string{alex, svc} }, CodeSessionUserIsService},
+		// Windows: the service runs as the virtual account NT SERVICE\bothy-host, and the bare name
+		// of a session user resolves to that account (TM-T13, run 46131825212, V1-13/13).
+		{"service account under another name", func(x *tw) {
+			x.env.ServiceUser = `NT SERVICE\` + svc
+			x.w.AddUser(x.env.ServiceUser, "S-1-5-80-1-2-3-4-5", `C:\Windows\ServiceProfiles\bothy-host`, false)
+			x.w.AddUser("bothy-host-alias", "S-1-5-80-1-2-3-4-5", `C:\Windows\ServiceProfiles\bothy-host`, false)
+			x.cfg.SessionUsers = []string{alex, "bothy-host-alias"}
+		}, CodeSessionUserIsService},
 		{"unknown user", func(x *tw) { x.cfg.SessionUsers = []string{alex, "bothy-s-ghost"} }, CodeUserMissing},
 		{"unknown service user", func(x *tw) { x.env.ServiceUser = "bothy-ghost" }, CodeUserMissing},
 		{"invalid name", func(x *tw) {
@@ -137,8 +145,9 @@ func TestHD3(t *testing.T) {
 
 type errProbe struct{}
 
-func (errProbe) SudoWithoutPassword(context.Context) (bool, error) { return false, errors.New("x") }
-func (errProbe) PtraceScope() (int, error)                         { return 0, errors.New("x") }
+func (errProbe) SudoWithoutPassword(context.Context) (bool, error)    { return false, errors.New("x") }
+func (errProbe) PtraceScope() (int, error)                            { return 0, errors.New("x") }
+func (errProbe) IntegrityProtectionOff(context.Context) (bool, error) { return false, errors.New("x") }
 
 func TestHD4(t *testing.T) {
 	for name, setup := range map[string]func(x *tw){

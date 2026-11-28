@@ -150,9 +150,12 @@ func TestPlatform_TMT26(t *testing.T) {
 	switch {
 	case runtime.GOOS == "darwin" && sipDisabled():
 		// Without System Integrity Protection macOS lets a debugger of the same user attach to a
-		// process with the hardened runtime, so this part has nothing to prove here; the hosted
-		// macOS runner runs without it (docs/decisions.d/V1-13.md, V1-13/7).
-		t.Log("System Integrity Protection is off on this machine: the attach part of TM-T26 is not provable here")
+		// process with the hardened runtime, so the attach cannot fail here; the hosted macOS
+		// runner runs without it. doctor must warn about such a host instead (V1-13/7, V1-13/10,
+		// V1-13/13).
+		if !strings.Contains(out, "HD10 WARN sip_disabled") {
+			t.Errorf("System Integrity Protection is off and doctor does not warn:\n%s", out)
+		}
 	case attachSucceeds(t, userA):
 		t.Error("a process of the session user attached to its helper")
 	}

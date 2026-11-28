@@ -519,7 +519,7 @@ entries:
   threats: []
 - id: TM-T26
   title: A process of the session user ends the helper and listens on the endpoint of the channel, or creates the named pipe first; a second one tries to attach to the running helper (`ptrace`, `task_for_pid`, `OpenProcess` with write access); an owner opens on another person's host
-  expected: the fake helper gets no frame and no plaintext, HD10 not passed, and `reported_doctor` names this session user for HD10, no session; attaching fails; the client shows the warning before the step-up (widget test), audit `foreign_assignee = true`
+  expected: the fake helper gets no frame and no plaintext, HD10 not passed, and `reported_doctor` names this session user for HD10, no session; attaching fails (on macOS without System Integrity Protection HD10 warns `sip_disabled` instead); the client shows the warning before the step-up (widget test), audit `foreign_assignee = true`
   runs:
   - *id001
   - kind: platform

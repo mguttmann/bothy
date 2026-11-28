@@ -112,3 +112,39 @@ func TestPipeCloseEndsAccept(t *testing.T) {
 		t.Fatal("Close did not end the waiting Accept")
 	}
 }
+
+// TestListenPipeOwnerIsTheCreator: the owner of a pipe is the user of the process that created
+// it, also when that user is an administrator, whose token makes BUILTIN\Administrators the
+// default owner. DialAdmin and DialHelper trust a pipe by its owner, so a host service whose
+// account is in Administrators answered no doctor run (TestPlatform_ServiceAccountGroups, run
+// 46131825212, V1-13/13). The hosted runner runs the tests elevated.
+func TestListenPipeOwnerIsTheCreator(t *testing.T) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := u.User.Sid.String()
+	path := fmt.Sprintf(`\\.\pipe\bothy-localchan-owner-test-%d`, os.Getpid())
+	l, err := ListenPipe(path, HelperPipeSDDL(sid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	go func() {
+		if c, err := l.Accept(); err == nil {
+			_ = c.Close()
+		}
+	}()
+	c, err := dialPipe(testkit.Context(t), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	owner, err := pipeOwner(c.Handle())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if owner != sid {
+		t.Errorf("pipe owner %s, want the creating user %s (elevated: %v)", owner, sid, windows.GetCurrentProcessToken().IsElevated())
+	}
+}
