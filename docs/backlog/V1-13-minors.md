@@ -24,3 +24,6 @@ them along.
   package is next touched.
 - `localchan.WithCreator` recognises an owner only at the start of the SDDL (`O:`); an SDDL with
   `G:` before `O:` would get a second owner. No caller passes one today (both start with `D:P`).
+- The error texts of the Windows pipes carry two prefixes ("localchan: winpipe: ..."), and the
+  no-listener test of `internal/session` (`listener_test.go`) allows `winpipe` by the name of the
+  package only (red team of 2f9d650c5).
