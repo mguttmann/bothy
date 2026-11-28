@@ -31,3 +31,10 @@ them along.
 - `UnixProbe.IntegrityProtectionOff` (`internal/hostos/os_darwin.go`) looks for "status:
   disabled" only; a custom SIP configuration ("unknown (Custom Configuration)" with "Debugging
   Restrictions: disabled") allows the attach without a warning (red team of e6c462b8b).
+- `docs/decisions.d/AUD-misc-misc-01.md` says the locked Windows profiles are "open with a
+  ticket of its own" without naming the ticket, and its next line ("Either the profiles ... or
+  the system drive") is partly overtaken by run 46164562499 (red team of f7d0c3789).
+- `TestEndAfterWriteKeepsTheFirstEnd` would only fail at the testkit context deadline if the
+  loop condition `s.ended == nil` of `endAfterWrite` were dropped (red team of f7d0c3789).
+- The 30-second `DeleteProfile` retry of V1-13/15 stays although run 46164562499 shows it does
+  not unload the profiles; it lengthens each failing Windows cleanup (red team of f7d0c3789).

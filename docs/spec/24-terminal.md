@@ -446,7 +446,11 @@ flowchart LR
        (https://www.kernel.org/doc/html/latest/admin-guide/LSM/Yama.html, retrieved 2026-10-10
        [verified]); for macOS and Windows [assumed], the build ticket proves it with TM-T26. A
        macOS host without System Integrity Protection lets a debugger of the same user attach
-       despite the hardened runtime (platform run 46116195975): HD10 warns there with
+       despite the hardened runtime (the attach observed in the macOS job 140890478187 of platform
+       run 46116195975 of 2026-11-28, retrieved 2026-11-28 [verified]; that SIP was off there,
+       derived from another job of the same run, decision V1-13/7 [derived]; Apple's page
+       https://developer.apple.com/documentation/security/disabling-and-enabling-system-integrity-protection,
+       retrieved 2026-11-28, does not describe it [verified: not found]): HD10 warns there with
        `sip_disabled`, and TM-T26 checks that warning instead of the attach (V1-13/10).
 
     Limit, honestly: Processes of a session user reach the shells of the same
