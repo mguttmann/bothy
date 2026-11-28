@@ -657,9 +657,12 @@ holds them generic and closed ([26-builtin-agents.md](../../../../docs/spec/26-b
   the template with its draft as `agent_definition.v1` (`origin.kind` `template`); `Load` reads
   the shipped templates (one that fails stops the start) and then the private folder: a slug a
   shipped template has is skipped with the log reason `template_slug_taken`, a folder that fails
-  or whose name is no slug with `template_invalid` (attribute `bothy.reason`, no other value),
-  a file at its root is ignored, and a folder that cannot be read stops the start naming
-  `agents.templates_dir`. The folder is read once at start; a change needs a restart. The gate's
+  or whose name is no slug with `template_invalid`, a template folder whose files cannot be read
+  with `template_unreadable` (attributes `bothy.reason`, `bothy.template.slug`, for an invalid
+  one `bothy.template.findings` with every `<file>: <rule>`, for an unreadable one `error.type`
+  `permission_denied`, `not_found` or `io_error`); a file larger than the largest text of the
+  definition limits is a finding and is never read; a file at its root is ignored, and a private
+  folder that cannot be read stops the start naming `agents.templates_dir`. The folder is read once at start; a change needs a restart. The gate's
   content rules (hosts, paths, names, secret-looking values, deny lists) run in the repository
   only.
 - `app/templates.go`: `TemplateService` implements the port `agents.Templates`:

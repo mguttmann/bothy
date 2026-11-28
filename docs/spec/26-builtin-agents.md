@@ -604,7 +604,11 @@ the text after the frontmatter as `body`; it is checked with 4.3 for the tool cl
 2. `agents.templates_dir` (default empty) names a folder outside the repository with private
    templates of the same layout, read at start. A private template whose slug equals a shipped one
    is skipped with the log code `template_slug_taken`; one that fails the schema is skipped with
-   `template_invalid` (log attribute `bothy.reason`); a file at the root of the folder is
+   `template_invalid`, and one whose files cannot be read with `template_unreadable` (log
+   attribute `bothy.reason`, the folder name in `bothy.template.slug`, the findings of an invalid
+   template as `<file>: <rule>` in `bothy.template.findings`, the class of a read error in
+   `error.type`); a file larger than the largest text a definition allows is a finding and is not
+   read; a file at the root of the folder is
    ignored, and a folder that cannot be read stops the start. Private templates never enter the
    repository (D-A1-25).
 3. `listAgentTemplates` answers the shipped templates by slug, then the private ones by slug,

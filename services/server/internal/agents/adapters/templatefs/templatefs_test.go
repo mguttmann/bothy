@@ -224,6 +224,7 @@ func TestPrivateFolder(t *testing.T) {
 		t.Fatalf("templates %v, want %v", got, want)
 	}
 	var reasons []string
+	findings := map[string]string{}
 	for line := range strings.SplitSeq(strings.TrimSpace(buf.String()), "\n") {
 		var rec map[string]any
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
@@ -232,11 +233,101 @@ func TestPrivateFolder(t *testing.T) {
 		if rec["msg"] != "agents: a private template is skipped" || rec["level"] != "WARN" {
 			t.Errorf("log %v", rec)
 		}
-		reasons = append(reasons, rec["bothy.reason"].(string))
+		reason := rec["bothy.reason"].(string)
+		reasons = append(reasons, reason)
+		slug, _ := rec["bothy.template.slug"].(string)
+		list, _ := rec["bothy.template.findings"].([]any)
+		var texts []string
+		for _, f := range list {
+			texts = append(texts, f.(string))
+		}
+		findings[reason+":"+slug] = strings.Join(texts, "\n")
 	}
 	slices.Sort(reasons)
 	if want := []string{"template_invalid", "template_invalid", "template_slug_taken"}; !slices.Equal(reasons, want) {
 		t.Fatalf("reasons %v, want %v", reasons, want)
+	}
+	// Finding srv-agents-14: the log names the folder and, for an invalid template, every finding.
+	for key, want := range map[string]string{
+		"template_invalid:broken":            "hooks.json: file outside the layout",
+		"template_invalid:Bad_Slug":          "slug outside",
+		"template_slug_taken:writing-helper": "",
+	} {
+		got, ok := findings[key]
+		if !ok || !strings.Contains(got, want) || (want == "" && got != "") {
+			t.Errorf("log of %s: findings %q, want %q (all: %v)", key, got, want, findings)
+		}
+	}
+}
+
+// TestPrivateFolderUnreadable (finding srv-agents-14): a template folder that cannot be read is
+// skipped with template_unreadable, not template_invalid, and the start goes on.
+func TestPrivateFolderUnreadable(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a folder without permissions")
+	}
+	dir := t.TempDir()
+	copyTemplate(t, "writing-helper", dir, "locked")
+	locked := filepath.Join(dir, "locked")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	var buf bytes.Buffer
+	if _, err := templatefs.Load(templates.FS(), dir, limits(t), logged(&buf)); err != nil {
+		t.Fatal(err)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &rec); err != nil {
+		t.Fatalf("log %q: %v", buf.String(), err)
+	}
+	if rec["bothy.reason"] != "template_unreadable" || rec["bothy.template.slug"] != "locked" || rec["error.type"] != "permission_denied" {
+		t.Fatalf("log %v", rec)
+	}
+}
+
+// unopened is a folder whose file deny cannot be opened: a check that reads it fails.
+type unopened struct {
+	fstest.MapFS
+	deny string
+}
+
+// Open implements fs.FS.
+func (u unopened) Open(name string) (fs.File, error) {
+	if name == u.deny {
+		return nil, errors.New("the file was opened")
+	}
+	return u.MapFS.Open(name)
+}
+
+// ReadFile implements fs.ReadFileFS like Open.
+func (u unopened) ReadFile(name string) ([]byte, error) {
+	if name == u.deny {
+		return nil, errors.New("the file was opened")
+	}
+	return u.MapFS.ReadFile(name)
+}
+
+// TestReadRefusesALargeFileUnread (finding srv-agents-14): a file larger than any text a
+// definition allows is a problem of its file and is never read.
+func TestReadRefusesALargeFileUnread(t *testing.T) {
+	t.Parallel()
+	lim := limits(t)
+	big := bytes.Repeat([]byte("x"), max(lim.InstructionsMaxBytes, lim.SkillBodyMaxBytes)+1)
+	fsys := unopened{MapFS: fstest.MapFS{
+		"template.yaml":        {Data: []byte("name: Notes\ndescription: Takes notes.\nversion: 1.0.0\ntool_class_wish: chat\nskills: [note]\n")},
+		"CLAUDE.md":            {Data: []byte("Take notes.\n")},
+		"skills/note/SKILL.md": {Data: []byte("---\nname: note\ndescription: Notes.\n---\nBody.\n")},
+		"notes.bin":            {Data: big},
+	}, deny: "notes.bin"}
+	_, err := templatefs.Read(fsys, "notes", lim)
+	var inv *templatefs.InvalidError
+	if !errors.As(err, &inv) {
+		t.Fatalf("error %v", err)
+	}
+	if joined := strings.Join(inv.Problems, "\n"); !strings.Contains(joined, "notes.bin: larger than the definition limits allow") {
+		t.Fatalf("problems %q", joined)
 	}
 }
 

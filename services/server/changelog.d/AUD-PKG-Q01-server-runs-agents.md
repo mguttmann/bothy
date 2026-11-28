@@ -19,3 +19,7 @@
   `operator_config` is `unknown_member` instead of `unknown_key`, and a value outside its pattern
   (`adapter_kind`, `operator_config.default_model`, a session model or currency, a consumer name)
   is `pattern_mismatch` instead of `pattern`.
+- A private agent template that the start skips is logged with its folder name and, when it is
+  invalid, every finding as file and rule; a folder whose files cannot be read is logged as
+  `template_unreadable` with the class of the error instead of `template_invalid`, and a file
+  larger than any text a definition allows is refused without reading it.
