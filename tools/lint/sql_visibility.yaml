@@ -399,6 +399,9 @@ exceptions:
   - query: runs.LockHeldRunsOfMessage
     category: system_job
     reason: "the subscriber of files.FileFinalized locks the queued held runs of the finalized file's message, without a principal, to release their agent.invocation; nothing of the rows leaves before the delivery decides agent.invoke (M3-07)"
+  - query: runs.LockActiveRunsOfMessage
+    category: system_job
+    reason: "the subscriber of messaging.MessageDeleted locks the active runs whose triggering message was deleted, without a principal, to stop them as a stop by the deleting person; message.delete was authorized, and nothing of the rows leaves the server (AUD-Q01/1)"
   - query: runs.LockActiveRunsByStarter
     category: system_job
     reason: "the in-transaction subscriber of authorize.AccessChanged locks the active runs started by the principals whose access the committed change removes, keeps those whose channel they lost and sends their agent run.cancel_requested; nothing of the rows leaves the server (R-SY-11, M2-09)"
