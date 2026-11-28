@@ -52,12 +52,14 @@ const (
 
 // The log reasons of a skipped private template (26 7.2).
 const (
-	ReasonSlugTaken = "template_slug_taken"
-	ReasonInvalid   = "template_invalid"
+	ReasonSlugTaken  = "template_slug_taken"
+	ReasonInvalid    = "template_invalid"
+	ReasonUnreadable = "template_unreadable"
 )
 
-// msgSkipped is the constant log message of a skipped private template; the reason is the only
-// attribute (docs/observability/signals.md 7).
+// msgSkipped is the constant log message of a skipped private template; its attributes are the
+// reason, the folder name and, for an invalid template, the findings (docs/observability/signals.md
+// 5.3), or for an unreadable one the class of the error.
 const msgSkipped = "agents: a private template is skipped"
 
 // The members of agent_template.v1 and the required ones; model_hint, required_secrets and
@@ -76,6 +78,9 @@ var (
 	versionForm  = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 	toolClasses  = []string{string(definition.Chat), string(definition.Scoped), string(definition.Host)}
 )
+
+// slugProblem is the problem of a folder name that is no slug.
+const slugProblem = "slug outside ^[a-z0-9][a-z0-9-]{0,63}$"
 
 // InvalidError is the refusal of a template: one problem per finding as "<file>: <rule>", never
 // a value of the template.
@@ -124,9 +129,9 @@ func (r *reader) add(rel, detail string) {
 func Read(fsys fs.FS, slug string, lim definition.Limits) (agents.Template, error) {
 	r := &reader{slug: slug, dirs: map[string]bool{}, texts: map[string]string{}}
 	if !definition.ValidSkillName(slug) {
-		r.add("", "slug outside ^[a-z0-9][a-z0-9-]{0,63}$")
+		r.add("", slugProblem)
 	}
-	if err := r.readFiles(fsys); err != nil {
+	if err := r.readFiles(fsys, max(lim.InstructionsMaxBytes, lim.SkillBodyMaxBytes)); err != nil {
 		return agents.Template{}, err
 	}
 	r.schema()
@@ -150,7 +155,9 @@ func Read(fsys fs.FS, slug string, lim definition.Limits) (agents.Template, erro
 }
 
 // readFiles walks the folder: symbolic links are problems, regular files are read as UTF-8 text.
-func (r *reader) readFiles(fsys fs.FS) error {
+// A file larger than maxBytes, the largest text a definition allows, is a problem and is not read;
+// maxBytes 0 reads every file.
+func (r *reader) readFiles(fsys fs.FS, maxBytes int) error {
 	return fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -167,18 +174,35 @@ func (r *reader) readFiles(fsys fs.FS) error {
 		case !d.Type().IsRegular():
 			r.add(p, "not a regular file")
 		default:
-			data, err := fs.ReadFile(fsys, p)
-			if err != nil {
-				return err
-			}
-			if !utf8.Valid(data) {
-				r.add(p, "not UTF-8 text")
-				return nil
-			}
-			r.texts[p] = string(data)
+			return r.readFile(fsys, p, d, maxBytes)
 		}
 		return nil
 	})
+}
+
+// readFile reads the regular file p as UTF-8 text; a file larger than maxBytes (when above 0) is
+// a problem and is not read.
+func (r *reader) readFile(fsys fs.FS, p string, d fs.DirEntry, maxBytes int) error {
+	if maxBytes > 0 {
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if info.Size() > int64(maxBytes) {
+			r.add(p, "larger than the definition limits allow")
+			return nil
+		}
+	}
+	data, err := fs.ReadFile(fsys, p)
+	if err != nil {
+		return err
+	}
+	if !utf8.Valid(data) {
+		r.add(p, "not UTF-8 text")
+		return nil
+	}
+	r.texts[p] = string(data)
+	return nil
 }
 
 // oneLine reports whether v is a non-blank string without control or bidi characters.
@@ -477,7 +501,8 @@ func (r *reader) definition(lim definition.Limits) definition.Definition {
 // private templates of the folder privateDir (agents.templates_dir; empty means none), and returns
 // them in this order, each part by slug. A private template whose slug a shipped one has is
 // skipped with the log reason template_slug_taken; a private folder that is no valid template, or
-// whose name is no slug, with template_invalid; a file at the root of the private folder is
+// whose name is no slug, with template_invalid and its findings; one that cannot be read with
+// template_unreadable and the class of the error; a file at the root of the private folder is
 // ignored. The folder is read once; a change needs a restart.
 //
 // Errors: a shipped template that fails (the template gate holds them), and a privateDir that is
@@ -515,9 +540,9 @@ func Load(shipped fs.FS, privateDir string, lim definition.Limits, log *slog.Log
 		if e.Type().IsRegular() {
 			continue
 		}
-		t, reason := readPrivate(privateDir, e, taken, lim)
-		if reason != "" {
-			log.LogAttrs(context.Background(), slog.LevelWarn, msgSkipped, slog.String(attr.Reason, reason))
+		t, skip := readPrivate(privateDir, e, taken, lim)
+		if skip.reason != "" {
+			skip.log(log, e.Name())
 			continue
 		}
 		out = append(out, t)
@@ -525,19 +550,58 @@ func Load(shipped fs.FS, privateDir string, lim definition.Limits, log *slog.Log
 	return out, nil
 }
 
-// readPrivate reads the entry e of the private folder dir as a private template; reason is the log
-// reason of a skipped entry and empty for a template.
-func readPrivate(dir string, e fs.DirEntry, taken map[string]bool, lim definition.Limits) (t agents.Template, reason string) {
+// log writes the warning of a skipped private template slug with its attributes.
+func (s skipped) log(log *slog.Logger, slug string) {
+	attrs := []slog.Attr{slog.String(attr.Reason, s.reason), slog.String(attr.TemplateSlug, slug)}
+	if len(s.findings) > 0 {
+		attrs = append(attrs, slog.Any(attr.TemplateFindings, s.findings))
+	}
+	if s.errorType != "" {
+		attrs = append(attrs, slog.String(attr.ErrorType, s.errorType))
+	}
+	log.LogAttrs(context.Background(), slog.LevelWarn, msgSkipped, attrs...)
+}
+
+// skipped is why readPrivate skipped an entry: the log reason, the findings of an invalid template
+// ("<file>: <rule>", never a value) and the class of the error of an unreadable one.
+type skipped struct {
+	reason    string
+	findings  []string
+	errorType string
+}
+
+// readPrivate reads the entry e of the private folder dir as a private template; a skipped entry
+// has a reason, a template none.
+func readPrivate(dir string, e fs.DirEntry, taken map[string]bool, lim definition.Limits) (agents.Template, skipped) {
 	switch {
-	case !e.IsDir() || !definition.ValidSkillName(e.Name()):
-		return agents.Template{}, ReasonInvalid
+	case !e.IsDir():
+		return agents.Template{}, skipped{reason: ReasonInvalid, findings: []string{"not a folder"}}
+	case !definition.ValidSkillName(e.Name()):
+		return agents.Template{}, skipped{reason: ReasonInvalid, findings: []string{slugProblem}}
 	case taken[e.Name()]:
-		return agents.Template{}, ReasonSlugTaken
+		return agents.Template{}, skipped{reason: ReasonSlugTaken}
 	}
 	t, err := Read(os.DirFS(filepath.Join(dir, e.Name())), e.Name(), lim)
-	if err != nil {
-		return agents.Template{}, ReasonInvalid
+	var inv *InvalidError
+	switch {
+	case errors.As(err, &inv):
+		return agents.Template{}, skipped{reason: ReasonInvalid, findings: inv.Problems}
+	case err != nil:
+		return agents.Template{}, skipped{reason: ReasonUnreadable, errorType: readErrorType(err)}
 	}
 	t.Source = agents.TemplatePrivate
-	return t, ""
+	return t, skipped{}
+}
+
+// readErrorType is the class of a read error of a template folder for error.type, never its text
+// (the text holds the path).
+func readErrorType(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "permission_denied"
+	case errors.Is(err, fs.ErrNotExist):
+		return "not_found"
+	default:
+		return "io_error"
+	}
 }

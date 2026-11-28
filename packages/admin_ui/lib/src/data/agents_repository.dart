@@ -114,6 +114,7 @@ final class AgentRuntimeInfo {
     this.modeMatches,
     this.evidence,
     this.warnings = const [],
+    this.degradedReasons = const [],
   });
 
   /// The state.
@@ -141,6 +142,10 @@ final class AgentRuntimeInfo {
   /// `billing_mode_unsupported`, `billing_evidence_unknown`, `tool_class_mismatch`, or codes this
   /// build does not know.
   final List<String> warnings;
+
+  /// The codes of why the adapter reports degraded (`degraded_reasons`, 09 4.8); empty unless
+  /// the state is degraded. The list is open: a code this build does not know is shown as is.
+  final List<String> degradedReasons;
 }
 
 /// An agent as the agent administration shows it (`Agent`).
@@ -779,6 +784,7 @@ AgentRecord agentRecordOf(Agent a) {
               method: evidence.method,
             ),
       warnings: p.warnings?.toList() ?? const [],
+      degradedReasons: p.degradedReasons?.toList() ?? const [],
     ),
     version: a.version,
     operatorConfig: {

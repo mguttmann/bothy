@@ -191,14 +191,14 @@ func CheckCard(in []ComponentInput, now time.Time, lim CardLimits) ([]CheckedCom
 	if err := lim.validate(); err != nil {
 		return nil, nil, err
 	}
-	c := &findings{}
+	c := &fieldErrors{}
 	switch {
 	case len(in) == 0:
 		c.add("/components", FieldRequired, "a card needs at least one component")
-		return nil, nil, c.err()
+		return nil, nil, c.failed(msgComponentRule)
 	case len(in) > lim.MaxPerMessage:
 		c.add("/components", FieldLimitReached, "the card has more components than component.max_per_message")
-		return nil, nil, c.err()
+		return nil, nil, c.failed(msgComponentRule)
 	}
 	out := make([]CheckedComponent, 0, len(in))
 	var canonical []byte
@@ -211,14 +211,14 @@ func CheckCard(in []ComponentInput, now time.Time, lim CardLimits) ([]CheckedCom
 		canonical = append(canonical, canon...)
 	}
 	if len(c.list) > 0 {
-		return nil, nil, c.err()
+		return nil, nil, c.failed(msgComponentRule)
 	}
 	return out, canonical, nil
 }
 
 // checkComponent checks one component at pointer p and returns its checked form and its part of
 // the canonical bytes; both are meaningless when c gained a finding.
-func checkComponent(c *findings, in ComponentInput, p string, now time.Time, lim CardLimits, customIDs map[string]bool) (CheckedComponent, []byte) {
+func checkComponent(c *fieldErrors, in ComponentInput, p string, now time.Time, lim CardLimits, customIDs map[string]bool) (CheckedComponent, []byte) {
 	out := CheckedComponent{CustomID: in.CustomID, Type: in.Type, SingleUse: true, RequiredCapability: in.RequiredCapability}
 	checkCustomID(c, in.CustomID, p+"/custom_id", lim.CustomIDMaxChars, customIDs)
 
@@ -270,7 +270,7 @@ func checkComponent(c *findings, in ComponentInput, p string, now time.Time, lim
 
 // checkCustomID checks custom_id at pointer p: not empty, a display text, at most maxChars code
 // points and unique within the card (a duplicate is reported on the later component).
-func checkCustomID(c *findings, id, p string, maxChars int, seen map[string]bool) {
+func checkCustomID(c *fieldErrors, id, p string, maxChars int, seen map[string]bool) {
 	switch {
 	case id == "":
 		c.add(p, FieldRequired, "custom_id is missing")
@@ -288,7 +288,7 @@ func checkCustomID(c *findings, id, p string, maxChars int, seen map[string]bool
 // restriction returns restricted_to of in, or its default: run_starter for an approve_actions
 // component (SEC-AI-4: the person who started the run decides an approval unless the agent says
 // otherwise), any for every other one. A value outside the list is a finding at p.
-func restriction(c *findings, in ComponentInput, p string) string {
+func restriction(c *fieldErrors, in ComponentInput, p string) string {
 	switch {
 	case in.RestrictedTo != "" && !oneOf(in.RestrictedTo, restrictions):
 		c.add(p, FieldInvalid, "restricted_to is not one of any, run_starter, owner")
@@ -323,10 +323,10 @@ func CheckDefinition(typ string, def json.RawMessage, lim CardLimits) (json.RawM
 	if lim.FormMaxFields < 1 {
 		return nil, errs.New(errs.CodeInternalError, "runs: the component limits are not configured")
 	}
-	c := &findings{}
+	c := &fieldErrors{}
 	parsed := parseDefinition(c, typ, def, "/definition", lim.FormMaxFields)
 	if len(c.list) > 0 {
-		return nil, c.err()
+		return nil, c.failed(msgComponentRule)
 	}
 	return encodeDefinition(normalizeDefinition(parsed)), nil
 }
@@ -345,26 +345,14 @@ func knownComponentType(typ string) bool {
 	return typ == ComponentButton || typ == ComponentSelect || typ == ComponentForm
 }
 
-// findings collects the field errors of one check, so a request learns every finding at once.
-type findings struct {
-	list []errs.FieldError
-}
-
-// add records one finding; detail names the rule and never the offending text.
-func (c *findings) add(pointer, code, detail string) {
-	c.list = append(c.list, errs.FieldError{Pointer: pointer, Code: code, Detail: detail})
-}
-
-// err returns the validation_failed error with every finding.
-func (c *findings) err() error {
-	return errs.New(errs.CodeValidationFailed, "the request breaks a rule of component.v1").WithFields(c.list...)
-}
+// msgComponentRule is the message of a refused component.v1 document.
+const msgComponentRule = "the request breaks a rule of component.v1"
 
 // parseDefinition decodes raw at pointer p into the typed definition of typ (a *buttonDefinition,
 // *selectDefinition or *formDefinition, members as received) and records every finding in c. It
 // returns nil when it recorded one. maxFields is component.form_max_fields; zero skips that
 // limit, for definitions that passed it when they were stored.
-func parseDefinition(c *findings, typ string, raw json.RawMessage, p string, maxFields int) any {
+func parseDefinition(c *fieldErrors, typ string, raw json.RawMessage, p string, maxFields int) any {
 	before := len(c.list)
 	if isAbsent(raw) {
 		c.add(p, FieldRequired, "the definition is missing")
@@ -401,7 +389,7 @@ func isAbsent(raw json.RawMessage) bool {
 type object map[string]json.RawMessage
 
 // decodeObject decodes raw as one JSON object; anything else is FieldInvalid at p.
-func decodeObject(c *findings, raw json.RawMessage, p string) (object, bool) {
+func decodeObject(c *fieldErrors, raw json.RawMessage, p string) (object, bool) {
 	obj, ok := objectMembers(raw)
 	if !ok {
 		c.add(p, FieldInvalid, "a JSON object is expected")
@@ -455,7 +443,7 @@ const (
 
 // closed records FieldInvalid at p when obj has a member outside allowed. The pointer names the
 // object, never the member, because the keys are agent text (SEC-T10).
-func closed(c *findings, obj object, p string, allowed ...string) {
+func closed(c *fieldErrors, obj object, p string, allowed ...string) {
 	for key := range obj {
 		if !oneOf(key, allowed) {
 			c.add(p, FieldInvalid, detailOutsideSet)
@@ -468,7 +456,7 @@ func closed(c *findings, obj object, p string, allowed ...string) {
 // textcheck.DisplayText. A required member that is absent or empty gives FieldRequired; a
 // member of another JSON type (null included) or with a rejected character gives FieldInvalid.
 // It returns nil for an absent member and for every finding.
-func text(c *findings, obj object, key, p string, required bool) *string {
+func text(c *fieldErrors, obj object, key, p string, required bool) *string {
 	raw, ok := obj[key]
 	if !ok {
 		if required {
@@ -505,7 +493,7 @@ func decodeString(raw json.RawMessage) (string, bool) {
 // integer decodes the member key of obj as a JSON integer (a number literal without fraction or
 // exponent); any other value gives FieldInvalid at p. It returns nil for an absent member and
 // for a finding.
-func integer(c *findings, obj object, key, p string) *int {
+func integer(c *fieldErrors, obj object, key, p string) *int {
 	raw, ok := obj[key]
 	if !ok {
 		return nil
@@ -520,7 +508,7 @@ func integer(c *findings, obj object, key, p string) *int {
 }
 
 // boolean decodes the member key of obj as a JSON boolean; any other value gives FieldInvalid.
-func boolean(c *findings, obj object, key, p string) *bool {
+func boolean(c *fieldErrors, obj object, key, p string) *bool {
 	raw, ok := obj[key]
 	if !ok {
 		return nil
@@ -546,7 +534,7 @@ func decodeBool(raw json.RawMessage) (v, ok bool) {
 
 // list decodes the required member key of obj as a non-empty JSON array: absent or empty gives
 // FieldRequired, another JSON type FieldInvalid at p.
-func list(c *findings, obj object, key, p string) []json.RawMessage {
+func list(c *fieldErrors, obj object, key, p string) []json.RawMessage {
 	raw, ok := obj[key]
 	if !ok {
 		c.add(p, FieldRequired, detailMissing)
@@ -565,7 +553,7 @@ func list(c *findings, obj object, key, p string) []json.RawMessage {
 }
 
 // parseButton decodes a button definition (Design note 4).
-func parseButton(c *findings, obj object, p string) *buttonDefinition {
+func parseButton(c *fieldErrors, obj object, p string) *buttonDefinition {
 	closed(c, obj, p, "label", "style", "icon", "value")
 	d := &buttonDefinition{}
 	if s := text(c, obj, "label", p+"/label", true); s != nil {
@@ -594,7 +582,7 @@ func parseButton(c *findings, obj object, p string) *buttonDefinition {
 }
 
 // parseSelect decodes a select definition (Design note 4).
-func parseSelect(c *findings, obj object, p string) *selectDefinition {
+func parseSelect(c *fieldErrors, obj object, p string) *selectDefinition {
 	closed(c, obj, p, "placeholder", "options", "min_values", "max_values")
 	d := &selectDefinition{Placeholder: text(c, obj, "placeholder", p+"/placeholder", false)}
 	items := list(c, obj, "options", p+"/options")
@@ -613,7 +601,7 @@ func parseSelect(c *findings, obj object, p string) *selectDefinition {
 }
 
 // parseOption decodes one option at pointer op; values holds the values of the options before it.
-func parseOption(c *findings, item json.RawMessage, op string, values map[string]bool) (selectOption, bool) {
+func parseOption(c *fieldErrors, item json.RawMessage, op string, values map[string]bool) (selectOption, bool) {
 	o, ok := decodeObject(c, item, op)
 	if !ok {
 		return selectOption{}, false
@@ -636,7 +624,7 @@ func parseOption(c *findings, item json.RawMessage, op string, values map[string
 // checkBounds checks min_values and max_values of d with their defaults against the number of
 // options: 0 <= min_values <= max_values, max_values >= 1 and at most the options. The finding
 // names the member that breaks the first rule that fails.
-func checkBounds(c *findings, d *selectDefinition, options int, p string) {
+func checkBounds(c *fieldErrors, d *selectDefinition, options int, p string) {
 	minV, maxV := defaultMinValues, defaultMaxValues
 	if d.MinValues != nil {
 		minV = *d.MinValues
@@ -657,7 +645,7 @@ func checkBounds(c *findings, d *selectDefinition, options int, p string) {
 }
 
 // parseForm decodes a form definition (Design note 4); maxFields zero skips the field limit.
-func parseForm(c *findings, obj object, p string, maxFields int) *formDefinition {
+func parseForm(c *fieldErrors, obj object, p string, maxFields int) *formDefinition {
 	closed(c, obj, p, "title", "submit_label", "fields")
 	d := &formDefinition{SubmitLabel: text(c, obj, "submit_label", p+"/submit_label", false)}
 	if s := text(c, obj, "title", p+"/title", true); s != nil {
@@ -687,7 +675,7 @@ const (
 )
 
 // parseField decodes one form field at pointer fp; names holds the names of the fields before it.
-func parseField(c *findings, o object, fp string, names map[string]bool) formField {
+func parseField(c *fieldErrors, o object, fp string, names map[string]bool) formField {
 	closed(c, o, fp, "name", "label", "type", "required", "max_length", "choices")
 	var f formField
 	if s := text(c, o, "name", fp+"/name", true); s != nil {
@@ -718,7 +706,7 @@ func parseField(c *findings, o object, fp string, names map[string]bool) formFie
 
 // maxLength decodes max_length of a field of type typ: an integer of at least one, only for
 // text and textarea. A field without a valid type ("") is not judged; its type finding stands.
-func maxLength(c *findings, o object, typ, p string) *int {
+func maxLength(c *fieldErrors, o object, typ, p string) *int {
 	n := integer(c, o, "max_length", p)
 	switch {
 	case n == nil || typ == "":
@@ -734,7 +722,7 @@ func maxLength(c *findings, o object, typ, p string) *int {
 // choices decodes the choices of a field of type typ: required for choice and only there, a
 // non-empty list of unique, non-empty display texts. An empty entry is refused because it could
 // not be drawn as a choice. A field without a valid type ("") is not judged.
-func choices(c *findings, o object, typ, p string) []string {
+func choices(c *fieldErrors, o object, typ, p string) []string {
 	_, given := o["choices"]
 	switch {
 	case typ == "":

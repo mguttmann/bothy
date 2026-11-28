@@ -13,7 +13,7 @@ import (
 
 // The world of 07 10 "Examples" as facts: space Support with operator Lotse (organization),
 // Texter (organization) and Assistent (personal), both with write on Support/Allgemein in the
-// guest cases. Alex has trigger on Support (AuthorHasTrigger), Sam only write.
+// guest cases. The rights of the people and agents are agent.invoke's, not Decide's (AUD-Q01/27).
 var (
 	msgM      = ids.ID{0x0a, 1}
 	threadT   = ids.ID{0x0b, 1}
@@ -27,15 +27,15 @@ var (
 )
 
 func lotse() domain.AgentFacts {
-	return domain.AgentFacts{ID: lotseID, Active: true, BillingMode: domain.BillingOrganization, WriteOnChannel: true}
+	return domain.AgentFacts{ID: lotseID, Active: true, BillingMode: domain.BillingOrganization}
 }
 
 func texter() domain.AgentFacts {
-	return domain.AgentFacts{ID: texterID, Active: true, BillingMode: domain.BillingOrganization, WriteOnChannel: true}
+	return domain.AgentFacts{ID: texterID, Active: true, BillingMode: domain.BillingOrganization}
 }
 
 func assistent() domain.AgentFacts {
-	return domain.AgentFacts{ID: assistID, Active: true, BillingMode: domain.BillingPersonal, WriteOnChannel: true}
+	return domain.AgentFacts{ID: assistID, Active: true, BillingMode: domain.BillingPersonal}
 }
 
 func ptr(a domain.AgentFacts) *domain.AgentFacts { return &a }
@@ -46,10 +46,9 @@ func mainMsg() domain.MessageTrigger {
 	return domain.MessageTrigger{
 		MessageID: msgM, ThreadID: threadT, ChannelID: channelC,
 		Origin: domain.OriginHuman, ChannelKind: domain.ChannelText, ThreadKind: domain.ThreadMain,
-		ChannelOperator:  ptr(lotse()),
-		Switches:         domain.Switches{RequireMention: true, AutoThread: true},
-		AuthorHasTrigger: true,
-		VoiceMode:        domain.VoiceOff,
+		ChannelOperator: ptr(lotse()),
+		Switches:        domain.Switches{RequireMention: true, AutoThread: true},
+		VoiceMode:       domain.VoiceOff,
 	}
 }
 
@@ -142,10 +141,6 @@ func TestDecide_AG03_MultipleAgentsMentioned(t *testing.T) {
 	cases := map[string]func(*domain.MessageTrigger){
 		"operator and guest": func(in *domain.MessageTrigger) { in.Mentioned = []domain.AgentFacts{lotse(), texter()} },
 		"two guests":         func(in *domain.MessageTrigger) { in.Mentioned = []domain.AgentFacts{texter(), assistent()} },
-		"author without trigger": func(in *domain.MessageTrigger) {
-			in.Mentioned = []domain.AgentFacts{lotse(), texter()}
-			in.AuthorHasTrigger = false
-		},
 		"in a thread": func(in *domain.MessageTrigger) {
 			*in = threadMsg()
 			in.Mentioned = []domain.AgentFacts{texter(), lotse(), texter()}
@@ -171,8 +166,6 @@ func TestDecide_AG03_MultipleAgentsMentioned(t *testing.T) {
 // write gives agent_not_allowed_here; so does a personal agent (R-AG-22) and the channel's current
 // operator in a thread with another fixed operator (R-DM-12); step 3 comes before step 4.
 func TestDecide_AG04_GuestNotAllowed(t *testing.T) {
-	noWrite := texter()
-	noWrite.WriteOnChannel = false
 	cases := []struct {
 		name  string
 		build func() domain.MessageTrigger
@@ -180,12 +173,6 @@ func TestDecide_AG04_GuestNotAllowed(t *testing.T) {
 		{"guests not allowed", func() domain.MessageTrigger {
 			in := mainMsg()
 			in.Mentioned = []domain.AgentFacts{texter()}
-			return in
-		}},
-		{"guest without write", func() domain.MessageTrigger {
-			in := mainMsg()
-			in.Switches.AllowMentionedAgents = true
-			in.Mentioned = []domain.AgentFacts{noWrite}
 			return in
 		}},
 		{"personal agent with write", func() domain.MessageTrigger {
@@ -198,12 +185,6 @@ func TestDecide_AG04_GuestNotAllowed(t *testing.T) {
 			in := threadMsg()
 			in.ThreadOperator = ptr(texter())
 			in.Mentioned = []domain.AgentFacts{lotse()}
-			return in
-		}},
-		{"author without trigger", func() domain.MessageTrigger {
-			in := mainMsg()
-			in.AuthorHasTrigger = false
-			in.Mentioned = []domain.AgentFacts{texter()}
 			return in
 		}},
 	}
@@ -317,29 +298,28 @@ func TestDecide_AG06_ActiveRunOtherAgent(t *testing.T) {
 	})
 }
 
-// TestDecide_GuestRule is the guest rule of 09 3.6 and 05 section 5 point 3 as a table test: a
-// guest exactly for allowed, write and organization when the agent is not the operator.
+// TestDecide_GuestRule is the part of the guest rule of 09 3.6 that runs decides, as a table test:
+// a guest exactly for allowed and organization when the agent is not the operator; its own write
+// on the channel is agent.invoke's (AUD-Q01/27).
 func TestDecide_GuestRule(t *testing.T) {
 	for _, allow := range []bool{false, true} {
-		for _, write := range []bool{false, true} {
-			for _, billing := range []domain.BillingMode{domain.BillingOrganization, domain.BillingPersonal} {
-				for _, isOp := range []bool{false, true} {
-					a := domain.AgentFacts{ID: robotID, Active: true, BillingMode: billing, WriteOnChannel: write}
-					in := threadMsg()
-					if isOp {
-						in.ThreadOperator = ptr(a)
-					}
-					in.Switches.AllowMentionedAgents = allow
-					in.Mentioned = []domain.AgentFacts{a}
-					d := mustDecide(t, in)
-					switch {
-					case isOp:
-						wantInvoke(t, d, robotID, true, false)
-					case allow && write && billing == domain.BillingOrganization:
-						wantInvoke(t, d, robotID, true, true)
-					default:
-						wantReject(t, d, domain.StepMentions, domain.ReasonAgentNotAllowedHere)
-					}
+		for _, billing := range []domain.BillingMode{domain.BillingOrganization, domain.BillingPersonal} {
+			for _, isOp := range []bool{false, true} {
+				a := domain.AgentFacts{ID: robotID, Active: true, BillingMode: billing}
+				in := threadMsg()
+				if isOp {
+					in.ThreadOperator = ptr(a)
+				}
+				in.Switches.AllowMentionedAgents = allow
+				in.Mentioned = []domain.AgentFacts{a}
+				d := mustDecide(t, in)
+				switch {
+				case isOp:
+					wantInvoke(t, d, robotID, true, false)
+				case allow && billing == domain.BillingOrganization:
+					wantInvoke(t, d, robotID, true, true)
+				default:
+					wantReject(t, d, domain.StepMentions, domain.ReasonAgentNotAllowedHere)
 				}
 			}
 		}
@@ -348,28 +328,6 @@ func TestDecide_GuestRule(t *testing.T) {
 		in := threadMsg()
 		in.Switches.AllowMentionedAgents = true
 		wantInvoke(t, mustDecide(t, in), lotseID, false, false)
-	})
-}
-
-// TestDecide_TriggerRight is R-AG-05: without trigger only an explicit mention is rejected.
-func TestDecide_TriggerRight(t *testing.T) {
-	t.Run("mention without trigger", func(t *testing.T) {
-		in := mainMsg()
-		in.AuthorHasTrigger = false
-		in.Mentioned = []domain.AgentFacts{lotse()}
-		wantReject(t, mustDecide(t, in), domain.StepTriggerRight, domain.ReasonNoTriggerRight)
-	})
-	t.Run("free response without trigger", func(t *testing.T) {
-		in := mainMsg()
-		in.AuthorHasTrigger = false
-		in.Switches.FreeResponse = true
-		wantNone(t, mustDecide(t, in), domain.StepTriggerRight)
-	})
-	t.Run("without trigger during the operator's run", func(t *testing.T) {
-		in := threadMsg()
-		in.AuthorHasTrigger = false
-		in.ActiveRun = &domain.ActiveRun{RunID: runR, AgentID: lotseID}
-		wantNone(t, mustDecide(t, in), domain.StepTriggerRight)
 	})
 }
 
@@ -395,8 +353,8 @@ func TestDecide_OperatorRules(t *testing.T) {
 	})
 }
 
-// TestDecide_Voice is 09 13 and D-M2-04-2: the transcription path decides after the trigger right
-// and before the target.
+// TestDecide_Voice is 09 13 and D-M2-04-2: the transcription path decides after the candidate and
+// before the target.
 func TestDecide_Voice(t *testing.T) {
 	voice := func(mode domain.VoiceMode, voiceInput bool) domain.MessageTrigger {
 		in := threadMsg()
@@ -433,11 +391,6 @@ func TestDecide_Voice(t *testing.T) {
 		in := voice(domain.VoiceOff, false)
 		in.ActiveRun = &domain.ActiveRun{RunID: runR, AgentID: lotseID}
 		wantReject(t, mustDecide(t, in), domain.StepVoice, domain.ReasonVoiceUnsupported)
-	})
-	t.Run("trigger right before voice", func(t *testing.T) {
-		in := voice(domain.VoiceOff, false)
-		in.AuthorHasTrigger = false
-		wantNone(t, mustDecide(t, in), domain.StepTriggerRight)
 	})
 	t.Run("no auto thread without path", func(t *testing.T) {
 		in := mainMsg()

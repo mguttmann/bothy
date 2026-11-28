@@ -36,8 +36,6 @@ Evaluated in this order; the first row that decides wins, and `Decision.Step` na
 | `mentions` | E = {A}, otherwise | `reject` | `agent_not_allowed_here` |
 | `mentions` | E empty, an operator exists and (`FreeResponse` or (main and not `RequireMention`) or (thread and not `ThreadRequireMention`)) | candidate operator, not mentioned | |
 | `mentions` | E empty, otherwise | `none` | |
-| `trigger_right` | not `AuthorHasTrigger` and the candidate was mentioned | `reject` | `no_trigger_right` |
-| `trigger_right` | not `AuthorHasTrigger` and the candidate was not mentioned | `none` | |
 | `thread_operator` | the candidate is the fixed operator of the thread (not a guest) and `ThreadOperatorOutside` (addendum of 2026-10-30) | `reject` | `operator_not_in_channel` |
 | `voice` | `Voice` and no transcription path | `reject` | `voice_unsupported` |
 | target | main thread and `AutoThread`: target is a new thread (`NewThread`); otherwise the thread of M | | |
@@ -45,7 +43,8 @@ Evaluated in this order; the first row that decides wins, and `Decision.Step` na
 | `active_run` | target is the thread of M, `ActiveRun` set, another agent | `reject` | `run_active_other_agent` |
 | `invoke_check` | otherwise | `invoke` | |
 
-- Guest rule (09 3.6, 05 section 5 point 3): a mentioned agent that is not the operator of the thread is a guest exactly when `AllowMentionedAgents`, its own `WriteOnChannel` and `BillingMode = organization` (R-AZ-19, R-AG-22). A mentioned operator is never a guest. The channel's current operator mentioned in a thread with another fixed operator is a guest candidate like any other agent (R-DM-12). `Active` is not part of the rule; step 7 checks it.
+- Rights are not inputs (AUD-Q01/27): the author's trigger (09 3.4 step 4) and the agent's own write on the channel (05 section 5 point 3) are decided by `agent.invoke` in step 7 alone; the acceptance checks a candidate without mention in filter mode first, so a person without trigger who did not mention it stays unanswered (R-AG-05), and maps `level_insufficient` and `no_grant` to `no_trigger_right` (`Settle`). When `Decide` rejects what `agent.invoke` allowed, the acceptance fails closed, logs `trigger_decision_mismatch` and counts it in `bothy.authz.errors` (alert `BothyAuthzError`); a command counts `command_decision_mismatch`.
+- Guest rule (09 3.6): a mentioned agent that is not the operator of the thread is a guest candidate exactly when `AllowMentionedAgents` and `BillingMode = organization` (R-AZ-19, R-AG-22); its own write on the channel and its activity are checked by `agent.invoke` in step 7. A mentioned operator is never a guest. The channel's current operator mentioned in a thread with another fixed operator is a guest candidate like any other agent (R-DM-12).
 - Transcription path (09 13, D-M2-04-2): `voice.transcription_mode = service`, or `agent` and the candidate's effective `voice_input`; `off` has none. With a path, `Transcript` is `service` or `agent`.
 - New thread (09 3.7): `ChannelID`, `ParentMessageID = M`, `OperatorAgentID` = the channel's effective operator (zero when none), `Title = ""`, `TitleSource = "auto"`. `trigger_state` stays on M (`TriggerMessageID`). A new thread has no active run, so step `active_run` does not apply to it.
 - `Check` names the authorization that runs next: `CheckInvoke` (`agent.invoke`) for `invoke` and `control`, `CheckFollowUp` (`run.followup.create`, "write and `agent.invoke`") for `followup`, none for `none` and `reject`. Every outcome that can lead to a run or a delivery carries a check.
@@ -61,7 +60,6 @@ Evaluated in this order; the first row that decides wins, and `Decision.Step` na
 | `Switches` | the channel behaviour of `chat` (M2-02; schema `ChannelBehavior`) |
 | `AgentFacts.Active`, `AgentFacts.BillingMode` | `agents` (M1-51: principal status, `agents.billing_mode`) |
 | `AgentFacts.VoiceInput` | `agents`: owner permission `supports_voice` and adapter report `voice_input` (09 2.2, R-AG-01) |
-| `AuthorHasTrigger`, `AgentFacts.WriteOnChannel` | `authz` (07 2.3, 07 2.9; `WriteOnChannel` is the agent's own effective level of at least `write` of 05 section 5 point 3, which includes the operator rule) |
 | `ActiveRun` | `runs` itself (M2-05: the run in `queued`, `running` or `waiting_input` of the thread) |
 | `ThreadOperatorOutside` | `runs` itself (FIX-run-retry-and-orphan-operator): the thread operator is not `ChannelOperator`, not the agent of `ActiveRun`, has no `write` of its own on the channel (`thread.create` on the channel for the agent, filter mode) and `CompletedRunOfAgent` finds no completed run of it in the thread |
 | `VoiceMode` | configuration key `voice.transcription_mode` |
@@ -84,7 +82,7 @@ This package never yields `queued`, `working`, `done`, `cancelled` or `followup_
 ### Rulings
 
 - D-M2-04-1: the decision is split into `Decide`/`DecideCommand` (steps 1 to 6 of 09 3.4, 13 and 10.4) and `Settle` (step 7); the domain never calls `authorize`.
-- D-M2-04-2: the voice rule runs after step `trigger_right` and before the target.
+- D-M2-04-2: the voice rule runs after the candidate (step `trigger_right` is gone, AUD-Q01/27) and before the target.
 - D-M2-04-3: the mapping of deny reasons above.
 - D-M2-04-4: the descriptor of the acceptance check above.
 - D-M2-04-5: invalid input (an unknown value of `Origin`, `ChannelKind`, `ThreadKind`, `BillingMode` or `VoiceMode`; `ThreadOperator` on a main thread; a main thread in a forum channel; an operator on a DM channel; a zero ID) returns an error with code `internal_error` and the zero `Decision`, which never invokes. The error names the field, never a value.
@@ -162,7 +160,7 @@ The port `runs.Runs` gains `Start`, `Resume`, `RenewToken`, `AwaitInput`, `Finis
 - **Start:** `Transition` with `TransitionStore` stores `started_jti`, clears `renewed_from_jti`, stores `billing_mode_used`, `billing_evidence` and `model`; since M2-12 the start attaches the agent session (see "Agent sessions (M2-12)"; ruling D-M2-09-6 is superseded).
 - **Renewal:** a token with `trigger_kind` message, followup, command (the `agent.invocation` of a command run, M2-16) or interaction (M2-15, below) is renewed. Steps 4 and 5 of 09 4.5.1 reuse the resolvers and the reason mapping of the delivery check: `agent.invoke` for `actor.Recheck(sub)` at the current permission version; a denial fails the run with the mapped reason, audits it with stage `renewal` and answers 403 `agent_invocation_denied`; an allow issues a fresh token and replaces `invocation_jti` through `RecordDelivery`, with `renewed_from_jti` set to the presented `jti` when it was current.
 - **Wait and end:** `AwaitInput` moves `running -> waiting_input` with the status line. `Finish` applies `domain.FinishDecision` (the reason rules of D-M2-09-9) and books the reported `costs` (see "Costs in the finish (M2-22)"); the same end state again changes nothing and books nothing. Every end state goes through `endRun`, the one end-of-run function and the extension point of M2-11 and M2-15 (M2-15 calls `DisableRunComponents` there); an adapter's I3 mismatch writes one audit entry of `run.finish`.
-- **Cancel:** `requestCancel` is the one function behind every cancellation (M2-16 `/stop` and M8-03 reuse it): it appends `run.cancel_requested` (personal to the agent, `requested_by` only for `user_cancelled`) and either ends the run at once or schedules `runs.cancel_timeout` at now plus `agent.cancel_grace` (`CancelTimeoutScheduler`, `adapters/jobs.CancelScheduler`). `Cancel` ends a queued run at once, requests otherwise, answers a cancelled run without change and audits the allow (`state_before`, `immediate`, `cancel_reason`, `no_change`); the reason text is checked and stored nowhere.
+- **Cancel:** `requestCancel` is the one function behind every cancellation (M2-16 `/stop` and M8-03 reuse it): it appends `run.cancel_requested` (personal to the agent, `requested_by` only for `user_cancelled`) and either ends the run at once or stores the request on the run (`cancel_requested_at`, `cancel_reason`, no version step, not in the run document) and schedules `runs.cancel_timeout` at now plus `agent.cancel_grace` (`CancelTimeoutScheduler`, `adapters/jobs.CancelScheduler`). A run with a stored request gets nothing from a further request: no second event, no second job, the first reason stays (AUD-Q01/24). `awaitRunInput` of a run with a request is 409 `invalid_state_transition`, and a `cancelled` of the adapter stores the request's reason when it reports another one. `Cancel` ends a queued run at once, requests otherwise, answers a cancelled run without change and audits the allow (`state_before`, `immediate`, `cancel_reason`, `no_change`, also for a repeated request); the reason text is checked and stored nowhere.
 - **Run history (F-LAUFHISTORIE, 25 6.7):** `ListHistory` (`listRunHistory`) checks `run.overview.read` on the instance, takes `Scope(run.read)`, narrows it to the channels of `space_id` (`HistoryPlaces.ChannelIDsOfSpace`), reads the threads of those channels (`HistoryPlaces.ThreadIDsOfChannels`; `Deps.History`, by default `Threads` when it implements the port), and pages `Repository.HistoryRuns` (finished runs of that thread set, keyset `finished_at DESC, id DESC` over `runs_finished_idx`) through the same `fill` as `ListActive`: `Locate`, the visible channel and `run.read` per row in filter mode. The cursor is bound to the principal and the filters (`space_id`, `agent_id`, `state`); an unknown state is `400 validation_failed`, an unknown space or agent an empty page. Each entry adds the space, the model, the stored metrics and the chat names of `Deps.Chats` (`chat.StatsSource.StatsRunChats` over the visible channels; none without it).
 - **Read-only channel (M8-03):** `Acceptor.OnChannelReadOnlySet` (in the unit of `channel.read_only.set` or `setImportLead`) does nothing when the flag is lifted; when the channel becomes read-only it reads the threads of the channel through `ChannelThreads` (`chat.Structure.ThreadIDsOfChannels`), locks their active runs in ascending id (`LockActiveRunsByThreads`) and calls `requestCancel` with `channel_read_only` for each (05 `channel.read_only.set`, 22 13.4).
 - **Revocation and disabled agent:** `Acceptor.OnAccessChanged` (phase 3.1, never calls `authorize`) locks the active runs of the affected starters, keeps those whose channel they lost (`domain.LostTriggerRuns`; every run for `user.disable`) and requests their cancellation with `access_revoked`, `user_disabled` or `channel_read_only` (`domain.CancelReasonFor`); the states stay. `Acceptor.OnAgentDisabled` ends the agent's active runs `cancelled` with `agent_disabled` at once.
@@ -479,7 +477,7 @@ one unit of work, so a document is never torn by a concurrent patch.
 
 **Follow-ups** (`app/followups.go`, D-M2-10-8): the outgoing port `FollowupStates` (`States`,
 `SetState`) reads and writes the follow-up states a patch names. `Followups` implements it over
-`run_followups` (M2-11, see "Follow-ups" below); `NoFollowups` remains only for a service without
+`run_followups` (M2-11, see "Follow-ups" below); the unexported `noFollowups` remains only for a service without
 a follow-up repository, where every follow-up op gives `patch_target_missing`.
 
 **Configuration keys:** `run.excerpt_max_chars`, `run.status_line_max_chars`,
@@ -550,7 +548,11 @@ changes a follow-up state (D-M2-11-1); it joins the unit of work of its caller.
   `queued` with `received` (D-M2-11-6).
 - **Deleted message** (`Acceptor.OnMessageDeleted`, subscriber of `messaging.MessageDeleted`): an
   open follow-up becomes `discarded` and raises `runs.version`; the tombstone keeps its trigger
-  state (D-M2-11-7).
+  state (D-M2-11-7). When the message is the trigger of an active run, in
+  whichever thread it runs (an `auto_thread` run lives in a new thread), `stopDeletedTrigger`
+  stops that run as a stop by the deleting person (`requestCancel` with
+  `user_cancelled`: a queued run ends at once, a running or waiting run gets the request and
+  `runs.cancel_timeout`; 09 8, AUD-Q01/1).
 - **Versions** (D-M2-11-8): acceptance, refused delivery and deletion raise `runs.version` without
   `run.updated`; the run document lists the follow-ups (`runs.Run.Followups`, REST keyed by
   message id).
@@ -764,6 +766,13 @@ and the end of that run schedules `runs.wake_due`. At most one active run per th
 refused `run.wake.check` and a refused wake input at delivery end the wake-up `refused` with an
 audit entry, the note and `run.wake_changed`.
 
+Audit (09 5.8.2): every authorized call of `run.wake.create`, `run.wake.recover`,
+`run.wake.fire` and `run.wake.cancel` writes one entry. An answer without effect (an unchanged
+outage repetition, the loser of a concurrent insert, a repeated recovery, a skip report that finds
+the wake-up no longer fired into that run, the cancel of an ended wake-up) is an allow with
+`no_change: true` (`auditWakeUnchanged`); the repetition of a refused outage is a deny with its
+reason again.
+
 Visible ends (09 5.8.4): every end other than `fired` writes a note through
 `messaging.AppendSystemNote` (origin `system`, kind `text`, silent, authored by the agent; never
 triggers) and carries `note_message_id` in `run.wake_changed`; notify turns `refused`, `expired`
@@ -834,12 +843,12 @@ Only this module writes and reads these tables via SQL (03-data-model.md, princi
 | Job | Trigger | Queue |
 |---|---|---|
 | `runs.cancel_timeout` | scheduled per cancel request, `agent.cancel_grace` (M2-09) | `maintenance` |
-| `runs.stall_check` | periodic, `agent.presence_timeout` (M2-09); also the stall marking (M2-51) | `maintenance` |
+| `runs.stall_check` | periodic, `agent.presence_timeout` (M2-09); also the stall marking (M2-51) and the reconciliation of the overdue deadlines of `runs.cancel_timeout`, `runs.invocation_hold_timeout`, `runs.queued_expiry` and `runs.wake_due` (`reconcile`, AUD-Q01/26); reads the started runs in pages of `stallCheckBatch`, reconciles at most `reconcileBatch` of each kind per run, and a failure of one run does not stop the others (AUD-Q01/25) | `maintenance` |
 | `runs.component_expiry` | scheduled per card message at its earliest `expires_at`, not periodic (M2-15) | `maintenance` |
 | `runs.invocation_hold_timeout` | scheduled, `file.invocation_hold_max` (M3-07) or `voice.transcript_hold_max` | `default` |
 | `runs.queued_expiry` | scheduled, `run.queued_max_age` (M2-08) | `default` |
 | `runs.app_dispatch` | `InsertTx` on `command.invoked` and `interaction.created` for an app, one request, no retry after it (M2-25) | `default` |
-| `runs.wake_due` | scheduled per wake-up at `not_before` (kind `at`) and at its `deadline`, and at the end of a run for the wake-ups of its thread that could fire (AR-04) | `default` |
+| `runs.wake_due` | scheduled per wake-up at `not_before` (kind `at`) and at its `deadline`, and at the end of a run for the wake-ups of its thread that could fire (AR-04); its arguments carry the scheduled time, so a job of an earlier window of a moved wake-up does nothing (AUD-Q01/26) | `default` |
 
 ## Notes for the build
 

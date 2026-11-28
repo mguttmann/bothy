@@ -139,9 +139,17 @@ func TestWake_UsageLimitOutage(t *testing.T) {
 	if again["id"] != first || !w.wake(first).NotBefore.Equal(later) || !w.wake(first).Deadline.Equal(later.Add(wakeCfg.MaxWait)) {
 		t.Fatalf("repeated outage %v %+v", again, w.wake(first))
 	}
+	// Every answer of a repetition is audited (actions.yaml audit: always): the move as an allow,
+	// an answer without effect as an allow with no_change.
+	if n := w.audits("run.wake.create", "allow", ""); n != 2 {
+		t.Fatalf("%d allow audit entries after the moved repetition", n)
+	}
 	w.want(w.createWake("lotse", r.ID, body(1, reset)), http.StatusOK, "")
 	if !w.wake(first).NotBefore.Equal(later) {
 		t.Fatal("an earlier reset moved the wake-up back")
+	}
+	if n := w.unchanged("run.wake.create"); n != 1 {
+		t.Fatalf("%d no_change audit entries of the unchanged repetition", n)
 	}
 	// A reset past the stored deadline moves the deadline in the same update, so not_before <=
 	// deadline holds (issue 567 item 14, R-API-30: no 500 from run_wakes_window_check).
@@ -162,10 +170,14 @@ func TestWake_UsageLimitOutage(t *testing.T) {
 	if notes := w.notes(r.Thread); len(notes) != 1 || !strings.Contains(notes[0], "usage_wake_max") {
 		t.Fatalf("notes %v", notes)
 	}
-	// The same refused outage again answers its refusal without a second row or note.
+	// The same refused outage again answers its refusal without a second row or note, and is
+	// audited as a refusal again.
 	w.wantReason(w.createWake("lotse", r.ID, body(4, reset)), http.StatusConflict, "conflict", "usage_wake_max")
 	if len(w.notes(r.Thread)) != 1 {
 		t.Fatal("a second note for the same outage")
+	}
+	if n := w.audits("run.wake.create", "deny", "usage_wake_max"); n != 2 {
+		t.Fatalf("%d deny audit entries of the refused outage and its repetition", n)
 	}
 }
 
@@ -187,6 +199,9 @@ func TestWake_Recover(t *testing.T) {
 	again := w.want(recover(r.ID, `{"reason":"recovery"}`), http.StatusOK, "")
 	if again["id"] != first["id"] {
 		t.Fatalf("repetition %v", again)
+	}
+	if n := w.unchanged("run.wake.recover"); n != 1 {
+		t.Fatalf("%d no_change audit entries of the repetition", n)
 	}
 	w.want(recover(r.ID, `{"reason":"usage_limit"}`), http.StatusCreated, "")
 	// Alex is no owner and the channel has no switch: the recovery is stored refused with its note.
@@ -349,6 +364,9 @@ func TestWake_CheckFireAndWakeInput(t *testing.T) {
 	if v := w.wake(id); v.State != "pending" || v.FiredInto != "" {
 		t.Fatalf("after a repeated skip %+v", v)
 	}
+	if n := w.unchanged("run.wake.fire"); n != 1 {
+		t.Fatalf("%d no_change audit entries of the repeated skip", n)
+	}
 	w.due(id)
 	if v := w.wake(id); v.State != "pending" {
 		t.Fatalf("the skipped input fired into the same run: %+v", v)
@@ -395,6 +413,8 @@ func TestWake_CheckFireAndWakeInput(t *testing.T) {
 	if run["trigger_kind"] != "wake" || run["triggering_wake_id"] != id {
 		t.Fatalf("started wake run %v", run)
 	}
+	// A wake run has no run context of 4.6: a defined 409, not a server error (AUD-Q01/3).
+	w.wantReason(w.do("lotse", http.MethodGet, "/api/v1/runs/"+wr.ID+"/context", ""), http.StatusConflict, "conflict", "trigger_kind_without_context")
 	if n := w.count(`SELECT chain_count FROM run_autonomy WHERE thread_id = $1 AND person_id = $2`, r.Thread, w.owner.String()); n != 2 {
 		t.Fatalf("chain count after the wake run %d", n)
 	}
@@ -454,6 +474,9 @@ func TestWake_EndStates(t *testing.T) {
 	// A repeated cancel answers the ended wake-up unchanged.
 	if v := w.wantOK(w.do("owner", http.MethodPost, "/api/v1/wakes/"+byPerson+"/cancel", `{}`, key()...)); v["state"] != "cancelled" {
 		t.Fatalf("repeated cancel %v", v)
+	}
+	if n := w.unchanged("run.wake.cancel"); n != 1 {
+		t.Fatalf("%d no_change audit entries of the repeated cancel", n)
 	}
 	// expired: the job finds the deadline passed (last, because the agent's token expires too).
 	w.clk.Advance(wakeCfg.MaxWait)

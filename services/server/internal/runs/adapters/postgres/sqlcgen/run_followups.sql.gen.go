@@ -92,7 +92,7 @@ func (q *Queries) InsertFollowup(ctx context.Context, arg InsertFollowupParams) 
 }
 
 const lockActiveRunOfThread = `-- name: LockActiveRunOfThread :one
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
 WHERE thread_id = $1 AND state IN ('queued', 'running', 'waiting_input')
 FOR UPDATE
 `
@@ -139,8 +139,79 @@ func (q *Queries) LockActiveRunOfThread(ctx context.Context, threadID pgtype.UUI
 		&i.DurationMs,
 		&i.LastProgressAt,
 		&i.TriggeringWakeID,
+		&i.CancelRequestedAt,
+		&i.CancelReason,
 	)
 	return i, err
+}
+
+const lockActiveRunsOfMessage = `-- name: LockActiveRunsOfMessage :many
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
+WHERE triggering_message_id = $1 AND state IN ('queued', 'running', 'waiting_input')
+ORDER BY id
+FOR UPDATE
+`
+
+// The active runs a message triggered, with their row locks in ascending id (AUD-Q01/1): the run
+// of a mention in the main thread of an auto_thread channel lives in another thread than its
+// triggering message. The state filter uses runs_state_agent_active_idx.
+func (q *Queries) LockActiveRunsOfMessage(ctx context.Context, messageID pgtype.UUID) ([]Run, error) {
+	rows, err := q.db.Query(ctx, lockActiveRunsOfMessage, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Run
+	for rows.Next() {
+		var i Run
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.AgentID,
+			&i.AgentSessionID,
+			&i.TriggerKind,
+			&i.TriggeringMessageID,
+			&i.TriggeringCommandID,
+			&i.TriggeringInteractionID,
+			&i.TriggeredBy,
+			&i.State,
+			&i.StateReason,
+			&i.Version,
+			&i.BillingModeExpected,
+			&i.BillingModeUsed,
+			&i.BillingEvidence,
+			&i.InvocationJti,
+			&i.StartedJti,
+			&i.RenewedFromJti,
+			&i.DevEnvironmentID,
+			&i.Model,
+			&i.StatusLine,
+			&i.LastTextExcerpt,
+			&i.Plan,
+			&i.Metrics,
+			&i.CostMicros,
+			&i.Currency,
+			&i.CostIsEstimate,
+			&i.Summary,
+			&i.StallWarnedAt,
+			&i.QueuedAt,
+			&i.InvocationHeldUntil,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DurationMs,
+			&i.LastProgressAt,
+			&i.TriggeringWakeID,
+			&i.CancelRequestedAt,
+			&i.CancelReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockFollowup = `-- name: LockFollowup :one
@@ -203,12 +274,13 @@ func (q *Queries) LockOpenFollowups(ctx context.Context, runID pgtype.UUID) ([]L
 }
 
 const moveFollowups = `-- name: MoveFollowups :exec
-UPDATE run_followups SET run_id = $1, state = 'queued', updated_at = now()
-WHERE run_id = $2 AND message_id = ANY ($3::uuid[])
+UPDATE run_followups SET run_id = $1, state = 'queued', updated_at = $2
+WHERE run_id = $3 AND message_id = ANY ($4::uuid[])
 `
 
 type MoveFollowupsParams struct {
 	ToRunID    pgtype.UUID
+	UpdatedAt  pgtype.Timestamptz
 	FromRunID  pgtype.UUID
 	MessageIds []pgtype.UUID
 }
@@ -216,7 +288,12 @@ type MoveFollowupsParams struct {
 // The rest of the deferred follow-ups of an ended run become queued follow-ups of the follow-on
 // run: the row moves, because 03 allows one row per message.
 func (q *Queries) MoveFollowups(ctx context.Context, arg MoveFollowupsParams) error {
-	_, err := q.db.Exec(ctx, moveFollowups, arg.ToRunID, arg.FromRunID, arg.MessageIds)
+	_, err := q.db.Exec(ctx, moveFollowups,
+		arg.ToRunID,
+		arg.UpdatedAt,
+		arg.FromRunID,
+		arg.MessageIds,
+	)
 	return err
 }
 
@@ -267,18 +344,24 @@ func (q *Queries) RunFollowups(ctx context.Context, runID pgtype.UUID) ([]RunFol
 }
 
 const setFollowupStates = `-- name: SetFollowupStates :exec
-UPDATE run_followups SET state = $1, updated_at = now()
-WHERE run_id = $2 AND message_id = ANY ($3::uuid[])
+UPDATE run_followups SET state = $1, updated_at = $2
+WHERE run_id = $3 AND message_id = ANY ($4::uuid[])
 `
 
 type SetFollowupStatesParams struct {
 	State      string
+	UpdatedAt  pgtype.Timestamptz
 	RunID      pgtype.UUID
 	MessageIds []pgtype.UUID
 }
 
 // The new state of the given follow-ups of one run; the caller holds their row locks.
 func (q *Queries) SetFollowupStates(ctx context.Context, arg SetFollowupStatesParams) error {
-	_, err := q.db.Exec(ctx, setFollowupStates, arg.State, arg.RunID, arg.MessageIds)
+	_, err := q.db.Exec(ctx, setFollowupStates,
+		arg.State,
+		arg.UpdatedAt,
+		arg.RunID,
+		arg.MessageIds,
+	)
 	return err
 }

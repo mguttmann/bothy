@@ -192,8 +192,8 @@ func TestValidateModel(t *testing.T) {
 	}
 	for _, bad := range []string{"model large", "model\n", "model-é"} {
 		pointer, code := fieldCode(t, domain.CheckModel(bad, limit))
-		if pointer != domain.PointerModel || code != "pattern" {
-			t.Fatalf("CheckModel(%q) field = %s %s, want /model pattern", bad, pointer, code)
+		if pointer != domain.PointerModel || code != "pattern_mismatch" {
+			t.Fatalf("CheckModel(%q) field = %s %s, want /model pattern_mismatch", bad, pointer, code)
 		}
 	}
 	// The model is shown in the session column and carried in every agent.invocation of the

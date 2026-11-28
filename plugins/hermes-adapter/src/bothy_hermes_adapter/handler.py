@@ -527,7 +527,7 @@ class HermesHandler(AgentHandler):
         channel = await self._channel(payload, run) if _operator_run(payload) else None
         if skill_text is not None:
             # A command run has no run context: 09 4.6 defines it for a triggering message, and
-            # the server answers getRunContext of any other trigger kind with 500. The turn is
+            # the server answers getRunContext of any other trigger kind with 409. The turn is
             # Hermes' own skill invocation with the format rules and the channel instructions.
             self._prepared[run.run_id] = BuiltContext(command_user_side(channel), skill_text)
             actual = self.actual_mode()

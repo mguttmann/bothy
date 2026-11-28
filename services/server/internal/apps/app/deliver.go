@@ -132,8 +132,8 @@ func (w *WebhookService) invocation(ctx context.Context, sub SubscriptionRecord,
 		return fields, true, nil
 	}
 	out, err := w.d.Invocations.Prepare(ctx, runs.DeliveryInput{
-		AgentID: sub.AgentID, EventID: ev.ID, Seq: ev.Seq, Type: ev.Type, ResourceKind: ev.ResourceKind, ResourceID: ev.ResourceID,
-		Payload: ev.Payload, CorrelationID: ev.CorrelationID, Redelivered: fields.Redelivered,
+		AgentID: sub.AgentID, Type: ev.Type, ResourceKind: ev.ResourceKind, ResourceID: ev.ResourceID,
+		Payload: ev.Payload, CorrelationID: ev.CorrelationID,
 	})
 	switch {
 	case err != nil:

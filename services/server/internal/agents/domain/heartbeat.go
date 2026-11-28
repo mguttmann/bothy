@@ -19,14 +19,14 @@ import (
 // The field error codes of the heartbeat decoder: the vocabulary of the chain of M1-18
 // (platform/httpserver), so both transports name a violation alike (brief M2-20 note 3).
 const (
-	codeRequired      = "required"
-	codeUnknownMember = "unknown_member"
+	codeRequired      = FieldRequired
+	codeUnknownMember = FieldUnknown
 	codeInvalidType   = "invalid_type"
 	codeInvalidFormat = "invalid_format"
 	codeInvalidEnum   = "invalid_enum"
 	codeTooSmall      = "too_small"
 	codeTooLarge      = "too_large"
-	codePattern       = "pattern_mismatch"
+	codePattern       = FieldPattern
 	codeDuplicate     = "duplicate"
 )
 
@@ -225,7 +225,8 @@ type Report struct {
 // left zero.
 func (r Report) Reported() Reported {
 	out := Reported{State: r.State, BillingMode: r.BillingMode, ToolClass: r.ToolClass, RuntimeVersion: r.RuntimeVersion,
-		BillingModesSupported: slices.Clone(r.BillingModesSupported), Evidence: cloneEvidence(r.Evidence), RateLimit: cloneRateLimit(r.RateLimit)}
+		BillingModesSupported: slices.Clone(r.BillingModesSupported), Evidence: cloneEvidence(r.Evidence), RateLimit: cloneRateLimit(r.RateLimit),
+		DegradedReasons: slices.Clone(r.Details.DegradedReasons)}
 	if c := r.Details.Capabilities; c != nil {
 		out.Followups = c.Followups
 		out.VoiceInput = c.VoiceInput != nil && *c.VoiceInput

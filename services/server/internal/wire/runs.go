@@ -92,6 +92,8 @@ type Runs struct {
 	// Teams schedules runs.team_input (FEAT-TEAM-CHANNEL-SERVER); BindTeams creates it and the jobs
 	// step binds its inserter (BindJobs). nil until BindTeams.
 	Teams *runsjobs.TeamScheduler
+	// log takes the failed reads of the gauges.
+	log *slog.Logger
 }
 
 // WakesConfig binds the keys of the wake-ups (09 21, stage AR): run.wake_max_pending,
@@ -172,7 +174,7 @@ func (r *Runs) RegisterWakeGauge() error {
 	if r.wakeRepo == nil {
 		return nil
 	}
-	_, err := runsmetrics.RegisterWakePendingGauge(nil, r.wakeRepo)
+	_, err := runsmetrics.RegisterWakePendingGauge(nil, r.wakeRepo, r.log)
 	return err
 }
 
@@ -295,7 +297,7 @@ func NewRuns(cfg runsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize
 	if err != nil {
 		return nil, err
 	}
-	return &Runs{Service: svc, Handlers: runshttp.New(svc), CommandHandlers: runshttp.NewCommandExec(svc), Expiry: sched,
+	return &Runs{log: log, Service: svc, Handlers: runshttp.New(svc), CommandHandlers: runshttp.NewCommandExec(svc), Expiry: sched,
 		CancelTimeouts: cancels, ComponentExpiry: components, Holds: holds, AppDispatches: dispatches}, nil
 }
 
@@ -453,7 +455,7 @@ func (r *Runs) BindJobs(ins jobs.Inserter) {
 // global meter provider of platform/otel for the life of the process; the worker role calls it
 // (signals.md 4.3, D-M2-05-15). Errors: those of the meter.
 func (r *Runs) RegisterActiveGauge() error {
-	_, err := runsmetrics.RegisterActiveGauge(nil, r.Service)
+	_, err := runsmetrics.RegisterActiveGauge(nil, r.Service, r.log)
 	return err
 }
 

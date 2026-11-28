@@ -96,14 +96,12 @@ func (InvocationToken) MarshalJSON() ([]byte, error) { return []byte(`"` + redac
 // MarshalText returns "[redacted]".
 func (InvocationToken) MarshalText() ([]byte, error) { return []byte(redacted), nil }
 
-// IssuedInvocationToken is the result of Issue: the token, its jti for runs.invocation_jti, the
-// kid of the signing key and the validity (ExpiresAt feeds InvocationTokenGrant.expires_at in
-// M2-09).
+// IssuedInvocationToken is the result of Issue: the token, its jti for runs.invocation_jti and
+// its expiry (ExpiresAt feeds InvocationTokenGrant.expires_at in M2-09).
 type IssuedInvocationToken struct {
-	Token               InvocationToken
-	JTI                 ids.ID
-	KeyID               string
-	IssuedAt, ExpiresAt time.Time
+	Token     InvocationToken
+	JTI       ids.ID
+	ExpiresAt time.Time
 }
 
 // VerifyInvocation is what Verify compares a token with: the agent of the request (aud) and, when
@@ -206,8 +204,8 @@ func (s *InvocationTokens) Issue(ctx context.Context, g domain.InvocationGrant) 
 		return IssuedInvocationToken{}, errs.Wrap(errs.CodeInternalError, err, "runs: signing an invocation token")
 	}
 	return IssuedInvocationToken{
-		Token: InvocationToken{v: &raw}, JTI: jti, KeyID: sg.KeyID(),
-		IssuedAt: time.Unix(c.Iat, 0).UTC(), ExpiresAt: time.Unix(c.Exp, 0).UTC(),
+		Token: InvocationToken{v: &raw}, JTI: jti,
+		ExpiresAt: time.Unix(c.Exp, 0).UTC(),
 	}, nil
 }
 

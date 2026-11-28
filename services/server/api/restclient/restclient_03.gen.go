@@ -11937,7 +11937,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListAgentTemplatesWithResponse List the agent templates
 	//
-	// The templates for a new built-in agent (26 7): the shipped templates of `templates/agents/`, embedded in the server, then the private templates of the folder `agents.templates_dir`, each ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and logged with `template_slug_taken` or `template_invalid` (26 7.2). `definition` is the template as a definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated list (06, 6 point 6). Owner only.
+	// The templates for a new built-in agent (26 7): the shipped templates of `templates/agents/`, embedded in the server, then the private templates of the folder `agents.templates_dir`, each ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and logged with `template_slug_taken` or `template_invalid`, and a private template folder whose files cannot be read with `template_unreadable` (26 7.2). `definition` is the template as a definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated list (06, 6 point 6). Owner only.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15379,7 +15379,9 @@ type ClientWithResponsesInterface interface {
 	// `not_self`, a person or an app reason `subject_kind_not_allowed`. The server computes `role` and `trust` of every
 	// element at the time of the request from the current rights; `trigger_message` is never cut
 	// and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-	// and in sum at `agent.context_max_bytes` from old to new.
+	// and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+	// or a team input has a context; any other own active run (a command, interaction or wake run)
+	// answers 409 `conflict` with reason `trigger_kind_without_context`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -23769,9 +23771,4 @@ type HandleOidcCallbackResponse struct {
 	Headers429 *HandleOidcCallbackResponse429Headers
 	// HeadersDefault the parsed response headers for an HTTP default response
 	HeadersDefault *HandleOidcCallbackResponseDefaultHeaders
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r HandleOidcCallbackResponse) GetApplicationproblemJSON400() *BadRequest {
-	return r.ApplicationproblemJSON400
 }

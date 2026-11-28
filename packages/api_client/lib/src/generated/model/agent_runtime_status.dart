@@ -30,6 +30,7 @@ part 'agent_runtime_status.g.dart';
 /// * [hostsAgents] - Claude Code runners only, the capability `hosts_agents` of the last stored heartbeat, the highest tool class the runner loads for a hosted built-in agent (09 2.2, 26 3.1). Shown only in `getAgent` and `listAgents` to an owner, who offers \"New agent\" when an active runner reports it (26 8.1); absent for every other caller, in every event, in the heartbeat answer and when the runner does not report it.
 /// * [billingEvidence]
 /// * [warnings] - Known values `billing_mode_mismatch` (the reported mode has differed from the configured one for longer than `billing.mismatch_alert_after`), `billing_mode_unsupported` (no reported mode and the configured one is not in `billing_modes_supported`), `billing_evidence_unknown` (`billing_evidence.key_type` is `unknown`) and `tool_class_mismatch` (the reported tool class differs from the configured one). Only while the state is `online` or `degraded`.
+/// * [degradedReasons] - The codes of `details.degraded_reasons` of the last heartbeat (09 4.8), why the adapter reports `degraded`, for example `runtime_unreachable`, `runtime_version_untested`, `runtime_version_unsupported`, `background_unavailable`, `busy_mode_invalid` or `billing_evidence_unknown`; the list is open, a client shows a code it does not know as the code. Only while the state is `degraded`; absent when the adapter names no reason.
 @BuiltValue()
 abstract class AgentRuntimeStatus
     implements Built<AgentRuntimeStatus, AgentRuntimeStatusBuilder> {
@@ -77,6 +78,10 @@ abstract class AgentRuntimeStatus
   /// Known values `billing_mode_mismatch` (the reported mode has differed from the configured one for longer than `billing.mismatch_alert_after`), `billing_mode_unsupported` (no reported mode and the configured one is not in `billing_modes_supported`), `billing_evidence_unknown` (`billing_evidence.key_type` is `unknown`) and `tool_class_mismatch` (the reported tool class differs from the configured one). Only while the state is `online` or `degraded`.
   @BuiltValueField(wireName: r'warnings')
   BuiltList<String>? get warnings;
+
+  /// The codes of `details.degraded_reasons` of the last heartbeat (09 4.8), why the adapter reports `degraded`, for example `runtime_unreachable`, `runtime_version_untested`, `runtime_version_unsupported`, `background_unavailable`, `busy_mode_invalid` or `billing_evidence_unknown`; the list is open, a client shows a code it does not know as the code. Only while the state is `degraded`; absent when the adapter names no reason.
+  @BuiltValueField(wireName: r'degraded_reasons')
+  BuiltList<String>? get degradedReasons;
 
   AgentRuntimeStatus._();
 
@@ -183,6 +188,13 @@ class _$AgentRuntimeStatusSerializer
       yield r'warnings';
       yield serializers.serialize(
         object.warnings,
+        specifiedType: const FullType(BuiltList, [FullType(String)]),
+      );
+    }
+    if (object.degradedReasons != null) {
+      yield r'degraded_reasons';
+      yield serializers.serialize(
+        object.degradedReasons,
         specifiedType: const FullType(BuiltList, [FullType(String)]),
       );
     }
@@ -311,6 +323,16 @@ class _$AgentRuntimeStatusSerializer
           ) as BuiltList<String>?;
           if (valueDes == null) continue;
           result.warnings.replace(valueDes);
+          break;
+        case r'degraded_reasons':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(BuiltList, [
+              FullType(String),
+            ]),
+          ) as BuiltList<String>?;
+          if (valueDes == null) continue;
+          result.degradedReasons.replace(valueDes);
           break;
         default:
           unhandled.add(key);

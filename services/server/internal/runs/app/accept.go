@@ -87,9 +87,10 @@ func (a *Acceptor) OnMessagePosted(ctx context.Context, ev messaging.MessagePost
 }
 
 // OnMessageDeleted handles a deleted message inside the deleting unit of work: it discards the
-// open follow-up of the message (M2-11 design note 9, ruling D-M2-11-7), then deletes the
-// components of a deleted card (M2-15, deleteComponentsOf), in the lock order runs before
-// message_components; unbound it writes nothing. Only infrastructure errors return an error.
+// open follow-up of the message (M2-11 design note 9, ruling D-M2-11-7), stops the active run the
+// message triggered (stopDeletedTrigger), then deletes the components of a deleted card (M2-15,
+// deleteComponentsOf), in the lock order runs before message_components; unbound it writes
+// nothing. Only infrastructure errors return an error.
 func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDeleted) error {
 	s := a.svc.Load()
 	if s == nil {
@@ -100,7 +101,31 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 			return err
 		}
 	}
+	if err := s.stopDeletedTrigger(ctx, ev); err != nil {
+		return err
+	}
 	return s.deleteComponentsOf(ctx, ev.MessageID)
+}
+
+// stopDeletedTrigger stops every active run whose triggering message ev deleted, in whichever
+// thread it runs (an auto_thread run lives in a new thread; 09 8, ruling AUD-Q01/1): deleted
+// content never triggers a run, so the withdrawn request is
+// treated as a stop by the person who deleted it. A queued run (also one whose invocation is
+// held) ends at once cancelled with user_cancelled; a running or waiting run gets
+// run.cancel_requested with user_cancelled and the job runs.cancel_timeout (requestCancel). The
+// event names the deleting principal in requested_by. Any other message is nothing.
+func (s *Service) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDeleted) error {
+	rows, err := s.d.Repo.LockActiveRunsOfMessage(ctx, ev.MessageID)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		end := domain.CancelDecision(row.State) == domain.CancelImmediate
+		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, ev.DeletedBy, end); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // accept is the acceptance of one new message. A copy of a team channel returns at once. The
@@ -228,8 +253,8 @@ func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info 
 		},
 		// The trigger right and the agent's own write level are decided by agent.invoke (filter
 		// mode first for a candidate without mention, then request mode), which also writes the
-		// audit of a denial; the domain therefore assumes both and authz is the truth (D-M2-05-20).
-		AuthorHasTrigger: true, VoiceMode: domain.VoiceOff,
+		// audit of a denial; Decide has no input for them (D-M2-05-20, AUD-Q01/27).
+		VoiceMode: domain.VoiceOff,
 	}
 	if ev.Kind == kindVoice {
 		in.Voice = true
@@ -320,7 +345,7 @@ func agentFacts(facts map[ids.ID]agents.RunFacts, id ids.ID) *domain.AgentFacts 
 	if !ok || (mode != domain.BillingPersonal && mode != domain.BillingOrganization) {
 		mode = domain.BillingOrganization
 	}
-	return &domain.AgentFacts{ID: id, Active: ok && f.Status == agentActive, BillingMode: mode, WriteOnChannel: true,
+	return &domain.AgentFacts{ID: id, Active: ok && f.Status == agentActive, BillingMode: mode,
 		VoiceInput: ok && domain.EffectiveVoiceInput(f.VoicePermitted, f.VoiceReported)}
 }
 
@@ -409,9 +434,11 @@ func (s *Service) settle(ctx context.Context, ev messaging.MessagePosted, info c
 		return nil, s.denied(ctx, ev.MessageID, cand, string(v.Reason))
 	}
 	if d.Outcome == domain.OutcomeReject {
-		// The decision and authorize disagree: fail closed (D-M2-05-14).
+		// The decision and authorize disagree: fail closed (D-M2-05-14), counted in
+		// bothy.authz.errors, whose alert BothyAuthzError pages (AUD-Q01/27).
 		s.d.Log.LogAttrs(ctx, slog.LevelError, msgTriggerDecisionMismatch,
 			slog.String(keyAction, string(authorize.ActionAgentInvoke)), slog.String(keyReason, reasonTriggerMismatch))
+		s.d.Errors.CountError(ctx, reasonTriggerMismatch)
 		return nil, s.fail(ctx, ev.MessageID, string(d.Reason))
 	}
 	return s.invoke(ctx, ev, info, d, p)

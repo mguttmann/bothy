@@ -32,13 +32,29 @@ func wantInvalid(t *testing.T, name string, err error) {
 	}
 }
 
+// kidOf returns the kid of the header of the issued token.
+func kidOf(t *testing.T, got runsapp.IssuedInvocationToken) string {
+	t.Helper()
+	head, err := base64.RawURLEncoding.DecodeString(strings.Split(got.Token.Reveal(), ".")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h struct {
+		Kid string `json:"kid"`
+	}
+	if err := json.Unmarshal(head, &h); err != nil {
+		t.Fatal(err)
+	}
+	return h.Kid
+}
+
 func TestInvocationToken_RoundTrip(t *testing.T) {
 	t.Parallel()
 	x := newWorld(t)
 	ctx := context.Background()
 	got := x.issue(x.a)
-	if got.KeyID != x.activeKID() {
-		t.Fatalf("kid %s, want the active invocation key %s", got.KeyID, x.activeKID())
+	if kidOf(t, got) != x.activeKID() {
+		t.Fatalf("kid %s, want the active invocation key %s", kidOf(t, got), x.activeKID())
 	}
 	tok := got.Token.Reveal()
 	head, err := base64.RawURLEncoding.DecodeString(strings.Split(tok, ".")[0])
@@ -46,7 +62,7 @@ func TestInvocationToken_RoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var h map[string]string
-	if err := json.Unmarshal(head, &h); err != nil || h["kid"] != got.KeyID || h["alg"] != "EdDSA" || h["typ"] != "agent-invocation+jwt" || len(h) != 3 {
+	if err := json.Unmarshal(head, &h); err != nil || h["kid"] != kidOf(t, got) || h["alg"] != "EdDSA" || h["typ"] != "agent-invocation+jwt" || len(h) != 3 {
 		t.Fatalf("header %v, %v", h, err)
 	}
 	c, err := x.a.tokens.Verify(ctx, tok, x.verify())
@@ -204,12 +220,12 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 			promotions++
 		}
 		got := x.issue(x.a)
-		if got.KeyID != active {
-			t.Fatalf("step %d: token signed with %s, active is %s", step, got.KeyID, active)
+		if kidOf(t, got) != active {
+			t.Fatalf("step %d: token signed with %s, active is %s", step, kidOf(t, got), active)
 		}
-		kids[got.KeyID] = true
+		kids[kidOf(t, got)] = true
 		tok := got.Token.Reveal()
-		label := fmt.Sprintf("step %d token of %s", step, got.KeyID[:8])
+		label := fmt.Sprintf("step %d token of %s", step, kidOf(t, got)[:8])
 		if promotions > 0 {
 			zStarted = true
 		}
@@ -224,7 +240,7 @@ func TestAG22_ScheduledRotationFailsNoToken(t *testing.T) {
 		if _, err := x.b.tokens.Verify(ctx, tok, x.verify()); err != nil {
 			t.Fatalf("%s at issue time, process B: %v", label, err)
 		}
-		queue = append(queue, pending{tok: tok, kid: got.KeyID, last: got.ExpiresAt.Add(x.tok.ClockLeeway - time.Second), byZ: zStarted, label: label})
+		queue = append(queue, pending{tok: tok, kid: kidOf(t, got), last: got.ExpiresAt.Add(x.tok.ClockLeeway - time.Second), byZ: zStarted, label: label})
 		if promotions >= 2 && len(queue) > 0 && countState(after, "retiring") == 0 && countState(after, "next") == 0 {
 			break
 		}
@@ -304,7 +320,7 @@ func TestAG22_EmergencyRotationTokenLevel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("emergency rotation by owner %s: %v", owner, err)
 	}
-	if rot.PreviousKID != old.KeyID || rot.NewKID == old.KeyID {
+	if rot.PreviousKID != kidOf(t, old) || rot.NewKID == kidOf(t, old) {
 		t.Fatalf("rotation %+v", rot)
 	}
 	_, err = x.a.tokens.Verify(ctx, oldTok, x.verify())
@@ -326,8 +342,8 @@ func TestAG22_EmergencyRotationTokenLevel(t *testing.T) {
 		t.Fatalf("again within adapter.jwks_refresh_min_interval: %v, fetches %d", err, fresh.Fetches())
 	}
 	got := x.issue(x.a)
-	if got.KeyID != rot.NewKID {
-		t.Fatalf("new token signed with %s, want %s", got.KeyID, rot.NewKID)
+	if kidOf(t, got) != rot.NewKID {
+		t.Fatalf("new token signed with %s, want %s", kidOf(t, got), rot.NewKID)
 	}
 	tok := got.Token.Reveal()
 	for name, p := range map[string]*proc{"A": x.a, "B": x.b} {

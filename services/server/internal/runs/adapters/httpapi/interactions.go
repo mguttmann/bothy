@@ -35,7 +35,10 @@ func (h *Runs) CreateInteraction(ctx context.Context, req rest.CreateInteraction
 	if err != nil {
 		return nil, err
 	}
-	body := InteractionREST(res.Interaction)
+	body, err := InteractionREST(res.Interaction)
+	if err != nil {
+		return nil, err
+	}
 	if res.Replay {
 		return rest.CreateInteraction200JSONResponse{Body: body, Headers: rest.CreateInteraction200ResponseHeaders{IdempotentReplay: replay(true)}}, nil
 	}
@@ -57,7 +60,11 @@ func (h *Runs) RespondToInteraction(ctx context.Context, req rest.RespondToInter
 	if err != nil {
 		return nil, err
 	}
-	return rest.RespondToInteraction200JSONResponse{Body: InteractionREST(ix)}, nil
+	body, err := InteractionREST(ix)
+	if err != nil {
+		return nil, err
+	}
+	return rest.RespondToInteraction200JSONResponse{Body: body}, nil
 }
 
 // UpdateComponent implements rest.StrictServerInterface (PATCH /components/{component_id},
@@ -83,8 +90,12 @@ func (h *Runs) UpdateComponent(ctx context.Context, req rest.UpdateComponentRequ
 	if err != nil {
 		return nil, err
 	}
+	body, err := ComponentREST(c)
+	if err != nil {
+		return nil, err
+	}
 	tag := httpserver.FormatETag(c.Version)
-	return rest.UpdateComponent200JSONResponse{Body: ComponentREST(c), Headers: rest.UpdateComponent200ResponseHeaders{ETag: &tag}}, nil
+	return rest.UpdateComponent200JSONResponse{Body: body, Headers: rest.UpdateComponent200ResponseHeaders{ETag: &tag}}, nil
 }
 
 // ifMatch returns the version of an If-Match value; a value that is not a version gives 0, which
@@ -100,16 +111,19 @@ func ifMatch(v string) int64 {
 }
 
 // InteractionREST converts an interaction (schema Interaction): empty values become absent
-// members, never null (ADR 0053); values is always an object.
-func InteractionREST(v runs.Interaction) rest.Interaction {
+// members, never null (ADR 0053); values is always an object. Errors: internal for stored values
+// that do not decode as an object.
+func InteractionREST(v runs.Interaction) (rest.Interaction, error) {
 	values := rest.JsonObject{}
 	if len(v.Values) > 0 {
-		_ = json.Unmarshal(v.Values, &values)
+		if err := json.Unmarshal(v.Values, &values); err != nil {
+			return rest.Interaction{}, errs.Wrap(errs.CodeInternalError, err, "runs: decoding the stored values of an interaction")
+		}
 	}
 	out := rest.Interaction{
 		Id: rest.Uuid(v.ID), ComponentId: rest.Uuid(v.ComponentID), MessageId: rest.Uuid(v.MessageID), PrincipalId: rest.Uuid(v.PrincipalID),
 		ClientInteractionId: rest.Uuid(v.ClientInteractionID), Values: values, State: rest.InteractionState(v.State),
-		ThreadId: uuidOrNil(v.ThreadID), RunId: uuidOrNil(v.RunID), CreatedAt: v.CreatedAt.UTC().Truncate(time.Millisecond),
+		ThreadId: optionalID(v.ThreadID), RunId: optionalID(v.RunID), CreatedAt: v.CreatedAt.UTC().Truncate(time.Millisecond),
 	}
 	if v.CustomID != "" {
 		c := v.CustomID
@@ -118,43 +132,27 @@ func InteractionREST(v runs.Interaction) rest.Interaction {
 	if v.HasResponse {
 		out.Response = &rest.InteractionResponse{Text: v.ResponseText}
 	}
-	return out
+	return out, nil
 }
 
-// ComponentREST converts a component (schema Component); a definition that does not decode as
-// an object becomes the empty object, which never happens for a stored row.
-func ComponentREST(c runs.Component) rest.Component {
+// ComponentREST converts a component (schema Component). Errors: internal for a stored definition
+// that does not decode as an object.
+func ComponentREST(c runs.Component) (rest.Component, error) {
 	def := rest.JsonObject{}
 	if len(c.Definition) > 0 {
-		_ = json.Unmarshal(c.Definition, &def)
+		if err := json.Unmarshal(c.Definition, &def); err != nil {
+			return rest.Component{}, errs.Wrap(errs.CodeInternalError, err, "runs: decoding a stored component definition")
+		}
 	}
 	out := rest.Component{
 		Id: rest.Uuid(c.ID), CustomId: c.CustomID, Type: rest.ComponentType(c.Type), Definition: def, Position: c.Position,
-		SingleUse: c.SingleUse, RestrictedTo: rest.ComponentRestriction(c.RestrictedTo), RunId: uuidOrNil(c.RunID),
-		State: rest.ComponentState(c.State), ExpiresAt: timeOrNil(c.ExpiresAt), UsedBy: uuidOrNil(c.UsedBy), UsedAt: timeOrNil(c.UsedAt),
+		SingleUse: c.SingleUse, RestrictedTo: rest.ComponentRestriction(c.RestrictedTo), RunId: optionalID(c.RunID),
+		State: rest.ComponentState(c.State), ExpiresAt: optionalTime(c.ExpiresAt), UsedBy: optionalID(c.UsedBy), UsedAt: optionalTime(c.UsedAt),
 		Version: c.Version,
 	}
 	if c.RequiredCapability != "" {
 		rc := rest.Capability(c.RequiredCapability)
 		out.RequiredCapability = &rc
 	}
-	return out
-}
-
-// uuidOrNil converts an optional id; the zero ID is absent.
-func uuidOrNil(id ids.ID) *rest.Uuid {
-	if id.IsZero() {
-		return nil
-	}
-	u := rest.Uuid(id)
-	return &u
-}
-
-// timeOrNil converts an optional time in milliseconds; the zero time is absent.
-func timeOrNil(t time.Time) *time.Time {
-	if t.IsZero() {
-		return nil
-	}
-	v := t.UTC().Truncate(time.Millisecond)
-	return &v
+	return out, nil
 }

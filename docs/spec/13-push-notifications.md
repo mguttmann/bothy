@@ -305,7 +305,11 @@ For every active device of r (`devices.state = 'active'`):
    however many devices are connected); after the commit it checks the rights of that moment and
    publishes `notification.created` once to every live connection of the recipient. A connection
    that ended in between gets nothing and no fallback push (at most once; docs/DECISIONS.md
-   D-M3-23-3).
+   D-M3-23-3). With separate roles the api node writes the end of a closed connection into
+   `gateway_presence` at once, not only at the next `cluster.presence_flush_interval`, so a hint
+   decided after a clean close goes to the push route (AUD-Q01/4); a connection that broke
+   without a close still counts until the heartbeat limit, and its hint is lost (open owner
+   question of AUD-SN01/7).
    As built (AUD-client-app-01): the desktop shows the event as a local notification (5.3). A
    phone is connected only while its app is in front
    ([15-client-architecture.md](15-client-architecture.md) 7.2), so it shows the event as a banner

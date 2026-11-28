@@ -399,6 +399,9 @@ exceptions:
   - query: runs.LockHeldRunsOfMessage
     category: system_job
     reason: "the subscriber of files.FileFinalized locks the queued held runs of the finalized file's message, without a principal, to release their agent.invocation; nothing of the rows leaves before the delivery decides agent.invoke (M3-07)"
+  - query: runs.LockActiveRunsOfMessage
+    category: system_job
+    reason: "the subscriber of messaging.MessageDeleted locks the active runs whose triggering message was deleted, without a principal, to stop them as a stop by the deleting person; message.delete was authorized, and nothing of the rows leaves the server (AUD-Q01/1)"
   - query: runs.LockActiveRunsByStarter
     category: system_job
     reason: "the in-transaction subscriber of authorize.AccessChanged locks the active runs started by the principals whose access the committed change removes, keeps those whose channel they lost and sends their agent run.cancel_requested; nothing of the rows leaves the server (R-SY-11, M2-09)"
@@ -414,6 +417,9 @@ exceptions:
   - query: runs.OrphanCandidates
     category: system_job
     reason: "the job runs.stall_check reads the started active runs without a principal and fails the interrupted and stale ones; nothing of the rows leaves the server (09 5.5, M2-09)"
+  - query: runs.OverdueQueuedRuns
+    category: system_job
+    reason: "the reconciliation of runs.stall_check reads the ids of the queued runs whose expiry, hold or cancel timeout is overdue, without a principal, and runs the use cases of those jobs; nothing leaves the server (AUD-Q01/26)"
   - query: runs.EarlierSessionRun
     category: after_authorize
     reason: "the run context reads, for the one run whose run.context.read authorize allowed, whether an earlier started run of its thread used its session row and the triggering message of the latest such run; only a boolean and an id leave (09 4.6, M2-13)"
@@ -605,6 +611,12 @@ exceptions:
   - query: runs.ThreadWakes
     category: thread_scope
     reason: "listThreadWakes reads the wake-ups of the one thread whose channel is in Scope(run.wake.read).ChannelIDs, checked before the read; run_wakes has no channel_id (D-M2-05-9, AR-04)"
+  - query: runs.OverdueWakes
+    category: system_job
+    reason: "the reconciliation of runs.stall_check reads the ids of the pending wake-ups past their deadline, without a principal, and runs runs.wake_due for them; nothing leaves the server (AUD-Q01/26)"
+  - query: runs.DueAtWakes
+    category: system_job
+    reason: "the reconciliation of runs.stall_check reads the ids of the due at wake-ups of threads without an active run, without a principal, and runs runs.wake_due for them; nothing leaves the server (AUD-Q01/26)"
   - query: runs.ReadyWakesOfThread
     category: system_job
     reason: "the end of a run schedules runs.wake_due for the ready wake-ups of its own thread; only the ids go into job arguments, nothing leaves the server (AR-04)"

@@ -202,10 +202,16 @@ func (w *wakeWorld) audits(action, decision, reason string) int64 {
 	return w.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND decision = $2 AND deny_reason = $3`, action, decision, reason)
 }
 
+// unchanged counts the allow audit entries of action with no_change (06 2 "No effect").
+func (w *wakeWorld) unchanged(action string) int64 {
+	w.t.Helper()
+	return w.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND decision = 'allow' AND details->>'no_change' = 'true'`, action)
+}
+
 // due runs the job runs.wake_due of wake now.
 func (w *wakeWorld) due(wake string) {
 	w.t.Helper()
-	must(w.t, w.runs.WakeDue(context.Background(), ids.MustParse(wake)))
+	must(w.t, w.runs.WakeDue(context.Background(), ids.MustParse(wake), time.Time{}))
 }
 
 // deliverWakeInput prepares the delivery of the newest agent.wake_input to the run's agent and
@@ -216,7 +222,7 @@ func (w *wakeWorld) deliverWakeInput(run string) runs.DeliveryOutcome {
 	must(w.t, w.db.QueryRow(context.Background(), `SELECT payload::text FROM event_log WHERE type = 'agent.wake_input' AND resource_id = $1
 		ORDER BY seq DESC LIMIT 1`, run).Scan(&payload))
 	agent := w.text(`SELECT agent_id::text FROM runs WHERE id = $1`, run)
-	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), EventID: ids.New(), Type: "agent.wake_input",
+	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), Type: "agent.wake_input",
 		ResourceKind: "run", ResourceID: ids.MustParse(run), Payload: []byte(payload)})
 	must(w.t, err)
 	return out

@@ -19219,6 +19219,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop computer control ({desktops})'**
   String trayComputerStop(String desktops);
+
+  /// Why an agent reports the state degraded (09 4.8): the texts of the codes of AgentRuntimeStatus.degraded_reasons, joined with semicolons.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason: {reasons}'**
+  String agentDegradedReasons(String reasons);
+
+  /// degraded_reasons code runtime_unreachable: the adapter cannot reach its agent runtime.
+  ///
+  /// In en, this message translates to:
+  /// **'The runtime cannot be reached'**
+  String get agentDegradedRuntimeUnreachable;
+
+  /// degraded_reasons code runtime_version_untested: the runtime has a version the adapter was not tested with.
+  ///
+  /// In en, this message translates to:
+  /// **'The runtime version is untested'**
+  String get agentDegradedRuntimeVersionUntested;
+
+  /// degraded_reasons code runtime_version_unsupported: the runtime has a version the adapter does not support.
+  ///
+  /// In en, this message translates to:
+  /// **'The runtime version is not supported'**
+  String get agentDegradedRuntimeVersionUnsupported;
+
+  /// degraded_reasons code background_unavailable: the runner cannot start background sessions (09 18).
+  ///
+  /// In en, this message translates to:
+  /// **'Background sessions are unavailable'**
+  String get agentDegradedBackgroundUnavailable;
+
+  /// degraded_reasons code busy_mode_invalid: the adapter reports no follow-up mode (steer or queue).
+  ///
+  /// In en, this message translates to:
+  /// **'No mode for messages during a run is set'**
+  String get agentDegradedBusyModeInvalid;
+
+  /// degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills.
+  ///
+  /// In en, this message translates to:
+  /// **'The billing source is unknown'**
+  String get agentDegradedBillingEvidenceUnknown;
 }
 
 class _AppLocalizationsDelegate

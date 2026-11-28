@@ -164,6 +164,30 @@ func (r *wakeRepo) ReadyWakesOfThread(_ context.Context, thread ids.ID, now time
 	return out, nil
 }
 
+func (r *wakeRepo) OverdueWakes(_ context.Context, now time.Time, limit int) ([]ids.ID, error) {
+	var out []ids.ID
+	for _, w := range r.all(func(w app.WakeRow) bool { return w.State == domain.WakePending && !w.Deadline.After(now) }) {
+		if len(out) < limit {
+			out = append(out, w.ID)
+		}
+	}
+	return out, nil
+}
+
+// DueAtWakes returns the due at wake-ups; the fake knows no runs, so it does not leave out a busy
+// thread.
+func (r *wakeRepo) DueAtWakes(_ context.Context, now time.Time, limit int) ([]ids.ID, error) {
+	var out []ids.ID
+	for _, w := range r.all(func(w app.WakeRow) bool {
+		return w.State == domain.WakePending && w.Kind == domain.WakeAt && !w.NotBefore.After(now)
+	}) {
+		if len(out) < limit {
+			out = append(out, w.ID)
+		}
+	}
+	return out, nil
+}
+
 func (r *wakeRepo) PendingWakeCounts(context.Context) (map[domain.WakeKind]int64, error) {
 	m := map[domain.WakeKind]int64{}
 	for _, w := range r.all(func(w app.WakeRow) bool { return w.State == domain.WakePending }) {
@@ -179,7 +203,7 @@ func (r *wakeRepo) LockAutonomy(_ context.Context, thread, person ids.ID) (domai
 	return a, ok, nil
 }
 
-func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a domain.Autonomy) error {
+func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a domain.Autonomy, _ time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.autonomy == nil {
@@ -189,7 +213,7 @@ func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a doma
 	return nil
 }
 
-func (r *wakeRepo) ResetAutonomy(_ context.Context, thread, person ids.ID) error {
+func (r *wakeRepo) ResetAutonomy(_ context.Context, thread, person ids.ID, _ time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.autonomy[[2]ids.ID{thread, person}]; ok {
@@ -317,11 +341,11 @@ func (r gatedWakeRepo) LockAutonomy(ctx context.Context, thread, person ids.ID) 
 	return r.WakeRepository.LockAutonomy(ctx, thread, person)
 }
 
-func (r gatedWakeRepo) SaveAutonomy(ctx context.Context, thread, person ids.ID, a domain.Autonomy) error {
+func (r gatedWakeRepo) SaveAutonomy(ctx context.Context, thread, person ids.ID, a domain.Autonomy, at time.Time) error {
 	if err := r.g.hit(); err != nil {
 		return err
 	}
-	return r.WakeRepository.SaveAutonomy(ctx, thread, person, a)
+	return r.WakeRepository.SaveAutonomy(ctx, thread, person, a, at)
 }
 
 type gatedWakeJobs struct {
@@ -558,7 +582,7 @@ func TestWakes_InfrastructureErrorsReachTheCaller(t *testing.T) {
 			})
 			return func() error {
 				for _, id := range []ids.ID{late.ID, early.ID, due.ID} {
-					if err := ww.svc.WakeDue(context.Background(), id); err != nil {
+					if err := ww.svc.WakeDue(context.Background(), id, time.Time{}); err != nil {
 						return err
 					}
 				}
