@@ -176,6 +176,28 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(done["view"]?["monitor"], 2)
     }
 
+    func testAnAnswerBeyondTheFrameLimitIsRefusedNotDropped() throws {
+        let rig = Rig(frameMaxBytes: 4096)
+        var desktop = Self.twoMonitors
+        let long = String(repeating: "n", count: 200)
+        for _ in 0..<40 {
+            desktop.windows.append(
+                WindowInfo(rect: Rect(x: 0, y: 0, width: 100, height: 100), app: AppIdentity(id: long, name: long, signer: "")))
+        }
+        rig.capturer.desktopInfo = desktop
+        rig.show()
+        rig.host(["op": "screens", "seq": 9])
+        let done = try XCTUnwrap(rig.last)
+        XCTAssertEqual(done["code"], "os_refused")
+        XCTAssertEqual(done["seq"], 9)
+        XCTAssertNil(done["screens"])
+        XCTAssertEqual(rig.channel.closed, 0)
+        // An answer that fits goes out unchanged.
+        rig.capturer.desktopInfo = Self.twoMonitors
+        rig.host(["op": "screens", "seq": 10])
+        XCTAssertEqual(rig.last?["code"], "ok")
+    }
+
     func testAnUnknownMonitorIsInvalidAndCapturesNothing() {
         let rig = Rig()
         rig.capturer.desktopInfo = Self.twoMonitors

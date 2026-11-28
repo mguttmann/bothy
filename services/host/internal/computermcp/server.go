@@ -223,8 +223,12 @@ func (s *Server) withOverview(ctx context.Context, sess *session, name string, r
 		// The screen unlocked between the overview and the action: the overview still comes
 		// with this result, never after its image.
 		if overview, err = s.firstOverview(ctx, sess); err != nil {
+			// The action ran: the caller must see that, or it might repeat its effect. Its image
+			// goes, because the overview it owes did not come.
 			clear(r.img)
-			return s.sessionFailure(err)
+			out := s.sessionFailure(err)
+			out.text = r.text + "\n" + out.text
+			return out
 		}
 	}
 	if overview != "" {

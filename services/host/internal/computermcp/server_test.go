@@ -860,6 +860,39 @@ func TestScreens(t *testing.T) {
 	}
 	unlocking.stop()
 
+	// The action ran, then the owed overview lost the connection: the result still says that the
+	// action ran, without its image, and names the end of the session.
+	lost := newRig(t)
+	lost.host.features = []string{"quick", "screens"}
+	lost.host.openState = frame.State{State: frame.StatePaused, Reason: "locked"}
+	screensSeen := 0
+	lost.host.script = func(a frame.Action) []frame.Frame {
+		if a.Action == "screens" {
+			screensSeen++
+			if screensSeen == 1 {
+				return codeOnly(a, "screen_locked")
+			}
+			lost.host.mu.Lock()
+			lost.host.closeAfter = closing{code: 4100, reason: "run_ended"}
+			lost.host.mu.Unlock()
+			return nil
+		}
+		return r.host.script(a)
+	}
+	lost.initialize()
+	if res := lost.call("open_session", map[string]any{"desktop": tDesktopA}); res.IsError {
+		t.Fatalf("locked open_session: %s", res.text())
+	}
+	res = lost.call("key", map[string]any{"keys": "Return"})
+	if !res.IsError || !strings.Contains(res.text(), "key: ok") || !strings.Contains(res.text(), "stopped") {
+		t.Errorf("action that ran before the overview failed: %s", res.text())
+	}
+	for _, c := range res.Content {
+		if c.Type == "image" {
+			t.Errorf("image kept after the overview failed")
+		}
+	}
+
 	// A host whose helper is older answers screens with os_refused: C1 asks once, not per call.
 	olderHelper := newRig(t)
 	olderHelper.host.features = []string{"quick", "screens"}

@@ -687,7 +687,35 @@ public final class HelperController {
     }
 
     private func send(_ message: JSONValue) {
+        if message["op"] == "done", case .frameTooLarge? = encodingError(message) {
+            // An answer beyond host_service.computer_frame_max_bytes (an overview with very long
+            // app names) would close the channel and end the session: it gets os_refused
+            // instead, with the seq, the screen and the view of the answer, without the rest.
+            var refused: [String: JSONValue] = [
+                "op": "done", "code": .string(ResultCode.osRefused.rawValue), "app": AppIdentity.unknown.json,
+            ]
+            for name in ["seq", "screen", "view"] {
+                if let value = message[name] { refused[name] = value }
+            }
+            // Below the size of any answer (a limit only tests set) nothing can go out.
+            if encodingError(.object(refused)) == nil {
+                send(frame: .message(.object(refused)))
+                return
+            }
+        }
         send(frame: .message(message))
+    }
+
+    /// The error encoding message would raise; nil when it fits a frame.
+    private func encodingError(_ message: JSONValue) -> ChannelError? {
+        do {
+            _ = try codec.encode(.message(message))
+            return nil
+        } catch let error as ChannelError {
+            return error
+        } catch {
+            return .invalidJSON
+        }
     }
 
     private func send(frame: Frame) {

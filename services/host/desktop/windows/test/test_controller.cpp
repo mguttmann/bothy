@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "bothy/helper/codec.hpp"
 #include "bothy/helper/controller.hpp"
 #include "check.hpp"
 #include "fakes.hpp"
@@ -944,6 +945,28 @@ CHECK_TEST(the_app_of_an_image_is_the_one_of_its_monitor_choice) {
   const Value& done = rig.channel.objects[rig.channel.objects.size() - 1];
   CHECK_EQ(code_of(done), std::string("ok"));
   CHECK_EQ(done.find("app")->find("id")->as_string(), std::string("editor.exe"));
+}
+
+CHECK_TEST(an_answer_beyond_the_frame_limit_is_refused_not_dropped) {
+  HelperInfo info{"1.2.3", "alex", "development"};
+  info.frame_max_bytes = 4096;
+  Rig rig(true, info);
+  rig.show();
+  DesktopInfo d = four_monitors();
+  const std::string long_name(200, 'n');
+  for (int i = 0; i < 40; ++i)
+    d.windows.push_back(WindowInfo{Rect{0, 0, 100, 100}, AppIdentity{long_name, long_name, ""}, false, false});
+  rig.capturer.desktop_info = d;
+  CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 9}})));
+  Value done = rig.channel.last();
+  CHECK_EQ(code_of(done), std::string("os_refused"));
+  CHECK_EQ(done.find("seq")->as_integer(), 9);
+  CHECK(done.find("screens") == nullptr);
+  REQUIRE(encode_object(done, info.frame_max_bytes).has_value());
+  // An answer that fits goes out unchanged.
+  rig.capturer.desktop_info = four_monitors();
+  CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 10}})));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("ok"));
 }
 
 CHECK_TEST(screens_without_a_session_or_desktop_is_refused) {

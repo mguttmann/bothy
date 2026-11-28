@@ -166,7 +166,23 @@ void Controller::start() {
 }
 
 void Controller::send(const Value& object) {
-  if (connected_) p_.channel.send(object);
+  if (!connected_) return;
+  const Value* op = object.find("op");
+  if (op != nullptr && op->is_string() && op->as_string() == "done" &&
+      !encode_object(object, info_.frame_max_bytes)) {
+    // An answer beyond host_service.computer_frame_max_bytes (an overview with very long app
+    // names) would never reach the host, which would wait for it: it gets os_refused instead,
+    // with the seq, the screen and the view of the answer, without its other members.
+    Value refused = Value::object({{"op", "done"}, {"code", kRefused}, {"app", app_json(AppIdentity{})}});
+    for (const char* name : {"seq", "screen", "view"})
+      if (const Value* v = object.find(name); v != nullptr) refused.set(name, *v);
+    // Below the size of any answer (a limit only tests set) nothing can go out.
+    if (encode_object(refused, info_.frame_max_bytes)) {
+      p_.channel.send(refused);
+      return;
+    }
+  }
+  p_.channel.send(object);
 }
 
 void Controller::on_connected() {

@@ -227,9 +227,12 @@ ends with `error` and `stream_fault`; after a failed decryption the transport is
 
 ### 6.2 Data of a frame
 
-Control frames carry one UTF-8 JSON object without unknown members; numbers are integers. Image
-data is raw bytes. All coordinates are pixels of the screenshot named by `scale_id`: every action
-with `coordinate` or `region` carries `scale_id` in its `args` (D-CU-03-2).
+Control frames carry one UTF-8 JSON object without unknown members; numbers are integers, except
+the monitor geometry in `screen` and `screens` of `cu_result` (`x`, `y`, `width`, `height` in
+screen space and `scale`, 6.5), which may carry a fraction (a scale of 1.25 or 1.5, macOS points
+of a scaled display); sequence numbers, monitor numbers and counts stay integers. Image data is
+raw bytes. All coordinates are pixels of the screenshot named by `scale_id`: every action with
+`coordinate` or `region` carries `scale_id` in its `args` (D-CU-03-2).
 
 ### 6.3 Frame types
 
