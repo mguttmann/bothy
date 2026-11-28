@@ -34,22 +34,22 @@ type FollowupStates interface {
 	SetState(ctx context.Context, runID, messageID ids.ID, state string) error
 }
 
-// NoFollowups is a FollowupStates that knows no follow-up, so every follow-up op of a patch gives
+// noFollowups is a FollowupStates that knows no follow-up, so every follow-up op of a patch gives
 // patch_target_missing. The runs use cases use it only without a follow-up repository
 // (Deps.FollowupRows nil, the fakes of tests that need no follow-ups).
-type NoFollowups struct{}
+type noFollowups struct{}
 
-// Compile-time check: NoFollowups is the port.
-var _ FollowupStates = NoFollowups{}
+// Compile-time check: noFollowups is the port.
+var _ FollowupStates = noFollowups{}
 
 // States implements FollowupStates: no follow-ups.
-func (NoFollowups) States(context.Context, ids.ID, []ids.ID) (map[ids.ID]string, error) {
+func (noFollowups) States(context.Context, ids.ID, []ids.ID) (map[ids.ID]string, error) {
 	return map[ids.ID]string{}, nil
 }
 
 // SetState implements FollowupStates. It is never reached, because States knows no follow-up; a
 // call is a programming error.
-func (NoFollowups) SetState(context.Context, ids.ID, ids.ID, string) error {
+func (noFollowups) SetState(context.Context, ids.ID, ids.ID, string) error {
 	return errs.New(errs.CodeInternalError, "runs: no follow-up store is bound")
 }
 
@@ -74,9 +74,6 @@ type Followups struct {
 
 // Compile-time check: Followups is the port of the patch.
 var _ FollowupStates = (*Followups)(nil)
-
-// Followups returns the follow-up service of the use cases; nil without a follow-up repository.
-func (s *Service) Followups() *Followups { return s.fu }
 
 // mode reads the effective capability followups of agentID now (09 section 2.2, design note 15):
 // the owner's supports_followups and the adapter's last persisted report; none for an unknown
@@ -235,7 +232,7 @@ func (f *Followups) SetState(ctx context.Context, runID, messageID ids.ID, state
 	if err != nil || !changed {
 		return err
 	}
-	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, domain.FollowupState(state)); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, domain.FollowupState(state), f.s.now()); err != nil {
 		return err
 	}
 	if row.State != domain.FollowupQueued {
@@ -268,7 +265,7 @@ func (f *Followups) ForDelivery(ctx context.Context, runID, messageID ids.ID) (b
 // becomes discarded and runs.version rises by one; the delivery already set trigger_state failed
 // with the reason. The caller holds the row lock of the run.
 func (f *Followups) RefuseDelivery(ctx context.Context, runID, messageID ids.ID) error {
-	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, domain.FollowupDiscarded); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, domain.FollowupDiscarded, f.s.now()); err != nil {
 		return err
 	}
 	_, err := f.s.d.Repo.RaiseRunVersion(ctx, runID)
@@ -347,7 +344,7 @@ func (f *Followups) OnRunEnded(ctx context.Context, t Transitioned) error {
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "runs: the follow-ups of an ended run")
 	}
-	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, append(slices.Clone(plan.Deleted), plan.Stopped...), domain.FollowupDiscarded); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, append(slices.Clone(plan.Deleted), plan.Stopped...), domain.FollowupDiscarded, f.s.now()); err != nil {
 		return err
 	}
 	for _, m := range plan.Stopped {
@@ -360,7 +357,7 @@ func (f *Followups) OnRunEnded(ctx context.Context, t Transitioned) error {
 	if len(plan.Candidates) == 0 {
 		return nil
 	}
-	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, plan.Candidates, domain.FollowupDeferred); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, plan.Candidates, domain.FollowupDeferred, f.s.now()); err != nil {
 		return err
 	}
 	return f.followOn(ctx, t.Run, plan.Candidates, facts)
@@ -432,7 +429,7 @@ func (f *Followups) checkTrigger(ctx context.Context, ended runs.RunSummary, inf
 	if err != nil || d.Allowed() {
 		return d.Allowed(), err
 	}
-	if err := f.rows.SetFollowupStates(ctx, ended.ID, []ids.ID{msg.ID}, domain.FollowupDiscarded); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, ended.ID, []ids.ID{msg.ID}, domain.FollowupDiscarded, f.s.now()); err != nil {
 		return false, err
 	}
 	reason := domain.DeliveryReason(string(d.Reason), agentActive)
@@ -507,7 +504,7 @@ func (f *Followups) moveRest(ctx context.Context, endedID ids.ID, sum runs.RunSu
 	if len(rest) == 0 {
 		return nil
 	}
-	if err := f.rows.MoveFollowups(ctx, endedID, sum.ID, rest); err != nil {
+	if err := f.rows.MoveFollowups(ctx, endedID, sum.ID, rest, f.s.now()); err != nil {
 		return err
 	}
 	for _, m := range rest {

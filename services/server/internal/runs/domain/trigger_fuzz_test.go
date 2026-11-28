@@ -18,8 +18,7 @@ func fuzzTrigger(origin, chKind, thKind, sw, ops, mention, flags, voice uint8) d
 	modes := []domain.VoiceMode{domain.VoiceOff, domain.VoiceAgent, domain.VoiceService, "bogus"}
 
 	tex := texter()
-	tex.WriteOnChannel = flags&0x20 != 0
-	robot := domain.AgentFacts{ID: robotID, Active: flags&0x80 == 0, BillingMode: domain.BillingOrganization, WriteOnChannel: flags&0x80 != 0}
+	robot := domain.AgentFacts{ID: robotID, Active: flags&0x80 == 0, BillingMode: domain.BillingOrganization}
 	if flags&0x40 != 0 {
 		robot.BillingMode = domain.BillingPersonal
 	}
@@ -37,9 +36,8 @@ func fuzzTrigger(origin, chKind, thKind, sw, ops, mention, flags, voice uint8) d
 			RequireMention: sw&1 != 0, ThreadRequireMention: sw&2 != 0, FreeResponse: sw&4 != 0,
 			AutoThread: sw&8 != 0, AllowMentionedAgents: sw&16 != 0,
 		},
-		AuthorHasTrigger: flags&1 != 0,
-		Voice:            flags&2 != 0,
-		VoiceMode:        modes[int(voice)%len(modes)],
+		Voice:     flags&2 != 0,
+		VoiceMode: modes[int(voice)%len(modes)],
 	}
 	if ops&1 != 0 {
 		in.ThreadOperator = ptr(pool[(ops>>2)&3])
@@ -155,7 +153,7 @@ func FuzzDecide(f *testing.F) {
 			if !isOp && !onlyMentioned {
 				t.Fatalf("candidate %v is neither the operator nor the only mention", d.Agent.ID)
 			}
-			if d.Guest && (d.Agent.BillingMode != domain.BillingOrganization || !d.Agent.WriteOnChannel || !in.Switches.AllowMentionedAgents || isOp) {
+			if d.Guest && (d.Agent.BillingMode != domain.BillingOrganization || !in.Switches.AllowMentionedAgents || isOp) {
 				t.Fatalf("guest breaks the guest rule: %+v", d)
 			}
 		case domain.OutcomeNone, domain.OutcomeReject:

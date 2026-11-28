@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
@@ -19,6 +20,13 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+)
+
+// The Info line of a cancelled finish whose reported reason differs from the stored request; it
+// carries codes only.
+const (
+	msgCancelReasonReplaced = "runs: the adapter reported cancelled with another reason than the cancel request; the request's reason is stored"
+	logKeyReported          = "bothy.reason.reported"
 )
 
 // The audit attributes of an I3 mismatch the adapter reports (10 section 14 row "I3 mismatch").
@@ -49,6 +57,9 @@ func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run
 			doc, err = s.documentOf(ctx, row)
 			return err
 		case domain.StateRunning:
+			if !row.CancelRequestedAt.IsZero() {
+				return errs.New(errs.CodeInvalidStateTransition, "a run with a cancel request cannot wait for input")
+			}
 		default:
 			return errs.New(errs.CodeInvalidStateTransition, "only a running run can wait for input")
 		}
@@ -147,6 +158,13 @@ func (s *Service) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.Fini
 	reason := cmd.Reason
 	if req.Target == domain.StateCompleted {
 		reason = ""
+	}
+	if req.Target == domain.StateCancelled && row.CancelReason != "" && reason != row.CancelReason {
+		// The request is the server's record of why the run stops (issue 1043): its reason wins
+		// over another one the adapter reports.
+		s.d.Log.LogAttrs(ctx, slog.LevelInfo, msgCancelReasonReplaced, slog.String(logKeyRunID, row.ID.String()),
+			slog.String(logKeyReported, reason), slog.String(keyReason, row.CancelReason))
+		reason = row.CancelReason
 	}
 	store.At = s.now()
 	booking, err := s.book(ctx, row, store.At, reports)

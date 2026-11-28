@@ -68,9 +68,10 @@ def sync_detailed(
     embedded in the server, then the private templates of the folder `agents.templates_dir`, each
     ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one
     already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and
-    logged with `template_slug_taken` or `template_invalid` (26 7.2). `definition` is the template as a
-    definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small
-    unpaginated list (06, 6 point 6). Owner only.
+    logged with `template_slug_taken` or `template_invalid`, and a private template folder whose files
+    cannot be read with `template_unreadable` (26 7.2). `definition` is the template as a definition
+    draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated
+    list (06, 6 point 6). Owner only.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -99,9 +100,10 @@ def sync(
     embedded in the server, then the private templates of the folder `agents.templates_dir`, each
     ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one
     already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and
-    logged with `template_slug_taken` or `template_invalid` (26 7.2). `definition` is the template as a
-    definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small
-    unpaginated list (06, 6 point 6). Owner only.
+    logged with `template_slug_taken` or `template_invalid`, and a private template folder whose files
+    cannot be read with `template_unreadable` (26 7.2). `definition` is the template as a definition
+    draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated
+    list (06, 6 point 6). Owner only.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -126,9 +128,10 @@ async def asyncio_detailed(
     embedded in the server, then the private templates of the folder `agents.templates_dir`, each
     ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one
     already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and
-    logged with `template_slug_taken` or `template_invalid` (26 7.2). `definition` is the template as a
-    definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small
-    unpaginated list (06, 6 point 6). Owner only.
+    logged with `template_slug_taken` or `template_invalid`, and a private template folder whose files
+    cannot be read with `template_unreadable` (26 7.2). `definition` is the template as a definition
+    draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated
+    list (06, 6 point 6). Owner only.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,9 +158,10 @@ async def asyncio(
     embedded in the server, then the private templates of the folder `agents.templates_dir`, each
     ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one
     already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and
-    logged with `template_slug_taken` or `template_invalid` (26 7.2). `definition` is the template as a
-    definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small
-    unpaginated list (06, 6 point 6). Owner only.
+    logged with `template_slug_taken` or `template_invalid`, and a private template folder whose files
+    cannot be read with `template_unreadable` (26 7.2). `definition` is the template as a definition
+    draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated
+    list (06, 6 point 6). Owner only.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

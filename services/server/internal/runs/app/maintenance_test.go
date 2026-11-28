@@ -26,8 +26,8 @@ func TestPrepare_HoldsInMaintenance(t *testing.T) {
 	before, writes, triggers := w.current(), len(w.j.list()), len(w.triggerStates(w.message))
 	for _, in := range []runs.DeliveryInput{
 		w.input(domain.EventAgentInvocation),
-		{AgentID: w.lotse, EventID: ids.New(), Seq: 8, Type: domain.EventCommandInvoked, ResourceKind: "command", ResourceID: ids.New()},
-		{AgentID: w.texter, EventID: ids.New(), Seq: 9, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: w.run.ID},
+		{AgentID: w.lotse, Type: domain.EventCommandInvoked, ResourceKind: "command", ResourceID: ids.New()},
+		{AgentID: w.texter, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: w.run.ID},
 	} {
 		out := w.prepare(in)
 		if !out.Hold || out.Send {

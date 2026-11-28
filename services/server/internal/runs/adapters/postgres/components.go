@@ -10,10 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
@@ -36,9 +36,9 @@ func (r *Repository) InsertComponents(ctx context.Context, rows []app.ComponentR
 			return errs.New(errs.CodeInternalError, "runs: a component position outside smallint")
 		}
 		if err := q.InsertComponent(ctx, sqlcgen.InsertComponentParams{
-			ID: uuid(c.ID), MessageID: uuid(c.MessageID), CustomID: c.CustomID, Type: c.Type, Definition: c.Definition,
+			ID: pg.UUID(c.ID), MessageID: pg.UUID(c.MessageID), CustomID: c.CustomID, Type: c.Type, Definition: c.Definition,
 			Position: int16(c.Position), SingleUse: c.SingleUse, RequiredCapability: optionalText(c.RequiredCapability),
-			RestrictedTo: c.RestrictedTo, RunID: optionalUUID(c.RunID), ExpiresAt: optionalTS(c.ExpiresAt),
+			RestrictedTo: c.RestrictedTo, RunID: pg.NullableUUID(c.RunID), ExpiresAt: optionalTS(c.ExpiresAt),
 		}); err != nil {
 			return mapError(err, "inserting a component")
 		}
@@ -54,17 +54,14 @@ func (r *Repository) ComponentsOfMessages(ctx context.Context, messageIDs []ids.
 	if len(messageIDs) == 0 {
 		return nil, nil
 	}
-	keys := make([]pgtype.UUID, len(messageIDs))
-	for i, id := range messageIDs {
-		keys[i] = uuid(id)
-	}
+	keys := pg.UUIDs(messageIDs)
 	rows, err := r.read(ctx).ComponentsOfMessages(ctx, keys)
 	return components(rows, err, "reading the components of messages")
 }
 
 // Component implements app.ComponentRepository.
 func (r *Repository) Component(ctx context.Context, id ids.ID) (app.ComponentRow, bool, error) {
-	row, err := r.read(ctx).GetComponent(ctx, uuid(id))
+	row, err := r.read(ctx).GetComponent(ctx, pg.UUID(id))
 	return oneComponent(row, err, "reading a component")
 }
 
@@ -74,7 +71,7 @@ func (r *Repository) LockComponent(ctx context.Context, id ids.ID) (app.Componen
 	if err != nil {
 		return app.ComponentRow{}, false, err
 	}
-	row, err := q.LockComponent(ctx, uuid(id))
+	row, err := q.LockComponent(ctx, pg.UUID(id))
 	return oneComponent(row, err, "locking a component")
 }
 
@@ -84,7 +81,7 @@ func (r *Repository) LockSingleUseGroup(ctx context.Context, messageID ids.ID) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.LockSingleUseGroup(ctx, uuid(messageID))
+	rows, err := q.LockSingleUseGroup(ctx, pg.UUID(messageID))
 	return components(rows, err, "locking the single-use group")
 }
 
@@ -94,7 +91,7 @@ func (r *Repository) LockSingleUseSet(ctx context.Context, messageID ids.ID) ([]
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.LockSingleUseSet(ctx, uuid(messageID))
+	rows, err := q.LockSingleUseSet(ctx, pg.UUID(messageID))
 	return components(rows, err, "locking the single-use set")
 }
 
@@ -104,17 +101,17 @@ func (r *Repository) LockDueComponents(ctx context.Context, messageID ids.ID, no
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.LockDueComponents(ctx, sqlcgen.LockDueComponentsParams{MessageID: uuid(messageID), Now: ts(now)})
+	rows, err := q.LockDueComponents(ctx, sqlcgen.LockDueComponentsParams{MessageID: pg.UUID(messageID), Now: ts(now)})
 	return components(rows, err, "locking the due components")
 }
 
 // NextComponentExpiry implements app.ComponentRepository.
 func (r *Repository) NextComponentExpiry(ctx context.Context, messageID ids.ID) (time.Time, bool, error) {
-	at, err := r.read(ctx).NextComponentExpiry(ctx, uuid(messageID))
+	at, err := r.read(ctx).NextComponentExpiry(ctx, pg.UUID(messageID))
 	if err != nil {
 		return time.Time{}, false, mapError(err, "reading the next component expiry")
 	}
-	return timeOf(at), at.Valid, nil
+	return pg.TimeOf(at), at.Valid, nil
 }
 
 // SetComponent implements app.ComponentRepository. Errors: not_found for a component that is gone,
@@ -125,7 +122,7 @@ func (r *Repository) SetComponent(ctx context.Context, w app.ComponentWrite) (ap
 		return app.ComponentRow{}, err
 	}
 	row, err := q.SetComponent(ctx, sqlcgen.SetComponentParams{
-		State: w.State, Definition: w.Definition, UsedBy: optionalUUID(w.UsedBy), UsedAt: optionalTS(w.UsedAt), ID: uuid(w.ID),
+		State: w.State, Definition: w.Definition, UsedBy: pg.NullableUUID(w.UsedBy), UsedAt: optionalTS(w.UsedAt), ID: pg.UUID(w.ID),
 	})
 	out, found, err := oneComponent(row, err, "changing a component")
 	if err == nil && !found {
@@ -136,13 +133,13 @@ func (r *Repository) SetComponent(ctx context.Context, w app.ComponentWrite) (ap
 
 // ActiveComponentMessagesOfRun implements app.ComponentRepository.
 func (r *Repository) ActiveComponentMessagesOfRun(ctx context.Context, runID ids.ID) ([]ids.ID, error) {
-	rows, err := r.read(ctx).ActiveComponentMessagesOfRun(ctx, uuid(runID))
+	rows, err := r.read(ctx).ActiveComponentMessagesOfRun(ctx, pg.UUID(runID))
 	if err != nil {
 		return nil, mapError(err, "reading the cards of a run")
 	}
 	out := make([]ids.ID, len(rows))
 	for i, u := range rows {
-		out[i] = idOf(u)
+		out[i] = pg.IDOf(u)
 	}
 	return out, nil
 }
@@ -154,7 +151,7 @@ func (r *Repository) LockActiveRunComponents(ctx context.Context, runID, message
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.LockActiveRunComponents(ctx, sqlcgen.LockActiveRunComponentsParams{RunID: uuid(runID), MessageID: uuid(messageID)})
+	rows, err := q.LockActiveRunComponents(ctx, sqlcgen.LockActiveRunComponentsParams{RunID: pg.UUID(runID), MessageID: pg.UUID(messageID)})
 	return components(rows, err, "locking the active components of a run")
 }
 
@@ -166,7 +163,7 @@ func (r *Repository) ActiveUnboundComponentMessages(ctx context.Context) ([]ids.
 	}
 	out := make([]ids.ID, len(rows))
 	for i, u := range rows {
-		out[i] = idOf(u)
+		out[i] = pg.IDOf(u)
 	}
 	return out, nil
 }
@@ -178,7 +175,7 @@ func (r *Repository) LockActiveComponentsOfMessage(ctx context.Context, messageI
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.LockActiveComponentsOfMessage(ctx, uuid(messageID))
+	rows, err := q.LockActiveComponentsOfMessage(ctx, pg.UUID(messageID))
 	return components(rows, err, "locking the active components of a card")
 }
 
@@ -189,7 +186,7 @@ func (r *Repository) DeleteComponentsOfMessage(ctx context.Context, messageID id
 	if err != nil {
 		return 0, err
 	}
-	n, err := q.DeleteComponentsOfMessage(ctx, uuid(messageID))
+	n, err := q.DeleteComponentsOfMessage(ctx, pg.UUID(messageID))
 	if err != nil {
 		return 0, mapError(err, "deleting the components of a message")
 	}
@@ -208,8 +205,8 @@ func (r *Repository) InsertInteraction(ctx context.Context, n app.NewInteraction
 		values = []byte("{}")
 	}
 	row, err := q.InsertInteraction(ctx, sqlcgen.InsertInteractionParams{
-		ID: uuid(n.ID), ComponentID: uuid(n.ComponentID), MessageID: uuid(n.MessageID), PrincipalID: uuid(n.PrincipalID),
-		ClientInteractionID: uuid(n.ClientInteractionID), Values: values, At: ts(n.At),
+		ID: pg.UUID(n.ID), ComponentID: pg.UUID(n.ComponentID), MessageID: pg.UUID(n.MessageID), PrincipalID: pg.UUID(n.PrincipalID),
+		ClientInteractionID: pg.UUID(n.ClientInteractionID), Values: values, At: ts(n.At),
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == clientInteractionConstraint {
@@ -224,14 +221,14 @@ func (r *Repository) InsertInteraction(ctx context.Context, n app.NewInteraction
 // InteractionByClientID implements app.ComponentRepository.
 func (r *Repository) InteractionByClientID(ctx context.Context, principal, clientID ids.ID) (app.InteractionRow, bool, error) {
 	row, err := r.read(ctx).InteractionByClientID(ctx, sqlcgen.InteractionByClientIDParams{
-		PrincipalID: uuid(principal), ClientInteractionID: uuid(clientID),
+		PrincipalID: pg.UUID(principal), ClientInteractionID: pg.UUID(clientID),
 	})
 	return oneInteraction(row, err, "reading an interaction by its client id")
 }
 
 // Interaction implements app.ComponentRepository.
 func (r *Repository) Interaction(ctx context.Context, id ids.ID) (app.InteractionRow, bool, error) {
-	row, err := r.read(ctx).GetInteraction(ctx, uuid(id))
+	row, err := r.read(ctx).GetInteraction(ctx, pg.UUID(id))
 	return oneInteraction(row, err, "reading an interaction")
 }
 
@@ -241,7 +238,7 @@ func (r *Repository) LockInteraction(ctx context.Context, id ids.ID) (app.Intera
 	if err != nil {
 		return app.InteractionRow{}, false, err
 	}
-	row, err := q.LockInteraction(ctx, uuid(id))
+	row, err := q.LockInteraction(ctx, pg.UUID(id))
 	return oneInteraction(row, err, "locking an interaction")
 }
 
@@ -252,7 +249,7 @@ func (r *Repository) SetInteractionState(ctx context.Context, id ids.ID, state s
 	if err != nil {
 		return app.InteractionRow{}, err
 	}
-	row, err := q.SetInteractionState(ctx, sqlcgen.SetInteractionStateParams{State: state, Response: response, At: ts(at), ID: uuid(id)})
+	row, err := q.SetInteractionState(ctx, sqlcgen.SetInteractionStateParams{State: state, Response: response, At: ts(at), ID: pg.UUID(id)})
 	out, found, err := oneInteraction(row, err, "changing an interaction")
 	if err == nil && !found {
 		return app.InteractionRow{}, errs.New(errs.CodeNotFound, "runs: the interaction is gone")
@@ -262,14 +259,14 @@ func (r *Repository) SetInteractionState(ctx context.Context, id ids.ID, state s
 
 // RunOfInteraction implements app.ComponentRepository.
 func (r *Repository) RunOfInteraction(ctx context.Context, id ids.ID) (ids.ID, bool, error) {
-	run, err := r.read(ctx).RunOfInteraction(ctx, uuid(id))
+	run, err := r.read(ctx).RunOfInteraction(ctx, pg.UUID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ids.ID{}, false, nil
 	}
 	if err != nil {
 		return ids.ID{}, false, mapError(err, "reading the run of an interaction")
 	}
-	return idOf(run), true, nil
+	return pg.IDOf(run), true, nil
 }
 
 // LockRunShared implements app.ComponentRepository. Errors: internal outside a unit of work.
@@ -278,7 +275,7 @@ func (r *Repository) LockRunShared(ctx context.Context, id ids.ID) (app.RunRow, 
 	if err != nil {
 		return app.RunRow{}, false, err
 	}
-	row, err := q.LockRunShared(ctx, uuid(id))
+	row, err := q.LockRunShared(ctx, pg.UUID(id))
 	return one(row, err, "share-locking a run")
 }
 
@@ -308,10 +305,10 @@ func components(rows []sqlcgen.MessageComponent, err error, what string) ([]app.
 // toComponent converts a row of message_components.
 func toComponent(row sqlcgen.MessageComponent) app.ComponentRow {
 	return app.ComponentRow{
-		ID: idOf(row.ID), MessageID: idOf(row.MessageID), CustomID: row.CustomID, Type: row.Type, Definition: row.Definition,
+		ID: pg.IDOf(row.ID), MessageID: pg.IDOf(row.MessageID), CustomID: row.CustomID, Type: row.Type, Definition: row.Definition,
 		Position: int(row.Position), SingleUse: row.SingleUse, RequiredCapability: row.RequiredCapability.String,
-		RestrictedTo: row.RestrictedTo, RunID: idOf(row.RunID), State: row.State, ExpiresAt: timeOf(row.ExpiresAt),
-		UsedBy: idOf(row.UsedBy), UsedAt: timeOf(row.UsedAt), Version: row.Version,
+		RestrictedTo: row.RestrictedTo, RunID: pg.IDOf(row.RunID), State: row.State, ExpiresAt: pg.TimeOf(row.ExpiresAt),
+		UsedBy: pg.IDOf(row.UsedBy), UsedAt: pg.TimeOf(row.UsedAt), Version: row.Version,
 	}
 }
 
@@ -329,8 +326,8 @@ func oneInteraction(row sqlcgen.Interaction, err error, what string) (app.Intera
 // toInteraction converts a row of interactions.
 func toInteraction(row sqlcgen.Interaction) app.InteractionRow {
 	return app.InteractionRow{
-		ID: idOf(row.ID), ComponentID: idOf(row.ComponentID), MessageID: idOf(row.MessageID), PrincipalID: idOf(row.PrincipalID),
-		ClientInteractionID: idOf(row.ClientInteractionID), Values: row.Values, State: row.State, Response: row.Response,
-		CreatedAt: timeOf(row.CreatedAt), UpdatedAt: timeOf(row.UpdatedAt),
+		ID: pg.IDOf(row.ID), ComponentID: pg.IDOf(row.ComponentID), MessageID: pg.IDOf(row.MessageID), PrincipalID: pg.IDOf(row.PrincipalID),
+		ClientInteractionID: pg.IDOf(row.ClientInteractionID), Values: row.Values, State: row.State, Response: row.Response,
+		CreatedAt: pg.TimeOf(row.CreatedAt), UpdatedAt: pg.TimeOf(row.UpdatedAt),
 	}
 }

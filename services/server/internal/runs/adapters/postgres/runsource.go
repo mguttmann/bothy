@@ -42,7 +42,7 @@ func (s *RunSource) ActiveRun(ctx context.Context, threadID ids.ID) (agents.Acti
 		// A lock outside a unit of work would end with its statement.
 		return agents.ActiveRun{}, false, errs.New(errs.CodeInternalError, "runs: ActiveRun runs only inside a unit of work")
 	}
-	locked, err := sqlcgen.New(pg.Querier(ctx, s.pool)).LockActiveRunForReport(ctx, uuid(threadID))
+	locked, err := sqlcgen.New(pg.Querier(ctx, s.pool)).LockActiveRunForReport(ctx, pg.UUID(threadID))
 	row, found, err := one(locked, err, "locking the active run of a thread")
 	if err != nil || !found {
 		return agents.ActiveRun{}, false, err

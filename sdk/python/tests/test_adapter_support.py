@@ -299,6 +299,18 @@ async def test_fake_session_reports(fake: FakeServer) -> None:
     assert event.envelope["payload"]["session_mode"] == "resume"
 
 
+async def test_fake_context_of_a_run_without_a_triggering_message(fake: FakeServer) -> None:
+    triggered = await fake.trigger("Pick one", trigger_kind="interaction")
+    async with _api(fake) as api:
+        got = await api.get(f"/runs/{triggered.run_id}/context")
+        body = got.json()
+        assert (got.status_code, body["code"], body["reason"]) == (
+            409,
+            "conflict",
+            "trigger_kind_without_context",
+        )
+
+
 async def test_fake_context_trust_files_and_download(fake: FakeServer) -> None:
     note = ContextFile(uuid7(), "notes.txt", "text/plain", b"0123456789")
     voice = ContextFile(uuid7(), "voice.m4a", "audio/mp4", b"\x00", transcript="spoken")

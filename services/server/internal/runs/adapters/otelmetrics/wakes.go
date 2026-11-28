@@ -5,6 +5,7 @@ package otelmetrics
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"go.opentelemetry.io/otel/metric"
 
@@ -53,16 +54,19 @@ type PendingSource interface {
 
 // RegisterWakePendingGauge registers bothy.run.wake.pending on mp (nil means the global
 // provider) with one callback that reads src once per collection and observes the sum over the
-// kinds. A failed read drops the point of that collection and never fails it (17 rule 4). It
-// returns the registration. Errors: those of the meter provider.
-func RegisterWakePendingGauge(mp metric.MeterProvider, src PendingSource) (metric.Registration, error) {
+// kinds. A failed read drops the point of that collection and never fails it (17 rule 4); log (nil
+// means slog.Default()) gets one Warn line per readFailureLogEvery. It returns the registration.
+// Errors: those of the meter provider.
+func RegisterWakePendingGauge(mp metric.MeterProvider, src PendingSource, log *slog.Logger) (metric.Registration, error) {
 	g, err := metrics.NewObservableGauge(mp, metrics.RunWakePending, nil)
 	if err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)
 	}
+	fails := newReadFailures(log, metrics.RunWakePending.Name)
 	reg, err := g.Register(func(ctx context.Context, o metric.Observer) error {
 		counts, err := src.PendingWakeCounts(ctx)
 		if err != nil {
+			fails.report(err)
 			return nil
 		}
 		var n int64

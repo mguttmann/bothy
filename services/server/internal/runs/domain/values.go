@@ -41,7 +41,7 @@ import (
 //		return err // 400 interaction_values_invalid
 //	}
 func CheckValues(typ string, definition, values json.RawMessage) error {
-	parsed := parseDefinition(&findings{}, typ, definition, "/definition", 0)
+	parsed := parseDefinition(&fieldErrors{}, typ, definition, "/definition", 0)
 	if parsed == nil {
 		return errs.New(errs.CodeInternalError, "runs: a stored component definition does not decode")
 	}

@@ -219,16 +219,17 @@ func TestIssue_SignsWithInvocationKey(t *testing.T) {
 		if len(h) != 3 || h["alg"] != "EdDSA" || h["typ"] != "agent-invocation+jwt" || h["kid"] != e.keys.active[instance.PurposeInvocation].kid {
 			t.Errorf("header %v", h)
 		}
-		if got.KeyID != h["kid"] || p["iss"] != e.state.id.String() || p["jti"] != got.JTI.String() || p["aud"] != g.AgentID.String() {
+		if p["iss"] != e.state.id.String() || p["jti"] != got.JTI.String() || p["aud"] != g.AgentID.String() {
 			t.Errorf("issued %+v payload %v", got, p)
 		}
 		if got.JTI.Time().IsZero() || got.JTI.String()[14] != '7' {
 			t.Errorf("jti %s is not a UUIDv7", got.JTI)
 		}
-		if got.ExpiresAt.Sub(got.IssuedAt) != 90*time.Second || !got.IssuedAt.Equal(e.clk.Now().Truncate(time.Second)) {
-			t.Errorf("issued at %v expires at %v", got.IssuedAt, got.ExpiresAt)
+		iat := time.Unix(int64(p["iat"].(float64)), 0)
+		if got.ExpiresAt.Sub(iat) != 90*time.Second || !iat.Equal(e.clk.Now().Truncate(time.Second)) {
+			t.Errorf("issued at %v expires at %v", iat, got.ExpiresAt)
 		}
-		if int64(p["exp"].(float64)) != got.ExpiresAt.Unix() || int64(p["iat"].(float64)) != got.IssuedAt.Unix() {
+		if int64(p["exp"].(float64)) != got.ExpiresAt.Unix() {
 			t.Errorf("iat/exp %v %v", p["iat"], p["exp"])
 		}
 		jtis = append(jtis, got.JTI)
@@ -255,8 +256,11 @@ func TestIssue_SignsWithInvocationKey(t *testing.T) {
 	// A promotion (new active key) takes effect on the next token.
 	next := e.keys.rotate(t, instance.PurposeInvocation)
 	got, err := e.svc.Issue(ctx, g)
-	if err != nil || got.KeyID != next.kid {
-		t.Fatalf("after a promotion: %+v, %v; want kid %s", got, err, next.kid)
+	if err != nil {
+		t.Fatalf("after a promotion: %v", err)
+	}
+	if h, _, _ := segments(t, got.Token.Reveal()); h["kid"] != next.kid {
+		t.Fatalf("after a promotion: kid %v, want %s", h["kid"], next.kid)
 	}
 }
 
@@ -367,12 +371,13 @@ func TestVerify_Reasons(t *testing.T) {
 	if _, err := e.svc.Verify(ctx, tok, app.VerifyInvocation{Audience: g.AgentID}); err != nil {
 		t.Errorf("Verify without a run: %v", err)
 	}
-	_, payload, parts := segments(t, tok)
+	hdr, payload, parts := segments(t, tok)
+	kid := hdr["kid"]
 	raw, _ := json.Marshal(payload)
 	sig := []byte(parts[2])
 	sig[3] ^= 1
 	badSig := parts[0] + "." + parts[1] + "." + string(sig)
-	header := map[string]any{"alg": "EdDSA", "kid": got.KeyID, "typ": "agent-invocation+jwt"}
+	header := map[string]any{"alg": "EdDSA", "kid": kid, "typ": "agent-invocation+jwt"}
 	foreignIss := map[string]any{}
 	for k, val := range payload {
 		foreignIss[k] = val
@@ -391,8 +396,8 @@ func TestVerify_Reasons(t *testing.T) {
 		"foreign iss":       {forge(t, e.keys.signerFor(instance.PurposeInvocation), header, fi), v},
 		"wrong run":         {tok, app.VerifyInvocation{Audience: g.AgentID, RunID: ids.New()}},
 		"access token key":  {forge(t, e.keys.signerFor(instance.PurposeAccessToken), accessHeader, raw), v},
-		"typ at+jwt":        {forge(t, e.keys.signerFor(instance.PurposeInvocation), map[string]any{"alg": "EdDSA", "kid": got.KeyID, "typ": "at+jwt"}, raw), v},
-		"typ upper case":    {forge(t, e.keys.signerFor(instance.PurposeInvocation), map[string]any{"alg": "EdDSA", "kid": got.KeyID, "typ": "Agent-Invocation+JWT"}, raw), v},
+		"typ at+jwt":        {forge(t, e.keys.signerFor(instance.PurposeInvocation), map[string]any{"alg": "EdDSA", "kid": kid, "typ": "at+jwt"}, raw), v},
+		"typ upper case":    {forge(t, e.keys.signerFor(instance.PurposeInvocation), map[string]any{"alg": "EdDSA", "kid": kid, "typ": "Agent-Invocation+JWT"}, raw), v},
 		"not a JWS":         {"abc", v},
 		"empty":             {"", v},
 		"bad signature ign": {badSig, app.VerifyInvocation{Audience: g.AgentID, RunID: g.RunID, IgnoreExpiry: true}},

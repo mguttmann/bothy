@@ -128,6 +128,7 @@ void main() {
         presence: AgentRuntimeState.online,
         reportedBillingMode: null,
         runSlots: (used: 2, total: 2),
+        degradedReasons: const [],
       );
     final host = await openRun(
       tester,

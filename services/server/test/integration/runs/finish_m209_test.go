@@ -151,6 +151,57 @@ func TestCancelRun_Queued(t *testing.T) {
 	}
 }
 
+// TestDeletedTriggerStopsRun (09 5.3, AUD-Q01/1): deleting the triggering message stops its
+// run as a stop by the person who deleted it: a queued run ends at once with user_cancelled and
+// never reaches a start; a running or waiting run gets run.cancel_requested with requested_by and
+// the job runs.cancel_timeout.
+func TestDeletedTriggerStopsRun(t *testing.T) {
+	t.Parallel()
+	w := runsWorld(t)
+	del := func(m string) {
+		w.want(w.do("alex", http.MethodDelete, "/api/v1/messages/"+m, ""), http.StatusNoContent, "")
+	}
+	r, m := w.openRun()
+	tok := w.deliver(r.ID)
+	del(m)
+	if got := w.lifecycle(r.ID); got.State != "cancelled" || got.Reason != "user_cancelled" {
+		t.Fatalf("queued run after the deletion %+v", got)
+	}
+	if ev := w.eventsOf("run.cancel_requested", r.ID); len(ev) != 1 || ev[0]["reason"] != "user_cancelled" || ev[0]["requested_by"] != w.alex.String() {
+		t.Fatalf("events %v", ev)
+	}
+	w.want(w.start("lotse", r.ID, tok), http.StatusConflict, "already_started")
+	if n := len(w.cancels.of(r.ID)); n != 0 {
+		t.Fatalf("%d timeout jobs of a queued run", n)
+	}
+	for _, waiting := range []bool{false, true} {
+		r, m, _ := w.started()
+		if waiting {
+			w.wantOK(w.await("lotse", r.ID, "Waiting for approval"))
+		}
+		del(m)
+		got := w.lifecycle(r.ID)
+		if got.State == "cancelled" || len(w.cancels.of(r.ID)) != 1 {
+			t.Fatalf("waiting %v: run %+v, jobs %v", waiting, got, w.cancels.of(r.ID))
+		}
+		if ev := w.eventsOf("run.cancel_requested", r.ID); len(ev) != 1 || ev[0]["reason"] != "user_cancelled" || ev[0]["requested_by"] != w.alex.String() {
+			t.Fatalf("waiting %v: events %v", waiting, ev)
+		}
+		w.wantOK(w.finish("lotse", r.ID, `"state":"cancelled","reason":"user_cancelled"`))
+	}
+	// A mention in the main thread of an auto_thread channel runs in a new thread: deleting the
+	// message in the main thread stops that run too.
+	msg := w.post("alex", w.mainThread(w.allgemein), "@lotse the export fails")["id"].(string)
+	ar, ok := w.runOf(msg)
+	if !ok {
+		t.Fatal("the mention in the main thread opened no run")
+	}
+	del(msg)
+	if got := w.lifecycle(ar.ID); got.State != "cancelled" || got.Reason != "user_cancelled" {
+		t.Fatalf("auto_thread run after the deletion %+v", got)
+	}
+}
+
 // TestCancelRun_Running_AG14: a running run gets the request and one job at agent.cancel_grace;
 // the job ends it cancelled with cancel_timeout; later changes of the adapter are refused, the
 // same end state again answers without change (AG-14 server part).
@@ -531,4 +582,36 @@ func mustJSON(t *testing.T, v any) []byte {
 	b, err := json.Marshal(v)
 	must(t, err)
 	return b
+}
+
+// TestCancelRun_RequestIsStored (issue 1043): the first request of a running run is stored; a
+// second one writes no second run.cancel_requested and no second job and is audited with
+// no_change; the run can no longer wait for input; a cancelled with another reason stores the
+// request's reason.
+func TestCancelRun_RequestIsStored(t *testing.T) {
+	t.Parallel()
+	w := runsWorld(t)
+	r, _, _ := w.started()
+	w.want(w.cancel("alex", r.ID), http.StatusAccepted, "")
+	w.want(w.cancel("alex", r.ID), http.StatusAccepted, "")
+	if jobs := w.cancels.of(r.ID); len(jobs) != 1 {
+		t.Fatalf("jobs %+v, want one", jobs)
+	}
+	if ev := w.eventsOf("run.cancel_requested", r.ID); len(ev) != 1 {
+		t.Fatalf("events %v, want one", ev)
+	}
+	var changes []bool
+	for _, a := range w.audits("run.cancel") {
+		if a.Decision == "allow" {
+			changes = append(changes, a.Details["no_change"] == true)
+		}
+	}
+	if len(changes) != 2 || changes[0] || !changes[1] {
+		t.Fatalf("no_change of the allows %v, want [false true]", changes)
+	}
+	w.want(w.await("lotse", r.ID, "Waiting"), http.StatusConflict, "invalid_state_transition")
+	w.wantOK(w.finish("lotse", r.ID, `"state":"cancelled","reason":"access_revoked"`))
+	if got := w.lifecycle(r.ID); got.State != "cancelled" || got.Reason != "user_cancelled" {
+		t.Fatalf("run %+v, want cancelled with the request's reason user_cancelled", got)
+	}
 }

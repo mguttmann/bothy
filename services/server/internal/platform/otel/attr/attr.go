@@ -137,6 +137,12 @@ const (
 	SigningKeyToState = "bothy.signing_key.to_state"
 	// StepKind is tool_call, status, subagent, workflow or background_job.
 	StepKind = "bothy.step.kind"
+	// TemplateSlug is the folder name of a private agent template that the start skipped
+	// (docs/spec/26-builtin-agents.md 7.2); logs only, never on metrics.
+	TemplateSlug = "bothy.template.slug"
+	// TemplateFindings are the findings of a skipped private agent template, each "<file>: <rule>",
+	// never a value of the template; logs only, never on metrics.
+	TemplateFindings = "bothy.template.findings"
 	// TerminalSide is the side of a connection in the relay of the terminal, client or host
 	// (docs/spec/24-terminal.md section 9, M2-44): on the counter bothy.terminal.relay.unpaired and
 	// the log records of the relay.
@@ -194,6 +200,7 @@ var scopes = map[string]scope{
 	RunState: scopeSpanLog, StepKind: scopeSpanLog, VersionOwn: scopeSpanLog, VersionRequired: scopeSpanLog,
 	SigningKeyPurpose: scopeSpanLog, SigningKeyKID: scopeSpanLog, SigningKeyFromState: scopeSpanLog,
 	SigningKeyToState: scopeSpanLog, WebhookSubscriptionID: scopeSpanLog, TerminalSide: scopeSpanLog,
+	TemplateSlug: scopeSpanLog, TemplateFindings: scopeSpanLog,
 
 	ServerRole: scopeResource,
 	Signal:     scopeMetric,

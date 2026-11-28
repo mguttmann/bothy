@@ -48,6 +48,11 @@ class AgentRuntimeStatus:
             the configured one is not in `billing_modes_supported`), `billing_evidence_unknown` (`billing_evidence.key_type`
             is `unknown`) and `tool_class_mismatch` (the reported tool class differs from the configured one). Only while
             the state is `online` or `degraded`.
+        degraded_reasons (list[str] | Unset): The codes of `details.degraded_reasons` of the last heartbeat (09 4.8),
+            why the adapter reports `degraded`, for example `runtime_unreachable`, `runtime_version_untested`,
+            `runtime_version_unsupported`, `background_unavailable`, `busy_mode_invalid` or `billing_evidence_unknown`; the
+            list is open, a client shows a code it does not know as the code. Only while the state is `degraded`; absent
+            when the adapter names no reason.
     """
 
     state: AgentRuntimeState
@@ -62,6 +67,7 @@ class AgentRuntimeStatus:
     hosts_agents: ToolClass | Unset = UNSET
     billing_evidence: BillingEvidence | Unset = UNSET
     warnings: list[str] | Unset = UNSET
+    degraded_reasons: list[str] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -110,6 +116,10 @@ class AgentRuntimeStatus:
         if not isinstance(self.warnings, Unset):
             warnings = self.warnings
 
+        degraded_reasons: list[str] | Unset = UNSET
+        if not isinstance(self.degraded_reasons, Unset):
+            degraded_reasons = self.degraded_reasons
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -139,6 +149,8 @@ class AgentRuntimeStatus:
             field_dict["billing_evidence"] = billing_evidence
         if warnings is not UNSET:
             field_dict["warnings"] = warnings
+        if degraded_reasons is not UNSET:
+            field_dict["degraded_reasons"] = degraded_reasons
 
         return field_dict
 
@@ -217,6 +229,8 @@ class AgentRuntimeStatus:
 
         warnings = cast(list[str], d.pop("warnings", UNSET))
 
+        degraded_reasons = cast(list[str], d.pop("degraded_reasons", UNSET))
+
         agent_runtime_status = cls(
             state=state,
             reported_billing_mode=reported_billing_mode,
@@ -230,6 +244,7 @@ class AgentRuntimeStatus:
             hosts_agents=hosts_agents,
             billing_evidence=billing_evidence,
             warnings=warnings,
+            degraded_reasons=degraded_reasons,
         )
 
         agent_runtime_status.additional_properties = d

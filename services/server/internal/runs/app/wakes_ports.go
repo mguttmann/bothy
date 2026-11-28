@@ -126,16 +126,22 @@ type WakeRepository interface {
 	// wake-up whose not_before passed, a pr_checks or command wake-up whose fire the runner
 	// reported (a result text, or a returned wake input), ascending by not_before.
 	ReadyWakesOfThread(ctx context.Context, threadID ids.ID, now time.Time) ([]ids.ID, error)
+	// OverdueWakes returns at most limit pending wake-ups whose deadline is at or before now, the
+	// oldest deadline first (the reconciliation of runs.stall_check).
+	OverdueWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error)
+	// DueAtWakes returns at most limit pending at wake-ups due at now in a thread without an active
+	// run, the oldest not_before first (the reconciliation of runs.stall_check).
+	DueAtWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error)
 	// PendingWakeCounts counts the pending wake-ups by kind for the gauge bothy.run.wake.pending.
 	PendingWakeCounts(ctx context.Context) (map[domain.WakeKind]int64, error)
 	// LockAutonomy reads the counts of the thread and person with the row lock; found is false
 	// for none.
 	LockAutonomy(ctx context.Context, threadID, personID ids.ID) (a domain.Autonomy, found bool, err error)
 	// SaveAutonomy inserts or replaces the counts of the thread and person.
-	SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy) error
+	SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy, at time.Time) error
 	// ResetAutonomy sets both counts of the thread and person to 0 and clears ended_reason; a
 	// missing row stays missing.
-	ResetAutonomy(ctx context.Context, threadID, personID ids.ID) error
+	ResetAutonomy(ctx context.Context, threadID, personID ids.ID, at time.Time) error
 }
 
 // WakeScheduler inserts the job runs.wake_due of a wake-up in the unit of work of ctx, to run at

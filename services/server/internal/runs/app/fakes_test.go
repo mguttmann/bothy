@@ -195,6 +195,11 @@ func (r *repo) LockActiveRunOfThread(ctx context.Context, thread ids.ID) (app.Ru
 	return r.ActiveRunOfThread(ctx, thread)
 }
 
+// LockActiveRunsOfMessage returns the active runs message triggered, ascending by id.
+func (r *repo) LockActiveRunsOfMessage(_ context.Context, message ids.ID) ([]app.RunRow, error) {
+	return r.lockActive(func(x app.RunRow) bool { return x.TriggeringMessageID == message }), nil
+}
+
 // LockHeldRunsOfMessage returns the held queued runs of message ascending by id; journaled as
 // "held-lookup".
 func (r *repo) LockHeldRunsOfMessage(_ context.Context, message ids.ID) ([]ids.ID, error) {
@@ -309,7 +314,7 @@ func (f *followupRepo) LockFollowup(_ context.Context, run, message ids.ID) (app
 	return rows[0], true, nil
 }
 
-func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []ids.ID, st domain.FollowupState) error {
+func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []ids.ID, st domain.FollowupState, _ time.Time) error {
 	if len(list) == 0 {
 		return nil
 	}
@@ -324,7 +329,7 @@ func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []i
 	return nil
 }
 
-func (f *followupRepo) MoveFollowups(_ context.Context, from, to ids.ID, list []ids.ID) error {
+func (f *followupRepo) MoveFollowups(_ context.Context, from, to ids.ID, list []ids.ID, _ time.Time) error {
 	if len(list) == 0 {
 		return nil
 	}
@@ -452,8 +457,29 @@ func (r *repo) SessionUsed(_ context.Context, threadID, sessionID ids.ID) (bool,
 	return slices.ContainsFunc(r.runs, func(x app.RunRow) bool { return x.ThreadID == threadID && x.AgentSessionID == sessionID }), nil
 }
 
-func (r *repo) OrphanCandidates(context.Context) ([]app.RunRow, error) {
-	return r.lockActive(func(x app.RunRow) bool { return x.State != domain.StateQueued }), nil
+func (r *repo) OrphanCandidates(_ context.Context, after ids.ID, limit int) ([]app.StallCandidate, error) {
+	var out []app.StallCandidate
+	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State != domain.StateQueued }) {
+		if bytes.Compare(x.ID[:], after[:]) <= 0 || len(out) == limit {
+			continue
+		}
+		out = append(out, app.StallCandidate{ID: x.ID, ThreadID: x.ThreadID, AgentID: x.AgentID, TriggeredBy: x.TriggeredBy,
+			State: x.State, Version: x.Version, QueuedAt: x.QueuedAt, StartedAt: x.StartedAt, StallWarnedAt: x.StallWarnedAt,
+			LastProgressAt: x.LastProgressAt, CancelRequestedAt: x.CancelRequestedAt})
+	}
+	return out, nil
+}
+
+func (r *repo) OverdueQueuedRuns(_ context.Context, q app.OverdueQueued) ([]ids.ID, error) {
+	var out []ids.ID
+	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State == domain.StateQueued }) {
+		due := !x.QueuedAt.After(q.ExpiredBefore) || (!x.InvocationHeldUntil.IsZero() && !x.InvocationHeldUntil.After(q.Now)) ||
+			(!x.CancelRequestedAt.IsZero() && !x.CancelRequestedAt.After(q.CancelBefore))
+		if due && len(out) < q.Limit {
+			out = append(out, x.ID)
+		}
+	}
+	return out, nil
 }
 
 // MarkRunStalled is the compare-and-swap of adapters/postgres.
@@ -466,6 +492,20 @@ func (r *repo) MarkRunStalled(_ context.Context, m app.StallMark) (app.RunRow, b
 			continue
 		}
 		x.StallWarnedAt, x.Version = m.At, x.Version+1
+		r.runs[i] = x
+		return x, true, nil
+	}
+	return app.RunRow{}, false, nil
+}
+
+func (r *repo) RequestCancel(_ context.Context, id ids.ID, at time.Time, reason string) (app.RunRow, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, x := range r.runs {
+		if x.ID != id || !x.CancelRequestedAt.IsZero() || !x.State.Active() {
+			continue
+		}
+		x.CancelRequestedAt, x.CancelReason = at, reason
 		r.runs[i] = x
 		return x, true, nil
 	}

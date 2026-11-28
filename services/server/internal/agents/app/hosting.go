@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
@@ -128,6 +129,35 @@ func (s *Service) checkHostedBilling(ctx context.Context, list ...ids.ID) error 
 	return nil
 }
 
+// lockWithRunners locks the records of list together with the runners that host them and the
+// rows of extra, all in one statement in ascending id (03 section 6.3 item 2), and returns the
+// locked records of list in ascending id; unknown ids are left out. A runner usually has the
+// smaller id than its built-in agents, and the presence flush writes both rows in ascending id,
+// so locking the agent first and its runner later (checkHostedSide, moveHost) would close a lock
+// cycle with the flush. The runners are read without a lock first; a runner set by a concurrent
+// agent.host.set in between is locked later by checkHostedSide, outside the order, and a lock
+// cycle there ends with 40P01 and a repeated unit in platform/pg.
+func (s *Service) lockWithRunners(ctx context.Context, list []ids.ID, extra ...ids.ID) ([]domain.Agent, error) {
+	current, err := s.d.Store.Agents(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	all := append(slices.Clone(list), extra...)
+	for _, rec := range current {
+		if !rec.HostedBy.IsZero() {
+			all = append(all, rec.HostedBy)
+		}
+	}
+	if len(all) == len(list) {
+		return s.d.Store.LockAgents(ctx, list)
+	}
+	rows, err := s.d.Store.LockAgents(ctx, all)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(rec domain.Agent) bool { return !slices.Contains(list, rec.ID) }), nil
+}
+
 // checkHostedSide holds BR-14 for rec as a personal built-in agent, under the runner's row lock.
 func (s *Service) checkHostedSide(ctx context.Context, rec domain.Agent) error {
 	if rec.HostedBy.IsZero() || rec.Policy.Mode != domain.Personal {
@@ -162,6 +192,7 @@ func (s *Service) checkRunnerSide(ctx context.Context, rec domain.Agent) error {
 func (s *Service) SetHost(ctx context.Context, a actor.Actor, id ids.ID, cmd agents.HostCmd) (agents.Agent, error) {
 	c := change{
 		act: authorize.ActionAgentHostSet, reason: cmd.Reason, match: cmd.IfMatch, limitReason: true,
+		lockAlso: []ids.ID{cmd.HostedBy},
 		decide: func(ctx context.Context, rec domain.Agent) (bool, error) {
 			if rec.AdapterKind != domain.AdapterClaudeAgent {
 				return false, domain.NotABuiltinAgent()

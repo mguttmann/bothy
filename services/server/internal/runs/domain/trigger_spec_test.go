@@ -146,10 +146,7 @@ func TestRejectionTableCoversSpec(t *testing.T) {
 			in.Mentioned = []domain.AgentFacts{lotse(), texter()}
 		}),
 		"agent_not_allowed_here": viaDecide(func(in *domain.MessageTrigger) { in.Mentioned = []domain.AgentFacts{texter()} }),
-		"no_trigger_right": viaDecide(func(in *domain.MessageTrigger) {
-			in.AuthorHasTrigger = false
-			in.Mentioned = []domain.AgentFacts{lotse()}
-		}),
+		"no_trigger_right":       viaSettle("no_grant", true),
 		"run_active_other_agent": viaDecide(func(in *domain.MessageTrigger) {
 			in.ActiveRun = &domain.ActiveRun{RunID: runR, AgentID: texterID}
 		}),
