@@ -14,6 +14,13 @@ import (
 // interval, with the number of failures since the last line.
 const readFailureLogEvery = time.Minute
 
+// The attribute keys of the failure line.
+const (
+	keyMetric    = "bothy.metric"
+	keyCount     = "bothy.count"
+	keyErrorType = "error.type"
+)
+
 // readFailures logs the failed reads of one gauge callback at Warn, at most once per
 // readFailureLogEvery (17 rule 4: a failed read drops the points, the line makes it visible). It is
 // safe for concurrent use.
@@ -49,6 +56,6 @@ func (f *readFailures) report(err error) {
 	f.last, f.missed = now, 0
 	f.mu.Unlock()
 	f.log.Warn("runs: a gauge read failed; its points are dropped",
-		slog.String("bothy.metric", f.gauge), slog.Int("bothy.count", n),
-		slog.String("error.type", errs.KindOf(err).String()))
+		slog.String(keyMetric, f.gauge), slog.Int(keyCount, n),
+		slog.String(keyErrorType, errs.KindOf(err).String()))
 }

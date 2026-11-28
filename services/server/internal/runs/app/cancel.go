@@ -76,25 +76,9 @@ func (s *Service) cancelTx(ctx context.Context, a actor.Actor, id ids.ID) (runs.
 	if !d.Allowed() {
 		return runs.RunSummary{}, d.Err()
 	}
-	attrs := auditing.Attrs{attrStateBefore: auditing.Code(string(row.State))}
-	switch domain.CancelDecision(row.State) {
-	case domain.CancelNoChange:
-		attrs[attrNoChange] = auditing.Bool(true)
-	case domain.CancelInvalid:
-		return runs.RunSummary{}, errs.New(errs.CodeInvalidStateTransition, "an ended run cannot be cancelled")
-	case domain.CancelImmediate:
-		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(domain.RunReasonUserCancelled)
-		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, true); err != nil {
-			return runs.RunSummary{}, err
-		}
-	case domain.CancelRequest:
-		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(false), auditing.Code(domain.RunReasonUserCancelled)
-		if !row.CancelRequestedAt.IsZero() {
-			attrs[attrNoChange], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(row.CancelReason)
-		}
-		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, false); err != nil {
-			return runs.RunSummary{}, err
-		}
+	attrs, err := s.cancelByDecision(ctx, a, row)
+	if err != nil {
+		return runs.RunSummary{}, err
 	}
 	if s.d.Audit == nil {
 		return runs.RunSummary{}, errs.New(errs.CodeInternalError, "runs: cancelRun has no audit recorder")
@@ -109,6 +93,29 @@ func (s *Service) cancelTx(ctx context.Context, a actor.Actor, id ids.ID) (runs.
 		return runs.RunSummary{}, err
 	}
 	return s.summarize(ctx, cur)
+}
+
+// cancelByDecision applies the outcome of CancelDecision to the locked run and returns the audit
+// attributes of the allow: a cancelled run and a repeated request carry no_change, an ended run is
+// 409 invalid_state_transition.
+func (s *Service) cancelByDecision(ctx context.Context, a actor.Actor, row RunRow) (auditing.Attrs, error) {
+	attrs := auditing.Attrs{attrStateBefore: auditing.Code(string(row.State))}
+	switch domain.CancelDecision(row.State) {
+	case domain.CancelNoChange:
+		attrs[attrNoChange] = auditing.Bool(true)
+	case domain.CancelInvalid:
+		return nil, errs.New(errs.CodeInvalidStateTransition, "an ended run cannot be cancelled")
+	case domain.CancelImmediate:
+		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(domain.RunReasonUserCancelled)
+		return attrs, s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, true)
+	case domain.CancelRequest:
+		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(false), auditing.Code(domain.RunReasonUserCancelled)
+		if !row.CancelRequestedAt.IsZero() {
+			attrs[attrNoChange], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(row.CancelReason)
+		}
+		return attrs, s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, false)
+	}
+	return attrs, nil
 }
 
 // requestCancel is the one function behind every cancellation of a run (design note 7 g): it

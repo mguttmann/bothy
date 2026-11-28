@@ -71,24 +71,7 @@ func (s *Service) StallCheck(ctx context.Context) error {
 // checkStarted applies the verdicts, the stall marking and the overdue cancel requests to one page
 // of started active runs and returns the failures, each naming its run.
 func (s *Service) checkStarted(ctx context.Context, rows []StallCandidate) []error {
-	var failed []error
-	agentIDs := make([]ids.ID, 0, len(rows))
-	for _, r := range rows {
-		agentIDs = append(agentIDs, r.AgentID)
-	}
-	w := domain.OrphanWindows{PresenceTimeout: s.cfg.PresenceTimeout, OrphanTimeout: s.cfg.OrphanTimeout}
-	if hbs, err := s.heartbeatsOf(ctx, agentIDs); err != nil {
-		failed = append(failed, err)
-	} else {
-		for _, r := range rows {
-			if domain.OrphanVerdict(candidateRun(r), hbs[r.AgentID], s.d.Clock.Now(), w) == domain.OrphanNone {
-				continue
-			}
-			if err := s.endOrphan(ctx, r.ID, w); err != nil {
-				failed = append(failed, runFailure(r.ID, err))
-			}
-		}
-	}
+	failed := s.endOrphans(ctx, rows)
 	for _, r := range rows {
 		if !s.stalled(r.State, r.StallWarnedAt, r.LastProgressAt, s.now()) {
 			continue
@@ -102,6 +85,30 @@ func (s *Service) checkStarted(ctx context.Context, rows []StallCandidate) []err
 			continue
 		}
 		if err := s.cancelTimeoutIfDue(ctx, r.ID); err != nil {
+			failed = append(failed, runFailure(r.ID, err))
+		}
+	}
+	return failed
+}
+
+// endOrphans fails the interrupted and stale runs of one page; a failed heartbeat read skips them
+// all. It returns the failures.
+func (s *Service) endOrphans(ctx context.Context, rows []StallCandidate) []error {
+	agentIDs := make([]ids.ID, 0, len(rows))
+	for _, r := range rows {
+		agentIDs = append(agentIDs, r.AgentID)
+	}
+	hbs, err := s.heartbeatsOf(ctx, agentIDs)
+	if err != nil {
+		return []error{err}
+	}
+	var failed []error
+	w := domain.OrphanWindows{PresenceTimeout: s.cfg.PresenceTimeout, OrphanTimeout: s.cfg.OrphanTimeout}
+	for _, r := range rows {
+		if domain.OrphanVerdict(candidateRun(r), hbs[r.AgentID], s.d.Clock.Now(), w) == domain.OrphanNone {
+			continue
+		}
+		if err := s.endOrphan(ctx, r.ID, w); err != nil {
 			failed = append(failed, runFailure(r.ID, err))
 		}
 	}
@@ -131,10 +138,17 @@ func (s *Service) reconcile(ctx context.Context) []error {
 			}
 		}
 	}
+	return append(failed, s.reconcileWakes(ctx, now)...)
+}
+
+// reconcileWakes runs runs.wake_due for the overdue and the due wake-ups; nothing without bound
+// wake-ups. It returns the failures.
+func (s *Service) reconcileWakes(ctx context.Context, now time.Time) []error {
 	b := s.wakes.Load()
 	if b == nil {
-		return failed
+		return nil
 	}
+	var failed []error
 	for _, read := range []func(context.Context, time.Time, int) ([]ids.ID, error){b.d.Repo.OverdueWakes, b.d.Repo.DueAtWakes} {
 		wakes, err := read(ctx, now, reconcileBatch)
 		if err != nil {
