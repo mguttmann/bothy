@@ -80,7 +80,7 @@ func TestLumaDiffers(t *testing.T) {
 		t.Error("a moved block does not count as a change")
 	}
 	small := gridOf(t, page)
-	small.w--
+	small.pw--
 	if !gridOf(t, page).differs(small) {
 		t.Error("another size does not count as a change")
 	}
@@ -211,6 +211,22 @@ func TestQuietWait(t *testing.T) {
 				t.Error("an image without a quiet end")
 			}
 		})
+	}
+}
+
+// TestQuietWaitLateLook: a look whose duration was not known ends after the limit; it is the
+// result, not followed by one more capture.
+func TestQuietWaitLateLook(t *testing.T) {
+	still := testScreen(t, 100, false)
+	v := newVclock(t, 600*time.Millisecond, func(time.Duration) []byte { return still })
+	w := v.waiter()
+	w.cost = func() time.Duration { return 0 }
+	o, end := w.run(500*time.Millisecond, quietIdleSettle)
+	if end != quietStable || len(o.img) == 0 || v.looks != 1 {
+		t.Errorf("end %d with %d image bytes after %d looks", end, len(o.img), v.looks)
+	}
+	if got := v.elapsed(); got != quietFloor+600*time.Millisecond {
+		t.Errorf("took %v", got)
 	}
 }
 

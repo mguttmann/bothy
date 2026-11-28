@@ -47,8 +47,9 @@ const (
 
 // lumaGrid is the mean brightness of the cells of one screenshot.
 type lumaGrid struct {
-	w, h  int
-	cells []uint32
+	// w and h are the cells, pw and ph the pixels of the screenshot.
+	w, h, pw, ph int
+	cells        []uint32
 }
 
 // lumaOf decodes a JPEG screenshot into its cell grid; false when the bytes are no JPEG.
@@ -84,14 +85,14 @@ func lumaOf(img []byte) (lumaGrid, bool) {
 	for i := range sum {
 		sum[i] /= n[i]
 	}
-	return lumaGrid{w: w, h: h, cells: sum}, true
+	return lumaGrid{w: w, h: h, pw: b.Dx(), ph: b.Dy(), cells: sum}, true
 }
 
 // differs reports whether the screen changed between a and b beyond the small regions of
 // quietShare: another size, or more than quietShare per mille of the cells by more than
 // quietCellDelta.
 func (a lumaGrid) differs(b lumaGrid) bool {
-	if a.w != b.w || a.h != b.h {
+	if a.pw != b.pw || a.ph != b.ph {
 		return true
 	}
 	changed := 0
@@ -136,9 +137,12 @@ func (w quietWaiter) run(limit, idle time.Duration) (outcome, quietEnd) {
 		switch {
 		case !ok:
 			return outcome{}, w.rest(deadline)
-		case stable:
+		case stable, !w.now().Before(deadline):
+			// A look that ended at or after the limit is the newest image; it is the result
+			// instead of one more capture.
 			return o, quietStable
 		}
+		clear(o.img)
 		next := t.Add(quietEvery)
 		if next.After(deadline) {
 			next = deadline
@@ -149,19 +153,19 @@ func (w quietWaiter) run(limit, idle time.Duration) (outcome, quietEnd) {
 	}
 }
 
-// step takes one look that starts at t; it returns the look when the screen is quiet and clears
-// it otherwise. false: the look failed.
+// step takes one look that starts at t and reports whether the screen is quiet; false as its
+// third result: the look failed, and its image is cleared.
 func (w quietWaiter) step(q *quietState, t time.Time) (outcome, bool, bool) {
 	o, ok := w.look()
 	stable := false
 	if ok {
 		stable, ok = q.see(t, o.img)
 	}
-	if ok && stable {
-		return o, true, true
+	if !ok {
+		clear(o.img)
+		return outcome{}, false, false
 	}
-	clear(o.img)
-	return outcome{}, false, ok
+	return o, stable, true
 }
 
 // quietState is what one adaptive wait has seen: the reference look (the first one, or the last

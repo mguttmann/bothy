@@ -270,10 +270,11 @@ changed when more than 2 per mille of the cells change their mean by more than 1
 blinking caret, a small spinner or a ticking clock does not count. The wait ends when the screen stayed
 unchanged for 300 ms after a change, or, when nothing changed at all, 1.5 s after the start of a
 `wait` and 400 ms after the start of a settle; the image of the result is then the last of these
-screenshots. It ends at the latest at its limit (`duration_ms` or `computer.settle`), so a video, a
-game or another screen that never settles waits as long as a fixed wait would. No screenshot
-starts that would end after the limit by the duration of the previous one, and a failed one stops
-the comparison for the rest of the wait. These values are constants of the host
+screenshots. It ends at its limit (`duration_ms` or `computer.settle`), so a video, a game or
+another screen that never settles waits as long as a fixed wait would. No screenshot starts that
+would end after the limit by the duration of the previous one; one that still ends at or after
+the limit is the image of the result, without one more capture; a failed one stops the comparison
+for the rest of the wait. These values are constants of the host
 ([decisions.d/CU-speed-2.md](../decisions.d/CU-speed-2.md)), not configuration keys. A coordinate outside the screenshot, an
 unknown `scale_id` or an unknown action is `invalid_action`; a `scale_id` whose geometry no longer
 matches the screen (a resolution change, another display arrangement) is `stale_screenshot`, and
