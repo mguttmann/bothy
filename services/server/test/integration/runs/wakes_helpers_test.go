@@ -211,7 +211,7 @@ func (w *wakeWorld) unchanged(action string) int64 {
 // due runs the job runs.wake_due of wake now.
 func (w *wakeWorld) due(wake string) {
 	w.t.Helper()
-	must(w.t, w.runs.WakeDue(context.Background(), ids.MustParse(wake)))
+	must(w.t, w.runs.WakeDue(context.Background(), ids.MustParse(wake), time.Time{}))
 }
 
 // deliverWakeInput prepares the delivery of the newest agent.wake_input to the run's agent and

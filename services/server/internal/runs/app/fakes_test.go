@@ -452,8 +452,29 @@ func (r *repo) SessionUsed(_ context.Context, threadID, sessionID ids.ID) (bool,
 	return slices.ContainsFunc(r.runs, func(x app.RunRow) bool { return x.ThreadID == threadID && x.AgentSessionID == sessionID }), nil
 }
 
-func (r *repo) OrphanCandidates(context.Context) ([]app.RunRow, error) {
-	return r.lockActive(func(x app.RunRow) bool { return x.State != domain.StateQueued }), nil
+func (r *repo) OrphanCandidates(_ context.Context, after ids.ID, limit int) ([]app.StallCandidate, error) {
+	var out []app.StallCandidate
+	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State != domain.StateQueued }) {
+		if bytes.Compare(x.ID[:], after[:]) <= 0 || len(out) == limit {
+			continue
+		}
+		out = append(out, app.StallCandidate{ID: x.ID, ThreadID: x.ThreadID, AgentID: x.AgentID, TriggeredBy: x.TriggeredBy,
+			State: x.State, Version: x.Version, QueuedAt: x.QueuedAt, StartedAt: x.StartedAt, StallWarnedAt: x.StallWarnedAt,
+			LastProgressAt: x.LastProgressAt, CancelRequestedAt: x.CancelRequestedAt})
+	}
+	return out, nil
+}
+
+func (r *repo) OverdueQueuedRuns(_ context.Context, q app.OverdueQueued) ([]ids.ID, error) {
+	var out []ids.ID
+	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State == domain.StateQueued }) {
+		due := !x.QueuedAt.After(q.ExpiredBefore) || (!x.InvocationHeldUntil.IsZero() && !x.InvocationHeldUntil.After(q.Now)) ||
+			(!x.CancelRequestedAt.IsZero() && !x.CancelRequestedAt.After(q.CancelBefore))
+		if due && len(out) < q.Limit {
+			out = append(out, x.ID)
+		}
+	}
+	return out, nil
 }
 
 // MarkRunStalled is the compare-and-swap of adapters/postgres.

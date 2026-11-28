@@ -31,11 +31,29 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: OrphanCandidates :many
--- The started active runs for the job runs.stall_check, ascending by id; at most one per thread
+-- One page of the started active runs for the job runs.stall_check, ascending by id after
+-- after_id, with only the columns the job decides on (issue 1067); at most one per thread
 -- (R-DM-14). No lock, because each run is decided again under its own lock (LockRun).
-SELECT * FROM runs
-WHERE state IN ('running', 'waiting_input')
-ORDER BY id;
+SELECT id, thread_id, agent_id, triggered_by, state, version, queued_at, started_at, stall_warned_at, last_progress_at,
+    cancel_requested_at
+FROM runs
+WHERE state IN ('running', 'waiting_input') AND id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
+
+-- name: OverdueQueuedRuns :many
+-- The queued runs whose job of runs.queued_expiry, runs.invocation_hold_timeout or
+-- runs.cancel_timeout is overdue, for the reconciliation of runs.stall_check (issue 1048): queued
+-- at or before expired_before, held until at or before now, or a cancel request at or before
+-- cancel_before. At most row_limit in ascending id; the index runs_state_agent_active_idx serves
+-- the state. No lock: each use case locks and decides again.
+SELECT id FROM runs
+WHERE state = 'queued'
+    AND (queued_at <= sqlc.arg(expired_before)::timestamptz
+        OR invocation_held_until <= sqlc.arg(now)::timestamptz
+        OR cancel_requested_at <= sqlc.arg(cancel_before)::timestamptz)
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
 
 -- name: RequestRunCancel :one
 -- Stores the first cancel request of an active run that keeps its state until the adapter or

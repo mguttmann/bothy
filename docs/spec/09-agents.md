@@ -1514,6 +1514,15 @@ person and is never marked. `stall_warned_at` is a member of the run document (`
 `RunSummary`. Progress of the runtime without a change to the box reaches the server as a patch of
 `/metrics/progress_events` (18.4, row `tool_progress`).
 
+`runs.stall_check` also reconciles the deadlines whose job is scheduled once (`runs.queued_expiry`,
+`runs.invocation_hold_timeout`, `runs.cancel_timeout`, `runs.wake_due`, D-AR-04-2) and may be lost:
+a run whose cancel request is at least `agent.cancel_grace` old ends `cancelled` with
+`cancel_timeout`, a `queued` run past `run.queued_max_age` fails with `agent_unavailable`, a held
+invocation past its release time is released, a pending wake-up past its deadline expires and a
+due `at` wake-up of a thread without an active run fires, each through the use case of its job,
+which locks and decides again (AUD-Q01/26). A failure of one run or wake-up does not stop the
+others; the job reports them all and is retried (AUD-Q01/25).
+
 After `interrupted` and `stale` there is no automatic retry. The box shows "Run
 interrupted" and a button "Send again", which puts a new message with the text of the
 triggering message into the outbox. Reason: the runtime may already have caused side effects

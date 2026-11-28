@@ -243,9 +243,49 @@ func (r *Repository) LockActiveRunsByAgent(ctx context.Context, agentID ids.ID) 
 }
 
 // OrphanCandidates implements app.Repository.
-func (r *Repository) OrphanCandidates(ctx context.Context) ([]app.RunRow, error) {
-	rows, err := r.read(ctx).OrphanCandidates(ctx)
-	return runs(rows, err, "reading the orphan candidates")
+func (r *Repository) OrphanCandidates(ctx context.Context, afterID ids.ID, limit int) ([]app.StallCandidate, error) {
+	n, err := rowLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).OrphanCandidates(ctx, sqlcgen.OrphanCandidatesParams{AfterID: pg.UUID(afterID), RowLimit: n})
+	if err != nil {
+		return nil, mapError(err, "reading the orphan candidates")
+	}
+	out := make([]app.StallCandidate, len(rows))
+	for i, row := range rows {
+		out[i] = app.StallCandidate{
+			ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), TriggeredBy: pg.IDOf(row.TriggeredBy),
+			State: domain.State(row.State), Version: row.Version, QueuedAt: pg.TimeOf(row.QueuedAt), StartedAt: pg.TimeOf(row.StartedAt),
+			StallWarnedAt: pg.TimeOf(row.StallWarnedAt), LastProgressAt: pg.TimeOf(row.LastProgressAt),
+			CancelRequestedAt: pg.TimeOf(row.CancelRequestedAt),
+		}
+	}
+	return out, nil
+}
+
+// OverdueQueuedRuns implements app.Repository.
+func (r *Repository) OverdueQueuedRuns(ctx context.Context, q app.OverdueQueued) ([]ids.ID, error) {
+	n, err := rowLimit(q.Limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).OverdueQueuedRuns(ctx, sqlcgen.OverdueQueuedRunsParams{
+		ExpiredBefore: ts(q.ExpiredBefore), Now: ts(q.Now), CancelBefore: ts(q.CancelBefore), RowLimit: n,
+	})
+	return idList(rows, err, "reading the overdue queued runs")
+}
+
+// idList converts a list of ids of a query.
+func idList(rows []pgtype.UUID, err error, what string) ([]ids.ID, error) {
+	if err != nil {
+		return nil, mapError(err, what)
+	}
+	out := make([]ids.ID, len(rows))
+	for i, id := range rows {
+		out[i] = pg.IDOf(id)
+	}
+	return out, nil
 }
 
 // RequestCancel implements app.Repository with the query RequestRunCancel. Errors: internal

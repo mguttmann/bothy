@@ -126,6 +126,12 @@ type WakeRepository interface {
 	// wake-up whose not_before passed, a pr_checks or command wake-up whose fire the runner
 	// reported (a result text, or a returned wake input), ascending by not_before.
 	ReadyWakesOfThread(ctx context.Context, threadID ids.ID, now time.Time) ([]ids.ID, error)
+	// OverdueWakes returns at most limit pending wake-ups whose deadline is at or before now, the
+	// oldest deadline first (the reconciliation of runs.stall_check).
+	OverdueWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error)
+	// DueAtWakes returns at most limit pending at wake-ups due at now in a thread without an active
+	// run, the oldest not_before first (the reconciliation of runs.stall_check).
+	DueAtWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error)
 	// PendingWakeCounts counts the pending wake-ups by kind for the gauge bothy.run.wake.pending.
 	PendingWakeCounts(ctx context.Context) (map[domain.WakeKind]int64, error)
 	// LockAutonomy reads the counts of the thread and person with the row lock; found is false

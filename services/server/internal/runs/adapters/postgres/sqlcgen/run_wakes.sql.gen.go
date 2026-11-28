@@ -35,6 +35,43 @@ func (q *Queries) CountUsageWakes(ctx context.Context, sourceRunID pgtype.UUID) 
 	return count, err
 }
 
+const dueAtWakes = `-- name: DueAtWakes :many
+SELECT w.id FROM run_wakes w
+WHERE w.state = 'pending' AND w.kind = 'at' AND w.not_before <= $1::timestamptz
+    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.thread_id = w.thread_id AND r.state IN ('queued', 'running', 'waiting_input'))
+ORDER BY w.not_before, w.id
+LIMIT $2
+`
+
+type DueAtWakesParams struct {
+	Now      pgtype.Timestamptz
+	RowLimit int32
+}
+
+// The pending at wake-ups due at now in a thread without an active run, so runs.wake_due fires or
+// refuses them, for the reconciliation of runs.stall_check (issue 1048): at most row_limit, the
+// oldest not_before first, through run_wakes_due_idx. A wake-up of a busy thread fires after the
+// end of that run (onThreadFree). No lock: runs.wake_due locks and decides again.
+func (q *Queries) DueAtWakes(ctx context.Context, arg DueAtWakesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, dueAtWakes, arg.Now, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getWake = `-- name: GetWake :one
 SELECT id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage, not_before, deadline, state, state_reason, result_text, fired_run_id, fired_into_run_id, created_at, ended_at, version FROM run_wakes WHERE id = $1
 `
@@ -355,6 +392,41 @@ func (q *Queries) LockWake(ctx context.Context, id pgtype.UUID) (RunWake, error)
 		&i.Version,
 	)
 	return i, err
+}
+
+const overdueWakes = `-- name: OverdueWakes :many
+SELECT id FROM run_wakes
+WHERE state = 'pending' AND deadline <= $1::timestamptz
+ORDER BY deadline, id
+LIMIT $2
+`
+
+type OverdueWakesParams struct {
+	Now      pgtype.Timestamptz
+	RowLimit int32
+}
+
+// The pending wake-ups at or past their deadline, for the reconciliation of runs.stall_check
+// (issue 1048): at most row_limit, the oldest deadline first, through run_wakes_deadline_idx. No
+// lock: runs.wake_due locks and decides again.
+func (q *Queries) OverdueWakes(ctx context.Context, arg OverdueWakesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, overdueWakes, arg.Now, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pendingUsageWakeOfRun = `-- name: PendingUsageWakeOfRun :one

@@ -844,12 +844,12 @@ Only this module writes and reads these tables via SQL (03-data-model.md, princi
 | Job | Trigger | Queue |
 |---|---|---|
 | `runs.cancel_timeout` | scheduled per cancel request, `agent.cancel_grace` (M2-09) | `maintenance` |
-| `runs.stall_check` | periodic, `agent.presence_timeout` (M2-09); also the stall marking (M2-51) | `maintenance` |
+| `runs.stall_check` | periodic, `agent.presence_timeout` (M2-09); also the stall marking (M2-51) and the reconciliation of the overdue deadlines of `runs.cancel_timeout`, `runs.invocation_hold_timeout`, `runs.queued_expiry` and `runs.wake_due` (`reconcile`, AUD-Q01/26); reads the started runs in pages of `stallCheckBatch`, reconciles at most `reconcileBatch` of each kind per run, and a failure of one run does not stop the others (AUD-Q01/25) | `maintenance` |
 | `runs.component_expiry` | scheduled per card message at its earliest `expires_at`, not periodic (M2-15) | `maintenance` |
 | `runs.invocation_hold_timeout` | scheduled, `file.invocation_hold_max` (M3-07) or `voice.transcript_hold_max` | `default` |
 | `runs.queued_expiry` | scheduled, `run.queued_max_age` (M2-08) | `default` |
 | `runs.app_dispatch` | `InsertTx` on `command.invoked` and `interaction.created` for an app, one request, no retry after it (M2-25) | `default` |
-| `runs.wake_due` | scheduled per wake-up at `not_before` (kind `at`) and at its `deadline`, and at the end of a run for the wake-ups of its thread that could fire (AR-04) | `default` |
+| `runs.wake_due` | scheduled per wake-up at `not_before` (kind `at`) and at its `deadline`, and at the end of a run for the wake-ups of its thread that could fire (AR-04); its arguments carry the scheduled time, so a job of an earlier window of a moved wake-up does nothing (AUD-Q01/26) | `default` |
 
 ## Notes for the build
 

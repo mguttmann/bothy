@@ -180,3 +180,19 @@ func (s *Service) CancelTimeout(ctx context.Context, runID ids.ID) error {
 		return err
 	})
 }
+
+// cancelTimeoutIfDue is CancelTimeout for the reconciliation of runs.stall_check (issue 1048): in
+// one unit of work the run is locked and ends cancelled with cancel_timeout only when it is still
+// active and its stored cancel request is at least agent.cancel_grace old; otherwise nothing.
+func (s *Service) cancelTimeoutIfDue(ctx context.Context, runID ids.ID) error {
+	ctx = actor.WithActor(ctx, actor.Anonymous())
+	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
+		row, found, err := s.d.Repo.LockRun(ctx, runID)
+		if err != nil || !found || !row.State.Active() || row.CancelRequestedAt.IsZero() ||
+			s.now().Before(row.CancelRequestedAt.Add(s.cfg.CancelGrace)) {
+			return err
+		}
+		_, err = s.endRun(ctx, row, domain.StateCancelled, domain.RunReasonCancelTimeout, domain.SetterServer, TransitionStore{})
+		return err
+	})
+}

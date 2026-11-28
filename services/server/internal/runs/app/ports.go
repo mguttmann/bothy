@@ -63,6 +63,23 @@ type RunRow struct {
 	CancelReason      string
 }
 
+// StallCandidate is the part of a started active run that runs.stall_check decides on (issue
+// 1067): the verdicts of OrphanVerdict, the stall marking and an overdue cancel request.
+type StallCandidate struct {
+	ID, ThreadID, AgentID, TriggeredBy ids.ID
+	State                              domain.State
+	Version                            int64
+	// QueuedAt is never zero; StartedAt, StallWarnedAt, LastProgressAt and CancelRequestedAt are
+	// zero for NULL.
+	QueuedAt, StartedAt, StallWarnedAt, LastProgressAt, CancelRequestedAt time.Time
+}
+
+// OverdueQueued is the input of Repository.OverdueQueuedRuns.
+type OverdueQueued struct {
+	ExpiredBefore, Now, CancelBefore time.Time
+	Limit                            int
+}
+
 // StepRow is one row of run_steps. Zero values are NULL.
 type StepRow struct {
 	ID, RunID ids.ID
@@ -329,9 +346,14 @@ type Repository interface {
 	// LockActiveRunsByThreads locks the active runs of the threads in ascending id (M8-03: a
 	// channel became read-only). It needs a unit of work.
 	LockActiveRunsByThreads(ctx context.Context, threadIDs []ids.ID) ([]RunRow, error)
-	// OrphanCandidates reads the runs in running or waiting_input, ascending by id, for the job
-	// runs.stall_check (M2-09); a thread has at most one (R-DM-14).
-	OrphanCandidates(ctx context.Context) ([]RunRow, error)
+	// OrphanCandidates reads at most limit runs in running or waiting_input with an id after
+	// afterID (zero: from the start), ascending by id, for the job runs.stall_check (M2-09); a
+	// thread has at most one (R-DM-14).
+	OrphanCandidates(ctx context.Context, afterID ids.ID, limit int) ([]StallCandidate, error)
+	// OverdueQueuedRuns returns at most q.Limit queued runs, ascending by id, queued at or before
+	// q.ExpiredBefore, held until at or before q.Now, or with a cancel request at or before
+	// q.CancelBefore (the reconciliation of runs.stall_check).
+	OverdueQueuedRuns(ctx context.Context, q OverdueQueued) ([]ids.ID, error)
 	// MarkRunStalled sets stall_warned_at to m.At and raises the version by one when the run is
 	// still running at m.Version, has no notice and made no progress since m.StalledBefore; false
 	// when the row did not match (09 5.5, M2-51). It needs a unit of work and the row lock.

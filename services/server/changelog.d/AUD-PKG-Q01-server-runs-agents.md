@@ -40,3 +40,9 @@
 - A run with a stop request can no longer wait for input (`awaitRunInput` answers
   `409 invalid_state_transition`), and its end stores the reason of the request even when the
   adapter reports another cancel reason.
+- `runs.stall_check` keeps going when one run fails: the stall marking runs even when the
+  heartbeat read fails, and every failure is reported at the end.
+- `runs.stall_check` does the work of a lost deadline job: overdue stop requests, queued runs past
+  `run.queued_max_age`, held invocations past their release, wake-ups past their deadline and due
+  wake-ups of a free thread. An old `runs.wake_due` job of a moved wake-up no longer schedules
+  another one.

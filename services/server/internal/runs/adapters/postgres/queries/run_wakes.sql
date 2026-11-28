@@ -106,6 +106,26 @@ WHERE thread_id = sqlc.arg(thread_id)
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(page_limit);
 
+-- name: OverdueWakes :many
+-- The pending wake-ups at or past their deadline, for the reconciliation of runs.stall_check
+-- (issue 1048): at most row_limit, the oldest deadline first, through run_wakes_deadline_idx. No
+-- lock: runs.wake_due locks and decides again.
+SELECT id FROM run_wakes
+WHERE state = 'pending' AND deadline <= sqlc.arg(now)::timestamptz
+ORDER BY deadline, id
+LIMIT sqlc.arg(row_limit);
+
+-- name: DueAtWakes :many
+-- The pending at wake-ups due at now in a thread without an active run, so runs.wake_due fires or
+-- refuses them, for the reconciliation of runs.stall_check (issue 1048): at most row_limit, the
+-- oldest not_before first, through run_wakes_due_idx. A wake-up of a busy thread fires after the
+-- end of that run (onThreadFree). No lock: runs.wake_due locks and decides again.
+SELECT w.id FROM run_wakes w
+WHERE w.state = 'pending' AND w.kind = 'at' AND w.not_before <= sqlc.arg(now)::timestamptz
+    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.thread_id = w.thread_id AND r.state IN ('queued', 'running', 'waiting_input'))
+ORDER BY w.not_before, w.id
+LIMIT sqlc.arg(row_limit);
+
 -- name: ReadyWakesOfThread :many
 -- The pending wake-ups of one thread that could fire now: a due at wake-up, or a wake-up whose
 -- condition the runner reported or whose wake input was skipped (09 5.8.3).

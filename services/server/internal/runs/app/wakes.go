@@ -1312,21 +1312,24 @@ func (w *Wakes) launchTx(ctx context.Context, a actor.Actor, runID ids.ID) (wake
 
 // WakeDue is the use case of the job runs.wake_due (09 5.8.4) in one unit of work: the wake-up is
 // locked; an ended one is nothing; past its deadline it expires; an at wake-up before its
-// not_before schedules the job again; a pr_checks or command wake-up fires only after its runner
-// reported the condition (condition_met) or a skipped wake input returned it; then fireLocked.
-// Errors: those of the database and of the collaborators; an unknown wake-up is nothing.
-func (s *Service) WakeDue(ctx context.Context, wakeID ids.ID) error {
+// not_before schedules the job again only when the job was scheduled for that not_before (at, a
+// job that ran early) or names no time (a job of an older release): a job of an earlier window
+// (a moved not_before or deadline, repeatOutage) does nothing, because the move scheduled its own
+// jobs (issue 1048); a pr_checks or command wake-up fires only after its runner reported the
+// condition (condition_met) or a skipped wake input returned it; then fireLocked. Errors: those of
+// the database and of the collaborators; an unknown wake-up is nothing.
+func (s *Service) WakeDue(ctx context.Context, wakeID ids.ID, at time.Time) error {
 	b, err := s.wakeBox()
 	if err != nil {
 		return err
 	}
 	// The job is the server's own step without a principal: ctx carries no actor, so the run
 	// anchor and the notes are written as the agent (messaging, chat).
-	return s.d.UoW.Do(ctx, func(ctx context.Context) error { return s.wakeDueTx(ctx, b, wakeID) })
+	return s.d.UoW.Do(ctx, func(ctx context.Context) error { return s.wakeDueTx(ctx, b, wakeID, at) })
 }
 
 // wakeDueTx is the unit of work of WakeDue: the thread's run before the wake-up (03 6.3).
-func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID) error {
+func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID, at time.Time) error {
 	active, err := s.lockThreadRunOfWake(ctx, b, wakeID)
 	if err != nil {
 		return err
@@ -1341,7 +1344,7 @@ func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID) erro
 		return err
 	}
 	if now.Before(r.NotBefore) {
-		if r.Kind == domain.WakeAt {
+		if r.Kind == domain.WakeAt && (at.IsZero() || at.Equal(r.NotBefore)) {
 			return b.d.Schedule.ScheduleWakeDue(ctx, r.ID, r.NotBefore)
 		}
 		return nil

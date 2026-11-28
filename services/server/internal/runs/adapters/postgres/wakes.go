@@ -155,6 +155,26 @@ func (r *Repository) ReadyWakesOfThread(ctx context.Context, threadID ids.ID, no
 	return out, nil
 }
 
+// OverdueWakes implements app.WakeRepository.
+func (r *Repository) OverdueWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error) {
+	n, err := rowLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).OverdueWakes(ctx, sqlcgen.OverdueWakesParams{Now: ts(now), RowLimit: n})
+	return idList(rows, err, "reading the overdue wake-ups")
+}
+
+// DueAtWakes implements app.WakeRepository.
+func (r *Repository) DueAtWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error) {
+	n, err := rowLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).DueAtWakes(ctx, sqlcgen.DueAtWakesParams{Now: ts(now), RowLimit: n})
+	return idList(rows, err, "reading the due wake-ups")
+}
+
 // PendingWakeCounts implements app.WakeRepository.
 func (r *Repository) PendingWakeCounts(ctx context.Context) (map[domain.WakeKind]int64, error) {
 	rows, err := r.read(ctx).PendingWakeCounts(ctx)
