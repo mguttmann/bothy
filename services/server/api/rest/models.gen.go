@@ -8252,6 +8252,9 @@ type AgentRuntimeStatus struct {
 	BillingModeMatches    *bool          `json:"billing_mode_matches,omitempty"`
 	BillingModesSupported *[]BillingMode `json:"billing_modes_supported,omitempty"`
 
+	// DegradedReasons The codes of `details.degraded_reasons` of the last heartbeat (09 4.8), why the adapter reports `degraded`, for example `runtime_unreachable`, `runtime_version_untested`, `runtime_version_unsupported`, `background_unavailable`, `busy_mode_invalid` or `billing_evidence_unknown`; the list is open, a client shows a code it does not know as the code. Only while the state is `degraded`; absent when the adapter names no reason.
+	DegradedReasons *[]string `json:"degraded_reasons,omitempty"`
+
 	// HostsAgents Claude Code runners only, the capability `hosts_agents` of the last stored heartbeat, the highest tool class the runner loads for a hosted built-in agent (09 2.2, 26 3.1). Shown only in `getAgent` and `listAgents` to an owner, who offers "New agent" when an active runner reports it (26 8.1); absent for every other caller, in every event, in the heartbeat answer and when the runner does not report it.
 	HostsAgents *ToolClass `json:"hosts_agents,omitempty"`
 

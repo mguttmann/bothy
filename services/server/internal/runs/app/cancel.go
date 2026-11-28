@@ -76,22 +76,9 @@ func (s *Service) cancelTx(ctx context.Context, a actor.Actor, id ids.ID) (runs.
 	if !d.Allowed() {
 		return runs.RunSummary{}, d.Err()
 	}
-	attrs := auditing.Attrs{attrStateBefore: auditing.Code(string(row.State))}
-	switch domain.CancelDecision(row.State) {
-	case domain.CancelNoChange:
-		attrs[attrNoChange] = auditing.Bool(true)
-	case domain.CancelInvalid:
-		return runs.RunSummary{}, errs.New(errs.CodeInvalidStateTransition, "an ended run cannot be cancelled")
-	case domain.CancelImmediate:
-		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(domain.RunReasonUserCancelled)
-		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, true); err != nil {
-			return runs.RunSummary{}, err
-		}
-	case domain.CancelRequest:
-		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(false), auditing.Code(domain.RunReasonUserCancelled)
-		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, false); err != nil {
-			return runs.RunSummary{}, err
-		}
+	attrs, err := s.cancelByDecision(ctx, a, row)
+	if err != nil {
+		return runs.RunSummary{}, err
 	}
 	if s.d.Audit == nil {
 		return runs.RunSummary{}, errs.New(errs.CodeInternalError, "runs: cancelRun has no audit recorder")
@@ -108,22 +95,55 @@ func (s *Service) cancelTx(ctx context.Context, a actor.Actor, id ids.ID) (runs.
 	return s.summarize(ctx, cur)
 }
 
+// cancelByDecision applies the outcome of CancelDecision to the locked run and returns the audit
+// attributes of the allow: a cancelled run and a repeated request carry no_change, an ended run is
+// 409 invalid_state_transition.
+func (s *Service) cancelByDecision(ctx context.Context, a actor.Actor, row RunRow) (auditing.Attrs, error) {
+	attrs := auditing.Attrs{attrStateBefore: auditing.Code(string(row.State))}
+	switch domain.CancelDecision(row.State) {
+	case domain.CancelNoChange:
+		attrs[attrNoChange] = auditing.Bool(true)
+	case domain.CancelInvalid:
+		return nil, errs.New(errs.CodeInvalidStateTransition, "an ended run cannot be cancelled")
+	case domain.CancelImmediate:
+		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(domain.RunReasonUserCancelled)
+		return attrs, s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, true)
+	case domain.CancelRequest:
+		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(false), auditing.Code(domain.RunReasonUserCancelled)
+		if !row.CancelRequestedAt.IsZero() {
+			attrs[attrNoChange], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(row.CancelReason)
+		}
+		return attrs, s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, false)
+	}
+	return attrs, nil
+}
+
 // requestCancel is the one function behind every cancellation of a run (design note 7 g): it
 // appends run.cancel_requested with reason for the run's agent and then either ends the run at
 // once with cancelled and that reason (end true: a queued run a person stops, a disabled agent) or
-// schedules runs.cancel_timeout at now + agent.cancel_grace (a running or waiting run, a revoked
-// starter). requestedBy is the person of user_cancelled and zero otherwise. The caller holds the
-// row lock. M2-16 (/stop) and M8-03 (channel.read_only.set) reuse it.
+// stores the request on the run (cancel_requested_at, cancel_reason) and schedules
+// runs.cancel_timeout at now + agent.cancel_grace (a running or waiting run, a revoked starter). A
+// run that has a stored request already gets nothing: no second event and no second job, and the
+// first reason stays (issue 1043). requestedBy is the person of user_cancelled and zero otherwise.
+// The caller holds the row lock. M2-16 (/stop) and M8-03 (channel.read_only.set) reuse it.
 func (s *Service) requestCancel(ctx context.Context, row RunRow, reason string, requestedBy ids.ID, end bool) error {
+	if !end && !row.CancelRequestedAt.IsZero() {
+		return nil
+	}
+	if !end {
+		if s.d.CancelTimeouts == nil {
+			return errs.New(errs.CodeInternalError, "runs: a cancel request without the scheduler of runs.cancel_timeout")
+		}
+		if _, stored, err := s.d.Repo.RequestCancel(ctx, row.ID, s.now(), reason); err != nil || !stored {
+			return err
+		}
+	}
 	if err := s.appendCancelRequested(ctx, row, reason, requestedBy); err != nil {
 		return err
 	}
 	if end {
 		_, err := s.endRun(ctx, row, domain.StateCancelled, reason, domain.SetterServer, TransitionStore{})
 		return err
-	}
-	if s.d.CancelTimeouts == nil {
-		return errs.New(errs.CodeInternalError, "runs: a cancel request without the scheduler of runs.cancel_timeout")
 	}
 	return s.d.CancelTimeouts.Schedule(ctx, row.ID, s.now().Add(s.cfg.CancelGrace))
 }
@@ -161,6 +181,22 @@ func (s *Service) CancelTimeout(ctx context.Context, runID ids.ID) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		row, found, err := s.d.Repo.LockRun(ctx, runID)
 		if err != nil || !found || !row.State.Active() {
+			return err
+		}
+		_, err = s.endRun(ctx, row, domain.StateCancelled, domain.RunReasonCancelTimeout, domain.SetterServer, TransitionStore{})
+		return err
+	})
+}
+
+// cancelTimeoutIfDue is CancelTimeout for the reconciliation of runs.stall_check (issue 1048): in
+// one unit of work the run is locked and ends cancelled with cancel_timeout only when it is still
+// active and its stored cancel request is at least agent.cancel_grace old; otherwise nothing.
+func (s *Service) cancelTimeoutIfDue(ctx context.Context, runID ids.ID) error {
+	ctx = actor.WithActor(ctx, actor.Anonymous())
+	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
+		row, found, err := s.d.Repo.LockRun(ctx, runID)
+		if err != nil || !found || !row.State.Active() || row.CancelRequestedAt.IsZero() ||
+			s.now().Before(row.CancelRequestedAt.Add(s.cfg.CancelGrace)) {
 			return err
 		}
 		_, err = s.endRun(ctx, row, domain.StateCancelled, domain.RunReasonCancelTimeout, domain.SetterServer, TransitionStore{})

@@ -908,7 +908,7 @@ func TestTeam_MemberMentionIntoARunningRunIsAFollowup(t *testing.T) {
 	p, _ := domain.FollowupPayload(active, w.reviewWork, in[0].id)
 	w.authz.principals = nil
 	out, err := w.svc.Prepare(context.Background(), runs.DeliveryInput{
-		AgentID: w.texter, EventID: ids.New(), Seq: 1, Type: domain.EventAgentFollowup, ResourceKind: "run", ResourceID: active, Payload: p,
+		AgentID: w.texter, Type: domain.EventAgentFollowup, ResourceKind: "run", ResourceID: active, Payload: p,
 	})
 	if err != nil || !out.Send {
 		t.Fatalf("Prepare: %+v %v", out, err)
@@ -931,7 +931,7 @@ func TestTeam_TeamRunDeliveryIsRecheckedForTheAuthority(t *testing.T) {
 	w.setUp()
 	w.input(w.reply(w.coding, "@review please look"))
 	run := w.runsIn(w.reviewWork)[0]
-	in := runs.DeliveryInput{AgentID: w.texter, EventID: ids.New(), Seq: 1, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: run.ID}
+	in := runs.DeliveryInput{AgentID: w.texter, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: run.ID}
 	w.authz.principals = nil
 	out, err := w.svc.Prepare(context.Background(), in)
 	if err != nil || !out.Send {
@@ -946,7 +946,6 @@ func TestTeam_TeamRunDeliveryIsRecheckedForTheAuthority(t *testing.T) {
 		}
 		return decision{allowed: true}
 	}
-	in.EventID = ids.New()
 	if out, err = w.svc.Prepare(context.Background(), in); err != nil || out.Send {
 		t.Fatalf("a denied delivery: %+v %v", out, err)
 	}

@@ -1719,6 +1719,8 @@ Purpose: one agent turn; at the same time the live box. Module: `runs`.
 | `cost_is_estimate` | `boolean` | no | `true` | |
 | `summary` | `text` | yes | | collapsed line after the end, shortened to `run.summary_max_chars` |
 | `stall_warned_at` | `timestamptz` | yes | | stall notice after `run.stall_after` |
+| `cancel_requested_at` | `timestamptz` | yes | | time of the first cancel request that did not end the run at once ([09-agents.md](09-agents.md), section 8); a further request writes nothing; not part of the run document and no `version` step (AUD-Q01/24) |
+| `cancel_reason` | `text` | yes | | reason of that request, one of the cancel reasons of 09 5.2 (`user_cancelled`, `access_revoked`, `agent_disabled`, `channel_read_only`, `user_disabled`); set exactly with `cancel_requested_at` |
 | `last_progress_at` | `timestamptz` | yes | | server time of the last successful `run.start` or stored patch; `runs.stall_check` compares it with `run.stall_after` ([09-agents.md](09-agents.md), section 5.5; addendum of 2026-10-24, run visualization, R-DM-53) |
 | `queued_at` | `timestamptz` | no | `now()` | |
 | `invocation_held_until` | `timestamptz` | yes | | set exactly when the acceptance holds the event `agent.invocation` of the run because an attachment of the triggering message is not final, or because the server transcript of a voice message (`kind = voice` in transcription mode `service`) is still `pending` (R-DM-47) ([04-sync-protocol.md](04-sync-protocol.md), section 15.3 step 1); the value is the latest time of the release (acceptance plus `file.invocation_hold_max` or `voice.transcript_hold_max`); `ReleaseInvocation` sets NULL in the transaction that writes the event (`version` rises, no `run.state_changed`); a run that ends before keeps the value and is never released (R-DM-44) |
@@ -1732,7 +1734,8 @@ SET NULL; `triggering_message_id` -> `messages(id)` ON DELETE SET NULL;
 `triggering_command_id` -> `commands(id)` ON DELETE SET NULL; `triggering_interaction_id` ->
 `interactions(id)` ON DELETE SET NULL; `triggering_wake_id` -> `run_wakes(id)` ON DELETE SET NULL; `triggered_by` -> `principals(id)` ON DELETE RESTRICT;
 `dev_environment_id` -> `dev_environments(id)` ON DELETE RESTRICT.
-Checks: `billing_mode_expected IN ('personal','organization')`; final states have
+Checks: `billing_mode_expected IN ('personal','organization')`; `cancel_requested_at` and
+`cancel_reason` are set together, `cancel_reason` one of the cancel reasons; final states have
 `finished_at`; at most one of the four columns `triggering_*` is set, and only the one matching
 `trigger_kind`, where `triggering_message_id` matches `message` and `team` (it may later become
 empty through `ON DELETE SET NULL`).

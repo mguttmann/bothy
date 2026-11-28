@@ -18054,5 +18054,39 @@
         "example": "1:30"
       }
     }
+  },
+  "agentDegradedReasons": "Reason: {reasons}",
+  "@agentDegradedReasons": {
+    "description": "Why an agent reports the state degraded (09 4.8): the texts of the codes of AgentRuntimeStatus.degraded_reasons, joined with semicolons.",
+    "placeholders": {
+      "reasons": {
+        "type": "String",
+        "example": "The runtime cannot be reached"
+      }
+    }
+  },
+  "agentDegradedRuntimeUnreachable": "The runtime cannot be reached",
+  "@agentDegradedRuntimeUnreachable": {
+    "description": "degraded_reasons code runtime_unreachable: the adapter cannot reach its agent runtime."
+  },
+  "agentDegradedRuntimeVersionUntested": "The runtime version is untested",
+  "@agentDegradedRuntimeVersionUntested": {
+    "description": "degraded_reasons code runtime_version_untested: the runtime has a version the adapter was not tested with."
+  },
+  "agentDegradedRuntimeVersionUnsupported": "The runtime version is not supported",
+  "@agentDegradedRuntimeVersionUnsupported": {
+    "description": "degraded_reasons code runtime_version_unsupported: the runtime has a version the adapter does not support."
+  },
+  "agentDegradedBackgroundUnavailable": "Background sessions are unavailable",
+  "@agentDegradedBackgroundUnavailable": {
+    "description": "degraded_reasons code background_unavailable: the runner cannot start background sessions (09 18)."
+  },
+  "agentDegradedBusyModeInvalid": "No mode for messages during a run is set",
+  "@agentDegradedBusyModeInvalid": {
+    "description": "degraded_reasons code busy_mode_invalid: the adapter reports no follow-up mode (steer or queue)."
+  },
+  "agentDegradedBillingEvidenceUnknown": "The billing source is unknown",
+  "@agentDegradedBillingEvidenceUnknown": {
+    "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
   }
 }

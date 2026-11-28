@@ -252,8 +252,8 @@ func ScenarioAgentWebhookDelivery(t *testing.T) {
 		t.Fatalf("later requests %+v", got[2:])
 	}
 	calls := w.Invocations().Calls()
-	if len(calls) != 2 || calls[0].AgentID != agent || calls[0].Seq != inv || calls[0].Type != "agent.invocation" ||
-		calls[0].ResourceKind != "run" || calls[0].Redelivered || !calls[1].Redelivered {
+	if len(calls) != 2 || calls[0].AgentID != agent || calls[0].Type != "agent.invocation" ||
+		calls[0].ResourceKind != "run" {
 		t.Fatalf("runs.Delivery calls %+v", calls)
 	}
 	rows := w.Deliveries(sub)

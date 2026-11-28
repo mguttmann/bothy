@@ -93,6 +93,9 @@ type Probe interface {
 	SudoWithoutPassword(ctx context.Context) (bool, error)
 	// PtraceScope returns kernel.yama.ptrace_scope on Linux; other platforms return -1 and nil.
 	PtraceScope() (int, error)
+	// IntegrityProtectionOff reports whether csrutil names System Integrity Protection as
+	// disabled on macOS; other platforms return false and nil.
+	IntegrityProtectionOff(ctx context.Context) (bool, error)
 }
 
 // Resolver resolves paths fully and tells their identity (D-M2-42-7).

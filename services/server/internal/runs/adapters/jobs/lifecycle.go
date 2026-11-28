@@ -5,10 +5,8 @@ package jobs
 import (
 	"context"
 	"errors"
-	stdsync "sync"
 	"time"
 
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
@@ -90,28 +88,14 @@ func RegisterLifecycle(reg *jobs.Registry, l Lifecycle, interval time.Duration) 
 // Scheduler, internal/wire binds the inserter once the job runtime exists; a schedule before that
 // is an internal error. It is safe for concurrent use.
 type CancelScheduler struct {
-	mu  stdsync.RWMutex
-	ins jobs.Inserter
+	boundInserter
 }
 
 // Compile-time check: CancelScheduler is the outgoing port of the use cases.
 var _ app.CancelTimeoutScheduler = (*CancelScheduler)(nil)
 
-// Bind sets the inserter of the job runtime.
-func (s *CancelScheduler) Bind(ins jobs.Inserter) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ins = ins
-}
-
 // Schedule inserts runs.cancel_timeout of the run in the ambient unit of work, to run at or after
 // at (now + agent.cancel_grace).
 func (s *CancelScheduler) Schedule(ctx context.Context, runID ids.ID, at time.Time) error {
-	s.mu.RLock()
-	ins := s.ins
-	s.mu.RUnlock()
-	if ins == nil {
-		return errs.New(errs.CodeInternalError, "runs: the cancel timeout scheduler has no job runtime")
-	}
-	return ins.InsertTx(ctx, CancelTimeout{RunID: runID}, &jobs.InsertOptions{ScheduledAt: at})
+	return s.insertTx(ctx, "cancel timeout", CancelTimeout{RunID: runID}, at)
 }

@@ -12,16 +12,19 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/textcheck"
 )
 
-// The field error codes of this package besides the textcheck rules.
+// The field error codes of this package besides the textcheck rules: the vocabulary of the request
+// validation of platform/httpserver (06 section 5 item 3, docs/DECISIONS.md M1-18/3), so the
+// schema check of the API and this package name a violation alike. heartbeat.go and command.go
+// use these constants.
 const (
 	// FieldRequired marks a missing or blank value.
 	FieldRequired = "required"
 	// FieldInvalid marks a value of the wrong type or outside its enumeration.
 	FieldInvalid = "invalid"
 	// FieldPattern marks a value outside its pattern.
-	FieldPattern = "pattern"
+	FieldPattern = "pattern_mismatch"
 	// FieldUnknown marks a key the schema does not know.
-	FieldUnknown = "unknown_key"
+	FieldUnknown = "unknown_member"
 	// FieldNotAllowed marks a value the rule forbids in this combination.
 	FieldNotAllowed = "not_allowed"
 )

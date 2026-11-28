@@ -46,7 +46,7 @@ func (q *Queries) ActiveCounts(ctx context.Context) ([]ActiveCountsRow, error) {
 }
 
 const activeRunOfThread = `-- name: ActiveRunOfThread :one
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
 WHERE thread_id = $1 AND state IN ('queued', 'running', 'waiting_input')
 `
 
@@ -91,12 +91,14 @@ func (q *Queries) ActiveRunOfThread(ctx context.Context, threadID pgtype.UUID) (
 		&i.DurationMs,
 		&i.LastProgressAt,
 		&i.TriggeringWakeID,
+		&i.CancelRequestedAt,
+		&i.CancelReason,
 	)
 	return i, err
 }
 
 const activeRuns = `-- name: ActiveRuns :many
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
 WHERE state IN ('queued', 'running', 'waiting_input')
   AND ($1::uuid IS NULL OR agent_id = $1::uuid)
   AND ($2::timestamptz IS NULL
@@ -165,6 +167,8 @@ func (q *Queries) ActiveRuns(ctx context.Context, arg ActiveRunsParams) ([]Run, 
 			&i.DurationMs,
 			&i.LastProgressAt,
 			&i.TriggeringWakeID,
+			&i.CancelRequestedAt,
+			&i.CancelReason,
 		); err != nil {
 			return nil, err
 		}
@@ -199,7 +203,7 @@ func (q *Queries) CompletedRunOfAgent(ctx context.Context, arg CompletedRunOfAge
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id FROM runs WHERE id = $1
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs WHERE id = $1
 `
 
 func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
@@ -242,12 +246,14 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
 		&i.DurationMs,
 		&i.LastProgressAt,
 		&i.TriggeringWakeID,
+		&i.CancelRequestedAt,
+		&i.CancelReason,
 	)
 	return i, err
 }
 
 const historyRuns = `-- name: HistoryRuns :many
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
 WHERE thread_id = ANY ($1::uuid[])
   AND state IN ('completed', 'failed', 'cancelled')
   AND ($2::text IS NULL OR state = $2::text)
@@ -324,6 +330,8 @@ func (q *Queries) HistoryRuns(ctx context.Context, arg HistoryRunsParams) ([]Run
 			&i.DurationMs,
 			&i.LastProgressAt,
 			&i.TriggeringWakeID,
+			&i.CancelRequestedAt,
+			&i.CancelReason,
 		); err != nil {
 			return nil, err
 		}
@@ -344,7 +352,7 @@ VALUES ($1, $2, $3, $4, $5,
     $10, 1, $11, $12, $13,
     $14)
 ON CONFLICT (thread_id) WHERE state IN ('queued', 'running', 'waiting_input') DO NOTHING
-RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id
+RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason
 `
 
 type InsertRunParams struct {
@@ -430,6 +438,8 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Run, erro
 		&i.DurationMs,
 		&i.LastProgressAt,
 		&i.TriggeringWakeID,
+		&i.CancelRequestedAt,
+		&i.CancelReason,
 	)
 	return i, err
 }
@@ -469,7 +479,7 @@ func (q *Queries) RunningRunsOfAgent(ctx context.Context, agentID pgtype.UUID) (
 }
 
 const threadRuns = `-- name: ThreadRuns :many
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
 WHERE thread_id = $1
   AND ($2::timestamptz IS NULL
        OR (queued_at, id) < ($2::timestamptz, $3::uuid))
@@ -537,6 +547,8 @@ func (q *Queries) ThreadRuns(ctx context.Context, arg ThreadRunsParams) ([]Run, 
 			&i.DurationMs,
 			&i.LastProgressAt,
 			&i.TriggeringWakeID,
+			&i.CancelRequestedAt,
+			&i.CancelReason,
 		); err != nil {
 			return nil, err
 		}
@@ -578,7 +590,7 @@ SET state = $1::text,
     currency = COALESCE($12::text, currency),
     cost_is_estimate = COALESCE($13::boolean, cost_is_estimate)
 WHERE id = $14 AND state = $15::text AND version = $16
-RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id
+RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason
 `
 
 type TransitionRunParams struct {
@@ -661,6 +673,8 @@ func (q *Queries) TransitionRun(ctx context.Context, arg TransitionRunParams) (R
 		&i.DurationMs,
 		&i.LastProgressAt,
 		&i.TriggeringWakeID,
+		&i.CancelRequestedAt,
+		&i.CancelReason,
 	)
 	return i, err
 }

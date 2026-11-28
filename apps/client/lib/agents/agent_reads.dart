@@ -15,13 +15,14 @@ import 'package:sync_engine/sync_engine.dart';
 import 'commands/autocomplete_client.dart';
 import 'commands/command_loader.dart';
 
-/// The agent of the session column (`getAgent`): configured mode, presence and the mode the
-/// adapter reports.
+/// The agent of the session column (`getAgent`): configured mode, presence, the mode the
+/// adapter reports and, while degraded, the codes of why (09 4.8).
 typedef AgentInfo = ({
   BillingMode billingMode,
   AgentRuntimeState presence,
   BillingMode? reportedBillingMode,
   ({int used, int total})? runSlots,
+  List<String> degradedReasons,
 });
 
 /// One agent session of a thread (API `AgentSession`).
@@ -105,6 +106,7 @@ final class EngineAgentReads implements AgentReads {
                 used: a.presence.runSlots!.used,
                 total: a.presence.runSlots!.total,
               ),
+        degradedReasons: a.presence.degradedReasons?.toList() ?? const [],
       );
     } on Object {
       return null;

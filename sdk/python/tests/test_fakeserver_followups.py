@@ -207,3 +207,23 @@ async def test_report_reference_change_and_bind_failed(fake: FakeServer) -> None
     reports = [r for r in fake.requests if r.operation_id == "reportAgentSession"]
     assert [r.headers.get("if-match") for r in reports] == ['"1"', '"2"']
     assert reports[-1].json["bind_failed"] == "session_missing"
+
+
+async def test_heartbeat_answers_the_degraded_reasons(fake: FakeServer) -> None:
+    """A degraded heartbeat gets its reasons back in the presence, an online one none (09 4.8)."""
+    async with _api(fake) as api:
+        r = await api.post(
+            "/agents/me/heartbeat",
+            json={
+                "state": "degraded",
+                "details": {"degraded_reasons": ["runtime_version_untested"]},
+            },
+        )
+        assert r.status_code == 200, r.text
+        presence = models.AgentRuntimeStatus.from_dict(r.json()["presence"])
+        assert presence.degraded_reasons == ["runtime_version_untested"]
+        r = await api.post(
+            "/agents/me/heartbeat",
+            json={"state": "online", "details": {"degraded_reasons": ["runtime_unreachable"]}},
+        )
+        assert "degraded_reasons" not in r.json()["presence"]

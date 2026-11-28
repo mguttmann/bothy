@@ -12,6 +12,7 @@
 /// The package README describes how to add a text and the gates that check it.
 library;
 
+export 'src/degraded_reason_text.dart';
 export 'src/formatting.dart';
 export 'src/generated/app_localizations.dart';
 export 'src/locale_resolution.dart';

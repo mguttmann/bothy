@@ -77,6 +77,9 @@ func (LinuxSecurity) Lstat(path string) (FileSec, error) {
 	return f, nil
 }
 
+// IntegrityProtectionOff implements Probe; System Integrity Protection is a macOS feature.
+func (p UnixProbe) IntegrityProtectionOff(context.Context) (bool, error) { return false, nil }
+
 // PtraceScope implements Probe: kernel.yama.ptrace_scope, 0 when Yama is absent.
 func (p UnixProbe) PtraceScope() (int, error) {
 	b, err := os.ReadFile("/proc/sys/kernel/yama/ptrace_scope")

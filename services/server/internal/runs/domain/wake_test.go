@@ -178,9 +178,15 @@ func TestWakeStateAndNotes(t *testing.T) {
 	if !domain.FireInputSkipped.Valid() || domain.FireOutcome("done").Valid() {
 		t.Error("fire outcomes")
 	}
-	c := domain.DecodeCondition(domain.EncodeCondition(domain.WakeCondition{Repository: "a/b", Number: 3}))
-	if c.Repository != "a/b" || c.Number != 3 || string(domain.EncodeCondition(domain.WakeCondition{})) != "{}" {
-		t.Errorf("condition round trip %+v", c)
+	c, err := domain.DecodeCondition(domain.EncodeCondition(domain.WakeCondition{Repository: "a/b", Number: 3}))
+	if err != nil || c.Repository != "a/b" || c.Number != 3 || string(domain.EncodeCondition(domain.WakeCondition{})) != "{}" {
+		t.Errorf("condition round trip %+v %v", c, err)
+	}
+	if c, err := domain.DecodeCondition(nil); err != nil || c != (domain.WakeCondition{}) {
+		t.Errorf("empty condition %+v %v", c, err)
+	}
+	if _, err := domain.DecodeCondition([]byte(`[1]`)); err == nil {
+		t.Error("a stored condition that is no object decoded")
 	}
 	if last, ok := domain.AutonomyLastOf([]byte(`{"autonomy_last":{"input":"w1","idle":true}}`)); !ok || last.Input != "w1" || !last.Idle {
 		t.Errorf("autonomy_last %+v %v", last, ok)

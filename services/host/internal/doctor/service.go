@@ -264,7 +264,8 @@ func (r *run) sessionUserCodes(u string, earlier []string) []string {
 	if slices.ContainsFunc(earlier, func(o string) bool { return foldEq(u, o) }) {
 		codes = append(codes, CodeSessionUserDuplicate)
 	}
-	if foldEq(u, r.env.ServiceUser) && !r.isOwnerAccount(u) {
+	a, err := r.env.Users.Lookup(u)
+	if (foldEq(u, r.env.ServiceUser) || err == nil && r.isServiceAccount(a.ID)) && !r.isOwnerAccount(u) {
 		codes = append(codes, CodeSessionUserIsService)
 	}
 	if slices.ContainsFunc(privilegedNames, func(n string) bool { return foldEq(n, u) }) {
@@ -273,7 +274,6 @@ func (r *run) sessionUserCodes(u string, earlier []string) []string {
 	if !osUserPattern.MatchString(u) {
 		codes = append(codes, CodeSessionUserNameInvalid)
 	}
-	a, err := r.env.Users.Lookup(u)
 	switch {
 	case err != nil:
 		codes = append(codes, CodeUserMissing)
@@ -281,6 +281,14 @@ func (r *run) sessionUserCodes(u string, earlier []string) []string {
 		codes = append(codes, CodePrivilegedUser)
 	}
 	return codes
+}
+
+// isServiceAccount reports whether id is the account of the service user. On Windows the service
+// runs as the virtual account NT SERVICE\bothy-host, and the bare name of a session user can
+// resolve to that same account, so the names differ and only the IDs show it (V1-13/13).
+func (r *run) isServiceAccount(id string) bool {
+	svc, err := r.env.Users.Lookup(r.env.ServiceUser)
+	return err == nil && id != "" && svc.ID == id
 }
 
 // hd1OwnerAccount checks the owner account mode (ADR 0073, D-OA-9): the service runs as
@@ -559,6 +567,13 @@ func (r *run) hd10(ctx context.Context) {
 		info, err := r.env.Codesign(ctx, r.env.HelperBinary)
 		if err != nil || !info.Runtime || info.GetTaskAllow {
 			r.fail(HD10, CodeHelperUnprotected)
+		}
+	}
+	if r.env.GOOS == hostos.Darwin {
+		// Without System Integrity Protection the hardened runtime no longer holds a debugger of
+		// the session user off its helper; a warning, decided for the owner (V1-13/10).
+		if off, err := r.env.Probe.IntegrityProtectionOff(ctx); err == nil && off {
+			r.add(HD10, Entry{Status: Warn, Code: CodeSIPDisabled})
 		}
 	}
 }

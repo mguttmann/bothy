@@ -140,7 +140,7 @@ var (
 	AuthzErrors = Spec{
 		Name: "bothy.authz.errors", Kind: KindCounter, Unit: "{check}",
 		Description: "Programming errors of the rights check.",
-		Attrs:       []Attr{{Key: keyReason, Values: []string{"unknown_action", "authz_not_checked", "filter_mismatch"}}},
+		Attrs:       []Attr{{Key: keyReason, Values: []string{"unknown_action", "authz_not_checked", "filter_mismatch", "trigger_decision_mismatch", "command_decision_mismatch"}}},
 	}
 	// RateLimitRejected is bothy.ratelimit.rejected (4.1).
 	RateLimitRejected = Spec{

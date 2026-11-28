@@ -3,9 +3,12 @@
 package otelmetrics_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,7 +237,8 @@ func TestRunActiveGauge(t *testing.T) {
 		{AgentHandle: "alex-bot", State: domain.StateRunning, Count: 1},
 		{AgentHandle: "sam-bot", State: domain.StateWaitingInput, Count: 3},
 	}}
-	reg, err := otelmetrics.RegisterActiveGauge(mp, src)
+	var logs bytes.Buffer
+	reg, err := otelmetrics.RegisterActiveGauge(mp, src, slog.New(slog.NewJSONHandler(&logs, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,10 +258,16 @@ func TestRunActiveGauge(t *testing.T) {
 		}
 	}
 
-	// A failed read drops the points of that collection and never fails it (17 rule 4).
+	// A failed read drops the points of that collection and never fails it (17 rule 4); it logs
+	// one Warn line, and a second failure within readFailureLogEvery logs nothing more.
 	src.err = errors.New("statement timeout")
-	if got := metricstest.Points(metricstest.Collect(t, reader)[active]); len(got) != 0 {
-		t.Errorf("a failed read observed %v, want no points", got)
+	for range 2 {
+		if got := metricstest.Points(metricstest.Collect(t, reader)[active]); len(got) != 0 {
+			t.Errorf("a failed read observed %v, want no points", got)
+		}
+	}
+	if n := strings.Count(logs.String(), `"bothy.metric":"bothy.run.active"`); n != 1 || !strings.Contains(logs.String(), `"level":"WARN"`) {
+		t.Errorf("%d warn lines for two failed reads, want one: %s", n, logs.String())
 	}
 }
 

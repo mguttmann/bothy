@@ -227,10 +227,11 @@ func deleteUser(t *testing.T, name string) {
 	case "darwin":
 		_, _ = try("/usr/sbin/sysadminctl", "-deleteUser", name)
 	case "windows":
-		deleteWindowsProfile(name)
+		if err := deleteWindowsProfile(name); err != nil {
+			t.Logf("profile stays: %v", err)
+		}
 		_, _ = try("net", "user", name, "/delete")
 	}
-	_ = t
 }
 
 // writeAsService writes a state file through bothy-host's own layout: a JSON file owned by the

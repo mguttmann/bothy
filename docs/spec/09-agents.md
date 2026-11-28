@@ -902,8 +902,9 @@ Rules of the run context (M2-13, docs/DECISIONS.md D-M2-13-3 to D-M2-13-12):
   the agent cannot see, an own run that is no longer active and a triggering message the agent
   cannot read answer the same `404`. Another agent gets `403 forbidden` with `not_self`, a person
   or an app `403 forbidden` with `subject_kind_not_allowed`; `authz` audits every denial, a
-  successful read writes no audit entry. A run whose `trigger_kind` is not `message` answers
-  `internal_error` until commands and interactions define their context.
+  successful read writes no audit entry. A run whose `trigger_kind` is neither `message` nor
+  `team` (a command, interaction or wake run) has no context and answers `409 conflict` with
+  reason `trigger_kind_without_context`, logged at Info, never as a server error (AUD-Q01/3).
 - Classification: the origin decides before the author. `origin = system` gives `role = other`,
   `trust = system`; `import` and `app` give `other`, `unverified`; `agent` gives `assistant`,
   `self` for the run's own agent and `other`, `unverified` for any other agent; `human` gives
@@ -1127,6 +1128,13 @@ state is `online` or `degraded` ([10-backend-policy.md](10-backend-policy.md) se
 | `billing_mode_unsupported` | kind (b) holds, at once |
 | `billing_evidence_unknown` | kind (c) holds, at once |
 | `tool_class_mismatch` | `reported_tool_class` is present and unequal to `tool_class` (section 2.4), at once |
+
+While the state is `degraded`, `AgentRuntimeStatus.degraded_reasons` carries the codes of
+`details.degraded_reasons` of the last heartbeat (in the heartbeat answer, `getAgent`, `listAgents`
+and the agent of `agent.updated`), so the agent card and the session column can say why; the list
+is open, and a client shows a code it does not know as the code. `agent.presence_changed` and the
+snapshot carry only state and mode, so a client reads the reasons with `getAgent` when the state
+becomes `degraded`.
 
 A warning disappears with the heartbeat that ends its cause. The server takes no action on runs:
 the heartbeat is evidence for display, warning, audit and alarm and never a permission; the binding
@@ -1506,6 +1514,15 @@ person and is never marked. `stall_warned_at` is a member of the run document (`
 `RunSummary`. Progress of the runtime without a change to the box reaches the server as a patch of
 `/metrics/progress_events` (18.4, row `tool_progress`).
 
+`runs.stall_check` also reconciles the deadlines whose job is scheduled once (`runs.queued_expiry`,
+`runs.invocation_hold_timeout`, `runs.cancel_timeout`, `runs.wake_due`, D-AR-04-2) and may be lost:
+a run whose cancel request is at least `agent.cancel_grace` old ends `cancelled` with
+`cancel_timeout`, a `queued` run past `run.queued_max_age` fails with `agent_unavailable`, a held
+invocation past its release time is released, a pending wake-up past its deadline expires and a
+due `at` wake-up of a thread without an active run fires, each through the use case of its job,
+which locks and decides again (AUD-Q01/26). A failure of one run or wake-up does not stop the
+others; the job reports them all and is retried (AUD-Q01/25).
+
 After `interrupted` and `stale` there is no automatic retry. The box shows "Run
 interrupted" and a button "Send again", which puts a new message with the text of the
 triggering message into the outbox. Reason: the runtime may already have caused side effects
@@ -1665,6 +1682,12 @@ another person could otherwise read any repository the owner can read. A refused
 | `run.wake.cancel` | the agent, the person of the wake-up, or a person with `manage` on the channel | ends a pending wake-up `cancelled` |
 | `run.wake.read` | a person who may read the thread | the thread's wake-ups for clients |
 | `run.launch.check` | adapter with the agent's token | the checks of 18.19.6 before a launch by a runner that did not accept the run |
+
+Every call of these actions that passes authorization is audited (`audit: always` in
+`docs/spec/actions.yaml`), also one that answers without effect: a repeated `usage_limit` request
+that moves nothing, a repeated recovery, a repeated skip report of `run.wake.fire` and the cancel
+of a wake-up that already ended write an allow entry with `no_change: true` (06 2 "No effect"), and
+the repetition of a refused outage writes its deny entry again (AUD-Q01/2).
 
 The durable event `run.wake_changed` (payload: wake-up id, thread, state) goes to the clients of
 the thread and to the adapter inbox of the wake-up's agent, so a runner learns of new, cancelled
@@ -1893,7 +1916,16 @@ it has no message and no author and counts as an autonomous input.
 ## 8. Stop
 
 Ways: button "Stop" in the box, built-in command `/stop`, revocation of permissions (04 section 8.3),
-disabling of the agent or of the triggering person.
+disabling of the agent or of the triggering person, deletion of the triggering message.
+
+Deleted content never triggers a run (7), so the deletion of the triggering message of an active
+run (by its author or a moderator; also when the run lives in the new thread of an `auto_thread`
+channel) withdraws the request and takes the path of a stop by a person
+in point 2, without the check of point 1 (`message.delete` was authorized): a `queued` run, also
+one whose `agent.invocation` is held (12 section 10), ends `cancelled` with `user_cancelled` at
+once; a `running` or `waiting_input` run gets `run.cancel_requested` with `user_cancelled` and the
+job `runs.cancel_timeout`. `requested_by` names the principal who deleted the message
+(AUD-Q01/1).
 
 1. `run.cancel` checks `trigger` and (triggering person of the run or `manage`) (R-AZ-07).
 2. A run in `queued` ends `cancelled` with `user_cancelled` at once, and the server writes
@@ -1905,10 +1937,18 @@ disabling of the agent or of the triggering person.
    reports `cancelled` or the job ends the run. A loss of `trigger` by the starter (04 section 8.3)
    takes the same path with `access_revoked`, `user_disabled` or `channel_read_only`, also for a
    `queued` run; a disabled agent's runs end `cancelled` with `agent_disabled` at once (2.1).
+   The server stores the first request that does not end the run at once (`runs.cancel_requested_at`
+   and `cancel_reason`, 03): a further request of that run, by any way, writes no second
+   `run.cancel_requested` and no second job, and `cancelRun` answers it as before with an audit
+   entry `no_change` (AUD-Q01/24). While the request stands, `awaitRunInput` is 409
+   `invalid_state_transition`; patches stay allowed until the run ends, so the adapter can still
+   show its stop in the box.
 3. The adapter ends the turn (Hermes: `/stop` via `handle_message`, after which Hermes reports
    `on_processing_complete` with `CANCELLED` and calls the model no further, and the background
    work of the run is cancelled, 17.12; Runner: SIGINT, 18.6) and reports `run.finish` with
-   `cancelled`.
+   `cancelled`. When the run has a stored request, the server stores the request's reason, also
+   when the adapter reports another one (one Info line); a `cancelled` without a request keeps the
+   reported reason (an adapter's own stop, for example `adapter_stopped`).
 4. Without a report within `agent.cancel_grace` the server sets `cancelled` with `cancel_timeout`. It
    rejects later patches of this run (04 section 15.5).
 5. Open components of the run become `disabled`; follow-ups are handled according to section 7.
@@ -2960,7 +3000,7 @@ is a manual option. While the pin follows upstream main, the newest release is o
 | Plugin hooks of other platforms | `pre_llm_call`, `post_llm_call`, `post_tool_call` and `on_session_end` of a session of a platform `hermes_adapter.mirror_platforms` lists go to the session mirror (17.13, R-AG-57); without a mirror nothing happens |
 | `on_processing_complete(event, outcome)` | `run.finish` with `completed`, `failed` or `cancelled`, `costs`. Measured: after `/stop` comes `ProcessingOutcome.CANCELLED` |
 | `get_chat_info(chat_id)` | the thread from the ID alone, without a server call: `name` and `chat_id` are the ID, `type` is `thread` (as built; Hermes' base class asks only for `name` and `type`) |
-| Hermes commands | Built (HERMES-CRON-COMMANDS). At connect the adapter declares its complete command list and the SDK reconciles it (10.2, D-M2-29-12). The Hermes commands that the server has as built-in commands (10.1) stay the server's and are never registered: `/stop` is the stop of section 8 (`/stop` via `handle_message`, item 3), `/new` a new session (`session.mode = new` after a reset, `/new` via `handle_message`; Hermes asks via `send_slash_confirm`, and the adapter answers through `tools.slash_confirm.resolve(session_key, confirm_id, "once")`, because the server has already checked the reset), `/resume` the rebinding (`bind`, `/resume <session ID> --all`, 17.4, 9.5), `/title` and `/status` the server's. A follow-up without configuration also works with `/steer <text>` (17.5), which the adapter does not use. The adapter's command table (`hermes_commands.COMMAND_CLASSES`) names every gateway command of the pinned version with its class and reason; a test fails when a pin update brings a command the table does not name, and commands of other Hermes plugins are never offered. Control commands (`control = true`, instance-wide, no options): `/context` and `/version`, which read the thread's Hermes session or Hermes itself and call no model. On `command.invoked` the adapter sends the bare `/<name>` (never an option value) via `handle_message` from its control sender (17.4) in the thread's session; Hermes answers an idle session through its normal processing and a busy one inline, both with `reply_to` = the command's message, and each text Hermes answers becomes a message of the agent in the thread without a run (`message.create` without `run_id` and without an invocation token, 10.4), also during a run of the thread. When Hermes fails the command, the adapter posts the notice "The command /<name> failed in Hermes and gave no reply." the same way instead (never the error's text), and a text above `hermes_adapter.max_message_bytes` ends with the cut note of 17.9. Every other gateway command is refused: it calls the model outside a run, changes the thread's session outside the server's session record, bypasses the server's follow-up, approval or card rules, reaches the host, or acts on the whole profile. Skill commands: every skill Hermes offers for the platform (its skill scan without the skills `skills.platform_disabled` turns off for the platform key) becomes a model command (`control = false`, instance-wide) with the optional `string` option `input`; a name that is no valid command name or that a built-in, a table row or a control command uses is left out, and the list never exceeds `command.max_per_principal`. A run with `trigger_kind = command` of such a skill is a turn whose text is Hermes' own skill invocation message for the skill and the `input` (`build_skill_invocation_message`, as Hermes' gateway builds it for `/<skill>`), with the format rules of 4.11 and the channel instructions on the user side of the turn (17.6) and no reply anchor: a command run has no run context (4.6 defines it for a triggering message, and the server answers `run.context.read` of any other trigger kind with `500 internal_error`), so the adapter does not read it (addendum of 2026-10-30, found by the end-to-end suite of HERMES-E2E-REAL-SERVER); any other command run is refused before the start (`failed`, `adapter_error`). Skills installed after the gateway start are declared at the next start. Evidence: the Fake-Hermes tests `test_commands_and_reports.py` and `test_command_table_covers_pinned_commands` against the pinned version, and the end-to-end suite `plugins/hermes-adapter/tests/realserver` against the server of this tree |
+| Hermes commands | Built (HERMES-CRON-COMMANDS). At connect the adapter declares its complete command list and the SDK reconciles it (10.2, D-M2-29-12). The Hermes commands that the server has as built-in commands (10.1) stay the server's and are never registered: `/stop` is the stop of section 8 (`/stop` via `handle_message`, item 3), `/new` a new session (`session.mode = new` after a reset, `/new` via `handle_message`; Hermes asks via `send_slash_confirm`, and the adapter answers through `tools.slash_confirm.resolve(session_key, confirm_id, "once")`, because the server has already checked the reset), `/resume` the rebinding (`bind`, `/resume <session ID> --all`, 17.4, 9.5), `/title` and `/status` the server's. A follow-up without configuration also works with `/steer <text>` (17.5), which the adapter does not use. The adapter's command table (`hermes_commands.COMMAND_CLASSES`) names every gateway command of the pinned version with its class and reason; a test fails when a pin update brings a command the table does not name, and commands of other Hermes plugins are never offered. Control commands (`control = true`, instance-wide, no options): `/context` and `/version`, which read the thread's Hermes session or Hermes itself and call no model. On `command.invoked` the adapter sends the bare `/<name>` (never an option value) via `handle_message` from its control sender (17.4) in the thread's session; Hermes answers an idle session through its normal processing and a busy one inline, both with `reply_to` = the command's message, and each text Hermes answers becomes a message of the agent in the thread without a run (`message.create` without `run_id` and without an invocation token, 10.4), also during a run of the thread. When Hermes fails the command, the adapter posts the notice "The command /<name> failed in Hermes and gave no reply." the same way instead (never the error's text), and a text above `hermes_adapter.max_message_bytes` ends with the cut note of 17.9. Every other gateway command is refused: it calls the model outside a run, changes the thread's session outside the server's session record, bypasses the server's follow-up, approval or card rules, reaches the host, or acts on the whole profile. Skill commands: every skill Hermes offers for the platform (its skill scan without the skills `skills.platform_disabled` turns off for the platform key) becomes a model command (`control = false`, instance-wide) with the optional `string` option `input`; a name that is no valid command name or that a built-in, a table row or a control command uses is left out, and the list never exceeds `command.max_per_principal`. A run with `trigger_kind = command` of such a skill is a turn whose text is Hermes' own skill invocation message for the skill and the `input` (`build_skill_invocation_message`, as Hermes' gateway builds it for `/<skill>`), with the format rules of 4.11 and the channel instructions on the user side of the turn (17.6) and no reply anchor: a command run has no run context (4.6 defines it for a triggering message, and the server answers `run.context.read` of any other trigger kind with `409 conflict` and reason `trigger_kind_without_context`), so the adapter does not read it (addendum of 2026-10-30, found by the end-to-end suite of HERMES-E2E-REAL-SERVER); any other command run is refused before the start (`failed`, `adapter_error`). Skills installed after the gateway start are declared at the next start. Evidence: the Fake-Hermes tests `test_commands_and_reports.py` and `test_command_table_covers_pinned_commands` against the pinned version, and the end-to-end suite `plugins/hermes-adapter/tests/realserver` against the server of this tree |
 | Title | after the first completed run of a new session, the Hermes session title as an automatic suggestion (`auto = true`, section 12 point 5), read through Hermes' storage interface (`persistence_assembly`), on a Hermes without it through `hermes_state.SessionDB` (D-HAM-1) |
 
 Session commands typed as a message (addendum of 2026-11-24, FIX-hermes-session-commands): Hermes

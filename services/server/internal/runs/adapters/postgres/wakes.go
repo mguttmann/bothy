@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain"
@@ -19,25 +20,37 @@ import (
 // Compile-time check: the repository serves the wake-ups (AR-04).
 var _ app.WakeRepository = (*Repository)(nil)
 
-// InsertWake implements app.WakeRepository: no returned row means the idempotency key of the
-// wake-up exists (ON CONFLICT DO NOTHING), which gives inserted false and no error.
+// InsertWake implements app.WakeRepository: the statement names the one idempotency key of 03
+// run_wakes the wake-up falls under (an outage: run_wakes_outage_key; a recovery or a usage_limit
+// request without an outage: run_wakes_recover_key; none for reason agent). No returned row means
+// that key exists, which gives inserted false and no error; any other conflict (a colliding id) is
+// an error.
 func (r *Repository) InsertWake(ctx context.Context, w app.NewWake) (app.WakeRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.WakeRow{}, false, err
 	}
-	row, err := q.InsertWake(ctx, sqlcgen.InsertWakeParams{
-		ID: uuid(w.ID), AgentID: uuid(w.AgentID), ThreadID: uuid(w.ThreadID), SourceRunID: uuid(w.SourceRunID),
-		TriggeredBy: uuid(w.TriggeredBy), Kind: string(w.Kind), Condition: w.Condition, Label: w.Label, Reason: string(w.Reason),
+	p := sqlcgen.InsertWakeParams{
+		ID: pg.UUID(w.ID), AgentID: pg.UUID(w.AgentID), ThreadID: pg.UUID(w.ThreadID), SourceRunID: pg.UUID(w.SourceRunID),
+		TriggeredBy: pg.UUID(w.TriggeredBy), Kind: string(w.Kind), Condition: w.Condition, Label: w.Label, Reason: string(w.Reason),
 		Outage: optionalInt4(w.Outage), NotBefore: ts(w.NotBefore), Deadline: ts(w.Deadline), State: string(w.State),
 		StateReason: optionalText(w.StateReason), CreatedAt: ts(w.CreatedAt),
-	})
+	}
+	var row sqlcgen.RunWake
+	switch {
+	case p.Outage.Valid:
+		row, err = q.InsertWakeOutage(ctx, sqlcgen.InsertWakeOutageParams(p))
+	case w.Reason == domain.WakeReasonRecovery || w.Reason == domain.WakeReasonUsageLimit:
+		row, err = q.InsertWakeRecovery(ctx, sqlcgen.InsertWakeRecoveryParams(p))
+	default:
+		row, err = q.InsertWake(ctx, p)
+	}
 	return oneWake(row, err, "inserting a wake-up")
 }
 
 // Wake implements app.WakeRepository.
 func (r *Repository) Wake(ctx context.Context, id ids.ID) (app.WakeRow, bool, error) {
-	row, err := r.read(ctx).GetWake(ctx, uuid(id))
+	row, err := r.read(ctx).GetWake(ctx, pg.UUID(id))
 	return oneWake(row, err, "reading a wake-up")
 }
 
@@ -47,7 +60,7 @@ func (r *Repository) LockWake(ctx context.Context, id ids.ID) (app.WakeRow, bool
 	if err != nil {
 		return app.WakeRow{}, false, err
 	}
-	row, err := q.LockWake(ctx, uuid(id))
+	row, err := q.LockWake(ctx, pg.UUID(id))
 	return oneWake(row, err, "locking a wake-up")
 }
 
@@ -57,7 +70,7 @@ func (r *Repository) WakeByOutage(ctx context.Context, sourceRunID ids.ID, outag
 	if err != nil {
 		return app.WakeRow{}, false, err
 	}
-	row, err := q.WakeByOutage(ctx, sqlcgen.WakeByOutageParams{SourceRunID: uuid(sourceRunID), Outage: optionalInt4(outage)})
+	row, err := q.WakeByOutage(ctx, sqlcgen.WakeByOutageParams{SourceRunID: pg.UUID(sourceRunID), Outage: optionalInt4(outage)})
 	return oneWake(row, err, "reading the wake-up of an outage")
 }
 
@@ -67,7 +80,7 @@ func (r *Repository) WakeBySourceReason(ctx context.Context, sourceRunID ids.ID,
 	if err != nil {
 		return app.WakeRow{}, false, err
 	}
-	row, err := q.WakeBySourceReason(ctx, sqlcgen.WakeBySourceReasonParams{SourceRunID: uuid(sourceRunID), Reason: string(reason)})
+	row, err := q.WakeBySourceReason(ctx, sqlcgen.WakeBySourceReasonParams{SourceRunID: pg.UUID(sourceRunID), Reason: string(reason)})
 	return oneWake(row, err, "reading the recovery wake-up of a run")
 }
 
@@ -77,7 +90,7 @@ func (r *Repository) PendingUsageWakeOfRun(ctx context.Context, sourceRunID ids.
 	if err != nil {
 		return app.WakeRow{}, false, err
 	}
-	row, err := q.PendingUsageWakeOfRun(ctx, uuid(sourceRunID))
+	row, err := q.PendingUsageWakeOfRun(ctx, pg.UUID(sourceRunID))
 	return oneWake(row, err, "reading the pending usage-limit wake-up of a run")
 }
 
@@ -89,8 +102,8 @@ func (r *Repository) UpdateWake(ctx context.Context, w app.WakeWrite) (app.WakeR
 	}
 	p := sqlcgen.UpdateWakeParams{
 		State: string(w.State), StateReason: optionalText(w.StateReason), At: optionalTS(w.At), NotBefore: optionalTS(w.NotBefore),
-		Deadline: optionalTS(w.Deadline), ClearFired: w.ClearFired, FiredRunID: optionalUUID(w.FiredRunID),
-		FiredIntoRunID: optionalUUID(w.FiredIntoRunID), ID: uuid(w.ID), Version: w.Version,
+		Deadline: optionalTS(w.Deadline), ClearFired: w.ClearFired, FiredRunID: pg.NullableUUID(w.FiredRunID),
+		FiredIntoRunID: pg.NullableUUID(w.FiredIntoRunID), ID: pg.UUID(w.ID), Version: w.Version,
 	}
 	if w.ResultText != "" {
 		p.ResultText = pgtype.Text{String: w.ResultText, Valid: true}
@@ -101,29 +114,29 @@ func (r *Repository) UpdateWake(ctx context.Context, w app.WakeWrite) (app.WakeR
 
 // CountPendingWakes implements app.WakeRepository.
 func (r *Repository) CountPendingWakes(ctx context.Context, threadID ids.ID) (int, error) {
-	n, err := r.read(ctx).CountPendingWakes(ctx, uuid(threadID))
+	n, err := r.read(ctx).CountPendingWakes(ctx, pg.UUID(threadID))
 	return int(n), mapError(err, "counting the pending wake-ups of a thread")
 }
 
 // CountUsageWakes implements app.WakeRepository.
 func (r *Repository) CountUsageWakes(ctx context.Context, sourceRunID ids.ID) (int, error) {
-	n, err := r.read(ctx).CountUsageWakes(ctx, uuid(sourceRunID))
+	n, err := r.read(ctx).CountUsageWakes(ctx, pg.UUID(sourceRunID))
 	return int(n), mapError(err, "counting the usage-limit wake-ups of a run")
 }
 
 // PendingWakesOfAgent implements app.WakeRepository.
 func (r *Repository) PendingWakesOfAgent(ctx context.Context, agentID ids.ID) ([]app.WakeRow, error) {
-	rows, err := r.read(ctx).PendingWakesOfAgent(ctx, uuid(agentID))
+	rows, err := r.read(ctx).PendingWakesOfAgent(ctx, pg.UUID(agentID))
 	return wakes(rows, err, "reading the pending wake-ups of an agent")
 }
 
 // ThreadWakes implements app.WakeRepository.
 func (r *Repository) ThreadWakes(ctx context.Context, threadID ids.ID, after *app.WakeKey, limit int) ([]app.WakeRow, error) {
-	p := sqlcgen.ThreadWakesParams{ThreadID: uuid(threadID), PageLimit: int32(min(limit, maxPageRows))} // #nosec G115 -- bounded by maxPageRows
+	p := sqlcgen.ThreadWakesParams{ThreadID: pg.UUID(threadID), PageLimit: int32(min(limit, maxPageRows))} // #nosec G115 -- bounded by maxPageRows
 	if after != nil {
-		p.HasAfter, p.AfterCreatedAt, p.AfterID = true, ts(after.CreatedAt), uuid(after.ID)
+		p.HasAfter, p.AfterCreatedAt, p.AfterID = true, ts(after.CreatedAt), pg.UUID(after.ID)
 	} else {
-		p.AfterCreatedAt, p.AfterID = ts(time.Time{}), uuid(ids.ID{})
+		p.AfterCreatedAt, p.AfterID = ts(time.Time{}), pg.UUID(ids.ID{})
 	}
 	rows, err := r.read(ctx).ThreadWakes(ctx, p)
 	return wakes(rows, err, "reading the wake-ups of a thread")
@@ -131,15 +144,35 @@ func (r *Repository) ThreadWakes(ctx context.Context, threadID ids.ID, after *ap
 
 // ReadyWakesOfThread implements app.WakeRepository.
 func (r *Repository) ReadyWakesOfThread(ctx context.Context, threadID ids.ID, now time.Time) ([]ids.ID, error) {
-	rows, err := r.read(ctx).ReadyWakesOfThread(ctx, sqlcgen.ReadyWakesOfThreadParams{ThreadID: uuid(threadID), Now: ts(now)})
+	rows, err := r.read(ctx).ReadyWakesOfThread(ctx, sqlcgen.ReadyWakesOfThreadParams{ThreadID: pg.UUID(threadID), Now: ts(now)})
 	if err != nil {
 		return nil, mapError(err, "reading the ready wake-ups of a thread")
 	}
 	out := make([]ids.ID, len(rows))
 	for i, id := range rows {
-		out[i] = idOf(id)
+		out[i] = pg.IDOf(id)
 	}
 	return out, nil
+}
+
+// OverdueWakes implements app.WakeRepository.
+func (r *Repository) OverdueWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error) {
+	n, err := rowLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).OverdueWakes(ctx, sqlcgen.OverdueWakesParams{Now: ts(now), RowLimit: n})
+	return idList(rows, err, "reading the overdue wake-ups")
+}
+
+// DueAtWakes implements app.WakeRepository.
+func (r *Repository) DueAtWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error) {
+	n, err := rowLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).DueAtWakes(ctx, sqlcgen.DueAtWakesParams{Now: ts(now), RowLimit: n})
+	return idList(rows, err, "reading the due wake-ups")
 }
 
 // PendingWakeCounts implements app.WakeRepository.
@@ -161,7 +194,7 @@ func (r *Repository) LockAutonomy(ctx context.Context, threadID, personID ids.ID
 	if err != nil {
 		return domain.Autonomy{}, false, err
 	}
-	row, err := q.LockAutonomy(ctx, sqlcgen.LockAutonomyParams{ThreadID: uuid(threadID), PersonID: uuid(personID)})
+	row, err := q.LockAutonomy(ctx, sqlcgen.LockAutonomyParams{ThreadID: pg.UUID(threadID), PersonID: pg.UUID(personID)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Autonomy{}, false, nil
 	}
@@ -172,25 +205,25 @@ func (r *Repository) LockAutonomy(ctx context.Context, threadID, personID ids.ID
 }
 
 // SaveAutonomy implements app.WakeRepository.
-func (r *Repository) SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy) error {
+func (r *Repository) SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy, at time.Time) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
 	}
 	err = q.SaveAutonomy(ctx, sqlcgen.SaveAutonomyParams{
-		ThreadID: uuid(threadID), PersonID: uuid(personID), ChainCount: int32(min(a.Chain, maxCount)), // #nosec G115 -- bounded by maxCount
-		IdleCount: int32(min(a.Idle, maxCount)), EndedReason: optionalText(a.EndedReason), UpdatedAt: ts(time.Now()), // #nosec G115 -- bounded by maxCount
+		ThreadID: pg.UUID(threadID), PersonID: pg.UUID(personID), ChainCount: int32(min(a.Chain, maxCount)), // #nosec G115 -- bounded by maxCount
+		IdleCount: int32(min(a.Idle, maxCount)), EndedReason: optionalText(a.EndedReason), UpdatedAt: ts(at), // #nosec G115 -- bounded by maxCount
 	})
 	return mapError(err, "saving the autonomy counts")
 }
 
 // ResetAutonomy implements app.WakeRepository.
-func (r *Repository) ResetAutonomy(ctx context.Context, threadID, personID ids.ID) error {
+func (r *Repository) ResetAutonomy(ctx context.Context, threadID, personID ids.ID, at time.Time) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
 	}
-	err = q.ResetAutonomy(ctx, sqlcgen.ResetAutonomyParams{ThreadID: uuid(threadID), PersonID: uuid(personID), UpdatedAt: ts(time.Now())})
+	err = q.ResetAutonomy(ctx, sqlcgen.ResetAutonomyParams{ThreadID: pg.UUID(threadID), PersonID: pg.UUID(personID), UpdatedAt: ts(at)})
 	return mapError(err, "resetting the autonomy counts")
 }
 
@@ -232,11 +265,11 @@ func wakes(rows []sqlcgen.RunWake, err error, what string) ([]app.WakeRow, error
 // toWake converts a row of run_wakes.
 func toWake(row sqlcgen.RunWake) app.WakeRow {
 	return app.WakeRow{
-		ID: idOf(row.ID), AgentID: idOf(row.AgentID), ThreadID: idOf(row.ThreadID), SourceRunID: idOf(row.SourceRunID),
-		TriggeredBy: idOf(row.TriggeredBy), Kind: domain.WakeKind(row.Kind), Reason: domain.WakeReason(row.Reason),
+		ID: pg.IDOf(row.ID), AgentID: pg.IDOf(row.AgentID), ThreadID: pg.IDOf(row.ThreadID), SourceRunID: pg.IDOf(row.SourceRunID),
+		TriggeredBy: pg.IDOf(row.TriggeredBy), Kind: domain.WakeKind(row.Kind), Reason: domain.WakeReason(row.Reason),
 		State: domain.WakeState(row.State), StateReason: row.StateReason.String, Condition: row.Condition, Label: row.Label,
-		Outage: int(row.Outage.Int32), NotBefore: timeOf(row.NotBefore), Deadline: timeOf(row.Deadline), CreatedAt: timeOf(row.CreatedAt),
-		EndedAt: timeOf(row.EndedAt), ResultText: row.ResultText, FiredRunID: idOf(row.FiredRunID), FiredIntoRunID: idOf(row.FiredIntoRunID),
+		Outage: int(row.Outage.Int32), NotBefore: pg.TimeOf(row.NotBefore), Deadline: pg.TimeOf(row.Deadline), CreatedAt: pg.TimeOf(row.CreatedAt),
+		EndedAt: pg.TimeOf(row.EndedAt), ResultText: row.ResultText, FiredRunID: pg.IDOf(row.FiredRunID), FiredIntoRunID: pg.IDOf(row.FiredIntoRunID),
 		Version: row.Version,
 	}
 }

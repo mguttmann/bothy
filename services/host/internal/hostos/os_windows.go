@@ -282,6 +282,9 @@ func (WindowsProbe) SudoWithoutPassword(context.Context) (bool, error) { return 
 // PtraceScope implements Probe.
 func (WindowsProbe) PtraceScope() (int, error) { return -1, nil }
 
+// IntegrityProtectionOff implements Probe; System Integrity Protection is a macOS feature.
+func (WindowsProbe) IntegrityProtectionOff(context.Context) (bool, error) { return false, nil }
+
 // Platform returns the Users, Security and Probe of Windows.
 func Platform(Runner) (Users, Security, Probe) {
 	return WindowsUsers{}, WindowsSecurity{}, WindowsProbe{}

@@ -12128,4 +12128,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String fileVideoTime(String position, String duration) {
     return '$position of $duration';
   }
+
+  @override
+  String agentDegradedReasons(String reasons) {
+    return 'Reason: $reasons';
+  }
+
+  @override
+  String get agentDegradedRuntimeUnreachable => 'The runtime cannot be reached';
+
+  @override
+  String get agentDegradedRuntimeVersionUntested =>
+      'The runtime version is untested';
+
+  @override
+  String get agentDegradedRuntimeVersionUnsupported =>
+      'The runtime version is not supported';
+
+  @override
+  String get agentDegradedBackgroundUnavailable =>
+      'Background sessions are unavailable';
+
+  @override
+  String get agentDegradedBusyModeInvalid =>
+      'No mode for messages during a run is set';
+
+  @override
+  String get agentDegradedBillingEvidenceUnknown =>
+      'The billing source is unknown';
 }
