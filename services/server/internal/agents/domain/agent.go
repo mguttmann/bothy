@@ -39,6 +39,9 @@ type Reported struct {
 	// HostsAgents is reported_details.capabilities.hosts_agents, the ceiling of a Claude Code
 	// runner that hosts built-in agents (docs/spec/26-builtin-agents.md 3.1); "" when not reported.
 	HostsAgents ToolClass
+	// DegradedReasons is reported_details.degraded_reasons, the codes of the last stored heartbeat;
+	// nil when not reported.
+	DegradedReasons []string
 }
 
 // Agent is the operating record of an agent principal, a row of agents (03 section 4.4). The

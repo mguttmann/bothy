@@ -4,10 +4,8 @@ package jobs
 
 import (
 	"context"
-	stdsync "sync"
 	"time"
 
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
@@ -57,19 +55,11 @@ func RegisterTeamInput(reg *jobs.Registry, d TeamInputer) error {
 // inserter once the job runtime exists (Bind); a schedule before that is an internal error. It is
 // safe for concurrent use.
 type TeamScheduler struct {
-	mu  stdsync.RWMutex
-	ins jobs.Inserter
+	boundInserter
 }
 
 // Compile-time check: TeamScheduler is the outgoing port of the use cases.
 var _ app.TeamScheduler = (*TeamScheduler)(nil)
-
-// Bind sets the inserter of the job runtime.
-func (s *TeamScheduler) Bind(ins jobs.Inserter) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ins = ins
-}
 
 // ScheduleTeamInput inserts runs.team_input of the message in the ambient unit of work, to run as
 // soon as it commits.
@@ -81,14 +71,5 @@ func (s *TeamScheduler) ScheduleTeamInput(ctx context.Context, messageID ids.ID)
 // at at (the zero time: as soon as it commits); the job waiting for the files of its message
 // schedules itself again this way (FIX-TEAM-CHANNEL-ATTACHMENTS D-TCAT-4).
 func (s *TeamScheduler) ScheduleTeamInputAt(ctx context.Context, messageID ids.ID, at time.Time) error {
-	s.mu.RLock()
-	ins := s.ins
-	s.mu.RUnlock()
-	if ins == nil {
-		return errs.New(errs.CodeInternalError, "runs: the team scheduler has no job runtime")
-	}
-	if at.IsZero() {
-		return ins.InsertTx(ctx, TeamInput{MessageID: messageID}, nil)
-	}
-	return ins.InsertTx(ctx, TeamInput{MessageID: messageID}, &jobs.InsertOptions{ScheduledAt: at})
+	return s.insertTx(ctx, "team", TeamInput{MessageID: messageID}, at)
 }

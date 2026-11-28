@@ -457,6 +457,9 @@ func statusOf(id ids.ID, target domain.Target, r domain.Report, state domain.Run
 	if r.RunSlots != nil {
 		st.RunSlots = &agents.RunSlots{Used: r.RunSlots.Used, Total: r.RunSlots.Total}
 	}
+	if state == domain.RuntimeDegraded && len(r.Details.DegradedReasons) > 0 {
+		st.DegradedReasons = slices.Clone(r.Details.DegradedReasons)
+	}
 	return st
 }
 
@@ -535,7 +538,8 @@ func (t *Tracker) recordStatus(rec domain.Agent) agents.PresenceStatus {
 func recordPresence(rec domain.Agent, now time.Time, alertAfter, stale time.Duration) agents.PresenceStatus {
 	r := rec.Reported
 	stored := domain.Report{State: r.State, RuntimeVersion: r.RuntimeVersion, BillingMode: r.BillingMode,
-		BillingModesSupported: r.BillingModesSupported, Evidence: r.Evidence, ToolClass: r.ToolClass}
+		BillingModesSupported: r.BillingModesSupported, Evidence: r.Evidence, ToolClass: r.ToolClass,
+		Details: domain.Details{DegradedReasons: r.DegradedReasons}}
 	return storedStatus(domain.PresenceRow{ID: rec.ID, Target: domain.Target{BillingMode: rec.Policy.Mode, ToolClass: rec.ToolClass},
 		Stored: stored, LastHeartbeatAt: r.LastHeartbeatAt}, now, alertAfter, stale)
 }

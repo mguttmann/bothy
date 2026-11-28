@@ -30,11 +30,9 @@ const (
 	fieldPathForbidden   = "patch_path_forbidden"
 	fieldInvalidType     = "invalid_type"
 	fieldTooSmall        = "too_small"
-	fieldTooLarge        = "too_large"
 	fieldPatternMismatch = "pattern_mismatch"
 	fieldTargetExists    = "patch_target_exists"
 	fieldTargetMissing   = "patch_target_missing"
-	fieldLimitReached    = "limit_reached"
 )
 
 // maxSafeInteger is 2^53-1, the largest integer every JSON client reads exactly; the integer
@@ -230,9 +228,10 @@ func resolveFollowup(idTok, member string) (route, string) {
 	return route{}, fieldPathForbidden
 }
 
-// collector gathers field errors in the order they are found.
+// collector gathers the field errors of the patch rules (fieldErrors) with the value checks of the
+// patchable members.
 type collector struct {
-	list []errs.FieldError
+	fieldErrors
 }
 
 // The fixed details of the field errors. They never contain the value (SEC-LOG-4): the value
@@ -261,11 +260,6 @@ const (
 	detailOrdinal       = "the server assigns the ordinal"
 	detailDisplayText   = "the text contains a character that is not allowed"
 )
-
-// add records one field error.
-func (c *collector) add(ptr, code, detail string) {
-	c.list = append(c.list, errs.FieldError{Pointer: ptr, Code: code, Detail: detail})
-}
 
 // ParseOps checks a patch without the database: the operation, the JSON Pointer against the path
 // table of 09 5.3 and the value against the schema of the member (types, enums, bounds, closed
@@ -323,7 +317,7 @@ func parseOp(i int, r RawOp, c *collector) (Op, bool) {
 	}
 	vp := at + "/value"
 	if r.Value == nil {
-		c.add(vp, fieldRequired, detailValueRequired)
+		c.add(vp, FieldRequired, detailValueRequired)
 		return Op{}, false
 	}
 	v, err := decodeJSON(r.Value)
@@ -390,7 +384,7 @@ func findUnstorable(v any, ptr string) (string, string, bool) {
 	switch x := v.(type) {
 	case string:
 		if strings.ContainsRune(x, 0) {
-			return ptr, fieldInvalid, true
+			return ptr, FieldInvalid, true
 		}
 	case json.Number:
 		code, bad := unsafeNumber(x)
@@ -415,7 +409,7 @@ func findUnstorable(v any, ptr string) (string, string, bool) {
 // hold U+0000 either.
 func unstorableMember(k string, e any, p string) (string, string, bool) {
 	if strings.ContainsRune(k, 0) {
-		return p, fieldInvalid, true
+		return p, FieldInvalid, true
 	}
 	return findUnstorable(e, p)
 }
@@ -428,7 +422,7 @@ func unsafeNumber(n json.Number) (string, bool) {
 	case err != nil:
 		return "", false
 	case f > maxSafeInteger:
-		return fieldTooLarge, true
+		return FieldTooLarge, true
 	case f < -maxSafeInteger:
 		return fieldTooSmall, true
 	}
@@ -512,7 +506,7 @@ func (c *collector) displayText(v any, ptr string) (string, bool) {
 		return "", false
 	}
 	if err := textcheck.DisplayText(s); err != nil {
-		code := fieldInvalid
+		code := FieldInvalid
 		var te *textcheck.Error
 		if errors.As(err, &te) {
 			code = string(te.Rule)
@@ -576,7 +570,7 @@ func (c *collector) integer(v any, ptr string) (int64, bool) {
 		c.add(ptr, code, detailType)
 	case fieldTooSmall:
 		c.add(ptr, code, detailTooSmall)
-	case fieldTooLarge:
+	case FieldTooLarge:
 		c.add(ptr, code, detailTooLarge)
 	default:
 		return n, true
@@ -612,11 +606,11 @@ func integral(lit string) (int64, string) {
 	case neg:
 		return 0, fieldTooSmall
 	case len(trimmed)+scale > len(strconv.Itoa(maxSafeInteger)):
-		return 0, fieldTooLarge
+		return 0, FieldTooLarge
 	}
 	n, err := strconv.ParseInt(trimmed+strings.Repeat("0", scale), 10, 64)
 	if err != nil || n > maxSafeInteger {
-		return 0, fieldTooLarge
+		return 0, FieldTooLarge
 	}
 	return n, ""
 }
@@ -653,7 +647,7 @@ func (c *collector) percent(v any, ptr string) (float64, bool) {
 	case f < 0:
 		c.add(ptr, fieldTooSmall, detailTooSmall)
 	case f > 100:
-		c.add(ptr, fieldTooLarge, detailTooLarge)
+		c.add(ptr, FieldTooLarge, detailTooLarge)
 	default:
 		return f, true
 	}
@@ -674,7 +668,7 @@ func (c *collector) member(m map[string]any, ptr, name string, required bool) (a
 	p := ptr + "/" + escapeToken(name)
 	v, ok := m[name]
 	if !ok && required {
-		c.add(p, fieldRequired, detailRequired)
+		c.add(p, FieldRequired, detailRequired)
 	}
 	return v, p, ok
 }
@@ -743,7 +737,7 @@ func (c *collector) autonomyLast(v any, ptr string) AutonomyLast {
 	if in, p, ok := c.member(m, ptr, "input", true); ok {
 		if s, valid := c.displayText(in, p); valid {
 			if s == "" || utf8.RuneCountInString(s) > autonomyInputMaxChars {
-				c.add(p, fieldInvalid, "input is empty or too long")
+				c.add(p, FieldInvalid, "input is empty or too long")
 			}
 			out.Input = s
 		}
@@ -783,7 +777,7 @@ func (c *collector) money(v any, ptr string) Money {
 		case !isBool:
 			c.add(p, fieldInvalidType, detailType)
 		case !b:
-			c.add(p, fieldInvalid, detailEstimate)
+			c.add(p, FieldInvalid, detailEstimate)
 		default:
 			out.IsEstimate = true
 		}
@@ -839,7 +833,7 @@ func (c *collector) planItem(it any, ip string, seen map[string]bool) (PlanItem,
 	if id, idp, ok := c.member(im, ip, "id", true); ok {
 		if s, valid := c.str(id, idp); valid {
 			if seen[s] {
-				c.add(idp, fieldInvalid, detailPlanItemID)
+				c.add(idp, FieldInvalid, detailPlanItemID)
 			}
 			seen[s] = true
 			item.ID = s
@@ -902,7 +896,7 @@ func (c *collector) stepID(m map[string]any, ptr string, pathID ids.ID) {
 	}
 	if s, valid := c.str(id, p); valid {
 		if parsed, err := ids.Parse(s); err != nil || parsed != pathID {
-			c.add(p, fieldInvalid, detailStepID)
+			c.add(p, FieldInvalid, detailStepID)
 		}
 	}
 }

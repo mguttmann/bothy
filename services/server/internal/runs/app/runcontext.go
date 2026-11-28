@@ -25,10 +25,12 @@ import (
 // transcriptDone is files.transcript_status of a finished transcript (03 files).
 const transcriptDone = "done"
 
-// msgContextTriggerKind is the log line of a run whose trigger is not a message.
+// msgContextTriggerKind is the Info line of a context read of a run whose trigger is not a
+// message; reasonNoRunContext the reason of its 409 (ruling AUD-Q01/3).
 const (
 	msgContextTriggerKind = "runs: run context of a run whose trigger is not a message"
 	logKeyTriggerKind     = "bothy.run.trigger_kind"
+	reasonNoRunContext    = "trigger_kind_without_context"
 )
 
 // ContextMessages is the part of messaging.Messages the run context reads (M2-13 design note 3):
@@ -60,7 +62,8 @@ type ContextRepository interface {
 // Context implements runs.Runs (getRunContext, run.context.read; M2-13 design note 1). Order: the
 // run; authorize with the run's agent as owner (agent-self); an inactive run, a run whose
 // triggering message is gone and a triggering message the agent may not read give the not_found of
-// an unknown run; a trigger that is not a message is internal; then the thread, the channel
+// an unknown run; a trigger that is neither a message nor a team input answers 409 conflict with
+// reason trigger_kind_without_context and one Info line (AUD-Q01/3); then the thread, the channel
 // switches, the session plan, the windows, cutting and budget, the trust of every element from
 // authorize.TriggerHolders, and already_delivered; before the answer the writers of its messages
 // are recorded in run_feeders (recordContextFeeders). Any source error ends the request with its
@@ -88,9 +91,9 @@ func (s *Service) Context(ctx context.Context, runID ids.ID) (runs.RunContext, e
 		return runs.RunContext{}, invisible()
 	}
 	if row.TriggerKind != string(domain.TriggerMessage) && row.TriggerKind != string(domain.TriggerTeam) {
-		s.d.Log.LogAttrs(ctx, slog.LevelError, msgContextTriggerKind, slog.String(logKeyRunID, row.ID.String()),
+		s.d.Log.LogAttrs(ctx, slog.LevelInfo, msgContextTriggerKind, slog.String(logKeyRunID, row.ID.String()),
 			slog.String(logKeyTriggerKind, row.TriggerKind))
-		return runs.RunContext{}, errs.New(errs.CodeInternalError, "runs: the run context of this trigger kind is not defined")
+		return runs.RunContext{}, errs.New(errs.CodeConflict, "a run of this trigger kind has no run context").WithReason(reasonNoRunContext)
 	}
 	if row.TriggeringMessageID.IsZero() {
 		return runs.RunContext{}, invisible()

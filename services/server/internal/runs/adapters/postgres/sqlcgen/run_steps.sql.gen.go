@@ -54,7 +54,7 @@ const appendStep = `-- name: AppendStep :one
 INSERT INTO run_steps (id, run_id, ordinal, parent_step_id, kind, name, title, status, detail, started_at, finished_at)
 SELECT $1::uuid, $2::uuid, COALESCE(MAX(ordinal), 0) + 1, $3::uuid,
     $4::text, $5::text, $6::text, $7::text, $8::jsonb,
-    COALESCE($9::timestamptz, now()), $10::timestamptz
+    $9::timestamptz, $10::timestamptz
 FROM run_steps
 WHERE run_id = $2::uuid
 RETURNING id, run_id, ordinal, parent_step_id, kind, name, title, status, detail, started_at, finished_at

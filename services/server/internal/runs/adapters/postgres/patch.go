@@ -9,6 +9,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain"
@@ -21,16 +22,16 @@ func (r *Repository) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRo
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.PatchSteps(ctx, uuid(runID))
+	rows, err := q.PatchSteps(ctx, pg.UUID(runID))
 	if err != nil {
 		return nil, mapError(err, "reading the steps of a patch")
 	}
 	out := make([]app.StepRow, len(rows))
 	for i, row := range rows {
 		out[i] = app.StepRow{
-			ID: idOf(row.ID), RunID: idOf(row.RunID), Ordinal: int(row.Ordinal), ParentStepID: idOf(row.ParentStepID),
+			ID: pg.IDOf(row.ID), RunID: pg.IDOf(row.RunID), Ordinal: int(row.Ordinal), ParentStepID: pg.IDOf(row.ParentStepID),
 			Kind: row.Kind, Name: row.Name, Title: row.Title, Status: row.Status, Detail: row.Detail,
-			StartedAt: timeOf(row.StartedAt), FinishedAt: timeOf(row.FinishedAt),
+			StartedAt: pg.TimeOf(row.StartedAt), FinishedAt: pg.TimeOf(row.FinishedAt),
 		}
 	}
 	return out, nil
@@ -50,7 +51,7 @@ func (r *Repository) WritePatch(ctx context.Context, w app.PatchWrite) (app.RunR
 	p := sqlcgen.PatchRunParams{
 		SetStatusLine: ch.StatusLine.Set, StatusLine: ch.StatusLine.Value,
 		SetLastTextExcerpt: ch.LastTextExcerpt.Set, LastTextExcerpt: ch.LastTextExcerpt.Value,
-		SetModel: ch.Model.Set, Model: ch.Model.Value, Metrics: ch.Metrics, Plan: ch.Plan, ID: uuid(w.ID),
+		SetModel: ch.Model.Set, Model: ch.Model.Value, Metrics: ch.Metrics, Plan: ch.Plan, ID: pg.UUID(w.ID),
 		ProgressAt: ts(w.At),
 	}
 	if ch.Cost != nil {
@@ -73,16 +74,17 @@ func (r *Repository) WritePatch(ctx context.Context, w app.PatchWrite) (app.RunR
 // writeSteps deletes, updates and inserts the steps of ch for run, in that order.
 func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch domain.Change) error {
 	if len(ch.DeleteSteps) > 0 {
-		in := make([]pgtype.UUID, 0, len(ch.DeleteSteps))
-		for _, id := range ch.DeleteSteps {
-			in = append(in, uuid(id))
-		}
-		if err := q.DeletePatchSteps(ctx, sqlcgen.DeletePatchStepsParams{RunID: uuid(run), Ids: in}); err != nil {
+		in := pg.UUIDs(ch.DeleteSteps)
+		if err := q.DeletePatchSteps(ctx, sqlcgen.DeletePatchStepsParams{RunID: pg.UUID(run), Ids: in}); err != nil {
 			return mapError(err, "deleting summarized steps")
 		}
 	}
 	for _, u := range ch.UpdateSteps {
-		if err := q.UpdatePatchStep(ctx, stepUpdate(run, u)); err != nil {
+		p, err := stepUpdate(run, u)
+		if err != nil {
+			return err
+		}
+		if err := q.UpdatePatchStep(ctx, p); err != nil {
 			return mapError(err, "updating a step")
 		}
 	}
@@ -91,7 +93,7 @@ func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch domain.C
 			return errs.New(errs.CodeInternalError, "runs: a step without a valid ordinal")
 		}
 		err := q.InsertPatchStep(ctx, sqlcgen.InsertPatchStepParams{
-			ID: uuid(s.ID), RunID: uuid(run), Ordinal: int32(s.Ordinal), ParentStepID: optionalUUID(s.ParentStepID),
+			ID: pg.UUID(s.ID), RunID: pg.UUID(run), Ordinal: int32(s.Ordinal), ParentStepID: pg.NullableUUID(s.ParentStepID),
 			Kind: s.Kind, Name: s.Name, Title: s.Title, Status: s.Status, Detail: detailOf(s.Detail),
 			StartedAt: ts(s.StartedAt), FinishedAt: optionalTS(s.FinishedAt),
 		})
@@ -103,8 +105,9 @@ func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch domain.C
 }
 
 // stepUpdate converts the change of one step; unset members are NULL and keep their column.
-func stepUpdate(runID ids.ID, u domain.StepUpdate) sqlcgen.UpdatePatchStepParams {
-	p := sqlcgen.UpdatePatchStepParams{RunID: uuid(runID), ID: uuid(u.ID), Detail: u.Detail}
+// Errors: internal for an ordinal outside 1 to maxInt32, as for an inserted step.
+func stepUpdate(runID ids.ID, u domain.StepUpdate) (sqlcgen.UpdatePatchStepParams, error) {
+	p := sqlcgen.UpdatePatchStepParams{RunID: pg.UUID(runID), ID: pg.UUID(u.ID), Detail: u.Detail}
 	if u.Status != nil {
 		p.Status = pgtype.Text{String: *u.Status, Valid: true}
 	}
@@ -114,10 +117,13 @@ func stepUpdate(runID ids.ID, u domain.StepUpdate) sqlcgen.UpdatePatchStepParams
 	if u.FinishedAt != nil {
 		p.FinishedAt = optionalTS(*u.FinishedAt)
 	}
-	if u.Ordinal != nil && *u.Ordinal >= 1 && *u.Ordinal <= maxInt32 {
+	if u.Ordinal != nil {
+		if *u.Ordinal < 1 || *u.Ordinal > maxInt32 {
+			return sqlcgen.UpdatePatchStepParams{}, errs.New(errs.CodeInternalError, "runs: a step update without a valid ordinal")
+		}
 		p.Ordinal = pgtype.Int4{Int32: int32(*u.Ordinal), Valid: true}
 	}
-	return p
+	return p, nil
 }
 
 // detailOf returns the stored detail, the empty object for none.
@@ -130,10 +136,7 @@ func detailOf(d []byte) []byte {
 
 // ActiveRunsOfThreads implements app.Repository.
 func (r *Repository) ActiveRunsOfThreads(ctx context.Context, threadIDs []ids.ID) ([]app.RunRow, error) {
-	in := make([]pgtype.UUID, 0, len(threadIDs))
-	for _, id := range threadIDs {
-		in = append(in, uuid(id))
-	}
+	in := pg.UUIDs(threadIDs)
 	rows, err := r.read(ctx).ActiveRunsOfThreads(ctx, in)
 	return runs(rows, err, "reading the active runs of threads")
 }

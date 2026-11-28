@@ -34,18 +34,10 @@ func TestDecide_ThreadOperatorOutsideRejects(t *testing.T) {
 }
 
 // TestDecide_ThreadOperatorOutsideKeepsOtherRules: the rule applies only when the operator is the
-// candidate; a person without trigger who did not mention it stays without answer (R-AG-05), a
-// guest is decided as before, and a message that triggers nobody stays without trigger.
+// candidate; a guest is decided as before, and a message that triggers nobody stays without
+// trigger. A person without trigger who did not mention the operator stays without answer, which
+// the acceptance decides with agent.invoke before it applies this rejection (R-AG-05).
 func TestDecide_ThreadOperatorOutsideKeepsOtherRules(t *testing.T) {
-	silent := outsideMsg()
-	silent.AuthorHasTrigger = false
-	wantNone(t, mustDecide(t, silent), domain.StepTriggerRight)
-
-	noRight := outsideMsg()
-	noRight.AuthorHasTrigger = false
-	noRight.Mentioned = []domain.AgentFacts{lotse()}
-	wantReject(t, mustDecide(t, noRight), domain.StepTriggerRight, domain.ReasonNoTriggerRight)
-
 	guest := outsideMsg()
 	guest.Switches.AllowMentionedAgents = true
 	guest.Mentioned = []domain.AgentFacts{texter()}

@@ -26,6 +26,7 @@ FakeAgentReads agentReads() => FakeAgentReads()
     presence: AgentRuntimeState.online,
     runSlots: null,
     reportedBillingMode: BillingMode.personal,
+    degradedReasons: const [],
   )
   ..sessionsOf[threadId(1)] = <AgentSessionView>[
     (
@@ -120,6 +121,46 @@ void main() {
     expect(find.text('5'), findsOneWidget);
     expect(find.text(en.sessionAgentEarlier(1)), findsOneWidget);
     expect(find.text('sess-1a2b'), findsOneWidget);
+    await host.dispose(tester);
+  });
+
+  testWidgets('a degraded agent says why, with the texts of its codes '
+      '(finding fn-agents-runs-8)', (tester) async {
+    final reads = agentReads()
+      ..agents[robin] = (
+        billingMode: BillingMode.organization,
+        presence: AgentRuntimeState.degraded,
+        runSlots: null,
+        reportedBillingMode: null,
+        degradedReasons: const ['runtime_version_untested', 'quota_low'],
+      );
+    final host = await open(
+      tester,
+      SessionColumn(threadId: threadId(1)),
+      reads,
+    );
+    expect(find.text(en.adminAgentStateDegraded), findsOneWidget);
+    expect(
+      find.text(
+        en.agentDegradedReasons(
+          '${en.agentDegradedRuntimeVersionUntested}; quota_low',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await host.dispose(tester);
+  });
+
+  testWidgets('an online agent shows no degraded reasons', (tester) async {
+    final host = await open(
+      tester,
+      SessionColumn(threadId: threadId(1)),
+      agentReads(),
+    );
+    expect(
+      find.byKey(const ValueKey('session.agent.degradedReasons')),
+      findsNothing,
+    );
     await host.dispose(tester);
   });
 

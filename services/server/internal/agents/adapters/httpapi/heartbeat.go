@@ -79,6 +79,10 @@ func presenceREST(p agents.PresenceStatus) rest.AgentRuntimeStatus {
 		w := append([]string(nil), p.Warnings...)
 		out.Warnings = &w
 	}
+	if len(p.DegradedReasons) > 0 {
+		r := append([]string(nil), p.DegradedReasons...)
+		out.DegradedReasons = &r
+	}
 	if s := p.RunSlots; s != nil {
 		out.RunSlots = &rest.RunSlots{Used: s.Used, Total: s.Total}
 	}

@@ -3880,7 +3880,7 @@ export interface paths {
         };
         /**
          * List the agent templates
-         * @description The templates for a new built-in agent (26 7): the shipped templates of `templates/agents/`, embedded in the server, then the private templates of the folder `agents.templates_dir`, each ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and logged with `template_slug_taken` or `template_invalid` (26 7.2). `definition` is the template as a definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated list (06, 6 point 6). Owner only.
+         * @description The templates for a new built-in agent (26 7): the shipped templates of `templates/agents/`, embedded in the server, then the private templates of the folder `agents.templates_dir`, each ordered by `slug`. The server reads both once at start; a private template whose slug a shipped one already has, or that fails the schema `agent_template.v1` or the rules of 26 4.3, is left out and logged with `template_slug_taken` or `template_invalid`, and a private template folder whose files cannot be read with `template_unreadable` (26 7.2). `definition` is the template as a definition draft with `origin.kind` `template`, ready for `putAgentDefinition` (26 7.1). A small unpaginated list (06, 6 point 6). Owner only.
          */
         get: operations["listAgentTemplates"];
         put?: never;
@@ -4208,7 +4208,9 @@ export interface paths {
          *     `not_self`, a person or an app reason `subject_kind_not_allowed`. The server computes `role` and `trust` of every
          *     element at the time of the request from the current rights; `trigger_message` is never cut
          *     and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-         *     and in sum at `agent.context_max_bytes` from old to new.
+         *     and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+         *     or a team input has a context; any other own active run (a command, interaction or wake run)
+         *     answers 409 `conflict` with reason `trigger_kind_without_context`.
          */
         get: operations["getRunContext"];
         put?: never;
@@ -9055,6 +9057,8 @@ export interface components {
             billing_evidence?: components["schemas"]["BillingEvidence"];
             /** @description Known values `billing_mode_mismatch` (the reported mode has differed from the configured one for longer than `billing.mismatch_alert_after`), `billing_mode_unsupported` (no reported mode and the configured one is not in `billing_modes_supported`), `billing_evidence_unknown` (`billing_evidence.key_type` is `unknown`) and `tool_class_mismatch` (the reported tool class differs from the configured one). Only while the state is `online` or `degraded`. */
             warnings?: string[];
+            /** @description The codes of `details.degraded_reasons` of the last heartbeat (09 4.8), why the adapter reports `degraded`, for example `runtime_unreachable`, `runtime_version_untested`, `runtime_version_unsupported`, `background_unavailable`, `busy_mode_invalid` or `billing_evidence_unknown`; the list is open, a client shows a code it does not know as the code. Only while the state is `degraded`; absent when the adapter names no reason. */
+            degraded_reasons?: string[];
         };
         AgentCreate: {
             /** @example support-agent */
@@ -23176,6 +23180,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

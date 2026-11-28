@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/httpapi"
@@ -39,5 +40,24 @@ func TestRunREST_PassesATriggerKindItDoesNotKnowThrough(t *testing.T) {
 		if err := json.Unmarshal(body, &m); err != nil || m["trigger_kind"] != kind {
 			t.Fatalf("%s: encoded %s", kind, body)
 		}
+	}
+}
+
+// TestStoredObjects_DecodeOrFail: stored values of an interaction and a stored component
+// definition that do not decode as an object are internal errors, not an empty object.
+func TestStoredObjects_DecodeOrFail(t *testing.T) {
+	if _, err := httpapi.InteractionREST(runs.Interaction{ID: ids.New(), Values: json.RawMessage(`[1]`)}); errs.KindOf(err) != errs.KindInternal {
+		t.Errorf("InteractionREST of values [1]: %v, want internal", err)
+	}
+	if _, err := httpapi.ComponentREST(runs.Component{ID: ids.New(), Definition: json.RawMessage(`"x"`)}); errs.KindOf(err) != errs.KindInternal {
+		t.Errorf("ComponentREST of definition \"x\": %v, want internal", err)
+	}
+	ix, err := httpapi.InteractionREST(runs.Interaction{ID: ids.New(), Values: json.RawMessage(`{"a":1}`)})
+	if err != nil || ix.Values["a"] != float64(1) {
+		t.Errorf("InteractionREST of an object: %+v %v", ix.Values, err)
+	}
+	c, err := httpapi.ComponentREST(runs.Component{ID: ids.New()})
+	if err != nil || c.Definition == nil {
+		t.Errorf("ComponentREST without a definition: %+v %v", c.Definition, err)
 	}
 }

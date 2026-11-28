@@ -4,10 +4,8 @@ package jobs
 
 import (
 	"context"
-	stdsync "sync"
 	"time"
 
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
@@ -57,28 +55,14 @@ func RegisterComponentExpiry(reg *jobs.Registry, e ComponentExpirer) error {
 // runtime exists (Bind); a schedule before that is an internal error. It is safe for concurrent
 // use.
 type ComponentScheduler struct {
-	mu  stdsync.RWMutex
-	ins jobs.Inserter
+	boundInserter
 }
 
 // Compile-time check: ComponentScheduler is the outgoing port of the use cases.
 var _ app.ComponentExpiryScheduler = (*ComponentScheduler)(nil)
 
-// Bind sets the inserter of the job runtime.
-func (s *ComponentScheduler) Bind(ins jobs.Inserter) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ins = ins
-}
-
 // ScheduleComponentExpiry inserts runs.component_expiry of the card in the ambient unit of work, to
 // run at or after at.
 func (s *ComponentScheduler) ScheduleComponentExpiry(ctx context.Context, messageID ids.ID, at time.Time) error {
-	s.mu.RLock()
-	ins := s.ins
-	s.mu.RUnlock()
-	if ins == nil {
-		return errs.New(errs.CodeInternalError, "runs: the component expiry scheduler has no job runtime")
-	}
-	return ins.InsertTx(ctx, ComponentExpiry{MessageID: messageID}, &jobs.InsertOptions{ScheduledAt: at})
+	return s.insertTx(ctx, "component expiry", ComponentExpiry{MessageID: messageID}, at)
 }

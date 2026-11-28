@@ -4,10 +4,8 @@ package jobs
 
 import (
 	"context"
-	stdsync "sync"
 	"time"
 
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
@@ -20,9 +18,20 @@ import (
 // (ruling D-AR-04-2).
 const KindWakeDue = "runs.wake_due"
 
-// WakeDue are the arguments of the job: only the wake-up (02 12.1: IDs only).
+// WakeDue are the arguments of the job: the wake-up (02 12.1: IDs and integers only) and the time
+// the job was scheduled for in Unix microseconds, so a job of an earlier window of a moved wake-up
+// knows it is stale (issue 1048); a job of an older release has 0.
 type WakeDue struct {
-	WakeID ids.ID `json:"wake_id"`
+	WakeID   ids.ID `json:"wake_id"`
+	AtMicros int64  `json:"at_us,omitempty"`
+}
+
+// at returns the scheduled time of the job; the zero time for 0.
+func (w WakeDue) at() time.Time {
+	if w.AtMicros == 0 {
+		return time.Time{}
+	}
+	return time.UnixMicro(w.AtMicros).UTC()
 }
 
 // Kind returns KindWakeDue.
@@ -30,8 +39,9 @@ func (WakeDue) Kind() string { return KindWakeDue }
 
 // WakeDuer is the use case the job runs (app.Service.WakeDue).
 type WakeDuer interface {
-	// WakeDue fires or expires the wake-up when it is due; its error makes River retry the job.
-	WakeDue(ctx context.Context, wakeID ids.ID) error
+	// WakeDue fires or expires the wake-up when it is due; at is the time the job was scheduled
+	// for. Its error makes River retry the job.
+	WakeDue(ctx context.Context, wakeID ids.ID, at time.Time) error
 }
 
 // WakeDueHandler works the job once; the use case locks the wake-up and is idempotent (an ended
@@ -42,7 +52,7 @@ type WakeDueHandler struct {
 
 // Work runs the use case for the wake-up of the job.
 func (h WakeDueHandler) Work(ctx context.Context, j jobs.Job[WakeDue]) error {
-	return h.Duer.WakeDue(ctx, j.Args.WakeID)
+	return h.Duer.WakeDue(ctx, j.Args.WakeID, j.Args.at())
 }
 
 // RegisterWakeDue adds the handler on the queue default: a fire writes a run, an event and a
@@ -57,28 +67,14 @@ func RegisterWakeDue(reg *jobs.Registry, d WakeDuer) error {
 // before the job runtime of the role, so internal/wire binds the inserter once the runtime exists
 // (Bind); a schedule before that is an internal error. It is safe for concurrent use.
 type WakeScheduler struct {
-	mu  stdsync.RWMutex
-	ins jobs.Inserter
+	boundInserter
 }
 
 // Compile-time check: WakeScheduler is the outgoing port of the use cases.
 var _ app.WakeScheduler = (*WakeScheduler)(nil)
 
-// Bind sets the inserter of the job runtime.
-func (s *WakeScheduler) Bind(ins jobs.Inserter) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ins = ins
-}
-
 // ScheduleWakeDue inserts runs.wake_due of the wake-up in the ambient unit of work, to run at or
 // after at.
 func (s *WakeScheduler) ScheduleWakeDue(ctx context.Context, wakeID ids.ID, at time.Time) error {
-	s.mu.RLock()
-	ins := s.ins
-	s.mu.RUnlock()
-	if ins == nil {
-		return errs.New(errs.CodeInternalError, "runs: the wake-up scheduler has no job runtime")
-	}
-	return ins.InsertTx(ctx, WakeDue{WakeID: wakeID}, &jobs.InsertOptions{ScheduledAt: at})
+	return s.insertTx(ctx, "wake-up", WakeDue{WakeID: wakeID, AtMicros: at.UnixMicro()}, at)
 }

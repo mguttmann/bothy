@@ -93,6 +93,9 @@ type change struct {
 	// hostedBilling holds the billing rule of built-in agents (10 section 10.3) for the agent
 	// after the write, in the same unit (A1-03).
 	hostedBilling bool
+	// lockAlso names further agent rows the write locks, taken up front together with the agent
+	// and its runner in ascending id (the new runner of agent.host.set).
+	lockAlso []ids.ID
 }
 
 // run executes c for the agent id.
@@ -144,12 +147,17 @@ func (s *Service) runCheck(ctx context.Context, a actor.Actor, id ids.ID, c chan
 }
 
 // runWrite is the second unit of run, declared as the rights change: the checks again under the
-// row lock, then apply, store, audit and agent.updated.
+// row lock, then apply, store, audit and agent.updated. The row lock of a built-in agent includes
+// its runner and c.lockAlso, taken together in ascending id (lockWithRunners).
 func (s *Service) runWrite(ctx context.Context, id ids.ID, c change) (agents.Agent, error) {
-	rec, err := s.lock(ctx, id)
+	rows, err := s.lockWithRunners(ctx, []ids.ID{id}, c.lockAlso...)
 	if err != nil {
 		return agents.Agent{}, err
 	}
+	if len(rows) == 0 {
+		return agents.Agent{}, invisible()
+	}
+	rec := rows[0]
 	if err := s.precondition(ctx, c.match, rec); err != nil {
 		return agents.Agent{}, err
 	}
@@ -464,7 +472,7 @@ func (s *Service) lockForAll(ctx context.Context, cmd agents.BillingModeAllCmd, 
 	if !cmd.AgentIDsGiven {
 		return s.d.Store.LockPersonalAgents(ctx)
 	}
-	rows, err := s.d.Store.LockAgents(ctx, list)
+	rows, err := s.lockWithRunners(ctx, list)
 	if err == nil && len(rows) != len(list) {
 		err = s.knownAgents(ctx, cmd.AgentIDs)
 	}

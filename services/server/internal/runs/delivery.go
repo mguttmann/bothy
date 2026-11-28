@@ -23,7 +23,7 @@ import (
 //
 // Example:
 //
-//	out, err := delivery.Prepare(ctx, runs.DeliveryInput{AgentID: a, EventID: ev.ID, Seq: seq, Type: "agent.invocation",
+//	out, err := delivery.Prepare(ctx, runs.DeliveryInput{AgentID: a, Type: "agent.invocation",
 //		ResourceKind: "run", ResourceID: runID, Payload: payload})
 //	if err == nil && out.Send {
 //		env.InvocationToken = out.InvocationToken
@@ -36,9 +36,6 @@ type Delivery interface {
 type DeliveryInput struct {
 	// AgentID is audience_principal_id of the event, the receiving agent.
 	AgentID ids.ID
-	// EventID and Seq name the event.
-	EventID ids.ID
-	Seq     int64
 	// Type is agent.invocation, agent.followup, interaction.created, command.invoked or
 	// agent.wake_input.
 	Type string
@@ -49,8 +46,6 @@ type DeliveryInput struct {
 	Payload json.RawMessage
 	// CorrelationID is event_log.correlation_id; zero when absent.
 	CorrelationID ids.ID
-	// Redelivered reports a delivery after agent.ack_timeout or after a reconnect.
-	Redelivered bool
 }
 
 // DeliveryOutcome is the result of Prepare.
