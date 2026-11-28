@@ -762,7 +762,7 @@ func TestScreens(t *testing.T) {
 			{X: 3, Y: -1440, Width: 2560, Height: 1440, Scale: 1}, {X: 2560, Width: 2560, Height: 1440, Scale: 1.5}},
 		Windows: []frame.ScreenWindow{{App: frame.App{ID: "chrome.exe", Name: "Google Chrome"}, Monitor: 1, State: frame.FrontVisible},
 			{App: frame.App{ID: "discord.exe", Name: "Discord"}, Monitor: 1, State: frame.FrontCovered, Frontmost: true},
-			{App: frame.App{ID: "client.exe", Name: "Bothy"}, Monitor: 2, State: frame.FrontVisible}},
+			{App: frame.App{ID: "client.exe", Name: "Chat Client"}, Monitor: 2, State: frame.FrontVisible}},
 	}
 	r := newRig(t)
 	r.host.features = []string{"quick", "screens"}
@@ -780,7 +780,7 @@ func TestScreens(t *testing.T) {
 	for _, want := range []string{
 		"screens: 4 monitor(s), numbered left to right, then top to bottom",
 		"monitor 1: 2560 x 1440 at -2560, 0: Google Chrome (chrome.exe); Discord (discord.exe) [frontmost, covered]",
-		"monitor 2 (main): 2560 x 1440 at 0, 0: Bothy (client.exe)",
+		"monitor 2 (main): 2560 x 1440 at 0, 0: Chat Client (client.exe)",
 		"monitor 3: 2560 x 1440 at 3, -1440: no app windows",
 		"screen: monitor 2 of 4 (main), 2560 x 1440 at 0, 0, follows the frontmost window",
 		"frontmost window: on monitor 1, covered by another window (not in this image; screenshot with monitor 1 shows its monitor)",

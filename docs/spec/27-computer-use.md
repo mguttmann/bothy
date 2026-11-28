@@ -294,26 +294,26 @@ the agent takes a new screenshot.
 
 1. Only the host knows the geometry. One screen at a time (decisions.d/FIX-CU-MONITOR.md, design
    [cu-monitors.md](../design/cu-monitors.md)):
-   - Monitors are numbered from 1, left to right by their left edge, then top to bottom; the
-     number holds while the arrangement stays.
-   - The action `screens` returns the overview: every monitor (rectangle in screen space, scale,
-     main mark) and the top-level app windows on it, front to back, with the app identity and the
-     marks frontmost, minimized and covered (entirely covered by a window in front of it); no
-     window titles. `open_session` returns it before the first screenshot.
-   - `screenshot` with `monitor` n pins monitor n for the rest of the session (every later image
-     and the `screen` of every answer); `monitor` 0 follows the frontmost window again; a number
-     beyond the monitors is `invalid_action`; a pinned monitor that is gone ends the pin.
-   - Without a pin the screen is the monitor of the frontmost window while that window is visible
-     or covered: the monitor that holds the largest part of it. A minimized or hidden frontmost
-     window, none, or the desktop keeps the monitor shown last in the session; at the start of a
-     session the main monitor.
-   - Every image result names its monitor (number, count, main, chosen or following, rectangle)
-     and where the frontmost window is (visible, covered, minimized, hidden, none, and on which
-     monitor): the optional member `screen` of `cu_result`; `screens` carries the overview. The
-     host sends both only to a C1 that sent `screens` (feature `screens` of message 2), so an older
-     C1 never receives a member it would refuse.
-   - Coordinates map through the `scale_id` of the image they came from, so input reaches the
-     monitor of that image; a `scale_id` of a monitor no longer shown is `stale_screenshot`.
+    - Monitors are numbered from 1, left to right by their left edge, then top to bottom; the
+      number holds while the arrangement stays.
+    - The action `screens` returns the overview: every monitor (rectangle in screen space, scale,
+      main mark) and the top-level app windows on it, front to back, with the app identity and the
+      marks frontmost, minimized and covered (entirely covered by a window in front of it); no
+      window titles. `open_session` returns it before the first screenshot.
+    - `screenshot` with `monitor` n pins monitor n for the rest of the session (every later image
+      and the `screen` of every answer); `monitor` 0 follows the frontmost window again; a number
+      beyond the monitors is `invalid_action`; a pinned monitor that is gone ends the pin.
+    - Without a pin the screen is the monitor of the frontmost window while that window is visible
+      or covered: the monitor that holds the largest part of it. A minimized or hidden frontmost
+      window, none, or the desktop keeps the monitor shown last in the session; at the start of a
+      session the main monitor.
+    - Every image result names its monitor (number, count, main, chosen or following, rectangle)
+      and where the frontmost window is (visible, covered, minimized, hidden, none, and on which
+      monitor): the optional member `screen` of `cu_result`; `screens` carries the overview. The
+      host sends both only to a C1 that sent `screens` (feature `screens` of message 2), so an older
+      C1 never receives a member it would refuse.
+    - Coordinates map through the `scale_id` of the image they came from, so input reaches the
+      monitor of that image; a `scale_id` of a monitor no longer shown is `stale_screenshot`.
 2. The helper captures in native resolution, scales keeping the aspect ratio so that the long edge
    is at most `computer.image_max_edge`, and encodes JPEG with quality `computer.jpeg_quality`
    (screenshots) or PNG (`zoom`). The indicator is excluded from the capture (9.1).

@@ -796,7 +796,7 @@ DesktopInfo four_monitors() {
   d.monitors = {ScreenInfo{0, 0, 2560, 1440, 1}, ScreenInfo{3, -1440, 2560, 1440, 1},
                 ScreenInfo{2560, 0, 2560, 1440, 1}, ScreenInfo{-2560, 0, 2560, 1440, 1.5}};
   d.main = 0;
-  d.windows = {WindowInfo{Rect{1280, 0, 1280, 1400}, AppIdentity{"client.exe", "Bothy", ""}, false, true},
+  d.windows = {WindowInfo{Rect{1280, 0, 1280, 1400}, AppIdentity{"client.exe", "Chat Client", ""}, false, true},
                WindowInfo{Rect{-2568, -8, 2576, 1456}, AppIdentity{"chrome.exe", "Google Chrome", ""}, false, false}};
   return d;
 }
@@ -907,7 +907,7 @@ CHECK_TEST(screens_answers_the_overview_and_the_view) {
   CHECK(*monitors[1].find("main") == Value(true));
   const Value::Array& windows = screens->find("windows")->as_array();
   REQUIRE(windows.size() == 2);
-  CHECK(windows[0] == Value::object({{"app", Value::object({{"id", "client.exe"}, {"name", "Bothy"}, {"signer", ""}})},
+  CHECK(windows[0] == Value::object({{"app", Value::object({{"id", "client.exe"}, {"name", "Chat Client"}, {"signer", ""}})},
                                      {"monitor", 2},
                                      {"state", "visible"},
                                      {"frontmost", true}}));

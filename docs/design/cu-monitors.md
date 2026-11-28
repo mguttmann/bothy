@@ -80,15 +80,15 @@ monitors.
    scales 1, 1.25, 1.5 and 2, minimized, hidden, covered and spanning windows.
 9. **Compatibility.** Host and helper do not always ship together (the release `.pkg` replaces the host alone), and channel and frames decode
    strictly, so the new members travel only where both sides know them:
-   - helper channel: new op `screens`; `capture` gets an optional `monitor`; `capture`, `do` and
-     `position` get an optional `view: true`, and only then does `done` carry `view` (the line of
-     decision 6), so an older host never gets it; `screens` answers with `screens`. The host sends
-     `screens` and `monitor` only to a helper that answered with a `view` (one `position` asks
-     first); an older helper ignores `view: true`.
-   - session frames: the host names the feature `screens` in message 2. Only a C1 that saw it sends
-     the action `screens` or the argument `monitor`; the host adds the optional members `screen`
-     and `screens` to `cu_result` only after that C1 sent its first `screens`, so an older C1 never
-     receives a member it would refuse.
+    - helper channel: new op `screens`; `capture` gets an optional `monitor`; `capture`, `do` and
+      `position` get an optional `view: true`, and only then does `done` carry `view` (the line of
+      decision 6), so an older host never gets it; `screens` answers with `screens`. The host sends
+      `screens` and `monitor` only to a helper that answered with a `view` (one `position` asks
+      first); an older helper ignores `view: true`.
+    - session frames: the host names the feature `screens` in message 2. Only a C1 that saw it sends
+      the action `screens` or the argument `monitor`; the host adds the optional members `screen`
+      and `screens` to `cu_result` only after that C1 sent its first `screens`, so an older C1 never
+      receives a member it would refuse.
 10. **Out of scope.** One monitor at a time, no stitched image of all monitors (the overview is
     text); no window titles; no moving or arranging windows; the indicator border stays where the
     indicator places it.
