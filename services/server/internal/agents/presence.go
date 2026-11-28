@@ -71,6 +71,9 @@ type PresenceStatus struct {
 	BillingEvidence *BillingEvidence
 	// Warnings are the Warning codes that hold now; only while online or degraded.
 	Warnings []string
+	// DegradedReasons are the codes of details.degraded_reasons of the last heartbeat; only while
+	// the state is degraded (09 4.8).
+	DegradedReasons []string
 	// RunSlots is the slot use of the last heartbeat (run_slots, 09 4.8, F-WARTESCHLANGE-GRUND);
 	// nil when not reported.
 	RunSlots *RunSlots

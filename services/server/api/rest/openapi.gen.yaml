@@ -29085,6 +29085,11 @@ components:
           description: Known values `billing_mode_mismatch` (the reported mode has differed from the configured one for longer than `billing.mismatch_alert_after`), `billing_mode_unsupported` (no reported mode and the configured one is not in `billing_modes_supported`), `billing_evidence_unknown` (`billing_evidence.key_type` is `unknown`) and `tool_class_mismatch` (the reported tool class differs from the configured one). Only while the state is `online` or `degraded`.
           items:
             type: string
+        degraded_reasons:
+          type: array
+          description: The codes of `details.degraded_reasons` of the last heartbeat (09 4.8), why the adapter reports `degraded`, for example `runtime_unreachable`, `runtime_version_untested`, `runtime_version_unsupported`, `background_unavailable`, `busy_mode_invalid` or `billing_evidence_unknown`; the list is open, a client shows a code it does not know as the code. Only while the state is `degraded`; absent when the adapter names no reason.
+          items:
+            type: string
     AgentCreate:
       type: object
       additionalProperties: false

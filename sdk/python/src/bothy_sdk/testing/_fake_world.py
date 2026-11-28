@@ -1754,6 +1754,9 @@ class World:
         for name in ("reported_billing_mode", "runtime_version", "reported_tool_class"):
             if name in body:
                 presence[name] = body[name]
+        reasons = (body.get("details") or {}).get("degraded_reasons")
+        if body["state"] == "degraded" and reasons:
+            presence["degraded_reasons"] = list(reasons)
         answer: dict[str, Any] = {
             "presence": presence,
             "interval_ms": int(self.timings["sync.heartbeat_interval"] * 1000),

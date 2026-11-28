@@ -12178,4 +12178,33 @@ class AppLocalizationsDe extends AppLocalizations {
   String trayComputerStop(String desktops) {
     return 'Computer-Steuerung stoppen ($desktops)';
   }
+
+  @override
+  String agentDegradedReasons(String reasons) {
+    return 'Grund: $reasons';
+  }
+
+  @override
+  String get agentDegradedRuntimeUnreachable =>
+      'Die Laufzeit ist nicht erreichbar';
+
+  @override
+  String get agentDegradedRuntimeVersionUntested =>
+      'Die Version der Laufzeit ist nicht getestet';
+
+  @override
+  String get agentDegradedRuntimeVersionUnsupported =>
+      'Die Version der Laufzeit wird nicht unterstützt';
+
+  @override
+  String get agentDegradedBackgroundUnavailable =>
+      'Hintergrund-Sitzungen sind nicht verfügbar';
+
+  @override
+  String get agentDegradedBusyModeInvalid =>
+      'Kein Modus für Nachrichten während eines Laufs eingestellt';
+
+  @override
+  String get agentDegradedBillingEvidenceUnknown =>
+      'Die Abrechnungsquelle ist unbekannt';
 }

@@ -225,7 +225,8 @@ type Report struct {
 // left zero.
 func (r Report) Reported() Reported {
 	out := Reported{State: r.State, BillingMode: r.BillingMode, ToolClass: r.ToolClass, RuntimeVersion: r.RuntimeVersion,
-		BillingModesSupported: slices.Clone(r.BillingModesSupported), Evidence: cloneEvidence(r.Evidence), RateLimit: cloneRateLimit(r.RateLimit)}
+		BillingModesSupported: slices.Clone(r.BillingModesSupported), Evidence: cloneEvidence(r.Evidence), RateLimit: cloneRateLimit(r.RateLimit),
+		DegradedReasons: slices.Clone(r.Details.DegradedReasons)}
 	if c := r.Details.Capabilities; c != nil {
 		out.Followups = c.Followups
 		out.VoiceInput = c.VoiceInput != nil && *c.VoiceInput

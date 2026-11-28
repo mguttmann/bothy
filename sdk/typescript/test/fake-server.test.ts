@@ -1307,6 +1307,21 @@ describe("Invocation-Token header, messages, commands, interactions, autocomplet
     ]);
   });
 
+  it("answers the degraded reasons of a degraded heartbeat", async () => {
+    const beat = await api.post("/agents/me/heartbeat", {
+      state: "degraded",
+      details: { degraded_reasons: ["runtime_version_untested"] },
+    });
+    expect((beat.body.presence as Json).degraded_reasons).toEqual([
+      "runtime_version_untested",
+    ]);
+    const online = await api.post("/agents/me/heartbeat", {
+      state: "online",
+      details: { degraded_reasons: ["runtime_unreachable"] },
+    });
+    expect("degraded_reasons" in (online.body.presence as Json)).toBe(false);
+  });
+
   it("asks for autocompletion over the gateway and records the answer", async () => {
     const gw = await connect(fake);
     const commandId = await fake.registerCommand("deploy");

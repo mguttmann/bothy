@@ -596,6 +596,12 @@ class _AgentPageState extends State<AgentPage>
     // reported mode; the warnings below stay the server's.
     final state = live?.state ?? r.state;
     final reported = live?.reportedMode ?? r.reportedMode;
+    // The reasons belong to the loaded record; a live state that left degraded hides them.
+    final reasons =
+        state == AgentLiveStateKind.degraded &&
+            r.state == AgentLiveStateKind.degraded
+        ? degradedReasonsLine(l, r.degradedReasons)
+        : null;
     final holderId = a.holderId;
     final holderName = holderId == null ? null : personName(_people, holderId);
     final personal = a.mode == AgentBillingMode.personal;
@@ -632,6 +638,12 @@ class _AgentPageState extends State<AgentPage>
         key: const ValueKey('agentPage.state'),
         style: secondary,
       ),
+      if (reasons != null)
+        Text(
+          reasons,
+          key: const ValueKey('agentPage.degradedReasons'),
+          style: secondary,
+        ),
       Text(l.adminAgentAdapter(a.adapterKind), style: body),
       if (version != null)
         Text(l.adminAgentRuntimeVersion(version), style: body),

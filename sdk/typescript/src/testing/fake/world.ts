@@ -1499,6 +1499,11 @@ export class World {
       presence.runtime_version = body.runtime_version as string;
     if ("reported_tool_class" in body)
       presence.reported_tool_class = body.reported_tool_class as ToolClassName;
+    const reasons = isPlainObject(body.details)
+      ? body.details.degraded_reasons
+      : undefined;
+    if (body.state === "degraded" && Array.isArray(reasons) && reasons.length)
+      presence.degraded_reasons = reasons.map(String);
     return {
       presence,
       interval_ms: Math.trunc(this.timings["sync.heartbeat_interval"]),

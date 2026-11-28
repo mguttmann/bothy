@@ -305,6 +305,7 @@ type presenceJSON struct {
 	// BillingEvidence and Warnings are the members of M2-20 (D-M2-20-12).
 	BillingEvidence *evidenceJSON `json:"billing_evidence,omitempty"`
 	Warnings        []string      `json:"warnings,omitempty"`
+	DegradedReasons []string      `json:"degraded_reasons,omitempty"`
 }
 
 // evidenceJSON is the schema BillingEvidence.
@@ -320,6 +321,7 @@ func presenceBody(p agents.PresenceStatus) presenceJSON {
 		State: p.State, ReportedBillingMode: p.ReportedBillingMode, RuntimeVersion: p.RuntimeVersion,
 		LastHeartbeatAt: stamp(p.LastHeartbeatAt), BillingModesSupported: p.BillingModesSupported,
 		ReportedToolClass: p.ReportedToolClass, BillingModeMatches: p.BillingModeMatches, Warnings: p.Warnings,
+		DegradedReasons: p.DegradedReasons,
 	}
 	if e := p.BillingEvidence; e != nil {
 		out.BillingEvidence = &evidenceJSON{Provider: e.Provider, KeyType: e.KeyType, Method: e.Method}

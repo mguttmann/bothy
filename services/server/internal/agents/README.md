@@ -248,6 +248,9 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   then the change path, the entry update, the reassessment, the re-armed deadline and the event.
   `run_slots` is part of the reported state (`reported_details.run_slots`,
   `AgentRuntimeStatus.run_slots`, 09 4.8).
+  `degraded_reasons` too (`reported_details.degraded_reasons`, `Reported.DegradedReasons`): the
+  status carries them as `AgentRuntimeStatus.degraded_reasons` only while the state is
+  `degraded`, from memory or the stored row; `agent.presence_changed` stays state and mode.
 - `app/project_folders.go` (M4-44, migration `00084`): `ProjectFolders`, the use case of
   `listAgentProjectFolders`: `authorize` `agent.project_folders.read` (owner) on the agent,
   `GetProjectFolders` (`reported` false while the column is NULL, `not_found` for an unknown

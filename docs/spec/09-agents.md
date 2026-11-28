@@ -1129,6 +1129,13 @@ state is `online` or `degraded` ([10-backend-policy.md](10-backend-policy.md) se
 | `billing_evidence_unknown` | kind (c) holds, at once |
 | `tool_class_mismatch` | `reported_tool_class` is present and unequal to `tool_class` (section 2.4), at once |
 
+While the state is `degraded`, `AgentRuntimeStatus.degraded_reasons` carries the codes of
+`details.degraded_reasons` of the last heartbeat (in the heartbeat answer, `getAgent`, `listAgents`
+and the agent of `agent.updated`), so the agent card and the session column can say why; the list
+is open, and a client shows a code it does not know as the code. `agent.presence_changed` and the
+snapshot carry only state and mode, so a client reads the reasons with `getAgent` when the state
+becomes `degraded`.
+
 A warning disappears with the heartbeat that ends its cause. The server takes no action on runs:
 the heartbeat is evidence for display, warning, audit and alarm and never a permission; the binding
 checks are in the adapter (I3) and at `run.start` (BR-06).
