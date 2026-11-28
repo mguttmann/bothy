@@ -199,6 +199,7 @@ Source: [02-architecture.md](../spec/02-architecture.md), section 22.
 | `jobs.schema` | `BOTHY_JOBS__SCHEMA` | Server | string | `jobs` | PostgreSQL schema of the River tables | active |
 | `jobs.queue.default.max_workers` | `BOTHY_JOBS__QUEUE__DEFAULT__MAX_WORKERS` | Server | int | `8` | parallelism `default` | active |
 | `jobs.queue.files.max_workers` | `BOTHY_JOBS__QUEUE__FILES__MAX_WORKERS` | Server | int | `2` | parallelism `files` | active |
+| `jobs.queue.files_text.max_workers` | `BOTHY_JOBS__QUEUE__FILES_TEXT__MAX_WORKERS` | Server | int | `2` | parallelism `files_text` | active |
 | `jobs.queue.delivery.max_workers` | `BOTHY_JOBS__QUEUE__DELIVERY__MAX_WORKERS` | Server | int | `16` | parallelism `delivery` | active |
 | `jobs.queue.maintenance.max_workers` | `BOTHY_JOBS__QUEUE__MAINTENANCE__MAX_WORKERS` | Server | int | `2` | parallelism `maintenance` | active |
 | `jobs.queue.privacy.max_workers` | `BOTHY_JOBS__QUEUE__PRIVACY__MAX_WORKERS` | Server | int | `1` | parallelism `privacy` | active |
@@ -643,7 +644,7 @@ Source: [12-files.md](../spec/12-files.md), section 18.
 | `file.scan.clamd_address` | `BOTHY_FILE__SCAN__CLAMD_ADDRESS` | Server | string | `unix:///run/clamav/clamd.sock` | Unix socket of clamd, `unix://` plus an absolute path; no other transport (19 SEC-TLS-5) | active |
 | `file.scan.chunk_bytes` | `BOTHY_FILE__SCAN__CHUNK_BYTES` | Server | int | `65536` | chunk size for `INSTREAM` | active |
 | `file.scan.timeout` | `BOTHY_FILE__SCAN__TIMEOUT` | Server | duration | `120s` | time limit per scan | active |
-| `file.scan.max_concurrent` | `BOTHY_FILE__SCAN__MAX_CONCURRENT` | Server | int | `4` | scans per worker process | active |
+| `file.scan.max_concurrent` | `BOTHY_FILE__SCAN__MAX_CONCURRENT` | Server | int | `2` | scans per worker process; the workers of the queue `files` bound it too | active |
 | `file.scan.retry_backoff_cap` | `BOTHY_FILE__SCAN__RETRY_BACKOFF_CAP` | Server | duration | `5m` | largest interval between scan attempts | active |
 | `file.scan.health_interval` | `BOTHY_FILE__SCAN__HEALTH_INTERVAL` | Server | duration | `30s` | `PING` interval | active |
 | `file.scan.pending_alert_after` | `BOTHY_FILE__SCAN__PENDING_ALERT_AFTER` | Server |  | `10m` | age of the oldest `pending` file before the alert (not built: V3-31) | planned (V3) |
@@ -1085,7 +1086,7 @@ Source: [27-computer-use.md](../spec/27-computer-use.md), section 18.
 | `computer.open_timeout` | `BOTHY_COMPUTER__OPEN_TIMEOUT` | Server | duration | `20s` | deadline until both sides are paired and the handshake is done (5.1) | active |
 | `computer.image_max_edge` | `BOTHY_COMPUTER__IMAGE_MAX_EDGE` | Server | int | `1280` | longest edge of a screenshot in pixels, sent to the host with `computer.open` (6.5) | active |
 | `computer.jpeg_quality` | `BOTHY_COMPUTER__JPEG_QUALITY` | Server | int | `80` | JPEG quality of a screenshot, 1 to 100 (6.5) | active |
-| `computer.settle` | `BOTHY_COMPUTER__SETTLE` | Server | duration | `500ms` | wait after an action before its automatic image (6.4); a `batch` item before the last waits 50 ms instead | active |
+| `computer.settle` | `BOTHY_COMPUTER__SETTLE` | Server | duration | `500ms` | longest wait after an action before its automatic image; it ends earlier once the screen is quiet (6.4); a `batch` item before the last waits 50 ms instead | active |
 | `computer.auto_screenshot` | `BOTHY_COMPUTER__AUTO_SCREENSHOT` | Server | bool | `true` | an image after every action that changes the screen (6.4) | active |
 | `computer.wait_max` | `BOTHY_COMPUTER__WAIT_MAX` | Server | duration | `60s` | longest `wait` of one action (6.4) | active |
 | `computer.key_repeat_max` | `BOTHY_COMPUTER__KEY_REPEAT_MAX` | Server | int | `50` | highest `repeat` of one `key` action (6.4) | active |
