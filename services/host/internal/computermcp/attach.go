@@ -561,9 +561,28 @@ func (s *session) send(ctx context.Context, f frame.Frame) error {
 		return s.end(endStreamFault)
 	}
 	if err := s.ws.Write(ctx, websocket.MessageBinary, msg); err != nil {
-		return s.end(endConnectionLost)
+		return s.endAfterWrite(ctx)
 	}
 	return nil
+}
+
+// endAfterWrite ends the session after a failed write. The host may have closed the connection
+// with a reason (27 8.3) that the reader has not handed on yet; the write then fails with "use of
+// closed network connection", and the reason must win over connection_lost. So it waits, at most
+// ctx, for the last item of the reader; frames that arrived before the end are dropped.
+func (s *session) endAfterWrite(ctx context.Context) error {
+	for s.ended == nil {
+		select {
+		case got, ok := <-s.in:
+			if !ok || got.err != nil {
+				_, err := s.take(got, ok)
+				return err
+			}
+		case <-ctx.Done():
+			return s.end(endConnectionLost)
+		}
+	}
+	return s.ended
 }
 
 // done sends close (27 6.3, the tool done) and waits at most the context for cu_state stopped or

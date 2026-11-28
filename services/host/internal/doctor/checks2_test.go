@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -545,5 +546,37 @@ func TestHD6LoginShellConfigDir(t *testing.T) {
 	r := x.run()
 	if !has(codes(r, HD6), CodeSubscriptionLogin+"@"+alex) {
 		t.Errorf("auth status with the exported folder: %v", codes(r, HD6))
+	}
+}
+
+// TestHD10IntegrityProtectionOff: a macOS host without System Integrity Protection lets a debugger
+// of the session user attach to its helper despite the hardened runtime, so HD10 warns with
+// sip_disabled; it is a warning, not a refused start (V1-13/10, V1-13/13). Other systems never ask.
+func TestHD10IntegrityProtectionOff(t *testing.T) {
+	signed := func(context.Context, string) (CodesignInfo, error) { return CodesignInfo{Runtime: true}, nil }
+	x := newTW(t)
+	x.env.GOOS = "darwin"
+	x.env.Codesign = signed
+	x.w.IntegrityOff = true
+	r := x.run()
+	var got *Entry
+	for _, e := range r.Check(HD10).Entries {
+		if e.Code == CodeSIPDisabled {
+			got = &e
+		}
+	}
+	if got == nil || got.Status != Warn || r.StartRefused() {
+		t.Errorf("without SIP: %+v, refused %v", r.Check(HD10).Entries, r.StartRefused())
+	}
+	x = newTW(t)
+	x.env.GOOS = "darwin"
+	x.env.Codesign = signed
+	if r := x.run(); len(r.Check(HD10).Entries) != 0 {
+		t.Errorf("with SIP: %+v", r.Check(HD10).Entries)
+	}
+	x = newTW(t)
+	x.w.IntegrityOff = true
+	if r := x.run(); slices.ContainsFunc(r.Check(HD10).Entries, func(e Entry) bool { return e.Code == CodeSIPDisabled }) {
+		t.Errorf("linux: %+v", r.Check(HD10).Entries)
 	}
 }

@@ -150,7 +150,9 @@ func homeOpen(t *testing.T, p string) bool {
 // account), never the host service, its state or its configuration.
 func removeAddedUser(t *testing.T, user string) {
 	removeWindowsService(t, "bothy-host-helper-"+user)
-	deleteWindowsProfile(user)
+	if err := deleteWindowsProfile(user); err != nil {
+		t.Logf("profile stays: %v", err)
+	}
 	_, _ = try("net", "user", user, "/delete")
 }
 
