@@ -247,8 +247,8 @@ func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info 
 		},
 		// The trigger right and the agent's own write level are decided by agent.invoke (filter
 		// mode first for a candidate without mention, then request mode), which also writes the
-		// audit of a denial; the domain therefore assumes both and authz is the truth (D-M2-05-20).
-		AuthorHasTrigger: true, VoiceMode: domain.VoiceOff,
+		// audit of a denial; Decide has no input for them (D-M2-05-20, AUD-Q01/27).
+		VoiceMode: domain.VoiceOff,
 	}
 	if ev.Kind == kindVoice {
 		in.Voice = true
@@ -339,7 +339,7 @@ func agentFacts(facts map[ids.ID]agents.RunFacts, id ids.ID) *domain.AgentFacts 
 	if !ok || (mode != domain.BillingPersonal && mode != domain.BillingOrganization) {
 		mode = domain.BillingOrganization
 	}
-	return &domain.AgentFacts{ID: id, Active: ok && f.Status == agentActive, BillingMode: mode, WriteOnChannel: true,
+	return &domain.AgentFacts{ID: id, Active: ok && f.Status == agentActive, BillingMode: mode,
 		VoiceInput: ok && domain.EffectiveVoiceInput(f.VoicePermitted, f.VoiceReported)}
 }
 
@@ -428,9 +428,11 @@ func (s *Service) settle(ctx context.Context, ev messaging.MessagePosted, info c
 		return nil, s.denied(ctx, ev.MessageID, cand, string(v.Reason))
 	}
 	if d.Outcome == domain.OutcomeReject {
-		// The decision and authorize disagree: fail closed (D-M2-05-14).
+		// The decision and authorize disagree: fail closed (D-M2-05-14), counted in
+		// bothy.authz.errors, whose alert BothyAuthzError pages (AUD-Q01/27).
 		s.d.Log.LogAttrs(ctx, slog.LevelError, msgTriggerDecisionMismatch,
 			slog.String(keyAction, string(authorize.ActionAgentInvoke)), slog.String(keyReason, reasonTriggerMismatch))
+		s.d.Errors.CountError(ctx, reasonTriggerMismatch)
 		return nil, s.fail(ctx, ev.MessageID, string(d.Reason))
 	}
 	return s.invoke(ctx, ev, info, d, p)

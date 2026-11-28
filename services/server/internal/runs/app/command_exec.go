@@ -102,6 +102,7 @@ func (s *Service) invokeCommand(ctx context.Context, reg CommandRegister, cmd ru
 		// The decision and authorize disagree: fail closed (same rule as D-M2-05-14).
 		s.d.Log.LogAttrs(ctx, slog.LevelError, msgCommandMismatch, slog.String(keyAction, string(authorize.ActionCommandInvoke)),
 			slog.String(keyReason, reasonDecisionCommand))
+		s.d.Errors.CountError(ctx, reasonDecisionCommand)
 		return runs.CommandInvocation{}, invocationDenied(string(domain.ReasonRunActive))
 	}
 	values, err := domain.ValidateOptionValues(optionDefs(c), optionValues(cmd.Options))

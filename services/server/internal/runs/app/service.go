@@ -220,7 +220,8 @@ type Deps struct {
 	Agents agents.Facts
 	// Cursors encodes and checks the list cursors.
 	Cursors Cursors
-	// Errors counts filter mismatches of the lists in bothy.authz.errors; nil counts nothing.
+	// Errors counts filter mismatches of the lists and trigger or command decision mismatches in
+	// bothy.authz.errors; nil counts nothing.
 	Errors ErrorCounter
 	// Log receives the lines of filter mismatches and trigger mismatches; nil means slog.Default().
 	Log *slog.Logger
@@ -425,6 +426,9 @@ func New(cfg Config, d Deps) (*Service, error) {
 	if d.Metrics == nil {
 		d.Metrics = noMetrics{}
 	}
+	if d.Errors == nil {
+		d.Errors = noErrors{}
+	}
 	d.Measure = measure.OrNop(d.Measure)
 	if d.Mismatches == nil {
 		d.Mismatches = noMismatches{}
@@ -467,3 +471,8 @@ func needUnit(ctx context.Context, what string) error {
 // invisible is the not_found of a missing run or thread, the same value as an invisible one
 // (02 section 9.2).
 func invisible() error { return errs.New(errs.CodeNotFound, "") }
+
+// noErrors counts nothing (Deps.Errors nil).
+type noErrors struct{}
+
+func (noErrors) CountError(context.Context, string) {}

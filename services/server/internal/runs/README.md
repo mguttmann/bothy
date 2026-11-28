@@ -36,8 +36,6 @@ Evaluated in this order; the first row that decides wins, and `Decision.Step` na
 | `mentions` | E = {A}, otherwise | `reject` | `agent_not_allowed_here` |
 | `mentions` | E empty, an operator exists and (`FreeResponse` or (main and not `RequireMention`) or (thread and not `ThreadRequireMention`)) | candidate operator, not mentioned | |
 | `mentions` | E empty, otherwise | `none` | |
-| `trigger_right` | not `AuthorHasTrigger` and the candidate was mentioned | `reject` | `no_trigger_right` |
-| `trigger_right` | not `AuthorHasTrigger` and the candidate was not mentioned | `none` | |
 | `thread_operator` | the candidate is the fixed operator of the thread (not a guest) and `ThreadOperatorOutside` (addendum of 2026-10-30) | `reject` | `operator_not_in_channel` |
 | `voice` | `Voice` and no transcription path | `reject` | `voice_unsupported` |
 | target | main thread and `AutoThread`: target is a new thread (`NewThread`); otherwise the thread of M | | |
@@ -45,7 +43,8 @@ Evaluated in this order; the first row that decides wins, and `Decision.Step` na
 | `active_run` | target is the thread of M, `ActiveRun` set, another agent | `reject` | `run_active_other_agent` |
 | `invoke_check` | otherwise | `invoke` | |
 
-- Guest rule (09 3.6, 05 section 5 point 3): a mentioned agent that is not the operator of the thread is a guest exactly when `AllowMentionedAgents`, its own `WriteOnChannel` and `BillingMode = organization` (R-AZ-19, R-AG-22). A mentioned operator is never a guest. The channel's current operator mentioned in a thread with another fixed operator is a guest candidate like any other agent (R-DM-12). `Active` is not part of the rule; step 7 checks it.
+- Rights are not inputs (AUD-Q01/27): the author's trigger (09 3.4 step 4) and the agent's own write on the channel (05 section 5 point 3) are decided by `agent.invoke` in step 7 alone; the acceptance checks a candidate without mention in filter mode first, so a person without trigger who did not mention it stays unanswered (R-AG-05), and maps `level_insufficient` and `no_grant` to `no_trigger_right` (`Settle`). When `Decide` rejects what `agent.invoke` allowed, the acceptance fails closed, logs `trigger_decision_mismatch` and counts it in `bothy.authz.errors` (alert `BothyAuthzError`); a command counts `command_decision_mismatch`.
+- Guest rule (09 3.6): a mentioned agent that is not the operator of the thread is a guest candidate exactly when `AllowMentionedAgents` and `BillingMode = organization` (R-AZ-19, R-AG-22); its own write on the channel and its activity are checked by `agent.invoke` in step 7. A mentioned operator is never a guest. The channel's current operator mentioned in a thread with another fixed operator is a guest candidate like any other agent (R-DM-12).
 - Transcription path (09 13, D-M2-04-2): `voice.transcription_mode = service`, or `agent` and the candidate's effective `voice_input`; `off` has none. With a path, `Transcript` is `service` or `agent`.
 - New thread (09 3.7): `ChannelID`, `ParentMessageID = M`, `OperatorAgentID` = the channel's effective operator (zero when none), `Title = ""`, `TitleSource = "auto"`. `trigger_state` stays on M (`TriggerMessageID`). A new thread has no active run, so step `active_run` does not apply to it.
 - `Check` names the authorization that runs next: `CheckInvoke` (`agent.invoke`) for `invoke` and `control`, `CheckFollowUp` (`run.followup.create`, "write and `agent.invoke`") for `followup`, none for `none` and `reject`. Every outcome that can lead to a run or a delivery carries a check.
@@ -61,7 +60,6 @@ Evaluated in this order; the first row that decides wins, and `Decision.Step` na
 | `Switches` | the channel behaviour of `chat` (M2-02; schema `ChannelBehavior`) |
 | `AgentFacts.Active`, `AgentFacts.BillingMode` | `agents` (M1-51: principal status, `agents.billing_mode`) |
 | `AgentFacts.VoiceInput` | `agents`: owner permission `supports_voice` and adapter report `voice_input` (09 2.2, R-AG-01) |
-| `AuthorHasTrigger`, `AgentFacts.WriteOnChannel` | `authz` (07 2.3, 07 2.9; `WriteOnChannel` is the agent's own effective level of at least `write` of 05 section 5 point 3, which includes the operator rule) |
 | `ActiveRun` | `runs` itself (M2-05: the run in `queued`, `running` or `waiting_input` of the thread) |
 | `ThreadOperatorOutside` | `runs` itself (FIX-run-retry-and-orphan-operator): the thread operator is not `ChannelOperator`, not the agent of `ActiveRun`, has no `write` of its own on the channel (`thread.create` on the channel for the agent, filter mode) and `CompletedRunOfAgent` finds no completed run of it in the thread |
 | `VoiceMode` | configuration key `voice.transcription_mode` |
@@ -84,7 +82,7 @@ This package never yields `queued`, `working`, `done`, `cancelled` or `followup_
 ### Rulings
 
 - D-M2-04-1: the decision is split into `Decide`/`DecideCommand` (steps 1 to 6 of 09 3.4, 13 and 10.4) and `Settle` (step 7); the domain never calls `authorize`.
-- D-M2-04-2: the voice rule runs after step `trigger_right` and before the target.
+- D-M2-04-2: the voice rule runs after the candidate (step `trigger_right` is gone, AUD-Q01/27) and before the target.
 - D-M2-04-3: the mapping of deny reasons above.
 - D-M2-04-4: the descriptor of the acceptance check above.
 - D-M2-04-5: invalid input (an unknown value of `Origin`, `ChannelKind`, `ThreadKind`, `BillingMode` or `VoiceMode`; `ThreadOperator` on a main thread; a main thread in a forum channel; an operator on a DM channel; a zero ID) returns an error with code `internal_error` and the zero `Decision`, which never invokes. The error names the field, never a value.

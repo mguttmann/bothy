@@ -16,7 +16,8 @@ const (
 	ReasonMultipleAgentsMentioned Reason = "multiple_agents_mentioned"
 	// ReasonAgentNotAllowedHere: the mentioned agent is neither the operator nor an allowed guest.
 	ReasonAgentNotAllowedHere Reason = "agent_not_allowed_here"
-	// ReasonNoTriggerRight: the author lacks effective trigger and mentioned an agent (step 4).
+	// ReasonNoTriggerRight: the author lacks effective trigger and mentioned an agent (step 4, decided
+	// by agent.invoke; Settle maps level_insufficient and no_grant to it).
 	ReasonNoTriggerRight Reason = "no_trigger_right"
 	// ReasonRunActiveOtherAgent: another agent has the active run of the target (step 6).
 	ReasonRunActiveOtherAgent Reason = "run_active_other_agent"
@@ -87,8 +88,6 @@ const (
 	StepDirectMessage Step = "direct_message"
 	// StepMentions: 09 3.4 step 3, the mentioned agents and the mention rule.
 	StepMentions Step = "mentions"
-	// StepTriggerRight: 09 3.4 step 4, the author's trigger permission.
-	StepTriggerRight Step = "trigger_right"
 	// StepThreadOperator: 09 3.4 step 4a, a fixed thread operator no longer allowed in the
 	// channel (addendum of 2026-10-30).
 	StepThreadOperator Step = "thread_operator"

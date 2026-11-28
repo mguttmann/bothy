@@ -46,3 +46,6 @@
   `run.queued_max_age`, held invocations past their release, wake-ups past their deadline and due
   wake-ups of a free thread. An old `runs.wake_due` job of a moved wake-up no longer schedules
   another one.
+- A disagreement between the trigger decision of runs and `agent.invoke` or `command.invoke` is
+  counted in `bothy.authz.errors` (`trigger_decision_mismatch`, `command_decision_mismatch`), so
+  the alert `BothyAuthzError` fires instead of only an error log line.

@@ -410,9 +410,7 @@ func (s *Service) summaries(ctx context.Context, kept []located) ([]runs.RunSumm
 func (s *Service) filterMismatch(ctx context.Context) {
 	s.d.Log.LogAttrs(ctx, slog.LevelError, msgFilterMismatch,
 		slog.String(keyAction, string(authorize.ActionRunRead)), slog.String(keyReason, reasonFilterMismatch))
-	if s.d.Errors != nil {
-		s.d.Errors.CountError(ctx, reasonFilterMismatch)
-	}
+	s.d.Errors.CountError(ctx, reasonFilterMismatch)
 }
 
 // compareIDs orders ids bytewise, the order of Scope.ChannelIDs.
