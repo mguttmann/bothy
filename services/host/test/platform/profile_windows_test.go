@@ -5,6 +5,7 @@
 package platform
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,14 +44,22 @@ func createWindowsProfile(name string) error {
 // deleteWindowsProfile removes the profile folder and registry entry of the local account name
 // before the account goes. "net user /delete" leaves both behind, and the profiles of the earlier
 // tests filled the system drive of the hosted runner until CreateProfile of install failed with
-// 80070070 (ERROR_DISK_FULL, run 45770587799).
-func deleteWindowsProfile(name string) {
+// 80070070 (ERROR_DISK_FULL, run 45770587799). The error says why a profile stayed: run
+// 46131825212 filled the drive again from TM-T24 on, and the homes of the session users carried
+// the SIDs of deleted accounts (V1-13/13).
+func deleteWindowsProfile(name string) error {
 	sid, _, _, err := windows.LookupSID("", name)
 	if err != nil {
-		return
+		return nil // no account, no profile of it
 	}
 	s, _ := windows.UTF16PtrFromString(sid.String())
-	_, _, _ = procDeleteProfile.Call(uintptr(unsafe.Pointer(s)), 0, 0) //nolint:gosec // documented signature
+	if ok, _, err := procDeleteProfile.Call(uintptr(unsafe.Pointer(s)), 0, 0); ok == 0 { //nolint:gosec // documented signature
+		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+			return nil // the account never had a profile
+		}
+		return fmt.Errorf("DeleteProfile %s: %w", name, err)
+	}
+	return nil
 }
 
 // adminOwned gives path and each of its folders below the program files folder the owner

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	hostdoctor "github.com/OWNER/bothy/services/host/internal/doctor"
 	"github.com/OWNER/bothy/services/host/internal/platform/testkit"
 )
 
@@ -182,7 +183,9 @@ func uninstall(t *testing.T, users []string) {
 		removeWindowsService(t, "bothy-host")
 		for _, u := range users {
 			removeWindowsService(t, "bothy-host-helper-"+u)
-			deleteWindowsProfile(u)
+			if err := deleteWindowsProfile(u); err != nil {
+				t.Logf("profile stays: %v", err)
+			}
 			_, _ = try("net", "user", u, "/delete")
 		}
 	}
@@ -239,6 +242,25 @@ func windowsFailureState(t *testing.T, users []string) {
 		for _, l := range tailLines(out, 40) {
 			t.Log("acl: " + l)
 		}
+		// icacls shows no owner, and HD11 refuses a folder another session user owns; the chain
+		// files HD11 walks in the folder are listed with theirs (V1-13/13).
+		owner, _ := try("powershell", "-NoProfile", "-Command", "(Get-Acl -LiteralPath '"+p+"').Owner")
+		t.Logf("owner: %s %s", p, strings.TrimSpace(owner))
+		for _, name := range hostdoctor.ChainFiles {
+			if c := filepath.Join(p, name); fileExists(c) {
+				o, _ := try("powershell", "-NoProfile", "-Command", "(Get-Acl -LiteralPath '"+c+"').Owner")
+				t.Logf("chain file: %s owner %s", c, strings.TrimSpace(o))
+			}
+		}
+	}
+	// The profiles the system knows (folder, SID, loaded) and the free space of the system drive:
+	// leftover profiles of earlier tests filled the drive (profile 80070070) in run 46131825212.
+	out, _ = try("powershell", "-NoProfile", "-Command",
+		"Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like '*bothy*' } | "+
+			"ForEach-Object { $_.LocalPath + ' ' + $_.SID + ' loaded=' + $_.Loaded }; "+
+			"'free C: ' + [math]::Round((Get-PSDrive C).Free / 1GB, 1) + ' GB'")
+	for _, l := range tailLines(out, 60) {
+		t.Log("profile: " + l)
 	}
 }
 
@@ -302,4 +324,10 @@ func windowsServicePID(name string) int {
 		}
 	}
 	return 0
+}
+
+// fileExists reports whether p exists (a link counts, whatever it points to).
+func fileExists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
 }

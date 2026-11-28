@@ -47,15 +47,16 @@ Platform runs (V1-13), read from run 42556146760 of 2026-11-09 on commit `7c46cb
   in an untouched home; `TestPlatform_TMT13` also reports `HD11 drive_root_writable`,
   `HD10 helper_untrusted` and `HD8 state_access_for_session_user`, and
   `TestPlatform_ServiceAccountGroups` got no answer of the host service. Since V1-13/11 a failed
-  test prints the ACLs of the folders on the way to the homes and working directories.
+  test prints the ACLs of the folders on the way to the homes and working directories; V1-13/13
+  fixes the missing answer (owner of the admin pipe) and the missed `session_user_is_service_user`
+  and prints owners, chain files, profiles and free space.
 - Windows, cause not known: from `TestPlatform_TMT29_Parts` on every `install` fails with
   `win.profile <session user>: profile 80070070` (the disk is full). Either the profiles of
   earlier tests stay behind or the system drive of the runner is too small for the suite.
 - macOS: run 46103059338 ran the whole suite; its causes are V1-13/2 to V1-13/5. The attach part
   of TM-T26 is not provable on the hosted runner, which runs without System Integrity Protection
-  (V1-13/7). Decided for the owner on 2026-11-28 (V1-13/10): `doctor` reports such a host as a
-  warning (`ok:true`), and TM-T26 checks that warning there; built with the follow-up ticket of
-  the remaining Windows causes.
+  (V1-13/7). Decided for the owner on 2026-11-28 (V1-13/10) and built in V1-13/13: `doctor` warns
+  with `sip_disabled` on such a host, and TM-T26 checks that warning there.
 - Linux: the folder a session user could write was `/opt` with its default ACL (V1-13/1).
 - No run on a Windows 10 or Windows 11 machine is recorded (M2 exit criterion 8, TM-T29 (i)).
 - Windows: of the three findings of D-M2-42-29, the overlapped handles of V1-13/9 settle the

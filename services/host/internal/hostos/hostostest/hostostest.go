@@ -40,6 +40,9 @@ type World struct {
 	GroupMap map[string][]hostos.Group
 	SudoOK   map[string]bool
 	Ptrace   int
+	// IntegrityOff is the answer of csrutil: System Integrity Protection disabled (doctor asks
+	// only on darwin).
+	IntegrityOff bool
 	// ListHook is called on every ReadDir; tests use it to move a fake clock during a scan.
 	ListHook func(path string)
 }
@@ -323,6 +326,12 @@ func (p probe) SudoWithoutPassword(context.Context) (bool, error) {
 	p.w.mu.Lock()
 	defer p.w.mu.Unlock()
 	return p.w.SudoOK[p.user], nil
+}
+
+func (p probe) IntegrityProtectionOff(context.Context) (bool, error) {
+	p.w.mu.Lock()
+	defer p.w.mu.Unlock()
+	return p.w.IntegrityOff, nil
 }
 
 func (p probe) PtraceScope() (int, error) {
