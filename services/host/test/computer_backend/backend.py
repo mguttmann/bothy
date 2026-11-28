@@ -183,6 +183,8 @@ class Backend:
         self.enabled = enabled
         self.locked = False
         self.session = ""
+        self.chosen = False  # the agent chose the screen with capture monitor 1
+        self.want_view = False  # the request being answered asked for the view
         self.keys_down: list[int] = []
         self.buttons_down: list[int] = []
         self.pending_lock: bool | None = None
@@ -245,16 +247,37 @@ class Backend:
         return {"id": "", "name": "", "signer": ""}
 
     def done(self, seq: int, code: str, **extra: Any) -> dict[str, Any]:
-        """Return a done message."""
+        """Return a done message with the view of the one X screen (decisions.d/FIX-CU-MONITOR.md)."""
+        app = self.app()
+        front = "visible" if app["id"] else "none"
         msg = {
             "op": "done",
             "seq": seq,
             "code": code,
-            "app": self.app(),
+            "app": app,
             "screen": self.screen(),
         }
+        if self.want_view:
+            # Only a host that asks gets it; an older host refuses unknown members of done.
+            msg["view"] = {
+                "monitor": 1,
+                "count": 1,
+                "main": True,
+                "chosen": self.chosen,
+                "front": front,
+                "front_monitor": 1 if app["id"] else 0,
+            }
         msg.update(extra)
         return msg
+
+    def overview(self) -> dict[str, Any]:
+        """Return the screens member: the one X screen and the focused app, if any."""
+        scr = self.screen()
+        app = self.app()
+        windows = []
+        if app["id"]:
+            windows.append({"app": app, "monitor": 1, "state": "visible", "frontmost": True})
+        return {"monitors": [dict(scr, main=True)], "windows": windows}
 
     def serve(self) -> None:
         """Answer the host service until the channel closes."""
@@ -292,11 +315,15 @@ class Backend:
     def handle(self, m: dict[str, Any]) -> None:
         """Handle one message of the host service."""
         op = m.get("op")
+        self.want_view = op == "screens" or m.get("view") is True
         if op == "show":
+            if self.session != m["session_id"]:
+                self.chosen = False
             self.session = m["session_id"]
         elif op == "hide":
             self.release()
             self.session = ""
+            self.chosen = False
         elif op == "release":
             self.release()
         elif op == "disable":
@@ -304,7 +331,15 @@ class Backend:
             self.release()
             self.send({"op": "state", "enabled": False})
         elif op == "capture":
+            monitor = m.get("monitor")
+            if monitor is not None and monitor not in (0, 1):
+                self.send(self.done(m["seq"], "invalid_action"))
+                return
+            if monitor is not None:
+                self.chosen = monitor == 1
             self.capture(m)
+        elif op == "screens":
+            self.send(self.done(m["seq"], "ok", screens=self.overview()))
         elif op == "position":
             p = self.root.query_pointer()
             self.send(self.done(m["seq"], "ok", cursor={"x": p.root_x, "y": p.root_y}))

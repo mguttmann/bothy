@@ -29,9 +29,24 @@ public final class MacCapturer: Capturer {
         _ = MainThread.sync { CGRequestScreenCaptureAccess() }
     }
 
-    public func activeScreen() throws -> ScreenGeometry {
-        let display = Self.displayOfFrontmostWindow() ?? CGMainDisplayID()
-        return try Self.geometry(of: display)
+    public func desktop(withApps: Bool) throws -> DesktopInfo {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
+            throw CaptureError.displayGone
+        }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { throw CaptureError.displayGone }
+        var monitors: [ScreenGeometry] = []
+        var main = 0
+        // A mirrored display shows another one's image; only the display it mirrors counts.
+        for id in ids.prefix(Int(count)) where CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay {
+            guard let geometry = try? Self.geometry(of: id) else { continue }
+            if id == CGMainDisplayID() { main = monitors.count }
+            monitors.append(geometry)
+        }
+        guard !monitors.isEmpty else { throw CaptureError.displayGone }
+        let (windows, frontHidden) = Self.windows(withApps: withApps)
+        return DesktopInfo(monitors: monitors, main: main, windows: windows, frontHidden: frontHidden)
     }
 
     public func capture(
@@ -67,29 +82,50 @@ public final class MacCapturer: Capturer {
 
     // MARK: Screens
 
-    /// The display under the center of the frontmost app's frontmost normal window.
-    private static func displayOfFrontmostWindow() -> CGDirectDisplayID? {
-        guard let pid = MainThread.sync({ NSWorkspace.shared.frontmostApplication?.processIdentifier }),
-            let windows = CGWindowListCopyWindowInfo(
-                [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]]
-        else { return nil }
-        // The list is ordered front to back; layer 0 holds normal windows.
-        for window in windows {
-            guard (window[kCGWindowOwnerPID as String] as? Int32) == pid,
+    /// The normal windows (layer 0) on screen, front to back, without the helper's own; the
+    /// first window of the frontmost app is the frontmost window. A frontmost app without a window
+    /// on screen (all minimized, hidden, or on another Space) is "hidden", except the Finder,
+    /// whose desktop is no window. Minimized windows are not on screen and so not listed. The
+    /// app of a window is named only for the overview (`withApps`), without the signer, which
+    /// the overview does not carry to the agent.
+    private static func windows(withApps: Bool) -> ([WindowInfo], Bool) {
+        let front = MainThread.sync { NSWorkspace.shared.frontmostApplication }
+        let frontPID = front?.processIdentifier
+        let own = getpid()
+        guard
+            let list = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return ([], frontPID != nil && frontPID != own) }
+        var names: [pid_t: AppIdentity] = [:]
+        var out: [WindowInfo] = []
+        var frontSeen = false
+        for window in list {
+            guard let pid = window[kCGWindowOwnerPID as String] as? Int32, pid != own,
                 (window[kCGWindowLayer as String] as? Int) == 0,
+                (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                 let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-                let rect = CGRect(dictionaryRepresentation: bounds)
+                let rect = CGRect(dictionaryRepresentation: bounds), rect.width > 1, rect.height > 1
             else { continue }
-            var display: CGDirectDisplayID = 0
-            var count: UInt32 = 0
-            if CGGetDisplaysWithPoint(CGPoint(x: rect.midX, y: rect.midY), 1, &display, &count)
-                == .success, count == 1
-            {
-                return display
+            let isFront = !frontSeen && pid == frontPID
+            if isFront { frontSeen = true }
+            var app = AppIdentity.unknown
+            if withApps {
+                if let known = names[pid] {
+                    app = known
+                } else {
+                    let running = MainThread.sync { NSRunningApplication(processIdentifier: pid) }
+                    app = AppIdentity(
+                        id: running?.bundleIdentifier ?? "", name: running?.localizedName ?? "", signer: "")
+                    names[pid] = app
+                }
             }
+            out.append(
+                WindowInfo(
+                    rect: Rect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height),
+                    app: app, frontmost: isFront))
         }
-        return nil
+        let finder = front?.bundleIdentifier == "com.apple.finder"
+        return (out, frontPID != nil && frontPID != own && !frontSeen && !finder)
     }
 
     private static func geometry(of display: CGDirectDisplayID) throws -> ScreenGeometry {

@@ -16,16 +16,19 @@ public protocol Capturer: AnyObject {
     /// the first time), so the person can switch it on there. Grants nothing.
     func registerForPermission()
 
-    /// The screen that holds the frontmost window, else the main screen.
-    /// - Returns: its geometry in the global display space.
+    /// The monitors and the visible top-level app windows front to back, from which the
+    /// controller picks the monitor to show (27 6.5 item 1, decisions.d/FIX-CU-MONITOR.md).
+    /// - Parameter withApps: name the app of every window (the overview); the choice alone needs
+    ///   no names, and naming every window's app on every answer would slow each action down.
+    /// - Returns: the desktop in the global display space.
     /// - Throws: when the operating system reports no screen.
-    func activeScreen() throws -> ScreenGeometry
+    func desktop(withApps: Bool) throws -> DesktopInfo
 
     /// Captures the screen or a region of it, without the indicator, scaled to a pixel size.
     ///
     /// The image stays in memory; it is never written to disk.
     /// - Parameters:
-    ///   - screen: the screen from `activeScreen()`.
+    ///   - screen: the monitor the controller picked from `desktop(withApps:)`.
     ///   - region: an area inside the screen in the global display space, nil for all of it.
     ///   - pixelWidth: width of the output image.
     ///   - pixelHeight: height of the output image.

@@ -42,6 +42,11 @@ public final class HelperController {
     private var reported: [String: JSONValue] = [:]
     /// The geometry of the last screen read, for the `screen` member of answers that read none.
     private var lastScreen = ScreenGeometry.unknown
+    /// The monitor of the shown session (Screens.swift); reset with every new session.
+    private var chooser = ScreenChooser()
+    /// The request being answered asked for the member `view` of `done`; an older host refuses
+    /// unknown members (decisions.d/FIX-CU-MONITOR.md D-FIX-CU-MONITOR-8). `screens` always gets it.
+    private var wantView = false
 
     /// Creates the controller.
     ///
@@ -241,8 +246,9 @@ public final class HelperController {
             // Always switch off: the generation names what the server saw, and a stale
             // disable can only make the person click again, never enable anything.
             if enablement.enabled { switchOff() } else { endLocally() }
-        case "capture", "do", "position":
+        case "capture", "do", "position", "screens":
             guard let seq = message["seq"]?.intValue else { return false }
+            wantView = op == "screens" || message["view"]?.boolValue == true
             request(op: op, seq: seq, message: message)
         default:
             log("channel fault: unknown op")
@@ -271,6 +277,7 @@ public final class HelperController {
             return
         }
         injector.releaseAll()
+        chooser.reset()  // a new session starts by following the frontmost window
         session = (sessionID, agent)
         indicator.show(agentName: agent) { [weak self] in self?.indicatorStopClicked() }
         do {
@@ -316,6 +323,7 @@ public final class HelperController {
     /// step runs even without a session, because the start uses it to clean up after a crash.
     private func endLocally() {
         session = nil
+        chooser.reset()
         interrupt.finish()
         injector.releaseAll()
         indicator.hide()
@@ -339,6 +347,7 @@ public final class HelperController {
         switch op {
         case "capture": capture(seq: seq, message: message)
         case "do": perform(seq: seq, message: message)
+        case "screens": screens(seq: seq)
         default: position(seq: seq)
         }
     }
@@ -360,14 +369,29 @@ public final class HelperController {
             answer(seq: seq, code: .osRefused)
             return
         }
-        let screen: ScreenGeometry
+        let desktop: DesktopInfo
         do {
-            screen = try capturer.activeScreen()
-            lastScreen = screen
+            desktop = try capturer.desktop(withApps: false)
         } catch {
             answer(seq: seq, code: .osRefused)
             return
         }
+        if let value = message["monitor"] {
+            // The agent's choice (decisions.d/FIX-CU-MONITOR.md): a number of the overview pins
+            // that monitor for the session, 0 follows the frontmost window again.
+            guard let number = value.intValue, number >= 0, number <= Int64(Int32.max),
+                chooser.choose(desktop, number: Int(number))
+            else {
+                answer(seq: seq, code: .invalidAction)
+                return
+            }
+        }
+        guard let view = chooser.view(desktop) else {
+            answer(seq: seq, code: .osRefused)
+            return
+        }
+        let screen = view.screen
+        lastScreen = screen
         var region: Rect?
         if let value = message["region"] {
             guard let x = value["x"]?.doubleValue, let y = value["y"]?.doubleValue,
@@ -402,7 +426,7 @@ public final class HelperController {
             return
         }
         answer(
-            seq: seq, code: .ok, screen: screen,
+            seq: seq, code: .ok, view: view,
             extra: [
                 "image": [
                     "format": .string(format.rawValue), "width": .int(Int64(size.width)),
@@ -410,6 +434,15 @@ public final class HelperController {
                 ]
             ])
         send(frame: .image(bytes))
+    }
+
+    private func screens(seq: Int64) {
+        guard let desktop = try? capturer.desktop(withApps: true), let view = chooser.view(desktop) else {
+            answer(seq: seq, code: .osRefused)
+            return
+        }
+        lastScreen = view.screen
+        answer(seq: seq, code: .ok, view: view, extra: ["screens": Screens.overview(desktop).json])
     }
 
     private func position(seq: Int64) {
@@ -589,23 +622,29 @@ public final class HelperController {
 
     // MARK: Answers and reports
 
-    /// Sends a `done` with the frontmost app and the screen geometry (27 9.4).
+    /// Sends a `done` with the frontmost app, the screen geometry and the `view` of the monitor
+    /// shown (27 9.4, decisions.d/FIX-CU-MONITOR.md).
     private func answer(
-        seq: Int64, code: ResultCode, screen: ScreenGeometry? = nil, extra: [String: JSONValue] = [:]
+        seq: Int64, code: ResultCode, view: ScreenView? = nil, extra: [String: JSONValue] = [:]
     ) {
-        let geometry = screen ?? currentScreen()
+        let shown = view ?? currentView()
         let app = code == .screenLocked ? AppIdentity.unknown : appInspector.frontmostApp()
         var members: [String: JSONValue] = [
             "op": "done", "seq": .int(seq), "code": .string(code.rawValue), "app": app.json,
-            "screen": geometry.json,
+            "screen": shown?.screen.json ?? lastScreen.json,
         ]
+        if let shown, wantView { members["view"] = shown.json }
         members.merge(extra) { _, new in new }
         send(.object(members))
     }
 
-    private func currentScreen() -> ScreenGeometry {
-        if let screen = try? capturer.activeScreen() { lastScreen = screen }
-        return lastScreen
+    /// The monitor shown now; nil when the platform reports none (the last geometry stands in).
+    private func currentView() -> ScreenView? {
+        guard let desktop = try? capturer.desktop(withApps: false), let view = chooser.view(desktop) else {
+            return nil
+        }
+        lastScreen = view.screen
+        return view
     }
 
     private func helloMembers() -> [String: JSONValue] {

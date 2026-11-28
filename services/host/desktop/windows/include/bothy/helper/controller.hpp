@@ -5,7 +5,7 @@
 /// The helper's logic (docs/spec/27-computer-use.md sections 4, 8.2 to 8.4 and 9.4; D-CU-02-6):
 /// the enablement with its generation, showing and hiding a session, the Esc and stop button ends,
 /// releasing every key and button on every end, lock and secure desktop gating, and the answers to
-/// `capture`, `do` and `position`. It talks to the operating system only through the interfaces of
+/// `capture`, `do`, `position` and `screens` on the monitor its ScreenChooser picks (screens.hpp). It talks to the operating system only through the interfaces of
 /// platform.hpp and is driven by one thread (the UI thread of the Win32 helper).
 
 #include <atomic>
@@ -17,6 +17,7 @@
 
 #include "bothy/helper/codec.hpp"
 #include "bothy/helper/platform.hpp"
+#include "bothy/helper/screens.hpp"
 
 namespace bothy::helper {
 
@@ -196,14 +197,16 @@ class Controller {
                         std::optional<Point> click_at = std::nullopt);
   LockState refresh_lock();
   json::Value screen_json(const std::optional<ScreenInfo>& screen) const;
-  void answer(std::int64_t seq, const char* code, const AppIdentity& app,
-              const std::optional<ScreenInfo>& screen);
+  // The monitor the session shows now (ScreenChooser over the platform's desktop).
+  std::optional<View> current_view();
+  void answer(std::int64_t seq, const char* code, const AppIdentity& app, const std::optional<View>& view);
   bool handle_show(const json::Value& object);
   bool handle_hide(const json::Value& object);
   bool handle_disable(const json::Value& object);
   bool handle_capture(const json::Value& object);
   bool handle_do(const json::Value& object);
   bool handle_position(const json::Value& object);
+  bool handle_screens(const json::Value& object);
   const char* gate();
   const char* take_interrupt();
 
@@ -215,6 +218,8 @@ class Controller {
   LockState lock_;
   bool connected_ = false;
   std::vector<Held> held_;
+  ScreenChooser chooser_;  // the monitor of the shown session; reset with every new session
+  bool want_view_ = false;  // the request being answered asked for the member view of done
 };
 
 }  // namespace bothy::helper

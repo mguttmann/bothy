@@ -75,7 +75,11 @@ type fakeHelper struct {
 	capCode, posCode string
 	noCursor         bool
 	cursor           XY
-	gotOp            chan string
+	// view, when set, goes into every done as the member view (decisions.d/FIX-CU-MONITOR.md);
+	// overview answers screens.
+	view     *View
+	overview *Overview
+	gotOp    chan string
 }
 
 // connect attaches a new fake helper with hello h to the rig's helper channel.
@@ -133,21 +137,31 @@ func (f *fakeHelper) loop() {
 		f.ops = append(f.ops, msg)
 		scr, img, w, h, code, cur := f.scr, f.img, f.imgW, f.imgH, f.doCode, f.cursor
 		capCode, posCode, noCursor := f.capCode, f.posCode, f.noCursor
+		view, overview := f.view, f.overview
 		f.mu.Unlock()
 		app := AppID{ID: "com.example.editor", Name: "Editor", Signer: "EXAMPLE123"}
+		asked := func(want bool) *View {
+			if want {
+				return view
+			}
+			return nil
+		}
 		switch m := msg.(type) {
 		case *Capture:
 			if capCode != "" {
 				f.send(Done{Op: OpDone, Seq: m.Seq, Code: capCode, App: app, Screen: scr})
 				break
 			}
-			f.send(Done{Op: OpDone, Seq: m.Seq, Code: CodeOK, App: app, Screen: scr, Image: &ImageInfo{Format: m.Format, Width: w, Height: h, Bytes: int64(len(img))}})
+			f.send(Done{Op: OpDone, Seq: m.Seq, Code: CodeOK, App: app, Screen: scr, View: asked(m.View),
+				Image: &ImageInfo{Format: m.Format, Width: w, Height: h, Bytes: int64(len(img))}})
 			f.sendImage(img)
+		case *ScreensMsg:
+			f.send(Done{Op: OpDone, Seq: m.Seq, Code: CodeOK, App: app, Screen: scr, View: view, Screens: overview})
 		case *Do:
 			if code == "" {
 				code = CodeOK
 			}
-			f.send(Done{Op: OpDone, Seq: m.Seq, Code: code, App: app, Screen: scr})
+			f.send(Done{Op: OpDone, Seq: m.Seq, Code: code, App: app, Screen: scr, View: asked(m.View)})
 		case *Position:
 			switch {
 			case posCode != "":
@@ -155,7 +169,7 @@ func (f *fakeHelper) loop() {
 			case noCursor:
 				f.send(Done{Op: OpDone, Seq: m.Seq, Code: CodeOK, App: app, Screen: scr})
 			default:
-				f.send(Done{Op: OpDone, Seq: m.Seq, Code: CodeOK, App: app, Screen: scr, Cursor: &cur})
+				f.send(Done{Op: OpDone, Seq: m.Seq, Code: CodeOK, App: app, Screen: scr, Cursor: &cur, View: asked(m.View)})
 			}
 		}
 		select {
@@ -463,7 +477,7 @@ func (r *rig) handshake(sid string, edit func(map[string]any)) (*device, bool) {
 		}
 		var p2 map[string]any
 		if json.Unmarshal(p, &p2) != nil || p2["v"] != float64(1) || p2["platform"] != "macos" || p2["host_version"] != "1.0.0" ||
-			!slices.Contains(asSlice(p2["features"]), any("quick")) {
+			!slices.Contains(asSlice(p2["features"]), any("quick")) || !slices.Contains(asSlice(p2["features"]), any("screens")) {
 			r.t.Errorf("message 2 payload %s", p)
 		}
 		return &device{t: r.t, s: s, tr: tr}, true

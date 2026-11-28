@@ -72,7 +72,7 @@ enum class ImageFormat { Jpeg, Png };
 /// What the Capturer is asked to produce: the pixels `source` of `screen`'s native image, scaled to
 /// `out_width` x `out_height` and encoded in memory.
 struct CaptureRequest {
-  ScreenInfo screen;          ///< the screen returned by Capturer::screen()
+  ScreenInfo screen;          ///< the monitor the Controller picked from Capturer::desktop()
   PixelRect source;           ///< the part of the native image, in its pixels
   int out_width = 0;          ///< width of the encoded image
   int out_height = 0;         ///< height of the encoded image
@@ -80,14 +80,35 @@ struct CaptureRequest {
   int quality = 0;            ///< JPEG quality from the request (1 to 100); ignored for PNG
 };
 
+/// One top-level app window as the platform reports it.
+struct WindowInfo {
+  Rect rect;               ///< its frame in screen space; for a minimized window the restored frame
+  AppIdentity app;         ///< the app that owns it
+  bool minimized = false;  ///< minimized
+  bool frontmost = false;  ///< the frontmost (foreground) window
+};
+
+/// What the platform reports at one moment.
+struct DesktopInfo {
+  std::vector<ScreenInfo> monitors;  ///< every monitor, in any order
+  std::size_t main = 0;              ///< index of the main monitor in `monitors`
+  std::vector<WindowInfo> windows;   ///< visible top-level app windows, front to back
+  /// True when the frontmost window exists but is not in `windows` because it is not shown.
+  bool front_hidden = false;
+};
+
 /// Captures the screen. Implementations exclude the indicator from the image and never write an
 /// image to disk (27 section 6.5, brief "Definition of done").
 class Capturer {
  public:
   virtual ~Capturer() = default;
-  /// @return the screen of the frontmost window, else the main screen (27 6.5 item 1), or
-  ///         std::nullopt when the system does not tell (answered `os_refused`).
-  virtual std::optional<ScreenInfo> screen() = 0;
+  /// @return the monitors and the visible top-level app windows front to back (screens.hpp), from
+  ///         which the Controller picks the monitor to show (27 6.5 item 1,
+  ///         decisions.d/FIX-CU-MONITOR.md), or std::nullopt when the system does not tell
+  ///         (answered `os_refused`).
+  /// @param with_apps name the app of every window (the overview); the choice alone needs no
+  ///        names, and naming every window's app on every answer would slow each action down.
+  virtual std::optional<DesktopInfo> desktop(bool with_apps) = 0;
   /// Captures and encodes.
   /// @param request what to capture.
   /// @return the encoded bytes, or std::nullopt when the operating system refused (answered

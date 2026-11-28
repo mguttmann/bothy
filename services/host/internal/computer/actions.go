@@ -27,7 +27,11 @@ const (
 	actType           = "type"
 	actKey            = "key"
 	actWait           = "wait"
+	actScreens        = "screens"
 )
+
+// argMonitor is the agent's choice of a monitor for screenshot (decisions.d/FIX-CU-MONITOR.md).
+const argMonitor = "monitor"
 
 // Members of args that several actions share.
 const (
@@ -40,7 +44,7 @@ const (
 // allowedArgs are the members of args per action; scale_id belongs to every action with a
 // coordinate or a region (27 6.2: all coordinates are pixels of the screenshot named by scale_id).
 var allowedArgs = map[string][]string{
-	actScreenshot:     {},
+	actScreenshot:     {argMonitor},
 	actZoom:           {argRegion, argScaleID},
 	actLeftClick:      {argCoordinate, argScaleID, argModifiers},
 	actRightClick:     {argCoordinate, argScaleID, argModifiers},
@@ -53,6 +57,7 @@ var allowedArgs = map[string][]string{
 	actType:           {"text"},
 	actKey:            {"keys", "repeat"},
 	actWait:           {"duration_ms"},
+	actScreens:        {},
 }
 
 // requiredArgs are the members each action needs.
@@ -87,6 +92,7 @@ type args struct {
 	Keys       string   `json:"keys"`
 	Repeat     *int64   `json:"repeat"`
 	DurationMs int64    `json:"duration_ms"`
+	Monitor    *int64   `json:"monitor"`
 }
 
 // parseArgs decodes and checks the arguments of action; false means invalid_action.
@@ -146,6 +152,8 @@ func validArgs(action string, a args, s control.ComputerSettings) bool {
 		return a.Keys != "" && (a.Repeat == nil || (*a.Repeat >= 1 && *a.Repeat <= s.KeyRepeatMax))
 	case actWait:
 		return a.DurationMs >= 0 && a.DurationMs <= s.WaitMaxMs
+	case actScreenshot:
+		return a.Monitor == nil || *a.Monitor >= 0
 	}
 	return true
 }
@@ -164,6 +172,8 @@ type outcome struct {
 	height  int64
 	scaleID int64
 	cursor  *frame.Point
+	view    *frame.ScreenView // the monitor of the image or overview, from a helper that reports it
+	screens *frame.Screens    // the overview of screens
 }
 
 // act runs one action and sends its result (27 6.4); the helper is asked only after every check
@@ -171,6 +181,10 @@ type outcome struct {
 func (s *csession) act(a frame.Action) {
 	s.count(a.Action)
 	defer s.reportState(false)
+	if a.Action == actScreens {
+		// Set before the lock check: a C1 that sent screens knows the members, locked or not.
+		s.screensOn = true
+	}
 	if s.paused() {
 		s.sendResult(frame.Result{Seq: a.Seq, Code: CodeScreenLocked, App: s.frontApp()}, nil, 0)
 		return
@@ -180,8 +194,12 @@ func (s *csession) act(a frame.Action) {
 		clear(o.img)
 		return
 	}
-	s.sendResult(frame.Result{Seq: a.Seq, Code: o.code, Width: o.width, Height: o.height, ScaleID: o.scaleID, App: s.frontApp(), Cursor: o.cursor},
-		o.img, o.format)
+	r := frame.Result{Seq: a.Seq, Code: o.code, Width: o.width, Height: o.height, ScaleID: o.scaleID, App: s.frontApp(), Cursor: o.cursor}
+	if s.screensOn && o.code == CodeOK {
+		// Only a device that sent screens knows these members; an older one would refuse them.
+		r.Screen, r.Screens = o.view, o.screens
+	}
+	s.sendResult(r, o.img, o.format)
 }
 
 // run1 executes a and returns its outcome; quick drops the image of an input action and of wait
@@ -193,13 +211,15 @@ func (s *csession) run1(a frame.Action) outcome {
 	}
 	switch a.Action {
 	case actScreenshot:
-		return s.capture(nil, -1)
+		return s.capture(nil, -1, ar.Monitor)
+	case actScreens:
+		return s.screens()
 	case actZoom:
 		r, code := s.scale.Region(ar.ScaleID, ar.Region[0], ar.Region[1], ar.Region[2], ar.Region[3])
 		if code != "" {
 			return outcome{code: code}
 		}
-		return s.capture(&r, ar.ScaleID)
+		return s.capture(&r, ar.ScaleID, nil)
 	case actCursorPosition:
 		return s.position()
 	case actWait:
@@ -218,7 +238,7 @@ func (s *csession) run1(a frame.Action) outcome {
 			return o
 		case quietCapped:
 		}
-		return s.capture(nil, -1)
+		return s.capture(nil, -1, nil)
 	}
 	return s.input(a.Action, ar, a.Quick)
 }
@@ -227,7 +247,7 @@ func (s *csession) run1(a frame.Action) outcome {
 // computer.auto_screenshot is on, after the screen became quiet but at most computer.settle
 // (quiet.go); with quick only the pause of quickPause and no image.
 func (s *csession) input(action string, ar args, quick bool) outcome {
-	d := Do{Op: OpDo, Action: action, Modifiers: ar.Modifiers, Direction: ar.Direction, Amount: ar.Amount, Text: ar.Text, Keys: ar.Keys}
+	d := Do{Op: OpDo, Action: action, Modifiers: ar.Modifiers, Direction: ar.Direction, Amount: ar.Amount, Text: ar.Text, Keys: ar.Keys, View: true}
 	if ar.Repeat != nil {
 		d.Repeat = *ar.Repeat
 	}
@@ -265,7 +285,7 @@ func (s *csession) input(action string, ar args, quick bool) outcome {
 		return o
 	case quietCapped:
 	}
-	if o := s.capture(nil, -1); o.code == CodeOK {
+	if o := s.capture(nil, -1, nil); o.code == CodeOK {
 		return o
 	}
 	return outcome{code: CodeOK}
@@ -281,9 +301,15 @@ func (s *csession) observe(d Done) {
 
 // capture asks the helper for a screenshot (JPEG) or, with region, a zoom (PNG); a screenshot gets
 // the scale ID of its geometry, a zoom keeps zoomID, the screenshot space of its region (27 6.4).
-func (s *csession) capture(region *Rect, zoomID int64) outcome {
+// monitor, when set, is the agent's choice of a monitor (decisions.d/FIX-CU-MONITOR.md).
+func (s *csession) capture(region *Rect, zoomID int64, monitor *int64) outcome {
 	set := s.o.Settings
-	c := Capture{Op: OpCapture, MaxEdge: set.ImageMaxEdge, Format: frame.FormatJPEG, Quality: set.JPEGQuality, Region: region}
+	if monitor != nil && !s.helperViews() {
+		// An older helper would ignore the choice and show another monitor than asked.
+		return outcome{code: CodeInvalidAction}
+	}
+	c := Capture{Op: OpCapture, MaxEdge: set.ImageMaxEdge, Format: frame.FormatJPEG, Quality: set.JPEGQuality, Region: region, Monitor: monitor,
+		View: true}
 	format := formatJPEG
 	if region != nil {
 		c.Format, c.Quality, format = frame.FormatPNG, 100, formatPNG
@@ -311,14 +337,88 @@ func (s *csession) capture(region *Rect, zoomID int64) outcome {
 	if region == nil {
 		id = s.scale.Assign(r.Done.Screen, r.Done.Image.Width, r.Done.Image.Height)
 	}
-	return outcome{code: CodeOK, img: r.Image, format: format, width: r.Done.Image.Width, height: r.Done.Image.Height, scaleID: id}
+	return outcome{code: CodeOK, img: r.Image, format: format, width: r.Done.Image.Width, height: r.Done.Image.Height, scaleID: id,
+		view: viewOf(r.Done)}
+}
+
+// screens asks the helper for the overview of the monitors and windows (decisions.d/FIX-CU-MONITOR.md).
+func (s *csession) screens() outcome {
+	if !s.helperViews() {
+		// An older helper closes the channel at the unknown op screens; the host refuses instead.
+		return outcome{code: CodeOSRefused}
+	}
+	seq := s.m.c.Helper.NextSeq()
+	r, err := s.m.c.Helper.Request(s.ctx, seq, ScreensMsg{Op: OpScreens, Seq: seq})
+	if err != nil {
+		return outcome{code: CodeOSRefused}
+	}
+	s.observe(r.Done)
+	if r.Done.Code != CodeOK {
+		return outcome{code: r.Done.Code}
+	}
+	v, o := viewOf(r.Done), overviewOf(r.Done.Screens)
+	if v == nil || o == nil {
+		return outcome{code: CodeOSRefused}
+	}
+	return outcome{code: CodeOK, view: v, screens: o}
+}
+
+// helperViews reports whether the helper knows the monitors; before its first answer with a view
+// it asks for the pointer position with view once to find out.
+func (s *csession) helperViews() bool {
+	h := s.m.c.Helper
+	if h.Views() {
+		return true
+	}
+	seq := h.NextSeq()
+	r, err := h.Request(s.ctx, seq, Position{Op: OpPosition, Seq: seq, View: true})
+	if err != nil {
+		return false
+	}
+	s.observe(r.Done)
+	return r.Done.View != nil
+}
+
+// viewOf returns the member screen of cu_result from a done, nil when the helper reported no view
+// or one that does not fit (it is never passed on half checked).
+func viewOf(d Done) *frame.ScreenView {
+	v := d.View
+	if v == nil {
+		return nil
+	}
+	sv := &frame.ScreenView{Monitor: v.Monitor, Count: v.Count, Main: v.Main, Chosen: v.Chosen, X: d.Screen.X, Y: d.Screen.Y,
+		Width: d.Screen.Width, Height: d.Screen.Height, Front: v.Front, FrontMonitor: v.FrontMonitor}
+	if !frame.ValidScreenView(sv) {
+		return nil
+	}
+	return sv
+}
+
+// overviewOf returns the member screens of cu_result from the overview of a done, nil when it is
+// missing or does not fit.
+func overviewOf(o *Overview) *frame.Screens {
+	if o == nil {
+		return nil
+	}
+	out := &frame.Screens{Monitors: make([]frame.ScreenMonitor, 0, len(o.Monitors)), Windows: make([]frame.ScreenWindow, 0, len(o.Windows))}
+	for _, m := range o.Monitors {
+		out.Monitors = append(out.Monitors, frame.ScreenMonitor{X: m.X, Y: m.Y, Width: m.Width, Height: m.Height, Scale: m.Scale, Main: m.Main})
+	}
+	for _, w := range o.Windows {
+		out.Windows = append(out.Windows, frame.ScreenWindow{App: frame.App{ID: w.App.ID, Name: w.App.Name}, Monitor: w.Monitor, State: w.State,
+			Frontmost: w.Frontmost})
+	}
+	if !frame.ValidScreens(out) {
+		return nil
+	}
+	return out
 }
 
 // position answers cursor_position from the helper's pointer position in pixels of the current
 // screenshot geometry; without one it takes a capture first to learn it and drops the image.
 func (s *csession) position() outcome {
 	seq := s.m.c.Helper.NextSeq()
-	r, err := s.m.c.Helper.Request(s.ctx, seq, Position{Op: OpPosition, Seq: seq})
+	r, err := s.m.c.Helper.Request(s.ctx, seq, Position{Op: OpPosition, Seq: seq, View: true})
 	if err != nil {
 		return outcome{code: CodeOSRefused}
 	}
@@ -328,7 +428,7 @@ func (s *csession) position() outcome {
 	}
 	id := s.scale.Current()
 	if id == 0 {
-		o := s.capture(nil, -1)
+		o := s.capture(nil, -1, nil)
 		clear(o.img)
 		if o.code != CodeOK {
 			return outcome{code: o.code}

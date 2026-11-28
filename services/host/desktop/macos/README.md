@@ -32,7 +32,10 @@ What it does:
   anything is reported (D-CU-02-6).
 - **Esc.** A real Esc ends the session with `local_escape` and is swallowed; an Esc the helper
   sends for the agent passes to the app and stops nothing (27 8.4 item 4).
-- **Capture.** The screen with the frontmost window, else the main screen, in native resolution
+- **Capture.** One monitor (`Screens.swift`, decisions.d/FIX-CU-MONITOR.md): the one the agent
+  chose with `monitor`, else the monitor with the largest part of the frontmost window, else the
+  one shown last in the session, at first the main one; `screens` answers the overview of the
+  monitors and windows. In native resolution
   scaled into the request's `max_edge` (from `computer.image_max_edge`), JPEG or PNG; `region`
   for `zoom`. The helper's own windows, the indicator included, are excluded from every image.
   Images stay in memory and are never written to disk.

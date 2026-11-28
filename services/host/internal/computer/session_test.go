@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -619,4 +620,102 @@ func TestQuickActions(t *testing.T) {
 	}
 	d.sendFrame(frame.Close())
 	r.n.waitEnded(t, sidA)
+}
+
+// TestScreens covers the feature screens (decisions.d/FIX-CU-MONITOR.md): the overview, the
+// choice of a monitor passed to the helper, and the members screen and screens of cu_result only
+// after the device sent screens, so an older device never receives them.
+func TestScreens(t *testing.T) {
+	r := newRig(t)
+	fh := r.connect(hello())
+	r.waitState(func(s HelperState) bool { return s.Connected })
+	fh.mu.Lock()
+	fh.scr = Screen{X: -2560, Y: 0, Width: 2560, Height: 1440, Scale: 1}
+	fh.view = &View{Monitor: 1, Count: 4, Main: false, Chosen: true, Front: frame.FrontCovered, FrontMonitor: 1}
+	fh.overview = &Overview{
+		Monitors: []Monitor{{X: -2560, Width: 2560, Height: 1440, Scale: 1}, {Width: 2560, Height: 1440, Scale: 1, Main: true},
+			{X: 3, Y: -1440, Width: 2560, Height: 1440, Scale: 1}, {X: 2560, Width: 2560, Height: 1440, Scale: 1}},
+		Windows: []Window{{App: AppID{ID: "chrome.exe", Name: "Google Chrome", Signer: "Google LLC"}, Monitor: 1, State: frame.FrontVisible},
+			{App: AppID{ID: "discord.exe", Name: "Discord"}, Monitor: 1, State: frame.FrontCovered, Frontmost: true}},
+	}
+	fh.mu.Unlock()
+	d, _ := r.open(sidA)
+
+	// Before screens: the result has no new member, whatever the helper reports.
+	res, _, _ := d.action(actScreenshot, `{}`)
+	if res.Code != CodeOK || res.Screen != nil || res.Screens != nil {
+		t.Fatalf("screenshot before screens %+v", res)
+	}
+	res, img, _ := d.action(actScreens, `{}`)
+	if res.Code != CodeOK || res.Image || img != nil || res.Screens == nil || res.Screen == nil {
+		t.Fatalf("screens %+v", res)
+	}
+	if len(res.Screens.Monitors) != 4 || !res.Screens.Monitors[1].Main || len(res.Screens.Windows) != 2 ||
+		res.Screens.Windows[1].App != (frame.App{ID: "discord.exe", Name: "Discord"}) || res.Screens.Windows[1].State != frame.FrontCovered {
+		t.Errorf("overview %+v", res.Screens)
+	}
+	want := frame.ScreenView{Monitor: 1, Count: 4, Chosen: true, X: -2560, Width: 2560, Height: 1440, Front: frame.FrontCovered, FrontMonitor: 1}
+	if *res.Screen != want {
+		t.Errorf("view %+v, want %+v", *res.Screen, want)
+	}
+	if n := len(fh.opsOf(OpScreens)); n != 1 {
+		t.Errorf("%d screens ops", n)
+	}
+
+	res, _, _ = d.action(actScreenshot, `{"monitor":1}`)
+	if res.Code != CodeOK || res.Screen == nil || *res.Screen != want || res.Screens != nil {
+		t.Errorf("screenshot with monitor %+v", res)
+	}
+	caps := fh.opsOf(OpCapture)
+	if c := caps[len(caps)-1].(*Capture); c.Monitor == nil || *c.Monitor != 1 {
+		t.Errorf("capture %+v", c)
+	}
+	// The automatic image of an action carries the view too; its capture names no monitor.
+	res, _, _ = d.action(actKey, `{"keys":"Return"}`)
+	if res.Code != CodeOK || !res.Image || res.Screen == nil {
+		t.Errorf("key %+v", res)
+	}
+	caps = fh.opsOf(OpCapture)
+	if c := caps[len(caps)-1].(*Capture); c.Monitor != nil {
+		t.Errorf("automatic capture named monitor %d", *c.Monitor)
+	}
+	for _, bad := range []string{`{"monitor":-1}`, `{"monitor":"1"}`, `{"monitor":1.5}`, `{"scale_id":1}`} {
+		if res, _, _ := d.action(actScreenshot, bad); res.Code != CodeInvalidAction {
+			t.Errorf("screenshot %s: %+v", bad, res)
+		}
+	}
+	if res, _, _ := d.action(actScreens, `{"monitor":1}`); res.Code != CodeInvalidAction {
+		t.Errorf("screens with an argument: %+v", res)
+	}
+
+	for _, op := range []string{OpCapture, OpDo, OpPosition} {
+		for _, m := range fh.opsOf(op) {
+			if v := reflect.ValueOf(m).Elem().FieldByName("View"); !v.Bool() {
+				t.Errorf("%s without view: %+v", op, m)
+			}
+		}
+	}
+	d.sendFrame(frame.Close())
+	r.n.waitEnded(t, sidA)
+
+	// An older helper answers without the view: the host never sends it screens (it would close
+	// the channel at the unknown op) and refuses a monitor it would ignore.
+	old := newRig(t)
+	oh := old.connect(hello())
+	old.waitState(func(s HelperState) bool { return s.Connected })
+	od, _ := old.open(sidB)
+	if res, _, _ := od.action(actScreens, `{}`); res.Code != CodeOSRefused {
+		t.Errorf("screens at an older helper %+v", res)
+	}
+	if res, _, _ := od.action(actScreenshot, `{"monitor":1}`); res.Code != CodeInvalidAction {
+		t.Errorf("monitor at an older helper %+v", res)
+	}
+	if res, _, _ := od.action(actScreenshot, `{}`); res.Code != CodeOK || res.Screen != nil {
+		t.Errorf("screenshot at an older helper %+v", res)
+	}
+	if n := len(oh.opsOf(OpScreens)); n != 0 {
+		t.Errorf("an older helper got %d screens ops", n)
+	}
+	od.sendFrame(frame.Close())
+	old.n.waitEnded(t, sidB)
 }

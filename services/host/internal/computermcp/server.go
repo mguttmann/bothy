@@ -107,7 +107,7 @@ func (s *Server) dispatch(ctx context.Context, name string, args json.RawMessage
 
 // parseNoArgs accepts an empty object.
 func parseNoArgs(raw json.RawMessage) (map[string]any, actionArgs, error) {
-	return parseAction(actScreenshot, raw)
+	return parseAction(actScreens, raw)
 }
 
 // listDesktops asks the runner for the desktops (27 10.2).
@@ -182,7 +182,47 @@ func (s *Server) openSession(ctx context.Context, raw json.RawMessage) callResul
 	if sess.state == "paused" {
 		return callResult{text: text + " The screen is locked: actions answer screen_locked until the owner unlocks it. Take a screenshot to see the screen after the unlock."}
 	}
-	return s.firstImage(ctx, sess, text)
+	overview, err := s.firstOverview(ctx, sess)
+	if err != nil {
+		return s.sessionFailure(err)
+	}
+	return s.firstImage(ctx, sess, text+overview)
+}
+
+// firstOverview returns the overview of the monitors as a line block for open_session at a host
+// with the feature screens, so the agent sees where every app is before its first action
+// (decisions.d/FIX-CU-MONITOR.md); empty at an older host or when the overview fails.
+func (s *Server) firstOverview(ctx context.Context, sess *session) (string, error) {
+	if !sess.screens || sess.overviewShown {
+		return "", nil
+	}
+	r, err := sess.do(ctx, actScreens, json.RawMessage(`{}`), false)
+	if err != nil {
+		return "", err
+	}
+	// Only a locked screen is worth another try; any other refusal (an older helper) stays.
+	sess.overviewShown = r.code != CodeScreenLocked
+	if r.code != codeOK || r.screens == nil {
+		return "", nil
+	}
+	return "\n" + overviewText(r.screens, r.screen), nil
+}
+
+// withOverview runs an action tool after the overview a session still owes the agent (an open
+// while the screen was locked): the overview text goes before the result's text.
+func (s *Server) withOverview(ctx context.Context, sess *session, name string, run func() callResult) callResult {
+	if name == actScreens {
+		return run()
+	}
+	overview, err := s.firstOverview(ctx, sess)
+	if err != nil {
+		return s.sessionFailure(err)
+	}
+	r := run()
+	if overview != "" {
+		r.text = strings.TrimPrefix(overview, "\n") + "\n" + r.text
+	}
+	return r
 }
 
 // firstImage takes the first screenshot of an active session, so the agent sees the screen
@@ -290,6 +330,9 @@ func (s *Server) prepare(sess *session, action string, raw json.RawMessage) (ste
 	if err != nil {
 		return step{}, err
 	}
+	if !sess.screens && (action == actScreens || a.Monitor != nil) {
+		return step{}, fmt.Errorf("this desktop's host does not offer the choice of a monitor yet (an older version); screenshots show the monitor of the frontmost window")
+	}
 	if usesScale(action) && a.ScaleID == nil {
 		if sess.lastScale == 0 {
 			return step{}, fmt.Errorf("%s needs a scale_id: take a screenshot first", action)
@@ -313,11 +356,16 @@ func (s *Server) single(ctx context.Context, name string, raw json.RawMessage) c
 	if err != nil {
 		return failure(CodeInvalidAction, err.Error())
 	}
-	r, err := s.run(ctx, sess, st, false)
-	if err != nil {
-		return s.sessionFailure(err)
-	}
-	return withState(sess, render(name, r, nil))
+	return s.withOverview(ctx, sess, name, func() callResult {
+		r, err := s.run(ctx, sess, st, false)
+		if err != nil {
+			return s.sessionFailure(err)
+		}
+		if name == actScreens && r.code == codeOK && r.screens != nil {
+			sess.overviewShown = true
+		}
+		return withState(sess, render(name, r, nil))
+	})
 }
 
 // withState adds the line of a paused session (27 8.2): the screen is locked, and the next
@@ -376,6 +424,11 @@ func (s *Server) batch(ctx context.Context, raw json.RawMessage) callResult {
 	if err != nil {
 		return failure(CodeInvalidAction, err.Error())
 	}
+	return s.withOverview(ctx, sess, toolBatch, func() callResult { return s.runBatch(ctx, sess, names, items) })
+}
+
+// runBatch runs the checked items of a batch.
+func (s *Server) runBatch(ctx context.Context, sess *session, names []string, items []json.RawMessage) callResult {
 	var lines []string
 	var last result
 	failed := false
@@ -438,10 +491,15 @@ func (s *Server) batchItem(ctx context.Context, sess *session, name string, raw 
 	case r.code != codeOK:
 		return r, failure(r.code, "").text, false
 	}
+	if r.screens != nil {
+		// The overview of a screens item is its line; batch keeps only the last image.
+		sess.overviewShown = true
+		return r, "ok\n" + overviewText(r.screens, r.screen), true
+	}
 	return r, "ok" + cursorText(r), true
 }
 
-// isAction reports whether name is one of the thirteen actions.
+// isAction reports whether name is one of the actions.
 func isAction(name string) bool {
 	_, ok := argRules[name]
 	return ok
@@ -475,6 +533,11 @@ func render(name string, r result, lines []string) callResult {
 		if r.format == "png" {
 			out.mime = "image/png"
 		}
+	}
+	if r.screens != nil {
+		b.WriteString("\n" + overviewText(r.screens, r.screen))
+	} else if r.screen != nil && r.img != nil {
+		b.WriteString("\n" + screenText(r.screen))
 	}
 	if r.app.ID != "" || r.app.Name != "" {
 		fmt.Fprintf(&b, "\nfrontmost app: %s (%s)", r.app.Name, r.app.ID)

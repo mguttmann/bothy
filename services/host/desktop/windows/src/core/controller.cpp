@@ -95,6 +95,39 @@ Value app_json(const AppIdentity& app) {
   return Value::object({{"id", app.id}, {"name", app.name}, {"signer", app.signer}});
 }
 
+Value int_json(std::size_t v) { return Value(static_cast<std::int64_t>(v)); }
+
+// The `view` member of `done`: which monitor is shown and where the frontmost window is.
+Value view_json(const View& v) {
+  return Value::object({{"monitor", int_json(v.monitor)},
+                        {"count", int_json(v.count)},
+                        {"main", v.main},
+                        {"chosen", v.chosen},
+                        {"front", front_state_name(v.front)},
+                        {"front_monitor", int_json(v.front_monitor)}});
+}
+
+// The `screens` member of the answer to `screens`: the numbered monitors and the windows.
+Value overview_json(const Overview& o) {
+  Value::Array monitors;
+  for (const NumberedMonitor& m : o.monitors) {
+    monitors.push_back(Value::object({{"x", m.screen.x},
+                                      {"y", m.screen.y},
+                                      {"width", m.screen.width},
+                                      {"height", m.screen.height},
+                                      {"scale", m.screen.scale},
+                                      {"main", m.main}}));
+  }
+  Value::Array windows;
+  for (const OverviewWindow& w : o.windows) {
+    windows.push_back(Value::object({{"app", app_json(w.app)},
+                                     {"monitor", int_json(w.monitor)},
+                                     {"state", front_state_name(w.state)},
+                                     {"frontmost", w.frontmost}}));
+  }
+  return Value::object({{"monitors", Value(std::move(monitors))}, {"windows", Value(std::move(windows))}});
+}
+
 }  // namespace
 
 bool InputEvent::operator==(const InputEvent& o) const {
@@ -181,6 +214,7 @@ void Controller::end_session() {
   p_.indicator.hide();
   p_.waker.allow_sleep();
   session_.reset();
+  chooser_.reset();
   if (interrupt_ != nullptr) interrupt_->set_shown(std::string());
 }
 
@@ -300,25 +334,38 @@ Value Controller::screen_json(const std::optional<ScreenInfo>& s) const {
   return Value::object({{"x", v.x}, {"y", v.y}, {"width", v.width}, {"height", v.height}, {"scale", v.scale}});
 }
 
+std::optional<View> Controller::current_view() {
+  std::optional<DesktopInfo> desktop = p_.capturer.desktop(false);
+  if (!desktop) return std::nullopt;
+  return chooser_.view(*desktop);
+}
+
 void Controller::answer(std::int64_t seq, const char* code, const AppIdentity& app,
-                        const std::optional<ScreenInfo>& screen) {
-  send(Value::object({{"op", "done"},
-                      {"seq", seq},
-                      {"code", code},
-                      {"app", app_json(app)},
-                      {"screen", screen_json(screen)}}));
+                        const std::optional<View>& view) {
+  Value done = Value::object({{"op", "done"},
+                              {"seq", seq},
+                              {"code", code},
+                              {"app", app_json(app)},
+                              {"screen", screen_json(view ? std::optional<ScreenInfo>(view->screen) : std::nullopt)}});
+  if (view && want_view_) done.set("view", view_json(*view));
+  send(done);
 }
 
 bool Controller::on_frame(const Frame& frame) {
   if (frame.type != kFrameObject) return false;  // the host never sends images
   const std::string* op = member_string(frame.object, "op");
   if (op == nullptr) return false;
+  // Only a host that asks for the view gets it: an older host refuses unknown members of done
+  // (decisions.d/FIX-CU-MONITOR.md D-FIX-CU-MONITOR-8). The answer to screens always carries it.
+  const Value* want = frame.object.find("view");
+  want_view_ = *op == "screens" || (want != nullptr && want->is_bool() && want->as_bool());
   if (*op == "show") return handle_show(frame.object);
   if (*op == "hide") return handle_hide(frame.object);
   if (*op == "disable") return handle_disable(frame.object);
   if (*op == "capture") return handle_capture(frame.object);
   if (*op == "do") return handle_do(frame.object);
   if (*op == "position") return handle_position(frame.object);
+  if (*op == "screens") return handle_screens(frame.object);
   if (*op == "release") {
     release_pressed();
     return true;
@@ -351,6 +398,7 @@ bool Controller::handle_show(const Value& o) {
   }
   if (session_ && session_->id == *id && session_->agent_name == *name) return true;
   if (session_ && session_->id != *id) release_pressed();  // the old session's input ends here
+  if (!session_ || session_->id != *id) chooser_.reset();   // a new session starts by following
   session_ = Session{*id, *name};
   if (interrupt_ != nullptr) {
     // Only weaker kinds belong to the earlier session (hide, disable, a broken channel, an ended
@@ -395,14 +443,29 @@ bool Controller::handle_capture(const Value& o) {
   std::optional<std::int64_t> seq = member_int(o, "seq");
   if (!seq) return false;
   if (const char* refused = gate()) {
-    if (refused != kSilent) answer(*seq, refused, AppIdentity{}, session_ ? p_.capturer.screen() : std::nullopt);
+    if (refused != kSilent) answer(*seq, refused, AppIdentity{}, session_ ? current_view() : std::nullopt);
     return true;
   }
-  std::optional<ScreenInfo> screen = p_.capturer.screen();
-  if (!screen) {
+  std::optional<DesktopInfo> desktop = p_.capturer.desktop(false);
+  if (!desktop) {
     answer(*seq, kRefused, AppIdentity{}, std::nullopt);
     return true;
   }
+  if (const Value* m = o.find("monitor"); m != nullptr) {
+    // The agent's choice (decisions.d/FIX-CU-MONITOR.md): a number of the overview pins that
+    // monitor for the session, 0 follows the frontmost window again.
+    if (!m->is_integer() || m->as_integer() < 0 ||
+        !chooser_.choose(*desktop, static_cast<std::size_t>(m->as_integer()))) {
+      answer(*seq, kInvalid, AppIdentity{}, chooser_.view(*desktop));
+      return true;
+    }
+  }
+  std::optional<View> view = chooser_.view(*desktop);
+  if (!view) {
+    answer(*seq, kRefused, AppIdentity{}, std::nullopt);
+    return true;
+  }
+  std::optional<ScreenInfo> screen = view->screen;
   std::optional<std::int64_t> max_edge = member_int(o, "max_edge");
   const std::string* format = member_string(o, "format");
   std::optional<std::int64_t> quality = member_int(o, "quality");
@@ -411,7 +474,7 @@ bool Controller::handle_capture(const Value& o) {
     std::optional<double> x = member_number(*r, "x"), y = member_number(*r, "y"),
                           w = member_number(*r, "width"), h = member_number(*r, "height");
     if (!r->is_object() || !x || !y || !w || !h) {
-      answer(*seq, kInvalid, AppIdentity{}, screen);
+      answer(*seq, kInvalid, AppIdentity{}, view);
       return true;
     }
     region = Rect{*x, *y, *w, *h};
@@ -420,7 +483,7 @@ bool Controller::handle_capture(const Value& o) {
   std::optional<PixelRect> source = native_rect(*screen, region);
   if (!max_edge || *max_edge < 1 || !format_ok || !quality || *quality < 1 || *quality > 100 ||
       !source) {
-    answer(*seq, kInvalid, AppIdentity{}, screen);
+    answer(*seq, kInvalid, AppIdentity{}, view);
     return true;
   }
   PixelSize out = fit_into(PixelSize{source->width, source->height}, *max_edge);
@@ -434,24 +497,26 @@ bool Controller::handle_capture(const Value& o) {
   std::optional<std::vector<std::uint8_t>> bytes = p_.capturer.capture(req);
   AppIdentity app = p_.apps.frontmost();
   if (!bytes) {
-    answer(*seq, kRefused, app, screen);
+    answer(*seq, kRefused, app, view);
     return true;
   }
   if (!frame_fits(bytes->size(), info_.frame_max_bytes)) {
     // The host service would close the channel on a longer frame
     // (host_service.computer_frame_max_bytes); D-CU-02-14 answers os_refused, as on macOS.
-    answer(*seq, kRefused, app, screen);
+    answer(*seq, kRefused, app, view);
     return true;
   }
-  send(Value::object({{"op", "done"},
-                      {"seq", *seq},
-                      {"code", kOk},
-                      {"app", app_json(app)},
-                      {"screen", screen_json(screen)},
-                      {"image", Value::object({{"format", *format},
-                                               {"width", out.width},
-                                               {"height", out.height},
-                                               {"bytes", static_cast<std::int64_t>(bytes->size())}})}}));
+  Value done = Value::object({{"op", "done"},
+                              {"seq", *seq},
+                              {"code", kOk},
+                              {"app", app_json(app)},
+                              {"screen", screen_json(screen)},
+                              {"image", Value::object({{"format", *format},
+                                                       {"width", out.width},
+                                                       {"height", out.height},
+                                                       {"bytes", static_cast<std::int64_t>(bytes->size())}})}});
+  if (want_view_) done.set("view", view_json(*view));
+  send(done);
   if (connected_) p_.channel.send_image(*bytes);
   return true;
 }
@@ -460,22 +525,48 @@ bool Controller::handle_position(const Value& o) {
   std::optional<std::int64_t> seq = member_int(o, "seq");
   if (!seq) return false;
   if (const char* refused = gate()) {
-    if (refused != kSilent) answer(*seq, refused, AppIdentity{}, session_ ? p_.capturer.screen() : std::nullopt);
+    if (refused != kSilent) answer(*seq, refused, AppIdentity{}, session_ ? current_view() : std::nullopt);
     return true;
   }
   std::optional<Point> at = p_.injector.cursor();
   AppIdentity app = p_.apps.frontmost();
-  std::optional<ScreenInfo> screen = p_.capturer.screen();
+  std::optional<View> view = current_view();
   if (!at) {
-    answer(*seq, kRefused, app, screen);
+    answer(*seq, kRefused, app, view);
+    return true;
+  }
+  Value done = Value::object({{"op", "done"},
+                              {"seq", *seq},
+                              {"code", kOk},
+                              {"app", app_json(app)},
+                              {"screen", screen_json(view ? std::optional<ScreenInfo>(view->screen) : std::nullopt)},
+                              {"cursor", Value::object({{"x", at->x}, {"y", at->y}})}});
+  if (view && want_view_) done.set("view", view_json(*view));
+  send(done);
+  return true;
+}
+
+bool Controller::handle_screens(const Value& o) {
+  std::optional<std::int64_t> seq = member_int(o, "seq");
+  if (!seq) return false;
+  if (const char* refused = gate()) {
+    if (refused != kSilent) answer(*seq, refused, AppIdentity{}, session_ ? current_view() : std::nullopt);
+    return true;
+  }
+  std::optional<DesktopInfo> desktop = p_.capturer.desktop(true);
+  AppIdentity app = p_.apps.frontmost();
+  std::optional<View> view = desktop ? chooser_.view(*desktop) : std::nullopt;
+  if (!view) {
+    answer(*seq, kRefused, app, std::nullopt);
     return true;
   }
   send(Value::object({{"op", "done"},
                       {"seq", *seq},
                       {"code", kOk},
                       {"app", app_json(app)},
-                      {"screen", screen_json(screen)},
-                      {"cursor", Value::object({{"x", at->x}, {"y", at->y}})}}));
+                      {"screen", screen_json(view->screen)},
+                      {"view", view_json(*view)},
+                      {"screens", overview_json(overview(*desktop))}}));
   return true;
 }
 
@@ -483,7 +574,7 @@ bool Controller::handle_do(const Value& o) {
   std::optional<std::int64_t> seq = member_int(o, "seq");
   if (!seq) return false;
   if (const char* refused = gate()) {
-    if (refused != kSilent) answer(*seq, refused, AppIdentity{}, session_ ? p_.capturer.screen() : std::nullopt);
+    if (refused != kSilent) answer(*seq, refused, AppIdentity{}, session_ ? current_view() : std::nullopt);
     return true;
   }
   const std::string* action = member_string(o, "action");
@@ -617,14 +708,14 @@ bool Controller::handle_do(const Value& o) {
   }
 
   if (!events.empty()) steps.push_back(std::move(events));
-  std::optional<ScreenInfo> screen = p_.capturer.screen();
+  std::optional<View> view = current_view();
   if (!valid) {
-    answer(*seq, kInvalid, AppIdentity{}, screen);
+    answer(*seq, kInvalid, AppIdentity{}, view);
     return true;
   }
   const char* code = run_steps(steps, click_at);
   if (code == kSilent) return true;
-  answer(*seq, code, session_ ? p_.apps.frontmost() : AppIdentity{}, screen);
+  answer(*seq, code, session_ ? p_.apps.frontmost() : AppIdentity{}, view);
   return true;
 }
 

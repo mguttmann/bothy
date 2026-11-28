@@ -83,3 +83,22 @@ Collected minors without a reproduced harm; the next run in this area reads and 
   is proven by reading and the core tests only; no CI check clicks the switch with injected input.
 - (28.11., same delta red team) Windows settings window: Enter and Esc send `IDOK` and `IDCANCEL`,
   which `settings_proc` does not handle, so they do nothing (the comment in `win32.hpp` names them).
+- FIX-CU-MONITOR (review of 1052d2242, 28.11.):
+    - A `cu_result` longer than `frame.MaxLen` is dropped silently by the host's `writeFrame`, and
+      C1 waits for an answer that never comes (needs about 1.6 KB of app name per overview window).
+    - Windows: the restored frame of a minimized window comes from `rcNormalPosition` in workspace
+      coordinates, off by a taskbar on the left or top of the main monitor.
+    - macOS lists no minimized windows and reports a frontmost app without a window on screen as
+      `hidden`, Windows reports `minimized` with the monitor (D-FIX-CU-MONITOR-9); the Accessibility
+      API could tell minimized windows on macOS too.
+    - At an older helper `screens` answers `os_refused`, whose help text names the operating system;
+      a code of its own would tell the agent that the helper is older.
+    - The fake helper of `rig_test.go` sends no `view` with a refusal; no host test that the probe
+      under a lock still recognizes a new helper.
+    - The automatic `screens` of `open_session` counts in `action_count` of the chip.
+    - Chapter 27 15 has no CU-T row for the overview, the choice and the pin (the tests exist);
+      27 10.3 does not repeat "overview first".
+    - No host test of its own for `screensOn` after a `screens` that met a locked screen (the C1 test
+      covers the retry).
+    - No test checks that the image after the quiet wait of CU-speed-2 carries `screen` or that a pin
+      holds across a `wait` (red team r3; correct by the one `capture` path).

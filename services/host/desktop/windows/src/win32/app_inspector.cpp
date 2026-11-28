@@ -46,8 +46,9 @@ std::wstring display_name(const std::wstring& path) {
 
 }  // namespace
 
-AppIdentity Win32AppInspector::frontmost() {
-  HWND window = GetForegroundWindow();
+AppIdentity Win32AppInspector::frontmost() { return identify(GetForegroundWindow()); }
+
+AppIdentity Win32AppInspector::identify(HWND window) {
   if (window == nullptr) return {};
   DWORD pid = 0;
   GetWindowThreadProcessId(window, &pid);

@@ -22,12 +22,22 @@ using namespace bothy::helper;
 
 /// Capturer that returns a configurable screen and records requests.
 struct FakeCapturer : Capturer {
-  std::optional<ScreenInfo> screen_info = ScreenInfo{0, 0, 1920, 1080, 1};  ///< what screen() returns
+  /// The only monitor of desktop() while desktop_info is unset; unset too: no desktop.
+  std::optional<ScreenInfo> screen_info = ScreenInfo{0, 0, 1920, 1080, 1};
+  std::optional<DesktopInfo> desktop_info;   ///< what desktop() returns when set
   bool refuse = false;                       ///< capture() fails when true
   std::vector<CaptureRequest> requests;      ///< every capture() call
   std::vector<std::uint8_t> image = {0xff, 0xd8, 0xff, 0xd9};  ///< what capture() returns
 
-  std::optional<ScreenInfo> screen() override { return screen_info; }
+  int desktops_with_apps = 0;                ///< calls of desktop(true)
+  std::optional<DesktopInfo> desktop(bool with_apps) override {
+    if (with_apps) ++desktops_with_apps;
+    if (desktop_info) return desktop_info;
+    if (!screen_info) return std::nullopt;
+    DesktopInfo d;
+    d.monitors.push_back(*screen_info);
+    return d;
+  }
   std::optional<std::vector<std::uint8_t>> capture(const CaptureRequest& r) override {
     requests.push_back(r);
     if (refuse) return std::nullopt;
