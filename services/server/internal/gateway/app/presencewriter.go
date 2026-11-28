@@ -45,7 +45,7 @@ type PresenceWriterConfig struct {
 // the UNLOGGED table, are written within one interval), deletes the rows of its connections that
 // ended, and deletes the rows of nodes that stopped refreshing; a clean shutdown deletes all its
 // rows. A connection that ends starts one extra flush (Hub.OnConnectionGone), so a worker stops
-// routing hints to it without waiting for the interval (AUD-R2-03/4): at once when the last extra
+// routing hints to it without waiting for the interval (AUD-Q01/4): at once when the last extra
 // flush lies at least KickGap back, otherwise one flush when the gap has passed, so a burst of
 // ends costs at most one extra write per gap. A failed write is logged and counted and never blocks a connection: the hub is only read
 // under its own short locks. It is safe for concurrent use.

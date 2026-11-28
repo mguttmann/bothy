@@ -161,7 +161,7 @@ func TestPresenceWriter_StartAndStop(t *testing.T) {
 	}
 }
 
-// TestPresenceWriter_EndedConnectionIsWrittenAtOnce (AUD-R2-03/4): a connection that ends starts
+// TestPresenceWriter_EndedConnectionIsWrittenAtOnce (AUD-Q01/4): a connection that ends starts
 // one flush at once, without waiting for cluster.presence_flush_interval, and that flush no longer
 // holds its row; after Stop an ended connection starts nothing.
 func TestPresenceWriter_EndedConnectionIsWrittenAtOnce(t *testing.T) {
@@ -194,7 +194,7 @@ func TestPresenceWriter_EndedConnectionIsWrittenAtOnce(t *testing.T) {
 	}
 }
 
-// TestPresenceWriter_BurstOfEndsIsBounded (AUD-R2-03/4): a burst of ended connections within
+// TestPresenceWriter_BurstOfEndsIsBounded (AUD-Q01/4): a burst of ended connections within
 // KickGap costs one extra flush, not one per connection.
 func TestPresenceWriter_BurstOfEndsIsBounded(t *testing.T) {
 	t.Parallel()

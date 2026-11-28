@@ -1590,7 +1590,7 @@ Multiple nodes in detail (level 2):
   `cluster.presence_flush_interval` (an upsert of all of them with a fresh `updated_at`, the
   delete of ended ones and of the rows of any node older than `cluster.presence_ttl`), writes once
   more when one of its connections ends, at most once per quarter of that interval (so a worker stops routing hints to a closed
-  connection without waiting for the interval, AUD-R2-03/4), and deletes
+  connection without waiting for the interval, AUD-Q01/4), and deletes
   its rows on an orderly shutdown; the push decision of the `worker` (and of role `all` with
   `multi`) reads the table, ignoring rows older than `cluster.presence_ttl`. A failed write is
   logged and counted (`bothy.gateway.presence.write_failures`) and never blocks a connection.

@@ -341,7 +341,7 @@ func (h *Hub) Detach(c *Connection) {
 
 // OnConnectionGone sets fn to be called after every Detach that removed a connection, outside the
 // hub's locks; the presence writer uses it to delete the row of an ended connection at once
-// (AUD-R2-03/4). fn must not block. A later call replaces fn; nil removes it.
+// (AUD-Q01/4). fn must not block. A later call replaces fn; nil removes it.
 func (h *Hub) OnConnectionGone(fn func()) {
 	if fn == nil {
 		h.gone.Store(nil)

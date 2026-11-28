@@ -553,7 +553,7 @@ changes a follow-up state (D-M2-11-1); it joins the unit of work of its caller.
   state (D-M2-11-7). When the message is the trigger of the thread's active run,
   `stopDeletedTrigger` stops that run as a stop by the deleting person (`requestCancel` with
   `user_cancelled`: a queued run ends at once, a running or waiting run gets the request and
-  `runs.cancel_timeout`; 09 8, AUD-R2-03/1).
+  `runs.cancel_timeout`; 09 8, AUD-Q01/1).
 - **Versions** (D-M2-11-8): acceptance, refused delivery and deletion raise `runs.version` without
   `run.updated`; the run document lists the follow-ups (`runs.Run.Followups`, REST keyed by
   message id).

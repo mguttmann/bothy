@@ -904,7 +904,7 @@ Rules of the run context (M2-13, docs/DECISIONS.md D-M2-13-3 to D-M2-13-12):
   or an app `403 forbidden` with `subject_kind_not_allowed`; `authz` audits every denial, a
   successful read writes no audit entry. A run whose `trigger_kind` is neither `message` nor
   `team` (a command, interaction or wake run) has no context and answers `409 conflict` with
-  reason `trigger_kind_without_context`, logged at Info, never as a server error (AUD-R2-03/3).
+  reason `trigger_kind_without_context`, logged at Info, never as a server error (AUD-Q01/3).
 - Classification: the origin decides before the author. `origin = system` gives `role = other`,
   `trust = system`; `import` and `app` give `other`, `unverified`; `agent` gives `assistant`,
   `self` for the run's own agent and `other`, `unverified` for any other agent; `human` gives
@@ -1671,7 +1671,7 @@ Every call of these actions that passes authorization is audited (`audit: always
 `docs/spec/actions.yaml`), also one that answers without effect: a repeated `usage_limit` request
 that moves nothing, a repeated recovery, a repeated skip report of `run.wake.fire` and the cancel
 of a wake-up that already ended write an allow entry with `no_change: true` (06 2 "No effect"), and
-the repetition of a refused outage writes its deny entry again (AUD-R2-03/2).
+the repetition of a refused outage writes its deny entry again (AUD-Q01/2).
 
 The durable event `run.wake_changed` (payload: wake-up id, thread, state) goes to the clients of
 the thread and to the adapter inbox of the wake-up's agent, so a runner learns of new, cancelled
@@ -1908,7 +1908,7 @@ in point 2, without the check of point 1 (`message.delete` was authorized): a `q
 one whose `agent.invocation` is held (12 section 10), ends `cancelled` with `user_cancelled` at
 once; a `running` or `waiting_input` run gets `run.cancel_requested` with `user_cancelled` and the
 job `runs.cancel_timeout`. `requested_by` names the principal who deleted the message
-(AUD-R2-03/1).
+(AUD-Q01/1).
 
 1. `run.cancel` checks `trigger` and (triggering person of the run or `manage`) (R-AZ-07).
 2. A run in `queued` ends `cancelled` with `user_cancelled` at once, and the server writes

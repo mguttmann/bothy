@@ -26,7 +26,7 @@ import (
 const transcriptDone = "done"
 
 // msgContextTriggerKind is the Info line of a context read of a run whose trigger is not a
-// message; reasonNoRunContext the reason of its 409 (ruling AUD-R2-03/3).
+// message; reasonNoRunContext the reason of its 409 (ruling AUD-Q01/3).
 const (
 	msgContextTriggerKind = "runs: run context of a run whose trigger is not a message"
 	logKeyTriggerKind     = "bothy.run.trigger_kind"
@@ -63,7 +63,7 @@ type ContextRepository interface {
 // run; authorize with the run's agent as owner (agent-self); an inactive run, a run whose
 // triggering message is gone and a triggering message the agent may not read give the not_found of
 // an unknown run; a trigger that is neither a message nor a team input answers 409 conflict with
-// reason trigger_kind_without_context and one Info line (AUD-R2-03/3); then the thread, the channel
+// reason trigger_kind_without_context and one Info line (AUD-Q01/3); then the thread, the channel
 // switches, the session plan, the windows, cutting and budget, the trust of every element from
 // authorize.TriggerHolders, and already_delivered; before the answer the writers of its messages
 // are recorded in run_feeders (recordContextFeeders). Any source error ends the request with its

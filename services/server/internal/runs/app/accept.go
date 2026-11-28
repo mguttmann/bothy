@@ -108,7 +108,7 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 }
 
 // stopDeletedTrigger stops the active run of the thread whose triggering message ev deleted (09
-// 8, ruling AUD-R2-03/1): deleted content never triggers a run, so the withdrawn request is
+// 8, ruling AUD-Q01/1): deleted content never triggers a run, so the withdrawn request is
 // treated as a stop by the person who deleted it. A queued run (also one whose invocation is
 // held) ends at once cancelled with user_cancelled; a running or waiting run gets
 // run.cancel_requested with user_cancelled and the job runs.cancel_timeout (requestCancel). The

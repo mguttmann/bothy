@@ -151,7 +151,7 @@ func TestCancelRun_Queued(t *testing.T) {
 	}
 }
 
-// TestDeletedTriggerStopsRun (09 5.3, AUD-R2-03/1): deleting the triggering message stops its
+// TestDeletedTriggerStopsRun (09 5.3, AUD-Q01/1): deleting the triggering message stops its
 // run as a stop by the person who deleted it: a queued run ends at once with user_cancelled and
 // never reaches a start; a running or waiting run gets run.cancel_requested with requested_by and
 // the job runs.cancel_timeout.

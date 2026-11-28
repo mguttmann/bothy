@@ -413,7 +413,7 @@ func TestWake_CheckFireAndWakeInput(t *testing.T) {
 	if run["trigger_kind"] != "wake" || run["triggering_wake_id"] != id {
 		t.Fatalf("started wake run %v", run)
 	}
-	// A wake run has no run context of 4.6: a defined 409, not a server error (AUD-R2-03/3).
+	// A wake run has no run context of 4.6: a defined 409, not a server error (AUD-Q01/3).
 	w.wantReason(w.do("lotse", http.MethodGet, "/api/v1/runs/"+wr.ID+"/context", ""), http.StatusConflict, "conflict", "trigger_kind_without_context")
 	if n := w.count(`SELECT chain_count FROM run_autonomy WHERE thread_id = $1 AND person_id = $2`, r.Thread, w.owner.String()); n != 2 {
 		t.Fatalf("chain count after the wake run %d", n)
