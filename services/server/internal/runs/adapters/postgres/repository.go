@@ -248,6 +248,17 @@ func (r *Repository) OrphanCandidates(ctx context.Context) ([]app.RunRow, error)
 	return runs(rows, err, "reading the orphan candidates")
 }
 
+// RequestCancel implements app.Repository with the query RequestRunCancel. Errors: internal
+// outside a unit of work.
+func (r *Repository) RequestCancel(ctx context.Context, id ids.ID, at time.Time, reason string) (app.RunRow, bool, error) {
+	q, err := r.write(ctx)
+	if err != nil {
+		return app.RunRow{}, false, err
+	}
+	row, err := q.RequestRunCancel(ctx, sqlcgen.RequestRunCancelParams{At: ts(at), Reason: reason, ID: pg.UUID(id)})
+	return one(row, err, "storing a cancel request")
+}
+
 // MarkRunStalled implements app.Repository with the compare-and-swap of the query MarkRunStalled.
 // Errors: internal outside a unit of work.
 func (r *Repository) MarkRunStalled(ctx context.Context, m app.StallMark) (app.RunRow, bool, error) {
@@ -539,6 +550,7 @@ func toRun(row sqlcgen.Run) app.RunRow {
 		QueuedAt: pg.TimeOf(row.QueuedAt), StartedAt: pg.TimeOf(row.StartedAt), FinishedAt: pg.TimeOf(row.FinishedAt),
 		InvocationHeldUntil: pg.TimeOf(row.InvocationHeldUntil), DurationMS: row.DurationMs.Int64, HasDuration: row.DurationMs.Valid,
 		StallWarnedAt: pg.TimeOf(row.StallWarnedAt), LastProgressAt: pg.TimeOf(row.LastProgressAt),
+		CancelRequestedAt: pg.TimeOf(row.CancelRequestedAt), CancelReason: row.CancelReason.String,
 	}
 }
 

@@ -57,6 +57,10 @@ type RunRow struct {
 	// is runs.last_progress_at, the server time of the last start or stored patch (09 5.5,
 	// M2-51). Zero for NULL.
 	StallWarnedAt, LastProgressAt time.Time
+	// CancelRequestedAt and CancelReason are the first cancel request of an active run that waits
+	// for its adapter or runs.cancel_timeout (09 section 8): zero and "" while none was made.
+	CancelRequestedAt time.Time
+	CancelReason      string
 }
 
 // StepRow is one row of run_steps. Zero values are NULL.
@@ -332,6 +336,10 @@ type Repository interface {
 	// still running at m.Version, has no notice and made no progress since m.StalledBefore; false
 	// when the row did not match (09 5.5, M2-51). It needs a unit of work and the row lock.
 	MarkRunStalled(ctx context.Context, m StallMark) (row RunRow, marked bool, err error)
+	// RequestCancel stores at and reason as the cancel request of the active run id when it has
+	// none; false when it has one or has ended. No version step. It needs
+	// a unit of work and the row lock.
+	RequestCancel(ctx context.Context, id ids.ID, at time.Time, reason string) (row RunRow, stored bool, err error)
 	// LockActiveRunOfThread reads the run in queued, running or waiting_input of the thread with
 	// its row lock for the rest of the unit of work (M2-11 design note 3 a): a run that ended while
 	// the statement waited is not found. It needs a unit of work.

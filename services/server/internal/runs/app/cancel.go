@@ -89,6 +89,9 @@ func (s *Service) cancelTx(ctx context.Context, a actor.Actor, id ids.ID) (runs.
 		}
 	case domain.CancelRequest:
 		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(false), auditing.Code(domain.RunReasonUserCancelled)
+		if !row.CancelRequestedAt.IsZero() {
+			attrs[attrNoChange], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(row.CancelReason)
+		}
 		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, false); err != nil {
 			return runs.RunSummary{}, err
 		}
@@ -111,19 +114,29 @@ func (s *Service) cancelTx(ctx context.Context, a actor.Actor, id ids.ID) (runs.
 // requestCancel is the one function behind every cancellation of a run (design note 7 g): it
 // appends run.cancel_requested with reason for the run's agent and then either ends the run at
 // once with cancelled and that reason (end true: a queued run a person stops, a disabled agent) or
-// schedules runs.cancel_timeout at now + agent.cancel_grace (a running or waiting run, a revoked
-// starter). requestedBy is the person of user_cancelled and zero otherwise. The caller holds the
-// row lock. M2-16 (/stop) and M8-03 (channel.read_only.set) reuse it.
+// stores the request on the run (cancel_requested_at, cancel_reason) and schedules
+// runs.cancel_timeout at now + agent.cancel_grace (a running or waiting run, a revoked starter). A
+// run that has a stored request already gets nothing: no second event and no second job, and the
+// first reason stays (issue 1043). requestedBy is the person of user_cancelled and zero otherwise.
+// The caller holds the row lock. M2-16 (/stop) and M8-03 (channel.read_only.set) reuse it.
 func (s *Service) requestCancel(ctx context.Context, row RunRow, reason string, requestedBy ids.ID, end bool) error {
+	if !end && !row.CancelRequestedAt.IsZero() {
+		return nil
+	}
+	if !end {
+		if s.d.CancelTimeouts == nil {
+			return errs.New(errs.CodeInternalError, "runs: a cancel request without the scheduler of runs.cancel_timeout")
+		}
+		if _, stored, err := s.d.Repo.RequestCancel(ctx, row.ID, s.now(), reason); err != nil || !stored {
+			return err
+		}
+	}
 	if err := s.appendCancelRequested(ctx, row, reason, requestedBy); err != nil {
 		return err
 	}
 	if end {
 		_, err := s.endRun(ctx, row, domain.StateCancelled, reason, domain.SetterServer, TransitionStore{})
 		return err
-	}
-	if s.d.CancelTimeouts == nil {
-		return errs.New(errs.CodeInternalError, "runs: a cancel request without the scheduler of runs.cancel_timeout")
 	}
 	return s.d.CancelTimeouts.Schedule(ctx, row.ID, s.now().Add(s.cfg.CancelGrace))
 }

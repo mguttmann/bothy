@@ -472,6 +472,20 @@ func (r *repo) MarkRunStalled(_ context.Context, m app.StallMark) (app.RunRow, b
 	return app.RunRow{}, false, nil
 }
 
+func (r *repo) RequestCancel(_ context.Context, id ids.ID, at time.Time, reason string) (app.RunRow, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, x := range r.runs {
+		if x.ID != id || !x.CancelRequestedAt.IsZero() || !x.State.Active() {
+			continue
+		}
+		x.CancelRequestedAt, x.CancelReason = at, reason
+		r.runs[i] = x
+		return x, true, nil
+	}
+	return app.RunRow{}, false, nil
+}
+
 func (r *repo) AppendStep(_ context.Context, s app.StepRow) (app.StepRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

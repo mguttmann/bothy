@@ -37,6 +37,16 @@ SELECT * FROM runs
 WHERE state IN ('running', 'waiting_input')
 ORDER BY id;
 
+-- name: RequestRunCancel :one
+-- Stores the first cancel request of an active run that keeps its state until the adapter or
+-- runs.cancel_timeout ends it (09 section 8, issue 1043): time and reason, without a version step,
+-- because the run document does not show it. No row: the run has a request already or has ended.
+-- The caller holds the row lock.
+UPDATE runs
+SET cancel_requested_at = sqlc.arg(at)::timestamptz, cancel_reason = sqlc.arg(reason)::text
+WHERE id = sqlc.arg(id) AND cancel_requested_at IS NULL AND state IN ('queued', 'running', 'waiting_input')
+RETURNING *;
+
 -- name: MarkRunStalled :one
 -- The stall marking of runs.stall_check (09 5.5, M2-51 design note 5): the locked run is still
 -- running at the version the job read, made no progress since stalled_before and has no notice

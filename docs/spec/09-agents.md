@@ -1927,10 +1927,18 @@ job `runs.cancel_timeout`. `requested_by` names the principal who deleted the me
    reports `cancelled` or the job ends the run. A loss of `trigger` by the starter (04 section 8.3)
    takes the same path with `access_revoked`, `user_disabled` or `channel_read_only`, also for a
    `queued` run; a disabled agent's runs end `cancelled` with `agent_disabled` at once (2.1).
+   The server stores the first request that does not end the run at once (`runs.cancel_requested_at`
+   and `cancel_reason`, 03): a further request of that run, by any way, writes no second
+   `run.cancel_requested` and no second job, and `cancelRun` answers it as before with an audit
+   entry `no_change` (AUD-Q01/24). While the request stands, `awaitRunInput` is 409
+   `invalid_state_transition`; patches stay allowed until the run ends, so the adapter can still
+   show its stop in the box.
 3. The adapter ends the turn (Hermes: `/stop` via `handle_message`, after which Hermes reports
    `on_processing_complete` with `CANCELLED` and calls the model no further, and the background
    work of the run is cancelled, 17.12; Runner: SIGINT, 18.6) and reports `run.finish` with
-   `cancelled`.
+   `cancelled`. When the run has a stored request, the server stores the request's reason, also
+   when the adapter reports another one (one Info line); a `cancelled` without a request keeps the
+   reported reason (an adapter's own stop, for example `adapter_stopped`).
 4. Without a report within `agent.cancel_grace` the server sets `cancelled` with `cancel_timeout`. It
    rejects later patches of this run (04 section 15.5).
 5. Open components of the run become `disabled`; follow-ups are handled according to section 7.

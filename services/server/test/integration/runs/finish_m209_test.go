@@ -572,3 +572,35 @@ func mustJSON(t *testing.T, v any) []byte {
 	must(t, err)
 	return b
 }
+
+// TestCancelRun_RequestIsStored (issue 1043): the first request of a running run is stored; a
+// second one writes no second run.cancel_requested and no second job and is audited with
+// no_change; the run can no longer wait for input; a cancelled with another reason stores the
+// request's reason.
+func TestCancelRun_RequestIsStored(t *testing.T) {
+	t.Parallel()
+	w := runsWorld(t)
+	r, _, _ := w.started()
+	w.want(w.cancel("alex", r.ID), http.StatusAccepted, "")
+	w.want(w.cancel("alex", r.ID), http.StatusAccepted, "")
+	if jobs := w.cancels.of(r.ID); len(jobs) != 1 {
+		t.Fatalf("jobs %+v, want one", jobs)
+	}
+	if ev := w.eventsOf("run.cancel_requested", r.ID); len(ev) != 1 {
+		t.Fatalf("events %v, want one", ev)
+	}
+	var changes []bool
+	for _, a := range w.audits("run.cancel") {
+		if a.Decision == "allow" {
+			changes = append(changes, a.Details["no_change"] == true)
+		}
+	}
+	if len(changes) != 2 || changes[0] || !changes[1] {
+		t.Fatalf("no_change of the allows %v, want [false true]", changes)
+	}
+	w.want(w.await("lotse", r.ID, "Waiting"), http.StatusConflict, "invalid_state_transition")
+	w.wantOK(w.finish("lotse", r.ID, `"state":"cancelled","reason":"access_revoked"`))
+	if got := w.lifecycle(r.ID); got.State != "cancelled" || got.Reason != "user_cancelled" {
+		t.Fatalf("run %+v, want cancelled with the request's reason user_cancelled", got)
+	}
+}

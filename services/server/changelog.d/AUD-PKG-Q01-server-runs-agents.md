@@ -34,3 +34,9 @@
 - A stored interaction, component or wake-up condition that does not decode answers
   `500 internal_error` instead of an empty object, and a wake-up whose id collides with another is
   an error instead of a repeated request.
+- A repeated stop of a running or waiting run (the button, `/stop`, a revocation, a read-only
+  channel) no longer sends the agent a second `run.cancel_requested` and schedules no second
+  timeout; the first request is stored on the run (migrations 00128 and 00129).
+- A run with a stop request can no longer wait for input (`awaitRunInput` answers
+  `409 invalid_state_transition`), and its end stores the reason of the request even when the
+  adapter reports another cancel reason.

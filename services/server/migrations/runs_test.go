@@ -70,6 +70,9 @@ func TestMigration_RunsAndRunSteps(t *testing.T) {
 		{"last_progress_at", tz, true, ""},
 		// 00099 (AR-04, R-DM-60): the wake-up of a wake run.
 		{"triggering_wake_id", "uuid", true, ""},
+		// 00128 (AUD-PKG-Q01-server-runs-agents, issue 1043): the stored cancel request.
+		{"cancel_requested_at", tz, true, ""},
+		{"cancel_reason", "text", true, ""},
 	}
 	if got := principalColumns(t, conn, "runs"); !reflect.DeepEqual(got, wantRuns) {
 		t.Errorf("runs columns:\n got %+v\nwant %+v", got, wantRuns)
@@ -84,6 +87,8 @@ func TestMigration_RunsAndRunSteps(t *testing.T) {
 		"CHECK ((state = ANY (ARRAY['queued'::text, 'running'::text, 'waiting_input'::text, 'completed'::text, 'failed'::text, 'cancelled'::text])))",
 		"CHECK ((trigger_kind = ANY (ARRAY['message'::text, 'command'::text, 'interaction'::text, 'wake'::text, 'team'::text])))",
 		"CHECK (((triggering_wake_id IS NULL) OR (trigger_kind = 'wake'::text)))",
+		// 00128 and 00129: the cancel request is time and reason together, the reason a cancel reason.
+		"CHECK ((((cancel_requested_at IS NULL) = (cancel_reason IS NULL)) AND ((cancel_reason IS NULL) OR (cancel_reason = ANY (ARRAY['user_cancelled'::text, 'access_revoked'::text, 'agent_disabled'::text, 'channel_read_only'::text, 'user_disabled'::text])))))",
 		"FOREIGN KEY (triggering_wake_id) REFERENCES run_wakes(id) ON DELETE SET NULL",
 		"FOREIGN KEY (agent_id) REFERENCES agents(principal_id) ON DELETE RESTRICT",
 		"FOREIGN KEY (agent_session_id) REFERENCES agent_sessions(id) ON DELETE SET NULL",
