@@ -30,3 +30,7 @@ Collected from the review of 2026-11-28, for the next run in this area:
   400 and 500 ms after a click is missed, which the fixed 500 ms caught (red team r1).
 - `jpeg.Decode` reads the helper's bytes without checking the dimensions first; the helper is the
   authenticated local component (red team r1).
+- The comments of `quietStable` and of `quietWaiter.run` do not name the late look of
+  D-CU-speed-2-4, which ends as `quietStable` on a screen that was not quiet (red team r3).
+- Section 8 of the design note still says the waits end "at the latest at" their limit; spec 27
+  6.4 and D-CU-speed-2-4 state the late look (red team r3).
