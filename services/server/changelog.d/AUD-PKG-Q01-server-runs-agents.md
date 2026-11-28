@@ -15,3 +15,7 @@
 - A change of a built-in agent (billing mode, credential holder, tool class, host) and the listed
   form of `setAllAgentsBillingMode` lock the agent and its runner in ascending id up front, so
   they no longer form a lock cycle with the presence flush that only the deadlock retry broke.
+- Validation errors of agents name the field codes of the contract: an unknown key of
+  `operator_config` is `unknown_member` instead of `unknown_key`, and a value outside its pattern
+  (`adapter_kind`, `operator_config.default_model`, a session model or currency, a consumer name)
+  is `pattern_mismatch` instead of `pattern`.

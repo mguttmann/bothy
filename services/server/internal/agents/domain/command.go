@@ -35,9 +35,9 @@ func IsReservedCommandName(name string) bool { return slices.Contains(reservedCo
 // limit_reached and not_enabled).
 // required, invalid_format, invalid_enum and pattern_mismatch are the constants of heartbeat.go.
 const (
-	codeInvalid  = "invalid"
+	codeInvalid  = FieldInvalid
 	codeTooShort = "too_short"
-	codeTooLong  = "too_long"
+	codeTooLong  = FieldTooLong
 	codeTooMany  = "too_many_items"
 	// CodeTooLarge is the code of a definition whose command.changed would not fit
 	// sync.event_payload_max_bytes (design note 3 e).

@@ -19,14 +19,14 @@ import (
 // The field error codes of the heartbeat decoder: the vocabulary of the chain of M1-18
 // (platform/httpserver), so both transports name a violation alike (brief M2-20 note 3).
 const (
-	codeRequired      = "required"
-	codeUnknownMember = "unknown_member"
+	codeRequired      = FieldRequired
+	codeUnknownMember = FieldUnknown
 	codeInvalidType   = "invalid_type"
 	codeInvalidFormat = "invalid_format"
 	codeInvalidEnum   = "invalid_enum"
 	codeTooSmall      = "too_small"
 	codeTooLarge      = "too_large"
-	codePattern       = "pattern_mismatch"
+	codePattern       = FieldPattern
 	codeDuplicate     = "duplicate"
 )
 
