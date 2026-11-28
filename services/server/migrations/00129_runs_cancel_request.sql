@@ -7,7 +7,7 @@
 -- request whose job got lost.
 --
 -- Expand only (upgrade.md rules M3, M5 and M8): two nullable columns without a default rewrite
--- nothing, and the check is added NOT VALID; 00129 validates it without blocking writes. A server
+-- nothing, and the check is added NOT VALID; 00130 validates it without blocking writes. A server
 -- of the previous release neither reads nor writes the columns.
 
 -- +goose Up
