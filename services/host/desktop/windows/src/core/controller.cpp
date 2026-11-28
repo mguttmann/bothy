@@ -165,24 +165,35 @@ void Controller::start() {
   lock_ = p_.lock.current();
 }
 
-void Controller::send(const Value& object) {
-  if (!connected_) return;
+bool Controller::send(const Value& object) {
+  if (!connected_) return false;
   const Value* op = object.find("op");
   if (op != nullptr && op->is_string() && op->as_string() == "done" &&
       !encode_object(object, info_.frame_max_bytes)) {
-    // An answer beyond host_service.computer_frame_max_bytes (an overview with very long app
-    // names) would never reach the host, which would wait for it: it gets os_refused instead,
-    // with the seq, the screen and the view of the answer, without its other members.
+    // An answer beyond host_service.computer_frame_max_bytes would never reach the host, which
+    // would wait for it. The variable parts go: the app (a very long identity) and the overview,
+    // whose loss makes the answer os_refused; every other answer keeps its code, so an input that
+    // ran still says ok, and a capture keeps its image member.
+    Value reduced = Value::object({});
+    for (const Value::Member& m : object.as_object()) {
+      if (m.first == "screens") reduced.set("code", kRefused);
+      else if (m.first == "app") reduced.set("app", app_json(AppIdentity{}));
+      else if (m.first != "code" || reduced.find("code") == nullptr) reduced.set(m.first, m.second);
+    }
+    if (encode_object(reduced, info_.frame_max_bytes)) {
+      p_.channel.send(reduced);
+      return reduced.find("image") != nullptr;
+    }
     Value refused = Value::object({{"op", "done"}, {"code", kRefused}, {"app", app_json(AppIdentity{})}});
     for (const char* name : {"seq", "screen", "view"})
       if (const Value* v = object.find(name); v != nullptr) refused.set(name, *v);
     // Below the size of any answer (a limit only tests set) nothing can go out.
     if (encode_object(refused, info_.frame_max_bytes)) {
       p_.channel.send(refused);
-      return;
+      return false;
     }
   }
-  p_.channel.send(object);
+  return p_.channel.send(object) && object.find("image") != nullptr;
 }
 
 void Controller::on_connected() {
@@ -538,8 +549,8 @@ bool Controller::handle_capture(const Value& o) {
                                                        {"height", out.height},
                                                        {"bytes", static_cast<std::int64_t>(bytes->size())}})}});
   if (want_view_) done.set("view", view_json(*view));
-  send(done);
-  if (connected_) p_.channel.send_image(*bytes);
+  // The image follows only a done that announced it (a refused one does not).
+  if (send(done)) p_.channel.send_image(*bytes);
   return true;
 }
 

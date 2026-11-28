@@ -969,6 +969,56 @@ CHECK_TEST(an_answer_beyond_the_frame_limit_is_refused_not_dropped) {
   CHECK_EQ(code_of(rig.channel.last()), std::string("ok"));
 }
 
+CHECK_TEST(an_answer_beyond_the_frame_limit_keeps_its_code_and_image_without_the_app) {
+  HelperInfo info{"1.2.3", "alex", "development"};
+  info.frame_max_bytes = 600;
+  Rig rig(true, info);
+  rig.show();
+  const std::string long_id(1000, 'n');
+  rig.apps.app = AppIdentity{long_id, "Editor", ""};
+  // A capture: the done goes out with its code and image member, the app left empty, and its
+  // image follows.
+  CHECK(rig.host(capture_frame(1)));
+  Value done = rig.channel.last();
+  CHECK_EQ(code_of(done), std::string("ok"));
+  CHECK(done.find("image") != nullptr);
+  CHECK_EQ(done.find("app")->find("id")->as_string(), std::string(""));
+  CHECK_EQ(rig.channel.images.size(), std::size_t{1});
+  REQUIRE(rig.channel.order.size() >= 2);
+  CHECK_EQ(rig.channel.order[rig.channel.order.size() - 2], 1);
+  CHECK_EQ(rig.channel.order.back(), 2);
+  // An input that ran says ok, not os_refused.
+  CHECK(rig.host(do_frame(2, "mouse_move", {{"x", 10}, {"y", 20}})));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("ok"));
+  CHECK(!rig.injector.events.empty());
+}
+
+CHECK_TEST(a_refused_capture_sends_no_image) {
+  // A limit that holds the refusal but not the done with its image member: the image stays back,
+  // so the host never reads an image no done announced.
+  Rig probe;
+  probe.show();
+  CHECK(probe.host(capture_frame(1)));
+  Value ok = probe.channel.last();
+  Value reduced = ok;
+  reduced.set("app", Value::object({{"id", ""}, {"name", ""}, {"signer", ""}}));
+  Value minimal = Value::object({{"op", "done"}, {"code", "os_refused"},
+                                 {"app", Value::object({{"id", ""}, {"name", ""}, {"signer", ""}})},
+                                 {"seq", 1}, {"screen", *ok.find("screen")}});
+  std::uint64_t limit = 16;
+  while (!encode_object(minimal, limit).has_value()) ++limit;
+  REQUIRE(!encode_object(reduced, limit).has_value());
+  HelperInfo info{"1.2.3", "alex", "development"};
+  info.frame_max_bytes = limit;
+  Rig rig(true, info);
+  rig.show();
+  rig.apps.app = AppIdentity{std::string(1000, 'n'), "Editor", ""};
+  CHECK(rig.host(capture_frame(1)));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("os_refused"));
+  CHECK(rig.channel.last().find("image") == nullptr);
+  CHECK(rig.channel.images.empty());
+}
+
 CHECK_TEST(screens_without_a_session_or_desktop_is_refused) {
   Rig rig;
   CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 1}})));

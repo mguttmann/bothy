@@ -198,6 +198,52 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(rig.last?["code"], "ok")
     }
 
+    func testAnAnswerBeyondTheFrameLimitKeepsItsCodeAndImageWithoutTheApp() throws {
+        let rig = Rig(frameMaxBytes: 600)
+        rig.inspector.app = AppIdentity(id: String(repeating: "n", count: 1000), name: "Editor", signer: "")
+        rig.show()
+        // A capture: the done keeps its code and image member, the app goes, and the image follows.
+        rig.host(["op": "capture", "seq": 1, "max_edge": 1280, "format": "jpeg", "quality": 80])
+        let done = try XCTUnwrap(rig.channel.messages.last { $0["op"] == "done" })
+        XCTAssertEqual(done["code"], "ok")
+        XCTAssertNotNil(done["image"])
+        XCTAssertEqual(done["app"]?["id"], "")
+        guard case .image = try XCTUnwrap(rig.channel.sent.last) else {
+            return XCTFail("no image after the done")
+        }
+        XCTAssertEqual(rig.channel.closed, 0)
+        // An input that ran says ok, not os_refused.
+        rig.host(["op": "do", "seq": 2, "action": "mouse_move", "x": 10, "y": 20])
+        XCTAssertEqual(rig.last?["code"], "ok")
+        XCTAssertFalse(rig.injector.events.isEmpty)
+    }
+
+    func testARefusedCaptureSendsNoImage() throws {
+        // A limit that holds the refusal but not the done with its image member: the image stays
+        // back, so the host never reads an image no done announced.
+        let probe = Rig()
+        probe.show()
+        probe.host(["op": "capture", "seq": 1, "max_edge": 1280, "format": "jpeg", "quality": 80])
+        let ok = try XCTUnwrap(probe.channel.messages.last { $0["op"] == "done" })
+        let codec = FrameCodec(maxFrameBytes: HostConfig.defaultFrameMaxBytes)
+        func size(_ value: JSONValue) throws -> Int { try codec.encode(.message(value)).count - 4 }
+        var reduced = try XCTUnwrap(ok.objectValue)
+        reduced["app"] = AppIdentity.unknown.json
+        let minimal: JSONValue = [
+            "op": "done", "code": "os_refused", "app": AppIdentity.unknown.json, "seq": 1,
+            "screen": try XCTUnwrap(ok["screen"]),
+        ]
+        let limit = try size(minimal)
+        XCTAssertGreaterThan(try size(.object(reduced)), limit)
+        let rig = Rig(frameMaxBytes: limit)
+        rig.inspector.app = AppIdentity(id: String(repeating: "n", count: 1000), name: "Editor", signer: "")
+        rig.show()
+        rig.host(["op": "capture", "seq": 1, "max_edge": 1280, "format": "jpeg", "quality": 80])
+        XCTAssertEqual(rig.last?["code"], "os_refused")
+        XCTAssertNil(rig.last?["image"])
+        XCTAssertFalse(rig.channel.sent.contains { if case .image = $0 { return true } else { return false } })
+    }
+
     func testAnUnknownMonitorIsInvalidAndCapturesNothing() {
         let rig = Rig()
         rig.capturer.desktopInfo = Self.twoMonitors

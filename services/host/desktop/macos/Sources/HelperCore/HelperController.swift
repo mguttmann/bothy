@@ -429,7 +429,7 @@ public final class HelperController {
             answer(seq: seq, code: .osRefused)
             return
         }
-        answer(
+        let announced = answer(
             seq: seq, code: .ok, view: view, app: app,
             extra: [
                 "image": [
@@ -437,7 +437,8 @@ public final class HelperController {
                     "height": .int(Int64(size.height)), "bytes": .int(Int64(bytes.count)),
                 ]
             ])
-        send(frame: .image(bytes))
+        // The image follows only a done that announced it (a refused one does not).
+        if announced { send(frame: .image(bytes)) }
     }
 
     private func screens(seq: Int64) {
@@ -633,10 +634,12 @@ public final class HelperController {
 
     /// Sends a `done` with the frontmost app, the screen geometry and the `view` of the monitor
     /// shown (27 9.4, decisions.d/FIX-CU-MONITOR.md).
+    /// - Returns: true when the `done` that went out announces an image.
+    @discardableResult
     private func answer(
         seq: Int64, code: ResultCode, view: ScreenView? = nil, app observed: AppIdentity? = nil,
         extra: [String: JSONValue] = [:]
-    ) {
+    ) -> Bool {
         let shown = view ?? currentView()
         let app = code == .screenLocked ? AppIdentity.unknown : observed ?? appInspector.frontmostApp()
         var members: [String: JSONValue] = [
@@ -645,7 +648,7 @@ public final class HelperController {
         ]
         if let shown, wantView { members["view"] = shown.json }
         members.merge(extra) { _, new in new }
-        send(.object(members))
+        return send(.object(members))
     }
 
     /// The monitor shown now; nil when the platform reports none (the last geometry stands in).
@@ -686,11 +689,26 @@ public final class HelperController {
         send(.object(changed))
     }
 
-    private func send(_ message: JSONValue) {
-        if message["op"] == "done", case .frameTooLarge? = encodingError(message) {
-            // An answer beyond host_service.computer_frame_max_bytes (an overview with very long
-            // app names) would close the channel and end the session: it gets os_refused
-            // instead, with the seq, the screen and the view of the answer, without the rest.
+    /// Sends message; a `done` beyond the frame limit goes out reduced or refused.
+    /// - Returns: true when the message that went out announces an image (`image` member).
+    @discardableResult
+    private func send(_ message: JSONValue) -> Bool {
+        if message["op"] == "done", case .frameTooLarge? = encodingError(message),
+            let members = message.objectValue
+        {
+            // An answer beyond host_service.computer_frame_max_bytes would close the channel and
+            // end the session. The variable parts go: the app (a very long identity) and the
+            // overview, whose loss makes the answer os_refused; every other answer keeps its code,
+            // so an input that ran still says ok, and a capture keeps its image member.
+            var reduced = members
+            reduced["app"] = AppIdentity.unknown.json
+            if reduced.removeValue(forKey: "screens") != nil {
+                reduced["code"] = .string(ResultCode.osRefused.rawValue)
+            }
+            if encodingError(.object(reduced)) == nil {
+                send(frame: .message(.object(reduced)))
+                return reduced["image"] != nil
+            }
             var refused: [String: JSONValue] = [
                 "op": "done", "code": .string(ResultCode.osRefused.rawValue), "app": AppIdentity.unknown.json,
             ]
@@ -700,10 +718,11 @@ public final class HelperController {
             // Below the size of any answer (a limit only tests set) nothing can go out.
             if encodingError(.object(refused)) == nil {
                 send(frame: .message(.object(refused)))
-                return
+                return false
             }
         }
         send(frame: .message(message))
+        return message["image"] != nil
     }
 
     /// The error encoding message would raise; nil when it fits a frame.

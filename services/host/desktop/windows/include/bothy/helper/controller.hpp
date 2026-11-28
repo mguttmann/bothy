@@ -187,7 +187,9 @@ class Controller {
     MouseButton button = MouseButton::Left;
   };
 
-  void send(const json::Value& object);
+  /// Sends object; a done beyond the frame limit goes out reduced or refused.
+  /// @return true when the frame that went out announces an image (`image` member).
+  bool send(const json::Value& object);
   void end_session();
   void release_pressed();
   std::size_t send_input(const std::vector<InputEvent>& events);
