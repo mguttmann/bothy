@@ -12,6 +12,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain"
@@ -28,16 +29,7 @@ type followupRow struct {
 
 // toFollowup converts a row of run_followups.
 func toFollowup(r followupRow) app.FollowupRow {
-	return app.FollowupRow{RunID: idOf(r.RunID), MessageID: idOf(r.MessageID), State: domain.FollowupState(r.State)}
-}
-
-// uuids converts a list of ids for an array parameter.
-func uuids(list []ids.ID) []pgtype.UUID {
-	out := make([]pgtype.UUID, len(list))
-	for i, id := range list {
-		out[i] = uuid(id)
-	}
-	return out
+	return app.FollowupRow{RunID: pg.IDOf(r.RunID), MessageID: pg.IDOf(r.MessageID), State: domain.FollowupState(r.State)}
 }
 
 // InsertFollowup implements app.FollowupRepository. Errors: internal outside a unit of work.
@@ -46,7 +38,7 @@ func (r *Repository) InsertFollowup(ctx context.Context, runID, messageID ids.ID
 	if err != nil {
 		return err
 	}
-	return mapError(q.InsertFollowup(ctx, sqlcgen.InsertFollowupParams{RunID: uuid(runID), MessageID: uuid(messageID)}),
+	return mapError(q.InsertFollowup(ctx, sqlcgen.InsertFollowupParams{RunID: pg.UUID(runID), MessageID: pg.UUID(messageID)}),
 		"inserting a follow-up")
 }
 
@@ -56,7 +48,7 @@ func (r *Repository) LockOpenFollowups(ctx context.Context, runID ids.ID) ([]app
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.LockOpenFollowups(ctx, uuid(runID))
+	rows, err := q.LockOpenFollowups(ctx, pg.UUID(runID))
 	if err != nil {
 		return nil, mapError(err, "locking the open follow-ups of a run")
 	}
@@ -69,7 +61,7 @@ func (r *Repository) LockOpenFollowups(ctx context.Context, runID ids.ID) ([]app
 
 // RunFollowups implements app.FollowupRepository.
 func (r *Repository) RunFollowups(ctx context.Context, runID ids.ID) ([]app.FollowupRow, error) {
-	rows, err := r.read(ctx).RunFollowups(ctx, uuid(runID))
+	rows, err := r.read(ctx).RunFollowups(ctx, pg.UUID(runID))
 	if err != nil {
 		return nil, mapError(err, "reading the follow-ups of a run")
 	}
@@ -85,7 +77,7 @@ func (r *Repository) FollowupStatesOf(ctx context.Context, runID ids.ID, message
 	if len(messageIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := r.read(ctx).FollowupStatesOf(ctx, sqlcgen.FollowupStatesOfParams{RunID: uuid(runID), MessageIds: uuids(messageIDs)})
+	rows, err := r.read(ctx).FollowupStatesOf(ctx, sqlcgen.FollowupStatesOfParams{RunID: pg.UUID(runID), MessageIds: pg.UUIDs(messageIDs)})
 	if err != nil {
 		return nil, mapError(err, "reading follow-up states")
 	}
@@ -102,7 +94,7 @@ func (r *Repository) LockFollowup(ctx context.Context, runID, messageID ids.ID) 
 	if err != nil {
 		return app.FollowupRow{}, false, err
 	}
-	row, err := q.LockFollowup(ctx, sqlcgen.LockFollowupParams{RunID: uuid(runID), MessageID: uuid(messageID)})
+	row, err := q.LockFollowup(ctx, sqlcgen.LockFollowupParams{RunID: pg.UUID(runID), MessageID: pg.UUID(messageID)})
 	if isNoRows(err) {
 		return app.FollowupRow{}, false, nil
 	}
@@ -122,7 +114,7 @@ func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messag
 	if err != nil {
 		return err
 	}
-	return mapError(q.SetFollowupStates(ctx, sqlcgen.SetFollowupStatesParams{State: string(state), UpdatedAt: ts(at), RunID: uuid(runID), MessageIds: uuids(messageIDs)}),
+	return mapError(q.SetFollowupStates(ctx, sqlcgen.SetFollowupStatesParams{State: string(state), UpdatedAt: ts(at), RunID: pg.UUID(runID), MessageIds: pg.UUIDs(messageIDs)}),
 		"storing follow-up states")
 }
 
@@ -136,13 +128,13 @@ func (r *Repository) MoveFollowups(ctx context.Context, fromRunID, toRunID ids.I
 	if err != nil {
 		return err
 	}
-	return mapError(q.MoveFollowups(ctx, sqlcgen.MoveFollowupsParams{ToRunID: uuid(toRunID), UpdatedAt: ts(at), FromRunID: uuid(fromRunID), MessageIds: uuids(messageIDs)}),
+	return mapError(q.MoveFollowups(ctx, sqlcgen.MoveFollowupsParams{ToRunID: pg.UUID(toRunID), UpdatedAt: ts(at), FromRunID: pg.UUID(fromRunID), MessageIds: pg.UUIDs(messageIDs)}),
 		"moving follow-ups")
 }
 
 // FollowupOfMessage implements app.FollowupRepository.
 func (r *Repository) FollowupOfMessage(ctx context.Context, messageID ids.ID) (app.FollowupRow, bool, error) {
-	row, err := r.read(ctx).FollowupOfMessage(ctx, uuid(messageID))
+	row, err := r.read(ctx).FollowupOfMessage(ctx, pg.UUID(messageID))
 	if isNoRows(err) {
 		return app.FollowupRow{}, false, nil
 	}
@@ -159,7 +151,7 @@ func (r *Repository) RaiseRunVersion(ctx context.Context, id ids.ID) (int64, err
 	if err != nil {
 		return 0, err
 	}
-	v, err := q.RaiseRunVersion(ctx, uuid(id))
+	v, err := q.RaiseRunVersion(ctx, pg.UUID(id))
 	if isNoRows(err) {
 		return 0, errs.New(errs.CodeNotFound, "runs: the run of a follow-up is gone")
 	}
@@ -172,7 +164,7 @@ func (r *Repository) LockActiveRunOfThread(ctx context.Context, threadID ids.ID)
 	if err != nil {
 		return app.RunRow{}, false, err
 	}
-	row, err := q.LockActiveRunOfThread(ctx, uuid(threadID))
+	row, err := q.LockActiveRunOfThread(ctx, pg.UUID(threadID))
 	return one(row, err, "locking the active run of a thread")
 }
 

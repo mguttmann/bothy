@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
@@ -18,12 +19,12 @@ var _ app.ContextRepository = (*Repository)(nil)
 // EarlierSessionRun implements app.ContextRepository with the one statement EarlierSessionRun;
 // outside a unit of work it reads on the pool.
 func (r *Repository) EarlierSessionRun(ctx context.Context, row app.RunRow, sessionID ids.ID) (bool, ids.ID, error) {
-	got, err := r.read(ctx).EarlierSessionRun(ctx, sqlcgen.EarlierSessionRunParams{ThreadID: uuid(row.ThreadID), AgentID: uuid(row.AgentID),
-		SessionID: uuid(sessionID), RunID: uuid(row.ID), QueuedAt: pgtype.Timestamptz{Time: row.QueuedAt, Valid: true}})
+	got, err := r.read(ctx).EarlierSessionRun(ctx, sqlcgen.EarlierSessionRunParams{ThreadID: pg.UUID(row.ThreadID), AgentID: pg.UUID(row.AgentID),
+		SessionID: pg.UUID(sessionID), RunID: pg.UUID(row.ID), QueuedAt: pgtype.Timestamptz{Time: row.QueuedAt, Valid: true}})
 	if err != nil {
 		return false, ids.ID{}, mapError(err, "reading the earlier runs of a session")
 	}
-	return got.Used, idOf(got.TriggerMessageID), nil
+	return got.Used, pg.IDOf(got.TriggerMessageID), nil
 }
 
 // DeliveredFollowups implements app.ContextRepository; an empty list reads nothing.
@@ -31,22 +32,22 @@ func (r *Repository) DeliveredFollowups(ctx context.Context, threadID, sessionID
 	if len(messageIDs) == 0 {
 		return []ids.ID{}, nil
 	}
-	rows, err := r.read(ctx).DeliveredFollowupsOfSession(ctx, sqlcgen.DeliveredFollowupsOfSessionParams{ThreadID: uuid(threadID),
-		SessionID: uuid(sessionID), MessageIds: uuids(messageIDs)})
+	rows, err := r.read(ctx).DeliveredFollowupsOfSession(ctx, sqlcgen.DeliveredFollowupsOfSessionParams{ThreadID: pg.UUID(threadID),
+		SessionID: pg.UUID(sessionID), MessageIds: pg.UUIDs(messageIDs)})
 	if err != nil {
 		return nil, mapError(err, "reading the delivered follow-ups of a session")
 	}
 	out := make([]ids.ID, 0, len(rows))
 	for _, id := range rows {
-		out = append(out, idOf(id))
+		out = append(out, pg.IDOf(id))
 	}
 	return out, nil
 }
 
 // SessionFeeders implements app.ContextRepository; a NULL principal is the zero ID.
 func (r *Repository) SessionFeeders(ctx context.Context, row app.RunRow, sessionID ids.ID) ([]ids.ID, error) {
-	rows, err := r.read(ctx).SessionFeeders(ctx, sqlcgen.SessionFeedersParams{ThreadID: uuid(row.ThreadID), AgentID: uuid(row.AgentID),
-		SessionID: uuid(sessionID), RunID: uuid(row.ID), QueuedAt: pgtype.Timestamptz{Time: row.QueuedAt, Valid: true}})
+	rows, err := r.read(ctx).SessionFeeders(ctx, sqlcgen.SessionFeedersParams{ThreadID: pg.UUID(row.ThreadID), AgentID: pg.UUID(row.AgentID),
+		SessionID: pg.UUID(sessionID), RunID: pg.UUID(row.ID), QueuedAt: pgtype.Timestamptz{Time: row.QueuedAt, Valid: true}})
 	if err != nil {
 		return nil, mapError(err, "reading the record of the earlier runs of a session")
 	}
@@ -54,7 +55,7 @@ func (r *Repository) SessionFeeders(ctx context.Context, row app.RunRow, session
 	for _, p := range rows {
 		var id ids.ID
 		if p.Valid {
-			id = idOf(p)
+			id = pg.IDOf(p)
 		}
 		out = append(out, id)
 	}

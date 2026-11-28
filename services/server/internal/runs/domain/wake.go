@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/textcheck"
 )
 
@@ -133,9 +131,9 @@ func IsReasonCode(s string) bool { return reasonCodePattern.MatchString(s) }
 // CheckLabel checks a label of a wake-up (03 run_wakes.label): at most maxChars characters
 // (run.wake_label_max_chars) and a display text. Errors: validation_failed on /label.
 func CheckLabel(label string, maxChars int) error {
-	f := &wakeFindings{}
+	f := &fieldErrors{}
 	checkLabel(f, label, maxChars)
-	return f.err()
+	return f.failed("")
 }
 
 // WakeCondition is run_wake_condition.v1 (03 run_wakes.condition): the repository, number and
@@ -188,9 +186,9 @@ type WakeRequest struct {
 //
 //	err := domain.CheckWakeRequest(domain.WakeRequest{Kind: domain.WakeAt, Reason: domain.WakeReasonAgent, Label: "CI of #123"}, lim)
 func CheckWakeRequest(r WakeRequest, lim WakeLimits) error {
-	f := &wakeFindings{}
+	f := &fieldErrors{}
 	if !r.Kind.Valid() {
-		f.add("/kind", "invalid", "unknown kind")
+		f.add("/kind", FieldInvalid, "unknown kind")
 	}
 	switch r.Reason {
 	case WakeReasonAgent:
@@ -202,32 +200,32 @@ func CheckWakeRequest(r WakeRequest, lim WakeLimits) error {
 			f.add("/kind", "not_allowed", "a usage_limit wake-up is of kind at")
 		}
 		if r.Outage < 1 {
-			f.add("/outage", "required", "a usage_limit request carries its outage number")
+			f.add("/outage", FieldRequired, "a usage_limit request carries its outage number")
 		}
 	case WakeReasonRecovery:
 		f.add("/reason", "not_allowed", "recovery comes only through run.wake.recover")
 	default:
-		f.add("/reason", "invalid", "unknown reason")
+		f.add("/reason", FieldInvalid, "unknown reason")
 	}
 	checkLabel(f, r.Label, lim.LabelMaxChars)
 	checkCondition(f, r.Kind, r.Condition, lim.TextMaxBytes)
 	if r.Kind != WakeAt && !r.NotBefore.IsZero() {
 		f.add("/not_before", "not_allowed", "only an at wake-up takes a time")
 	}
-	return f.err()
+	return f.failed("")
 }
 
 // checkLabel checks a label: at most maxChars characters and a display text.
-func checkLabel(f *wakeFindings, label string, maxChars int) {
+func checkLabel(f *fieldErrors, label string, maxChars int) {
 	if utf8.RuneCountInString(label) > maxChars {
-		f.add("/label", "too_long", "the label is longer than run.wake_label_max_chars")
+		f.add("/label", FieldTooLong, "the label is longer than run.wake_label_max_chars")
 	} else if textcheck.DisplayText(label) != nil {
-		f.add("/label", "invalid", "the label contains characters that are not allowed")
+		f.add("/label", FieldInvalid, "the label contains characters that are not allowed")
 	}
 }
 
 // checkCondition checks the condition of kind.
-func checkCondition(f *wakeFindings, kind WakeKind, c WakeCondition, maxBytes int) {
+func checkCondition(f *fieldErrors, kind WakeKind, c WakeCondition, maxBytes int) {
 	switch kind {
 	case WakePRChecks:
 		checkPRCondition(f, c)
@@ -241,15 +239,15 @@ func checkCondition(f *wakeFindings, kind WakeKind, c WakeCondition, maxBytes in
 }
 
 // checkPRCondition checks the condition of pr_checks: owner/name, a number, an optional commit.
-func checkPRCondition(f *wakeFindings, c WakeCondition) {
+func checkPRCondition(f *fieldErrors, c WakeCondition) {
 	if !repositoryPattern.MatchString(c.Repository) {
-		f.add("/condition/repository", "invalid", "the repository is not owner/name")
+		f.add("/condition/repository", FieldInvalid, "the repository is not owner/name")
 	}
 	if c.Number < 1 {
-		f.add("/condition/number", "invalid", "the pull request number is below 1")
+		f.add("/condition/number", FieldInvalid, "the pull request number is below 1")
 	}
 	if c.HeadCommit != "" && !commitPattern.MatchString(c.HeadCommit) {
-		f.add("/condition/head_commit", "invalid", "the head commit is not a hexadecimal commit id")
+		f.add("/condition/head_commit", FieldInvalid, "the head commit is not a hexadecimal commit id")
 	}
 	if c.CommandLine != "" {
 		f.add("/condition/command_line", "not_allowed", "a pr_checks wake-up has no command")
@@ -258,14 +256,14 @@ func checkPRCondition(f *wakeFindings, c WakeCondition) {
 
 // checkCommandCondition checks the condition of command: a command line of at most maxBytes
 // bytes (message.max_content_bytes) and no pull request.
-func checkCommandCondition(f *wakeFindings, c WakeCondition, maxBytes int) {
+func checkCommandCondition(f *fieldErrors, c WakeCondition, maxBytes int) {
 	switch {
 	case strings.TrimSpace(c.CommandLine) == "":
-		f.add("/condition/command_line", "required", "a command wake-up needs a command line")
+		f.add("/condition/command_line", FieldRequired, "a command wake-up needs a command line")
 	case len(c.CommandLine) > maxBytes:
-		f.add("/condition/command_line", "too_long", "the command line is longer than message.max_content_bytes")
+		f.add("/condition/command_line", FieldTooLong, "the command line is longer than message.max_content_bytes")
 	case MultiLineText(c.CommandLine) != nil:
-		f.add("/condition/command_line", "invalid", "the command line contains characters that are not allowed")
+		f.add("/condition/command_line", FieldInvalid, "the command line contains characters that are not allowed")
 	}
 	if c.Repository != "" || c.Number != 0 || c.HeadCommit != "" {
 		f.add("/condition", "not_allowed", "a command wake-up has no pull request")
@@ -282,13 +280,13 @@ func MultiLineText(s string) error {
 // it to runner.wake_result_max_bytes already) and a multi-line text. Errors: validation_failed on
 // /result_text.
 func CheckResultText(s string, maxBytes int) error {
-	f := &wakeFindings{}
+	f := &fieldErrors{}
 	if len(s) > maxBytes {
-		f.add("/result_text", "too_long", "the result text is longer than message.max_content_bytes")
+		f.add("/result_text", FieldTooLong, "the result text is longer than message.max_content_bytes")
 	} else if MultiLineText(s) != nil {
-		f.add("/result_text", "invalid", "the result text contains characters that are not allowed")
+		f.add("/result_text", FieldInvalid, "the result text contains characters that are not allowed")
 	}
-	return f.err()
+	return f.failed("")
 }
 
 // WakeWindow returns not_before and deadline of a new wake-up created at now (09 5.8.1, 5.8.6):
@@ -311,7 +309,7 @@ func WakeWindow(now, notBefore, deadline time.Time, reason WakeReason, lim WakeL
 	if reason == WakeReasonUsageLimit {
 		base = notBefore
 	} else if notBefore.After(now.Add(lim.MaxWait)) {
-		return time.Time{}, time.Time{}, fieldErr("/not_before", "invalid", "not_before lies after run.wake_max_wait")
+		return time.Time{}, time.Time{}, fieldErr("/not_before", FieldInvalid, "not_before lies after run.wake_max_wait")
 	}
 	latest := base.Add(lim.MaxWait)
 	if latest.Before(notBefore) {
@@ -321,7 +319,7 @@ func WakeWindow(now, notBefore, deadline time.Time, reason WakeReason, lim WakeL
 	case deadline.IsZero(), deadline.After(latest):
 		deadline = latest
 	case deadline.Before(notBefore):
-		return time.Time{}, time.Time{}, fieldErr("/deadline", "invalid", "the deadline lies before the earliest fire time")
+		return time.Time{}, time.Time{}, fieldErr("/deadline", FieldInvalid, "the deadline lies before the earliest fire time")
 	}
 	return notBefore, deadline, nil
 }
@@ -477,25 +475,9 @@ func AutonomyNoteText(reason string) string {
 	return "Autonomous work stopped (" + reason + "): a reply continues it"
 }
 
-// wakeFindings collects field errors of the wake-up operations.
-type wakeFindings struct{ list []errs.FieldError }
-
-// add records one finding.
-func (f *wakeFindings) add(pointer, code, detail string) {
-	f.list = append(f.list, errs.FieldError{Pointer: pointer, Code: code, Detail: detail})
-}
-
-// err returns nil or one validation_failed with every finding.
-func (f *wakeFindings) err() error {
-	if len(f.list) == 0 {
-		return nil
-	}
-	return errs.New(errs.CodeValidationFailed, f.list[0].Detail).WithFields(slices.Clone(f.list)...)
-}
-
 // fieldErr returns one validation_failed with one field error.
 func fieldErr(pointer, code, detail string) error {
-	f := &wakeFindings{}
+	f := &fieldErrors{}
 	f.add(pointer, code, detail)
-	return f.err()
+	return f.failed("")
 }

@@ -447,3 +447,20 @@ func TestPrepare_RecordsTheFeederOfEveryAllowedDelivery(t *testing.T) {
 		}
 	})
 }
+
+// TestInvocationBearing_PortAndDomainAgree: the port of the transports (runs, kernel types only)
+// and the delivery matrix (runs/domain) cannot share code across the layers of go-arch-lint, so
+// this test holds the two lists equal.
+func TestInvocationBearing_PortAndDomainAgree(t *testing.T) {
+	t.Parallel()
+	for _, typ := range domain.InvocationBearingTypes() {
+		if !runs.InvocationBearing(typ) {
+			t.Errorf("runs.InvocationBearing(%q) is false, the domain bears an invocation", typ)
+		}
+	}
+	for _, typ := range []string{"run.cancel_requested", "run.state_changed", "run.wake_changed", "message.created", ""} {
+		if runs.InvocationBearing(typ) != domain.InvocationBearing(typ) {
+			t.Errorf("%q: the port and the domain disagree", typ)
+		}
+	}
+}

@@ -123,7 +123,7 @@ func InteractionREST(v runs.Interaction) (rest.Interaction, error) {
 	out := rest.Interaction{
 		Id: rest.Uuid(v.ID), ComponentId: rest.Uuid(v.ComponentID), MessageId: rest.Uuid(v.MessageID), PrincipalId: rest.Uuid(v.PrincipalID),
 		ClientInteractionId: rest.Uuid(v.ClientInteractionID), Values: values, State: rest.InteractionState(v.State),
-		ThreadId: uuidOrNil(v.ThreadID), RunId: uuidOrNil(v.RunID), CreatedAt: v.CreatedAt.UTC().Truncate(time.Millisecond),
+		ThreadId: optionalID(v.ThreadID), RunId: optionalID(v.RunID), CreatedAt: v.CreatedAt.UTC().Truncate(time.Millisecond),
 	}
 	if v.CustomID != "" {
 		c := v.CustomID
@@ -146,8 +146,8 @@ func ComponentREST(c runs.Component) (rest.Component, error) {
 	}
 	out := rest.Component{
 		Id: rest.Uuid(c.ID), CustomId: c.CustomID, Type: rest.ComponentType(c.Type), Definition: def, Position: c.Position,
-		SingleUse: c.SingleUse, RestrictedTo: rest.ComponentRestriction(c.RestrictedTo), RunId: uuidOrNil(c.RunID),
-		State: rest.ComponentState(c.State), ExpiresAt: timeOrNil(c.ExpiresAt), UsedBy: uuidOrNil(c.UsedBy), UsedAt: timeOrNil(c.UsedAt),
+		SingleUse: c.SingleUse, RestrictedTo: rest.ComponentRestriction(c.RestrictedTo), RunId: optionalID(c.RunID),
+		State: rest.ComponentState(c.State), ExpiresAt: optionalTime(c.ExpiresAt), UsedBy: optionalID(c.UsedBy), UsedAt: optionalTime(c.UsedAt),
 		Version: c.Version,
 	}
 	if c.RequiredCapability != "" {
@@ -155,22 +155,4 @@ func ComponentREST(c runs.Component) (rest.Component, error) {
 		out.RequiredCapability = &rc
 	}
 	return out, nil
-}
-
-// uuidOrNil converts an optional id; the zero ID is absent.
-func uuidOrNil(id ids.ID) *rest.Uuid {
-	if id.IsZero() {
-		return nil
-	}
-	u := rest.Uuid(id)
-	return &u
-}
-
-// timeOrNil converts an optional time in milliseconds; the zero time is absent.
-func timeOrNil(t time.Time) *time.Time {
-	if t.IsZero() {
-		return nil
-	}
-	v := t.UTC().Truncate(time.Millisecond)
-	return &v
 }
