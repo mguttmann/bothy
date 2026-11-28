@@ -450,7 +450,7 @@ func followupDelivery(t *testing.T, w *world, refused bool) func() error {
 			return decision{allowed: true}
 		}
 	}
-	in := runs.DeliveryInput{AgentID: w.lotse, EventID: ids.New(), Seq: 7, Type: domain.EventAgentFollowup, ResourceKind: "run",
+	in := runs.DeliveryInput{AgentID: w.lotse, Type: domain.EventAgentFollowup, ResourceKind: "run",
 		ResourceID: run.ID, Payload: p}
 	return func() error {
 		_, err := w.svc.Prepare(context.Background(), in)

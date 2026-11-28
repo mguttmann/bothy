@@ -202,7 +202,7 @@ func (w *world) deliverInteraction(interaction string) runs.DeliveryOutcome {
 	w.t.Helper()
 	p := w.eventPayloadOf("interaction.created", interaction)
 	agent := w.text(`SELECT audience_principal_id::text FROM event_log WHERE type = 'interaction.created' AND resource_id = $1`, interaction)
-	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), EventID: ids.New(),
+	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent),
 		Type: "interaction.created", ResourceKind: "interaction", ResourceID: ids.MustParse(interaction), Payload: p})
 	must(w.t, err)
 	return out
@@ -239,6 +239,6 @@ func validateSchema(t *testing.T, name string, p []byte) {
 // deliveryOf is the delivery input of agent.invocation of run with its stored payload.
 func deliveryOf(w *world, run string) runs.DeliveryInput {
 	agent := w.text(`SELECT agent_id::text FROM runs WHERE id = $1`, run)
-	return runs.DeliveryInput{AgentID: ids.MustParse(agent), EventID: ids.New(), Type: "agent.invocation", ResourceKind: "run",
+	return runs.DeliveryInput{AgentID: ids.MustParse(agent), Type: "agent.invocation", ResourceKind: "run",
 		ResourceID: ids.MustParse(run), Payload: w.eventPayloadOf("agent.invocation", run)}
 }

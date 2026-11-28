@@ -34,22 +34,22 @@ type FollowupStates interface {
 	SetState(ctx context.Context, runID, messageID ids.ID, state string) error
 }
 
-// NoFollowups is a FollowupStates that knows no follow-up, so every follow-up op of a patch gives
+// noFollowups is a FollowupStates that knows no follow-up, so every follow-up op of a patch gives
 // patch_target_missing. The runs use cases use it only without a follow-up repository
 // (Deps.FollowupRows nil, the fakes of tests that need no follow-ups).
-type NoFollowups struct{}
+type noFollowups struct{}
 
-// Compile-time check: NoFollowups is the port.
-var _ FollowupStates = NoFollowups{}
+// Compile-time check: noFollowups is the port.
+var _ FollowupStates = noFollowups{}
 
 // States implements FollowupStates: no follow-ups.
-func (NoFollowups) States(context.Context, ids.ID, []ids.ID) (map[ids.ID]string, error) {
+func (noFollowups) States(context.Context, ids.ID, []ids.ID) (map[ids.ID]string, error) {
 	return map[ids.ID]string{}, nil
 }
 
 // SetState implements FollowupStates. It is never reached, because States knows no follow-up; a
 // call is a programming error.
-func (NoFollowups) SetState(context.Context, ids.ID, ids.ID, string) error {
+func (noFollowups) SetState(context.Context, ids.ID, ids.ID, string) error {
 	return errs.New(errs.CodeInternalError, "runs: no follow-up store is bound")
 }
 
@@ -74,9 +74,6 @@ type Followups struct {
 
 // Compile-time check: Followups is the port of the patch.
 var _ FollowupStates = (*Followups)(nil)
-
-// Followups returns the follow-up service of the use cases; nil without a follow-up repository.
-func (s *Service) Followups() *Followups { return s.fu }
 
 // mode reads the effective capability followups of agentID now (09 section 2.2, design note 15):
 // the owner's supports_followups and the adapter's last persisted report; none for an unknown

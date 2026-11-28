@@ -479,7 +479,7 @@ one unit of work, so a document is never torn by a concurrent patch.
 
 **Follow-ups** (`app/followups.go`, D-M2-10-8): the outgoing port `FollowupStates` (`States`,
 `SetState`) reads and writes the follow-up states a patch names. `Followups` implements it over
-`run_followups` (M2-11, see "Follow-ups" below); `NoFollowups` remains only for a service without
+`run_followups` (M2-11, see "Follow-ups" below); the unexported `noFollowups` remains only for a service without
 a follow-up repository, where every follow-up op gives `patch_target_missing`.
 
 **Configuration keys:** `run.excerpt_max_chars`, `run.status_line_max_chars`,

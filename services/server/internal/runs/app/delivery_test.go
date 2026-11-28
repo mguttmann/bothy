@@ -56,7 +56,7 @@ func (w *deliveryWorld) current() app.RunRow {
 
 // input is the delivery of typ for the run of w.
 func (w *deliveryWorld) input(typ string) runs.DeliveryInput {
-	return runs.DeliveryInput{AgentID: w.lotse, EventID: ids.New(), Seq: 7, Type: typ, ResourceKind: "run", ResourceID: w.run.ID}
+	return runs.DeliveryInput{AgentID: w.lotse, Type: typ, ResourceKind: "run", ResourceID: w.run.ID}
 }
 
 // prepare runs Prepare and fails the test on an error.
@@ -401,7 +401,7 @@ func TestPrepare_RecordsTheFeederOfEveryAllowedDelivery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return runs.DeliveryInput{AgentID: w.lotse, EventID: ids.New(), Seq: 9, Type: domain.EventCommandInvoked, ResourceKind: "command",
+		return runs.DeliveryInput{AgentID: w.lotse, Type: domain.EventCommandInvoked, ResourceKind: "command",
 			ResourceID: cmd, Payload: p}
 	}
 	t.Run("agent.invocation", func(t *testing.T) {

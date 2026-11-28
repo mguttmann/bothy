@@ -38,8 +38,8 @@ func TestHook(t *testing.T) {
 	if err != nil || !ok || got.InvocationToken != "a.b.c" || len(d.got) != 1 {
 		t.Fatalf("send: %+v %v %v", got, ok, err)
 	}
-	if in := d.got[0]; in.AgentID != agent || in.ResourceID != run || in.ResourceKind != "run" || in.Seq != seq || in.EventID != ev.ID ||
-		in.CorrelationID != ev.CorrelationID || !in.Redelivered || in.Type != "agent.invocation" {
+	if in := d.got[0]; in.AgentID != agent || in.ResourceID != run || in.ResourceKind != "run" ||
+		in.CorrelationID != ev.CorrelationID || in.Type != "agent.invocation" {
 		t.Fatalf("input %+v", in)
 	}
 	d.out = runs.DeliveryOutcome{}

@@ -163,7 +163,7 @@ func (w *world) deliver(run string) string {
 func (w *world) deliverAs(svc *runsapp.Service, run string) string {
 	w.t.Helper()
 	agent := w.text(`SELECT agent_id::text FROM runs WHERE id = $1`, run)
-	out, err := svc.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), EventID: ids.New(), Type: "agent.invocation",
+	out, err := svc.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), Type: "agent.invocation",
 		ResourceKind: "run", ResourceID: ids.MustParse(run)})
 	must(w.t, err)
 	if !out.Send || out.InvocationToken == "" {
@@ -353,5 +353,5 @@ func (w *world) noTokenAnywhere(tokens ...string) {
 
 // deliveryInput is the input of runs.Delivery for an event of typ about run with payload.
 func deliveryInput(agent ids.ID, run, typ string, payload []byte) runs.DeliveryInput {
-	return runs.DeliveryInput{AgentID: agent, EventID: ids.New(), Type: typ, ResourceKind: "run", ResourceID: ids.MustParse(run), Payload: payload}
+	return runs.DeliveryInput{AgentID: agent, Type: typ, ResourceKind: "run", ResourceID: ids.MustParse(run), Payload: payload}
 }

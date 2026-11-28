@@ -222,7 +222,7 @@ func (w *wakeWorld) deliverWakeInput(run string) runs.DeliveryOutcome {
 	must(w.t, w.db.QueryRow(context.Background(), `SELECT payload::text FROM event_log WHERE type = 'agent.wake_input' AND resource_id = $1
 		ORDER BY seq DESC LIMIT 1`, run).Scan(&payload))
 	agent := w.text(`SELECT agent_id::text FROM runs WHERE id = $1`, run)
-	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), EventID: ids.New(), Type: "agent.wake_input",
+	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), Type: "agent.wake_input",
 		ResourceKind: "run", ResourceID: ids.MustParse(run), Payload: []byte(payload)})
 	must(w.t, err)
 	return out

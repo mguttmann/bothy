@@ -262,9 +262,6 @@ type Deps struct {
 	// Publisher relays run.updated after a committed patch (the gateway hub of this process,
 	// M2-10); nil publishes nothing.
 	Publisher eventlog.EphemeralPublisher
-	// Followups reads and writes the follow-up states of a patch; nil means the Followups service
-	// over FollowupRows (M2-11), or NoFollowups without FollowupRows.
-	Followups FollowupStates
 	// FollowupRows reads and writes run_followups (M2-11). Without it no message becomes a
 	// follow-up and no run end settles follow-ups (the fakes of tests that need none); internal/wire
 	// always binds it.
