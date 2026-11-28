@@ -28,3 +28,6 @@ them along.
 - In `TestPlatform_TMT29k` the subtests call helpers of the world that fail the parent test
   (`subtest may have called FailNow on a parent test`, run 46160323416) when an opening fails;
   the failure itself shows, its message is the testing package's.
+- `UnixProbe.IntegrityProtectionOff` (`internal/hostos/os_darwin.go`) looks for "status:
+  disabled" only; a custom SIP configuration ("unknown (Custom Configuration)" with "Debugging
+  Restrictions: disabled") allows the attach without a warning (red team of e6c462b8b).
