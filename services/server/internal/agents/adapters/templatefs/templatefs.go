@@ -174,28 +174,35 @@ func (r *reader) readFiles(fsys fs.FS, maxBytes int) error {
 		case !d.Type().IsRegular():
 			r.add(p, "not a regular file")
 		default:
-			if maxBytes > 0 {
-				info, err := d.Info()
-				if err != nil {
-					return err
-				}
-				if info.Size() > int64(maxBytes) {
-					r.add(p, "larger than the definition limits allow")
-					return nil
-				}
-			}
-			data, err := fs.ReadFile(fsys, p)
-			if err != nil {
-				return err
-			}
-			if !utf8.Valid(data) {
-				r.add(p, "not UTF-8 text")
-				return nil
-			}
-			r.texts[p] = string(data)
+			return r.readFile(fsys, p, d, maxBytes)
 		}
 		return nil
 	})
+}
+
+// readFile reads the regular file p as UTF-8 text; a file larger than maxBytes (when above 0) is
+// a problem and is not read.
+func (r *reader) readFile(fsys fs.FS, p string, d fs.DirEntry, maxBytes int) error {
+	if maxBytes > 0 {
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if info.Size() > int64(maxBytes) {
+			r.add(p, "larger than the definition limits allow")
+			return nil
+		}
+	}
+	data, err := fs.ReadFile(fsys, p)
+	if err != nil {
+		return err
+	}
+	if !utf8.Valid(data) {
+		r.add(p, "not UTF-8 text")
+		return nil
+	}
+	r.texts[p] = string(data)
+	return nil
 }
 
 // oneLine reports whether v is a non-blank string without control or bidi characters.
@@ -535,19 +542,24 @@ func Load(shipped fs.FS, privateDir string, lim definition.Limits, log *slog.Log
 		}
 		t, skip := readPrivate(privateDir, e, taken, lim)
 		if skip.reason != "" {
-			attrs := []slog.Attr{slog.String(attr.Reason, skip.reason), slog.String(attr.TemplateSlug, e.Name())}
-			if len(skip.findings) > 0 {
-				attrs = append(attrs, slog.Any(attr.TemplateFindings, skip.findings))
-			}
-			if skip.errorType != "" {
-				attrs = append(attrs, slog.String(attr.ErrorType, skip.errorType))
-			}
-			log.LogAttrs(context.Background(), slog.LevelWarn, msgSkipped, attrs...)
+			skip.log(log, e.Name())
 			continue
 		}
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// log writes the warning of a skipped private template slug with its attributes.
+func (s skipped) log(log *slog.Logger, slug string) {
+	attrs := []slog.Attr{slog.String(attr.Reason, s.reason), slog.String(attr.TemplateSlug, slug)}
+	if len(s.findings) > 0 {
+		attrs = append(attrs, slog.Any(attr.TemplateFindings, s.findings))
+	}
+	if s.errorType != "" {
+		attrs = append(attrs, slog.String(attr.ErrorType, s.errorType))
+	}
+	log.LogAttrs(context.Background(), slog.LevelWarn, msgSkipped, attrs...)
 }
 
 // skipped is why readPrivate skipped an entry: the log reason, the findings of an invalid template

@@ -273,7 +273,7 @@ func TestPrivateFolderUnreadable(t *testing.T) {
 	if err := os.Chmod(locked, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) //nolint:gosec // G302: the folder of TempDir needs x again so the test can remove it
 	var buf bytes.Buffer
 	if _, err := templatefs.Load(templates.FS(), dir, limits(t), logged(&buf)); err != nil {
 		t.Fatal(err)
