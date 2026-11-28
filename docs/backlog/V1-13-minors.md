@@ -22,3 +22,5 @@ them along.
   step of the macOS platform job (run 46128962469, "after the close: ... connection_lost") and
   passed in the runs before; the package is not part of V1-13. A flake to look at when that
   package is next touched.
+- `localchan.WithCreator` recognises an owner only at the start of the SDDL (`O:`); an SDDL with
+  `G:` before `O:` would get a second owner. No caller passes one today (both start with `D:P`).
