@@ -132,10 +132,10 @@ type WakeRepository interface {
 	// for none.
 	LockAutonomy(ctx context.Context, threadID, personID ids.ID) (a domain.Autonomy, found bool, err error)
 	// SaveAutonomy inserts or replaces the counts of the thread and person.
-	SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy) error
+	SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy, at time.Time) error
 	// ResetAutonomy sets both counts of the thread and person to 0 and clears ended_reason; a
 	// missing row stays missing.
-	ResetAutonomy(ctx context.Context, threadID, personID ids.ID) error
+	ResetAutonomy(ctx context.Context, threadID, personID ids.ID, at time.Time) error
 }
 
 // WakeScheduler inserts the job runs.wake_due of a wake-up in the unit of work of ctx, to run at

@@ -203,12 +203,13 @@ func (q *Queries) LockOpenFollowups(ctx context.Context, runID pgtype.UUID) ([]L
 }
 
 const moveFollowups = `-- name: MoveFollowups :exec
-UPDATE run_followups SET run_id = $1, state = 'queued', updated_at = now()
-WHERE run_id = $2 AND message_id = ANY ($3::uuid[])
+UPDATE run_followups SET run_id = $1, state = 'queued', updated_at = $2
+WHERE run_id = $3 AND message_id = ANY ($4::uuid[])
 `
 
 type MoveFollowupsParams struct {
 	ToRunID    pgtype.UUID
+	UpdatedAt  pgtype.Timestamptz
 	FromRunID  pgtype.UUID
 	MessageIds []pgtype.UUID
 }
@@ -216,7 +217,12 @@ type MoveFollowupsParams struct {
 // The rest of the deferred follow-ups of an ended run become queued follow-ups of the follow-on
 // run: the row moves, because 03 allows one row per message.
 func (q *Queries) MoveFollowups(ctx context.Context, arg MoveFollowupsParams) error {
-	_, err := q.db.Exec(ctx, moveFollowups, arg.ToRunID, arg.FromRunID, arg.MessageIds)
+	_, err := q.db.Exec(ctx, moveFollowups,
+		arg.ToRunID,
+		arg.UpdatedAt,
+		arg.FromRunID,
+		arg.MessageIds,
+	)
 	return err
 }
 
@@ -267,18 +273,24 @@ func (q *Queries) RunFollowups(ctx context.Context, runID pgtype.UUID) ([]RunFol
 }
 
 const setFollowupStates = `-- name: SetFollowupStates :exec
-UPDATE run_followups SET state = $1, updated_at = now()
-WHERE run_id = $2 AND message_id = ANY ($3::uuid[])
+UPDATE run_followups SET state = $1, updated_at = $2
+WHERE run_id = $3 AND message_id = ANY ($4::uuid[])
 `
 
 type SetFollowupStatesParams struct {
 	State      string
+	UpdatedAt  pgtype.Timestamptz
 	RunID      pgtype.UUID
 	MessageIds []pgtype.UUID
 }
 
 // The new state of the given follow-ups of one run; the caller holds their row locks.
 func (q *Queries) SetFollowupStates(ctx context.Context, arg SetFollowupStatesParams) error {
-	_, err := q.db.Exec(ctx, setFollowupStates, arg.State, arg.RunID, arg.MessageIds)
+	_, err := q.db.Exec(ctx, setFollowupStates,
+		arg.State,
+		arg.UpdatedAt,
+		arg.RunID,
+		arg.MessageIds,
+	)
 	return err
 }

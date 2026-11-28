@@ -309,7 +309,7 @@ func (f *followupRepo) LockFollowup(_ context.Context, run, message ids.ID) (app
 	return rows[0], true, nil
 }
 
-func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []ids.ID, st domain.FollowupState) error {
+func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []ids.ID, st domain.FollowupState, _ time.Time) error {
 	if len(list) == 0 {
 		return nil
 	}
@@ -324,7 +324,7 @@ func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []i
 	return nil
 }
 
-func (f *followupRepo) MoveFollowups(_ context.Context, from, to ids.ID, list []ids.ID) error {
+func (f *followupRepo) MoveFollowups(_ context.Context, from, to ids.ID, list []ids.ID, _ time.Time) error {
 	if len(list) == 0 {
 		return nil
 	}

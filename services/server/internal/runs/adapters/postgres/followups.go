@@ -5,6 +5,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -113,7 +114,7 @@ func (r *Repository) LockFollowup(ctx context.Context, runID, messageID ids.ID) 
 
 // SetFollowupStates implements app.FollowupRepository; an empty list writes nothing. Errors:
 // internal outside a unit of work.
-func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState) error {
+func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState, at time.Time) error {
 	if len(messageIDs) == 0 {
 		return nil
 	}
@@ -121,13 +122,13 @@ func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messag
 	if err != nil {
 		return err
 	}
-	return mapError(q.SetFollowupStates(ctx, sqlcgen.SetFollowupStatesParams{State: string(state), RunID: uuid(runID), MessageIds: uuids(messageIDs)}),
+	return mapError(q.SetFollowupStates(ctx, sqlcgen.SetFollowupStatesParams{State: string(state), UpdatedAt: ts(at), RunID: uuid(runID), MessageIds: uuids(messageIDs)}),
 		"storing follow-up states")
 }
 
 // MoveFollowups implements app.FollowupRepository; an empty list writes nothing. Errors: internal
 // outside a unit of work.
-func (r *Repository) MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID) error {
+func (r *Repository) MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID, at time.Time) error {
 	if len(messageIDs) == 0 {
 		return nil
 	}
@@ -135,7 +136,7 @@ func (r *Repository) MoveFollowups(ctx context.Context, fromRunID, toRunID ids.I
 	if err != nil {
 		return err
 	}
-	return mapError(q.MoveFollowups(ctx, sqlcgen.MoveFollowupsParams{ToRunID: uuid(toRunID), FromRunID: uuid(fromRunID), MessageIds: uuids(messageIDs)}),
+	return mapError(q.MoveFollowups(ctx, sqlcgen.MoveFollowupsParams{ToRunID: uuid(toRunID), UpdatedAt: ts(at), FromRunID: uuid(fromRunID), MessageIds: uuids(messageIDs)}),
 		"moving follow-ups")
 }
 

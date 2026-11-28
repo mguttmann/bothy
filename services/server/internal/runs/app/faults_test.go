@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/chat"
@@ -155,18 +156,18 @@ func (f gatedFollowups) LockFollowup(ctx context.Context, run, message ids.ID) (
 	return f.FollowupRepository.LockFollowup(ctx, run, message)
 }
 
-func (f gatedFollowups) SetFollowupStates(ctx context.Context, run ids.ID, list []ids.ID, st domain.FollowupState) error {
+func (f gatedFollowups) SetFollowupStates(ctx context.Context, run ids.ID, list []ids.ID, st domain.FollowupState, at time.Time) error {
 	if err := f.g.hit(); err != nil {
 		return err
 	}
-	return f.FollowupRepository.SetFollowupStates(ctx, run, list, st)
+	return f.FollowupRepository.SetFollowupStates(ctx, run, list, st, at)
 }
 
-func (f gatedFollowups) MoveFollowups(ctx context.Context, from, to ids.ID, list []ids.ID) error {
+func (f gatedFollowups) MoveFollowups(ctx context.Context, from, to ids.ID, list []ids.ID, at time.Time) error {
 	if err := f.g.hit(); err != nil {
 		return err
 	}
-	return f.FollowupRepository.MoveFollowups(ctx, from, to, list)
+	return f.FollowupRepository.MoveFollowups(ctx, from, to, list, at)
 }
 
 func (f gatedFollowups) FollowupOfMessage(ctx context.Context, message ids.ID) (app.FollowupRow, bool, error) {

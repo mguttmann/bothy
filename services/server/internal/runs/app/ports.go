@@ -389,9 +389,9 @@ type FollowupRepository interface {
 	// when the message is no follow-up of the run.
 	LockFollowup(ctx context.Context, runID, messageID ids.ID) (row FollowupRow, found bool, err error)
 	// SetFollowupStates stores state for the follow-ups messageIDs of runID.
-	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState) error
+	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState, at time.Time) error
 	// MoveFollowups moves the follow-ups messageIDs of fromRunID to toRunID in queued.
-	MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID) error
+	MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID, at time.Time) error
 	// FollowupOfMessage reads the follow-up of messageID without a lock; found is false when the
 	// message is no follow-up.
 	FollowupOfMessage(ctx context.Context, messageID ids.ID) (row FollowupRow, found bool, err error)

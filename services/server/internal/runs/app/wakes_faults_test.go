@@ -179,7 +179,7 @@ func (r *wakeRepo) LockAutonomy(_ context.Context, thread, person ids.ID) (domai
 	return a, ok, nil
 }
 
-func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a domain.Autonomy) error {
+func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a domain.Autonomy, _ time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.autonomy == nil {
@@ -189,7 +189,7 @@ func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a doma
 	return nil
 }
 
-func (r *wakeRepo) ResetAutonomy(_ context.Context, thread, person ids.ID) error {
+func (r *wakeRepo) ResetAutonomy(_ context.Context, thread, person ids.ID, _ time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.autonomy[[2]ids.ID{thread, person}]; ok {
@@ -317,11 +317,11 @@ func (r gatedWakeRepo) LockAutonomy(ctx context.Context, thread, person ids.ID) 
 	return r.WakeRepository.LockAutonomy(ctx, thread, person)
 }
 
-func (r gatedWakeRepo) SaveAutonomy(ctx context.Context, thread, person ids.ID, a domain.Autonomy) error {
+func (r gatedWakeRepo) SaveAutonomy(ctx context.Context, thread, person ids.ID, a domain.Autonomy, at time.Time) error {
 	if err := r.g.hit(); err != nil {
 		return err
 	}
-	return r.WakeRepository.SaveAutonomy(ctx, thread, person, a)
+	return r.WakeRepository.SaveAutonomy(ctx, thread, person, a, at)
 }
 
 type gatedWakeJobs struct {

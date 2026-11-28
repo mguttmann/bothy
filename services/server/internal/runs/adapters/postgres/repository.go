@@ -308,8 +308,8 @@ func (r *Repository) SessionUsed(ctx context.Context, threadID, sessionID ids.ID
 	return used, nil
 }
 
-// AppendStep implements app.Repository. A nil or empty Detail stores "{}", a zero StartedAt the
-// time of the database (the column default of 03 run_steps).
+// AppendStep implements app.Repository. A nil or empty Detail stores "{}"; StartedAt is the time of
+// the use case's clock.
 func (r *Repository) AppendStep(ctx context.Context, s app.StepRow) (app.StepRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -322,7 +322,7 @@ func (r *Repository) AppendStep(ctx context.Context, s app.StepRow) (app.StepRow
 	row, err := q.AppendStep(ctx, sqlcgen.AppendStepParams{
 		ID: uuid(s.ID), RunID: uuid(s.RunID), ParentStepID: optionalUUID(s.ParentStepID),
 		Kind: s.Kind, Name: s.Name, Title: s.Title, Status: s.Status, Detail: detail,
-		StartedAt: optionalTS(s.StartedAt), FinishedAt: optionalTS(s.FinishedAt),
+		StartedAt: ts(s.StartedAt), FinishedAt: optionalTS(s.FinishedAt),
 	})
 	if err != nil {
 		return app.StepRow{}, mapError(err, "appending a run step")

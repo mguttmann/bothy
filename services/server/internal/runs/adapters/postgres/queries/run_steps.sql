@@ -9,7 +9,7 @@
 INSERT INTO run_steps (id, run_id, ordinal, parent_step_id, kind, name, title, status, detail, started_at, finished_at)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(run_id)::uuid, COALESCE(MAX(ordinal), 0) + 1, sqlc.narg(parent_step_id)::uuid,
     sqlc.arg(kind)::text, sqlc.arg(name)::text, sqlc.arg(title)::text, sqlc.arg(status)::text, sqlc.arg(detail)::jsonb,
-    COALESCE(sqlc.narg(started_at)::timestamptz, now()), sqlc.narg(finished_at)::timestamptz
+    sqlc.arg(started_at)::timestamptz, sqlc.narg(finished_at)::timestamptz
 FROM run_steps
 WHERE run_id = sqlc.arg(run_id)::uuid
 RETURNING *;

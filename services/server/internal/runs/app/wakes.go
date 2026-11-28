@@ -1051,7 +1051,7 @@ func (s *Service) fireRun(ctx context.Context, b *wakeBox, r WakeRow) (WakeRow, 
 	if err := s.emitWakeInvocation(ctx, sum, r, cfg.BillingMode); err != nil {
 		return WakeRow{}, err
 	}
-	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a)); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a), s.now()); err != nil {
 		return WakeRow{}, err
 	}
 	return s.endWake(ctx, b, r, domain.WakeFired, "", WakeWrite{FiredRunID: sum.ID, ResultText: r.ResultText})
@@ -1085,7 +1085,7 @@ func (s *Service) fireInput(ctx context.Context, b *wakeBox, r WakeRow, active R
 	}); err != nil {
 		return WakeRow{}, err
 	}
-	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a)); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a), s.now()); err != nil {
 		return WakeRow{}, err
 	}
 	return s.endWake(ctx, b, r, domain.WakeFired, "", WakeWrite{FiredIntoRunID: active.ID, ResultText: r.ResultText})
@@ -1370,7 +1370,7 @@ func (s *Service) resetAutonomy(ctx context.Context, threadID, personID ids.ID) 
 	if b == nil {
 		return nil
 	}
-	return b.d.Repo.ResetAutonomy(ctx, threadID, personID)
+	return b.d.Repo.ResetAutonomy(ctx, threadID, personID, s.now())
 }
 
 // idleReport applies the idle flag of a stored /metrics/autonomy_last (09 5.8.6): each distinct
@@ -1395,7 +1395,7 @@ func (s *Service) idleReport(ctx context.Context, row RunRow, before, after []by
 		return false, err
 	}
 	next, reached := domain.AfterIdleReport(a, last.Idle, b.autonomyLimits())
-	if err := b.d.Repo.SaveAutonomy(ctx, row.ThreadID, row.TriggeredBy, next); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, row.ThreadID, row.TriggeredBy, next, s.now()); err != nil {
 		return false, err
 	}
 	if reached {

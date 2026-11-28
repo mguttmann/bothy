@@ -172,25 +172,25 @@ func (r *Repository) LockAutonomy(ctx context.Context, threadID, personID ids.ID
 }
 
 // SaveAutonomy implements app.WakeRepository.
-func (r *Repository) SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy) error {
+func (r *Repository) SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy, at time.Time) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
 	}
 	err = q.SaveAutonomy(ctx, sqlcgen.SaveAutonomyParams{
 		ThreadID: uuid(threadID), PersonID: uuid(personID), ChainCount: int32(min(a.Chain, maxCount)), // #nosec G115 -- bounded by maxCount
-		IdleCount: int32(min(a.Idle, maxCount)), EndedReason: optionalText(a.EndedReason), UpdatedAt: ts(time.Now()), // #nosec G115 -- bounded by maxCount
+		IdleCount: int32(min(a.Idle, maxCount)), EndedReason: optionalText(a.EndedReason), UpdatedAt: ts(at), // #nosec G115 -- bounded by maxCount
 	})
 	return mapError(err, "saving the autonomy counts")
 }
 
 // ResetAutonomy implements app.WakeRepository.
-func (r *Repository) ResetAutonomy(ctx context.Context, threadID, personID ids.ID) error {
+func (r *Repository) ResetAutonomy(ctx context.Context, threadID, personID ids.ID, at time.Time) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
 	}
-	err = q.ResetAutonomy(ctx, sqlcgen.ResetAutonomyParams{ThreadID: uuid(threadID), PersonID: uuid(personID), UpdatedAt: ts(time.Now())})
+	err = q.ResetAutonomy(ctx, sqlcgen.ResetAutonomyParams{ThreadID: uuid(threadID), PersonID: uuid(personID), UpdatedAt: ts(at)})
 	return mapError(err, "resetting the autonomy counts")
 }
 

@@ -38,13 +38,13 @@ FOR UPDATE;
 
 -- name: SetFollowupStates :exec
 -- The new state of the given follow-ups of one run; the caller holds their row locks.
-UPDATE run_followups SET state = sqlc.arg(state), updated_at = now()
+UPDATE run_followups SET state = sqlc.arg(state), updated_at = sqlc.arg(updated_at)
 WHERE run_id = sqlc.arg(run_id) AND message_id = ANY (sqlc.arg(message_ids)::uuid[]);
 
 -- name: MoveFollowups :exec
 -- The rest of the deferred follow-ups of an ended run become queued follow-ups of the follow-on
 -- run: the row moves, because 03 allows one row per message.
-UPDATE run_followups SET run_id = sqlc.arg(to_run_id), state = 'queued', updated_at = now()
+UPDATE run_followups SET run_id = sqlc.arg(to_run_id), state = 'queued', updated_at = sqlc.arg(updated_at)
 WHERE run_id = sqlc.arg(from_run_id) AND message_id = ANY (sqlc.arg(message_ids)::uuid[]);
 
 -- name: FollowupOfMessage :one
