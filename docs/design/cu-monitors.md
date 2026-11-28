@@ -26,8 +26,8 @@ one at (2560, 0), one at (3, -1440); taskbar buttons "where the window is open"
    the shell placed its window there), and the capture showed the main monitor, but the chat app was
    not visible on it. "frontmost app: <chat app>" was true and misleading: the foreground window was
    minimized or covered. Which of the two cannot be read after the fact.
-3. Step 2: `win+shift+left` moved the chat app to the next monitor, where a browser showed a video
-   in full screen. The capture followed the chat app there; it lay behind the full-screen browser.
+3. Step 2: `win+shift+left` moved the chat app to the next monitor, where another window filled
+   the screen. The capture followed the chat app there; it lay behind that full-screen window.
    Its taskbar button moved with it, which is why it was gone from the main monitor afterwards.
 4. Step 3: the click mapped through the geometry of `scale_id` 2 onto that monitor's taskbar,
    onto the chat app's button. A click on the button of the active window minimizes it; Windows

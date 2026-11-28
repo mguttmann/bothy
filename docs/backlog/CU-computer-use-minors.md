@@ -98,3 +98,12 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       covers the retry).
     - No test checks that the image after the quiet wait of CU-speed-2 carries `screen` or that a pin
       holds across a `wait` (red team r3; correct by the one `capture` path).
+- FIX-CU-MONITOR (delta red team of the review fixes, 28.11.):
+    - The fixtures still use well-known app names for the four-monitor case (`server_test.go`,
+      `test_controller.cpp`, `screen-vectors.json`); neutral names would do.
+    - `sendResult` still drops a `cu_result` that `frame.NewResult` refuses for another reason than
+      its length (no real helper produces one); the `os_refused` fallback could cover every error.
+    - Chapter 27 (frame table and 6.5) does not state that `screen.count` equals the monitors of
+      `screens` in one `cu_result`, which `frame` now checks.
+    - The Win32 shift of a minimized window's restored frame from workspace to screen coordinates
+      is read only; no test covers `capturer.cpp`.

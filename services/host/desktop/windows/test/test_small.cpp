@@ -145,7 +145,7 @@ CHECK_TEST(geometry_absolute_points_land_on_the_pixel) {
   CHECK_EQ(to_absolute(Point{3, 3}, PixelRect{0, 0, 0, 0}).x, 0);
 }
 
-// The four monitors of the owner's Windows desktop span the virtual desktop (-2560, -1440, 7680 x 2880); the taskbar
+// The four monitors of the test layout span the virtual desktop (-2560, -1440, 7680 x 2880); the taskbar
 // point of every monitor (x + 166, y + 1414, a click at (83, 707) of a 1280 x 720 image) lands on
 // exactly that pixel, so input reaches the monitor of the image (decisions.d/FIX-CU-MONITOR.md).
 CHECK_TEST(geometry_absolute_points_reach_every_monitor_of_a_negative_desktop) {
