@@ -230,6 +230,17 @@ class _TicketVideoViewState extends State<TicketVideoView> {
     }
     if (!mounted || controller != _controller) return;
     controller.addListener(_changed);
+    // An error the player recorded before the listener was attached reaches no listener:
+    // it takes the same way as one reported later. During a renewal that way ends in the
+    // failure, as the renewed controller has not played on.
+    if (controller.value.hasError) {
+      if (_renewing) {
+        setState(() => _failed = true);
+      } else {
+        unawaited(_recover());
+      }
+      return;
+    }
     setState(() {
       _ready = true;
       _failed = false;

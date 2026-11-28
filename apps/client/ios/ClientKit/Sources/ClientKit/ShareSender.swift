@@ -107,13 +107,16 @@ public final class ShareSender: ShareSending {
         // running, and the app must still learn of the share. It goes only after a confirmed
         // send or a refusal; a send of the app after a lost answer carries the same
         // `client_msg_id` and creates nothing twice.
-        let items: [ShareItem]
+        let queued: [ShareItem]?
         do {
-            items = try queue(draft, clientMsgID: clientMsgID, createdAt: createdAt)
+            queued = try queue(draft, clientMsgID: clientMsgID, createdAt: createdAt)
         } catch {
             inbox.removeStaged(draft.items)
             return .refused(status: 0, code: "inbox_write_failed")
         }
+        // Written but not readable back: the entry stays and the app sends it, so the sheet
+        // must not call it refused.
+        guard let items = queued else { return .queued }
         var completed = [String?](repeating: nil, count: items.count)
         do {
             guard let api else { throw ShareError.noSession }
@@ -156,14 +159,15 @@ public final class ShareSender: ShareSending {
     }
 
     /// Writes the inbox entry without completed uploads; the files move into it and the empty
-    /// staging folder goes. Returns the files as they lie in the entry, which the uploads read.
-    private func queue(_ draft: ShareDraft, clientMsgID: String, createdAt: Date) throws -> [ShareItem] {
+    /// staging folder goes. Returns the files as they lie in the entry, which the uploads read,
+    /// or nil when the entry was written but cannot be read back; throws only when the write fails.
+    private func queue(_ draft: ShareDraft, clientMsgID: String, createdAt: Date) throws -> [ShareItem]? {
         try inbox.write(
             clientMsgID: clientMsgID, instanceID: instanceID, target: draft.target, comment: draft.comment,
             title: draft.title, createdAt: createdAt,
             files: draft.items.map { ShareInboxItem(item: $0, completedFileID: nil) })
         inbox.removeStaged(draft.items)
-        guard let entry = inbox.entry(clientMsgID: clientMsgID) else { throw ShareInboxError.invalidID }
+        guard let entry = inbox.entry(clientMsgID: clientMsgID) else { return nil }
         return entry.files.map { ShareItem(fileURL: $0.url, name: $0.name, mimeType: $0.mimeType, sizeBytes: $0.sizeBytes) }
     }
 }

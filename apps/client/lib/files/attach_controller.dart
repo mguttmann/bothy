@@ -247,10 +247,11 @@ final class AttachController extends ChangeNotifier {
     for (final f in files) {
       final key = _newKey();
       final UploadSource source;
-      final dir = Directory(
-        '${(await _copies()).path}${Platform.pathSeparator}$key',
-      );
+      Directory? folder;
       try {
+        final dir = folder = Directory(
+          '${(await _copies()).path}${Platform.pathSeparator}$key',
+        );
         await dir.create(recursive: true);
         final copy = await File(f.path).copy(
           '${dir.path}${Platform.pathSeparator}${FileCache.safeFileName(f.name)}',
@@ -259,7 +260,7 @@ final class AttachController extends ChangeNotifier {
         source = await prepareUpload(copy.path, name: f.name);
       } on FileSystemException {
         // All or none: the files of this call attached so far go again, with their copies.
-        await _deleteFolder(dir);
+        if (folder != null) await _deleteFolder(folder);
         for (final done in added) {
           await remove(done);
         }
@@ -270,7 +271,7 @@ final class AttachController extends ChangeNotifier {
         held = await _hold(source, key: key);
       } on Object {
         // The outbox refused the entry: the files of this call go again before the error.
-        await _deleteFolder(dir);
+        await _deleteFolder(folder);
         for (final done in added) {
           await remove(done);
         }
@@ -442,11 +443,11 @@ final class AttachController extends ChangeNotifier {
         );
       }
     }
-    final copy = Directory(
-      '${(await (entry == null ? _copies() : _outgoing())).path}'
-      '${Platform.pathSeparator}$key',
-    );
     try {
+      final copy = Directory(
+        '${(await (entry == null ? _copies() : _outgoing())).path}'
+        '${Platform.pathSeparator}$key',
+      );
       if (copy.existsSync()) await copy.delete(recursive: true);
     } on FileSystemException {
       // A copy that cannot be deleted now goes with the instance folder (D-M4-22-5).

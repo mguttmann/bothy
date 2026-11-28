@@ -16,9 +16,13 @@ import '../support/widgets.dart';
 /// A controller without a platform player: it records what the view asks for.
 class _FakeVideo extends ValueNotifier<VideoPlayerValue>
     implements VideoPlayerController {
-  _FakeVideo(this.url) : super(const VideoPlayerValue(duration: Duration.zero));
+  _FakeVideo(this.url, {this.failAtStart = false})
+    : super(const VideoPlayerValue(duration: Duration.zero));
 
   final Uri url;
+
+  /// Records an error during the start without any call throwing, as a platform event can.
+  final bool failAtStart;
   final List<Duration> seeks = [];
   bool disposed = false;
 
@@ -31,6 +35,7 @@ class _FakeVideo extends ValueNotifier<VideoPlayerValue>
       isInitialized: true,
       duration: const Duration(seconds: 90),
       size: const Size(640, 360),
+      errorDescription: failAtStart ? 'ticket expired' : null,
     );
   }
 
@@ -70,7 +75,11 @@ void main() {
   late List<_FakeVideo> opened;
   late int renewals;
 
-  Future<void> pumpView(WidgetTester tester, {bool canRenew = true}) async {
+  Future<void> pumpView(
+    WidgetTester tester, {
+    bool canRenew = true,
+    int failingStarts = 0,
+  }) async {
     opened = [];
     renewals = 0;
     await tester.pumpWidget(
@@ -86,7 +95,10 @@ void main() {
                     );
                   }
                 : null,
-            open: (url) => _FakeVideo(url).also(opened.add),
+            open: (url) => _FakeVideo(
+              url,
+              failAtStart: opened.length < failingStarts,
+            ).also(opened.add),
           ),
         ),
       ),
@@ -153,6 +165,25 @@ void main() {
     // A failure without progress since the renewal is final.
     second.fail();
     await tester.pumpAndSettle();
+    expect(renewals, 1);
+    expect(find.text(en.fileMediaFailed), findsOneWidget);
+  });
+
+  // AUD-PKG-Q03: an error recorded before the listener was attached is not lost.
+  testWidgets('an error recorded during the start renews the ticket', (
+    tester,
+  ) async {
+    await pumpView(tester, failingStarts: 1);
+    expect(renewals, 1);
+    expect(opened, hasLength(2));
+    expect(find.byKey(const ValueKey('file.video.failed')), findsNothing);
+    expect(find.byKey(const ValueKey('file.video.play')), findsOneWidget);
+  });
+
+  testWidgets('an error during the start of the renewed player is final', (
+    tester,
+  ) async {
+    await pumpView(tester, failingStarts: 2);
     expect(renewals, 1);
     expect(find.text(en.fileMediaFailed), findsOneWidget);
   });
