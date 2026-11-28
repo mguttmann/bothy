@@ -42,6 +42,11 @@ func createWindowsProfile(name string) error {
 	return nil
 }
 
+// profileUnloadWait bounds the wait for an unloaded profile in the cleanup of a test: a give-up
+// bound, after which the cleanup logs that the profile stays, not a wait for a result under test;
+// three session users per test must not eat the hour of the suite.
+const profileUnloadWait = 30 * time.Second
+
 // deleteWindowsProfile removes the profile folder and registry entry of the local account name
 // before the account goes. "net user /delete" leaves both behind, and the profiles of the earlier
 // tests filled the system drive of the hosted runner until CreateProfile of install failed with
@@ -51,11 +56,6 @@ func createWindowsProfile(name string) error {
 // its persons to C:\Users\<name> (home), which was no longer their home, and the drive filled
 // (V1-13/15). So the processes of the account end first, and DeleteProfile is tried again until
 // the profile is unloaded, at most profileUnloadWait.
-// profileUnloadWait bounds the wait for an unloaded profile in the cleanup of a test: a give-up
-// bound, after which the cleanup logs that the profile stays, not a wait for a result under test;
-// three session users per test must not eat the hour of the suite.
-const profileUnloadWait = 30 * time.Second
-
 func deleteWindowsProfile(name string) error {
 	sid, _, _, err := windows.LookupSID("", name)
 	if err != nil {
@@ -71,7 +71,11 @@ func deleteWindowsProfile(name string) error {
 		case ok != 0, errors.Is(err, windows.ERROR_FILE_NOT_FOUND):
 			return nil // deleted, or the account never had a profile
 		case !errors.Is(err, windows.ERROR_SHARING_VIOLATION) || time.Now().After(deadline):
-			return fmt.Errorf("DeleteProfile %s: %w", name, err)
+			// Name the processes of the account that still run: one of another account (a scanner,
+			// WMI) holding the profile would show here by its absence.
+			held, _ := try("powershell", "-NoProfile", "-Command",
+				"Get-Process -IncludeUserName -ErrorAction SilentlyContinue | Where-Object { $_.UserName -like '*\\"+name+"' } | ForEach-Object { $_.ProcessName + ':' + $_.Id }")
+			return fmt.Errorf("DeleteProfile %s: %w (processes of the account: %s)", name, err, strings.Join(strings.Fields(held), " "))
 		}
 		time.Sleep(time.Second)
 	}
