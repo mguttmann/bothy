@@ -457,6 +457,12 @@ func (s *csession) sendResult(r frame.Result, img []byte, format int) {
 		}
 	}
 	rf, err := frame.NewResult(r)
+	if err == nil && len(rf.Data) >= frame.MaxLen {
+		// An overview with very long app names does not fit one frame: the device gets
+		// os_refused instead of waiting for an answer that never comes.
+		img, r = nil, frame.Result{Seq: r.Seq, Code: CodeOSRefused}
+		rf, err = frame.NewResult(r)
+	}
 	if err != nil {
 		return
 	}

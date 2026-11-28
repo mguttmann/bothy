@@ -28,6 +28,7 @@ struct FakeCapturer : Capturer {
   bool refuse = false;                       ///< capture() fails when true
   std::vector<CaptureRequest> requests;      ///< every capture() call
   std::vector<std::uint8_t> image = {0xff, 0xd8, 0xff, 0xd9};  ///< what capture() returns
+  std::function<void()> during_capture;      ///< runs inside capture(), after the monitor choice
 
   int desktops_with_apps = 0;                ///< calls of desktop(true)
   std::optional<DesktopInfo> desktop(bool with_apps) override {
@@ -40,6 +41,7 @@ struct FakeCapturer : Capturer {
   }
   std::optional<std::vector<std::uint8_t>> capture(const CaptureRequest& r) override {
     requests.push_back(r);
+    if (during_capture) during_capture();
     if (refuse) return std::nullopt;
     return image;
   }

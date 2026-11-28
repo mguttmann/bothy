@@ -695,6 +695,20 @@ func TestScreens(t *testing.T) {
 			}
 		}
 	}
+	// An overview too long for one frame (long app names) is no silent drop: the device gets
+	// os_refused for it, and the session goes on.
+	fh.mu.Lock()
+	long := strings.Repeat("n", 2000)
+	for range 40 {
+		fh.overview.Windows = append(fh.overview.Windows, Window{App: AppID{ID: long, Name: long}, Monitor: 2, State: frame.FrontVisible})
+	}
+	fh.mu.Unlock()
+	if res, img, _ := d.action(actScreens, `{}`); res.Code != CodeOSRefused || res.Screens != nil || img != nil {
+		t.Errorf("screens beyond a frame %+v", res)
+	}
+	if res, _, _ := d.action(actScreenshot, `{}`); res.Code != CodeOK {
+		t.Errorf("screenshot after an overview beyond a frame %+v", res)
+	}
 	d.sendFrame(frame.Close())
 	r.n.waitEnded(t, sidA)
 

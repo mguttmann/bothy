@@ -281,7 +281,8 @@ func valid(t Type, body []byte) bool {
 	case TypeCUResult:
 		var r Result
 		return strict(body, &r) == nil && r.Seq >= 0 && r.Code != "" && r.Width >= 0 && r.Height >= 0 && r.ScaleID >= 0 &&
-			ValidScreenView(r.Screen) && ValidScreens(r.Screens)
+			ValidScreenView(r.Screen) && ValidScreens(r.Screens) &&
+			(r.Screen == nil || r.Screens == nil || r.Screen.Count == int64(len(r.Screens.Monitors)))
 	case TypeCUImageBegin:
 		var b ImageBegin
 		return strict(body, &b) == nil && (b.Format == FormatJPEG || b.Format == FormatPNG) && b.Width > 0 && b.Height > 0 &&

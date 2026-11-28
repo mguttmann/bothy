@@ -299,7 +299,8 @@ the agent takes a new screenshot.
     - The action `screens` returns the overview: every monitor (rectangle in screen space, scale,
       main mark) and the top-level app windows on it, front to back, with the app identity and the
       marks frontmost, minimized and covered (entirely covered by a window in front of it); no
-      window titles. `open_session` returns it before the first screenshot.
+      window titles. `open_session` returns it before the first screenshot. An overview that does
+      not fit one frame (very long app names) is answered `os_refused` without it.
     - `screenshot` with `monitor` n pins monitor n for the rest of the session (every later image
       and the `screen` of every answer); `monitor` 0 follows the frontmost window again; a number
       beyond the monitors is `invalid_action`; a pinned monitor that is gone ends the pin.
@@ -621,7 +622,7 @@ start is not refused, and the host gives no terminal session.
 | `show` | host to helper | `session_id`, `agent_name`; show the indicator, start the Esc tap and keep the display awake |
 | `hide` | host to helper | `session_id`; the reverse of `show` |
 | `capture` | host to helper | `seq`, `max_edge`, `format` (`jpeg`, `png`), `quality`, optional `region` (`x`, `y`, `width`, `height` in screen space, for `zoom`), optional `monitor` (6.5: 0 follows the frontmost window, n pins monitor n for the session), optional `view` (`true`: answer with the member `view`; also on `do` and `position`) |
-| `do` | host to helper | `seq`, `action` (6.4, except `screenshot`, `zoom`, `wait` and `cursor_position`, which the host service answers itself or with `capture`), `x`, `y`, `modifiers`, `direction`, `amount`, `text`, `keys`, `repeat` as the action needs |
+| `do` | host to helper | `seq`, `action` (6.4, except `screenshot`, `zoom`, `wait`, `cursor_position` and `screens`, which the host service answers itself or with `capture`, `position` and `screens`), `x`, `y`, `modifiers`, `direction`, `amount`, `text`, `keys`, `repeat` as the action needs |
 | `position` | host to helper | `seq`; the answer carries `cursor` |
 | `screens` | host to helper | `seq`; the answer carries `screens` (6.5) |
 | `release` | host to helper | release every pressed key and button now |

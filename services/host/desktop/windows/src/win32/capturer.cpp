@@ -199,8 +199,9 @@ bool is_app_window(HWND w) {
 }
 
 // The frame a person sees: the DWM frame without the invisible resize borders; for a minimized
-// window the frame it returns to (its placement is in workspace coordinates, close enough to tell
-// the monitor).
+// window the frame it returns to. Its placement is in workspace coordinates unless it is a tool
+// window: shifted by the offset of the work area of its monitor (a taskbar or app bar on the left
+// or top), it is in screen coordinates like every other frame.
 std::optional<Rect> frame_of(HWND w, bool minimized) {
   RECT r{};
   if (minimized) {
@@ -208,6 +209,13 @@ std::optional<Rect> frame_of(HWND w, bool minimized) {
     wp.length = sizeof wp;
     if (!GetWindowPlacement(w, &wp)) return std::nullopt;
     r = wp.rcNormalPosition;
+    auto ex = static_cast<DWORD>(GetWindowLongPtrW(w, GWL_EXSTYLE));
+    MONITORINFO mi{};
+    mi.cbSize = sizeof mi;
+    if ((ex & WS_EX_TOOLWINDOW) == 0 &&
+        GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi) != FALSE) {
+      OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+    }
   } else if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)) && !GetWindowRect(w, &r)) {
     return std::nullopt;
   }

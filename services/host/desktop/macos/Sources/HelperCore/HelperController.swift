@@ -373,6 +373,7 @@ public final class HelperController {
         do {
             desktop = try capturer.desktop(withApps: false)
         } catch {
+            chooser.lost()
             answer(seq: seq, code: .osRefused)
             return
         }
@@ -390,6 +391,9 @@ public final class HelperController {
             answer(seq: seq, code: .osRefused)
             return
         }
+        // The app of the answer is the one of this observation, not of the moment after the
+        // capture: app and monitor of one answer belong together.
+        let app = appInspector.frontmostApp()
         let screen = view.screen
         lastScreen = screen
         var region: Rect?
@@ -426,7 +430,7 @@ public final class HelperController {
             return
         }
         answer(
-            seq: seq, code: .ok, view: view,
+            seq: seq, code: .ok, view: view, app: app,
             extra: [
                 "image": [
                     "format": .string(format.rawValue), "width": .int(Int64(size.width)),
@@ -437,7 +441,12 @@ public final class HelperController {
     }
 
     private func screens(seq: Int64) {
-        guard let desktop = try? capturer.desktop(withApps: true), let view = chooser.view(desktop) else {
+        guard let desktop = try? capturer.desktop(withApps: true) else {
+            chooser.lost()
+            answer(seq: seq, code: .osRefused)
+            return
+        }
+        guard let view = chooser.view(desktop) else {
             answer(seq: seq, code: .osRefused)
             return
         }
@@ -625,10 +634,11 @@ public final class HelperController {
     /// Sends a `done` with the frontmost app, the screen geometry and the `view` of the monitor
     /// shown (27 9.4, decisions.d/FIX-CU-MONITOR.md).
     private func answer(
-        seq: Int64, code: ResultCode, view: ScreenView? = nil, extra: [String: JSONValue] = [:]
+        seq: Int64, code: ResultCode, view: ScreenView? = nil, app observed: AppIdentity? = nil,
+        extra: [String: JSONValue] = [:]
     ) {
         let shown = view ?? currentView()
-        let app = code == .screenLocked ? AppIdentity.unknown : appInspector.frontmostApp()
+        let app = code == .screenLocked ? AppIdentity.unknown : observed ?? appInspector.frontmostApp()
         var members: [String: JSONValue] = [
             "op": "done", "seq": .int(seq), "code": .string(code.rawValue), "app": app.json,
             "screen": shown?.screen.json ?? lastScreen.json,
@@ -640,7 +650,11 @@ public final class HelperController {
 
     /// The monitor shown now; nil when the platform reports none (the last geometry stands in).
     private func currentView() -> ScreenView? {
-        guard let desktop = try? capturer.desktop(withApps: false), let view = chooser.view(desktop) else {
+        guard let desktop = try? capturer.desktop(withApps: false) else {
+            chooser.lost()
+            return nil
+        }
+        guard let view = chooser.view(desktop) else {
             return nil
         }
         lastScreen = view.screen

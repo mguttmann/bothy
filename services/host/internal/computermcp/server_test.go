@@ -837,6 +837,29 @@ func TestScreens(t *testing.T) {
 	}
 	locked.stop()
 
+	// The screen unlocks between the owed overview (screen_locked) and the image: the image
+	// still comes with the overview, never before it.
+	unlocking := newRig(t)
+	unlocking.host.features = []string{"quick", "screens"}
+	unlocking.host.openState = frame.State{State: frame.StatePaused, Reason: "locked"}
+	lockedOnce := true
+	unlocking.host.script = func(a frame.Action) []frame.Frame {
+		if a.Action == "screens" && lockedOnce {
+			lockedOnce = false
+			return codeOnly(a, "screen_locked")
+		}
+		return r.host.script(a)
+	}
+	unlocking.initialize()
+	if res := unlocking.call("open_session", map[string]any{"desktop": tDesktopA}); res.IsError {
+		t.Fatalf("locked open_session: %s", res.text())
+	}
+	res = unlocking.call("screenshot", map[string]any{})
+	if res.IsError || !strings.HasPrefix(res.text(), "screens: 4 monitor(s)") || !strings.Contains(res.text(), "screenshot: ok") {
+		t.Errorf("image after an unlock between overview and action: %s", res.text())
+	}
+	unlocking.stop()
+
 	// A host whose helper is older answers screens with os_refused: C1 asks once, not per call.
 	olderHelper := newRig(t)
 	olderHelper.host.features = []string{"quick", "screens"}

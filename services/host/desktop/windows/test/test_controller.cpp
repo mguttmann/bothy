@@ -789,7 +789,7 @@ CHECK_TEST(an_injected_click_on_the_switch_never_switches_on) {
 
 namespace {
 
-// The four monitors of the owner's Windows desktop in the order Windows reports them: main, above, right, left
+// The four monitors of the test layout in the order Windows reports them: main, above, right, left
 // (decisions.d/FIX-CU-MONITOR.md), with a frontmost window on the main monitor.
 DesktopInfo four_monitors() {
   DesktopInfo d;
@@ -915,6 +915,35 @@ CHECK_TEST(screens_answers_the_overview_and_the_view) {
   CHECK_EQ(windows[1].find("monitor")->as_integer(), 1);
   CHECK(rig.capturer.requests.empty());  // the overview captures no image
   CHECK_EQ(rig.capturer.desktops_with_apps, 1);  // only the overview names every window's app
+}
+
+CHECK_TEST(a_pin_ends_when_no_monitor_is_reported) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  Value pin = capture_with_view(1);
+  pin.set("monitor", 1);
+  CHECK(rig.host(pin));
+  CHECK(*rig.channel.objects[rig.channel.objects.size() - 1].find("view") == view_of(1, false, true, "visible", 2));
+  rig.capturer.desktop_info.reset();
+  rig.capturer.screen_info.reset();
+  CHECK(rig.host(capture_with_view(2)));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("os_refused"));
+  // The same monitors come back: the pin ended with them, the helper follows again.
+  rig.capturer.desktop_info = four_monitors();
+  CHECK(rig.host(capture_with_view(3)));
+  CHECK(*rig.channel.objects[rig.channel.objects.size() - 1].find("view") == view_of(2, true, false, "visible", 2));
+}
+
+CHECK_TEST(the_app_of_an_image_is_the_one_of_its_monitor_choice) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  rig.capturer.during_capture = [&rig] { rig.apps.app = AppIdentity{"chrome.exe", "Google Chrome", ""}; };
+  CHECK(rig.host(capture_with_view(1)));
+  const Value& done = rig.channel.objects[rig.channel.objects.size() - 1];
+  CHECK_EQ(code_of(done), std::string("ok"));
+  CHECK_EQ(done.find("app")->find("id")->as_string(), std::string("editor.exe"));
 }
 
 CHECK_TEST(screens_without_a_session_or_desktop_is_refused) {

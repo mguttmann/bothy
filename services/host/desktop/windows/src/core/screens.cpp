@@ -133,6 +133,8 @@ void ScreenChooser::reset() {
   last_.reset();
 }
 
+void ScreenChooser::lost() { pinned_.reset(); }
+
 bool ScreenChooser::choose(const DesktopInfo& desktop, std::size_t number) {
   if (number == 0) {
     pinned_.reset();
@@ -146,7 +148,10 @@ bool ScreenChooser::choose(const DesktopInfo& desktop, std::size_t number) {
 
 std::optional<View> ScreenChooser::view(const DesktopInfo& desktop) {
   std::vector<NumberedMonitor> monitors = number_monitors(desktop);
-  if (monitors.empty()) return std::nullopt;
+  if (monitors.empty()) {
+    lost();
+    return std::nullopt;
+  }
   auto find = [&](const std::optional<ScreenInfo>& s) -> std::optional<std::size_t> {
     if (!s) return std::nullopt;
     for (std::size_t i = 0; i < monitors.size(); ++i)

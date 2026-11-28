@@ -253,6 +253,12 @@ public struct ScreenChooser: Sendable {
         last = nil
     }
 
+    /// Ends the pin when the platform reports no monitor: a pinned monitor that is gone ends the
+    /// pin, also when the same geometry comes back later in the session.
+    public mutating func lost() {
+        pinned = nil
+    }
+
     /// Pins the monitor `number` of the current numbering; 0 returns to following.
     /// - Returns: false when the number names no monitor (answered `invalid_action`).
     public mutating func choose(_ desktop: DesktopInfo, number: Int) -> Bool {
@@ -271,7 +277,10 @@ public struct ScreenChooser: Sendable {
     /// - Returns: nil when the platform reports no monitor.
     public mutating func view(_ desktop: DesktopInfo) -> ScreenView? {
         let monitors = Screens.number(desktop)
-        guard !monitors.isEmpty else { return nil }
+        guard !monitors.isEmpty else {
+            lost()
+            return nil
+        }
         func find(_ s: ScreenGeometry?) -> Int? {
             guard let s else { return nil }
             return monitors.firstIndex { $0.screen == s }

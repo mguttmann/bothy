@@ -114,6 +114,8 @@ final class FakeCapturer: Capturer {
     var image = Data([0xFF, 0xD8, 0xFF, 0xD9])
     var fail = false
     var requests: [(region: Rect?, width: Int, height: Int, format: ImageFormat, quality: Int)] = []
+    /// Runs inside capture, between the monitor choice and the answer.
+    var duringCapture: (() -> Void)?
 
     func permissionGranted() -> Bool { granted }
     var registered = 0
@@ -135,6 +137,7 @@ final class FakeCapturer: Capturer {
         format: ImageFormat, quality: Int
     ) throws -> Data {
         if fail { throw FakeError.refused }
+        duringCapture?()
         requests.append((region, pixelWidth, pixelHeight, format, quality))
         return image
     }

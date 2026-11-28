@@ -84,10 +84,6 @@ Collected minors without a reproduced harm; the next run in this area reads and 
 - (28.11., same delta red team) Windows settings window: Enter and Esc send `IDOK` and `IDCANCEL`,
   which `settings_proc` does not handle, so they do nothing (the comment in `win32.hpp` names them).
 - FIX-CU-MONITOR (review of 1052d2242, 28.11.):
-    - A `cu_result` longer than `frame.MaxLen` is dropped silently by the host's `writeFrame`, and
-      C1 waits for an answer that never comes (needs about 1.6 KB of app name per overview window).
-    - Windows: the restored frame of a minimized window comes from `rcNormalPosition` in workspace
-      coordinates, off by a taskbar on the left or top of the main monitor.
     - macOS lists no minimized windows and reports a frontmost app without a window on screen as
       `hidden`, Windows reports `minimized` with the monitor (D-FIX-CU-MONITOR-9); the Accessibility
       API could tell minimized windows on macOS too.

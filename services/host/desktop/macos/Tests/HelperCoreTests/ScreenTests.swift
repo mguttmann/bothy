@@ -146,6 +146,36 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(done["view"]?["monitor"], 2)
     }
 
+    func testAPinEndsWhenNoMonitorIsReported() throws {
+        let rig = Rig()
+        rig.capturer.desktopInfo = Self.twoMonitors
+        rig.show()
+        rig.host(["op": "capture", "seq": 1, "max_edge": 1280, "format": "jpeg", "quality": 80, "monitor": 1, "view": true])
+        XCTAssertEqual(rig.channel.messages.last { $0["op"] == "done" }?["view"]?["chosen"], true)
+        rig.capturer.noDesktop = true
+        rig.host(["op": "capture", "seq": 2, "max_edge": 1280, "format": "jpeg", "quality": 80, "view": true])
+        XCTAssertEqual(rig.last?["code"], "os_refused")
+        // The same monitors come back: the pin ended with them, the helper follows again.
+        rig.capturer.noDesktop = false
+        rig.host(["op": "capture", "seq": 3, "max_edge": 1280, "format": "jpeg", "quality": 80, "view": true])
+        let done = try XCTUnwrap(rig.channel.messages.last { $0["op"] == "done" })
+        XCTAssertEqual(done["view"]?["chosen"], false)
+        XCTAssertEqual(done["view"]?["monitor"], 2)
+    }
+
+    func testTheAppOfAnImageIsTheOneOfItsMonitorChoice() throws {
+        let rig = Rig()
+        rig.capturer.desktopInfo = Self.twoMonitors
+        rig.show()
+        rig.capturer.duringCapture = {
+            rig.inspector.app = AppIdentity(id: "com.example.browser", name: "Browser", signer: "")
+        }
+        rig.host(["op": "capture", "seq": 1, "max_edge": 1280, "format": "jpeg", "quality": 80, "view": true])
+        let done = try XCTUnwrap(rig.channel.messages.last { $0["op"] == "done" })
+        XCTAssertEqual(done["app"]?["id"], "com.example.editor")
+        XCTAssertEqual(done["view"]?["monitor"], 2)
+    }
+
     func testAnUnknownMonitorIsInvalidAndCapturesNothing() {
         let rig = Rig()
         rig.capturer.desktopInfo = Self.twoMonitors

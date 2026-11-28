@@ -336,7 +336,10 @@ Value Controller::screen_json(const std::optional<ScreenInfo>& s) const {
 
 std::optional<View> Controller::current_view() {
   std::optional<DesktopInfo> desktop = p_.capturer.desktop(false);
-  if (!desktop) return std::nullopt;
+  if (!desktop) {
+    chooser_.lost();
+    return std::nullopt;
+  }
   return chooser_.view(*desktop);
 }
 
@@ -448,6 +451,7 @@ bool Controller::handle_capture(const Value& o) {
   }
   std::optional<DesktopInfo> desktop = p_.capturer.desktop(false);
   if (!desktop) {
+    chooser_.lost();
     answer(*seq, kRefused, AppIdentity{}, std::nullopt);
     return true;
   }
@@ -465,6 +469,9 @@ bool Controller::handle_capture(const Value& o) {
     answer(*seq, kRefused, AppIdentity{}, std::nullopt);
     return true;
   }
+  // The app of the answer is the one of this observation, not of the moment after the capture:
+  // app and monitor of one answer belong together.
+  AppIdentity app = p_.apps.frontmost();
   std::optional<ScreenInfo> screen = view->screen;
   std::optional<std::int64_t> max_edge = member_int(o, "max_edge");
   const std::string* format = member_string(o, "format");
@@ -495,7 +502,6 @@ bool Controller::handle_capture(const Value& o) {
   req.format = *format == "png" ? ImageFormat::Png : ImageFormat::Jpeg;
   req.quality = static_cast<int>(*quality);
   std::optional<std::vector<std::uint8_t>> bytes = p_.capturer.capture(req);
-  AppIdentity app = p_.apps.frontmost();
   if (!bytes) {
     answer(*seq, kRefused, app, view);
     return true;
@@ -555,6 +561,7 @@ bool Controller::handle_screens(const Value& o) {
   }
   std::optional<DesktopInfo> desktop = p_.capturer.desktop(true);
   AppIdentity app = p_.apps.frontmost();
+  if (!desktop) chooser_.lost();
   std::optional<View> view = desktop ? chooser_.view(*desktop) : std::nullopt;
   if (!view) {
     answer(*seq, kRefused, app, std::nullopt);

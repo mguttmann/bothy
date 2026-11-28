@@ -10,11 +10,11 @@ An agent on a desktop with several monitors knows, before its first click, which
 and which app lies on which of them; it chooses the monitor it works on; screenshot and input
 always refer to that same monitor; every image says which monitor it shows and where the
 frontmost window is. Done when this holds on Windows and macOS with fakes of four monitors with
-negative coordinates and mixed scales, and on the owner's Windows desktop with four monitors by screenshots only.
+negative coordinates and mixed scales, and on a real Windows desktop with four monitors.
 
-## What happened (a Windows desktop with four monitors, 2026-11-28 11:40)
+## What happened (a Windows desktop with four monitors)
 
-Layout read on that desktop: four monitors of 2560 x 1440 at 100 %, main at (0, 0), one at (-2560, 0),
+The layout of the reported case, kept as the test layout: four monitors of 2560 x 1440 at 100 %, main at (0, 0), one at (-2560, 0),
 one at (2560, 0), one at (3, -1440); taskbar buttons "where the window is open"
 (`MMTaskbarMode` 2).
 
@@ -22,19 +22,18 @@ one at (2560, 0), one at (3, -1440); taskbar buttons "where the window is open"
    (Windows) or the display under the centre of the frontmost app's first window (macOS). Nobody
    tells the agent which monitor that is, how many there are, or whether the frontmost window is
    visible there.
-2. Step 1: Discord became the foreground window, its taskbar button sat on the main monitor (so
-   the shell placed its window there), and the capture showed the main monitor, but Discord was
-   not visible on it. "frontmost app: Discord" was true and misleading: the foreground window was
+2. Step 1: a chat app became the foreground window, its taskbar button sat on the main monitor (so
+   the shell placed its window there), and the capture showed the main monitor, but the chat app was
+   not visible on it. "frontmost app: <chat app>" was true and misleading: the foreground window was
    minimized or covered. Which of the two cannot be read after the fact.
-3. Step 2: `win+shift+left` moved Discord to the next monitor, where Chrome showed a YouTube video
-   in full screen (the "wallpaper" of that image is the video). The capture followed Discord there;
-   Discord lay behind the full-screen video (owner's eyewitness). Its taskbar button moved with it,
-   which is why it was gone from the main monitor afterwards.
+3. Step 2: `win+shift+left` moved the chat app to the next monitor, where a browser showed a video
+   in full screen. The capture followed the chat app there; it lay behind the full-screen browser.
+   Its taskbar button moved with it, which is why it was gone from the main monitor afterwards.
 4. Step 3: the click mapped through the geometry of `scale_id` 2 onto that monitor's taskbar,
-   onto Discord's button. A click on the button of the active window minimizes it; Windows made
-   Bothy the foreground window, and the next capture followed it to the main monitor. The same
-   point on the main monitor was empty taskbar by then; a click there would have made the taskbar
-   the foreground window, not Bothy. The input went to the monitor of the image.
+   onto the chat app's button. A click on the button of the active window minimizes it; Windows
+   made the client the foreground window, and the next capture followed it to the main monitor.
+   The same point on the main monitor was empty taskbar by then; a click there would have made the
+   taskbar the foreground window, not the client. The input went to the monitor of the image.
 
 So the coordinate mapping is right; the faults are a monitor choice that silently follows a window
 the agent cannot see, no overview, no way to choose, and an agent that moved a window between
@@ -102,5 +101,5 @@ monitors.
 - Host (Go): `screens` round trip, `monitor` pin, the feature gate (no new member before the first
   `screens`), the `view` line; the stale check after a monitor change is the existing geometry test.
 - C1 (Go): tool list and schemas, the overview text in `open_session`, the screen line.
-- That desktop: screenshots only while the owner watches a video (no pointer moves); after the rollout
-  `screens` and `screenshot` with `monitor`.
+- A real Windows desktop with four monitors after the rollout: `screens` and `screenshot` with
+  `monitor`.

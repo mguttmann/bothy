@@ -76,6 +76,9 @@ class ScreenChooser {
  public:
   /// Forgets the pin and the monitor shown last.
   void reset();
+  /// Ends the pin when the platform reports no monitor: a pinned monitor that is gone ends the
+  /// pin, also when the same geometry comes back later in the session.
+  void lost();
   /// Pins the monitor `number` of the current numbering; 0 returns to following.
   /// @return false when the number names no monitor (answered `invalid_action`).
   bool choose(const DesktopInfo& desktop, std::size_t number);

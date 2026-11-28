@@ -219,6 +219,14 @@ func (s *Server) withOverview(ctx context.Context, sess *session, name string, r
 		return s.sessionFailure(err)
 	}
 	r := run()
+	if overview == "" && !r.isError && sess.screens && !sess.overviewShown {
+		// The screen unlocked between the overview and the action: the overview still comes
+		// with this result, never after its image.
+		if overview, err = s.firstOverview(ctx, sess); err != nil {
+			clear(r.img)
+			return s.sessionFailure(err)
+		}
+	}
 	if overview != "" {
 		r.text = strings.TrimPrefix(overview, "\n") + "\n" + r.text
 	}
