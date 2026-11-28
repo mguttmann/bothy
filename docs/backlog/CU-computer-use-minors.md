@@ -117,3 +117,14 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       transport reports the broken channel anyway.
     - Chapter 27 9.4 (row `done`) names `seq`, `screen` and `view` for the last refusal but not
       `op` and the empty `app` that go with it.
+- FIX-CU-MONITOR (CodeRabbit on 8df18c75b, 29.11.):
+    - Chapter 27 9.4 (row `done`) allows `view` only when the request asked with `view`, but the op
+      `screens` carries no such flag and both helpers answer it with `view`, which the host needs;
+      the row should state that exception.
+    - The helpers update the monitor shown last at every `done`, a `position` answer included, so
+      a `position` while the frontmost window is visible on another monitor moves the fallback
+      for a later minimized window there although no image showed it (D-FIX-CU-MONITOR-5);
+      only an image result should set it.
+    - Windows `do`: the `view` of the answer is read before the input runs and the app after it,
+      so a click that brings a window on another monitor to the front names the new app with the
+      old monitor; the view should be read after the input.
