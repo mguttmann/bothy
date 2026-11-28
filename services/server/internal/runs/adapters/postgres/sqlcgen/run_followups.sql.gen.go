@@ -145,6 +145,75 @@ func (q *Queries) LockActiveRunOfThread(ctx context.Context, threadID pgtype.UUI
 	return i, err
 }
 
+const lockActiveRunsOfMessage = `-- name: LockActiveRunsOfMessage :many
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
+WHERE triggering_message_id = $1 AND state IN ('queued', 'running', 'waiting_input')
+ORDER BY id
+FOR UPDATE
+`
+
+// The active runs a message triggered, with their row locks in ascending id (AUD-Q01/1): the run
+// of a mention in the main thread of an auto_thread channel lives in another thread than its
+// triggering message. The state filter uses runs_state_agent_active_idx.
+func (q *Queries) LockActiveRunsOfMessage(ctx context.Context, messageID pgtype.UUID) ([]Run, error) {
+	rows, err := q.db.Query(ctx, lockActiveRunsOfMessage, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Run
+	for rows.Next() {
+		var i Run
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.AgentID,
+			&i.AgentSessionID,
+			&i.TriggerKind,
+			&i.TriggeringMessageID,
+			&i.TriggeringCommandID,
+			&i.TriggeringInteractionID,
+			&i.TriggeredBy,
+			&i.State,
+			&i.StateReason,
+			&i.Version,
+			&i.BillingModeExpected,
+			&i.BillingModeUsed,
+			&i.BillingEvidence,
+			&i.InvocationJti,
+			&i.StartedJti,
+			&i.RenewedFromJti,
+			&i.DevEnvironmentID,
+			&i.Model,
+			&i.StatusLine,
+			&i.LastTextExcerpt,
+			&i.Plan,
+			&i.Metrics,
+			&i.CostMicros,
+			&i.Currency,
+			&i.CostIsEstimate,
+			&i.Summary,
+			&i.StallWarnedAt,
+			&i.QueuedAt,
+			&i.InvocationHeldUntil,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DurationMs,
+			&i.LastProgressAt,
+			&i.TriggeringWakeID,
+			&i.CancelRequestedAt,
+			&i.CancelReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockFollowup = `-- name: LockFollowup :one
 SELECT run_id, message_id, state FROM run_followups
 WHERE run_id = $1 AND message_id = $2

@@ -195,6 +195,11 @@ func (r *repo) LockActiveRunOfThread(ctx context.Context, thread ids.ID) (app.Ru
 	return r.ActiveRunOfThread(ctx, thread)
 }
 
+// LockActiveRunsOfMessage returns the active runs message triggered, ascending by id.
+func (r *repo) LockActiveRunsOfMessage(_ context.Context, message ids.ID) ([]app.RunRow, error) {
+	return r.lockActive(func(x app.RunRow) bool { return x.TriggeringMessageID == message }), nil
+}
+
 // LockHeldRunsOfMessage returns the held queued runs of message ascending by id; journaled as
 // "held-lookup".
 func (r *repo) LockHeldRunsOfMessage(_ context.Context, message ids.ID) ([]ids.ID, error) {

@@ -23,12 +23,6 @@
   invalid, every finding as file and rule; a folder whose files cannot be read is logged as
   `template_unreadable` with the class of the error instead of `template_invalid`, and a file
   larger than any text a definition allows is refused without reading it.
-
-### Added
-
-- `AgentRuntimeStatus.degraded_reasons`: while an agent is `degraded`, the heartbeat answer,
-  `getAgent`, `listAgents` and `agent.updated` carry the codes of `details.degraded_reasons` of
-  its last heartbeat, which the server stored but never delivered.
 - A failed read of the gauges `bothy.run.active` and `bothy.run.wake.pending` logs a warning at most
   once a minute instead of dropping the points silently.
 - A stored interaction, component or wake-up condition that does not decode answers
@@ -49,3 +43,9 @@
 - A disagreement between the trigger decision of runs and `agent.invoke` or `command.invoke` is
   counted in `bothy.authz.errors` (`trigger_decision_mismatch`, `command_decision_mismatch`), so
   the alert `BothyAuthzError` fires instead of only an error log line.
+
+### Added
+
+- `AgentRuntimeStatus.degraded_reasons`: while an agent is `degraded`, the heartbeat answer,
+  `getAgent`, `listAgents` and `agent.updated` carry the codes of `details.degraded_reasons` of
+  its last heartbeat, which the server stored but never delivered.

@@ -366,6 +366,10 @@ type Repository interface {
 	// its row lock for the rest of the unit of work (M2-11 design note 3 a): a run that ended while
 	// the statement waited is not found. It needs a unit of work.
 	LockActiveRunOfThread(ctx context.Context, threadID ids.ID) (row RunRow, found bool, err error)
+	// LockActiveRunsOfMessage reads the runs in queued, running or waiting_input whose triggering
+	// message is messageID, in any thread, with their row locks in ascending id. It needs a unit of
+	// work.
+	LockActiveRunsOfMessage(ctx context.Context, messageID ids.ID) ([]RunRow, error)
 	// RaiseRunVersion raises runs.version by one for a stored change of the run document outside a
 	// patch (a follow-up accepted, refused or deleted, M2-11 design note 10) and returns the new
 	// version. The caller holds the row lock. Errors: not_found for an unknown run, internal

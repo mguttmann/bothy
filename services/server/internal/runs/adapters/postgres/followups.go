@@ -168,5 +168,15 @@ func (r *Repository) LockActiveRunOfThread(ctx context.Context, threadID ids.ID)
 	return one(row, err, "locking the active run of a thread")
 }
 
+// LockActiveRunsOfMessage implements app.Repository. Errors: internal outside a unit of work.
+func (r *Repository) LockActiveRunsOfMessage(ctx context.Context, messageID ids.ID) ([]app.RunRow, error) {
+	q, err := r.write(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.LockActiveRunsOfMessage(ctx, pg.UUID(messageID))
+	return runs(rows, err, "locking the active runs of a message")
+}
+
 // isNoRows reports the error of a :one query without a row.
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

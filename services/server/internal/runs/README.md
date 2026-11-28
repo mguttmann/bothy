@@ -548,8 +548,9 @@ changes a follow-up state (D-M2-11-1); it joins the unit of work of its caller.
   `queued` with `received` (D-M2-11-6).
 - **Deleted message** (`Acceptor.OnMessageDeleted`, subscriber of `messaging.MessageDeleted`): an
   open follow-up becomes `discarded` and raises `runs.version`; the tombstone keeps its trigger
-  state (D-M2-11-7). When the message is the trigger of the thread's active run,
-  `stopDeletedTrigger` stops that run as a stop by the deleting person (`requestCancel` with
+  state (D-M2-11-7). When the message is the trigger of an active run, in
+  whichever thread it runs (an `auto_thread` run lives in a new thread), `stopDeletedTrigger`
+  stops that run as a stop by the deleting person (`requestCancel` with
   `user_cancelled`: a queued run ends at once, a running or waiting run gets the request and
   `runs.cancel_timeout`; 09 8, AUD-Q01/1).
 - **Versions** (D-M2-11-8): acceptance, refused delivery and deletion raise `runs.version` without

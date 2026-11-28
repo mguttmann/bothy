@@ -62,3 +62,12 @@ UPDATE runs SET version = version + 1 WHERE id = sqlc.arg(id) RETURNING version;
 SELECT * FROM runs
 WHERE thread_id = sqlc.arg(thread_id) AND state IN ('queued', 'running', 'waiting_input')
 FOR UPDATE;
+
+-- name: LockActiveRunsOfMessage :many
+-- The active runs a message triggered, with their row locks in ascending id (AUD-Q01/1): the run
+-- of a mention in the main thread of an auto_thread channel lives in another thread than its
+-- triggering message. The state filter uses runs_state_agent_active_idx.
+SELECT * FROM runs
+WHERE triggering_message_id = sqlc.arg(message_id) AND state IN ('queued', 'running', 'waiting_input')
+ORDER BY id
+FOR UPDATE;

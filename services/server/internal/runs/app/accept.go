@@ -107,19 +107,25 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 	return s.deleteComponentsOf(ctx, ev.MessageID)
 }
 
-// stopDeletedTrigger stops the active run of the thread whose triggering message ev deleted (09
-// 8, ruling AUD-Q01/1): deleted content never triggers a run, so the withdrawn request is
+// stopDeletedTrigger stops every active run whose triggering message ev deleted, in whichever
+// thread it runs (an auto_thread run lives in a new thread; 09 8, ruling AUD-Q01/1): deleted
+// content never triggers a run, so the withdrawn request is
 // treated as a stop by the person who deleted it. A queued run (also one whose invocation is
 // held) ends at once cancelled with user_cancelled; a running or waiting run gets
 // run.cancel_requested with user_cancelled and the job runs.cancel_timeout (requestCancel). The
 // event names the deleting principal in requested_by. Any other message is nothing.
 func (s *Service) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDeleted) error {
-	row, found, err := s.d.Repo.LockActiveRunOfThread(ctx, ev.ThreadID)
-	if err != nil || !found || row.TriggeringMessageID != ev.MessageID {
+	rows, err := s.d.Repo.LockActiveRunsOfMessage(ctx, ev.MessageID)
+	if err != nil {
 		return err
 	}
-	end := domain.CancelDecision(row.State) == domain.CancelImmediate
-	return s.requestCancel(ctx, row, domain.RunReasonUserCancelled, ev.DeletedBy, end)
+	for _, row := range rows {
+		end := domain.CancelDecision(row.State) == domain.CancelImmediate
+		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, ev.DeletedBy, end); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // accept is the acceptance of one new message. A copy of a team channel returns at once. The

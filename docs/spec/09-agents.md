@@ -1919,7 +1919,8 @@ Ways: button "Stop" in the box, built-in command `/stop`, revocation of permissi
 disabling of the agent or of the triggering person, deletion of the triggering message.
 
 Deleted content never triggers a run (7), so the deletion of the triggering message of an active
-run (by its author or a moderator) withdraws the request and takes the path of a stop by a person
+run (by its author or a moderator; also when the run lives in the new thread of an `auto_thread`
+channel) withdraws the request and takes the path of a stop by a person
 in point 2, without the check of point 1 (`message.delete` was authorized): a `queued` run, also
 one whose `agent.invocation` is held (12 section 10), ends `cancelled` with `user_cancelled` at
 once; a `running` or `waiting_input` run gets `run.cancel_requested` with `user_cancelled` and the

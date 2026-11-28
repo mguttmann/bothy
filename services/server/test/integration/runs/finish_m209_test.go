@@ -189,6 +189,17 @@ func TestDeletedTriggerStopsRun(t *testing.T) {
 		}
 		w.wantOK(w.finish("lotse", r.ID, `"state":"cancelled","reason":"user_cancelled"`))
 	}
+	// A mention in the main thread of an auto_thread channel runs in a new thread: deleting the
+	// message in the main thread stops that run too.
+	msg := w.post("alex", w.mainThread(w.allgemein), "@lotse the export fails")["id"].(string)
+	ar, ok := w.runOf(msg)
+	if !ok {
+		t.Fatal("the mention in the main thread opened no run")
+	}
+	del(msg)
+	if got := w.lifecycle(ar.ID); got.State != "cancelled" || got.Reason != "user_cancelled" {
+		t.Fatalf("auto_thread run after the deletion %+v", got)
+	}
 }
 
 // TestCancelRun_Running_AG14: a running run gets the request and one job at agent.cancel_grace;
