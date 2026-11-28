@@ -509,8 +509,6 @@ tests:
         alertname: BothyMalwareScanFailing
         exp_alerts: []
 
-  # The series start at 0 with the worker (signals.md 4.4), so the first discarded job is an
-  # increase. Only the three kinds of the rule count: a discarded job of another kind is quiet.
   # The series start at 0 with the server (signals.md 4.2), so the first stop is an increase.
   - name: BothyWebhookSubscriptionStopped fires at once per cause
     interval: 1m
@@ -533,6 +531,8 @@ tests:
               summary: "The system paused or disabled an outgoing webhook subscription with cause max_pending in the last 24 hours."
               runbook_url: "docs/observability/alerting.md#bothywebhooksubscriptionstopped"
 
+  # The series start at 0 with the worker (signals.md 4.4), so the first discarded job is an
+  # increase. Only the three kinds of the rule count: a discarded job of another kind is quiet.
   - name: BothyJobFinallyFailed fires at once for the kind that failed for good
     interval: 1m
     input_series:

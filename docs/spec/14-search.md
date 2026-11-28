@@ -493,7 +493,7 @@ The container has no outbound network access and is reachable only in the intern
 - Peak memory of one extraction is about `search.extract.max_input_bytes` (the object is read into
   memory, because `archive/zip` needs random access) plus a small multiple of
   `search.extract.max_text_bytes` (the text, one XML token and the open start tags), times the
-  parallelism `jobs.queue.files.max_workers`.
+  parallelism `jobs.queue.files_text.max_workers`.
 - Time limit per file `search.extract.timeout`.
 - XML only with `encoding/xml`, strict, with only the predefined entities and UTF-8 only (another
   declared encoding gives `xml_invalid`). A document type declaration, the carrier of every

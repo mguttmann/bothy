@@ -692,6 +692,7 @@ func TestSample(t *testing.T) {
 	e.svc.Sample(ctx)
 	// The read of pg_stat_archiver has its own deadline (AUD srv-stats-status-19), even under a
 	// context without one.
+	// nosemgrep: bothy-go-test-wall-clock-wait -- checks the deadline value Sample sets, no wait
 	if d := e.src.archiveDeadline; d.IsZero() || d.Sub(before) > time.Minute {
 		t.Errorf("LastArchived deadline %v, want one within a minute", d)
 	}
