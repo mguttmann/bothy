@@ -12,3 +12,6 @@
 - With separate api and worker roles the end of a closed gateway connection is written into
   `gateway_presence` at once, so a hint decided right after the close goes to the push route
   instead of the closed connection.
+- A change of a built-in agent (billing mode, credential holder, tool class, host) and the listed
+  form of `setAllAgentsBillingMode` lock the agent and its runner in ascending id up front, so
+  they no longer form a lock cycle with the presence flush that only the deadlock retry broke.
