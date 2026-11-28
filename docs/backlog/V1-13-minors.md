@@ -25,3 +25,6 @@ them along.
   package only (red team of 2f9d650c5).
 - `computermcp` `endAfterWrite` drops frames that arrive before the end, also a `cu_state stopped`
   with a reason of its own; then the close reason or `connection_lost` wins (review of 766d3e96b).
+- In `TestPlatform_TMT29k` the subtests call helpers of the world that fail the parent test
+  (`subtest may have called FailNow on a parent test`, run 46160323416) when an opening fails;
+  the failure itself shows, its message is the testing package's.

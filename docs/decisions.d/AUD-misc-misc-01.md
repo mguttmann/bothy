@@ -49,8 +49,9 @@ Platform runs (V1-13), read from run 42556146760 of 2026-11-09 on commit `7c46cb
   `TestPlatform_ServiceAccountGroups` got no answer of the host service. Since V1-13/11 a failed
   test prints the ACLs of the folders on the way to the homes and working directories; V1-13/13
   addresses the missing answer (owner of the admin pipe) and the missed
-  `session_user_is_service_user`, not yet proven by a Windows run, and prints owners, chain
-  files, profiles and free space.
+  `session_user_is_service_user` (both passed in run 46160323416) and prints owners, chain
+  files, profiles and free space; that run showed the profiles of earlier tests staying loaded
+  and undeleted, which V1-13/15 addresses.
 - Windows, cause not known: from `TestPlatform_TMT29_Parts` on every `install` fails with
   `win.profile <session user>: profile 80070070` (the disk is full). Either the profiles of
   earlier tests stay behind or the system drive of the runner is too small for the suite.

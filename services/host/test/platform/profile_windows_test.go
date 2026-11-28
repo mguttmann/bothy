@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -44,22 +45,36 @@ func createWindowsProfile(name string) error {
 // deleteWindowsProfile removes the profile folder and registry entry of the local account name
 // before the account goes. "net user /delete" leaves both behind, and the profiles of the earlier
 // tests filled the system drive of the hosted runner until CreateProfile of install failed with
-// 80070070 (ERROR_DISK_FULL, run 45770587799). The error says why a profile stayed: run
-// 46131825212 filled the drive again from TM-T24 on, and the homes of the session users carried
-// the SIDs of deleted accounts (V1-13/13).
+// 80070070 (ERROR_DISK_FULL, run 45770587799). In run 46160323416 every DeleteProfile failed with
+// "being used by another process" while the profile was still loaded: each later account of the
+// same name got a folder C:\Users\<name>.000 and so on, the suite wrote the logins and folders of
+// its persons to C:\Users\<name> (home), which was no longer their home, and the drive filled
+// (V1-13/15). So the processes of the account end first, and DeleteProfile is tried again until
+// the profile is unloaded, at most profileUnloadWait.
+// profileUnloadWait bounds the wait for an unloaded profile in the cleanup of a test: a give-up
+// bound, after which the cleanup logs that the profile stays, not a wait for a result under test;
+// three session users per test must not eat the hour of the suite.
+const profileUnloadWait = 30 * time.Second
+
 func deleteWindowsProfile(name string) error {
 	sid, _, _, err := windows.LookupSID("", name)
 	if err != nil {
 		return nil // no account, no profile of it
 	}
+	_, _ = try("powershell", "-NoProfile", "-Command",
+		"Get-Process -IncludeUserName -ErrorAction SilentlyContinue | Where-Object { $_.UserName -like '*\\"+name+"' } | Stop-Process -Force -ErrorAction SilentlyContinue")
 	s, _ := windows.UTF16PtrFromString(sid.String())
-	if ok, _, err := procDeleteProfile.Call(uintptr(unsafe.Pointer(s)), 0, 0); ok == 0 { //nolint:gosec // documented signature
-		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
-			return nil // the account never had a profile
+	deadline := time.Now().Add(profileUnloadWait) // nosemgrep: bothy-go-test-wall-clock-wait -- a bounded give-up of the cleanup, logged when it ends
+	for {
+		ok, _, err := procDeleteProfile.Call(uintptr(unsafe.Pointer(s)), 0, 0) //nolint:gosec // documented signature
+		switch {
+		case ok != 0, errors.Is(err, windows.ERROR_FILE_NOT_FOUND):
+			return nil // deleted, or the account never had a profile
+		case !errors.Is(err, windows.ERROR_SHARING_VIOLATION) || time.Now().After(deadline):
+			return fmt.Errorf("DeleteProfile %s: %w", name, err)
 		}
-		return fmt.Errorf("DeleteProfile %s: %w", name, err)
+		time.Sleep(time.Second)
 	}
-	return nil
 }
 
 // adminOwned gives path and each of its folders below the program files folder the owner
