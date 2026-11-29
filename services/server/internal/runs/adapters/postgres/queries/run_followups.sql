@@ -38,13 +38,13 @@ FOR UPDATE;
 
 -- name: SetFollowupStates :exec
 -- The new state of the given follow-ups of one run; the caller holds their row locks.
-UPDATE run_followups SET state = sqlc.arg(state), updated_at = now()
+UPDATE run_followups SET state = sqlc.arg(state), updated_at = sqlc.arg(updated_at)
 WHERE run_id = sqlc.arg(run_id) AND message_id = ANY (sqlc.arg(message_ids)::uuid[]);
 
 -- name: MoveFollowups :exec
 -- The rest of the deferred follow-ups of an ended run become queued follow-ups of the follow-on
 -- run: the row moves, because 03 allows one row per message.
-UPDATE run_followups SET run_id = sqlc.arg(to_run_id), state = 'queued', updated_at = now()
+UPDATE run_followups SET run_id = sqlc.arg(to_run_id), state = 'queued', updated_at = sqlc.arg(updated_at)
 WHERE run_id = sqlc.arg(from_run_id) AND message_id = ANY (sqlc.arg(message_ids)::uuid[]);
 
 -- name: FollowupOfMessage :one
@@ -61,4 +61,13 @@ UPDATE runs SET version = version + 1 WHERE id = sqlc.arg(id) RETURNING version;
 -- the statement waited no longer matches and is not returned.
 SELECT * FROM runs
 WHERE thread_id = sqlc.arg(thread_id) AND state IN ('queued', 'running', 'waiting_input')
+FOR UPDATE;
+
+-- name: LockActiveRunsOfMessage :many
+-- The active runs a message triggered, with their row locks in ascending id (AUD-Q01/1): the run
+-- of a mention in the main thread of an auto_thread channel lives in another thread than its
+-- triggering message. The state filter uses runs_state_agent_active_idx.
+SELECT * FROM runs
+WHERE triggering_message_id = sqlc.arg(message_id) AND state IN ('queued', 'running', 'waiting_input')
+ORDER BY id
 FOR UPDATE;

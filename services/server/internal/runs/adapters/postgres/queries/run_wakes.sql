@@ -6,16 +6,39 @@
 -- row first, then the wake-up, then the counts.
 
 -- name: InsertWake :one
--- A new wake-up; the conflict targets are the idempotency keys of run.wake.recover and of an
--- outage, so a repeated request stores nothing and no row comes back. ended_at is set exactly for a
--- wake-up stored in an end state (a refused deferred request, 09 5.8.2).
+-- A new wake-up without an idempotency key (reason agent); ended_at is set exactly for a wake-up
+-- stored in an end state (a refused deferred request, 09 5.8.2). Every conflict is an error.
 INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
     not_before, deadline, state, state_reason, created_at, ended_at)
 VALUES (sqlc.arg(id), sqlc.arg(agent_id), sqlc.arg(thread_id), sqlc.arg(source_run_id), sqlc.arg(triggered_by), sqlc.arg(kind),
     sqlc.arg(condition), sqlc.arg(label), sqlc.arg(reason), sqlc.narg(outage), sqlc.arg(not_before), sqlc.arg(deadline),
     sqlc.arg(state), sqlc.narg(state_reason), sqlc.arg(created_at),
     CASE WHEN sqlc.arg(state)::text = 'pending' THEN NULL ELSE sqlc.arg(created_at)::timestamptz END)
-ON CONFLICT DO NOTHING
+RETURNING *;
+
+-- name: InsertWakeRecovery :one
+-- A new wake-up under the key run_wakes_recover_key (a recovery, or a usage_limit request without
+-- an outage): a repeated request stores nothing and no row comes back; any other conflict is an
+-- error.
+INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
+    not_before, deadline, state, state_reason, created_at, ended_at)
+VALUES (sqlc.arg(id), sqlc.arg(agent_id), sqlc.arg(thread_id), sqlc.arg(source_run_id), sqlc.arg(triggered_by), sqlc.arg(kind),
+    sqlc.arg(condition), sqlc.arg(label), sqlc.arg(reason), sqlc.narg(outage), sqlc.arg(not_before), sqlc.arg(deadline),
+    sqlc.arg(state), sqlc.narg(state_reason), sqlc.arg(created_at),
+    CASE WHEN sqlc.arg(state)::text = 'pending' THEN NULL ELSE sqlc.arg(created_at)::timestamptz END)
+ON CONFLICT (source_run_id, reason) WHERE reason = 'recovery' OR (reason = 'usage_limit' AND outage IS NULL) DO NOTHING
+RETURNING *;
+
+-- name: InsertWakeOutage :one
+-- A new wake-up under the key run_wakes_outage_key (one usage_limit wake-up per outage of a run):
+-- a repeated request stores nothing and no row comes back; any other conflict is an error.
+INSERT INTO run_wakes (id, agent_id, thread_id, source_run_id, triggered_by, kind, condition, label, reason, outage,
+    not_before, deadline, state, state_reason, created_at, ended_at)
+VALUES (sqlc.arg(id), sqlc.arg(agent_id), sqlc.arg(thread_id), sqlc.arg(source_run_id), sqlc.arg(triggered_by), sqlc.arg(kind),
+    sqlc.arg(condition), sqlc.arg(label), sqlc.arg(reason), sqlc.narg(outage), sqlc.arg(not_before), sqlc.arg(deadline),
+    sqlc.arg(state), sqlc.narg(state_reason), sqlc.arg(created_at),
+    CASE WHEN sqlc.arg(state)::text = 'pending' THEN NULL ELSE sqlc.arg(created_at)::timestamptz END)
+ON CONFLICT (source_run_id, outage) WHERE outage IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: GetWake :one
@@ -82,6 +105,26 @@ WHERE thread_id = sqlc.arg(thread_id)
     AND (NOT sqlc.arg(has_after)::boolean OR (created_at, id) < (sqlc.arg(after_created_at)::timestamptz, sqlc.arg(after_id)::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(page_limit);
+
+-- name: OverdueWakes :many
+-- The pending wake-ups at or past their deadline, for the reconciliation of runs.stall_check
+-- (issue 1048): at most row_limit, the oldest deadline first, through run_wakes_deadline_idx. No
+-- lock: runs.wake_due locks and decides again.
+SELECT id FROM run_wakes
+WHERE state = 'pending' AND deadline <= sqlc.arg(now)::timestamptz
+ORDER BY deadline, id
+LIMIT sqlc.arg(row_limit);
+
+-- name: DueAtWakes :many
+-- The pending at wake-ups due at now in a thread without an active run, so runs.wake_due fires or
+-- refuses them, for the reconciliation of runs.stall_check (issue 1048): at most row_limit, the
+-- oldest not_before first, through run_wakes_due_idx. A wake-up of a busy thread fires after the
+-- end of that run (onThreadFree). No lock: runs.wake_due locks and decides again.
+SELECT w.id FROM run_wakes w
+WHERE w.state = 'pending' AND w.kind = 'at' AND w.not_before <= sqlc.arg(now)::timestamptz
+    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.thread_id = w.thread_id AND r.state IN ('queued', 'running', 'waiting_input'))
+ORDER BY w.not_before, w.id
+LIMIT sqlc.arg(row_limit);
 
 -- name: ReadyWakesOfThread :many
 -- The pending wake-ups of one thread that could fire now: a due at wake-up, or a wake-up whose

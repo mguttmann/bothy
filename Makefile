@@ -75,8 +75,11 @@ SONAR_STARTUP_TIMEOUT_S ?= 300
 GO_LICENSES_VERSION := v2.0.1
 # renovate: datasource=go depName=golang.org/x/vuln
 GOVULNCHECK_VERSION := v1.8.0
-# renovate: datasource=pypi depName=semgrep
-SEMGREP_VERSION := 1.180.0
+# The CodeRabbit schema that `make lint` checks .coderabbit.yaml against: the vendor's copy at a
+# fixed commit, checked by its SHA-256 (#734); raise both together.
+CODERABBIT_SCHEMA_URL := https://raw.githubusercontent.com/coderabbitai/awesome-coderabbit/41993ea4a799a0bc35e2da1ead3b7f7a08d7de47/schema.v2.json
+CODERABBIT_SCHEMA_SHA256 := 6959497f1c31426b4d9ca8ed42313ee681030bc94204c3eebc9494a7b6d9181a
+CODERABBIT_SCHEMA := .cache/schemas/coderabbit-$(CODERABBIT_SCHEMA_SHA256).json
 REVIEW_BASE ?= main
 # Licenses allowed for dependencies of shipped components (`make licenses`).
 LICENSE_ALLOWLIST := quality/licenses/allowed.txt
@@ -98,7 +101,8 @@ GO_SHARDS := $(UVRUN) python tools/ci/go_shards.py
 FLAKES := $(UV) run --project $(CURDIR)/tools --locked --quiet python $(CURDIR)/tools/ci/flakes.py
 CODEGEN_CHECK := $(UVRUN) python tools/ci/codegen_check.py
 MIGRATIONS_LINT := $(UVRUN) python tools/ci/migrations_lint.py
-SEMGREP := $(UV)x --quiet --python 3.12 --from semgrep==$(SEMGREP_VERSION) semgrep
+# Semgrep from its own locked project (Python 3.12, every dependency with its hash; #755).
+SEMGREP := $(UV) run --project tools/semgrep --locked --quiet semgrep
 # Path of a pinned release binary, resolved (and fetched on first use) inside a recipe.
 tool = "$$($(FETCH) path $(1))"
 # `go test` with the flags $(1) for the packages $(2); with CI=true through flakes.py (reruns and
@@ -173,7 +177,7 @@ TOOLS_SOURCE_TESTS := ci/tests/test_product_name_places.py docs/tests/test_confi
 .PHONY: help bootstrap bootstrap-ci check gates fmt fmt-check lint typecheck test coverage \
         sonar sonar-scan sonar-up sonar-down sonar-config sonar-config-check sonar-main-branch sonar-visibility sonar-new-code semgrep trivy osv gitleaks \
         gitleaks-staged denylist denylist-history licenses docs adr-index config-reference config-doc-check app-config event-catalog contract-documents apple-strings catalog catalog-check linkcheck \
-        trivy-image portability portability-trial load-capacity console-e2e console-web-test alert-e2e adapters-e2e linkcheck-external diagrams tokens api-lint api-checks api-breaking api-tables api-clients \
+        trivy-image portability portability-trial load-capacity console-e2e console-web-test alert-e2e adapters-e2e computer-e2e runner-real-cli linkcheck-external diagrams tokens api-lint api-checks api-breaking api-tables api-clients \
         runners-check release-pins install-options tofu-check tofu-vm-test templates-check commitlint fragments-check changelog-preview \
         review labels-check labels-sync tools-lock release-build release-prep release-trial scancode install-test clean \
         codegen-check arch register-check migrations-lint migrations-lock sql-visibility flag-check perf bench-search ops-check signal-check \
@@ -260,7 +264,12 @@ lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint,
 	$(UVRUN) check-jsonschema --builtin-schema vendor.github-issue-forms $(filter-out %/config.yml,$(wildcard .github/ISSUE_TEMPLATE/*.yml))
 	$(UVRUN) check-jsonschema --builtin-schema vendor.github-issue-config .github/ISSUE_TEMPLATE/config.yml
 	$(UVRUN) check-jsonschema --builtin-schema vendor.renovate renovate.json
-	$(UVRUN) check-jsonschema --schemafile https://coderabbit.ai/integrations/schema.v2.json .coderabbit.yaml
+	@# Fetched once into .cache and checked by its SHA-256 before every use; a changed file fails.
+	@if [ ! -f $(CODERABBIT_SCHEMA) ]; then mkdir -p $(dir $(CODERABBIT_SCHEMA)) && \
+	  curl -fsSL --retry 3 -o $(CODERABBIT_SCHEMA).tmp $(CODERABBIT_SCHEMA_URL) && \
+	  mv $(CODERABBIT_SCHEMA).tmp $(CODERABBIT_SCHEMA); fi
+	@$(UVRUN) python -c 'import hashlib, sys; f, want = sys.argv[1:]; got = hashlib.sha256(open(f, "rb").read()).hexdigest(); sys.exit(None if got == want else f"{f}: SHA-256 {got}, expected {want}")' $(CODERABBIT_SCHEMA) $(CODERABBIT_SCHEMA_SHA256) || { rm -f $(CODERABBIT_SCHEMA); exit 1; }
+	$(UVRUN) check-jsonschema --schemafile $(CODERABBIT_SCHEMA) .coderabbit.yaml
 	@# The pinned shellcheck also reads the run: blocks of the workflows; pyflakes stays off (no Python in run: blocks).
 	sc=$(call tool,shellcheck) || exit 1; $(call tool,actionlint) -shellcheck="$$sc" -pyflakes= .github/workflows/*.yml
 	@# Every tracked shell script, by its name (*.sh) or its first line (tools/ci/shell_scripts.py);
@@ -271,8 +280,8 @@ lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint,
 	@# Pins are looked up in the repository root: the lookup command uses paths relative to it.
 	@if [ -z "$(GO_ON)" ]; then $(call skip,go-lint,no Go module selected); \
 	else gl=$(call tool,golangci-lint) || exit 1; \
-	  for m in $(GO_MODS); do (cd $$m && go vet -tags contract_validate,contract_live,perf,sdkserver ./... && \
-	    "$$gl" run --build-tags contract_validate,contract_live,perf,sdkserver ./...) || exit 1; done; \
+	  for m in $(GO_MODS); do (cd $$m && go vet -tags contract_validate,contract_live,perf,sdkserver,computere2e ./... && \
+	    "$$gl" run --build-tags contract_validate,contract_live,perf,sdkserver,computere2e ./...) || exit 1; done; \
 	  for m in $(filter $(GO_CROSS_MODULES),$(GO_MODS)); do for os in $(GO_CROSS_OS); do \
 	    (cd $$m && GOOS=$$os go vet ./... && GOOS=$$os "$$gl" run ./...) || exit 1; done; done; fi
 	@# One analysis at the root covers every member of the workspace (docs/DECISIONS.md D-M4-01-5).
@@ -419,6 +428,11 @@ commitlint: ## Conventional Commits and DCO sign-off for commits not yet on the 
 	@# The pull request title becomes the squash commit on main (CI sets PR_TITLE).
 	@if [ -n "$${PR_TITLE:-}" ]; then f=$$(mktemp); printf '%s\n' "$$PR_TITLE" > "$$f"; \
 	  rc=0; $(UVRUN) python tools/hooks/commit_msg.py "$$f" || rc=$$?; rm -f "$$f"; exit $$rc; fi
+	@# So does the body (CI sets PR_BODY): it needs a DCO sign-off unless a bot opened the pull
+	@# request (#872). PR_TITLE marks a pull request; an empty body fails.
+	@if [ -n "$${PR_TITLE:-}" ]; then f=$$(mktemp); printf '%s\n' "$${PR_BODY:-}" > "$$f"; \
+	  rc=0; $(UVRUN) python tools/hooks/commit_msg.py --pr-body "$$f" --pr-author "$${PR_AUTHOR:-}" || rc=$$?; \
+	  rm -f "$$f"; exit $$rc; fi
 
 # ---- server gates ---------------------------------------------------------------------
 # Each server gate checks its prerequisites first (go, a Docker-compatible runtime, the pins
@@ -692,7 +706,11 @@ api-breaking: ## G6: no breaking change of the API against the last server relea
 	@# and a change under docs/api/ selects every gate component, the server included.
 	@if [ -z "$(call want,server)" ]; then $(call skip,api-breaking,component server not selected); \
 	elif [ ! -f docs/api/openapi.yaml ]; then $(call skip,api-breaking,docs/api/openapi.yaml does not exist yet); \
-	else $(UVRUN) python tools/api-checks/breaking.py check; fi
+	else allow=; case ",$${PR_LABELS:-}," in *",breaking change,"*) allow=--allow-break ;; esac; \
+	  $(UVRUN) python tools/api-checks/breaking.py check --base "$${API_BREAKING_BASE:-origin/main}" $$allow; fi
+	@# Before the first release the baseline is the merge base with the pull request's base
+	@# (CI sets API_BREAKING_BASE); the label "breaking change" (PR_LABELS, comma-separated)
+	@# releases a deliberate break while info.version is below 1.0 (#1508).
 
 signal-check: ## Dashboards, rules and SLOs use only catalogue metrics and labels; SLO thresholds are bucket bounds (M1-68)
 	$(UVRUN) python tools/signalcheck/signalcheck.py
@@ -1090,6 +1108,24 @@ alert-e2e: ## M7-20: the alert path end to end (Prometheus, Alertmanager, the ch
 adapters-e2e: ## End-to-end suites of the Hermes adapter and the Claude Code runner against the real server (tests/realserver)
 	cd plugins/hermes-adapter && $(UV) run --locked pytest -m e2e tests/realserver
 	cd plugins/claude-code-runner && $(UV) run --locked pytest -m e2e tests/realserver
+
+# The end-to-end test of computer use CU-T24 (docs/spec/27-computer-use.md 15, brief CU-06): first
+# Fake-Claude's MCP client against the bothy-computer-mcp of this tree, then the Compose stack of the
+# terminal suite with the desktop (host service, Linux test backend in Xvfb, fixture app) and the
+# runner machine (the Claude Code runner with runner.computer_use and the scripted Fake-Claude),
+# services/server/test/terminal/e2e/computer (build tag computere2e). Needs Go, uv and a
+# Docker-compatible runtime; `make check` leaves it out, the CI job test-adapters-e2e runs it.
+computer-e2e: ## CU-T24: computer use end to end, server, host service with the Linux test backend and the runner with a scripted Fake-Claude in Compose (needs Docker)
+	cd plugins/claude-code-runner && $(UV) run --locked pytest -m e2e tests/computer_mcp
+	cd services/server && go test -tags computere2e -count=1 -timeout 60m -v ./test/terminal/e2e/computer/
+
+# The background part of the runner's real-CLI suite (FIX-RUNNER-BG-NO-PROMPT): background sessions
+# of the Claude Code CLI version the runner runs with (tests/real_cli/ci_cli.py) against the local stand-in for the API, free (no login, no model
+# call). It refuses to run outside CI: a background session shares the CLI's supervisor with the
+# host user's sessions, so it never runs beside an operator's runner. The CI job
+# test-adapters-e2e runs it.
+runner-real-cli: ## Background sessions of the Claude Code CLI the runner runs with against the stand-in API, CI only (plugins/claude-code-runner/tests/real_cli/ci_cli.py)
+	cd plugins/claude-code-runner && $(UV) run --locked python tests/real_cli/ci_cli.py
 
 # The desktop E2E suite and the performance level (M4-34; 15 19 and 20), each with its terminal
 # part (M4-38: the client stack of the terminal with a host container, Go and Docker). Not part

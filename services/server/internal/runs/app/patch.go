@@ -258,16 +258,13 @@ func (s *Service) limits() domain.Limits {
 		StepDetailMaxBytes: s.cfg.StepDetailMaxBytes, MaxStepsPersisted: s.cfg.MaxStepsPersisted}
 }
 
-// followups returns the follow-up port of a patch: Deps.Followups when set, else the Followups
-// service, else NoFollowups.
+// followups returns the follow-up port of a patch: the Followups service, or noFollowups without
+// a follow-up repository.
 func (s *Service) followups() FollowupStates {
-	switch {
-	case s.d.Followups != nil:
-		return s.d.Followups
-	case s.fu != nil:
+	if s.fu != nil {
 		return s.fu
 	}
-	return NoFollowups{}
+	return noFollowups{}
 }
 
 // jsonObject returns raw, or the empty object for an empty column value.

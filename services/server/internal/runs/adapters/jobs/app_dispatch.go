@@ -4,9 +4,8 @@ package jobs
 
 import (
 	"context"
-	stdsync "sync"
+	"time"
 
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
@@ -75,30 +74,16 @@ func RegisterAppDispatch(reg *jobs.Registry, d AppDispatcher) error {
 // runtime exists (Bind); a schedule before that is an internal error. It is safe for concurrent
 // use.
 type DispatchScheduler struct {
-	mu  stdsync.RWMutex
-	ins jobs.Inserter
+	boundInserter
 }
 
 // Compile-time check: DispatchScheduler is the outgoing port of the use cases.
 var _ app.DispatchScheduler = (*DispatchScheduler)(nil)
 
-// Bind sets the inserter of the job runtime.
-func (s *DispatchScheduler) Bind(ins jobs.Inserter) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ins = ins
-}
-
 // ScheduleAppDispatch inserts runs.app_dispatch in the ambient unit of work, to run at once.
 func (s *DispatchScheduler) ScheduleAppDispatch(ctx context.Context, j app.DispatchJob) error {
-	s.mu.RLock()
-	ins := s.ins
-	s.mu.RUnlock()
-	if ins == nil {
-		return errs.New(errs.CodeInternalError, "runs: the app dispatch scheduler has no job runtime")
-	}
-	return ins.InsertTx(ctx, AppDispatch{
+	return s.insertTx(ctx, "app dispatch", AppDispatch{
 		EventID: j.EventID, AppID: j.AppID, PersonID: j.PersonID, PersonInstallationID: j.PersonInstallationID, ChannelID: j.ChannelID,
 		ThreadID: j.ThreadID, CommandID: j.CommandID, InteractionID: j.InteractionID,
-	}, nil)
+	}, time.Time{})
 }

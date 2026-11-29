@@ -220,7 +220,8 @@ type Deps struct {
 	Agents agents.Facts
 	// Cursors encodes and checks the list cursors.
 	Cursors Cursors
-	// Errors counts filter mismatches of the lists in bothy.authz.errors; nil counts nothing.
+	// Errors counts filter mismatches of the lists and trigger or command decision mismatches in
+	// bothy.authz.errors; nil counts nothing.
 	Errors ErrorCounter
 	// Log receives the lines of filter mismatches and trigger mismatches; nil means slog.Default().
 	Log *slog.Logger
@@ -262,9 +263,6 @@ type Deps struct {
 	// Publisher relays run.updated after a committed patch (the gateway hub of this process,
 	// M2-10); nil publishes nothing.
 	Publisher eventlog.EphemeralPublisher
-	// Followups reads and writes the follow-up states of a patch; nil means the Followups service
-	// over FollowupRows (M2-11), or NoFollowups without FollowupRows.
-	Followups FollowupStates
 	// FollowupRows reads and writes run_followups (M2-11). Without it no message becomes a
 	// follow-up and no run end settles follow-ups (the fakes of tests that need none); internal/wire
 	// always binds it.
@@ -324,6 +322,11 @@ type Deps struct {
 	// again (chat, retriggerMessage, F-PROJEKT-BEREIT). nil makes such a change an internal error;
 	// internal/wire always sets it.
 	ThreadOperators ThreadOperators
+	// Computer are the computer sessions of the module terminal (CU-04, 27 8.4 item 3 and 10.5,
+	// 07 SR13 item 5): the end of a run ends its computer session in the same transaction, and a
+	// run with a session that is not closed takes no follow-up or interaction of another person.
+	// nil means a world without computer use: nothing ends, nothing is held back.
+	Computer ComputerSessions
 
 	// AppDispatches inserts the job runs.app_dispatch with every app command and every interaction
 	// on an app card (M2-25); an app command or interaction without it is an internal error.
@@ -368,6 +371,26 @@ type Service struct {
 	wakes atomic.Pointer[wakeBox]
 	// teams holds the team channels once BindTeams ran (FEAT-TEAM-CHANNEL-SERVER).
 	teams atomic.Pointer[teamBox]
+	// computer holds the computer sessions of terminal once BindComputer ran (CU-04).
+	computer atomic.Pointer[computerBox]
+}
+
+// computerBox holds the bound computer sessions.
+type computerBox struct{ c ComputerSessions }
+
+// BindComputer binds the computer sessions of the module terminal (CU-04); the terminal step runs
+// after runs, so internal/wire binds them there. Deps.Computer, when set, wins.
+func (s *Service) BindComputer(c ComputerSessions) { s.computer.Store(&computerBox{c: c}) }
+
+// computerSessions returns the computer sessions: Deps.Computer, else the bound ones, else nil.
+func (s *Service) computerSessions() ComputerSessions {
+	if s.d.Computer != nil {
+		return s.d.Computer
+	}
+	if b := s.computer.Load(); b != nil {
+		return b.c
+	}
+	return nil
 }
 
 // publisherBox holds the bound publisher of run.updated.
@@ -402,6 +425,9 @@ func New(cfg Config, d Deps) (*Service, error) {
 	}
 	if d.Metrics == nil {
 		d.Metrics = noMetrics{}
+	}
+	if d.Errors == nil {
+		d.Errors = noErrors{}
 	}
 	d.Measure = measure.OrNop(d.Measure)
 	if d.Mismatches == nil {
@@ -445,3 +471,8 @@ func needUnit(ctx context.Context, what string) error {
 // invisible is the not_found of a missing run or thread, the same value as an invisible one
 // (02 section 9.2).
 func invisible() error { return errs.New(errs.CodeNotFound, "") }
+
+// noErrors counts nothing (Deps.Errors nil).
+type noErrors struct{}
+
+func (noErrors) CountError(context.Context, string) {}

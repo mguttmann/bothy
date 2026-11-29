@@ -48,6 +48,11 @@ def _parse_response(
 
         return response_404
 
+    if response.status_code == 409:
+        response_409 = Problem.from_dict(response.json())
+
+        return response_409
+
     if response.status_code == 429:
         response_429 = Problem.from_dict(response.json())
 
@@ -83,7 +88,9 @@ def sync_detailed(
     `trust` of every
     element at the time of the request from the current rights; `trigger_message` is never cut
     and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-    and in sum at `agent.context_max_bytes` from old to new.
+    and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+    or a team input has a context; any other own active run (a command, interaction or wake run)
+    answers 409 `conflict` with reason `trigger_kind_without_context`.
 
     Args:
         run_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -121,7 +128,9 @@ def sync(
     `trust` of every
     element at the time of the request from the current rights; `trigger_message` is never cut
     and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-    and in sum at `agent.context_max_bytes` from old to new.
+    and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+    or a team input has a context; any other own active run (a command, interaction or wake run)
+    answers 409 `conflict` with reason `trigger_kind_without_context`.
 
     Args:
         run_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -154,7 +163,9 @@ async def asyncio_detailed(
     `trust` of every
     element at the time of the request from the current rights; `trigger_message` is never cut
     and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-    and in sum at `agent.context_max_bytes` from old to new.
+    and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+    or a team input has a context; any other own active run (a command, interaction or wake run)
+    answers 409 `conflict` with reason `trigger_kind_without_context`.
 
     Args:
         run_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -190,7 +201,9 @@ async def asyncio(
     `trust` of every
     element at the time of the request from the current rights; `trigger_message` is never cut
     and never counted, the other parts are cut per element at `agent.context_message_max_bytes`
-    and in sum at `agent.context_max_bytes` from old to new.
+    and in sum at `agent.context_max_bytes` from old to new. Only a run whose trigger is a message
+    or a team input has a context; any other own active run (a command, interaction or wake run)
+    answers 409 `conflict` with reason `trigger_kind_without_context`.
 
     Args:
         run_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

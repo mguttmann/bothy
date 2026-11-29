@@ -375,7 +375,8 @@ type Runs interface {
 	// role and trust computed now. The principal is the one of ctx. Errors: 404 not_found alike for
 	// an unknown run, an invisible run, a run that is not active and a triggering message the agent
 	// cannot read; 403 forbidden with reason not_self (another agent) or subject_kind_not_allowed (a
-	// person or an app); internal_error for a run whose trigger is not a message.
+	// person or an app); 409 conflict with reason trigger_kind_without_context for a run whose
+	// trigger is neither a message nor a team input.
 	//
 	// Example:
 	//

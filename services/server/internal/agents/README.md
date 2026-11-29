@@ -248,6 +248,9 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   then the change path, the entry update, the reassessment, the re-armed deadline and the event.
   `run_slots` is part of the reported state (`reported_details.run_slots`,
   `AgentRuntimeStatus.run_slots`, 09 4.8).
+  `degraded_reasons` too (`reported_details.degraded_reasons`, `Reported.DegradedReasons`): the
+  status carries them as `AgentRuntimeStatus.degraded_reasons` only while the state is
+  `degraded`, from memory or the stored row; `agent.presence_changed` stays state and mode.
 - `app/project_folders.go` (M4-44, migration `00084`): `ProjectFolders`, the use case of
   `listAgentProjectFolders`: `authorize` `agent.project_folders.read` (owner) on the agent,
   `GetProjectFolders` (`reported` false while the column is NULL, `not_found` for an unknown
@@ -406,8 +409,8 @@ of the request). The adapters keep it as allow list (09 17.7). Tests:
 - `disableAgent` disables the principal (`disabled_at`), revokes every active API token of the
   agent through identity (`RevokeAllForPrincipal`), publishes `AgentDisabled` in the transaction
   and bumps the version. `enableAgent` does not restore tokens.
-- `setAllAgentsBillingMode` locks the rows in ascending id (with `agent_ids` the listed ones,
-  without them every personal agent, disabled ones included), switches every agent whose policy
+- `setAllAgentsBillingMode` locks the rows in ascending id (with `agent_ids` the listed ones and
+  the runners of listed built-in agents, without them every personal agent, disabled ones included), switches every agent whose policy
   differs and writes one audit entry with `agent_ids`, `from_billing_modes`, `held_agent_ids`,
   `from_credential_holder_ids`, `to_billing_mode`, `to_credential_holder_id` and the reason.
 - Audit details are ids and codes (10 section 14): old and new mode, old and new holder, old and
@@ -588,13 +591,16 @@ Built-in agents (`adapter_kind` `claude_agent`, [26-builtin-agents.md](../../../
 - **identity.** `IsHostedAgent` implements `identity.HostedAgents`, bound by `internal/wire`, so
   `createToken` refuses a built-in agent (`409 conflict` with reason `hosted_agent_token`).
 
-- **Lock order.** The change frame locks the hosted agent's row first; `checkHostedSide` and
-  `moveHost` then lock its runner's row, usually the smaller id. That is against the ascending
-  order of 03 section 6.3 within the table `agents`, which the presence flush keeps; a deadlock
-  between the two ends with `40P01`, and `platform/pg` runs the unit again. Changing the frame to
-  lock both rows ahead is not built.
+- **Lock order.** The change frame (`runWrite`) and the listed form of `setAllAgentsBillingMode`
+  lock a built-in agent together with its runner, and `agent.host.set` also the new runner, in one
+  statement in ascending id (`lockWithRunners`, 03 section 6.3 item 2), the order the presence
+  flush writes them in; `checkHostedSide` and `moveHost` then find the runner row already locked.
+  The runners are read without a lock first; only a runner set by a concurrent `agent.host.set`
+  in between is locked later, and a lock cycle there ends with `40P01` and a repeated unit in
+  `platform/pg` (docs/decisions.d/AUD-PKG-Q01-server-runs-agents.md AUD-Q01/10).
 
-Tests: `domain/hosting_test.go`, `app/hosting_test.go`, `test/integration/hosting_test.go`,
+Tests: `domain/hosting_test.go`, `app/hosting_test.go`, `test/integration/hosting_test.go` (also
+the lock order against the flush),
 `internal/wire/serve_hosted_test.go` (the `4012` closes) and `migrations/agents_hosted_by_test.go`.
 
 ## Interview (A1-07)
@@ -654,9 +660,12 @@ holds them generic and closed ([26-builtin-agents.md](../../../../docs/spec/26-b
   the template with its draft as `agent_definition.v1` (`origin.kind` `template`); `Load` reads
   the shipped templates (one that fails stops the start) and then the private folder: a slug a
   shipped template has is skipped with the log reason `template_slug_taken`, a folder that fails
-  or whose name is no slug with `template_invalid` (attribute `bothy.reason`, no other value),
-  a file at its root is ignored, and a folder that cannot be read stops the start naming
-  `agents.templates_dir`. The folder is read once at start; a change needs a restart. The gate's
+  or whose name is no slug with `template_invalid`, a template folder whose files cannot be read
+  with `template_unreadable` (attributes `bothy.reason`, `bothy.template.slug`, for an invalid
+  one `bothy.template.findings` with every `<file>: <rule>`, for an unreadable one `error.type`
+  `permission_denied`, `not_found` or `io_error`); a file larger than the largest text of the
+  definition limits is a finding and is never read; a file at its root is ignored, and a private
+  folder that cannot be read stops the start naming `agents.templates_dir`. The folder is read once at start; a change needs a restart. The gate's
   content rules (hosts, paths, names, secret-looking values, deny lists) run in the repository
   only.
 - `app/templates.go`: `TemplateService` implements the port `agents.Templates`:

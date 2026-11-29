@@ -160,6 +160,8 @@ type Hub struct {
 	position atomic.Int64
 	// attachSeq counts the attaches of the process for member.attached (M2-17).
 	attachSeq atomic.Uint64
+	// gone is called after Detach removed a connection (OnConnectionGone); nil calls nothing.
+	gone atomic.Pointer[func()]
 
 	// lagMu guards the state of bothy.event.fanout.lag: the batches the tail announced (Known)
 	// that are not fully distributed, and the highest seq Dispatch distributed.
@@ -332,6 +334,20 @@ func (h *Hub) Detach(c *Connection) {
 	if lb := h.liveBox(); lb != nil {
 		lb.memberGone(m)
 	}
+	if fn := h.gone.Load(); fn != nil {
+		(*fn)()
+	}
+}
+
+// OnConnectionGone sets fn to be called after every Detach that removed a connection, outside the
+// hub's locks; the presence writer uses it to delete the row of an ended connection at once
+// (AUD-Q01/4). fn must not block. A later call replaces fn; nil removes it.
+func (h *Hub) OnConnectionGone(fn func()) {
+	if fn == nil {
+		h.gone.Store(nil)
+		return
+	}
+	h.gone.Store(&fn)
 }
 
 // Len returns the number of registered connections.

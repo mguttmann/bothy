@@ -183,6 +183,12 @@ func TestAccept_Outcomes(t *testing.T) {
 		if !strings.Contains(w.log.String(), "trigger_decision_mismatch") {
 			t.Fatalf("no mismatch line: %s", w.log.String())
 		}
+		w.errs.mu.Lock()
+		counted := w.errs.n["trigger_decision_mismatch"]
+		w.errs.mu.Unlock()
+		if counted != 1 {
+			t.Fatalf("bothy.authz.errors counted %d trigger_decision_mismatch, want 1", counted)
+		}
 		if strings.Contains(w.log.String(), w.texter.String()) {
 			t.Fatalf("the log carries an id: %s", w.log.String())
 		}

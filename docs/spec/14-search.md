@@ -408,7 +408,7 @@ built on the search of this chapter; a model only chooses among the hits and add
    and an extractor supports its detected type, the transaction that makes it deliverable (the
    result of the scan pass, or the stored original of the job `files.thumbnail`) creates its row
    `file_text_extracts` (`state = 'pending'`, `search_language` the language of the instance, 3.1)
-   and enqueues the job `files.extract_text` in the queue `files` with only the file id
+   and enqueues the job `files.extract_text` in the queue `files_text` with only the file id
    ([02-architecture.md](02-architecture.md), section 12.3). An unsupported type gets no row;
    avatars, logos and data exports never get one, because only attachments are searchable (2).
 2. The job reads the stored object once, outside every transaction, and calls the port
@@ -493,7 +493,7 @@ The container has no outbound network access and is reachable only in the intern
 - Peak memory of one extraction is about `search.extract.max_input_bytes` (the object is read into
   memory, because `archive/zip` needs random access) plus a small multiple of
   `search.extract.max_text_bytes` (the text, one XML token and the open start tags), times the
-  parallelism `jobs.queue.files.max_workers`.
+  parallelism `jobs.queue.files_text.max_workers`.
 - Time limit per file `search.extract.timeout`.
 - XML only with `encoding/xml`, strict, with only the predefined entities and UTF-8 only (another
   declared encoding gives `xml_invalid`). A document type declaration, the carrier of every
@@ -539,8 +539,9 @@ The container has no outbound network access and is reachable only in the intern
 Load test: synthetic corpus with German and English texts, word frequency following a
 Zipf distribution, several spaces and channels, a principal sees a part of the channels.
 Queries with one to three words, phrases and negation. Measurement on the reference profile from
-[16-operations.md](16-operations.md) (capacity). The test runs in the release workflow and by hand,
-not on every PR (run time). If it misses the target, that is a release blocker.
+[16-operations.md](16-operations.md) (capacity). The test runs by hand before every release on a maintainer
+machine, in no CI workflow and not on every PR (run time; no paid runners, ADR 0063 item 4). If
+it misses the target, that is a release blocker.
 
 Measuring point: from the scheduled send time to the fully read response over loopback, an upper
 bound of the server time; the server runs with its default configuration; open load below

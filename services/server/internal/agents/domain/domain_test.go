@@ -75,6 +75,18 @@ func TestOperatorConfigV1Validation(t *testing.T) {
 	}
 }
 
+// TestFieldCodesOfTheContract (finding srv-agents-12): the checks of this package name a key the
+// schema does not know and a value outside its pattern with the codes of FieldError.code in
+// openapi.yaml, the same as the heartbeat and definition checks, never unknown_key or pattern.
+func TestFieldCodesOfTheContract(t *testing.T) {
+	t.Parallel()
+	_, err := domain.ParseOperatorConfig(map[string]any{"api_key": "x"})
+	wantFieldCode(t, err, "/operator_config/api_key", "unknown_member")
+	_, err = domain.ParseOperatorConfig(map[string]any{"default_model": "big model"})
+	wantFieldCode(t, err, "/operator_config/default_model", "pattern_mismatch")
+	wantFieldCode(t, domain.CheckAdapterKind("Hermes"), "/adapter_kind", "pattern_mismatch")
+}
+
 // TestAdapterKindAndTexts holds the ruling on adapter_kind (^[a-z0-9][a-z0-9_-]*$), the
 // description and the reason (SEC-IN-4, required reason).
 func TestAdapterKindAndTexts(t *testing.T) {

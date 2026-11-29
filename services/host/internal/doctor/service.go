@@ -107,6 +107,13 @@ type Env struct {
 // ownerMode reports the owner account mode.
 func (e Env) ownerMode() bool { return e.OwnerAccount != "" }
 
+// computerOnly reports a computer-use-only host (D-CU-03-13): host_service.computer_use on and no
+// session users. It gives no terminal session, so HD1 and HD10 name the missing terminal as a
+// warning instead of refusing the start; with session users every rule stays as it was.
+func (e Env) computerOnly() bool {
+	return e.Config.ComputerUse && len(e.Config.SessionUsers) == 0 && !e.ownerMode()
+}
+
 // helperGrace is the default HelperGrace, a protocol constant of the channel, not a product
 // window; it also covers the sudo probe of the helper.
 const helperGrace = 30 * time.Second
@@ -220,7 +227,11 @@ func foldEq(a, b string) bool { return strings.EqualFold(a, b) }
 
 func (r *run) hd1() {
 	c := r.env.Config
-	if len(c.SessionUsers) == 0 {
+	switch {
+	case len(c.SessionUsers) > 0:
+	case r.env.computerOnly():
+		r.add(HD1, Entry{Status: Warn, Code: CodeSessionUsersEmpty})
+	default:
 		r.fail(HD1, CodeSessionUsersEmpty)
 	}
 	for _, n := range privilegedNames {
@@ -253,7 +264,8 @@ func (r *run) sessionUserCodes(u string, earlier []string) []string {
 	if slices.ContainsFunc(earlier, func(o string) bool { return foldEq(u, o) }) {
 		codes = append(codes, CodeSessionUserDuplicate)
 	}
-	if foldEq(u, r.env.ServiceUser) && !r.isOwnerAccount(u) {
+	a, err := r.env.Users.Lookup(u)
+	if (foldEq(u, r.env.ServiceUser) || err == nil && r.isServiceAccount(a.ID)) && !r.isOwnerAccount(u) {
 		codes = append(codes, CodeSessionUserIsService)
 	}
 	if slices.ContainsFunc(privilegedNames, func(n string) bool { return foldEq(n, u) }) {
@@ -262,7 +274,6 @@ func (r *run) sessionUserCodes(u string, earlier []string) []string {
 	if !osUserPattern.MatchString(u) {
 		codes = append(codes, CodeSessionUserNameInvalid)
 	}
-	a, err := r.env.Users.Lookup(u)
 	switch {
 	case err != nil:
 		codes = append(codes, CodeUserMissing)
@@ -270,6 +281,14 @@ func (r *run) sessionUserCodes(u string, earlier []string) []string {
 		codes = append(codes, CodePrivilegedUser)
 	}
 	return codes
+}
+
+// isServiceAccount reports whether id is the account of the service user. On Windows the service
+// runs as the virtual account NT SERVICE\bothy-host, and the bare name of a session user can
+// resolve to that same account, so the names differ and only the IDs show it (V1-13/13).
+func (r *run) isServiceAccount(id string) bool {
+	svc, err := r.env.Users.Lookup(r.env.ServiceUser)
+	return err == nil && id != "" && svc.ID == id
 }
 
 // hd1OwnerAccount checks the owner account mode (ADR 0073, D-OA-9): the service runs as
@@ -530,7 +549,13 @@ func (r *run) hd10(ctx context.Context) {
 	r.helperIntegrity()
 	r.claudeBin = r.checkClaudeBin()
 	r.facts.claudeBinEmpty = r.claudeBin == ""
-	if !r.env.PeerCheckProven {
+	switch {
+	case r.env.PeerCheckProven:
+	case r.env.computerOnly():
+		// The peer check guards the terminal helpers of the session users; without them there is
+		// no terminal to protect (D-CU-03-13).
+		r.add(HD10, Entry{Status: Warn, Code: CodePeerCheckUnavailable})
+	default:
 		r.fail(HD10, CodePeerCheckUnavailable)
 	}
 	if r.env.GOOS == hostos.Linux {
@@ -542,6 +567,13 @@ func (r *run) hd10(ctx context.Context) {
 		info, err := r.env.Codesign(ctx, r.env.HelperBinary)
 		if err != nil || !info.Runtime || info.GetTaskAllow {
 			r.fail(HD10, CodeHelperUnprotected)
+		}
+	}
+	if r.env.GOOS == hostos.Darwin {
+		// Without System Integrity Protection the hardened runtime no longer holds a debugger of
+		// the session user off its helper; a warning, decided for the owner (V1-13/10).
+		if off, err := r.env.Probe.IntegrityProtectionOff(ctx); err == nil && off {
+			r.add(HD10, Entry{Status: Warn, Code: CodeSIPDisabled})
 		}
 	}
 }

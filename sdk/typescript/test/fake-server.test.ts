@@ -741,9 +741,10 @@ describe("run rules (09 4.5 and 4.5.1)", () => {
     ]).toEqual([200, "running", "command"]);
     // The server defines the run context for a triggering message only (09 4.6).
     const context = await api.get(`/runs/${triggered.runId}/context`);
-    expect([context.status, context.body.code]).toEqual([
-      500,
-      "internal_error",
+    expect([context.status, context.body.code, context.body.reason]).toEqual([
+      409,
+      "conflict",
+      "trigger_kind_without_context",
     ]);
     await expect(fake.trigger("Nothing", { command: "nope" })).rejects.toThrow(
       RangeError,
@@ -1304,6 +1305,21 @@ describe("Invocation-Token header, messages, commands, interactions, autocomplet
     expect(fake.heartbeats).toEqual([
       { state: "online", reported_billing_mode: "personal" },
     ]);
+  });
+
+  it("answers the degraded reasons of a degraded heartbeat", async () => {
+    const beat = await api.post("/agents/me/heartbeat", {
+      state: "degraded",
+      details: { degraded_reasons: ["runtime_version_untested"] },
+    });
+    expect((beat.body.presence as Json).degraded_reasons).toEqual([
+      "runtime_version_untested",
+    ]);
+    const online = await api.post("/agents/me/heartbeat", {
+      state: "online",
+      details: { degraded_reasons: ["runtime_unreachable"] },
+    });
+    expect("degraded_reasons" in (online.body.presence as Json)).toBe(false);
   });
 
   it("asks for autocompletion over the gateway and records the answer", async () => {

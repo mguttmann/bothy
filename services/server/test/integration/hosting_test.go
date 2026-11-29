@@ -10,11 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/OWNER/bothy/services/server/api/routes"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/httpserver/httpservertest"
+	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 )
 
 // The tests of A1-03 (hosted agents, docs/spec/26-builtin-agents.md 3 and 9) through the HTTP
@@ -190,5 +193,49 @@ func (w *world) wantReasonCode(r *httpservertest.Response, status int, code, rea
 	p := w.want(r, status, code)
 	if p["reason"] != reason {
 		w.t.Fatalf("reason %v, want %s: %s", p["reason"], reason, r.Body)
+	}
+}
+
+// TestSetAgentHostLockOrderVsFlush (03 6.3 item 2, finding srv-agents-5): the presence flush
+// writes the rows of a runner and its built-in agent in ascending id in one unit. setAgentHost of
+// the built-in agent takes the agent, its old runner and its new runner together in ascending id
+// up front, so while the flush holds the smaller runner row the change waits for it and does not
+// hold the agent row yet: the flush then takes the agent row without waiting. Before the fix the
+// change held the agent row and waited for the runner row, a lock cycle with the flush that only
+// the 40P01 retry of platform/pg broke.
+func TestSetAgentHostLockOrderVsFlush(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.hostsAgents("host")
+	writer := ids.MustParse(w.want(w.createBuiltIn(w.runner), http.StatusCreated, "")["id"].(string))
+	w.wantOK(w.beat("lotse", `{"state":"online","details":{"capabilities":{"hosts_agents":"chat"}}}`))
+	first := min(w.runner.String(), w.lotse.String())
+	if first > writer.String() {
+		t.Fatalf("fixture: the runners %s and %s are not below the built-in agent %s", w.runner, w.lotse, writer)
+	}
+	ctx := context.Background()
+	flush, err := w.db.Begin(ctx, pgx.TxOptions{})
+	must(t, err)
+	defer func() { _ = flush.Rollback(ctx) }()
+	_, err = flush.Exec(ctx, `SELECT 1 FROM agents WHERE principal_id = $1 FOR UPDATE`, first)
+	must(t, err)
+	var pid int64
+	must(t, flush.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid))
+	done := make(chan *httpservertest.Response, 1)
+	body := `{"hosted_by":"` + w.lotse.String() + `","reason":"Move"}`
+	version := w.agentVersion(writer)
+	go func() {
+		done <- w.do("owner", http.MethodPut, "/api/v1/agents/"+writer.String()+"/host", body, ifMatch(version)...)
+	}()
+	testkit.Until(t, "setAgentHost waits on the runner row of the flush", func() bool {
+		return w.count(`SELECT count(*) FROM pg_locks WHERE NOT granted AND $1::int = ANY(pg_blocking_pids(pid))`, pid) > 0
+	})
+	if _, err := flush.Exec(ctx, `SELECT 1 FROM agents WHERE principal_id = $1 FOR UPDATE NOWAIT`, writer.String()); err != nil {
+		t.Fatalf("the flush cannot take the agent row while setAgentHost waits: %v", err)
+	}
+	must(t, flush.Commit(ctx))
+	m := w.wantOK(testkit.Receive(t, "the answer of setAgentHost", done))
+	if m["hosted_by"] != w.lotse.String() {
+		t.Fatalf("moved %v", m)
 	}
 }

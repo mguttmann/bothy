@@ -78,6 +78,7 @@ AgentRecord fakeAgentRecord(
   String adapterKind = 'hermes',
   String toolClass = 'chat',
   Map<String, Object?> operatorConfig = const {},
+  List<String> degradedReasons = const [],
 }) => AgentRecord(
   id: id,
   handle: id,
@@ -110,6 +111,7 @@ AgentRecord fakeAgentRecord(
           keyType: keyType,
           state: state,
         ),
+    degradedReasons: degradedReasons,
   ),
   version: version,
 );

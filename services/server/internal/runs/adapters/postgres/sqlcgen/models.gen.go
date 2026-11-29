@@ -76,6 +76,8 @@ type Run struct {
 	DurationMs              pgtype.Int8
 	LastProgressAt          pgtype.Timestamptz
 	TriggeringWakeID        pgtype.UUID
+	CancelRequestedAt       pgtype.Timestamptz
+	CancelReason            pgtype.Text
 }
 
 type RunAutonomy struct {

@@ -799,7 +799,12 @@ jobs:
     if: needs.resolve.outputs.component == 'client' || needs.resolve.outputs.component == 'host'
     environment: release-apple
     runs-on: macos-15
-    timeout-minutes: 90
+    # Room for App Store Connect's processing of the build (PROCESSING_PATIENCE_SECONDS, 90
+    # minutes) after the macOS app with its notarization and the iOS build and upload, and the host
+    # packages after them; the 90 minutes before equalled the processing wait alone (#1478). Each
+    # command may wait up to COMMAND_PATIENCE_SECONDS (40 minutes), so the bound is a practical
+    # one, not the sum of every worst case.
+    timeout-minutes: 240
     outputs:
       dist_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -1147,8 +1152,8 @@ jobs:
       # Every file the three jobs wrote, named once: the binaries and packages of the release.
       - name: Files of the release
         run: |
-          find dist -maxdepth 1 -type f -name 'bothy-host_*' -print | sort > "$RUNNER_TEMP/files.txt"
-          [ "$(wc -l < "$RUNNER_TEMP/files.txt")" -eq 12 ] || { echo "::error::expected 5 binaries and 7 packages, found:"; cat "$RUNNER_TEMP/files.txt"; exit 1; }
+          find dist -maxdepth 1 -type f \( -name 'bothy-host_*' -o -name 'bothy-computer-mcp_*' \) -print | sort > "$RUNNER_TEMP/files.txt"
+          [ "$(wc -l < "$RUNNER_TEMP/files.txt")" -eq 17 ] || { echo "::error::expected 10 binaries (5 bothy-host, 5 bothy-computer-mcp) and 7 packages, found:"; cat "$RUNNER_TEMP/files.txt"; exit 1; }
           sed 's/^/--binary /' "$RUNNER_TEMP/files.txt" | tr '\n' ' ' > "$RUNNER_TEMP/binary-args.txt"
       - name: SBOMs (SPDX and CycloneDX) of every binary and package
         env:

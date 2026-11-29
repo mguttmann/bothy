@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -100,14 +101,28 @@ type cancelJob struct {
 // heartbeatReads reads the persisted heartbeats through the reader of agents over the world's
 // pool and runs afterRead once after the next read, so a test can store a heartbeat between the
 // read of the stall check and its lock of the run.
+// failReads names reads by their number from now on (1 is the next read) that fail with
+// errHeartbeatRead instead.
 type heartbeatReads struct {
 	mu        sync.Mutex
 	reader    runsapp.HeartbeatReader
 	afterRead func()
+	reads     int
+	failReads map[int]bool
 }
+
+// errHeartbeatRead is the failure failNextReads injects.
+var errHeartbeatRead = errors.New("injected heartbeat read failure")
 
 // HeartbeatStates implements runsapp.HeartbeatReader.
 func (h *heartbeatReads) HeartbeatStates(ctx context.Context, agentIDs []ids.ID) ([]agents.HeartbeatState, error) {
+	h.mu.Lock()
+	h.reads++
+	fail := h.failReads[h.reads]
+	h.mu.Unlock()
+	if fail {
+		return nil, errHeartbeatRead
+	}
 	states, err := h.reader.HeartbeatStates(ctx, agentIDs)
 	h.mu.Lock()
 	hook := h.afterRead
@@ -117,6 +132,16 @@ func (h *heartbeatReads) HeartbeatStates(ctx context.Context, agentIDs []ids.ID)
 		hook()
 	}
 	return states, err
+}
+
+// failNextReads makes the reads numbered n (1 is the next read) fail.
+func (h *heartbeatReads) failNextReads(n ...int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failReads = map[int]bool{}
+	for _, i := range n {
+		h.failReads[h.reads+i] = true
+	}
 }
 
 // onNextRead sets the hook of the next read.
@@ -163,7 +188,7 @@ func (w *world) deliver(run string) string {
 func (w *world) deliverAs(svc *runsapp.Service, run string) string {
 	w.t.Helper()
 	agent := w.text(`SELECT agent_id::text FROM runs WHERE id = $1`, run)
-	out, err := svc.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), EventID: ids.New(), Type: "agent.invocation",
+	out, err := svc.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), Type: "agent.invocation",
 		ResourceKind: "run", ResourceID: ids.MustParse(run)})
 	must(w.t, err)
 	if !out.Send || out.InvocationToken == "" {
@@ -353,5 +378,5 @@ func (w *world) noTokenAnywhere(tokens ...string) {
 
 // deliveryInput is the input of runs.Delivery for an event of typ about run with payload.
 func deliveryInput(agent ids.ID, run, typ string, payload []byte) runs.DeliveryInput {
-	return runs.DeliveryInput{AgentID: agent, EventID: ids.New(), Type: typ, ResourceKind: "run", ResourceID: ids.MustParse(run), Payload: payload}
+	return runs.DeliveryInput{AgentID: agent, Type: typ, ResourceKind: "run", ResourceID: ids.MustParse(run), Payload: payload}
 }

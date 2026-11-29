@@ -48,6 +48,13 @@ class AgentSection extends ConsumerWidget {
     if (agentId == null) return const SizedBox.shrink();
     final principals = ref.watch(principalsByIdProvider).value ?? const {};
     final name = principals[agentId]?.displayName ?? agentId.value;
+    // `agent.presence_changed` carries no reasons (09 4.8): a new live state reads the card
+    // again, so the reasons of a state that just became degraded are shown.
+    ref.listen(agentPresenceProvider(agentId.value), (before, now) {
+      if (before?.value?.state != now.value?.state) {
+        ref.invalidate(agentInfoProvider(agentId.value));
+      }
+    });
     final info = ref.watch(agentInfoProvider(agentId.value)).value;
     final live = ref.watch(agentPresenceProvider(agentId.value)).value;
     final presence = live?.state ?? info?.presence;
@@ -77,6 +84,9 @@ class AgentSection extends ConsumerWidget {
       data: (
         name: name,
         presence: presence,
+        degradedReasons: presence == AgentRuntimeState.degraded
+            ? info?.degradedReasons ?? const []
+            : const [],
         billingMode: info?.billingMode,
         reportedBillingMode: reported,
         model: model,
@@ -97,6 +107,7 @@ class AgentSection extends ConsumerWidget {
 typedef AgentSectionData = ({
   String name,
   AgentRuntimeState? presence,
+  List<String> degradedReasons,
   BillingMode? billingMode,
   BillingMode? reportedBillingMode,
   String? model,
@@ -123,6 +134,9 @@ class AgentSectionView extends StatelessWidget {
     final d = data;
     final name = d.name;
     final presence = d.presence;
+    final reasons = presence == AgentRuntimeState.degraded
+        ? degradedReasonsLine(l, d.degradedReasons)
+        : null;
     final mode = d.billingMode;
     final reported = d.reportedBillingMode;
     final model = d.model;
@@ -182,6 +196,12 @@ class AgentSectionView extends StatelessWidget {
                     Text(
                       _presenceWord(l, presence),
                       key: const ValueKey('session.agent.presence'),
+                      style: caption,
+                    ),
+                  if (reasons != null)
+                    Text(
+                      reasons,
+                      key: const ValueKey('session.agent.degradedReasons'),
                       style: caption,
                     ),
                 ],

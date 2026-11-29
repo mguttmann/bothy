@@ -174,8 +174,8 @@ Diagram: [c4-3-server-components.svg](../architecture/c4-3-server-components.svg
 | `apps` | apps and manifests, installations, scopes, outgoing webhooks with consumer and delivery, incoming webhooks | `apps`, `app_installations`, `webhook_subscriptions`, `webhook_deliveries`, `incoming_webhooks` | 11 |
 | `importer` | import sources, batches with origin key (`import.apply`), ownership list and read-only state of mirrored channels; the dry run lives in the tool | `import_sources`, `import_items` | 22 |
 | `privacy` | privacy requests, export and deletion through the participants of all modules, deletion journal | `gdpr_requests`, `deletion_journal_state` | 20 |
-| `status` | status page, components, incidents, automatic checks, backup runs | `status_components`, `status_incidents`, `status_incident_updates`, `status_incident_components`, `backup_runs` | 16, 17 |
-| `terminal` | hosts and pairing, declaration of the LLM login (I6), session users per person (T12), terminal sessions, terminal session tokens, control connections of the host services, relay of the streams | `hosts`, `host_session_users`, `terminal_sessions` | 24 |
+| `status` | status page, components, incidents, automatic checks, backup runs | `status_components`, `status_component_probe`, `status_incidents`, `status_incident_updates`, `status_incident_components`, `backup_runs` | 16, 17 |
+| `terminal` | hosts and pairing, declaration of the LLM login (I6), session users per person (T12), terminal sessions, terminal session tokens, control connections of the host services, relay of the streams; computer sessions with their attach tokens and the enablement mirror (stage CU) | `hosts`, `host_session_users`, `terminal_sessions`, `computer_sessions` | 24, 27 |
 
 Technical tables outside the modules ([03-data-model.md](03-data-model.md), section
 4.13): River creates its own tables with the prefix `river_` (among others `river_migration`, `river_job`,
@@ -316,7 +316,7 @@ table with the catalogue (section 7.3).
 | `importer` | `import.read`, `import.manage`, `import.apply` |
 | `privacy` | `gdpr.request.create`, `gdpr.request.read`, `gdpr.request.decide`, `gdpr.export.download` |
 | `status` | `status.public.read`, `status.read`, `status.manage` |
-| `terminal` | `host.read`, `host.manage`, `host.pair`, `host.connect`, `terminal.open`, `terminal.attach`, `terminal.stream`, `terminal.read_own`, `terminal.close`, `terminal.terminate` |
+| `terminal` | `host.read`, `host.manage`, `host.pair`, `host.connect`, `terminal.open`, `terminal.attach`, `terminal.stream`, `terminal.read_own`, `terminal.close`, `terminal.terminate`, `computer.desktops.list`, `computer.open`, `computer.attach`, `computer.session.read`, `computer.stop`, `computer.device.disable`, `computer.terminate` |
 
 Rationale for borderline cases:
 
@@ -367,7 +367,7 @@ An event type has exactly one producing module. The receive action is in 05 sect
 | `gateway` | | `typing.started` | `identify`, `resume`, `heartbeat`, `reauth`, `focus`, `typing.start`, `typing.stop` |
 | `search` | | `search.assist_requested` | |
 | `stats` | | `stats.live` | `stats.subscribe`, `stats.unsubscribe` (through the shared WebSocket hub) |
-| `terminal` | `host.updated`, `terminal_session.changed` | `host.presence_changed` | none on the shared WebSocket; separate connections with their own ops (05, section 7) |
+| `terminal` | `host.updated`, `terminal_session.changed`, `computer_session.changed` | `host.presence_changed` | none on the shared WebSocket; separate connections with their own ops (05, section 7) |
 
 `messaging` produces `message.updated` for `trigger_state`, even when `runs` triggers the change
 (through `Messages.SetTriggerState`). Reason: one event type, one producer, one payload definition.
@@ -449,15 +449,17 @@ services/host/                host service bothy-host (own Go module, own versio
   cmd/bothy-host/             main: subcommands install, pair, doctor, run, restart, session-user,
                               pty-helper (24 section 2.2, 16 section 4.4; M2-42), confirm-agent (M2-45),
                               version (M7-23)
+  cmd/bothy-computer-mcp/     main of the stdio MCP server of computer use (27-computer-use.md C1, CU-05)
   internal/                   noise, frame, fingerprint (M2-38); buildinfo, clock (+ clocktest), config, state,
                               hostos (+ hostostest: the fake operating system), doctor (HD1 to HD11), localchan
                               (local channel, admin endpoint), helper (pty-helper), install (plans, units/),
                               startup (run, the Control port), pairing (M2-42); control (+ controltest, M2-43);
                               session (+ sessiontest: fake server and Go test device), pty, profiles, confirm
-                              (M2-45)
+                              (M2-45); computer (CU-03); computermcp (CU-05)
   test/platform/              platform suite (build tag platform), only on disposable machines (M2-42);
                               the marker guard (M2-48)
   test/noisedevice/           Noise sidecar of the Go test device of the terminal suite (M2-48)
+  test/computermcp/           end-to-end test of bothy-computer-mcp (build tag computere2e, CU-05)
   testdata/fakeclaude/        stand-in for claude auth status in the tests of HD6 (M2-42)
   testdata/noise/             test vectors, Go and Dart recordings, fingerprint vectors (24, 5.2, 14)
   .go-arch-lint.yml           maintained by hand, one component per package (no module register)
@@ -1142,14 +1144,16 @@ take neither a counter nor `NOTIFY`. The target `perf.event_commit_min_per_s` ho
 | Queue | Content | Concurrency |
 |---|---|---|
 | `default` | short domain jobs | `jobs.queue.default.max_workers` |
-| `files` | scan, thumbnails, transcription (CPU, memory) | `jobs.queue.files.max_workers` |
+| `files` | scan, thumbnails (CPU, memory) | `jobs.queue.files.max_workers` |
+| `files_text` | transcription, text extraction (long runs) | `jobs.queue.files_text.max_workers` |
 | `delivery` | push, webhooks (network) | `jobs.queue.delivery.max_workers` |
 | `maintenance` | cleanup, partitions, checks | `jobs.queue.maintenance.max_workers` |
 | `privacy` | export and erasure | `jobs.queue.privacy.max_workers` |
 
 Reason for separate queues: many thumbnails or a large GDPR export must not delay push
-and webhooks. Imports do not run as a job in the server, but in the tool
-`bothy import` through the API ([22-import-migration.md](22-import-migration.md), section 2).
+and webhooks, and slow transcriptions and text extractions must not hold the workers that scan
+new uploads (`files_text`, audit finding srv-files-adapters-12). Imports do not run as a job in
+the server, but in the tool `bothy import` through the API ([22-import-migration.md](22-import-migration.md), section 2).
 The scan and processing jobs of imported files stand on the queue `files` with the lowest River
 job priority, while every other job keeps the default (highest) priority: a worker fetches the
 available jobs of a queue by priority first, so live uploads are never queued behind an import,
@@ -1176,9 +1180,9 @@ maintenance` (`pg.UnitConfig.ReadOnly`).
 |---|---|---|---|---|
 | `files.scan` | `files` | `InsertTx` when an upload completes | `files` | 12 |
 | `files.thumbnail` | `files` | after `clean` or `skipped`: image originals (12 7.1), thumbnails (12 7.3), dimensions and duration of MP4 and QuickTime | `files` | 12 |
-| `files.extract_text` | `files` | after `clean` or `skipped`, purpose `attachment`, supported type (in the transaction that makes the file deliverable; M3-15) | `files` | 14 |
+| `files.extract_text` | `files` | after `clean` or `skipped`, purpose `attachment`, supported type (in the transaction that makes the file deliverable; M3-15) | `files_text` | 14 |
 | `files.extract_text_refresh` | `files` | periodic every `search.extract.refresh_interval` and once at the start: re-extracts rows of older extractor versions in batches (M3-15) | `maintenance` | 14 |
-| `files.transcribe` | `files` | `file.transcribe` with server transcription | `files` | 09, 12 |
+| `files.transcribe` | `files` | `file.transcribe` with server transcription | `files_text` | 09, 12 |
 | `files.cleanup_pending` | `files` | periodic every `file.gc_interval` and at worker start: expiry of open sessions, never attached files, failed and blocked rows, catch-up of purges, temporary files of the file system driver, deletion backlog (M3-08) | `maintenance` | 12 |
 | `files.purge_objects` | `files` | `InsertTx` when a file is deleted or becomes failed or blocked; caught up by `files.cleanup_pending` (M3-08) | `maintenance` | 12, 20 |
 | `messaging.purge_deleted` | `messaging` | periodic every `chat.delete_purge_interval` and at worker start (addendum of 2026-11-01): for every space, channel and thread deleted before now minus `chat.delete_undo_window` and not purged, oldest first, deletes its messages through the deletion path of 20 4.2 without an actor, each in its own transaction, in batches of `retention.batch_size`, then clears its thread titles and channel topics and sets `purged_at` through `chat.Purges`; idempotent, a stopped run is resumed by the next. Every run first releases the project bindings of purged forums and of the forums of purged spaces that no folder move waits for, also those purged before the release existed, and the purge of a channel or space releases them in its own transaction (addendum of 2026-11-02, FIX-delete-releases-binding) | `maintenance` | 03, 20 |
@@ -1190,7 +1194,7 @@ maintenance` (`pg.UnitConfig.ReadOnly`).
 | `notify.badge_sync_hold` | `notify` | the job `notify.badge_sync`: inserted unique per person and end at now plus `notify.badge_sync_min_interval`; its handler does nothing (13 8, M3-19) | `delivery` | 13 |
 | `apps.webhook_deliver` | `apps` | one attempt of a subscription (args: the subscription only, M2-26): a round of the consumer `webhooks`, the chain after a finished delivery, a scheduled retry, the lease wake-up after twice `webhook.delivery_timeout` (the lease, also the River timeout of the kind), an owner resume or re-enable, `webhook_out.redeliver` and `app.resume`; jobs of one subscription serialize on its row lock | `delivery` | 11 |
 | `runs.cancel_timeout` | `runs` | scheduled with `InsertTx` per `run.cancel_requested` that does not end the run at once, at now plus `agent.cancel_grace` (args: the run only): a run still `queued`, `running` or `waiting_input` then ends `cancelled` with `cancel_timeout`; an ended run is left as it is (M2-09, D-M2-09-17) | `maintenance` | 09 |
-| `runs.stall_check` | `runs` | periodic, `agent.presence_timeout`: fails runs in `running` or `waiting_input` with `interrupted` or `stale` from the persisted heartbeat (09 section 5.5), never retried; `agent_unavailable` stays with `runs.queued_expiry` (M2-09, D-M2-09-19); sets `stall_warned_at` for runs in `running` without progress since `run.stall_after` (addendum of 2026-10-24, M2-51) | `maintenance` | 09 |
+| `runs.stall_check` | `runs` | periodic, `agent.presence_timeout`: fails runs in `running` or `waiting_input` with `interrupted` or `stale` from the persisted heartbeat (09 section 5.5), never retried; `agent_unavailable` stays with `runs.queued_expiry` (M2-09, D-M2-09-19); sets `stall_warned_at` for runs in `running` without progress since `run.stall_after` (addendum of 2026-10-24, M2-51); reconciles the overdue deadlines of `runs.cancel_timeout`, `runs.queued_expiry`, `runs.invocation_hold_timeout` and `runs.wake_due` whose job may be lost (09 5.5, AUD-Q01/26) | `maintenance` | 09 |
 | `runs.component_expiry` | `runs` | scheduled with `InsertTx` per card message at its earliest `expires_at` (args: the message only), by the card's creation and by a reactivation through `updateComponent`; the handler sets the due active components `expired` with one `message.updated` and schedules itself again for the next `expires_at`; not periodic, because an interval of `component.default_ttl` would leave components `active` for up to a whole period, and correctness never depends on the job (M2-15) | `maintenance` | 09 |
 | `runs.app_dispatch` | `runs` | `InsertTx` on `command.invoked` and `interaction.created` for an app (args, IDs only: event, app, invoker and the installation of an invoking app, channel, thread, command or interaction; M2-25): re-checks the invocation with the rights of that moment without an audit entry, then hands the event of an app with `delivery.interactions_url` to `runs.AppDispatcher` and sets the interaction state by the outcome; an app on the gateway way gets nothing from the job; River's default attempts only for faults before the request, after it the job always ends (09 section 1 point 5) | `default` | 11 |
 | `runs.invocation_hold_timeout` | `runs` | scheduled, `file.invocation_hold_max` or `voice.transcript_hold_max` | `default` | 04, 12 |
@@ -1237,6 +1241,10 @@ effective mode `service` ([12-files.md](12-files.md) 8.2), and it runs at most
    `database.statement_timeout` and `database.lock_timeout`. A job splits long work into batches
    (rule 1). Migrations set only `migrate.lock_timeout` per step
    ([upgrade.md](../operations/upgrade.md), rule M6).
+7. A job that cannot start yet because a limit of its process is reached (for example
+   `file.image.max_concurrent`) does not wait under its deadline: the handler returns
+   `jobs.Snooze`, River runs the job again after the pause, and the snooze uses up no attempt
+   (audit finding srv-files-core-13).
 
 ## 13. Configuration loading
 
@@ -1580,7 +1588,9 @@ Multiple nodes in detail (level 2):
 - Presence for notifications (M7-17, R-DM-51): every process in role `api` (and role `all` with
   `multi`) writes its counted live connections into `gateway_presence` every
   `cluster.presence_flush_interval` (an upsert of all of them with a fresh `updated_at`, the
-  delete of ended ones and of the rows of any node older than `cluster.presence_ttl`) and deletes
+  delete of ended ones and of the rows of any node older than `cluster.presence_ttl`), writes once
+  more when one of its connections ends, at most once per quarter of that interval (so a worker stops routing hints to a closed
+  connection without waiting for the interval, AUD-Q01/4), and deletes
   its rows on an orderly shutdown; the push decision of the `worker` (and of role `all` with
   `multi`) reads the table, ignoring rows older than `cluster.presence_ttl`. A failed write is
   logged and counted (`bothy.gateway.presence.write_failures`) and never blocks a connection.
@@ -1612,9 +1622,9 @@ Targets are named values (section 22). A test in `make perf` holds every target;
 the target is "unchecked" (tickets). [ADR 0063](../adr/0063-performance-gate-for-the-event-log.md) governs when and on which environment measurements take place.
 
 State: the targets are not proven. No run of `make perf` on `perf.reference_profile` in mode
-`match` or `emulated` with every target met is recorded; the run on the reference host is an
-owner operation (ADR 0063), and no workflow runs `make perf`, so a regression shows only in a
-local run. The recorded runs missed targets: in mode `below`, M1-72/9 and M1-72/10
+`match` or `emulated` with every target met is recorded; the run happens by hand before every
+release on a maintainer machine (ADR 0063 item 4), and no CI workflow runs `make perf`, so a
+regression shows only in such a run. The recorded runs missed targets: in mode `below`, M1-72/9 and M1-72/10
 (`perf.catchup_page_p99` with a large visible set); on the build host of M7-18, D-M7-18-4
 (`perf.message_create_p99` 272 ms at 200 messages per second). The capacity table of
 [16-operations.md](16-operations.md) 13 comes from runs in mode `emulated`; they measure
@@ -1764,6 +1774,7 @@ the limits of outbound calls (`egress.*`) are listed in [19-security.md](19-secu
 | `jobs.schema` | Server | `jobs` | PostgreSQL schema of the River tables |
 | `jobs.queue.default.max_workers` | Server | `8` | parallelism `default` |
 | `jobs.queue.files.max_workers` | Server | `2` | parallelism `files` |
+| `jobs.queue.files_text.max_workers` | Server | `2` | parallelism `files_text` |
 | `jobs.queue.delivery.max_workers` | Server | `16` | parallelism `delivery` |
 | `jobs.queue.maintenance.max_workers` | Server | `2` | parallelism `maintenance` |
 | `jobs.queue.privacy.max_workers` | Server | `1` | parallelism `privacy` |

@@ -13,6 +13,7 @@ package otelmetrics
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 
 	"go.opentelemetry.io/otel/metric"
@@ -118,19 +119,22 @@ type ActiveSource interface {
 // RegisterActiveGauge registers bothy.run.active on mp (nil means the global provider) with one
 // callback: it reads src once per collection and observes one point per group with
 // bothy.agent.handle and bothy.run.state, never an ID. A failed read drops the points of that
-// collection and never fails it (17 rule 4: telemetry never blocks); the series go stale instead.
+// collection and never fails it (17 rule 4: telemetry never blocks); the series go stale instead,
+// and log (nil means slog.Default()) gets one Warn line per readFailureLogEvery.
 //
 // It returns the registration, whose Unregister removes the callback.
 //
 // Errors: those of the meter provider.
-func RegisterActiveGauge(mp metric.MeterProvider, src ActiveSource) (metric.Registration, error) {
+func RegisterActiveGauge(mp metric.MeterProvider, src ActiveSource, log *slog.Logger) (metric.Registration, error) {
 	g, err := metrics.NewObservableGauge(mp, metrics.RunActive, nil)
 	if err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)
 	}
+	fails := newReadFailures(log, metrics.RunActive.Name)
 	reg, err := g.Register(func(ctx context.Context, o metric.Observer) error {
 		groups, err := src.ActiveGroups(ctx)
 		if err != nil {
+			fails.report(err)
 			return nil
 		}
 		for _, gr := range groups {

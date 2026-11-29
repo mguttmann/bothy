@@ -165,7 +165,11 @@ func (r wakeResult) answer(ctx context.Context, err error) (runs.WakeResult, err
 		idempotency.KeepEffectOnFinal(ctx)
 		return runs.WakeResult{}, r.committed
 	}
-	return runs.WakeResult{Wake: wakeView(r.wake), Created: r.created}, nil
+	v, err := wakeView(r.wake)
+	if err != nil {
+		return runs.WakeResult{}, err
+	}
+	return runs.WakeResult{Wake: v, Created: r.created}, nil
 }
 
 // createTx is Create inside its unit of work.
@@ -182,7 +186,7 @@ func (w *Wakes) createTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs
 			return wakeResult{}, err
 		}
 		if found {
-			return w.repeatOutage(ctx, b, ex, req, now)
+			return w.repeatOutage(ctx, b, a, ex, req, now)
 		}
 	}
 	nb, dl, err := domain.WakeWindow(now, req.NotBefore, req.Deadline, req.Reason, s.wakeLimits(b))
@@ -253,7 +257,7 @@ func (w *Wakes) insertPending(ctx context.Context, b *wakeBox, a actor.Actor, ac
 		if err != nil || !found {
 			return wakeResult{}, errors.Join(err, errs.New(errs.CodeConflict, "runs: the wake-up of this key changed concurrently"))
 		}
-		return wakeResult{wake: ex}, nil
+		return wakeResult{wake: ex}, w.s.auditWakeUnchanged(ctx, a, act, nw.SourceRunID, ex)
 	}
 	if err := w.afterInsert(ctx, b, stored); err != nil {
 		return wakeResult{}, err
@@ -266,22 +270,25 @@ func (w *Wakes) insertPending(ctx context.Context, b *wakeBox, a actor.Actor, ac
 
 // repeatOutage answers a usage_limit request of an outage that has its wake-up (18.19.10): a
 // pending one takes the later not_before (and its deadline from there), a refused one answers its
-// refusal again, any other end answers itself.
-func (w *Wakes) repeatOutage(ctx context.Context, b *wakeBox, ex WakeRow, req domain.WakeRequest, now time.Time) (wakeResult, error) {
+// refusal again, any other end answers itself. Every answer is audited (actions.yaml audit:
+// always): the refusal again as a deny, a moved wake-up as an allow, an answer without effect as an
+// allow with no_change.
+func (w *Wakes) repeatOutage(ctx context.Context, b *wakeBox, a actor.Actor, ex WakeRow, req domain.WakeRequest, now time.Time) (wakeResult, error) {
 	s := w.s
 	switch ex.State {
 	case domain.WakeRefused:
-		return wakeResult{committed: conflict(ex.StateReason)}, nil
+		return wakeResult{committed: conflict(ex.StateReason)},
+			s.auditWake(ctx, a, authorize.ActionRunWakeCreate, ex.StateReason, ex.SourceRunID, ex.ID, ex.Kind, ex.Reason, "")
 	case domain.WakePending:
 	case domain.WakeFired, domain.WakeCancelled, domain.WakeExpired, domain.WakeFailed:
-		return wakeResult{wake: ex}, nil
+		return wakeResult{wake: ex}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeCreate, ex.SourceRunID, ex)
 	}
 	nb, dl, err := domain.WakeWindow(now, req.NotBefore, req.Deadline, req.Reason, s.wakeLimits(b))
 	if err != nil {
 		return wakeResult{}, err
 	}
 	if !nb.After(ex.NotBefore) {
-		return wakeResult{wake: ex}, nil
+		return wakeResult{wake: ex}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeCreate, ex.SourceRunID, ex)
 	}
 	row, changed, err := b.d.Repo.UpdateWake(ctx, WakeWrite{ID: ex.ID, Version: ex.Version, State: domain.WakePending, StateReason: ex.StateReason,
 		NotBefore: nb, Deadline: dl})
@@ -294,7 +301,7 @@ func (w *Wakes) repeatOutage(ctx context.Context, b *wakeBox, ex WakeRow, req do
 	if err := w.afterInsert(ctx, b, row); err != nil {
 		return wakeResult{}, err
 	}
-	return wakeResult{wake: row}, nil
+	return wakeResult{wake: row}, s.auditWake(ctx, a, authorize.ActionRunWakeCreate, "", row.SourceRunID, row.ID, row.Kind, row.Reason, "")
 }
 
 // afterInsert schedules runs.wake_due of a pending wake-up at not_before (at) and at its deadline
@@ -554,6 +561,20 @@ func (s *Service) auditWake(ctx context.Context, a actor.Actor, act authorize.Ac
 	return s.d.Audit.Record(actor.WithActor(ctx, a), e)
 }
 
+// auditWakeUnchanged writes the allow entry of a wake-up operation that answers the wake-up r
+// without changing it, with no_change (06 2 "No effect", R-API-27); runID is the run the
+// operation names.
+func (s *Service) auditWakeUnchanged(ctx context.Context, a actor.Actor, act authorize.Action, runID ids.ID, r WakeRow) error {
+	if s.d.Audit == nil {
+		return errs.New(errs.CodeInternalError, "runs: the wake-ups have no audit recorder")
+	}
+	attrs := auditing.Attrs{attrWakeID: auditing.ID(r.ID), attrWakeKind: auditing.Code(string(r.Kind)),
+		attrWakeReason: auditing.Code(string(r.Reason)), attrNoChange: auditing.Bool(true)}
+	return s.d.Audit.Record(actor.WithActor(ctx, a), auditing.Entry{
+		Action: string(act), Decision: auditing.DecisionAllow, ResourceKind: resourceRun, ResourceID: runID, Attrs: attrs,
+	})
+}
+
 // Recover implements runs.Wakes (recoverRunWake, run.wake.recover; 09 5.8.2, 18.19.9, 18.19.10):
 // a wake-up of kind at for an ended run of the calling agent in state failed, one per run and
 // reason (a repetition answers the first); a refusal of the autonomy checks is stored refused with
@@ -604,14 +625,18 @@ func (w *Wakes) recoverTx(ctx context.Context, b *wakeBox, a actor.Actor, in run
 		if found {
 			// The answer is an allowed run.wake.recover: its audit entry names the wake-up it
 			// answers, which stays unchanged (actions.yaml audit: always).
-			return wakeResult{wake: p}, s.auditWake(ctx, a, authorize.ActionRunWakeRecover, "", run.ID, p.ID, p.Kind, p.Reason, "")
+			return wakeResult{wake: p}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeRecover, run.ID, p)
 		}
 	}
 	existing := func(ctx context.Context) (WakeRow, bool, error) {
 		return b.d.Repo.WakeBySourceReason(ctx, run.ID, reason)
 	}
 	if ex, found, err := existing(ctx); err != nil || found {
-		return wakeResult{wake: ex}, err
+		if err != nil {
+			return wakeResult{}, err
+		}
+		// A repetition answers the first wake-up unchanged, audited like every allowed call.
+		return wakeResult{wake: ex}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeRecover, run.ID, ex)
 	}
 	now := s.now()
 	nb, dl, err := domain.WakeWindow(now, in.NotBefore, time.Time{}, reason, s.wakeLimits(b))
@@ -684,7 +709,11 @@ func (w *Wakes) ListPending(ctx context.Context) ([]runs.Wake, error) {
 	}
 	out := make([]runs.Wake, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, wakeView(r))
+		v, err := wakeView(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -836,7 +865,7 @@ func (w *Wakes) Fire(ctx context.Context, in runs.FireWake) (runs.Wake, error) {
 	if res.committed != nil {
 		return runs.Wake{}, res.committed
 	}
-	return wakeView(res.wake), nil
+	return wakeView(res.wake)
 }
 
 // fireTx is Fire inside its unit of work. The thread's active run is locked before the wake-up
@@ -921,7 +950,7 @@ func (s *Service) lockThreadRunOfWake(ctx context.Context, b *wakeBox, id ids.ID
 func (w *Wakes) returnSkipped(ctx context.Context, b *wakeBox, a actor.Actor, r WakeRow, runID ids.ID) (wakeResult, error) {
 	s := w.s
 	if r.State != domain.WakeFired || r.FiredIntoRunID != runID {
-		return wakeResult{wake: r}, nil
+		return wakeResult{wake: r}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeFire, r.SourceRunID, r)
 	}
 	row, err := s.reopenWake(ctx, b, r, domain.WakeCodeInputSkipped)
 	if err != nil {
@@ -1030,7 +1059,7 @@ func (s *Service) fireRun(ctx context.Context, b *wakeBox, r WakeRow) (WakeRow, 
 	if err := s.emitWakeInvocation(ctx, sum, r, cfg.BillingMode); err != nil {
 		return WakeRow{}, err
 	}
-	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a)); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a), s.now()); err != nil {
 		return WakeRow{}, err
 	}
 	return s.endWake(ctx, b, r, domain.WakeFired, "", WakeWrite{FiredRunID: sum.ID, ResultText: r.ResultText})
@@ -1064,7 +1093,7 @@ func (s *Service) fireInput(ctx context.Context, b *wakeBox, r WakeRow, active R
 	}); err != nil {
 		return WakeRow{}, err
 	}
-	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a)); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a), s.now()); err != nil {
 		return WakeRow{}, err
 	}
 	return s.endWake(ctx, b, r, domain.WakeFired, "", WakeWrite{FiredIntoRunID: active.ID, ResultText: r.ResultText})
@@ -1097,7 +1126,7 @@ func (w *Wakes) Cancel(ctx context.Context, in runs.CancelWake) (runs.Wake, erro
 	if err != nil {
 		return runs.Wake{}, err
 	}
-	return wakeView(out), nil
+	return wakeView(out)
 }
 
 // cancelTx is Cancel inside its unit of work.
@@ -1118,7 +1147,7 @@ func (w *Wakes) cancelTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs
 		return WakeRow{}, d.Err()
 	}
 	if r.State != domain.WakePending {
-		return r, nil
+		return r, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeCancel, r.SourceRunID, r)
 	}
 	out, err := s.endWake(ctx, b, r, domain.WakeCancelled, cancelReason(a, in.Reason), WakeWrite{})
 	if err != nil {
@@ -1185,7 +1214,11 @@ func (w *Wakes) ListByThread(ctx context.Context, q runs.ThreadWakesQuery) (runs
 	}
 	out := runs.WakePage{Items: make([]runs.Wake, 0, min(len(rows), limit))}
 	for _, r := range rows[:min(len(rows), limit)] {
-		out.Items = append(out.Items, wakeView(r))
+		v, err := wakeView(r)
+		if err != nil {
+			return runs.WakePage{}, err
+		}
+		out.Items = append(out.Items, v)
 	}
 	if len(rows) > limit {
 		last := rows[limit-1]
@@ -1279,21 +1312,24 @@ func (w *Wakes) launchTx(ctx context.Context, a actor.Actor, runID ids.ID) (wake
 
 // WakeDue is the use case of the job runs.wake_due (09 5.8.4) in one unit of work: the wake-up is
 // locked; an ended one is nothing; past its deadline it expires; an at wake-up before its
-// not_before schedules the job again; a pr_checks or command wake-up fires only after its runner
-// reported the condition (condition_met) or a skipped wake input returned it; then fireLocked.
-// Errors: those of the database and of the collaborators; an unknown wake-up is nothing.
-func (s *Service) WakeDue(ctx context.Context, wakeID ids.ID) error {
+// not_before schedules the job again only when the job was scheduled for that not_before (at, a
+// job that ran early) or names no time (a job of an older release): a job of an earlier window
+// (a moved not_before or deadline, repeatOutage) does nothing, because the move scheduled its own
+// jobs (issue 1048); a pr_checks or command wake-up fires only after its runner reported the
+// condition (condition_met) or a skipped wake input returned it; then fireLocked. Errors: those of
+// the database and of the collaborators; an unknown wake-up is nothing.
+func (s *Service) WakeDue(ctx context.Context, wakeID ids.ID, at time.Time) error {
 	b, err := s.wakeBox()
 	if err != nil {
 		return err
 	}
 	// The job is the server's own step without a principal: ctx carries no actor, so the run
 	// anchor and the notes are written as the agent (messaging, chat).
-	return s.d.UoW.Do(ctx, func(ctx context.Context) error { return s.wakeDueTx(ctx, b, wakeID) })
+	return s.d.UoW.Do(ctx, func(ctx context.Context) error { return s.wakeDueTx(ctx, b, wakeID, at) })
 }
 
 // wakeDueTx is the unit of work of WakeDue: the thread's run before the wake-up (03 6.3).
-func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID) error {
+func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID, at time.Time) error {
 	active, err := s.lockThreadRunOfWake(ctx, b, wakeID)
 	if err != nil {
 		return err
@@ -1308,7 +1344,7 @@ func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID) erro
 		return err
 	}
 	if now.Before(r.NotBefore) {
-		if r.Kind == domain.WakeAt {
+		if r.Kind == domain.WakeAt && (at.IsZero() || at.Equal(r.NotBefore)) {
 			return b.d.Schedule.ScheduleWakeDue(ctx, r.ID, r.NotBefore)
 		}
 		return nil
@@ -1349,7 +1385,7 @@ func (s *Service) resetAutonomy(ctx context.Context, threadID, personID ids.ID) 
 	if b == nil {
 		return nil
 	}
-	return b.d.Repo.ResetAutonomy(ctx, threadID, personID)
+	return b.d.Repo.ResetAutonomy(ctx, threadID, personID, s.now())
 }
 
 // idleReport applies the idle flag of a stored /metrics/autonomy_last (09 5.8.6): each distinct
@@ -1374,7 +1410,7 @@ func (s *Service) idleReport(ctx context.Context, row RunRow, before, after []by
 		return false, err
 	}
 	next, reached := domain.AfterIdleReport(a, last.Idle, b.autonomyLimits())
-	if err := b.d.Repo.SaveAutonomy(ctx, row.ThreadID, row.TriggeredBy, next); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, row.ThreadID, row.TriggeredBy, next, s.now()); err != nil {
 		return false, err
 	}
 	if reached {
@@ -1392,16 +1428,20 @@ func conditionOf(c runs.WakeCondition) domain.WakeCondition {
 	return domain.WakeCondition{Repository: c.Repository, Number: c.Number, HeadCommit: c.HeadCommit, CommandLine: c.CommandLine}
 }
 
-// wakeView converts a row (schema RunWake).
-func wakeView(r WakeRow) runs.Wake {
-	c := domain.DecodeCondition(r.Condition)
+// wakeView converts a row (schema RunWake). Errors: internal for a stored condition that does not
+// decode.
+func wakeView(r WakeRow) (runs.Wake, error) {
+	c, err := domain.DecodeCondition(r.Condition)
+	if err != nil {
+		return runs.Wake{}, errs.Wrap(errs.CodeInternalError, err, "runs: reading a wake-up")
+	}
 	return runs.Wake{
 		ID: r.ID, AgentID: r.AgentID, ThreadID: r.ThreadID, SourceRunID: r.SourceRunID, TriggeredBy: r.TriggeredBy, Kind: string(r.Kind),
 		Reason: string(r.Reason), State: string(r.State), StateReason: r.StateReason, Label: r.Label,
 		Condition: runs.WakeCondition{Repository: c.Repository, Number: c.Number, HeadCommit: c.HeadCommit, CommandLine: c.CommandLine},
 		Outage:    r.Outage, NotBefore: r.NotBefore, Deadline: r.Deadline, CreatedAt: r.CreatedAt, EndedAt: r.EndedAt,
 		ResultText: r.ResultText, FiredRunID: r.FiredRunID, FiredIntoRunID: r.FiredIntoRunID, Version: r.Version,
-	}
+	}, nil
 }
 
 // emitWakeInvocation appends agent.invocation of the wake run sum (09 5.8.5, 04 15.9): audience the

@@ -188,7 +188,7 @@ modules:
     # bothy.message.created (M1-68).
     adapter_vendors: [pgx, xtext, uniseg, otel]
   status:
-    tables: [status_components, status_incidents, status_incident_updates,
+    tables: [status_components, status_component_probe, status_incidents, status_incident_updates,
              status_incident_components, backup_runs]
     actions: [status.public.read, status.read, status.manage]
     events: [status.updated]
@@ -205,10 +205,12 @@ modules:
     # driver s3 into the off-site bucket (awssdk).
     adapter_vendors: [pgx, otel, awssdk]
   terminal:
-    tables: [hosts, host_session_users, terminal_sessions]
+    tables: [hosts, host_session_users, terminal_sessions, computer_sessions]
     actions: [host.read, host.manage, host.pair, host.connect, terminal.open, terminal.attach,
-              terminal.stream, terminal.read_own, terminal.close, terminal.terminate]
-    events: [host.updated, terminal_session.changed]
+              terminal.stream, terminal.read_own, terminal.close, terminal.terminate,
+              computer.desktops.list, computer.open, computer.attach, computer.session.read,
+              computer.stop, computer.device.disable, computer.terminate]
+    events: [host.updated, terminal_session.changed, computer_session.changed]
     ephemeral_events: [host.presence_changed]
     ws_ops: []
     depends_on: [instance, identity, authz, agents]
@@ -307,7 +309,7 @@ modules:
     # an app may subscribe to. runs (M2-25): apps implements runs.AppDispatcher and disables the
     # components of an app on app.suspend and app.uninstall.
     depends_on: [instance, identity, authz, chat, agents, messaging, sync, runs]
-    adapter_vendors: [pgx, otel]   # sqlc code and the repository (M2-24); the span webhook.deliver (M2-26)
+    adapter_vendors: [pgx, otel]   # sqlc code and the repository (M2-24); the span webhook.deliver (M2-26); adapters/otelmetrics counts the deliveries and transitions (#925)
   gateway:
     tables: [gateway_presence]
     actions: [gateway.connect, gateway.focus, typing.start]

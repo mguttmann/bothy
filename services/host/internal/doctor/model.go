@@ -77,6 +77,7 @@ const (
 	CodePeerCheckUnavailable = "peer_check_unavailable"
 	CodePtraceScopeLow       = "ptrace_scope_low"
 	CodeHelperUnprotected    = "helper_unprotected"
+	CodeSIPDisabled          = "sip_disabled"
 
 	CodeHomeUnresolvable         = "home_unresolvable"
 	CodeSharedLocation           = "shared_location"
@@ -99,7 +100,7 @@ var precedence = map[string][]string{
 	HD7:  {CodeWorkdirDropped, CodeClaudeProfileUnavailable, CodeProfileDropped},
 	HD8:  {CodeStateAccessForSessionUser, CodeHelperReadsState},
 	HD9:  {CodeForeignHomeListable},
-	HD10: {CodeHelperUntrusted, CodeClaudeBinUntrusted, CodePeerMismatch, CodeHelperUnreachable, CodePeerCheckUnavailable, CodePtraceScopeLow, CodeHelperUnprotected},
+	HD10: {CodeHelperUntrusted, CodeClaudeBinUntrusted, CodePeerMismatch, CodeHelperUnreachable, CodePeerCheckUnavailable, CodePtraceScopeLow, CodeHelperUnprotected, CodeSIPDisabled},
 	HD11: {CodeHomeUnresolvable, CodeSharedLocation, CodeForeignEntry, CodeEntryScanTimeout, CodeEntryScanRunning, CodeDriveRootWritable, CodeProgramLocationUntrusted},
 }
 

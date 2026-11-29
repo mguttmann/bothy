@@ -5,6 +5,7 @@ Usage:
   commit_msg.py [--require-signoff] MSGFILE      commit-msg hook (one message)
   commit_msg.py [--require-signoff] --range A..B [--pr-author LOGIN]
                                                  check every non-merge commit in a range
+  commit_msg.py --pr-body FILE --pr-author LOGIN  the pull request body (squash text)
 
 Rules (docs/quality/push-discipline.md):
   * header `type(scope)!: description`, type from TYPES, at most HEADER_MAX_LENGTH chars
@@ -19,6 +20,16 @@ Rules (docs/quality/push-discipline.md):
   * with --pr-author naming a dependency bot of BOT_AUTHORS (CI passes the pull request
     author GitHub reports): that bot's own commits need no sign-off; the header rules still
     apply, and every other commit of the range still needs its sign-off (D-DEPS-3)
+  * --pr-body: the body of the pull request becomes the message of the squash commit on
+    `main`, so its last line outside HTML comments is `Signed-off-by: Name <e-mail>` (git
+    reads a sign-off only in the trailer block at the end of a message), unless
+    the author is a bot of PR_BODY_BOTS (#872). That line is the only `Signed-off-by` line of
+    the body, in one line, with a GitHub no-reply address (owner decision of 2026-11-07,
+    OQ-25): a sign-off wrapped over two lines or a second identity fails. GitHub makes the
+    pull request author the author of the squash commit, so the address is the one of
+    --pr-author, and a bot's body carries no Signed-off-by or Co-authored-by line at all
+    (FIX-LAND-IDENTITY). The landing step (land_pr.py) also requires the exact identity of
+    the maintainer who lands.
 """
 
 from __future__ import annotations
@@ -59,6 +70,78 @@ BOT_AUTHORS = {
     "dependabot[bot]": "49699333+dependabot[bot]@users.noreply.github.com",
     "renovate[bot]": "29139614+renovate[bot]@users.noreply.github.com",
 }
+# Pull request authors whose body needs no sign-off: the dependency bots and the bot of the
+# repository's own workflows (hermes-pin.yml opens its pull requests as github-actions[bot]).
+PR_BODY_BOTS = frozenset({*BOT_AUTHORS, "github-actions[bot]"})
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+# A line that names an identity as a trailer, as git and the deny list read it.
+_IDENTITY_TRAILER = re.compile(r"^(?:signed-off-by|co-authored-by)\s*:", re.IGNORECASE)
+# GitHub's no-reply address of an account: `<id>+<login>@users.noreply.github.com`.
+NOREPLY = re.compile(r"^\d+\+[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?@users\.noreply\.github\.com$")
+
+
+def check_squash_body(body: str, *, identity: str | None = None) -> list[str]:
+    """Return the errors of the text that becomes the squash commit message below its header.
+
+    It ends with exactly one `Signed-off-by: Name <address>` line, in one line, with a GitHub
+    no-reply address, and with `identity` ("Name <address>") when it is given. HTML comments of
+    the template never reach the commit and do not count. The errors never repeat a rejected
+    line: CI logs are public.
+    """
+    text = _HTML_COMMENT.sub("", body.replace("\r\n", "\n"))
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    last = lines[-1] if lines else ""
+    match = _SIGNOFF.fullmatch(last)
+    errors: list[str] = []
+    if match is None:
+        errors.append(
+            "the body must end with a 'Signed-off-by: Name <e-mail>' line, in one line: it "
+            "becomes the squash commit on main (CONTRIBUTING.md, Pull requests)"
+        )
+    elif identity is not None and last != f"Signed-off-by: {identity}":
+        errors.append(f"the last line must be exactly 'Signed-off-by: {identity}'")
+    elif not NOREPLY.match(match.group("email")):
+        errors.append("the sign-off must use a GitHub no-reply address (OQ-25)")
+    if any(ln.lower().startswith("signed-off-by") for ln in lines[:-1]):
+        errors.append(
+            "the last line must be the only 'Signed-off-by' line: a second identity or a "
+            "sign-off wrapped over two lines reaches main"
+        )
+    return errors
+
+
+def check_pr_body(body: str, *, author: str) -> list[str]:
+    """Return the errors of a pull request body; empty means it passes (#872, FIX-LAND-IDENTITY).
+
+    The body becomes the message of the squash commit on `main`, and GitHub makes the pull
+    request author the author of that commit. `denylist-main` accepts a sign-off only when it
+    repeats the author of its commit, so the sign-off must sign as the pull request author:
+    a human body ends with that account's sign-off (check_squash_body, and the login of the
+    no-reply address is `author` when it is given); a body of a bot of PR_BODY_BOTS carries no
+    identity trailer at all, because the squash commit is the bot's and anyone else's
+    sign-off or co-author line is a finding on `main` (0117ec48c, #1784).
+    """
+    if author in PR_BODY_BOTS:
+        text = _HTML_COMMENT.sub("", body.replace("\r\n", "\n"))
+        if any(_IDENTITY_TRAILER.match(ln.strip()) for ln in text.splitlines()):
+            return [
+                f"a pull request of {author} lands with {author} as the author of the squash "
+                "commit: remove every Signed-off-by and Co-authored-by line from the body, "
+                "denylist-main reports a sign-off that does not repeat the author"
+            ]
+        return []
+    errors = check_squash_body(body)
+    if author and not errors:
+        lines = [ln.strip() for ln in _HTML_COMMENT.sub("", body).splitlines() if ln.strip()]
+        match = _SIGNOFF.fullmatch(lines[-1])
+        login = match.group("email").split("@", 1)[0].split("+", 1)[-1] if match else ""
+        if login.lower() != author.lower():
+            errors.append(
+                "the sign-off must use the no-reply address of the pull request author: "
+                "GitHub makes that account the author of the squash commit, and denylist-main "
+                "reports a sign-off that does not repeat it"
+            )
+    return errors
 
 
 def _clean(message: str) -> str:
@@ -163,8 +246,15 @@ def main(argv: list[str] | None = None) -> int:
         help="login of the pull request author; exempts a dependency bot's own commits "
         "from the sign-off",
     )
+    parser.add_argument("--pr-body", type=Path, help="file with the pull request body")
     parser.add_argument("msgfile", nargs="?", type=Path)
     args = parser.parse_args(argv)
+
+    if args.pr_body is not None:
+        body_errors = check_pr_body(args.pr_body.read_text(encoding="utf-8"), author=args.pr_author)
+        for err in body_errors:
+            print(f"pull request body: {err}")
+        return 1 if body_errors else 0
 
     if args.rev_range:
         failed = 0

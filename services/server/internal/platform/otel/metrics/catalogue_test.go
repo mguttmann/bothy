@@ -269,7 +269,8 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		// M2-09: the counter of I3 mismatches.
 		"bothy.agent.billing_mode_mismatch",
 		"bothy.secrets.refresh.failures",
-		"bothy.storage.volume.free", "bothy.storage.volume.size", "bothy.telemetry.dropped", "bothy.terminal.hosts.connected", "bothy.terminal.relay.unpaired",
+		"bothy.storage.volume.free", "bothy.storage.volume.size", "bothy.telemetry.dropped", "bothy.terminal.computer.relay.size", "bothy.terminal.computer.relay.messages",
+		"bothy.terminal.hosts.connected", "bothy.terminal.relay.unpaired",
 		"bothy.terminal.sessions.active", "bothy.terminal.sessions.closed", "db.client.operation.duration", "http.server.request.duration",
 		// M4-31: the app metrics of 4.6a and the discard counter of their endpoint.
 		"bothy.client.catchup.duration", "bothy.client.catchup.events", "bothy.client.cold_start.duration",
@@ -297,6 +298,8 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.run.wake.pending", "bothy.run.wake.ended", "bothy.run.autonomy.cap_reached",
 		// AUD-srv-status-01: the failed backup runs by the kind of their row (4.6).
 		"bothy.backup.failures",
+		// #925: the outgoing webhook deliveries and system transitions (4.2).
+		"bothy.webhook.delivery", "bothy.webhook.transition",
 	}
 	slices.Sort(want)
 	var got []string

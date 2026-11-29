@@ -12,11 +12,10 @@ import (
 
 // TestDecide_AG02_SwitchMatrix is AG-02: every combination of the five switches of 09 3.3 x main
 // thread and thread x the mention variants gives exactly the candidate of 09 3.4. The expected
-// result is an oracle written here from the 03 channels "Mention rule" and the guest rule of
-// 05 section 5 point 3 as plain boolean expressions; it calls no production helper.
+// result is an oracle written here from the 03 channels "Mention rule" and the part of the guest
+// rule of 09 3.6 that runs decides (allowed, organization; the agent's write is agent.invoke's) as
+// plain boolean expressions; it calls no production helper.
 func TestDecide_AG02_SwitchMatrix(t *testing.T) {
-	noWrite := texter()
-	noWrite.WriteOnChannel = false
 	variants := []struct {
 		name     string
 		mentions []domain.AgentFacts
@@ -24,7 +23,6 @@ func TestDecide_AG02_SwitchMatrix(t *testing.T) {
 		{"none", nil},
 		{"operator", []domain.AgentFacts{lotse()}},
 		{"eligible guest", []domain.AgentFacts{texter()}},
-		{"guest without write", []domain.AgentFacts{noWrite}},
 		{"personal guest with write", []domain.AgentFacts{assistent()}},
 		{"two agents", []domain.AgentFacts{lotse(), texter()}},
 	}
@@ -63,7 +61,7 @@ func TestDecide_AG02_SwitchMatrix(t *testing.T) {
 					} else {
 						want = expect{outcome: domain.OutcomeReject, reason: domain.ReasonAgentNotAllowedHere}
 					}
-				case "guest without write", "personal guest with write":
+				case "personal guest with write":
 					want = expect{outcome: domain.OutcomeReject, reason: domain.ReasonAgentNotAllowedHere}
 				case "two agents":
 					want = expect{outcome: domain.OutcomeReject, reason: domain.ReasonMultipleAgentsMentioned}

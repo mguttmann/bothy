@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
@@ -30,9 +31,9 @@ func TestFollowups_Errors(t *testing.T) {
 			return err
 		},
 		"SetFollowupStates": func(ctx context.Context) error {
-			return e.repo.SetFollowupStates(ctx, run, list, domain.FollowupDelivered)
+			return e.repo.SetFollowupStates(ctx, run, list, domain.FollowupDelivered, time.Now())
 		},
-		"MoveFollowups": func(ctx context.Context) error { return e.repo.MoveFollowups(ctx, run, ids.New(), list) },
+		"MoveFollowups": func(ctx context.Context) error { return e.repo.MoveFollowups(ctx, run, ids.New(), list, time.Now()) },
 		"RaiseRunVersion": func(ctx context.Context) error {
 			_, err := e.repo.RaiseRunVersion(ctx, run)
 			return err

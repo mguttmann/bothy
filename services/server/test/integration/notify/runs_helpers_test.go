@@ -121,7 +121,7 @@ func (w *world) runOf(message string) (string, bool) {
 func (w *world) deliver(run string) string {
 	w.t.Helper()
 	agent := w.text(`SELECT agent_id::text FROM runs WHERE id = $1`, run)
-	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), EventID: ids.New(), Type: "agent.invocation",
+	out, err := w.runs.Prepare(context.Background(), runs.DeliveryInput{AgentID: ids.MustParse(agent), Type: "agent.invocation",
 		ResourceKind: "run", ResourceID: ids.MustParse(run)})
 	must(w.t, err)
 	if !out.Send || out.InvocationToken == "" {

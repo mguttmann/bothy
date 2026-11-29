@@ -147,9 +147,25 @@ func TestPlatform_TMT26(t *testing.T) {
 	if c != 1 || !strings.Contains(out, "HD10 FAIL peer_mismatch session_user="+userB) && !strings.Contains(out, "HD10 FAIL helper_unreachable session_user="+userB) {
 		t.Errorf("replaced helper:\n%s", out)
 	}
-	if attachSucceeds(t, userA) {
+	switch {
+	case runtime.GOOS == "darwin" && sipDisabled():
+		// Without System Integrity Protection macOS lets a debugger of the same user attach to a
+		// process with the hardened runtime, so the attach cannot fail here; the hosted macOS
+		// runner runs without it. doctor must warn about such a host instead (V1-13/7, V1-13/10,
+		// V1-13/13).
+		if !strings.Contains(out, "HD10 WARN sip_disabled") {
+			t.Errorf("System Integrity Protection is off and doctor does not warn:\n%s", out)
+		}
+	case attachSucceeds(t, userA):
 		t.Error("a process of the session user attached to its helper")
 	}
+}
+
+// sipDisabled reports whether csrutil names System Integrity Protection as disabled; any other
+// answer counts as enabled, so the attach part of TM-T26 runs.
+func sipDisabled() bool {
+	out, _ := try("/usr/bin/csrutil", "status")
+	return strings.Contains(out, "status: disabled")
 }
 
 func TestPlatform_TMT27(t *testing.T) {
