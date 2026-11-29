@@ -123,8 +123,14 @@ async def nothing_left(world: World) -> None:
         return sessions
 
     def files() -> list[str]:
+        # The supervisor record belongs to the runner, not to a turn; so does the temporary
+        # file of its atomic write, which a runner killed in that write leaves behind.
         folder = world.state / "bg"
-        return [p.name for p in folder.iterdir() if p.name != "supervisor.json"]
+        return [
+            p.name
+            for p in folder.iterdir()
+            if p.name != "supervisor.json" and not p.name.startswith(".supervisor.json.")
+        ]
 
     await world.until(lambda: entries() == {})
     await world.until(lambda: files() == [])
