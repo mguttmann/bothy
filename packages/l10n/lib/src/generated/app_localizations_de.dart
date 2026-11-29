@@ -12180,6 +12180,23 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get fileVideoPlay => 'Abspielen';
+
+  @override
+  String get fileVideoMute => 'Ton aus';
+
+  @override
+  String get fileVideoUnmute => 'Ton an';
+
+  @override
+  String get fileVideoPosition => 'Position';
+
+  @override
+  String fileVideoTime(String position, String duration) {
+    return '$position von $duration';
+  }
+
+  @override
   String agentDegradedReasons(String reasons) {
     return 'Grund: $reasons';
   }
