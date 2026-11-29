@@ -66,6 +66,10 @@ type fakeHelper struct {
 	ops  []any
 	scr  Screen
 	img  []byte
+	// imgs, when set, are the images of the captures in turn (one per capture, from the first
+	// again after the last) instead of img.
+	imgs [][]byte
+	caps int
 	imgW int64
 	imgH int64
 	// doCode is the code of every do; empty means ok.
@@ -136,6 +140,10 @@ func (f *fakeHelper) loop() {
 		f.mu.Lock()
 		f.ops = append(f.ops, msg)
 		scr, img, w, h, code, cur := f.scr, f.img, f.imgW, f.imgH, f.doCode, f.cursor
+		if _, isCap := msg.(*Capture); isCap && len(f.imgs) > 0 {
+			img = f.imgs[f.caps%len(f.imgs)]
+			f.caps++
+		}
 		capCode, posCode, noCursor := f.capCode, f.posCode, f.noCursor
 		view, overview := f.view, f.overview
 		f.mu.Unlock()
