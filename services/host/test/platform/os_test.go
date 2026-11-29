@@ -5,6 +5,7 @@
 package platform
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -183,10 +184,7 @@ func uninstall(t *testing.T, users []string) {
 		removeWindowsService(t, "bothy-host")
 		for _, u := range users {
 			removeWindowsService(t, "bothy-host-helper-"+u)
-			if err := deleteWindowsProfile(u); err != nil {
-				t.Logf("profile stays: %v", err)
-			}
-			_, _ = try("net", "user", u, "/delete")
+			removeWindowsAccount(t, u)
 		}
 	}
 	if t.Failed() && runtime.GOOS != "linux" {
@@ -289,8 +287,16 @@ func removeWindowsService(t *testing.T, name string) {
 	}
 	_, _ = try("sc.exe", "stop", name)
 	if !waitSC(name, func(out string, c int) bool { return c == scMissing || strings.Contains(out, "STOPPED") }) {
-		if pid := windowsServicePID(name); pid > 0 {
-			_, _ = try("taskkill", "/F", "/PID", strconv.Itoa(pid))
+		// Named, because several tests of run 46292477665 spent about three minutes in their
+		// cleanup at a helper service and the suite ran into its bound of one hour
+		// (AUD-misc-misc-01, "Open"). Written to the output of the test binary, not t.Logf:
+		// the suite runs without -test.v, which drops the log of a passing test.
+		fmt.Fprintf(os.Stderr, "platform: %s: the service %s did not stop within the bound of the suite; ending its process\n", t.Name(), name)
+		pid := windowsServicePID(name)
+		if pid <= 0 {
+			fmt.Fprintf(os.Stderr, "platform: %s: the service %s has no process to end\n", t.Name(), name)
+		} else if out, c := try("taskkill", "/F", "/PID", strconv.Itoa(pid)); c != 0 {
+			fmt.Fprintf(os.Stderr, "platform: %s: ending the process of %s failed: %s\n", t.Name(), name, strings.TrimSpace(out))
 		}
 	}
 	_, _ = try("sc.exe", "delete", name)

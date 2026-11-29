@@ -144,11 +144,19 @@ func mkdirOwned(t *testing.T, p, user string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(p) })
+	own := func(t *testing.T) {
+		t.Helper()
+		chownTo(t, p, user)
+		// Windows ignores the mode: the folder gets the ACL of mode 0700.
+		if runtime.GOOS == "windows" {
+			closeToOwner(t, p, user)
+		}
+	}
 	if !userExists(user) {
-		pendingOwners = append(pendingOwners, func(t *testing.T) { t.Helper(); chownTo(t, p, user) })
+		pendingOwners = append(pendingOwners, own)
 		return
 	}
-	chownTo(t, p, user)
+	own(t)
 }
 
 func writeOwned(t *testing.T, p, user string) {
@@ -212,14 +220,31 @@ func createPerson(t *testing.T, name string) {
 		sh(t, "/usr/sbin/sysadminctl", "-addUser", name, "-password", "EXAMPLE-pw-1!")
 		_, _ = try("/usr/sbin/createhomedir", "-c", "-u", name)
 	case "windows":
-		sh(t, "net", "user", name, "EXAMPLE-pw-1!", "/add")
+		// An account an earlier test kept (removeWindowsAccount) gets the password again.
+		if userExists(name) {
+			sh(t, "net", "user", name, "EXAMPLE-pw-1!")
+		} else {
+			sh(t, "net", "user", name, "EXAMPLE-pw-1!", "/add")
+		}
 		if err := createWindowsProfile(name); err != nil {
 			t.Fatalf("profile of %s: %v", name, err)
 		}
 	}
-	t.Cleanup(func() { deleteUser(t, name) })
+	t.Cleanup(func() { removeUser(t, name) })
 }
 
+// removeUser removes the account name at the end of a test; on Windows it may keep it for the
+// next test (removeWindowsAccount).
+func removeUser(t *testing.T, name string) {
+	if runtime.GOOS == "windows" {
+		removeWindowsAccount(t, name)
+		return
+	}
+	deleteUser(t, name)
+}
+
+// deleteUser deletes the account name, as a step a test proves something with: on Windows the
+// account goes even when its profile stays loaded, so no later test may use the name.
 func deleteUser(t *testing.T, name string) {
 	switch runtime.GOOS {
 	case "linux":
@@ -229,6 +254,7 @@ func deleteUser(t *testing.T, name string) {
 	case "windows":
 		if err := deleteWindowsProfile(name); err != nil {
 			t.Logf("profile stays: %v", err)
+			forgetWindowsProfile(t, name)
 		}
 		_, _ = try("net", "user", name, "/delete")
 	}

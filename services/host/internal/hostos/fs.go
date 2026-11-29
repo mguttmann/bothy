@@ -17,15 +17,17 @@ func (OSLinkFS) IsLink(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if fi.Mode()&fs.ModeSymlink != 0 {
-		return true, nil
+	return linkMode(fi.Mode(), func() error { _, err := os.Readlink(path); return err }), nil
+}
+
+// linkMode reports whether an entry of mode is a link: a symbolic link, or an irregular entry
+// whose target readlink reads. Since Go 1.23 os.Lstat reports a Windows junction (a mount point)
+// as ModeIrregular without ModeDir, so the mode alone never names it a folder.
+func linkMode(mode fs.FileMode, readlink func() error) bool {
+	if mode&fs.ModeSymlink != 0 {
+		return true
 	}
-	if fi.Mode()&fs.ModeIrregular != 0 && fi.IsDir() {
-		if _, err := os.Readlink(path); err == nil {
-			return true, nil
-		}
-	}
-	return false, nil
+	return mode&fs.ModeIrregular != 0 && readlink() == nil
 }
 
 // Readlink implements LinkFS.

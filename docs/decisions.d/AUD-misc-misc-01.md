@@ -42,21 +42,21 @@ Platform runs (V1-13), read from run 42556146760 of 2026-11-09 on commit `7c46cb
   for every session user, and the suite ends at its bound of one hour after seven tests, each of
   whose cleanups waits for helper services that do not stop. Run 46122005337 showed the helpers
   running; the cause, the synchronous pipe handles of the local channel, is V1-13/9.
-- Windows, cause not known: in run 46128962469 (after V1-13/9) the tests that open a session
-  end with `HD11 shared_location` for the session users, already at the first opening of a shell
-  in an untouched home; `TestPlatform_TMT13` also reports `HD11 drive_root_writable`,
-  `HD10 helper_untrusted` and `HD8 state_access_for_session_user`, and
-  `TestPlatform_ServiceAccountGroups` got no answer of the host service. Since V1-13/11 a failed
-  test prints the ACLs of the folders on the way to the homes and working directories; V1-13/13
-  addresses the missing answer (owner of the admin pipe) and the missed
-  `session_user_is_service_user` (both passed in run 46160323416) and prints owners, chain
-  files, profiles and free space; that run showed the profiles of earlier tests staying loaded
-  and undeleted. The retry of V1-13/15 did not help: in run 46164562499 `DeleteProfile` still
-  failed with a sharing violation while no process of the account was left, so something
-  outside the account holds the profile; open with a ticket of its own.
-- Windows, cause not known: from `TestPlatform_TMT29_Parts` on every `install` fails with
-  `win.profile <session user>: profile 80070070` (the disk is full). Either the profiles of
-  earlier tests stay behind or the system drive of the runner is too small for the suite.
+- Windows: the causes of `HD11 shared_location` at the first opening, of the profiles that stayed
+  loaded and of the full system drive are V1-13/16 to V1-13/20 (a profile the service control
+  manager keeps loaded, working directories readable through an inherited grant, a junction the
+  resolver did not follow, a stale password of the suite, the profile entry of a deleted
+  account). In run 46292477665 every test of the suite up to `TestPlatform_HelperChannelBreak`
+  passed, and the suite then ran into its bound of one hour in `TestPlatform_LocalConfirm`.
+- Windows, cause not known: in run 46292477665 several tests spent about three minutes in their
+  cleanup, the bound of the suite (`testkit.Patience`) for a service that does not stop, and the
+  suite ran into its bound of one hour. The wait comes after the host service is removed, at a
+  helper service: in `TestPlatform_TMT21_SessionUserAddRemove` the cleanup reached Robin, Alex and
+  Sam about three minutes apart, in `TestPlatform_TMT28c` Alex 10 seconds after the start and Sam
+  three minutes later. Other tests (TM-T22, TM-T26, TM-T29 (k), `TestPlatform_NoNetworkListener`)
+  cleaned up in seconds. Since this change the cleanup logs the name of a service that did not
+  stop; the next run shows which helper and when. `TestPlatform_EntryScanMeasurement` alone took
+  702 seconds of the hour.
 - macOS: run 46103059338 ran the whole suite; its causes are V1-13/2 to V1-13/5. The attach part
   of TM-T26 is not provable on the hosted runner, which runs without System Integrity Protection
   (V1-13/7). Decided for the owner on 2026-11-28 (V1-13/10) and built in V1-13/13: `doctor` warns

@@ -31,10 +31,17 @@ them along.
 - `UnixProbe.IntegrityProtectionOff` (`internal/hostos/os_darwin.go`) looks for "status:
   disabled" only; a custom SIP configuration ("unknown (Custom Configuration)" with "Debugging
   Restrictions: disabled") allows the attach without a warning (red team of e6c462b8b).
-- `docs/decisions.d/AUD-misc-misc-01.md` says the locked Windows profiles are "open with a
-  ticket of its own" without naming the ticket, and its next line ("Either the profiles ... or
-  the system drive") is partly overtaken by run 46164562499 (red team of f7d0c3789).
 - `TestEndAfterWriteKeepsTheFirstEnd` would only fail at the testkit context deadline if the
   loop condition `s.ended == nil` of `endAfterWrite` were dropped (red team of f7d0c3789).
-- The 30-second `DeleteProfile` retry of V1-13/15 stays although run 46164562499 shows it does
-  not unload the profiles; it lengthens each failing Windows cleanup (red team of f7d0c3789).
+- `asWindowsUser` (`test/platform/os_test.go`) ends with `exit $r.ExitCode`, which is 0 when
+  `Start-Process -Credential` failed: a check that expects the session user to be refused then
+  fails falsely (TM-T29 (i) in run 46280925654), a check that expects success passes without
+  having run. V1-13/19 removed the known cause (a stale password); the script itself still cannot
+  tell a failed logon from success.
+- On a real Windows host an operator who deletes a session user while the service control
+  manager still holds its profile cannot delete the profile before a restart either, and HD9
+  refuses the start while that home is open (fail closed); the suite removes the profile entry
+  instead (V1-13/20). The operator documentation does not say so yet (red team of 232c79f78).
+- `host-platform.yml` does not run the platform suite for a pull request that changes
+  `services/host/test/platform` or `internal/hostos`; the move of TM-T24 to `bothy-s-kim` ran on
+  Windows only before the merge (red team of 232c79f78).
