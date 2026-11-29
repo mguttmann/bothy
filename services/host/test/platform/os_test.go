@@ -5,6 +5,7 @@
 package platform
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -259,16 +260,6 @@ func windowsFailureState(t *testing.T, users []string) {
 	for _, l := range tailLines(out, 60) {
 		t.Log("profile: " + l)
 	}
-	// The entry scan of HD11 walks the whole home; the number of entries below each top-level
-	// entry of a home shows what a slow scan walked (homes kept by removeWindowsAccount).
-	for _, u := range users {
-		out, _ := try("powershell", "-NoProfile", "-Command",
-			"Get-ChildItem -LiteralPath '"+home(u)+"' -Force -ErrorAction SilentlyContinue | ForEach-Object { "+
-				"$_.Name + ' ' + (Get-ChildItem -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object).Count }")
-		for _, l := range tailLines(out, 40) {
-			t.Logf("home %s: %s", u, strings.TrimSpace(l))
-		}
-	}
 }
 
 // tailLines returns the last n lines of out that are not empty.
@@ -298,10 +289,14 @@ func removeWindowsService(t *testing.T, name string) {
 	if !waitSC(name, func(out string, c int) bool { return c == scMissing || strings.Contains(out, "STOPPED") }) {
 		// Named, because several tests of run 46292477665 spent about three minutes in their
 		// cleanup at a helper service and the suite ran into its bound of one hour
-		// (AUD-misc-misc-01, "Open").
-		t.Logf("the service %s did not stop within the bound of the suite; its process ends", name)
-		if pid := windowsServicePID(name); pid > 0 {
-			_, _ = try("taskkill", "/F", "/PID", strconv.Itoa(pid))
+		// (AUD-misc-misc-01, "Open"). Written to the output of the test binary, not t.Logf:
+		// the suite runs without -test.v, which drops the log of a passing test.
+		fmt.Fprintf(os.Stderr, "platform: %s: the service %s did not stop within the bound of the suite; ending its process\n", t.Name(), name)
+		pid := windowsServicePID(name)
+		if pid <= 0 {
+			fmt.Fprintf(os.Stderr, "platform: %s: the service %s has no process to end\n", t.Name(), name)
+		} else if out, c := try("taskkill", "/F", "/PID", strconv.Itoa(pid)); c != 0 {
+			fmt.Fprintf(os.Stderr, "platform: %s: ending the process of %s failed: %s\n", t.Name(), name, strings.TrimSpace(out))
 		}
 	}
 	_, _ = try("sc.exe", "delete", name)
