@@ -82,6 +82,7 @@ _HOST = "refused: reads or writes the host (files, git, logs, network)"
 _PROFILE = "refused: acts on the whole Hermes profile, not on this thread"
 _LISTING = "refused: lists Hermes commands this platform does not offer; the client lists them"
 _PLATFORM = "refused: a feature of another platform"
+_SILENCE = "refused: silences the thread; the server decides which messages start a run"
 _CONTROL = "control: reads the thread's Hermes session or Hermes itself, no model call"
 
 COMMAND_CLASSES: Final[Mapping[str, tuple[str, str]]] = {
@@ -119,6 +120,7 @@ COMMAND_CLASSES: Final[Mapping[str, tuple[str, str]]] = {
     "memory": ("refused", _PROFILE),
     "moa": ("refused", _MODEL),
     "model": ("refused", _PROFILE),
+    "mute": ("refused", _SILENCE),
     "new": ("builtin", _SERVER),
     "pause": ("refused", _PROFILE),
     "personality": ("refused", _PROFILE),

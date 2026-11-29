@@ -43,6 +43,7 @@ class SendResult:
         retryable: bool = ...,
         retry_after: float | None = ...,
         continuation_message_ids: tuple[str, ...] = ...,
+        link_fallback: bool = ...,
         error_kind: str | None = ...,
     ) -> None: ...
 

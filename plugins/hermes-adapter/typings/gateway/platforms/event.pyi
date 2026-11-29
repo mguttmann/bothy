@@ -59,4 +59,7 @@ class MessageEvent:
         inherit_channel_pin: bool = ...,
         edit_revision: str | None = ...,
         media_filenames: list[str] = ...,
+        *,
+        _received_at: float = ...,
+        _mute_exempt: bool = ...,
     ) -> None: ...
