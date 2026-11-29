@@ -114,17 +114,30 @@ final class FakeCapturer: Capturer {
     var image = Data([0xFF, 0xD8, 0xFF, 0xD9])
     var fail = false
     var requests: [(region: Rect?, width: Int, height: Int, format: ImageFormat, quality: Int)] = []
+    /// Runs inside capture, between the monitor choice and the answer.
+    var duringCapture: (() -> Void)?
 
     func permissionGranted() -> Bool { granted }
     var registered = 0
     func registerForPermission() { registered += 1 }
-    func activeScreen() throws -> ScreenGeometry { screen }
+    /// What desktop(withApps:) returns when set; otherwise one monitor of `screen`.
+    var desktopInfo: DesktopInfo?
+    /// desktop(withApps:) throws when true.
+    var noDesktop = false
+    /// Calls of desktop(withApps: true).
+    var desktopsWithApps = 0
+    func desktop(withApps: Bool) throws -> DesktopInfo {
+        if withApps { desktopsWithApps += 1 }
+        if noDesktop { throw FakeError.refused }
+        return desktopInfo ?? DesktopInfo(monitors: [screen])
+    }
 
     func capture(
         screen: ScreenGeometry, region: Rect?, pixelWidth: Int, pixelHeight: Int,
         format: ImageFormat, quality: Int
     ) throws -> Data {
         if fail { throw FakeError.refused }
+        duringCapture?()
         requests.append((region, pixelWidth, pixelHeight, format, quality))
         return image
     }

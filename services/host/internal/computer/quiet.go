@@ -224,7 +224,7 @@ func (s *csession) quiet(limit, idle time.Duration) (outcome, quietEnd) {
 		now:   s.m.c.Clock.Now,
 		sleep: s.sleep,
 		look: func() (outcome, bool) {
-			o := s.capture(nil, -1)
+			o := s.capture(nil, -1, nil)
 			return o, o.code == CodeOK
 		},
 		cost: func() time.Duration { return time.Duration(s.captureCost.Load()) },

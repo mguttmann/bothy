@@ -145,6 +145,22 @@ CHECK_TEST(geometry_absolute_points_land_on_the_pixel) {
   CHECK_EQ(to_absolute(Point{3, 3}, PixelRect{0, 0, 0, 0}).x, 0);
 }
 
+// The four monitors of the test layout span the virtual desktop (-2560, -1440, 7680 x 2880); the taskbar
+// point of every monitor (x + 166, y + 1414, a click at (83, 707) of a 1280 x 720 image) lands on
+// exactly that pixel, so input reaches the monitor of the image (decisions.d/FIX-CU-MONITOR.md).
+CHECK_TEST(geometry_absolute_points_reach_every_monitor_of_a_negative_desktop) {
+  PixelRect desk{-2560, -1440, 7680, 2880};
+  Point origins[] = {{0, 0}, {3, -1440}, {2560, 0}, {-2560, 0}};
+  for (const Point& o : origins) {
+    Point p{o.x + 166, o.y + 1414};
+    AbsolutePoint a = to_absolute(p, desk);
+    std::int64_t bx = desk.x + (static_cast<std::int64_t>(a.x) * desk.width) / 65536;
+    std::int64_t by = desk.y + (static_cast<std::int64_t>(a.y) * desk.height) / 65536;
+    CHECK_EQ(bx, static_cast<std::int64_t>(p.x));
+    CHECK_EQ(by, static_cast<std::int64_t>(p.y));
+  }
+}
+
 CHECK_TEST(settings_enablement_file) {
   EnablementState s = parse_enablement(R"({"v": 1, "enabled": true, "generation": 7})");
   CHECK(s.enabled);

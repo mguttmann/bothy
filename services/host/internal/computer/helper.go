@@ -126,6 +126,9 @@ type helperConn struct {
 	// refused is set when a later check of the peer rule closed the connection; the report then
 	// says refused, not absent.
 	refused atomic.Bool
+	// views is set once a done carried the member view: the helper knows the monitors and the
+	// op screens (decisions.d/FIX-CU-MONITOR.md D-FIX-CU-MONITOR-8).
+	views atomic.Bool
 }
 
 // closeProc releases the binding of a peer process, if any.
@@ -300,6 +303,9 @@ func (h *Helper) done(hc *helperConn, d *Done) bool {
 		d.Code = CodeOSRefused
 	}
 	r := Reply{Done: *d}
+	if d.View != nil {
+		hc.views.Store(true)
+	}
 	if d.Image != nil {
 		kind, img, err := ReadFrame(hc.c, h.o.MaxBytes)
 		if err != nil || kind != KindImage || int64(len(img)) != d.Image.Bytes {
@@ -408,6 +414,14 @@ func (h *Helper) Recheck(ctx context.Context) error {
 		return ErrPeerRefused
 	}
 	return nil
+}
+
+// Views reports whether the connected helper answered with the member view, so it knows the
+// monitors and the op screens; an older helper would close the channel at an unknown op.
+func (h *Helper) Views() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.conn != nil && h.conn.views.Load()
 }
 
 // NextSeq returns a new sequence number of a request.

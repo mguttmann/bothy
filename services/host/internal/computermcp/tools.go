@@ -64,6 +64,7 @@ const (
 	actType           = "type"
 	actKey            = "key"
 	actWait           = "wait"
+	actScreens        = "screens"
 )
 
 // The other tools of 27 7.
@@ -74,8 +75,9 @@ const (
 	toolDone         = "done"
 )
 
-// actions are the thirteen actions in the order of 27 6.4.
-var actions = []string{actScreenshot, actZoom, actLeftClick, actRightClick, actMiddleClick, actDoubleClick, actTripleClick,
+// actions are the actions in the order of 27 6.4; screens is the overview of the monitors
+// (decisions.d/FIX-CU-MONITOR.md).
+var actions = []string{actScreens, actScreenshot, actZoom, actLeftClick, actRightClick, actMiddleClick, actDoubleClick, actTripleClick,
 	actMouseMove, actCursorPosition, actScroll, actType, actKey, actWait}
 
 // Members of the arguments of 27 6.4; scale_id is the member of 6.2 (D-CU-03-2).
@@ -91,6 +93,7 @@ const (
 	argRepeat     = "repeat"
 	argDurationMS = "duration_ms"
 	argAction     = "action"
+	argMonitor    = "monitor"
 )
 
 // argRule is the members an action takes and the ones it needs (27 6.4); scale_id is never
@@ -100,7 +103,8 @@ type argRule struct{ allowed, required []string }
 var clickRule = argRule{allowed: []string{argCoordinate, argModifiers, argScaleID}, required: []string{argCoordinate}}
 
 var argRules = map[string]argRule{
-	actScreenshot:     {},
+	actScreens:        {},
+	actScreenshot:     {allowed: []string{argMonitor}},
 	actZoom:           {allowed: []string{argRegion, argScaleID}, required: []string{argRegion}},
 	actLeftClick:      clickRule,
 	actRightClick:     clickRule,
@@ -132,6 +136,7 @@ type actionArgs struct {
 	Keys       string   `json:"keys"`
 	Repeat     *int64   `json:"repeat"`
 	DurationMS int64    `json:"duration_ms"`
+	Monitor    *int64   `json:"monitor"`
 }
 
 // parseAction checks the arguments of action against 27 6.4 and returns the members to send. A
@@ -198,6 +203,9 @@ func checkValues(action string, m map[string]json.RawMessage, a actionArgs) erro
 		if a.DurationMS < 0 {
 			return fmt.Errorf("duration_ms of wait must be at least 0")
 		}
+	}
+	if a.Monitor != nil && *a.Monitor < 0 {
+		return fmt.Errorf("monitor of %s must be at least 0", action)
 	}
 	return nil
 }
@@ -276,11 +284,14 @@ var argSchemas = map[string]map[string]any{
 	argKeys:       {keyType: typeString, keyMinLength: 1, keyDescription: "a key or combination, for example cmd+shift+t, Return or F5"},
 	argRepeat:     {keyType: typeInteger, keyMinimum: 1, keyDescription: "how often to press; the host caps it"},
 	argDurationMS: {keyType: typeInteger, keyMinimum: 0, keyDescription: "the longest wait in milliseconds; as the last item it ends earlier once the screen is quiet, before it the full time; the host caps it"},
+	argMonitor: {keyType: typeInteger, keyMinimum: 0,
+		keyDescription: "the monitor number from screens: shows that monitor and keeps it for the following images and actions; 0 follows the frontmost window again"},
 }
 
-// actionDescriptions are the descriptions of the thirteen action tools.
+// actionDescriptions are the descriptions of the action tools.
 var actionDescriptions = map[string]string{
-	actScreenshot:     "Take a screenshot of the screen.",
+	actScreens:        "List the monitors (numbered left to right, then top to bottom, the main one marked) and the app windows on each, front to back, with the frontmost window and whether a window is minimized or covered by another. Call it before the first action on a desktop with several monitors and whenever an app is not where you expected it. Choose the monitor of the app with screenshot monitor; never move a window to another monitor (win+shift+arrow keys, dragging a window) unless the owner asked for exactly that.",
+	actScreenshot:     "Take a screenshot of one monitor. Without monitor it shows the monitor of the frontmost window, or the one shown last while that window is minimized or hidden. monitor (a number from screens) shows that monitor and keeps it for the following images and actions until monitor 0 follows the frontmost window again. The text of every image names its monitor and where the frontmost window is.",
 	actZoom:           "Show a region of the screenshot in native resolution as PNG; coordinates of later actions stay in the screenshot's space.",
 	actLeftClick:      "Click the left button at a point.",
 	actRightClick:     "Click the right button at a point.",
@@ -291,7 +302,7 @@ var actionDescriptions = map[string]string{
 	actCursorPosition: "Return the position of the pointer in pixels of the last screenshot.",
 	actScroll:         "Scroll at a point. To move through a page, Page_Down or space with key is often faster.",
 	actType:           "Type text. To open a page, type its full address (a search page with the search words in its address) into the address bar instead of clicking through a start page.",
-	actKey:            "Press and release a key or a key combination. Prefer keys to the pointer in every program: cmd+l (ctrl+l on Windows) for the address bar, cmd+f (ctrl+f) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to close a dialog or menu, the program's own shortcuts (alt opens the menu bar on Windows), Page_Down or space to scroll.",
+	actKey:            "Press and release a key or a key combination. Prefer keys to the pointer in every program: cmd+l (ctrl+l on Windows) for the address bar, cmd+f (ctrl+f) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to close a dialog or menu, the program's own shortcuts (alt opens the menu bar on Windows), Page_Down or space to scroll. Never use keys that move a window to another monitor (win+shift+left or right) unless the owner asked for exactly that; choose the monitor with screenshot monitor instead.",
 	actWait:           "Wait until the screen is quiet, at most duration_ms, then take a screenshot. It ends about 0.3 s after the screen stopped changing (1.5 s when nothing changes at all); a screen that keeps moving (a video, an animation) waits the full duration_ms. Give the time the step usually needs, for example 1500 for a page, more only for a step you expect to be slow. After an action that loads something, put the wait last into the same batch instead of calling it alone. A wait before the last item of a batch waits its full time: use it where the screen can stay still before it is ready, for example while a program starts, before the steps that need it.",
 }
 
@@ -310,7 +321,7 @@ func toolDefs() []toolDef {
 	defs := []toolDef{
 		{Name: toolListDesktops, Title: "List desktops", Description: "List the desktops of the run's owner: name, host ID, platform, online, locked, busy. Pass the host ID to open_session.",
 			InputSchema: schema(nil)},
-		{Name: toolOpenSession, Title: "Open a computer session", Description: "Open the computer session of this run on a desktop, named by its host ID from list_desktops (a unique name works too). Returns the first screenshot of the screen.",
+		{Name: toolOpenSession, Title: "Open a computer session", Description: "Open the computer session of this run on a desktop, named by its host ID from list_desktops (a unique name works too). Returns the overview of the monitors with the apps on each (as screens) and the first screenshot. Look where the app you need is before the first click, and choose its monitor with screenshot monitor.",
 			InputSchema: schema(map[string]any{"desktop": map[string]any{keyType: typeString, keyMinLength: 1, keyDescription: "the desktop's name or host ID"}}, "desktop")},
 	}
 	for _, a := range actions {

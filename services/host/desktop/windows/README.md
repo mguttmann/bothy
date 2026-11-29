@@ -26,7 +26,7 @@ Every platform call sits behind one interface of `platform.hpp` (brief CU-02 ite
 
 | Interface | Win32 implementation |
 |---|---|
-| `Capturer` | DXGI Desktop Duplication of the monitor with the foreground window (a pointer-only frame without desktop image is skipped, `duplication.hpp`), GDI `BitBlt` as fallback, WIC encoding in memory (JPEG or PNG) |
+| `Capturer` | the monitors and the app windows in z-order for the choice of the core (`screens.hpp`, decisions.d/FIX-CU-MONITOR.md: the chosen monitor, else the foreground window's, else the one shown last); DXGI Desktop Duplication of that monitor (a pointer-only frame without desktop image is skipped, `duplication.hpp`), GDI `BitBlt` as fallback, WIC encoding in memory (JPEG or PNG) |
 | `Injector` | `SendInput` with absolute coordinates over the virtual desktop, `KEYEVENTF_UNICODE` for text, a marker in `dwExtraInfo` |
 | `AppInspector` | foreground window, process, executable name, version resource, Authenticode signer (embedded or catalog) |
 | `LockMonitor` | `WTSRegisterSessionNotification`, `GUID_CONSOLE_DISPLAY_STATE`, the screen saver, `OpenInputDesktop` for the secure desktop |

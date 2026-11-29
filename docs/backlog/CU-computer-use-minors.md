@@ -83,3 +83,48 @@ Collected minors without a reproduced harm; the next run in this area reads and 
   is proven by reading and the core tests only; no CI check clicks the switch with injected input.
 - (28.11., same delta red team) Windows settings window: Enter and Esc send `IDOK` and `IDCANCEL`,
   which `settings_proc` does not handle, so they do nothing (the comment in `win32.hpp` names them).
+- FIX-CU-MONITOR (review of 1052d2242, 28.11.):
+    - macOS lists no minimized windows and reports a frontmost app without a window on screen as
+      `hidden`, Windows reports `minimized` with the monitor (D-FIX-CU-MONITOR-9); the Accessibility
+      API could tell minimized windows on macOS too.
+    - At an older helper `screens` answers `os_refused`, whose help text names the operating system;
+      a code of its own would tell the agent that the helper is older.
+    - The fake helper of `rig_test.go` sends no `view` with a refusal; no host test that the probe
+      under a lock still recognizes a new helper.
+    - The automatic `screens` of `open_session` counts in `action_count` of the chip.
+    - Chapter 27 15 has no CU-T row for the overview, the choice and the pin (the tests exist);
+      27 10.3 does not repeat "overview first".
+    - No host test of its own for `screensOn` after a `screens` that met a locked screen (the C1 test
+      covers the retry).
+    - No test checks that the image after the quiet wait of CU-speed-2 carries `screen` or that a pin
+      holds across a `wait` (red team r3; correct by the one `capture` path).
+- FIX-CU-MONITOR (delta red team of the review fixes, 28.11.):
+    - The fixtures still use well-known app names for the four-monitor case (`server_test.go`,
+      `test_controller.cpp`, `screen-vectors.json`); neutral names would do.
+    - `sendResult` still drops a `cu_result` that `frame.NewResult` refuses for another reason than
+      its length (no real helper produces one); the `os_refused` fallback could cover every error.
+    - Chapter 27 (frame table and 6.5) does not state that `screen.count` equals the monitors of
+      `screens` in one `cu_result`, which `frame` now checks.
+    - The Win32 shift of a minimized window's restored frame from workspace to screen coordinates
+      is read only; no test covers `capturer.cpp`.
+- FIX-CU-MONITOR (delta red team of round 3, 28.11.):
+    - C1 logs the action name as `code` for a result that keeps the action's text before a lost
+      overview (`server.go` `callTool`), as `batch` already does; the kept text still has its
+      `image:` line although the image is dropped.
+- FIX-CU-MONITOR (delta red team of round 4, 28.11.):
+    - Windows `Controller::send` ignores the result of sending the reduced `done` and still
+      reports its image, unlike the last line, which reports a failed write; harmless, because the
+      transport reports the broken channel anyway.
+    - Chapter 27 9.4 (row `done`) names `seq`, `screen` and `view` for the last refusal but not
+      `op` and the empty `app` that go with it.
+- FIX-CU-MONITOR (CodeRabbit on 8df18c75b, 29.11.):
+    - Chapter 27 9.4 (row `done`) allows `view` only when the request asked with `view`, but the op
+      `screens` carries no such flag and both helpers answer it with `view`, which the host needs;
+      the row should state that exception.
+    - The helpers update the monitor shown last at every `done`, a `position` answer included, so
+      a `position` while the frontmost window is visible on another monitor moves the fallback
+      for a later minimized window there although no image showed it (D-FIX-CU-MONITOR-5);
+      only an image result should set it.
+    - Windows `do`: the `view` of the answer is read before the input runs and the app after it,
+      so a click that brings a window on another monitor to the front names the new app with the
+      old monitor; the view should be read after the input.

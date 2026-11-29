@@ -63,6 +63,8 @@ type result struct {
 	scaleID       int64
 	app           frame.App
 	cursor        *frame.Point
+	screen        *frame.ScreenView // the monitor of the image (feature screens)
+	screens       *frame.Screens    // the overview of screens
 }
 
 // inbound is one decoded frame of the host, or the error that ended the reader.
@@ -85,10 +87,17 @@ type session struct {
 	state     string // active or paused
 	ended     *endedError
 	lastScale int64
-	platform  string // the platform the host named in message 2
+	// overviewShown is set once a screens of this session answered ok; until then C1 sends one
+	// before the next action, so the agent gets the overview and every image its monitor line even
+	// when the session opened locked (decisions.d/FIX-CU-MONITOR.md).
+	overviewShown bool
+	platform      string // the platform the host named in message 2
 	// quick is set when message 2 names the feature quick: batch items before the last go
 	// without their settle wait and image (27 6.4).
 	quick bool
+	// screens is set when message 2 names the feature screens: the action screens and the argument
+	// monitor of screenshot exist (decisions.d/FIX-CU-MONITOR.md).
+	screens bool
 }
 
 // attachParams is what attach needs: the grant, the initiator built from the ephemeral key whose
@@ -132,7 +141,7 @@ func attach(ctx context.Context, p attachParams) (*session, error) {
 		return nil, err
 	}
 	s := &session{id: p.grant.SessionID, hostID: p.hostID, desktop: p.desktop, ws: ws, tr: tr, in: make(chan inbound, inboundBuffer),
-		platform: p2.Platform, quick: slices.Contains(p2.Features, featureQuick)}
+		platform: p2.Platform, quick: slices.Contains(p2.Features, featureQuick), screens: slices.Contains(p2.Features, featureScreens)}
 	rctx, rcancel := context.WithCancel(context.WithoutCancel(ctx))
 	s.cancel = rcancel
 	go s.read(rctx)
@@ -189,6 +198,10 @@ func newHTTPClient(roots *x509.CertPool) *http.Client {
 
 // featureQuick is the feature of message 2 for the member quick of cu_action (27 5.1 step 9, 6.4).
 const featureQuick = "quick"
+
+// featureScreens is the feature of message 2 for the action screens, the argument monitor of
+// screenshot and the members screen and screens of cu_result (decisions.d/FIX-CU-MONITOR.md).
+const featureScreens = "screens"
 
 // message2 is the payload of message 2 as C1 reads it; an older host names no features.
 type message2 struct {
@@ -438,7 +451,8 @@ func (s *session) do(ctx context.Context, action string, args json.RawMessage, q
 	if err != nil {
 		return result{}, err
 	}
-	out := result{code: r.Code, width: r.Width, height: r.Height, scaleID: r.ScaleID, app: r.App, cursor: r.Cursor}
+	out := result{code: r.Code, width: r.Width, height: r.Height, scaleID: r.ScaleID, app: r.App, cursor: r.Cursor, screen: r.Screen,
+		screens: r.Screens}
 	if r.Image {
 		if out.img, out.format, err = s.image(ctx, r); err != nil {
 			return result{}, err

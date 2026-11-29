@@ -42,6 +42,11 @@ public final class HelperController {
     private var reported: [String: JSONValue] = [:]
     /// The geometry of the last screen read, for the `screen` member of answers that read none.
     private var lastScreen = ScreenGeometry.unknown
+    /// The monitor of the shown session (Screens.swift); reset with every new session.
+    private var chooser = ScreenChooser()
+    /// The request being answered asked for the member `view` of `done`; an older host refuses
+    /// unknown members (decisions.d/FIX-CU-MONITOR.md D-FIX-CU-MONITOR-8). `screens` always gets it.
+    private var wantView = false
 
     /// Creates the controller.
     ///
@@ -241,8 +246,9 @@ public final class HelperController {
             // Always switch off: the generation names what the server saw, and a stale
             // disable can only make the person click again, never enable anything.
             if enablement.enabled { switchOff() } else { endLocally() }
-        case "capture", "do", "position":
+        case "capture", "do", "position", "screens":
             guard let seq = message["seq"]?.intValue else { return false }
+            wantView = op == "screens" || message["view"]?.boolValue == true
             request(op: op, seq: seq, message: message)
         default:
             log("channel fault: unknown op")
@@ -271,6 +277,7 @@ public final class HelperController {
             return
         }
         injector.releaseAll()
+        chooser.reset()  // a new session starts by following the frontmost window
         session = (sessionID, agent)
         indicator.show(agentName: agent) { [weak self] in self?.indicatorStopClicked() }
         do {
@@ -316,6 +323,7 @@ public final class HelperController {
     /// step runs even without a session, because the start uses it to clean up after a crash.
     private func endLocally() {
         session = nil
+        chooser.reset()
         interrupt.finish()
         injector.releaseAll()
         indicator.hide()
@@ -339,6 +347,7 @@ public final class HelperController {
         switch op {
         case "capture": capture(seq: seq, message: message)
         case "do": perform(seq: seq, message: message)
+        case "screens": screens(seq: seq)
         default: position(seq: seq)
         }
     }
@@ -360,14 +369,33 @@ public final class HelperController {
             answer(seq: seq, code: .osRefused)
             return
         }
-        let screen: ScreenGeometry
+        let desktop: DesktopInfo
         do {
-            screen = try capturer.activeScreen()
-            lastScreen = screen
+            desktop = try capturer.desktop(withApps: false)
         } catch {
+            chooser.lost()
             answer(seq: seq, code: .osRefused)
             return
         }
+        if let value = message["monitor"] {
+            // The agent's choice (decisions.d/FIX-CU-MONITOR.md): a number of the overview pins
+            // that monitor for the session, 0 follows the frontmost window again.
+            guard let number = value.intValue, number >= 0, number <= Int64(Int32.max),
+                chooser.choose(desktop, number: Int(number))
+            else {
+                answer(seq: seq, code: .invalidAction)
+                return
+            }
+        }
+        guard let view = chooser.view(desktop) else {
+            answer(seq: seq, code: .osRefused)
+            return
+        }
+        // The app of the answer is the one of this observation, not of the moment after the
+        // capture: app and monitor of one answer belong together.
+        let app = appInspector.frontmostApp()
+        let screen = view.screen
+        lastScreen = screen
         var region: Rect?
         if let value = message["region"] {
             guard let x = value["x"]?.doubleValue, let y = value["y"]?.doubleValue,
@@ -401,15 +429,30 @@ public final class HelperController {
             answer(seq: seq, code: .osRefused)
             return
         }
-        answer(
-            seq: seq, code: .ok, screen: screen,
+        let announced = answer(
+            seq: seq, code: .ok, view: view, app: app,
             extra: [
                 "image": [
                     "format": .string(format.rawValue), "width": .int(Int64(size.width)),
                     "height": .int(Int64(size.height)), "bytes": .int(Int64(bytes.count)),
                 ]
             ])
-        send(frame: .image(bytes))
+        // The image follows only a done that announced it (a refused one does not).
+        if announced { send(frame: .image(bytes)) }
+    }
+
+    private func screens(seq: Int64) {
+        guard let desktop = try? capturer.desktop(withApps: true) else {
+            chooser.lost()
+            answer(seq: seq, code: .osRefused)
+            return
+        }
+        guard let view = chooser.view(desktop) else {
+            answer(seq: seq, code: .osRefused)
+            return
+        }
+        lastScreen = view.screen
+        answer(seq: seq, code: .ok, view: view, extra: ["screens": Screens.overview(desktop).json])
     }
 
     private func position(seq: Int64) {
@@ -589,23 +632,36 @@ public final class HelperController {
 
     // MARK: Answers and reports
 
-    /// Sends a `done` with the frontmost app and the screen geometry (27 9.4).
+    /// Sends a `done` with the frontmost app, the screen geometry and the `view` of the monitor
+    /// shown (27 9.4, decisions.d/FIX-CU-MONITOR.md).
+    /// - Returns: true when the `done` that went out announces an image.
+    @discardableResult
     private func answer(
-        seq: Int64, code: ResultCode, screen: ScreenGeometry? = nil, extra: [String: JSONValue] = [:]
-    ) {
-        let geometry = screen ?? currentScreen()
-        let app = code == .screenLocked ? AppIdentity.unknown : appInspector.frontmostApp()
+        seq: Int64, code: ResultCode, view: ScreenView? = nil, app observed: AppIdentity? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> Bool {
+        let shown = view ?? currentView()
+        let app = code == .screenLocked ? AppIdentity.unknown : observed ?? appInspector.frontmostApp()
         var members: [String: JSONValue] = [
             "op": "done", "seq": .int(seq), "code": .string(code.rawValue), "app": app.json,
-            "screen": geometry.json,
+            "screen": shown?.screen.json ?? lastScreen.json,
         ]
+        if let shown, wantView { members["view"] = shown.json }
         members.merge(extra) { _, new in new }
-        send(.object(members))
+        return send(.object(members))
     }
 
-    private func currentScreen() -> ScreenGeometry {
-        if let screen = try? capturer.activeScreen() { lastScreen = screen }
-        return lastScreen
+    /// The monitor shown now; nil when the platform reports none (the last geometry stands in).
+    private func currentView() -> ScreenView? {
+        guard let desktop = try? capturer.desktop(withApps: false) else {
+            chooser.lost()
+            return nil
+        }
+        guard let view = chooser.view(desktop) else {
+            return nil
+        }
+        lastScreen = view.screen
+        return view
     }
 
     private func helloMembers() -> [String: JSONValue] {
@@ -633,8 +689,52 @@ public final class HelperController {
         send(.object(changed))
     }
 
-    private func send(_ message: JSONValue) {
+    /// Sends message; a `done` beyond the frame limit goes out reduced or refused.
+    /// - Returns: true when the message that went out announces an image (`image` member).
+    @discardableResult
+    private func send(_ message: JSONValue) -> Bool {
+        if message["op"] == "done", case .frameTooLarge? = encodingError(message),
+            let members = message.objectValue
+        {
+            // An answer beyond host_service.computer_frame_max_bytes would close the channel and
+            // end the session. The variable parts go: the app (a very long identity) and the
+            // overview, whose loss makes the answer os_refused; every other answer keeps its code,
+            // so an input that ran still says ok, and a capture keeps its image member.
+            var reduced = members
+            reduced["app"] = AppIdentity.unknown.json
+            if reduced.removeValue(forKey: "screens") != nil {
+                reduced["code"] = .string(ResultCode.osRefused.rawValue)
+            }
+            if encodingError(.object(reduced)) == nil {
+                send(frame: .message(.object(reduced)))
+                return reduced["image"] != nil
+            }
+            var refused: [String: JSONValue] = [
+                "op": "done", "code": .string(ResultCode.osRefused.rawValue), "app": AppIdentity.unknown.json,
+            ]
+            for name in ["seq", "screen", "view"] {
+                if let value = message[name] { refused[name] = value }
+            }
+            // Below the size of any answer (a limit only tests set) nothing can go out.
+            if encodingError(.object(refused)) == nil {
+                send(frame: .message(.object(refused)))
+                return false
+            }
+        }
         send(frame: .message(message))
+        return message["image"] != nil
+    }
+
+    /// The error encoding message would raise; nil when it fits a frame.
+    private func encodingError(_ message: JSONValue) -> ChannelError? {
+        do {
+            _ = try codec.encode(.message(message))
+            return nil
+        } catch let error as ChannelError {
+            return error
+        } catch {
+            return .invalidJSON
+        }
     }
 
     private func send(frame: Frame) {

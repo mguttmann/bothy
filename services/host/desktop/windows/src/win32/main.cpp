@@ -37,9 +37,9 @@ struct App {
                    info, &interrupt) {}
 
   Interrupt interrupt;
-  Win32Capturer capturer;
+  Win32AppInspector apps;  // before the capturer, which names the apps of its window list
+  Win32Capturer capturer{apps};
   Win32Injector injector;
-  Win32AppInspector apps;
   Win32LockMonitor lock;
   Win32Waker waker;
   Win32EscTap esc_tap;

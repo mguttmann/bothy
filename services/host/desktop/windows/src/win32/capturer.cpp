@@ -7,6 +7,7 @@
 #include "win32.hpp"  // first: windows.h must precede the other Windows headers
 
 #include <d3d11.h>
+#include <dwmapi.h>
 #include <dxgi1_2.h>
 
 #include "bothy/helper/duplication.hpp"
@@ -148,16 +149,130 @@ bool capture_gdi(const RECT& r, std::vector<std::uint8_t>& out) {
 
 }  // namespace
 
-std::optional<ScreenInfo> Win32Capturer::screen() {
-  HWND foreground = GetForegroundWindow();
-  HMONITOR monitor = foreground != nullptr ? MonitorFromWindow(foreground, MONITOR_DEFAULTTOPRIMARY)
-                                           : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+namespace {
+
+struct MonitorList {
+  std::vector<ScreenInfo> monitors;
+  std::size_t main = 0;
+};
+
+BOOL CALLBACK add_monitor(HMONITOR monitor, HDC, LPRECT, LPARAM data) {
+  auto* list = reinterpret_cast<MonitorList*>(data);
   MONITORINFO mi{};
   mi.cbSize = sizeof mi;
-  if (monitor == nullptr || !GetMonitorInfoW(monitor, &mi)) return std::nullopt;
+  if (!GetMonitorInfoW(monitor, &mi)) return TRUE;
   const RECT& r = mi.rcMonitor;
-  return ScreenInfo{static_cast<double>(r.left), static_cast<double>(r.top),
-                    static_cast<double>(r.right - r.left), static_cast<double>(r.bottom - r.top), 1.0};
+  if ((mi.dwFlags & MONITORINFOF_PRIMARY) != 0) list->main = list->monitors.size();
+  list->monitors.push_back(ScreenInfo{static_cast<double>(r.left), static_cast<double>(r.top),
+                                      static_cast<double>(r.right - r.left), static_cast<double>(r.bottom - r.top), 1.0});
+  return TRUE;
+}
+
+bool cloaked(HWND w) {
+  DWORD value = 0;
+  return SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &value, sizeof value)) && value != 0;
+}
+
+std::wstring class_of(HWND w) {
+  wchar_t name[64] = {};
+  int n = GetClassNameW(w, name, 64);
+  return std::wstring(name, n > 0 ? static_cast<std::size_t>(n) : 0);
+}
+
+// The desktop itself: a foreground desktop is "no window" (the monitor shown last stays).
+bool is_desktop(HWND w) {
+  std::wstring c = class_of(w);
+  return c == L"Progman" || c == L"WorkerW";
+}
+
+bool is_taskbar(HWND w) {
+  std::wstring c = class_of(w);
+  return c == L"Shell_TrayWnd" || c == L"Shell_SecondaryTrayWnd";
+}
+
+// A window of the alt-tab kind: unowned or marked as an app window, no tool window, activatable.
+bool is_app_window(HWND w) {
+  auto ex = static_cast<DWORD>(GetWindowLongPtrW(w, GWL_EXSTYLE));
+  if ((ex & WS_EX_APPWINDOW) != 0) return true;
+  if ((ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) != 0) return false;
+  return GetWindow(w, GW_OWNER) == nullptr;
+}
+
+// The frame a person sees: the DWM frame without the invisible resize borders; for a minimized
+// window the frame it returns to. Its placement is in workspace coordinates unless it is a tool
+// window: shifted by the offset of the work area of its monitor (a taskbar or app bar on the left
+// or top), it is in screen coordinates like every other frame.
+std::optional<Rect> frame_of(HWND w, bool minimized) {
+  RECT r{};
+  if (minimized) {
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof wp;
+    if (!GetWindowPlacement(w, &wp)) return std::nullopt;
+    r = wp.rcNormalPosition;
+    auto ex = static_cast<DWORD>(GetWindowLongPtrW(w, GWL_EXSTYLE));
+    MONITORINFO mi{};
+    mi.cbSize = sizeof mi;
+    if ((ex & WS_EX_TOOLWINDOW) == 0 &&
+        GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi) != FALSE) {
+      OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+    }
+  } else if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)) && !GetWindowRect(w, &r)) {
+    return std::nullopt;
+  }
+  if (r.right <= r.left || r.bottom <= r.top) return std::nullopt;
+  return Rect{static_cast<double>(r.left), static_cast<double>(r.top), static_cast<double>(r.right - r.left),
+              static_cast<double>(r.bottom - r.top)};
+}
+
+struct WindowScan {
+  HWND foreground = nullptr;
+  DWORD own_process = 0;
+  std::vector<HWND> windows;  // front to back
+};
+
+BOOL CALLBACK add_window(HWND w, LPARAM data) {
+  auto* scan = reinterpret_cast<WindowScan*>(data);
+  DWORD pid = 0;
+  GetWindowThreadProcessId(w, &pid);
+  if (pid == scan->own_process || !IsWindowVisible(w) || cloaked(w) || is_desktop(w)) return TRUE;
+  // The foreground window is always listed when a person can see it (a dialog, the taskbar), so
+  // the choice follows it; every other window only when it is an app window.
+  bool front = w == scan->foreground;
+  if (!front && (is_taskbar(w) || !is_app_window(w))) return TRUE;
+  scan->windows.push_back(w);
+  return TRUE;
+}
+
+}  // namespace
+
+std::optional<DesktopInfo> Win32Capturer::desktop(bool with_apps) {
+  MonitorList list;
+  EnumDisplayMonitors(nullptr, nullptr, add_monitor, reinterpret_cast<LPARAM>(&list));
+  if (list.monitors.empty()) return std::nullopt;
+  DesktopInfo d;
+  d.monitors = std::move(list.monitors);
+  d.main = list.main;
+  WindowScan scan;
+  scan.foreground = GetForegroundWindow();
+  scan.own_process = GetCurrentProcessId();
+  EnumWindows(add_window, reinterpret_cast<LPARAM>(&scan));
+  for (HWND w : scan.windows) {
+    bool minimized = IsIconic(w) != FALSE;
+    std::optional<Rect> frame = frame_of(w, minimized);
+    if (!frame) continue;
+    d.windows.push_back(WindowInfo{*frame, with_apps ? apps_.identify(w) : AppIdentity{}, minimized, w == scan.foreground});
+  }
+  // A foreground window that is not shown (cloaked, invisible, without a frame) is hidden; the
+  // desktop, the helper's own window or none at all is no frontmost window.
+  HWND f = scan.foreground;
+  bool listed = false;
+  for (const WindowInfo& w : d.windows) listed = listed || w.frontmost;
+  if (f != nullptr && !listed && !is_desktop(f)) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(f, &pid);
+    d.front_hidden = pid != scan.own_process;
+  }
+  return d;
 }
 
 std::optional<std::vector<std::uint8_t>> Win32Capturer::capture(const CaptureRequest& request) {

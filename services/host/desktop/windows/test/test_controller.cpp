@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "bothy/helper/codec.hpp"
 #include "bothy/helper/controller.hpp"
 #include "check.hpp"
 #include "fakes.hpp"
@@ -785,4 +786,246 @@ CHECK_TEST(an_injected_click_on_the_switch_never_switches_on) {
   rig.controller.on_switch_clicked(false);  // the person
   CHECK(rig.store.stored.enabled);
   CHECK_EQ(rig.store.stored.generation, gen + 1);
+}
+
+namespace {
+
+// The four monitors of the test layout in the order Windows reports them: main, above, right, left
+// (decisions.d/FIX-CU-MONITOR.md), with a frontmost window on the main monitor.
+DesktopInfo four_monitors() {
+  DesktopInfo d;
+  d.monitors = {ScreenInfo{0, 0, 2560, 1440, 1}, ScreenInfo{3, -1440, 2560, 1440, 1},
+                ScreenInfo{2560, 0, 2560, 1440, 1}, ScreenInfo{-2560, 0, 2560, 1440, 1.5}};
+  d.main = 0;
+  d.windows = {WindowInfo{Rect{1280, 0, 1280, 1400}, AppIdentity{"client.exe", "Chat Client", ""}, false, true},
+               WindowInfo{Rect{-2568, -8, 2576, 1456}, AppIdentity{"chrome.exe", "Google Chrome", ""}, false, false}};
+  return d;
+}
+
+// A capture of a host that asks for the view (decisions.d/FIX-CU-MONITOR.md D-FIX-CU-MONITOR-8).
+Value capture_with_view(std::int64_t seq) {
+  Value f = capture_frame(seq);
+  f.set("view", true);
+  return f;
+}
+
+Value view_of(std::int64_t monitor, bool main, bool chosen, const char* front, std::int64_t front_monitor) {
+  return Value::object({{"monitor", monitor},
+                        {"count", 4},
+                        {"main", main},
+                        {"chosen", chosen},
+                        {"front", front},
+                        {"front_monitor", front_monitor}});
+}
+
+}  // namespace
+
+CHECK_TEST(capture_follows_the_frontmost_window_and_says_which_monitor) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  CHECK(rig.host(capture_frame(9)));
+  CHECK(!rig.channel.objects.back().find("view"));  // an older host does not ask for it
+  rig.capturer.requests.clear();
+  CHECK(rig.host(capture_with_view(1)));
+  REQUIRE(rig.capturer.requests.size() == 1);
+  CHECK_EQ(rig.capturer.requests[0].screen.x, 0.0);
+  Value done = rig.channel.objects[rig.channel.objects.size() - 1];
+  REQUIRE(done.find("view"));
+  CHECK(*done.find("view") == view_of(2, true, false, "visible", 2));
+  CHECK_EQ(rig.capturer.desktops_with_apps, 0);
+}
+
+CHECK_TEST(capture_with_a_monitor_pins_it_for_capture_and_input) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  Value pin = capture_with_view(1);
+  pin.set("monitor", 1);  // the left monitor, numbered first
+  CHECK(rig.host(pin));
+  REQUIRE(rig.capturer.requests.size() == 1);
+  const CaptureRequest& req = rig.capturer.requests[0];
+  CHECK_EQ(req.screen.x, -2560.0);
+  CHECK_EQ(req.screen.scale, 1.5);
+  CHECK(req.source == (PixelRect{0, 0, 3840, 2160}));
+  CHECK(*rig.channel.objects[rig.channel.objects.size() - 1].find("view") == view_of(1, false, true, "visible", 2));
+  // Input and its answer stay on the chosen monitor, whatever the frontmost window does.
+  CHECK(rig.host(do_frame(2, "mouse_move", {{"x", -2000}, {"y", 300}, {"view", true}})));
+  Value done = rig.channel.last();
+  CHECK_EQ(code_of(done), std::string("ok"));
+  CHECK_EQ(done.find("screen")->find("x")->as_number(), -2560.0);
+  CHECK(*done.find("view") == view_of(1, false, true, "visible", 2));
+  REQUIRE(!rig.injector.events.empty());
+  CHECK_EQ(rig.injector.events.back().point.x, -2000.0);
+  // 0 follows the frontmost window again.
+  Value follow = capture_with_view(3);
+  follow.set("monitor", 0);
+  CHECK(rig.host(follow));
+  CHECK_EQ(rig.capturer.requests.back().screen.x, 0.0);
+  CHECK(*rig.channel.objects[rig.channel.objects.size() - 1].find("view") == view_of(2, true, false, "visible", 2));
+}
+
+CHECK_TEST(capture_with_an_unknown_monitor_is_invalid_and_captures_nothing) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  for (Value m : {Value(5), Value(-1), Value("2")}) {
+    Value f = capture_frame(1);
+    f.set("monitor", m);
+    CHECK(rig.host(f));
+    CHECK_EQ(code_of(rig.channel.last()), std::string("invalid_action"));
+  }
+  CHECK(rig.capturer.requests.empty());
+}
+
+CHECK_TEST(a_new_session_follows_the_frontmost_window_again) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  Value pin = capture_frame(1);
+  pin.set("monitor", 4);
+  CHECK(rig.host(pin));
+  CHECK_EQ(rig.capturer.requests.back().screen.x, 2560.0);
+  rig.host(Value::object({{"op", "show"}, {"session_id", "s2"}, {"agent_name", "Builder"}}));
+  CHECK(rig.host(capture_frame(2)));
+  CHECK_EQ(rig.capturer.requests.back().screen.x, 0.0);
+}
+
+CHECK_TEST(screens_answers_the_overview_and_the_view) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 7}})));
+  Value done = rig.channel.last();
+  CHECK_EQ(code_of(done), std::string("ok"));
+  CHECK_EQ(done.find("seq")->as_integer(), 7);
+  CHECK(*done.find("view") == view_of(2, true, false, "visible", 2));
+  const Value* screens = done.find("screens");
+  REQUIRE(screens);
+  const Value::Array& monitors = screens->find("monitors")->as_array();
+  REQUIRE(monitors.size() == 4);
+  CHECK(monitors[0] == Value::object({{"x", -2560.0}, {"y", 0.0}, {"width", 2560.0}, {"height", 1440.0}, {"scale", 1.5}, {"main", false}}));
+  CHECK(*monitors[1].find("main") == Value(true));
+  const Value::Array& windows = screens->find("windows")->as_array();
+  REQUIRE(windows.size() == 2);
+  CHECK(windows[0] == Value::object({{"app", Value::object({{"id", "client.exe"}, {"name", "Chat Client"}, {"signer", ""}})},
+                                     {"monitor", 2},
+                                     {"state", "visible"},
+                                     {"frontmost", true}}));
+  CHECK_EQ(str(windows[1], "state"), std::string("visible"));
+  CHECK_EQ(windows[1].find("monitor")->as_integer(), 1);
+  CHECK(rig.capturer.requests.empty());  // the overview captures no image
+  CHECK_EQ(rig.capturer.desktops_with_apps, 1);  // only the overview names every window's app
+}
+
+CHECK_TEST(a_pin_ends_when_no_monitor_is_reported) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  Value pin = capture_with_view(1);
+  pin.set("monitor", 1);
+  CHECK(rig.host(pin));
+  CHECK(*rig.channel.objects[rig.channel.objects.size() - 1].find("view") == view_of(1, false, true, "visible", 2));
+  rig.capturer.desktop_info.reset();
+  rig.capturer.screen_info.reset();
+  CHECK(rig.host(capture_with_view(2)));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("os_refused"));
+  // The same monitors come back: the pin ended with them, the helper follows again.
+  rig.capturer.desktop_info = four_monitors();
+  CHECK(rig.host(capture_with_view(3)));
+  CHECK(*rig.channel.objects[rig.channel.objects.size() - 1].find("view") == view_of(2, true, false, "visible", 2));
+}
+
+CHECK_TEST(the_app_of_an_image_is_the_one_of_its_monitor_choice) {
+  Rig rig;
+  rig.show();
+  rig.capturer.desktop_info = four_monitors();
+  rig.capturer.during_capture = [&rig] { rig.apps.app = AppIdentity{"chrome.exe", "Google Chrome", ""}; };
+  CHECK(rig.host(capture_with_view(1)));
+  const Value& done = rig.channel.objects[rig.channel.objects.size() - 1];
+  CHECK_EQ(code_of(done), std::string("ok"));
+  CHECK_EQ(done.find("app")->find("id")->as_string(), std::string("editor.exe"));
+}
+
+CHECK_TEST(an_answer_beyond_the_frame_limit_is_refused_not_dropped) {
+  HelperInfo info{"1.2.3", "alex", "development"};
+  info.frame_max_bytes = 4096;
+  Rig rig(true, info);
+  rig.show();
+  DesktopInfo d = four_monitors();
+  const std::string long_name(200, 'n');
+  for (int i = 0; i < 40; ++i)
+    d.windows.push_back(WindowInfo{Rect{0, 0, 100, 100}, AppIdentity{long_name, long_name, ""}, false, false});
+  rig.capturer.desktop_info = d;
+  CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 9}})));
+  Value done = rig.channel.last();
+  CHECK_EQ(code_of(done), std::string("os_refused"));
+  CHECK_EQ(done.find("seq")->as_integer(), 9);
+  CHECK(done.find("screens") == nullptr);
+  REQUIRE(encode_object(done, info.frame_max_bytes).has_value());
+  // An answer that fits goes out unchanged.
+  rig.capturer.desktop_info = four_monitors();
+  CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 10}})));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("ok"));
+}
+
+CHECK_TEST(an_answer_beyond_the_frame_limit_keeps_its_code_and_image_without_the_app) {
+  HelperInfo info{"1.2.3", "alex", "development"};
+  info.frame_max_bytes = 600;
+  Rig rig(true, info);
+  rig.show();
+  const std::string long_id(1000, 'n');
+  rig.apps.app = AppIdentity{long_id, "Editor", ""};
+  // A capture: the done goes out with its code and image member, the app left empty, and its
+  // image follows.
+  CHECK(rig.host(capture_frame(1)));
+  Value done = rig.channel.last();
+  CHECK_EQ(code_of(done), std::string("ok"));
+  CHECK(done.find("image") != nullptr);
+  CHECK_EQ(done.find("app")->find("id")->as_string(), std::string(""));
+  CHECK_EQ(rig.channel.images.size(), std::size_t{1});
+  REQUIRE(rig.channel.order.size() >= 2);
+  CHECK_EQ(rig.channel.order[rig.channel.order.size() - 2], 1);
+  CHECK_EQ(rig.channel.order.back(), 2);
+  // An input that ran says ok, not os_refused.
+  CHECK(rig.host(do_frame(2, "mouse_move", {{"x", 10}, {"y", 20}})));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("ok"));
+  CHECK(!rig.injector.events.empty());
+}
+
+CHECK_TEST(a_refused_capture_sends_no_image) {
+  // A limit that holds the refusal but not the done with its image member: the image stays back,
+  // so the host never reads an image no done announced.
+  Rig probe;
+  probe.show();
+  CHECK(probe.host(capture_frame(1)));
+  Value ok = probe.channel.last();
+  Value reduced = ok;
+  reduced.set("app", Value::object({{"id", ""}, {"name", ""}, {"signer", ""}}));
+  Value minimal = Value::object({{"op", "done"}, {"code", "os_refused"},
+                                 {"app", Value::object({{"id", ""}, {"name", ""}, {"signer", ""}})},
+                                 {"seq", 1}, {"screen", *ok.find("screen")}});
+  std::uint64_t limit = 16;
+  while (!encode_object(minimal, limit).has_value()) ++limit;
+  REQUIRE(!encode_object(reduced, limit).has_value());
+  HelperInfo info{"1.2.3", "alex", "development"};
+  info.frame_max_bytes = limit;
+  Rig rig(true, info);
+  rig.show();
+  rig.apps.app = AppIdentity{std::string(1000, 'n'), "Editor", ""};
+  CHECK(rig.host(capture_frame(1)));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("os_refused"));
+  CHECK(rig.channel.last().find("image") == nullptr);
+  CHECK(rig.channel.images.empty());
+}
+
+CHECK_TEST(screens_without_a_session_or_desktop_is_refused) {
+  Rig rig;
+  CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 1}})));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("invalid_action"));
+  rig.show();
+  rig.capturer.screen_info.reset();
+  CHECK(rig.host(Value::object({{"op", "screens"}, {"seq", 2}})));
+  CHECK_EQ(code_of(rig.channel.last()), std::string("os_refused"));
+  CHECK(!rig.host(Value::object({{"op", "screens"}})));
 }

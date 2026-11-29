@@ -62,17 +62,72 @@ type Point struct {
 	Y int64 `json:"y"`
 }
 
+// Front states of the frontmost window (ScreenView.Front, ScreenWindow.State;
+// decisions.d/FIX-CU-MONITOR.md).
+const (
+	FrontVisible   = "visible"
+	FrontCovered   = "covered"
+	FrontMinimized = "minimized"
+	FrontHidden    = "hidden"
+	FrontNone      = "none"
+)
+
+// ScreenView says which monitor an image shows: its number (from 1, left to right, then top to
+// bottom), the count, whether it is the main monitor, whether the agent chose it (else it follows
+// the frontmost window), its rectangle in screen space, and the state and monitor of the frontmost
+// window (0 for none).
+type ScreenView struct {
+	Monitor      int64   `json:"monitor"`
+	Count        int64   `json:"count"`
+	Main         bool    `json:"main"`
+	Chosen       bool    `json:"chosen"`
+	X            float64 `json:"x"`
+	Y            float64 `json:"y"`
+	Width        float64 `json:"width"`
+	Height       float64 `json:"height"`
+	Front        string  `json:"front"`
+	FrontMonitor int64   `json:"front_monitor"`
+}
+
+// ScreenMonitor is one monitor of the overview, in numbered order.
+type ScreenMonitor struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+	Scale  float64 `json:"scale"`
+	Main   bool    `json:"main"`
+}
+
+// ScreenWindow is one top-level app window of the overview, front to back.
+type ScreenWindow struct {
+	App       App    `json:"app"`
+	Monitor   int64  `json:"monitor"`
+	State     string `json:"state"`
+	Frontmost bool   `json:"frontmost"`
+}
+
+// Screens is the overview of the action screens.
+type Screens struct {
+	Monitors []ScreenMonitor `json:"monitors"`
+	Windows  []ScreenWindow  `json:"windows"`
+}
+
 // Result is the body of cu_result. Image tells whether image frames follow; Width, Height and
-// ScaleID name the image (zero without one); Cursor is set only for cursor_position.
+// ScaleID name the image (zero without one); Cursor is set only for cursor_position. Screen and
+// Screens go only to a device that sent the action screens (feature screens, 27 6.3): Screen with
+// every image and with screens, Screens with screens.
 type Result struct {
-	Seq     int64  `json:"seq"`
-	Code    string `json:"code"`
-	Image   bool   `json:"image"`
-	Width   int64  `json:"width"`
-	Height  int64  `json:"height"`
-	ScaleID int64  `json:"scale_id"`
-	App     App    `json:"app"`
-	Cursor  *Point `json:"cursor,omitempty"`
+	Seq     int64       `json:"seq"`
+	Code    string      `json:"code"`
+	Image   bool        `json:"image"`
+	Width   int64       `json:"width"`
+	Height  int64       `json:"height"`
+	ScaleID int64       `json:"scale_id"`
+	App     App         `json:"app"`
+	Cursor  *Point      `json:"cursor,omitempty"`
+	Screen  *ScreenView `json:"screen,omitempty"`
+	Screens *Screens    `json:"screens,omitempty"`
 }
 
 // ImageBegin is the body of cu_image_begin; Bytes is the sum of the data frames that follow.
@@ -103,7 +158,7 @@ const (
 // members are the required and optional members of each JSON body.
 var members = map[Type]struct{ required, optional []string }{
 	TypeCUAction:     {required: []string{memberSeq, "action", "args"}, optional: []string{"quick"}},
-	TypeCUResult:     {required: []string{memberSeq, "code", "image", memberWidth, memberHeight, memberScaleID, "app"}, optional: []string{"cursor"}},
+	TypeCUResult:     {required: []string{memberSeq, "code", "image", memberWidth, memberHeight, memberScaleID, "app"}, optional: []string{"cursor", "screen", "screens"}},
 	TypeCUImageBegin: {required: []string{memberSeq, "format", memberWidth, memberHeight, memberScaleID, "bytes"}},
 	TypeCUState:      {required: []string{"state", "reason"}},
 }
@@ -225,7 +280,9 @@ func valid(t Type, body []byte) bool {
 		return strict(body, &a) == nil && a.Seq >= 1 && a.Action != "" && isObject(a.Args)
 	case TypeCUResult:
 		var r Result
-		return strict(body, &r) == nil && r.Seq >= 0 && r.Code != "" && r.Width >= 0 && r.Height >= 0 && r.ScaleID >= 0
+		return strict(body, &r) == nil && r.Seq >= 0 && r.Code != "" && r.Width >= 0 && r.Height >= 0 && r.ScaleID >= 0 &&
+			ValidScreenView(r.Screen) && ValidScreens(r.Screens) &&
+			(r.Screen == nil || r.Screens == nil || r.Screen.Count == int64(len(r.Screens.Monitors)))
 	case TypeCUImageBegin:
 		var b ImageBegin
 		return strict(body, &b) == nil && (b.Format == FormatJPEG || b.Format == FormatPNG) && b.Width > 0 && b.Height > 0 &&
@@ -236,6 +293,38 @@ func valid(t Type, body []byte) bool {
 	default:
 		return false
 	}
+}
+
+var frontStates = []string{FrontVisible, FrontCovered, FrontMinimized, FrontHidden, FrontNone}
+
+// ValidScreenView checks the member screen of cu_result: a monitor of the count, a front monitor of the
+// count or 0, a known front state and a positive size.
+func ValidScreenView(v *ScreenView) bool {
+	return v == nil || (v.Count >= 1 && v.Monitor >= 1 && v.Monitor <= v.Count && v.FrontMonitor >= 0 &&
+		v.FrontMonitor <= v.Count && slices.Contains(frontStates, v.Front) && v.Width > 0 && v.Height > 0)
+}
+
+// ValidScreens checks the member screens of cu_result: at least one monitor of positive size, and
+// every window on one of them with a window state.
+func ValidScreens(s *Screens) bool {
+	if s == nil {
+		return true
+	}
+	if len(s.Monitors) == 0 {
+		return false
+	}
+	for _, m := range s.Monitors {
+		if m.Width <= 0 || m.Height <= 0 || m.Scale <= 0 {
+			return false
+		}
+	}
+	for _, w := range s.Windows {
+		if w.Monitor < 1 || w.Monitor > int64(len(s.Monitors)) ||
+			(w.State != FrontVisible && w.State != FrontCovered && w.State != FrontMinimized) {
+			return false
+		}
+	}
+	return true
 }
 
 // object decodes b as exactly one JSON object without null members and without trailing data.

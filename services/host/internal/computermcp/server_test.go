@@ -21,7 +21,8 @@ import (
 var wantTools = map[string]struct{ props, required []string }{
 	"list_desktops":   {},
 	"open_session":    {props: []string{"desktop"}, required: []string{"desktop"}},
-	"screenshot":      {},
+	"screens":         {},
+	"screenshot":      {props: []string{"monitor"}},
 	"zoom":            {props: []string{"region", "scale_id"}, required: []string{"region"}},
 	"left_click":      {props: []string{"coordinate", "modifiers", "scale_id"}, required: []string{"coordinate"}},
 	"right_click":     {props: []string{"coordinate", "modifiers", "scale_id"}, required: []string{"coordinate"}},
@@ -93,7 +94,8 @@ func TestToolsListEqualsChapter27(t *testing.T) {
 	for _, c := range []struct{ name, phrase string }{
 		{toolBatch, "up to the next decision that needs a look at the screen into one batch, with the wait that follows it as the last item"},
 		{toolListDesktops, "Pass the host ID to open_session"},
-		{toolOpenSession, "Returns the first screenshot"},
+		{toolOpenSession, "the first screenshot"},
+		{actScreens, "never move a window to another monitor"},
 		{actKey, "cmd+l (ctrl+l on Windows)"},
 		{actType, "type its full address"},
 		{actKey, "Tab and shift+Tab between fields"},
@@ -747,4 +749,195 @@ func TestClickBeforeAnyImage(t *testing.T) {
 		t.Errorf("click before an image: %q", res.text())
 	}
 	r.stop()
+}
+
+// TestScreens covers the monitors (decisions.d/FIX-CU-MONITOR.md): open_session at a host with
+// the feature screens returns the overview before the first image, every image names its monitor,
+// screenshot passes monitor, and at an older host screens and monitor are refused before anything
+// is sent.
+func TestScreens(t *testing.T) {
+	view := &frame.ScreenView{Monitor: 2, Count: 4, Main: true, X: 0, Y: 0, Width: 2560, Height: 1440, Front: frame.FrontCovered, FrontMonitor: 1}
+	overview := &frame.Screens{
+		Monitors: []frame.ScreenMonitor{{X: -2560, Width: 2560, Height: 1440, Scale: 1}, {Width: 2560, Height: 1440, Scale: 1, Main: true},
+			{X: 3, Y: -1440, Width: 2560, Height: 1440, Scale: 1}, {X: 2560, Width: 2560, Height: 1440, Scale: 1.5}},
+		Windows: []frame.ScreenWindow{{App: frame.App{ID: "chrome.exe", Name: "Google Chrome"}, Monitor: 1, State: frame.FrontVisible},
+			{App: frame.App{ID: "discord.exe", Name: "Discord"}, Monitor: 1, State: frame.FrontCovered, Frontmost: true},
+			{App: frame.App{ID: "client.exe", Name: "Chat Client"}, Monitor: 2, State: frame.FrontVisible}},
+	}
+	r := newRig(t)
+	r.host.features = []string{"quick", "screens"}
+	r.host.script = func(a frame.Action) []frame.Frame {
+		if a.Action == "screens" {
+			rf, _ := frame.NewResult(frame.Result{Seq: a.Seq, Code: "ok", App: frame.App{ID: "discord.exe", Name: "Discord"}, Screen: view, Screens: overview})
+			return []frame.Frame{rf}
+		}
+		return imageFrames(frame.Result{Seq: a.Seq, Code: "ok", Image: true, Width: 1280, Height: 720, ScaleID: 1,
+			App: frame.App{ID: "discord.exe", Name: "Discord"}, Screen: view}, testImage(100, 1), frame.FormatJPEG)
+	}
+	r.initialize()
+	res := r.call("open_session", map[string]any{"desktop": tDesktopA})
+	text := res.text()
+	for _, want := range []string{
+		"screens: 4 monitor(s), numbered left to right, then top to bottom",
+		"monitor 1: 2560 x 1440 at -2560, 0: Google Chrome (chrome.exe); Discord (discord.exe) [frontmost, covered]",
+		"monitor 2 (main): 2560 x 1440 at 0, 0: Chat Client (client.exe)",
+		"monitor 3: 2560 x 1440 at 3, -1440: no app windows",
+		"screen: monitor 2 of 4 (main), 2560 x 1440 at 0, 0, follows the frontmost window",
+		"frontmost window: on monitor 1, covered by another window (not in this image; screenshot with monitor 1 shows its monitor)",
+		"image: width 1280, height 720, scale_id 1",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("open_session lacks %q:\n%s", want, text)
+		}
+	}
+	if got := r.host.received(); len(got) != 2 || got[0].Action != "screens" || got[1].Action != "screenshot" {
+		t.Fatalf("open_session sent %+v", got)
+	}
+	res = r.call("screenshot", map[string]any{"monitor": 1})
+	if res.IsError || !strings.Contains(res.text(), "screen: monitor 2 of 4") {
+		t.Errorf("screenshot: %s", res.text())
+	}
+	got := r.host.received()
+	if string(got[len(got)-1].Args) != `{"monitor":1}` {
+		t.Errorf("screenshot args %s", got[len(got)-1].Args)
+	}
+	if res := r.call("screenshot", map[string]any{"monitor": -1}); !res.IsError {
+		t.Errorf("monitor -1 accepted")
+	}
+	res = r.call("screens", map[string]any{})
+	if res.IsError || !strings.Contains(res.text(), "monitor 4: 2560 x 1440 at 2560, 0: no app windows") {
+		t.Errorf("screens: %s", res.text())
+	}
+	// A screens item of a batch keeps its overview in its line.
+	res = r.call("batch", map[string]any{"actions": []any{map[string]any{"action": "screens"}, map[string]any{"action": "screenshot"}}})
+	if res.IsError || !strings.Contains(res.text(), "1. screens: ok\nscreens: 4 monitor(s)") {
+		t.Errorf("batch with screens: %s", res.text())
+	}
+	r.stop()
+
+	// A session that opens locked owes the overview: it comes with the first action after.
+	locked := newRig(t)
+	locked.host.features = []string{"quick", "screens"}
+	locked.host.openState = frame.State{State: frame.StatePaused, Reason: "locked"}
+	locked.host.script = r.host.script
+	locked.initialize()
+	if res := locked.call("open_session", map[string]any{"desktop": tDesktopA}); res.IsError || strings.Contains(res.text(), "screens:") {
+		t.Fatalf("locked open_session: %s", res.text())
+	}
+	res = locked.call("screenshot", map[string]any{})
+	if res.IsError || !strings.HasPrefix(res.text(), "screens: 4 monitor(s)") || !strings.Contains(res.text(), "screenshot: ok") {
+		t.Errorf("first screenshot after a locked open: %s", res.text())
+	}
+	res = locked.call("screenshot", map[string]any{})
+	if strings.Contains(res.text(), "screens: 4") {
+		t.Errorf("overview repeated: %s", res.text())
+	}
+	if got := locked.host.received(); len(got) != 3 || got[0].Action != "screens" {
+		t.Errorf("after a locked open the host got %+v", got)
+	}
+	locked.stop()
+
+	// The screen unlocks between the owed overview (screen_locked) and the image: the image
+	// still comes with the overview, never before it.
+	unlocking := newRig(t)
+	unlocking.host.features = []string{"quick", "screens"}
+	unlocking.host.openState = frame.State{State: frame.StatePaused, Reason: "locked"}
+	lockedOnce := true
+	unlocking.host.script = func(a frame.Action) []frame.Frame {
+		if a.Action == "screens" && lockedOnce {
+			lockedOnce = false
+			return codeOnly(a, "screen_locked")
+		}
+		return r.host.script(a)
+	}
+	unlocking.initialize()
+	if res := unlocking.call("open_session", map[string]any{"desktop": tDesktopA}); res.IsError {
+		t.Fatalf("locked open_session: %s", res.text())
+	}
+	res = unlocking.call("screenshot", map[string]any{})
+	if res.IsError || !strings.HasPrefix(res.text(), "screens: 4 monitor(s)") || !strings.Contains(res.text(), "screenshot: ok") {
+		t.Errorf("image after an unlock between overview and action: %s", res.text())
+	}
+	unlocking.stop()
+
+	// The action ran, then the owed overview lost the connection: the result still says that the
+	// action ran, without its image, and names the end of the session.
+	lost := newRig(t)
+	lost.host.features = []string{"quick", "screens"}
+	lost.host.openState = frame.State{State: frame.StatePaused, Reason: "locked"}
+	screensSeen := 0
+	lost.host.script = func(a frame.Action) []frame.Frame {
+		if a.Action == "screens" {
+			screensSeen++
+			if screensSeen == 1 {
+				return codeOnly(a, "screen_locked")
+			}
+			lost.host.mu.Lock()
+			lost.host.closeAfter = closing{code: 4100, reason: "run_ended"}
+			lost.host.mu.Unlock()
+			return nil
+		}
+		return r.host.script(a)
+	}
+	lost.initialize()
+	if res := lost.call("open_session", map[string]any{"desktop": tDesktopA}); res.IsError {
+		t.Fatalf("locked open_session: %s", res.text())
+	}
+	res = lost.call("key", map[string]any{"keys": "Return"})
+	if !res.IsError || !strings.Contains(res.text(), "key: ok") || !strings.Contains(res.text(), "stopped") {
+		t.Errorf("action that ran before the overview failed: %s", res.text())
+	}
+	for _, c := range res.Content {
+		if c.Type == "image" {
+			t.Errorf("image kept after the overview failed")
+		}
+	}
+
+	// A host whose helper is older answers screens with os_refused: C1 asks once, not per call.
+	olderHelper := newRig(t)
+	olderHelper.host.features = []string{"quick", "screens"}
+	olderHelper.host.script = func(a frame.Action) []frame.Frame {
+		if a.Action == "screens" {
+			return codeOnly(a, "os_refused")
+		}
+		return okImage(a, 100, frame.FormatJPEG)
+	}
+	olderHelper.initialize()
+	if res := olderHelper.call("open_session", map[string]any{"desktop": tDesktopA}); res.IsError {
+		t.Fatalf("open_session with an older helper: %s", res.text())
+	}
+	olderHelper.call("screenshot", map[string]any{})
+	olderHelper.call("screenshot", map[string]any{})
+	n := 0
+	for _, a := range olderHelper.host.received() {
+		if a.Action == "screens" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("C1 sent screens %d times to a host with an older helper", n)
+	}
+	olderHelper.stop()
+
+	old := newRig(t)
+	old.initialize()
+	if res := old.call("open_session", map[string]any{"desktop": tDesktopA}); res.IsError || strings.Contains(res.text(), "screens:") {
+		t.Errorf("open_session at an older host: %s", res.text())
+	}
+	if got := old.host.received(); len(got) != 1 || got[0].Action != "screenshot" {
+		t.Errorf("open_session at an older host sent %+v", got)
+	}
+	before := len(old.host.received())
+	for _, c := range []struct {
+		name string
+		args map[string]any
+	}{{"screens", map[string]any{}}, {"screenshot", map[string]any{"monitor": 2}}} {
+		if res := old.call(c.name, c.args); !res.IsError || !strings.Contains(res.text(), "does not offer the choice of a monitor") {
+			t.Errorf("%s at an older host: %s", c.name, res.text())
+		}
+	}
+	if n := len(old.host.received()); n != before {
+		t.Errorf("an older host got %d actions", n-before)
+	}
+	old.stop()
 }

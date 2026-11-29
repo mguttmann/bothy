@@ -38,6 +38,7 @@ add_library(helper_core STATIC
   src/core/settings.cpp
   src/core/trust.cpp
   src/core/controller.cpp
+  src/core/screens.cpp
 )
 target_include_directories(helper_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(helper_core PRIVATE ${HELPER_WARNINGS})
@@ -50,6 +51,7 @@ if(HELPER_BUILD_TESTS)
     test/test_small.cpp
     test/test_controller.cpp
     test/test_stop_vectors.cpp
+    test/test_screens.cpp
   )
   add_executable(helper_core_tests test/main.cpp ${HELPER_TEST_SOURCES})
   target_link_libraries(helper_core_tests PRIVATE helper_core)
@@ -59,8 +61,10 @@ if(HELPER_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/../../testdata/computer/channel-vectors.json" ABSOLUTE)
   get_filename_component(HELPER_STOP_VECTORS
     "${CMAKE_CURRENT_SOURCE_DIR}/../../testdata/computer/stop-vectors.json" ABSOLUTE)
+  get_filename_component(HELPER_SCREEN_VECTORS
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../testdata/computer/screen-vectors.json" ABSOLUTE)
   target_compile_definitions(helper_core_tests PRIVATE CHANNEL_VECTORS_PATH="${HELPER_VECTORS}"
-    STOP_VECTORS_PATH="${HELPER_STOP_VECTORS}")
+    STOP_VECTORS_PATH="${HELPER_STOP_VECTORS}" SCREEN_VECTORS_PATH="${HELPER_SCREEN_VECTORS}")
 
   # One CTest test per CHECK_TEST, read from the sources, so a new test needs no CMake edit.
   foreach(source IN LISTS HELPER_TEST_SOURCES)
@@ -107,7 +111,7 @@ if(WIN32 AND NOT HELPER_CORE_ONLY)
   target_compile_options(bothy-computer-helper PRIVATE ${HELPER_WARNINGS})
   target_link_libraries(bothy-computer-helper PRIVATE helper_core
     user32 gdi32 d3d11 dxgi windowscodecs ole32 oleaut32 shell32 shlwapi wintrust crypt32
-    wtsapi32 version advapi32)
+    wtsapi32 version advapi32 dwmapi)
   if(MSVC)
     # The manifest comes from resources.rc; the linker must not add a second one.
     target_link_options(bothy-computer-helper PRIVATE /MANIFEST:NO)

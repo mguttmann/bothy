@@ -78,10 +78,19 @@ std::uint64_t read_frame_max();
 /// The fallback covers what Desktop Duplication cannot do: an output owned by another adapter
 /// (hybrid graphics), a rotated output, a desktop format other than BGRA, and the moments after a
 /// mode change when duplication is lost.
+class Win32AppInspector;
+
+/// desktop() reports the monitors (EnumDisplayMonitors) and the visible top-level app windows in
+/// z-order (EnumWindows), with the foreground window marked (decisions.d/FIX-CU-MONITOR.md).
 class Win32Capturer final : public Capturer {
  public:
-  std::optional<ScreenInfo> screen() override;
+  /// @param apps names the app of every listed window; must outlive the capturer.
+  explicit Win32Capturer(Win32AppInspector& apps) : apps_(apps) {}
+  std::optional<DesktopInfo> desktop(bool with_apps) override;
   std::optional<std::vector<std::uint8_t>> capture(const CaptureRequest& request) override;
+
+ private:
+  Win32AppInspector& apps_;
 };
 
 /// Encodes a BGRA pixel buffer (top-down rows) with WIC into memory: the requested part, scaled to
@@ -112,6 +121,9 @@ class Win32Injector final : public Injector {
 class Win32AppInspector final : public AppInspector {
  public:
   AppIdentity frontmost() override;
+  /// @param window a top-level window.
+  /// @return the identity of the app that owns it, empty when its process is out of reach.
+  AppIdentity identify(HWND window);
 
  private:
   struct Cached {

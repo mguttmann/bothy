@@ -1,0 +1,1246 @@
+{
+ "_comment": "Monitor choice of the computer helpers (docs/design/cu-monitors.md, decisions.d/FIX-CU-MONITOR.md). Both helper cores (C++ and Swift) run every case: start with desktop and a fresh chooser, check overview when present, then run the steps in order (choose a number, replace the desktop, check the view). Windows are front to back; rect is [x, y, width, height] in screen space; app is the app id.",
+ "cases": [
+  {
+   "name": "numbering_left_to_right_then_top_to_bottom",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "client.exe",
+      "rect": [
+       1280,
+       0,
+       1280,
+       1400
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "overview": {
+    "monitors": [
+     {
+      "x": -2560,
+      "y": 0,
+      "main": false
+     },
+     {
+      "x": 0,
+      "y": 0,
+      "main": true
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "main": false
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "main": false
+     }
+    ],
+    "windows": [
+     {
+      "app": "client.exe",
+      "monitor": 2,
+      "state": "visible",
+      "frontmost": true
+     }
+    ]
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 2,
+      "count": 4,
+      "main": true,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "follows_a_visible_frontmost_window_to_its_monitor",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "discord.exe",
+      "rect": [
+       2600,
+       100,
+       1294,
+       1300
+      ],
+      "frontmost": true,
+      "minimized": false
+     },
+     {
+      "app": "client.exe",
+      "rect": [
+       1280,
+       0,
+       1280,
+       1400
+      ],
+      "frontmost": false,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 4,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 4
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_minimized_frontmost_window_keeps_the_monitor_shown_last",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "client.exe",
+      "rect": [
+       1280,
+       0,
+       1280,
+       1400
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 2,
+      "count": 4,
+      "main": true,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 2
+     }
+    },
+    {
+     "desktop": {
+      "monitors": [
+       {
+        "x": 0,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 3,
+        "y": -1440,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": -2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       }
+      ],
+      "main": 0,
+      "windows": [
+       {
+        "app": "discord.exe",
+        "rect": [
+         -2000,
+         100,
+         1294,
+         1300
+        ],
+        "frontmost": true,
+        "minimized": true
+       },
+       {
+        "app": "client.exe",
+        "rect": [
+         1280,
+         0,
+         1280,
+         1400
+        ],
+        "frontmost": false,
+        "minimized": false
+       }
+      ],
+      "front_hidden": false
+     }
+    },
+    {
+     "view": {
+      "monitor": 2,
+      "count": 4,
+      "main": true,
+      "chosen": false,
+      "front": "minimized",
+      "front_monitor": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_minimized_frontmost_window_at_the_start_shows_the_main_monitor",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "discord.exe",
+      "rect": [
+       2600,
+       100,
+       1294,
+       1300
+      ],
+      "frontmost": true,
+      "minimized": true
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 2,
+      "count": 4,
+      "main": true,
+      "chosen": false,
+      "front": "minimized",
+      "front_monitor": 4
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_covered_frontmost_window_still_decides_its_monitor",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "chrome.exe",
+      "rect": [
+       -2568,
+       -8,
+       2576,
+       1456
+      ],
+      "frontmost": false,
+      "minimized": false
+     },
+     {
+      "app": "discord.exe",
+      "rect": [
+       -2000,
+       100,
+       1294,
+       1300
+      ],
+      "frontmost": true,
+      "minimized": false
+     },
+     {
+      "app": "client.exe",
+      "rect": [
+       1280,
+       0,
+       1280,
+       1400
+      ],
+      "frontmost": false,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "overview": {
+    "monitors": [
+     {
+      "x": -2560,
+      "y": 0,
+      "main": false
+     },
+     {
+      "x": 0,
+      "y": 0,
+      "main": true
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "main": false
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "main": false
+     }
+    ],
+    "windows": [
+     {
+      "app": "chrome.exe",
+      "monitor": 1,
+      "state": "visible",
+      "frontmost": false
+     },
+     {
+      "app": "discord.exe",
+      "monitor": 1,
+      "state": "covered",
+      "frontmost": true
+     },
+     {
+      "app": "client.exe",
+      "monitor": 2,
+      "state": "visible",
+      "frontmost": false
+     }
+    ]
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 1,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "covered",
+      "front_monitor": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_window_across_two_monitors_belongs_to_the_one_with_its_larger_part",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "editor.exe",
+      "rect": [
+       2400,
+       200,
+       1200,
+       800
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 4,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 4
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_window_off_every_monitor_belongs_to_the_nearest",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "editor.exe",
+      "rect": [
+       -4000,
+       3000,
+       800,
+       600
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 1,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_chosen_monitor_stays_until_the_agent_follows_again",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "client.exe",
+      "rect": [
+       1280,
+       0,
+       1280,
+       1400
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "choose": 3,
+     "ok": true
+    },
+    {
+     "view": {
+      "monitor": 3,
+      "count": 4,
+      "main": false,
+      "chosen": true,
+      "front": "visible",
+      "front_monitor": 2
+     }
+    },
+    {
+     "desktop": {
+      "monitors": [
+       {
+        "x": 0,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 3,
+        "y": -1440,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": -2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       }
+      ],
+      "main": 0,
+      "windows": [
+       {
+        "app": "discord.exe",
+        "rect": [
+         -2000,
+         100,
+         1294,
+         1300
+        ],
+        "frontmost": true,
+        "minimized": false
+       }
+      ],
+      "front_hidden": false
+     }
+    },
+    {
+     "view": {
+      "monitor": 3,
+      "count": 4,
+      "main": false,
+      "chosen": true,
+      "front": "visible",
+      "front_monitor": 1
+     }
+    },
+    {
+     "choose": 0,
+     "ok": true
+    },
+    {
+     "view": {
+      "monitor": 1,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_number_beyond_the_monitors_is_refused",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "client.exe",
+      "rect": [
+       1280,
+       0,
+       1280,
+       1400
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "choose": 5,
+     "ok": false
+    },
+    {
+     "view": {
+      "monitor": 2,
+      "count": 4,
+      "main": true,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_chosen_monitor_that_is_gone_ends_the_choice",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "client.exe",
+      "rect": [
+       1280,
+       0,
+       1280,
+       1400
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "choose": 1,
+     "ok": true
+    },
+    {
+     "view": {
+      "monitor": 1,
+      "count": 4,
+      "main": false,
+      "chosen": true,
+      "front": "visible",
+      "front_monitor": 2
+     }
+    },
+    {
+     "desktop": {
+      "monitors": [
+       {
+        "x": 0,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 3,
+        "y": -1440,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       }
+      ],
+      "main": 0,
+      "windows": [
+       {
+        "app": "client.exe",
+        "rect": [
+         1280,
+         0,
+         1280,
+         1400
+        ],
+        "frontmost": true,
+        "minimized": false
+       }
+      ],
+      "front_hidden": false
+     }
+    },
+    {
+     "view": {
+      "monitor": 1,
+      "count": 3,
+      "main": true,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_hidden_or_missing_frontmost_window_keeps_the_monitor_shown_last",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 3,
+      "y": -1440,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": 2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     },
+     {
+      "x": -2560,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "discord.exe",
+      "rect": [
+       2600,
+       100,
+       1294,
+       1300
+      ],
+      "frontmost": true,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 4,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 4
+     }
+    },
+    {
+     "desktop": {
+      "monitors": [
+       {
+        "x": 0,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 3,
+        "y": -1440,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": -2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       }
+      ],
+      "main": 0,
+      "windows": [
+       {
+        "app": "discord.exe",
+        "rect": [
+         2600,
+         100,
+         1294,
+         1300
+        ],
+        "frontmost": false,
+        "minimized": false
+       }
+      ],
+      "front_hidden": true
+     }
+    },
+    {
+     "view": {
+      "monitor": 4,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "hidden",
+      "front_monitor": 0
+     }
+    },
+    {
+     "desktop": {
+      "monitors": [
+       {
+        "x": 0,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 3,
+        "y": -1440,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": 2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       },
+       {
+        "x": -2560,
+        "y": 0,
+        "width": 2560,
+        "height": 1440,
+        "scale": 1
+       }
+      ],
+      "main": 0,
+      "windows": [
+       {
+        "app": "discord.exe",
+        "rect": [
+         2600,
+         100,
+         1294,
+         1300
+        ],
+        "frontmost": false,
+        "minimized": false
+       }
+      ],
+      "front_hidden": false
+     }
+    },
+    {
+     "view": {
+      "monitor": 4,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "none",
+      "front_monitor": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "mixed_scales_and_negative_origins",
+   "desktop": {
+    "monitors": [
+     {
+      "x": 0,
+      "y": 0,
+      "width": 1512,
+      "height": 982,
+      "scale": 2
+     },
+     {
+      "x": -1536,
+      "y": -200,
+      "width": 1536,
+      "height": 864,
+      "scale": 1.25
+     },
+     {
+      "x": 1512,
+      "y": -300,
+      "width": 1280,
+      "height": 720,
+      "scale": 1.5
+     },
+     {
+      "x": 0,
+      "y": -1080,
+      "width": 1920,
+      "height": 1080,
+      "scale": 1
+     }
+    ],
+    "main": 0,
+    "windows": [
+     {
+      "app": "com.apple.Safari",
+      "rect": [
+       -1400,
+       -100,
+       1200,
+       700
+      ],
+      "frontmost": true,
+      "minimized": false
+     },
+     {
+      "app": "com.apple.finder",
+      "rect": [
+       100,
+       100,
+       800,
+       600
+      ],
+      "frontmost": false,
+      "minimized": false
+     }
+    ],
+    "front_hidden": false
+   },
+   "overview": {
+    "monitors": [
+     {
+      "x": -1536,
+      "y": -200,
+      "main": false
+     },
+     {
+      "x": 0,
+      "y": -1080,
+      "main": false
+     },
+     {
+      "x": 0,
+      "y": 0,
+      "main": true
+     },
+     {
+      "x": 1512,
+      "y": -300,
+      "main": false
+     }
+    ],
+    "windows": [
+     {
+      "app": "com.apple.Safari",
+      "monitor": 1,
+      "state": "visible",
+      "frontmost": true
+     },
+     {
+      "app": "com.apple.finder",
+      "monitor": 3,
+      "state": "visible",
+      "frontmost": false
+     }
+    ]
+   },
+   "steps": [
+    {
+     "view": {
+      "monitor": 1,
+      "count": 4,
+      "main": false,
+      "chosen": false,
+      "front": "visible",
+      "front_monitor": 1
+     }
+    },
+    {
+     "choose": 4,
+     "ok": true
+    },
+    {
+     "view": {
+      "monitor": 4,
+      "count": 4,
+      "main": false,
+      "chosen": true,
+      "front": "visible",
+      "front_monitor": 1
+     }
+    }
+   ]
+  }
+ ]
+}

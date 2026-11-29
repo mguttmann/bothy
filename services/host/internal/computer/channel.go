@@ -33,6 +33,7 @@ const (
 	OpCapture  = "capture"
 	OpDo       = "do"
 	OpPosition = "position"
+	OpScreens  = "screens"
 	OpRelease  = "release"
 	OpDisable  = "disable"
 	OpDone     = "done"
@@ -114,6 +115,11 @@ type Capture struct {
 	Format  string `json:"format"`
 	Quality int64  `json:"quality"`
 	Region  *Rect  `json:"region,omitempty"`
+	// Monitor, optional, is the agent's choice (decisions.d/FIX-CU-MONITOR.md): a number of the
+	// overview pins that monitor for the session, 0 follows the frontmost window again.
+	Monitor *int64 `json:"monitor,omitempty"`
+	// View asks for the member view of done; an older helper ignores it and answers without one.
+	View bool `json:"view,omitempty"`
 }
 
 // Do asks for one input action; X and Y are in the platform's screen space.
@@ -129,10 +135,18 @@ type Do struct {
 	Text      string   `json:"text,omitempty"`
 	Keys      string   `json:"keys,omitempty"`
 	Repeat    int64    `json:"repeat,omitempty"`
+	View      bool     `json:"view,omitempty"`
 }
 
 // Position asks for the pointer position.
 type Position struct {
+	Op   string `json:"op"`
+	Seq  int64  `json:"seq"`
+	View bool   `json:"view,omitempty"`
+}
+
+// ScreensMsg asks the helper for the overview of the monitors and windows.
+type ScreensMsg struct {
 	Op  string `json:"op"`
 	Seq int64  `json:"seq"`
 }
@@ -178,15 +192,53 @@ type ImageInfo struct {
 	Bytes  int64  `json:"bytes"`
 }
 
-// Done answers capture, do and position.
+// View says which monitor the helper shows and where the frontmost window is (the member view of
+// done, decisions.d/FIX-CU-MONITOR.md); monitors are numbered from 1 by position.
+type View struct {
+	Monitor      int64  `json:"monitor"`
+	Count        int64  `json:"count"`
+	Main         bool   `json:"main"`
+	Chosen       bool   `json:"chosen"`
+	Front        string `json:"front"`
+	FrontMonitor int64  `json:"front_monitor"`
+}
+
+// Monitor is one monitor of the overview.
+type Monitor struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+	Scale  float64 `json:"scale"`
+	Main   bool    `json:"main"`
+}
+
+// Window is one top-level app window of the overview, front to back.
+type Window struct {
+	App       AppID  `json:"app"`
+	Monitor   int64  `json:"monitor"`
+	State     string `json:"state"`
+	Frontmost bool   `json:"frontmost"`
+}
+
+// Overview is the answer to screens: the monitors in their numbered order and the windows.
+type Overview struct {
+	Monitors []Monitor `json:"monitors"`
+	Windows  []Window  `json:"windows"`
+}
+
+// Done answers capture, do, position and screens. View is absent from an older helper; Screens
+// answers screens only.
 type Done struct {
-	Op     string     `json:"op"`
-	Seq    int64      `json:"seq"`
-	Code   string     `json:"code"`
-	App    AppID      `json:"app"`
-	Screen Screen     `json:"screen"`
-	Cursor *XY        `json:"cursor,omitempty"`
-	Image  *ImageInfo `json:"image,omitempty"`
+	Op      string     `json:"op"`
+	Seq     int64      `json:"seq"`
+	Code    string     `json:"code"`
+	App     AppID      `json:"app"`
+	Screen  Screen     `json:"screen"`
+	View    *View      `json:"view,omitempty"`
+	Cursor  *XY        `json:"cursor,omitempty"`
+	Image   *ImageInfo `json:"image,omitempty"`
+	Screens *Overview  `json:"screens,omitempty"`
 }
 
 // ReadFrame reads one channel frame from r: the kind byte and the content. A length of zero or
@@ -239,7 +291,7 @@ func EncodeMsg(v any, maxBytes int) ([]byte, error) {
 }
 
 // DecodeMsg decodes the JSON object of a KindJSON frame by its op into its type (Hello, StateMsg,
-// Stop, Show, Hide, Capture, Do, Position, Release, Disable or Done). An unknown op, an unknown
+// Stop, Show, Hide, Capture, Do, Position, Screens, Release, Disable or Done). An unknown op, an unknown
 // member, a null or trailing data wraps ErrChannelMalformed.
 func DecodeMsg(body []byte) (string, any, error) {
 	var env struct {
@@ -266,6 +318,8 @@ func DecodeMsg(body []byte) (string, any, error) {
 		v = &Do{}
 	case OpPosition:
 		v = &Position{}
+	case OpScreens:
+		v = &ScreensMsg{}
 	case OpRelease:
 		v = &Release{}
 	case OpDisable:

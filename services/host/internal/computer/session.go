@@ -59,6 +59,10 @@ type csession struct {
 	sendMu sync.Mutex
 	st     Stream
 	tr     *noise.Transport
+	// screensOn is set once bothy-computer-mcp sent the action screens: from then on cu_result
+	// carries the members screen and screens (feature screens, decisions.d/FIX-CU-MONITOR.md).
+	// Only the action worker reads and writes it.
+	screensOn bool
 
 	mu          sync.Mutex
 	state       string
@@ -168,7 +172,9 @@ func (s *csession) message1(st Stream) ([]byte, bool) {
 }
 
 // payload2 is the payload of message 2 (27 5.1 step 9). Features names what this host understands
-// beyond version 1: quick, the member of cu_action for a batch item before the last (27 6.4).
+// beyond version 1: quick, the member of cu_action for a batch item before the last (27 6.4), and
+// screens, the action screens with the argument monitor of screenshot and the members screen and
+// screens of cu_result (decisions.d/FIX-CU-MONITOR.md).
 type payload2 struct {
 	V           int      `json:"v"`
 	HostVersion string   `json:"host_version"`
@@ -177,7 +183,7 @@ type payload2 struct {
 }
 
 // hostFeatures are the features of payload2.
-var hostFeatures = []string{"quick"}
+var hostFeatures = []string{"quick", "screens"}
 
 // handshake runs the steps 0 to 11 of 27 5.3 and writes message 2; it returns the claims and the
 // transport, or the close detail of the first failing step.
@@ -451,6 +457,12 @@ func (s *csession) sendResult(r frame.Result, img []byte, format int) {
 		}
 	}
 	rf, err := frame.NewResult(r)
+	if err == nil && len(rf.Data) >= frame.MaxLen {
+		// An overview with very long app names does not fit one frame: the device gets
+		// os_refused instead of waiting for an answer that never comes.
+		img, r = nil, frame.Result{Seq: r.Seq, Code: CodeOSRefused}
+		rf, err = frame.NewResult(r)
+	}
 	if err != nil {
 		return
 	}
