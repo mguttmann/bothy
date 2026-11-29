@@ -9,6 +9,8 @@ const (
 	userA = "bothy-s-alex"
 	userB = "bothy-s-sam"
 	userC = "bothy-s-robin"
+	// userGone is the session user whose account TM-T24 deletes; no other test uses it.
+	userGone = "bothy-s-kim"
 	// personUser is the account whose home a session user must not list (HD9).
 	personUser = "bothy-person"
 )

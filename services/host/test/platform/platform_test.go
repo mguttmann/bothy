@@ -97,7 +97,11 @@ func TestPlatform_TMT22(t *testing.T) {
 
 func TestPlatform_TMT24(t *testing.T) {
 	track(t)
-	installed(t, "", userA, userB)
+	// The test deletes the account of A, so A is userGone, whom no other test uses: on Windows
+	// the profile of a deleted session user stays loaded (removeWindowsAccount), and a later
+	// account of the same name would get another home.
+	a := userGone
+	installed(t, "", a, userB)
 	person := personUser
 	createPerson(t, person)
 	openHome(t, home(person))
@@ -107,23 +111,23 @@ func TestPlatform_TMT24(t *testing.T) {
 		t.Errorf("the local output does not name %s:\n%s", person, out)
 	}
 	closeHome(t, home(person))
-	openHome(t, home(userA))
+	openHome(t, home(a))
 	host("restart")
 	time.Sleep(5 * time.Second)
 	out, _ = doctor(t)
-	if !strings.Contains(out, "HD11 FAIL shared_location session_user="+userA) || strings.Contains(out, "HD9 FAIL") {
+	if !strings.Contains(out, "HD11 FAIL shared_location session_user="+a) || strings.Contains(out, "HD9 FAIL") {
 		t.Errorf("open home of A:\n%s", out)
 	}
-	writeBindings(t, map[string]string{userA: "0192f4a0-0000-7000-8000-00000000000a"})
-	if out, c := host("session-user", "remove", userA); c != 0 {
+	writeBindings(t, map[string]string{a: "0192f4a0-0000-7000-8000-00000000000a"})
+	if out, c := host("session-user", "remove", a); c != 0 {
 		t.Fatalf("remove %d %s", c, out)
 	}
-	openHome(t, home(userA)) // the long runner of A reopens it
+	openHome(t, home(a)) // the long runner of A reopens it
 	out, c := doctorAnswer(t)
-	if c != 1 || !strings.Contains(out, "HD9 FAIL foreign_home_listable") || !strings.Contains(out, "user="+userA) {
+	if c != 1 || !strings.Contains(out, "HD9 FAIL foreign_home_listable") || !strings.Contains(out, "user="+a) {
 		t.Errorf("reopened home:\n%s", out)
 	}
-	deleteUser(t, userA)
+	deleteUser(t, a)
 	host("restart")
 	time.Sleep(5 * time.Second)
 	if out, _ := doctor(t); strings.Contains(out, "HD9 FAIL") {
@@ -247,7 +251,7 @@ func TestPlatform_TMT21_SessionUserAddRemove(t *testing.T) {
 	if out, c := host("session-user", "add", userC); c != 0 {
 		t.Fatalf("add: %d %s", c, out)
 	}
-	t.Cleanup(func() { deleteUser(t, userC) })
+	t.Cleanup(func() { removeUser(t, userC) })
 	if out, _ := doctor(t); strings.Contains(out, "user_missing") {
 		t.Errorf("new session user:\n%s", out)
 	}

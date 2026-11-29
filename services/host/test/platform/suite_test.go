@@ -216,6 +216,11 @@ func installed(t *testing.T, extra string, users ...string) {
 	// their owner now; otherwise HD7 drops them as unresolvable and the test of a doctor
 	// finding sees a list without them.
 	applyPendingOwners(t)
+	// install gives every session user a new password (and the helper service with it), also an
+	// account an earlier test kept; asUser and startAs set the known password again before their
+	// first use (with the password of an earlier install the logon failed, and the exit code of
+	// the failed Start-Process read as 0).
+	clear(windowsReady)
 }
 
 // doctor runs doctor and returns output and exit code.

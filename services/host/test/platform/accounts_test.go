@@ -11,7 +11,7 @@ import "testing"
 // untagged, so make check holds the names on every build host.
 func TestAccountNamesFitWindows(t *testing.T) {
 	seen := map[string]bool{}
-	for _, name := range []string{userA, userB, userC, personUser} {
+	for _, name := range []string{userA, userB, userC, userGone, personUser} {
 		if len(name) == 0 || len(name) > winAccountNameMax {
 			t.Errorf("account %q has %d characters, Windows accepts 1 to %d", name, len(name), winAccountNameMax)
 		}
