@@ -246,7 +246,7 @@ func TestRepository_Steps(t *testing.T) {
 			{ID: parent, RunID: a.ID, Kind: "tool_call", Name: "search", Title: "Search", Status: "running", StartedAt: t0},
 			{ID: ids.New(), RunID: a.ID, ParentStepID: parent, Kind: "subagent", Name: "review", Status: "completed",
 				Detail: []byte(`{"note":"ok"}`), StartedAt: t0, FinishedAt: t0.Add(time.Second)},
-			{ID: ids.New(), RunID: a.ID, Kind: "status", Name: "adapter_reason", Status: "failed", Ordinal: 99},
+			{ID: ids.New(), RunID: a.ID, Kind: "status", Name: "adapter_reason", Status: "failed", Ordinal: 99, StartedAt: t0},
 		} {
 			got, err := e.repo.AppendStep(ctx, s)
 			if err != nil {

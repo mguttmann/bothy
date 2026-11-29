@@ -50,6 +50,12 @@ command.invoke
 command.register
 command.remove
 component.update
+computer.attach
+computer.desktops.list
+computer.device.disable
+computer.open
+computer.stop
+computer.terminate
 console.csp_report
 cost.reconcile
 cost.reconcile.submit
@@ -78,6 +84,7 @@ group.create
 group.delete
 group.member.add
 group.member.expire
+group.member.extend
 group.member.remove
 group.member.sync
 group.update
@@ -106,6 +113,7 @@ passkey.register
 passkey.revoke
 pin.create
 pin.delete
+price.load_start
 price.manage
 push.register
 push.unregister

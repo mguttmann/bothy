@@ -598,8 +598,12 @@ changes (docs/decisions.d/AUD-client-settings-01.md).
   `token_expired` (a refresh that still gets `invalid_dpop_proof` after its repeat keeps the
   stored refresh token and reports `RefreshFailed`), a revoked pending device, the
   gateway close `4012` and `logout` end in the event `SignedOut(reason)` of `packages/auth` after
-  the secret store is cleared; for a revoked session or device (`deleteLocalData`) the app deletes
-  the local data of that server (R-SY-14).
+  the secret store is cleared; the app then deletes the local data of that server for every
+  reason (R-SY-14). The device keys and the device ID go with it only when the device ends: a
+  revoked session or device (`deleteLocalData`), `logout` and a lost key. A rejected refresh
+  (`refreshRejected`, the end of a session by `auth.session_max_age` or idleness) keeps them, so
+  the next login is the same device (`AccountWiper.wipe(keepDevice: true)`,
+  AUD-PKG-R2-owner-server).
 - **Terminal stream:** per session its own WebSocket connection next to the gateway (section
   23.2); it never runs through `sync_engine`.
 
@@ -1130,9 +1134,14 @@ As built (M5-06, docs/decisions.d/M5-06.md):
   `files/` and `manifest.json` (version, `client_msg_id`, instance, target, comment, title of a
   new post, creation time, per file name, type, size and the ID of an upload the extension
   completed already; never a token). The extension writes it in a hidden folder with the manifest
-  last and renames it, so the app never reads half an entry. Into the inbox go no network, a
+  last and renames it, so the app never reads half an entry. It writes the entry at Send, before
+  the first network call, and uploads the files from it, because iOS may end the extension during
+  an upload without any error path running; it deletes the entry after a confirmed send and on a
+  refusal. The entry stays, with the IDs of the uploads completed so far, on no network, a
   timeout, `5xx`, `429`, `409 request_in_progress` and a missing or revoked child session; every
-  other `4xx` is shown in the sheet and nothing is kept.
+  other `4xx` is shown in the sheet and nothing is kept. When the app reads the inbox it deletes
+  staging folders and half-written entries older than `ShareInbox.staleAfter` (what a sheet
+  left whose process ended), never a finished entry.
 - **Takeover.** At start and on every return to the foreground the app takes the entries of the
   signed-in instance into `share_inbox` and the outbox: files without a completed upload are
   copied into the outbox's own folder and become upload entries with IDs derived from the
@@ -1406,6 +1415,7 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | R-CL-15 | Ephemeral Noise key per handshake only in memory; pinned host keys in the encrypted local database, in the console in the storage of the origin with deletion on logout. | The ephemeral key has no purpose after the handshake; pinning needs only the public key, which, however, must not be swappable unnoticed ([ADR 0070](../adr/0070-terminal-in-the-web-console.md)). |
 | R-CL-16 | The pin is checked against `getHost` before opening; a mismatch is opened only after explicit confirmation with `pin_changed = true`. | The confirmation must be in the audit of the opening (24, section 5.5); after the opening it would be too late. |
 | R-CL-17 | Terminal content never leaves the view: no cache, no local database, no crash reports, no metrics with content; the app switcher image is covered. | The server sees no content; a device must not store it on the side (SEC-TERM-1). |
+| R-CL-18 | The views of computer use (status chip, desktop list, tray entry, [27-computer-use.md](27-computer-use.md) 11) show metadata only and never request, cache or show a screenshot; app identities of the status stay out of crash reports and metrics (addendum of 2026-11-26, stage CU). | The server never has a screenshot (F3); app names of the owner's desktop are personal data that a crash report would carry out. |
 
 ## 22. Configuration values of this chapter
 

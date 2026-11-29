@@ -172,6 +172,7 @@ processors:
       - bothy.push.provider
       - bothy.ratelimit.class
       - bothy.reason
+      - bothy.request.duration
       - bothy.run.id
       - bothy.run.state
       - bothy.server.role
@@ -181,6 +182,8 @@ processors:
       - bothy.signing_key.to_state
       - bothy.space.id
       - bothy.step.kind
+      - bothy.template.findings
+      - bothy.template.slug
       - bothy.terminal.side
       - bothy.thread.id
       - bothy.version.own

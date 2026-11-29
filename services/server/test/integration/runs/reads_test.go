@@ -427,7 +427,7 @@ func TestRunActiveGauge(t *testing.T) {
 	_ = a
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	reg, err := runsmetrics.RegisterActiveGauge(mp, w.runs)
+	reg, err := runsmetrics.RegisterActiveGauge(mp, w.runs, nil)
 	must(t, err)
 	defer func() { _ = reg.Unregister() }()
 	var rm metricdata.ResourceMetrics

@@ -134,7 +134,7 @@ func (a *applier) summarize() error {
 	for z.live > a.lim.MaxStepsPersisted {
 		c := z.candidate()
 		if c == nil {
-			return fail(a.firstAdd, "", fieldLimitReached, detailLimitReached)
+			return fail(a.firstAdd, "", FieldLimitReached, detailLimitReached)
 		}
 		z.remove(c)
 	}

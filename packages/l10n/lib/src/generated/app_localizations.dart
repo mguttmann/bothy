@@ -8153,6 +8153,12 @@ abstract class AppLocalizations {
   /// **'The connection broke the terminal protocol. No new attempt is made.'**
   String get terminalStateBlockedProtocol;
 
+  /// Banner of a terminal tab on a device without a step-up key (Windows, 08 6.3): the opening or attach needs the fresh step-up such a device cannot give.
+  ///
+  /// In en, this message translates to:
+  /// **'This device cannot open the terminal: the terminal needs a fresh confirmation with the device key, and this device (Windows) has none yet. Open the terminal in the web console of this instance in your browser, or on a Mac, an iPhone or an Android phone.'**
+  String get terminalStepUpUnavailable;
+
   /// Banner of a refused opening with the problem text.
   ///
   /// In en, this message translates to:
@@ -10660,6 +10666,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Extend'**
   String get hintsExtend;
+
+  /// Title of the dialog that gives an expiring group membership a later last day (extendGroupMember).
+  ///
+  /// In en, this message translates to:
+  /// **'Extend the membership'**
+  String get expiringExtendMemberTitle;
+
+  /// Text of the dialog that extends an expiring group membership.
+  ///
+  /// In en, this message translates to:
+  /// **'The person stays in the group without a gap. Enter the new last day; it must come after the current one.'**
+  String get expiringExtendMemberBody;
+
+  /// Error under the last day of the extension dialog when the day is not after the current last day.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a day after the current last day.'**
+  String get expiringExtendMemberLater;
+
+  /// Notice after a group membership was extended.
+  ///
+  /// In en, this message translates to:
+  /// **'The membership is extended.'**
+  String get expiringMemberExtended;
+
+  /// Step-up purpose of extendGroupMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Extend a group membership'**
+  String get stepUpPurposeExtendMember;
 
   /// Action of the hint for an agent in mode personal that opens the page of the agent.
   ///
@@ -16972,6 +17008,12 @@ abstract class AppLocalizations {
   /// **'No session found'**
   String get assistNothing;
 
+  /// Note under an answer whose search reached the candidate limit (candidates_capped).
+  ///
+  /// In en, this message translates to:
+  /// **'Many sessions matched; the newest were searched, older ones may be missing. Ask more narrowly to reach them.'**
+  String get assistCapped;
+
   /// Marks a hit the search assistant did not pick.
   ///
   /// In en, this message translates to:
@@ -18542,12 +18584,6 @@ abstract class AppLocalizations {
   /// **'Voice input'**
   String get adminAgentFeatureVoice;
 
-  /// Feature switch `supports_title` of an agent.
-  ///
-  /// In en, this message translates to:
-  /// **'Title suggestions'**
-  String get adminAgentFeatureTitle;
-
   /// Feature switch `supports_files_out` of an agent.
   ///
   /// In en, this message translates to:
@@ -19027,6 +19063,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose what the app may use and which events it receives; required items stay on.'**
   String get adminAppChangeConsentBody;
+
+  /// Status chip in a thread while the computer session of a run is opening (27 11 item 1).
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to {desktop}'**
+  String computerChipOpening(String desktop);
+
+  /// Status chip while an agent controls a desktop: the desktop, the frontmost app and the action count (27 11 item 1).
+  ///
+  /// In en, this message translates to:
+  /// **'Controls {desktop} · {app} · {count, plural, =1{1 action} other{{count} actions}}'**
+  String computerChipActive(String desktop, String app, int count);
+
+  /// Status chip while an agent controls a desktop and no frontmost app is known yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls {desktop} · {count, plural, =1{1 action} other{{count} actions}}'**
+  String computerChipActiveNoApp(String desktop, int count);
+
+  /// Status chip while the screen of the controlled desktop is locked (27 8.2).
+  ///
+  /// In en, this message translates to:
+  /// **'{desktop} locked, waiting'**
+  String computerChipLocked(String desktop);
+
+  /// Status chip once after the computer session closed, with the reason from computerCloseReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer control of {desktop} ended: {reason}'**
+  String computerChipEnded(String desktop, String reason);
+
+  /// The close reason of a computer session (27 8.3) in the status chip.
+  ///
+  /// In en, this message translates to:
+  /// **'{reason, select, done{Done} stopped_by_user{Stopped} device_disabled{Enablement switched off} run_ended{Run ended} access_revoked{Access revoked} host_disabled{Host disabled} host_retired{Host retired} host_rekeyed{Host paired again} host_restarted{Host service restarted} connection_lost{Connection lost} open_failed{Could not start} error{Error} other{Ended}}'**
+  String computerCloseReason(String reason);
+
+  /// Button on the computer status chip and the desktop entry that stops the computer session.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get computerStop;
+
+  /// Accessibility label of the stop button of a computer session.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the computer control of {desktop}'**
+  String computerStopLabel(String desktop);
+
+  /// Shown when the server refused or failed to stop a computer session.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not stop the computer control: {problem}'**
+  String computerStopFailed(String problem);
+
+  /// Button that hides the ended state of a computer session.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get computerDismiss;
+
+  /// Title of the computer use section of a host (27 11 item 3).
+  ///
+  /// In en, this message translates to:
+  /// **'Computer control'**
+  String get computerDesktopTitle;
+
+  /// The helper's switch Allow computer control is on and every permission is granted.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed on this desktop'**
+  String get computerEnabled;
+
+  /// The helper's switch Allow computer control is off.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed'**
+  String get computerNotEnabled;
+
+  /// The enablement was switched off with Switch enablement off and not switched on again at the machine.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched off from a client'**
+  String get computerDisabledRemotely;
+
+  /// State of the computer helper of a host (27 12.3).
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, absent{No computer helper connected} refused{The computer helper was refused} other{Computer helper connected}}'**
+  String computerHelperState(String state);
+
+  /// The operating system account the computer helper runs in.
+  ///
+  /// In en, this message translates to:
+  /// **'Account: {account}'**
+  String computerOsAccount(String account);
+
+  /// The operating system permissions of the computer helper; the values come from computerPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen recording: {capture}, input: {input}'**
+  String computerPermissions(String capture, String input);
+
+  /// One permission state of the computer helper.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, granted{granted} denied{denied} other{unknown}}'**
+  String computerPermission(String state);
+
+  /// The desktop reports a locked screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The screen is locked'**
+  String get computerLocked;
+
+  /// Shown in the desktop entry while a computer session of the owner is not closed.
+  ///
+  /// In en, this message translates to:
+  /// **'An agent controls this desktop'**
+  String get computerLiveSession;
+
+  /// Button that switches the enablement of a desktop off from any client (27 4 item 4).
+  ///
+  /// In en, this message translates to:
+  /// **'Switch enablement off'**
+  String get computerDisable;
+
+  /// Accessibility label of the button that switches the enablement of a desktop off.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch the computer control of {desktop} off'**
+  String computerDisableLabel(String desktop);
+
+  /// Explanation next to Switch enablement off: no client switches computer control on (27 4 item 1).
+  ///
+  /// In en, this message translates to:
+  /// **'Switching it on again is only possible at the machine itself, with \"Allow computer control\" of the computer helper.'**
+  String get computerOnlyLocal;
+
+  /// Shown when the server refused or failed to switch the enablement off.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not switch the enablement off: {problem}'**
+  String computerDisableFailed(String problem);
+
+  /// Confirmation after the enablement of a desktop was switched off.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer control of {desktop} is switched off.'**
+  String computerDisabledDone(String desktop);
+
+  /// Entry of the tray menu of the desktop app while a computer session of the owner is live (27 11 item 4).
+  ///
+  /// In en, this message translates to:
+  /// **'Stop computer control ({desktops})'**
+  String trayComputerStop(String desktops);
+
+  /// Starts or continues the video in the video dialog; the video never starts by itself (WCAG 1.4.2).
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get fileVideoPlay;
+
+  /// Turns the sound of the video in the video dialog off.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get fileVideoMute;
+
+  /// Turns the sound of the video in the video dialog on again.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound on'**
+  String get fileVideoUnmute;
+
+  /// Label of the slider that moves the position of the video in the video dialog; the arrow keys move it as well.
+  ///
+  /// In en, this message translates to:
+  /// **'Position'**
+  String get fileVideoPosition;
+
+  /// Position and length of the video in the video dialog, both as m:ss or h:mm:ss.
+  ///
+  /// In en, this message translates to:
+  /// **'{position} of {duration}'**
+  String fileVideoTime(String position, String duration);
+
+  /// Why an agent reports the state degraded (09 4.8): the texts of the codes of AgentRuntimeStatus.degraded_reasons, joined with semicolons.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason: {reasons}'**
+  String agentDegradedReasons(String reasons);
+
+  /// degraded_reasons code runtime_unreachable: the adapter cannot reach its agent runtime.
+  ///
+  /// In en, this message translates to:
+  /// **'The runtime cannot be reached'**
+  String get agentDegradedRuntimeUnreachable;
+
+  /// degraded_reasons code runtime_version_untested: the runtime has a version the adapter was not tested with.
+  ///
+  /// In en, this message translates to:
+  /// **'The runtime version is untested'**
+  String get agentDegradedRuntimeVersionUntested;
+
+  /// degraded_reasons code runtime_version_unsupported: the runtime has a version the adapter does not support.
+  ///
+  /// In en, this message translates to:
+  /// **'The runtime version is not supported'**
+  String get agentDegradedRuntimeVersionUnsupported;
+
+  /// degraded_reasons code background_unavailable: the runner cannot start background sessions (09 18).
+  ///
+  /// In en, this message translates to:
+  /// **'Background sessions are unavailable'**
+  String get agentDegradedBackgroundUnavailable;
+
+  /// degraded_reasons code busy_mode_invalid: the adapter reports no follow-up mode (steer or queue).
+  ///
+  /// In en, this message translates to:
+  /// **'No mode for messages during a run is set'**
+  String get agentDegradedBusyModeInvalid;
+
+  /// degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills.
+  ///
+  /// In en, this message translates to:
+  /// **'The billing source is unknown'**
+  String get agentDegradedBillingEvidenceUnknown;
 }
 
 class _AppLocalizationsDelegate

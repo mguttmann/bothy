@@ -29,9 +29,7 @@ const (
 
 // The field error codes of the option values (06 section 5).
 const (
-	fieldRequired      = "required"
 	fieldUnknownMember = "unknown_member"
-	fieldInvalid       = "invalid"
 	fieldInvalidFormat = "invalid_format"
 	fieldInvalidEnum   = "invalid_enum"
 	fieldNotEnabled    = "not_enabled"
@@ -78,7 +76,7 @@ func ValidateOptionValues(defs []OptionDef, values []OptionValue) ([]OptionValue
 		case !ok:
 			return nil, optionField(p+"/name", fieldUnknownMember, "the command has no such option")
 		case hasKey(got, v.Name):
-			return nil, optionField(p+"/name", fieldInvalid, "the option is given twice")
+			return nil, optionField(p+"/name", FieldInvalid, "the option is given twice")
 		}
 		if code := valueCode(defs[di], v.Value); code != "" {
 			return nil, optionField(p+"/value", code, "the value does not fit the option type")
@@ -90,7 +88,7 @@ func ValidateOptionValues(defs []OptionDef, values []OptionValue) ([]OptionValue
 		v, ok := got[d.Name]
 		if !ok {
 			if d.Required {
-				return nil, optionField("/options", fieldRequired, "the option "+d.Name+" is required")
+				return nil, optionField("/options", FieldRequired, "the option "+d.Name+" is required")
 			}
 			continue
 		}
@@ -110,7 +108,7 @@ func valueCode(d OptionDef, v string) string {
 	switch d.Type {
 	case optionString:
 		if textcheck.DisplayText(v) != nil {
-			return fieldInvalid
+			return FieldInvalid
 		}
 	case optionInteger:
 		if n, err := strconv.ParseInt(v, 10, 64); err != nil || strconv.FormatInt(n, 10) != v {
@@ -129,7 +127,7 @@ func valueCode(d OptionDef, v string) string {
 	case optionFile:
 		return fieldNotEnabled
 	default:
-		return fieldInvalid
+		return FieldInvalid
 	}
 	return ""
 }

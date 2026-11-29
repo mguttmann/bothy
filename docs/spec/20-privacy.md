@@ -73,10 +73,10 @@ personal data, also of third parties and also special categories under Art. 9),
 | `file_text_extracts` | content | text extracted from files | `content` | with the file |
 | `message_attachments` | no | assignment | `content` | with the message |
 | `message_attachment_relays` | no | assignment of a file to a team copy of its message (FIX-TEAM-CHANNEL-ATTACHMENTS) | `content` | with the copy, the source or the file |
-| `runs` | content | trigger, status line, last text excerpt, metrics | `content` | with the thread |
-| `run_steps` | content | tool names, details (can contain paths, commands, data) | `content` | with the run |
+| `runs` | content | trigger, status line, last text excerpt, metrics | `content` | with the thread; texts after `retention.content` (4.1) |
+| `run_steps` | content | tool names, details (can contain paths, commands, data) | `content` | with the run; title and detail after `retention.content` (4.1) |
 | `run_followups` | indirect | assignment | `content` | with the run |
-| `run_wakes` | content | the person a wake-up acts for, the agent's label, condition and result (stage AR, 09 5.8) | `content` | with the thread or the source run |
+| `run_wakes` | content | the person a wake-up acts for, the agent's label, condition and result (stage AR, 09 5.8) | `content` | with the thread or the source run; label, condition and result after `retention.content` (4.1) |
 | `run_autonomy` | indirect | counts of autonomous inputs per thread and person (stage AR, 09 5.8.6) | `content` | with the thread or the person |
 | `team_channels` | indirect | the owner who sponsors a team channel and its brake counts ([09-agents.md](09-agents.md) 3.9) | `config` | with the channel or when team mode is switched off; the sponsor stays with a pseudonymous ID |
 | `team_members` | indirect | which agent works for a team channel, its handle, added by | `config` | with the team, the channel, the agent or the work thread; the adder stays with a pseudonymous ID |
@@ -104,7 +104,7 @@ personal data, also of third parties and also special categories under Art. 9),
 | `audit_ip_keys` | no | keys of the IP pseudonyms in the audit log, stored encrypted (4.5) | `audit` | the key is destroyed after `privacy.audit_ip_key_retention`; the row stays as a record |
 | `gdpr_requests` | direct | data subject, kind, reason, state | `privacy_job` | `retention.privacy_job` |
 | `deletion_journal_state` | no | numbering of the deletion journal (4.6) | `config` | none |
-| `status_components`, `status_incidents`, `status_incident_updates`, `status_incident_components`, `backup_runs` | no | operational status, backup runs | `ops` | `retention.ops` |
+| `status_components`, `status_component_probe`, `status_incidents`, `status_incident_updates`, `status_incident_components`, `backup_runs` | no | operational status, backup runs | `ops` | `retention.ops` |
 | `local_credentials` (03, 08) | indirect | password hash, encrypted TOTP secret | `security` | immediately on account deletion |
 | `enrollment_codes` (03, 08) | indirect | hash, times | `security` | `retention.security_after_end` |
 | `auth_login_flows` (03, 08) | direct | login flow; between callback and completion the verified identity from the provider (`external_identity`: subject, display name, email hint), empty afterwards | `transient` | `auth.login_flow_ttl` |
@@ -114,6 +114,7 @@ personal data, also of third parties and also special categories under Art. 9),
 | `hosts` (03, 24) | indirect | host name (often with names of persons), host assignee, holder of the LLM login, public keys, operating system, reported names of the session users with display names of their working folders, check results (with the name of every session user or former session user that the rule for names from 24, section 2.2 names; never names of other users of the host), last seen | `security` | after `retired` plus `retention.security_after_end` |
 | `host_session_users` (03, 24) | indirect | which person has or had which session user on which host, who assigned and ended it | `security` | after `retired` of the host plus `retention.security_after_end`; never deleted before that, so that no name becomes free again (24, section 2.2); on account deletion with a pseudonymous ID |
 | `terminal_sessions` (03, 24) | indirect | who worked when from which device on which host with which profile, duration, bytes per direction, reason for the end; never contents | `security` | after `closed_at` plus `retention.security_after_end`; on account deletion with a pseudonymous ID |
+| `computer_sessions` (03, 27) | indirect | which owner's run and agent controlled which desktop when, pauses, number of actions, the last frontmost app, reason for the end; never an image, a coordinate, typed text or a key | `security` | after `closed_at` plus `retention.security_after_end`; on account deletion with a pseudonymous ID |
 | `stats_minutes` (03, 25) | no | minute aggregates per channel, agent and code (count, sum, good events); no column for people, no contents. In channels with a single person indirectly relatable to that person (section 9) | `stats` | detaching the daily partitions after `retention.stats_minutes` |
 | `gateway_presence` (03) | indirect | which device of a person holds a live connection right now, the threads in focus there, idle; only the routing of notifications reads it (section 9) | `transient` | deleted when the connection ends; the rows of a node that stopped are ignored after `cluster.presence_ttl` and deleted |
 
@@ -188,6 +189,13 @@ How the jobs `retention.<class>` work (M7-05, ruling D-M7-05-1 to D-M7-05-6):
   4.2 (tombstone, redaction, attachments through the purge of 4.3), without an actor: no audit
   entry, `message.deleted` without `deleted_by`. Spaces, channels, threads and runs are not
   removed by time (03, principle 7); they go with their parent or by archiving as in section 2.
+  Their texts follow the same period (AUD-PKG-R2-owner-server): a live thread whose
+  `last_activity_at` lies before it loses its title (`title_source` stays; one `thread.updated`
+  without an actor per thread, no audit entry); a run that finished before it loses its status
+  line, text excerpt, summary and plan, its steps their titles and details, and a wake-up that
+  ended before it its label, condition and result. A run that has not finished and a pending
+  wake-up keep their texts. The stored payloads of the run events and of `thread.created` and
+  `thread.updated` keep the former texts until `sync.event_retention`.
 - `transient`: finished deliveries of outgoing webhooks after `retention.webhook_deliveries`.
 - `audit`: the trim of 4.5 and the destruction of the IP keys.
 - `cost`: cost entries and closed price rows after `retention.cost`.
@@ -254,14 +262,15 @@ transaction, and a run that stops anywhere is resumed by the next.
   deletes them or the account is erased (recorded in the decisions of the ticket). Deleting a
   draft, also through sending it or the erasure of the account, blanks `content_md` of its stored
   `draft.updated` events in the same transaction.
-- Not covered by any deletion path: the texts of a run. `runs.status_line`, `last_text_excerpt`,
+- Not covered by this purge: the texts of a run. `runs.status_line`, `last_text_excerpt`,
   `summary` and `plan`, the titles and details of `run_steps` and the label, condition and
-  result of `run_wakes` stay in their rows after this purge, after a content period (4.1), after
-  the deletion of the answer message (4.2) and after an account deletion in the mode `delete`
-  (4.4), because the rows stay with their thread and a thread is never removed (03 principle 7).
-  A run of a deleted chat is no longer readable (`404`); a run of a live chat still answers its
-  texts with `getRun`. Whether these texts get a tombstone is open
-  (`docs/decisions.d/M7-05.md` D-M7-05-7, `docs/decisions.d/AUD-srv-runs-01.md` AUD-RUN1/4).
+  result of `run_wakes` stay in their rows after this purge, after the deletion of the answer
+  message (4.2) and after an account deletion in the mode `delete` (4.4), because the rows stay
+  with their thread and a thread is never removed (03 principle 7); only a content period (4.1)
+  empties them. A run of a deleted chat is no longer readable (`404`); a run of a live chat still
+  answers its texts with `getRun` until the period. Whether the other paths get a tombstone for
+  these texts is open (`docs/decisions.d/M7-05.md` D-M7-05-7,
+  `docs/decisions.d/AUD-srv-runs-01.md` AUD-RUN1/4).
 - A project folder is never removed: on request the serving runner moves it to the trash of its
   host once the deletion is final ([09-agents.md](09-agents.md) 18.15).
 
@@ -325,8 +334,9 @@ audit chain and replies with a quote stay consistent (03, principle 7).
   (`privacy.audit_ip_key_period`). The keys are stored encrypted in `audit_ip_keys` (03); the
   key for that comes from the secret provider (`privacy.audit_ip_kek_ref`). Keys are destroyed after
   `privacy.audit_ip_key_retention` (column emptied, row stays as a record). After that
-  the values can no longer be traced back to an IP; the chain stays unchanged. Within the period
-  the owner can check for an investigation whether a known IP matches. Reason for keys in the
+  the values can no longer be traced back to an IP; the chain stays unchanged. Bothy offers no
+  operation and no command that matches a known IP against these values (AUD-PKG-R2-owner-server):
+  the HMAC only lets equal addresses within one period be recognised as equal. Reason for keys in the
   database: they must be destroyable one by one, and the file driver of the secret provider creates
   no keys per period. Backups contain a destroyed key at most until
   the end of their own period (16, section 8.1).
@@ -413,6 +423,7 @@ How it is built (M7-07, docs/decisions.d/M7-07.md D-M7-07-1 to D-M7-07-10):
 | Client caches | deletion on `message.deleted`, `access.changed` with `removed`, revocation (`4012`), after `client.cache_max_age` unused (04) |
 | Agent runtimes | no deletion reaches them (4.2); whoever runs the runtime is responsible for storage and periods in the runtime; list them as separate recipients in the record |
 | LLM providers | periods of the provider; example Anthropic API: inputs and outputs deleted "within 30 days", for policy violations up to 2 years (https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data, retrieved 2026-10-10 [verified]) |
+| Runner host (computer use) | screenshots and typed text in the transcript of the Claude Code session until the run ends; then the runner deletes the session's transcript and tool result files ([27-computer-use.md](27-computer-use.md) 10.5) |
 | Push services | no contents (ADR 0031) |
 | Telemetry backends | no contents; period in the backend |
 
@@ -505,7 +516,7 @@ and `result_expires_at = now + privacy.export_ttl`; its row exists before its ob
 and becomes deliverable only when length and SHA-256 match (12 section 12, row "Export package
 not completed"). `access.json` also holds the person's own
 privacy requests, agents whose credentials the person holds and app installations the person made;
-`devices.json` also holds push targets and terminal hosts and sessions.
+`devices.json` also holds push targets, terminal hosts and sessions and computer sessions ([27](27-computer-use.md)).
 
 ### 5.3 Rectification
 
@@ -522,11 +533,18 @@ The owner rectifies other data; a `rectification` request documents that.
   of the server. Example: for the Anthropic API the documentation names only `global` and
   `us` as `inference_geo` (https://platform.claude.com/docs/en/manage-claude/usage-cost-api, retrieved 2026-10-10
   [verified]); EU processing then needs a different path, which the instance operator chooses.
+- Computer use (stage CU, [27-computer-use.md](27-computer-use.md)): every screenshot of a
+  desktop the agent controls goes to the LLM provider of the run's agent; a screenshot can show any
+  data on that screen, also of third parties. Only the owner controls only the owner's own
+  machines (SR13); the instance operator names this flow in the information for data subjects and
+  in the record of processing activities like the other agent flows of this section.
 - Data minimization at invocation: the server supplies the thread, `history_backfill_limit` earlier
   messages (03, `channels`) and authors as handle and kind, no email addresses.
 - Personal mode (`billing_mode = personal`): the person uses their own subscription for their own
   purposes; the product stores no credentials (baseline I5).
-- Search assistant (14 4.10): when `search.assist.agent_id` names an agent, a question to the
+- Search assistant (14 4.10): only an organization agent (`billing_mode = organization`) can be
+  the assistant, so the questions of every person never run through the personal subscription of
+  one holder (AUD-PKG-R2-owner-server). When `search.assist.agent_id` names such an agent, a question to the
   assistant sends the question, the earlier questions of the popup and, per candidate the agent may
   read itself, the thread title, channel and space name, a time and an excerpt to that agent and so
   to its LLM provider. Nothing of it is stored on the server. The instance operator names this flow
@@ -584,6 +602,7 @@ defaults:
 | Audit log | owners only, with step-up; every read access is itself in the audit log (05, `audit.read`) |
 | "View as person" | step-up, time limit, audit, DMs excluded (07, 9.2) |
 | Terminal sessions | metadata only for the person themselves and owners; no content recording; not in the statistics per person ([24-terminal.md](24-terminal.md), section 10) |
+| Computer use | only the owner controls the owner's own machines, so no employee is observed; metadata only, no screenshot stored; an extension to other persons (CU-12) needs a new assessment under section 9 and Art. 35 GDPR ([27-computer-use.md](27-computer-use.md)) |
 | Live statistics and visualizations | on (`stats.live_enabled`); only for owners and space managers, without values per person, without the trigger of a run, without counters about people; in channels with only one person, runs allow conclusions about that person, therefore it can be turned off ([25-visualization.md](25-visualization.md), section 4) |
 
 The switches `privacy.per_person_stats_enabled`, `privacy.stats_min_group_size` and

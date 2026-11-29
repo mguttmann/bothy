@@ -69,8 +69,14 @@ func copyFile(t *testing.T, src, dst string, mode os.FileMode) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = out.Close() }()
 	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := adminOwned(dst); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(dst) })
@@ -129,6 +135,9 @@ func mkdirOwned(t *testing.T, p, user string) {
 	// The parents stay traversable (0755): a parent of mode 0700 owned by the administrator would
 	// hide the folder from the helper of its owner, and HD7 would drop it as unresolvable.
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { //nolint:gosec // G301: every helper must traverse the parents
+		t.Fatal(err)
+	}
+	if err := adminOwned(filepath.Dir(p)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(p, 0o700); err != nil {
@@ -204,6 +213,9 @@ func createPerson(t *testing.T, name string) {
 		_, _ = try("/usr/sbin/createhomedir", "-c", "-u", name)
 	case "windows":
 		sh(t, "net", "user", name, "EXAMPLE-pw-1!", "/add")
+		if err := createWindowsProfile(name); err != nil {
+			t.Fatalf("profile of %s: %v", name, err)
+		}
 	}
 	t.Cleanup(func() { deleteUser(t, name) })
 }
@@ -215,9 +227,11 @@ func deleteUser(t *testing.T, name string) {
 	case "darwin":
 		_, _ = try("/usr/sbin/sysadminctl", "-deleteUser", name)
 	case "windows":
+		if err := deleteWindowsProfile(name); err != nil {
+			t.Logf("profile stays: %v", err)
+		}
 		_, _ = try("net", "user", name, "/delete")
 	}
-	_ = t
 }
 
 // writeAsService writes a state file through bothy-host's own layout: a JSON file owned by the
@@ -285,14 +299,7 @@ func mainPID(t *testing.T) int {
 			}
 		}
 	case "windows":
-		out, _ := try("sc.exe", "queryex", "bothy-host")
-		if i := strings.Index(out, "PID"); i >= 0 {
-			f := strings.Fields(out[i:])
-			if len(f) >= 3 {
-				n, _ := strconv.Atoi(f[2])
-				return n
-			}
-		}
+		return windowsServicePID("bothy-host")
 	}
 	return 0
 }
@@ -304,9 +311,10 @@ func startImpostor(t *testing.T, user string) func() {
 	case "linux":
 		pid := strings.TrimSpace(sh(t, "/usr/bin/systemctl", "show", "--property=MainPID", "--value", "bothy-host-helper-"+user+".service"))
 		_, _ = asUser(user, "/bin/kill", pid)
-		return stageLinuxImpostor(t, user)
+		return stageImpostor(t, user)
 	case "darwin":
 		_, _ = try("/bin/launchctl", "kill", "SIGKILL", "system/bothy-host.helper."+user)
+		return stageImpostor(t, user)
 	case "windows":
 		_, _ = try("sc.exe", "stop", "bothy-host-helper-"+user)
 	}
@@ -328,9 +336,25 @@ func attachSucceeds(t *testing.T, user string) bool {
 		out, _ := asUser(user, "/bin/cat", "/proc/"+pid+"/mem")
 		return c == 0 && !strings.Contains(out, "Permission denied")
 	case "darwin":
-		out, _ := try("/bin/launchctl", "print", "system/bothy-host.helper."+user)
-		_, c := asUser(user, "/usr/bin/lldb", "--batch", "-o", "process attach --pid "+pidFrom(out))
-		return c == 0
+		// lldb ends with 0 after an attach and with an error "attach failed" when it was refused;
+		// anything else (no helper running, a helper that ended meanwhile, lldb that did not run)
+		// is no answer and fails the test, never a pass.
+		pid := pidFrom(sh(t, "/bin/launchctl", "print", "system/bothy-host.helper."+user))
+		if pid == "0" {
+			doctor(t) // starts the helper through its socket
+			pid = pidFrom(sh(t, "/bin/launchctl", "print", "system/bothy-host.helper."+user))
+		}
+		if pid == "0" {
+			t.Fatalf("the helper of %s does not run", user)
+		}
+		out, c := asUser(user, "/usr/bin/lldb", "--batch", "-o", "process attach --pid "+pid)
+		switch {
+		case c != 0 && strings.Contains(out, "attach failed") && !strings.Contains(out, "no such process"):
+			return false
+		case c == 0 && strings.Contains(out, "Process "+pid+" stopped"):
+			return true
+		}
+		t.Fatalf("lldb gave no answer on attaching to the helper of %s (exit %d):\n%s", user, c, out)
 	}
 	return false
 }

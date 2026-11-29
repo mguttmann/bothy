@@ -463,6 +463,118 @@ void main() {
       expect(copy.existsSync(), isFalse);
     });
 
+    // AUD-PKG-Q03 (#805): a removed attachment whose upload ran deletes its file on the
+    // server, so it does not wait there for file.unattached_ttl.
+    test(
+      'removing an uploaded attachment deletes its file on the server',
+      () async {
+        expect(await attach.add([await picked('a.bin', 5)]), isTrue);
+        final first = attach.attachments.single;
+        await h.outbox.start();
+        await eventually('upload confirmed', () => gone(first.entryId!));
+        final fileId = h.progress.completedFileOf(first.key)!;
+        expect(h.server.world.files.containsKey(fileId), isTrue);
+        await attach.remove(first.key);
+        await eventually(
+          'released',
+          () async => (await h.db.outboxDao.allEntries()).isEmpty,
+        );
+        expect(h.server.requestsOf('deleteFile').single.status, 204);
+        expect(h.server.world.files.containsKey(fileId), isFalse);
+      },
+    );
+
+    // AUD-PKG-Q03 (#805): "Upload again" ends the session the failed upload left open.
+    test('Upload again releases the session of the failed upload', () async {
+      h.server.faults.onRequest(
+        'uploadPart',
+        status: 409,
+        code: 'conflict',
+        reason: 'part_conflict',
+      );
+      expect(await attach.add([await picked('a.bin', 4)]), isTrue);
+      final first = attach.attachments.single;
+      await h.outbox.start();
+      await eventually(
+        'failed',
+        () async =>
+            (await h.db.outboxDao.byId(first.entryId!))?.state ==
+            OutboxState.failed,
+      );
+      final session = h.progress.sessionFileOf(first.key)!;
+      await attach.retry(first.key);
+      // The release may already be sent: the server's delete of that session is the proof.
+      await eventually(
+        'old session released',
+        () async =>
+            h.server
+                .requestsOf('deleteFile')
+                .any((r) => r.path.contains(session) && r.status == 204) &&
+            !h.server.world.files.containsKey(session),
+      );
+    });
+
+    // AUD-PKG-Q03 (#1247): all or none, and two calls at once respect the limit.
+    test('a copy that fails takes back the files attached before it', () async {
+      final good = await picked('a.bin', 3);
+      final second = await picked('b.bin', 3);
+      // A plain file where the folder of the second key would go makes its copy fail.
+      final blocker = File('${h.folder.path}/outgoing/key${keys + 1}');
+      await blocker.create(recursive: true);
+      expect(await attach.add([good, second]), isFalse);
+      expect(attach.refusal, isA<FileUnreadable>());
+      expect(attach.attachments, isEmpty);
+      expect(await h.db.outboxDao.allEntries(), isEmpty);
+      expect(
+        Directory('${h.folder.path}/outgoing').listSync().map((e) => e.path),
+        [blocker.path],
+      );
+    });
+
+    // AUD-PKG-Q03: a failed lookup of the copy folder takes the same way as a failed copy.
+    test('a copy folder that cannot be found takes back the files attached '
+        'before it', () async {
+      var lookups = 0;
+      final failing = AttachController(
+        thread: ThreadId.parse(h.seed.releaseNotes),
+        channel: ChannelId.parse(h.seed.general),
+        outbox: h.outbox,
+        progress: h.progress,
+        newKey: () => 'key${keys++}',
+        outgoing: () async {
+          if (lookups++ == 1) throw const FileSystemException('gone');
+          return Directory('${h.folder.path}/outgoing');
+        },
+      );
+      addTearDown(failing.dispose);
+      final ok = await failing.add([
+        await picked('a.bin', 3),
+        await picked('b.bin', 3),
+      ]);
+      expect(ok, isFalse);
+      expect(failing.refusal, isA<FileUnreadable>());
+      expect(failing.attachments, isEmpty);
+      expect(await h.db.outboxDao.allEntries(), isEmpty);
+      expect(Directory('${h.folder.path}/outgoing').listSync(), isEmpty);
+    });
+
+    test('two adds at once stay within message_max_attachments', () async {
+      attach.limits = const InstanceLimits(
+        messageMaxContentBytes: 1000,
+        messageMaxAttachments: 1,
+        fileMaxUploadBytes: 100,
+        threadTitleMaxChars: 100,
+        voiceMaxDurationMs: 1000,
+      );
+      final results = await Future.wait([
+        attach.add([await picked('a.bin', 3)]),
+        attach.add([await picked('b.bin', 3)]),
+      ]);
+      expect(results, [isTrue, isFalse]);
+      expect(attach.attachments, hasLength(1));
+      expect(attach.refusal, isA<TooManyFiles>());
+    });
+
     test('files within the limits become upload entries', () async {
       final ok = await attach.add([await picked('a.bin', 3)]);
       expect(ok, isTrue);

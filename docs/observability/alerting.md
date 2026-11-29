@@ -92,12 +92,14 @@ alerts of `bothy-alerts.yaml`.
 | `BothyTelemetryDropped` | ticket | server discards telemetry | |
 | `BothyEventFanoutLag` | page | fan-out lag over 5 s | `status.fanout_lag_degraded` |
 | `BothyEventConsumerLag` | page | the oldest unprocessed event of a worker consumer is older than `consumer.pending_alert_after` | `consumer.pending_alert_after` |
+| `BothyWebhookSubscriptionStopped` | ticket | the system paused or disabled an outgoing webhook subscription in the last 24 hours (`bothy.webhook.transition`), per cause | |
 | `BothyAgentConsumerLag` | ticket | consumer backlog of over 1000 events | |
 | `BothyAgentOffline` | ticket | no heartbeat for 5 minutes | above `agent.presence_timeout` |
 | `BothyBillingModeMismatch` | page | reported mode differs from the configured mode, according to the heartbeat for longer than the threshold or at a run (I3) | `billing.mismatch_alert_after` |
-| `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) | |
+| `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`) | |
 | `BothySecretRefreshFailing` | ticket | re-reading a secret fails | |
 | `BothyMalwareScanFailing` | ticket | only errors, no result | |
+| `BothyJobFinallyFailed` | ticket | a job of the kinds `privacy.erase`, `instance.key_rotation` or `sync.partition_maintenance` failed its last attempt in the last 24 hours, per kind | |
 | `BothyBackupStale` | page | no backup for 26 h | `backup.max_age` |
 | `BothyBackupRunFailed` | ticket | a backup run failed in the last 24 hours, per kind of `backup_runs` (`pg_full`, `pg_diff`, `logical`, `objects`) | |
 | `BothyWalArchiveStale` | page | no WAL segment for 15 minutes | above `backup.pg.archive_timeout` |
@@ -161,6 +163,18 @@ which catches up by itself after the fix. Never move the cursor in `event_consum
 hand: the events it jumps over are lost for that consumer for good. A consumer that stands longer
 than `sync.event_retention` loses events ([02-architecture.md](../spec/02-architecture.md) 11.5).
 
+### bothywebhooksubscriptionstopped
+The system stopped an outgoing webhook subscription (`bothy.webhook.transition`, label
+`bothy_reason`): `max_pending` paused it at `webhook.max_pending_per_subscription` open deliveries;
+`max_consecutive_failures`, `retry_max_age` and `gone` (the receiver answered `410`) disabled it
+after failed attempts; `gap` disabled it because events it had not received left the event log
+(`sync.event_retention`). The worker log has the line `webhook subscription state changed` (warn)
+with `bothy.webhook_subscription.id`, `bothy.reason` and `server.address`, and the audit log the
+entry `webhook_out.transition`. Fix the receiver, then the owner of the app resumes (`paused`) or
+re-enables (`disabled`) the subscription in the console or with `updateWebhookSubscription`; a
+paused subscription delivers its backlog in order ([11-extensions.md](../spec/11-extensions.md) 7,
+[webhooks.md](../api/webhooks.md) 5).
+
 ### bothyagentconsumerlag
 The adapter does not process or does not acknowledge. Adapter logs, `ack` behavior, connection.
 
@@ -190,6 +204,15 @@ that ends with `error` blocks its file as "Check failed" ([12-files.md](../spec/
 alert counts only such final results: while clamd is unreachable or a scan runs into its time
 limit, the pass retries and counts nothing, so uploads stay `pending` without this alert. The
 alert on the age of the oldest `pending` file is not built (plan row V3-31).
+
+### bothyjobfinallyfailed
+River discarded a job of the named kind after its last attempt (`bothy.job.discarded`). The
+worker log has the line `job attempt failed` at level `ERROR` with `bothy.job.kind` and
+`error.type`; the error texts of the attempts stay in `river_job.errors` of the discarded row
+(`services/server/internal/platform/jobs/README.md`). Fix the cause. `instance.key_rotation` and
+`sync.partition_maintenance` are periodic jobs and run again at their next interval;
+`privacy.erase` is inserted only by the approval of its erasure request, so check that request
+([20-privacy.md](../spec/20-privacy.md)).
 
 ### bothybackupstale
 The newest rows of `backup_runs` and `docker compose logs backup`

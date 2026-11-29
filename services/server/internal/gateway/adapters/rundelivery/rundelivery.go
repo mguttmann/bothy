@@ -49,11 +49,8 @@ func (h Hook) Prepare(ctx context.Context, agentID ids.ID, ev sync.Envelope) (sy
 		return sync.Envelope{}, false, errNoDelivery
 	}
 	in := runs.DeliveryInput{
-		AgentID: agentID, EventID: ev.ID, Type: ev.Type, ResourceKind: ev.Resource.Kind, ResourceID: ev.Resource.ID,
-		Payload: ev.Payload, CorrelationID: ev.CorrelationID, Redelivered: ev.Redelivered,
-	}
-	if ev.Seq != nil {
-		in.Seq = *ev.Seq
+		AgentID: agentID, Type: ev.Type, ResourceKind: ev.Resource.Kind, ResourceID: ev.Resource.ID,
+		Payload: ev.Payload, CorrelationID: ev.CorrelationID,
 	}
 	out, err := h.Delivery.Prepare(ctx, in)
 	if err != nil {

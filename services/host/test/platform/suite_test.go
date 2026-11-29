@@ -77,6 +77,9 @@ func installPrebuiltFake(src string) error {
 	if err := os.WriteFile(filepath.Join(fakeDir(), exeName("claude")), b, 0o755); err != nil { //nolint:gosec // G306: every session user runs it
 		return err
 	}
+	if err := adminOwned(filepath.Join(fakeDir(), exeName("claude"))); err != nil {
+		return err
+	}
 	return openForAll(startLogPath())
 }
 
@@ -102,7 +105,8 @@ func track(t *testing.T) {
 const maxServiceLog = 30
 
 // failureLog returns the last maxServiceLog lines of the log of the host service since start
-// (Linux: the journal of bothy-host.service; other platforms: none). The service logs codes, IDs
+// (Linux: the journal of bothy-host.service; macOS and Windows keep the log in the state
+// directory, and uninstall prints it before it removes that folder). The service logs codes, IDs
 // and names only (24 10.1).
 func failureLog(start time.Time) []string {
 	if runtime.GOOS != "linux" {
@@ -190,6 +194,9 @@ func writeConfig(t *testing.T, body string) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(configPath(), []byte("host_service:\n"+body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := adminOwned(configPath()); err != nil {
 		t.Fatal(err)
 	}
 }

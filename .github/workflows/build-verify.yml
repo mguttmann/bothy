@@ -370,7 +370,7 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-apps ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -440,8 +440,9 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-sdk-plugins ')
     runs-on: ubuntu-24.04
-    # The Hermes adapter suite against the pinned Hermes takes most of this limit (D-HAM-6).
-    timeout-minutes: 75
+    # The Hermes adapter suite against the pinned Hermes takes most of the job (D-HAM-6); the
+    # limit is about one and a half times its longest passing run (RED-RUNS-1128/1).
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -512,7 +513,7 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-adapters-e2e ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -532,6 +533,14 @@ jobs:
           cache-dependency-path: services/*/go.sum
       - name: make adapters-e2e
         run: make adapters-e2e
+      # CU-T24: computer use end to end in the Compose stack of the terminal suite (server, host
+      # service with the Linux test backend, the runner with a scripted Fake-Claude; CU-06).
+      - name: make computer-e2e
+        run: make computer-e2e
+      # Background sessions of the CLI the runner runs with, against the stand-in API
+      # (FIX-RUNNER-BG-NO-PROMPT).
+      - name: make runner-real-cli
+        run: make runner-real-cli
 
   # Documentation, configuration reference, diagrams, API contract and client gates.
   docs:
@@ -789,7 +798,7 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-macos ')
     runs-on: macos-15
-    timeout-minutes: 75
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -822,7 +831,7 @@ jobs:
     # the phone tests and the native simulator tests; a command that stalls is stopped by
     # tools/ci/apps_platform.py (SILENCE_SECONDS, APP_START_SILENCE_SECONDS while the app starts)
     # and runs once more. The limit holds a stalled start and its second run (PL/57).
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

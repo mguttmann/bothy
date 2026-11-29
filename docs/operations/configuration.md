@@ -199,6 +199,7 @@ Source: [02-architecture.md](../spec/02-architecture.md), section 22.
 | `jobs.schema` | `BOTHY_JOBS__SCHEMA` | Server | string | `jobs` | PostgreSQL schema of the River tables | active |
 | `jobs.queue.default.max_workers` | `BOTHY_JOBS__QUEUE__DEFAULT__MAX_WORKERS` | Server | int | `8` | parallelism `default` | active |
 | `jobs.queue.files.max_workers` | `BOTHY_JOBS__QUEUE__FILES__MAX_WORKERS` | Server | int | `2` | parallelism `files` | active |
+| `jobs.queue.files_text.max_workers` | `BOTHY_JOBS__QUEUE__FILES_TEXT__MAX_WORKERS` | Server | int | `2` | parallelism `files_text` | active |
 | `jobs.queue.delivery.max_workers` | `BOTHY_JOBS__QUEUE__DELIVERY__MAX_WORKERS` | Server | int | `16` | parallelism `delivery` | active |
 | `jobs.queue.maintenance.max_workers` | `BOTHY_JOBS__QUEUE__MAINTENANCE__MAX_WORKERS` | Server | int | `2` | parallelism `maintenance` | active |
 | `jobs.queue.privacy.max_workers` | `BOTHY_JOBS__QUEUE__PRIVACY__MAX_WORKERS` | Server | int | `1` | parallelism `privacy` | active |
@@ -488,6 +489,7 @@ Source: [09-agents.md](../spec/09-agents.md), section 21.
 | `runner.anthropic_api_key_ref` |  | Runner |  | empty | `secret_ref` of the API key for `organization`; empty means: `organization` cannot be proven |  |
 | `runner.allow_personal` |  | Runner |  | `false` | runs in mode `personal` with the login of the runner user allowed |  |
 | `runner.forward_ssh_agent` |  | Runner |  | `false` | pass `SSH_AUTH_SOCK` on to the turn |  |
+| `runner.cli_telemetry` |  | Runner |  | `false` | `false`: every CLI the runner starts gets `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (18.2); `true` sets none of them |  |
 | `runner.cli_probe_timeout` |  | Runner |  | `30s` | time limit for `claude auth status` and `claude --version`; above zero |  |
 | `runner.poll_interval` |  | Runner |  | `200ms` | interval at which the runner checks the recording for new lines and a held lock again; above zero |  |
 | `runner.progress_patch_interval` |  | Runner |  | `2m` | `tool_progress` becomes a patch of `/metrics/progress_events` only when the last stored patch of the run is older than this; must stay below the server's `run.stall_after` (18.4, addendum of 2026-10-24) |  |
@@ -642,7 +644,7 @@ Source: [12-files.md](../spec/12-files.md), section 18.
 | `file.scan.clamd_address` | `BOTHY_FILE__SCAN__CLAMD_ADDRESS` | Server | string | `unix:///run/clamav/clamd.sock` | Unix socket of clamd, `unix://` plus an absolute path; no other transport (19 SEC-TLS-5) | active |
 | `file.scan.chunk_bytes` | `BOTHY_FILE__SCAN__CHUNK_BYTES` | Server | int | `65536` | chunk size for `INSTREAM` | active |
 | `file.scan.timeout` | `BOTHY_FILE__SCAN__TIMEOUT` | Server | duration | `120s` | time limit per scan | active |
-| `file.scan.max_concurrent` | `BOTHY_FILE__SCAN__MAX_CONCURRENT` | Server | int | `4` | scans per worker process | active |
+| `file.scan.max_concurrent` | `BOTHY_FILE__SCAN__MAX_CONCURRENT` | Server | int | `2` | scans per worker process; the workers of the queue `files` bound it too | active |
 | `file.scan.retry_backoff_cap` | `BOTHY_FILE__SCAN__RETRY_BACKOFF_CAP` | Server | duration | `5m` | largest interval between scan attempts | active |
 | `file.scan.health_interval` | `BOTHY_FILE__SCAN__HEALTH_INTERVAL` | Server | duration | `30s` | `PING` interval | active |
 | `file.scan.pending_alert_after` | `BOTHY_FILE__SCAN__PENDING_ALERT_AFTER` | Server |  | `10m` | age of the oldest `pending` file before the alert (not built: V3-31) | planned (V3) |
@@ -735,7 +737,7 @@ Source: [14-search.md](../spec/14-search.md), section 15.
 | `search.extract.tika_url` | `BOTHY_SEARCH__EXTRACT__TIKA_URL` | Server |  | empty | Tika server; empty = off (V3, not yet in the schema) | planned (V3) |
 | `search.extract.refresh_interval` | `BOTHY_SEARCH__EXTRACT__REFRESH_INTERVAL` | Server | duration | `24h` | interval of the maintenance job that re-extracts rows of older extractor versions | active |
 | `search.extract.refresh_batch_size` | `BOTHY_SEARCH__EXTRACT__REFRESH_BATCH_SIZE` | Server | int | `500` | files per run of the maintenance job | active |
-| `search.assist.agent_id` | `BOTHY_SEARCH__ASSIST__AGENT_ID` | Server | string | empty | agent of the search assistant; empty = full text only (4.10) | active |
+| `search.assist.agent_id` | `BOTHY_SEARCH__ASSIST__AGENT_ID` | Server | string | empty | agent of the search assistant, only an agent with `billing_mode = organization`; empty or another agent = full text only (4.10) | active |
 | `search.assist.timeout` | `BOTHY_SEARCH__ASSIST__TIMEOUT` | Server | duration | `10s` | longest wait for the assistant's answer; below `http.request_timeout` | active |
 | `search.assist.max_candidates` | `BOTHY_SEARCH__ASSIST__MAX_CANDIDATES` | Server | int | `20` | hits per search of a question and most candidates to the assistant | active |
 | `search.assist.max_hits` | `BOTHY_SEARCH__ASSIST__MAX_HITS` | Server | int | `8` | most hits of an answer and most picks | active |
@@ -1073,6 +1075,30 @@ Source: [26-builtin-agents.md](../spec/26-builtin-agents.md), section 14.
 | `runner.agent_builder_model` |  | Runner |  | `sonnet` | model of the builder call (6.2) |  |
 | `runner.agent_builder_timeout` |  | Runner |  | `80s` | time limit of one builder call; below the server's `agents.interview.timeout` (6.2) |  |
 | `runner.channel_skills_dir` |  | Runner |  | empty | folder of channel skills for `claude-code:<name>` references, loaded only in `host` turns; empty means channel skills off (5.9) |  |
+
+### 27 Computer use
+
+Source: [27-computer-use.md](../spec/27-computer-use.md), section 18.
+
+| Key | Environment | Place | Type | Default | Meaning | Status |
+|---|---|---|---|---|---|---|
+| `computer.attach_token_ttl` | `BOTHY_COMPUTER__ATTACH_TOKEN_TTL` | Server | duration | `30s` | validity of an attach token (5.2) | active |
+| `computer.open_timeout` | `BOTHY_COMPUTER__OPEN_TIMEOUT` | Server | duration | `20s` | deadline until both sides are paired and the handshake is done (5.1) | active |
+| `computer.image_max_edge` | `BOTHY_COMPUTER__IMAGE_MAX_EDGE` | Server | int | `1280` | longest edge of a screenshot in pixels, sent to the host with `computer.open` (6.5) | active |
+| `computer.jpeg_quality` | `BOTHY_COMPUTER__JPEG_QUALITY` | Server | int | `80` | JPEG quality of a screenshot, 1 to 100 (6.5) | active |
+| `computer.settle` | `BOTHY_COMPUTER__SETTLE` | Server | duration | `500ms` | longest wait after an action before its automatic image; it ends earlier once the screen is quiet (6.4); a `batch` item before the last waits 50 ms instead | active |
+| `computer.auto_screenshot` | `BOTHY_COMPUTER__AUTO_SCREENSHOT` | Server | bool | `true` | an image after every action that changes the screen (6.4) | active |
+| `computer.wait_max` | `BOTHY_COMPUTER__WAIT_MAX` | Server | duration | `60s` | longest `wait` of one action (6.4) | active |
+| `computer.key_repeat_max` | `BOTHY_COMPUTER__KEY_REPEAT_MAX` | Server | int | `50` | highest `repeat` of one `key` action (6.4) | active |
+| `computer.scroll_amount_max` | `BOTHY_COMPUTER__SCROLL_AMOUNT_MAX` | Server | int | `50` | highest `amount` of one `scroll` action (6.4) | active |
+| `computer.audit_apps_max` | `BOTHY_COMPUTER__AUDIT_APPS_MAX` | Server | int | `32` | most app identities in the audit entry of an end (13.1) | active |
+| `computer.status_interval` | `BOTHY_COMPUTER__STATUS_INTERVAL` | Server | duration | `2s` | shortest interval between two `computer.state` reports of a running session (12.3) | active |
+| `host_service.computer_frame_max_bytes` |  | Host service |  | `67108864` | longest frame on the helper channel, an image included (9.4); the host service closes a channel that sends a longer one |  |
+| `runner.computer_use` |  | Runner |  | `false` | load `bothy-computer-mcp` in `host` turns (10.1) |  |
+| `runner.computer_mcp_bin` |  | Runner |  | empty | absolute path of `bothy-computer-mcp`; required with `runner.computer_use` (10.1) |  |
+| `runner.computer_request_timeout` |  | Runner |  | `30s` | longest wait of the MCP server for the runner's answer, passed as `BOTHY_COMPUTER_TIMEOUT_MS` (10.1, 10.2) |  |
+| `host_service.computer_use` |  | Host service |  | `false` | open the helper channel and accept computer sessions (4, 9.4); refused together with `host_service.owner_account` |  |
+| `host_service.computer_test_peer` |  | Host service |  | empty | Linux only, tests only: the user whose process may act as the helper (9.4); empty admits nobody |  |
 <!-- config-reference:end -->
 
 ## 5. Secrets

@@ -42,7 +42,10 @@ Security is built in and cannot be switched off:
 
 Not in this version: file transfer and clipboard over the channel, recording of
 content, shared sessions of several people, terminal for agents or apps, taking over a
-thread of the runner into the terminal (section 11.3).
+thread of the runner into the terminal (section 11.3). Computer sessions
+([27-computer-use.md](27-computer-use.md), stage CU) use the same host service, pairing, keys,
+relay and revocation path with a session kind of their own; they are no terminal sessions and
+change none of the rules of this chapter.
 
 Anti-goals: a way around the permission model; terminal content in the server, in telemetry, in the
 audit, in search, in push or in the context of an agent; a way to use the personal
@@ -441,7 +444,14 @@ flowchart LR
        process DACL without access permissions for the session user. Verified for Linux: A process
        of the same user may attach only to a process that is "dumpable"
        (https://www.kernel.org/doc/html/latest/admin-guide/LSM/Yama.html, retrieved 2026-10-10
-       [verified]); for macOS and Windows [assumed], the build ticket proves it with TM-T26.
+       [verified]); for macOS and Windows [assumed], the build ticket proves it with TM-T26. A
+       macOS host without System Integrity Protection lets a debugger of the same user attach
+       despite the hardened runtime (the attach observed in the macOS job 140890478187 of platform
+       run 46116195975 of 2026-11-28, retrieved 2026-11-28 [verified]; that SIP was off there,
+       derived from another job of the same run, decision V1-13/7 [derived]; Apple's page
+       https://developer.apple.com/documentation/security/disabling-and-enabling-system-integrity-protection,
+       retrieved 2026-11-28, does not describe it [verified: not found]): HD10 warns there with
+       `sip_disabled`, and TM-T26 checks that warning instead of the attach (V1-13/10).
 
     Limit, honestly: Processes of a session user reach the shells of the same
     user ID, for example via the PTY device that belongs to this session user
@@ -653,10 +663,16 @@ check passed.
 | HD7 | warnings `workdir_dropped`, `claude_profile_unavailable`, `profile_dropped` |
 | HD8 | `state_access_for_session_user`, `helper_reads_state` |
 | HD9 | `foreign_home_listable` |
-| HD10 | `helper_untrusted`, `claude_bin_untrusted`, `peer_mismatch`, `helper_unreachable`, `peer_check_unavailable`, `ptrace_scope_low`, `helper_unprotected` |
+| HD10 | `helper_untrusted`, `claude_bin_untrusted`, `peer_mismatch`, `helper_unreachable`, `peer_check_unavailable`, `ptrace_scope_low`, `helper_unprotected`, warning `sip_disabled` (macOS without System Integrity Protection, 2.2 point 4) |
 | HD11 | `home_unresolvable`, `shared_location`, `foreign_entry`, `entry_scan_timeout`, `entry_scan_running` (per session user); `drive_root_writable`, `program_location_untrusted` (place for all) |
 
 `peer_mismatch` and `helper_unreachable` name the session user of that channel.
+
+A computer-use-only host (`host_service.computer_use` on, no session users, not the owner account
+mode; 27 9.4, D-CU-03-13) gives no terminal session: there `session_users_empty` (HD1) and
+`peer_check_unavailable` (HD10) are warnings and refuse no start, and the report names them, so the
+server shows the terminal as unavailable. With at least one session user every rule above applies
+unchanged.
 
 ### 2.3 Server host
 
@@ -821,7 +837,9 @@ Details of the pairing (M2-41, docs/DECISIONS.md D-M2-41-1 to D-M2-41-16):
   above all the private `d`, is `unknown_member` under `/auth_public_jwk/<name>`. The server stores
   the JWK as it builds it and its RFC 7638 thumbprint as `auth_jkt`.
 - **Report.** At least one session user (`empty`, otherwise the host can never offer a terminal,
-  HD1); names follow the pattern of 03, at most `host.os_user_max_chars` characters (`too_long`),
+  HD1), except with `computer_use` true: a computer-use-only host pairs with an empty list and
+  offers no terminal; `terminal.open` on it is refused with `terminal_denied` `no_session_user`
+  (07 2.12, D-CU-03-13); names follow the pattern of 03, at most `host.os_user_max_chars` characters (`too_long`),
   distinct without regard to case (`duplicate`); working directories, profile names, display names
   and `os_version` are display texts (SEC-IN-4) with at most `terminal.report_label_max_chars`
   characters; profile names distinct (`duplicate`); every list at most
@@ -2004,7 +2022,9 @@ The rules are in [07-permissions.md](07-permissions.md):
   Reason: without a separate session user, the session would run in an account whose logins
   another person also uses (2.2).
 - Agents and apps never open a terminal: the actions require a person in a session;
-  an agent that is controlled by prompt injection reaches no host.
+  an agent that is controlled by prompt injection reaches no host through a terminal. The only
+  way an agent reaches a host is computer use on a desktop of the owner in a run the owner
+  started (SR13, [27-computer-use.md](27-computer-use.md), ADR 0079, T-CU-02).
 
 ### 8.3 Revocation
 
@@ -2303,7 +2323,7 @@ Reason: the runner locks sessions and runs with secrets of the instance operator
 
 | Client | Milestone | Special feature |
 |---|---|---|
-| Desktop (macOS, Windows) | M4 | hardware keyboard, keyboard shortcuts without conflict with the shell (app shortcuts only with the platform modifier) |
+| Desktop (macOS, Windows) | M4 | hardware keyboard, keyboard shortcuts without conflict with the shell (app shortcuts only with the platform modifier); a Windows device has no step-up key yet (08 6.3, D-M4-11-2), so it cannot give the fresh step-up of an opening or an attach: the tab shows the hint `step_up_unavailable` that names the web console and the other apps instead of a failure, and sends no request (AUD-PKG-R2-owner-server; the Windows step-up is planned separately) |
 | Mobile (iOS, Android) | M5 | extra keys bar: Esc, Tab, Ctrl, Alt, arrows, `\|`, `~`, `/`, `-`; hardware keyboard |
 | Web console | M6 | step-up only by passkey with `userVerification = required` ([ADR 0070](../adr/0070-terminal-in-the-web-console.md)); same CSP (19, section 5); ports and measured state below (M6-18) |
 
@@ -2348,7 +2368,11 @@ throughput between about 2.1 and 3.3 MiB/s in two runs for an unthrottled burst 
 chunk and a frame-to-paint p95 of 17 ms. Later on 2026-10-24 the chunks shrank to 8 KiB (512 chunks,
 the same 4 MiB): the host's send queue counts messages, one per PTY read, `fold` flushes each line,
 and a 64 KiB chunk could exceed the queue on a loaded runner; the throughput of this form includes
-512 round trips and is not comparable with the earlier values. `cryptography` 2.9.0 runs the handshake in the tab. OSV
+512 round trips and is not comparable with the earlier values. The web console has the same
+targets as the desktop apps, `client.perf.terminal_frame_to_paint_p95` and
+`client.perf.terminal_throughput_min`; the measured values above miss them, and reaching them
+(for example a rebuild of the view only on a change of the terminal model) and a gate on them
+follow after V1 (plan row V3-62, docs/decisions.d/AUD-PKG-R2-owner-ops.md). `cryptography` 2.9.0 runs the handshake in the tab. OSV
 (https://api.osv.dev, ecosystem `Pub`) listed no vulnerability for `xterm` or `cryptography` on
 2026-10-21 [verified].
 
@@ -2447,7 +2471,7 @@ closed it within the opening window after a `session.ended` (6.1 step 7), and wi
 | TM-T23 | Second control connection with the same keys, the older one answers; then the older one does not answer | host `disabled` with `duplicate_connection`, both closed with `4112`, audit; without an answer the older one closed with `4009`, the new one accepted |
 | TM-T24 | Foreign home folders (2.2 item 4): `bothy-host doctor` with a session user who can list the home folder of a user who is not a session user (under macOS: member of `staff` with default permissions on the home folders); then without this permission; then session user A, in a session, sets up a long-running process (an entry in their crontab, under Windows a scheduled task) that reopens their home to everyone at a fixed time after the following `remove`, and opens their home to all others while B has a session; then the host service restarts; then the instance operator takes A out with `bothy-host session-user remove`; then the long-running process opens the home of A, and the instance operator calls `bothy-host doctor`; then the instance operator removes the long-running processes of A, ends its processes, deletes A together with its home and calls `bothy-host restart` | start refused with a code (HD9), the output on the host names the user with the readable home, the entry in `reported_doctor` names no name; without the permission passed; with the open home of A, HD11 not passed with the name of A, only the sessions of A end, the one of B keeps running; after the restart the host starts, HD9 passes, and HD11 still names A; after `session-user remove` the home of A is accessible only to A, and the start passes HD9; with the reopened home HD9 does not pass, `doctor` ends with an exit code other than 0, the host service reports `report` and exits, `reported_doctor` has an entry HD9 with the name of A, and the console names it with the person of its assignment; after the deletion and `bothy-host restart` HD9 passes, and B opens again |
 | TM-T25 | `llm_credentials = personal`, canary token in the file of the session user; start and end profile `claude` | canary neither in the state directory nor in the local channel nor in messages to the server; the service user opens no file in the home of the session user (system call trace); `claude auth status` in the session reports `oauth_token` |
-| TM-T26 | A process of the session user ends the helper and listens on the endpoint of the channel, or creates the named pipe first; a second one tries to attach to the running helper (`ptrace`, `task_for_pid`, `OpenProcess` with write access); an owner opens on another person's host | the fake helper gets no frame and no plaintext, HD10 not passed, and `reported_doctor` names this session user for HD10, no session; attaching fails; the client shows the warning before the step-up (widget test), audit `foreign_assignee = true` |
+| TM-T26 | A process of the session user ends the helper and listens on the endpoint of the channel, or creates the named pipe first; a second one tries to attach to the running helper (`ptrace`, `task_for_pid`, `OpenProcess` with write access); an owner opens on another person's host | the fake helper gets no frame and no plaintext, HD10 not passed, and `reported_doctor` names this session user for HD10, no session; attaching fails (on macOS without System Integrity Protection HD10 warns `sip_disabled` instead); the client shows the warning before the step-up (widget test), audit `foreign_assignee = true` |
 | TM-T27 | `llm_credentials = organization`, subscription login in the account of a session user; a program `claude` in the `PATH` and in the startup files of the session user reports `authMethod = api_key`; then `host_service.claude_bin` pointing to a file that the session user can write; then `host_service.claude_bin` as a script with `#!/usr/bin/env node`, a fake `node` in the `PATH` of the session user, then a `node` in the search list that the session user can write; then, under Linux, the checked `node` in the folder of `host_service.claude_bin`, but `/bin` writable for the session user | HD6 calls only `host_service.claude_bin` and detects the subscription login, no session; with the writable file HD10 not passed; the fake `node` never runs (trace of the process starts); with the writable interpreter and with the writable folder of the search list HD10 not passed (7.4) |
 | TM-T28 | One session user per person (T12): (a) owner and host assignee with grant `terminal`, both without an assignment, open; (b) the owner assigns a session user that already belongs or belonged to one person to a second person, and gives a person a second valid assignment; (c) token with an `osu` outside `host_service.session_users`; token with an `osu` that the host service has already given to another `sub` (assignment changed in the database, bypassing the server); (d) macOS, `llm_credentials = organization`, `host_service.claude_bin` empty, A is owner, B is host assignee with grant `terminal`, both with their own assignment; A starts a `claude` from their `PATH` in their shell session and logs in with a subscription using `/login` (keychain), then B opens a shell on the same host and calls `claude auth status` there; (e) `confirmHost` and `updateHost` with a name that the host does not report; then the instance operator removes an assigned name from `host_service.session_users`, and its person opens | (a) `403 terminal_denied` with `reason: no_session_user`, audit; (b) `409 conflict` with `reason: session_user_taken`, nothing changed; (c) no PTY, `4104` with `session_user_unknown` or `session_user_mismatch`, respectively; (d) `doctor` warns with `auth_status_unchecked`, and the host reports no profile `claude` (HD7, warning); B's session runs in B's own session user, `claude auth status` in B's session reports `authMethod = none`, and B's helper cannot read the home and keychain of A (HD11 for the home of A); (e) `400 validation_failed` with `errors[].code = session_user_not_on_host`, nothing stored; after the next `report` `403 terminal_denied` with `reason: no_session_user`, no `4104` |
 | TM-T29 | No shared locations (T13): (a) a working directory of B that A can write, and A creates `.claude/settings.json` there with a hook and an `apiKeyHelper`, then B opens the profile `claude` there; (b) a folder above a working directory of B that A can write; (c) a working directory under two session users in `host_service.claude_workdirs`, placed first in the list of B, followed by a further folder of B; (d) a `CLAUDE_CONFIG_DIR` of the profile `claude` of B that A can read; (e) an entry in the working directory of B that belongs to A; then the instance operator removes it, a periodic run passes, then they call `bothy-host doctor`; then a home of B whose check of the entries at start takes longer than `host_service.entry_scan_timeout`, and A opens during this run; (f) the program of a profile `command` that a session user can write; one that belongs to another user of the host who is neither a session user nor a trusted owner; one in a folder that belongs to such a user; with `organization` the same three cases for `host_service.claude_bin`, for example in a folder of a package manager that belongs to the account of a person with administrator rights; under Windows `host_service.claude_bin` as a `.cmd`; in addition, the program of a profile `command` that becomes writable for a session user only during operation, while A and B have sessions; (g) B sends a `workdir_index` outside their own list; a token with a `wdi` outside the list of `osu` (server bypassing the host service); (h) in a folder above a working directory of B, a `CLAUDE.md` that belongs to A; there a `CLAUDE.md` of `root` that A can write; there a folder `.claude` that belongs to A; (i) Windows 10 and Windows 11 with default permissions on `C:\`, helper under `C:\Program Files\bothy-host`, `host_service.claude_bin` under `C:\Program Files`, home and working directory of B under `C:\Users`, plus a test folder in `C:\` whose DACL carries an inherited entry before an explicit one: `doctor` before `bothy-host install`; `install` with the confirmation refused, then with it given; then A tries `mkdir C:\.git`; then a `C:\.git` that A created before the installation; (j) a working directory of B whose configured path leads, through a link owned by `root`, into a folder of A that B can traverse; above a working directory of B, a `CLAUDE.md` as a link owned by `root` to a file of A; the same working directory for A and for B outside the home folders, for B through a link, under macOS and Windows additionally in different upper and lower case; B has further working directories in their home, and one working directory of B leads through a link into a working directory of A in the home of A (mode `0700`), another one is missing; (k) `llm_credentials = personal`, the login shell of the holder sets `CLAUDE_CONFIG_DIR` to a folder outside their home, then to a link in the home that points outside, then to a link in the home that points nowhere, then to a folder in the home; (l) `llm_credentials = organization`, another `claude` in the `PATH` of the session user and of the service, B opens the profile `claude`; then `host_service.claude_bin` as a script with `#!/usr/bin/env node`, no `node` in the search list, a `node` only in the remaining `PATH` of the profile, B opens the profile `claude` | (a), (b), (d), (e) and (h) HD11 not passed with the name of B, B gets no session (`open_failed` with `shared_location`, running ones end with `host_policy_violation`), hook and `apiKeyHelper` never run (trace of the process starts), other session users still get sessions; with (e), B stays blocked after the removal of the entry beyond the periodic run and gets sessions again only after `bothy-host doctor`, and with the long run HD11 does not pass for B (`entry_scan_timeout` with the name of B), while A already gets a session before the end of this run; (c) HD7 not passed, the folder is missing from both lists, `pair` and `report` report the lists without it, and the index of the further folder in the reported list of B starts `claude` in exactly this folder; (f) in all cases start refused (HD10, HD11); during operation the host rejects new sessions, those of A and B end with `host_policy_violation` and `shared_location`, the report names no session user, and after the correction both open again after the next periodic run; (g) `403 terminal_denied` with `reason: profile_unknown`; with the token no PTY, `4104` with `profile_unknown`; (i) before `install` and after a refused confirmation HD11 not passed with `drive_root_writable`, start refused, the ACL of `C:\` unchanged; after the confirmation only the entry `(AD)` is missing at `C:\`, the remaining entries stand in the same order with the same control bits, and the security descriptor of every direct subfolder of `C:\` is the same before and after, including that of the test folder, which a propagation of the inheritance would have reordered or protected (2.2 item 6), HD10 and HD11 pass, `mkdir C:\.git` as A fails; with the old `C:\.git` HD11 not passed for every other session user with their name, passed after the entry is removed (T-TM-14); (j) the first two like (a), the third like (c); the folder in the home of A and the missing folder are missing only from the reported list of B (HD7, warning), the list of A keeps its folder, HD11 passes for A and B, and B opens the profile `claude` in their working directories in the home (their PTY helper resolved them); (k) in the first three cases the profile `claude` does not start (`open_failed` with `shared_location`), the profile `shell` opens; in the fourth `claude` runs with exactly this folder as `CLAUDE_CONFIG_DIR`; (l) exactly the resolved path of `host_service.claude_bin` starts, the other `claude` never (trace of the process starts); with the script without `node` in the search list the host reports no profile `claude` (HD7, warning), `doctor` warns with `auth_status_unchecked`, opening fails with `403 terminal_denied` and `reason: profile_unknown`, and the `node` from the remaining `PATH` never runs (trace of the process starts) |

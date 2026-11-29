@@ -5073,6 +5073,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Verbindung hat das Terminal-Protokoll verletzt. Es gibt keinen neuen Versuch.';
 
   @override
+  String get terminalStepUpUnavailable =>
+      'Dieses Gerät kann das Terminal nicht öffnen: Das Terminal braucht eine frische Bestätigung mit dem Geräteschlüssel, und dieses Gerät (Windows) hat noch keinen. Öffne das Terminal in der Web-Konsole dieser Instanz im Browser oder auf einem Mac, einem iPhone oder einem Android-Telefon.';
+
+  @override
   String terminalStateFailed(String problem) {
     return 'Das Terminal konnte nicht geöffnet werden: $problem';
   }
@@ -6688,6 +6692,24 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get hintsExtend => 'Verlängern';
+
+  @override
+  String get expiringExtendMemberTitle => 'Mitgliedschaft verlängern';
+
+  @override
+  String get expiringExtendMemberBody =>
+      'Die Person bleibt ohne Lücke in der Gruppe. Gib den neuen letzten Tag ein; er muss nach dem bisherigen liegen.';
+
+  @override
+  String get expiringExtendMemberLater =>
+      'Wähle einen Tag nach dem bisherigen letzten Tag.';
+
+  @override
+  String get expiringMemberExtended => 'Die Mitgliedschaft ist verlängert.';
+
+  @override
+  String get stepUpPurposeExtendMember =>
+      'Eine Gruppenmitgliedschaft verlängern';
 
   @override
   String get hintsOpenAgent => 'Agent öffnen';
@@ -10634,6 +10656,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get assistNothing => 'Keine Sitzung gefunden';
 
   @override
+  String get assistCapped =>
+      'Viele Sitzungen passen; durchsucht wurden die neuesten, ältere können fehlen. Frag genauer, um sie zu finden.';
+
+  @override
   String get assistFulltext => 'Volltext, ohne den Assistenten';
 
   @override
@@ -11710,9 +11736,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get adminAgentFeatureVoice => 'Spracheingabe';
 
   @override
-  String get adminAgentFeatureTitle => 'Titelvorschläge';
-
-  @override
   String get adminAgentFeatureFilesOut => 'Dateien senden';
 
   @override
@@ -12007,4 +12030,198 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get adminAppChangeConsentBody =>
       'Wähle, was die App nutzen darf und welche Ereignisse sie erhält; erforderliche Punkte bleiben an.';
+
+  @override
+  String computerChipOpening(String desktop) {
+    return 'Verbinde mit $desktop';
+  }
+
+  @override
+  String computerChipActive(String desktop, String app, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Aktionen',
+      one: '1 Aktion',
+    );
+    return 'Steuert $desktop · $app · $_temp0';
+  }
+
+  @override
+  String computerChipActiveNoApp(String desktop, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Aktionen',
+      one: '1 Aktion',
+    );
+    return 'Steuert $desktop · $_temp0';
+  }
+
+  @override
+  String computerChipLocked(String desktop) {
+    return '$desktop gesperrt, wartet';
+  }
+
+  @override
+  String computerChipEnded(String desktop, String reason) {
+    return 'Computer-Steuerung von $desktop beendet: $reason';
+  }
+
+  @override
+  String computerCloseReason(String reason) {
+    String _temp0 = intl.Intl.selectLogic(reason, {
+      'done': 'Erledigt',
+      'stopped_by_user': 'Gestoppt',
+      'device_disabled': 'Erlaubnis ausgeschaltet',
+      'run_ended': 'Lauf beendet',
+      'access_revoked': 'Zugriff entzogen',
+      'host_disabled': 'Rechner deaktiviert',
+      'host_retired': 'Rechner stillgelegt',
+      'host_rekeyed': 'Rechner neu gekoppelt',
+      'host_restarted': 'Host-Dienst neu gestartet',
+      'connection_lost': 'Verbindung verloren',
+      'open_failed': 'Start fehlgeschlagen',
+      'error': 'Fehler',
+      'other': 'Beendet',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get computerStop => 'Stoppen';
+
+  @override
+  String computerStopLabel(String desktop) {
+    return 'Computer-Steuerung von $desktop stoppen';
+  }
+
+  @override
+  String computerStopFailed(String problem) {
+    return 'Computer-Steuerung konnte nicht gestoppt werden: $problem';
+  }
+
+  @override
+  String get computerDismiss => 'Ausblenden';
+
+  @override
+  String get computerDesktopTitle => 'Computer-Steuerung';
+
+  @override
+  String get computerEnabled => 'Auf diesem Desktop erlaubt';
+
+  @override
+  String get computerNotEnabled => 'Nicht erlaubt';
+
+  @override
+  String get computerDisabledRemotely => 'Von einem Client ausgeschaltet';
+
+  @override
+  String computerHelperState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'absent': 'Kein Computer-Helfer verbunden',
+      'refused': 'Der Computer-Helfer wurde abgewiesen',
+      'other': 'Computer-Helfer verbunden',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String computerOsAccount(String account) {
+    return 'Konto: $account';
+  }
+
+  @override
+  String computerPermissions(String capture, String input) {
+    return 'Bildschirmaufnahme: $capture, Eingabe: $input';
+  }
+
+  @override
+  String computerPermission(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'granted': 'erteilt',
+      'denied': 'verweigert',
+      'other': 'unbekannt',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get computerLocked => 'Der Bildschirm ist gesperrt';
+
+  @override
+  String get computerLiveSession => 'Ein Agent steuert diesen Desktop';
+
+  @override
+  String get computerDisable => 'Erlaubnis ausschalten';
+
+  @override
+  String computerDisableLabel(String desktop) {
+    return 'Computer-Steuerung von $desktop ausschalten';
+  }
+
+  @override
+  String get computerOnlyLocal =>
+      'Einschalten geht nur am Gerät selbst, mit \"Computer-Steuerung erlauben\" im Computer-Helfer.';
+
+  @override
+  String computerDisableFailed(String problem) {
+    return 'Erlaubnis konnte nicht ausgeschaltet werden: $problem';
+  }
+
+  @override
+  String computerDisabledDone(String desktop) {
+    return 'Computer-Steuerung von $desktop ist ausgeschaltet.';
+  }
+
+  @override
+  String trayComputerStop(String desktops) {
+    return 'Computer-Steuerung stoppen ($desktops)';
+  }
+
+  @override
+  String get fileVideoPlay => 'Abspielen';
+
+  @override
+  String get fileVideoMute => 'Ton aus';
+
+  @override
+  String get fileVideoUnmute => 'Ton an';
+
+  @override
+  String get fileVideoPosition => 'Position';
+
+  @override
+  String fileVideoTime(String position, String duration) {
+    return '$position von $duration';
+  }
+
+  @override
+  String agentDegradedReasons(String reasons) {
+    return 'Grund: $reasons';
+  }
+
+  @override
+  String get agentDegradedRuntimeUnreachable =>
+      'Die Laufzeit ist nicht erreichbar';
+
+  @override
+  String get agentDegradedRuntimeVersionUntested =>
+      'Die Version der Laufzeit ist nicht getestet';
+
+  @override
+  String get agentDegradedRuntimeVersionUnsupported =>
+      'Die Version der Laufzeit wird nicht unterstützt';
+
+  @override
+  String get agentDegradedBackgroundUnavailable =>
+      'Hintergrund-Sitzungen sind nicht verfügbar';
+
+  @override
+  String get agentDegradedBusyModeInvalid =>
+      'Kein Modus für Nachrichten während eines Laufs eingestellt';
+
+  @override
+  String get agentDegradedBillingEvidenceUnknown =>
+      'Die Abrechnungsquelle ist unbekannt';
 }

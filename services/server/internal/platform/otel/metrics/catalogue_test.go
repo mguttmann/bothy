@@ -259,7 +259,7 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.egress.blocked", "bothy.event.appended", "bothy.event.consumer.lag", "bothy.event.consumer.pending_age",
 		"bothy.event.fanout.lag", "bothy.file.purge.backlog", "bothy.file.scan", "bothy.file.scan.duration", "bothy.file.scan.queue", "bothy.file.upload.size", "bothy.gateway.catchup.duration", "bothy.gateway.close", "bothy.gateway.connect.duration",
 		"bothy.gateway.connections.active", "bothy.gateway.outbound.dropped", "bothy.gateway.resync", "bothy.job.duration",
-		"bothy.job.queue", "bothy.message.created", "bothy.ratelimit.rejected", "bothy.retention.deleted",
+		"bothy.job.queue", "bothy.job.discarded", "bothy.message.created", "bothy.ratelimit.rejected", "bothy.retention.deleted",
 		// M2-05: the run instruments of 4.3.
 		"bothy.run.active", "bothy.run.duration", "bothy.run.finished", "bothy.run.start.latency",
 		// M2-22: the counter of the booked costs.
@@ -269,7 +269,8 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		// M2-09: the counter of I3 mismatches.
 		"bothy.agent.billing_mode_mismatch",
 		"bothy.secrets.refresh.failures",
-		"bothy.storage.volume.free", "bothy.storage.volume.size", "bothy.telemetry.dropped", "bothy.terminal.hosts.connected", "bothy.terminal.relay.unpaired",
+		"bothy.storage.volume.free", "bothy.storage.volume.size", "bothy.telemetry.dropped", "bothy.terminal.computer.relay.size", "bothy.terminal.computer.relay.messages",
+		"bothy.terminal.hosts.connected", "bothy.terminal.relay.unpaired",
 		"bothy.terminal.sessions.active", "bothy.terminal.sessions.closed", "db.client.operation.duration", "http.server.request.duration",
 		// M4-31: the app metrics of 4.6a and the discard counter of their endpoint.
 		"bothy.client.catchup.duration", "bothy.client.catchup.events", "bothy.client.cold_start.duration",
@@ -297,6 +298,8 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.run.wake.pending", "bothy.run.wake.ended", "bothy.run.autonomy.cap_reached",
 		// AUD-srv-status-01: the failed backup runs by the kind of their row (4.6).
 		"bothy.backup.failures",
+		// #925: the outgoing webhook deliveries and system transitions (4.2).
+		"bothy.webhook.delivery", "bothy.webhook.transition",
 	}
 	slices.Sort(want)
 	var got []string

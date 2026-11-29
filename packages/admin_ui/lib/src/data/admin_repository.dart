@@ -466,6 +466,15 @@ abstract interface class AdminRepository
     String userId, {
     required String purpose,
   });
+
+  /// Gives the time-limited membership of [userId] in [groupId] the later [expiresAt] on the
+  /// same membership, without a gap in access (`extendGroupMember`).
+  Future<void> extendMember(
+    String groupId,
+    String userId, {
+    required DateTime expiresAt,
+    required String purpose,
+  });
 }
 
 /// Every person of [repository] in [status] (all states when null), following the cursor of
@@ -1130,6 +1139,18 @@ final class ApiAdminRepository implements AdminRepository {
   Future<int> openSessions(String hostId) => _hosts.openSessions(hostId);
 
   @override
+  Future<AdminComputerSession?> liveComputerSession(String hostId) =>
+      _hosts.liveComputerSession(hostId);
+
+  @override
+  Future<void> stopComputerSession(String sessionId) =>
+      _hosts.stopComputerSession(sessionId);
+
+  @override
+  Future<AdminHost> disableComputer(String hostId) =>
+      _hosts.disableComputer(hostId);
+
+  @override
   Future<List<AdminTarget>> targets() => _access.targets();
 
   @override
@@ -1584,6 +1605,24 @@ final class ApiAdminRepository implements AdminRepository {
     () => _groups.removeGroupMember(
       groupId: groupId,
       userId: userId,
+      extra: _purpose(purpose),
+    ),
+  );
+
+  @override
+  Future<void> extendMember(
+    String groupId,
+    String userId, {
+    required DateTime expiresAt,
+    required String purpose,
+  }) => _call(
+    () => _groups.extendGroupMember(
+      groupId: groupId,
+      userId: userId,
+      groupMemberExtend: GroupMemberExtend(
+        (b) => b..expiresAt = expiresAt.toUtc(),
+      ),
+      idempotencyKey: _newKey(),
       extra: _purpose(purpose),
     ),
   );

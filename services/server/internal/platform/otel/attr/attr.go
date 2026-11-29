@@ -120,6 +120,9 @@ const (
 	RatelimitClass = "bothy.ratelimit.class"
 	// Reason is a value of the fixed list of a signal, never free text.
 	Reason = "bothy.reason"
+	// RequestDuration is the time in seconds from the start of an HTTP request until its handler
+	// returned; logs only, on the access log line (AUD-PKG-R2-owner-server).
+	RequestDuration = "bothy.request.duration"
 	// RunState is a run state.
 	RunState = "bothy.run.state"
 	// SigningKeyPurpose is the purpose of a server signing key (access_token, invocation,
@@ -134,6 +137,12 @@ const (
 	SigningKeyToState = "bothy.signing_key.to_state"
 	// StepKind is tool_call, status, subagent, workflow or background_job.
 	StepKind = "bothy.step.kind"
+	// TemplateSlug is the folder name of a private agent template that the start skipped
+	// (docs/spec/26-builtin-agents.md 7.2); logs only, never on metrics.
+	TemplateSlug = "bothy.template.slug"
+	// TemplateFindings are the findings of a skipped private agent template, each "<file>: <rule>",
+	// never a value of the template; logs only, never on metrics.
+	TemplateFindings = "bothy.template.findings"
 	// TerminalSide is the side of a connection in the relay of the terminal, client or host
 	// (docs/spec/24-terminal.md section 9, M2-44): on the counter bothy.terminal.relay.unpaired and
 	// the log records of the relay.
@@ -187,10 +196,11 @@ var scopes = map[string]scope{
 	Decision: scopeSpanLog, EgressPurpose: scopeSpanLog, EventDurability: scopeSpanLog,
 	EventSeq: scopeSpanLog, EventType: scopeSpanLog, JobKind: scopeSpanLog,
 	Outcome: scopeSpanLog, PrincipalKind: scopeSpanLog, PrincipalPseudoID: scopeSpanLog,
-	PushProvider: scopeSpanLog, RatelimitClass: scopeSpanLog, Reason: scopeSpanLog,
+	PushProvider: scopeSpanLog, RatelimitClass: scopeSpanLog, Reason: scopeSpanLog, RequestDuration: scopeSpanLog,
 	RunState: scopeSpanLog, StepKind: scopeSpanLog, VersionOwn: scopeSpanLog, VersionRequired: scopeSpanLog,
 	SigningKeyPurpose: scopeSpanLog, SigningKeyKID: scopeSpanLog, SigningKeyFromState: scopeSpanLog,
 	SigningKeyToState: scopeSpanLog, WebhookSubscriptionID: scopeSpanLog, TerminalSide: scopeSpanLog,
+	TemplateSlug: scopeSpanLog, TemplateFindings: scopeSpanLog,
 
 	ServerRole: scopeResource,
 	Signal:     scopeMetric,

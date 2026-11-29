@@ -86,6 +86,17 @@ groups:
           summary: "Worker consumer {{ $labels.bothy_consumer_name }} has an unprocessed event older than consumer.pending_alert_after."
           runbook_url: "docs/observability/alerting.md#bothyeventconsumerlag"
 
+      # The series of bothy.webhook.transition start at 0 with the server (signals.md 4.2), so
+      # the first stop by the system is an increase. Every cause counts: the subscription no
+      # longer delivers until its owner resumes or re-enables it.
+      - alert: BothyWebhookSubscriptionStopped
+        expr: sum by (bothy_reason) (increase(bothy_webhook_transition_total{job="bothy/bothy-server"}[1d])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The system paused or disabled an outgoing webhook subscription with cause {{ $labels.bothy_reason }} in the last 24 hours."
+          runbook_url: "docs/observability/alerting.md#bothywebhooksubscriptionstopped"
+
       - alert: BothyAgentConsumerLag
         expr: max by (bothy_agent_handle) (bothy_agent_consumer_lag{job="bothy/bothy-server"}) > 1000
         for: 15m
@@ -139,6 +150,18 @@ groups:
         annotations:
           summary: "Malware scans end only with error; the files are blocked as check failed."
           runbook_url: "docs/observability/alerting.md#bothymalwarescanfailing"
+
+      # One rule for the job kinds whose loss leaves an obligation undone: an erasure of personal
+      # data, the rotation of the instance key and the partition maintenance of sync. It reads
+      # bothy.job.discarded, one per job whose last attempt failed; the series start at 0 with
+      # the worker, so the first discarded job is an increase.
+      - alert: BothyJobFinallyFailed
+        expr: sum by (bothy_job_kind) (increase(bothy_job_discarded_total{bothy_job_kind=~"privacy\\.erase|instance\\.key_rotation|sync\\.partition_maintenance"}[1d])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "A job of kind {{ $labels.bothy_job_kind }} failed for good in the last 24 hours."
+          runbook_url: "docs/observability/alerting.md#bothyjobfinallyfailed"
 
   - name: bothy-data
     rules:

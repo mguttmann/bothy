@@ -246,6 +246,32 @@ void main() {
     expect(textOf(tester, 'agentPage.reported'), 'Personal');
   });
 
+  testWidgets('a degraded agent shows the texts of its reasons, an unknown '
+      'code as is, and none once the live state left degraded '
+      '(finding fn-agents-runs-8)', (tester) async {
+    repository.agentRecordsById['slow'] = fakeAgentRecord(
+      'slow',
+      name: 'Slow',
+      state: AgentLiveStateKind.degraded,
+      degradedReasons: const ['runtime_unreachable', 'quota_low'],
+    );
+    final presence = StreamController<AgentLiveState>();
+    addTearDown(presence.close);
+    await page(tester, 'slow', presence: presence.stream);
+    expect(textOf(tester, 'agentPage.state'), 'Degraded');
+    expect(
+      textOf(tester, 'agentPage.degradedReasons'),
+      'Reason: The runtime cannot be reached; quota_low',
+    );
+
+    presence.add(const AgentLiveState(state: AgentLiveStateKind.online));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('agentPage.degradedReasons')),
+      findsNothing,
+    );
+  });
+
   testWidgets('back returns to the list', (tester) async {
     var back = 0;
     await pumpInApp(

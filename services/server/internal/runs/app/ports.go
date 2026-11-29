@@ -57,6 +57,27 @@ type RunRow struct {
 	// is runs.last_progress_at, the server time of the last start or stored patch (09 5.5,
 	// M2-51). Zero for NULL.
 	StallWarnedAt, LastProgressAt time.Time
+	// CancelRequestedAt and CancelReason are the first cancel request of an active run that waits
+	// for its adapter or runs.cancel_timeout (09 section 8): zero and "" while none was made.
+	CancelRequestedAt time.Time
+	CancelReason      string
+}
+
+// StallCandidate is the part of a started active run that runs.stall_check decides on (issue
+// 1067): the verdicts of OrphanVerdict, the stall marking and an overdue cancel request.
+type StallCandidate struct {
+	ID, ThreadID, AgentID, TriggeredBy ids.ID
+	State                              domain.State
+	Version                            int64
+	// QueuedAt is never zero; StartedAt, StallWarnedAt, LastProgressAt and CancelRequestedAt are
+	// zero for NULL.
+	QueuedAt, StartedAt, StallWarnedAt, LastProgressAt, CancelRequestedAt time.Time
+}
+
+// OverdueQueued is the input of Repository.OverdueQueuedRuns.
+type OverdueQueued struct {
+	ExpiredBefore, Now, CancelBefore time.Time
+	Limit                            int
 }
 
 // StepRow is one row of run_steps. Zero values are NULL.
@@ -325,17 +346,30 @@ type Repository interface {
 	// LockActiveRunsByThreads locks the active runs of the threads in ascending id (M8-03: a
 	// channel became read-only). It needs a unit of work.
 	LockActiveRunsByThreads(ctx context.Context, threadIDs []ids.ID) ([]RunRow, error)
-	// OrphanCandidates reads the runs in running or waiting_input, ascending by id, for the job
-	// runs.stall_check (M2-09); a thread has at most one (R-DM-14).
-	OrphanCandidates(ctx context.Context) ([]RunRow, error)
+	// OrphanCandidates reads at most limit runs in running or waiting_input with an id after
+	// afterID (zero: from the start), ascending by id, for the job runs.stall_check (M2-09); a
+	// thread has at most one (R-DM-14).
+	OrphanCandidates(ctx context.Context, afterID ids.ID, limit int) ([]StallCandidate, error)
+	// OverdueQueuedRuns returns at most q.Limit queued runs, ascending by id, queued at or before
+	// q.ExpiredBefore, held until at or before q.Now, or with a cancel request at or before
+	// q.CancelBefore (the reconciliation of runs.stall_check).
+	OverdueQueuedRuns(ctx context.Context, q OverdueQueued) ([]ids.ID, error)
 	// MarkRunStalled sets stall_warned_at to m.At and raises the version by one when the run is
 	// still running at m.Version, has no notice and made no progress since m.StalledBefore; false
 	// when the row did not match (09 5.5, M2-51). It needs a unit of work and the row lock.
 	MarkRunStalled(ctx context.Context, m StallMark) (row RunRow, marked bool, err error)
+	// RequestCancel stores at and reason as the cancel request of the active run id when it has
+	// none; false when it has one or has ended. No version step. It needs
+	// a unit of work and the row lock.
+	RequestCancel(ctx context.Context, id ids.ID, at time.Time, reason string) (row RunRow, stored bool, err error)
 	// LockActiveRunOfThread reads the run in queued, running or waiting_input of the thread with
 	// its row lock for the rest of the unit of work (M2-11 design note 3 a): a run that ended while
 	// the statement waited is not found. It needs a unit of work.
 	LockActiveRunOfThread(ctx context.Context, threadID ids.ID) (row RunRow, found bool, err error)
+	// LockActiveRunsOfMessage reads the runs in queued, running or waiting_input whose triggering
+	// message is messageID, in any thread, with their row locks in ascending id. It needs a unit of
+	// work.
+	LockActiveRunsOfMessage(ctx context.Context, messageID ids.ID) ([]RunRow, error)
 	// RaiseRunVersion raises runs.version by one for a stored change of the run document outside a
 	// patch (a follow-up accepted, refused or deleted, M2-11 design note 10) and returns the new
 	// version. The caller holds the row lock. Errors: not_found for an unknown run, internal
@@ -389,9 +423,9 @@ type FollowupRepository interface {
 	// when the message is no follow-up of the run.
 	LockFollowup(ctx context.Context, runID, messageID ids.ID) (row FollowupRow, found bool, err error)
 	// SetFollowupStates stores state for the follow-ups messageIDs of runID.
-	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState) error
+	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState, at time.Time) error
 	// MoveFollowups moves the follow-ups messageIDs of fromRunID to toRunID in queued.
-	MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID) error
+	MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID, at time.Time) error
 	// FollowupOfMessage reads the follow-up of messageID without a lock; found is false when the
 	// message is no follow-up.
 	FollowupOfMessage(ctx context.Context, messageID ids.ID) (row FollowupRow, found bool, err error)
@@ -406,4 +440,16 @@ type RunBindings interface {
 	// RunBinding reads the run id; found is false for an unknown id. Errors are kernel/errs
 	// errors (internal for a failed read).
 	RunBinding(ctx context.Context, id ids.ID) (binding domain.RunBinding, found bool, err error)
+}
+
+// ComputerSessions is the outgoing port of runs to the computer sessions of the module terminal
+// (CU-04 Design note 2; internal/wire binds it to terminal/app.Service). terminal never imports
+// runs internals; runs calls this port inside its own unit of work.
+type ComputerSessions interface {
+	// OnComputerRunEnded ends the run's computer session that is not closed with run_ended in the
+	// caller's unit of work and reports whether the run ever opened a computer session (27 10.5).
+	OnComputerRunEnded(ctx context.Context, runID ids.ID) (bool, error)
+	// RunHoldsComputerSession reports whether the run has a computer session that is not closed
+	// (07 SR13 item 5).
+	RunHoldsComputerSession(ctx context.Context, runID ids.ID) (bool, error)
 }

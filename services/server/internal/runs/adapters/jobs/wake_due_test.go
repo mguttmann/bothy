@@ -14,11 +14,15 @@ import (
 	runsjobs "github.com/OWNER/bothy/services/server/internal/runs/adapters/jobs"
 )
 
-// wakeDuer records the wake-ups it was asked for.
-type wakeDuer struct{ got []ids.ID }
+// wakeDuer records the wake-ups it was asked for and the times of their jobs.
+type wakeDuer struct {
+	got []ids.ID
+	at  []time.Time
+}
 
-func (d *wakeDuer) WakeDue(_ context.Context, id ids.ID) error {
+func (d *wakeDuer) WakeDue(_ context.Context, id ids.ID, at time.Time) error {
 	d.got = append(d.got, id)
+	d.at = append(d.at, at)
 	return nil
 }
 
@@ -37,10 +41,14 @@ func TestWakeDueJob(t *testing.T) {
 	if err := jobs.ValidateArgsType(reflect.TypeFor[runsjobs.WakeDue]()); err != nil {
 		t.Fatal(err)
 	}
-	wake := ids.New()
+	wake, at := ids.New(), time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	if err := (runsjobs.WakeDueHandler{Duer: d}).Work(context.Background(), jobs.Job[runsjobs.WakeDue]{Args: runsjobs.WakeDue{WakeID: wake, AtMicros: at.UnixMicro()}}); err != nil ||
+		len(d.got) != 1 || d.got[0] != wake || !d.at[0].Equal(at) {
+		t.Fatalf("Work: %v %v %v", err, d.got, d.at)
+	}
 	if err := (runsjobs.WakeDueHandler{Duer: d}).Work(context.Background(), jobs.Job[runsjobs.WakeDue]{Args: runsjobs.WakeDue{WakeID: wake}}); err != nil ||
-		len(d.got) != 1 || d.got[0] != wake {
-		t.Fatalf("Work: %v %v", err, d.got)
+		!d.at[1].IsZero() {
+		t.Fatalf("Work of a job without a time: %v %v", err, d.at)
 	}
 	var s runsjobs.WakeScheduler
 	if err := s.ScheduleWakeDue(context.Background(), wake, time.Now()); errs.KindOf(err) != errs.KindInternal {

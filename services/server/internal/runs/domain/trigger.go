@@ -72,8 +72,9 @@ const (
 	VoiceService VoiceMode = "service"
 )
 
-// AgentFacts are the facts about one agent that the decision needs. The caller gathers them from
-// agents (Active, BillingMode, VoiceInput) and authz (WriteOnChannel).
+// AgentFacts are the facts about one agent that the decision needs, all from agents (Active,
+// BillingMode, VoiceInput). The rights of the agent on the channel are not among them: agent.invoke
+// decides them (step 7, AUD-Q01/27).
 type AgentFacts struct {
 	// ID is the principal id of the agent; never zero.
 	ID ids.ID
@@ -82,9 +83,6 @@ type AgentFacts struct {
 	Active bool
 	// BillingMode is agents.billing_mode; a personal agent is never a guest (R-AZ-19, R-AG-22).
 	BillingMode BillingMode
-	// WriteOnChannel is the agent's own effective level on the channel being at least write
-	// (05 section 5 point 3); it includes the operator rule (05 2.3).
-	WriteOnChannel bool
 	// VoiceInput is the effective feature voice_input (09 2.2, R-AG-01).
 	VoiceInput bool
 }
@@ -139,8 +137,6 @@ type MessageTrigger struct {
 	// Mentioned are the resolved agent mentions of M; people are not in it. The same agent may
 	// appear twice and counts once.
 	Mentioned []AgentFacts
-	// AuthorHasTrigger reports effective trigger of the author on the channel (07 2.3).
-	AuthorHasTrigger bool
 	// ActiveRun is the active run of the thread of M; nil when none.
 	ActiveRun *ActiveRun
 	// VoiceMode is voice.transcription_mode.
@@ -198,12 +194,14 @@ type Decision struct {
 	Transcript TranscriptSource
 }
 
-// Decide applies steps 1 to 6 of 09 3.4 and the voice rule of 09 13 to one new message. The rows
-// of the decision table (runs README, "Trigger decision") are evaluated in order and the first
-// row that decides wins; Decision.Step names it.
+// Decide applies the steps of 09 3.4 that only runs can decide (the candidate, the target thread,
+// follow-up or new run) and the voice rule of 09 13 to one new message. The rows of the decision
+// table (runs README, "Trigger decision") are evaluated in order and the first row that decides
+// wins; Decision.Step names it. The rights (the author's trigger of step 4 and the agent's own
+// write of the guest rule) are not decided here: step 7, the agent.invoke check, decides them and
+// is the caller's, and Settle maps its verdict (AUD-Q01/27).
 //
-// Decide is pure: it reads in only, never mutates it and calls no authorize; step 7, the
-// agent.invoke check, is the caller's, and Settle maps its verdict.
+// Decide is pure: it reads in only, never mutates it and calls no authorize.
 //
 // It returns an error that wraps errs.CodeInternalError, with the zero Decision, when in is
 // invalid (D-M2-04-5): an unknown enum value, an operator where 03 allows none, a main thread in a
@@ -215,7 +213,7 @@ type Decision struct {
 //		MessageID: m, ThreadID: t, ChannelID: c, Origin: domain.OriginHuman,
 //		ChannelKind: domain.ChannelText, ThreadKind: domain.ThreadMain,
 //		ChannelOperator: &lotse, Switches: domain.Switches{FreeResponse: true, AutoThread: true},
-//		AuthorHasTrigger: true, VoiceMode: domain.VoiceOff,
+//		VoiceMode: domain.VoiceOff,
 //	})
 //	// d.Outcome == OutcomeInvoke, d.NewThread.ParentMessageID == m, d.Check == CheckInvoke
 func Decide(in MessageTrigger) (Decision, error) {
@@ -242,15 +240,6 @@ func Decide(in MessageTrigger) (Decision, error) {
 	}
 	if cand == nil {
 		d.Step = StepMentions
-		return d, nil
-	}
-
-	// Step 4: without trigger only an explicit mention earns an answer (R-AG-05).
-	if !in.AuthorHasTrigger {
-		if mentioned {
-			return d.reject(StepTriggerRight, ReasonNoTriggerRight), nil
-		}
-		d.Step = StepTriggerRight
 		return d, nil
 	}
 
@@ -346,12 +335,12 @@ func chooseCandidate(in *MessageTrigger, op *AgentFacts) (cand *AgentFacts, ment
 	return nil, false, false, ""
 }
 
-// guestRule is 09 3.6 and 05 section 5 point 3 for a mentioned agent that is not the operator:
-// guests allowed, at least write on the channel itself, and organization billing (R-AG-22: I1
-// does not count guest channels among the targets of a personal agent). Activity is not part of
-// it; step 7 checks it.
+// guestRule is the part of 09 3.6 that runs decides for a mentioned agent that is not the
+// operator: guests allowed and organization billing (R-AG-22: I1 does not count guest channels
+// among the targets of a personal agent). Its own write on the channel (05 section 5 point 3) and
+// its activity are checked by agent.invoke in step 7.
 func guestRule(sw Switches, a *AgentFacts) bool {
-	return sw.AllowMentionedAgents && a.WriteOnChannel && a.BillingMode == BillingOrganization
+	return sw.AllowMentionedAgents && a.BillingMode == BillingOrganization
 }
 
 // transcriptPath returns the transcription path of a voice message for the candidate, or

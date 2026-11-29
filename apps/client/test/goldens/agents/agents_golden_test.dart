@@ -303,6 +303,7 @@ Widget commandsAndSession() => Builder(
           ],
           runs: (count: 5, more: false),
           earlier: const ['sess-1a2b', 'sess-9c8d'],
+          degradedReasons: const [],
         ),
       ),
     ]);

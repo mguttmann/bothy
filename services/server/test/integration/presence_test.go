@@ -571,3 +571,44 @@ func TestHeartbeatProjectReadiness(t *testing.T) {
 		t.Fatalf("errors %v", p["errors"])
 	}
 }
+
+// TestDegradedReasonsDelivered (finding fn-agents-runs-8): the codes of details.degraded_reasons
+// reach AgentRuntimeStatus in the heartbeat answer and in getAgent while the state is degraded,
+// from memory and, in another process, from the stored row; online and offline carry none.
+func TestDegradedReasonsDelivered(t *testing.T) {
+	w := newEmptyWorld(t)
+	agent := w.agent("support-agent")
+	reasons := func(p map[string]any) []string {
+		raw, _ := p["degraded_reasons"].([]any)
+		var out []string
+		for _, v := range raw {
+			out = append(out, v.(string))
+		}
+		return out
+	}
+	want := []string{"runtime_version_untested", "background_unavailable"}
+	ack := w.beatOK("support-agent", `{"state":"degraded","reported_billing_mode":"organization","details":{"degraded_reasons":["runtime_version_untested","background_unavailable"]}}`)
+	if got := reasons(ack); !slices.Equal(got, want) {
+		t.Fatalf("heartbeat answer %v, want %v", got, want)
+	}
+	if got := reasons(w.card(agent)); !slices.Equal(got, want) {
+		t.Fatalf("getAgent %v, want %v", got, want)
+	}
+	must(t, w.presence.Flush(context.Background()))
+	other, _ := w.secondTracker()
+	st, err := other.Statuses(context.Background(), []ids.ID{agent})
+	must(t, err)
+	if len(st) != 1 || st[0].State != "degraded" || !slices.Equal(st[0].DegradedReasons, want) {
+		t.Fatalf("stored row in another process %+v", st)
+	}
+	if got := reasons(w.beatOK("support-agent", bodyOrg)); got != nil {
+		t.Fatalf("online carries reasons %v", got)
+	}
+	if got := reasons(w.card(agent)); got != nil {
+		t.Fatalf("getAgent online carries reasons %v", got)
+	}
+	w.beatOK("support-agent", `{"state":"online","reported_billing_mode":"organization","details":{"degraded_reasons":["runtime_unreachable"]}}`)
+	if got := reasons(w.card(agent)); got != nil {
+		t.Fatalf("an online heartbeat with reasons shows %v", got)
+	}
+}

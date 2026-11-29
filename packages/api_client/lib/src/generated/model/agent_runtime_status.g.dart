@@ -31,6 +31,8 @@ class _$AgentRuntimeStatus extends AgentRuntimeStatus {
   final BillingEvidence? billingEvidence;
   @override
   final BuiltList<String>? warnings;
+  @override
+  final BuiltList<String>? degradedReasons;
 
   factory _$AgentRuntimeStatus([
     void Function(AgentRuntimeStatusBuilder)? updates,
@@ -49,6 +51,7 @@ class _$AgentRuntimeStatus extends AgentRuntimeStatus {
     this.hostsAgents,
     this.billingEvidence,
     this.warnings,
+    this.degradedReasons,
   }) : super._();
   @override
   AgentRuntimeStatus rebuild(
@@ -74,7 +77,8 @@ class _$AgentRuntimeStatus extends AgentRuntimeStatus {
         runSlots == other.runSlots &&
         hostsAgents == other.hostsAgents &&
         billingEvidence == other.billingEvidence &&
-        warnings == other.warnings;
+        warnings == other.warnings &&
+        degradedReasons == other.degradedReasons;
   }
 
   @override
@@ -92,6 +96,7 @@ class _$AgentRuntimeStatus extends AgentRuntimeStatus {
     _$hash = $jc(_$hash, hostsAgents.hashCode);
     _$hash = $jc(_$hash, billingEvidence.hashCode);
     _$hash = $jc(_$hash, warnings.hashCode);
+    _$hash = $jc(_$hash, degradedReasons.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -110,7 +115,8 @@ class _$AgentRuntimeStatus extends AgentRuntimeStatus {
           ..add('runSlots', runSlots)
           ..add('hostsAgents', hostsAgents)
           ..add('billingEvidence', billingEvidence)
-          ..add('warnings', warnings))
+          ..add('warnings', warnings)
+          ..add('degradedReasons', degradedReasons))
         .toString();
   }
 }
@@ -179,6 +185,12 @@ class AgentRuntimeStatusBuilder
       _$this._warnings ??= ListBuilder<String>();
   set warnings(ListBuilder<String>? warnings) => _$this._warnings = warnings;
 
+  ListBuilder<String>? _degradedReasons;
+  ListBuilder<String> get degradedReasons =>
+      _$this._degradedReasons ??= ListBuilder<String>();
+  set degradedReasons(ListBuilder<String>? degradedReasons) =>
+      _$this._degradedReasons = degradedReasons;
+
   AgentRuntimeStatusBuilder() {
     AgentRuntimeStatus._defaults(this);
   }
@@ -198,6 +210,7 @@ class AgentRuntimeStatusBuilder
       _hostsAgents = $v.hostsAgents;
       _billingEvidence = $v.billingEvidence?.toBuilder();
       _warnings = $v.warnings?.toBuilder();
+      _degradedReasons = $v.degradedReasons?.toBuilder();
       _$v = null;
     }
     return this;
@@ -238,6 +251,7 @@ class AgentRuntimeStatusBuilder
             hostsAgents: hostsAgents,
             billingEvidence: _billingEvidence?.build(),
             warnings: _warnings?.build(),
+            degradedReasons: _degradedReasons?.build(),
           );
     } catch (_) {
       late String _$failedField;
@@ -254,6 +268,8 @@ class AgentRuntimeStatusBuilder
         _billingEvidence?.build();
         _$failedField = 'warnings';
         _warnings?.build();
+        _$failedField = 'degradedReasons';
+        _degradedReasons?.build();
       } catch (e) {
         throw BuiltValueNestedFieldError(
           r'AgentRuntimeStatus',

@@ -60,7 +60,7 @@ keys of the column "Reported" below; any other key is refused.
 | Follow-ups | `supports_followups` | `followups: steer` or `queue` | Section 7 |
 | Components | `supports_components` | `components: true` | Section 11; otherwise text only |
 | Voice input | `supports_voice` | `voice_input: true` | Section 13 |
-| Title suggestion | `supports_title` | `title: true` | Section 12 |
+| Title suggestion | no key; reported only (the owner switch `supports_title` was struck, AUD-PKG-R2-owner-server) | `title: true` | Section 12 |
 | Sending files | `supports_files_out` | `files_out: true` | Agent additionally needs `+upload` (an operator holds it by the operator rule, 2.3). If `supports_files_out` is off, the server rejects messages of an agent with attachments with `403 feature_disabled`. |
 | Hosting built-in agents | no key; reported only | `hosts_agents: chat`, `scoped` or `host` (the highest class it loads for a hosted agent) | Only a runner that reports it can be chosen as `hosted_by` ([26-builtin-agents.md](26-builtin-agents.md) 3.1); only a Claude Code runner with `runner.hosted_agents` reports it (addendum of 2026-11-06); `getAgent` and `listAgents` show the stored value to owners only as `AgentRuntimeStatus.hosts_agents`, for the "New agent" entry of 26 8.1 (addendum of 2026-11-07, A1-03b) |
 | Turn handover | no key; reported only | `turn_handover: true` | The runner hands live turns over at a restart and adopts them with full rights (18.19.3 to 18.19.7); only a Claude Code runner with `runner.turn_handover` reports it (addendum of 2026-11-06, stage AR) |
@@ -76,7 +76,6 @@ secrets; an invalid value yields `400 validation_failed` with a JSON Pointer.
 | `supports_followups` | Boolean | allowed | Allows follow-ups |
 | `supports_components` | Boolean | allowed | Allows components |
 | `supports_voice` | Boolean | allowed | Allows voice input |
-| `supports_title` | Boolean | allowed | Allows title suggestions |
 | `supports_files_out` | Boolean | allowed | Allows sending files |
 
 A missing key allows, because the owner switches features off and the adapter reports only what
@@ -88,8 +87,10 @@ The server enforces the owner's part of the capability "Components" (M2-15): a c
 the switch through the agents port (`agents.RunFacts.ComponentsAllowed`). The adapter's part, the
 report `components: true` in the heartbeat, is stored but not checked: a card of an agent whose
 owner allows components is accepted whatever the adapter reports. `supports_files_out` and
-`supports_followups` are enforced as their rows say; `supports_title` and `supports_voice` reach no
-adapter and no server check yet, so switching them off has no effect.
+`supports_followups` are enforced as their rows say; `supports_voice` reaches no adapter and no
+server check yet, so switching it off has no effect. The earlier key `supports_title` is no part of
+the schema anymore: a write that sends it gets `400 validation_failed`, and a stored row that still
+holds it is read without it (AUD-PKG-R2-owner-server).
 
 ### 2.3 Grants of an agent
 
@@ -482,9 +483,11 @@ nothing new to contribute answers with it, so its run posts nothing in the team 
 nothing (FIX-TEAM-CHANNEL-NOISE). The reply stays in the member's work thread. A request that
 mentions a member is never answered with it: the quiet rules (3.9.9) say so, and the Claude Code
 runner and the Hermes adapter replace a silent first answer to a `team` run whose input mentions
-the member by a short visible answer that mentions the member who asked (an owner is not
-mentioned), so the server mirrors it and hands it back (FIX-TEAM-HANDOFF-NOT-NOTHING). A silent
-answer to such a notice stays silent, so two members never send notices back and forth.
+the member by a short visible answer, so the server mirrors it (FIX-TEAM-HANDOFF-NOT-NOTHING).
+The answer names the member who asked without the `@` (an owner is not named), so it hands
+nothing on: the input may have been only an acknowledgement, and a mention would start a run of
+its writer that answers the notice (FIX-TEAM-ACK-LOOP). A silent answer to a notice of an older
+version, which still mentions, stays silent.
 
 A reply is mirrored and handed on only when the run it answers was started and fed only by active
 owners. The run a reply answers is the one 03 `run_answers` links it to, never the `run_id` the
@@ -629,9 +632,14 @@ This is the contract the runner and the Hermes adapter build against.
   mention is a hand-over with an expectation, that a member it only refers to is named without the
   `@`, that no member is mentioned to say that a message was not for it, that the writer stays out,
   agrees or waits, and that a run with nothing new to contribute answers with exactly
-  `NOTHING_TO_ADD`. An input that mentions the member with `@` and asks it for something is never
-  answered with `NOTHING_TO_ADD`: the member does what it asks, or says briefly what it needs or
-  what blocks it, and mentions the member who asked when it gives something back; the silent
+  `NOTHING_TO_ADD`. An acknowledgement, a thanks, a notice that work starts or runs and a status
+  mention nobody, also when they answer a request: a member is mentioned only when it has to act
+  on the reply or answer it (a hand-over, a result it waits for to go on, a question that needs
+  its answer); an answer or information it does not have to act on goes without `@`, also when
+  it asked for it (FIX-TEAM-ACK-LOOP). An input that mentions the member with `@` and asks it for
+  something is never answered with `NOTHING_TO_ADD`: the member does what it asks, or says
+  briefly what it needs or what blocks it, and mentions the member who asked when that member
+  has to act on the answer; the silent
   reply stays for an owner message without a mention, a context input and an input that names
   the member without the `@` (FIX-TEAM-HANDOFF-NOT-NOTHING). The runner and the adapter enforce
   it for the run's first answer (3.9.4).
@@ -717,7 +725,7 @@ or acknowledges a `seq` that process cannot yet deliver.
 
 | Event | When | Payload (schema `<type>.v1`, excerpt) | Token |
 |---|---|---|---|
-| `agent.invocation` | new run | `run`, `thread`, `channel` (`id`, `kind`, `settings_version`), `trigger` (`kind`, IDs, triggering person), `session` (9.1; in openapi the members `session_mode` for `session.mode` and `agent_session` for the session row; `agent_session` is missing for `new` without a row; both are missing for a guest run); the planned member `capabilities_effective` is not built, the invocation does not carry it; for `trigger_kind = command` the command ID, its name and the parsed options in the order of the definition (`command_id`, `command_name`, `options`, `command_invocation_id`) instead of a message (M2-16) | yes |
+| `agent.invocation` | new run | `run`, `thread`, `channel` (`id`, `kind`, `settings_version`), `trigger` (`kind`, IDs, triggering person), `session` (9.1; in openapi the members `session_mode` for `session.mode` and `agent_session` for the session row; `agent_session` is missing for `new` without a row; both are missing for a guest run); for `trigger_kind = command` the command ID, its name and the parsed options in the order of the definition (`command_id`, `command_name`, `options`, `command_invocation_id`) instead of a message (M2-16) | yes |
 | `agent.followup` | follow-up (section 7) | `run_id`, `message_id`, triggering person | yes |
 | `interaction.created` | component used | `interaction_id`, `component` (`custom_id`, type), `values`, `run_id`, acting person | yes |
 | `command.invoked` | control command executed (10.4) | `command_id`, `command_name`, `options`, location, triggering person; `run_id` exactly when the owner has an active run in the thread at execution time, then that run, never the run of another agent (R-AZ-25) | yes |
@@ -894,8 +902,9 @@ Rules of the run context (M2-13, docs/DECISIONS.md D-M2-13-3 to D-M2-13-12):
   the agent cannot see, an own run that is no longer active and a triggering message the agent
   cannot read answer the same `404`. Another agent gets `403 forbidden` with `not_self`, a person
   or an app `403 forbidden` with `subject_kind_not_allowed`; `authz` audits every denial, a
-  successful read writes no audit entry. A run whose `trigger_kind` is not `message` answers
-  `internal_error` until commands and interactions define their context.
+  successful read writes no audit entry. A run whose `trigger_kind` is neither `message` nor
+  `team` (a command, interaction or wake run) has no context and answers `409 conflict` with
+  reason `trigger_kind_without_context`, logged at Info, never as a server error (AUD-Q01/3).
 - Classification: the origin decides before the author. `origin = system` gives `role = other`,
   `trust = system`; `import` and `app` give `other`, `unverified`; `agent` gives `assistant`,
   `self` for the run's own agent and `other`, `unverified` for any other agent; `human` gives
@@ -1119,6 +1128,13 @@ state is `online` or `degraded` ([10-backend-policy.md](10-backend-policy.md) se
 | `billing_mode_unsupported` | kind (b) holds, at once |
 | `billing_evidence_unknown` | kind (c) holds, at once |
 | `tool_class_mismatch` | `reported_tool_class` is present and unequal to `tool_class` (section 2.4), at once |
+
+While the state is `degraded`, `AgentRuntimeStatus.degraded_reasons` carries the codes of
+`details.degraded_reasons` of the last heartbeat (in the heartbeat answer, `getAgent`, `listAgents`
+and the agent of `agent.updated`), so the agent card and the session column can say why; the list
+is open, and a client shows a code it does not know as the code. `agent.presence_changed` and the
+snapshot carry only state and mode, so a client reads the reasons with `getAgent` when the state
+becomes `degraded`.
 
 A warning disappears with the heartbeat that ends its cause. The server takes no action on runs:
 the heartbeat is evidence for display, warning, audit and alarm and never a permission; the binding
@@ -1498,6 +1514,15 @@ person and is never marked. `stall_warned_at` is a member of the run document (`
 `RunSummary`. Progress of the runtime without a change to the box reaches the server as a patch of
 `/metrics/progress_events` (18.4, row `tool_progress`).
 
+`runs.stall_check` also reconciles the deadlines whose job is scheduled once (`runs.queued_expiry`,
+`runs.invocation_hold_timeout`, `runs.cancel_timeout`, `runs.wake_due`, D-AR-04-2) and may be lost:
+a run whose cancel request is at least `agent.cancel_grace` old ends `cancelled` with
+`cancel_timeout`, a `queued` run past `run.queued_max_age` fails with `agent_unavailable`, a held
+invocation past its release time is released, a pending wake-up past its deadline expires and a
+due `at` wake-up of a thread without an active run fires, each through the use case of its job,
+which locks and decides again (AUD-Q01/26). A failure of one run or wake-up does not stop the
+others; the job reports them all and is retried (AUD-Q01/25).
+
 After `interrupted` and `stale` there is no automatic retry. The box shows "Run
 interrupted" and a button "Send again", which puts a new message with the text of the
 triggering message into the outbox. Reason: the runtime may already have caused side effects
@@ -1657,6 +1682,12 @@ another person could otherwise read any repository the owner can read. A refused
 | `run.wake.cancel` | the agent, the person of the wake-up, or a person with `manage` on the channel | ends a pending wake-up `cancelled` |
 | `run.wake.read` | a person who may read the thread | the thread's wake-ups for clients |
 | `run.launch.check` | adapter with the agent's token | the checks of 18.19.6 before a launch by a runner that did not accept the run |
+
+Every call of these actions that passes authorization is audited (`audit: always` in
+`docs/spec/actions.yaml`), also one that answers without effect: a repeated `usage_limit` request
+that moves nothing, a repeated recovery, a repeated skip report of `run.wake.fire` and the cancel
+of a wake-up that already ended write an allow entry with `no_change: true` (06 2 "No effect"), and
+the repetition of a refused outage writes its deny entry again (AUD-Q01/2).
 
 The durable event `run.wake_changed` (payload: wake-up id, thread, state) goes to the clients of
 the thread and to the adapter inbox of the wake-up's agent, so a runner learns of new, cancelled
@@ -1885,7 +1916,16 @@ it has no message and no author and counts as an autonomous input.
 ## 8. Stop
 
 Ways: button "Stop" in the box, built-in command `/stop`, revocation of permissions (04 section 8.3),
-disabling of the agent or of the triggering person.
+disabling of the agent or of the triggering person, deletion of the triggering message.
+
+Deleted content never triggers a run (7), so the deletion of the triggering message of an active
+run (by its author or a moderator; also when the run lives in the new thread of an `auto_thread`
+channel) withdraws the request and takes the path of a stop by a person
+in point 2, without the check of point 1 (`message.delete` was authorized): a `queued` run, also
+one whose `agent.invocation` is held (12 section 10), ends `cancelled` with `user_cancelled` at
+once; a `running` or `waiting_input` run gets `run.cancel_requested` with `user_cancelled` and the
+job `runs.cancel_timeout`. `requested_by` names the principal who deleted the message
+(AUD-Q01/1).
 
 1. `run.cancel` checks `trigger` and (triggering person of the run or `manage`) (R-AZ-07).
 2. A run in `queued` ends `cancelled` with `user_cancelled` at once, and the server writes
@@ -1897,10 +1937,18 @@ disabling of the agent or of the triggering person.
    reports `cancelled` or the job ends the run. A loss of `trigger` by the starter (04 section 8.3)
    takes the same path with `access_revoked`, `user_disabled` or `channel_read_only`, also for a
    `queued` run; a disabled agent's runs end `cancelled` with `agent_disabled` at once (2.1).
+   The server stores the first request that does not end the run at once (`runs.cancel_requested_at`
+   and `cancel_reason`, 03): a further request of that run, by any way, writes no second
+   `run.cancel_requested` and no second job, and `cancelRun` answers it as before with an audit
+   entry `no_change` (AUD-Q01/24). While the request stands, `awaitRunInput` is 409
+   `invalid_state_transition`; patches stay allowed until the run ends, so the adapter can still
+   show its stop in the box.
 3. The adapter ends the turn (Hermes: `/stop` via `handle_message`, after which Hermes reports
    `on_processing_complete` with `CANCELLED` and calls the model no further, and the background
    work of the run is cancelled, 17.12; Runner: SIGINT, 18.6) and reports `run.finish` with
-   `cancelled`.
+   `cancelled`. When the run has a stored request, the server stores the request's reason, also
+   when the adapter reports another one (one Info line); a `cancelled` without a request keeps the
+   reported reason (an adapter's own stop, for example `adapter_stopped`).
 4. Without a report within `agent.cancel_grace` the server sets `cancelled` with `cancel_timeout`. It
    rejects later patches of this run (04 section 15.5).
 5. Open components of the run become `disabled`; follow-ups are handled according to section 7.
@@ -2952,7 +3000,7 @@ is a manual option. While the pin follows upstream main, the newest release is o
 | Plugin hooks of other platforms | `pre_llm_call`, `post_llm_call`, `post_tool_call` and `on_session_end` of a session of a platform `hermes_adapter.mirror_platforms` lists go to the session mirror (17.13, R-AG-57); without a mirror nothing happens |
 | `on_processing_complete(event, outcome)` | `run.finish` with `completed`, `failed` or `cancelled`, `costs`. Measured: after `/stop` comes `ProcessingOutcome.CANCELLED` |
 | `get_chat_info(chat_id)` | the thread from the ID alone, without a server call: `name` and `chat_id` are the ID, `type` is `thread` (as built; Hermes' base class asks only for `name` and `type`) |
-| Hermes commands | Built (HERMES-CRON-COMMANDS). At connect the adapter declares its complete command list and the SDK reconciles it (10.2, D-M2-29-12). The Hermes commands that the server has as built-in commands (10.1) stay the server's and are never registered: `/stop` is the stop of section 8 (`/stop` via `handle_message`, item 3), `/new` a new session (`session.mode = new` after a reset, `/new` via `handle_message`; Hermes asks via `send_slash_confirm`, and the adapter answers through `tools.slash_confirm.resolve(session_key, confirm_id, "once")`, because the server has already checked the reset), `/resume` the rebinding (`bind`, `/resume <session ID> --all`, 17.4, 9.5), `/title` and `/status` the server's. A follow-up without configuration also works with `/steer <text>` (17.5), which the adapter does not use. The adapter's command table (`hermes_commands.COMMAND_CLASSES`) names every gateway command of the pinned version with its class and reason; a test fails when a pin update brings a command the table does not name, and commands of other Hermes plugins are never offered. Control commands (`control = true`, instance-wide, no options): `/context` and `/version`, which read the thread's Hermes session or Hermes itself and call no model. On `command.invoked` the adapter sends the bare `/<name>` (never an option value) via `handle_message` from its control sender (17.4) in the thread's session; Hermes answers an idle session through its normal processing and a busy one inline, both with `reply_to` = the command's message, and each text Hermes answers becomes a message of the agent in the thread without a run (`message.create` without `run_id` and without an invocation token, 10.4), also during a run of the thread. When Hermes fails the command, the adapter posts the notice "The command /<name> failed in Hermes and gave no reply." the same way instead (never the error's text), and a text above `hermes_adapter.max_message_bytes` ends with the cut note of 17.9. Every other gateway command is refused: it calls the model outside a run, changes the thread's session outside the server's session record, bypasses the server's follow-up, approval or card rules, reaches the host, or acts on the whole profile. Skill commands: every skill Hermes offers for the platform (its skill scan without the skills `skills.platform_disabled` turns off for the platform key) becomes a model command (`control = false`, instance-wide) with the optional `string` option `input`; a name that is no valid command name or that a built-in, a table row or a control command uses is left out, and the list never exceeds `command.max_per_principal`. A run with `trigger_kind = command` of such a skill is a turn whose text is Hermes' own skill invocation message for the skill and the `input` (`build_skill_invocation_message`, as Hermes' gateway builds it for `/<skill>`), with the format rules of 4.11 and the channel instructions on the user side of the turn (17.6) and no reply anchor: a command run has no run context (4.6 defines it for a triggering message, and the server answers `run.context.read` of any other trigger kind with `500 internal_error`), so the adapter does not read it (addendum of 2026-10-30, found by the end-to-end suite of HERMES-E2E-REAL-SERVER); any other command run is refused before the start (`failed`, `adapter_error`). Skills installed after the gateway start are declared at the next start. Evidence: the Fake-Hermes tests `test_commands_and_reports.py` and `test_command_table_covers_pinned_commands` against the pinned version, and the end-to-end suite `plugins/hermes-adapter/tests/realserver` against the server of this tree |
+| Hermes commands | Built (HERMES-CRON-COMMANDS). At connect the adapter declares its complete command list and the SDK reconciles it (10.2, D-M2-29-12). The Hermes commands that the server has as built-in commands (10.1) stay the server's and are never registered: `/stop` is the stop of section 8 (`/stop` via `handle_message`, item 3), `/new` a new session (`session.mode = new` after a reset, `/new` via `handle_message`; Hermes asks via `send_slash_confirm`, and the adapter answers through `tools.slash_confirm.resolve(session_key, confirm_id, "once")`, because the server has already checked the reset), `/resume` the rebinding (`bind`, `/resume <session ID> --all`, 17.4, 9.5), `/title` and `/status` the server's. A follow-up without configuration also works with `/steer <text>` (17.5), which the adapter does not use. The adapter's command table (`hermes_commands.COMMAND_CLASSES`) names every gateway command of the pinned version with its class and reason; a test fails when a pin update brings a command the table does not name, and commands of other Hermes plugins are never offered. Control commands (`control = true`, instance-wide, no options): `/context` and `/version`, which read the thread's Hermes session or Hermes itself and call no model. On `command.invoked` the adapter sends the bare `/<name>` (never an option value) via `handle_message` from its control sender (17.4) in the thread's session; Hermes answers an idle session through its normal processing and a busy one inline, both with `reply_to` = the command's message, and each text Hermes answers becomes a message of the agent in the thread without a run (`message.create` without `run_id` and without an invocation token, 10.4), also during a run of the thread. When Hermes fails the command, the adapter posts the notice "The command /<name> failed in Hermes and gave no reply." the same way instead (never the error's text), and a text above `hermes_adapter.max_message_bytes` ends with the cut note of 17.9. Every other gateway command is refused: it calls the model outside a run, changes the thread's session outside the server's session record, bypasses the server's follow-up, approval or card rules, reaches the host, or acts on the whole profile. Skill commands: every skill Hermes offers for the platform (its skill scan without the skills `skills.platform_disabled` turns off for the platform key) becomes a model command (`control = false`, instance-wide) with the optional `string` option `input`; a name that is no valid command name or that a built-in, a table row or a control command uses is left out, and the list never exceeds `command.max_per_principal`. A run with `trigger_kind = command` of such a skill is a turn whose text is Hermes' own skill invocation message for the skill and the `input` (`build_skill_invocation_message`, as Hermes' gateway builds it for `/<skill>`), with the format rules of 4.11 and the channel instructions on the user side of the turn (17.6) and no reply anchor: a command run has no run context (4.6 defines it for a triggering message, and the server answers `run.context.read` of any other trigger kind with `409 conflict` and reason `trigger_kind_without_context`), so the adapter does not read it (addendum of 2026-10-30, found by the end-to-end suite of HERMES-E2E-REAL-SERVER); any other command run is refused before the start (`failed`, `adapter_error`). Skills installed after the gateway start are declared at the next start. Evidence: the Fake-Hermes tests `test_commands_and_reports.py` and `test_command_table_covers_pinned_commands` against the pinned version, and the end-to-end suite `plugins/hermes-adapter/tests/realserver` against the server of this tree |
 | Title | after the first completed run of a new session, the Hermes session title as an automatic suggestion (`auto = true`, section 12 point 5), read through Hermes' storage interface (`persistence_assembly`), on a Hermes without it through `hermes_state.SessionDB` (D-HAM-1) |
 
 Session commands typed as a message (addendum of 2026-11-24, FIX-hermes-session-commands): Hermes
@@ -3406,7 +3454,7 @@ it, a row that names `a8b0bc15053c` holds unchanged since that commit. Evidence 
 `plugins/hermes-adapter/tests/fixtures/recording/`; `observations.json` computes the verdict of
 every row from the facts, and a test keeps table and evidence equal.
 
-Current pin: upstream main commit `0f602c5f6f18`, recorded on 2026-11-23 (D-HERMES-PIN-1).
+Current pin: upstream main commit `b39dd91f689a`, recorded on 2026-11-25 (D-HERMES-PIN-1).
 
 | Item | Result | Evidence | Consequence |
 |---|---|---|---|
@@ -3675,8 +3723,9 @@ serves `team` runs by the contract of 3.9.9:
   owner wrote is the owner's word, and that a member hands work over by mentioning a handle in
   its final reply, outside code, followed by the quiet rules of 3.9.9 (a mention only for a
   hand-over, `NOTHING_TO_ADD` when the run has nothing new to contribute, never towards a request
-  that mentions the member; a silent first answer to an input that mentions the member is replaced
-  by a short visible answer, FIX-TEAM-HANDOFF-NOT-NOTHING). Handles are printed only
+  that mentions the member, no mention for an acknowledgement; a silent first answer to an input
+  that mentions the member is replaced by a short visible answer that names the member who asked
+  without the `@`, FIX-TEAM-HANDOFF-NOT-NOTHING, FIX-TEAM-ACK-LOOP). Handles are printed only
   in the form of 3.9.1; any other text becomes `unknown`.
 - **Status lines** (FIX-TEAM-CHANNEL-NOISE). Hermes routes every status of its status callback
   (a memory plugin's recall line such as "recalled 43 memories", a lifecycle, fallback
@@ -3850,7 +3899,7 @@ character (D-M2-34-8).
 | Rule | Content | Reason |
 |---|---|---|
 | Working folder | resolved project folder (18.1) | project context (CLAUDE.md) applies |
-| Environment | allowlist, never denylist: `HOME`, `USER`, `LOGNAME`, `SHELL`, cleaned `PATH`, `LANG`, `LC_*`, `TERM`, `TMPDIR`, `SSH_AUTH_SOCK` only with `runner.forward_ssh_agent`, plus the variables of the mode (18.3); the cleaned `PATH` keeps, in order and once each, only absolute, existing folders that neither group nor others may write. `TMPDIR` is the run's temporary directory `<runner.state_dir>/tmp/<run_id>` (18.10). Every turn also gets `CLAUDE_PRODUCT_RUN=1`, set by the runner itself (never taken from its own environment), so user-level hooks that keep a headless turn open while background tasks run let it end (18.5 "Background work"). | a denylist lets new secrets through; a writable folder on the path lets another account plant a program; an agent socket gives the turn the keys of the runner user (T-DEV-01) |
+| Environment | allowlist, never denylist: `HOME`, `USER`, `LOGNAME`, `SHELL`, cleaned `PATH`, `LANG`, `LC_*`, `TERM`, `TMPDIR`, `SSH_AUTH_SOCK` only with `runner.forward_ssh_agent`, plus the variables of the mode (18.3); the cleaned `PATH` keeps, in order and once each, only absolute, existing folders that neither group nor others may write. `TMPDIR` is the run's temporary directory `<runner.state_dir>/tmp/<run_id>` (18.10). Every turn also gets `CLAUDE_PRODUCT_RUN=1`, set by the runner itself (never taken from its own environment), so user-level hooks that keep a headless turn open while background tasks run let it end (18.5 "Background work"). While `runner.cli_telemetry` is `false` (the default) every CLI the runner starts, turns, probes and control commands alike, also gets `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, likewise set by the runner and never taken from its own environment: the CLI then sends no usage metrics, no error reports and no other non-essential traffic to its vendor or the vendor's third-party services ([data usage of Claude Code](https://code.claude.com/docs/en/data-usage), retrieved 2026-11-25). Besides the model calls the WebFetch domain safety check remains, which these switches do not turn off: before a WebFetch call the CLI sends the requested hostname to `api.anthropic.com`; only a turn that may use WebFetch makes it (class `host`, class `scoped` when `runner.scoped_allowed_tools` names it; class `chat` has no built-in tools). | a denylist lets new secrets through; a writable folder on the path lets another account plant a program; an agent socket gives the turn the keys of the runner user (T-DEV-01) |
 | Process group | own (`start_new_session`) | stop and cleanup hit all children |
 | Detachment | stdout and stderr go to the files `<run_id>.stream.jsonl` and `<run_id>.stderr.log` under `<runner.state_dir>/sessions/<session>/` (mode `0600`), not to pipes; the runner reads the stream file every `runner.poll_interval`; the turn record `<runner.state_dir>/turns/<run_id>.json` holds run, thread, channel, session, PID, group, start time and file paths, never a token; turns survive a restart of the runner, and the new runner finds running turns via the record and ends orphaned ones (M2-35) | a restart never silently kills a turn |
 | Locks | `flock` per thread and per session (`<runner.state_dir>/locks/`), taken in this order with attempts every `runner.poll_interval`; wait at most `runner.session_lock_wait`, then the run ends `failed` with `adapter_error`; the turn inherits the descriptors, so a lock lives as long as the turn, also when the runner dies | a session never runs twice at the same time |
@@ -3893,6 +3942,14 @@ under `scoped` gains `Bash(bothy-wake:*)`, and `--disallowedTools` gains `CronCr
 CronList ScheduleWakeup RemoteTrigger` (18.19.8); with `runner.cli_bg_wait_ceiling` the environment
 holds `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` (18.19.12). Without these keys the argument list and
 the environment are exactly as above.
+
+Stage CU (addendum of 2026-11-26, [27-computer-use.md](27-computer-use.md) 10): with
+`runner.computer_use` every turn under `host` gains `--mcp-config <turn computer MCP file>` for the
+MCP server `bothy-computer-mcp`, directly after `--permission-prompts none` in print mode and
+directly after the flags of the class in background mode, without `--strict-mcp-config`; its
+system prompt file gains the section `## Computer use`; a run that opened a computer session ends
+its Claude Code session after the run (27 10.5). Without the key the argument list is exactly as
+above.
 
 Background mode (addendum of 2026-11-16, FEAT-RUNNER-BG-SESSIONS, `docs/decisions.d/FEAT-RUNNER-BG-SESSIONS.md`,
 changed by FIX-RUNNER-BG-INBOX-AUTH, `docs/decisions.d/FIX-RUNNER-BG-INBOX-AUTH.md`; the
@@ -3937,7 +3994,7 @@ argument list, in this order (no shell):
 | Prompt | the stdin of the launch command: the two items of the first stdin line of "Input" above joined by a blank line, as one text | a positional argument is bounded by the system's argument limit and readable in the process list; the context comes first, so the prompt never starts with `/` or `!` |
 | Flags of the class | those of the table above, and under `scoped` and `host` `--disallowedTools AskUserQuestion ListAgents SendFile`, with `SendMessage` after `AskUserQuestion` when the session gets no hook (row "Settings file"); `--permission-prompts none` is left out (it belongs to print mode) and `--session-id` too (the CLI ignores it for a background session). `chat` has no tool (`--tools ""` leaves none) | a question blocks a session until a person answers it in Claude Code; `SendMessage` and `ListAgents` are the tools that write to and list the other Claude Code sessions of the host user (cross-session messaging, https://code.claude.com/docs/en/cross-session-messaging, retrieved 2026-11-16), and `SendFile` sends files to one, by a name of that list or by the address of its socket (read in the file of the pinned CLI on 2026-11-17: an account feature switches the tool on, so a session without a login offers none and no run showed it). A session of the runner does none of the three. The list holds the tools that were found, by runs and by reading the file; it is no proof that the CLI has no further one (18.5 "What stays open"). `SendMessage` stays for the session's own subagents behind the hook of the settings file, which refuses every other recipient (18.5 "Whose input" item 3) |
 | Files | `<runner.state_dir>/bg/` holds, named after the run, the inbox socket `<digest>.sock` (the first 16 hexadecimal digits of the SHA-256 of the run id), the settings file `<run_id>.settings.json` (mode `0600`), the system prompt file `<run_id>.system-prompt.md` and the launch command's stdout and stderr; they are removed when the run left the runner. With `runner.launch_mode` `background` the start is refused, naming `runner.state_dir`, when the socket path is longer than a socket address of the system allows | a live session process keeps the files it was started with, so none of them lies in the session's folder, which moves when the runner learns the id of a new session (18.1) |
-| Settings file | two members: `worktree.bgIsolation` `none`, and `env` with `CLAUDE_PRODUCT_RUN`, `DISABLE_AUTOUPDATER`, the run's `TMPDIR` and `SSH_AUTH_SOCK`, each of the four in every file: `SSH_AUTH_SOCK` holds the agent socket with `runner.forward_ssh_agent` and is the empty text otherwise. A third, `crossSessionInbound` `accept`, only when the host user's own `settings.json` in the turn's configuration folder gives that setting the value `hold` (18.5 "Whose input"). For a turn of the runner's own agent under `scoped` and `host`, `hooks` with one `PreToolUse` entry for `SendMessage` that runs `sendguard.py` of the runner with its interpreter (`-I`, `\|\| exit 2`, time limit 60 seconds) and `disableAllHooks` `false`; neither when the host user's own `settings.json` sets `disableAllHooks` `true` or a managed settings file sets `disableAllHooks` or `allowManagedHooksOnly` `true` or cannot be read, and never in a hosted turn (`SendMessage` is then disallowed) | without `none` the session moves into a Git worktree of its own (against 18.1) and its transcript moves with it; of the launching command's environment only `PATH` reaches the session, and a session inherits the environment of the supervisor, which lives across runs, so a name that is not set here would keep whatever the supervisor carries; a value of the `env` block goes before an inherited one |
+| Settings file | three members: `worktree.bgIsolation` `none`, `permissions.denyInsteadOfPrompting` `true` (in a hosted turn beside the members of its own `permissions`), and `env` with `CLAUDE_PRODUCT_RUN`, `DISABLE_AUTOUPDATER`, the run's `TMPDIR` and `SSH_AUTH_SOCK`, each of the four in every file: `SSH_AUTH_SOCK` holds the agent socket with `runner.forward_ssh_agent` and is the empty text otherwise; while `runner.cli_telemetry` is `false` also the three opt-outs of the row "Environment". A fourth, `crossSessionInbound` `accept`, only when the host user's own `settings.json` in the turn's configuration folder gives that setting the value `hold` (18.5 "Whose input"). For a turn of the runner's own agent under `scoped` and `host`, `hooks` with one `PreToolUse` entry for `SendMessage` that runs `sendguard.py` of the runner with its interpreter (`-I`, `\|\| exit 2`, time limit 60 seconds) and `disableAllHooks` `false`; neither when the host user's own `settings.json` sets `disableAllHooks` `true` or a managed settings file sets `disableAllHooks` or `allowManagedHooksOnly` `true` or cannot be read, and never in a hosted turn (`SendMessage` is then disallowed) | without `none` the session moves into a Git worktree of its own (against 18.1) and its transcript moves with it; `denyInsteadOfPrompting` makes the CLI refuse a tool call that would wait for a person's approval, which a run can never give (18.9), also one that bypass mode cannot skip, such as the CLI's check of a removal in a command it cannot parse with certainty; the model gets the refusal as the tool's result and the turn goes on (FIX-RUNNER-BG-NO-PROMPT); of the launching command's environment only `PATH` reaches the session, and a session inherits the environment of the supervisor, which lives across runs, so a name that is not set here would keep whatever the supervisor carries; a value of the `env` block goes before an inherited one |
 | Environment | the launch command and every control command (`claude agents --json --all`, `claude stop`, `claude rm`, `claude daemon status`) get one fixed environment of the runner process: the allow list above built once at the start, without the SSH agent and without the temporary folder of any run, plus `DISABLE_AUTOUPDATER`. No value of a run is ever in it; a run's values reach its session through the `env` block of the settings file alone | the launch that starts the supervisor hands it its environment, the supervisor lives across runs, and every later session inherits what it carries: an SSH agent socket in it would reach the session of a run that must not have one |
 | Before a launch | `claude daemon status` and the session list are read. No supervisor: the launch starts one, and the runner records it (its process id and start time, `<runner.state_dir>/bg/supervisor.json`) when the launch printed that it started the service. A supervisor that is the recorded one in the version of the installed CLI the mode runs on (the pin or the tested version): launch. A supervisor whose process is gone when its start time is read ended on its own after its last session: `claude daemon status` is read once more. Any other supervisor: no launch (18.9 "Background mode is unavailable"). The runs of one runner process do this one after the other: a run reads `claude daemon status` only after the launch command of the run before it has ended and the supervisor that command started is recorded, so runs that start together launch under the same supervisor. Before a resume no process of the session may live: an entry of the session under the runner's name prefix `bothy-` is stopped (`claude stop`) and removed (`claude rm`), which makes the launch continue the session in place with this run's flags; an entry under another name belongs to another program and is never stopped or removed: with a process the run ends `failed` with `adapter_error` and the cause `session_busy`, without one with `runtime_error` and the cause `background_session_foreign` | sessions inherit the supervisor's environment, so only a supervisor a launch of the runner started carries the allow list and nothing else; a run that read the supervisor between the launch of another run and its record would take the runner's own supervisor for another program's; a resume of a session that still has an entry starts a copy |
 | Started | the launch printed `backgrounded · <short id> · <name>` (the short id is the first eight characters of the session id), the entry of the session in the list has a `pid`, and the transcript shows the prompt as a `user` record after the launch offset, all within `runner.cli_probe_timeout`. The runner records the process (its id and start time; its command line names neither the session nor its flags) in the turn record. After a resume the short id must be that of the session and stderr must carry no `note:` line; otherwise the CLI did not continue the session in place (another program started it in between): the runner stops what the launch started, removes a copy, and ends the run `failed` with `runtime_error` and the cause `background_session_copied` | the identity of the process before every signal (18.9); a copy would answer in another session |
@@ -4013,6 +4070,15 @@ The check fails closed:
   (run with the pinned CLI), and the account rules of 18.9 handle it. Any other API error
   after a record without the beta means that some credential was taken and ends the run the
   same way.
+- Addendum of 2026-11-25 (FIX-RUNNER-BG-VISIBILITY): while the run waits for the account
+  (18.9) or the last account error of the process was `not_logged_in`, such an output does not
+  stop the session: it is withheld (not posted, not shown in the live box, no answer and no
+  proof that the account works), the runner logs `counter_check_withheld` once, and the wait
+  goes on with its retries and its bound `runner.account_retry_max_wait`. The next request
+  record with the beta ends the withholding (`counter_check_login_back`). A brief loss of the
+  login on the host made the pinned CLI answer the runner's retry line after a request record
+  without the beta (live run of 2026-11-25), and stopping the session then stopped its
+  background work with it.
 - Whether the check has passed is a member of the turn record (18.9 "Crash of the runner in
   background mode"), written at every request record that changes it. A runner that adopts
   the turn takes it from the record alone and counts the check as not passed when the record
@@ -4121,12 +4187,12 @@ the content is read only afterwards.
 |---|---|---|
 | `user` with a text content and `origin.kind` `human`, the first after the launch offset | `sessionId` | the run's prompt: `agent_session.report` with `started = true` once, in the place of `system/init`; a record before it is skipped when it has no origin or one of the session itself (a resume first writes what closes the interrupted turn of the process before); any other record with an origin before it is an input of another sender (18.5 "Whose input") |
 | `api-request`, every one | `params.betas`, `timestamp` | the counter-check of 18.3; with `timestamp` whether a deferred `dequeue` is given on (`queue-operation` below) |
-| `assistant` | `timestamp` (whether a deferred `dequeue` is given on, `queue-operation` below), `message.id`, `message.model`, `message.content[]` (`text`; `tool_use` with `id`, `name`, `input`), `message.usage` | `/model` from the first one that is not synthetic; `/last_text_excerpt`; one `tool_call` step per `tool_use`; context percent while the window of the model is known; `/cost` as in 18.7, once per `message.id` with its newest usage. Addendum of 2026-11-18 (FIX-RUNNER-BG-AGENT-STEPS): a `tool_use` of the tool `Agent` also opens a step `subagent` with detail `{"type":"local_agent"}` under its `tool_call` step, titled with `input.description`, as `task_started` of the table above, so the live topology shows the agent; the task is known by the id of the tool call |
+| `assistant` | `timestamp` (whether a deferred `dequeue` is given on, `queue-operation` below), `message.id`, `message.model`, `message.content[]` (`text`; `tool_use` with `id`, `name`, `input`), `message.usage` | `/model` from the first one that is not synthetic; `/last_text_excerpt`; one `tool_call` step per `tool_use`; context percent while the window of the model is known; `/cost` as in 18.7, once per `message.id` with its newest usage. Addendum of 2026-11-18 (FIX-RUNNER-BG-AGENT-STEPS): a `tool_use` of the tool `Agent` also opens a step `subagent` with detail `{"type":"local_agent"}` under its `tool_call` step, titled with `input.description`, as `task_started` of the table above, so the live topology shows the agent; the task is known by the id of the tool call. Addendum of 2026-11-25 (FIX-RUNNER-BG-VISIBILITY): a `tool_use` of the tool `Bash` with `input.run_in_background` true opens a step `background_job` named `local_bash` under its `tool_call` step, titled with the first line of `input.command` (the title of the call's own step, no other member is read), known by the id of the tool call |
 | `assistant` with `isApiErrorMessage` | `error`, `apiErrorParams` | no work; the class of an account error and its reset time (18.9); the recognised error texts of 18.9 |
-| `user` without an origin, with `tool_result` items | `tool_use_id`, `is_error`, `toolUseResult.status`, `toolUseResult.agentId`, `toolUseResult.taskId`, `toolUseResult.taskType`, `toolUseResult.summary` | the step ends `completed` or `failed`; a record that carries an origin is never read as a tool result. The result of an `Agent` call ends its `subagent` step the same way, unless `toolUseResult.status` is `async_launched` (a background agent: the step stays open until its notification); a result with `async_launched` and `taskType` `local_workflow` opens a step `workflow` under the call, titled with the first line of `summary` (FIX-RUNNER-BG-AGENT-STEPS) |
+| `user` without an origin, with `tool_result` items | `tool_use_id`, `is_error`, `toolUseResult.status`, `toolUseResult.agentId`, `toolUseResult.taskId`, `toolUseResult.taskType`, `toolUseResult.summary`, `toolUseResult.backgroundTaskId` | the step ends `completed` or `failed`; a record that carries an origin is never read as a tool result. The result of an `Agent` call ends its `subagent` step the same way, unless `toolUseResult.status` is `async_launched` (a background agent: the step stays open until its notification); a result with `async_launched` and `taskType` `local_workflow` opens a step `workflow` under the call, titled with the first line of `summary` (FIX-RUNNER-BG-AGENT-STEPS). The result of a background `Bash` call keeps its `background_job` step open when it names `toolUseResult.backgroundTaskId` (the command went to the background), ends it `failed` when it is an error and `completed` otherwise (FIX-RUNNER-BG-VISIBILITY) |
 | `user` with `origin.kind` `peer` | `uuid` | a line of the inbox socket that started a turn. With a `uuid` the runner wrote, seen for the first time: its echo, the follow-up is `absorbed` (18.5). With any other `uuid`: an input of another sender (18.5 "Whose input") |
 | `user` with `origin.kind` `human` that is not the run's prompt | none | a person typed into the session: an input of another sender, whatever its content (18.5 "Whose input") |
-| `user` with an origin of the session itself: `origin.kind` `task-notification` with `origin.producer` `session-task` and without `origin.subkind`, or `origin.kind` `auto-continuation` | `origin.producer`, `origin.subkind`; of a notification the `<task-id>`, `<tool-use-id>`, `<status>` and `<usage>` of its text | a turn the session starts by itself (18.5 "Whose input"). A notification that names a tool call of this process that opened a `subagent` or `workflow` step, by `<tool-use-id>` or else by the `<task-id>` that the call's `async_launched` result gave as `toolUseResult.agentId` or `toolUseResult.taskId` (a notification of an agent that waits on its own background work names the task id alone), ends that step by its `<status>` like `task_notification` of the table above, and its `<usage>` (`subagent_tokens`, `tool_uses`, `duration_ms`) becomes `detail.usage`; the ids and the status are read before the `<summary>`, the usage after the agent's `<result>`, and neither the summary nor the result is read (FIX-RUNNER-BG-AGENT-STEPS) |
+| `user` with an origin of the session itself: `origin.kind` `task-notification` with `origin.producer` `session-task` and without `origin.subkind`, or `origin.kind` `auto-continuation` | `origin.producer`, `origin.subkind`; of a notification the `<task-id>`, `<tool-use-id>`, `<status>` and `<usage>` of its text | a turn the session starts by itself (18.5 "Whose input"). A notification that names a tool call of this process that opened a `subagent`, `workflow` or `background_job` step, by `<tool-use-id>` or else by the `<task-id>` that the call's result gave as `toolUseResult.agentId`, `toolUseResult.taskId` or `toolUseResult.backgroundTaskId` (a notification of an agent that waits on its own background work names the task id alone), ends that step by its `<status>` like `task_notification` of the table above, and its `<usage>` (`subagent_tokens`, `tool_uses`, `duration_ms`) becomes `detail.usage`; the ids and the status are read before the `<summary>`, the usage after the agent's `<result>`, and neither the summary nor the result is read (FIX-RUNNER-BG-AGENT-STEPS) |
 | `user` with any other origin, also `task-notification` without that producer or with a `subkind` | none | an input of another sender (18.5 "Whose input") |
 | `queue-operation` | `operation`, `reason`, `commandUuid`, `timestamp` | `enqueue` and `dequeue` stand in for `command_lifecycle` `queued` and `started` (18.5), matched in their order, and `dequeue` starts a turn; a `dequeue` after a turn's final answer (`end_turn`, no request since) and before its end (the CLI may write it first) starts its turn after that turn's `result`; so does a `dequeue` while a request waits for its output when the output that follows has an earlier `timestamp` (the CLI may write the record of a turn's final answer seconds late, seen with 2.1.326, 2.1.330 and 2.1.331, addendum of 2026-11-24, FIX-RUNNER-CLI-331); an output with a later or no readable `timestamp` gives the start on before it; a `user` record with `queueTranscriptOnly` (an input the CLI only notes) ends a turn that only such inputs opened (the CLI may dequeue several at once), with the last of them, like a `result` with `num_turns` 0 (evidence: structure-only copies of real transcripts in `plugins/claude-code-runner/tests/fixtures/transcript/`, `followup_before_late_answer.jsonl` of 2026-11-24 and `transcript_only_notice_after_late_answer.jsonl` of 2026-11-18); `remove` with `absorbed_mid_turn` and a `commandUuid` the runner wrote is the echo of that line, a second one under the same `commandUuid` an input of another sender. The CLI removes the notification of the session's own background work the same way, under a `uuid` it made itself, so a removal under any other `uuid` leaves the input open until its attachment (next row) says whose it is |
 | `attachment` of the type `queued_command` | `attachment.origin.kind`, of a `task-notification` also `attachment.origin.producer` and `attachment.origin.subkind`, `attachment.source_uuid` | what a running turn took in, written right after the record of the request that carries it: with `origin.kind` `peer` and a `source_uuid` the runner did not write (or wrote and saw before), or with any other origin that is not one of the session itself, an input of another sender (18.5 "Whose input"); with an origin of the session itself (the two of the `user` rows above) the input of that `source_uuid` is the session's own. An input that is still open at the first `assistant` record after the request that carries it, at the next request or at turn end is an input of another sender too, unless the same attachment in the file of an agent of the session (`<session id>/subagents/**/*.jsonl`, a record with `isSidechain` true) attributes it by this row: an agent the session launched takes inputs too, and the CLI writes their removal into the session's transcript and their attachment into the agent's file. An attachment of the session's own notification (`attachment.commandMode` `task-notification`, `attachment.prompt`) ends the step of its tool call like the `user` row of such a notification. No other attachment is read |
@@ -4137,10 +4203,12 @@ Not available in background mode: `tool_progress` (while the session list says `
 turn, the runner counts one progress event per reading, so a long tool call is not reported
 stalled); the progress of a task and `workflow_progress` (a subagent or a workflow is a step of
 its own from its call to its end, but the steps inside it, the agents of a workflow and the usage
-before its end are not shown; a background shell command stays the one `tool_call` step of its
-tool, FIX-RUNNER-BG-AGENT-STEPS); `background_tasks_changed`
-(`/metrics/background_jobs` is 1 while the session list says `busy` between two turns, else 0,
-so a summary names lost background work without a count); `system/status` and `system/api_retry`;
+before its end are not shown, FIX-RUNNER-BG-AGENT-STEPS); `background_tasks_changed` (the
+runner reports it itself while the session list says `busy` between two turns: the background
+shell commands of the process that no result or notification ended, by the ids of their tool
+calls, or the one task `background` when there is none, again at every change of that set, and
+the empty set once the list says `idle`, which ends every `background_job` step still open;
+`/metrics/background_jobs` is the size of that set, and between turns only, FIX-RUNNER-BG-VISIBILITY); `system/status` and `system/api_retry`;
 `rate_limit_event`; and `contextWindow`, cost per turn and `num_turns` of a `result` (the window
 of a model is known only from an earlier print turn of the session, and `/cost` is settled once,
 when the session process ended).
@@ -4346,7 +4414,8 @@ channel), who wrote the input, whether it mentions the member (the server's rule
 how to hand work on (`@handle` of a listed member in the final reply, outside code, never its
 own), with the quiet rules of 3.9.9 (FIX-TEAM-CHANNEL-NOISE). The run's first answer, when it
 is only the silent reply and the trigger mentions the member, goes out as a short visible answer
-of the runner instead, which mentions the source member (FIX-TEAM-HANDOFF-NOT-NOTHING). Who wrote the input comes from the triggering message alone, never from the member
+of the runner instead, which names the source member without the `@`
+(FIX-TEAM-HANDOFF-NOT-NOTHING, FIX-TEAM-ACK-LOOP). Who wrote the input comes from the triggering message alone, never from the member
 `team`, `triggered_by` or the token's `sub`: an input of origin `agent` or with an author of
 kind `agent` is a team member's, labelled "team member @handle" (the one source member:
 `team.source_handle` in the team part, the message's `team_handle` in the lead-in of a later
@@ -4500,9 +4569,13 @@ for a host on which the host user runs no other Claude Code session, or only one
 trusted like the runner.
 
 A session that waits
-for a person (`waitingFor` in the session list; the class flags of 18.2 prevent it) is stopped,
+for a person (`waitingFor` in the session list; the class flags of 18.2 and
+`permissions.denyInsteadOfPrompting` of the settings file prevent it for tool calls) is stopped,
 and the run ends `failed` with `runtime_error`, a box note that names what it waited for and
-the cause `background_session_waiting`.
+the cause `background_session_waiting`. The runner logs the warning `background_session_stopped`
+with the cause and the CLI's word for what the session waited for (`waiting_for`: `input
+needed`, `permission prompt` or `other`), also for `background_process_replaced` (then with an
+empty `waiting_for`).
 
 ### 18.6 Stop
 
@@ -6082,7 +6155,7 @@ of 2026-10-10). All except E-AG-16 are in the core contract.
 | E-AG-15 | `agents.tool_class` as a column | adopted, 03 `agents` |
 | E-AG-16 | Setting the operator requires the agent to have `write` | not adopted; instead the operator rule (05 section 2.3, R-AZ-13), because it follows the operator without a second grant |
 | E-AG-17 | App commands without `agent.invoke`; personal events for apps | adopted, 05 sections 4.10 and 6, R-AZ-18 |
-| E-AG-18 | `supports_title`, `supports_files_out` | adopted, 03 `agents` |
+| E-AG-18 | `supports_title`, `supports_files_out` | `supports_files_out` adopted, 03 `agents`; `supports_title` struck again (AUD-PKG-R2-owner-server) |
 | E-AG-19 | `external_session_ref` in `run.start` optional | adopted, 04 section 15.3, 05 `agent_session.report` |
 | E-AG-20 | Rejection reason `run_active` for model commands | adopted, 05 `command.invoke` |
 | E-AG-21 | Guest agent only with `billing_mode = organization` | adopted, 05 section 5 item 3, R-AZ-19 |
@@ -6137,6 +6210,7 @@ configuration of the respective program outside the server.
 | `runner.anthropic_api_key_ref` | Runner | empty | `secret_ref` of the API key for `organization`; empty means: `organization` cannot be proven |
 | `runner.allow_personal` | Runner | `false` | runs in mode `personal` with the login of the runner user allowed |
 | `runner.forward_ssh_agent` | Runner | `false` | pass `SSH_AUTH_SOCK` on to the turn |
+| `runner.cli_telemetry` | Runner | `false` | `false`: every CLI the runner starts gets `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (18.2); `true` sets none of them |
 | `runner.cli_probe_timeout` | Runner | `30s` | time limit for `claude auth status` and `claude --version`; above zero |
 | `runner.poll_interval` | Runner | `200ms` | interval at which the runner checks the recording for new lines and a held lock again; above zero |
 | `runner.progress_patch_interval` | Runner | `2m` | `tool_progress` becomes a patch of `/metrics/progress_events` only when the last stored patch of the run is older than this; must stay below the server's `run.stall_after` (18.4, addendum of 2026-10-24) |

@@ -16,10 +16,8 @@ package jobs
 
 import (
 	"context"
-	stdsync "sync"
 	"time"
 
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
@@ -64,28 +62,14 @@ func Register(reg *jobs.Registry, e Expirer) error {
 // before the job runtime of the role, so internal/wire binds the inserter once the runtime exists
 // (Bind); a schedule before that is an internal error. It is safe for concurrent use.
 type Scheduler struct {
-	mu  stdsync.RWMutex
-	ins jobs.Inserter
+	boundInserter
 }
 
 // Compile-time check: Scheduler is the outgoing port of the use cases.
 var _ app.ExpiryScheduler = (*Scheduler)(nil)
 
-// Bind sets the inserter of the job runtime.
-func (s *Scheduler) Bind(ins jobs.Inserter) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ins = ins
-}
-
 // ScheduleQueuedExpiry inserts runs.queued_expiry of the run in the ambient unit of work, to run at
 // or after at.
 func (s *Scheduler) ScheduleQueuedExpiry(ctx context.Context, runID ids.ID, at time.Time) error {
-	s.mu.RLock()
-	ins := s.ins
-	s.mu.RUnlock()
-	if ins == nil {
-		return errs.New(errs.CodeInternalError, "runs: the expiry scheduler has no job runtime")
-	}
-	return ins.InsertTx(ctx, QueuedExpiry{RunID: runID}, &jobs.InsertOptions{ScheduledAt: at})
+	return s.insertTx(ctx, "expiry", QueuedExpiry{RunID: runID}, at)
 }

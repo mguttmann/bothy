@@ -131,6 +131,9 @@ var appPrivileges = map[string][]string{
 	"hosts":              {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	"host_session_users": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	"terminal_sessions":  {"SELECT", "INSERT", "UPDATE", "DELETE"},
+	// 03 section 4.14 (CU-04): computer sessions are security history, deleted by the retention
+	// participant of the terminal module.
+	"computer_sessions": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	// 03 messages and mentions (M1-56): a deleted message stays as a tombstone (03 principle 7);
 	// editing replaces the mentions of a message and deleting removes them.
 	"messages": {"SELECT", "INSERT", "UPDATE"},
@@ -204,6 +207,8 @@ var appPrivileges = map[string][]string{
 	"status_incidents":           {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	"status_incident_updates":    {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	"status_incident_components": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+	// 03 status_component_probe (AUD srv-stats-status-11): the memory of the job status.probe.
+	"status_component_probe": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	// 03 runs and run_steps (M2-05): a run ends with an end state, never with a delete; steps
 	// are deleted when the server folds older finished steps into one (run.max_steps_persisted,
 	// M2-10).

@@ -138,6 +138,12 @@ rules:
         - command.register
         - command.remove
         - component.update
+        - computer.attach
+        - computer.desktops.list
+        - computer.device.disable
+        - computer.open
+        - computer.session.read
+        - computer.stop
         - console.csp_report
         - cost.read.aggregate
         - cost.read.thread
@@ -176,6 +182,7 @@ rules:
         - group.create
         - group.delete
         - group.member.add
+        - group.member.extend
         - group.member.remove
         - group.read
         - group.update
@@ -426,6 +433,12 @@ rules:
         - command.register
         - command.remove
         - component.update
+        - computer.attach
+        - computer.desktops.list
+        - computer.device.disable
+        - computer.open
+        - computer.session.read
+        - computer.stop
         - console.csp_report
         - cost.read.aggregate
         - cost.read.thread
@@ -464,6 +477,7 @@ rules:
         - group.create
         - group.delete
         - group.member.add
+        - group.member.extend
         - group.member.remove
         - group.read
         - group.update

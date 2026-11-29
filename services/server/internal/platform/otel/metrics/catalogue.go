@@ -55,12 +55,16 @@ const (
 	keyVolume        = "bothy.volume"
 	keyRunState      = "bothy.run.state"
 	keyPushProvider  = "bothy.push.provider"
+	keyJobKind       = "bothy.job.kind"
 	unitNotification = "{notification}"
 	unitRequest      = "{request}"
 	unitConnection   = "{connection}"
-	unitRun          = "{run}"
-	unitSession      = "{session}"
-	unitFile         = "{file}"
+	// keyComputerDirection is the direction of a message the relay of a computer session
+	// forwarded (CU-04).
+	keyComputerDirection = "bothy.terminal.computer.direction"
+	unitRun              = "{run}"
+	unitSession          = "{session}"
+	unitFile             = "{file}"
 )
 
 // Closed literal sets shared by several instruments.
@@ -136,7 +140,7 @@ var (
 	AuthzErrors = Spec{
 		Name: "bothy.authz.errors", Kind: KindCounter, Unit: "{check}",
 		Description: "Programming errors of the rights check.",
-		Attrs:       []Attr{{Key: keyReason, Values: []string{"unknown_action", "authz_not_checked", "filter_mismatch"}}},
+		Attrs:       []Attr{{Key: keyReason, Values: []string{"unknown_action", "authz_not_checked", "filter_mismatch", "trigger_decision_mismatch", "command_decision_mismatch"}}},
 	}
 	// RateLimitRejected is bothy.ratelimit.rejected (4.1).
 	RateLimitRejected = Spec{
@@ -280,6 +284,22 @@ var (
 		},
 		Buckets: BucketsSeconds,
 	}
+	// WebhookDelivery is bothy.webhook.delivery (4.2, #925): one per attempt of the job
+	// apps.webhook_deliver and per pending row ended without a request, by the status the row has
+	// afterwards (retrying: still pending for another attempt), recorded after the commit.
+	WebhookDelivery = Spec{
+		Name: "bothy.webhook.delivery", Kind: KindCounter, Unit: "{delivery}",
+		Description: "Outgoing webhook deliveries by the status after an attempt or an end without a request.",
+		Attrs:       []Attr{{Key: keyOutcome, Values: []string{"succeeded", "retrying", valueFailed, "dead"}}},
+	}
+	// WebhookTransition is bothy.webhook.transition (4.2, #925): one per change of a subscription
+	// by the system (webhook_out.transition), by its cause, recorded after the commit.
+	WebhookTransition = Spec{
+		Name: "bothy.webhook.transition", Kind: KindCounter, Unit: "{transition}",
+		Description: "Outgoing webhook subscriptions paused or disabled by the system, by cause.",
+		Attrs: []Attr{{Key: keyReason, Values: []string{
+			"gone", "max_consecutive_failures", "retry_max_age", "gap", "max_pending"}}},
+	}
 	// FileUploadSize is bothy.file.upload.size (4.4): the declared size of every completed
 	// upload, recorded after the commit of completeUpload; no attributes (M3-03).
 	FileUploadSize = Spec{
@@ -379,7 +399,7 @@ var (
 		Name: "bothy.job.duration", Kind: KindHistogram, Unit: "s",
 		Description: "Duration of one job attempt.",
 		Attrs: []Attr{
-			{Key: "bothy.job.kind", Source: SourceJobKinds},
+			{Key: keyJobKind, Source: SourceJobKinds},
 			{Key: keyOutcome, Values: []string{"completed", valueFailed, valueCancelled, "snoozed"}},
 		},
 		Buckets: BucketsLong,
@@ -389,7 +409,14 @@ var (
 	JobQueue = Spec{
 		Name: "bothy.job.queue", Kind: KindGauge, Unit: "{job}",
 		Description: "Jobs waiting to run: states available, scheduled and retryable.",
-		Attrs:       []Attr{{Key: "bothy.job.kind", Source: SourceJobKinds}},
+		Attrs:       []Attr{{Key: keyJobKind, Source: SourceJobKinds}},
+	}
+	// JobDiscarded is bothy.job.discarded (4.4, AUD-PKG-R2-owner-server): one per job whose last
+	// attempt failed, so River discards it; the rule BothyJobFinallyFailed reads it.
+	JobDiscarded = Spec{
+		Name: "bothy.job.discarded", Kind: KindCounter, Unit: "{job}",
+		Description: "Jobs whose last attempt failed.",
+		Attrs:       []Attr{{Key: keyJobKind, Source: SourceJobKinds}},
 	}
 	// EgressBlocked is bothy.egress.blocked (4.4).
 	EgressBlocked = Spec{
@@ -663,6 +690,20 @@ var (
 		Name: "bothy.terminal.hosts.connected", Kind: KindUpDownCounter, Unit: "{host}",
 		Description: "Control connections of host services in this process that are usable for sessions.",
 	}
+	// TerminalComputerRelayBytes is bothy.terminal.computer.relay.size (4.3a, CU-04): the lengths
+	// of the messages the relay of a computer session forwarded, by direction; never content.
+	TerminalComputerRelayBytes = Spec{
+		Name: "bothy.terminal.computer.relay.size", Kind: KindCounter, Unit: "By",
+		Description: "Bytes of Noise messages the relay of computer sessions forwarded, by direction.",
+		Attrs:       []Attr{{Key: keyComputerDirection, Values: []string{"to_host", "to_agent"}}},
+	}
+	// TerminalComputerRelayMessages is bothy.terminal.computer.relay.messages (4.3a, CU-04): the
+	// messages the relay of a computer session forwarded, by direction.
+	TerminalComputerRelayMessages = Spec{
+		Name: "bothy.terminal.computer.relay.messages", Kind: KindCounter, Unit: "{message}",
+		Description: "Noise messages the relay of computer sessions forwarded, by direction.",
+		Attrs:       []Attr{{Key: keyComputerDirection, Values: []string{"to_host", "to_agent"}}},
+	}
 	// SecretsRefreshFailures is bothy.secrets.refresh.failures (4.6, M1-09).
 	SecretsRefreshFailures = Spec{
 		Name: "bothy.secrets.refresh.failures", Kind: KindCounter, Unit: "{refresh}",
@@ -678,8 +719,8 @@ func All() []Spec {
 		GatewayConnectionsActive, GatewayConnectDuration, GatewayCatchupDuration, GatewayResync,
 		GatewayClose, GatewayOutboundDropped, GatewayPresenceWriteFailures,
 		MessageCreated, EventAppended, EventSeqLockWait, EventFanoutLag, EventConsumerLag,
-		EventConsumerPendingAge, DeliveryDuration, AgentHeartbeatAge, AgentBillingModeMismatchAge,
-		JobDuration, JobQueue, EgressBlocked, FileUploadSize, FileScan, FileScanDuration, FileScanQueue, FilePurgeBacklog, RetentionDeleted,
+		EventConsumerPendingAge, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
+		JobDuration, JobQueue, JobDiscarded, EgressBlocked, FileUploadSize, FileScan, FileScanDuration, FileScanQueue, FilePurgeBacklog, RetentionDeleted,
 		PushSent, PushSendDuration, PushSkipped, PushRegistrationsActive, PushFetch, SearchDuration,
 		RunActive, RunStartLatency, RunDuration, RunFinished, RunSteps, RunCost, AgentInvocationDenied, AgentBillingModeMismatch,
 		RunWakePending, RunWakeEnded, RunAutonomyCapReached,
@@ -691,5 +732,6 @@ func All() []Spec {
 		AuditVerifyFailures, AuditVerifyLastSuccess, TelemetryDropped, SecretsRefreshFailures,
 		ClientMetricsDiscarded,
 		TerminalRelayUnpaired, TerminalSessionsActive, TerminalSessionsClosed, TerminalHostsConnected,
+		TerminalComputerRelayBytes, TerminalComputerRelayMessages,
 	}, Client()...)
 }

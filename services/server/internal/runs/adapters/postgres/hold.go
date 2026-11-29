@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
 
@@ -16,13 +17,13 @@ func (r *Repository) LockHeldRunsOfMessage(ctx context.Context, messageID ids.ID
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.LockHeldRunsOfMessage(ctx, uuid(messageID))
+	rows, err := q.LockHeldRunsOfMessage(ctx, pg.UUID(messageID))
 	if err != nil {
 		return nil, mapError(err, "locking the held runs of a message")
 	}
 	out := make([]ids.ID, len(rows))
 	for i, id := range rows {
-		out[i] = idOf(id)
+		out[i] = pg.IDOf(id)
 	}
 	return out, nil
 }
@@ -35,6 +36,6 @@ func (r *Repository) ReleaseHeldInvocation(ctx context.Context, id ids.ID) (app.
 	if err != nil {
 		return app.RunRow{}, false, err
 	}
-	row, err := q.ReleaseHeldInvocation(ctx, uuid(id))
+	row, err := q.ReleaseHeldInvocation(ctx, pg.UUID(id))
 	return one(row, err, "releasing a held invocation")
 }

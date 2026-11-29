@@ -226,6 +226,8 @@ jobs:
           COMPONENTS: ${{ needs.plan.outputs.components }}
           COMMIT_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          # The body becomes the squash commit on main and needs a sign-off (#872).
+          PR_BODY: ${{ github.event.pull_request.body }}
           # A dependency bot's own commits need no sign-off in its pull request (D-DEPS-3).
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           GH_TOKEN: ${{ github.token }}
@@ -292,6 +294,11 @@ jobs:
         env:
           MMDC_PUPPETEER_CONFIG: tools/node/puppeteer-ci.json
           COMPONENTS: ${{ needs.plan.outputs.components }}
+          # G6 before the first release: the merge base with the base of the pull request, and
+          # its label "breaking change" releases a deliberate break below 1.0 (#1508). A label
+          # change starts no run; push or edit the body after it.
+          API_BREAKING_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: make docs config-doc-check linkcheck diagrams catalog-check api-lint api-checks api-breaking ops-check signal-check api-clients tokens COMPONENTS="$COMPONENTS"
 
   # Secret scan of the history, Semgrep, Trivy, OSV and the license gate.
@@ -702,7 +709,7 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-apps ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -828,8 +835,9 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-sdk-plugins ')
     runs-on: ubuntu-24.04
-    # The Hermes adapter suite against the pinned Hermes takes most of this limit (D-HAM-6).
-    timeout-minutes: 75
+    # The Hermes adapter suite against the pinned Hermes takes most of the job (D-HAM-6); the
+    # limit is about one and a half times its longest passing run (RED-RUNS-1128/1).
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -943,7 +951,7 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' test-adapters-e2e ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -963,6 +971,14 @@ jobs:
           cache-dependency-path: services/*/go.sum
       - name: make adapters-e2e
         run: make adapters-e2e
+      # CU-T24: computer use end to end in the Compose stack of the terminal suite (server, host
+      # service with the Linux test backend, the runner with a scripted Fake-Claude; CU-06).
+      - name: make computer-e2e
+        run: make computer-e2e
+      # Background sessions of the CLI the runner runs with, against the stand-in API
+      # (FIX-RUNNER-BG-NO-PROMPT).
+      - name: make runner-real-cli
+        run: make runner-real-cli
 
   denylist:
     name: denylist (private list)
@@ -1239,8 +1255,9 @@ jobs:
     # The desktop integration tests (one app build per file, and one for the files of
     # integration_test/desktop_suite_test.dart) and the native tests of the Mac; the iOS
     # simulator entries run in apps-ios (PL/44). The limit holds the job as measured for
-    # docs/decisions.d/AUD-client-misc-01.md (ruling AUD-CM01/2) with the suite added.
-    timeout-minutes: 75
+    # docs/decisions.d/AUD-client-misc-01.md (ruling AUD-CM01/2) with the suite added, raised
+    # to about one and a half times its longest passing run (RED-RUNS-1128/1).
+    timeout-minutes: 105
     permissions:
       contents: read
     steps:
@@ -1277,8 +1294,9 @@ jobs:
     # the phone tests and the native simulator tests; a command that stalls is stopped by
     # tools/ci/apps_platform.py (SILENCE_SECONDS, APP_START_SILENCE_SECONDS while the app starts)
     # and runs once more. The accessibility audit of Xcode (M5-10) builds the app once more with
-    # its own entry. The limit holds a stalled start and its second run (PL/57).
-    timeout-minutes: 90
+    # its own entry. The limit holds a stalled start and its second run (PL/57) and was raised
+    # to about one and a half times its longest passing run (RED-RUNS-1128/1).
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:

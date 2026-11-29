@@ -873,7 +873,7 @@ class AgentsApi {
   }
 
   /// List the agent templates
-  /// The templates for a new built-in agent (26 7): the shipped templates of &#x60;templates/agents/&#x60;, embedded in the server, then the private templates of the folder &#x60;agents.templates_dir&#x60;, each ordered by &#x60;slug&#x60;. The server reads both once at start; a private template whose slug a shipped one already has, or that fails the schema &#x60;agent_template.v1&#x60; or the rules of 26 4.3, is left out and logged with &#x60;template_slug_taken&#x60; or &#x60;template_invalid&#x60; (26 7.2). &#x60;definition&#x60; is the template as a definition draft with &#x60;origin.kind&#x60; &#x60;template&#x60;, ready for &#x60;putAgentDefinition&#x60; (26 7.1). A small unpaginated list (06, 6 point 6). Owner only.
+  /// The templates for a new built-in agent (26 7): the shipped templates of &#x60;templates/agents/&#x60;, embedded in the server, then the private templates of the folder &#x60;agents.templates_dir&#x60;, each ordered by &#x60;slug&#x60;. The server reads both once at start; a private template whose slug a shipped one already has, or that fails the schema &#x60;agent_template.v1&#x60; or the rules of 26 4.3, is left out and logged with &#x60;template_slug_taken&#x60; or &#x60;template_invalid&#x60;, and a private template folder whose files cannot be read with &#x60;template_unreadable&#x60; (26 7.2). &#x60;definition&#x60; is the template as a definition draft with &#x60;origin.kind&#x60; &#x60;template&#x60;, ready for &#x60;putAgentDefinition&#x60; (26 7.1). A small unpaginated list (06, 6 point 6). Owner only.
   ///
   /// Parameters:
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation

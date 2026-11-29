@@ -350,7 +350,8 @@ def command_user_side(channel: ChannelBehavior | None) -> UserSideContext:
     """The user side of a command run: the format rules and the channel instructions.
 
     A command run has no run context (09 4.6 defines it for a triggering message only; the
-    server answers ``getRunContext`` of a command run with ``500``), so nothing else is added.
+    server answers ``getRunContext`` of a command run with ``409 conflict``), so nothing else
+    is added.
 
     Args:
         channel: The channel behaviour (operator runs), if any.
