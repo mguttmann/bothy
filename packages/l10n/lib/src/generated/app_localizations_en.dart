@@ -12344,4 +12344,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String adminIncomingUninstallAppBody(String name) {
     return '$name has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.';
   }
+
+  @override
+  String get adminHookEdit => 'Change';
+
+  @override
+  String adminHookEditTitle(String url) {
+    return 'Change the subscription to $url';
+  }
+
+  @override
+  String get adminHookEditSubmit => 'Save';
+
+  @override
+  String adminHookEditedNotice(String url) {
+    return 'The subscription to $url is changed.';
+  }
+
+  @override
+  String get adminHookRotate => 'Renew HMAC secret';
+
+  @override
+  String adminHookRotateTitle(String url) {
+    return 'Renew the HMAC secret of the subscription to $url?';
+  }
+
+  @override
+  String get adminHookRotateBody =>
+      'The new secret is shown once. For a while the server signs with the old and the new secret, so the receiver can switch.';
+
+  @override
+  String adminAppUpdateSubsOld(int count, String url) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count subscriptions still deliver',
+      one: '1 subscription still delivers',
+    );
+    return '$_temp0 to the old address $url; the update does not change subscriptions.';
+  }
+
+  @override
+  String adminAppUpdateSubLine(String events) {
+    return 'Subscription for $events';
+  }
+
+  @override
+  String adminAppUpdateMoveSubs(String url) {
+    return 'Move them to $url';
+  }
+
+  @override
+  String adminAppUpdateMoveFailed(String events, String reason) {
+    return 'The update is saved, but the subscription for $events could not be moved: $reason';
+  }
 }

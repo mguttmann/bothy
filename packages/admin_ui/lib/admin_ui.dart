@@ -163,6 +163,7 @@ export 'src/apps/install_dialog.dart';
 export 'src/apps/lifecycle_dialog.dart';
 export 'src/apps/manifest_picker.dart';
 export 'src/apps/scopes_dialog.dart';
+export 'src/apps/subscription_edit_dialog.dart';
 export 'src/apps/subscriptions_section.dart';
 export 'src/apps/update_dialog.dart';
 export 'src/apps/webhook_keys_card.dart';

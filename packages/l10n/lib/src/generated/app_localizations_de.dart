@@ -12415,4 +12415,58 @@ class AppLocalizationsDe extends AppLocalizations {
   String adminIncomingUninstallAppBody(String name) {
     return '$name hat in diesem Kanal keinen eingehenden Webhook mehr. Die Deinstallation entfernt ihre Schreibfreigabe auf den Kanal.';
   }
+
+  @override
+  String get adminHookEdit => 'Ändern';
+
+  @override
+  String adminHookEditTitle(String url) {
+    return 'Abonnement an $url ändern';
+  }
+
+  @override
+  String get adminHookEditSubmit => 'Speichern';
+
+  @override
+  String adminHookEditedNotice(String url) {
+    return 'Das Abonnement an $url ist geändert.';
+  }
+
+  @override
+  String get adminHookRotate => 'HMAC-Geheimnis erneuern';
+
+  @override
+  String adminHookRotateTitle(String url) {
+    return 'HMAC-Geheimnis des Abonnements an $url erneuern?';
+  }
+
+  @override
+  String get adminHookRotateBody =>
+      'Das neue Geheimnis wird einmal angezeigt. Eine Zeit lang signiert der Server mit dem alten und dem neuen Geheimnis, damit der Empfänger wechseln kann.';
+
+  @override
+  String adminAppUpdateSubsOld(int count, String url) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Abonnements liefern',
+      one: '1 Abonnement liefert',
+    );
+    return '$_temp0 weiter an die alte Adresse $url; das Update ändert keine Abonnements.';
+  }
+
+  @override
+  String adminAppUpdateSubLine(String events) {
+    return 'Abonnement für $events';
+  }
+
+  @override
+  String adminAppUpdateMoveSubs(String url) {
+    return 'Auf $url umstellen';
+  }
+
+  @override
+  String adminAppUpdateMoveFailed(String events, String reason) {
+    return 'Das Update ist gespeichert, aber das Abonnement für $events konnte nicht umgestellt werden: $reason';
+  }
 }

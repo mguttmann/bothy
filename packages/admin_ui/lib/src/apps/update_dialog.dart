@@ -132,13 +132,18 @@ enum _Stage { pick, diff, consent }
 /// new manifest still names (11 4.2: removed ones end at once, the app keeps the rest). When
 /// the new manifest asks for more, the new consent follows ([ConsentView] with the keys
 /// `update.consent.*`): required scopes fixed, added scopes and events checked, the rest as
-/// granted; "Save consent" runs `setAppScopes`, "Later" keeps the current scopes. Every call
+/// granted; "Save consent" runs `setAppScopes`, "Later" keeps the current scopes. When the
+/// new manifest names another `delivery.events_url`, the diff names the subscriptions that
+/// still deliver to the old address and offers "Move them" (checked): after the update each
+/// one gets the new address through `updateWebhookSubscription`; a refusal names the
+/// subscription and "Update" then moves the rest without updating again. Every call
 /// carries its purpose; the step-up is the server's.
 ///
 /// Pops true when the server changed, null otherwise.
 ///
 /// Keys: `update.dialog`, `update.pick`, `update.fileError`, `update.errors`, `update.diff`,
-/// `update.reason`, `update.submit`, `update.failure`, `update.consentSubmit`,
+/// `update.reason`, `update.subsOld`, `update.sub.<id>`, `update.moveSubs`, `update.submit`,
+/// `update.failure`, `update.consentSubmit`,
 /// `update.consentLater`, `update.cancel`.
 ///
 /// Example: `UpdateAppDialog.show(context, repository: admin, app: app, pickManifest: pick)`.
@@ -195,6 +200,14 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
   final Set<String> _events = {};
   final TextEditingController _reason = TextEditingController();
 
+  // The subscriptions that still deliver to the old `delivery.events_url` when the new
+  // manifest names another one (D-M2-26-15: an update never moves them by itself), whether
+  // "Move them" is chosen, the ones moved so far and the answer of the update once it ran.
+  List<AppSubscription> _affected = const [];
+  bool _move = true;
+  final Set<String> _moved = {};
+  AppRecord? _updated;
+
   @override
   void initState() {
     super.initState();
@@ -233,9 +246,12 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
         setState(() => _errors = check.errors);
         return;
       }
+      final affected = await _affectedBy(upload.info);
+      if (!mounted) return;
       setState(() {
         _upload = upload;
         _diff = ManifestDiff.of(widget.app.manifest, upload.info);
+        _affected = affected;
         _stage = _Stage.diff;
       });
     } on Object catch (e) {
@@ -243,6 +259,53 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The subscriptions of the app whose address is the old `delivery.events_url`, when [next]
+  /// names another one; empty otherwise or when the list cannot be read.
+  Future<List<AppSubscription>> _affectedBy(AppManifestInfo next) async {
+    final old = widget.app.manifest.eventsUrl;
+    final now = next.eventsUrl;
+    if (old == null || now == null || old == now) return const [];
+    try {
+      final subs = await widget.repository.subscriptions(widget.app.id);
+      return [
+        for (final s in subs)
+          if (s.url == old) s,
+      ];
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// Moves the affected subscriptions that are not moved yet to the new `events_url`; returns
+  /// false after the first refusal, whose text names the subscription.
+  Future<bool> _moveSubscriptions() async {
+    final l = AppLocalizations.of(context);
+    final url = _upload!.info.eventsUrl!;
+    for (final s in _affected) {
+      if (_moved.contains(s.id)) continue;
+      try {
+        await widget.repository.updateSubscription(
+          s.id,
+          url: url,
+          purpose: l.adminHookPurposeChange(s.url),
+        );
+        _moved.add(s.id);
+      } on Object catch (e) {
+        final failure = _failureOf(e);
+        if (mounted && failure != null) {
+          setState(
+            () => _failure = l.adminAppUpdateMoveFailed(
+              s.eventTypes.join(', '),
+              failure,
+            ),
+          );
+        }
+        return false;
+      }
+    }
+    return true;
   }
 
   Future<void> _update() async {
@@ -255,7 +318,8 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
       _failure = null;
     });
     try {
-      final updated = await widget.repository.upgradeManifest(
+      // A run that stopped at moving a subscription continues there; the update itself ran.
+      final updated = _updated ??= await widget.repository.upgradeManifest(
         app.id,
         _upload!,
         // 11 4.2: what the new manifest no longer names ends at once; the rest stays granted.
@@ -272,6 +336,8 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
       );
       if (!mounted) return;
       _changed = true;
+      if (_move && _affected.isNotEmpty && !await _moveSubscriptions()) return;
+      if (!mounted) return;
       final diff = _diff!;
       if (!diff.needsConsent) {
         Navigator.of(context).pop(true);
@@ -549,6 +615,33 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
           if (diff.hosts.added.isNotEmpty) ...[
             const SizedBox(height: DsSpace.s8),
             DsBanner(tone: DsTone.warning, text: l.adminAppDiffHostsConfirmed),
+          ],
+          if (_affected.isNotEmpty) ...[
+            const SizedBox(height: DsSpace.s8),
+            DsBanner(
+              key: const ValueKey('update.subsOld'),
+              tone: DsTone.warning,
+              text: l.adminAppUpdateSubsOld(
+                _affected.length,
+                widget.app.manifest.eventsUrl!,
+              ),
+            ),
+            for (final s in _affected)
+              Text(
+                l.adminAppUpdateSubLine(s.eventTypes.join(', ')),
+                key: ValueKey('update.sub.${s.id}'),
+                style: body,
+              ),
+            CheckboxListTile(
+              key: const ValueKey('update.moveSubs'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _move,
+              onChanged: _busy || _updated != null
+                  ? null
+                  : (v) => setState(() => _move = v ?? false),
+              title: Text(l.adminAppUpdateMoveSubs(next.eventsUrl!)),
+            ),
           ],
           if (diff.grants.added.isNotEmpty) ...[
             const SizedBox(height: DsSpace.s8),

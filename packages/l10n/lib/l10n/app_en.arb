@@ -18368,5 +18368,99 @@
         "example": "Alerts"
       }
     }
+  },
+  "adminHookEdit": "Change",
+  "@adminHookEdit": {
+    "description": "Button that changes address and event types of a webhook subscription."
+  },
+  "adminHookEditTitle": "Change the subscription to {url}",
+  "@adminHookEditTitle": {
+    "description": "Title of the form that changes a webhook subscription.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminHookEditSubmit": "Save",
+  "@adminHookEditSubmit": {
+    "description": "Confirming button of the form that changes a webhook subscription."
+  },
+  "adminHookEditedNotice": "The subscription to {url} is changed.",
+  "@adminHookEditedNotice": {
+    "description": "Notice after a webhook subscription was changed.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminHookRotate": "Renew HMAC secret",
+  "@adminHookRotate": {
+    "description": "Button that renews the HMAC secret (v1) of a webhook subscription (rotate_hmac_secret)."
+  },
+  "adminHookRotateTitle": "Renew the HMAC secret of the subscription to {url}?",
+  "@adminHookRotateTitle": {
+    "description": "Title of the confirmation that renews the HMAC secret of a subscription.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminHookRotateBody": "The new secret is shown once. For a while the server signs with the old and the new secret, so the receiver can switch.",
+  "@adminHookRotateBody": {
+    "description": "Body of the confirmation that renews the HMAC secret (webhook.secret_rotation_overlap)."
+  },
+  "adminAppUpdateSubsOld": "{count, plural, =1{1 subscription still delivers} other{{count} subscriptions still deliver}} to the old address {url}; the update does not change subscriptions.",
+  "@adminAppUpdateSubsOld": {
+    "description": "Warning in the update of an app when the new manifest names another delivery.events_url.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      },
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminAppUpdateSubLine": "Subscription for {events}",
+  "@adminAppUpdateSubLine": {
+    "description": "One subscription that still delivers to the old events_url, named by its event types.",
+    "placeholders": {
+      "events": {
+        "type": "String",
+        "example": "message.created, reaction.added"
+      }
+    }
+  },
+  "adminAppUpdateMoveSubs": "Move them to {url}",
+  "@adminAppUpdateMoveSubs": {
+    "description": "Checkbox in the update of an app: move the named subscriptions to the new events_url.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminAppUpdateMoveFailed": "The update is saved, but the subscription for {events} could not be moved: {reason}",
+  "@adminAppUpdateMoveFailed": {
+    "description": "Failure after the update when moving a subscription to the new events_url was refused.",
+    "placeholders": {
+      "events": {
+        "type": "String",
+        "example": "message.created, reaction.added"
+      },
+      "reason": {
+        "type": "String",
+        "example": "Host not allowed"
+      }
+    }
   }
 }

@@ -19585,6 +19585,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.'**
   String adminIncomingUninstallAppBody(String name);
+
+  /// Button that changes address and event types of a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get adminHookEdit;
+
+  /// Title of the form that changes a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the subscription to {url}'**
+  String adminHookEditTitle(String url);
+
+  /// Confirming button of the form that changes a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminHookEditSubmit;
+
+  /// Notice after a webhook subscription was changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription to {url} is changed.'**
+  String adminHookEditedNotice(String url);
+
+  /// Button that renews the HMAC secret (v1) of a webhook subscription (rotate_hmac_secret).
+  ///
+  /// In en, this message translates to:
+  /// **'Renew HMAC secret'**
+  String get adminHookRotate;
+
+  /// Title of the confirmation that renews the HMAC secret of a subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Renew the HMAC secret of the subscription to {url}?'**
+  String adminHookRotateTitle(String url);
+
+  /// Body of the confirmation that renews the HMAC secret (webhook.secret_rotation_overlap).
+  ///
+  /// In en, this message translates to:
+  /// **'The new secret is shown once. For a while the server signs with the old and the new secret, so the receiver can switch.'**
+  String get adminHookRotateBody;
+
+  /// Warning in the update of an app when the new manifest names another delivery.events_url.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subscription still delivers} other{{count} subscriptions still deliver}} to the old address {url}; the update does not change subscriptions.'**
+  String adminAppUpdateSubsOld(int count, String url);
+
+  /// One subscription that still delivers to the old events_url, named by its event types.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription for {events}'**
+  String adminAppUpdateSubLine(String events);
+
+  /// Checkbox in the update of an app: move the named subscriptions to the new events_url.
+  ///
+  /// In en, this message translates to:
+  /// **'Move them to {url}'**
+  String adminAppUpdateMoveSubs(String url);
+
+  /// Failure after the update when moving a subscription to the new events_url was refused.
+  ///
+  /// In en, this message translates to:
+  /// **'The update is saved, but the subscription for {events} could not be moved: {reason}'**
+  String adminAppUpdateMoveFailed(String events, String reason);
 }
 
 class _AppLocalizationsDelegate

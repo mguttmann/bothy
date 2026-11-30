@@ -3242,5 +3242,16 @@
   "hostTerminalSessionEndBody": "Die Sitzung endet sofort auf dem Rechner, und die Programme darin werden beendet.",
   "hostTerminalSessionEnded": "Die Terminal-Sitzung von {person} ist beendet.",
   "adminIncomingUninstallAppTitle": "Eingangs-App {name} auch deinstallieren?",
-  "adminIncomingUninstallAppBody": "{name} hat in diesem Kanal keinen eingehenden Webhook mehr. Die Deinstallation entfernt ihre Schreibfreigabe auf den Kanal."
+  "adminIncomingUninstallAppBody": "{name} hat in diesem Kanal keinen eingehenden Webhook mehr. Die Deinstallation entfernt ihre Schreibfreigabe auf den Kanal.",
+  "adminHookEdit": "Ändern",
+  "adminHookEditTitle": "Abonnement an {url} ändern",
+  "adminHookEditSubmit": "Speichern",
+  "adminHookEditedNotice": "Das Abonnement an {url} ist geändert.",
+  "adminHookRotate": "HMAC-Geheimnis erneuern",
+  "adminHookRotateTitle": "HMAC-Geheimnis des Abonnements an {url} erneuern?",
+  "adminHookRotateBody": "Das neue Geheimnis wird einmal angezeigt. Eine Zeit lang signiert der Server mit dem alten und dem neuen Geheimnis, damit der Empfänger wechseln kann.",
+  "adminAppUpdateSubsOld": "{count, plural, =1{1 Abonnement liefert} other{{count} Abonnements liefern}} weiter an die alte Adresse {url}; das Update ändert keine Abonnements.",
+  "adminAppUpdateSubLine": "Abonnement für {events}",
+  "adminAppUpdateMoveSubs": "Auf {url} umstellen",
+  "adminAppUpdateMoveFailed": "Das Update ist gespeichert, aber das Abonnement für {events} konnte nicht umgestellt werden: {reason}"
 }
