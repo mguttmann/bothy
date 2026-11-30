@@ -9,6 +9,9 @@
   events at its write paths, runs its faults on the world clock or on events, and checks
   request parameters, problem codes per status and the terminal stream frames against the API
   documents.
+- The fake server of the client tests is its own workspace package `fake_server`, used only as
+  a dev dependency, so `crypto`, `pointycastle` and `yaml` are no longer runtime dependencies of
+  `sync_engine`.
 
 ### Fixed
 
