@@ -53,6 +53,34 @@ class _Adapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// Answers each request by method and path from [routes] with status and JSON body; an
+/// unknown route is a 404 without a body.
+class _StatusAdapter implements HttpClientAdapter {
+  _StatusAdapter(this.routes);
+
+  final Map<String, (int, Object?)> routes;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final (status, body) =
+        routes['${options.method} ${options.uri.path}'] ?? (404, null);
+    return ResponseBody.fromString(
+      body == null ? '' : jsonEncode(body),
+      status,
+      headers: {
+        if (body != null) Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 String _id(int n) =>
     '0192f4a0-7b1c-78f9-8074-${n.toRadixString(16).padLeft(12, '0')}';
 
@@ -79,7 +107,7 @@ void main() {
     await db.close();
   });
 
-  ApiClient client(_Adapter adapter) => ApiClient(
+  ApiClient client(HttpClientAdapter adapter) => ApiClient(
     dio: Dio(BaseOptions(baseUrl: 'https://chat.example.com'))
       ..httpClientAdapter = adapter,
   );
@@ -210,6 +238,131 @@ void main() {
       expect(row.version, const ResourceVersion(4));
     },
   );
+
+  group('a write the server refuses for good puts the row back (#1278)', () {
+    const problem = {
+      'type': 'about:blank',
+      'title': 'Refused',
+      'code': 'validation_failed',
+    };
+
+    Future<Object?> sendFailing(
+      OutboxExecutors executors,
+      OutboxEntry e,
+    ) async {
+      try {
+        await run(executors, e);
+        return null;
+      } on DioException catch (error) {
+        return error.response?.statusCode;
+      }
+    }
+
+    for (final status in [400, 404]) {
+      test('a space write refused with $status takes the server row of '
+          'getMySidebar', () async {
+        await db.structureDao.upsertUserSpaceStateIfNewer(
+          UserSpaceState(
+            spaceId: space,
+            collapsed: false,
+            sortKey: 'a1',
+            version: const ResourceVersion(4),
+          ),
+        );
+        final executors = OutboxExecutors();
+        SidebarOps.register(
+          executors,
+          client(
+            _StatusAdapter({
+              'PUT /me/sidebar/spaces/${space.value}': (
+                status,
+                {...problem, 'status': status},
+              ),
+              'GET /me/sidebar': (
+                200,
+                {
+                  'items': [
+                    {
+                      'space_id': space.value,
+                      'collapsed': false,
+                      'sort_key': 'a1',
+                      'version': 4,
+                    },
+                  ],
+                },
+              ),
+            }),
+          ),
+          db,
+        );
+        await writer.orderChannels(space, [ch2, ch1], collapsed: false);
+        var row = (await db.structureDao.watchUserSpaceStates().first).single;
+        expect(row.channelOrder, [ch2, ch1]);
+        expect(row.version, const ResourceVersion(4), reason: 'no raise');
+        final entry = (await db.outboxDao.allEntries()).single;
+        expect(await sendFailing(executors, entry), status);
+        row = (await db.structureDao.watchUserSpaceStates().first).single;
+        expect(
+          (row.channelOrder, row.sortKey, row.version.value),
+          (null, 'a1', 4),
+        );
+      });
+
+      test('a channel write refused with $status goes back to the default '
+          'when the server lists no row', () async {
+        final executors = OutboxExecutors();
+        SidebarOps.register(
+          executors,
+          client(
+            _StatusAdapter({
+              'PUT /me/sidebar/channels/${ch1.value}': (
+                status,
+                {...problem, 'status': status},
+              ),
+              'GET /me/sidebar': (
+                200,
+                {'items': <Object?>[], 'channels': <Object?>[]},
+              ),
+            }),
+          ),
+          db,
+        );
+        await writer.setPinned(ch1, pinned: true);
+        expect(
+          (await db.structureDao.watchUserChannelStates().first).single.pinned,
+          isTrue,
+        );
+        final entry = (await db.outboxDao.allEntries()).single;
+        expect(await sendFailing(executors, entry), status);
+        expect(await db.structureDao.watchUserChannelStates().first, isEmpty);
+      });
+    }
+
+    test('a refused channel write keeps the row while a later write of the '
+        'channel waits', () async {
+      final executors = OutboxExecutors();
+      SidebarOps.register(
+        executors,
+        client(
+          _StatusAdapter({
+            'PUT /me/sidebar/channels/${ch1.value}': (
+              400,
+              {...problem, 'status': 400},
+            ),
+            'GET /me/sidebar': (200, {'items': <Object?>[]}),
+          }),
+        ),
+        db,
+      );
+      await writer.orderThreads(ch1, [t2, t1]);
+      await writer.setHidden(ch1, hidden: true);
+      final first = (await db.outboxDao.allEntries()).first;
+      expect(await sendFailing(executors, first), 400);
+      final row = (await db.structureDao.watchUserChannelStates().first).single;
+      expect(row.threadOrder, [t2, t1]);
+      expect(row.hidden, isTrue);
+    });
+  });
 
   test('setHidden archives and restores the channel at once, then sends only '
       'hidden; the answer brings hidden_at (PROJ-ARCHIVE)', () async {

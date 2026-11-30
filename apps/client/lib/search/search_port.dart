@@ -15,6 +15,8 @@ import 'package:built_collection/built_collection.dart';
 import 'package:dio/dio.dart';
 import 'package:domain/domain.dart';
 
+import '../app/api_failure.dart';
+
 /// The result type of the server search (14 11: `type`, default `messages`).
 enum SearchType {
   /// Messages.
@@ -370,49 +372,44 @@ final class ApiSearchPort implements SearchPort {
   }
 }
 
-/// The [SearchFailure] of [error], an error of the generated client.
+/// The [SearchFailure] of [error], an error of the generated client, mapped through
+/// [apiFailureOf].
 ///
 /// `400 validation_failed` with a field error on `q` of code `empty` or `too_long` and
 /// `400 cursor_invalid` keep their meaning (14 4.1, 4.7), and so do `503 unavailable` with the
 /// reason `search_timeout` (14 7) and `429 rate_limited` with the wait of `Retry-After`; a
-/// request that never got a response (connection error or timeout) is
+/// request that never got an answer (connection error or timeout) is
 /// [SearchFailureKind.offline]; anything else is [SearchFailureKind.failed].
 SearchFailure searchFailureOf(Object error) {
   if (error is SearchFailure) return error;
-  final problem = rest.ApiProblem.of(error);
-  if (problem != null) {
-    if (problem.code == 'cursor_invalid') {
-      return const SearchFailure(SearchFailureKind.cursorInvalid);
-    }
-    if (problem.code == 'unavailable' && problem.reason == 'search_timeout') {
-      return const SearchFailure(SearchFailureKind.timeout);
-    }
-    if (problem.code == 'rate_limited') {
-      return SearchFailure(
-        SearchFailureKind.rateLimited,
-        retryAfter: problem.retryAfter,
-      );
-    }
-    if (problem.code == 'validation_failed') {
-      for (final e in problem.errors) {
-        if (e.pointer != '#query/q') continue;
-        if (e.code == 'empty') {
-          return const SearchFailure(SearchFailureKind.queryEmpty);
-        }
-        if (e.code == 'too_long') {
-          return const SearchFailure(SearchFailureKind.queryTooLong);
-        }
+  final failure = apiFailureOf(error);
+  if (failure?.kind == ApiFailureKind.offline) {
+    return const SearchFailure(SearchFailureKind.offline);
+  }
+  final problem = failure?.source;
+  if (problem == null) return const SearchFailure(SearchFailureKind.failed);
+  if (problem.code == 'cursor_invalid') {
+    return const SearchFailure(SearchFailureKind.cursorInvalid);
+  }
+  if (problem.code == 'unavailable' && problem.reason == 'search_timeout') {
+    return const SearchFailure(SearchFailureKind.timeout);
+  }
+  if (problem.code == 'rate_limited') {
+    return SearchFailure(
+      SearchFailureKind.rateLimited,
+      retryAfter: problem.retryAfter,
+    );
+  }
+  if (problem.code == 'validation_failed') {
+    for (final e in problem.errors) {
+      if (e.pointer != '#query/q') continue;
+      if (e.code == 'empty') {
+        return const SearchFailure(SearchFailureKind.queryEmpty);
+      }
+      if (e.code == 'too_long') {
+        return const SearchFailure(SearchFailureKind.queryTooLong);
       }
     }
-    return const SearchFailure(SearchFailureKind.failed);
-  }
-  if (error is DioException &&
-      error.response == null &&
-      (error.type == DioExceptionType.connectionError ||
-          error.type == DioExceptionType.connectionTimeout ||
-          error.type == DioExceptionType.sendTimeout ||
-          error.type == DioExceptionType.receiveTimeout)) {
-    return const SearchFailure(SearchFailureKind.offline);
   }
   return const SearchFailure(SearchFailureKind.failed);
 }

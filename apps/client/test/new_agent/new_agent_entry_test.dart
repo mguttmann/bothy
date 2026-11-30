@@ -5,8 +5,8 @@
 // hosts agents), hidden otherwise; the entry opens the dialog, full screen on the phone.
 
 import 'package:admin_ui/admin_ui.dart';
+import 'package:client/app/providers/person.dart';
 import 'package:client/new_agent/new_agent_entry.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';

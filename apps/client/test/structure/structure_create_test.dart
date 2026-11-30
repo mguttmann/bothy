@@ -9,8 +9,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:api_client/api_client.dart' as wire;
+import 'package:client/app/providers/person.dart';
 import 'package:client/menus/space_menu.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:client/structure/providers.dart';
 import 'package:client/structure/structure_port.dart';

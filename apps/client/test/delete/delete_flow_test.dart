@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // After the delete (01 6.18 items 6 and 7; D-DEL-15): the undo snack bar with its time, "Undo"
-// restoring, the sentence after the window (409 undo_window_passed) and the generic one; the
+// restoring, Cmd+Z or Ctrl+Z as the keyboard way to the same undo while it shows (WCAG 2.2.1,
+// #694), the sentence after the window (409 undo_window_passed) and the generic one; the
 // folder outcome read every 2 seconds after undo_until for at most ui.delete_folder_wait, shown
 // once as "Moved the folder ..." or "Kept the folder ...: <reason>"; which routes show a
 // deleted item.
 
+import 'package:client/app/api_failure.dart';
 import 'package:client/app/router.dart';
 import 'package:client/delete/delete_flow.dart';
 import 'package:client/delete/delete_port.dart';
-import 'package:client/new_project/new_project_flow.dart';
 import 'package:domain/domain.dart' show ChannelKind;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart';
 
@@ -36,18 +39,23 @@ Future<void> pumpToast(
   await tester.pumpWidget(
     hostScreen(
       Scaffold(
-        body: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showUndoToast(
-              ScaffoldMessenger.of(context),
-              en,
-              target: target,
-              port: port,
-              duration: duration,
-              onRestored: () => restored?.add(target.id),
+        body: Column(
+          children: [
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showUndoToast(
+                  ScaffoldMessenger.of(context),
+                  en,
+                  target: target,
+                  port: port,
+                  duration: duration,
+                  onRestored: () => restored?.add(target.id),
+                ),
+                child: const Text('deleted'),
+              ),
             ),
-            child: const Text('deleted'),
-          ),
+            const TextField(key: ValueKey('field')),
+          ],
         ),
       ),
     ),
@@ -57,6 +65,17 @@ Future<void> pumpToast(
 }
 
 Finder byKey(String key) => find.byKey(ValueKey(key));
+
+/// Presses the undo key of the platform the test runs as (Cmd+Z on macOS, Ctrl+Z elsewhere).
+Future<void> pressUndoKey(WidgetTester tester) async {
+  final modifier = undoKeyStroke().meta
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
+  await tester.sendKeyDownEvent(modifier);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+  await tester.sendKeyUpEvent(modifier);
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('the undo snack bar', () {
@@ -89,10 +108,7 @@ void main() {
     testWidgets('an undo after the window says so', (tester) async {
       final port = ScriptedDeletePort()
         ..restoreFailures.add(
-          const NewProjectFailure.problem(
-            'conflict',
-            reason: 'undo_window_passed',
-          ),
+          const ApiFailure.problem('conflict', reason: 'undo_window_passed'),
         );
       final restored = <String>[];
       await pumpToast(tester, port, restored: restored);
@@ -109,7 +125,7 @@ void main() {
       tester,
     ) async {
       final port = ScriptedDeletePort()
-        ..restoreFailures.add(const NewProjectFailure.offline());
+        ..restoreFailures.add(const ApiFailure.offline());
       await pumpToast(tester, port);
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
@@ -123,7 +139,73 @@ void main() {
       await pumpToast(tester, ScriptedDeletePort(), duration: Duration.zero);
       expect(find.text('Deleted website'), findsOneWidget);
       expect(byKey('delete.undo'), findsNothing);
+      final port = ScriptedDeletePort();
+      await pumpToast(tester, port, duration: Duration.zero);
+      await pressUndoKey(tester);
+      expect(port.calls, isEmpty);
     });
+
+    testWidgets('the undo key restores while the snack bar shows', (
+      tester,
+    ) async {
+      final port = ScriptedDeletePort();
+      final restored = <String>[];
+      await pumpToast(tester, port, restored: restored);
+      await pressUndoKey(tester);
+      expect(port.calls, [
+        'restore forum-1 purpose=Restore the project website',
+      ]);
+      expect(restored, ['forum-1']);
+      expect(byKey('delete.toast'), findsNothing);
+      // Once: the key is free again after the undo.
+      await pressUndoKey(tester);
+      expect(port.calls, hasLength(1));
+    });
+
+    testWidgets('the undo key leaves a text field its own undo', (
+      tester,
+    ) async {
+      final port = ScriptedDeletePort();
+      await pumpToast(tester, port);
+      await tester.tap(byKey('field'));
+      await tester.pump();
+      await pressUndoKey(tester);
+      expect(port.calls, isEmpty);
+      expect(byKey('delete.undo'), findsOneWidget);
+    });
+
+    testWidgets('the undo key does nothing after the snack bar ended', (
+      tester,
+    ) async {
+      final port = ScriptedDeletePort();
+      await pumpToast(tester, port);
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(byKey('delete.toast'), findsNothing);
+      await pressUndoKey(tester);
+      expect(port.calls, isEmpty);
+    });
+
+    testWidgets(
+      'on a desktop the snack bar names the undo key',
+      (tester) async {
+        final port = ScriptedDeletePort();
+        await pumpToast(tester, port);
+        final keys = defaultTargetPlatform == TargetPlatform.macOS
+            ? 'Cmd+Z'
+            : 'Ctrl+Z';
+        expect(
+          find.text('Deleted website. Press $keys to undo.'),
+          findsOneWidget,
+        );
+        await pressUndoKey(tester);
+        expect(port.calls, hasLength(1));
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }),
+    );
   });
 
   group('the folder outcome', () {
@@ -204,7 +286,7 @@ void main() {
     test('a failed read is no outcome yet', () async {
       final port = ScriptedDeletePort()
         ..infos.replaceRange(0, 1, [
-          const NewProjectFailure.offline(),
+          const ApiFailure.offline(),
           DeletionView(folder: folder(FolderTrashState.trashed)),
         ]);
       final w = watchOf(port);

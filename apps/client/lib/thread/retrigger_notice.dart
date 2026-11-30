@@ -45,10 +45,7 @@ typedef Retrigger = Future<RetriggerRefusal?> Function(MessageId message);
 Retrigger outboxRetrigger(SyncEngine engine, {Future<void>? until}) =>
     (message) async {
       final entry = await engine.outbox.enqueue(
-        OutboxRequest(
-          kind: AppMessageOps.retriggerMessage,
-          payload: {'message_id': message.value},
-        ),
+        RetriggerMessagePayload(message.value).request(),
       );
       final done = Completer<RetriggerRefusal?>();
       void finish(RetriggerRefusal? refusal) {

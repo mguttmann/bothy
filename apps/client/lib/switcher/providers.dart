@@ -68,24 +68,41 @@ Stream<List<Space>> switcherSpaces(Ref ref) {
   return db == null ? Stream.value(const []) : db.structureDao.watchSpaces();
 }
 
-/// The stored channels of [spaceId], or the direct messages for null, on every change.
+/// Every stored channel, direct messages included, on every change: one stream, not one per
+/// space (finding #1298).
 @riverpod
-Stream<List<Channel>> switcherChannels(Ref ref, String? spaceId) {
+Stream<List<Channel>> switcherChannels(Ref ref) {
   final db = ref.watch(localDatabaseProvider);
   return db == null
       ? Stream.value(const [])
-      : db.structureDao.watchChannels(
-          spaceId == null ? null : SpaceId.parse(spaceId),
+      : db.structureDao.watchAllChannels();
+}
+
+/// The stored threads whose title matches [query] word by word, at most
+/// `ui.quick_switch_max_results`, on every change (`ThreadsDao.watchTitleMatches`): one indexed
+/// read instead of every stored thread in memory (finding #1298).
+@riverpod
+Stream<List<Thread>> switcherThreadMatches(Ref ref, String query) {
+  final db = ref.watch(localDatabaseProvider);
+  return db == null
+      ? Stream.value(const [])
+      : db.threadsDao.watchTitleMatches(
+          query,
+          limit: ref.watch(appConfigProvider).quickSwitchMaxResults,
         );
 }
 
-/// The stored threads of [channelId], on every change.
+/// The stored threads among the recent targets, on every change: the switcher lists them for an
+/// empty query and ranks them first when they match.
 @riverpod
-Stream<List<Thread>> switcherThreads(Ref ref, String channelId) {
+Stream<List<Thread>> switcherRecentThreads(Ref ref) {
   final db = ref.watch(localDatabaseProvider);
-  return db == null
-      ? Stream.value(const [])
-      : db.threadsDao.watchForChannel(ChannelId.parse(channelId));
+  final ids = {
+    for (final r
+        in ref.watch(recentTargetListProvider).value ?? const <RecentTarget>[])
+      if (r.kind == RecentTargetKind.thread) ThreadId.parse(r.targetId),
+  };
+  return db == null ? Stream.value(const []) : db.threadsDao.watchByIds(ids);
 }
 
 /// The stored principals, on every change.
@@ -110,25 +127,21 @@ Stream<List<Command>> switcherCommands(Ref ref) {
 }
 
 /// What the local database holds for the switcher while it is open: every stored space,
-/// channel (direct messages included), thread, principal, agent card and command, the
-/// signed-in person and [currentChannel]; null while the spaces still load. The rows follow
-/// changes of the database while the switcher is open.
+/// channel (direct messages included), principal, agent card and command, the signed-in person
+/// and [currentChannel]; the threads are not part of it ([switcherRowsProvider] adds the ones
+/// that match). Null while the spaces still load. The rows follow changes of the database while
+/// the switcher is open.
 @riverpod
 SwitcherLocalData? switcherLocalData(Ref ref, String? currentChannel) {
   final spaces = ref.watch(switcherSpacesProvider).value;
   if (spaces == null) return null;
-  final channels = [
-    for (final s in spaces)
-      ...?ref.watch(switcherChannelsProvider(s.id.value)).value,
-    ...?ref.watch(switcherChannelsProvider(null)).value,
-  ];
   return SwitcherLocalData(
     spaces: spaces,
-    channels: channels,
-    threads: [
-      for (final c in channels)
-        ...?ref.watch(switcherThreadsProvider(c.id.value)).value,
-    ],
+    channels: _bySpace(
+      spaces,
+      ref.watch(switcherChannelsProvider).value ?? const [],
+    ),
+    threads: const [],
     principals: ref.watch(switcherPrincipalsProvider).value ?? const [],
     agents: ref.watch(switcherAgentsProvider).value ?? const [],
     commands: ref.watch(switcherCommandsProvider).value ?? const [],
@@ -137,6 +150,23 @@ SwitcherLocalData? switcherLocalData(Ref ref, String? currentChannel) {
         ? null
         : ChannelId.parse(currentChannel),
   );
+}
+
+/// [channels] grouped by space in the order of [spaces], the direct messages last, each group
+/// in the stored channel order; a channel of a space that is not stored is left out (the
+/// order and the set of one stream per space before finding #1298).
+List<Channel> _bySpace(List<Space> spaces, List<Channel> channels) {
+  final at = {for (final (i, s) in spaces.indexed) s.id: i};
+  int rank(Channel c) => c.spaceId == null ? spaces.length : at[c.spaceId]!;
+  final indexed =
+      [
+        for (final e in channels.indexed)
+          if (e.$2.spaceId == null || at.containsKey(e.$2.spaceId)) e,
+      ]..sort((a, b) {
+        final bySpace = rank(a.$2).compareTo(rank(b.$2));
+        return bySpace != 0 ? bySpace : a.$1.compareTo(b.$1);
+      });
+  return [for (final (_, c) in indexed) c];
 }
 
 /// The server's prefix search over thread titles, or null before the login (tests override
@@ -177,8 +207,9 @@ Future<List<ThreadTitleHit>> serverThreadTitles(Ref ref, String query) async {
 }
 
 /// The rows of the switcher for [query] under [filter] in the route's [currentChannel]:
-/// local rows and server titles ranked by `rankSwitcher`, at most
-/// `ui.quick_switch_max_results`.
+/// local rows (the stored threads among the recent targets and those whose title matches) and
+/// server titles ranked by `rankSwitcher`, at most `ui.quick_switch_max_results`. The overlay
+/// asks for a new [query] only after `ui.autocomplete_debounce` without typing.
 @riverpod
 List<SwitcherEntry> switcherRows(
   Ref ref,
@@ -186,9 +217,16 @@ List<SwitcherEntry> switcherRows(
   SwitcherFilter filter,
   String? currentChannel,
 ) {
-  final data =
+  final base =
       ref.watch(switcherLocalDataProvider(currentChannel)) ??
       SwitcherLocalData.empty;
+  final matches = ref.watch(switcherThreadMatchesProvider(query)).value;
+  final recentThreads = ref.watch(switcherRecentThreadsProvider).value;
+  final data = base.withThreads(
+    {
+      for (final t in [...?recentThreads, ...?matches]) t.id: t,
+    }.values.toList(),
+  );
   final hits = ref.watch(serverThreadTitlesProvider(query)).value ?? const [];
   return rankSwitcher(
     local: localEntries(data),

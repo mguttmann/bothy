@@ -15,6 +15,8 @@ import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
 
 import '../sidebar/sidebar_order.dart';
+import 'op_payload.dart';
+import 'optimistic_write.dart';
 
 /// The outbox operations of the sidebar and their payloads.
 ///
@@ -41,7 +43,9 @@ abstract final class SidebarOps {
   /// by the version rule, so a later change of another device wins and an older one does not
   /// (04 14); the echo of this device is ignored by `updated_by_device_id` (M4-14). While a
   /// later write of the same space or channel waits in the outbox, the answer is not stored:
-  /// that write's answer follows, and the row keeps the newer local state meanwhile.
+  /// that write's answer follows, and the row keeps the newer local state meanwhile. A write
+  /// the server refuses for good (400, 403, 404) puts the row back to the server's state of
+  /// `getMySidebar` first, or to the default when the server lists none (#1278).
   static void register(
     OutboxExecutors registry,
     ApiClient api,
@@ -49,24 +53,23 @@ abstract final class SidebarOps {
   ) {
     final prefs = api.getPreferencesApi();
     registry.register(putMySidebarSpace, (e, ctx) async {
-      final body = decodePayload(e.payload);
-      final space = _spaceOf(body);
-      final sortKey = body['sort_key'];
-      final channelOrder = body['channel_order'];
-      final response = await prefs.putMySidebarSpace(
-        spaceId: space,
-        sidebarStatePut: SidebarStatePut((b) {
-          b.collapsed = body['collapsed'] == true;
-          if (sortKey is String) b.sortKey = sortKey;
-          if (channelOrder is List) {
-            b.channelOrder = ListBuilder(channelOrder.cast<String>());
-          }
-        }),
-        extra: ctx.extra,
+      final p = SidebarSpacePayload.fromJson(decodePayload(e.payload));
+      final response = await OptimisticWrite.orServerState(
+        () => prefs.putMySidebarSpace(
+          spaceId: p.spaceId,
+          sidebarStatePut: SidebarStatePut((b) {
+            b.collapsed = p.collapsed;
+            if (p.sortKey case final key?) b.sortKey = key;
+            if (p.channelOrder case final order?) {
+              b.channelOrder = ListBuilder(order);
+            }
+          }),
+          extra: ctx.extra,
+        ),
+        () => _restoreSpace(api, db, e, p.spaceId),
       );
       final state = response.data;
-      if (state != null &&
-          !await _laterWriteWaits(db, e, putMySidebarSpace, _spaceOf)) {
+      if (state != null && !await _laterWriteWaits(db, e)) {
         final json = api.serializers.serializeWith(
           SidebarState.serializer,
           state,
@@ -78,31 +81,31 @@ abstract final class SidebarOps {
         }
       }
       return OutboxResponse(status: response.statusCode, body: state);
-    }, lane: (e) => 'sidebar:${_spaceOf(decodePayload(e.payload))}');
+    }, lane: (e) => 'sidebar:${lanePart(e, _spaceKey)}');
     registry.register(putMySidebarChannel, (e, ctx) async {
-      final body = decodePayload(e.payload);
-      final order = body['thread_order'];
-      final hidden = body['hidden'];
-      final pinned = body['pinned'];
-      final pinnedThreads = body['pinned_threads'];
-      final response = await prefs.putMySidebarChannel(
-        channelId: _channelOf(body),
-        // An absent member keeps the stored value on the server (06 R-API-31): an archive
-        // write sends only `hidden`, an order write only `thread_order`, a pin write only
-        // `pinned` or `pinned_threads`.
-        sidebarChannelPut: SidebarChannelPut((b) {
-          if (order is List) b.threadOrder = ListBuilder(order.cast<String>());
-          if (hidden is bool) b.hidden = hidden;
-          if (pinned is bool) b.pinned = pinned;
-          if (pinnedThreads is List) {
-            b.pinnedThreads = ListBuilder(pinnedThreads.cast<String>());
-          }
-        }),
-        extra: ctx.extra,
+      final p = SidebarChannelPayload.fromJson(decodePayload(e.payload));
+      final response = await OptimisticWrite.orServerState(
+        () => prefs.putMySidebarChannel(
+          channelId: p.channelId,
+          // An absent member keeps the stored value on the server (06 R-API-31): an archive
+          // write sends only `hidden`, an order write only `thread_order`, a pin write only
+          // `pinned` or `pinned_threads`.
+          sidebarChannelPut: SidebarChannelPut((b) {
+            if (p.threadOrder case final order?) {
+              b.threadOrder = ListBuilder(order);
+            }
+            if (p.hidden case final hidden?) b.hidden = hidden;
+            if (p.pinned case final pinned?) b.pinned = pinned;
+            if (p.pinnedThreads case final threads?) {
+              b.pinnedThreads = ListBuilder(threads);
+            }
+          }),
+          extra: ctx.extra,
+        ),
+        () => _restoreChannel(api, db, e, p.channelId),
       );
       final state = response.data;
-      if (state != null &&
-          !await _laterWriteWaits(db, e, putMySidebarChannel, _channelOf)) {
+      if (state != null && !await _laterWriteWaits(db, e)) {
         final json = api.serializers.serializeWith(
           SidebarChannelState.serializer,
           state,
@@ -114,46 +117,181 @@ abstract final class SidebarOps {
         }
       }
       return OutboxResponse(status: response.statusCode, body: state);
-    }, lane: (e) => 'sidebar-channel:${_channelOf(decodePayload(e.payload))}');
+    }, lane: (e) => 'sidebar-channel:${lanePart(e, _channelKey)}');
   }
 
-  /// Whether a write of [kind] for the same target ([targetOf]) as [e] waits behind it.
-  static Future<bool> _laterWriteWaits(
+  /// Puts the row of [space] back to the server's after the refused [e], unless a later write
+  /// of the space waits (its answer decides).
+  static Future<void> _restoreSpace(
+    ApiClient api,
     LocalDatabase db,
     OutboxEntry e,
-    String kind,
-    String Function(Map<String, Object?>) targetOf,
+    String space,
   ) async {
-    final target = targetOf(decodePayload(e.payload));
-    for (final other in await db.outboxDao.allEntries()) {
-      if (other.id == e.id ||
-          other.kind != kind ||
-          // A refused (failed) write sends nothing more, so it holds nothing back.
-          other.state.isFinal ||
-          other.createdAt.isBefore(e.createdAt)) {
-        continue;
-      }
-      if (targetOf(decodePayload(other.payload)) == target) return true;
+    if (await _laterWriteWaits(db, e)) return;
+    final list = (await api.getPreferencesApi().getMySidebar()).data!;
+    UserSpaceState? server;
+    for (final s in list.items) {
+      if (s.spaceId != space) continue;
+      final json = api.serializers.serializeWith(SidebarState.serializer, s);
+      if (json is Map) server = sidebarFromJson(json.cast<String, Object?>());
     }
-    return false;
+    await db.structureDao.restoreUserSpaceState(SpaceId.parse(space), server);
   }
 
-  static String _channelOf(Map<String, Object?> body) {
-    final channel = body['channel_id'];
-    if (channel is! String) throw StateError('member channel_id is missing');
-    return channel;
+  /// Puts the row of [channel] back to the server's after the refused [e], as [_restoreSpace].
+  static Future<void> _restoreChannel(
+    ApiClient api,
+    LocalDatabase db,
+    OutboxEntry e,
+    String channel,
+  ) async {
+    if (await _laterWriteWaits(db, e)) return;
+    final list = (await api.getPreferencesApi().getMySidebar()).data!;
+    UserChannelState? server;
+    for (final c in list.channels ?? BuiltList<SidebarChannelState>()) {
+      if (c.channelId != channel) continue;
+      final json = api.serializers.serializeWith(
+        SidebarChannelState.serializer,
+        c,
+      );
+      if (json is Map) {
+        server = sidebarChannelFromJson(json.cast<String, Object?>());
+      }
+    }
+    await db.structureDao.restoreUserChannelState(
+      ChannelId.parse(channel),
+      server,
+    );
   }
 
-  static String _spaceOf(Map<String, Object?> body) {
-    final space = body['space_id'];
-    if (space is! String) throw StateError('member space_id is missing');
-    return space;
-  }
+  /// Whether a write of the same kind and the same space or channel as [e] waits behind it.
+  static Future<bool> _laterWriteWaits(LocalDatabase db, OutboxEntry e) =>
+      OptimisticWrite.laterWriteWaits(
+        db,
+        e,
+        {e.kind},
+        (other) => lanePart(
+          other,
+          other.kind == putMySidebarSpace ? _spaceKey : _channelKey,
+        ),
+      );
+
+  static String _spaceKey(Map<String, Object?> json) =>
+      SidebarSpacePayload.fromJson(json).spaceId;
+
+  static String _channelKey(Map<String, Object?> json) =>
+      member<String>(json, SidebarChannelPayload.channelIdKey);
+}
+
+/// The payload of `putMySidebarSpace`: the [spaceId], the [collapsed] the server holds, and the
+/// [sortKey] and own [channelOrder] when the write changes them (an empty order returns to the
+/// default, M4-51).
+final class SidebarSpacePayload extends OpPayload {
+  /// Creates the payload.
+  const SidebarSpacePayload(
+    this.spaceId, {
+    required this.collapsed,
+    this.sortKey,
+    this.channelOrder,
+  });
+
+  /// Reads the stored payload [json].
+  factory SidebarSpacePayload.fromJson(Map<String, Object?> json) =>
+      SidebarSpacePayload(
+        member<String>(json, 'space_id'),
+        collapsed: json['collapsed'] == true,
+        sortKey: optionalMember<String>(json, 'sort_key'),
+        channelOrder: json['channel_order'] is List
+            ? stringList(json, 'channel_order')
+            : null,
+      );
+
+  /// The space.
+  final String spaceId;
+
+  /// The collapse the server holds (never changed here, R-PR-24).
+  final bool collapsed;
+
+  /// The new sort key, or null to keep it.
+  final String? sortKey;
+
+  /// The own order of the channels, or null to keep it.
+  final List<String>? channelOrder;
+
+  @override
+  String get kind => SidebarOps.putMySidebarSpace;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'space_id': spaceId,
+    'collapsed': collapsed,
+    'sort_key': ?sortKey,
+    'channel_order': ?channelOrder,
+  };
+}
+
+/// The payload of `putMySidebarChannel`: the [channelId] and the members the write changes
+/// (an absent member keeps the server's value, 06 R-API-31).
+final class SidebarChannelPayload extends OpPayload {
+  /// Creates the payload.
+  const SidebarChannelPayload(
+    this.channelId, {
+    this.threadOrder,
+    this.hidden,
+    this.pinned,
+    this.pinnedThreads,
+  });
+
+  /// Reads the stored payload [json].
+  factory SidebarChannelPayload.fromJson(Map<String, Object?> json) =>
+      SidebarChannelPayload(
+        member<String>(json, channelIdKey),
+        threadOrder: json['thread_order'] is List
+            ? stringList(json, 'thread_order')
+            : null,
+        hidden: optionalMember<bool>(json, 'hidden'),
+        pinned: optionalMember<bool>(json, 'pinned'),
+        pinnedThreads: json['pinned_threads'] is List
+            ? stringList(json, 'pinned_threads')
+            : null,
+      );
+
+  /// The member of the channel.
+  static const String channelIdKey = 'channel_id';
+
+  /// The channel.
+  final String channelId;
+
+  /// The own order of the posts, or null to keep it (an empty list returns to the default).
+  final List<String>? threadOrder;
+
+  /// Archived in the own sidebar (01 6.22), or null to keep it.
+  final bool? hidden;
+
+  /// Pinned to the top of its space (01 6.24), or null to keep it.
+  final bool? pinned;
+
+  /// The pinned posts in pin order (01 6.24), or null to keep them.
+  final List<String>? pinnedThreads;
+
+  @override
+  String get kind => SidebarOps.putMySidebarChannel;
+
+  @override
+  Map<String, Object?> toJson() => {
+    channelIdKey: channelId,
+    'thread_order': ?threadOrder,
+    'hidden': ?hidden,
+    'pinned': ?pinned,
+    'pinned_threads': ?pinnedThreads,
+  };
 }
 
 /// Writes the person's sidebar order: the local row changes at once, the write goes through the
-/// outbox (brief M4-19 Design note 2). Each write sends the `collapsed` the server holds, so an
-/// order write never changes the collapse of another device (01 6.7, R-PR-24).
+/// outbox (brief M4-19 Design note 2; [OptimisticWrite]). Each write sends the `collapsed` the
+/// server holds, so an order write never changes the collapse of another device (01 6.7,
+/// R-PR-24).
 ///
 /// Example:
 /// ```dart
@@ -185,50 +323,42 @@ final class SidebarWriter {
 
   /// Stores the own [order] of the threads of [channel] (M4-51): the local row at once, then
   /// `putMySidebarChannel` with `thread_order`. An empty [order] returns to the default order.
-  Future<void> orderThreads(ChannelId channel, List<ThreadId> order) async {
-    await _db.structureDao.putUserChannelStateLocally(channel, order);
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: SidebarOps.putMySidebarChannel,
-        payload: {
-          'channel_id': channel.value,
-          'thread_order': [for (final t in order) t.value],
-        },
-      ),
-    );
-  }
+  Future<void> orderThreads(ChannelId channel, List<ThreadId> order) =>
+      OptimisticWrite.write(
+        _engine,
+        local: () =>
+            _db.structureDao.putUserChannelStateLocally(channel, order),
+        request: SidebarChannelPayload(
+          channel.value,
+          threadOrder: [for (final t in order) t.value],
+        ).request(),
+      );
 
   /// Archives [channel] in the person's own sidebar ([hidden] true) or restores it (false), 01
   /// 6.22: the local row at once (archived from now until the server's time arrives), then
   /// `putMySidebarChannel` with `hidden` alone, so the order of its posts stays.
-  Future<void> setHidden(ChannelId channel, {required bool hidden}) async {
-    await _db.structureDao.putUserChannelHiddenLocally(
-      channel,
-      hiddenAt: hidden ? DateTime.now().toUtc() : null,
-    );
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: SidebarOps.putMySidebarChannel,
-        payload: {'channel_id': channel.value, 'hidden': hidden},
-      ),
-    );
-  }
+  Future<void> setHidden(ChannelId channel, {required bool hidden}) =>
+      OptimisticWrite.write(
+        _engine,
+        local: () => _db.structureDao.putUserChannelHiddenLocally(
+          channel,
+          hiddenAt: hidden ? DateTime.now().toUtc() : null,
+        ),
+        request: SidebarChannelPayload(channel.value, hidden: hidden).request(),
+      );
 
   /// Pins [channel] to the top of its space in the person's own sidebar ([pinned] true) or
   /// unpins it (false), 01 6.24: the local row at once (pinned from now until the server's time
   /// arrives), then `putMySidebarChannel` with `pinned` alone.
-  Future<void> setPinned(ChannelId channel, {required bool pinned}) async {
-    await _db.structureDao.putUserChannelPinnedLocally(
-      channel,
-      pinnedAt: pinned ? DateTime.now().toUtc() : null,
-    );
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: SidebarOps.putMySidebarChannel,
-        payload: {'channel_id': channel.value, 'pinned': pinned},
-      ),
-    );
-  }
+  Future<void> setPinned(ChannelId channel, {required bool pinned}) =>
+      OptimisticWrite.write(
+        _engine,
+        local: () => _db.structureDao.putUserChannelPinnedLocally(
+          channel,
+          pinnedAt: pinned ? DateTime.now().toUtc() : null,
+        ),
+        request: SidebarChannelPayload(channel.value, pinned: pinned).request(),
+      );
 
   /// Pins the post [thread] to the top of the forum [channel] in the person's own sidebar, after
   /// the posts pinned before it, or unpins it when it is pinned (01 6.24): the local row at once,
@@ -244,15 +374,14 @@ final class SidebarWriter {
               if (t != thread) t,
           ]
         : [...now, thread];
-    await _db.structureDao.putUserChannelPinnedThreadsLocally(channel, next);
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: SidebarOps.putMySidebarChannel,
-        payload: {
-          'channel_id': channel.value,
-          'pinned_threads': [for (final t in next) t.value],
-        },
-      ),
+    await OptimisticWrite.write(
+      _engine,
+      local: () =>
+          _db.structureDao.putUserChannelPinnedThreadsLocally(channel, next),
+      request: SidebarChannelPayload(
+        channel.value,
+        pinnedThreads: [for (final t in next) t.value],
+      ).request(),
     );
   }
 
@@ -261,24 +390,21 @@ final class SidebarWriter {
     required bool collapsed,
     String? sortKey,
     List<ChannelId>? channelOrder,
-  }) async {
-    await _db.structureDao.putUserSpaceStateLocally(
+  }) => OptimisticWrite.write(
+    _engine,
+    local: () => _db.structureDao.putUserSpaceStateLocally(
       space,
       collapsed: collapsed,
       sortKey: sortKey,
       channelOrder: channelOrder,
-    );
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: SidebarOps.putMySidebarSpace,
-        payload: {
-          'space_id': space.value,
-          'collapsed': collapsed,
-          'sort_key': ?sortKey,
-          if (channelOrder != null)
-            'channel_order': [for (final c in channelOrder) c.value],
-        },
-      ),
-    );
-  }
+    ),
+    request: SidebarSpacePayload(
+      space.value,
+      collapsed: collapsed,
+      sortKey: sortKey,
+      channelOrder: channelOrder == null
+          ? null
+          : [for (final c in channelOrder) c.value],
+    ).request(),
+  );
 }

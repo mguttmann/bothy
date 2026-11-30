@@ -13,6 +13,7 @@ import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
 
 import '../files/upload_executor.dart' show MessageAttachments;
+import 'op_payload.dart';
 
 /// The outbox operation `createThread` and its payload.
 ///
@@ -73,27 +74,22 @@ abstract final class ThreadOps {
     final threads = api.getThreadsApi();
     final prefs = api.getPreferencesApi();
     registry.register(createThread, (e, ctx) async {
-      final body = decodePayload(e.payload);
-      final tags = body['tag_ids'];
-      final files = body['attachment_file_ids'];
-      final parent = body['parent_message_id'];
+      final p = CreateThreadPayload.fromJson(decodePayload(e.payload));
       final response = await threads.createThread(
-        channelId: _channelOf(body),
+        channelId: p.channelId,
         threadCreate: ThreadCreate((b) {
-          if (parent is String) {
+          if (p.parentMessageId case final parent?) {
             b.parentMessageId = parent;
             return;
           }
           b
-            ..title = body['title'] as String?
+            ..title = p.title
             ..firstMessage.clientMsgId = ctx.idempotencyKey
-            ..firstMessage.contentMd = body['content_md'] as String?;
-          if (body['clear_draft'] == true) b.firstMessage.clearDraft = true;
-          if (tags is List && tags.isNotEmpty) {
-            b.tagIds.addAll(tags.cast<String>());
-          }
-          if (files is List && files.isNotEmpty) {
-            b.firstMessage.attachmentFileIds.addAll(files.cast<String>());
+            ..firstMessage.contentMd = p.contentMd;
+          if (p.clearDraft) b.firstMessage.clearDraft = true;
+          if (p.tagIds.isNotEmpty) b.tagIds.addAll(p.tagIds);
+          if (p.attachmentFileIds.isNotEmpty) {
+            b.firstMessage.attachmentFileIds.addAll(p.attachmentFileIds);
           }
         }),
         extra: ctx.extra,
@@ -111,13 +107,12 @@ abstract final class ThreadOps {
     }, lane: _lane);
     registry
       ..register(putChannelDraft, (e, ctx) async {
-        final body = decodePayload(e.payload);
-        final base = body['base_version'];
+        final p = ChannelDraftPayload.fromJson(decodePayload(e.payload));
         final response = await prefs.putChannelDraft(
-          channelId: _channelOf(body),
+          channelId: p.channelId,
           draftPut: DraftPut((b) {
-            b.contentMd = body['content_md'] as String? ?? '';
-            if (base is int) b.baseVersion = base;
+            b.contentMd = p.contentMd;
+            if (p.baseVersion case final base?) b.baseVersion = base;
           }),
           extra: ctx.extra,
         );
@@ -134,15 +129,21 @@ abstract final class ThreadOps {
       }, lane: _lane)
       ..register(deleteChannelDraft, (e, ctx) async {
         final response = await prefs.deleteChannelDraft(
-          channelId: _channelOf(decodePayload(e.payload)),
+          channelId: DeleteChannelDraftPayload.fromJson(
+            decodePayload(e.payload),
+          ).channelId,
           extra: ctx.extra,
         );
         return OutboxResponse(status: response.statusCode);
       }, lane: _lane);
   }
 
-  static String _lane(OutboxEntry e) =>
-      laneOf(_channelOf(decodePayload(e.payload)));
+  static String _lane(OutboxEntry e) => laneOf(
+    lanePart(
+      e,
+      (json) => member<String>(json, CreateThreadPayload.channelIdKey),
+    ),
+  );
 
   /// The outbox request of a new post of [forum]: [title], the first message [contentMd]
   /// with [attachments] (which make it wait for their upload entries, 15 7.5) and the tags
@@ -159,19 +160,14 @@ abstract final class ThreadOps {
     MessageAttachments? attachments,
     String? id,
     bool clearDraft = false,
-  }) => OutboxRequest(
-    kind: createThread,
-    id: id,
-    dependsOn: attachments?.uploads ?? const [],
-    payload: {
-      'channel_id': forum.value,
-      'title': title,
-      'content_md': contentMd,
-      'tag_ids': [for (final t in tagIds) t.value],
-      if (clearDraft) 'clear_draft': true,
-      ...?attachments?.payload,
-    },
-  );
+  }) => CreateThreadPayload.post(
+    channelId: forum.value,
+    title: title,
+    contentMd: contentMd,
+    tagIds: [for (final t in tagIds) t.value],
+    clearDraft: clearDraft,
+    attachments: attachments?.payload ?? const {},
+  ).request(id: id, dependsOn: attachments?.uploads ?? const []);
 
   /// The outbox request that saves [contentMd] as the person's draft of a new post in
   /// [forum]; [baseVersion] is the version of the draft this device last saw (04 14). An empty
@@ -180,21 +176,15 @@ abstract final class ThreadOps {
     required ChannelId forum,
     required String contentMd,
     ResourceVersion? baseVersion,
-  }) => OutboxRequest(
-    kind: putChannelDraft,
-    payload: {
-      'channel_id': forum.value,
-      'content_md': contentMd,
-      'base_version': ?baseVersion?.value,
-    },
-  );
+  }) => ChannelDraftPayload(
+    forum.value,
+    contentMd,
+    baseVersion: baseVersion?.value,
+  ).request();
 
   /// The outbox request that deletes the person's draft of a new post in [forum].
   static OutboxRequest deleteChannelDraftRequest(ChannelId forum) =>
-      OutboxRequest(
-        kind: deleteChannelDraft,
-        payload: {'channel_id': forum.value},
-      );
+      DeleteChannelDraftPayload(forum.value).request();
 
   /// Puts a new thread from [message] of the main history of the text channel [channel]
   /// into the outbox of [engine] (01 3.1, brief M4-20 Design note 4).
@@ -203,20 +193,177 @@ abstract final class ThreadOps {
     required ChannelId channel,
     required MessageId message,
   }) => engine.outbox.enqueue(
-    OutboxRequest(
-      kind: createThread,
-      payload: {
-        'channel_id': channel.value,
-        'parent_message_id': message.value,
-      },
-    ),
+    CreateThreadPayload.fromMessage(
+      channelId: channel.value,
+      parentMessageId: message.value,
+    ).request(),
   );
+}
 
-  static String _channelOf(Map<String, Object?> body) {
-    final channel = body['channel_id'];
-    if (channel is! String) throw StateError('member channel_id is missing');
-    return channel;
-  }
+/// The payload of `createThread`: a new post of the forum [channelId] ([CreateThreadPayload.post])
+/// or a thread from a message of a text channel ([CreateThreadPayload.fromMessage]).
+///
+/// The members of the attachments ([attachments]: those of `MessageAttachments`, and
+/// `attachment_file_ids` that `AttachmentMessageOps` fills from the slots) belong to the file
+/// uploads and pass through unchanged.
+final class CreateThreadPayload extends OpPayload {
+  /// A new post of the forum [channelId]: [title], the first message [contentMd] with the
+  /// attachment members [attachments], the [tagIds], and [clearDraft] that deletes the
+  /// person's draft of a new post with the first message.
+  const CreateThreadPayload.post({
+    required this.channelId,
+    required String this.title,
+    required String this.contentMd,
+    this.tagIds = const [],
+    this.clearDraft = false,
+    this.attachments = const {},
+  }) : parentMessageId = null;
+
+  /// A thread from the message [parentMessageId] of the text channel [channelId] (01 3.1).
+  const CreateThreadPayload.fromMessage({
+    required this.channelId,
+    required String this.parentMessageId,
+  }) : title = null,
+       contentMd = null,
+       tagIds = const [],
+       clearDraft = false,
+       attachments = const {};
+
+  const CreateThreadPayload._(
+    this.channelId,
+    this.title,
+    this.contentMd,
+    this.tagIds,
+    this.parentMessageId,
+    this.attachments, {
+    required this.clearDraft,
+  });
+
+  /// Reads the stored payload [json]; every member it does not name stays in [attachments].
+  factory CreateThreadPayload.fromJson(Map<String, Object?> json) =>
+      CreateThreadPayload._(
+        member<String>(json, channelIdKey),
+        optionalMember<String>(json, 'title'),
+        optionalMember<String>(json, 'content_md'),
+        stringList(json, 'tag_ids'),
+        optionalMember<String>(json, 'parent_message_id'),
+        {
+          for (final MapEntry(:key, :value) in json.entries)
+            if (!_named.contains(key)) key: value,
+        },
+        clearDraft: json['clear_draft'] == true,
+      );
+
+  /// The member of the channel, also read by `storeDraftPutResult` of `sync_engine` while a
+  /// post with `clear_draft` waits (FIX-CDL/9).
+  static const String channelIdKey = 'channel_id';
+
+  static const Set<String> _named = {
+    channelIdKey,
+    'title',
+    'content_md',
+    'tag_ids',
+    'parent_message_id',
+    'clear_draft',
+  };
+
+  /// The forum or the text channel.
+  final String channelId;
+
+  /// The title of a post; empty lets the agent name it (09 12). Null for a thread from a
+  /// message.
+  final String? title;
+
+  /// The first message of a post, null for a thread from a message.
+  final String? contentMd;
+
+  /// The tags of a post.
+  final List<String> tagIds;
+
+  /// The message a thread is started from, null for a post.
+  final String? parentMessageId;
+
+  /// Whether the server deletes the person's draft of a new post with the first message.
+  final bool clearDraft;
+
+  /// The attachment members of the first message.
+  final Map<String, Object?> attachments;
+
+  /// The files of the first message, filled when the uploads are done.
+  List<String> get attachmentFileIds =>
+      stringList(attachments, 'attachment_file_ids');
+
+  @override
+  String get kind => ThreadOps.createThread;
+
+  @override
+  Map<String, Object?> toJson() => parentMessageId != null
+      ? {channelIdKey: channelId, 'parent_message_id': parentMessageId}
+      : {
+          channelIdKey: channelId,
+          'title': title,
+          'content_md': contentMd,
+          'tag_ids': tagIds,
+          if (clearDraft) 'clear_draft': true,
+          ...attachments,
+        };
+}
+
+/// The payload of `putChannelDraft`: the draft [contentMd] of a new post in [channelId] and
+/// the version [baseVersion] of the draft this device last saw (04 14).
+final class ChannelDraftPayload extends OpPayload {
+  /// Creates the payload.
+  const ChannelDraftPayload(this.channelId, this.contentMd, {this.baseVersion});
+
+  /// Reads the stored payload [json]; an absent text is empty.
+  factory ChannelDraftPayload.fromJson(Map<String, Object?> json) =>
+      ChannelDraftPayload(
+        member<String>(json, CreateThreadPayload.channelIdKey),
+        optionalMember<String>(json, 'content_md') ?? '',
+        baseVersion: optionalMember<int>(json, 'base_version'),
+      );
+
+  /// The forum.
+  final String channelId;
+
+  /// The text; empty deletes the draft on the server.
+  final String contentMd;
+
+  /// The version this device last saw, or null.
+  final int? baseVersion;
+
+  @override
+  String get kind => ThreadOps.putChannelDraft;
+
+  @override
+  Map<String, Object?> toJson() => {
+    CreateThreadPayload.channelIdKey: channelId,
+    'content_md': contentMd,
+    'base_version': ?baseVersion,
+  };
+}
+
+/// The payload of `deleteChannelDraft`: the forum [channelId].
+final class DeleteChannelDraftPayload extends OpPayload {
+  /// Creates the payload.
+  const DeleteChannelDraftPayload(this.channelId);
+
+  /// Reads the stored payload [json].
+  factory DeleteChannelDraftPayload.fromJson(Map<String, Object?> json) =>
+      DeleteChannelDraftPayload(
+        member<String>(json, CreateThreadPayload.channelIdKey),
+      );
+
+  /// The forum.
+  final String channelId;
+
+  @override
+  String get kind => ThreadOps.deleteChannelDraft;
+
+  @override
+  Map<String, Object?> toJson() => {
+    CreateThreadPayload.channelIdKey: channelId,
+  };
 }
 
 /// The threads the server created for this run's new posts, by outbox entry ID (brief M4-41):

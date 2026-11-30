@@ -5,11 +5,11 @@
 library;
 
 import 'package:design_system/design_system.dart';
-import 'package:dio/dio.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
 import 'thread_reads.dart';
 
 /// Shows the current text of [message] and its earlier versions from [reads].
@@ -66,10 +66,14 @@ class VersionsDialog extends StatelessWidget {
           future: versions,
           builder: (context, snap) {
             if (snap.hasError) {
-              final e = snap.error;
-              final code = e is DioException ? problemCodeOf(e) : null;
+              final failure = apiFailureOf(snap.error!);
               return Text(
-                l.messageVersionsFailed(problemText(l, code ?? 'unavailable')),
+                l.messageVersionsFailed(
+                  failure?.kind == ApiFailureKind.problem
+                      ? apiFailureText(l, failure!)
+                      : problemText(l, 'unavailable'),
+                ),
+                key: const ValueKey('versions.failed'),
               );
             }
             final list = snap.data;
@@ -109,10 +113,4 @@ class VersionsDialog extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The problem code of a failed REST call, or null.
-String? problemCodeOf(DioException e) {
-  final data = e.response?.data;
-  return data is Map ? data['code'] as String? : null;
 }

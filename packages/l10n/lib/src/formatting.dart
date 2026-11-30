@@ -65,6 +65,15 @@ class L10nFormat {
   /// [value] with the grouping of the locale: `48.100` in German, `48,100` in English.
   String count(int value) => NumberFormat.decimalPattern(_tag).format(value);
 
+  /// [value] without grouping, with at least [minDigits] and at most [maxDigits] decimals and
+  /// the decimal sign of the locale: `1,5` in German, `1.5` in English.
+  String decimal(num value, {int minDigits = 0, required int maxDigits}) {
+    final fraction = maxDigits == 0
+        ? ''
+        : '.${'0' * minDigits}${'#' * (maxDigits - minDigits)}';
+    return NumberFormat('0$fraction', _tag).format(value);
+  }
+
   /// [percent] given in percent (62 for 62 %): `62 %` in German, `62%` in English.
   String percent(num percent) =>
       NumberFormat.percentPattern(_tag).format(percent / 100);
