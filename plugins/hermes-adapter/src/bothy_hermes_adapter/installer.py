@@ -13,12 +13,12 @@ module of the package starts a process; docs/DECISIONS.md D-M2-33-12):
   admin, ``display.busy_input_mode`` (``steer`` or ``queue``; ``interrupt`` is refused) and
   ``busy_ack_enabled: false``, ``tool_progress: off`` and ``busy_steer_ack_enabled: false`` for
   the platform, and the home channel: the report channel of ``--report-channel`` (with an
-  optional fixed ``--report-thread``), the target of ``deliver=<key>`` cron jobs (09 17.9), or
-  a placeholder that refuses every report (Hermes would otherwise ask for one in the first
-  turn's thread); it refuses to change an existing platform key
-  (D-AG-19), because every thread would lose its Hermes session. It switches the platform on
-  only in a new section or with ``--enable``: an operator's ``enabled: false`` (a parked
-  profile) stays, and the summary says so.
+  optional fixed ``--report-thread``), the target Hermes names for ``deliver=<key>`` cron jobs
+  (the adapter collects them, 09 17.9), or a placeholder that refuses every report (Hermes
+  would otherwise ask for one in the first turn's thread); it refuses to change an existing
+  platform key (D-AG-19), because every thread would lose its Hermes session. It switches the
+  platform on only in a new section or with ``--enable``: an operator's ``enabled: false`` (a
+  parked profile) stays, and the summary says so.
 * ``switch-mode``: ``organization`` requires the API-key variable of the profile environment to
   be set (judged by its name), empties the OAuth variables and Hermes's allow list of the
   platform, refuses a login file of another tool in the profile's home and sets
