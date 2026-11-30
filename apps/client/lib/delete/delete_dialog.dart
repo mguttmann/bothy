@@ -13,8 +13,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
-import '../new_project/new_project_flow.dart' show NewProjectFailure;
-import '../new_project/project_sync_dialog.dart' show serverFailureText;
+import '../app/api_failure.dart';
 import 'delete_port.dart';
 import 'delete_text.dart';
 
@@ -61,7 +60,7 @@ class _DeleteDialogState extends State<DeleteDialog> {
   bool _loadFailed = false;
   bool _busy = false;
   bool _trashFolder = false;
-  NewProjectFailure? _failure;
+  ApiFailure? _failure;
 
   /// One key per box state: a repeated press after a lost answer is the same request.
   final Map<bool, String> _keys = {};
@@ -110,8 +109,10 @@ class _DeleteDialogState extends State<DeleteDialog> {
         Navigator.of(context)
             .pop(DeleteOutcome(view: view, trashFolder: trash));
       }
-    } on NewProjectFailure catch (e) {
-      if (mounted) setState(() => _failure = e);
+    } on Object catch (e) {
+      // Every failure has a sentence, also one that is no answer of the server
+      // (D-DEL-UI-8 (a)).
+      if (mounted) setState(() => _failure = apiFailureOrInternal(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -199,7 +200,7 @@ class _DeleteDialogState extends State<DeleteDialog> {
         if (failure != null) ...[
           const SizedBox(height: DsSpace.s8),
           Text(
-            serverFailureText(l, failure),
+            apiFailureText(l, failure),
             key: const ValueKey('delete.failure'),
             style: body.copyWith(color: colors.dangerFg),
           ),
@@ -210,7 +211,7 @@ class _DeleteDialogState extends State<DeleteDialog> {
       key: const ValueKey('delete.dialog'),
       title: Text(l.deleteTitle(dsIsolate(widget.target.name))),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: DsLayout.overlayWidth),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,

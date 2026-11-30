@@ -15,14 +15,18 @@ import 'package:domain/domain.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../app/providers/person.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
-import '../app/providers/settings.dart';
 import '../settings/settings_providers.dart';
 import 'client_metrics.dart';
 import 'crash_reports.dart';
 import 'measurements.dart';
 import 'metrics_sender.dart';
+
+// The push hand-over of lib/notifications reads the provider through this library; it moved to
+// lib/app/providers (#1289) and that importer belongs to another package of the same run.
+export '../app/providers/person.dart' show personalSettingsLoadedProvider;
 
 part 'telemetry_providers.g.dart';
 
@@ -34,16 +38,6 @@ AppMeasurements appMeasurements(Ref ref) =>
 /// The crash path of the build ([CrashReports] over the define `CRASH_DSN`).
 @Riverpod(keepAlive: true)
 CrashReports crashReports(Ref ref) => ref.watch(appPortsProvider).crashReports;
-
-/// Whether the personal settings of the signed-in person are read from the local database.
-/// Before that `personalSettingsProvider` holds the defaults, which would start crash reports
-/// and send metrics of a person who turned them off (D-M4-31-5).
-@Riverpod(keepAlive: true)
-bool personalSettingsLoaded(Ref ref) {
-  if (ref.watch(localDatabaseProvider) == null) return false;
-  final stored = ref.watch(userSettingsProvider);
-  return stored.hasValue && !stored.isLoading;
-}
 
 /// `privacy.client_metrics` of the signed-in person, false while it is not loaded.
 @Riverpod(keepAlive: true)

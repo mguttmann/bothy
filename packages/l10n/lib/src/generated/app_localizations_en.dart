@@ -12297,6 +12297,60 @@ class AppLocalizationsEn extends AppLocalizations {
       'The billing source is unknown';
 
   @override
+  String newProjectStepStateOf(String step, String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'waiting': 'waiting',
+      'running': 'running',
+      'done': 'finished',
+      'failed': 'failed',
+      'other': 'unknown',
+    });
+    return '$step: $_temp0';
+  }
+
+  @override
+  String projectSyncRowStateOf(String folder, String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'waiting': 'will be added',
+      'skipped': 'not added',
+      'running': 'running',
+      'waitingForRunner': 'waiting for the runner',
+      'ready': 'ready',
+      'failed': 'failed',
+      'notFinished': 'not finished',
+      'other': 'unknown',
+    });
+    return '$folder: $_temp0';
+  }
+
+  @override
+  String projectReadinessFailed(String reason) {
+    return 'Could not check whether the project is ready: $reason';
+  }
+
+  @override
+  String deleteUndoKeyHint(String message, String keys) {
+    return '$message. Press $keys to undo.';
+  }
+
+  @override
+  String consoleSessionIdleWarning(String time) {
+    return 'Your session ends at $time because nothing happened. Choose Stay signed in to keep it and your open forms.';
+  }
+
+  @override
+  String consoleSessionMaxAgeWarning(String time) {
+    return 'Your session ends at $time and cannot be extended. Save open forms, then log in again.';
+  }
+
+  @override
+  String get consoleSessionStay => 'Stay signed in';
+
+  @override
+  String get consoleSessionStayFailed =>
+      'The server did not answer. Try again before the session ends.';
+
+  @override
   String vizChartPerMinute(String chart) {
     return '$chart per minute';
   }

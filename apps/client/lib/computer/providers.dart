@@ -16,8 +16,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sync_engine/sync_engine.dart'
     show ComputerSessionChanged, HostEvent;
 
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/session.dart';
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import 'computer_api.dart';
 import 'computer_status.dart';
 

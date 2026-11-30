@@ -15,9 +15,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
-import 'new_project_dialog.dart' show newProjectFailureText;
+import 'new_project_dialog.dart' show newProjectFailureText, projectStepMark;
 import 'new_project_flow.dart';
 import 'new_project_port.dart';
 import 'project_sync_flow.dart';
@@ -61,14 +62,6 @@ Future<List<ChannelId>?> showProjectSyncDialog(
     builder: (_) => dialog,
   );
 }
-
-/// The sentence for a failed load of the folder list.
-String serverFailureText(AppLocalizations l, NewProjectFailure failure) =>
-    switch (failure.kind) {
-      NewProjectFailureKind.offline => l.newProjectErrOffline,
-      NewProjectFailureKind.stepUpCancelled => l.newProjectErrStepUp,
-      _ => problemText(l, failure.code ?? '', reason: failure.reason),
-    };
 
 /// The dialog over [port] and [source]; [runners] lists the agents to choose from.
 class ProjectSyncDialog extends StatefulWidget {
@@ -187,7 +180,7 @@ class _ProjectSyncDialogState extends State<ProjectSyncDialog> {
       key: const ValueKey('projectSync.dialog'),
       title: Text(l.projectSyncTitle(dsIsolate(widget.spaceName))),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: DsLayout.overlayWidth),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,22 +194,24 @@ class _ProjectSyncDialogState extends State<ProjectSyncDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        DsButton(
           key: const ValueKey('projectSync.close'),
+          label: flow.started ? l.newProjectClose : l.newProjectCancel,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(flow.started ? l.newProjectClose : l.newProjectCancel),
         ),
         if (!flow.started)
-          FilledButton(
+          DsButton(
             key: const ValueKey('projectSync.add'),
+            label: l.projectSyncAdd,
+            style: DsButtonStyle.primary,
             onPressed: flow.canStart ? () => unawaited(flow.run()) : null,
-            child: Text(l.projectSyncAdd),
           )
         else if (retry)
-          FilledButton(
+          DsButton(
             key: const ValueKey('projectSync.retry'),
+            label: l.newProjectRetry,
+            style: DsButtonStyle.primary,
             onPressed: () => unawaited(flow.run()),
-            child: Text(l.newProjectRetry),
           ),
       ],
     );
@@ -238,7 +233,7 @@ class _ProjectSyncDialogState extends State<ProjectSyncDialog> {
     }
     if (flow.loadFailure case final f?) {
       return [
-        note('projectSync.loadFailed', serverFailureText(l, f), danger: true),
+        note('projectSync.loadFailed', apiFailureText(l, f), danger: true),
       ];
     }
     if (flow.loading || !flow.loaded) {
@@ -297,15 +292,6 @@ class _FolderRow extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final colors = context.dsColors;
     final state = row.state;
-    final stateName = switch (state) {
-      ProjectSyncRowState.waiting => 'waiting',
-      ProjectSyncRowState.skipped => 'skipped',
-      ProjectSyncRowState.running => 'running',
-      ProjectSyncRowState.waitingForRunner => 'runner',
-      ProjectSyncRowState.ready => 'ready',
-      ProjectSyncRowState.failed => 'failed',
-      ProjectSyncRowState.notFinished => 'unfinished',
-    };
     final failure = row.failure;
     final step = row.failedStep;
     final detail = switch (state) {
@@ -316,27 +302,12 @@ class _FolderRow extends StatelessWidget {
         newProjectFailureText(l, step, failure),
       _ => null,
     };
-    final mark = switch (state) {
-      ProjectSyncRowState.running => const SizedBox.square(
-        dimension: DsSpace.s16,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      ProjectSyncRowState.ready => Icon(
-        Icons.check,
-        size: DsSpace.s16,
-        color: colors.textPrimary,
-      ),
-      ProjectSyncRowState.failed => Icon(
-        Icons.close,
-        size: DsSpace.s16,
-        color: colors.dangerFg,
-      ),
-      _ => Icon(
-        Icons.circle_outlined,
-        size: DsSpace.s16,
-        color: colors.textSecondary,
-      ),
-    };
+    final mark = projectStepMark(context, switch (state) {
+      ProjectSyncRowState.running => NewProjectStepState.running,
+      ProjectSyncRowState.ready => NewProjectStepState.done,
+      ProjectSyncRowState.failed => NewProjectStepState.failed,
+      _ => NewProjectStepState.waiting,
+    });
     final lead = flow.started
         ? mark
         : Checkbox(
@@ -348,7 +319,8 @@ class _FolderRow extends StatelessWidget {
           );
     return MergeSemantics(
       child: Semantics(
-        label: l.projectSyncRowState(row.name, stateName),
+        // The select value is the name of the state (projectSyncRowStateOf).
+        label: l.projectSyncRowStateOf(row.name, state.name),
         child: Padding(
           key: ValueKey('projectSync.row.${row.name}'),
           padding: const EdgeInsets.symmetric(vertical: DsSpace.s4),

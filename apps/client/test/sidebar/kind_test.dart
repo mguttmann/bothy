@@ -8,6 +8,7 @@
 import 'package:client/forum/forum_model.dart';
 import 'package:client/forum/post_list_column.dart';
 import 'package:client/forum/providers.dart';
+import 'package:client/sidebar/sidebar_actions.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:client/sidebar/sidebar_model.dart';
 import 'package:client/sidebar/sidebar_order.dart';
@@ -46,14 +47,16 @@ Widget sidebar() => Scaffold(
         channels: [entry(text), entry(forum), entry(project)],
       ),
     ],
-    onToggle: (_, _) {},
-    onMove: (_, _) {},
-    onOpenChannel: (_) {},
     onSettings: () {},
     onLogout: () {},
-    onOpenThread: (_) {},
-    onToggleGroup: (_, _) {},
-    onAdd: (_) {},
+    actions: SidebarActions(
+      onToggle: (_, _) {},
+      onMove: (_, _) {},
+      onOpenChannel: (_) {},
+      onOpenThread: (_) {},
+      onToggleGroup: (_, _) {},
+      onAdd: (_) {},
+    ),
   ),
 );
 

@@ -1825,7 +1825,7 @@
   },
   "vizFrameTime": "As of {time}",
   "@vizFrameTime": {
-    "description": "Time of the shown live frame, or the time a view read its data, under the view title.",
+    "description": "Time of the shown live frame under the view title.",
     "placeholders": {
       "time": {
         "type": "String",
@@ -18284,6 +18284,86 @@
   "agentDegradedBillingEvidenceUnknown": "The billing source is unknown",
   "@agentDegradedBillingEvidenceUnknown": {
     "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
+  },
+  "newProjectStepStateOf": "{step}: {state, select, waiting{waiting} running{running} done{finished} failed{failed} other{unknown}}",
+  "@newProjectStepStateOf": {
+    "description": "Screen reader text of a step of the new project dialog with its state; state is the name of the step state (waiting, running, done, failed).",
+    "placeholders": {
+      "step": {
+        "type": "String",
+        "example": "Create forum"
+      },
+      "state": {
+        "type": "String",
+        "example": "done"
+      }
+    }
+  },
+  "projectSyncRowStateOf": "{folder}: {state, select, waiting{will be added} skipped{not added} running{running} waitingForRunner{waiting for the runner} ready{ready} failed{failed} notFinished{not finished} other{unknown}}",
+  "@projectSyncRowStateOf": {
+    "description": "Screen reader text of a folder row of the dialog that adds forums for existing folders; state is the name of the row state (waiting, skipped, running, waitingForRunner, ready, failed, notFinished).",
+    "placeholders": {
+      "folder": {
+        "type": "String",
+        "example": "website"
+      },
+      "state": {
+        "type": "String",
+        "example": "ready"
+      }
+    }
+  },
+  "projectReadinessFailed": "Could not check whether the project is ready: {reason}",
+  "@projectReadinessFailed": {
+    "description": "Project banner when the readiness of the binding could not be read (F-PROJEKT-BEREIT); reason is the translated failure. Shown with Check again.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "The server did not answer."
+      }
+    }
+  },
+  "deleteUndoKeyHint": "{message}. Press {keys} to undo.",
+  "@deleteUndoKeyHint": {
+    "description": "Undo snack bar after a deletion on a desktop: the sentence deleteDone as message and the key that undoes it while the snack bar shows (01 6.18 item 6, WCAG 2.2.1).",
+    "placeholders": {
+      "message": {
+        "type": "String",
+        "example": "Deleted website"
+      },
+      "keys": {
+        "type": "String",
+        "example": "Ctrl+Z"
+      }
+    }
+  },
+  "consoleSessionIdleWarning": "Your session ends at {time} because nothing happened. Choose Stay signed in to keep it and your open forms.",
+  "@consoleSessionIdleWarning": {
+    "description": "Web console banner before the idle end of the session (auth.console_session_idle_timeout, WCAG 2.2.1); time is the local clock time of the end.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:30"
+      }
+    }
+  },
+  "consoleSessionMaxAgeWarning": "Your session ends at {time} and cannot be extended. Save open forms, then log in again.",
+  "@consoleSessionMaxAgeWarning": {
+    "description": "Web console banner before the absolute end of the session (expires_at, auth.console_session_max_age); time is the local clock time of the end.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "17:30"
+      }
+    }
+  },
+  "consoleSessionStay": "Stay signed in",
+  "@consoleSessionStay": {
+    "description": "Button of the web console banner before the idle end: reads the session, which counts as activity."
+  },
+  "consoleSessionStayFailed": "The server did not answer. Try again before the session ends.",
+  "@consoleSessionStayFailed": {
+    "description": "Web console banner line when Stay signed in got no answer."
   },
   "vizChartPerMinute": "{chart} per minute",
   "@vizChartPerMinute": {

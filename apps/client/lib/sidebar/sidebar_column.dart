@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../admin/admin_route.dart' show adminPathOf;
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/session.dart';
 import '../app/router.dart' show NewChatLocation;
 import '../forum/new_chat_view.dart' show openNewChat;
@@ -22,7 +23,6 @@ import '../new_agent/new_agent_entry.dart'
     show newAgentOfferProvider, openNewAgent;
 import '../new_project/new_project_dialog.dart' show showNewProjectDialog;
 import '../new_project/project_sync_dialog.dart' show showProjectSyncDialog;
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import '../onboarding/onboarding_controller.dart';
 import '../phone/me/logout_confirm.dart' show confirmLogout;
 import '../phone/providers.dart' show outboxWaitingProvider;
@@ -35,6 +35,7 @@ import '../telemetry/telemetry_providers.dart';
 import '../terminal/hosts_group.dart';
 import '../viz/live_page.dart' show livePath;
 import 'providers.dart';
+import 'sidebar_actions.dart';
 import 'sidebar_arrange.dart';
 import 'sidebar_footer.dart';
 import 'sidebar_header.dart';
@@ -54,9 +55,7 @@ class SidebarView extends StatelessWidget {
     super.key,
     required this.productName,
     required this.nodes,
-    required this.onToggle,
-    required this.onMove,
-    required this.onOpenChannel,
+    required this.actions,
     required this.onSettings,
     required this.onLogout,
     this.logo,
@@ -71,46 +70,19 @@ class SidebarView extends StatelessWidget {
     this.hosts,
     this.onStatus,
     this.selectedThread,
-    this.onOpenThread,
-    this.onToggleGroup,
-    this.onShowAllPosts,
-    this.onAdd,
-    this.onNewProject,
-    this.onAddFolderForums,
-    this.onNewAgent,
     this.onHold,
     this.holdMode = SidebarHoldMode.pointer,
     this.selectedNewChat,
-    this.onOpenNewChat,
     this.arrangement = const SidebarArrangement(),
-    this.onMoveChannel,
-    this.onMoveThread,
-    this.onSetHidden,
-    this.onToggleArchived,
-    this.onCreateSpace,
   });
 
-  /// "Create space..." of the empty tree (01 6.25), or null for none.
-  final VoidCallback? onCreateSpace;
-
-  /// Archives (true) or restores (false) a channel in the person's own sidebar (01 6.22), or
-  /// null for no such entry.
-  final void Function(ChannelId channel, bool hidden)? onSetHidden;
-
-  /// Expands (true) or collapses the section "Archived (n)" of a space on this device, or null.
-  final void Function(SpaceId space, bool expanded)? onToggleArchived;
+  /// What the rows of the tree do (finding #1260: one object instead of a parameter per
+  /// action and level).
+  final SidebarActions actions;
 
   /// Which levels are arranged by activity (01 6.16, M4-51): an automatic level cannot be
   /// dragged and its rows' menus say why.
   final SidebarArrangement arrangement;
-
-  /// Moves a channel within its space to an index (in the list without it), or null for no
-  /// drag (01 6.16).
-  final void Function(SpaceId space, ChannelId channel, int to)? onMoveChannel;
-
-  /// Moves an open post within its forum to an index among the post rows on screen, or null
-  /// for no drag (01 6.16).
-  final void Function(ChannelId forum, ThreadId thread, int to)? onMoveThread;
 
   /// `branding.product_name` of the instance.
   final String productName;
@@ -126,15 +98,6 @@ class SidebarView extends StatelessWidget {
 
   /// The selected channel, or null.
   final ChannelId? selectedChannel;
-
-  /// Collapses or expands a space.
-  final void Function(SidebarSpaceNode node, bool expanded) onToggle;
-
-  /// Moves a space to a new index.
-  final void Function(SpaceId space, int to) onMove;
-
-  /// Opens a channel.
-  final ValueChanged<ChannelId> onOpenChannel;
 
   /// Opens the settings.
   final VoidCallback onSettings;
@@ -172,33 +135,8 @@ class SidebarView extends StatelessWidget {
   /// The thread the route shows, or null.
   final ThreadId? selectedThread;
 
-  /// Opens a thread row; null shows no thread groups (tests of the tree without them).
-  final ValueChanged<ThreadId>? onOpenThread;
-
-  /// Collapses or expands the thread group of a channel (01 6.8 item 7).
-  final void Function(ChannelId channel, bool expanded)? onToggleGroup;
-
-  /// Lists every open post of a forum's group (true, "Show more") or the newest ones (false,
-  /// "Show less"); null shows no such row (01 6.8 item 3, M4-46).
-  final void Function(ChannelId forum, bool inFull)? onShowAllPosts;
-
   /// The new chat row the route selects, or null (brief M4-41).
   final SidebarNewChatSelection? selectedNewChat;
-
-  /// Opens a new chat row of a forum: its draft (entry null) or a sent post; null for none.
-  final void Function(ChannelId forum, String? entry)? onOpenNewChat;
-
-  /// The "+" action of a forum row (01 6.8 item 8), or null for none.
-  final ValueChanged<ChannelId>? onAdd;
-
-  /// The action "New project" of a space row and its menu (01 6.9 item 1), or null for none.
-  final ValueChanged<Space>? onNewProject;
-
-  /// The space menu entry "Add forums for existing folders" (01 6.10 item 1), or null for none.
-  final ValueChanged<Space>? onAddFolderForums;
-
-  /// The space menu entry "New agent" (01 6.20 item 1), or null for none.
-  final ValueChanged<Space>? onNewAgent;
 
   /// Called with true while the person is in the sidebar ([holdMode]) and with false when the
   /// person left it (01 6.8 item 4: rows that no longer qualify stay until then).
@@ -245,28 +183,13 @@ class SidebarView extends StatelessWidget {
       Expanded(
         child: SpaceTree(
           nodes: nodes,
+          actions: actions,
           selectedChannel: selectedChannel,
           selectedThread: selectedThread,
-          onToggle: onToggle,
-          onMove: onMove,
-          onOpenChannel: onOpenChannel,
-          onOpenThread: onOpenThread,
-          onToggleGroup: onToggleGroup,
-          onShowAllPosts: onShowAllPosts,
-          onAdd: onAdd,
-          onNewProject: onNewProject,
-          onAddFolderForums: onAddFolderForums,
-          onNewAgent: onNewAgent,
           selectedNewChat: selectedNewChat,
-          onOpenNewChat: onOpenNewChat,
           arrangement: arrangement,
           // A touch screen lifts a row after a long press (D-M4-51-6).
           touch: holdMode == SidebarHoldMode.touch,
-          onMoveChannel: onMoveChannel,
-          onMoveThread: onMoveThread,
-          onSetHidden: onSetHidden,
-          onToggleArchived: onToggleArchived,
-          onCreateSpace: onCreateSpace,
         ),
       ),
       // The group scrolls within a share of the column, so the spaces keep their room.
@@ -494,7 +417,7 @@ class _TouchHoldRegionState extends State<_TouchHoldRegion> {
 /// [selectedChannel] follows the route.
 /// As M1 of the phone ([phone], 01 5.3) it has no foot (the Me tab has it) and the search
 /// field opens Search instead of the quick switcher.
-class SidebarColumn extends ConsumerWidget {
+class SidebarColumn extends ConsumerStatefulWidget {
   /// Creates the column.
   const SidebarColumn({
     super.key,
@@ -521,26 +444,35 @@ class SidebarColumn extends ConsumerWidget {
   final bool phone;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final instance = ref.watch(currentInstanceProvider);
-    final nodes = ref.watch(sidebarTreeProvider);
-    final hold = ref.read(sidebarHoldProvider.notifier);
-    // `client.cold_start.duration` ends with the first sidebar that shows spaces from the
-    // local database (15 19, brief M4-31); later calls do nothing.
-    if (nodes.isNotEmpty) ref.read(appMeasurementsProvider).sidebarShown();
-    SidebarWriter? writer() {
-      final engine = ref.read(syncEngineProvider);
-      final db = ref.read(localDatabaseProvider);
-      return engine == null || db == null ? null : SidebarWriter(engine, db);
-    }
+  ConsumerState<SidebarColumn> createState() => _SidebarColumnState();
+}
 
-    final owner = !phone && (ref.watch(isOwnerProvider).value ?? false);
-    return SidebarView(
-      productName: instance?.productName ?? '',
-      logo: instance?.logo,
-      nodes: nodes,
-      ownName: ref.watch(ownPrincipalProvider).value?.displayName,
-      selectedChannel: selectedChannel,
+class _SidebarColumnState extends ConsumerState<SidebarColumn> {
+  /// The actions of the tree, kept while the same actions are on offer (finding #1260): each
+  /// reads the current tree and route when it runs, so the rows that did not change are not
+  /// built again.
+  SidebarActions? _actions;
+
+  /// Which optional actions [_actions] offers: New project and Add forums, New agent, Create
+  /// space.
+  (bool, bool, bool)? _offered;
+
+  SidebarWriter? _writer() {
+    final engine = ref.read(syncEngineProvider);
+    final db = ref.read(localDatabaseProvider);
+    return engine == null || db == null ? null : SidebarWriter(engine, db);
+  }
+
+  SidebarActions _actionsFor({
+    required bool owner,
+    required bool newAgent,
+    required bool createSpace,
+  }) {
+    final offered = (owner, newAgent, createSpace);
+    final kept = _actions;
+    if (kept != null && offered == _offered) return kept;
+    _offered = offered;
+    return _actions = SidebarActions(
       // 01 6.7, R-PR-24: the collapse of a space stays on this device; no outbox entry, so no
       // other device of the person follows.
       onToggle: (node, expanded) => unawaited(
@@ -550,14 +482,22 @@ class SidebarColumn extends ConsumerWidget {
             .setSpaceCollapsed(node.entry.space.id, collapsed: !expanded),
       ),
       onMove: (space, to) => unawaited(
-        writer()?.move(moveSpace([for (final n in nodes) n.entry], space, to)),
+        _writer()?.move(
+          moveSpace(
+            [for (final n in ref.read(sidebarTreeProvider)) n.entry],
+            space,
+            to,
+          ),
+        ),
       ),
-      // 01 6.16: the levels arranged by activity, and the moves of the manual ones. A move writes
-      // the whole order of the level as the device holds it (D-M4-51-3); for a forum every open
-      // post, also those behind "Show more" (D-M4-51-9).
-      arrangement: ref.watch(sidebarArrangementProvider),
+      // 01 6.16: the moves of the manual levels. A move writes the whole order of the level as
+      // the device holds it (D-M4-51-3); for a forum every open post, also those behind "Show
+      // more" (D-M4-51-9).
       onMoveChannel: (space, channel, to) {
-        final node = nodes.where((n) => n.entry.space.id == space).firstOrNull;
+        final node = ref
+            .read(sidebarTreeProvider)
+            .where((n) => n.entry.space.id == space)
+            .firstOrNull;
         if (node == null) return;
         // The whole manual order, the archived channels in their places included, so a
         // restored channel comes back where it was (01 6.22 item 3). The pinned channels lead
@@ -565,7 +505,7 @@ class SidebarColumn extends ConsumerWidget {
         // pinned channel keeps its manual place for its unpin.
         final pinned = node.channels.where((c) => c.pinned).length;
         unawaited(
-          writer()?.orderChannels(
+          _writer()?.orderChannels(
             space,
             moveAmong(
               node.manualOrder,
@@ -583,7 +523,7 @@ class SidebarColumn extends ConsumerWidget {
       // 01 6.22: the personal archive follows the person to every device (outbox); whether the
       // section "Archived (n)" is expanded stays on this device.
       onSetHidden: (channel, hidden) =>
-          unawaited(writer()?.setHidden(channel, hidden: hidden)),
+          unawaited(_writer()?.setHidden(channel, hidden: hidden)),
       onToggleArchived: (space, expanded) => unawaited(
         ref
             .read(localDatabaseProvider)
@@ -594,7 +534,7 @@ class SidebarColumn extends ConsumerWidget {
         final group = ref.read(channelThreadsProvider(forum.value));
         if (group == null) return;
         unawaited(
-          writer()?.orderThreads(
+          _writer()?.orderThreads(
             forum,
             moveAmong(
               [
@@ -615,7 +555,6 @@ class SidebarColumn extends ConsumerWidget {
       onOpenChannel: (channel) => context.go('/c/${channel.value}'),
       // The desktop and M1 of the phone show the thread groups (01 6.8, D-SB-13): a thread
       // row opens the history, on the phone as M3 on top of M1.
-      selectedThread: selectedThread,
       onOpenThread: (thread) => context.go('/t/${thread.value}'),
       onToggleGroup: (channel, expanded) => unawaited(
         ref
@@ -647,11 +586,11 @@ class SidebarColumn extends ConsumerWidget {
           : null,
       // 01 6.20 item 1 (A1-08): owners create a built-in agent from the space menu on the
       // desktop and the phone, only with an offer of the server (26 8.1).
-      onNewAgent: ref.watch(newAgentOfferProvider).value == null
-          ? null
-          : (_) => unawaited(openNewAgent(context, ref, phone: phone)),
+      onNewAgent: newAgent
+          ? (_) => unawaited(openNewAgent(context, ref, phone: widget.phone))
+          : null,
       // 01 6.25: an owner creates a space from the empty sidebar, on the desktop and the phone.
-      onCreateSpace: ref.watch(isOwnerProvider).value ?? false
+      onCreateSpace: createSpace
           ? () => unawaited(
               showSpaceCreateDialog(
                 context,
@@ -659,9 +598,36 @@ class SidebarColumn extends ConsumerWidget {
               ),
             )
           : null,
-      selectedNewChat: newChat,
       onOpenNewChat: (forum, entry) =>
           context.go(NewChatLocation.pathOf(forum, entry: entry)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = widget.phone;
+    final instance = ref.watch(currentInstanceProvider);
+    final nodes = ref.watch(sidebarTreeProvider);
+    final hold = ref.read(sidebarHoldProvider.notifier);
+    // `client.cold_start.duration` ends with the first sidebar that shows spaces from the
+    // local database (15 19, brief M4-31); later calls do nothing.
+    if (nodes.isNotEmpty) ref.read(appMeasurementsProvider).sidebarShown();
+    final isOwner = ref.watch(isOwnerProvider).value ?? false;
+    return SidebarView(
+      productName: instance?.productName ?? '',
+      logo: instance?.logo,
+      nodes: nodes,
+      ownName: ref.watch(ownPrincipalProvider).value?.displayName,
+      selectedChannel: widget.selectedChannel,
+      actions: _actionsFor(
+        owner: !phone && isOwner,
+        newAgent: ref.watch(newAgentOfferProvider).value != null,
+        createSpace: isOwner,
+      ),
+      // 01 6.16: the levels arranged by activity.
+      arrangement: ref.watch(sidebarArrangementProvider),
+      selectedThread: widget.selectedThread,
+      selectedNewChat: widget.newChat,
       onHold: (held) => hold.set(held: held),
       // No pointer on touch (brief M5-15 Design note 1): a finger, a scroll or the screen
       // reader holds the rows of M1.
@@ -673,7 +639,7 @@ class SidebarColumn extends ConsumerWidget {
           : () => unawaited(showQuickSwitcher(context)),
       showFooter: !phone,
       // The terminal of the phone is M5's; the desktop shows the group below the spaces.
-      hosts: phone ? null : HostsGroup(selectedHost: selectedHost),
+      hosts: phone ? null : HostsGroup(selectedHost: widget.selectedHost),
       onRunningNow: () => context.go('/running'),
       runningCount: ref.watch(activeRunCountProvider),
       onLive: phone ? null : () => context.go(livePath),

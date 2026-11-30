@@ -346,7 +346,8 @@ sentence with the counts that go, a loading state while they are read, an error 
 box "Also move the project folder <name> to the trash" (unchecked; disabled with its reason
 sentence in `color.text.secondary`), and the buttons "Cancel" (secondary) and "Delete" (danger,
 `color.danger.bg`). After the delete a snack bar "Deleted <name>" with the button "Undo" shows until
-the undo window ends (at most `ui.delete_undo_toast`); the folder outcome later shows as a snack bar
+the undo window ends (`ui.delete_undo_toast` only without `undo_until`), and on a desktop it names
+Cmd+Z or Ctrl+Z, which undoes as well while it shows; the folder outcome later shows as a snack bar
 with one sentence.
 
 Accessibility: tree with the role "tree"; spaces are expandable nodes with the state

@@ -4,6 +4,7 @@
 // both entries it shows below the head and each entry calls its target; without them (the
 // phone) there is no group.
 
+import 'package:client/sidebar/sidebar_actions.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,13 +16,15 @@ Widget _sidebar({VoidCallback? onLive, VoidCallback? onStatistics}) =>
       SidebarView(
         productName: 'Team Chat',
         nodes: const [],
-        onToggle: (_, _) {},
-        onMove: (_, _) {},
-        onOpenChannel: (_) {},
         onSettings: () {},
         onLogout: () {},
         onLive: onLive,
         onStatistics: onStatistics,
+        actions: SidebarActions(
+          onToggle: (_, _) {},
+          onMove: (_, _) {},
+          onOpenChannel: (_) {},
+        ),
       ),
     );
 
