@@ -408,7 +408,7 @@ limit below one) answers an empty result without a statement.
 
 ## Notification paths (M3-18)
 
-- Port: `Structure` adds `NotificationPath` and `LockNotificationPath` (the path of a notification preference target as `chat.NotificationPath`: kind, space, channel, thread, channel kind, `default_notification_level`, archived; the lock form takes `FOR SHARE` on thread, then channel, then space), `ChannelIDsOfSpace` (archived channels included) and `ThreadIDsOfChannels`, all ascending. None of them authorizes: `notify` authorizes the target with the returned path, and the two id lists run inside an archive that `space.archive` or `channel.archive` allowed. An id of another kind than the requested one is `not_found`.
+- Port: `Structure` adds `NotificationPath` and `LockNotificationPath` (the path of a notification preference target as `chat.NotificationPath`: kind, space, channel, thread, channel kind, `default_notification_level`, archived; the lock form takes `FOR SHARE` on space, then channel, then thread, 03 section 6.3), `ChannelIDsOfSpace` (archived channels included) and `ThreadIDsOfChannels`, all ascending. None of them authorizes: `notify` authorizes the target with the returned path, and the two id lists run inside an archive that `space.archive` or `channel.archive` allowed. An id of another kind than the requested one is `not_found`.
 - Code: `chat/notification.go`, `app/notification.go`, `adapters/postgres/notification.go`; queries `ShareSpace`, `ShareChannel`, `ChannelIDsOfSpace`, `ThreadIDsOfChannels`.
 - `Structure.PreviewNames(ctx, threadID)` (M3-22) returns `PreviewNames` (`SpaceName`, `ChannelName`, `ThreadTitle`) for the preview of a push hint (13 6.4): the title of the thread, and unless its channel is a DM channel the channel name and the name of its space; "" where the place has no such name. It never authorizes (the caller checked `push.deliver` or `message.read` on the thread first) and reads in the ambient transaction of ctx when there is one; an unknown thread is `not_found`. Code: `chat.go`, `app/notification.go`; test `app/notification_test.go`.
 
@@ -443,11 +443,16 @@ limit below one) answers an empty result without a statement.
   transaction (no version, no event). `Register` adds `thread.moved` and `thread.moved_out`.
 - Order in one unit of work: read the thread and authorize `thread.move` with the descriptor
   `{kind: thread, id, TargetChannelID}` (manage on source and target; an invisible or unknown
-  target is the same `404` as an unknown thread); lock the thread `FOR UPDATE` (a concurrent move
-  committed in between makes it authorize again on the new place); hold the target channel and,
-  when it inherits, its space `FOR SHARE` (`ShareChannel` and `ShareSpace`, shared with notify) and compute the effective
-  operator after these locks, so `channel.operator.set` and `space.operator.set` are serialized
-  with the check and I1 holds (03 "I1 check"); `domain.CanMove` (`domain/move.go`): main thread
+  target is the same `404` as an unknown thread); hold the space of the target channel and then
+  the target channel `FOR SHARE` (`ShareSpace` and `ShareChannel`, shared with notify) and compute
+  the effective operator after these locks, so `channel.operator.set` and `space.operator.set` are
+  serialized with the check and I1 holds (03 "I1 check"); then lock the thread `FOR UPDATE` (a
+  concurrent move committed in between makes it authorize again on the new place). Space, channel,
+  thread is the lock order of 03 section 6.3 (audit srv-chat-7), which `createThread`
+  (`Threads.Create`, also 409 for a channel archived under the lock) and `LockNotificationPath`
+  take as well; `AppendToThread` locks only the thread, deliberately (audit srv-chat-18: the
+  operator was fixed at creation, and a message committed beside an archive or a deletion is
+  ordered before it and purged with the channel); `domain.CanMove` (`domain/move.go`): main thread
   `409 conflict`, same channel `400` on `/target_channel_id` (`same_channel`), archived target
   `409 conflict`, a dm channel `409 conflict`, another effective operator `409
   operator_mismatch` (a thread without operator moves only into a channel without one); the

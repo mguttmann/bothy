@@ -413,11 +413,11 @@ type Structure interface {
 	//
 	//	p, err := structure.NotificationPath(ctx, chat.TargetThread, threadID)
 	NotificationPath(ctx context.Context, kind string, id ids.ID) (NotificationPath, error)
-	// LockNotificationPath returns NotificationPath and holds FOR SHARE on the thread row (kind
-	// thread), then the channel row (kinds thread and channel), then the space row (when the
-	// channel has one), in that order, until the end of the unit of work: an archive, which holds
-	// the channel or space row FOR UPDATE, either committed before or waits for the caller. It
-	// never authorizes. Errors: not_found as NotificationPath, internal outside a unit of work.
+	// LockNotificationPath returns NotificationPath and holds FOR SHARE on the space row (when
+	// there is one), then the channel row (kinds thread and channel), then the thread row (kind
+	// thread), in that order (03 section 6.3), until the end of the unit of work: an archive,
+	// which holds the channel or space row FOR UPDATE, either committed before or waits for the
+	// caller. It never authorizes. Errors: not_found as NotificationPath, internal outside a unit of work.
 	LockNotificationPath(ctx context.Context, kind string, id ids.ID) (NotificationPath, error)
 	// ChannelIDsOfSpace returns every channel of the space, archived ones included, ascending (the
 	// cleanup of notify when the space is archived, M3-18). It never authorizes: it runs inside

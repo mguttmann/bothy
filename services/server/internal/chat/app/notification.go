@@ -17,9 +17,41 @@ func (s *Service) NotificationPath(ctx context.Context, kind string, id ids.ID) 
 }
 
 // LockNotificationPath implements chat.Structure (M3-18): NotificationPath with FOR SHARE on the
-// thread, then the channel, then the space row, in that order (the order of moveThread).
+// space, then the channel, then the thread row, parent before child (03 section 6.3, the order of
+// moveThread and of every operator change; audit srv-chat-7). A plain read finds the place; the
+// path is read again under the locks. When a thread move committed between the read and the lock
+// of the thread, the locks of the new place are taken next (a deadlock in that rare case is
+// retried by the unit of work).
 func (s *Service) LockNotificationPath(ctx context.Context, kind string, id ids.ID) (chat.NotificationPath, error) {
-	return s.notificationPath(ctx, kind, id, pathReads{space: s.d.Store.ShareSpace, channel: s.d.Store.ShareChannel, thread: s.d.Store.ShareThread})
+	for {
+		p, err := s.NotificationPath(ctx, kind, id)
+		if err != nil {
+			return chat.NotificationPath{}, err
+		}
+		if !p.SpaceID.IsZero() {
+			if _, _, err := s.d.Store.ShareSpace(ctx, p.SpaceID); err != nil {
+				return chat.NotificationPath{}, err
+			}
+		}
+		if !p.ChannelID.IsZero() {
+			if _, _, err := s.d.Store.ShareChannel(ctx, p.ChannelID); err != nil {
+				return chat.NotificationPath{}, err
+			}
+		}
+		if kind != chat.TargetThread {
+			return s.NotificationPath(ctx, kind, id)
+		}
+		th, found, err := s.d.Store.ShareThread(ctx, id)
+		if err != nil {
+			return chat.NotificationPath{}, err
+		}
+		if !found {
+			return chat.NotificationPath{}, invisible()
+		}
+		if th.ChannelID == p.ChannelID {
+			return s.NotificationPath(ctx, kind, id)
+		}
+	}
 }
 
 // ChannelIDsOfSpace implements chat.Structure (M3-18) without authorizing.

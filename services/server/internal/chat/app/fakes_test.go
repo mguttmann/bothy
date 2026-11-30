@@ -45,6 +45,25 @@ type store struct {
 	faults    map[string]error
 	movedTo   ids.ID
 	spaceGone bool
+	// locks records the row locks in the order taken: "space", "channel" and "thread" for the
+	// share and update locks of these rows (03 section 6.3).
+	locks []string
+}
+
+// lock records a row lock of the table kind.
+func (s *store) lock(kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.locks = append(s.locks, kind)
+}
+
+// takenLocks returns the recorded row locks and clears the record.
+func (s *store) takenLocks() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.locks
+	s.locks = nil
+	return out
 }
 
 // fault returns the injected failure of the method name, or nil.
@@ -578,6 +597,7 @@ func (s *store) LockThread(ctx context.Context, id ids.ID) (domain.Thread, bool,
 	if err := s.fault("LockThread"); err != nil {
 		return domain.Thread{}, false, err
 	}
+	s.lock("thread")
 	th, ok, err := s.Thread(ctx, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -588,6 +608,7 @@ func (s *store) LockThread(ctx context.Context, id ids.ID) (domain.Thread, bool,
 }
 
 func (s *store) ShareThread(ctx context.Context, id ids.ID) (domain.Thread, bool, error) {
+	s.lock("thread")
 	return s.Thread(ctx, id)
 }
 
@@ -803,6 +824,7 @@ func (s *store) ShareChannel(ctx context.Context, id ids.ID) (app.ChannelRow, bo
 	if err := s.fault("ShareChannel"); err != nil {
 		return app.ChannelRow{}, false, err
 	}
+	s.lock("channel")
 	return s.Channel(ctx, id)
 }
 
@@ -810,6 +832,7 @@ func (s *store) ShareSpace(ctx context.Context, id ids.ID) (domain.Space, bool, 
 	if err := s.fault("ShareSpace"); err != nil {
 		return domain.Space{}, false, err
 	}
+	s.lock("space")
 	sp, ok, err := s.Space(ctx, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()

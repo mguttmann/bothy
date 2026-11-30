@@ -3058,7 +3058,13 @@ in every thread with a message since then. `title_version` stays as it is (R-DM-
 Every write transaction takes its locks in this order; otherwise deadlocks can occur:
 
 1. `sequence_counters('permission_version')`, only for permission changes, and then first.
-2. Domain rows; for several rows of the same table in ascending `id`.
+2. Domain rows; for several rows of the same table in ascending `id`. Rows of the chat structure
+   go parent before child: `spaces`, then `channels`, then `threads` and `project_bindings`, then
+   the rows below a thread (for example `messages`). A use case that learns the parent from the
+   child reads the child without a lock first (a channel never changes its space; a thread that
+   moved between the read and its lock is decided again at its new place). `thread.move`,
+   `createThread`, the locked notification path, every operator change and `moveChannel` follow
+   this order (audit srv-chat-7).
 3. `sequence_counters('event_seq')`.
 4. `sequence_counters('audit_seq')`.
 
