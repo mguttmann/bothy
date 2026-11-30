@@ -245,6 +245,77 @@ def test_release_stops_without_the_certificate(
         )
 
 
+def _first_release(tmp_path: Path, cfg: dict[str, Any]) -> windows.Release:
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    version = appdist.app_version("0.1.0")
+    beta = out / "beta.appinstaller"
+    beta.write_text(appdist.appinstaller(cfg, version=version, channel=appdist.BETA), "utf-8")
+    return windows.Release(version, out / appdist.msix_name(cfg, version), beta)
+
+
+def test_a_first_release_writes_stable_appinstaller(tmp_path: Path, cfg: dict[str, Any]) -> None:
+    # fn-distribution-release-8 (3): every build opens stable.appinstaller, which promotion
+    # writes; before the first promotion the release writes it for the same MSIX.
+    asked: list[str] = []
+
+    def missing(url: str) -> int:
+        asked.append(url)
+        return 404
+
+    release = windows.first_stable(cfg, _first_release(tmp_path, cfg), missing)
+    assert asked == ["http://127.0.0.1:4711/stable.appinstaller"]
+    assert release.stable == tmp_path / "out" / "stable.appinstaller"
+    stable = appdist.appinstaller_target(release.stable.read_text("utf-8"))
+    beta = appdist.appinstaller_target(release.appinstaller.read_text("utf-8"))
+    assert stable.uri == "http://127.0.0.1:4711/stable.appinstaller"
+    assert (stable.msix_uri, stable.version) == (beta.msix_uri, beta.version)
+    assert windows.first_stable(cfg, _first_release(tmp_path, cfg), lambda _: 410).stable
+
+
+def test_a_later_release_leaves_the_published_stable_file(
+    tmp_path: Path, cfg: dict[str, Any]
+) -> None:
+    release = windows.first_stable(cfg, _first_release(tmp_path, cfg), lambda _: 200)
+    assert release.stable is None
+    assert not (tmp_path / "out" / "stable.appinstaller").exists()
+    with pytest.raises(common.StepError, match=r"stable\.appinstaller answered HTTP 503"):
+        windows.first_stable(cfg, _first_release(tmp_path, cfg), lambda _: 503)
+    assert not (tmp_path / "out" / "stable.appinstaller").exists()
+
+
+def test_http_status_asks_only_https() -> None:
+    with pytest.raises(common.StepError, match=r"refusing a request to http://127\.0\.0\.1"):
+        windows.http_status("http://127.0.0.1:4711/stable.appinstaller")
+
+
+def test_release_asks_for_the_published_stable_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(windows.sys, "platform", "win32")
+    monkeypatch.setattr(appdist, "require_publisher_values", lambda _: None)
+    template = appdist.load(appdist.TEMPLATE)
+    monkeypatch.setattr(windows, "release_step", lambda *_: _first_release(tmp_path, template))
+    asked: list[str] = []
+
+    def status(url: str) -> int:
+        asked.append(url)
+        return 404
+
+    result = windows.release(
+        FakeRun(),
+        distribution=appdist.TEMPLATE,
+        version="0.1.0",
+        out=tmp_path / "out",
+        branding=common.DEFAULT_BRANDING,
+        environ=dict.fromkeys(windows.WINDOWS_SECRETS, "eA=="),
+        status=status,
+    )
+    assert asked == ["https://updates.example.com/windows/stable.appinstaller"]
+    assert result.stable is not None
+    assert result.stable.is_file()
+
+
 def test_windows_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(windows.sys, "platform", "darwin")
     assert windows.main(["release", "--version", "0.1.0", "--out", str(tmp_path)], FakeRun()) == 1

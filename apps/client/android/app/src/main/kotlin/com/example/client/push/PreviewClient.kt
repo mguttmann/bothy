@@ -108,6 +108,15 @@ class PreviewClient(
     private val connector: HttpsConnector,
     private val nowSeconds: () -> Long,
 ) {
+    /** Why the last [fetch] answered [PreviewResult.Failed], without content; null after any other answer. */
+    var lastFailure: String? = null
+        private set
+
+    private fun failed(reason: String): PreviewResult {
+        lastFailure = reason
+        return PreviewResult.Failed
+    }
+
     /**
      * Fetches the preview of one push within [timeoutMillis] per request
      * (`client.push.fetch_timeout`).
@@ -115,26 +124,29 @@ class PreviewClient(
      * @param nid `nid` of the payload.
      * @param messageId `m` of the payload.
      * @param kind `k` of the payload.
-     * @return the outcome; never throws.
+     * @return the outcome; never throws, every failure is [PreviewResult.Failed] with its class in
+     *   [lastFailure].
      */
     fun fetch(nid: String, messageId: String, kind: String, timeoutMillis: Int): PreviewResult {
-        val url = previewUrl(registration.serverUrl, nid, messageId, kind) ?: return PreviewResult.Failed
+        lastFailure = null
+        val url = previewUrl(registration.serverUrl, nid, messageId, kind) ?: return failed("insecure address")
         val origin = DPoPProof.normalizeHtu(url).removeSuffix(URI(url).rawPath)
         var nonce = store.nonce(origin)
         repeat(2) { attempt ->
-            val answer = runCatching { exchange(url, nonce, timeoutMillis) }.getOrNull() ?: return PreviewResult.Failed
+            val exchanged = runCatching { exchange(url, nonce, timeoutMillis) }
+            val answer = exchanged.getOrElse { return failed(PushDiagnostics.failureClass(it)) }
             answer.nonce?.let { store.rememberNonce(origin, it) }
             when {
-                answer.status == 200 -> return PushPreview.decode(answer.body)?.let { PreviewResult.Content(it) } ?: PreviewResult.Failed
+                answer.status == 200 -> return PushPreview.decode(answer.body)?.let { PreviewResult.Content(it) } ?: failed("decode")
                 answer.status == 404 -> return PreviewResult.NotAvailable
                 answer.status == 401 && attempt == 0 && answer.asksForNonce() -> {
-                    if (answer.nonce == null || answer.nonce == nonce) return PreviewResult.Failed
+                    if (answer.nonce == null || answer.nonce == nonce) return failed("nonce")
                     nonce = answer.nonce
                 }
-                else -> return PreviewResult.Failed
+                else -> return failed("status ${answer.status}")
             }
         }
-        return PreviewResult.Failed
+        return failed("nonce")
     }
 
     private class Answer(val status: Int, val body: String, val nonce: String?, val challenge: String?) {

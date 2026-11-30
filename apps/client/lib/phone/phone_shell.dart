@@ -15,6 +15,7 @@ import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 import 'package:sync_engine/sync_engine.dart';
 
+import '../app/app_platform.dart';
 import '../app/layout/offline_reason.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
@@ -152,7 +153,7 @@ class PhoneShellState extends ConsumerState<PhoneShell> {
     _pages = pages;
     final iOS = Theme.of(context).platform == TargetPlatform.iOS;
     // The controls follow the build's platform (D-M5-03-6), the routes the target platform.
-    final android = ref.watch(appPortsProvider).platform == 'android';
+    final android = ref.watch(appPortsProvider).platform == AppPlatform.android;
     final root = pages.length == 1;
     final navigator = _navigators[_tab]!;
     final stack = Navigator(

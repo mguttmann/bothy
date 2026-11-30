@@ -7,7 +7,7 @@ import Security
 
 /// The signer of a DPoP proof: the public key as JWK members and ES256 signatures in the JOSE
 /// form `R || S`.
-public protocol ProofSigner {
+public protocol ProofSigner: Sendable {
     /// The x coordinate of the P-256 public key, 32 bytes big-endian.
     var x: Data { get }
     /// The y coordinate of the P-256 public key, 32 bytes big-endian.
@@ -26,7 +26,9 @@ public protocol ProofSigner {
 ///
 /// It only opens an existing key and never creates one: a key that is missing in the extension
 /// means the app has not registered this device, and a new key would not match the session.
-public struct DeviceKeyProofSigner: ProofSigner {
+///
+/// Sendable: the manager keeps only constants and reaches the keychain, which is thread-safe.
+public struct DeviceKeyProofSigner: ProofSigner, @unchecked Sendable {
     /// See `ProofSigner.x`.
     public let x: Data
     /// See `ProofSigner.y`.
@@ -253,7 +255,7 @@ public enum UUIDv7 {
 /// A nonce is no secret and expires by itself, so it may sit in the shared container; the
 /// extension adopts the newest one from every answer and starts the next fetch with it, which
 /// saves the `use_dpop_nonce` round trip within the extension's short time.
-public final class NonceCache {
+public final class NonceCache: Sendable {
     private let store: KeyValueStore
 
     /// Creates the cache over the App Group store.

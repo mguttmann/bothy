@@ -757,6 +757,12 @@ while the scope holds a session; in a shared store (login keychain, Windows file
 no own instance whose session is not in the scope yet. The copy has the
 deadline `FlutterSecureBackend.legacyDeadline` and every call of the store the deadline
 `FlutterSecureBackend.callDeadline`, after which the call fails instead of holding the start.
+The move has a fixed end (addendum of 2026-11-30, audit finding client-shell-8; reason: the builds
+before the app scope were builds before the first release, and the move ran before every first
+call without an end): it lives apart from the store in `secure_store_legacy.dart`, and the client
+release `FlutterSecureBackend.legacyMigrationEndsWith` (1.0.0) drops it together with the channel
+`bothy/legacy_keychain`; a build before the scope that updates straight to that release signs in
+again through enrollment.
 The database key is 32 bytes from `Random.secure()`, created at the first start of an instance;
 the database is `<application support>/instances/<instance_id>/local.db`, the file cache lives
 in the same folder, and the device keys of `packages/device_key` use the `instance_id` as scope.
@@ -1270,10 +1276,10 @@ As built (M7-13): the update path of a build is `BRANDING_UPDATE_URL`, which the
 write from `distribution.yaml` (`UpdatePath`, `UpdateLauncher` in `apps/client/lib/app/update/`):
 the TestFlight or App Store page on iOS, the Play page on Android, `stable.appinstaller` on
 Windows, and on macOS Sparkle's own update check over the channel `bothy/updater` with the
-download address as the fallback of a build without Sparkle. E1 "App too old", "Update required"
+download page `apple.download_page` as the fallback of a build without Sparkle. E1 "App too old", "Update required"
 after `4007` and the notice below `client.recommended_version.<platform>` offer it as "Get the
 update"; the notice can be dismissed once per recommended version. When nothing opens (a macOS
-build whose runner answers that it carries no Sparkle and that has no download address), a dialog
+build whose runner answers that it carries no Sparkle and that has no download page), a dialog
 says that the app cannot open the update itself and where to get the new version.
 
 ## 16. Crash reports
@@ -1292,6 +1298,46 @@ https://docs.sentry.io/platforms/dart/guides/flutter/, retrieved 2026-10-10 [ver
 - The release pipeline uploads the symbol files ([18-release.md](18-release.md)).
 - On Windows, Sentry reports native crashes at the next start; Release Health is not available there
   (https://docs.sentry.io/platforms/dart/guides/flutter/features/, retrieved 2026-10-10 [verified according to research]).
+
+### 16.1 Local diagnostic log
+
+A release build keeps no `developer.log` output, and most builds have no crash target, so the app
+keeps its own small record of failures on the device (`DiagnosticLog`, port in
+`apps/client/lib/telemetry/diagnostic_log.dart`; addendum of 2026-11-30, R-CL-19).
+
+- What is recorded: one entry per failure or notable step, each with the time (UTC), a fixed
+  category (`app`, `flutter`, `auth`, `sync`, `push`, `share`, `notifications`, `telemetry`,
+  `secure_store`, `database_key`, `discovery`, `onboarding`, `bootstrap`), a code (the step and
+  the error type, with the fixed code of a `PlatformException` or the type and HTTP status of a
+  `DioException`) and the location (`package:<library>.dart:<line>` of the first frame of the
+  app's code). The sources are the global handlers that `main` sets before anything else
+  (`FlutterError.onError` and `PlatformDispatcher.onError`, which call the handlers set before
+  them; Sentry, once started, wraps them and calls them as well), the `logHook` of the auth
+  session and of the sync engine, the `log` parameters of the secret store, the database key,
+  discovery, the local notifications and their router, the metrics sender, push and sharing (the
+  swallowed steps of `guarded`), and the failures of opening an instance and of a wipe in E1 and
+  E7.
+- No content: never a message text, title, name, token, URL, file path, ID or the text of an
+  error. The sources already write fixed step names and error types; the log scrubs every code a
+  second time (URLs, e-mail addresses, paths, quoted texts, identifiers and tokens are replaced,
+  the code is cut at 160 characters).
+- Size: `diagnostics.log` in `<app support>/diagnostics/` with one JSON object per line; past
+  128 KiB it moves to `diagnostics.1.log` and replaces the older one, so the two files hold at
+  most about 256 KiB. A failed write is passed over and the entry stays in memory (the last 200
+  entries); the log never stops the app. It belongs to the device, not to an account: a logout
+  or wipe keeps it, because it holds nothing of the account.
+- Export: Settings, About, "Copy diagnostics" puts the log with the app name, version and
+  platform on the clipboard, on every platform; the person decides where it goes. Nothing is sent
+  by the app.
+- Push state: D9 shows whether notifications are allowed, whether the account is registered on
+  this device and the last swallowed push failure (step and code), read from the runner when D9
+  opens.
+- The native parts write the same kind of lines to the system log: the Notification Service
+  Extension, the Share Extension and the push glue of the Apple runners through `os.Logger`
+  (subsystem: the bundle identifier; categories `push`, `share`, `keychain`; the reason of every
+  placeholder, such as `placeholder: keychain status -34018` or `placeholder: fetch status 401`),
+  the Android push service through `android.util.Log` (tag `push`). They show in Console.app,
+  `logcat` and a sysdiagnose or bug report; the app does not read them.
 
 ## 17. Telemetry in the client
 
@@ -1426,6 +1472,7 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | R-CL-16 | The pin is checked against `getHost` before opening; a mismatch is opened only after explicit confirmation with `pin_changed = true`. | The confirmation must be in the audit of the opening (24, section 5.5); after the opening it would be too late. |
 | R-CL-17 | Terminal content never leaves the view: no cache, no local database, no crash reports, no metrics with content; the app switcher image is covered. | The server sees no content; a device must not store it on the side (SEC-TERM-1). |
 | R-CL-18 | The views of computer use (status chip, desktop list, tray entry, [27-computer-use.md](27-computer-use.md) 11) show metadata only and never request, cache or show a screenshot; app identities of the status stay out of crash reports and metrics (addendum of 2026-11-26, stage CU). | The server never has a screenshot (F3); app names of the owner's desktop are personal data that a crash report would carry out. |
+| R-CL-19 | A local, bounded, content-free diagnostic log with global error handlers and a copy under About (16.1); the native extensions and push services log the same classes to the system log. | `developer.log` reaches no file in a release build and most builds have no crash target, so field failures (`keychainUnavailable`, a push that never shows) had no trace (addendum of 2026-11-30). |
 
 ## 22. Configuration values of this chapter
 

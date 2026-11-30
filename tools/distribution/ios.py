@@ -11,8 +11,9 @@
    `flutter build ipa --release --no-codesign`: the archive of the app and its two extensions
    (Notification Service, Share), unsigned;
 3. the checks of the archive (`check_archive`): bundle identifiers, version and build number of
-   the app and its extensions, the entitlements the build gives them, and the Dart code of the
-   app reports that version;
+   the app and its extensions, each with a privacy manifest that declares the required reason
+   APIs of ClientKit (`PRIVACY_REASONS`), the entitlements the build gives them, and the Dart
+   code of the app reports that version;
 4. the signature for the App Store: the Apple Distribution identity in a keychain of this run,
    the App Store provisioning profiles of the app and its extensions embedded, every nested
    framework signed, then the extensions and the app with the entitlements of
@@ -237,6 +238,36 @@ def build_archive(
     return Archive(app=target, entitlements=entitlements)
 
 
+# The required reason APIs every bundle declares in its PrivacyInfo.xcprivacy: ClientKit, which
+# each bundle links, uses the UserDefaults suite of the App Group and file modification dates in
+# its container (finding client-native-11; App Store Connect refuses an undeclared use).
+PRIVACY_REASONS = {
+    "NSPrivacyAccessedAPICategoryUserDefaults": "1C8F.1",
+    "NSPrivacyAccessedAPICategoryFileTimestamp": "C617.1",
+}
+
+
+def check_privacy_manifest(bundle: Path, name: str) -> None:
+    """Stop unless `bundle` carries a privacy manifest that declares PRIVACY_REASONS.
+
+    Raises:
+        StepError: naming the bundle and what is missing.
+    """
+    path = bundle / "PrivacyInfo.xcprivacy"
+    if not path.is_file():
+        raise StepError(f"{name} has no PrivacyInfo.xcprivacy")
+    declared = {
+        str(item.get("NSPrivacyAccessedAPIType")): list(
+            item.get("NSPrivacyAccessedAPITypeReasons", [])
+        )
+        for item in _plist(path).get("NSPrivacyAccessedAPITypes", [])
+        if isinstance(item, dict)
+    }
+    for category, reason in PRIVACY_REASONS.items():
+        if reason not in declared.get(category, []):
+            raise StepError(f"{name}: PrivacyInfo.xcprivacy does not declare {category} {reason}")
+
+
 def check_archive(archive: Archive, cfg: dict[str, Any], version: appdist.AppVersion) -> list[str]:
     """Check the structure and entitlements of an unsigned archive (step 3); return the checks.
 
@@ -262,7 +293,11 @@ def check_archive(archive: Archive, cfg: dict[str, Any], version: appdist.AppVer
         executable = bundle / str(info.get("CFBundleExecutable", ""))
         if not executable.is_file():
             raise StepError(f"{relative or archive.app.name} has no executable")
-        checks.append(f"{bundle_id}: identifier, version {version.short}, build {version.build}")
+        check_privacy_manifest(bundle, relative or archive.app.name)
+        checks.append(
+            f"{bundle_id}: identifier, version {version.short}, build {version.build}, "
+            "privacy manifest"
+        )
     expected = expected_entitlements(cfg)
     for relative, want_entitlements in expected.items():
         got = archive.entitlements.get(relative, {})

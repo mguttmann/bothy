@@ -7,6 +7,7 @@
 
 import 'dart:io';
 
+import 'package:client/app/app_platform.dart';
 import 'package:client/app/branding.dart';
 import 'package:client/app/providers/ports.dart';
 import 'package:client/app/update/update_notice.dart';
@@ -28,19 +29,29 @@ void main() {
 
   group('UpdatePath.of', () {
     test('iOS, Android and Windows open the address of the build', () {
-      for (final platform in ['ios', 'android', 'windows']) {
+      for (final platform in [
+        AppPlatform.ios,
+        AppPlatform.android,
+        AppPlatform.windows,
+      ]) {
         final path = UpdatePath.of(platform: platform, updateUrl: address);
-        expect(path.url, Uri.parse(address), reason: platform);
-        expect(path.inApp, isFalse, reason: platform);
-        expect(path.available, isTrue, reason: platform);
+        expect(path.url, Uri.parse(address), reason: platform.name);
+        expect(path.inApp, isFalse, reason: platform.name);
+        expect(path.available, isTrue, reason: platform.name);
       }
     });
 
     test('macOS checks with Sparkle in the app, the address as fallback', () {
-      final path = UpdatePath.of(platform: 'macos', updateUrl: address);
+      final path = UpdatePath.of(
+        platform: AppPlatform.macos,
+        updateUrl: address,
+      );
       expect(path.inApp, isTrue);
       expect(path.url, Uri.parse(address));
-      expect(UpdatePath.of(platform: 'macos', updateUrl: '').available, isTrue);
+      expect(
+        UpdatePath.of(platform: AppPlatform.macos, updateUrl: '').available,
+        isTrue,
+      );
     });
 
     test('a build without an https address has no path', () {
@@ -51,7 +62,7 @@ void main() {
         'nonsense',
       ]) {
         expect(
-          UpdatePath.of(platform: 'ios', updateUrl: url).available,
+          UpdatePath.of(platform: AppPlatform.ios, updateUrl: url).available,
           isFalse,
           reason: url,
         );
@@ -83,7 +94,7 @@ void main() {
         );
         expect(
           await launcher.open(
-            UpdatePath.of(platform: 'macos', updateUrl: address),
+            UpdatePath.of(platform: AppPlatform.macos, updateUrl: address),
           ),
           isTrue,
         );
@@ -104,13 +115,15 @@ void main() {
       );
       expect(
         await launcher.open(
-          UpdatePath.of(platform: 'macos', updateUrl: address),
+          UpdatePath.of(platform: AppPlatform.macos, updateUrl: address),
         ),
         isTrue,
       );
       expect(opened, [Uri.parse(address)]);
       expect(
-        await launcher.open(UpdatePath.of(platform: 'macos', updateUrl: '')),
+        await launcher.open(
+          UpdatePath.of(platform: AppPlatform.macos, updateUrl: ''),
+        ),
         isFalse,
       );
     });
@@ -122,7 +135,7 @@ void main() {
       );
       expect(
         await launcher.open(
-          UpdatePath.of(platform: 'android', updateUrl: address),
+          UpdatePath.of(platform: AppPlatform.android, updateUrl: address),
         ),
         isFalse,
       );

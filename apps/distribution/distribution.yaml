@@ -28,6 +28,9 @@ apple:
   team_id: EXAMPLE000
   # The APNs topic of the push of the instance (R-Push); the bundle identifier as a rule.
   apns_topic: com.example.chat
+  # The download page of the macOS app (a page, not the directory of the archives): a build
+  # without Sparkle opens it as its update path (docs/spec/18-release.md 9).
+  download_page: https://updates.example.com/download/
   sparkle:
     # The appcast the app checks (SUFeedURL). One appcast for both channels (18 5).
     feed_url: https://updates.example.com/appcast.xml

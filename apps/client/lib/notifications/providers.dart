@@ -81,6 +81,8 @@ DesktopNotifications desktopNotifications(Ref ref) {
       if (db == null || t == null) return null;
       return (await db.structureDao.channelById(t.channelId))?.name;
     },
+    // 15 16.1: the notable steps go to the local diagnostic log, without content.
+    log: ports.diagnostics.sink('notifications'),
   );
   final clicks = router.listen();
   StreamSubscription<NotificationCreated>? events;

@@ -137,24 +137,31 @@ class PreviewJob(private val runtime: PushRuntime) {
         val mode = store.previewMode()
         val messageId = hint.messageId
         val left = timeout?.let { it - (runtime.clock() - request.receivedAtMillis) }
+        // 15 16.1: the reason of a placeholder, a class without content.
+        var reason: String? = null
         val result =
             when {
                 timeout == null || left == null || left <= 0 -> null
-                registration == null || messageId == null || mode == null || mode == NONE -> PreviewResult.Failed
+                registration == null || messageId == null || mode == null || mode == NONE -> {
+                    reason = PushDiagnostics.placeholderBeforeFetch(messageId != null, mode, timeout, registration != null)
+                    PreviewResult.Failed
+                }
                 else -> {
                     val signer = runtime.signer(hint.instanceId)
                     if (signer == null) {
+                        reason = "placeholder: no device key"
                         PreviewResult.Failed
                     } else {
-                        PreviewClient(registration, signer, store, runtime.connector) { runtime.clock() / 1000 }
-                            .fetch(hint.nid, messageId, hint.kind, left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                        val client = PreviewClient(registration, signer, store, runtime.connector) { runtime.clock() / 1000 }
+                        client.fetch(hint.nid, messageId, hint.kind, left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                            .also { reason = "placeholder: fetch ${client.lastFailure}" }
                     }
                 }
             }
-        return TagLocks.withLock(hint.tag) { finish(request, timeout, result) }
+        return TagLocks.withLock(hint.tag) { finish(request, timeout, result, reason) }
     }
 
-    private fun finish(request: PreviewRequest, timeout: Long?, result: PreviewResult?): PreviewOutcome {
+    private fun finish(request: PreviewRequest, timeout: Long?, result: PreviewResult?, reason: String?): PreviewOutcome {
         val hint = request.hint
         val store = runtime.store
         if (store.newest(hint.tag) != hint.nid) return PreviewOutcome.STALE
@@ -162,6 +169,7 @@ class PreviewJob(private val runtime: PushRuntime) {
         val seconds = elapsed / 1000.0
         if (result == null || timeout == null || elapsed > timeout) {
             store.record(seconds, placeholder = true)
+            PushDiagnostics.record("placeholder: timeout")
             return PreviewOutcome.LATE
         }
         val poster = runtime.poster()
@@ -179,6 +187,7 @@ class PreviewJob(private val runtime: PushRuntime) {
             }
             PreviewResult.Failed -> {
                 store.record(seconds, placeholder = true)
+                PushDiagnostics.record(reason ?: "placeholder: fetch")
                 PreviewOutcome.PLACEHOLDER
             }
         }

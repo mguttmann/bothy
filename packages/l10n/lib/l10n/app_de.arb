@@ -3234,5 +3234,15 @@
   "agentDegradedRuntimeVersionUnsupported": "Die Version der Laufzeit wird nicht unterstützt",
   "agentDegradedBackgroundUnavailable": "Hintergrund-Sitzungen sind nicht verfügbar",
   "agentDegradedBusyModeInvalid": "Kein Modus für Nachrichten während eines Laufs eingestellt",
-  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt"
+  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt",
+  "notifySettingsPushState": "Push auf diesem Gerät",
+  "notifySettingsPushPermitted": "Benachrichtigungen erlaubt",
+  "notifySettingsPushNotPermitted": "Benachrichtigungen nicht erlaubt",
+  "notifySettingsPushRegistered": "Beim Server registriert",
+  "notifySettingsPushNotRegistered": "Nicht beim Server registriert",
+  "notifySettingsPushLastError": "Letzter Fehler: {code}",
+  "settingsAboutDiagnostics": "Diagnose",
+  "settingsAboutDiagnosticsHint": "Eine Aufzeichnung der Fehler auf diesem Gerät, ohne Nachrichtentexte, Namen oder Adressen. Nichts wird gesendet.",
+  "settingsAboutCopyDiagnostics": "Diagnose kopieren",
+  "settingsAboutDiagnosticsCopied": "Diagnose kopiert"
 }

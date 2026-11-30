@@ -63,7 +63,7 @@ public final class NotificationCenterRouter: NSObject, UNUserNotificationCenterD
     /// A push the person opened goes to `onTap`; anything else to the previous delegate.
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
     ) {
         guard let payload = Self.push(response.notification.request.content.userInfo) else {
             let selector = #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))
@@ -84,7 +84,7 @@ public final class NotificationCenterRouter: NSObject, UNUserNotificationCenterD
     /// the thread the person is active in, 13 4.4); anything else is the previous delegate's.
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
     ) {
         guard Self.push(notification.request.content.userInfo) != nil else {
             let selector = #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))

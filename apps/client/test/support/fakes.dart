@@ -289,7 +289,7 @@ AppPorts testPorts({
   androidShare: androidShare,
   branding: branding,
   stepUpPrompt: stepUpPrompt,
-  platform: platform,
+  platform: AppPlatform.values.byName(platform),
   notifications: notifications,
   window: window,
   tray: tray,

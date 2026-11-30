@@ -8,6 +8,7 @@
 
 import 'dart:io';
 
+import 'package:client/app/app_platform.dart';
 import 'package:client/phone/compose/voice_button.dart';
 import 'package:client/phone/compose/voice_recorder.dart';
 import 'package:client/voice/recorder.dart';
@@ -72,7 +73,7 @@ void main() {
                     children: [
                       PhoneVoicePanel(
                         controller: v,
-                        platform: 'ios',
+                        platform: AppPlatform.ios,
                         announceEvery: interval,
                         player: FakePlayer.new,
                       ),

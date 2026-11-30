@@ -19,6 +19,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
+import '../../app/app_platform.dart';
 import '../../files/ticket_player.dart';
 import 'voice_recorder.dart';
 
@@ -151,7 +152,7 @@ class _PhoneVoiceButtonState extends State<PhoneVoiceButton> {
 
 /// The panel of [controller] above the phone's input.
 ///
-/// [platform] (`ios` or `android`) chooses the path to the system settings in the notice of a
+/// [platform] (iOS or Android) chooses the path to the system settings in the notice of a
 /// denied microphone; [announceEvery] is `a11y.live_announce_min_interval`, the shortest time
 /// between two announcements of the remaining time; [player] makes the player of the preview.
 class PhoneVoicePanel extends StatefulWidget {
@@ -168,7 +169,7 @@ class PhoneVoicePanel extends StatefulWidget {
   final PhoneVoiceRecorder controller;
 
   /// The platform of the build.
-  final String platform;
+  final AppPlatform platform;
 
   /// `a11y.live_announce_min_interval`.
   final Duration announceEvery;
@@ -258,7 +259,7 @@ class _PhoneVoicePanelState extends State<PhoneVoicePanel> {
           l,
           'notice',
           DsTone.warning,
-          widget.platform == 'android'
+          widget.platform == AppPlatform.android
               ? l.voicePhoneDeniedAndroid
               : l.voicePhoneDeniedIos,
           close: discard,

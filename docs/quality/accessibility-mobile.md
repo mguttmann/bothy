@@ -87,7 +87,7 @@ not change it for this setting (no high-contrast theme, and it does not read the
 system), and "High contrast text" of Android reaches only text that the system draws. The row
 therefore checks that every screen stays readable with the setting on, with the contrast the
 token gate holds, not that the contrast rises. A high-contrast variant of the color roles is
-deferred (docs/decisions.d/AUD-client-app-01.md, AUD-CA1/7).
+plan row V3-91 of docs/PLAN.md (docs/decisions.d/AUD-client-app-01.md, AUD-CA1/7).
 
 Steps for every screen: swipe through the screen from the first to the last element and check
 that every element is read once, with its role, its name and its state, in the order of the

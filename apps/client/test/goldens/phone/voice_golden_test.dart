@@ -9,6 +9,7 @@
 import 'dart:io';
 
 import 'package:alchemist/alchemist.dart';
+import 'package:client/app/app_platform.dart';
 import 'package:client/phone/compose/voice_button.dart';
 import 'package:client/phone/compose/voice_recorder.dart';
 import 'package:client/voice/recorder.dart';
@@ -48,7 +49,10 @@ PhoneVoiceRecorder _state(
 }
 
 /// The bottom of a thread on the phone: the panel above the input with the microphone.
-Widget _scene(PhoneVoiceRecorder voice, {String platform = 'ios'}) => SizedBox(
+Widget _scene(
+  PhoneVoiceRecorder voice, {
+  AppPlatform platform = AppPlatform.ios,
+}) => SizedBox(
   width: phoneSize.width,
   child: Padding(
     padding: const EdgeInsets.all(DsSpace.s16),

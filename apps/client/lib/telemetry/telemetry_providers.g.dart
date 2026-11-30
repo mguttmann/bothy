@@ -353,7 +353,7 @@ final class MetricsSenderProvider
   }
 }
 
-String _$metricsSenderHash() => r'8a16bff4d6fdaecbd966c0f553aa06a1f3fd64ba';
+String _$metricsSenderHash() => r'738d5f4bc0517aa2a3495b30eb73e4dd15951034';
 
 /// Keeps the telemetry in step with the settings: the sender runs while signed in and resumes
 /// after a change of `privacy.client_metrics`, the crash path starts or stops with

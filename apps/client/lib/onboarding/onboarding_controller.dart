@@ -390,6 +390,7 @@ class OnboardingController extends _$OnboardingController {
         error: error,
         stackTrace: stack,
       );
+      _ports.diagnostics.error('onboarding', error, stack, 'refusal store');
     }
   }
 
@@ -440,13 +441,17 @@ class OnboardingController extends _$OnboardingController {
     unawaited(_prefs.setUnfinishedWipe(null).catchError(_logWipeFailure));
   }
 
-  /// Logs why a wipe is incomplete; E7 shows only that it is.
-  static void _logWipeFailure(Object error, StackTrace stack) => developer.log(
-    'the wipe of the local data is incomplete: $error',
-    name: 'onboarding',
-    error: error,
-    stackTrace: stack,
-  );
+  /// Logs why a wipe is incomplete; E7 shows only that it is. The developer log gets the
+  /// text, the diagnostic log the type and place only (15 16.1).
+  void _logWipeFailure(Object error, StackTrace stack) {
+    developer.log(
+      'the wipe of the local data is incomplete: $error',
+      name: 'onboarding',
+      error: error,
+      stackTrace: stack,
+    );
+    _ports.diagnostics.error('onboarding', error, stack, 'wipe incomplete');
+  }
 
   /// E1 "Connect": discovery at [typed]; on success the address and the instance are
   /// remembered. [routeStart] decides the screen from what is stored for the instance and
@@ -907,12 +912,16 @@ class OnboardingController extends _$OnboardingController {
   }
 
   /// Logs why `InstanceServices.open` failed; E1 shows only the kind ([openFailureStatus]).
-  static void _logOpenFailure(Object error, StackTrace stack) => developer.log(
-    'opening the services of the instance failed: $error',
-    name: 'onboarding',
-    error: error,
-    stackTrace: stack,
-  );
+  /// The developer log gets the text, the diagnostic log the type and place only (15 16.1).
+  void _logOpenFailure(Object error, StackTrace stack) {
+    developer.log(
+      'opening the services of the instance failed: $error',
+      name: 'onboarding',
+      error: error,
+      stackTrace: stack,
+    );
+    _ports.diagnostics.error('onboarding', error, stack, 'open failed');
+  }
 
   Future<void> _login(
     Future<LoginOutcome> Function(

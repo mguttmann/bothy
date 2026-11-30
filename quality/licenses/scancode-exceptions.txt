@@ -13,6 +13,7 @@ tools/* | development tools are not shipped (licenses.md); their manifests and l
 design/* | the design tokens and their preview name the OFL-1.1 fonts of docs/design/typography.md rule 5, which ship with the apps and, through the console, in the server image
 packages/design_system/fonts/* | the bundled fonts Atkinson Hyperlegible Next and Mono under OFL-1.1 with their license texts, allowed for fonts by docs/quality/licenses.md "Bundled fonts" and not by allowed.txt; fonts_test.dart holds license text, manifest and hashes
 packages/terminal_ui/fonts/* | the bundled terminal font JetBrains Mono under OFL-1.1 with its license text, allowed for fonts by docs/quality/licenses.md "Bundled fonts" and not by allowed.txt
+apps/client/assets/licenses/* | the license texts of the bundled native code Sparkle and SQLite3MultipleCiphers (MIT, with the BSD and Zlib texts Sparkle includes), shown on the license page of the app (docs/quality/licenses.md "Bundled native code")
 CONTRIBUTING.md | names the DCO and why there is no CLA (ADR 0003)
 services/host/testdata/noise/* | Noise test vectors under the Unlicense (D-M2-38-15); test data, in no binary
 services/host/internal/noise/vectors_test.go | names the license of the test vectors it reads (D-M2-38-15)

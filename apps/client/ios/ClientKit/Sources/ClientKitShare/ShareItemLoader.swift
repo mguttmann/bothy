@@ -22,7 +22,7 @@ public enum ShareProvidedValue: Equatable, Sendable {
 
 /// One shared attachment: `ItemProviderAttachment` over `NSItemProvider` in the extension, a
 /// fake in the tests.
-public protocol ShareAttachment {
+public protocol ShareAttachment: Sendable {
     /// The registered type identifiers, the most faithful first.
     var typeIdentifiers: [String] { get }
     /// The name the source app suggests, or nil.
@@ -55,7 +55,9 @@ public enum ShareLoadError: Error, Equatable {
 }
 
 /// `ShareAttachment` over an `NSItemProvider` of the extension's input items.
-public final class ItemProviderAttachment: ShareAttachment {
+///
+/// Sendable: `NSItemProvider` loads on queues of its own and may be asked from any thread.
+public final class ItemProviderAttachment: ShareAttachment, @unchecked Sendable {
     private let provider: NSItemProvider
 
     /// Wraps `provider`.
@@ -73,6 +75,9 @@ public final class ItemProviderAttachment: ShareAttachment {
 
     /// See `ShareAttachment.loadFile(forType:_:)`.
     public func loadFile(forType type: String, _ handler: @escaping (Result<URL, Error>) -> Void) {
+        // The provider calls back on a queue of its own; the loader's handler only resumes a
+        // continuation and stages the file, which is safe there.
+        nonisolated(unsafe) let handler = handler
         _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
             if let url {
                 handler(.success(url))
@@ -129,7 +134,7 @@ public final class ItemProviderAttachment: ShareAttachment {
 
 /// The file operations of the staging folder; `LiveStagingFileSystem` in the extension, a
 /// recording wrapper in the tests.
-public protocol ShareStagingFileSystem {
+public protocol ShareStagingFileSystem: Sendable {
     /// A new, empty folder for the copies of one share.
     ///
     /// - Returns: the folder.
@@ -172,11 +177,13 @@ public protocol ShareStagingFileSystem {
 
 /// The staging folder on disk: `FileManager` copies (a clone on APFS, else copied in blocks by
 /// the system), `NSFileCoordinator` reads, chunked writes.
-public final class LiveStagingFileSystem: ShareStagingFileSystem {
+///
+/// Sendable: the members are constants, and `FileManager` is thread-safe without a delegate.
+public final class LiveStagingFileSystem: ShareStagingFileSystem, @unchecked Sendable {
     /// The bytes written at once; a memory detail, not a limit.
     public static let defaultChunkBytes = 1 << 20
 
-    private let folder: () throws -> URL
+    private let folder: @Sendable () throws -> URL
     private let chunkBytes: Int
     private let files = FileManager.default
 
@@ -186,7 +193,7 @@ public final class LiveStagingFileSystem: ShareStagingFileSystem {
     ///   - makeFolder: makes the fresh folder of one share, `ShareInbox.stagingFolder` in the
     ///     App Group container.
     ///   - chunkBytes: the bytes written at once.
-    public init(makeFolder: @escaping () throws -> URL, chunkBytes: Int = defaultChunkBytes) {
+    public init(makeFolder: @escaping @Sendable () throws -> URL, chunkBytes: Int = defaultChunkBytes) {
         self.folder = makeFolder
         self.chunkBytes = max(1, chunkBytes)
     }
@@ -285,7 +292,7 @@ public struct ShareLoadResult: Equatable, Sendable {
 ///
 ///     let loader = ShareItemLoader(fileSystem: LiveStagingFileSystem(makeFolder: inbox.stagingFolder))
 ///     let result = await loader.load(attachments, texts: texts)
-public final class ShareItemLoader {
+public final class ShareItemLoader: Sendable {
     private let fileSystem: ShareStagingFileSystem
     private let converter: ImageConverting
 

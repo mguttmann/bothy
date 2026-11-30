@@ -47,8 +47,8 @@ func ParsePreviewMode(stored string, def PreviewMode) PreviewMode {
 }
 
 // PreviewKindAllowed reports whether a hint of kind points at a message, so that a preview of it
-// exists: message, mention, dm, run_done, run_failed and input_needed. security, admin and the
-// badge sync (sync) carry no message (brief M3-22 design note 9 a).
+// exists: message, mention, dm, run_done, run_failed, input_needed and wake_ended. security,
+// admin and the badge sync (sync) carry no message (brief M3-22 design note 9 a).
 func PreviewKindAllowed(kind string) bool {
 	k := Kind(kind)
 	return k.Valid() && k.HasThread()

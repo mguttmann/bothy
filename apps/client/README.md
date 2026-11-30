@@ -425,7 +425,13 @@ process of Swift Testing and call `didReceive` with a payload of 13 6.1 against 
 (`testServerReachableShowsText`, `testServerUnreachableShowsPlaceholder`,
 `testPreviewModeNoneFetchesNothing`, `testNseNeverRefreshes`). The DPoP contract vector
 `ios/ClientKit/Tests/ClientKitTests/Fixtures/dpop_vector.json` is checked by the Swift tests and
-by `test/platform/dpop_contract_test.dart`. After the iOS simulator and macOS builds of
+by `test/platform/dpop_contract_test.dart`. The title and body rules of a notification with
+preview fields are held equal in Swift, Kotlin and Dart by the vector
+`ios/ClientKit/Tests/ClientKitTests/Fixtures/preview_vector.json`
+(`PreviewRendererVectorTests.swift`, `PreviewRendererTest.kt`,
+`test/notifications/preview_vector_test.dart`), and `tools/catalog/native_copies.py` (in
+`make codegen-check`) holds the hand-kept histogram bounds and notification kinds of ClientKit,
+the Android push and the Dart app equal to the server's. After the iOS simulator and macOS builds of
 `make apps-platform`, `tools/ci/check_extension_links.py` fails when an extension links a Flutter
 framework or is missing from an app. The strings come from `make apple-strings`.
 
@@ -1408,6 +1414,23 @@ native crash handlers and the session pings are off, because they bypass the scr
 (D-M4-31-3). `test/telemetry/canary_test.dart` drives the collector, the sender and the Sentry
 pipeline with a recording transport while a thread with canary content shows and asserts that no
 canary value leaves the device; no test talks to a real Sentry service.
+
+The local diagnostic log (15 16.1) works without a crash target: `main` opens
+`FileDiagnosticLog` in `<app support>/diagnostics/` and sets `FlutterError.onError` and
+`PlatformDispatcher.onError` (`telemetry/global_errors.dart`) before anything else;
+`productionPorts` and `InstanceServices.open` hand `AppPorts.diagnostics` sinks to the auth
+session (`logHook`), the sync engine, the secret store, the database key, discovery, the local
+notifications, push and sharing, and the providers do the same for the notification router and
+the metrics sender. Every code passes `scrubDiagnostic`; Settings, About, "Copy diagnostics"
+puts the log on the clipboard, and D9 shows the push state of the device (`PushPlatform.status`).
+The NSE, the Share Extension and the Apple push glue log placeholder reasons and keychain
+statuses through `os.Logger` (`ClientKit/Diagnostics.swift`), the Android push service through
+`android.util.Log` with the tag `push` (`PushDiagnostics.kt`). Tests:
+`test/telemetry/diagnostic_log_test.dart`, `test/telemetry/global_errors_test.dart`,
+`test/settings/diagnostics_export_test.dart`,
+`test/notifications_settings/push_unavailable_test.dart`, the ClientKit tests
+`testPlaceholderReasonsAreLoggedWithoutContent` and `testFailuresLeaveContentFreeLines`, and
+`PushDiagnosticsTest.kt`.
 
 ## Notification area and local notifications
 

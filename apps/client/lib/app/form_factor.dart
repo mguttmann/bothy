@@ -6,6 +6,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import 'app_platform.dart';
+
 /// The form factor of a build, decided by its platform, never by the window size: a desktop
 /// window made narrow keeps the column layout of M4-18 (it stacks itself), a phone always
 /// shows the navigation stack with the tab bar.
@@ -16,14 +18,11 @@ enum FormFactor {
   /// iOS and Android: the navigation stack and the tab bar of 01 5.3 and 5.4.
   phone;
 
-  /// The form factor of the `DevicePlatform` value [platform] (`ios`, `android`, `macos`,
-  /// `windows`).
+  /// The form factor of [platform].
   ///
-  /// Example: `FormFactor.ofPlatform('ios')` is [FormFactor.phone].
-  static FormFactor ofPlatform(String platform) => switch (platform) {
-    'ios' || 'android' => phone,
-    _ => desktop,
-  };
+  /// Example: `FormFactor.ofPlatform(AppPlatform.ios)` is [FormFactor.phone].
+  static FormFactor ofPlatform(AppPlatform platform) =>
+      platform.isPhone ? phone : desktop;
 
   /// Whether this is [phone].
   bool get isPhone => this == phone;

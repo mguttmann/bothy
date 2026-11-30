@@ -18,6 +18,7 @@ import 'package:l10n/l10n.dart';
 
 import '../admin/admin_route.dart';
 import '../desktop/providers.dart';
+import '../keyboard/app_shortcuts.dart' show KeyboardWindowScope;
 import '../keyboard/menu_bar.dart';
 import '../lock/app_lock_controller.dart';
 import '../lock/lock_screen.dart';
@@ -36,6 +37,7 @@ import '../share/providers.dart';
 import '../share/share_route.dart';
 import '../status/status_route.dart';
 import '../telemetry/telemetry_providers.dart';
+import 'app_platform.dart';
 import 'code_block_preference.dart';
 import 'deep_links.dart';
 import 'form_factor.dart';
@@ -247,7 +249,7 @@ class _ClientAppState extends ConsumerState<ClientApp> {
       link,
       ports.branding.urlScheme,
       // Only an Android build declares App Links of its public domain (D-M5-03-2).
-      appLinksHost: ports.platform == 'android'
+      appLinksHost: ports.platform == AppPlatform.android
           ? ports.branding.associatedDomain
           : '',
     );
@@ -320,21 +322,25 @@ class _ClientAppState extends ConsumerState<ClientApp> {
         final page = child ?? const SizedBox.shrink();
         final content = DsFocusRing(
           child: DsKeyboardDismiss(
-            child: AppMenuBar(
-              appName: instance?.productName ?? branding.appName,
-              // No banner while signed out or behind the closed app lock (E6): its title and
-              // text are content. The step is the one the router's redirect follows.
-              child: banners == null
-                  ? page
-                  : ValueListenableBuilder<OnboardingStep>(
-                      valueListenable: _step,
-                      child: page,
-                      builder: (context, step, page) => InAppBannerHost(
-                        banners: banners,
-                        visible: step == OnboardingStep.signedIn,
-                        child: page!,
+            // The shells of this window register their shortcut handlers here, and the menu
+            // bar runs its items in the newest of them.
+            child: KeyboardWindowScope(
+              child: AppMenuBar(
+                appName: instance?.productName ?? branding.appName,
+                // No banner while signed out or behind the closed app lock (E6): its title and
+                // text are content. The step is the one the router's redirect follows.
+                child: banners == null
+                    ? page
+                    : ValueListenableBuilder<OnboardingStep>(
+                        valueListenable: _step,
+                        child: page,
+                        builder: (context, step, page) => InAppBannerHost(
+                          banners: banners,
+                          visible: step == OnboardingStep.signedIn,
+                          child: page!,
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         );
@@ -391,9 +397,13 @@ GoRoute _onboardingRoute() => GoRoute(
 
 /// The routes of the app: the phone's or the desktop's. Every path [parseLocation] knows has a
 /// route here, so none goes through the error builder, which is only for unknown paths.
+///
+/// [desktopShell] builds the desktop shell for a location; a test passes a probe.
 @visibleForTesting
-List<RouteBase> appRoutes({required bool phone}) =>
-    phone ? _phoneRoutes() : _desktopRoutes();
+List<RouteBase> appRoutes({
+  required bool phone,
+  Widget Function(Uri location) desktopShell = _desktopShell,
+}) => phone ? _phoneRoutes() : _desktopRoutes(desktopShell);
 
 /// The phone: every content path, the settings and the administration show the one
 /// [PhoneShell] under one page key, so the shell and its tabs stay while the path changes.
@@ -438,49 +448,65 @@ Page<void> _phonePage(BuildContext context, GoRouterState state) =>
       ),
     );
 
-List<RouteBase> _desktopRoutes() => [
-  GoRoute(path: '/', builder: _shell),
-  _onboardingRoute(),
-  GoRoute(path: '/share', builder: (context, state) => const ShareRoute()),
-  GoRoute(
-    path: '/settings',
-    redirect: (context, state) => SettingsSection.appearance.path,
-  ),
-  GoRoute(
-    path: '/settings/:section',
-    builder: (context, state) =>
-        SettingsShell(segment: state.pathParameters['section']),
-  ),
-  // The status page of 16 12 (M7-21).
-  GoRoute(
-    path: '/status',
-    builder: (context, state) => const DesktopStatusRoute(),
-  ),
-  // The administration of admin_ui (brief M4-26): the shell parses the rest of the
-  // path and shows "Not found or no access" for a path without a screen.
-  for (final path in const ['/admin', '/admin/:section', '/admin/:section/:id'])
+/// The desktop: every content path shows the one [DesktopShell] under one page key, so a
+/// change from `/c/<id>` to `/t/<id>` keeps the shell's element tree, focus, scroll positions
+/// and shortcut registry with no page transition between them (client-shell-7). Settings,
+/// status and the administration are pages of their own.
+List<RouteBase> _desktopRoutes(Widget Function(Uri location) shell) {
+  Page<void> page(BuildContext context, GoRouterState state) => MaterialPage(
+    key: const ValueKey('desktop.shell.page'),
+    child: shell(state.uri),
+  );
+  return [
+    GoRoute(path: '/', pageBuilder: page),
+    _onboardingRoute(),
+    GoRoute(path: '/share', builder: (context, state) => const ShareRoute()),
     GoRoute(
-      path: path,
-      builder: (context, state) => AdminRoute(uri: state.uri),
+      path: '/settings',
+      redirect: (context, state) => SettingsSection.appearance.path,
     ),
-  for (final path in const [
-    '/s/:id',
-    '/c/:id',
-    // The new chat view of a forum (01 6.8 item 8, M4-41).
-    '/c/:id/new',
-    '/t/:id',
-    '/running',
-    '/running/:id',
-    '/mentions',
-    // "Live" of the sidebar (D12).
-    '/live',
-    '/search',
-    // The terminal view of a host and the hint without one (01 D11, M4-36).
-    '/hosts',
-    '/hosts/:id',
-  ])
-    GoRoute(path: path, builder: _shell),
-];
+    GoRoute(
+      path: '/settings/:section',
+      builder: (context, state) =>
+          SettingsShell(segment: state.pathParameters['section']),
+    ),
+    // The status page of 16 12 (M7-21).
+    GoRoute(
+      path: '/status',
+      builder: (context, state) => const DesktopStatusRoute(),
+    ),
+    // The administration of admin_ui (brief M4-26): the shell parses the rest of the
+    // path and shows "Not found or no access" for a path without a screen.
+    for (final path in const [
+      '/admin',
+      '/admin/:section',
+      '/admin/:section/:id',
+    ])
+      GoRoute(
+        path: path,
+        builder: (context, state) => AdminRoute(uri: state.uri),
+      ),
+    for (final path in const [
+      '/s/:id',
+      '/c/:id',
+      // The new chat view of a forum (01 6.8 item 8, M4-41).
+      '/c/:id/new',
+      '/t/:id',
+      '/running',
+      '/running/:id',
+      '/mentions',
+      // "Live" of the sidebar (D12).
+      '/live',
+      '/search',
+      // The terminal view of a host and the hint without one (01 D11, M4-36).
+      '/hosts',
+      '/hosts/:id',
+    ])
+      GoRoute(path: path, pageBuilder: page),
+  ];
+}
+
+Widget _desktopShell(Uri location) => DesktopShell(location: location);
 
 Widget _shell(BuildContext context, GoRouterState state) =>
-    DesktopShell(location: state.uri);
+    _desktopShell(state.uri);

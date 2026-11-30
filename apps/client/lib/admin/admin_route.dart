@@ -23,6 +23,7 @@ import '../new_agent/new_agent_entry.dart'
     show newAgentHostOf, openNewAgentResult;
 import '../settings/settings_providers.dart' show personTimeZoneProvider;
 import '../status/status_route.dart' show appStatusSourceProvider;
+import 'audit_save_target.dart';
 import 'manifest_file.dart';
 
 part 'admin_route.g.dart';
@@ -155,6 +156,9 @@ class AdminRoute extends ConsumerWidget {
       instanceChanges: db == null
           ? null
           : () => db.instanceDao.watch().skip(1).map((_) {}),
+      // "Export" and "Export as CSV" of the audit log (01 5.2 A6) write through the save
+      // dialog of the channel export (M4-33).
+      saveTarget: auditSaveTargetOf(ref.watch(appPortsProvider).files.picker),
     );
   }
 }

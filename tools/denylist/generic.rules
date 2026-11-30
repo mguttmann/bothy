@@ -20,6 +20,9 @@
 # The scaffold of @grafana/create-plugin types webpack-livereload-plugin with its upstream doc
 # comment, which names the VirtualBox host address as an example hostname (M7-25).
 @exclude-path: plugins/grafana-bothy-live/.config/types/webpack-plugins.d.ts
+# The license texts of bundled native code ship verbatim, with their authors' addresses
+# (AUD-PKG-Q09/10).
+@exclude-path: apps/client/assets/licenses/*
 
 # macOS home directories. The character class keeps this file from matching itself in
 # other scanners; placeholders with angle brackets stay allowed. `/Users` is matched with its
