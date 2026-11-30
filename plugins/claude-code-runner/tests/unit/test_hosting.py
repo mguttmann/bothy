@@ -31,6 +31,7 @@ from claude_code_runner.hosting import (
     HostedConnection,
     HostedToken,
     refresh_at,
+    renew_latest,
 )
 
 pytestmark = pytest.mark.anyio
@@ -83,6 +84,15 @@ def test_refresh_point_is_a_fraction_of_the_lifetime_before_the_expiry() -> None
     point = refresh_at(created, expires)
     assert point == expires - timedelta(hours=24) * TOKEN_REFRESH_FRACTION
     assert created < point < expires
+
+
+def test_the_renewal_window_is_the_one_of_26_3_3() -> None:
+    # 26 3.3 item 2: the next token at a quarter of the lifetime left; a running turn postpones
+    # it at most until an eighth is left (issue 1467).
+    created = datetime(2026, 11, 6, 10, 0, tzinfo=UTC)
+    expires = created + timedelta(hours=24)
+    assert refresh_at(created, expires) == expires - timedelta(hours=6)
+    assert renew_latest(created, expires) == expires - timedelta(hours=3)
 
 
 def test_a_hosted_token_never_shows_its_value() -> None:

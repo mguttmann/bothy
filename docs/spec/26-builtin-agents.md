@@ -143,6 +143,10 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
    the audit details, decisions.d/A1-03.md D-A1-03-9) and returns the token once.
 2. **Keep.** The runner keeps the token in memory only, never in a file, a log, the turn record or
    the environment of a turn, and fetches a new one before `expires_at` and after its own restart.
+   It fetches the next one when a quarter of the token's lifetime is left; since the issue
+   closes the old token's connection (item 1) and with it the agent's running turns, a turn of
+   the agent that runs then postpones the fetch until no turn runs, at most until an eighth of
+   the lifetime is left (issue 1467).
    Because the token is bound to the runner's DPoP key, a copy of it without that key connects to
    nothing.
 3. **Revoke.** All tokens of a hosted agent are revoked, and its connections closed with `4012`,

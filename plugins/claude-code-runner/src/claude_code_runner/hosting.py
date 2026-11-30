@@ -171,6 +171,15 @@ and ``expires_at``. A quarter leaves room for many attempts with the SDK's retry
 server is briefly unreachable, while each token still serves most of its lifetime, so the server
 issues few tokens."""
 
+TOKEN_RENEW_LATEST_FRACTION = 0.125
+"""How much of a hosted token's lifetime is left at the latest renewal (issue 1467).
+
+The next token revokes the old one and closes its connection (26 3.3 item 1), which cancels the
+agent's running turns, so the renewal waits from its point (`TOKEN_REFRESH_FRACTION`) until no
+turn of the agent runs, but no longer than until an eighth of the lifetime is left (three hours
+of the default ``agents.hosted_token_ttl`` of 24h). The other half of the renewal window stays
+for the attempts of an issue while the server is briefly unreachable."""
+
 _REVOKED = 4012
 """The close code of a revoked token (04 6): the agent waits for the next list."""
 
@@ -190,6 +199,19 @@ def _refuse(code: str, reason: str, ids: Mapping[str, Any]) -> NoReturn:
 
 def _warn(event: str, **ids: object) -> None:
     _LOG.warning(json.dumps({"event": event, **{k: str(v) for k, v in ids.items()}}))
+
+
+def renew_latest(created_at: datetime, expires_at: datetime) -> datetime:
+    """Return the latest renewal: `TOKEN_RENEW_LATEST_FRACTION` before expiry (issue 1467).
+
+    Args:
+        created_at: The token's ``created_at``.
+        expires_at: The token's ``expires_at``.
+
+    Returns:
+        The point in time, after `refresh_at` and before the expiry.
+    """
+    return expires_at - (expires_at - created_at) * TOKEN_RENEW_LATEST_FRACTION
 
 
 def refresh_at(created_at: datetime, expires_at: datetime) -> datetime:
@@ -355,11 +377,14 @@ class HostedToken:
         secret: The token.
         expires_at: Its ``expires_at``; ``None`` when the server named none.
         refresh_at: When the next one is fetched (`refresh_at`); ``None`` without an expiry.
+        renew_latest: Until when a running turn of the agent postpones that (`renew_latest`);
+            ``None`` without an expiry.
     """
 
     secret: Secret = field(repr=False)
     expires_at: datetime | None
     refresh_at: datetime | None
+    renew_latest: datetime | None = None
 
 
 async def issue_token(client: Client, agent_id: UUID) -> HostedToken:
@@ -390,6 +415,7 @@ async def issue_token(client: Client, agent_id: UUID) -> HostedToken:
         Secret(created.secret),
         expires_at=expires,
         refresh_at=None if expires is None else refresh_at(meta.created_at, expires),
+        renew_latest=None if expires is None else renew_latest(meta.created_at, expires),
     )
 
 
@@ -948,6 +974,10 @@ class HostedHandler(AgentHandler):
             state.close()
             remove_run_files(self._state_dir, state.run_id)
 
+    def busy(self) -> bool:
+        """Whether a run of the agent is being prepared or runs a turn on this runner."""
+        return bool(self._runs)
+
     def _resolver(self) -> Callable[[str], str]:
         """The resolver of this agent's ``secret_ref`` values (26 5.1 item 3)."""
         runner = self._ctx.runner
@@ -1228,12 +1258,24 @@ class HostedConnection:
         return None
 
     async def _renew(self, adapter: Adapter, token: HostedToken) -> None:
-        """At the token's renewal point fetch the next one, then reconnect with it."""
+        """At the token's renewal point fetch the next one, then reconnect with it.
+
+        The next token closes the connection of this one, which cancels the agent's running
+        turns, so from the renewal point on the renewal waits until no turn of the agent runs,
+        at most until the token's latest renewal (`TOKEN_RENEW_LATEST_FRACTION`, issue 1467).
+        """
         if token.refresh_at is None:
             return
         clock = self._ctx.clock
         while clock.now() < token.refresh_at:
             await clock.sleep((token.refresh_at - clock.now()).total_seconds())
+        latest = token.renew_latest
+        if self.handler.busy() and latest is not None and clock.now() < latest:
+            _log("hosted_token_renewal_postponed", agent_id=self.agent_id)
+            while self.handler.busy() and clock.now() < latest:
+                await clock.sleep(
+                    min(self._ctx.poll_interval, (latest - clock.now()).total_seconds())
+                )
         self._issuing = True
         try:
             new = await self._issue()

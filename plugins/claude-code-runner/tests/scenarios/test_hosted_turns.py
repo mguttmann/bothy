@@ -32,6 +32,7 @@ from bothy_sdk.testing._patience import PATIENCE
 from hosting_world import HostedBackend, HostingWorld, hosting_world
 
 from claude_code_runner.causes import cause, definition_refused
+from claude_code_runner.hosting import TOKEN_RENEW_LATEST_FRACTION, TOKEN_REFRESH_FRACTION
 from claude_code_runner.materialize import SETTINGS
 from scenarios import conftest as scenarios
 from scenarios.conftest import LogLines
@@ -189,6 +190,44 @@ async def test_a_hosted_turn_answers_in_its_folder(world: HostingWorld) -> None:
     assert (agent / "CLAUDE.md").read_text() == "You help Alex write release notes.\n"
     assert json.loads((control / "settings.json").read_text()) == SETTINGS
     assert backend.fake.run_state(run.run_id).starts == 1
+
+
+async def _gated_turn_at_the_renewal_point(world: HostingWorld) -> tuple[HostedBackend, Any, Path]:
+    """A hosted turn that waits on its gate when the token's renewal point passes."""
+    world.server.ttl = 100.0
+    backend = await _hosted(world, "scoped", None)
+    backend.fake.set_definition(_definition(world, backend.agent_id), announce=False)
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="plain", turn_gate=str(gate))
+    await world.start()
+    await world.until(lambda: bool(_beats(backend)))
+    run = await backend.fake.trigger("Hello")
+    await world.until(lambda: len(world.calls("gate_wait")) == 1)
+    await backend.fake.pass_time(100 * (1 - TOKEN_REFRESH_FRACTION) + 1)
+    return backend, run, gate
+
+
+async def test_the_renewal_waits_for_a_running_turn(world: HostingWorld) -> None:
+    # Issue 1467: the next token revokes the old one and closes its connection, which once
+    # cancelled the agent's running turn. The renewal now waits until no turn runs.
+    backend, run, gate = await _gated_turn_at_the_renewal_point(world)
+    await backend.fake.pass_time(1)
+    assert len(backend.tokens) == 1
+    assert backend.fake.run_state(run.run_id).state == "running"
+    world.release(gate)
+    assert await _ended(world, backend, run.run_id) == "completed"
+    await world.until(lambda: len(backend.tokens) == 2)
+    assert [c.get("signal") for c in world.calls("turn_end")] == [None]
+    count = len(_beats(backend))
+    await world.until(lambda: len(_beats(backend)) > count)  # connected with the new one
+
+
+async def test_the_renewal_waits_no_longer_than_its_latest_point(world: HostingWorld) -> None:
+    backend, _, gate = await _gated_turn_at_the_renewal_point(world)
+    latest = 100 * (1 - TOKEN_RENEW_LATEST_FRACTION)
+    await backend.fake.pass_time(latest - 100 * (1 - TOKEN_REFRESH_FRACTION))
+    await world.until(lambda: len(backend.tokens) == 2)
+    world.release(gate)
 
 
 async def test_the_per_turn_mcp_file_holds_the_secret_during_the_turn(

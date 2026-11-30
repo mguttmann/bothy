@@ -962,7 +962,10 @@ and served channels are byte for byte those of the runner before stage A1 (the f
   writes; a restart fetches new ones. The runner fetches the next token when the share
   `TOKEN_REFRESH_FRACTION` (`hosting.py`) of the token's lifetime (the server's
   `agents.hosted_token_ttl`) is left (`hosted_token_refreshed`);
-  the server revokes the old one, and the agent reconnects with the new one. A failed fetch logs
+  the server revokes the old one, and the agent reconnects with the new one. Because that
+  closes the old connection and with it the agent's running turns, a run of the agent on this
+  runner postpones the fetch until none runs (`hosted_token_renewal_postponed`), at most until
+  the share `TOKEN_RENEW_LATEST_FRACTION` of the lifetime is left (issue 1467). A failed fetch logs
   its problem code (`hosted_token_issue_failed`) and is tried again with the SDK's backoff. A
   connection closed with `4012` (the agent was disabled, moved to another runner, or a token of
   this runner was revoked) drops the agent until the next list names it again.
