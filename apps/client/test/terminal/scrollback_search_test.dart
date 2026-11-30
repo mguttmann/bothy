@@ -5,7 +5,6 @@
 // not on every rebuild, and a matching line jumps the view to its place.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:domain/domain.dart' show AppConfig, AppConfigValues;
 import 'package:flutter/material.dart';
