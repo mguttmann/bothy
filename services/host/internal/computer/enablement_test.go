@@ -322,6 +322,20 @@ func TestAccountNamesMatchWithoutCase(t *testing.T) {
 	}
 }
 
+func TestALaterRequestInAnotherSpellingWins(t *testing.T) {
+	b := newBook(t)
+	b.grant(t, "Alex", true, 1)
+	h := startHello(false, 0)
+	h.OSAccount = "Alex"
+	wantEnable(t, b.open().Hello(h), 1)
+	b.open().State("Alex", true, 1)
+	b.grant(t, "alex", false, 2)
+	d := b.open().Hello(Hello{Op: OpHello, Enabled: true, Generation: 1, OSAccount: "Alex", StoredOn: boolp(true)})
+	if _, ok := d.Send.(Disable); !ok || d.Enabled {
+		t.Fatalf("decision = %#v, want a disable", d)
+	}
+}
+
 func TestStaleRequestStaysUnappliedAlsoWithAStoredSwitchOn(t *testing.T) {
 	b := newBook(t)
 	b.grant(t, "alex", true, 3)

@@ -158,9 +158,6 @@ func NextGrantGeneration(r Record, g Grants, account string) (int64, error) {
 // Windows treats them (the helper reports its own spelling). Of several spellings the highest
 // generation counts.
 func LookupGrant(g Grants, account string) (Grant, bool) {
-	if v, ok := g.Accounts[account]; ok {
-		return v, true
-	}
 	var out Grant
 	found := false
 	for name, v := range g.Accounts {

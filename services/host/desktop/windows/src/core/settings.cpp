@@ -29,16 +29,20 @@ std::optional<std::int64_t> admin_grant_from(std::string_view text, const std::s
   if (version == nullptr || !version->is_integer() || version->as_integer() != 1) return std::nullopt;
   const json::Value* accounts = v->find("accounts");
   if (accounts == nullptr || !accounts->is_object()) return std::nullopt;
-  // Account names match without regard to case, as Windows and the host service treat them.
-  const json::Value* entry = accounts->find(account);
-  if (entry == nullptr) {
-    auto lower = [](std::string s) {
-      for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-      return s;
-    };
-    for (const json::Value::Member& m : accounts->as_object())
-      if (lower(m.first) == lower(account)) entry = &m.second;
-  }
+  // Account names match without regard to case, as Windows and the host service treat them; of
+  // several spellings the highest generation counts.
+  auto lower = [](std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+  };
+  auto generation_of = [](const json::Value& v) -> std::int64_t {
+    const json::Value* g = v.is_object() ? v.find("generation") : nullptr;
+    return g != nullptr && g->is_integer() ? g->as_integer() : 0;
+  };
+  const json::Value* entry = nullptr;
+  for (const json::Value::Member& m : accounts->as_object())
+    if (lower(m.first) == lower(account) && (entry == nullptr || generation_of(m.second) > generation_of(*entry)))
+      entry = &m.second;
   if (entry == nullptr || !entry->is_object()) return std::nullopt;
   const json::Value* enabled = entry->find("enabled");
   const json::Value* generation = entry->find("generation");

@@ -144,6 +144,10 @@ final class EnablementTests: XCTestCase {
         XCTAssertNil(store.adminGrant(account: "kim"), "generation 0")
         XCTAssertNil(store.adminGrant(account: "robin"), "another account")
         XCTAssertEqual(store.adminGrant(account: "ALEX"), 4, "names match without case")
+        try Data(
+            #"{"v":1,"accounts":{"Alex":{"enabled":true,"generation":1},"alex":{"enabled":false,"generation":2}}}"#.utf8
+        ).write(to: grants)
+        XCTAssertNil(store.adminGrant(account: "Alex"), "the later request of another spelling wins")
         try Data(#"{"v":2,"accounts":{"alex":{"enabled":true,"generation":4}}}"#.utf8).write(to: grants)
         XCTAssertNil(store.adminGrant(account: "alex"), "an unknown version")
     }

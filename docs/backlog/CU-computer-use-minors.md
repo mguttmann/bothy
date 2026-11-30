@@ -183,3 +183,12 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - A failed save of the record is retried only at the next use of the record; a restart of the
       host service before that loses the change (a remote disable then still holds on the
       server and in the helper, which received it).
+- FIX-CU-ENABLE-PROOF (delta red team of fe6fde246, 30.11.):
+    - Changes taken while the record file cannot be read (a remote disable, a click, applied
+      requests) live in memory only; when the file reads again, `load` replaces them with the file.
+    - An administrator's request for a helper already on at a remotely disabled generation records
+      "on by admin" at that generation; the next reconnect gets `disable` (fails safe).
+    - `takeState` takes a switch-on into the mirror that the record refused because of `disabled`;
+      the server refuses a session at that generation.
+    - Account names that differ only in case share one record entry; on Linux they would be two
+      accounts (only the test backend runs there).

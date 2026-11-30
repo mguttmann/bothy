@@ -35,6 +35,17 @@ func validAccountName(s string) bool {
 	return true
 }
 
+// setGrant puts the request for account into g; an older request under another spelling of the
+// account goes, so one spelling per account stays (FIX-CU-ENABLE-PROOF).
+func setGrant(g computer.Grants, account string, req computer.Grant) {
+	for name := range g.Accounts {
+		if strings.EqualFold(name, account) {
+			delete(g.Accounts, name)
+		}
+	}
+	g.Accounts[account] = req
+}
+
 // cmdComputer is "computer enable --account <name>" and "computer disable --account <name>"
 // (decisions.d/FIX-CU-ENABLE-PROOF.md): the administrator's way to switch computer control on or
 // off for an account on a machine nobody sits at. It writes the request into the grants file next
@@ -92,7 +103,7 @@ func cmdComputer(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		_, _ = fmt.Fprintf(stderr, "bothy-host computer: %v\n", err)
 		return exitFailed
 	}
-	grants.Accounts[*account] = computer.Grant{Enabled: verb == "enable", Generation: gen}
+	setGrant(grants, *account, computer.Grant{Enabled: verb == "enable", Generation: gen})
 	if err := computer.WriteGrantsFile(path, grants); err != nil {
 		_, _ = fmt.Fprintf(stderr, "bothy-host computer: %v\n", err)
 		return exitFailed

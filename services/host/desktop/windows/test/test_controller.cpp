@@ -209,6 +209,8 @@ CHECK_TEST(admin_grant_file_is_read_for_the_account) {
   CHECK(!admin_grant_from(R"({"v":2,"accounts":{"alex":{"enabled":true,"generation":4}}})", "alex"));
   CHECK(!admin_grant_from("not json", "alex"));
   CHECK(admin_grant_from(text, "ALEX") == std::optional<std::int64_t>(4));  // names without case
+  // Of several spellings the highest generation counts: a later request to switch off wins.
+  CHECK(!admin_grant_from(R"({"v":1,"accounts":{"Alex":{"enabled":true,"generation":1},"alex":{"enabled":false,"generation":2}}})", "Alex"));
 }
 
 CHECK_TEST(hello_is_followed_by_secure_desktop_state) {

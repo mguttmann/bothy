@@ -81,6 +81,21 @@ func TestComputerEnableWritesTheRequestAndRestarts(t *testing.T) {
 	}
 }
 
+func TestComputerRequestKeepsOneSpelling(t *testing.T) {
+	f, grants := computerFake(t)
+	sys.isAdmin = func() bool { return true }
+	if code, _, _ := runCmd("computer", "enable", "--account", "Alex", "--config", f.cfg); code != 0 {
+		t.Fatal(code)
+	}
+	if code, _, _ := runCmd("computer", "disable", "--account", "alex", "--config", f.cfg); code != 0 {
+		t.Fatal(code)
+	}
+	g := readGrants(t, grants)
+	if len(g.Accounts) != 1 || g.Accounts["alex"].Enabled || g.Accounts["alex"].Generation != 2 {
+		t.Fatalf("grants = %+v, want only the later request of alex", g.Accounts)
+	}
+}
+
 func TestComputerEnableRefusals(t *testing.T) {
 	f, grants := computerFake(t)
 	sys.isAdmin = func() bool { return true }
