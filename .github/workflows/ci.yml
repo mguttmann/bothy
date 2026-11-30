@@ -1550,13 +1550,15 @@ jobs:
       - name: host trial (Windows)
         shell: bash
         run: uv run --project tools --locked --quiet python tools/distribution/hostdist.py windows-trial --out "$RUNNER_TEMP/trial-host-windows"
-      # The unit tests of every package of the host service on Windows (#1090,
-      # docs/decisions.d/AUD-PKG-Q21-host-and-crosscut.md); a step of its own after the trial, so
-      # both results show. Windows has no cgo for the race detector.
+      # The unit tests of the host service packages that pass on Windows (#1090,
+      # docs/decisions.d/AUD-PKG-Q21-host-and-crosscut.md AUD-PKG-Q21/6); the tests of the other
+      # packages simulate Unix systems or modes and are plan row Q21-P3. The same list as in
+      # host-platform.yml. A step of its own after the trial, so both results show; Windows has no
+      # cgo for the race detector.
       - name: Unit tests of the host service (Windows)
         if: ${{ !cancelled() }}
         shell: bash
-        run: cd services/host && go test -count=1 ./...
+        run: cd services/host && go test -count=1 ./cmd/bothy-computer-mcp/... ./internal/buildinfo/... ./internal/clock/... ./internal/computer/... ./internal/confirm/... ./internal/fingerprint/... ./internal/frame/... ./internal/localchan/... ./internal/noise/... ./internal/platform/testkit/... ./internal/pty/... ./internal/session/...
 
   apps-android-26:
     name: apps (Android API 26)

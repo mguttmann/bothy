@@ -49,10 +49,9 @@ E2E in CI:
 
 Platform runs (V1-13, next to the list in docs/decisions.d/AUD-misc-misc-01.md):
 
-- Windows unit tests (`testing-9`): run `go test ./...` of `services/host` once on
-  `windows-2025`, read which tests fail, and remove their Unix path assumptions or mark the
-  tests that belong to another system with a build constraint; then widen the step of
-  `host-platform.yml` to every package.
+- Windows unit tests (`testing-9`): the run of `go test ./...` on `windows-2025` is recorded
+  (AUD-PKG-Q21/6); the packages that pass run in `host-trial-windows` and `host-platform.yml`,
+  and the other thirteen are plan row Q21-P3 (docs/decisions.d/AUD-PKG-Q21-host-and-crosscut.md).
 - A run on Windows 11: add `windows-11-arm` to the matrix of `host-platform.yml` once the job on
   `windows-2025` passes. Windows 10 has no hosted runner.
 - The platform suite as a job of the plan for changes of `services/host`, once each system has a

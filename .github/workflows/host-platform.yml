@@ -61,14 +61,13 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: cd services/host && go test -race -count=1 ./...
-      # The packages of the terminal sessions (M2-45) and the local channel whose tests run on
-      # Windows (its pipes, V1-13/9); the tests of the other M2-42 packages and of
-      # internal/profiles simulate Unix paths and do not run on Windows yet (open with plan row
-      # V1-13: docs/decisions.d/AUD-misc-testing-01.md, "Open").
+      # The packages whose tests pass on Windows, the same list as the job host-trial-windows of
+      # ci.yml (AUD-PKG-Q21/6); the tests of the other packages simulate Unix systems or modes and
+      # are plan row Q21-P3 (docs/decisions.d/AUD-PKG-Q21-host-and-crosscut.md).
       - name: Unit tests (Windows, runner user)
         if: runner.os == 'Windows'
         shell: bash
-        run: cd services/host && go test -count=1 ./internal/session/... ./internal/pty/... ./internal/confirm/... ./internal/localchan/...
+        run: cd services/host && go test -count=1 ./cmd/bothy-computer-mcp/... ./internal/buildinfo/... ./internal/clock/... ./internal/computer/... ./internal/confirm/... ./internal/fingerprint/... ./internal/frame/... ./internal/localchan/... ./internal/noise/... ./internal/platform/testkit/... ./internal/pty/... ./internal/session/...
       # The edit of the configuration keeps its owner (V1-13/24); a step of its own, so it runs
       # also when the step before failed.
       - name: Owner of the edited configuration (Windows, runner user)
