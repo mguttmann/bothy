@@ -12295,4 +12295,43 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'The billing source is unknown';
+
+  @override
+  String hostTerminalSessionRow(
+    String person,
+    String device,
+    String profile,
+    String when,
+    String state,
+  ) {
+    return '$person on $device, $profile, since $when, $state';
+  }
+
+  @override
+  String hostTerminalSessionState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'opening': 'opening',
+      'active': 'attached',
+      'detached': 'detached',
+      'other': 'unknown state',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get hostTerminalSessionEnd => 'End';
+
+  @override
+  String hostTerminalSessionEndTitle(String person) {
+    return 'End the terminal session of $person?';
+  }
+
+  @override
+  String get hostTerminalSessionEndBody =>
+      'The session ends at once on the host, and the programs running in it stop.';
+
+  @override
+  String hostTerminalSessionEnded(String person) {
+    return 'The terminal session of $person has ended.';
+  }
 }

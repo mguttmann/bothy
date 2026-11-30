@@ -3234,5 +3234,11 @@
   "agentDegradedRuntimeVersionUnsupported": "Die Version der Laufzeit wird nicht unterstützt",
   "agentDegradedBackgroundUnavailable": "Hintergrund-Sitzungen sind nicht verfügbar",
   "agentDegradedBusyModeInvalid": "Kein Modus für Nachrichten während eines Laufs eingestellt",
-  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt"
+  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt",
+  "hostTerminalSessionRow": "{person} auf {device}, {profile}, seit {when}, {state}",
+  "hostTerminalSessionState": "{state, select, opening{wird geöffnet} active{verbunden} detached{getrennt} other{unbekannter Zustand}}",
+  "hostTerminalSessionEnd": "Beenden",
+  "hostTerminalSessionEndTitle": "Terminal-Sitzung von {person} beenden?",
+  "hostTerminalSessionEndBody": "Die Sitzung endet sofort auf dem Rechner, und die Programme darin werden beendet.",
+  "hostTerminalSessionEnded": "Die Terminal-Sitzung von {person} ist beendet."
 }

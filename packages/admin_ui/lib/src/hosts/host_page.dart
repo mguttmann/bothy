@@ -23,12 +23,13 @@ import 'llm_login_section.dart';
 import 'pairing_wizard.dart';
 import 'server_host_section.dart';
 import 'session_users_section.dart';
+import 'terminal_sessions_section.dart';
 
 /// The host [hostId]: state, assignee, platform and version of the host service, connection,
 /// fingerprint and key generation, LLM login ([LlmLoginSection]), the server host
 /// ([ServerHostSection]), check results ([DoctorResults]), profiles, grants
-/// ([HostGrantsSection]), session users ([SessionUsersSection]), the count of open terminal
-/// sessions, computer control ([HostComputerSection], CU-07) and the state actions
+/// ([HostGrantsSection]), session users ([SessionUsersSection]), the open terminal sessions
+/// with "End" ([TerminalSessionsSection]), computer control ([HostComputerSection], CU-07) and the state actions
 /// ([HostStateActions]).
 ///
 /// The check results name session users; for a name without a valid assignment the page reads
@@ -75,7 +76,6 @@ class _HostDetailState extends State<HostDetail>
   AdminHost? _host;
   Object? _error;
   List<AdminPerson> _people = const [];
-  int? _sessions;
   Map<String, String> _former = const {};
   bool _auditFailed = false;
 
@@ -92,10 +92,9 @@ class _HostDetailState extends State<HostDetail>
   void didUpdateWidget(HostDetail old) {
     super.didUpdateWidget(old);
     if (old.hostId != widget.hostId) {
-      // Nothing of the former host stays: its record, its sessions and its audit history.
+      // Nothing of the former host stays: its record and its audit history.
       _host = null;
       _error = null;
-      _sessions = null;
       _former = const {};
       _auditFailed = false;
       _historyFor.clear();
@@ -113,17 +112,10 @@ class _HostDetailState extends State<HostDetail>
       } on Object {
         people = const [];
       }
-      int? sessions;
-      try {
-        sessions = await r.openSessions(widget.hostId);
-      } on Object {
-        sessions = null;
-      }
       if (!mounted) return;
       setState(() {
         _host = host;
         _people = people;
-        _sessions = sessions;
         _error = null;
       });
       await _history(host);
@@ -506,15 +498,17 @@ class _HostDetailState extends State<HostDetail>
                 onChanged: _changed,
               ),
             ),
-          if (_sessions case final count?)
-            _field(
-              l.hostFieldSessions,
-              Text(
-                l.hostSessionsCount(count),
-                key: const ValueKey('host.sessions'),
-                style: body,
-              ),
+          _field(
+            l.hostFieldSessions,
+            TerminalSessionsSection(
+              repository: widget.repository,
+              host: h,
+              people: _people,
+              timeZone: widget.timeZone,
+              clock: widget.clock,
+              onChanged: widget.onChanged,
             ),
+          ),
         ],
       ],
     );

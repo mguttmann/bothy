@@ -18284,5 +18284,69 @@
   "agentDegradedBillingEvidenceUnknown": "The billing source is unknown",
   "@agentDegradedBillingEvidenceUnknown": {
     "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
+  },
+  "hostTerminalSessionRow": "{person} on {device}, {profile}, since {when}, {state}",
+  "@hostTerminalSessionRow": {
+    "description": "One open terminal session in the list of the host page A8: person, device, profile, start and state.",
+    "placeholders": {
+      "person": {
+        "type": "String",
+        "example": "Sam"
+      },
+      "device": {
+        "type": "String",
+        "example": "Laptop"
+      },
+      "profile": {
+        "type": "String",
+        "example": "Shell"
+      },
+      "when": {
+        "type": "String",
+        "example": "Today 09:30"
+      },
+      "state": {
+        "type": "String",
+        "example": "attached"
+      }
+    }
+  },
+  "hostTerminalSessionState": "{state, select, opening{opening} active{attached} detached{detached} other{unknown state}}",
+  "@hostTerminalSessionState": {
+    "description": "State of an open terminal session in the list of the host page A8 (24 section 5).",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "active"
+      }
+    }
+  },
+  "hostTerminalSessionEnd": "End",
+  "@hostTerminalSessionEnd": {
+    "description": "Button that ends one terminal session of the host page A8."
+  },
+  "hostTerminalSessionEndTitle": "End the terminal session of {person}?",
+  "@hostTerminalSessionEndTitle": {
+    "description": "Title of the confirmation that ends one terminal session.",
+    "placeholders": {
+      "person": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
+  },
+  "hostTerminalSessionEndBody": "The session ends at once on the host, and the programs running in it stop.",
+  "@hostTerminalSessionEndBody": {
+    "description": "Body of the confirmation that ends one terminal session."
+  },
+  "hostTerminalSessionEnded": "The terminal session of {person} has ended.",
+  "@hostTerminalSessionEnded": {
+    "description": "Notice after an owner ended a terminal session.",
+    "placeholders": {
+      "person": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
   }
 }

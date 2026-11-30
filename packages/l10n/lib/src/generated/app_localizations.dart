@@ -19531,6 +19531,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// One open terminal session in the list of the host page A8: person, device, profile, start and state.
+  ///
+  /// In en, this message translates to:
+  /// **'{person} on {device}, {profile}, since {when}, {state}'**
+  String hostTerminalSessionRow(
+    String person,
+    String device,
+    String profile,
+    String when,
+    String state,
+  );
+
+  /// State of an open terminal session in the list of the host page A8 (24 section 5).
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, opening{opening} active{attached} detached{detached} other{unknown state}}'**
+  String hostTerminalSessionState(String state);
+
+  /// Button that ends one terminal session of the host page A8.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get hostTerminalSessionEnd;
+
+  /// Title of the confirmation that ends one terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'End the terminal session of {person}?'**
+  String hostTerminalSessionEndTitle(String person);
+
+  /// Body of the confirmation that ends one terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'The session ends at once on the host, and the programs running in it stop.'**
+  String get hostTerminalSessionEndBody;
+
+  /// Notice after an owner ended a terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'The terminal session of {person} has ended.'**
+  String hostTerminalSessionEnded(String person);
 }
 
 class _AppLocalizationsDelegate

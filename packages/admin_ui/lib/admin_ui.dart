@@ -216,6 +216,7 @@ export 'src/hosts/llm_login_section.dart';
 export 'src/hosts/pairing_wizard.dart';
 export 'src/hosts/server_host_section.dart';
 export 'src/hosts/session_users_section.dart';
+export 'src/hosts/terminal_sessions_section.dart';
 export 'src/import/import_channel_table.dart';
 export 'src/import/import_controller.dart';
 export 'src/import/import_create_dialog.dart';

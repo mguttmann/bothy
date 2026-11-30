@@ -195,6 +195,53 @@ final class AdminHostComputer {
   final bool locked;
 }
 
+/// The state of an open terminal session (`TerminalSessionState` without `closed`, 24 5).
+enum AdminTerminalSessionState {
+  /// The session is being set up.
+  opening,
+
+  /// A client is attached.
+  active,
+
+  /// No client is attached; the session keeps running.
+  detached,
+
+  /// A value of a newer server.
+  unknown,
+}
+
+/// A terminal session on a host that is not closed (`TerminalSession`), as the owner's list
+/// of the host page shows it (01 3.8 "owners end any session"; 24 5).
+final class AdminTerminalSession {
+  /// Creates the session.
+  const AdminTerminalSession({
+    required this.id,
+    required this.userId,
+    required this.deviceId,
+    required this.profile,
+    required this.state,
+    required this.openedAt,
+  });
+
+  /// The session ID.
+  final String id;
+
+  /// The person who opened it.
+  final String userId;
+
+  /// The device it was opened from.
+  final String deviceId;
+
+  /// The profile name, for example `shell`.
+  final String profile;
+
+  /// Its state.
+  final AdminTerminalSessionState state;
+
+  /// When it was opened.
+  final DateTime openedAt;
+}
+
 /// A computer session of the signed-in owner that is not closed (`ComputerSession`, 27 8);
 /// metadata only, never an image.
 final class AdminComputerSession {
@@ -524,6 +571,14 @@ abstract interface class HostsRepository {
   /// The number of terminal sessions on [hostId] that are not closed (`listTerminalSessions`).
   Future<int> openSessions(String hostId);
 
+  /// The terminal sessions on [hostId] that are not closed, oldest first
+  /// (`listTerminalSessions`; an owner sees every person's sessions).
+  Future<List<AdminTerminalSession>> terminalSessions(String hostId);
+
+  /// Ends the terminal session [sessionId] with [reason] (`closeTerminalSession`,
+  /// `terminal.close`, no step-up; an owner ends any session, `closed_by_owner`, 24 5).
+  Future<void> closeTerminalSession(String sessionId, {required String reason});
+
   /// The signed-in owner's computer session on [hostId] that is not closed, or null
   /// (`listComputerSessions`, 27 12.2; one controller per host, 27 8.5).
   Future<AdminComputerSession?> liveComputerSession(String hostId);
@@ -775,6 +830,54 @@ final class ApiHostsRepository implements HostsRepository {
       cursor = page.nextCursor;
     } while (cursor != null);
     return count;
+  });
+
+  @override
+  Future<List<AdminTerminalSession>> terminalSessions(
+    String hostId,
+  ) => _call(() async {
+    final out = <AdminTerminalSession>[];
+    String? cursor;
+    do {
+      final page = (await _api.getTerminalApi().listTerminalSessions(
+        cursor: cursor,
+        hostId: hostId,
+      )).data!;
+      for (final s in page.items) {
+        if (s.state == TerminalSessionState.closed) continue;
+        out.add(
+          AdminTerminalSession(
+            id: s.id,
+            userId: s.userId,
+            deviceId: s.deviceId,
+            profile: s.profile,
+            state: switch (s.state) {
+              TerminalSessionState.opening => AdminTerminalSessionState.opening,
+              TerminalSessionState.active => AdminTerminalSessionState.active,
+              TerminalSessionState.detached =>
+                AdminTerminalSessionState.detached,
+              _ => AdminTerminalSessionState.unknown,
+            },
+            openedAt: s.openedAt,
+          ),
+        );
+      }
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    out.sort((a, b) => a.openedAt.compareTo(b.openedAt));
+    return out;
+  });
+
+  @override
+  Future<void> closeTerminalSession(
+    String sessionId, {
+    required String reason,
+  }) => _call(() async {
+    await _api.getTerminalApi().closeTerminalSession(
+      sessionId: sessionId,
+      reasonBody: ReasonBody((b) => b..reason = reason),
+      idempotencyKey: _newKey(),
+    );
   });
 
   @override
