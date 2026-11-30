@@ -140,7 +140,7 @@ func TestPipeCloseEndsAcceptAtAnyStackDepth(t *testing.T) {
 			if !errors.Is(err, net.ErrClosed) {
 				t.Fatalf("depth %d: Accept after Close: %v, want net.ErrClosed", depth, err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(testkit.Patience):
 			t.Fatalf("depth %d: Close did not end the waiting Accept", depth)
 		}
 	}
