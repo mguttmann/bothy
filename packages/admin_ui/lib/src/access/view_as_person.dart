@@ -32,7 +32,7 @@ class ViewAsPerson extends StatefulWidget {
     required this.repository,
     required this.userId,
     required this.name,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.onExit,
   });

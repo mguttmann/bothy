@@ -24,6 +24,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../../data/agents_repository.dart' show AgentBillingMode;
 import 'agent_edit_changes.dart';
 import 'new_agent_draft.dart';
 import 'new_agent_port.dart';
@@ -214,7 +215,7 @@ final class NewAgentFlow extends ChangeNotifier {
   NewAgentContext? _context;
   NewAgentDraft? _draft;
   HostingRunner? _runner;
-  String _billing = 'organization';
+  AgentBillingMode _billing = AgentBillingMode.organization;
 
   NewAgentState? _agent;
   StoredDefinition? _stored;
@@ -258,7 +259,9 @@ final class NewAgentFlow extends ChangeNotifier {
   void setContext(NewAgentContext value) {
     _context = value;
     _contextFailed = false;
-    if (personalOffer != PersonalOffer.offered) _billing = 'organization';
+    if (personalOffer != PersonalOffer.offered) {
+      _billing = AgentBillingMode.organization;
+    }
     _notify();
   }
 
@@ -387,18 +390,24 @@ final class NewAgentFlow extends ChangeNotifier {
   set runner(HostingRunner? value) {
     if (!canEditHost) return;
     _runner = value;
-    if (personalOffer != PersonalOffer.offered) _billing = 'organization';
+    if (personalOffer != PersonalOffer.offered) {
+      _billing = AgentBillingMode.organization;
+    }
     _notify();
   }
 
   /// The billing mode to set: `organization` (I1 default) or `personal`.
-  String get billing => _billing;
-  set billing(String value) {
+  AgentBillingMode get billing => _billing;
+  set billing(AgentBillingMode value) {
     // An edit keeps the billing mode; "Switch backend" of the agent card changes it (10 9).
     if (_busy || mode == NewAgentMode.edit || mode == NewAgentMode.view) {
       return;
     }
-    if (value == 'personal' && personalOffer != PersonalOffer.offered) return;
+    if (value == AgentBillingMode.unknown) return;
+    if (value == AgentBillingMode.personal &&
+        personalOffer != PersonalOffer.offered) {
+      return;
+    }
     _billing = value;
     _notify();
   }
@@ -409,11 +418,11 @@ final class NewAgentFlow extends ChangeNotifier {
     final c = _context;
     if (c == null) return PersonalOffer.contextUnknown;
     if (!c.onlyOwner) return PersonalOffer.notOnlyOwner;
-    if (r == null || r.billingMode != 'personal') {
+    if (r == null || r.billingMode != AgentBillingMode.personal) {
       return PersonalOffer.runnerNotPersonal;
     }
     if (r.holderId != c.meId) return PersonalOffer.notHolder;
-    if (!r.modesSupported.contains('personal')) {
+    if (!r.modesSupported.contains(AgentBillingMode.personal)) {
       return PersonalOffer.notSupported;
     }
     return PersonalOffer.offered;
@@ -536,8 +545,9 @@ final class NewAgentFlow extends ChangeNotifier {
         _classAfter;
     final after = current.isAbove(target) || (target == current && _classAfter);
     final billingShown =
-        _billing == 'personal' ||
-        (_agent != null && _agent!.billingMode != 'organization');
+        _billing == AgentBillingMode.personal ||
+        (_agent != null &&
+            _agent!.billingMode != AgentBillingMode.organization);
     final channelShown = (d?.channelWanted ?? false) || _channelId != null;
     return [
       NewAgentStep.createAgent,
@@ -581,7 +591,8 @@ final class NewAgentFlow extends ChangeNotifier {
       ),
       NewAgentStep.setBilling =>
         agent.billingMode == _billing &&
-            (_billing != 'personal' || agent.holderId == _runner?.holderId),
+            (_billing != AgentBillingMode.personal ||
+                agent.holderId == _runner?.holderId),
       NewAgentStep.createChannel => _channelId != null,
       NewAgentStep.setOperator => _operatorSet,
     };
@@ -805,7 +816,9 @@ final class NewAgentFlow extends ChangeNotifier {
         _agent = await _port.setBilling(
           await _port.agent(_agent!.id),
           _billing,
-          holderId: _billing == 'personal' ? _runner?.holderId : null,
+          holderId: _billing == AgentBillingMode.personal
+              ? _runner?.holderId
+              : null,
           name: name,
           change: _change,
         );

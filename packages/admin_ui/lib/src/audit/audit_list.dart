@@ -12,18 +12,21 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/problem_banner.dart';
+import '../data/access_repository.dart' show AdminAgent;
 import '../data/admin_repository.dart';
+import '../data/apps_repository.dart' show AppRecord;
+import '../data/audit_repository.dart';
 import 'audit_entry_detail.dart';
 import 'audit_export.dart';
 import 'audit_filters.dart';
-import 'audit_repository.dart';
 import 'chain_check.dart';
 
 /// The audit log of the instance.
 ///
 /// The list is virtualized (only the visible rows are built), newest first, one page at a
 /// time with the server's page size and its cursor ("Load more"). Times show in [timeZone];
-/// the person column names the actor from the people of [repository], else its ID. A tap opens
+/// the actor column names the actor from the people, agents and apps of [repository], else
+/// its ID. A tap opens
 /// the entry's details. Reading needs the step-up of `audit.read`: the server asks, the step-up
 /// dialog appears, and a cancelled one leaves "Try again". A `403` shows the server's reason
 /// and nothing else (15 1 principle 1). The export buttons appear only when the host passes a
@@ -40,7 +43,7 @@ class AuditLogView extends StatefulWidget {
   const AuditLogView({
     super.key,
     required this.repository,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.saveTarget,
   });
@@ -71,6 +74,8 @@ class _AuditLogViewState extends State<AuditLogView> {
   bool _lastMore = false;
   Map<String, String> _names = const {};
   List<AdminPerson> _people = const [];
+  List<AdminAgent> _agents = const [];
+  List<AppRecord> _apps = const [];
 
   bool _started = false;
 
@@ -88,17 +93,37 @@ class _AuditLogViewState extends State<AuditLogView> {
     });
   }
 
+  /// The actors the list names: people, agents and apps. A list the server refuses stays
+  /// empty, and its actors show as IDs.
   Future<void> _loadPeople() async {
-    try {
-      final people = await allPeople(widget.repository);
-      if (!mounted) return;
-      setState(() {
-        _people = people;
-        _names = {for (final p in people) p.id: p.displayName};
-      });
-    } on Object {
-      // Without people the person filter is empty and the list shows actor IDs.
+    Future<List<T>> orEmpty<T>(Future<List<T>> Function() load) async {
+      try {
+        return await load();
+      } on Object {
+        return const [];
+      }
     }
+
+    final r = widget.repository;
+    final people = orEmpty(() => allPeople(r));
+    final agents = orEmpty(r.agents);
+    final apps = orEmpty(r.apps);
+    final loaded = (
+      people: await people,
+      agents: await agents,
+      apps: await apps,
+    );
+    if (!mounted) return;
+    setState(() {
+      _people = loaded.people;
+      _agents = loaded.agents;
+      _apps = loaded.apps;
+      _names = {
+        for (final a in loaded.apps) a.id: a.displayName,
+        for (final a in loaded.agents) a.id: a.displayName,
+        for (final p in loaded.people) p.id: p.displayName,
+      };
+    });
   }
 
   Future<void> _load({bool more = false}) async {
@@ -202,14 +227,19 @@ class _AuditLogViewState extends State<AuditLogView> {
     }
     final entries = _entries;
     final save = widget.saveTarget;
-    return Column(
+    final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         title,
         const SizedBox(height: DsSpace.s12),
         AuditFilters(
-          actions: {...?entries?.map((e) => e.action)}.toList()..sort(),
+          actions: {
+            ...auditLabelledActions,
+            ...?entries?.map((e) => e.action),
+          }.toList()..sort(),
           people: _people,
+          agents: _agents,
+          apps: _apps,
           timeZone: widget.timeZone,
           onChanged: _filterBy,
         ),
@@ -253,47 +283,53 @@ class _AuditLogViewState extends State<AuditLogView> {
               onAction: () => _load(more: _lastMore),
             ),
           ),
-        Expanded(
-          child: entries == null
-              ? const SizedBox.shrink()
-              : entries.isEmpty
-              ? Text(
-                  l.auditEmpty,
-                  key: const ValueKey('audit.empty'),
-                  style: dsTextStyle(DsType.body)
-                      .copyWith(color: colors.textSecondary),
-                )
-              : ListView.builder(
-                  key: const ValueKey('audit.list'),
-                  itemCount: entries.length + (_next == null ? 0 : 1),
-                  itemBuilder: (context, i) {
-                    if (i == entries.length) {
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          key: const ValueKey('audit.more'),
-                          onPressed: _loading ? null : () => _load(more: true),
-                          child: Text(l.adminLoadMore),
-                        ),
-                      );
-                    }
-                    final e = entries[i];
-                    final time = _time(context, e.occurredAt);
-                    final actor = _actor(e);
-                    return _AuditRow(
-                      entry: e,
-                      time: time,
-                      actor: actor,
-                      onOpen: () => AuditEntryDetail.show(
-                        context,
-                        entry: e,
-                        actor: actor,
-                        time: time,
-                      ),
-                    );
-                  },
+      ],
+    );
+    // The filters scroll with the entries, so a tall filter bar (large text, a narrow window)
+    // never pushes the list out of the view; the entries stay virtualized.
+    return CustomScrollView(
+      key: const ValueKey('audit.list'),
+      slivers: [
+        SliverToBoxAdapter(child: header),
+        if (entries != null && entries.isEmpty)
+          SliverToBoxAdapter(
+            child: Text(
+              l.auditEmpty,
+              key: const ValueKey('audit.empty'),
+              style: dsTextStyle(DsType.body)
+                  .copyWith(color: colors.textSecondary),
+            ),
+          )
+        else if (entries != null)
+          SliverList.builder(
+            itemCount: entries.length + (_next == null ? 0 : 1),
+            itemBuilder: (context, i) {
+              if (i == entries.length) {
+                return Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const ValueKey('audit.more'),
+                    onPressed: _loading ? null : () => _load(more: true),
+                    child: Text(l.adminLoadMore),
+                  ),
+                );
+              }
+              final e = entries[i];
+              final time = _time(context, e.occurredAt);
+              final actor = _actor(e);
+              return _AuditRow(
+                entry: e,
+                time: time,
+                actor: actor,
+                onOpen: () => AuditEntryDetail.show(
+                  context,
+                  entry: e,
+                  actor: actor,
+                  time: time,
                 ),
-        ),
+              );
+            },
+          ),
       ],
     );
   }

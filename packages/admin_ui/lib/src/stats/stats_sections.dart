@@ -14,8 +14,8 @@ import 'package:bothy_viz/bothy_viz.dart';
 import 'package:design_system/design_system.dart' show dsReasonText;
 import 'package:l10n/l10n.dart';
 
+import '../data/stats_source.dart';
 import 'stats_range.dart';
-import 'stats_source.dart';
 
 /// One part of a bar: its [value] (the length), the [text] of the value and its color, either a
 /// run [state] (completed, failed, cancelled) or a position in the series roles [colorIndex].

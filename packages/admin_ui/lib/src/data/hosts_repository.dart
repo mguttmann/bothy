@@ -17,8 +17,8 @@ import 'self_repository.dart';
 
 /// The reference default of `terminal.fingerprint_confirm_chars` (24 17). The server sends
 /// neither this value nor a hint of it before the first attempt; a prefix of another length
-/// answers `400 validation_failed` (`invalid_format`), which the screen shows. The constant
-/// only names the number in the field's help text.
+/// answers `400 validation_failed` (`invalid_format`), which the screen shows. The screen
+/// states no number (an instance may configure another one); tests use the constant.
 const int fingerprintConfirmCharsDefault = 8;
 
 /// The life cycle of a host (`HostState`, 24 3.1).
@@ -51,7 +51,11 @@ enum HostLlmLogin {
   personal('personal'),
 
   /// An organization API key of the host service.
-  organization('organization');
+  organization('organization'),
+
+  /// A value of a newer server this build does not know; shown as unknown, never as `none`
+  /// (issue #1206), and never sent.
+  unknown('unknown');
 
   const HostLlmLogin(this.wire);
 
@@ -193,6 +197,53 @@ final class AdminHostComputer {
 
   /// Whether the screen is locked.
   final bool locked;
+}
+
+/// The state of an open terminal session (`TerminalSessionState` without `closed`, 24 5).
+enum AdminTerminalSessionState {
+  /// The session is being set up.
+  opening,
+
+  /// A client is attached.
+  active,
+
+  /// No client is attached; the session keeps running.
+  detached,
+
+  /// A value of a newer server.
+  unknown,
+}
+
+/// A terminal session on a host that is not closed (`TerminalSession`), as the owner's list
+/// of the host page shows it (01 3.8 "owners end any session"; 24 5).
+final class AdminTerminalSession {
+  /// Creates the session.
+  const AdminTerminalSession({
+    required this.id,
+    required this.userId,
+    required this.deviceId,
+    required this.profile,
+    required this.state,
+    required this.openedAt,
+  });
+
+  /// The session ID.
+  final String id;
+
+  /// The person who opened it.
+  final String userId;
+
+  /// The device it was opened from.
+  final String deviceId;
+
+  /// The profile name, for example `shell`.
+  final String profile;
+
+  /// Its state.
+  final AdminTerminalSessionState state;
+
+  /// When it was opened.
+  final DateTime openedAt;
 }
 
 /// A computer session of the signed-in owner that is not closed (`ComputerSession`, 27 8);
@@ -524,6 +575,14 @@ abstract interface class HostsRepository {
   /// The number of terminal sessions on [hostId] that are not closed (`listTerminalSessions`).
   Future<int> openSessions(String hostId);
 
+  /// The terminal sessions on [hostId] that are not closed, oldest first
+  /// (`listTerminalSessions`; an owner sees every person's sessions).
+  Future<List<AdminTerminalSession>> terminalSessions(String hostId);
+
+  /// Ends the terminal session [sessionId] with [reason] (`closeTerminalSession`,
+  /// `terminal.close`, no step-up; an owner ends any session, `closed_by_owner`, 24 5).
+  Future<void> closeTerminalSession(String sessionId, {required String reason});
+
   /// The signed-in owner's computer session on [hostId] that is not closed, or null
   /// (`listComputerSessions`, 27 12.2; one controller per host, 27 8.5).
   Future<AdminComputerSession?> liveComputerSession(String hostId);
@@ -778,6 +837,54 @@ final class ApiHostsRepository implements HostsRepository {
   });
 
   @override
+  Future<List<AdminTerminalSession>> terminalSessions(
+    String hostId,
+  ) => _call(() async {
+    final out = <AdminTerminalSession>[];
+    String? cursor;
+    do {
+      final page = (await _api.getTerminalApi().listTerminalSessions(
+        cursor: cursor,
+        hostId: hostId,
+      )).data!;
+      for (final s in page.items) {
+        if (s.state == TerminalSessionState.closed) continue;
+        out.add(
+          AdminTerminalSession(
+            id: s.id,
+            userId: s.userId,
+            deviceId: s.deviceId,
+            profile: s.profile,
+            state: switch (s.state) {
+              TerminalSessionState.opening => AdminTerminalSessionState.opening,
+              TerminalSessionState.active => AdminTerminalSessionState.active,
+              TerminalSessionState.detached =>
+                AdminTerminalSessionState.detached,
+              _ => AdminTerminalSessionState.unknown,
+            },
+            openedAt: s.openedAt,
+          ),
+        );
+      }
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    out.sort((a, b) => a.openedAt.compareTo(b.openedAt));
+    return out;
+  });
+
+  @override
+  Future<void> closeTerminalSession(
+    String sessionId, {
+    required String reason,
+  }) => _call(() async {
+    await _api.getTerminalApi().closeTerminalSession(
+      sessionId: sessionId,
+      reasonBody: ReasonBody((b) => b..reason = reason),
+      idempotencyKey: _newKey(),
+    );
+  });
+
+  @override
   Future<AdminComputerSession?> liveComputerSession(String hostId) =>
       _call(() async {
         final items =
@@ -844,6 +951,8 @@ final class ApiHostsRepository implements HostsRepository {
     HostLlmLogin.none => LlmCredentials.none,
     HostLlmLogin.personal => LlmCredentials.personal,
     HostLlmLogin.organization => LlmCredentials.organization,
+    // Never sent (issue #1206).
+    HostLlmLogin.unknown => throw ArgumentError.value(login, 'login'),
   };
 
   static HostPairingCodeInfo _code(HostPairingCode c) => HostPairingCodeInfo(
@@ -852,7 +961,9 @@ final class ApiHostsRepository implements HostsRepository {
     expiresAt: c.expiresAt,
   );
 
-  static const Map<String, String> _checks = {
+  /// The wire name (`hd1_user`) of each generated check value (`hd1User`); held equal to the
+  /// host service's checks by test/data/server_value_lists_test.dart.
+  static const Map<String, String> doctorCheckNames = {
     'hd1User': 'hd1_user',
     'hd2Groups': 'hd2_groups',
     'hd3Sudo': 'hd3_sudo',
@@ -888,7 +999,8 @@ final class ApiHostsRepository implements HostsRepository {
     llmLogin: switch (h.llmCredentials) {
       LlmCredentials.personal => HostLlmLogin.personal,
       LlmCredentials.organization => HostLlmLogin.organization,
-      _ => HostLlmLogin.none,
+      LlmCredentials.none => HostLlmLogin.none,
+      _ => HostLlmLogin.unknown,
     },
     credentialHolderId: h.credentialHolderId,
     declaredServerHost: h.declaredServerHost,
@@ -902,7 +1014,7 @@ final class ApiHostsRepository implements HostsRepository {
     doctor: [
       for (final d in h.doctor)
         HostDoctorEntry(
-          check: _checks[d.check.name] ?? d.check.name,
+          check: doctorCheckNames[d.check.name] ?? d.check.name,
           ok: d.ok,
           code: d.code,
           sessionUser: d.sessionUser,

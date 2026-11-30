@@ -13,6 +13,8 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
+import '../../self/device_tile.dart' show activityText;
+import '../agent_select_keys.dart';
 import '../new_agent/new_agent_port.dart';
 
 /// The dialog of the versions of [agent].
@@ -134,17 +136,8 @@ class _AgentVersionsDialogState extends State<AgentVersionsDialog> {
     }
   }
 
-  String _when(DateTime at) {
-    final format = L10nFormat(Localizations.localeOf(context));
-    String in_(String zone) =>
-        '${format.relativeDay(at, now: widget.clock(), timeZone: zone)} '
-        '${format.time(at, timeZone: zone)}';
-    try {
-      return in_(widget.timeZone);
-    } on ArgumentError {
-      return in_('UTC');
-    }
-  }
+  String _when(DateTime at) =>
+      activityText(context, at, now: widget.clock(), timeZone: widget.timeZone);
 
   @override
   Widget build(BuildContext context) {
@@ -220,7 +213,7 @@ class _AgentVersionsDialogState extends State<AgentVersionsDialog> {
               v.version,
               _when(v.createdAt),
               author,
-              v.origin.name,
+              draftOriginKey(v.origin),
             ),
             style: dsTextStyle(DsType.body).copyWith(color: colors.textPrimary),
           ),

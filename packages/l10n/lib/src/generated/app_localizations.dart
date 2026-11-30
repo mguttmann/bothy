@@ -4241,12 +4241,6 @@ abstract class AppLocalizations {
   /// **'All groups'**
   String get adminPeopleGroupAll;
 
-  /// Note below the filters while a group filter is active; the server has no group filter for people.
-  ///
-  /// In en, this message translates to:
-  /// **'The group filter applies only to the people loaded on this page.'**
-  String get adminPeopleGroupNote;
-
   /// Text of the people list when nobody matches.
   ///
   /// In en, this message translates to:
@@ -6479,11 +6473,11 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get hostPairingClose;
 
-  /// Fingerprint field of step 3 (24 section 3.2).
+  /// Fingerprint field of step 3 (24 section 3.2). It names no number: terminal.fingerprint_confirm_chars is a server setting and the server judges the length.
   ///
   /// In en, this message translates to:
-  /// **'Type the fingerprint from the host (first {count} characters)'**
-  String hostFingerprintLabel(int count);
+  /// **'Type the first characters of the fingerprint the host shows'**
+  String get hostFingerprintLabel;
 
   /// Advice after fingerprint_mismatch.
   ///
@@ -11558,7 +11552,7 @@ abstract class AppLocalizations {
   /// Helper text of the group claim.
   ///
   /// In en, this message translates to:
-  /// **'Without a group claim, groups are not synchronized.'**
+  /// **'Without a group claim, groups are not synchronized. Members come only into the groups created for this provider under Groups, one per claim value.'**
   String get instanceProviderGroupsClaimHelp;
 
   /// Label of the login header of the proxy header driver.
@@ -19532,6 +19526,366 @@ abstract class AppLocalizations {
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
 
+  /// Choice in Create group: the owner adds and removes the members.
+  ///
+  /// In en, this message translates to:
+  /// **'Members added here'**
+  String get adminGroupSourceLocal;
+
+  /// Choice in Create group: the group claim of a login provider manages the members (08 3.4).
+  ///
+  /// In en, this message translates to:
+  /// **'From login provider'**
+  String get adminGroupSourceProvider;
+
+  /// Picker of the login provider of a group created from a group claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Login provider'**
+  String get adminGroupProvider;
+
+  /// Field of the group claim value of a group created from a login provider.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim value'**
+  String get adminGroupClaimValue;
+
+  /// Help below the claim value field in Create group.
+  ///
+  /// In en, this message translates to:
+  /// **'The value the provider sends in its group claim, for example the object ID of the group in Entra. The provider manages the members.'**
+  String get adminGroupClaimValueHelp;
+
+  /// Empty grants section of a person or a group.
+  ///
+  /// In en, this message translates to:
+  /// **'No direct access grants.'**
+  String get adminSubjectGrantsEmpty;
+
+  /// Note below the grants section of a person.
+  ///
+  /// In en, this message translates to:
+  /// **'Access grants through a group show on the page of the group.'**
+  String get adminPersonGrantsGroupsNote;
+
+  /// Part of the delete dialog of a group: the grants of the group, one per line.
+  ///
+  /// In en, this message translates to:
+  /// **'These access grants end with it:\n{grants}'**
+  String adminGroupDeleteGrants(String grants);
+
+  /// Button in a person's detail that changes the profile (updateUser).
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get adminPersonEditProfile;
+
+  /// Title of the dialog that changes another person's profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit the profile of {name}'**
+  String adminPersonProfileTitle(String name);
+
+  /// Body of the dialog that changes another person's profile.
+  ///
+  /// In en, this message translates to:
+  /// **'The new display name shows wherever the person appears.'**
+  String get adminPersonProfileBody;
+
+  /// Purpose of the step-up of updateUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the profile of {name}'**
+  String stepUpPurposeUpdatePerson(String name);
+
+  /// Notice after another person's profile was changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The profile of {name} was saved.'**
+  String adminPersonProfileSaved(String name);
+
+  /// Button next to a typed day that opens the date picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a day'**
+  String get adminDayPick;
+
+  /// Error below the last day of a membership or an access grant when the day lies in the past.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick today or a later day.'**
+  String get adminDayInPast;
+
+  /// Confirming button of the dialog that changes another person's profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminPersonProfileSave;
+
+  /// Status page, owner: field of the maintenance form with the planned start of the window (issue 792).
+  ///
+  /// In en, this message translates to:
+  /// **'Planned start (optional)'**
+  String get statusPlannedStart;
+
+  /// Status page, owner: hint below the planned start of a maintenance window.
+  ///
+  /// In en, this message translates to:
+  /// **'YYYY-MM-DD HH:MM in {timeZone}; empty starts now.'**
+  String statusPlannedStartHint(String timeZone);
+
+  /// Status page, owner: the planned start is no date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the start as YYYY-MM-DD HH:MM.'**
+  String get statusPlannedStartInvalid;
+
+  /// Login provider form: the provider changed since the form opened (updated_at differs); the change was not sent (issue 1208).
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.'**
+  String get instanceProviderStale;
+
+  /// Login provider form: the provider no longer exists; the change was not sent (issue 1208).
+  ///
+  /// In en, this message translates to:
+  /// **'This login provider was deleted since you opened it. Nothing was saved.'**
+  String get instanceProviderGone;
+
+  /// Administration: a value of a newer server this version does not know (a person's state, a capability, an LLM login, a tool class, a scope); shown instead of reading it as another value (issue 1206).
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get adminUnknownValue;
+
+  /// Administration: the subject of a grant whose kind this version does not know, with its ID (issue 1206).
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown ({id})'**
+  String adminUnknownSubject(String id);
+
+  /// One open terminal session in the list of the host page A8: person, device, profile, start and state.
+  ///
+  /// In en, this message translates to:
+  /// **'{person} on {device}, {profile}, since {when}, {state}'**
+  String hostTerminalSessionRow(
+    String person,
+    String device,
+    String profile,
+    String when,
+    String state,
+  );
+
+  /// State of an open terminal session in the list of the host page A8 (24 section 5).
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, opening{opening} active{attached} detached{detached} other{unknown state}}'**
+  String hostTerminalSessionState(String state);
+
+  /// Button that ends one terminal session of the host page A8.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get hostTerminalSessionEnd;
+
+  /// Title of the confirmation that ends one terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'End the terminal session of {person}?'**
+  String hostTerminalSessionEndTitle(String person);
+
+  /// Body of the confirmation that ends one terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'The session ends at once on the host, and the programs running in it stop.'**
+  String get hostTerminalSessionEndBody;
+
+  /// Notice after an owner ended a terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'The terminal session of {person} has ended.'**
+  String hostTerminalSessionEnded(String person);
+
+  /// Title of the offer after the last incoming webhook of an incoming app was revoked (11 8.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall the incoming app {name} too?'**
+  String adminIncomingUninstallAppTitle(String name);
+
+  /// Body of the offer to uninstall an incoming app after its last webhook was revoked.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.'**
+  String adminIncomingUninstallAppBody(String name);
+
+  /// Button that changes address and event types of a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get adminHookEdit;
+
+  /// Title of the form that changes a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the subscription to {url}'**
+  String adminHookEditTitle(String url);
+
+  /// Confirming button of the form that changes a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminHookEditSubmit;
+
+  /// Notice after a webhook subscription was changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription to {url} is changed.'**
+  String adminHookEditedNotice(String url);
+
+  /// Button that renews the HMAC secret (v1) of a webhook subscription (rotate_hmac_secret).
+  ///
+  /// In en, this message translates to:
+  /// **'Renew HMAC secret'**
+  String get adminHookRotate;
+
+  /// Title of the confirmation that renews the HMAC secret of a subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Renew the HMAC secret of the subscription to {url}?'**
+  String adminHookRotateTitle(String url);
+
+  /// Body of the confirmation that renews the HMAC secret (webhook.secret_rotation_overlap).
+  ///
+  /// In en, this message translates to:
+  /// **'The new secret is shown once. For a while the server signs with the old and the new secret, so the receiver can switch.'**
+  String get adminHookRotateBody;
+
+  /// Warning in the update of an app when the new manifest names another delivery.events_url.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subscription still delivers} other{{count} subscriptions still deliver}} to the old address {url}; the update does not change subscriptions.'**
+  String adminAppUpdateSubsOld(int count, String url);
+
+  /// One subscription that still delivers to the old events_url, named by its event types.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription for {events}'**
+  String adminAppUpdateSubLine(String events);
+
+  /// Checkbox in the update of an app: move the named subscriptions to the new events_url.
+  ///
+  /// In en, this message translates to:
+  /// **'Move them to {url}'**
+  String adminAppUpdateMoveSubs(String url);
+
+  /// Failure after the update when moving a subscription to the new events_url was refused.
+  ///
+  /// In en, this message translates to:
+  /// **'The update is saved, but the subscription for {events} could not be moved: {reason}'**
+  String adminAppUpdateMoveFailed(String events, String reason);
+
+  /// The server answered invalid_format for the fingerprint prefix (24 section 3.2): wrong length for terminal.fingerprint_confirm_chars or a character outside the alphabet.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not accept this prefix: it expects another number of characters or a character outside the fingerprint. Compare with the output on the host.'**
+  String get hostFingerprintInvalidFormat;
+
+  /// The server refused a token without DPoP thumbprint (auth.dpop_required_for, validation_failed required under /dpop_jkt).
+  ///
+  /// In en, this message translates to:
+  /// **'This server requires a DPoP key thumbprint for this token. Create it again with the thumbprint.'**
+  String get adminTokenDpopRequired;
+
+  /// Description of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming webhook {name}'**
+  String adminIncomingManifestDescription(String name);
+
+  /// Publisher of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in'**
+  String get adminIncomingManifestPublisher;
+
+  /// Name of a billing mode the server sent but this app does not know; it is shown, never sent back.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get adminBillingModeUnknown;
+
+  /// Second line of a host in the hosts list: state, connection and the assigned person.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}  |  {connection}  |  Assignee: {person}'**
+  String hostRowAssigned(String state, String connection, String person);
+
+  /// Second line of a host in the hosts list without an assigned person.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}  |  {connection}  |  Owners only'**
+  String hostRowOwnersOnly(String state, String connection);
+
+  /// Connection field of the host page: connected or disconnected and when the host was last seen.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}, last seen {when}'**
+  String hostConnectionLastSeen(String state, String when);
+
+  /// Banner after fingerprint_mismatch: the server's problem, the advice and the attempts left (24 section 3.2).
+  ///
+  /// In en, this message translates to:
+  /// **'{problem}. Compare with the output on the host and type it again. {count, plural, =1{1 attempt left} other{{count} attempts left}}'**
+  String hostFingerprintMismatchLine(String problem, int count);
+
+  /// Screen reader text of a step of the new project dialog with its state; state is the name of the step state (waiting, running, done, failed).
+  ///
+  /// In en, this message translates to:
+  /// **'{step}: {state, select, waiting{waiting} running{running} done{finished} failed{failed} other{unknown}}'**
+  String newProjectStepStateOf(String step, String state);
+
+  /// Screen reader text of a folder row of the dialog that adds forums for existing folders; state is the name of the row state (waiting, skipped, running, waitingForRunner, ready, failed, notFinished).
+  ///
+  /// In en, this message translates to:
+  /// **'{folder}: {state, select, waiting{will be added} skipped{not added} running{running} waitingForRunner{waiting for the runner} ready{ready} failed{failed} notFinished{not finished} other{unknown}}'**
+  String projectSyncRowStateOf(String folder, String state);
+
+  /// Project banner when the readiness of the binding could not be read (F-PROJEKT-BEREIT); reason is the translated failure. Shown with Check again.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check whether the project is ready: {reason}'**
+  String projectReadinessFailed(String reason);
+
+  /// Undo snack bar after a deletion on a desktop: the sentence deleteDone as message and the key that undoes it while the snack bar shows (01 6.18 item 6, WCAG 2.2.1).
+  ///
+  /// In en, this message translates to:
+  /// **'{message}. Press {keys} to undo.'**
+  String deleteUndoKeyHint(String message, String keys);
+
+  /// Web console banner before the idle end of the session (auth.console_session_idle_timeout, WCAG 2.2.1); time is the local clock time of the end.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session ends at {time} because nothing happened. Choose Stay signed in to keep it and your open forms.'**
+  String consoleSessionIdleWarning(String time);
+
+  /// Web console banner before the absolute end of the session (expires_at, auth.console_session_max_age); time is the local clock time of the end.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session ends at {time} and cannot be extended. Save open forms, then log in again.'**
+  String consoleSessionMaxAgeWarning(String time);
+
+  /// Button of the web console banner before the idle end: reads the session, which counts as activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay signed in'**
+  String get consoleSessionStay;
+
+  /// Web console banner line when Stay signed in got no answer.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not answer. Try again before the session ends.'**
+  String get consoleSessionStayFailed;
+
   /// The "Log out" entry of the desktop sidebar while the logout runs (AUD-PKG-Q15/A2).
   ///
   /// In en, this message translates to:
@@ -19615,54 +19969,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{from} to {to}'**
   String sessionAgentEarlierPeriod(String from, String to);
-
-  /// Screen reader text of a step of the new project dialog with its state; state is the name of the step state (waiting, running, done, failed).
-  ///
-  /// In en, this message translates to:
-  /// **'{step}: {state, select, waiting{waiting} running{running} done{finished} failed{failed} other{unknown}}'**
-  String newProjectStepStateOf(String step, String state);
-
-  /// Screen reader text of a folder row of the dialog that adds forums for existing folders; state is the name of the row state (waiting, skipped, running, waitingForRunner, ready, failed, notFinished).
-  ///
-  /// In en, this message translates to:
-  /// **'{folder}: {state, select, waiting{will be added} skipped{not added} running{running} waitingForRunner{waiting for the runner} ready{ready} failed{failed} notFinished{not finished} other{unknown}}'**
-  String projectSyncRowStateOf(String folder, String state);
-
-  /// Project banner when the readiness of the binding could not be read (F-PROJEKT-BEREIT); reason is the translated failure. Shown with Check again.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not check whether the project is ready: {reason}'**
-  String projectReadinessFailed(String reason);
-
-  /// Undo snack bar after a deletion on a desktop: the sentence deleteDone as message and the key that undoes it while the snack bar shows (01 6.18 item 6, WCAG 2.2.1).
-  ///
-  /// In en, this message translates to:
-  /// **'{message}. Press {keys} to undo.'**
-  String deleteUndoKeyHint(String message, String keys);
-
-  /// Web console banner before the idle end of the session (auth.console_session_idle_timeout, WCAG 2.2.1); time is the local clock time of the end.
-  ///
-  /// In en, this message translates to:
-  /// **'Your session ends at {time} because nothing happened. Choose Stay signed in to keep it and your open forms.'**
-  String consoleSessionIdleWarning(String time);
-
-  /// Web console banner before the absolute end of the session (expires_at, auth.console_session_max_age); time is the local clock time of the end.
-  ///
-  /// In en, this message translates to:
-  /// **'Your session ends at {time} and cannot be extended. Save open forms, then log in again.'**
-  String consoleSessionMaxAgeWarning(String time);
-
-  /// Button of the web console banner before the idle end: reads the session, which counts as activity.
-  ///
-  /// In en, this message translates to:
-  /// **'Stay signed in'**
-  String get consoleSessionStay;
-
-  /// Web console banner line when Stay signed in got no answer.
-  ///
-  /// In en, this message translates to:
-  /// **'The server did not answer. Try again before the session ends.'**
-  String get consoleSessionStayFailed;
 }
 
 class _AppLocalizationsDelegate

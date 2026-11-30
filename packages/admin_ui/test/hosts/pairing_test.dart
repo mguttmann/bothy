@@ -118,6 +118,28 @@ void main() {
   );
 
   testWidgets(
+    'the label names no length; the server judges it and its invalid_format '
+    'is shown',
+    (tester) async {
+      await wizard(tester, host: confirming());
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey('fingerprint.prefix')),
+      );
+      expect(field.decoration!.labelText, isNot(contains(RegExp(r'[0-9]'))));
+      await answer(tester, '7KQ2');
+      await tapKey(tester, 'pairing.confirm');
+      await confirmStepUp(tester);
+
+      expect(
+        textOf(tester, 'fingerprint.invalidFormat'),
+        contains('The server does not accept this prefix'),
+      );
+      expect(textOf(tester, 'pairing.step'), 'Step 3 of 3');
+      expect(repository.hostsById['build']!.state, HostLifecycle.confirming);
+    },
+  );
+
+  testWidgets(
     'the last attempt returns the host to pairing and asks for a new code',
     (tester) async {
       await wizard(tester, host: confirming());
