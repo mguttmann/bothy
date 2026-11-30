@@ -840,3 +840,38 @@ func (s *store) DeleteThreadTags(_ context.Context, thread ids.ID) error {
 	delete(s.threadTags, thread)
 	return s.fail
 }
+
+// The side stores of app.Deps that the in-memory store does not implement: every method panics
+// through the nil embedded interface, so a test that reaches one fails loudly instead of reading
+// an empty answer. app.New refuses a Deps without them.
+type (
+	unusedBehaviors     struct{ app.BehaviorStore }
+	unusedBindings      struct{ app.BindingStore }
+	unusedUnread        struct{ app.UnreadStore }
+	unusedDeletions     struct{ app.DeletionStore }
+	unusedImportThreads struct{ app.ImportThreadStore }
+	unusedSearch        struct{ app.SearchReadStore }
+)
+
+// withSides fills the side stores d leaves empty with the unused stubs.
+func withSides(d app.Deps) app.Deps {
+	if d.Behaviors == nil {
+		d.Behaviors = unusedBehaviors{}
+	}
+	if d.Bindings == nil {
+		d.Bindings = unusedBindings{}
+	}
+	if d.Unread == nil {
+		d.Unread = unusedUnread{}
+	}
+	if d.Deletions == nil {
+		d.Deletions = unusedDeletions{}
+	}
+	if d.ImportThreads == nil {
+		d.ImportThreads = unusedImportThreads{}
+	}
+	if d.Search == nil {
+		d.Search = unusedSearch{}
+	}
+	return d
+}

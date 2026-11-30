@@ -252,7 +252,7 @@ checks under the lock (archive state, If-Match, no-op) and before the operator c
   channels of the recipient's `authz` Scope for `push.deliver` and confirms every thread that counts
   with `push.deliver` (13 section 8). The store is the port `app.UnreadStore` beside `Store`
   (`Deps.Unread`, which falls back to `Store` when it implements the port, like `Behaviors`);
-  without one the method answers internal.
+  `app.New` fails without one (audit srv-chat-5), as for every side store of `Deps`.
 - Port `chat.ActiveThreads` (`threads.go`, M2-52, 04 6.3 item 4, R-SY-28): `ActiveThreads(ctx, a,
   ActiveThreadsQuery{ChannelIDs, PinnedIDs, Window, PerChannel})` returns the active threads of
   the snapshot of sync in one statement (query `ActiveThreads`, `Store.ActiveThreads`): the open
@@ -361,8 +361,8 @@ an agent or app), in the unit of work of the insert ([14-search.md](../../../../
 `search` owns no tables and reads thread titles, thread facts and names only through the port
 `chat.SearchReads` ([14-search.md](../../../../docs/spec/14-search.md) section 10, R-SU-09).
 `*app.Service` implements it; the reads come from the port `app.SearchReadStore` beside `Store`
-(`Deps.Search`, which falls back to `Store` when it implements the port, like `Unread`), and a
-service without one answers `internal`, never an empty page. None of the reads authorizes: each
+(`Deps.Search`, which falls back to `Store` when it implements the port, like `Unread`), and
+`app.New` fails without one, so a search never gets an empty page. None of the reads authorizes: each
 statement carries the visible set the coordinator passes from `Authorizer.Scope`
 (`t.channel_id = ANY(@channel_ids::uuid[])`, `c.space_id = ANY(...)`; 07 7.4 rule 1, the form the
 AZ-P12 lint of `tools/lint/sql_visibility.py` checks), and the coordinator checks every delivered

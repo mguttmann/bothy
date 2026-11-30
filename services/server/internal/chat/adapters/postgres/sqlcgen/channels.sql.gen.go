@@ -453,6 +453,22 @@ func (q *Queries) SaveChannel(ctx context.Context, arg SaveChannelParams) error 
 	return err
 }
 
+const saveChannelAutonomousRuns = `-- name: SaveChannelAutonomousRuns :exec
+UPDATE channels SET allow_autonomous_runs = $1, version = $2 WHERE id = $3
+`
+
+type SaveChannelAutonomousRunsParams struct {
+	AllowAutonomousRuns bool
+	Version             int64
+	ID                  pgtype.UUID
+}
+
+// channel.autonomous_runs.set writes the switch and the version (AR-04).
+func (q *Queries) SaveChannelAutonomousRuns(ctx context.Context, arg SaveChannelAutonomousRunsParams) error {
+	_, err := q.db.Exec(ctx, saveChannelAutonomousRuns, arg.AllowAutonomousRuns, arg.Version, arg.ID)
+	return err
+}
+
 const saveChannelDeletion = `-- name: SaveChannelDeletion :exec
 UPDATE channels
 SET archived_at = $1, deleted_at = $2, deleted_by = $3, sort_key = $4,

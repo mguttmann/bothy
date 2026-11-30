@@ -233,3 +233,16 @@ func uuids(list []ids.ID) []pgtype.UUID {
 func optionalTime(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: !t.IsZero()}
 }
+
+// SaveChannelAutonomousRuns implements app.Store: allow_autonomous_runs and the version of c
+// (channel.autonomous_runs.set, AR-04).
+func (r *Repository) SaveChannelAutonomousRuns(ctx context.Context, c domain.Channel) error {
+	q, err := r.write(ctx)
+	if err != nil {
+		return err
+	}
+	err = q.SaveChannelAutonomousRuns(ctx, sqlcgen.SaveChannelAutonomousRunsParams{
+		ID: uuid(c.ID), AllowAutonomousRuns: c.AllowAutonomousRuns, Version: c.Version,
+	})
+	return mapError(err, "setting the autonomous-runs switch of a channel")
+}

@@ -101,3 +101,7 @@ UPDATE channels
 SET archived_at = sqlc.narg(archived_at), deleted_at = sqlc.narg(deleted_at), deleted_by = sqlc.narg(deleted_by), sort_key = @sort_key,
     version = @version
 WHERE id = @id;
+
+-- name: SaveChannelAutonomousRuns :exec
+-- channel.autonomous_runs.set writes the switch and the version (AR-04).
+UPDATE channels SET allow_autonomous_runs = @allow_autonomous_runs, version = @version WHERE id = @id;
