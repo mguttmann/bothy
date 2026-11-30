@@ -52,6 +52,8 @@ const Map<String, String> exceptions = {
   'vizHistoryEnd': 'German plural of the term Run',
   'vizHistoryRetention': 'German plural of the term Run',
   'vizHistoryEmpty': 'German plural of the term Run',
+  // The select arm `done` is the name of the step state (AUD-PKG-Q10/8), not the term Done.
+  'newProjectStepStateOf': 'select arm named after the step state',
 };
 
 void main() {

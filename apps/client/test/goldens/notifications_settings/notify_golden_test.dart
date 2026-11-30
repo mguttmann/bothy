@@ -10,6 +10,7 @@
 import 'dart:io';
 
 import 'package:alchemist/alchemist.dart';
+import 'package:client/app/providers/person.dart';
 import 'package:client/app/providers/ports.dart';
 import 'package:client/menus/level_menu.dart';
 import 'package:client/notifications_settings/notification_settings_page.dart';

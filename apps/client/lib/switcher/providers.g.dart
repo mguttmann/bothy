@@ -325,12 +325,14 @@ final class SwitcherSpacesProvider
 
 String _$switcherSpacesHash() => r'509574fb48718cc54f6a6d771a14778cd0ef1143';
 
-/// The stored channels of [spaceId], or the direct messages for null, on every change.
+/// Every stored channel, direct messages included, on every change: one stream, not one per
+/// space (finding #1298).
 
 @ProviderFor(switcherChannels)
-final switcherChannelsProvider = SwitcherChannelsFamily._();
+final switcherChannelsProvider = SwitcherChannelsProvider._();
 
-/// The stored channels of [spaceId], or the direct messages for null, on every change.
+/// Every stored channel, direct messages included, on every change: one stream, not one per
+/// space (finding #1298).
 
 final class SwitcherChannelsProvider
     extends
@@ -340,27 +342,21 @@ final class SwitcherChannelsProvider
           Stream<List<Channel>>
         >
     with $FutureModifier<List<Channel>>, $StreamProvider<List<Channel>> {
-  /// The stored channels of [spaceId], or the direct messages for null, on every change.
-  SwitcherChannelsProvider._({
-    required SwitcherChannelsFamily super.from,
-    required String? super.argument,
-  }) : super(
-         retry: null,
-         name: r'switcherChannelsProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
+  /// Every stored channel, direct messages included, on every change: one stream, not one per
+  /// space (finding #1298).
+  SwitcherChannelsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'switcherChannelsProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
 
   @override
   String debugGetCreateSourceHash() => _$switcherChannelsHash();
-
-  @override
-  String toString() {
-    return r'switcherChannelsProvider'
-        ''
-        '($argument)';
-  }
 
   @$internal
   @override
@@ -370,53 +366,24 @@ final class SwitcherChannelsProvider
 
   @override
   Stream<List<Channel>> create(Ref ref) {
-    final argument = this.argument as String?;
-    return switcherChannels(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is SwitcherChannelsProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
+    return switcherChannels(ref);
   }
 }
 
-String _$switcherChannelsHash() => r'd4401176325ac034c4d5dde7465db61bcad4ec34';
+String _$switcherChannelsHash() => r'e4787d7f9e164e8090f28b50d9dfadb6c03276d8';
 
-/// The stored channels of [spaceId], or the direct messages for null, on every change.
+/// The stored threads whose title matches [query] word by word, at most
+/// `ui.quick_switch_max_results`, on every change (`ThreadsDao.watchTitleMatches`): one indexed
+/// read instead of every stored thread in memory (finding #1298).
 
-final class SwitcherChannelsFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<List<Channel>>, String?> {
-  SwitcherChannelsFamily._()
-    : super(
-        retry: null,
-        name: r'switcherChannelsProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
+@ProviderFor(switcherThreadMatches)
+final switcherThreadMatchesProvider = SwitcherThreadMatchesFamily._();
 
-  /// The stored channels of [spaceId], or the direct messages for null, on every change.
+/// The stored threads whose title matches [query] word by word, at most
+/// `ui.quick_switch_max_results`, on every change (`ThreadsDao.watchTitleMatches`): one indexed
+/// read instead of every stored thread in memory (finding #1298).
 
-  SwitcherChannelsProvider call(String? spaceId) =>
-      SwitcherChannelsProvider._(argument: spaceId, from: this);
-
-  @override
-  String toString() => r'switcherChannelsProvider';
-}
-
-/// The stored threads of [channelId], on every change.
-
-@ProviderFor(switcherThreads)
-final switcherThreadsProvider = SwitcherThreadsFamily._();
-
-/// The stored threads of [channelId], on every change.
-
-final class SwitcherThreadsProvider
+final class SwitcherThreadMatchesProvider
     extends
         $FunctionalProvider<
           AsyncValue<List<Thread>>,
@@ -424,24 +391,26 @@ final class SwitcherThreadsProvider
           Stream<List<Thread>>
         >
     with $FutureModifier<List<Thread>>, $StreamProvider<List<Thread>> {
-  /// The stored threads of [channelId], on every change.
-  SwitcherThreadsProvider._({
-    required SwitcherThreadsFamily super.from,
+  /// The stored threads whose title matches [query] word by word, at most
+  /// `ui.quick_switch_max_results`, on every change (`ThreadsDao.watchTitleMatches`): one indexed
+  /// read instead of every stored thread in memory (finding #1298).
+  SwitcherThreadMatchesProvider._({
+    required SwitcherThreadMatchesFamily super.from,
     required String super.argument,
   }) : super(
          retry: null,
-         name: r'switcherThreadsProvider',
+         name: r'switcherThreadMatchesProvider',
          isAutoDispose: true,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
 
   @override
-  String debugGetCreateSourceHash() => _$switcherThreadsHash();
+  String debugGetCreateSourceHash() => _$switcherThreadMatchesHash();
 
   @override
   String toString() {
-    return r'switcherThreadsProvider'
+    return r'switcherThreadMatchesProvider'
         ''
         '($argument)';
   }
@@ -455,12 +424,12 @@ final class SwitcherThreadsProvider
   @override
   Stream<List<Thread>> create(Ref ref) {
     final argument = this.argument as String;
-    return switcherThreads(ref, argument);
+    return switcherThreadMatches(ref, argument);
   }
 
   @override
   bool operator ==(Object other) {
-    return other is SwitcherThreadsProvider && other.argument == argument;
+    return other is SwitcherThreadMatchesProvider && other.argument == argument;
   }
 
   @override
@@ -469,29 +438,82 @@ final class SwitcherThreadsProvider
   }
 }
 
-String _$switcherThreadsHash() => r'54b3b9702874646cb0c89608a6ec2fb47a48b573';
+String _$switcherThreadMatchesHash() =>
+    r'7025f19b4356788833cfbe4e2dd3f554e8e5f9ff';
 
-/// The stored threads of [channelId], on every change.
+/// The stored threads whose title matches [query] word by word, at most
+/// `ui.quick_switch_max_results`, on every change (`ThreadsDao.watchTitleMatches`): one indexed
+/// read instead of every stored thread in memory (finding #1298).
 
-final class SwitcherThreadsFamily extends $Family
+final class SwitcherThreadMatchesFamily extends $Family
     with $FunctionalFamilyOverride<Stream<List<Thread>>, String> {
-  SwitcherThreadsFamily._()
+  SwitcherThreadMatchesFamily._()
     : super(
         retry: null,
-        name: r'switcherThreadsProvider',
+        name: r'switcherThreadMatchesProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
         isAutoDispose: true,
       );
 
-  /// The stored threads of [channelId], on every change.
+  /// The stored threads whose title matches [query] word by word, at most
+  /// `ui.quick_switch_max_results`, on every change (`ThreadsDao.watchTitleMatches`): one indexed
+  /// read instead of every stored thread in memory (finding #1298).
 
-  SwitcherThreadsProvider call(String channelId) =>
-      SwitcherThreadsProvider._(argument: channelId, from: this);
+  SwitcherThreadMatchesProvider call(String query) =>
+      SwitcherThreadMatchesProvider._(argument: query, from: this);
 
   @override
-  String toString() => r'switcherThreadsProvider';
+  String toString() => r'switcherThreadMatchesProvider';
 }
+
+/// The stored threads among the recent targets, on every change: the switcher lists them for an
+/// empty query and ranks them first when they match.
+
+@ProviderFor(switcherRecentThreads)
+final switcherRecentThreadsProvider = SwitcherRecentThreadsProvider._();
+
+/// The stored threads among the recent targets, on every change: the switcher lists them for an
+/// empty query and ranks them first when they match.
+
+final class SwitcherRecentThreadsProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<Thread>>,
+          List<Thread>,
+          Stream<List<Thread>>
+        >
+    with $FutureModifier<List<Thread>>, $StreamProvider<List<Thread>> {
+  /// The stored threads among the recent targets, on every change: the switcher lists them for an
+  /// empty query and ranks them first when they match.
+  SwitcherRecentThreadsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'switcherRecentThreadsProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$switcherRecentThreadsHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<List<Thread>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<List<Thread>> create(Ref ref) {
+    return switcherRecentThreads(ref);
+  }
+}
+
+String _$switcherRecentThreadsHash() =>
+    r'daea4fc96a2b531680d80088a6812d554ea1facb';
 
 /// The stored principals, on every change.
 
@@ -627,17 +649,19 @@ final class SwitcherCommandsProvider
 String _$switcherCommandsHash() => r'68339f00675186c0f01b7e492fb6d0fd4edb007e';
 
 /// What the local database holds for the switcher while it is open: every stored space,
-/// channel (direct messages included), thread, principal, agent card and command, the
-/// signed-in person and [currentChannel]; null while the spaces still load. The rows follow
-/// changes of the database while the switcher is open.
+/// channel (direct messages included), principal, agent card and command, the signed-in person
+/// and [currentChannel]; the threads are not part of it ([switcherRowsProvider] adds the ones
+/// that match). Null while the spaces still load. The rows follow changes of the database while
+/// the switcher is open.
 
 @ProviderFor(switcherLocalData)
 final switcherLocalDataProvider = SwitcherLocalDataFamily._();
 
 /// What the local database holds for the switcher while it is open: every stored space,
-/// channel (direct messages included), thread, principal, agent card and command, the
-/// signed-in person and [currentChannel]; null while the spaces still load. The rows follow
-/// changes of the database while the switcher is open.
+/// channel (direct messages included), principal, agent card and command, the signed-in person
+/// and [currentChannel]; the threads are not part of it ([switcherRowsProvider] adds the ones
+/// that match). Null while the spaces still load. The rows follow changes of the database while
+/// the switcher is open.
 
 final class SwitcherLocalDataProvider
     extends
@@ -648,9 +672,10 @@ final class SwitcherLocalDataProvider
         >
     with $Provider<SwitcherLocalData?> {
   /// What the local database holds for the switcher while it is open: every stored space,
-  /// channel (direct messages included), thread, principal, agent card and command, the
-  /// signed-in person and [currentChannel]; null while the spaces still load. The rows follow
-  /// changes of the database while the switcher is open.
+  /// channel (direct messages included), principal, agent card and command, the signed-in person
+  /// and [currentChannel]; the threads are not part of it ([switcherRowsProvider] adds the ones
+  /// that match). Null while the spaces still load. The rows follow changes of the database while
+  /// the switcher is open.
   SwitcherLocalDataProvider._({
     required SwitcherLocalDataFamily super.from,
     required String? super.argument,
@@ -703,12 +728,13 @@ final class SwitcherLocalDataProvider
   }
 }
 
-String _$switcherLocalDataHash() => r'a47375aab0627e4767d05f08ca5a38e16d8e78d3';
+String _$switcherLocalDataHash() => r'e29c9c89b6c8b9f38cec51c4530bc828bad98802';
 
 /// What the local database holds for the switcher while it is open: every stored space,
-/// channel (direct messages included), thread, principal, agent card and command, the
-/// signed-in person and [currentChannel]; null while the spaces still load. The rows follow
-/// changes of the database while the switcher is open.
+/// channel (direct messages included), principal, agent card and command, the signed-in person
+/// and [currentChannel]; the threads are not part of it ([switcherRowsProvider] adds the ones
+/// that match). Null while the spaces still load. The rows follow changes of the database while
+/// the switcher is open.
 
 final class SwitcherLocalDataFamily extends $Family
     with $FunctionalFamilyOverride<SwitcherLocalData?, String?> {
@@ -722,9 +748,10 @@ final class SwitcherLocalDataFamily extends $Family
       );
 
   /// What the local database holds for the switcher while it is open: every stored space,
-  /// channel (direct messages included), thread, principal, agent card and command, the
-  /// signed-in person and [currentChannel]; null while the spaces still load. The rows follow
-  /// changes of the database while the switcher is open.
+  /// channel (direct messages included), principal, agent card and command, the signed-in person
+  /// and [currentChannel]; the threads are not part of it ([switcherRowsProvider] adds the ones
+  /// that match). Null while the spaces still load. The rows follow changes of the database while
+  /// the switcher is open.
 
   SwitcherLocalDataProvider call(String? currentChannel) =>
       SwitcherLocalDataProvider._(argument: currentChannel, from: this);
@@ -896,15 +923,17 @@ final class ServerThreadTitlesFamily extends $Family
 }
 
 /// The rows of the switcher for [query] under [filter] in the route's [currentChannel]:
-/// local rows and server titles ranked by `rankSwitcher`, at most
-/// `ui.quick_switch_max_results`.
+/// local rows (the stored threads among the recent targets and those whose title matches) and
+/// server titles ranked by `rankSwitcher`, at most `ui.quick_switch_max_results`. The overlay
+/// asks for a new [query] only after `ui.autocomplete_debounce` without typing.
 
 @ProviderFor(switcherRows)
 final switcherRowsProvider = SwitcherRowsFamily._();
 
 /// The rows of the switcher for [query] under [filter] in the route's [currentChannel]:
-/// local rows and server titles ranked by `rankSwitcher`, at most
-/// `ui.quick_switch_max_results`.
+/// local rows (the stored threads among the recent targets and those whose title matches) and
+/// server titles ranked by `rankSwitcher`, at most `ui.quick_switch_max_results`. The overlay
+/// asks for a new [query] only after `ui.autocomplete_debounce` without typing.
 
 final class SwitcherRowsProvider
     extends
@@ -915,8 +944,9 @@ final class SwitcherRowsProvider
         >
     with $Provider<List<SwitcherEntry>> {
   /// The rows of the switcher for [query] under [filter] in the route's [currentChannel]:
-  /// local rows and server titles ranked by `rankSwitcher`, at most
-  /// `ui.quick_switch_max_results`.
+  /// local rows (the stored threads among the recent targets and those whose title matches) and
+  /// server titles ranked by `rankSwitcher`, at most `ui.quick_switch_max_results`. The overlay
+  /// asks for a new [query] only after `ui.autocomplete_debounce` without typing.
   SwitcherRowsProvider._({
     required SwitcherRowsFamily super.from,
     required (String, SwitcherFilter, String?) super.argument,
@@ -969,11 +999,12 @@ final class SwitcherRowsProvider
   }
 }
 
-String _$switcherRowsHash() => r'd71a10a41e22f06248edae487c4072513f592cc1';
+String _$switcherRowsHash() => r'd77e2ae6184ea2d74bd37e2ee697cd9e34bf6bd6';
 
 /// The rows of the switcher for [query] under [filter] in the route's [currentChannel]:
-/// local rows and server titles ranked by `rankSwitcher`, at most
-/// `ui.quick_switch_max_results`.
+/// local rows (the stored threads among the recent targets and those whose title matches) and
+/// server titles ranked by `rankSwitcher`, at most `ui.quick_switch_max_results`. The overlay
+/// asks for a new [query] only after `ui.autocomplete_debounce` without typing.
 
 final class SwitcherRowsFamily extends $Family
     with
@@ -991,8 +1022,9 @@ final class SwitcherRowsFamily extends $Family
       );
 
   /// The rows of the switcher for [query] under [filter] in the route's [currentChannel]:
-  /// local rows and server titles ranked by `rankSwitcher`, at most
-  /// `ui.quick_switch_max_results`.
+  /// local rows (the stored threads among the recent targets and those whose title matches) and
+  /// server titles ranked by `rankSwitcher`, at most `ui.quick_switch_max_results`. The overlay
+  /// asks for a new [query] only after `ui.autocomplete_debounce` without typing.
 
   SwitcherRowsProvider call(
     String query,

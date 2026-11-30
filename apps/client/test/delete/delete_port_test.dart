@@ -10,8 +10,8 @@ import 'dart:typed_data';
 
 import 'package:api_client/api_client.dart' show ApiClient, ProblemInterceptor;
 import 'package:auth/auth.dart' show stepUpPurposeExtra;
+import 'package:client/app/api_failure.dart';
 import 'package:client/delete/delete_port.dart';
-import 'package:client/new_project/new_project_flow.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -192,7 +192,7 @@ void main() {
     await expectLater(
       port.restore(space, idempotencyKey: 'k', purpose: 'Restore the space T'),
       throwsA(
-        isA<NewProjectFailure>()
+        isA<ApiFailure>()
             .having((f) => f.code, 'code', 'conflict')
             .having((f) => f.reason, 'reason', 'undo_window_passed'),
       ),

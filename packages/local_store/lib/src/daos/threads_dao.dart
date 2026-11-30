@@ -9,6 +9,7 @@ import 'package:drift/drift.dart';
 import '../database.dart';
 import '../mappers/codec.dart';
 import '../mappers/threads_messages.dart';
+import 'grouped_watch.dart';
 import 'upsert.dart';
 
 /// Data access object of threads; hands out domain types only.
@@ -95,6 +96,118 @@ final class ThreadsDao {
           ];
         }),
       );
+
+  /// Every stored thread by channel, latest activity first within a channel: the one stream
+  /// behind the sidebar and the post lists of all channels (finding #1152). A change of
+  /// `threads` or `thread_tags` costs one read of the threads and one of the tags, whatever the
+  /// number of channels and threads; a result equal to the last one emits nothing, and the list
+  /// of a channel whose threads did not change is the same object as before
+  /// ([watchGrouped]). A channel without stored threads has no key.
+  Stream<Map<ChannelId, List<Thread>>> watchByChannel() => watchGrouped(
+    () => _db
+        .customSelect(
+          'SELECT 1 AS threads_by_channel_watch',
+          readsFrom: {_db.threads, _db.threadTags},
+        )
+        .watch(),
+    () => _db.transaction(() async {
+      final rows =
+          await (_db.select(_db.threads)..orderBy([
+                (t) => OrderingTerm(
+                  expression: t.lastActivityAt,
+                  mode: OrderingMode.desc,
+                ),
+              ]))
+              .get();
+      final tags = await _tagsWhere('', const []);
+      return [
+        for (final row in rows) threadFromRow(row, tags[row.id] ?? const []),
+      ];
+    }),
+    (t) => t.channelId,
+  );
+
+  /// The threads with an ID of [ids] that are stored, latest activity first, emitted on every
+  /// change of the threads or their tags (the recent threads of the quick switcher).
+  Stream<List<Thread>> watchByIds(Set<ThreadId> ids) {
+    if (ids.isEmpty) return Stream.value(const []);
+    final values = [for (final id in ids) id.value];
+    return _db
+        .customSelect(
+          'SELECT 1 AS threads_by_ids_watch',
+          readsFrom: {_db.threads, _db.threadTags},
+        )
+        .watch()
+        .asyncMap(
+          (_) => _db.transaction(() async {
+            final rows =
+                await (_db.select(_db.threads)
+                      ..where((t) => t.id.isIn(values))
+                      ..orderBy([
+                        (t) => OrderingTerm(
+                          expression: t.lastActivityAt,
+                          mode: OrderingMode.desc,
+                        ),
+                      ]))
+                    .get();
+            final tags = await _tagsWhere(
+              'WHERE tt.thread_id IN (${List.filled(values.length, '?').join(', ')}) ',
+              [for (final v in values) Variable<String>(v)],
+            );
+            return [
+              for (final row in rows)
+                threadFromRow(row, tags[row.id] ?? const []),
+            ];
+          }),
+        );
+  }
+
+  /// Up to [limit] threads (no main histories, no empty titles) whose title has a word
+  /// starting with every word of [query], ignoring case and diacritics; the titles that start
+  /// with [query] first, then the latest activity. Emitted again on every change of the threads
+  /// or the index. The quick switcher's local thread source (14 4.9, finding #1298): one indexed
+  /// read over the title rows of the offline search (`search_index`, kind `thread_title`, which
+  /// `storeThread` writes with every thread) instead of every thread in memory. A query without
+  /// a letter or digit finds nothing.
+  Stream<List<Thread>> watchTitleMatches(String query, {required int limit}) {
+    final words = query
+        .toLowerCase()
+        .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty || limit <= 0) return Stream.value(const []);
+    final match = [for (final w in words) '"$w"*'].join(' ');
+    final prefix = query.trim().toLowerCase();
+    return _db
+        .customSelect(
+          'SELECT t.* FROM search_index s JOIN threads t ON t.id = s.target_id '
+          "WHERE search_index MATCH ? AND s.kind = 'thread_title' "
+          "AND t.kind <> 'main' AND t.title <> '' "
+          'ORDER BY substr(lower(t.title), 1, ?) = ? DESC, '
+          't.last_activity_at DESC LIMIT ?',
+          variables: [
+            Variable<String>(match),
+            Variable<int>(prefix.length),
+            Variable<String>(prefix),
+            Variable<int>(limit),
+          ],
+          readsFrom: {_db.threads, _db.threadTags, _db.searchIndex},
+        )
+        .watch()
+        .asyncMap((rows) async {
+          final threads = [for (final r in rows) _db.threads.map(r.data)];
+          if (threads.isEmpty) return const <Thread>[];
+          final values = [for (final t in threads) t.id];
+          final tags = await _tagsWhere(
+            'WHERE tt.thread_id IN (${List.filled(values.length, '?').join(', ')}) ',
+            [for (final v in values) Variable<String>(v)],
+          );
+          return [
+            for (final row in threads)
+              threadFromRow(row, tags[row.id] ?? const []),
+          ];
+        });
+  }
 
   /// Moves the `last_activity_at` of the stored thread [id] forward to [at] when [at] is later;
   /// returns whether it changed. A new message advances its thread's activity on the server
@@ -183,6 +296,29 @@ final class ThreadsDao {
           'ORDER BY tt.thread_id, tt.tag_id',
           variables: [Variable<String>(channelId.value)],
           readsFrom: {_db.threads, _db.threadTags},
+        )
+        .get();
+    final byThread = <String, List<ForumTagId>>{};
+    for (final row in rows) {
+      (byThread[row.read<String>('thread_id')] ??= []).add(
+        ForumTagId.parse(row.read<String>('tag_id')),
+      );
+    }
+    return byThread;
+  }
+
+  /// The tags of the threads [where] selects from `thread_tags tt` (empty for every thread), by
+  /// thread ID, each list ordered by tag.
+  Future<Map<String, List<ForumTagId>>> _tagsWhere(
+    String where,
+    List<Variable<Object>> variables,
+  ) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT tt.thread_id AS thread_id, tt.tag_id AS tag_id FROM thread_tags tt '
+          '${where}ORDER BY tt.thread_id, tt.tag_id',
+          variables: variables,
+          readsFrom: {_db.threadTags},
         )
         .get();
     final byThread = <String, List<ForumTagId>>{};

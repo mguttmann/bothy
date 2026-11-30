@@ -106,6 +106,11 @@ sends with every request of the same origin (docs/spec/08-identity.md 7.5). Befo
 administration page the session needs a step-up: passkey with user verification, else a new OIDC
 login, else password with TOTP. A `401` during a session leads to E7 with the reason; a
 `step_up_required` of a signed-in console starts the step-up of the action (M6-04, above).
+Before the session ends, `lib/session/session_warning_banner.dart` warns above the header
+(WCAG 2.2.1, #694): the controller counts every answered request as activity and warns
+`sessionEndWarningLead` before the idle end (`idle_timeout_seconds` after the last request) with
+"Stay signed in", a session read that the server counts as activity; before `expires_at` it says
+that the session cannot be extended. The banner rebuilds alone, so open forms stay.
 
 ## Terminal
 

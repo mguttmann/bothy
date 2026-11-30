@@ -9,6 +9,7 @@
 
 import 'dart:io';
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/app/providers/ports.dart';
 import 'package:client/app/providers/session.dart';
 import 'package:client/notifications_settings/providers.dart';

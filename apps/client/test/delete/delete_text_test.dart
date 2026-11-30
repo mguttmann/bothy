@@ -100,16 +100,16 @@ void main() {
 
   group('the undo snack bar ends 2 seconds before undo_until', () {
     final now = DateTime.utc(2026, 11, 1, 9);
-    const max = Duration(seconds: 10);
+    const fallback = Duration(seconds: 10);
 
-    test('at most ui.delete_undo_toast', () {
+    test('Undo stays for the whole server window, past ui.delete_undo_toast (#694)', () {
       expect(
         undoToastDuration(
           undoUntil: now.add(const Duration(seconds: 30)),
           now: now,
-          max: max,
+          fallback: fallback,
         ),
-        max,
+        const Duration(seconds: 28),
       );
     });
 
@@ -118,14 +118,17 @@ void main() {
         undoToastDuration(
           undoUntil: now.add(const Duration(seconds: 5)),
           now: now,
-          max: max,
+          fallback: fallback,
         ),
         const Duration(seconds: 3),
       );
     });
 
     test('without undo_until the configured time', () {
-      expect(undoToastDuration(undoUntil: null, now: now, max: max), max);
+      expect(
+        undoToastDuration(undoUntil: null, now: now, fallback: fallback),
+        fallback,
+      );
     });
 
     test('a window that is about to end leaves no time', () {
@@ -133,7 +136,7 @@ void main() {
         undoToastDuration(
           undoUntil: now.add(const Duration(seconds: 1)),
           now: now,
-          max: max,
+          fallback: fallback,
         ),
         isNot(greaterThan(Duration.zero)),
       );

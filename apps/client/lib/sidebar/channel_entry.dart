@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:l10n/l10n.dart';
 
 import '../menus/channel_menu.dart';
+import 'sidebar_actions.dart';
 import 'sidebar_arrange.dart';
 import 'sidebar_drag.dart';
 import 'sidebar_model.dart';
@@ -22,41 +23,40 @@ import 'thread_entry.dart';
 /// The row shows the states of components.md 7 (read, unread, mentions, active run, muted,
 /// selected), the icon of the channel's kind with the kind sentence as its tooltip (01 6.8 item
 /// 11), and the label `<Name>, <kind>, <n> unread, <m> mentions, run active`; a click or Enter
-/// calls [onOpen] (the router path `/c/<id>`, which shows a forum's overview D15). A right
-/// click, the menu key or Shift+F10 opens the channel's menu (M4-33).
+/// calls [SidebarActions.onOpenChannel] (the router path `/c/<id>`, which shows a forum's overview
+/// D15). A right click, the menu key or Shift+F10 opens the channel's menu (M4-33).
 ///
-/// With [onOpenThread] the channel shows its thread group (01 6.8): the thread rows of an
-/// expanded group, "Show more" or "Show less" ([onShowAllPosts], M4-46) and "All posts" at the
-/// end of a forum's group, its own arrow ([onToggleGroup])
-/// and on a forum the "+" action ([onAdd]). The arrow keys walk the tree (D-SB-8): arrow right
-/// on the channel expands its group or enters its first row, arrow left collapses it; arrow left
-/// on a thread row goes back to the channel. The open posts of a forum are dragged among each
-/// other with [onMoveThread] unless chats are arranged by activity ([chatsArranged]); their
-/// menus and screen reader actions have "Move up" and "Move down" (01 6.16, M4-51). The
-/// channel's own [moves] go to its menu and its row's screen reader actions; the channel row is
-/// dragged through [channelDrag] ([SidebarDragRow] of its space). Text channel threads keep their order (D-M4-51-1).
+/// With [SidebarActions.onOpenThread] the channel shows its thread group (01 6.8): the thread rows
+/// of an expanded group, "Show more" or "Show less" ([SidebarActions.onShowAllPosts], M4-46) and
+/// "All posts" at the end of a forum's group, its own arrow ([SidebarActions.onToggleGroup]) and
+/// on a forum the "+" action ([SidebarActions.onAdd]). The arrow keys walk the tree (D-SB-8):
+/// arrow right on the channel expands its group or enters its first row, arrow left collapses
+/// it; arrow left on a thread row goes back to the channel. The open posts of a forum are dragged
+/// among each other with [SidebarActions.onMoveThread] ([movePosts]) unless chats are arranged by
+/// activity ([chatsArranged]); their menus and screen reader actions have "Move up" and "Move
+/// down" (01 6.16, M4-51). The channel's own [moves] go to its menu and its row's screen reader
+/// actions; the channel row is dragged through [channelDrag] ([SidebarDragRow] of its space).
+/// Text channel threads keep their order (D-M4-51-1).
 class ChannelEntry extends StatefulWidget {
   /// Creates the entry.
   const ChannelEntry({
     super.key,
     required this.entry,
+    required this.actions,
     required this.selected,
-    required this.onOpen,
     this.selectedThread,
-    this.onOpenThread,
-    this.onToggleGroup,
-    this.onAdd,
     this.onParent,
     this.selectedNewChat,
-    this.onOpenNewChat,
-    this.onShowAllPosts,
     this.moves,
-    this.onMoveThread,
+    this.movePosts = true,
     this.chatsArranged = true,
     this.touch = false,
     this.channelDrag,
     this.archive,
   });
+
+  /// What the rows do.
+  final SidebarActions actions;
 
   /// The personal archive entry of the row (01 6.22): "Archive project", "Archive" or, in the
   /// section "Archived", "Restore" in its menu and its screen reader actions; null for none.
@@ -69,9 +69,9 @@ class ChannelEntry extends StatefulWidget {
   /// "Move up" and "Move down" of the channel (01 6.16, M4-51), or null for none.
   final SidebarMoves? moves;
 
-  /// Moves an open post of the forum to an index among the post rows on screen (in the list
-  /// without it), or null for no drag (01 6.16, M4-51).
-  final void Function(ThreadId thread, int to)? onMoveThread;
+  /// Whether the open posts of the forum move with [SidebarActions.onMoveThread] (01 6.16,
+  /// M4-51); false for a row of the section "Archived".
+  final bool movePosts;
 
   /// Whether the posts of the forum are arranged by activity ("Arrange chats automatically").
   final bool chatsArranged;
@@ -79,16 +79,8 @@ class ChannelEntry extends StatefulWidget {
   /// Whether the screen is a touch screen: a long press starts a drag (D-M4-51-6).
   final bool touch;
 
-  /// Lists every open post of a forum group (true, "Show more") or the newest ones (false,
-  /// "Show less"); null shows no such row (01 6.8 item 3, M4-46).
-  final ValueChanged<bool>? onShowAllPosts;
-
   /// The new chat row the route selects, or null (brief M4-41).
   final SidebarNewChatSelection? selectedNewChat;
-
-  /// Opens a new chat row of this forum: its draft (null) or the sent post of an outbox entry;
-  /// null shows none.
-  final ValueChanged<String?>? onOpenNewChat;
 
   /// The channel with its counters, states and thread group.
   final SidebarChannel entry;
@@ -99,20 +91,51 @@ class ChannelEntry extends StatefulWidget {
   /// The thread the route shows, or null.
   final ThreadId? selectedThread;
 
-  /// Opens the channel.
-  final VoidCallback onOpen;
-
-  /// Opens a thread of the group; null shows no group (tests of the tree without groups).
-  final ValueChanged<ThreadId>? onOpenThread;
-
-  /// Collapses or expands the group with the requested expanded state.
-  final ValueChanged<bool>? onToggleGroup;
-
-  /// The "+" action of a forum (01 6.8 item 8), or null for none.
-  final VoidCallback? onAdd;
-
   /// Moves the focus to the parent row, the space (arrow left, D-SB-8), or null.
   final VoidCallback? onParent;
+
+  /// Opens the channel.
+  void _open() => actions.onOpenChannel(entry.channel.id);
+
+  /// Opens a thread of the group; null shows no group (tests of the tree without groups).
+  ValueChanged<ThreadId>? get _onOpenThread => actions.onOpenThread;
+
+  /// Collapses or expands the group with the requested expanded state, or null.
+  ValueChanged<bool>? get _onToggleGroup => switch (actions.onToggleGroup) {
+    final toggle? => (expanded) => toggle(entry.channel.id, expanded),
+    null => null,
+  };
+
+  /// "Show more" (true) or "Show less" (false) of a forum group, or null for no such row.
+  ValueChanged<bool>? get _onShowAllPosts => switch (actions.onShowAllPosts) {
+    final show? => (inFull) => show(entry.channel.id, inFull),
+    null => null,
+  };
+
+  /// The "+" action of a forum (01 6.8 item 8), or null for none.
+  VoidCallback? get _onAdd => switch (actions.onAdd) {
+    final add? => () => add(entry.channel.id),
+    null => null,
+  };
+
+  /// Opens a new chat row of this forum: its draft (null) or the sent post of an outbox entry;
+  /// null shows none.
+  ValueChanged<String?>? get _onOpenNewChat => switch (actions.onOpenNewChat) {
+    final open? => (entryId) => open(entry.channel.id, entryId),
+    null => null,
+  };
+
+  /// Moves an open post of the forum to an index among the post rows on screen (in the list
+  /// without it), or null for no drag.
+  void Function(ThreadId thread, int to)? get _onMoveThread =>
+      switch (actions.onMoveThread) {
+        final move? when movePosts => (thread, to) => move(
+          entry.channel.id,
+          thread,
+          to,
+        ),
+        _ => null,
+      };
 
   @override
   State<ChannelEntry> createState() => _ChannelEntryState();
@@ -170,11 +193,11 @@ class _ChannelEntryState extends State<ChannelEntry> {
       return KeyEventResult.ignored;
     }
     final e = widget.entry;
-    final toggle = widget.onToggleGroup;
+    final toggle = widget._onToggleGroup;
     final grouped = toggle != null && e.hasGroup;
     if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
       if (!grouped) return KeyEventResult.ignored;
-      final newChats = widget.onOpenNewChat == null
+      final newChats = widget._onOpenNewChat == null
           ? const <SidebarNewChatRow>[]
           : e.visibleNewChatRows;
       if (!e.expanded) {
@@ -214,9 +237,9 @@ class _ChannelEntryState extends State<ChannelEntry> {
   }
 
   /// The drag of the open forum post [r] at index [i] of [count] post rows (01 6.16, M4-51); a
-  /// text channel thread, or a forum without [ChannelEntry.onMoveThread], is not wrapped.
+  /// text channel thread, or a forum without [SidebarActions.onMoveThread], is not wrapped.
   Widget _post(int i, int count, Widget row, SidebarThread r) {
-    final move = widget.onMoveThread;
+    final move = widget._onMoveThread;
     if (move == null || widget.entry.channel.kind != ChannelKind.forum) {
       return row;
     }
@@ -242,7 +265,7 @@ class _ChannelEntryState extends State<ChannelEntry> {
   /// [pinned] of them pinned (01 6.24): a pinned post does not move, and an unpinned one moves
   /// only among the unpinned ones.
   SidebarMoves? _postMoves(ThreadId id, int i, int count, int pinned) {
-    final move = widget.onMoveThread;
+    final move = widget._onMoveThread;
     if (move == null || widget.entry.channel.kind != ChannelKind.forum) {
       return null;
     }
@@ -259,9 +282,9 @@ class _ChannelEntryState extends State<ChannelEntry> {
     final l = AppLocalizations.of(context);
     final w = widget;
     final e = w.entry;
-    final grouped = w.onOpenThread != null;
+    final grouped = w._onOpenThread != null;
     final rows = grouped ? e.visibleThreads : const <SidebarThread>[];
-    final newChats = grouped && w.onOpenNewChat != null
+    final newChats = grouped && w._onOpenNewChat != null
         ? e.visibleNewChatRows
         : const <SidebarNewChatRow>[];
     _prune(
@@ -274,7 +297,7 @@ class _ChannelEntryState extends State<ChannelEntry> {
         (newChat != null && newChat.forum == e.channel.id);
     final forum = e.channel.kind == ChannelKind.forum;
     final rest = grouped ? e.allPostsCounts : null;
-    final more = grouped && w.onShowAllPosts != null ? e.morePosts : null;
+    final more = grouped && w._onShowAllPosts != null ? e.morePosts : null;
     final addLabel = e.channel.projectBound
         ? l.sidebarNewChatIn(e.channel.name)
         : l.sidebarNewPostIn(e.channel.name);
@@ -288,8 +311,8 @@ class _ChannelEntryState extends State<ChannelEntry> {
       child: ChannelMenu(
         channel: e.channel,
         // 01 6.8 item 8: the context menu of a forum has the same entry as "+".
-        newChatLabel: forum && w.onAdd != null ? addLabel : null,
-        onNewChat: forum ? w.onAdd : null,
+        newChatLabel: forum && w._onAdd != null ? addLabel : null,
+        onNewChat: forum ? w._onAdd : null,
         moves: w.moves,
         archive: w.archive,
         child: Focus(
@@ -311,12 +334,12 @@ class _ChannelEntryState extends State<ChannelEntry> {
               selected: w.selected && !threadSelected,
               // The forum of the open post still offers "+" (D1: `{} server [+]`).
               current: w.selected,
-              onOpen: w.onOpen,
+              onOpen: w._open,
               focusNode: _channel,
               groupExpanded: grouped && e.hasGroup ? e.expanded : null,
-              onToggleGroup: grouped && e.hasGroup ? w.onToggleGroup : null,
-              addLabel: forum && w.onAdd != null ? addLabel : null,
-              onAdd: forum ? w.onAdd : null,
+              onToggleGroup: grouped && e.hasGroup ? w._onToggleGroup : null,
+              addLabel: forum && w._onAdd != null ? addLabel : null,
+              onAdd: forum ? w._onAdd : null,
             ),
           ),
         ),
@@ -356,7 +379,7 @@ class _ChannelEntryState extends State<ChannelEntry> {
                         rest == null &&
                         rows.isEmpty &&
                         i == newChats.length - 1,
-                    onOpen: () => w.onOpenNewChat!(r.entryId),
+                    onOpen: () => w._onOpenNewChat!(r.entryId),
                     focusNode: _newChatNode(r),
                     onKeyEvent: _onRowKey,
                   ),
@@ -370,7 +393,7 @@ class _ChannelEntryState extends State<ChannelEntry> {
                       selected: r.thread.id == w.selectedThread,
                       last:
                           rest == null && more == null && i == rows.length - 1,
-                      onOpen: () => w.onOpenThread!(r.thread.id),
+                      onOpen: () => w._onOpenThread!(r.thread.id),
                       focusNode: _threadNode(r.thread.id),
                       onKeyEvent: _onRowKey,
                       moves: _postMoves(
@@ -386,7 +409,7 @@ class _ChannelEntryState extends State<ChannelEntry> {
                   MorePostsEntry(
                     channel: e.channel.id,
                     more: more,
-                    onToggle: w.onShowAllPosts!,
+                    onToggle: w._onShowAllPosts!,
                     focusNode: _more,
                     onKeyEvent: _onRowKey,
                   ),
@@ -394,7 +417,7 @@ class _ChannelEntryState extends State<ChannelEntry> {
                   AllPostsEntry(
                     channel: e.channel.id,
                     counts: rest,
-                    onOpen: w.onOpen,
+                    onOpen: w._open,
                     focusNode: _allPosts,
                     onKeyEvent: _onRowKey,
                   ),
