@@ -99,8 +99,8 @@ def test_option_values_and_command_text() -> None:
     values = hc.option_values([SimpleNamespace(name="input", value="x"), SimpleNamespace()])
     assert values == {"input": "x"}
     assert hc.option_values(None) == {}
-    # A value never reaches the Hermes command line.
-    assert hc.command_text("context", {"input": "; /yolo"}) == "/context"
+    # The command line takes no option value at all.
+    assert hc.command_text("context") == "/context"
 
 
 async def test_commands_are_reconciled_at_connect(tmp_path: Path) -> None:

@@ -386,7 +386,12 @@ The adapter recognizes the reported mode only by the key type of the resolved lo
 value ([09-agents.md](09-agents.md) 17.8). The installer of the adapter carries out the switch as
 a command, checks the configuration with Hermes' own reader before and after, and shows whether
 the gateway process serves several profiles (then the restart hits all of them). The product never
-writes to a credential file of a runtime.
+writes to a credential file of a runtime itself. Hermes' own resolution, which the adapter and the
+installer's commands (`check` among them) ask for the mode, may read the macOS keychain and renew an
+expired Claude Code login in mode `personal`, writing the renewed login back to the login file and
+the keychain; the pinned Hermes offers no resolution without that renewal (addendum of 2026-11-30,
+#1163). The adapter runs it off the gateway's event loop within `hermes_adapter.mode_check_timeout`
+([09-agents.md](09-agents.md) 17.8).
 
 ### 10.2 Claude-Code-Runner
 

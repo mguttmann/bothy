@@ -28,8 +28,8 @@ Versions as the npm registry listed them on 2026-11-30.
 
 ## Doctest and examples (#729)
 
-- The doctest runs of `plugins/claude-code-runner` and `plugins/hermes-adapter` are not wired
-  yet (packages Q19 and Q20 own those plugins).
+- The doctest run of `plugins/claude-code-runner` is not wired yet (package Q19 owns the
+  plugin; the Hermes adapter's runs since AUD-PKG-Q20).
 - Go: the `// Example:` blocks of hand-written Go have no `Example` functions; new examples at
   ports are written as `Example` functions.
 

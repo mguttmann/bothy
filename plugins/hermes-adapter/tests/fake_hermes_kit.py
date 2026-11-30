@@ -297,8 +297,10 @@ def _add_adapter(install: HermesInstall, root: Path) -> tuple[Path, Path]:
 
 #: What the harness added to the Hermes environment for the adapter, besides coverage: the
 #: source trees' ``.pth`` file and ``attrs`` (the way an operator installed before
-#: HERMES-INSTALL-DURABLE).
-_ADAPTER_ADDITIONS = ("bothy_sources.pth", "attr", "attrs", "attrs-*.dist-info")
+#: HERMES-INSTALL-DURABLE). ``attrs`` counts only when Hermes' own environment lacked it: since
+#: main ``88d7275f7850`` Hermes carries it through ``aiohttp``, and a new environment has it too.
+_ADAPTER_ADDITIONS = ("bothy_sources.pth",)
+_ATTRS_ADDITIONS = ("attr", "attrs", "attrs-*.dist-info")
 
 
 @contextlib.contextmanager
@@ -312,7 +314,10 @@ def new_environment(world: HermesWorld) -> Iterator[None]:
     site = _site_packages(world.install.venv)
     held = world.root / "held-additions"
     held.mkdir()
-    moved = [path for pattern in _ADAPTER_ADDITIONS for path in sorted(site.glob(pattern))]
+    patterns = _ADAPTER_ADDITIONS
+    if "attrs" not in world.before:
+        patterns = (*_ADAPTER_ADDITIONS, *_ATTRS_ADDITIONS)
+    moved = [path for pattern in patterns for path in sorted(site.glob(pattern))]
     try:
         for path in moved:
             shutil.move(str(path), str(held / path.name))
