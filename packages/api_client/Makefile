@@ -8,6 +8,7 @@
 
 SHELL := bash
 
+# renovate: datasource=docker depName=openapitools/openapi-generator-cli
 GENERATOR_IMAGE := openapitools/openapi-generator-cli:v7.26.0@sha256:a304ddf1e2e5f24f68fa3153568d6174cea4959d09aa8e3db6d526fd0782326d
 # No network for the generator: it reads the spec from the read-only mount and nothing else.
 GENERATOR_DOCKER_FLAGS := --rm --network none

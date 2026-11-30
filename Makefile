@@ -1054,6 +1054,7 @@ postgres-image-test: ## Two-container test of bothy-postgres: archive-push, full
 # and sudo (infra/compose/test/install/README.md). They run in the pinned Debian container, so the
 # shell is dash as on most Linux hosts; INSTALL_TEST_NATIVE=1 runs them on this host instead
 # (macOS /bin/sh). The repository is mounted read-only; the tests write only to their own temp dir.
+# renovate: datasource=docker depName=debian
 INSTALL_TEST_IMAGE := debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 install-test: ## Tests of infra/compose/install.sh with stubs (container; INSTALL_TEST_NATIVE=1 on the host)
 	@if [ "$${INSTALL_TEST_NATIVE:-0}" = 1 ]; then sh infra/compose/test/install/run.sh; \
