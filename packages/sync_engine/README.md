@@ -743,8 +743,17 @@ the server; the form covers REST requests and durable events, not gateway frames
   `404`, and the restore after `world.deleteUndoWindow` answers `409 conflict` with reason `undo_window_passed`.
   Simplified: no purge after the window, no `access.changed` for the rights change, no run
   cancellation, no runner hand-off of the folder.
-- Events: `agent.invocation` and the agent consumer side are not modelled; `device.pending` is
-  not written (the fake has no event for a pending device); `typing.stop` has no effect.
+- Events: `agent.invocation` and the agent consumer side are not modelled; `typing.stop` has no
+  effect. The catalogue types the fake never emits are the list `neverEmitted` of
+  `test/fake_server/event_coverage_test.dart`, each with its reason; the test fails on a new
+  type and on a listed type that is emitted now. `user.updated` follows every change of a
+  person (`createUser`, `updateUser`, `disableUser` and `disablePerson`, `enableUser`,
+  `addOwner`, `revokeOwner`, `updateMyProfile`), `agent.updated` every change of an agent row
+  (the I1 guard's kept changes, `createAgent`, `setAgentToolClass`, `setAgentHost`,
+  `disableAgent`, `putAgentDefinition`; `world.agentUpdated` for a test), the ephemeral
+  `agent.presence_changed` a heartbeat (`agentHeartbeat`) that changes state or reported mode,
+  `device.pending` a login that registers a pending device, and `world.instanceUpdated(keys)`
+  stands in for the instance settings writes the fake does not have.
 - Contract check: response headers (`ETag`, `Retry-After`, `Correlation-Id` and the like), the
   binary frames of the terminal stream and the `application/octet-stream` and NDJSON bodies are
   not validated. A handler that throws anything but a `FakeProblem` answers
@@ -808,8 +817,8 @@ the server; the form covers REST requests and durable events, not gateway frames
   with `anchors: true`; `world.resolveMentions` resolves `@handle` tokens like the server.
 - Snapshot: `unread_threads` and the read state's `mention_count` are computed (messages of
   others after the read position, not deleted); `sidebar` and `sidebar_channels` (M4-51) hold the
-  person's rows of the visible spaces and channels; the agent presence (`agents`) is always
-  empty. `active_threads` holds per visible channel the open threads of kind `thread` with
+  person's rows of the visible spaces and channels; `agents` holds the presence of every agent
+  that `listAgents` lists. `active_threads` holds per visible channel the open threads of kind `thread` with
   an active run or unread, then the newest others up to 20 (`snapshotThreadsPerChannel`; no
   activity window). Every channel carries `project_bound`; `setProjectBound` creates or deletes a
   binding as the server does: the flag, a higher `version` and `channel.updated` (R-DM-54).

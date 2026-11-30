@@ -742,10 +742,19 @@ final class GatewayFake implements GatewayFaultTarget {
 
   /// An ephemeral event with an audience and target devices (`notification.created`, 13 4.6)
   /// goes to each live connection of the audience on those devices, at most once: no
-  /// catch-up, no log, no hold. Other ephemeral events of the world are not sent.
+  /// catch-up, no log, no hold. One with neither (`agent.presence_changed`) goes to every live
+  /// connection that may receive it.
   void _onTargeted(FakeEvent e) {
     final audience = e.audience;
     final devices = e.devices;
+    if (audience == null && devices == null) {
+      for (final c in _open) {
+        if (c.live && world.mayReceive(c.principalId!, e)) {
+          _send(c, 'dispatch', e.envelope);
+        }
+      }
+      return;
+    }
     if (audience == null || devices == null) return;
     for (final c in _open) {
       if (c.live && c.principalId == audience && devices.contains(c.deviceId)) {

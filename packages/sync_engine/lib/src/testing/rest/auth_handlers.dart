@@ -303,6 +303,17 @@ FakeDevice _register(
         .cast<String, Object?>();
   }
   world.devices[id] = device;
+  // 05 6, R-AZ-31: a pending device appends `device.pending` for its person in the same write
+  // (identity `insertDevice`).
+  if (state == 'pending') {
+    world.append(
+      'device.pending',
+      resource: {'kind': 'device', 'id': id},
+      payload: {'device_id': id, 'platform': device.platform},
+      actor: userId,
+      audience: userId,
+    );
+  }
   return device;
 }
 
