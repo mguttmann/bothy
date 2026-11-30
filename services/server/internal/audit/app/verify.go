@@ -40,7 +40,7 @@ func (l *Log) Verify(ctx context.Context, req audit.VerifyRequest) (audit.Verify
 	if err := checkRange(req); err != nil {
 		return audit.VerifyResult{}, err
 	}
-	res := audit.VerifyResult{Warnings: []string{}}
+	warnings := []string{}
 	chain := domain.CheckpointChain{}
 	if l.d.Sink.Configured() {
 		var err error
@@ -48,30 +48,13 @@ func (l *Log) Verify(ctx context.Context, req audit.VerifyRequest) (audit.Verify
 			return audit.VerifyResult{}, err
 		}
 	} else {
-		res.Warnings = append(res.Warnings, audit.WarningSinkNotConfigured)
+		warnings = append(warnings, audit.WarningSinkNotConfigured)
 	}
-	warnings, last := res.Warnings, chain.Last
-	for attempt := 1; ; attempt++ {
-		var first int64
-		var err error
-		if res, first, err = l.verifyPass(ctx, req, chain); err != nil {
-			return audit.VerifyResult{}, err
-		}
-		if res.OK || attempt == verifyAttempts {
-			break
-		}
-		// The bounds, the anchor and the rows are separate reads. A retention trim that ran
-		// between them removed rows the pass expected and reads as a break; when the first
-		// retained row moved since the pass began, the pass is repeated over the new bounds.
-		moved, err := l.firstMoved(ctx, first)
-		if err != nil {
-			return audit.VerifyResult{}, err
-		}
-		if !moved {
-			break
-		}
+	res, err := l.passes(ctx, req, chain)
+	if err != nil {
+		return audit.VerifyResult{}, err
 	}
-	res.Warnings, res.LastCheckpointSeq = warnings, last
+	res.Warnings, res.LastCheckpointSeq = warnings, chain.Last
 	if err := l.record(ctx, authorize.ActionAuditVerify, auditing.Attrs{
 		attrFromSeq: auditing.Int(res.CheckedFromSeq), attrToSeq: auditing.Int(res.CheckedToSeq), attrOK: auditing.Bool(res.OK),
 	}); err != nil {
@@ -84,6 +67,24 @@ func (l *Log) Verify(ctx context.Context, req audit.VerifyRequest) (audit.Verify
 
 // verifyAttempts bounds the passes of Verify when a concurrent trim moves the first retained row.
 const verifyAttempts = 3
+
+// passes runs verifyPass until it is ok, its first retained row did not move or verifyAttempts
+// passes ran, and returns the last verdict.
+func (l *Log) passes(ctx context.Context, req audit.VerifyRequest, chain domain.CheckpointChain) (audit.VerifyResult, error) {
+	for attempt := 1; ; attempt++ {
+		res, first, err := l.verifyPass(ctx, req, chain)
+		if err != nil || res.OK || attempt == verifyAttempts {
+			return res, err
+		}
+		// The bounds, the anchor and the rows are separate reads. A retention trim that ran
+		// between them removed rows the pass expected and reads as a break; when the first
+		// retained row moved since the pass began, the pass is repeated over the new bounds.
+		moved, err := l.firstMoved(ctx, first)
+		if err != nil || !moved {
+			return res, err
+		}
+	}
+}
 
 // verifyPass reads the bounds, the anchor and the rows of the range of req once and returns the
 // verdict of that pass (without warnings and LastCheckpointSeq) and the first retained row it

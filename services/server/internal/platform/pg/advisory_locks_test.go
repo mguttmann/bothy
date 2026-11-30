@@ -82,7 +82,13 @@ type lockSite struct {
 func lockSites(t *testing.T) []lockSite {
 	t.Helper()
 	var out []lockSite
-	err := filepath.WalkDir(serverRoot, func(path string, d fs.DirEntry, err error) error {
+	root, err := os.OpenRoot(serverRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	tree := root.FS()
+	err = fs.WalkDir(tree, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -90,11 +96,7 @@ func lockSites(t *testing.T) []lockSite {
 			!strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, ".sql") {
 			return nil
 		}
-		b, err := os.ReadFile(path) // #nosec G304 -- a file of the repository
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(serverRoot, path)
+		b, err := fs.ReadFile(tree, path)
 		if err != nil {
 			return err
 		}
@@ -104,7 +106,7 @@ func lockSites(t *testing.T) []lockSite {
 				continue
 			}
 			for _, loc := range lockCall.FindAllStringIndex(line, -1) {
-				out = append(out, lockSite{file: filepath.ToSlash(rel), key: callArgs(t, line, loc[1])})
+				out = append(out, lockSite{file: path, key: callArgs(t, line, loc[1])})
 			}
 		}
 		return nil
