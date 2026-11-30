@@ -26,6 +26,7 @@ import {
   parseWebhookPublicKey,
   parseWebhookSecret,
 } from "./keys.js";
+import { withoutNullMembers } from "../internal/values.js";
 
 /** The request headers: a Fetch API `Headers` object or a plain record such as Node's. */
 export type WebhookHeaders =
@@ -146,16 +147,6 @@ function ed25519Matches(
     }
   }
   return false;
-}
-
-// JSON.parse reviver as in the REST tolerance layer (docs/spec/06-api.md 2 "Kein null"): a member
-// whose value is null is dropped; null items of an array stay.
-function withoutNullMembers(
-  this: unknown,
-  _key: string,
-  value: unknown,
-): unknown {
-  return value === null && !Array.isArray(this) ? undefined : value;
 }
 
 const UTF8 = new TextDecoder("utf-8", { fatal: true });

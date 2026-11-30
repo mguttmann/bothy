@@ -86,6 +86,7 @@ and starts it. It uses only the public REST API (no SDK) and the Python standard
    | `pass_interval` | `1h` | Wait between the end of one pass and the start of the next |
    | `lookback` | `3d` | This many complete UTC days before today are reconciled; a whole number of days |
    | `http_timeout` | `30s` (the default of `sdk.http_timeout`) | Time limit of one HTTP request |
+   | `max_billed_ratio` | `3.0` | Ratio of a workspace's billed daily amount to the sum of its estimates above which the pass warns with `implausible_ratio`; a number of at least 1 |
    | `workspace_map` | none, at least one entry | Sub-table: provider workspace ID to the list of agent IDs |
 
    Durations use the format of docs/operations/configuration.md section 2 (`500ms`, `60s`, `1m`,
@@ -172,6 +173,16 @@ workspace's agents:
 This is how the app reports an amount without a matching run as unassigned (other usage in the
 workspace, 10 12.4 point 3).
 
+Plausibility (owner decision 2026-11-24): every distributed amount logs `billed_ratio`, the ratio of
+T to the sum of the estimates it was spread over, per workspace, day and currency. When T exceeds
+`reconciler.max_billed_ratio` times that sum, the line `implausible_ratio` (Warning) follows: the
+workspace most likely holds other usage, a key or a session outside the mapped agents, that the
+distribution books on the runs. The amount is still submitted; the warning tells the operator to
+check the workspace (one workspace per agent, 10 12.4 point 1). The default `3.0` leaves room for the
+differences the estimate misses (surcharges, discounts and price tiers, 10 12.4), so ordinary days
+do not warn; it catches other usage of about twice the agents' own or more. Lower it for a
+workspace that serves only the mapped agents.
+
 ## Log events
 
 JSON lines on stderr with `ts` (RFC 3339 UTC with milliseconds), `level`, `event` and fixed
@@ -183,6 +194,8 @@ fields; nothing goes to stdout. No line holds a header, a token, a key or a body
 | `pass_finished` | `bucket_count`, `submission_count` |
 | `pass_failed` | `stage` (`cost_api`, `estimates`, `submit`), `error` (`status`, `network`, `malformed`, `interrupted`), `status`, `code`, `reason`, `errors` (pointer and code), `bucket_start` |
 | `not_assigned` | `bucket_start`, `workspace_id`, `currency`, `amount_micros`, `reason` |
+| `billed_ratio` | `bucket_start`, `workspace_id`, `currency`, `amount_micros`, `estimate_micros` (the sum of the estimates), `ratio` (rounded to three decimals) |
+| `implausible_ratio` | as `billed_ratio`, and `max_ratio` (`reconciler.max_billed_ratio`); level `warning` |
 | `currency_mismatch` | `bucket_start`, `workspace_id`, `currency`, `run_ids` |
 | `submitted` | `bucket_start`, `entry_count`, `reconciled` |
 | `unmatched_runs` | `bucket_start`, `run_ids` (run IDs the server could not match) |

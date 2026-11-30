@@ -16,6 +16,7 @@ export {
   type AdapterConfig,
   type AdapterOptions,
   type Invocation,
+  type RuntimeStatus,
   type StartOptions,
 } from "./adapter.js";
 export {

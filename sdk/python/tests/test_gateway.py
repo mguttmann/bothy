@@ -16,7 +16,15 @@ from conftest import schema
 from websockets.asyncio.server import ServerConnection, serve
 
 from bothy_sdk.auth import Credentials, Secret
-from bothy_sdk.gateway import IDENTIFY_ON, RESUME_ON, STOP_ON, Gateway, GatewayEvent
+from bothy_sdk.gateway import (
+    HELLO_TIMEOUT,
+    IDENTIFY_ON,
+    RESUME_ON,
+    STOP_ON,
+    Gateway,
+    GatewayEvent,
+)
+from bothy_sdk.retry import RETRY_AFTER_MAX
 from bothy_sdk.settings import SdkSettings
 from bothy_sdk.testing._patience import eventually, within_patience
 from bothy_sdk.testing.doubles import FakeClock
@@ -291,6 +299,89 @@ async def test_rate_limited_close_waits_retry_after() -> None:
         await eventually(lambda: server.connections == 2, "the second connection")
         await gw.close()
         await task
+
+
+@pytest.mark.anyio
+async def test_rate_limited_close_caps_retry_after() -> None:
+    # A server cannot impose a sleep of any length: retry_after above RETRY_AFTER_MAX waits
+    # RETRY_AFTER_MAX (finding sdk-python-7).
+    clock = FakeClock()
+
+    async def script(ws: ServerConnection, n: int) -> None:
+        await ws.send(hello())
+        await server.recv(ws)
+        if n == 1:
+            await ws.close(4008, "retry_after=86400")
+            return
+        await ws.send(ready())
+        await ws.wait_closed()
+
+    async with running(script) as server:
+        gw = gateway(server, clock=clock)
+        task = asyncio.ensure_future(collect(gw, lambda s: False))
+        await eventually(lambda: RETRY_AFTER_MAX in clock.deadlines, "the capped wait")
+        assert max(clock.deadlines) == RETRY_AFTER_MAX
+        await clock.advance(RETRY_AFTER_MAX + 1)
+        await eventually(lambda: server.connections == 2, "the second connection")
+        await gw.close()
+        await task
+
+
+@pytest.mark.anyio
+async def test_close_interrupts_the_backoff_wait() -> None:
+    # Adapter.stop closes the gateway; a pending backoff wait must end at once, not after it.
+    clock = FakeClock()
+
+    async def script(ws: ServerConnection, n: int) -> None:
+        await ws.send(hello())
+        await server.recv(ws)
+        await ws.close(4008, "retry_after=60")
+
+    async with running(script) as server:
+        gw = gateway(server, clock=clock)
+        task = asyncio.ensure_future(collect(gw, lambda s: False))
+        await eventually(lambda: 60.0 in clock.deadlines, "the backoff wait")
+        await gw.close()
+        await within_patience(task)  # no clock advance: close alone ends the wait
+        assert server.connections == 1
+        assert clock.sleepers == 0
+
+
+@pytest.mark.anyio
+async def test_missing_hello_reconnects() -> None:
+    # A peer that accepts the upgrade but never sends hello must not hold frames() forever.
+    clock = FakeClock()
+
+    async def script(ws: ServerConnection, n: int) -> None:
+        if n == 1:
+            await ws.wait_closed()  # silent: no hello
+            return
+        await ws.send(hello())
+        await server.recv(ws)
+        await ws.send(ready())
+        await ws.wait_closed()
+
+    async with running(script) as server:
+        gw = gateway(server, clock=clock)
+        seen: list[GatewayEvent] = []
+
+        async def run() -> None:
+            async for frame in gw.frames():
+                seen.append(frame)
+
+        task = asyncio.ensure_future(run())
+        await eventually(lambda: HELLO_TIMEOUT in clock.deadlines, "the hello guard")
+        await clock.advance(HELLO_TIMEOUT - 0.5)
+        await asyncio.sleep(0.05)
+        assert server.connections == 1
+        await eventually(
+            lambda: any(f.op == "ready" for f in seen),
+            "the ready of the second connection",
+            step=lambda: clock.advance(0.5),
+        )
+        assert server.connections == 2
+        await gw.close()
+        await within_patience(task)
 
 
 def test_reconnect_full_jitter() -> None:

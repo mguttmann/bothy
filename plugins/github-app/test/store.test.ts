@@ -19,9 +19,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLogger } from "../src/log.js";
 import {
   FileStore,
+  StoreFormatError,
   processAlive,
   writeAtomic,
 } from "../src/store/file-store.js";
+import { Worker } from "../src/worker/worker.js";
 import { MemoryBacking, MemoryStore } from "../src/store/memory-store.js";
 import { FlakyStore } from "./helpers/flaky-store.js";
 import {
@@ -133,6 +135,39 @@ describe.each(factories)("%s", (_name, factory) => {
     await again.close();
   });
 
+  it("returns the next job in creation order with nextJob, also after a reopen", async () => {
+    const clock = new FakeClock();
+    const f = factory(clock);
+    const store = f.open();
+    await store.open();
+    expect(store.nextJob()).toBeUndefined();
+    for (const id of ["c", "a", "b"])
+      await store.admit({
+        seenKey: id,
+        status: 202,
+        job: job(id, 7),
+        maxJobs: 10,
+      });
+    const next = store.nextJob();
+    expect(next?.id).toBe("c");
+    expect(store.queueStats()).toEqual({ jobs: 3, oldestCreatedAt: 7 });
+    // A copy: changing it does not change the queue.
+    if (next === undefined) throw new Error("no job");
+    next.progress.x = 1;
+    expect(store.nextJob()?.progress).toEqual({});
+    await store.saveJob({ ...next, progress: { y: 2 } });
+    expect(store.nextJob()?.id).toBe("c");
+    await store.removeJob("c");
+    expect(store.nextJob()?.id).toBe("a");
+    await store.close();
+    expect(store.isOpen()).toBe(false);
+    const again = f.open();
+    await again.open();
+    expect(again.isOpen()).toBe(true);
+    expect(again.nextJob()?.id).toBe("a");
+    await again.close();
+  });
+
   it("refuses a job above max_jobs", async () => {
     const store = factory(new FakeClock()).open();
     await store.open();
@@ -208,6 +243,47 @@ describe.each(factories)("%s", (_name, factory) => {
   });
 });
 
+describe("the worker", () => {
+  it("takes the next job with nextJob, never with a sorted copy of the whole queue", async () => {
+    class NoListStore extends MemoryStore {
+      override jobs(): never {
+        throw new Error("the worker must not list the queue");
+      }
+    }
+    const store = new NoListStore(new MemoryBacking(), new FakeClock(), WINDOW);
+    await store.open();
+    await store.admit({
+      seenKey: "1",
+      status: 202,
+      job: job("1"),
+      maxJobs: 10,
+    });
+    await store.admit({
+      seenKey: "2",
+      status: 202,
+      job: job("2"),
+      maxJobs: 10,
+    });
+    const ran: string[] = [];
+    const worker = new Worker({
+      store,
+      run: (j) => {
+        ran.push(j.id);
+        return Promise.resolve("done");
+      },
+      clock: new FakeClock(),
+      pauseMs: 10,
+      logger,
+    });
+    worker.start();
+    await worker.idle();
+    await worker.stop();
+    expect(ran).toEqual(["1", "2"]);
+    expect(lines.filter((l) => l.includes("worker.failed"))).toEqual([]);
+    await store.close();
+  });
+});
+
 describe("admit after a failed state write", () => {
   it("takes the job back, so the queue, the sequence and a redelivery stay consistent", async () => {
     const store = new FlakyStore(new FakeClock(), WINDOW);
@@ -274,6 +350,145 @@ describe("FileStore", () => {
     await store.close();
     await store.open();
     expect(await readdir(join(dir, "jobs"))).toEqual([]);
+    await store.close();
+  });
+
+  const fileStore = (): FileStore =>
+    new FileStore({ dir, clock: new FakeClock(), windowMs: WINDOW, logger });
+
+  it("writes the schema version into state.json and reads a state without one", async () => {
+    const store = fileStore();
+    await store.open();
+    await store.update((s) => {
+      s.threads["x#1"] = { thread_id: "t", channel_id: "c" };
+    });
+    await store.close();
+    const written = JSON.parse(
+      await readFile(join(dir, "state.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(written.version).toBe(1);
+    // A state written before the version field existed is version 1.
+    delete written.version;
+    await writeFile(join(dir, "state.json"), JSON.stringify(written), {
+      mode: 0o600,
+    });
+    const again = fileStore();
+    await again.open();
+    expect(again.state().threads["x#1"]).toEqual({
+      thread_id: "t",
+      channel_id: "c",
+    });
+    expect("version" in again.state()).toBe(false);
+    await again.close();
+  });
+
+  it.each([
+    [
+      "an unknown version",
+      { version: 2 },
+      "state.json cannot be read: schema version 2 is unknown; this app reads version 1",
+    ],
+    [
+      "a member of another shape",
+      { seen: { k: { at: "yesterday", status: 202 } } },
+      "state.json cannot be read: the member seen does not have the shape of schema version 1",
+    ],
+    [
+      "a missing member",
+      { next_seq: undefined },
+      "state.json cannot be read: the member next_seq does not have the shape of schema version 1",
+    ],
+  ])(
+    "refuses a state with %s and releases the lock",
+    async (_name, change, message) => {
+      const valid = {
+        version: 1,
+        threads: {},
+        thread_keys: {},
+        drafts: {},
+        created: {},
+        seen: {},
+        next_seq: 1,
+      };
+      await writeFile(
+        join(dir, "state.json"),
+        JSON.stringify({ ...valid, ...change }),
+        { mode: 0o600 },
+      );
+      const store = fileStore();
+      const failure = store.open();
+      await expect(failure).rejects.toBeInstanceOf(StoreFormatError);
+      await expect(failure).rejects.toThrow(message);
+      expect(await readdir(dir)).not.toContain("lock");
+    },
+  );
+
+  it("refuses a state.json that is no JSON", async () => {
+    await writeFile(join(dir, "state.json"), "{", { mode: 0o600 });
+    await expect(fileStore().open()).rejects.toThrow(
+      "state.json cannot be read: it is no valid JSON",
+    );
+  });
+
+  it("sets a faulty job file aside with a Warn line and starts with the other jobs", async () => {
+    const store = fileStore();
+    await store.open();
+    await store.admit({
+      seenKey: "1",
+      status: 202,
+      job: job("1"),
+      maxJobs: 10,
+    });
+    await store.admit({
+      seenKey: "2",
+      status: 202,
+      job: job("2"),
+      maxJobs: 10,
+    });
+    await store.close();
+    await writeFile(join(dir, "jobs", "000000000001.json"), "{", {
+      mode: 0o600,
+    });
+    await writeFile(
+      join(dir, "jobs", "000000000009.json"),
+      JSON.stringify({ id: "9", seq: "nine" }),
+      { mode: 0o600 },
+    );
+    const again = fileStore();
+    await again.open();
+    expect(again.jobs().map((j) => j.id)).toEqual(["2"]);
+    expect((await readdir(join(dir, "jobs"))).sort()).toEqual([
+      "000000000001.json.faulty",
+      "000000000002.json",
+      "000000000009.json.faulty",
+    ]);
+    const warnings = lines
+      .map((l) => JSON.parse(l) as Record<string, unknown>)
+      .filter((l) => l.msg === "store.job.set_aside");
+    expect(warnings.map((w) => [w.level, w.reason]).sort()).toEqual([
+      ["warn", "invalid_json"],
+      ["warn", "invalid_shape"],
+    ]);
+    await again.close();
+    // The file set aside is not read again.
+    lines = [];
+    const third = fileStore();
+    await third.open();
+    expect(third.jobs().map((j) => j.id)).toEqual(["2"]);
+    expect(lines.filter((l) => l.includes("store.job.set_aside"))).toEqual([]);
+    await third.close();
+  });
+
+  it("removes temporary files of a failed state write at open", async () => {
+    await writeFile(join(dir, "state.json.tmp-0198a4f2"), "{", { mode: 0o600 });
+    await writeFile(join(dir, "other.tmp-keep"), "x", { mode: 0o600 });
+    const store = fileStore();
+    await store.open();
+    expect((await readdir(dir)).sort()).toEqual([
+      "jobs",
+      "lock",
+      "other.tmp-keep",
+    ]);
     await store.close();
   });
 

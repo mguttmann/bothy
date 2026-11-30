@@ -21,7 +21,7 @@ on this SDK does without:
 | Python SDK | TypeScript SDK |
 |---|---|
 | `AgentHandler.on_search_assist` and `on_agent_interview` with the modules `search_assist` and `agent_interview` | none: the adapter does not answer `search.assist_requested` or `agent.interview_requested`; a handler sees a known type only in `onEvent` |
-| `AgentHandler.runtime_status` (heartbeat members that change at run time, degraded reasons among them) | none: the heartbeat carries the members of `AdapterConfig` and is always `online` |
+| `AgentHandler.runtime_status` (heartbeat members that change at run time) | `AgentHandler.runtimeStatus` with only `state` and `degradedReasons`: the heartbeat is `degraded` when it says so or names a reason; every other member comes from `AdapterConfig` |
 | `AgentHandler.on_not_started`, `on_ready`, `on_heartbeat_ack`, `on_commands_reconciled`, `on_autocomplete_sent` and `on_cancel` | none: on a cancel the adapter stops awaiting `execute` and ends the run itself |
 | `RunHandle.finish` sends again without `costs` when a server before cost booking refuses them (D-M2-33-7) | the refusal fails the end |
 | `uploads` (upload parts of a file) | none |
@@ -69,8 +69,8 @@ ESM only; `engines.node = ">=24"` (on 2026-10-12 Node.js 24 is the only line in 
 | `invocation` | `InvocationVerifier` (09 4.5 with its JWKS cache, which keeps a key list for its `max-age` and for `agent.jwks_max_age` when the answer names none; a run from a model command compares the payload's `command_id`), `MemoryInboxStore` and `FileInboxStore` with the retention of "Adapter state" below. |
 | `runs` | `Adapter` (09 4.9: acknowledgement after the inbox, start only after `200`), `RunHandle`, `RunPatcher`, `renderContext`. An end the server did not store is sent again ("The end of a run" below). |
 | `components` | Builders, `approvalCard`, `questionCard`, `respond`, `update`. |
-| `commands` | `reconcileCommands`, `guardedAutocomplete`; an autocomplete handler never calls a model. |
-| `outbox` | `Outbox` with `MemoryOutboxStore` and `FileOutboxStore`; `sendMessage` takes `attachmentFileIds`. `sendLongMessage` keeps a long answer one message: the head as its text and the rest above `message_max_content_bytes` as one attachment `answer.txt` (`splitForLimit`, `uploadText`; M4-47). |
+| `commands` | `reconcileCommands` with `MemoryCommandStore` or `FileCommandStore` (the adapter keeps `commands.json` in `stateDir`, so a command of a channel it no longer serves is removed after a restart too; the Python adapter keeps no such record), `guardedAutocomplete`; an autocomplete handler never calls a model. |
+| `outbox` | `Outbox` with `MemoryOutboxStore` and `FileOutboxStore`; "The outbox" below. `sendMessage` takes `attachmentFileIds`. `sendLongMessage` keeps a long answer one message: the head as its text and the rest above `message_max_content_bytes` as one attachment `answer.txt` (`splitForLimit`, `uploadText`; M4-47). |
 | `heartbeat` | `buildHeartbeat` and `HeartbeatSender`; `buildHeartbeat(state, { rateLimit: { state, resets_at } })` reports the provider's rate-limit state (M6-14; `resets_at` RFC 3339 with a time zone, never a quota, key or subscription name; a heartbeat without it clears it). |
 | `webhooks` | `verifyWebhook`, `verifyWebhookRequest`, `WebhookKeyCache`, `parseWebhookPublicKey`, `parseWebhookSecret`. |
 | `testing` | `FakeServer`, `signWebhook`, the scenario functions and doubles. |
@@ -115,10 +115,34 @@ as `interrupted` (09 5.5), and sends the end again with waits that double from
 refuses it. A run of an adapter that stops meanwhile is left to the server, like every run a
 stopped adapter holds (09 4.9); the pending end is not written to disk.
 
+## The outbox
+
+An entry is stored before its first send and sent again with the same `client_msg_id` or
+`Idempotency-Key` until the server accepts or refuses it:
+
+- `400`, `404`, `409` (except `request_in_progress`), `410`, `413` and `422` mark it failed with
+  its problem code; `onFailed` is called.
+- Any other refusal (`401`, `403`, `429`, `5xx`) or no answer leaves it pending. It goes out again
+  with `flush` (the adapter calls it at its start and after every `ready`) and with the outbox's
+  own deliverer (`start` and `stop`; the adapter runs it from its start to its stop):
+  `OUTBOX_RETRY_FIRST_MS` (5 s) after a delivery left an entry pending, then with waits doubling
+  up to `OUTBOX_RETRY_CAP_MS` (300 s), back to the first wait after a successful delivery.
+- A pending entry older than `maxAgeMs` (outbox option; `outboxMaxAgeMs` of `AdapterConfig`;
+  default `OUTBOX_MAX_AGE_MS`, 24 hours) fails with `outbox_expired` before its next send, and
+  the thread goes on with its next entry.
+- A failed entry stays in `failed()` until `discard(entryId)` removes it; `discard` removes an
+  entry in any state and returns whether it existed.
+- `sendMessage` and `call` never reject once the entry is stored: an unexpected error of the send
+  leaves it pending, so the caller never sends it a second time.
+
 ## Adapter state
 
 With `stateDir` the adapter keeps its inbox in `inbox/` (one file per accepted event with its
-newest token, and `jti.json`) and its outbox in `outbox.json`. What leaves them:
+newest token, and `jti.json`), its outbox in `outbox.json` and the record of its own commands in
+`commands.json`. The state directory and `inbox/` must have mode `0700` (created so when
+missing), every file mode `0600`; all three stores write through one private write path
+(`O_NOFOLLOW`, temporary file, `fsync`, rename) and delete the temporary files a crash left.
+What leaves them:
 
 - An inbox entry leaves a day after it was closed (`CLOSED_ENTRY_RETENTION_MS`, an option of the
   stores). `InboxStore.prune` drops it: the first prune that finds an entry closed starts its
@@ -127,8 +151,9 @@ newest token, and `jti.json`) and its outbox in `outbox.json`. What leaves them:
   `adapter.invocation_token_leeway`).
 - The adapter prunes at its start and every hour (`INBOX_PRUNE_INTERVAL_MS`). A new process does
   not know since when an entry is closed and counts from its own first prune.
-- A sent outbox entry is deleted at once; a failed one stays until the caller deals with it
-  (04 13.2 point 5: nothing is dropped silently).
+- A sent outbox entry is deleted at once; a failed one, also one that expired after
+  `outboxMaxAgeMs`, stays until the caller removes it with `Outbox.discard` (04 13.2 point 5:
+  nothing is dropped silently).
 - In memory the adapter keeps the token of a run only while it holds the run; a reply of an ended
   run is bound with the token of the inbox, or fails with `run_token_unavailable` once that
   entry has left.
