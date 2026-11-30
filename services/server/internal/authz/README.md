@@ -774,7 +774,8 @@ docs/DECISIONS.md M1-49.
   a space, one of its channels) the person cannot read; `guard_blocked`: `trigger` on a target
   whose operator SR2 (tool class `host`) or SR3 (a project-bound channel) blocks for the person
   without a ready own dev environment, with the rules and facts of the hint `trigger_blocked`
-  (`domain.TriggerBlockRules`; SR3 only on a channel target). Entries with level `none` stay only
+  (`domain.TriggerBlockRules`; SR3 only on a channel target, also when the operator has no agent
+  policy yet). Entries with level `none` stay only
   with `via_agent`; owners first, then by display name, then by id.
 - `PreviewGrant` (07 section 9.3): the shape like `createGrant`, `authorize(access.preview)` with
   the requirement of `grant.create` (no step-up, no audit), then the delegation limits
@@ -783,7 +784,11 @@ docs/DECISIONS.md M1-49.
   `RightsHook.Evaluate` (I1, SR8, the views before and after) and the hints inside it and ends with
   the sentinel `errPreviewRollback`, so the sync and audit hooks never run: no row, counter or
   notification survives. The text comes from `domain/previewtext` in the caller's language and
-  time zone.
+  time zone. Its abilities line names only the operators the subject could trigger: not those
+  with an I1 violation, not those SR2 blocks, and not those SR3 blocks on every channel of the
+  target they operate (a project binding without a ready own dev environment, AZ-M15, #827). The
+  contract has no preview hint for SR3 yet (`PreviewHint.code` lists `trigger_blocked_tool_class`
+  only); `access.explain` and the list "Permission hints" name SR3.
 - `ViewAs` (07 section 9.2): `authorize(access.view_as)` (owner in a session, step-up; denials
   audited by `authorize`), `404` for an id that is not a person, then `Scope` for `message.read`
   and `space.read` with `actor.ViewAs{UserID, StartedAt}` and the rights of `authorize` per item:

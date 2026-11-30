@@ -52,7 +52,9 @@ type explainer struct {
 	a        *Authorizer
 	t        time.Time
 	channels []domain.Path
-	states   map[ids.ID]*principalState
+	// projectBound holds the channels of channels with a project binding (SR3).
+	projectBound map[ids.ID]bool
+	states       map[ids.ID]*principalState
 }
 
 // state returns the facts and the snapshot of id at x.t, built as for an active principal, so an
@@ -85,9 +87,12 @@ func (x *explainer) loadChannels(ctx context.Context) error {
 	if err != nil {
 		return sourceError("structure source", err)
 	}
-	x.channels = x.channels[:0]
+	x.channels, x.projectBound = x.channels[:0], map[ids.ID]bool{}
 	for _, c := range chans {
 		x.channels = append(x.channels, channelPath(c))
+		if c.ProjectBound {
+			x.projectBound[c.ID] = true
+		}
 	}
 	return nil
 }
@@ -271,13 +276,14 @@ func (x *explainer) entry(ctx context.Context, tg explainTarget, p ids.ID) (*dom
 // blockRules returns the guard rules that keep the person p from triggering the operator op on
 // the target, with the facts and the rule of the hint trigger_blocked (domain.TriggerBlockRules):
 // SR2 for an operator of tool class host, SR3 for a project-bound channel, each without a ready
-// own dev environment of p on that channel. nil without an operator or without its policy.
+// own dev environment of p on that channel. nil without an operator; an operator without a policy
+// has no tool class, so only SR3 can apply.
 func (x *explainer) blockRules(ctx context.Context, tg explainTarget, p, op ids.ID) ([]string, error) {
 	if op.IsZero() {
 		return nil, nil
 	}
-	class, ok, err := x.toolClass(ctx, op)
-	if err != nil || !ok {
+	class, _, err := x.toolClass(ctx, op)
+	if err != nil {
 		return nil, err
 	}
 	c := domain.TriggerChannel{ChannelID: tg.path.ChannelID, ToolClass: class, ProjectBound: tg.projectBound}

@@ -900,9 +900,14 @@ func (p *previewer) names(ctx context.Context, ops []ids.ID, facts previewFacts)
 }
 
 // triggerAgents are the names of the operators the subject could trigger: without agents with an
-// I1 violation and without those SR2 blocks.
+// I1 violation, without those SR2 blocks and without those SR3 blocks on every channel of the
+// target they operate (sr3Blocks, #827).
 func (p *previewer) triggerAgents(ctx context.Context, ops []ids.ID, facts previewFacts, name func(ids.ID) string) ([]string, error) {
 	owner, err := p.ownerSubject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	people, err := p.people(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -912,11 +917,49 @@ func (p *previewer) triggerAgents(ctx context.Context, ops []ids.ID, facts previ
 		if err != nil {
 			return nil, err
 		}
-		if !domain.SR2Blocks(class, owner) && !slices.Contains(facts.i1Agents, op) {
+		if domain.SR2Blocks(class, owner) || slices.Contains(facts.i1Agents, op) {
+			continue
+		}
+		blocked, err := p.sr3Blocks(ctx, op, owner, people)
+		if err != nil {
+			return nil, err
+		}
+		if !blocked {
 			out = append(out, name(op))
 		}
 	}
 	return out, nil
+}
+
+// sr3Blocks reports that SR3 keeps the subject from triggering op on every live channel of the
+// target op operates: each has a project binding and none of people has a ready own dev
+// environment there (domain.TriggerBlockRules; the guard of agent.invoke answers
+// dev_environment_not_ready, AZ-M15). An owner subject and an operator without such a channel are
+// never blocked.
+func (p *previewer) sr3Blocks(ctx context.Context, op ids.ID, owner bool, people []ids.ID) (bool, error) {
+	if owner {
+		return false, nil
+	}
+	var reach []domain.TriggerChannel
+	for _, c := range p.x.channels {
+		if c.ChannelOperatorID != op || c.Archived || c.DM || !domain.Reaches(p.grant.Target, c) {
+			continue
+		}
+		tc := domain.TriggerChannel{ChannelID: c.ChannelID, ProjectBound: p.x.projectBound[c.ChannelID]}
+		for _, person := range people {
+			if !tc.ProjectBound || tc.DevReady {
+				break
+			}
+			ready, err := p.x.a.policies.DevEnvironmentReady(ctx, person, c.ChannelID)
+			if err != nil {
+				return false, sourceError("agent policy source", err)
+			}
+			tc.DevReady = ready
+		}
+		reach = append(reach, tc)
+	}
+	_, blocked := domain.TriggerBlockRules(reach, false)
+	return blocked, nil
 }
 
 // subjectName is the display name of the subject, the name of a subject group.
