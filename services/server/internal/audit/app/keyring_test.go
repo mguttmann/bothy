@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/audit/app"
+	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 )
 
 // gateKEK is app.KEKSource that counts its calls and blocks each one until release is closed;
@@ -37,16 +38,12 @@ func (g *gateKEK) KEK(context.Context, string) ([]byte, error) {
 	return kekHex, nil
 }
 
-// within runs fn and fails the test when it does not return within a second.
+// within runs fn and fails the test when it does not return within testkit.Patience.
 func within(t *testing.T, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() { defer close(done); fn() }()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatalf("%s did not return", what)
-	}
+	testkit.Receive(t, what+" returning", (<-chan struct{})(done))
 }
 
 // TestKeyring_MissSharesOneLoadAndHonoursTheContext (#1010): while the load of a cache miss waits

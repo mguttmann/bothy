@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -29,8 +28,8 @@ func refusedConnectError(t *testing.T) error {
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	// connect_timeout in the URL bounds the attempt.
+	ctx := t.Context()
 	conn, err := pgconn.Connect(ctx, fmt.Sprintf("postgres://u@127.0.0.1:%d/db?sslmode=disable&connect_timeout=5", addr.Port))
 	if err == nil {
 		_ = conn.Close(ctx)

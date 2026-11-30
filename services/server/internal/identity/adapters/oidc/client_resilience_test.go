@@ -5,12 +5,14 @@ package oidc_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/identity/adapters/oidc"
 	"github.com/OWNER/bothy/services/server/internal/identity/adapters/oidc/oidctest"
+	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 )
 
 // resilienceEnv is a client over a fake provider for the tests of a slow or failing provider.
@@ -23,13 +25,7 @@ func resilienceEnv(t *testing.T) *env {
 // waitCount waits until endpoint of idp got n requests.
 func waitCount(t *testing.T, idp *oidctest.IDP, endpoint string, n int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for idp.Count(endpoint) < n {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s got %d requests, want %d", endpoint, idp.Count(endpoint), n)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	testkit.Until(t, fmt.Sprintf("%d requests to %s", n, endpoint), func() bool { return idp.Count(endpoint) >= n })
 }
 
 // TestMetadata_WaitersHonourContext: while one login loads a discovery document from a provider
