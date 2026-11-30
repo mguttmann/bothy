@@ -19,6 +19,7 @@ import '../audit/audit_export.dart';
 import '../audit/audit_list.dart';
 import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
+import '../data/status_source.dart';
 import '../devices/waiting_devices.dart';
 import '../grants/grants_list.dart';
 import '../groups/group_detail.dart';
@@ -37,7 +38,6 @@ import '../people/people_list.dart';
 import '../people/person_detail.dart';
 import '../stats/stats_screen.dart';
 import '../status/status_screen.dart';
-import '../status/status_source.dart';
 import 'admin_routes.dart';
 
 /// The screen of [location] with the padding of the administration: the audit log gets the
@@ -65,7 +65,7 @@ import 'admin_routes.dart';
 /// and the editing of a built-in agent on its card (A1-09).
 ///
 /// The body holds no permission logic: a screen the server refuses shows the server's reason
-/// (15 1 principle 1). A section without a screen shows the people list, as the shell does.
+/// (15 1 principle 1). Every section has its screen; a new section without one fails to compile.
 ///
 /// Example:
 /// ```dart
@@ -325,7 +325,7 @@ class AdminBody extends StatelessWidget {
         clock: clock,
         onChanged: changed,
       ),
-      _ => PeopleList(
+      AdminSection.people => PeopleList(
         repository: r,
         timeZone: timeZone,
         onOpen: (p) => onNavigate(AdminLocation(AdminSection.people, id: p)),

@@ -74,24 +74,11 @@ class SwitchModeDialog extends StatefulWidget {
 }
 
 class _SwitchModeDialogState extends State<SwitchModeDialog> {
-  final TextEditingController _reason = TextEditingController();
   late AgentBillingMode _mode =
       widget.agent.mode == AgentBillingMode.organization
       ? AgentBillingMode.personal
       : AgentBillingMode.organization;
   String? _holder;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
 
   bool get _personal => _mode == AgentBillingMode.personal;
 
@@ -106,8 +93,9 @@ class _SwitchModeDialogState extends State<SwitchModeDialog> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final name = widget.agent.displayName;
-    final reason = _reason.text.trim();
     return ConfirmChange(
+      withReason: true,
+      reasonRequired: true,
       title: l.adminSwitchTitle(name),
       body: _personal
           ? l.adminSwitchToPersonalBody(name)
@@ -142,17 +130,10 @@ class _SwitchModeDialogState extends State<SwitchModeDialog> {
               onChanged: (v) => setState(() => _holder = v),
             ),
           ],
-          // The reason is required: the server stores it with the switch in the audit log
-          // (10 9.1), so "Switch" waits for it.
-          TextField(
-            key: const ValueKey('confirm.reason'),
-            controller: _reason,
-            decoration: InputDecoration(labelText: l.adminReasonRequired),
-          ),
         ],
       ),
-      canConfirm: reason.isNotEmpty && (!_personal || _holder != null),
-      onConfirm: (_) => Navigator.of(context).pop(
+      canConfirm: (!_personal || _holder != null),
+      onConfirm: (reason) => Navigator.of(context).pop(
         SwitchModeResult(
           mode: _mode,
           // To organization sends no holder: the server clears it (10 9.1).

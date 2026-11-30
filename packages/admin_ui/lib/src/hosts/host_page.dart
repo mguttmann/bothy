@@ -13,6 +13,7 @@ import '../common/confirm_change.dart';
 import '../common/problem_banner.dart';
 import '../data/admin_repository.dart';
 import '../data/hosts_repository.dart';
+import '../self/device_tile.dart' show activityText;
 import '../self/self_feedback.dart';
 import 'computer_section.dart';
 import 'doctor_results.dart';
@@ -23,12 +24,13 @@ import 'llm_login_section.dart';
 import 'pairing_wizard.dart';
 import 'server_host_section.dart';
 import 'session_users_section.dart';
+import 'terminal_sessions_section.dart';
 
 /// The host [hostId]: state, assignee, platform and version of the host service, connection,
 /// fingerprint and key generation, LLM login ([LlmLoginSection]), the server host
 /// ([ServerHostSection]), check results ([DoctorResults]), profiles, grants
-/// ([HostGrantsSection]), session users ([SessionUsersSection]), the count of open terminal
-/// sessions, computer control ([HostComputerSection], CU-07) and the state actions
+/// ([HostGrantsSection]), session users ([SessionUsersSection]), the open terminal sessions
+/// with "End" ([TerminalSessionsSection]), computer control ([HostComputerSection], CU-07) and the state actions
 /// ([HostStateActions]).
 ///
 /// The check results name session users; for a name without a valid assignment the page reads
@@ -75,7 +77,6 @@ class _HostDetailState extends State<HostDetail>
   AdminHost? _host;
   Object? _error;
   List<AdminPerson> _people = const [];
-  int? _sessions;
   Map<String, String> _former = const {};
   bool _auditFailed = false;
 
@@ -92,10 +93,9 @@ class _HostDetailState extends State<HostDetail>
   void didUpdateWidget(HostDetail old) {
     super.didUpdateWidget(old);
     if (old.hostId != widget.hostId) {
-      // Nothing of the former host stays: its record, its sessions and its audit history.
+      // Nothing of the former host stays: its record and its audit history.
       _host = null;
       _error = null;
-      _sessions = null;
       _former = const {};
       _auditFailed = false;
       _historyFor.clear();
@@ -113,17 +113,10 @@ class _HostDetailState extends State<HostDetail>
       } on Object {
         people = const [];
       }
-      int? sessions;
-      try {
-        sessions = await r.openSessions(widget.hostId);
-      } on Object {
-        sessions = null;
-      }
       if (!mounted) return;
       setState(() {
         _host = host;
         _people = people;
-        _sessions = sessions;
         _error = null;
       });
       await _history(host);
@@ -314,18 +307,15 @@ class _HostDetailState extends State<HostDetail>
     final seen = h.lastSeenAt;
     final state = h.connected ? l.hostConnected : l.hostDisconnected;
     if (seen == null) return state;
-    final format = L10nFormat(Localizations.localeOf(context));
-    String when;
-    try {
-      when =
-          '${format.relativeDay(seen, now: widget.clock(), timeZone: widget.timeZone)} '
-          '${format.time(seen, timeZone: widget.timeZone)}';
-    } on ArgumentError {
-      when =
-          '${format.relativeDay(seen, now: widget.clock(), timeZone: 'UTC')} '
-          '${format.time(seen, timeZone: 'UTC')}';
-    }
-    return '$state, ${l.hostLastSeen(when)}';
+    return l.hostConnectionLastSeen(
+      state,
+      activityText(
+        context,
+        seen,
+        now: widget.clock(),
+        timeZone: widget.timeZone,
+      ),
+    );
   }
 
   @override
@@ -506,15 +496,17 @@ class _HostDetailState extends State<HostDetail>
                 onChanged: _changed,
               ),
             ),
-          if (_sessions case final count?)
-            _field(
-              l.hostFieldSessions,
-              Text(
-                l.hostSessionsCount(count),
-                key: const ValueKey('host.sessions'),
-                style: body,
-              ),
+          _field(
+            l.hostFieldSessions,
+            TerminalSessionsSection(
+              repository: widget.repository,
+              host: h,
+              people: _people,
+              timeZone: widget.timeZone,
+              clock: widget.clock,
+              onChanged: widget.onChanged,
             ),
+          ),
         ],
       ],
     );
@@ -534,25 +526,14 @@ class _AssigneeDialog extends StatefulWidget {
 }
 
 class _AssigneeDialogState extends State<_AssigneeDialog> {
-  final TextEditingController _reason = TextEditingController();
   late String? _assignee = widget.host.assignedUserId;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return ConfirmChange(
+      withReason: true,
+      reasonRequired: true,
       title: l.hostAssigneeTitle(widget.host.name),
       body: l.hostAssigneeBody,
       confirmLabel: l.hostChange,
@@ -586,18 +567,10 @@ class _AssigneeDialogState extends State<_AssigneeDialog> {
             ],
             onChanged: (v) => setState(() => _assignee = v),
           ),
-          TextField(
-            key: const ValueKey('confirm.reason'),
-            controller: _reason,
-            decoration: InputDecoration(labelText: l.adminReasonRequired),
-          ),
         ],
       ),
-      canConfirm:
-          _reason.text.trim().isNotEmpty &&
-          _assignee != widget.host.assignedUserId,
-      onConfirm: (_) =>
-          Navigator.of(context).pop((_assignee, _reason.text.trim())),
+      canConfirm: _assignee != widget.host.assignedUserId,
+      onConfirm: (reason) => Navigator.of(context).pop((_assignee, reason)),
     );
   }
 }

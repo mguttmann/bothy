@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// A group: rename, delete, members with their expiry, add and remove members
-/// (docs/spec/07-permissions.md 2.1; 05 `group.update`, `group.delete`, `group.member.add`,
-/// `group.member.remove` with step-up; 10 11: the guided switch when adding meets I1).
+/// A group: rename, delete, members with their expiry, add and remove members, the group's
+/// grants with "Revoke" (docs/spec/07-permissions.md 2.1, 9.5; 05 `group.update`,
+/// `group.delete`, `group.member.add`, `group.member.remove`, `grant.revoke` with step-up;
+/// 10 11: the guided switch when adding meets I1).
 library;
 
 import 'package:api_client/api_client.dart' show ApiProblem;
@@ -14,10 +15,13 @@ import '../agents/guided_flow.dart';
 import '../common/admin_action.dart';
 import '../common/confirm_change.dart';
 import '../common/problem_banner.dart';
-import '../data/access_repository.dart' show I1Resolution, InvariantFinding;
+import '../data/access_repository.dart'
+    show AdminGrant, AdminSubjectKind, I1Resolution, InvariantFinding;
 import '../data/admin_repository.dart';
 import '../data/self_repository.dart' show SelfActionFailed;
 import '../grants/grant_labels.dart' show AccessNames;
+import '../grants/subject_grants_section.dart';
+import '../hints/hint_texts.dart' show grantLevelText;
 import '../self/self_feedback.dart';
 import 'groups_list.dart' show GroupNameDialog;
 import 'member_editor.dart';
@@ -25,7 +29,9 @@ import 'member_editor.dart';
 /// The detail of the group [groupId]. Every change asks once and then runs through
 /// [repository]; the step-up comes from the interceptor. A group whose members the identity
 /// provider manages (`oidc_claim`) shows them without "Add member" and "Remove" (08 3.4).
-/// [onBack] returns to the list; a deleted group returns there too.
+/// The grants of the group show with "Revoke" ([SubjectGrantsSection]), and "Delete group"
+/// names the grants that end with it. [onBack] returns to the list; a deleted group returns
+/// there too.
 ///
 /// When adding a member meets I1 (`409 i1_violation` with `conflicts`, 10 5.4), the detail
 /// offers the guided option of 10 11 ([GuidedSwitch]): after a reason it repeats the same call
@@ -37,7 +43,7 @@ class GroupDetail extends StatefulWidget {
     super.key,
     required this.repository,
     required this.groupId,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.onBack,
     this.onChanged,
@@ -127,12 +133,38 @@ class _GroupDetailState extends State<GroupDetail>
     });
   }
 
+  /// The lines of the grants that end with [group], one per grant ("Space Support: Trigger
+  /// agents"), or empty when it has none or the server refuses the list.
+  Future<List<String>> _endingGrants(AdminGroup group) async {
+    final l = AppLocalizations.of(context);
+    final List<AdminGrant> grants;
+    try {
+      grants = await widget.repository.grantsOf(
+        AdminSubjectKind.group,
+        group.id,
+      );
+    } on Object {
+      return const [];
+    }
+    if (grants.isEmpty) return const [];
+    final targets = await grantTargets(widget.repository);
+    return [
+      for (final g in grants)
+        '${grantTargetText(l, g, targets)}: ${grantLevelText(l, g)}',
+    ];
+  }
+
   Future<void> _delete(AdminGroup group) async {
     final l = AppLocalizations.of(context);
+    final ending = await _endingGrants(group);
+    if (!mounted) return;
     final confirmed = await ConfirmChange.show(
       context,
       title: l.adminGroupDeleteTitle(group.name),
-      body: l.adminGroupDeleteBody,
+      body: ending.isEmpty
+          ? l.adminGroupDeleteBody
+          : '${l.adminGroupDeleteBody}\n\n'
+                '${l.adminGroupDeleteGrants(ending.join('\n'))}',
       confirmLabel: l.adminGroupDelete,
       destructive: true,
     );
@@ -156,6 +188,7 @@ class _GroupDetailState extends State<GroupDetail>
       context,
       groupName: group.name,
       timeZone: widget.timeZone,
+      clock: widget.clock,
       candidates: [
         for (final p in _people)
           if (!members.contains(p.id)) p,
@@ -411,6 +444,16 @@ class _GroupDetailState extends State<GroupDetail>
             ),
             Divider(height: 1, color: colors.borderSubtle),
           ],
+          SubjectGrantsSection(
+            key: ValueKey('group.grants.${group.id}'),
+            repository: widget.repository,
+            kind: AdminSubjectKind.group,
+            subjectId: group.id,
+            subjectName: group.name,
+            timeZone: widget.timeZone,
+            clock: widget.clock,
+            onChanged: widget.onChanged,
+          ),
         ],
       ],
     );

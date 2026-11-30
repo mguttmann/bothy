@@ -7,7 +7,7 @@
 /// sees the list before the step-up.
 library;
 
-import 'dart:convert';
+import '../../common/canonical_json.dart';
 
 /// The kind of a changed part.
 enum DefinitionChangeKind {
@@ -163,14 +163,4 @@ Map<String, Object?> _byName(Object? list) {
 Map<String, Object?> _map(Object? value) =>
     value is Map ? value.cast<String, Object?>() : const {};
 
-bool _same(Object? a, Object? b) => _canonical(a) == _canonical(b);
-
-String _canonical(Object? value) {
-  if (value is Map) {
-    final keys = [for (final k in value.keys) '$k']..sort();
-    return '{${[for (final k in keys) '${jsonEncode(k)}:${_canonical(value[k])}'].join(',')}}';
-  }
-  if (value is List) return '[${value.map(_canonical).join(',')}]';
-  if (value is num) return jsonEncode(value.toDouble());
-  return jsonEncode(value);
-}
+bool _same(Object? a, Object? b) => canonicalJson(a) == canonicalJson(b);

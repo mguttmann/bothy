@@ -14,12 +14,12 @@ import 'package:l10n/l10n.dart';
 import '../agents/guided_flow.dart' show GuidedResult;
 import '../common/problem_banner.dart';
 import '../data/admin_repository.dart';
+import '../data/import_repository.dart';
 import '../self/self_feedback.dart';
 import 'import_channel_table.dart';
 import 'import_controller.dart';
 import 'import_dialogs.dart';
 import 'import_labels.dart';
-import 'import_repository.dart';
 
 /// The page of the source [sourceId].
 ///

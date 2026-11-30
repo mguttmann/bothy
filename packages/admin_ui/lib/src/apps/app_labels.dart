@@ -45,7 +45,9 @@ bool appScopeKnown(String scope) => _scopeMeanings.containsKey(scope);
 ///
 /// Example: `appScopeLabel(l, 'files:write')` is "Upload files".
 String appScopeLabel(AppLocalizations l, String scope) =>
-    _scopeMeanings[scope]?.call(l) ?? l.adminAppScopeUnknown;
+    scope == appScopeUnknown
+    ? l.adminUnknownValue
+    : _scopeMeanings[scope]?.call(l) ?? l.adminAppScopeUnknown;
 
 /// The text of a manifest file the client could not read ([ManifestFileError]).
 String manifestFileProblemText(

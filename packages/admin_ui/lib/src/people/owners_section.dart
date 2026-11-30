@@ -37,7 +37,7 @@ class OwnersSection extends StatefulWidget {
   const OwnersSection({
     super.key,
     required this.repository,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.onChanged,
   });

@@ -36,7 +36,7 @@ class GrantsList extends StatefulWidget {
     required this.repository,
     required this.onTarget,
     this.targetKey,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.onChanged,
     this.onViewAs,
@@ -120,9 +120,14 @@ class _GrantsListState extends State<GrantsList>
     }
   }
 
-  String _subjectName(AdminGrant g) => g.subjectKind == AdminSubjectKind.group
-      ? _names!.group(g.subjectId)
-      : _names!.principal(g.subjectId);
+  String _subjectName(AdminGrant g) => switch (g.subjectKind) {
+    AdminSubjectKind.group => _names!.group(g.subjectId),
+    // A subject kind of a newer server is named unknown (issue #1206).
+    AdminSubjectKind.unknown => AppLocalizations.of(
+      context,
+    ).adminUnknownSubject(g.subjectId),
+    _ => _names!.principal(g.subjectId),
+  };
 
   Future<void> _create(AdminTarget target) async {
     final grant = await GrantWizard.show(

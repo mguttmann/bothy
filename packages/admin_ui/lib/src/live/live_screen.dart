@@ -14,7 +14,7 @@ import 'package:domain/domain.dart' show AppConfig;
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
-import '../stats/stats_source.dart';
+import '../data/stats_source.dart';
 
 /// The hours of the REST queries of the views: the last day up to the time the page opened,
 /// changed its scope or its tab, or ended TV mode (the longest timeline range is `stats.timeline_max_range`, a day by

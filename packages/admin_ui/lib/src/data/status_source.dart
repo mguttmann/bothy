@@ -12,7 +12,7 @@ import 'dart:async';
 
 import 'package:api_client/api_client.dart' as api;
 
-import '../data/self_repository.dart' show SelfActionFailed;
+import 'self_repository.dart' show SelfActionFailed;
 
 /// The port of the status view.
 ///

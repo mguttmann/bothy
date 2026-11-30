@@ -18,9 +18,9 @@ import '../data/apps_repository.dart';
 import '../grants/grant_labels.dart' show AccessNames, targetLabel;
 import '../grants/preview_panel.dart';
 import '../secrets/once_only_secret.dart';
-import 'app_labels.dart';
 import 'consent_view.dart';
 import 'manifest_picker.dart';
+import 'manifest_step.dart';
 
 /// Where the flow stands.
 enum _Stage { pick, consent, grants }
@@ -191,19 +191,16 @@ class _InstallAppDialogState extends State<InstallAppDialog> {
       _errors = null;
       _checkFailure = null;
     });
-    final ManifestUpload upload;
-    try {
-      upload = ManifestUpload.read(file.name, file.bytes);
-    } on ManifestFileError catch (e) {
-      setState(() => _fileProblem = e.problem);
-      return;
-    }
     setState(() => _busy = true);
     try {
-      final check = await widget.repository.validateManifest(upload);
+      final result = await checkPickedManifest(widget.repository, file);
       if (!mounted) return;
-      if (!check.valid) {
-        setState(() => _errors = check.errors);
+      final upload = result.upload;
+      if (upload == null) {
+        setState(() {
+          _fileProblem = result.fileProblem;
+          _errors = result.errors;
+        });
         return;
       }
       List<AdminTarget> targets;
@@ -510,7 +507,6 @@ class _InstallAppDialogState extends State<InstallAppDialog> {
     final body = dsTextStyle(DsType.body).copyWith(color: colors.textPrimary);
     final secondary = dsTextStyle(DsType.bodySm)
         .copyWith(color: colors.textSecondary);
-    final danger = dsToneColors(context, DsTone.danger);
     return [
       Text(l.adminAppInstallPickBody, style: body),
       const SizedBox(height: DsSpace.s12),
@@ -530,61 +526,14 @@ class _InstallAppDialogState extends State<InstallAppDialog> {
         const SizedBox(height: DsSpace.s8),
         Text(l.adminAppChecking, style: secondary),
       ],
-      if (_fileProblem case final problem?) ...[
-        const SizedBox(height: DsSpace.s8),
-        DsBanner(
-          key: const ValueKey('install.fileError'),
-          tone: DsTone.danger,
-          text: manifestFileProblemText(l, problem),
-        ),
-      ],
+      ManifestStepProblems(
+        keyPrefix: 'install',
+        fileProblem: _fileProblem,
+        errors: _errors,
+      ),
       if (_checkFailure case final failure?) ...[
         const SizedBox(height: DsSpace.s8),
         DsBanner(tone: DsTone.danger, text: failure),
-      ],
-      if (_errors case final errors?) ...[
-        const SizedBox(height: DsSpace.s8),
-        Container(
-          key: const ValueKey('install.errors'),
-          padding: const EdgeInsets.all(DsSpace.s8),
-          decoration: BoxDecoration(
-            color: danger.subtle,
-            border: Border.all(
-              color: danger.border,
-              width: DsBorderWidth.hairline,
-            ),
-            borderRadius: BorderRadius.circular(DsRadius.md),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                l.adminAppInvalid,
-                style: dsTextStyle(DsType.bodyStrong)
-                    .copyWith(color: danger.fg),
-              ),
-              for (final e in errors) ...[
-                const SizedBox(height: DsSpace.s4),
-                Text(
-                  l.adminAppErrorLine(
-                    e.pointer.isEmpty ? l.adminAppManifestRoot : e.pointer,
-                    e.code,
-                  ),
-                  style: dsTextStyle(DsType.bodySm).copyWith(color: danger.fg),
-                ),
-                // The server's short English detail, unchanged (D-M2-24-3).
-                if (e.detail case final detail? when detail.isNotEmpty)
-                  Text(
-                    detail,
-                    locale: const Locale('en'),
-                    style: dsTextStyle(DsType.bodySm)
-                        .copyWith(color: danger.fg),
-                  ),
-              ],
-            ],
-          ),
-        ),
       ],
     ];
   }
