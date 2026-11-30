@@ -3406,7 +3406,8 @@ A report is a write of the agent without a run (section 14), checked with the ag
 (`write` on the channel, `rl.message`). Without a fixed thread the channel's kind decides: a forum
 gets a new post per report (`thread.create` with the title from the report's first line, without
 Markdown heading marks, at most `thread.title_max_chars`, and the report as its first message), so
-a support job opens one post per ticket; a text channel gets the report in its main thread. In
+a support job opens one post per ticket; a text channel gets the report in its main thread (a
+cron job's delivery goes to the collect channel instead, see the addendum of 2026-11-30 below). In
 the gateway process the report is a `send` outside a turn of its thread (17.3) and goes out with
 the adapter's client; in a process without the gateway (`hermes cron run`, `hermes send`)
 `standalone_sender_fn` opens a client of its own from the platform section Hermes hands over
@@ -3424,6 +3425,27 @@ attachment, so the rest is not kept (unlike a run's answer, which carries it as 
 by the normal rules (section 14 item 5). Evidence: the Fake-Hermes test
 `test_reports_from_hermes_send_and_cron` (home forum, text channel, fixed thread, a refused target,
 a cron job in a process without the gateway and one fired by the gateway's own scheduler).
+
+Cron deliveries are collected (addendum of 2026-11-30, FIX-cron-reports-collect). A new post per
+run in the channel Hermes names (the home channel or the job's origin) filled the forums people
+work in with one post per run of every job. A report is a cron job's delivery when the send's
+metadata carries Hermes' `job_id` (a live send of the gateway's scheduler) or when the text starts
+with the header Hermes wraps a job's output in (`Cronjob Response: <name>` and `(job_id: ...)`, on
+by default with `cron.wrap_response`; the standalone sender sees only this header). Such a report
+never becomes a turn's answer and never goes to the channel or thread Hermes names, but to the
+collect channel: the channel of `hermes_adapter.cron_channel`, or without the key the live channel
+named `Cronjobs` (case does not matter) on which the agent has `write` in the space of Hermes'
+target. In a forum each job keeps one post titled with the job's name (from the header, else
+`Cronjob <job_id>`), and each run is a new message in it; a text channel takes every run in its
+main thread. Without a collect channel all cron runs share one post titled `Cronjobs` in the
+target forum (a text channel: its main thread). `hermes_adapter.cron_channel: off` keeps a post
+per run where Hermes names. Other reports (`hermes send`, a send into another channel) keep their
+target. The adapter does not create the collect channel: an agent holds at most `write`
+(07 2.9), and `channel.create` needs `manage` on the space; a person creates the forum `Cronjobs`
+once and gives the agent `write` on it. Limit: a standalone delivery with
+`cron.wrap_response: false` has neither header nor metadata and stays a report to its target.
+Evidence: `tests/unit/test_cron_reports.py` and the cron steps of
+`test_reports_from_hermes_send_and_cron`.
 
 Thread actions (FEAT-hermes-channel-skills): the agent sets a thread's title, marks a thread done
 and reopens it without a run, with the same client from the platform section and the `User-Agent`
@@ -6105,7 +6127,7 @@ PostgreSQL. Each test asserts what is stored, logged and shown.
 | R-AG-31 | The Claude Code runner reloads its served channels on `access.changed` and the channel and space structure events, and on a timer as a fallback, not only at start (18.1, addendum of 2026-10-29). | An operator change sends no `agent.config_changed`, so a forum that got the runner as operator stayed not ready until a restart (docs/decisions.d/RUNNER-LIVE-RELOAD.md). |
 | R-AG-32 | The Claude Code runner transcribes audio attachments without a transcript with an optional local program and reports `voice_input` only when one is configured; without it the person gets a note in the thread (18.14, addendum of 2026-10-29). | Claude Code cannot hear audio; a local program keeps the audio on the host, and a note replaces a silent loss (R-AG-16). |
 | R-AG-33 | The Hermes adapter sends the files of Hermes' answer as attachments through the public upload sessions, each within the server's upload limit and after Hermes' own delivery policy, and transcribes voice input with Hermes' own speech to text, delivering the transcript to the server; it passes every other attachment of the triggering message to Hermes as Hermes' own platforms do (images to its vision, files as cached paths, the text of a text file up to `hermes_adapter.max_message_bytes` inline as a data block) and a note for one it cannot pass on or whose text is too large (17.3, 17.6, HERMES-MEDIA, FIX-hermes-inbound-images, FIX-hermes-text-attachment-inline). | Hermes behaves in a thread as on its other platforms; the server keeps scanning, limits and the owner switch `supports_files_out`, and other people see the transcript (13). |
-| R-AG-34 | Hermes: its built-in-like commands stay the server's built-ins, a closed table offers only control commands without a model call, skills become model commands, and reports without a run go to the report channel, a forum getting one post per report (17.3, 17.9, addendum of 2026-10-29). | A command sent as the adapter's admin sender must never widen what a person may do, and an unknown command of a later Hermes version is refused until the table names it (docs/decisions.d/HERMES-CRON-COMMANDS.md). |
+| R-AG-34 | Hermes: its built-in-like commands stay the server's built-ins, a closed table offers only control commands without a model call, skills become model commands, and reports without a run go to the report channel, a forum getting one post per report, except a cron job's delivery, which goes to the collect channel with one post per job (17.3, 17.9, addenda of 2026-10-29 and 2026-11-30). | A command sent as the adapter's admin sender must never widen what a person may do, and an unknown command of a later Hermes version is refused until the table names it (docs/decisions.d/HERMES-CRON-COMMANDS.md). |
 | R-AG-35 | The Claude Code runner treats Git as optional: a bound folder without `.git` is ready, a forum without a binding works in `runner.default_workspace` when it is set (default off), and every run the runner ends without a turn or with `adapter_error` names its cause in the `summary` of `finishRun`, which the app shows next to the reason (18.1, 18.9, addendum of 2026-10-30). | Owner expectation 2026-10-30: every development forum is a Claude Code chat; forums bound to folders without Git stayed "not ready" and a forum without a binding failed at once with a bare "Error in the adapter" (docs/decisions.d/RUNNER-NO-GIT.md). |
 | R-AG-36 | A fixed thread operator triggers only while it is allowed in the channel: it is the channel's effective operator, has `write` of its own on the channel, has the active run of the thread, or completed a run in the thread; otherwise a message that would trigger it gets `operator_not_in_channel` and no run (3.4 step 4a, addendum of 2026-10-30). | In operation: imported threads carry `planned_operator` (R-IM-08), and a switch-over that left the channel without that operator made every message start a run that failed at once; a thread its operator has worked in keeps its session after an operator change (R-DM-12). |
 | R-AG-37 | A failed or cancelled run of the newest trigger of a thread can be retried for the same message with the rights of triggering, idempotently (`retryRun`, 5.7, addendum of 2026-10-30). | In operation: after `adapter_error` the person had to write the message again; the API and the apps had no way to start it again. |
@@ -6226,6 +6248,7 @@ configuration of the respective program outside the server.
 | `hermes_adapter.background_progress_interval` | Hermes adapter | `2m` | while background work runs, `/metrics/progress_events` rises once per interval; must stay below the server's `run.stall_after` (17.12) |
 | `hermes_adapter.mirror_channel` | Hermes adapter | no default (mirror off) | forum of the session mirror; only with `hermes_adapter.mirror_platforms` (17.13) |
 | `hermes_adapter.mirror_platforms` | Hermes adapter | no default (mirror off) | foreign platform keys whose sessions are mirrored, for example `acp`, `cli`, `cron`; never the adapter's own key; only with `hermes_adapter.mirror_channel` (17.13) |
+| `hermes_adapter.cron_channel` | Hermes adapter | no default (the channel named `Cronjobs`) | channel that collects every cron delivery, one post per job in a forum; without the key the channel named `Cronjobs` the agent may write in the space of Hermes' target, and without such a channel one post `Cronjobs` in the target forum; `off` posts where Hermes names, one new post per run (17.9, FIX-cron-reports-collect) |
 | `runner.claude_bin` | Runner | `claude` | program, searched in the cleaned `PATH` |
 | `runner.tested_claude_code_version` | Runner | empty | a Claude Code version besides the pin that the operator proved with the contract subset of the real-CLI suite; counts as tested only while `runner.tested_claude_code_pin` is the code's pin (09 18.2, FIX-RUNNER-TESTED-CLI); `major.minor.patch`, at least the minimum version |
 | `runner.tested_claude_code_pin` | Runner | empty | the pin whose recordings that proof used; required with `runner.tested_claude_code_version` and only with it |

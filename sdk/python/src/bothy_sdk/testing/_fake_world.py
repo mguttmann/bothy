@@ -1453,7 +1453,7 @@ class World:
         doc: dict[str, Any] = {
             "id": str(key),
             "kind": channel["kind"],
-            "name": "allgemein" if key == self.channel_id else "forum",
+            "name": channel.get("name", "allgemein" if key == self.channel_id else "forum"),
             "topic": "",
             "sort_key": "a",
             "operator": {"mode": "agent", "agent_id": str(self.lotse.id)},
@@ -1467,6 +1467,22 @@ class World:
         if channel["kind"] == "text":
             doc["main_thread_id"] = str(self.main_thread(key))
         return {"channel": doc, "level": "write", "capabilities": []}
+
+    def space_channels(self, space_id: str) -> list[dict[str, Any]]:
+        """``listSpaceChannels``: every served channel of the one space, or ``404``."""
+        if space_id != str(self.space_id):
+            raise FakeProblem("not_found")
+        return [self.channel_doc(str(channel)) for channel in self.channels]
+
+    def channel_threads(self, channel_id: str) -> list[dict[str, Any]]:
+        """``listChannelThreads``: the forum posts of a served channel, newest first."""
+        key = self.channel_or_404(channel_id)
+        posts = [
+            t
+            for t, meta in self.thread_meta.items()
+            if meta["channel_id"] == key and meta["kind"] == "thread"
+        ]
+        return [self.thread_doc(str(t)) for t in reversed(posts)]
 
     def main_thread(self, channel_id: UUID) -> UUID:
         """The main thread of a text channel (created on first use)."""

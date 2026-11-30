@@ -1030,6 +1030,10 @@ class ServerPlatform(BasePlatformAdapter):
             return SendResult(success=True, message_id=None)
         if reply_to is not None and reply_to in self._control_messages:
             return SendResult(success=False, error="the command has ended")
+        job_id = (metadata or {}).get("job_id")
+        if job_id and reply_to is None:
+            # A cron job of Hermes' scheduler: never a turn's answer, always collected (17.9).
+            return await self._report(chat_id, metadata, content, str(job_id))
         interim = bool((metadata or {}).get("_interim_send"))
         # Hermes' edit transport sends a preview it edits up to the final text (D-TCA-8).
         preview = bool((metadata or {}).get("expect_edits"))
@@ -1050,10 +1054,23 @@ class ServerPlatform(BasePlatformAdapter):
             if message_id is None:
                 return SendResult(success=False, error=_NO_RUN)
             return SendResult(success=True, message_id=message_id)
+        return await self._report(chat_id, metadata, content)
+
+    async def _report(
+        self,
+        chat_id: str,
+        metadata: Mapping[str, Any] | None,
+        content: str,
+        job_id: str | None = None,
+    ) -> SendResult:
+        """A send outside a turn as a report of the agent (09 14, 17.9)."""
+        handler = self.handler
+        if handler is None:
+            return SendResult(success=False, error="the adapter is not connected")
         raw_thread = (metadata or {}).get("thread_id")
         try:
-            posted = await self.handler.on_report(
-                str(chat_id), str(raw_thread) if raw_thread else None, content
+            posted = await handler.on_report(
+                str(chat_id), str(raw_thread) if raw_thread else None, content, job_id
             )
         except ReportError as exc:
             return SendResult(success=False, error=str(exc))
