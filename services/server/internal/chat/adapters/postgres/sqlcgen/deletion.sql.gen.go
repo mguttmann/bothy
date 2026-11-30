@@ -41,6 +41,66 @@ func (q *Queries) BindingTrash(ctx context.Context, channelID pgtype.UUID) (Bind
 	return i, err
 }
 
+const claimChannelPurge = `-- name: ClaimChannelPurge :one
+SELECT id FROM channels
+WHERE id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < $2::timestamptz
+FOR UPDATE
+`
+
+type ClaimChannelPurgeParams struct {
+	ID     pgtype.UUID
+	Before pgtype.Timestamptz
+}
+
+// The claim of the purge of a deleted channel, as ClaimSpacePurge.
+func (q *Queries) ClaimChannelPurge(ctx context.Context, arg ClaimChannelPurgeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimChannelPurge, arg.ID, arg.Before)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const claimSpacePurge = `-- name: ClaimSpacePurge :one
+SELECT id FROM spaces
+WHERE id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < $2::timestamptz
+FOR UPDATE
+`
+
+type ClaimSpacePurgeParams struct {
+	ID     pgtype.UUID
+	Before pgtype.Timestamptz
+}
+
+// The claim of the purge of a deleted space before its first message goes (D-DEL-SRV-10 a, audit
+// srv-chat-4): the row FOR UPDATE, still deleted, not purged and due at @before. A restore that
+// holds the row lock commits first and the claim finds no row; a restore after the claim reads its
+// clock after the claim and refuses with undo_window_passed.
+func (q *Queries) ClaimSpacePurge(ctx context.Context, arg ClaimSpacePurgeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimSpacePurge, arg.ID, arg.Before)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const claimThreadPurge = `-- name: ClaimThreadPurge :one
+SELECT id FROM threads
+WHERE id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < $2::timestamptz
+FOR UPDATE
+`
+
+type ClaimThreadPurgeParams struct {
+	ID     pgtype.UUID
+	Before pgtype.Timestamptz
+}
+
+// The claim of the purge of a deleted thread, as ClaimSpacePurge.
+func (q *Queries) ClaimThreadPurge(ctx context.Context, arg ClaimThreadPurgeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimThreadPurge, arg.ID, arg.Before)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const clearThreadTitlesOfChannels = `-- name: ClearThreadTitlesOfChannels :exec
 UPDATE threads SET title = '', version = version + 1, title_version = version + 1
 WHERE channel_id = ANY ($1::uuid[]) AND title <> ''

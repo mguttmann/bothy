@@ -98,6 +98,30 @@ func (r *Repository) DeletionScope(ctx context.Context, kind string, id ids.ID) 
 	return out, nil
 }
 
+// ClaimPurge implements app.DeletionStore.
+func (r *Repository) ClaimPurge(ctx context.Context, kind string, id ids.ID, before time.Time) (bool, error) {
+	q, err := r.write(ctx)
+	if err != nil {
+		return false, err
+	}
+	at := optionalTime(before)
+	switch kind {
+	case chat.TargetSpace:
+		_, err = q.ClaimSpacePurge(ctx, sqlcgen.ClaimSpacePurgeParams{ID: uuid(id), Before: at})
+	case chat.TargetChannel:
+		_, err = q.ClaimChannelPurge(ctx, sqlcgen.ClaimChannelPurgeParams{ID: uuid(id), Before: at})
+	default:
+		_, err = q.ClaimThreadPurge(ctx, sqlcgen.ClaimThreadPurgeParams{ID: uuid(id), Before: at})
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, mapError(err, "claiming the purge of a deleted item")
+	}
+	return true, nil
+}
+
 // BindingTrash implements app.DeletionStore.
 func (r *Repository) BindingTrash(ctx context.Context, channel ids.ID) (app.BindingTrash, bool, error) {
 	row, err := r.read(ctx).BindingTrash(ctx, uuid(channel))

@@ -222,6 +222,15 @@ exceptions:
   - query: chat.DuePurges
     category: system_job
     reason: "the job messaging.purge_deleted reads the deleted spaces, channels and threads whose undo window passed, without a principal; it serves nothing to a reader and only removes their content (FEAT-delete-spaces-chats)"
+  - query: chat.ClaimSpacePurge
+    category: system_job
+    reason: "the job messaging.purge_deleted locks the one deleted space it read as due and checks it again before its first message goes, without a principal; only whether it is still due leaves (D-DEL-SRV-10 a)"
+  - query: chat.ClaimChannelPurge
+    category: system_job
+    reason: "the job messaging.purge_deleted locks the one deleted channel it read as due and checks it again before its first message goes, without a principal; only whether it is still due leaves (D-DEL-SRV-10 a)"
+  - query: chat.ClaimThreadPurge
+    category: system_job
+    reason: "the job messaging.purge_deleted locks the one deleted thread it read as due and checks it again before its first message goes, without a principal; only whether it is still due leaves (D-DEL-SRV-10 a)"
   - query: chat.PendingTrash
     category: system_job
     reason: "the heartbeat of a runner reads the folder moves of purged forums it was asked to make, by its own agent id after agent.heartbeat allowed it; only the channel id and workspace_ref of these requests leave, to that runner (09 18.15, FEAT-delete-spaces-chats)"

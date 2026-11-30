@@ -112,9 +112,11 @@ a period and never runs.
 
 `app/purge.go` is the job `messaging.purge_deleted` (`adapters/jobs`, queue `maintenance`, periodic
 every `chat.delete_purge_interval` and at worker start): it reads the due items from
-`chat.Purges`, deletes their messages that are not deleted and not system lines
-(`LiveMessagesOfDeleted`) through the same no-actor path as retention (`Retention.remove`, one unit
-per message, batches of `retention.batch_size`), then calls `FinishPurge`. A round that deletes no
+`chat.Purges`, claims each item under its row lock (`ClaimPurge`; an item restored since the read
+is skipped with every message, D-DEL-SRV-10 a), deletes its messages that are not deleted and not
+system lines (`LiveMessagesOfDeleted`) through the same no-actor path as retention
+(`Retention.remove`, one unit per message, batches of `retention.batch_size`), then calls
+`FinishPurge`. A round that deletes no
 message of an item is internal, so a refusal cannot loop. The history (`readThread`) answers 404
 for a deleted thread, which `thread.read` still lets through.
 

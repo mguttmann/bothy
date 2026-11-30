@@ -59,6 +59,27 @@ FROM (
 ORDER BY d.at, d.id
 LIMIT sqlc.arg(max_rows)::integer;
 
+-- name: ClaimSpacePurge :one
+-- The claim of the purge of a deleted space before its first message goes (D-DEL-SRV-10 a, audit
+-- srv-chat-4): the row FOR UPDATE, still deleted, not purged and due at @before. A restore that
+-- holds the row lock commits first and the claim finds no row; a restore after the claim reads its
+-- clock after the claim and refuses with undo_window_passed.
+SELECT id FROM spaces
+WHERE id = @id AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < sqlc.arg(before)::timestamptz
+FOR UPDATE;
+
+-- name: ClaimChannelPurge :one
+-- The claim of the purge of a deleted channel, as ClaimSpacePurge.
+SELECT id FROM channels
+WHERE id = @id AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < sqlc.arg(before)::timestamptz
+FOR UPDATE;
+
+-- name: ClaimThreadPurge :one
+-- The claim of the purge of a deleted thread, as ClaimSpacePurge.
+SELECT id FROM threads
+WHERE id = @id AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < sqlc.arg(before)::timestamptz
+FOR UPDATE;
+
 -- name: PurgeThread :execrows
 -- The end of the purge of a deleted thread: its title goes (title_source stays) and purged_at is
 -- set; a purged thread is left as it is.

@@ -14,7 +14,8 @@ import (
 // yet, oldest deletion first, it deletes the live messages through the deletion path of 20 4.2
 // (tombstone, revisions, mentions, reactions, pin, attachments to files.purge_objects, event
 // redaction, message.deleted without deleted_by, no audit entry), each message in its own unit of
-// work, in batches; then chat clears the titles and topics and sets purged_at. It is idempotent
+// work, in batches, after chat claimed the item under its row lock (D-DEL-SRV-10 a); then chat
+// clears the titles and topics and sets purged_at. It is idempotent
 // and resumable: a run that stops anywhere leaves the item due, and the next run goes on with
 // the messages that are left.
 type Purge struct {
@@ -57,8 +58,12 @@ func (p *Purge) Run(ctx context.Context) (int, error) {
 	}
 }
 
-// item deletes the live messages of t in batches and then finishes it in chat.
+// item claims t in chat, then deletes its live messages in batches and finishes it in chat; an item
+// that is no longer due when claimed (restored since DuePurges read it) keeps every message.
 func (p *Purge) item(ctx context.Context, t chat.PurgeTarget) (int, error) {
+	if due, err := p.chat.ClaimPurge(ctx, t); err != nil || !due {
+		return 0, err
+	}
 	total := 0
 	for {
 		list, err := p.r.s.d.Store.LiveMessagesOfDeleted(ctx, t.ChannelIDs, t.ThreadIDs, p.batch)

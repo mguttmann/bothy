@@ -666,8 +666,13 @@ R-DM-57, 07 4.5a, 20 4.2a.
 - `DeletionInfo` counts in `DeletionScope` (channels and threads not deleted on their own, the
   sum of `message_count`), files through `FileCounter` and sessions through `SessionCounter`; the
   folder part only for an owner (identity's owner list, the source of `getMe` `is_owner`).
-- `Purges` (`DuePurges`, `FinishPurge`, `ReleaseFinalBindings`) serves the job
-  `messaging.purge_deleted`; `ProjectTrash` serves the heartbeat: requests of a purged forum for
+- `Purges` (`DuePurges`, `ClaimPurge`, `FinishPurge`, `ReleaseFinalBindings`) serves the job
+  `messaging.purge_deleted`. `ClaimPurge` locks the row of a due item `FOR UPDATE` and checks it
+  again (still deleted, not purged, deleted before now minus `chat.delete_undo_window`) before its
+  first message goes; a restore takes the same row lock and reads its clock after it, so a restore
+  at the end of the undo window either wins or answers `409 undo_window_passed`, never `200` over
+  an emptied item (D-DEL-SRV-10 a). A clock skew between api and worker hosts larger than the
+  time since the window ended stays uncovered. `ProjectTrash` serves the heartbeat: requests of a purged forum for
   its runner, outcomes stored once with the audit entry `channel.project.trash` (actor the
   runner). `ApplyProjectReadiness` stores a given `trash_check` that differs, without a binding
   version; a binding or operator change clears it.
