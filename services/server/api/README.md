@@ -164,8 +164,11 @@ lists as `later`; an operation of a core feature is built and enabled in the sam
    If a method is missing or two modules implement the same one, the package does not build. The
    compiler checks only the methods: the start (`wire.Serve`, M1-11) builds every module handler
    with its dependencies and passes the filled composite to `wire.MountRoutes`.
-3. Change the tests that hold the number of operations (`TestRealTable_Enabled` in `api/routes`)
-   along with it; `make codegen-check` and `make arch` green.
+3. If the operation is public (`security: []`), add it to `publicOperations` in
+   `api/routes/real_test.go` knowingly: `TestRealTable_PublicOperations` pins that set. No other
+   hand entry is needed: the stub of the routes tests embeds `routes.Server`, and pattern, action
+   and class come from the generated table, which `Build` and `Verify` check;
+   `make codegen-check` and `make arch` green.
 
 ## Start check
 

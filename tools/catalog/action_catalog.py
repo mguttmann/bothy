@@ -333,6 +333,9 @@ class Event:
         receivers: Who can be that principal (`"principal"`, `"agent"`, `"agent_or_app"`);
             `None` without `audience`.
         receive_text: Verbatim receive cell when the cell says more than the action.
+        also_actions: Further actions the receive cell names; with `receive_action` they are the
+            machine value `MentionedActions` of catalogen, which authorization reads (an app
+            may subscribe to an event type with exactly one), so the cell text never decides it.
         note: Cell "Note" (durable) or "Additional condition" (ephemeral); empty when absent.
         resource_version: Whether the envelope carries `resource.version`: the table of the
             resource has a `version` column and the event reports its new value (04
@@ -346,6 +349,7 @@ class Event:
     audience: Literal["self"] | None
     receivers: Literal["principal", "agent", "agent_or_app"] | None
     receive_text: str | None
+    also_actions: tuple[str, ...]
     note: str
     resource_version: bool
 
@@ -734,7 +738,7 @@ def _parse_action(value: object, where: str, findings: list[str]) -> Action | No
 
 
 def _parse_event(value: object, where: str, findings: list[str]) -> Event | None:
-    optional = ("receive_action", "audience", "receivers", "receive_text", "note")
+    optional = ("receive_action", "audience", "receivers", "receive_text", "also_actions", "note")
     e = _Entry(
         value, where, ("type", "kind", "resource"), (*optional, "resource_version"), findings
     )
@@ -752,6 +756,7 @@ def _parse_event(value: object, where: str, findings: list[str]) -> Event | None
         audience=audience,
         receivers=receivers or ("principal" if audience == SELF else None),
         receive_text=e.text("receive_text", column="Receive action"),
+        also_actions=e.names("also_actions", _ID_PATTERN),
         note=e.text("note", column="Additional condition" if kind == "ephemeral" else "Note") or "",
         resource_version=e.flag("resource_version"),
     )
@@ -996,6 +1001,12 @@ def _event_findings(c: Catalog) -> list[str]:
             out.append(
                 _finding(RULE_EVENT, f"{where}: receive_text does not name {e.receive_action}")
             )
+        for action in e.also_actions:
+            out += _action_ref(c, RULE_EVENT, where, action)
+            if not _names(e.receive_text, action):
+                out.append(_finding(RULE_EVENT, f"{where}: receive_text does not name {action!r}"))
+        if e.also_actions and e.receive_text is None:
+            out.append(_finding(RULE_EVENT, f"{where}: also_actions need receive_text"))
         starts_self = receive_cell(e).startswith(SELF)
         if starts_self and e.audience != SELF:
             out.append(
