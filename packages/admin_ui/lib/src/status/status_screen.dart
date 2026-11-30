@@ -128,17 +128,22 @@ class _StatusScreenState extends State<StatusScreen>
     if (ok) await _controller.refresh();
   }
 
+  /// Reports what a form that saved itself ended with, as [_change] does for its own calls.
+  Future<void> _reported(String key, StatusFormOutcome outcome) =>
+      _change(key, () async {
+        if (outcome.failure case final e?) throw e;
+        return null;
+      });
+
   Future<void> _addComponent(api.StatusPage page) async {
     final manage = widget.manage!;
-    final input = await showStatusComponentDialog(
+    final outcome = await showStatusComponentDialog(
       context,
       components: page.components.toList(),
+      save: manage.createStatusComponent,
     );
-    if (input == null || !mounted) return;
-    await _change(
-      'status.addComponent',
-      () => manage.createStatusComponent(input),
-    );
+    if (outcome == null || !mounted) return;
+    await _reported('status.addComponent', outcome);
   }
 
   Future<void> _editComponent(
@@ -146,16 +151,14 @@ class _StatusScreenState extends State<StatusScreen>
     api.StatusComponent component,
   ) async {
     final manage = widget.manage!;
-    final input = await showStatusComponentDialog(
+    final outcome = await showStatusComponentDialog(
       context,
       components: page.components.toList(),
       existing: component,
+      save: (input) => manage.updateStatusComponent(component.id, input),
     );
-    if (input == null || !mounted) return;
-    await _change(
-      'status.component.${component.id}.edit',
-      () => manage.updateStatusComponent(component.id, input),
-    );
+    if (outcome == null || !mounted) return;
+    await _reported('status.component.${component.id}.edit', outcome);
   }
 
   Future<void> _deleteComponent(api.StatusComponent component) async {

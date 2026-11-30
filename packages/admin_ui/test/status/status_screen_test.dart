@@ -297,17 +297,60 @@ void main() {
     expect(find.text('The status page is updated.'), findsOneWidget);
   });
 
-  testWidgets('a name of more than 200 characters is refused', (tester) async {
-    await _pump(tester, _repository());
-    await _tap(tester, 'status.addComponent');
-    await tester.enterText(_key('status.form.name'), 'x' * 201);
-    await tester.pumpAndSettle();
-    expect(find.text('At most 200 characters.'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(_key('confirm.submit')).onPressed,
-      isNull,
-    );
-  });
+  testWidgets(
+    'the server decides the name length; its 400 stands at the field',
+    (tester) async {
+      final r = _repository()
+        ..statusWriteError = const SelfActionFailed(
+          ApiProblem(
+            status: 400,
+            code: 'validation_failed',
+            errors: [ProblemFieldError(pointer: '/name', code: 'too_long')],
+          ),
+        );
+      await _pump(tester, r);
+      await _tap(tester, 'status.addComponent');
+      await tester.enterText(_key('status.form.name'), 'x' * 201);
+      await tester.pumpAndSettle();
+      // No limit of its own: the form sends what the person typed.
+      await _tap(tester, 'confirm.submit');
+      expect(r.statusCalls.single.$1, 'createStatusComponent');
+      expect(
+        _in('status.form.name', find.text('This is too long for the server.')),
+        findsOneWidget,
+        reason: 'the form stays open with the server text at the name',
+      );
+      // A second attempt saves and closes the form.
+      await tester.enterText(_key('status.form.name'), 'Calendar');
+      await tester.pumpAndSettle();
+      expect(
+        _in('status.form.name', find.text('This is too long for the server.')),
+        findsNothing,
+      );
+      await _tap(tester, 'confirm.submit');
+      expect(r.statusCalls, hasLength(2));
+      expect(_key('status.form.name'), findsNothing);
+      expect(find.text('The status page is updated.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a refusal without a field of the form closes it and is reported',
+    (tester) async {
+      final r = _repository()
+        ..statusWriteError = const SelfActionFailed(
+          ApiProblem(status: 403, code: 'forbidden'),
+        );
+      await _pump(tester, r);
+      await _tap(tester, 'status.addComponent');
+      await tester.enterText(_key('status.form.name'), 'Calendar');
+      await tester.pumpAndSettle();
+      await _tap(tester, 'confirm.submit');
+      expect(_key('status.form.name'), findsNothing);
+      expect(find.text('The status page is updated.'), findsNothing);
+      expect(_key('self.notice'), findsOneWidget);
+    },
+  );
 
   testWidgets('a change sends the name and only what changed', (tester) async {
     final r = _repository();

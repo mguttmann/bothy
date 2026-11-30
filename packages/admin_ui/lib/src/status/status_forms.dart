@@ -8,16 +8,16 @@
 /// the owner changed, because the server keeps every member the body leaves out.
 library;
 
+import 'dart:async';
+
 import 'package:api_client/api_client.dart' as api;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/confirm_change.dart';
+import '../instance/instance_common.dart' show fieldErrorAt, fieldErrorsOf;
 import 'status_labels.dart';
-
-/// The longest component name the server accepts (D-M7-09-8).
-const int statusNameMaxLength = 200;
 
 /// The `health_source` keys an owner may choose (16 12): the four group keys and the single
 /// checks; `agent.presence` belongs to the components of agents, which the server creates.
@@ -35,16 +35,27 @@ const List<String> statusHealthSources = [
   'search.query',
 ];
 
+/// What the component form ended with: saved ([failure] null) or a failure the form does not
+/// show itself, which the screen reports.
+typedef StatusFormOutcome = ({Object? failure});
+
 /// Shows the component form over [context]: a new component, or [existing] changed. [components]
-/// are the page's components for "Place after". Returns the request body, or null for "Cancel".
-Future<api.StatusComponentInput?> showStatusComponentDialog(
+/// are the page's components for "Place after"; [save] sends the request body. A `400` with a
+/// field error of the name or the description keeps the form open with the server's text at
+/// that field (the server alone decides the limits, D-M7-09-8). Returns the outcome, or null
+/// for "Cancel".
+Future<StatusFormOutcome?> showStatusComponentDialog(
   BuildContext context, {
   required List<api.StatusComponent> components,
   api.StatusComponent? existing,
-}) => showDialog<api.StatusComponentInput>(
+  required Future<Object?> Function(api.StatusComponentInput input) save,
+}) => showDialog<StatusFormOutcome>(
   context: context,
-  builder: (_) =>
-      StatusComponentForm(components: components, existing: existing),
+  builder: (_) => StatusComponentForm(
+    components: components,
+    existing: existing,
+    save: save,
+  ),
 );
 
 /// Shows the form of a new incident or maintenance window over [context]; [clock] gives its
@@ -68,16 +79,10 @@ Future<api.StatusIncidentUpdateCreate?> showStatusUpdateDialog(
   builder: (_) => StatusUpdateForm(incident: incident),
 );
 
-/// The problem of the component name [name], or null when it is valid: empty or longer than
-/// [statusNameMaxLength].
-String? statusNameProblem(AppLocalizations l, String name) {
-  final trimmed = name.trim();
-  if (trimmed.isEmpty) return l.statusNameRequired;
-  if (trimmed.length > statusNameMaxLength) {
-    return l.statusNameTooLong(statusNameMaxLength);
-  }
-  return null;
-}
+/// The problem of the component name [name], or null when it is not empty; every other limit
+/// is the server's (its `400` stands at the field).
+String? statusNameProblem(AppLocalizations l, String name) =>
+    name.trim().isEmpty ? l.statusNameRequired : null;
 
 /// The body of `createStatusComponent` (without [existing]) or `updateStatusComponent` from the
 /// form's values: on a change only the name and what differs from [existing].
@@ -115,6 +120,7 @@ class StatusComponentForm extends StatefulWidget {
     super.key,
     required this.components,
     this.existing,
+    required this.save,
   });
 
   /// The page's components.
@@ -122,6 +128,9 @@ class StatusComponentForm extends StatefulWidget {
 
   /// The component to change, or null for a new one.
   final api.StatusComponent? existing;
+
+  /// Sends the request body.
+  final Future<Object?> Function(api.StatusComponentInput input) save;
 
   @override
   State<StatusComponentForm> createState() => _StatusComponentFormState();
@@ -141,12 +150,37 @@ class _StatusComponentFormState extends State<StatusComponentForm> {
     _ => null,
   };
   String? _after;
+  Map<String, api.ProblemFieldError> _serverErrors = const {};
+  bool _busy = false;
 
   @override
   void dispose() {
     _name.dispose();
     _description.dispose();
     super.dispose();
+  }
+
+  Future<void> _submit(api.StatusComponentInput input) async {
+    setState(() {
+      _busy = true;
+      _serverErrors = const {};
+    });
+    final navigator = Navigator.of(context);
+    try {
+      await widget.save(input);
+      navigator.pop((failure: null));
+    } on Object catch (e) {
+      final fields = fieldErrorsOf(e);
+      if (!mounted) return;
+      if (fields.containsKey('/name') || fields.containsKey('/description')) {
+        setState(() {
+          _busy = false;
+          _serverErrors = fields;
+        });
+      } else {
+        navigator.pop((failure: e));
+      }
+    }
   }
 
   @override
@@ -165,15 +199,17 @@ class _StatusComponentFormState extends State<StatusComponentForm> {
           : l.statusEditComponentTitle(existing.name),
       body: l.statusFormBody,
       confirmLabel: l.statusSave,
-      canConfirm: problem == null,
-      onConfirm: (_) => Navigator.of(context).pop(
-        statusComponentInput(
-          existing: existing,
-          name: _name.text,
-          description: _description.text,
-          state: _state,
-          healthSource: _source,
-          afterComponentId: _after,
+      canConfirm: problem == null && !_busy,
+      onConfirm: (_) => unawaited(
+        _submit(
+          statusComponentInput(
+            existing: existing,
+            name: _name.text,
+            description: _description.text,
+            state: _state,
+            healthSource: _source,
+            afterComponentId: _after,
+          ),
         ),
       ),
       fields: Column(
@@ -185,9 +221,9 @@ class _StatusComponentFormState extends State<StatusComponentForm> {
             controller: _name,
             decoration: InputDecoration(
               labelText: l.statusComponentName,
-              errorText: _name.text.isEmpty ? null : problem,
+              errorText: fieldErrorAt(l, _serverErrors, '/name'),
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => _serverErrors = const {}),
           ),
           const SizedBox(height: DsSpace.s12),
           TextField(
@@ -195,6 +231,7 @@ class _StatusComponentFormState extends State<StatusComponentForm> {
             controller: _description,
             decoration: InputDecoration(
               labelText: l.statusComponentDescription,
+              errorText: fieldErrorAt(l, _serverErrors, '/description'),
             ),
           ),
           const SizedBox(height: DsSpace.s12),
