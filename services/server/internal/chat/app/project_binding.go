@@ -379,8 +379,9 @@ func provisionOf(p domain.Provision) string {
 
 // ApplyProjectReadiness implements chat.ProjectBindings (design note 7 of M2-03): a channel
 // reported twice is a validation error before anything is read; otherwise, in the ambient unit
-// of work or an own one, the spaces of the reported channels that inherit their operator FOR
-// SHARE, the channels FOR SHARE and the bindings FOR UPDATE, each in ascending id, then every
+// of work or an own one, a read without locks that ends a report changing nothing (applyReports),
+// else the spaces of the reported channels that inherit their operator FOR SHARE, the channels FOR
+// SHARE and the bindings FOR UPDATE, each in ascending id, then every
 // report whose forum is bound, not archived and served by agentID as effective operator, and
 // whose ready or reason differs, is written with a new binding version; a reason with ready true
 // is dropped (R-DM-55). No event, no audit entry and no
