@@ -57,6 +57,14 @@ func (h *Hub) ForceFocus(c *Connection, thread ids.ID) {
 // FocusState returns the stored focus of the session.
 func (s *Session) FocusState() domain.Focus { return s.focusState() }
 
+// KeyLocks returns the number of per-key locks the engine holds, so a test can prove that they go
+// with their last user.
+func (e *ConsumerEngine) KeyLocks() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.locks)
+}
+
 // Sweep runs the REST window sweeper of e at now, for the tests of the engine.
 func (e *ConsumerEngine) Sweep(now time.Time) { e.sweep(now) }
 

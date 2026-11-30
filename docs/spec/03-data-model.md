@@ -851,7 +851,10 @@ Purpose: durable read position of an agent adapter in the event log. Module: `ag
 | `updated_at` | `timestamptz` | no | `now()` | |
 
 PK: `(agent_id, consumer_name)`. FK: `agent_id` -> `agents(principal_id)` ON DELETE CASCADE.
-Indexes: covered by the PK. Retention: `security`.
+Indexes: covered by the PK. Retention: `security`: a row not written for `sync.event_retention`
+is deleted by the job `retention.security`; a held row is written at least every
+`sync.resume_window` ([04-sync-protocol.md](04-sync-protocol.md), section 15.1 item 6). At most
+`agent.max_consumers` rows per agent are created.
 `acked_seq` is stored as `UPDATE ... WHERE holder_session_id = $own_session`;
 if a node gets no row back, another node has taken over the consumer, and it closes
 its connection with `4015`.

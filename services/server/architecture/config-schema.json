@@ -98,6 +98,18 @@
       "doc": "Cache lifetime of the JWKS and how long a next key is published before it signs."
     },
     {
+      "name": "agent.max_consumers",
+      "env": "BOTHY_AGENT__MAX_CONSUMERS",
+      "kind": "int",
+      "default": "16",
+      "required": false,
+      "enum": [],
+      "min": "1",
+      "max": "10000",
+      "chapter": "04-sync-protocol.md",
+      "doc": "Most consumer names one agent may have; the first connection or poll of a further name is refused with forbidden."
+    },
+    {
       "name": "agent.max_inflight_events",
       "env": "BOTHY_AGENT__MAX_INFLIGHT_EVENTS",
       "kind": "int",

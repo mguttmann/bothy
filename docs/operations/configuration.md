@@ -315,6 +315,7 @@ Source: [04-sync-protocol.md](../spec/04-sync-protocol.md), section 18.
 | `agent.ack_timeout` | `BOTHY_AGENT__ACK_TIMEOUT` | Server | duration | `30s` | without `ack`: redelivery | active |
 | `agent.ack_persist_interval` | `BOTHY_AGENT__ACK_PERSIST_INTERVAL` | Server | duration | `1s` | `acked_seq` is stored at least this often | active |
 | `agent.max_inflight_events` | `BOTHY_AGENT__MAX_INFLIGHT_EVENTS` | Server | int | `100` | unacknowledged events per consumer | active |
+| `agent.max_consumers` | `BOTHY_AGENT__MAX_CONSUMERS` | Server | int | `16` | consumer names per agent (15.1 item 6) | active |
 | `agent.run_update_min_interval` |  | Adapter |  | `500ms` | adapter throttle for `run.update` |  |
 | `agent.presence_timeout` | `BOTHY_AGENT__PRESENCE_TIMEOUT` | Server | duration | `90s` | without a heartbeat, the agent counts as `offline` | active |
 | `agent.cancel_grace` | `BOTHY_AGENT__CANCEL_GRACE` | Server | duration | `30s` | time for the adapter to report a cancellation | active |

@@ -45,7 +45,8 @@ type ConsumerConfig struct {
 	AckTimeout time.Duration
 	// PersistInterval is agent.ack_persist_interval, the period of the save ticker.
 	PersistInterval time.Duration
-	// IdleWindow is sync.resume_window: a REST window idle that long is dropped.
+	// IdleWindow is sync.resume_window: a REST window idle that long is dropped, and a held cursor
+	// is written again at least this often.
 	IdleWindow time.Duration
 	// PageSize is sync.catchup_page_size.
 	PageSize int
@@ -105,7 +106,11 @@ type consumerConn struct {
 	mu    gosync.Mutex
 	win   *domain.ConsumerWindow
 	saved int64
-	gone  bool
+	// written is the time of the last write of the row by this connection (Take, Save), so the
+	// save ticker writes a held row at least every sync.resume_window and the cleanup of idle
+	// cursors never reaches it (AUD-Q12).
+	written time.Time
+	gone    bool
 	// streaming is true once catchup.complete or resync_required was queued: from then on the
 	// hub may offer ephemeral frames to the connection (INT-W41/1).
 	streaming bool
@@ -121,11 +126,20 @@ func (cc *consumerConn) held() (acked int64, dirty bool) {
 	return cc.win.Acked(), cc.win.Acked() > cc.saved
 }
 
-// markSaved records acked as saved.
-func (cc *consumerConn) markSaved(acked int64) {
+// due returns the acknowledgement the connection holds and whether the save ticker writes it at
+// now: when it is above the saved one, or when the last write lies refresh or more back.
+func (cc *consumerConn) due(now time.Time, refresh time.Duration) (acked int64, write bool) {
+	cc.mu.Lock()
+	defer cc.mu.Unlock()
+	return cc.win.Acked(), cc.win.Acked() > cc.saved || !now.Before(cc.written.Add(refresh))
+}
+
+// markSaved records acked as saved at now.
+func (cc *consumerConn) markSaved(acked int64, now time.Time) {
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
 	cc.saved = max(cc.saved, acked)
+	cc.written = now
 }
 
 // signal wakes the runner without blocking; signals coalesce.
@@ -156,8 +170,10 @@ type ConsumerEngine struct {
 	cfg ConsumerConfig
 	d   ConsumerDeps
 
-	mu     gosync.Mutex
-	locks  map[agents.ConsumerKey]*gosync.Mutex
+	mu gosync.Mutex
+	// locks are the per-process locks of the keys in use; a lock leaves the map with its last
+	// user (lockKey), so changing consumer names leave no lock behind (AUD-Q12).
+	locks  map[agents.ConsumerKey]*keyLock
 	conns  map[agents.ConsumerKey]*consumerConn
 	byConn map[*Connection]*consumerConn
 	rest   map[agents.ConsumerKey]*restWindow
@@ -181,7 +197,7 @@ func NewConsumerEngine(cfg ConsumerConfig, d ConsumerDeps) (*ConsumerEngine, err
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &ConsumerEngine{cfg: cfg, d: d, locks: map[agents.ConsumerKey]*gosync.Mutex{}, conns: map[agents.ConsumerKey]*consumerConn{},
+	return &ConsumerEngine{cfg: cfg, d: d, locks: map[agents.ConsumerKey]*keyLock{}, conns: map[agents.ConsumerKey]*consumerConn{},
 		byConn: map[*Connection]*consumerConn{}, rest: map[agents.ConsumerKey]*restWindow{}}, nil
 }
 
@@ -203,16 +219,32 @@ const (
 // cursors returns the cursor port of agents (the ack handler checks acknowledgements through it).
 func (e *ConsumerEngine) cursors() agents.Consumers { return e.d.Consumers }
 
-// keyLock returns the lock of key.
-func (e *ConsumerEngine) keyLock(key agents.ConsumerKey) *gosync.Mutex {
+// keyLock is the lock of one key with the number of its users; e.mu guards users.
+type keyLock struct {
+	mu    gosync.Mutex
+	users int
+}
+
+// lockKey takes the lock of key and returns the function that releases it; the lock leaves
+// e.locks with its last user.
+func (e *ConsumerEngine) lockKey(key agents.ConsumerKey) (unlock func()) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	l := e.locks[key]
 	if l == nil {
-		l = &gosync.Mutex{}
+		l = &keyLock{}
 		e.locks[key] = l
 	}
-	return l
+	l.users++
+	e.mu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if l.users--; l.users == 0 {
+			delete(e.locks, key)
+		}
+	}
 }
 
 // Attach starts the consumer of the agent session s on c (brief M2-07 note 4). A fresh session
@@ -224,9 +256,7 @@ func (e *ConsumerEngine) keyLock(key agents.ConsumerKey) *gosync.Mutex {
 func (e *ConsumerEngine) Attach(ctx context.Context, c *Connection, s *Session, head int64) error {
 	_, a := c.current()
 	key := agents.ConsumerKey{AgentID: a.ID, Consumer: s.Consumer}
-	l := e.keyLock(key)
-	l.Lock()
-	defer l.Unlock()
+	defer e.lockKey(key)()
 	e.mu.Lock()
 	old := e.conns[key]
 	taken, acked := s.consumerTaken, s.consumerAcked
@@ -264,7 +294,7 @@ func (e *ConsumerEngine) Attach(ctx context.Context, c *Connection, s *Session, 
 	}
 	rctx, cancel := context.WithCancel(authorize.WithoutRequestScope(context.WithoutCancel(ctx)))
 	cc := &consumerConn{key: key, c: c, s: s, actor: a, head: head, win: domain.NewConsumerWindow(e.cfg.window(), acked, head), saved: acked,
-		wake: make(chan struct{}, 1), cancel: cancel}
+		written: e.d.Clock.Now(), wake: make(chan struct{}, 1), cancel: cancel}
 	e.mu.Lock()
 	delete(e.rest, key)
 	s.consumerTaken, s.consumerAcked = true, acked
@@ -297,10 +327,9 @@ func (e *ConsumerEngine) Fence(ctx context.Context, agent, holder ids.ID) {
 	}
 	e.mu.Unlock()
 	for _, cc := range mine {
-		l := e.keyLock(cc.key)
-		l.Lock()
+		unlock := e.lockKey(cc.key)
 		e.fence(ctx, cc)
-		l.Unlock()
+		unlock()
 	}
 }
 
@@ -317,7 +346,7 @@ func (e *ConsumerEngine) fence(ctx context.Context, cc *consumerConn) {
 	err := e.d.Consumers.Save(context.WithoutCancel(ctx), cc.key, cc.s.ID, acked)
 	switch {
 	case err == nil:
-		cc.markSaved(acked)
+		cc.markSaved(acked, e.d.Clock.Now())
 	case errors.Is(err, agents.ErrConsumerReplaced):
 		e.retire(cc)
 		cc.c.Close(domain.CloseConsumerReplaced, reasonReplaced)
@@ -334,12 +363,15 @@ func (cc *consumerConn) heldNow() int64 {
 	return acked
 }
 
-// takeClose maps an error of Take to its close code (04 section 6.4).
+// takeClose maps an error of Take to its close code (04 section 6.4): a further consumer name of
+// an agent at agent.max_consumers closes with 4018 and the reason consumer_limit_reached.
 func takeClose(err error) error {
 	e, ok := errs.As(err)
 	switch {
 	case !ok:
 		return closeWith(domain.CloseUnknownError)
+	case e.Kind() == errs.KindForbidden && e.Reason == agents.ReasonConsumerLimit:
+		return &CloseError{Code: domain.CloseForbidden, Reason: agents.ReasonConsumerLimit}
 	case e.Kind() == errs.KindForbidden:
 		return closeWith(domain.CloseForbidden)
 	case e.Code == errs.CodeSessionRevoked:
@@ -367,18 +399,21 @@ func (e *ConsumerEngine) retire(cc *consumerConn) {
 	cc.cancel()
 }
 
-// flush saves the held acknowledgement of cc when it is above the saved one. ErrConsumerReplaced
-// closes cc with 4015 (the takeover happened in another process, 04 section 15.1 item 3); other
-// errors are logged and keep it dirty.
+// flush saves the held acknowledgement of cc when it is above the saved one, or when the last
+// write of the row lies sync.resume_window back: a held row is thus written at least every
+// sync.resume_window, so retention.security never deletes the cursor of a connected consumer.
+// ErrConsumerReplaced closes cc with 4015 (the takeover happened in another process, 04 section
+// 15.1 item 3); other errors are logged and keep it dirty.
 func (e *ConsumerEngine) flush(ctx context.Context, cc *consumerConn) {
-	acked, dirty := cc.held()
-	if !dirty {
+	now := e.d.Clock.Now()
+	acked, write := cc.due(now, e.cfg.IdleWindow)
+	if !write {
 		return
 	}
 	err := e.d.Consumers.Save(context.WithoutCancel(ctx), cc.key, cc.s.ID, acked)
 	switch {
 	case err == nil:
-		cc.markSaved(acked)
+		cc.markSaved(acked, now)
 	case errors.Is(err, agents.ErrConsumerReplaced):
 		e.retire(cc)
 		cc.c.Close(domain.CloseConsumerReplaced, reasonReplaced)
@@ -396,9 +431,7 @@ func (e *ConsumerEngine) Detach(c *Connection) {
 	if cc == nil {
 		return
 	}
-	l := e.keyLock(cc.key)
-	l.Lock()
-	defer l.Unlock()
+	defer e.lockKey(cc.key)()
 	e.mu.Lock()
 	current := e.byConn[c] == cc
 	e.mu.Unlock()
@@ -853,9 +886,7 @@ func (e *ConsumerEngine) Poll(ctx context.Context, consumer string, limit int) (
 	if limit < 1 || limit > e.cfg.MaxInflight {
 		limit = e.cfg.MaxInflight
 	}
-	l := e.keyLock(key)
-	l.Lock()
-	defer l.Unlock()
+	defer e.lockKey(key)()
 	e.mu.Lock()
 	old := e.conns[key]
 	rw := e.rest[key]

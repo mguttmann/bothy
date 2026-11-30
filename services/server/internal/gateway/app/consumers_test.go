@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	gosync "sync"
 	"sync/atomic"
 	"testing"
@@ -87,6 +88,8 @@ type cursorStore struct {
 	calls  []string
 	// onTake runs inside Take, before the holder is written.
 	onTake func()
+	// takeErr is the error of every Take when set.
+	takeErr error
 }
 
 func newCursorStore() *cursorStore {
@@ -109,6 +112,9 @@ func (s *cursorStore) Take(ctx context.Context, consumer string, holder ids.ID, 
 	a, _ := actor.FromContext(ctx)
 	if s.onTake != nil {
 		s.onTake()
+	}
+	if s.takeErr != nil {
+		return agents.ConsumerState{}, s.takeErr
 	}
 	s.log("take " + holder.String())
 	s.mu.Lock()
@@ -656,5 +662,72 @@ func TestRestWindow_NextCursorNeverCoversEarlierInflight(t *testing.T) {
 	p, _ = env.e.Poll(env.pollCtx(), "default", 0)
 	if len(p.Events) != 0 || p.NextCursor != 5 {
 		t.Fatalf("a poll at zero budget %+v", p)
+	}
+}
+
+// TestConsumerLocks_GoWithTheirLastUser: the per-key lock of a consumer leaves the engine with its
+// last user, so an adapter with changing consumer names leaves no lock behind (AUD-Q12,
+// srv-gateway-sync-10).
+func TestConsumerLocks_GoWithTheirLastUser(t *testing.T) {
+	t.Parallel()
+	env := newEngineEnv(t, nil)
+	for _, name := range []string{"host-a-1", "host-a-2", "host-a-3"} {
+		c, _, _ := env.attach(name, 0)
+		env.e.Detach(c)
+	}
+	if _, err := env.e.Poll(env.pollCtx(), "rest-1", 1); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.e.KeyLocks(); n != 0 {
+		t.Fatalf("%d key locks left after every user ended", n)
+	}
+}
+
+// TestConsumerSave_RefreshesHeldRowEveryResumeWindow: the save ticker writes the row of a connected
+// consumer without new acknowledgements once sync.resume_window has passed since its last write,
+// so retention.security never deletes a held cursor (AUD-Q12).
+func TestConsumerSave_RefreshesHeldRowEveryResumeWindow(t *testing.T) {
+	t.Parallel()
+	env := newEngineEnv(t, nil)
+	env.attach("default", 0)
+	env.e.FlushAll(context.Background())
+	saves := func() int {
+		n := 0
+		for _, c := range env.cursors.all() {
+			if strings.HasPrefix(c, "save ") {
+				n++
+			}
+		}
+		return n
+	}
+	if n := saves(); n != 0 {
+		t.Fatalf("%d saves before the resume window passed", n)
+	}
+	env.clk.Advance(env.cfg.IdleWindow)
+	env.e.FlushAll(context.Background())
+	if n := saves(); n != 1 {
+		t.Fatalf("%d saves after the resume window, want 1", n)
+	}
+	env.e.FlushAll(context.Background())
+	if n := saves(); n != 1 {
+		t.Fatalf("%d saves right after the refresh, want 1", n)
+	}
+}
+
+// TestConsumerAttach_LimitClosesForbidden: a further consumer name of an agent at
+// agent.max_consumers closes with 4018 and the reason consumer_limit_reached (04 15.1 item 6).
+func TestConsumerAttach_LimitClosesForbidden(t *testing.T) {
+	t.Parallel()
+	env := newEngineEnv(t, nil)
+	env.cursors.takeErr = errs.New(errs.CodeForbidden, "").WithReason(agents.ReasonConsumerLimit)
+	c, s := app.NewTestConnection(newQConn(4), env.agent)
+	s.Consumer = "host-b-9"
+	err := env.e.Attach(context.Background(), c, s, 0)
+	var ce *app.CloseError
+	if !errors.As(err, &ce) || ce.Code != domain.CloseForbidden || ce.Reason != agents.ReasonConsumerLimit {
+		t.Fatalf("attach error %v, want 4018 %s", err, agents.ReasonConsumerLimit)
+	}
+	if n := env.e.KeyLocks(); n != 0 {
+		t.Fatalf("%d key locks left after the refused attach", n)
 	}
 }

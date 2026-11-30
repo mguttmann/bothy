@@ -105,8 +105,10 @@ var appPrivileges = map[string][]string{
 	"agent_definitions": {"SELECT", "INSERT"},
 	// 03 commands (M2-16): a removal sets removed_at, the row stays for runs.triggering_command_id.
 	"commands": {"SELECT", "INSERT", "UPDATE"},
-	// 03 agent_consumer_cursors (M2-07): the rows end with their agent through ON DELETE CASCADE.
-	"agent_consumer_cursors": {"SELECT", "INSERT", "UPDATE"},
+	// 03 agent_consumer_cursors (M2-07): the rows end with their agent through ON DELETE CASCADE;
+	// the class job retention.security deletes the rows not written for sync.event_retention
+	// (00131, AUD-PKG-Q12-server-gateway-notify-terminal).
+	"agent_consumer_cursors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	// 03 spaces (M1-52): archiving is final and the data stays for retention and export, so a
 	// space is never deleted; a sidebar row is personal data that erasure deletes (M7-06).
 	"spaces":            {"SELECT", "INSERT", "UPDATE"},

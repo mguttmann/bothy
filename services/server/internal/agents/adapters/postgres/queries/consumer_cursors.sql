@@ -1,15 +1,22 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Queries on agent_consumer_cursors (agents module, M2-07; docs/spec/03-data-model.md). Only this
--- module reads and writes the table (03 principle 12). Each statement touches one row, appends no
--- event and takes no lock beyond its row, so none of them needs event_seq or NOTIFY (02 section
--- 11.7, 03 section 6.3).
+-- module reads and writes the table (03 principle 12). Each statement touches one row (the
+-- restore and the retention batch aside), appends no event and takes no lock beyond its rows, so
+-- none of them needs event_seq or NOTIFY (02 section 11.7, 03 section 6.3).
 
 -- name: TakeConsumer :one
 -- The takeover of a consumer (04 section 15.1 items 2 and 3): a missing row is created at the
 -- head, an existing one keeps acked_seq and gets the new holder. created reports the insert
--- (xmax = 0 only for a row this statement inserted).
+-- (xmax = 0 only for a row this statement inserted). A missing row is created only while the
+-- agent has fewer than @max_consumers rows (agent.max_consumers); otherwise no row comes back.
+-- Two first connections of new names at the same moment may both pass the count, so the bound
+-- is exceeded at most by the takeovers running at once (each needs rl.gateway_connect).
 INSERT INTO agent_consumer_cursors (agent_id, consumer_name, acked_seq, holder_session_id)
-VALUES (@agent_id, @consumer_name, @head_seq, @holder_session_id)
+SELECT @agent_id::uuid, @consumer_name::text, @head_seq::bigint, @holder_session_id::uuid
+WHERE EXISTS (
+        SELECT 1 FROM agent_consumer_cursors AS e WHERE e.agent_id = @agent_id::uuid AND e.consumer_name = @consumer_name::text
+    )
+    OR (SELECT count(*) FROM agent_consumer_cursors AS n WHERE n.agent_id = @agent_id::uuid) < @max_consumers::bigint
 ON CONFLICT (agent_id, consumer_name) DO UPDATE
     SET holder_session_id = EXCLUDED.holder_session_id, updated_at = now()
 RETURNING acked_seq, (xmax = 0)::boolean AS created;
@@ -42,3 +49,13 @@ SELECT acked_seq FROM agent_consumer_cursors WHERE agent_id = @agent_id AND cons
 -- bothy restore finalize (M7-04, 03 6.7 item 1): every consumer of every agent to the head of the
 -- restored log, in the caller's transaction, so no adapter catches up events of the old timeline.
 UPDATE agent_consumer_cursors SET acked_seq = @head_seq, updated_at = now();
+
+-- name: DeleteIdleConsumers :execrows
+-- The class job retention.security (03 agent_consumer_cursors, 20 section 4.1): at most @batch
+-- rows not written since @cutoff (sync.event_retention before now). Such a position lies before
+-- the retention of the event log, so the consumer would restart at the head anyway; a held
+-- consumer is written at least every sync.resume_window and never reaches the cutoff.
+DELETE FROM agent_consumer_cursors
+WHERE (agent_id, consumer_name) IN (
+    SELECT c.agent_id, c.consumer_name FROM agent_consumer_cursors AS c WHERE c.updated_at < @cutoff LIMIT @batch
+);

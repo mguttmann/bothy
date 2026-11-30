@@ -142,9 +142,11 @@ the durable dispatch of the hub, and serves the REST windows of `pollAgentEvents
 source port `agents.ConsumerFeed`, which it implements.
 
 - Identify and resume: the client `cursor` and `sync_epoch` of an agent are ignored. Under a
-  per-process lock per consumer the engine saves the acknowledgement of an older connection of the
+  per-process lock per consumer (it leaves the engine with its last user) the engine saves the acknowledgement of an older connection of the
   consumer in this process, takes the consumer over with `agents.Consumers.Take` (holder = the
-  gateway session; the first connection creates the cursor at `ready.head_seq`), closes the older
+  gateway session; the first connection creates the cursor at `ready.head_seq`; a further name of an
+  agent at `agent.max_consumers` closes with `4018` and the reason `consumer_limit_reached`, 04 15.1
+  item 6), closes the older
   connection with `4015 consumer_replaced` (not resumable, so its `resume` gets `4006`), drops a
   REST window of the consumer and starts the runner. A `resume` keeps the holder and continues from
   the acknowledgement held in the session; its older connection closes with `4015`.
@@ -174,7 +176,9 @@ source port `agents.ConsumerFeed`, which it implements.
   `AcceptAck` authorizes and checks the bounds, the window takes it, nothing is written at once;
   errors answer `error` and keep the connection, a revoked credential closes with `4012`.
 - Saving: `ConsumerEngine.Run` saves every held acknowledgement above its saved value each
-  `agent.ack_persist_interval` and drops REST windows idle for `sync.resume_window`; a detach or
+  `agent.ack_persist_interval`, writes a held cursor at least every `sync.resume_window` (so the
+  cleanup of idle cursors in `retention.security` never reaches it) and drops REST windows idle
+  for `sync.resume_window`; a detach or
   close of any kind and step 3 of the shutdown (before `4013`) save at once. A save that finds
   another holder closes with `4015`.
 - `access.changed` revalidates, re-indexes and purges agent sessions as for people; the purge also
@@ -510,6 +514,7 @@ resumable for `sync.resume_window`; the sweeper runs every `sync.resume_window`.
 `sync.typing_ttl`, `sync.event_payload_max_bytes`, `ratelimit.rl.read.per_minute`,
 `ratelimit.rl.read.burst`, `ratelimit.rl.typing.per_minute`, `ratelimit.rl.typing.burst`,
 `agent.ack_timeout`, `agent.ack_persist_interval`, `agent.max_inflight_events`,
+`agent.max_consumers` (through `agents.Consumers.Take`, AUD-Q12),
 `ratelimit.rl.agent_runtime.per_minute`, `ratelimit.rl.agent_runtime.burst`,
 `sync.run_patch_coalesce_interval` (M2-10), `cluster.mode`, `cluster.presence_flush_interval`,
 `cluster.presence_ttl` (M7-17); the DPoP windows

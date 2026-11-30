@@ -51,7 +51,7 @@ personal data, also of third parties and also special categories under Art. 9),
 | `grants` | indirect | who has access to what, reason (free text) | `account` | stays with a pseudonymous ID (evidence) |
 | `agents` | indirect | `credential_holder_id`, reported state | `account` | stays |
 | `agent_definitions` | content | versions of the definition of a built-in agent: instructions and skills as free text, MCP servers, settings; written by | `config` | stays, a version is never changed (03, R-DM-59); the writer with a pseudonymous ID |
-| `agent_consumer_cursors` | no | read position | `security` | with the agent |
+| `agent_consumer_cursors` | no | read position | `security` | with the agent; a row not written for `sync.event_retention` earlier (04 15.1 item 6) |
 | `apps`, `app_installations` | indirect | manifest, installed by | `account` / `config` | stays |
 | `commands`, `channel_skill_bindings`, `project_bindings`, `forum_tags` | no | configuration | `config` / `content` | on change |
 | `spaces` | indirect | name, created by | `content` | archiving; contents after `retention.content` |

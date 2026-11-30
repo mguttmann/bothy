@@ -457,6 +457,7 @@ func TestConfigSchemaBuilds(t *testing.T) {
 		"agent.ack_timeout":          {Kind: config.KindDuration, Default: "30s", Min: "1ms", Chapter: "04-sync-protocol.md"},
 		"agent.ack_persist_interval": {Kind: config.KindDuration, Default: "1s", Min: "1ms", Chapter: "04-sync-protocol.md"},
 		"agent.max_inflight_events":  {Kind: config.KindInt, Default: "100", Min: "1", Max: "2147483647", Chapter: "04-sync-protocol.md"},
+		"agent.max_consumers":        {Kind: config.KindInt, Default: "16", Min: "1", Max: "10000", Chapter: "04-sync-protocol.md"},
 		// The presence of agents (M2-20).
 		"agent.presence_timeout":           {Kind: config.KindDuration, Default: "90s", Min: "1ms", Chapter: "04-sync-protocol.md"},
 		"agent.heartbeat_persist_interval": {Kind: config.KindDuration, Default: "60s", Min: "1ms", Chapter: "03-data-model.md"},
