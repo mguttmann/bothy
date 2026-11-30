@@ -109,6 +109,13 @@ Widget framed() => ProviderScope(
     ),
     switcherCurrentChannelProvider('/').overrideWith((ref) async => null),
     switcherLocalDataProvider(null).overrideWithValue(local),
+    // The stored threads reach the switcher through the title query of the offline index and
+    // the recent threads (#1298); the rows keep only the ones that match the typed text.
+    switcherThreadMatchesProvider(query)
+        .overrideWith((ref) => Stream.value(local.threads)),
+    switcherRecentThreadsProvider.overrideWith(
+      (ref) => Stream.value([local.threads.first]),
+    ),
     recentTargetListProvider.overrideWith(
       (ref) => Stream.value([
         RecentTarget(

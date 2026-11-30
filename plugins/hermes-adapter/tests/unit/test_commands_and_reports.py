@@ -57,6 +57,14 @@ def test_table_rows_are_valid_and_classified() -> None:
     assert all(len(d) <= hc.DESCRIPTION_MAX for d in hc.CONTROL_DESCRIPTIONS.values())
 
 
+def test_profile_wide_gateway_commands_of_the_pin_are_refused() -> None:
+    # Since 64a0dbbceddb the gateway dispatches /billing (credits and plan), /platforms (pauses a
+    # platform's reconnects) and /reload (.env, MCP servers, skills); each acts on the profile.
+    for name in ("billing", "platforms", "reload"):
+        assert hc.COMMAND_CLASSES[name] == ("refused", hc._PROFILE), name
+    assert {"billing", "platforms", "reload"}.isdisjoint(s.name for s in declared_commands({}))
+
+
 def test_skill_specs_keep_only_usable_names_and_clean_descriptions() -> None:
     specs = hc.skill_specs(
         {

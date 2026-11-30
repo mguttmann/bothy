@@ -74,17 +74,6 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
     super.dispose();
   }
 
-  String? _noticeOf(AppLocalizations l, DownloadResult result) =>
-      switch (result) {
-        Downloaded() || DownloadCancelled() => null,
-        DownloadDamaged() => l.fileDownloadDamaged,
-        DownloadNotReady() => l.fileStateChecking,
-        DownloadBlocked() => l.fileStateBlocked,
-        DownloadFailed(:final code, :final reason) => l.fileDownloadFailed(
-          uploadFailureText(l, code, reason: reason),
-        ),
-      };
-
   Future<void> _run(
     Future<DownloadResult> Function(DownloadService d) action, {
     String? Function(AppLocalizations l)? done,
@@ -105,7 +94,9 @@ class _AttachmentTileState extends ConsumerState<AttachmentTile> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _notice = result is Downloaded ? done?.call(l) : _noticeOf(l, result);
+      _notice = result is Downloaded
+          ? done?.call(l)
+          : downloadResultText(l, result);
     });
   }
 

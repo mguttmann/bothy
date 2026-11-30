@@ -9,6 +9,7 @@ import 'package:drift/drift.dart';
 
 import '../database.dart';
 import '../mappers/runs_agents.dart';
+import 'grouped_watch.dart';
 import 'upsert.dart';
 
 /// Data access object of runs; hands out domain types only.
@@ -71,6 +72,27 @@ final class RunsDao {
             ..orderBy([(t) => OrderingTerm(expression: t.queuedAt)]))
           .map(runFromRow)
           .watch();
+
+  /// Every stored run by channel in queue order: the one stream behind the run marks of the
+  /// sidebar and the post lists of all channels (finding #1152). A change of `runs` costs one
+  /// read whatever the number of channels; a result equal to the last one emits nothing, and
+  /// the list of a channel whose runs did not change is the same object as before
+  /// ([watchGrouped]). A channel without stored runs has no key.
+  Stream<Map<ChannelId, List<RunSummary>>> watchByChannel() => watchGrouped(
+    () => _db
+        .customSelect(
+          'SELECT 1 AS runs_by_channel_watch',
+          readsFrom: {_db.runs},
+        )
+        .watch(),
+    () async => [
+      for (final row in await (_db.select(
+        _db.runs,
+      )..orderBy([(t) => OrderingTerm(expression: t.queuedAt)])).get())
+        runFromRow(row),
+    ],
+    (r) => r.channelId,
+  );
 
   /// Stores the wake-up [wake] if its version is newer (04 9 item 3); returns whether it
   /// applied.

@@ -32,6 +32,11 @@ void main() {
   test('counts and percentages', () {
     expect(de.count(48100), '48.100');
     expect(en.count(48100), '48,100');
+    expect(de.decimal(1.5, maxDigits: 2), '1,5');
+    expect(en.decimal(1.5, maxDigits: 2), '1.5');
+    expect(de.decimal(2, maxDigits: 2), '2');
+    expect(de.decimal(1500.25, minDigits: 1, maxDigits: 1), '1500,3');
+    expect(en.decimal(99.5, maxDigits: 0), '100');
     expect(n(de.percent(62)), '62 %');
     expect(n(en.percent(62)), '62%');
   });

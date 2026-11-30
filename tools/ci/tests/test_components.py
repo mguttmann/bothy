@@ -46,6 +46,11 @@ import pytest
         # service, so a change there runs the Go and the Dart gates (docs/DECISIONS.md D-M2-38-5).
         (["services/host/testdata/noise/recordings/go.json"], ["apps", "server"]),
         (["services/host/internal/noise/noise.go"], ["server"]),
+        # The client's note test reads the server's shared fixture of the note texts (#1242).
+        (
+            ["services/server/internal/runs/domain/testdata/wake_notes.json"],
+            ["apps", "plugins", "sdk-python", "sdk-typescript", "server"],
+        ),
         # The Hermes adapter imports the SDK from its source tree (M2-33); the agent conformance
         # suite of the server runs the Fake-Agent of the SDK (M2-31).
         (["sdk/python/src/x.py"], ["plugins", "sdk-python", "server"]),

@@ -6,9 +6,13 @@
 /// of images in the Markdown content (`attachment:<file_id>`, D-M4-22-7).
 library;
 
+import 'dart:ui' show Locale;
+
 import 'package:domain/domain.dart';
 import 'package:l10n/l10n.dart';
 import 'package:sync_engine/sync_engine.dart';
+
+import 'download_service.dart';
 
 /// The view of a file (12 2).
 enum AttachmentState {
@@ -124,14 +128,16 @@ String attachmentStateLabel(
   AttachmentState.deleted => l.fileDeleted,
 };
 
-/// [bytes] in B, KB, MB or GB (powers of 1024) with one decimal above 1 KB, in the number
-/// format of [locale].
+/// [bytes] in B, KB, MB or GB (powers of 1024) with one decimal above 1 KB below 100, in the
+/// number format of [locale] (a language tag like `de` or `en_US`, through [L10nFormat]).
 String fileSizeLabel(AppLocalizations l, int bytes, {required String locale}) {
   const unit = 1024;
-  String one(double v) {
-    final text = v.toStringAsFixed(v >= 100 ? 0 : 1);
-    return locale.startsWith('de') ? text.replaceAll('.', ',') : text;
-  }
+  final format = L10nFormat(Locale(locale.split(RegExp('[-_]')).first));
+  String one(double v) => format.decimal(
+    v,
+    minDigits: v >= 100 ? 0 : 1,
+    maxDigits: v >= 100 ? 0 : 1,
+  );
 
   if (bytes < unit) return l.fileSizeBytes('$bytes');
   if (bytes < unit * unit) return l.fileSizeKilobytes(one(bytes / unit));
@@ -151,6 +157,20 @@ String uploadFailureText(AppLocalizations l, String code, {String? reason}) =>
       ('gone', _) => l.fileFailSessionEnded,
       ('file_unreadable', _) => l.fileFailUnreadable,
       _ => problemText(l, code, reason: reason),
+    };
+
+/// The text of a download [result] that did not give the bytes (12 2, 12 9.3), or null for
+/// bytes and a cancelled save dialog; one text for the tile, the image preview, the image
+/// viewer and the document viewer.
+String? downloadResultText(AppLocalizations l, DownloadResult result) =>
+    switch (result) {
+      Downloaded() || DownloadCancelled() => null,
+      DownloadDamaged() => l.fileDownloadDamaged,
+      DownloadNotReady() => l.fileStateChecking,
+      DownloadBlocked() => l.fileStateBlocked,
+      DownloadFailed(:final code, :final reason) => l.fileDownloadFailed(
+        uploadFailureText(l, code, reason: reason),
+      ),
     };
 
 /// Whether [file] is an image the server serves inline with thumbnails (12 7.3).
