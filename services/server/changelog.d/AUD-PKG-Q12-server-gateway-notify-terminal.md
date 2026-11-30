@@ -2,7 +2,10 @@
 
 - `agent.max_consumers` (default 16) limits the consumer names of an agent: a new name beyond it
   is refused with reason `consumer_limit_reached` (close 4018 or 403); consumer cursors not written
-  for `sync.event_retention` are deleted.
+  for `sync.event_retention` whose next event has left the event log are deleted, a cursor still
+  inside the log stays. Upgrade note: an agent that already has that many consumer names gets
+  4018 or 403 `consumer_limit_reached` for a new name until rows are cleaned up; raise
+  `agent.max_consumers` to admit more.
 - Gateway metrics for the dispatch duration, connections per phase, the outbound queue, sessions,
   agent consumers and the live box, with a new row in the dashboard `delivery-sync`.
 - Push handoff histogram `bothy.push.handoff.duration` and the ticket alerts
@@ -20,8 +23,8 @@
 - Agent consumers are woken only for events their agent can see.
 - The live-box coalescer no longer walks the state of every connection under the hub lock on a
   focus change, a detach or a run end.
-- The span `gateway.connect` covers only the connection setup; every op is traced as its own span
-  linked to it.
+- The span `gateway.connect` covers only the connection setup; every op and every catch-up or
+  agent consumer page read (`gateway.catchup`) is traced as its own span linked to it.
 - api nodes write only changed rows of `gateway_presence` plus one liveness row per node in the new
   table `gateway_presence_nodes` (migration). During a rolling update a desktop on a new node can
   count as offline for hints until the last old node stopped for 30 flush intervals.
