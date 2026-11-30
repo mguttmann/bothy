@@ -204,10 +204,10 @@ func (w *cworld) stepMethod(id ids.ID) string {
 	return m
 }
 
-// wantCleared checks a 401 that removes the cookie.
-func (w *cworld) wantCleared(r *httpservertest.Response, code string) {
+// wantCleared checks a 401 session_revoked that removes the cookie.
+func (w *cworld) wantCleared(r *httpservertest.Response) {
 	w.t.Helper()
-	w.want(r, http.StatusUnauthorized, code)
+	w.want(r, http.StatusUnauthorized, "session_revoked")
 	if got := r.Header.Get("Set-Cookie"); got != consoleCookieName+"=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict" {
 		w.t.Fatalf("Set-Cookie of the refusal = %q", got)
 	}
@@ -346,7 +346,7 @@ func TestConsoleLogin_TrustedHeader(t *testing.T) {
 	w.want(r, http.StatusOK, "")
 	noToken(t, r)
 	w.want(c.raw(http.MethodGet, mePath, "", loginHeader, alexLogin), http.StatusOK, "")
-	c.w.wantCleared(c.raw(http.MethodGet, mePath, "", loginHeader, samLogin), "session_revoked")
+	c.w.wantCleared(c.raw(http.MethodGet, mePath, "", loginHeader, samLogin))
 	w.want(c.raw(http.MethodPost, headerLoginPath, `{"client":"console","enrollment_code":"en_EXAMPLE"}`, httpserver.HeaderConsoleRequest, "1",
 		"Origin", httpservertest.PublicURL, loginHeader, alexLogin), http.StatusBadRequest, "validation_failed")
 }
@@ -496,7 +496,7 @@ func TestConsoleIdleAndAbsoluteExpiry(t *testing.T) {
 		t.Fatal("last_seen_at written inside the write bound")
 	}
 	w.clk.Set(before.Add(lag))
-	w.wantCleared(c.do(http.MethodGet, mePath, ""), "session_revoked")
+	w.wantCleared(c.do(http.MethodGet, mePath, ""))
 	if w.sessionState(sid) != "expired" {
 		t.Fatalf("revoke_reason %q", w.sessionState(sid))
 	}
@@ -514,7 +514,7 @@ func TestConsoleIdleAndAbsoluteExpiry(t *testing.T) {
 		w.sql(`UPDATE auth_sessions SET last_seen_at = $2 WHERE id = $1`, sid.String(), w.clk.Now().Add(-time.Minute))
 		w.want(c.do(http.MethodGet, mePath, ""), http.StatusOK, "")
 		w.clk.Set(end)
-		w.wantCleared(c.do(http.MethodGet, mePath, ""), "session_revoked")
+		w.wantCleared(c.do(http.MethodGet, mePath, ""))
 		if w.sessionState(sid) != "expired" {
 			t.Fatal("not expired at the absolute end")
 		}
@@ -542,7 +542,7 @@ func TestConsoleIdleAndAbsoluteExpiry(t *testing.T) {
 		if n != 1 {
 			t.Fatalf("%d entries for one expiry", n)
 		}
-		w.wantCleared(c.do(http.MethodGet, mePath, ""), "session_revoked")
+		w.wantCleared(c.do(http.MethodGet, mePath, ""))
 	})
 }
 
@@ -558,14 +558,14 @@ func TestConsoleRevocation(t *testing.T) {
 		w.want(c.do(http.MethodPost, logoutPath, ""), http.StatusNoContent, "")
 		stale := w.newConsole()
 		stale.jar.SetCookies(publicURL, []*http.Cookie{{Name: consoleCookieName, Value: old, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}})
-		w.wantCleared(stale.do(http.MethodGet, mePath, ""), "session_revoked")
+		w.wantCleared(stale.do(http.MethodGet, mePath, ""))
 	})
 	t.Run("RevokeSession", func(t *testing.T) {
 		c := w.newConsole()
 		c.login()
 		w.phone.stepUp()
 		w.want(w.phone.call(http.MethodPost, sessionRevokePath(c.sessionID()), ""), http.StatusNoContent, "")
-		w.wantCleared(c.do(http.MethodGet, mePath, ""), "session_revoked")
+		w.wantCleared(c.do(http.MethodGet, mePath, ""))
 	})
 	t.Run("RevokeDevice", func(t *testing.T) {
 		c := w.newConsole()
@@ -574,7 +574,7 @@ func TestConsoleRevocation(t *testing.T) {
 		w.scalar(&dev, `SELECT device_id::text FROM auth_sessions WHERE id = $1`, c.sessionID().String())
 		w.phone.stepUp()
 		w.want(w.phone.call(http.MethodPost, deviceRevokePath(ids.MustParse(dev)), reasonJSON("Lost")), http.StatusOK, "")
-		w.wantCleared(c.do(http.MethodGet, mePath, ""), "session_revoked")
+		w.wantCleared(c.do(http.MethodGet, mePath, ""))
 	})
 	t.Run("DisableUser", func(t *testing.T) {
 		robin := w.localPerson("robin")
@@ -585,7 +585,7 @@ func TestConsoleRevocation(t *testing.T) {
 		w.want(c.do(http.MethodPost, passwordLoginPath, string(b)), http.StatusOK, "")
 		w.phone.stepUp()
 		w.want(w.phone.call(http.MethodPost, disablePath(robin.user), reasonJSON("Left")), http.StatusOK, "")
-		w.wantCleared(c.do(http.MethodGet, mePath, ""), "session_revoked")
+		w.wantCleared(c.do(http.MethodGet, mePath, ""))
 	})
 }
 
