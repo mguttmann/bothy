@@ -26,6 +26,7 @@ import '../../forum/providers.dart'
         toggleChannelColumn;
 import '../../keyboard/app_shortcuts.dart';
 import '../../keyboard/intents.dart';
+import '../../onboarding/device_proof.dart';
 import '../../session_column/session_column.dart';
 import '../../settings/settings_providers.dart';
 import '../../sidebar/channel_entry.dart';
@@ -116,6 +117,7 @@ class DesktopShell extends ConsumerWidget {
       ConnectionPhase.suspended => OfflineBanner(
         text: l.connectionOffline,
         reason: connection?.reason,
+        proofRejected: ref.watch(deviceProofRejectedProvider).value ?? false,
         onReconnect: () =>
             unawaited(ref.read(syncEngineProvider)?.connection.connectNow()),
       ),

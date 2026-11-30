@@ -180,6 +180,16 @@ off-site bucket: with an off-site target run it by hand as well; without one eve
 fails with `s3_mirror_not_configured` (docs/decisions.d/M7-02.md D-M7-02-5), so the alert stays
 for `objects` until a target is set or the alert is silenced for that kind in Alertmanager.
 
+Clocks: the server checks the `iat` of every DPoP proof against its own clock within
+`auth.clock_leeway` and `auth.dpop_proof_max_age`, so the host keeps its time by NTP. A device
+whose clock deviates further needs no change: after a proof rejected with `invalid_dpop_proof`
+the apps take the server's time from the `Date` header of that answer for the repeat, every later
+proof and the expiry check of their token ([15](../spec/15-client-architecture.md) 8). A proxy in
+front of the server must pass `Date` through. When a device still shows "The server does not
+accept this device's proof", its device key no longer matches the session or the app uses
+another address than `server.public_url`: log out on the device and log in again with that
+address.
+
 ## 5. Edge
 
 ### 5.1 Profile `direct`

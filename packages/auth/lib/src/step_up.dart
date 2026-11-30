@@ -212,7 +212,7 @@ final class StepUpService {
         payload: {
           'challenge': challenge.challenge,
           'sid': session.sid,
-          'iat': _core.clock.now().millisecondsSinceEpoch ~/ 1000,
+          'iat': _core.serverNow().millisecondsSinceEpoch ~/ 1000,
         },
       );
     } on AuthException {

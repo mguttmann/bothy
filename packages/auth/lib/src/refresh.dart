@@ -65,7 +65,7 @@ final class RefreshCoordinator {
   /// [RefreshUnavailable] on a network or transient error (the old state stays).
   Future<String> ensureFresh() {
     final state = _core.tokens.state;
-    if (state != null && !state.isExpiredAt(_core.clock.now())) {
+    if (state != null && !state.isExpiredAt(_core.serverNow())) {
       return Future.value(state.accessToken);
     }
     return refreshNow();
@@ -126,6 +126,7 @@ final class RefreshCoordinator {
       generationAtStart: generation,
     );
     if (state == null) throw const SessionEnded(SignOutReason.loggedOut);
+    _core.emit(const TokensRenewed());
     return state.accessToken;
   }
 
@@ -154,7 +155,7 @@ final class RefreshCoordinator {
     _core.log(
       'refresh failed: ${status == null ? 'network error' : 'status $status'}',
     );
-    _core.emit(RefreshFailed(status: status));
+    _core.emit(RefreshFailed(status: status, code: problem?.code));
     return RefreshUnavailable(status: status);
   }
 }

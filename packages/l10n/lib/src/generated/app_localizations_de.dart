@@ -1771,9 +1771,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get onboardingLogOut => 'Abmelden';
 
   @override
-  String get onboardingLoggingOut => 'Wird abgemeldet';
-
-  @override
   String get onboardingSignedOutTitle => 'Du bist abgemeldet.';
 
   @override
@@ -1846,9 +1843,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get onboardingLoopbackDone =>
       'Die Anmeldung ist abgeschlossen. Du kannst dieses Fenster schließen.';
-
-  @override
-  String get onboardingContinueInBrowser => 'Im Browser fortfahren';
 
   @override
   String get shellColumnSidebar => 'Bereiche und Kanäle';
@@ -10138,12 +10132,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get newProjectAuditReason => 'Neues Projekt aus der App';
 
   @override
-  String get terminalEndedAuditReason => 'In der Terminalansicht beendet';
-
-  @override
-  String get consoleTerminalEndedAuditReason => 'In der Web-Konsole beendet';
-
-  @override
   String stepUpPurposeNewProject(String name) {
     return 'Das Projekt $name anlegen';
   }
@@ -12411,4 +12399,24 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'Die Abrechnungsquelle ist unbekannt';
+
+  @override
+  String get onboardingLoggingOut => 'Wird abgemeldet';
+
+  @override
+  String get onboardingContinueInBrowser => 'Im Browser fortfahren';
+
+  @override
+  String get terminalEndedAuditReason => 'In der Terminalansicht beendet';
+
+  @override
+  String get consoleTerminalEndedAuditReason => 'In der Web-Konsole beendet';
+
+  @override
+  String get onboardingDeviceProofRejected =>
+      'Der Server hat den Nachweis dieses Geräts nicht angenommen. Prüfe Datum und Uhrzeit des Geräts und ob die Adresse die öffentliche Adresse der Instanz ist.';
+
+  @override
+  String get connectionDeviceProofRejected =>
+      'Der Server nimmt den Nachweis dieses Geräts nicht an. Wenn sich der Geräteschlüssel oder die Serveradresse geändert hat, melde dich ab und wieder an.';
 }

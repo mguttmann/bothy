@@ -595,7 +595,15 @@ changes (docs/decisions.d/AUD-client-settings-01.md).
   one repeat each. A repeat stays without the `StepUpInterceptor` when the request came
   through a client without it (the terminal's, 23.1). On `invalid_dpop_proof` the proof is
   signed anew (new `iat`, new `jti`, the current nonce); the error never ends the session, because the server revokes nothing for it
-  ([08](08-identity.md) section 7.3). A refresh request has connect, send and receive timeouts
+  ([08](08-identity.md) section 7.3). The `Date` header of that answer sets the server's time
+  for the repeat, for the `iat` of every later proof (DPoP and step-up) and for the expiry check
+  of the access token, so a device clock outside `auth.clock_leeway` and
+  `auth.dpop_proof_max_age` still signs in and keeps its session. A `RefreshFailed` carries the
+  problem code; one with `invalid_dpop_proof` (the repeat with the server's time was rejected
+  too: the device key no longer matches the session, or the address is not `server.public_url`)
+  turns the offline banner of both shells into "The server does not accept this device's
+  proof" with the way out (log out and log in again) until a refresh succeeds
+  (`TokensRenewed`); at login E2, E3 and E5 show the same cause instead of "Login failed". A refresh request has connect, send and receive timeouts
   that end it well before `auth.dpop_proof_max_age`, so a request held while the device sleeps
   fails as a network error instead of arriving minutes later with an expired proof. A request
   waits at most `refreshCallerDeadline` for a refresh and then fails as a network error;

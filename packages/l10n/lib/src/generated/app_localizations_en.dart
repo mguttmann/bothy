@@ -1758,9 +1758,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingLogOut => 'Log out';
 
   @override
-  String get onboardingLoggingOut => 'Logging out';
-
-  @override
   String get onboardingSignedOutTitle => 'You are logged out.';
 
   @override
@@ -1832,9 +1829,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onboardingLoopbackDone =>
       'The login is complete. You can close this window.';
-
-  @override
-  String get onboardingContinueInBrowser => 'Continue in the browser';
 
   @override
   String get shellColumnSidebar => 'Spaces and channels';
@@ -10087,12 +10081,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newProjectAuditReason => 'New project from the app';
 
   @override
-  String get terminalEndedAuditReason => 'Ended in the terminal view';
-
-  @override
-  String get consoleTerminalEndedAuditReason => 'Ended in the web console';
-
-  @override
   String stepUpPurposeNewProject(String name) {
     return 'Create the project $name';
   }
@@ -12340,4 +12328,24 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'The billing source is unknown';
+
+  @override
+  String get onboardingLoggingOut => 'Logging out';
+
+  @override
+  String get onboardingContinueInBrowser => 'Continue in the browser';
+
+  @override
+  String get terminalEndedAuditReason => 'Ended in the terminal view';
+
+  @override
+  String get consoleTerminalEndedAuditReason => 'Ended in the web console';
+
+  @override
+  String get onboardingDeviceProofRejected =>
+      'The server did not accept this device\'s proof. Check the date and time of the device and that the address is the instance\'s public address.';
+
+  @override
+  String get connectionDeviceProofRejected =>
+      'The server does not accept this device\'s proof. If the device key or the server address changed, log out and log in again.';
 }

@@ -2508,10 +2508,6 @@
   "@onboardingLogOut": {
     "description": "Button of E6 and of the desktop shell that logs out and deletes the local data (01 section 5.6)."
   },
-  "onboardingLoggingOut": "Logging out",
-  "@onboardingLoggingOut": {
-    "description": "The \"Log out\" entry of the desktop sidebar while the logout runs (AUD-PKG-R2-01/A2)."
-  },
   "onboardingSignedOutTitle": "You are logged out.",
   "@onboardingSignedOutTitle": {
     "description": "Title of E7 (01 section 5.6)."
@@ -2603,10 +2599,6 @@
   "onboardingLoopbackDone": "The login is complete. You can close this window.",
   "@onboardingLoopbackDone": {
     "description": "Text of the browser page the loopback redirect answers with (15 section 8)."
-  },
-  "onboardingContinueInBrowser": "Continue in the browser",
-  "@onboardingContinueInBrowser": {
-    "description": "Hint of E2 while an OIDC login waits for the system browser, above \"Cancel\" (AUD-PKG-R2-01/A6)."
   },
   "shellColumnSidebar": "Spaces and channels",
   "@shellColumnSidebar": {
@@ -15096,14 +15088,6 @@
   "@newProjectAuditReason": {
     "description": "Reason of the audit entries of the project binding and the runner assignment of the new project dialog."
   },
-  "terminalEndedAuditReason": "Ended in the terminal view",
-  "@terminalEndedAuditReason": {
-    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-R2-01/A7)."
-  },
-  "consoleTerminalEndedAuditReason": "Ended in the web console",
-  "@consoleTerminalEndedAuditReason": {
-    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-R2-01/A7)."
-  },
   "stepUpPurposeNewProject": "Create the project {name}",
   "@stepUpPurposeNewProject": {
     "description": "Purpose shown by the step-up prompt of the new project dialog.",
@@ -18360,5 +18344,29 @@
   "agentDegradedBillingEvidenceUnknown": "The billing source is unknown",
   "@agentDegradedBillingEvidenceUnknown": {
     "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
+  },
+  "onboardingLoggingOut": "Logging out",
+  "@onboardingLoggingOut": {
+    "description": "The \"Log out\" entry of the desktop sidebar while the logout runs (AUD-PKG-R2-01/A2)."
+  },
+  "onboardingContinueInBrowser": "Continue in the browser",
+  "@onboardingContinueInBrowser": {
+    "description": "Hint of E2 while an OIDC login waits for the system browser, above \"Cancel\" (AUD-PKG-R2-01/A6)."
+  },
+  "terminalEndedAuditReason": "Ended in the terminal view",
+  "@terminalEndedAuditReason": {
+    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-R2-01/A7)."
+  },
+  "consoleTerminalEndedAuditReason": "Ended in the web console",
+  "@consoleTerminalEndedAuditReason": {
+    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-R2-01/A7)."
+  },
+  "onboardingDeviceProofRejected": "The server did not accept this device's proof. Check the date and time of the device and that the address is the instance's public address.",
+  "@onboardingDeviceProofRejected": {
+    "description": "Notice of E2, E3 and E5 when the server rejects the device's DPoP proof also on its repeat with the server's time (problem invalid_dpop_proof; issue 856)."
+  },
+  "connectionDeviceProofRejected": "The server does not accept this device's proof. If the device key or the server address changed, log out and log in again.",
+  "@connectionDeviceProofRejected": {
+    "description": "Offline banner of both shells while refreshes of the session fail with invalid_dpop_proof even with the server's time (issue 856; 15 section 8)."
   }
 }

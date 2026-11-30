@@ -2903,12 +2903,6 @@ abstract class AppLocalizations {
   /// **'Log out'**
   String get onboardingLogOut;
 
-  /// The "Log out" entry of the desktop sidebar while the logout runs (AUD-PKG-R2-01/A2).
-  ///
-  /// In en, this message translates to:
-  /// **'Logging out'**
-  String get onboardingLoggingOut;
-
   /// Title of E7 (01 section 5.6).
   ///
   /// In en, this message translates to:
@@ -3028,12 +3022,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The login is complete. You can close this window.'**
   String get onboardingLoopbackDone;
-
-  /// Hint of E2 while an OIDC login waits for the system browser, above "Cancel" (AUD-PKG-R2-01/A6).
-  ///
-  /// In en, this message translates to:
-  /// **'Continue in the browser'**
-  String get onboardingContinueInBrowser;
 
   /// Semantics label of the sidebar column frame (01 section 5.1).
   ///
@@ -16234,18 +16222,6 @@ abstract class AppLocalizations {
   /// **'New project from the app'**
   String get newProjectAuditReason;
 
-  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-R2-01/A7).
-  ///
-  /// In en, this message translates to:
-  /// **'Ended in the terminal view'**
-  String get terminalEndedAuditReason;
-
-  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-R2-01/A7).
-  ///
-  /// In en, this message translates to:
-  /// **'Ended in the web console'**
-  String get consoleTerminalEndedAuditReason;
-
   /// Purpose shown by the step-up prompt of the new project dialog.
   ///
   /// In en, this message translates to:
@@ -19603,6 +19579,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// The "Log out" entry of the desktop sidebar while the logout runs (AUD-PKG-R2-01/A2).
+  ///
+  /// In en, this message translates to:
+  /// **'Logging out'**
+  String get onboardingLoggingOut;
+
+  /// Hint of E2 while an OIDC login waits for the system browser, above "Cancel" (AUD-PKG-R2-01/A6).
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in the browser'**
+  String get onboardingContinueInBrowser;
+
+  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-R2-01/A7).
+  ///
+  /// In en, this message translates to:
+  /// **'Ended in the terminal view'**
+  String get terminalEndedAuditReason;
+
+  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-R2-01/A7).
+  ///
+  /// In en, this message translates to:
+  /// **'Ended in the web console'**
+  String get consoleTerminalEndedAuditReason;
+
+  /// Notice of E2, E3 and E5 when the server rejects the device's DPoP proof also on its repeat with the server's time (problem invalid_dpop_proof; issue 856).
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept this device\'s proof. Check the date and time of the device and that the address is the instance\'s public address.'**
+  String get onboardingDeviceProofRejected;
+
+  /// Offline banner of both shells while refreshes of the session fail with invalid_dpop_proof even with the server's time (issue 856; 15 section 8).
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not accept this device\'s proof. If the device key or the server address changed, log out and log in again.'**
+  String get connectionDeviceProofRejected;
 }
 
 class _AppLocalizationsDelegate

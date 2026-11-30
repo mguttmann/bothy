@@ -466,7 +466,6 @@
   "onboardingUnlockFailed": "Entsperren fehlgeschlagen.",
   "onboardingTryAgain": "Erneut versuchen",
   "onboardingLogOut": "Abmelden",
-  "onboardingLoggingOut": "Wird abgemeldet",
   "onboardingSignedOutTitle": "Du bist abgemeldet.",
   "onboardingSignedOutReason": "Grund: {reason}",
   "onboardingReasonLoggedOut": "Du hast dich abgemeldet.",
@@ -487,7 +486,6 @@
   "onboardingCopied": "Kopiert",
   "onboardingCodeLabel": "Code: {characters}",
   "onboardingLoopbackDone": "Die Anmeldung ist abgeschlossen. Du kannst dieses Fenster schließen.",
-  "onboardingContinueInBrowser": "Im Browser fortfahren",
   "shellColumnSidebar": "Bereiche und Kanäle",
   "shellColumnPostList": "Übersicht des Forums",
   "shellColumnHistory": "Verlauf",
@@ -2682,8 +2680,6 @@
   "newProjectErrOutsideRoot": "Der Ordner liegt außerhalb des Projektordners des Runners.",
   "newProjectErrNotReady": "Der Runner meldet, dass das Projekt nicht bereit ist ({code}).",
   "newProjectAuditReason": "Neues Projekt aus der App",
-  "terminalEndedAuditReason": "In der Terminalansicht beendet",
-  "consoleTerminalEndedAuditReason": "In der Web-Konsole beendet",
   "stepUpPurposeNewProject": "Das Projekt {name} anlegen",
   "spaceMenuAddFolderForums": "Forum für jeden vorhandenen Ordner anlegen",
   "projectSyncTitle": "Forum für jeden vorhandenen Ordner in {name} anlegen",
@@ -3246,5 +3242,11 @@
   "agentDegradedRuntimeVersionUnsupported": "Die Version der Laufzeit wird nicht unterstützt",
   "agentDegradedBackgroundUnavailable": "Hintergrund-Sitzungen sind nicht verfügbar",
   "agentDegradedBusyModeInvalid": "Kein Modus für Nachrichten während eines Laufs eingestellt",
-  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt"
+  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt",
+  "onboardingLoggingOut": "Wird abgemeldet",
+  "onboardingContinueInBrowser": "Im Browser fortfahren",
+  "terminalEndedAuditReason": "In der Terminalansicht beendet",
+  "consoleTerminalEndedAuditReason": "In der Web-Konsole beendet",
+  "onboardingDeviceProofRejected": "Der Server hat den Nachweis dieses Geräts nicht angenommen. Prüfe Datum und Uhrzeit des Geräts und ob die Adresse die öffentliche Adresse der Instanz ist.",
+  "connectionDeviceProofRejected": "Der Server nimmt den Nachweis dieses Geräts nicht an. Wenn sich der Geräteschlüssel oder die Serveradresse geändert hat, melde dich ab und wieder an."
 }

@@ -8,7 +8,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
-import 'package:api_client/api_client.dart' show Device, DeviceStateEnum;
+import 'package:api_client/api_client.dart'
+    show ApiProblem, Device, DeviceStateEnum;
 import 'package:auth/auth.dart';
 import 'package:dio/dio.dart';
 import 'package:domain/domain.dart'
@@ -49,6 +50,11 @@ enum LoginNotice {
 
   /// The OIDC attempt expired.
   browserExpired,
+
+  /// The server rejected the proof of this device (`invalid_dpop_proof`) also on the repeat
+  /// with the server's time: not the person's details but the device key or the address
+  /// (issue 856).
+  deviceProofRejected,
 }
 
 /// A method of E3 for the enrollment code.
@@ -837,7 +843,7 @@ class OnboardingController extends _$OnboardingController {
         step: OnboardingStep.pair,
         notice: e.response == null
             ? LoginNotice.unreachable
-            : LoginNotice.failed,
+            : _noticeOf(ApiProblem.of(e)?.code ?? ''),
       );
       return;
     } on Object {
@@ -983,6 +989,7 @@ class OnboardingController extends _$OnboardingController {
     'network' => LoginNotice.unreachable,
     'access_denied' || 'cancelled' => LoginNotice.browserCancelled,
     'flow_expired' => LoginNotice.browserExpired,
+    'invalid_dpop_proof' => LoginNotice.deviceProofRejected,
     _ => LoginNotice.failed,
   };
 
