@@ -50,11 +50,17 @@ DsGlyph expiringKindGlyph(ExpiringKind kind) => switch (kind) {
   ExpiringKind.unknown => DsIcons.stateInfo,
 };
 
-/// The name of the subject of [grant]: the group's name or the principal's display name.
-String grantSubjectName(AdminGrant grant, AccessPageLabels labels) =>
-    grant.subjectKind == AdminSubjectKind.group
-    ? labels.group(grant.subjectId)
-    : labels.principal(grant.subjectId);
+/// The name of the subject of [grant]: the group's name or the principal's display name; a
+/// subject kind of a newer server reads "Unknown (`id`)" (issue #1206).
+String grantSubjectName(
+  AppLocalizations l,
+  AdminGrant grant,
+  AccessPageLabels labels,
+) => switch (grant.subjectKind) {
+  AdminSubjectKind.group => labels.group(grant.subjectId),
+  AdminSubjectKind.unknown => l.adminUnknownSubject(grant.subjectId),
+  _ => labels.principal(grant.subjectId),
+};
 
 /// The level of [grant] with its capabilities ("Trigger agents, Upload files"), or the
 /// capabilities alone for a grant on a host, which has no level (07 2.12).
@@ -90,7 +96,7 @@ List<String> hintLines(
     case AccessHintKind.grantToDisabled when grant != null:
       return [
         l.hintsGrantToDisabledText(
-          grantSubjectName(grant, labels),
+          grantSubjectName(l, grant, labels),
           targetLabel(l, grantTarget(grant, labels)),
           grantLevelText(l, grant),
         ),
@@ -98,7 +104,7 @@ List<String> hintLines(
     case AccessHintKind.triggerBlocked when grant != null:
       return [
         l.hintsTriggerBlockedText(
-          grantSubjectName(grant, labels),
+          grantSubjectName(l, grant, labels),
           targetLabel(l, grantTarget(grant, labels)),
         ),
         for (final rule in hint.rules)
@@ -138,7 +144,7 @@ String expiringText(
   final grant = entry.grant;
   return switch (entry.kind) {
     ExpiringKind.grant when grant != null => l.expiringGrantText(
-      grantSubjectName(grant, labels),
+      grantSubjectName(l, grant, labels),
       targetLabel(l, grantTarget(grant, labels)),
       grantLevelText(l, grant),
     ),

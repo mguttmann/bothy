@@ -77,4 +77,11 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a program error of the list is no "offline"', (tester) async {
+    port.failNext['builtinAgents'] = StateError('malformed answer');
+    await view(tester);
+    expect(find.text('Something went wrong on the server'), findsOneWidget);
+    expect(find.textContaining('cannot be reached'), findsNothing);
+  });
 }

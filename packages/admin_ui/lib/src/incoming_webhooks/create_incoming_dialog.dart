@@ -16,6 +16,9 @@ import '../data/admin_repository.dart';
 import '../data/apps_repository.dart';
 import '../self/self_feedback.dart';
 
+/// Whether [app] is an "incoming app" this dialog composed (slug `incoming-<8 characters>`).
+bool isIncomingApp(AppRecord app) => app.slug.startsWith('incoming-');
+
 /// Where one step of the "incoming app" stands.
 enum _Step { waiting, done, failed }
 
@@ -60,9 +63,14 @@ class CreateIncomingDialog extends StatefulWidget {
     required this.channel,
     required this.apps,
     required this.offerIncomingApp,
+    this.preselectedAppId,
     this.newSlugSuffix,
     this.onChanged,
   });
+
+  /// The app chosen at the start under "Existing app", or null: the channel's incoming app,
+  /// so a rotation reuses it instead of installing another one.
+  final String? preselectedAppId;
 
   /// The administration's calls.
   final AdminRepository repository;
@@ -90,6 +98,7 @@ class CreateIncomingDialog extends StatefulWidget {
     required AdminTarget channel,
     required List<AppRecord> apps,
     required bool offerIncomingApp,
+    String? preselectedAppId,
     String Function()? newSlugSuffix,
     VoidCallback? onChanged,
   }) => showDialog<IncomingWebhookCreatedInfo>(
@@ -100,6 +109,7 @@ class CreateIncomingDialog extends StatefulWidget {
       channel: channel,
       apps: apps,
       offerIncomingApp: offerIncomingApp,
+      preselectedAppId: preselectedAppId,
       newSlugSuffix: newSlugSuffix,
       onChanged: onChanged,
     ),
@@ -112,8 +122,12 @@ class CreateIncomingDialog extends StatefulWidget {
 class _CreateIncomingDialogState extends State<CreateIncomingDialog> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _reason = TextEditingController();
-  late bool _newApp = widget.apps.isEmpty && widget.offerIncomingApp;
-  String? _appId;
+  late String? _appId = widget.apps
+      .where((a) => a.id == widget.preselectedAppId)
+      .firstOrNull
+      ?.id;
+  late bool _newApp =
+      _appId == null && widget.apps.isEmpty && widget.offerIncomingApp;
   late String _suffix = _newSuffix();
 
   // The progress of the composed flow; the app ID is set once the install succeeded.
@@ -152,13 +166,17 @@ class _CreateIncomingDialogState extends State<CreateIncomingDialog> {
     ]);
   }
 
-  /// The built-in manifest of Ruling 5: the minimum an incoming webhook needs.
-  Map<String, Object?> _manifest(String name) => {
+  /// The built-in manifest of Ruling 5: the minimum an incoming webhook needs. Description
+  /// and publisher are display texts (11 3.1), written in the language of the person who
+  /// creates the app, since the server stores them as sent. `version` and `min_api_version`
+  /// are technical values: the manifest's own version and the lowest API version this client's
+  /// calls need, not a setting of the instance.
+  Map<String, Object?> _manifest(AppLocalizations l, String name) => {
     'schema_version': 1,
     'slug': 'incoming-$_suffix',
     'name': name,
-    'description': 'Incoming webhook $name',
-    'publisher': 'Built-in',
+    'description': l.adminIncomingManifestDescription(name),
+    'publisher': l.adminIncomingManifestPublisher,
     'version': '1.0.0',
     'min_api_version': '0.2',
     'scopes': {
@@ -212,7 +230,7 @@ class _CreateIncomingDialogState extends State<CreateIncomingDialog> {
         if (_installedAppId == null &&
             !await _step((s) => _install = s, () async {
               final app = await widget.repository.installApp(
-                ManifestUpload.ofObject(_manifest(name)),
+                ManifestUpload.ofObject(_manifest(l, name)),
                 grantedScopes: const ['messages:write'],
                 eventSubscriptions: const [],
                 reason: reason,

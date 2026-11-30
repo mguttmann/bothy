@@ -17,8 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/problem_banner.dart';
+import '../data/audit_repository.dart';
 import '../self/self_feedback.dart';
-import 'audit_repository.dart';
 
 /// The file of one export as the host keeps it: the bytes arrive through [addStream], then
 /// exactly one of [close] and [discard] ends it.
@@ -58,7 +58,9 @@ enum AuditExportFormat {
 }
 
 /// The CSV columns in their order (brief M4-29 Design note 3); the header row uses the field
-/// names of `AuditEvent`, so a spreadsheet and the NDJSON name the same things.
+/// names of `AuditEvent`, so a spreadsheet and the NDJSON name the same things. `details`
+/// carries the reason of a change as JSON, and `id` names the entry (finding
+/// admin-ui-access-audit-stats-13).
 const List<String> auditCsvColumns = [
   'occurred_at',
   'actor_principal_id',
@@ -67,7 +69,9 @@ const List<String> auditCsvColumns = [
   'resource_kind',
   'resource_id',
   'deny_reason',
+  'details',
   'correlation_id',
+  'id',
   'seq',
   'hash',
   'prev_hash',
@@ -87,9 +91,14 @@ String auditCsvCell(Object? value) {
   return text;
 }
 
-/// The CSV row of one `AuditEvent` [event] in the order of [auditCsvColumns], ended by CRLF.
+/// The CSV row of one `AuditEvent` [event] in the order of [auditCsvColumns], ended by CRLF;
+/// an object or a list (`details`) is written as its JSON text.
 String auditCsvRow(Map<String, Object?> event) =>
-    '${[for (final c in auditCsvColumns) auditCsvCell(event[c])].join(',')}\r\n';
+    '${[for (final c in auditCsvColumns) auditCsvCell(switch (event[c]) {
+        final Map<Object?, Object?> m => jsonEncode(m),
+        final List<Object?> l => jsonEncode(l),
+        final v => v,
+      })].join(',')}\r\n';
 
 /// Converts the NDJSON [ndjson] (one `AuditEvent` per line, in chunks of any size) into CSV
 /// bytes: the header row, then one row per line. An empty line is skipped; a line that is not

@@ -4,6 +4,7 @@
 // `listAuditEvents`, pages follow the cursor, times show in the person's time zone, a tap opens
 // the details, and a `403` shows the server's reason without other controls.
 
+import 'package:admin_ui/admin_ui.dart';
 import 'package:api_client/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,5 +266,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.auditRequests.last, endsWith('cursor=2'));
     expect(find.byKey(const ValueKey('audit.entry.1')), findsOneWidget);
+  });
+
+  testWidgets('agents and apps are named and offered as actors', (
+    tester,
+  ) async {
+    final app = repository.seedApp(repoBridgeManifest());
+    AuditEntry by(int seq, String actor) => AuditEntry(
+      seq: seq,
+      id: 'e$seq',
+      occurredAt: DateTime.utc(2026, 10, 17, 8, seq),
+      actorId: actor,
+      action: 'message.create',
+      result: AuditResult.allow,
+      details: const {},
+      prevHash: '0' * 64,
+      hash: '$seq' * 64,
+    );
+    repository.audit = [...auditFixture(), by(4, 'texter'), by(5, app.id)];
+    await pumpAudit(tester, repository);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('audit.entry.4')),
+        matching: find.text('Texter'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('audit.entry.5')),
+        matching: find.text('Repo Bridge'),
+      ),
+      findsOneWidget,
+    );
+    await pick(tester, 'audit.filter.actor', 'audit.filter.actor.texter');
+    expect(repository.auditRequests.last, contains('actor=texter '));
+    await pick(tester, 'audit.filter.actor', 'audit.filter.actor.${app.id}');
+    expect(repository.auditRequests.last, contains('actor=${app.id} '));
+  });
+
+  testWidgets('the action field offers the labelled actions, not only loaded', (
+    tester,
+  ) async {
+    await pumpAudit(tester, repository);
+    expect(auditLabelledActions, contains('device.revoke'));
+    expect(
+      repository.audit.map((e) => e.action),
+      isNot(contains('device.revoke')),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('audit.filter.action')));
+    await tester.enterText(
+      find.byKey(const ValueKey('audit.filter.action')),
+      'device.re',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('device.revoke').last);
+    await tester.pumpAndSettle();
+    expect(repository.auditRequests.last, contains('action=device.revoke '));
+  });
+
+  testWidgets('a day of the time range can be picked', (tester) async {
+    await pumpAudit(tester, repository);
+
+    await tester.tap(find.byKey(const ValueKey('audit.filter.from.pick')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    final from = tester
+        .widget<TextField>(find.byKey(const ValueKey('audit.filter.from')))
+        .controller!
+        .text;
+    expect(parseDay(from), isNotNull);
+    expect(
+      repository.auditRequests.last,
+      contains('from=${from.substring(0, 4)}'),
+    );
   });
 }

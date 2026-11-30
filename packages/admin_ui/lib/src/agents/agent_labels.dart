@@ -11,8 +11,9 @@ import 'package:l10n/l10n.dart';
 
 import '../data/agents_repository.dart';
 
-/// The name of [mode] ("Personal", "Organization"; 10 13), or the raw [code] of a value this
-/// build does not know.
+/// The name of [mode] ("Personal", "Organization"; 10 13); a value this build does not know
+/// reads "Unknown", or names its raw [code] where one is known. The generated client keeps no
+/// raw value of an unknown `BillingMode`, so the screens have none to pass today.
 String agentModeLabel(
   AppLocalizations l,
   AgentBillingMode mode, {
@@ -20,7 +21,8 @@ String agentModeLabel(
 }) => switch (mode) {
   AgentBillingMode.personal => l.billingPersonal,
   AgentBillingMode.organization => l.billingOrganization,
-  AgentBillingMode.unknown => l.billingUnknown(code),
+  AgentBillingMode.unknown =>
+    code.isEmpty ? l.adminBillingModeUnknown : l.billingUnknown(code),
 };
 
 /// The text of the server's warning [code] of [agent] (10 8). The screen maps the code only;

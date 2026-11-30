@@ -25,7 +25,24 @@ void main() {
       assignedUserId: 'robin',
       keyGeneration: 2,
     );
-    repository.sessionCounts['build'] = 2;
+    repository.terminalSessionsOf['build'] = [
+      AdminTerminalSession(
+        id: 't1',
+        userId: 'sam',
+        deviceId: 'sam-laptop',
+        profile: 'shell',
+        state: AdminTerminalSessionState.active,
+        openedAt: DateTime.utc(2026, 10, 17, 7, 30),
+      ),
+      AdminTerminalSession(
+        id: 't2',
+        userId: 'robin',
+        deviceId: 'robin-phone',
+        profile: 'claude',
+        state: AdminTerminalSessionState.detached,
+        openedAt: DateTime.utc(2026, 10, 17, 7, 45),
+      ),
+    ];
   });
 
   Future<void> shell(WidgetTester tester, AdminLocation at) => pumpInApp(
@@ -156,5 +173,60 @@ void main() {
     for (final key in ['host.retire', 'host.disable', 'host.repair']) {
       expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
     }
+  });
+
+  testWidgets(
+    'the page lists the open terminal sessions and ends one with a reason',
+    (tester) async {
+      await pumpInApp(
+        tester,
+        HostDetail(repository: repository, hostId: 'build', clock: testClock),
+        navigatorKey: navigator,
+      );
+      final sam = textOf(tester, 'terminalSession.t1');
+      expect(sam, contains('Sam'));
+      expect(sam, contains('Sam laptop'));
+      expect(sam, contains('Shell'));
+      expect(sam, contains('attached'));
+      final robin = textOf(tester, 'terminalSession.t2');
+      expect(robin, contains('Robin'));
+      // Without a device of that ID the row names the ID.
+      expect(robin, contains('robin-phone'));
+      expect(robin, contains('Claude Code'));
+      expect(robin, contains('detached'));
+
+      await tapKey(tester, 'terminalSession.t1.end');
+      final submit = find.byKey(const ValueKey('confirm.submit'));
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await typeKey(tester, 'confirm.reason', 'Left the desk');
+      await tapKey(tester, 'confirm.submit');
+      expect(repository.calls.last, 'closeTerminalSession t1 Left the desk');
+      expect(repository.stepUps, isEmpty);
+      expect(find.byKey(const ValueKey('terminalSession.t1')), findsNothing);
+      expect(textOf(tester, 'host.sessions'), contains('1'));
+    },
+  );
+
+  testWidgets('a refused end shows the reason and hides that button', (
+    tester,
+  ) async {
+    repository.refuse['closeTerminalSession'] = const ApiProblem(
+      status: 403,
+      code: 'forbidden',
+    );
+    await pumpInApp(
+      tester,
+      HostDetail(repository: repository, hostId: 'build', clock: testClock),
+      navigatorKey: navigator,
+    );
+    await tapKey(tester, 'terminalSession.t1.end');
+    await typeKey(tester, 'confirm.reason', 'Left');
+    await tapKey(tester, 'confirm.submit');
+    expect(find.byKey(const ValueKey('terminalSession.t1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('terminalSession.t1.end')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('terminalSession.t2.end')),
+      findsOneWidget,
+    );
   });
 }

@@ -14,12 +14,15 @@ import '../data/hosts_repository.dart';
 /// host, and the answer of a wrong entry.
 ///
 /// The typed text is sent as it is; the repository removes separators and ignores the case
-/// ([normalizeFingerprint]). The number in the label is the reference default of
-/// `terminal.fingerprint_confirm_chars` ([fingerprintConfirmCharsDefault]), because the server
-/// sends the value with no answer; a prefix of another length comes back as
-/// `400 validation_failed`. [attemptsRemaining] is the count of the last
+/// ([normalizeFingerprint]). The label names no number: `terminal.fingerprint_confirm_chars`
+/// is configurable and no answer of the server carries it, so the server judges the length and
+/// a prefix of another length comes back as `400 validation_failed` with `invalid_format`
+/// under `/fingerprint_prefix` (24 3.2), shown as [formatText]. [attemptsRemaining] is the
+/// count of the last
 /// `409 fingerprint_mismatch`, shown as the server named it, or null without a mismatch;
 /// [mismatchText] is the translated problem.
+///
+/// Keys: `fingerprint.prefix`, `fingerprint.mismatch`, `fingerprint.invalidFormat`.
 ///
 /// Example: `FingerprintConfirm(controller: prefix, attemptsRemaining: 2, mismatchText: t)`.
 class FingerprintConfirm extends StatelessWidget {
@@ -29,6 +32,7 @@ class FingerprintConfirm extends StatelessWidget {
     required this.controller,
     this.attemptsRemaining,
     this.mismatchText,
+    this.formatText,
   });
 
   /// The typed prefix.
@@ -39,6 +43,9 @@ class FingerprintConfirm extends StatelessWidget {
 
   /// The text of the last mismatch, or null.
   final String? mismatchText;
+
+  /// The server's refusal of the prefix's format (`invalid_format`), or null.
+  final String? formatText;
 
   @override
   Widget build(BuildContext context) {
@@ -56,19 +63,27 @@ class FingerprintConfirm extends StatelessWidget {
           textCapitalization: TextCapitalization.characters,
           style: dsTextStyle(DsType.code)
               .copyWith(color: context.dsColors.textPrimary),
-          decoration: InputDecoration(
-            labelText: l.hostFingerprintLabel(fingerprintConfirmCharsDefault),
-          ),
+          decoration: InputDecoration(labelText: l.hostFingerprintLabel),
         ),
+        if (formatText case final text?) ...[
+          const SizedBox(height: DsSpace.s8),
+          DsBanner(
+            key: const ValueKey('fingerprint.invalidFormat'),
+            tone: DsTone.danger,
+            liveRegion: true,
+            text: text,
+          ),
+        ],
         if (left != null && left > 0) ...[
           const SizedBox(height: DsSpace.s8),
           DsBanner(
             key: const ValueKey('fingerprint.mismatch'),
             tone: DsTone.danger,
             liveRegion: true,
-            text:
-                '${mismatchText ?? problemText(l, 'fingerprint_mismatch')}. '
-                '${l.hostFingerprintCompare} ${l.hostAttemptsLeft(left)}',
+            text: l.hostFingerprintMismatchLine(
+              mismatchText ?? problemText(l, 'fingerprint_mismatch'),
+              left,
+            ),
           ),
         ],
       ],

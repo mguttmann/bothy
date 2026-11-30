@@ -162,11 +162,18 @@ mixin FakeStatus {
   /// `getPublicStatus`.
   Future<StatusPage> publicStatus() async => statusPage;
 
+  /// The error the next owner write throws instead of succeeding, or null; it is used once.
+  Object? statusWriteError;
+
   /// `createStatusComponent`.
   Future<StatusComponent> createStatusComponent(
     StatusComponentInput input,
   ) async {
     statusCalls.add(('createStatusComponent', input));
+    if (statusWriteError case final e?) {
+      statusWriteError = null;
+      throw e;
+    }
     return statusPage.components.first;
   }
 
