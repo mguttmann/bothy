@@ -110,6 +110,8 @@ events:
   kind: ephemeral
   resource: instance, space
   receive_action: message.read
+  also_actions:
+  - push.deliver
   receive_text: self and `message.read`, otherwise `push.deliver`.
   resource_version: false
 - type: notice.created
