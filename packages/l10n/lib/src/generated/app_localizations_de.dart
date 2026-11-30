@@ -4144,22 +4144,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get threadLoadingNewer => 'Fehlende Nachrichten werden geladen';
 
   @override
-  String threadLoadFailed(String reason) {
-    return 'Dieser Chat konnte nicht geladen werden: $reason';
-  }
-
-  @override
-  String threadOlderFailed(String reason) {
-    return 'Frühere Nachrichten konnten nicht geladen werden: $reason';
-  }
-
-  @override
-  String get threadLoadNoConnection => 'keine Verbindung';
-
-  @override
-  String get threadLoadTryAgain => 'Noch einmal versuchen';
-
-  @override
   String get threadEmpty => 'Noch keine Nachrichten';
 
   @override
@@ -8481,9 +8465,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get mentionsRetry => 'Noch einmal versuchen';
 
   @override
-  String get mentionsUnread => 'Ungelesen';
-
-  @override
   String runningTitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -8653,15 +8634,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get commandResumeEmpty => 'Keine früheren Sitzungen';
 
   @override
-  String get commandNewSessionSent =>
-      'Neue Sitzung angefordert: Der nächste Lauf beginnt ohne die frühere Sitzung.';
-
-  @override
-  String commandResumeSent(String session) {
-    return 'Der nächste Lauf setzt die Sitzung $session fort.';
-  }
-
-  @override
   String get commandSessionsFailed =>
       'Die Sitzungen konnten nicht geladen werden. Versuche es noch einmal.';
 
@@ -8694,11 +8666,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String sessionAgentEarlier(int count) {
     return 'Frühere Sitzungen ($count)';
-  }
-
-  @override
-  String sessionAgentEarlierPeriod(String from, String to) {
-    return '$from bis $to';
   }
 
   @override
@@ -12411,4 +12378,37 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'Die Abrechnungsquelle ist unbekannt';
+
+  @override
+  String threadLoadFailed(String reason) {
+    return 'Dieser Chat konnte nicht geladen werden: $reason';
+  }
+
+  @override
+  String threadOlderFailed(String reason) {
+    return 'Frühere Nachrichten konnten nicht geladen werden: $reason';
+  }
+
+  @override
+  String get threadLoadNoConnection => 'keine Verbindung';
+
+  @override
+  String get threadLoadTryAgain => 'Noch einmal versuchen';
+
+  @override
+  String get mentionsUnread => 'Ungelesen';
+
+  @override
+  String get commandNewSessionSent =>
+      'Neue Sitzung angefordert: Der nächste Lauf beginnt ohne die frühere Sitzung.';
+
+  @override
+  String commandResumeSent(String session) {
+    return 'Der nächste Lauf setzt die Sitzung $session fort.';
+  }
+
+  @override
+  String sessionAgentEarlierPeriod(String from, String to) {
+    return '$from bis $to';
+  }
 }
