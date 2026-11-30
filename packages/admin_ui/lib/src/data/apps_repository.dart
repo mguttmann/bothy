@@ -22,6 +22,7 @@ import 'package:yaml/yaml.dart';
 
 import 'access_repository.dart';
 import 'admin_repository.dart' show AdminPage;
+import 'raw_json.dart';
 import 'request_keys.dart';
 import 'self_repository.dart';
 
@@ -788,42 +789,25 @@ final class ApiAppsRepository implements AppsRepository {
 
   Map<String, Object?> _purpose(String text) => {stepUpPurposeExtra: text};
 
-  /// The security requirement of the app operations as the generated client sends it, so the
-  /// auth interceptors sign the requests sent with a JSON text too.
-  static const Map<String, Object?> _secure = {
-    'secure': <Map<String, String>>[
-      {
-        'type': 'apiKey',
-        'name': 'consoleSession',
-        'keyName': '__Host-console_session',
-        'where': '',
-      },
-      {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
-      {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
-    ],
-  };
-
-  /// Sends [body] (a JSON text) with [method] to [path] and returns the decoded answer.
+  /// Sends [body] (a JSON text) on [route] and returns the decoded answer.
   Future<Object?> _sendJson(
-    String method,
-    String path,
+    RawJsonRoute route,
     String body, {
+    Map<String, String> params = const {},
     String? purpose,
     bool idempotent = false,
   }) async {
-    Future<Response<Object>> send(String? key) => _api.dio.request<Object>(
-      path,
+    Future<Response<Object>> send(String? key) => sendRawJson(
+      _api,
+      route,
+      params: params,
       data: body,
-      options: Options(
-        method: method,
-        contentType: 'application/json',
-        headers: {'Idempotency-Key': ?key},
-        extra: {..._secure, if (purpose != null) ..._purpose(purpose)},
-      ),
+      headers: {'Idempotency-Key': ?key},
+      extra: {if (purpose != null) ..._purpose(purpose)},
     );
     // The fingerprint of the server: method, path and body (06 7 item 6).
     final response = idempotent
-        ? await _keys.run('$method $path\n$body', send)
+        ? await _keys.run('${route.method} ${route.path(params)}\n$body', send)
         : await send(null);
     final data = response.data;
     return data is String ? jsonDecode(data) : data;
@@ -861,29 +845,22 @@ final class ApiAppsRepository implements AppsRepository {
       adminCall(() async => _record((await _apps.getApp(appId: appId)).data!));
 
   @override
-  Future<ManifestCheck> validateManifest(ManifestUpload upload) =>
-      adminCall(() async {
-        final json = await _sendJson(
-          'POST',
-          '/app-manifests/validate',
-          upload.json,
-        );
-        final v = _api.serializers.deserializeWith(
-          ManifestValidation.serializer,
-          json,
-        )!;
-        return ManifestCheck(
-          valid: v.valid,
-          errors: [
-            for (final e in v.errors)
-              ProblemFieldError(
-                pointer: e.pointer,
-                code: e.code,
-                detail: e.detail,
-              ),
-          ],
-        );
-      });
+  Future<ManifestCheck> validateManifest(
+    ManifestUpload upload,
+  ) => adminCall(() async {
+    final json = await _sendJson(RawJsonRoute.validateManifest, upload.json);
+    final v = _api.serializers.deserializeWith(
+      ManifestValidation.serializer,
+      json,
+    )!;
+    return ManifestCheck(
+      valid: v.valid,
+      errors: [
+        for (final e in v.errors)
+          ProblemFieldError(pointer: e.pointer, code: e.code, detail: e.detail),
+      ],
+    );
+  });
 
   @override
   Future<AppRecord> installApp(
@@ -895,8 +872,7 @@ final class ApiAppsRepository implements AppsRepository {
   }) => adminCall(
     () async => _appOfJson(
       await _sendJson(
-        'POST',
-        '/apps',
+        RawJsonRoute.installApp,
         _installBody(
           upload.json,
           grantedScopes: grantedScopes,
@@ -920,8 +896,8 @@ final class ApiAppsRepository implements AppsRepository {
   }) => adminCall(
     () async => _appOfJson(
       await _sendJson(
-        'PUT',
-        '/apps/${Uri.encodeComponent(appId)}/manifest',
+        RawJsonRoute.upgradeAppManifest,
+        params: {'app_id': appId},
         _installBody(
           upload.json,
           grantedScopes: grantedScopes,

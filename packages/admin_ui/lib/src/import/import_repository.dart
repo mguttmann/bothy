@@ -15,6 +15,7 @@ import 'package:auth/auth.dart';
 import 'package:dio/dio.dart';
 
 import '../data/access_repository.dart' show I1Resolution, adminCall;
+import '../data/raw_json.dart';
 
 /// The state of an import source (`ImportSource.state`, 22 7.4 and 13.5).
 enum ImportState {
@@ -461,35 +462,17 @@ final class ApiImportRepository implements ImportRepository {
   }) => adminCall(() async {
     // The mapping travels as the plain JSON the dialog converted, so the server's closed schema
     // sees exactly the owner's file (unknown members are reported at their pointer).
-    final response = await _api.dio.request<Object>(
-      '/imports',
+    final response = await sendRawJson(
+      _api,
+      RawJsonRoute.createImport,
       data: {'kind': 'discord', 'name': name, 'config': config},
-      options: Options(
-        method: 'POST',
-        contentType: 'application/json',
-        headers: {'Idempotency-Key': _newKey()},
-        extra: {..._secure, ..._purpose(purpose)},
-      ),
+      headers: {'Idempotency-Key': _newKey()},
+      extra: _purpose(purpose),
     );
     return ImportSourceSnapshot.fromJson(
       (response.data! as Map).cast<String, Object?>(),
     );
   });
-
-  /// The security requirement of the import operations as the generated client sends it, so
-  /// the auth interceptors sign the request sent with a plain JSON body too.
-  static const Map<String, Object?> _secure = {
-    'secure': <Map<String, String>>[
-      {
-        'type': 'apiKey',
-        'name': 'consoleSession',
-        'keyName': '__Host-console_session',
-        'where': '',
-      },
-      {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
-      {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
-    ],
-  };
 
   @override
   Future<ImportSourceSnapshot> startImport(
