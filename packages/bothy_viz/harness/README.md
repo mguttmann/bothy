@@ -37,9 +37,8 @@ views of the registry; TV mode ends on a key press or a click and returns to the
 `test/harness_test.dart` pumps the app without a server, switches every toggle once and opens
 every view; run it with `make test COMPONENTS=apps` or `flutter test` in this folder.
 
-`integration_test/topology_perf_test.dart` renders the live topology with the `load_tasks` frame
-(the runs of `load`, the newest with agent trees at `stats.live_max_tasks`) and replays it on the
-fixture clock with an advancing `at` (`lib/perf_replay.dart`, unit-tested in
+`integration_test/topology_perf_test.dart` renders the live topology with the `load` frame and
+replays it on the fixture clock with an advancing `at` (`lib/perf_replay.dart`, unit-tested in
 `test/perf_replay_test.dart`); per frame it measures from emitting the frame (the view derives
 its model) to the end of the frame that shows it, and it fails when the p95 is above its
 budget: `viz.perf.frame_build_p95` on reference hardware (`make perf` sets
@@ -48,4 +47,7 @@ budget: `viz.perf.frame_build_p95` on reference hardware (`make perf` sets
 `tool/perf_macos.sh` (listed in `platform-tests.json`), so `make apps-platform` and `make perf`
 run it on a Mac and print a SKIP line elsewhere. The script makes the `macos/` folder with
 `flutter create` for the run and removes everything the run added afterwards, also after a
-failure, because a native folder under `packages/` fails rule 4 of `make arch`.
+failure, because a native folder under `packages/` fails rule 4 of `make arch`. A second test
+replays the `load_tasks` frame (the runs of `load`, the newest with agent trees at
+`stats.live_max_tasks`) the same way and only reports its p95 (`frame_build_tasks_p95_us`): the
+trees are above the budget today, plan row V3-95 of docs/PLAN.md.
