@@ -32,7 +32,7 @@ from bothy_sdk.testing._patience import PATIENCE
 from hosting_world import HostedBackend, HostingWorld, hosting_world
 
 from claude_code_runner.causes import cause, definition_refused
-from claude_code_runner.hosting import TOKEN_RENEW_LATEST_FRACTION, TOKEN_REFRESH_FRACTION
+from claude_code_runner.hosting import TOKEN_REFRESH_FRACTION, TOKEN_RENEW_LATEST_FRACTION
 from claude_code_runner.materialize import SETTINGS
 from scenarios import conftest as scenarios
 from scenarios.conftest import LogLines

@@ -245,9 +245,13 @@ answer schema (one or two questions, or a draft with `name`, `handle`, `descript
 optional `channel_suggestion`, no other member) and its own copy of the definition rules of 26
 4.2 and 4.3 (`src/claude_code_runner/definition.py`, held equal to the server by the whole corpus
 `tests/agent-definitions` in `tests/unit/test_definition.py`) for the class of the draft's
-`settings.tool_class_wish`. An answer that fails sends nothing and logs `agent_builder_failed`
-with a code (`invalid_answer` names the failed rule, never a value); the server then falls back
-with `builder_timeout` and the apps offer the templates and the manual form. Neither a turn nor
+`settings.tool_class_wish`. An answer that fails the answer schema (a member, kind, shape, count
+or type outside it, `schema_problem` in `builder.py`) sends nothing and logs
+`agent_builder_failed` with a code (`invalid_answer` names the failed rule, never a value); the
+server then falls back with `builder_timeout` and the apps offer the templates and the manual
+form. An answer that fits the schema and breaks only the rules is sent with its costs and logs
+`agent_builder_rule_broken` with the rule: the server checks the same rules and answers at once
+with the draft's field errors for the person or with `builder_invalid` (issue 842). Neither a turn nor
 the reply is logged. The builder holds no tool and writes no file; the cost of the call goes back
 as `costs`, which the owner sees as an estimate.
 

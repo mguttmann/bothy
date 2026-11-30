@@ -279,7 +279,12 @@ func (iv *Interviewer) wait(ctx context.Context, box *interviewBox, e *openInter
 	case interview.StateAnswered:
 		return answered(answer), nil
 	case interview.StateInvalid:
-		return fallback(agents.FallbackBuilderInvalid), nil
+		// The refused answer's costs still go into the audit entry (R-BA-09, issue 842).
+		out := fallback(agents.FallbackBuilderInvalid)
+		if micros, _, ok := interview.Estimate(answer.Costs); ok {
+			out.costMicros = micros
+		}
+		return out, nil
 	case interview.StateOpen, interview.StateExpired:
 	}
 	return fallback(agents.FallbackBuilderTimeout), nil
@@ -370,7 +375,7 @@ func (iv *Interviewer) AnswerInterview(ctx context.Context, p actor.Actor, a age
 	}
 	var inv *interview.InvalidError
 	if errors.As(perr, &inv) {
-		if e.req.Refuse() {
+		if e.req.Refuse(inv.Costs) {
 			close(e.done)
 		}
 		return refusedAnswer(inv)

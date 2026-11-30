@@ -527,7 +527,8 @@ byte-equal to the fixtures, also for a channel with bindings of both forms (BA-T
    answer that reaches a surface of 5.5 (a frontmatter, an inline shell form or an `@` import
    outside the folder), carries a text that is no display text or pairs `kind` with a missing or
    the other member is refused as a whole with `400` to the builder and the fallback
-   `builder_invalid` for the person. A member outside the answer schema, the remaining surface of
+   `builder_invalid` for the person; its costs, when they pass their own checks, still go into
+   the audit entry of item 5 (issue 842). A member outside the answer schema, the remaining surface of
    5.5, never gets that far: the request validation of the API refuses it with `400`, and the
    request stays open until `expires_at`. It stores nothing of the interview;
    the answer shows the cost as an estimate like the search assistant (D-IS-8) and books no cost
@@ -562,9 +563,12 @@ it is the agent of `agents.builder_agent_id`:
    the answer schema has no member for settings files, hooks, permission rules, commands,
    subagents or plugin parts (4.3 item 1). The history and the catalogue follow as a data block
    marked as untrusted content.
-3. The runner parses the last JSON object of the reply, checks it against the answer schema and
-   the rules of 4.3 with its own copy, and sends nothing for an answer that fails; the request then
-   falls back on the server.
+3. The runner parses the last JSON object of the reply and checks it against the answer schema and
+   the rules of 4.3 with its own copy. It sends nothing for an answer that fails the answer schema
+   (the request then falls back on the server with `builder_timeout`); an answer that fits the
+   schema and breaks only the rules is sent with its costs, so the server decides at once by
+   item 3 of 6.1: the draft with its field errors for the person, or `builder_invalid`
+   (issue 842).
 4. The builder writes no file and holds no tool (D-A1-13).
 
 ### 6.3 Questions
