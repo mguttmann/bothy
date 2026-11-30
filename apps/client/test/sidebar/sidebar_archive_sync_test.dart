@@ -81,7 +81,13 @@ void main() {
         c.read(syncEngineProvider)!,
         c.read(localDatabaseProvider)!,
       ).setHidden(ChannelId.parse(w.support), hidden: false);
-      expect(shown(), order, reason: 'back in its place at once');
+      // The row and the entry are stored in one transaction (#1278); the tree follows the
+      // committed row with the next emission of its stream.
+      await eventually(
+        'back in its place at once',
+        () => shown().join() == order.join(),
+      );
+      expect(shown(), order);
       await eventually('the phone reads the restored forum', () async {
         final rows = (await phone.auth.api.getPreferencesApi().getMySidebar())
             .data!

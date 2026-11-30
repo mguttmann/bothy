@@ -18,8 +18,8 @@ import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/session.dart';
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import '../settings/settings_providers.dart' show personTimeZoneProvider;
 import 'new_agent_entry.dart';
 

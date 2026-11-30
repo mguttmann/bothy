@@ -14,9 +14,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/ports.dart';
 import '../forum/forum_model.dart' show timeLabel;
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import '../thread/providers.dart';
 import 'component_actions.dart';
 import 'components_mapping.dart';

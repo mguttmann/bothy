@@ -11,8 +11,8 @@ library;
 import 'package:domain/domain.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/session.dart';
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import '../sidebar/providers.dart' show storedChannelOfRouteProvider;
 import 'team_port.dart';
 
