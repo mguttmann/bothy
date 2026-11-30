@@ -6,6 +6,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:domain/domain.dart';
@@ -100,10 +101,10 @@ Future<DownloadResult?> thumbnail(
 /// The transcript operations of the signed-in instance (12 8.2), or null.
 @Riverpod(keepAlive: true)
 FileTranscripts? fileTranscripts(Ref ref) {
-  final services = ref.watch(signedInServicesProvider);
-  return services == null
+  final engine = ref.watch(syncEngineProvider);
+  return engine == null
       ? null
-      : FileTranscripts(services.engine.api, newKey: services.ids.next);
+      : FileTranscripts(engine.api, newKey: ref.watch(attachmentKeysProvider));
 }
 
 /// Whether `voice.enabled` is on for the person in the stored flags (`features` of the instance
@@ -145,13 +146,25 @@ Future<String?> transcriptText(Ref ref, String fileId) async {
   return transcripts.text(meta.id);
 }
 
-/// Makes the attachment keys of the composers: the UUIDv7 source of the signed-in instance
-/// (`InstanceServices.ids`). Without an instance there is no upload, so a key is an error.
+/// Makes the idempotency keys of the attachments and of the transcript requests: the UUIDv7 source of the signed-in instance
+/// (`InstanceServices.ids`). The app runs an engine only with an instance; the secure source
+/// of its own below serves the test hosts that run an engine without one.
 @Riverpod(keepAlive: true)
 String Function() attachmentKeys(Ref ref) {
   final ids = ref.watch(signedInServicesProvider)?.ids;
   if (ids != null) return ids.next;
-  return () => throw StateError('attachment key without a signed-in instance');
+  final random = Random.secure();
+  return Uuid7Generator(
+    nowMillis: () => DateTime.now().millisecondsSinceEpoch,
+    random: (bits) {
+      var value = 0;
+      for (var left = bits; left > 0; left -= 30) {
+        final take = left > 30 ? 30 : left;
+        value = (value << take) | random.nextInt(1 << take);
+      }
+      return value;
+    },
+  ).next;
 }
 
 /// The folder of the files the app writes before their upload (recordings, pasted images):
