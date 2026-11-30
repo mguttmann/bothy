@@ -710,9 +710,15 @@ final class ApiAgentsRepository implements AgentsRepository {
   Future<void> revokeToken(String tokenId) =>
       adminCall(() => _tokens.revokeToken(tokenId: tokenId));
 
+  /// The wire value of [m]; an unknown mode is never sent back as a concrete one.
   static BillingMode _wireMode(AgentBillingMode m) => switch (m) {
     AgentBillingMode.personal => BillingMode.personal,
-    _ => BillingMode.organization,
+    AgentBillingMode.organization => BillingMode.organization,
+    AgentBillingMode.unknown => throw ArgumentError.value(
+      m,
+      'mode',
+      'an unknown billing mode is never sent',
+    ),
   };
 
   static AgentToken _token(ApiToken t) => AgentToken(
@@ -726,6 +732,10 @@ final class ApiAgentsRepository implements AgentsRepository {
     dpopBound: t.dpopJkt != null,
   );
 }
+
+/// The mode of the generated [m]; [AgentBillingMode.unknown] for a value this build does not
+/// know or a missing one (the generated client keeps no raw value of an unknown mode).
+AgentBillingMode agentBillingModeOf(BillingMode? m) => _mode(m);
 
 AgentBillingMode _mode(BillingMode? m) => switch (m) {
   BillingMode.personal => AgentBillingMode.personal,

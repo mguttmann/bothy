@@ -15,6 +15,7 @@ import '../data/apps_repository.dart';
 import 'app_labels.dart';
 import 'consent_view.dart';
 import 'manifest_picker.dart';
+import 'manifest_step.dart';
 
 /// The added and removed entries of one part of a manifest.
 final class ManifestDiffPart {
@@ -231,19 +232,16 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
       _errors = null;
       _failure = null;
     });
-    final ManifestUpload upload;
-    try {
-      upload = ManifestUpload.read(file.name, file.bytes);
-    } on ManifestFileError catch (e) {
-      setState(() => _fileProblem = e.problem);
-      return;
-    }
     setState(() => _busy = true);
     try {
-      final check = await widget.repository.validateManifest(upload);
+      final result = await checkPickedManifest(widget.repository, file);
       if (!mounted) return;
-      if (!check.valid) {
-        setState(() => _errors = check.errors);
+      final upload = result.upload;
+      if (upload == null) {
+        setState(() {
+          _fileProblem = result.fileProblem;
+          _errors = result.errors;
+        });
         return;
       }
       final affected = await _affectedBy(upload.info);
@@ -467,8 +465,6 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
     AppLocalizations l,
     DsColors colors,
   ) {
-    final danger = dsToneColors(context, DsTone.danger);
-    final dangerText = dsTextStyle(DsType.bodySm).copyWith(color: danger.fg);
     return [
       Text(
         l.adminAppUpdateBody(widget.app.slug),
@@ -491,53 +487,11 @@ class _UpdateAppDialogState extends State<UpdateAppDialog> {
               .copyWith(color: colors.textSecondary),
         ),
       ],
-      if (_fileProblem case final problem?) ...[
-        const SizedBox(height: DsSpace.s8),
-        DsBanner(
-          key: const ValueKey('update.fileError'),
-          tone: DsTone.danger,
-          text: manifestFileProblemText(l, problem),
-        ),
-      ],
-      if (_errors case final errors?) ...[
-        const SizedBox(height: DsSpace.s8),
-        Container(
-          key: const ValueKey('update.errors'),
-          padding: const EdgeInsets.all(DsSpace.s8),
-          decoration: BoxDecoration(
-            color: danger.subtle,
-            border: Border.all(
-              color: danger.border,
-              width: DsBorderWidth.hairline,
-            ),
-            borderRadius: BorderRadius.circular(DsRadius.md),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                l.adminAppInvalid,
-                style: dsTextStyle(DsType.bodyStrong)
-                    .copyWith(color: danger.fg),
-              ),
-              for (final e in errors) ...[
-                const SizedBox(height: DsSpace.s4),
-                Text(
-                  l.adminAppErrorLine(
-                    e.pointer.isEmpty ? l.adminAppManifestRoot : e.pointer,
-                    e.code,
-                  ),
-                  style: dangerText,
-                ),
-                // The server's short English detail, unchanged (D-M2-24-3).
-                if (e.detail case final detail? when detail.isNotEmpty)
-                  Text(detail, locale: const Locale('en'), style: dangerText),
-              ],
-            ],
-          ),
-        ),
-      ],
+      ManifestStepProblems(
+        keyPrefix: 'update',
+        fileProblem: _fileProblem,
+        errors: _errors,
+      ),
     ];
   }
 

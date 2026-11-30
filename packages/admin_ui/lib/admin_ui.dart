@@ -132,6 +132,7 @@ export 'src/access/who_has_access.dart';
 export 'src/agents/add_agent_dialog.dart';
 export 'src/agents/agent_labels.dart';
 export 'src/agents/agent_page.dart';
+export 'src/agents/agent_select_keys.dart';
 export 'src/agents/agent_settings.dart';
 export 'src/agents/agent_tokens.dart';
 export 'src/agents/agents_list.dart';

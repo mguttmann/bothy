@@ -129,6 +129,20 @@ void main() {
     );
   });
 
+  testWidgets('a program error of the versions is no "offline"', (
+    tester,
+  ) async {
+    await section(tester);
+    port.failNext['versions'] = StateError('malformed answer');
+    await tap(tester, 'builtinAgent.versions');
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('agentVersions.error')))
+          .data,
+      'Something went wrong on the server',
+    );
+  });
+
   testWidgets('a refused Disable shows as a danger banner', (tester) async {
     await section(tester);
     port.failNext['disable'] = const NewAgentFailure.problem('forbidden');

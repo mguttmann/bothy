@@ -13,6 +13,7 @@ import '../common/confirm_change.dart';
 import '../common/problem_banner.dart';
 import '../data/admin_repository.dart';
 import '../data/hosts_repository.dart';
+import '../self/device_tile.dart' show activityText;
 import '../self/self_feedback.dart';
 import 'computer_section.dart';
 import 'doctor_results.dart';
@@ -306,18 +307,15 @@ class _HostDetailState extends State<HostDetail>
     final seen = h.lastSeenAt;
     final state = h.connected ? l.hostConnected : l.hostDisconnected;
     if (seen == null) return state;
-    final format = L10nFormat(Localizations.localeOf(context));
-    String when;
-    try {
-      when =
-          '${format.relativeDay(seen, now: widget.clock(), timeZone: widget.timeZone)} '
-          '${format.time(seen, timeZone: widget.timeZone)}';
-    } on ArgumentError {
-      when =
-          '${format.relativeDay(seen, now: widget.clock(), timeZone: 'UTC')} '
-          '${format.time(seen, timeZone: 'UTC')}';
-    }
-    return '$state, ${l.hostLastSeen(when)}';
+    return l.hostConnectionLastSeen(
+      state,
+      activityText(
+        context,
+        seen,
+        now: widget.clock(),
+        timeZone: widget.timeZone,
+      ),
+    );
   }
 
   @override
@@ -528,25 +526,14 @@ class _AssigneeDialog extends StatefulWidget {
 }
 
 class _AssigneeDialogState extends State<_AssigneeDialog> {
-  final TextEditingController _reason = TextEditingController();
   late String? _assignee = widget.host.assignedUserId;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return ConfirmChange(
+      withReason: true,
+      reasonRequired: true,
       title: l.hostAssigneeTitle(widget.host.name),
       body: l.hostAssigneeBody,
       confirmLabel: l.hostChange,
@@ -580,18 +567,10 @@ class _AssigneeDialogState extends State<_AssigneeDialog> {
             ],
             onChanged: (v) => setState(() => _assignee = v),
           ),
-          TextField(
-            key: const ValueKey('confirm.reason'),
-            controller: _reason,
-            decoration: InputDecoration(labelText: l.adminReasonRequired),
-          ),
         ],
       ),
-      canConfirm:
-          _reason.text.trim().isNotEmpty &&
-          _assignee != widget.host.assignedUserId,
-      onConfirm: (_) =>
-          Navigator.of(context).pop((_assignee, _reason.text.trim())),
+      canConfirm: _assignee != widget.host.assignedUserId,
+      onConfirm: (reason) => Navigator.of(context).pop((_assignee, reason)),
     );
   }
 }

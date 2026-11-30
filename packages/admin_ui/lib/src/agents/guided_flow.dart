@@ -170,54 +170,14 @@ abstract final class GuidedFlow {
   static Future<String?> askReason(
     BuildContext context, {
     required String agents,
-  }) => showDialog<String>(
-    context: context,
-    builder: (_) => _ReasonDialog(agents: agents),
-  );
-}
-
-/// The [ConfirmChange] of [GuidedFlow.askReason] with its own required reason field.
-class _ReasonDialog extends StatefulWidget {
-  const _ReasonDialog({required this.agents});
-
-  final String agents;
-
-  @override
-  State<_ReasonDialog> createState() => _ReasonDialogState();
-}
-
-class _ReasonDialogState extends State<_ReasonDialog> {
-  final TextEditingController _reason = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  }) {
     final l = AppLocalizations.of(context);
-    final reason = _reason.text.trim();
-    // ConfirmChange's own reason field is optional; the switch needs one (10 9.1), so the
-    // dialog brings the field under the same key and pops its text itself.
-    return ConfirmChange(
+    return ConfirmChange.show(
+      context,
       title: l.adminGuidedTitle,
-      body: l.adminSwitchToOrgBody(widget.agents),
+      body: l.adminSwitchToOrgBody(agents),
       confirmLabel: l.adminSwitchConfirm,
-      canConfirm: reason.isNotEmpty,
-      onConfirm: (_) => Navigator.of(context).pop(reason),
-      fields: TextField(
-        key: const ValueKey('confirm.reason'),
-        controller: _reason,
-        decoration: InputDecoration(labelText: l.adminReason),
-      ),
+      reasonRequired: true,
     );
   }
 }
