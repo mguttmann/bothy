@@ -245,7 +245,15 @@ func startAs(t *testing.T, user string, args ...string) func() {
 	if runErr != nil {
 		t.Fatalf("start %s as %s: %v\n%s", args[0], user, runErr, out)
 	}
-	pid := atoiOr(strings.TrimSpace(string(out)))
+	// The started program writes to the same file (the confirm agent logs to its standard error),
+	// so the PID is the first line that is a number only.
+	pid := 0
+	for l := range strings.Lines(string(out)) {
+		if n, err := strconv.Atoi(strings.TrimSpace(l)); err == nil && n > 0 {
+			pid = n
+			break
+		}
+	}
 	stop := func() {
 		if pid > 0 {
 			_, _ = try("taskkill", "/F", "/PID", strconv.Itoa(pid))
