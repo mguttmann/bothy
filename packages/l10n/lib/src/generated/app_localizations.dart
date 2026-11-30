@@ -19549,6 +19549,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter the start as YYYY-MM-DD HH:MM.'**
   String get statusPlannedStartInvalid;
+
+  /// Login provider form: the provider changed since the form opened (updated_at differs); the change was not sent (issue 1208).
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.'**
+  String get instanceProviderStale;
+
+  /// Login provider form: the provider no longer exists; the change was not sent (issue 1208).
+  ///
+  /// In en, this message translates to:
+  /// **'This login provider was deleted since you opened it. Nothing was saved.'**
+  String get instanceProviderGone;
 }
 
 class _AppLocalizationsDelegate

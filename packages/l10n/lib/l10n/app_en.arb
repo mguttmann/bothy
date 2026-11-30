@@ -18302,5 +18302,13 @@
   "statusPlannedStartInvalid": "Enter the start as YYYY-MM-DD HH:MM.",
   "@statusPlannedStartInvalid": {
     "description": "Status page, owner: the planned start is no date and time."
+  },
+  "instanceProviderStale": "Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.",
+  "@instanceProviderStale": {
+    "description": "Login provider form: the provider changed since the form opened (updated_at differs); the change was not sent (issue 1208)."
+  },
+  "instanceProviderGone": "This login provider was deleted since you opened it. Nothing was saved.",
+  "@instanceProviderGone": {
+    "description": "Login provider form: the provider no longer exists; the change was not sent (issue 1208)."
   }
 }

@@ -12378,4 +12378,12 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get statusPlannedStartInvalid =>
       'Gib den Beginn als JJJJ-MM-TT HH:MM ein.';
+
+  @override
+  String get instanceProviderStale =>
+      'Jemand anderes hat diesen Anmeldeanbieter geändert, seit du ihn geöffnet hast. Nichts wurde gespeichert; lade neu, um vom aktuellen Stand aus zu beginnen.';
+
+  @override
+  String get instanceProviderGone =>
+      'Dieser Anmeldeanbieter wurde gelöscht, seit du ihn geöffnet hast. Nichts wurde gespeichert.';
 }

@@ -12307,4 +12307,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get statusPlannedStartInvalid =>
       'Enter the start as YYYY-MM-DD HH:MM.';
+
+  @override
+  String get instanceProviderStale =>
+      'Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.';
+
+  @override
+  String get instanceProviderGone =>
+      'This login provider was deleted since you opened it. Nothing was saved.';
 }
