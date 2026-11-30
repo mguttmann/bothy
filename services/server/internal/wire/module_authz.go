@@ -8,14 +8,13 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	authzapp "github.com/OWNER/bothy/services/server/internal/authz/app"
-	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 )
 
 // authzState is the part of the server state the authz module fills.
 type authzState struct {
-	// authorizer is the kernel/authorize.Authorizer of the process (M1-28); the use cases of later
-	// tickets receive it.
-	authorizer authorize.Authorizer
+	// authorizer is the Authorizer of authz for the process (M1-28) with every port its consumers
+	// need (processAuthorizer); the use cases of later tickets receive it.
+	authorizer processAuthorizer
 	// authzAdmin is the group and grant management of authz with its REST handlers (M1-48).
 	authzAdmin *AuthzAdmin
 }
@@ -113,7 +112,7 @@ func (s *server) resolver() authz.I1Resolver {
 }
 
 // authorizerOf returns the Authorizer of the process, nil before the step authz ran.
-func (s *server) authorizerOf() authorize.Authorizer {
+func (s *server) authorizerOf() processAuthorizer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.authorizer

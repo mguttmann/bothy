@@ -35,6 +35,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/privacy"
 	"github.com/OWNER/bothy/services/server/internal/runs"
+	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 	"github.com/OWNER/bothy/services/server/internal/search"
 	"github.com/OWNER/bothy/services/server/internal/stats"
 	"github.com/OWNER/bothy/services/server/internal/status"
@@ -206,8 +207,23 @@ func NewAuthorizer(pool *pg.Pool, cfg authzapp.AuthorizerConfig, cat *authzapp.C
 	})
 }
 
-// Compile-time check: the process's authorizer is the kernel port.
-var _ authorize.Authorizer = (*authzapp.Authorizer)(nil)
+// processAuthorizer is the Authorizer of the process as the server state holds it: the kernel port
+// and every wider port a module reads from it (the rights query of chat, the recipients of the
+// push path, the owners and channel readers of runs, the trigger sets of agents and runs). The
+// compile-time check below makes a missing port a build error instead of a failed cast at start
+// (srv-wire-13).
+type processAuthorizer interface {
+	authorize.Authorizer
+	authz.RightsQuery
+	authz.Recipients
+	authorize.Owners
+	authorize.AgentTriggerers
+	authorize.TriggerHolders
+	runsapp.TeamReaders
+}
+
+// Compile-time check: the process's authorizer is the kernel port with the wider ports.
+var _ processAuthorizer = (*authzapp.Authorizer)(nil)
 
 // RightsSources are the source ports of the rights hook that tests may replace; a nil field
 // means the production source: the PrincipalSource of identity, the agent policy source of agents

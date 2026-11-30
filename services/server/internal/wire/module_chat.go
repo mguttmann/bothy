@@ -5,8 +5,6 @@ package wire
 import (
 	"context"
 	"errors"
-
-	"github.com/OWNER/bothy/services/server/internal/authz"
 )
 
 // chatState is the part of the server state the chat module fills.
@@ -43,11 +41,10 @@ func (s *server) startChat(context.Context) error {
 	s.mu.Lock()
 	pool, a, az, sy, id := s.pool, s.audit, s.authorizer, s.sync, s.identity
 	s.mu.Unlock()
-	rights, ok := az.(authz.RightsQuery)
-	if a == nil || sy == nil || !ok || id == nil {
+	if a == nil || sy == nil || az == nil || id == nil {
 		return errors.New("wire: the chat step needs audit, sync, the Authorizer of authz and identity")
 	}
-	c, err := NewChat(cfg, pool, a.UoW(), az, rights, ChatWrites{Audit: a.Recorder(), Events: sy.Appender(), Rights: a.RightsHook(),
+	c, err := NewChat(cfg, pool, a.UoW(), az, az, ChatWrites{Audit: a.Recorder(), Events: sy.Appender(), Rights: a.RightsHook(),
 		Directory: id.Directory, Resolver: s.resolver()}, nil, s.deps.Clock)
 	if err != nil {
 		return err

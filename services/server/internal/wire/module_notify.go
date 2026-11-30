@@ -9,7 +9,6 @@ import (
 
 	notifypg "github.com/OWNER/bothy/services/server/internal/notify/adapters/postgres"
 
-	"github.com/OWNER/bothy/services/server/internal/authz"
 	gatewayapp "github.com/OWNER/bothy/services/server/internal/gateway/app"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -94,10 +93,10 @@ func (s *server) buildPush() (*Push, error) {
 	if a == nil || sy == nil || n == nil || c == nil || m == nil || p == nil || id == nil || regs == nil {
 		return nil, errors.New("wire: the push path needs the chat step, the identity step and the registrations of notify")
 	}
-	recipients, ok := az.(authz.Recipients)
-	if !ok {
+	if az == nil {
 		return nil, errors.New("wire: the push path needs the Authorizer of authz (authz.Recipients)")
 	}
+	recipients := az
 	cfg, err := PushConfig(s.values)
 	if err != nil {
 		return nil, err

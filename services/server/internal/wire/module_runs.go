@@ -15,7 +15,6 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
-	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 )
 
 // runsState is the part of the server state the runs module fills.
@@ -138,16 +137,12 @@ func (s *server) startRuns(context.Context) error {
 // bindWakes binds the wake-ups of stage AR (AR-04) to rn in every role: a runner asks for them
 // only while it reports wakes, so an installation without such a runner never creates one. In the
 // worker role it registers the gauges bothy.run.active and bothy.run.wake.pending.
-func (s *server) bindWakes(rn *Runs, pool *pg.Pool, az authorize.Authorizer, m *Messaging) error {
+func (s *server) bindWakes(rn *Runs, pool *pg.Pool, az processAuthorizer, m *Messaging) error {
 	wcfg, err := WakesConfig(s.values)
 	if err != nil {
 		return err
 	}
-	owners, ok := az.(authorize.Owners)
-	if !ok {
-		return errors.New("wire: the Authorizer of runs does not answer the owner role")
-	}
-	if err := rn.BindWakes(wcfg, pool, WakeDeps{Notes: m.Service, Owners: owners}); err != nil {
+	if err := rn.BindWakes(wcfg, pool, WakeDeps{Notes: m.Service, Owners: az}); err != nil {
 		return err
 	}
 	if !s.worker() {
@@ -161,20 +156,12 @@ func (s *server) bindWakes(rn *Runs, pool *pg.Pool, az authorize.Authorizer, m *
 
 // bindTeams binds the team channels (FEAT-TEAM-CHANNEL-SERVER) to rn in every role: the
 // acceptance schedules runs.team_input in the api role, the job runs in the worker role.
-func (s *server) bindTeams(rn *Runs, pool *pg.Pool, az authorize.Authorizer, m *Messaging) error {
+func (s *server) bindTeams(rn *Runs, pool *pg.Pool, az processAuthorizer, m *Messaging) error {
 	cfg, err := TeamsConfig(s.values)
 	if err != nil {
 		return err
 	}
-	owners, ok := az.(authorize.Owners)
-	if !ok {
-		return errors.New("wire: the Authorizer of runs does not answer the owner role")
-	}
-	readers, ok := az.(runsapp.TeamReaders)
-	if !ok {
-		return errors.New("wire: the Authorizer of runs does not answer the readers of a channel")
-	}
-	return rn.BindTeams(cfg, pool, TeamDeps{Messages: m.Service, Readers: readers, Owners: owners})
+	return rn.BindTeams(cfg, pool, TeamDeps{Messages: m.Service, Readers: az, Owners: az})
 }
 
 // runsPublisher returns the publisher of the run.updated events a process without a gateway hub

@@ -396,11 +396,13 @@ func withContext(out *runsapp.Deps, az authorize.Authorizer, d RunsDeps) error {
 	}
 	out.ContextMessages, out.TriggerHolders = cm, th
 	// The chat use cases behind d.Threads change the operator of a thread for retriggerMessage
-	// (F-PROJEKT-BEREIT); a thread port without it leaves the port nil, and such a change is then an
-	// internal error of runs.
-	if ops, ok := d.Threads.(runsapp.ThreadOperators); ok {
-		out.ThreadOperators = ops
+	// (F-PROJEKT-BEREIT); a thread port without it is refused here rather than at the first request
+	// (srv-wire-13).
+	ops, ok := d.Threads.(runsapp.ThreadOperators)
+	if !ok {
+		return errors.New("wire: the thread port of runs does not change the operator of a thread")
 	}
+	out.ThreadOperators = ops
 	if d.Sessions == nil {
 		return nil
 	}
