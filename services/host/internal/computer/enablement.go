@@ -253,6 +253,11 @@ type Enablement struct {
 	loaded bool
 	// dirty is a change in memory whose save failed or had to wait for a readable file.
 	dirty bool
+	// pendingDisable is the generation of a remote disable that could not be applied to the
+	// record or to the grants file because one of them could not be read; it is applied at the
+	// next use that can read both, before any decision.
+	pendingDisable int64
+	pendingSet     bool
 }
 
 // NewEnablement returns the record of o; it reads the file at the first use.
@@ -378,6 +383,7 @@ func (e *Enablement) Hello(h Hello) HelloDecision {
 	defer e.mu.Unlock()
 	e.load()
 	e.retry()
+	e.applyPendingDisable()
 	account := e.key(h.OSAccount)
 	before := e.rec.Accounts[account]
 	r := before
@@ -415,6 +421,9 @@ func (e *Enablement) applyGrant(account string, r *AccountRecord, h Hello) (gran
 	}
 	r.On, r.By = false, ""
 	r.Generation = max(r.Generation, helloGen)
+	// Like a remote disable: a process that does not get the disable and reconnects on is
+	// switched off again.
+	r.Disabled = max(r.Disabled, r.Generation)
 	e.logEvent(LogEnablementRevoked, account, r.Generation, ByAdmin)
 	return false, true
 }
@@ -481,6 +490,7 @@ func (e *Enablement) State(account string, enabled bool, gen int64) {
 	defer e.mu.Unlock()
 	e.load()
 	e.retry()
+	e.applyPendingDisable()
 	account = e.key(account)
 	before := e.rec.Accounts[account]
 	r := before
@@ -509,7 +519,29 @@ func (e *Enablement) Disable(gen int64) {
 	defer e.mu.Unlock()
 	e.load()
 	e.retry()
-	changed := e.consumeGrants()
+	e.pendingDisable, e.pendingSet = max(e.pendingDisable, gen), true
+	e.applyPendingDisable()
+}
+
+// applyPendingDisable applies a remote disable once the record and the grants file can be read;
+// until then it stays pending and keeps every switch off in the decisions. The caller holds e.mu
+// and has called load.
+func (e *Enablement) applyPendingDisable() {
+	if !e.pendingSet {
+		return
+	}
+	gen := e.pendingDisable
+	consumed, ok := e.consumeGrants()
+	if !e.loaded || !ok {
+		// Keep it pending and off in memory: nothing restores while a disable waits.
+		for name, r := range e.rec.Accounts {
+			r.On, r.By = false, ""
+			r.Disabled = max(r.Disabled, gen, r.Generation)
+			e.rec.Accounts[name] = r
+		}
+		return
+	}
+	changed := consumed
 	for name, r := range e.rec.Accounts {
 		before := r
 		r.Seen = max(r.Seen, gen)
@@ -523,24 +555,26 @@ func (e *Enablement) Disable(gen int64) {
 			changed = true
 		}
 	}
+	e.pendingDisable, e.pendingSet = 0, false
 	if changed {
 		e.save()
 	}
 }
 
 // consumeGrants counts every request of the administrator in the grants file as applied; it
-// reports whether the record changed. The caller holds e.mu.
-func (e *Enablement) consumeGrants() bool {
+// reports whether the record changed and whether the grants file could be read (a missing file
+// counts as read). The caller holds e.mu.
+func (e *Enablement) consumeGrants() (bool, bool) {
 	if e.o.ReadGrants == nil {
-		return false
+		return false, true
 	}
 	b, err := e.o.ReadGrants()
 	if err != nil {
-		return false
+		return false, false
 	}
 	g, err := ParseGrants(b)
 	if err != nil {
-		return false
+		return false, true
 	}
 	changed := false
 	for spelled, req := range g.Accounts {
@@ -552,7 +586,7 @@ func (e *Enablement) consumeGrants() bool {
 			changed = true
 		}
 	}
-	return changed
+	return changed, true
 }
 
 // Snapshot returns a copy of the record, for tests and the command line.

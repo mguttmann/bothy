@@ -93,7 +93,8 @@ flowchart LR
       the same switch; Windows has no permission dialog of its own for capture and input.
    The switch is off after installation. Every switch-on increases the enablement generation by
    one; the helper keeps switch and generation in its own state file in the user's account.
-   The switch sits in the helper's settings window, the only place a person switches on. Outside a
+   The switch sits in the helper's settings window, the only place a person switches on; an
+   administrator of the machine switches on with the command below. Outside a
    session the helper shows nothing, no menu bar item, tray icon or window (owner ruling of
    2026-11-28, [decisions.d/FIX-CU-HELPER-NO-ICON.md](../decisions.d/FIX-CU-HELPER-NO-ICON.md)).
    The settings window opens when the person opens the helper app at the machine (macOS: the app
@@ -106,7 +107,8 @@ flowchart LR
    the switch off whatever the file says and reports the file as `stored_on` in `hello`. The host
    service keeps its own record per account in its state folder, which only the service user and an
    administrator write: it records every switch the helper reports while connected (a switch-on
-   there is the person's click) and every remote disable (item 4), also while no helper is
+   there is the person's click, or the helper's answer to an `enable`, which keeps who switched
+   on) and every remote disable (item 4), also while no helper is
    connected. After a start of the helper it sends `enable` with the recorded generation (never
    below the helper's own) when the record says on and the `hello` says `stored_on`, or when an
    administrator's request was just applied; when the record says on but the helper's file says

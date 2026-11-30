@@ -345,6 +345,64 @@ func TestStaleRequestStaysUnappliedAlsoWithAStoredSwitchOn(t *testing.T) {
 	}
 }
 
+func TestRemoteDisableHoldsAcrossAnUnreadableRecord(t *testing.T) {
+	b := newBook(t)
+	b.open().State("alex", true, 4)
+	failRecord := true
+	e := NewEnablement(EnablementOptions{
+		ReadRecord: func() ([]byte, error) {
+			if failRecord {
+				return nil, os.ErrPermission
+			}
+			return ReadFileOrEmpty(filepath.Join(b.dir, EnablementFile))
+		},
+		WriteRecord: func(p []byte) error { return os.WriteFile(filepath.Join(b.dir, EnablementFile), p, 0o600) },
+		ReadGrants:  func() ([]byte, error) { return ReadFileOrEmpty(b.grants) },
+	})
+	e.Disable(4)
+	failRecord = false
+	wantNothing(t, e.Hello(startHello(true, 4)))
+	if r := b.open().Snapshot().Accounts["alex"]; r.On {
+		t.Fatalf("record = %+v, want off once it could be read", r)
+	}
+}
+
+func TestRemoteDisableHoldsAcrossAnUnreadableGrantsFile(t *testing.T) {
+	b := newBook(t)
+	b.grant(t, "alex", true, 5) // written before the disable
+	failGrants := true
+	e := NewEnablement(EnablementOptions{
+		ReadRecord:  func() ([]byte, error) { return ReadFileOrEmpty(filepath.Join(b.dir, EnablementFile)) },
+		WriteRecord: func(p []byte) error { return os.WriteFile(filepath.Join(b.dir, EnablementFile), p, 0o600) },
+		ReadGrants: func() ([]byte, error) {
+			if failGrants {
+				return nil, os.ErrPermission
+			}
+			return ReadFileOrEmpty(b.grants)
+		},
+	})
+	e.Disable(0)
+	failGrants = false
+	wantNothing(t, e.Hello(startHello(false, 0)))
+}
+
+func TestAnAdministratorsDisableHoldsForAProcessThatMissedIt(t *testing.T) {
+	b := newBook(t)
+	b.grant(t, "alex", true, 1)
+	wantEnable(t, b.open().Hello(startHello(false, 0)), 1)
+	b.open().State("alex", true, 1)
+	b.grant(t, "alex", false, 2)
+	on := Hello{Op: OpHello, Enabled: true, Generation: 1, OSAccount: "alex", StoredOn: boolp(true)}
+	if _, ok := b.open().Hello(on).Send.(Disable); !ok {
+		t.Fatal("want a disable at the revoke")
+	}
+	// The disable did not reach the helper; it reconnects still on.
+	d := b.open().Hello(on)
+	if _, ok := d.Send.(Disable); !ok || d.Enabled {
+		t.Fatalf("decision = %#v, want a disable again", d)
+	}
+}
+
 func TestRequestForAnotherAccountChangesNothing(t *testing.T) {
 	b := newBook(t)
 	b.grant(t, "sam", true, 1)

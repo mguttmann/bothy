@@ -197,3 +197,10 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       arbitrarily by all three readers.
     - The case-insensitive comparison differs: C++ folds ASCII only, Go and Swift fold Unicode
       differently (a mismatch leaves the helper off).
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 17c8d1e1e, 1.12.):
+    - The C++ helper folds only ASCII when it matches account names of requests; a non-ASCII name
+      that differs only in case finds no request there although the host service matches it
+      (the helper stays off).
+    - A pending remote disable (record or grants file unreadable) lives in memory only; a restart of
+      the host service before it is applied loses it on the host (the server keeps its disabled
+      generation).
