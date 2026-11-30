@@ -149,9 +149,8 @@ final class ThreadActions {
   Future<OutboxEntry> pin(Message message, {required bool pinned}) =>
       AppMessageOps.enqueue(
         engine,
-        pinned ? AppMessageOps.pinMessage : AppMessageOps.unpinMessage,
+        PinMessagePayload(message.id.value, pinned: pinned),
         thread: message.threadId,
-        payload: {'message_id': message.id.value},
       );
 
   /// Moves the read position of [thread] before [message] (`markThreadUnread` with
@@ -161,9 +160,8 @@ final class ThreadActions {
     if (readState == null) return null;
     return AppMessageOps.enqueue(
       engine,
-      AppMessageOps.markThreadUnread,
+      MarkThreadUnreadPayload(message.threadSeq.value - 1),
       thread: message.threadId,
-      payload: {'last_read_seq': message.threadSeq.value - 1},
       expectedVersion: readState.version,
     );
   }
@@ -190,7 +188,7 @@ final class ThreadActions {
   Future<OutboxEntry> setDone(Thread thread, {required bool reopen}) =>
       AppMessageOps.enqueue(
         engine,
-        reopen ? AppMessageOps.reopenThread : AppMessageOps.closeThread,
+        ThreadDonePayload(reopen: reopen),
         thread: thread.id,
       );
 
@@ -199,9 +197,8 @@ final class ThreadActions {
   Future<OutboxEntry> setTitle(Thread thread, String title) =>
       AppMessageOps.enqueue(
         engine,
-        AppMessageOps.setThreadTitle,
+        SetThreadTitlePayload(title),
         thread: thread.id,
-        payload: {'title': title},
         expectedVersion: thread.version,
       );
 
@@ -209,18 +206,13 @@ final class ThreadActions {
   Future<OutboxEntry> move(Thread thread, ChannelId target, String reason) =>
       AppMessageOps.enqueue(
         engine,
-        AppMessageOps.moveThread,
+        MoveThreadPayload(target.value, reason),
         thread: thread.id,
-        payload: {'target_channel_id': target.value, 'reason': reason},
       );
 
   /// Saves [text] as the personal template [name] (01 3.3).
   Future<OutboxEntry> saveTemplate(String name, String text) =>
-      AppMessageOps.enqueue(
-        engine,
-        AppMessageOps.createPersonalTemplate,
-        payload: {'name': name, 'content_md': text},
-      );
+      AppMessageOps.enqueue(engine, CreatePersonalTemplatePayload(name, text));
 
   /// Sends the failed entry [id] again with a new ID (04 13.2 item 5).
   Future<String> retry(String id) => _outbox.retry(id);

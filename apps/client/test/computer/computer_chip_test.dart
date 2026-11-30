@@ -9,11 +9,10 @@
 import 'dart:async';
 
 import 'package:client/agents/providers.dart' show threadRunsProvider;
+import 'package:client/app/providers/person.dart' show isOwnerProvider;
 import 'package:client/computer/computer_chip.dart';
 import 'package:client/computer/computer_status.dart';
 import 'package:client/computer/providers.dart';
-import 'package:client/notifications_settings/providers.dart'
-    show isOwnerProvider;
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart' show RunState, ThreadId;
 import 'package:flutter/material.dart';

@@ -7,8 +7,7 @@
 // of it.
 
 import 'package:client/agents/providers.dart';
-import 'package:client/notifications_settings/providers.dart'
-    show isOwnerProvider;
+import 'package:client/app/providers/person.dart' show isOwnerProvider;
 import 'package:client/team/providers.dart';
 import 'package:client/team/team_port.dart';
 import 'package:client/thread/history_column.dart';

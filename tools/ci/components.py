@@ -53,7 +53,17 @@ GATE_COMPONENTS: dict[str, tuple[str, ...]] = {
     # The Dart tests of packages/bothy_noise read the Noise test vectors, recordings and
     # fingerprint vectors of the host service (docs/DECISIONS.md D-M2-38-5). The architecture
     # test of the Dart workspace belongs to its gates (docs/DECISIONS.md D-M4-01-8).
-    "apps": ("apps/", "packages/", "design/", "services/host/testdata/noise/", "tools/arch-check/"),
+    # The client's test of the thread notes reads the note texts of the server's shared fixture
+    # (services/server/internal/runs/domain/testdata/wake_notes.json, #1242), which the server's
+    # test holds equal to the Go functions that write them.
+    "apps": (
+        "apps/",
+        "packages/",
+        "design/",
+        "services/host/testdata/noise/",
+        "services/server/internal/runs/domain/testdata/",
+        "tools/arch-check/",
+    ),
     # sdk/testdata/ holds the shared fixtures that both SDK test suites read. The real-server
     # tests of both SDKs build and run the server of this tree through
     # services/server/test/sdkserver (M2-29, M2-30), so a server change runs them too.

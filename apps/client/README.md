@@ -22,8 +22,8 @@ logic; native code only where the system requires it.
 - Spaces, channels, forums and threads; agent sessions with live box, follow-ups, components
   and slash commands ([01-product.md](../../docs/spec/01-product.md)).
 - Deleting spaces, channels, project forums and chats from their menus, with a confirmation that
-  names what goes, an undo toast and, for a project, the folder optionally moved to the trash
-  (01 6.18, R-PR-33).
+  names what goes, an undo toast for the whole undo window with Cmd+Z or Ctrl+Z as a keyboard
+  way to undo and, for a project, the folder optionally moved to the trash (01 6.18, R-PR-33).
 - Offline reading and writing with an outbox; catch-up according to
   [04-sync-protocol.md](../../docs/spec/04-sync-protocol.md).
 - Push without content, the app fetches the text itself; sharing from other apps; voice
@@ -51,18 +51,19 @@ SHA-256 of uploads and downloads), and for files and voice (M4-22, docs/DECISION
 | `lib/app/app.dart`, `router.dart`, `deep_links.dart` | the app widget, the paths of 15 11, links from outside |
 | `lib/app/account_wiper.dart` | the one wipe of every sign-out cause (R-SY-14) and the entry of a wipe that left something |
 | `lib/app/discovery.dart`, `target_resolver.dart` | E1's discovery, "Not found or no access" |
-| `lib/app/providers/` | Riverpod providers (generated `*.g.dart`): ports, session, engine, settings, targets |
+| `lib/app/api_failure.dart`, `project_binding.dart` | the one failure type of a server call (`ApiFailure`, `apiFailureOf`, its sentence) and the shared values of a project binding (#1265) |
+| `lib/app/providers/` | Riverpod providers (generated `*.g.dart`): ports, session, engine, settings, targets, and what many features read of the signed-in person (`person.dart`: `isOwnerProvider`, `personalSettingsLoadedProvider`) |
 | `lib/app/layout/` | the desktop shell, the four columns and their stored widths |
 | `lib/sidebar/` | the sidebar column (M4-19): head, space tree, channel rows, foot, personal order, `SidebarNavigation` for M4-24; the thread groups with their selection, rows and "All posts" (M4-40) |
 | `lib/forum/` | the forum overview D15 (M4-19, M4-40): head with the kind sentence, "Pin" and filters, rows, Done section, paging, and the new chat view (M4-41) |
 | `lib/new_agent/` | "New agent" (A1-08): the offer of the signed-in owner (`newAgentOfferProvider`), the host part of the shared dialog of `admin_ui` over the session (`newAgentHostOf`) and the entry of the space menu (`openNewAgent`); editing built-in agents (A1-09): the phone's entry and page "Built-in agents" under Me (`builtin_agents_entry.dart`) |
-| `lib/new_project/` | the new project dialog (M4-43): name suggestion and field checks, the steps of `NewProjectFlow`, the port over the API and the outbox, the dialog; forums for existing folders (`ProjectSyncFlow`, its dialog) and the rename of a project forum (M4-44) |
+| `lib/new_project/` | the new project dialog (M4-43): name suggestion and field checks, the steps of `NewProjectFlow` (their order, server calls, readiness read and wait in `ProjectSteps`, `project_steps.dart`, shared with `ProjectSyncFlow`), the port over the API and the outbox, the dialog; forums for existing folders (`ProjectSyncFlow`, its dialog) and the rename of a project forum (M4-44) |
 | `lib/thread/` | the history column (M4-20): header, message list with paging, gaps and jumps, message tiles and actions, outbox rows, dialogs (versions, conflict, delete, reactions, title, move), the D2 layout |
 | `lib/composer/` | the composer (M4-20): send path, draft sync, mention suggestions, templates; long pastes as files and long texts as one message with the rest attached (M4-47, `long_text.dart`, `attachment_chips.dart`) |
 | `lib/session_column/` | the frame of the session column with the agent part (M4-21) and the sections "Pinned" (M4-20) and "Files" (M4-22) |
 | `lib/files/` | files (M4-22): the upload executor and the attaching of its files, the part plan and hashing, the composer's attachments (button, drag and drop, paste), attachment tiles and their states, image previews, downloads with `Repr-Digest`, the file cache, ticket players, the file ports and providers |
 | `lib/voice/` | voice messages (M4-22): the recorder port over `record`, the recording bar, the player with speeds and the transcript |
-| `lib/sync/` | the app's outbox executors: `putMySidebarSpace` and `putMySidebarChannel` (`sidebar_ops.dart`, M4-51), `createThread` (`thread_ops.dart`), the thread view's writes (`message_ops_app.dart`), the notification levels and quiet hours (`notify_ops.dart`, M4-33), the interactions, commands and session actions of the agent interface (`agent_ops.dart`, M4-21), the cancel of a wake-up and the channel switch of autonomous runs (`wake_ops.dart`, AR-08); the transcript feed of the offline search (`search_index_feed.dart`, M4-23) |
+| `lib/sync/` | the app's outbox executors: `putMySidebarSpace` and `putMySidebarChannel` (`sidebar_ops.dart`, M4-51), `createThread` (`thread_ops.dart`), the thread view's writes (`message_ops_app.dart`), the notification levels and quiet hours (`notify_ops.dart`, M4-33), the interactions, commands and session actions of the agent interface (`agent_ops.dart`, M4-21), the cancel of a wake-up and the channel switch of autonomous runs (`wake_ops.dart`, AR-08); the transcript feed of the offline search (`search_index_feed.dart`, M4-23). Each operation has a typed payload class with `toJson` and `fromJson` that its writer and its executor share (`OpPayload`, `op_payload.dart`, with the shared payload helpers); the levels, quiet hours and sidebar writes follow `OptimisticWrite` (`optimistic_write.dart`): the local row keeps its version, and a write the server refuses for good puts the row back to the server's state |
 | `lib/search/` | search D7 (M4-23): the notation of `from:`, `in:`, `has:file`, `before:` and `after:`, the controller that merges server and local hits, the offline search over the FTS5 index, the segments of the server, the view with its filter column |
 | `lib/switcher/` | the quick switcher D6 (M4-23): local sources and the prefix search of thread titles, the recently visited targets of this device, the overlay with the row that asks the search assistant |
 | `lib/assist/` | the search assistant (14 4.10, D6a): the port over `assistSearch`, the conversation of one popup (kept only while it is open, sent back as `history`), the popup with its hits, notes and deep links |
@@ -877,8 +878,13 @@ with the fields of the steps not done; after "Try again" for a failed creation t
 does not fail the step at once, because the runner tries the same binding again only after
 `runner.provision_retry_after`: the dialog says that the runner retries later and fails with
 that reason only past `ui.new_project_wait`. After `ui.new_project_wait` without readiness it
-says that the runner has not finished. When every step is done it opens the forum, for an idea the new
-chat. The phone has no entry (D-M4-43-12). Rulings: docs/decisions.d/M4-43.md.
+says that the runner has not finished. When every step is done it opens the forum, for an idea
+the new chat. The phone has no entry (D-M4-43-12). The dialogs of this section take their
+buttons, icons and widths from the design system (`DsButton`, `DsIcons`, `DsLayout.overlayWidth`);
+the mode chips and the folder boxes stay Material `ChoiceChip` and `Checkbox`, which the design
+system does not offer yet; `test/a11y/design_system_buttons_test.dart` holds this for the folders
+`new_project`, `agents`, `forum`, `sidebar`, `switcher` and `delete`. Rulings:
+docs/decisions.d/M4-43.md.
 
 ### Forums for existing folders and renaming a project (M4-44)
 
@@ -968,7 +974,11 @@ list and over each of its chats (desktop and phone): "Project not ready: <cause>
 an owner "Make <runner> the runner" (`setChannelOperator`, when exactly one active agent can serve
 a project) for `operator_cannot_serve_project` or "Change folder name" (`putProjectBinding` with
 the other values kept) for `workspace_exists`; "Check again" reads it again. A reader without
-`manage` cannot read the binding and sees no banner. A message whose trigger state is `failed`
+`manage` (`channelAccessProvider`) cannot read the binding: the app does not ask and shows no
+banner. The readiness is `projectReadinessProvider` per forum (`lib/forum/providers.dart`): one
+read for the banners of a forum on screen, again on "Check again" and after an action, without
+Riverpod's retry; a failed read shows "Could not check whether the project is ready" with "Check
+again" instead of nothing (#1258). A message whose trigger state is `failed`
 with `project_not_ready`, `operator_cannot_serve_project` or `operator_not_in_channel` shows its
 cause below the content (`lib/thread/retrigger_notice.dart`) and, for its author, "Trigger again",
 which puts one `retriggerMessage` into the outbox (lane `message:<id>`, 09 3.8); a refusal shows
@@ -1129,9 +1139,16 @@ answers with the note "Messages stored only on this device"; the server's hits r
 The index holds the cached messages,
 thread titles and, filled by `SearchIndexFeed`, transcripts; a removed target (04 8.3) and a
 wipe take its rows with them. The quick switcher D6 lists spaces, channels, people, agents and
-commands from the local database and thread titles by prefix, also from `searchThreadTitles`,
-with the recently visited targets of this device first (local-only table `recent_targets`, never
-synchronized) and at most `ui.quick_switch_max_results` rows. Mentions list `listMyMentions` and
+commands from the local database and thread titles by word prefix, also from
+`searchThreadTitles`, with the recently visited targets of this device first (local-only table
+`recent_targets`, never synchronized) and at most `ui.quick_switch_max_results` rows. The local
+titles come from one query over the thread titles of that index with the limit
+(`ThreadsDao.watchTitleMatches`), not from a stream per channel, and the typed text is searched
+once it rested for `ui.autocomplete_debounce`. The sidebar and the post lists read the threads
+and runs of every channel from one stream each (`ThreadsDao.watchByChannel`,
+`RunsDao.watchByChannel`), which keeps the list of an unchanged channel; the row models are equal
+by value, the tree's actions are one `SidebarActions` object, and a row whose data did not change
+is not built again (`SidebarMemo`). Mentions list `listMyMentions` and
 jump to `/t/<thread>?m=<message>`. "Running now" D10 loads `listActiveRuns` once into the local
 `runs` table and then follows `run.state_changed`; Stop shows only where the server reported the
 level `trigger` and the person started the run or holds `manage`, and goes through the outbox;
@@ -1246,7 +1263,10 @@ line `RunEndLines` shows the end state from the run document (`metrics.end_state
 thread continues (the newest run, while a wake-up is pending), the note "Ended waiting, but
 nothing will wake this thread" and the usage-limit notice. The server's notes of wake-up ends
 and caps (origin `system`) are drawn by `ThreadNoteLine` (`lib/thread/thread_note.dart`) as notes
-of the thread, translated by `decodeWakeNote`, never as a message of a person. The channel menu
+of the thread, translated by `decodeWakeNote`, never as a message of a person; the shared fixture
+`services/server/internal/runs/domain/testdata/wake_notes.json` holds the server's texts and what
+the client reads from them (`test/agents/wake_notes_fixture_test.dart` against the Go test of the
+same file). The channel menu
 of a person with `manage` has "Let agents continue on their own..." (`menus/autonomous_runs_dialog.dart`):
 a dialog with the switch and the sentence of 01 6.21 item 5, one `setChannelAutonomousRuns` with
 `If-Match`; it is hidden in a DM, in an archived channel and on a server before stage AR. Every

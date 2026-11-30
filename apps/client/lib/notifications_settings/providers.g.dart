@@ -103,7 +103,7 @@ String _$notifyWriterHash() => r'c4ecbf6c278d217f7ae55bae4ecf8a22e1df8484';
 /// Loads the levels and quiet hours of the signed-in person once per session (the snapshot
 /// carries neither, 04 6.3); a failed load leaves the stored rows and the events keep them
 /// current. The load runs again when the connection is live again after it failed
-/// ([_askAgainWhenLive]) and after every resync, which empties both tables with the rest of
+/// ([askAgainWhenLive]) and after every resync, which empties both tables with the rest of
 /// the mirror (04 7.3; ruling AUD-CM01/4).
 
 @ProviderFor(notifyRefresh)
@@ -112,7 +112,7 @@ final notifyRefreshProvider = NotifyRefreshProvider._();
 /// Loads the levels and quiet hours of the signed-in person once per session (the snapshot
 /// carries neither, 04 6.3); a failed load leaves the stored rows and the events keep them
 /// current. The load runs again when the connection is live again after it failed
-/// ([_askAgainWhenLive]) and after every resync, which empties both tables with the rest of
+/// ([askAgainWhenLive]) and after every resync, which empties both tables with the rest of
 /// the mirror (04 7.3; ruling AUD-CM01/4).
 
 final class NotifyRefreshProvider
@@ -121,7 +121,7 @@ final class NotifyRefreshProvider
   /// Loads the levels and quiet hours of the signed-in person once per session (the snapshot
   /// carries neither, 04 6.3); a failed load leaves the stored rows and the events keep them
   /// current. The load runs again when the connection is live again after it failed
-  /// ([_askAgainWhenLive]) and after every resync, which empties both tables with the rest of
+  /// ([askAgainWhenLive]) and after every resync, which empties both tables with the rest of
   /// the mirror (04 7.3; ruling AUD-CM01/4).
   NotifyRefreshProvider._()
     : super(
@@ -148,7 +148,7 @@ final class NotifyRefreshProvider
   }
 }
 
-String _$notifyRefreshHash() => r'643ea79a2ee0f1c85e817eeb0c431de2bf2e619e';
+String _$notifyRefreshHash() => r'a1dec246bdeec9ccbd8ec384e97660fbe48fef0f';
 
 /// The quiet hours rules of the person, by ID.
 
@@ -193,53 +193,6 @@ final class QuietHoursRulesProvider
 }
 
 String _$quietHoursRulesHash() => r'ef36bb359d63f2982c935efa015cf8e98bb9aa21';
-
-/// Whether the signed-in person is an owner (`getMe`, `is_owner`): only owners see
-/// `notify.admin_enabled` (13 3.3). False while unknown or offline; a read that failed is asked
-/// again when the connection is live again ([_askAgainWhenLive]), so an owner who started the
-/// app without a network gets the owner's entries once the server answers.
-
-@ProviderFor(isOwner)
-final isOwnerProvider = IsOwnerProvider._();
-
-/// Whether the signed-in person is an owner (`getMe`, `is_owner`): only owners see
-/// `notify.admin_enabled` (13 3.3). False while unknown or offline; a read that failed is asked
-/// again when the connection is live again ([_askAgainWhenLive]), so an owner who started the
-/// app without a network gets the owner's entries once the server answers.
-
-final class IsOwnerProvider
-    extends $FunctionalProvider<AsyncValue<bool>, bool, FutureOr<bool>>
-    with $FutureModifier<bool>, $FutureProvider<bool> {
-  /// Whether the signed-in person is an owner (`getMe`, `is_owner`): only owners see
-  /// `notify.admin_enabled` (13 3.3). False while unknown or offline; a read that failed is asked
-  /// again when the connection is live again ([_askAgainWhenLive]), so an owner who started the
-  /// app without a network gets the owner's entries once the server answers.
-  IsOwnerProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'isOwnerProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$isOwnerHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<bool> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<bool> create(Ref ref) {
-    return isOwner(ref);
-  }
-}
-
-String _$isOwnerHash() => r'4f1028f7738f31eb52b264fdd77533ac77c6917d';
 
 /// The [LevelContext] of the signed-in person; reading it starts the one load of
 /// [notifyRefreshProvider].

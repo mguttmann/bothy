@@ -3,6 +3,7 @@
 // The steps of the new project dialog over a fake port (01 6.9; docs/decisions.d/M4-43.md
 // D-M4-43-1, D-M4-43-8, D-M4-43-9, D-M4-43-11).
 
+import 'package:client/app/api_failure.dart';
 import 'package:client/new_project/new_project_flow.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,9 +20,9 @@ final class FakePort implements NewProjectPort {
   final List<String> keys = [];
   final List<String> grantKeys = [];
   final List<BindingReadiness?> answers = [];
-  NewProjectFailure? failCreate;
-  NewProjectFailure? failBind;
-  NewProjectFailure? failGrant;
+  ApiFailure? failCreate;
+  ApiFailure? failBind;
+  ApiFailure? failGrant;
   Object? failAssign;
 
   @override
@@ -221,7 +222,7 @@ void main() {
   test('the idea is the draft before the runner is assigned, so a failure keeps it', () async {
     final h = Harness();
     h.port
-      ..failAssign = const NewProjectFailure.offline()
+      ..failAssign = const ApiFailure.offline()
       ..answers.add(_ready);
     h.flow
       ..mode = NewProjectMode.idea
@@ -252,7 +253,7 @@ void main() {
         ..runner = _otherRunner;
       await h.flow.run();
       expect(h.flow.failedStep, NewProjectStep.assignRunner);
-      expect(h.flow.failure?.kind, NewProjectFailureKind.problem);
+      expect(h.flow.failure?.kind, ApiFailureKind.problem);
       expect(h.flow.failure?.code, 'internal_error');
       expect(
         h.flow.stateOf(NewProjectStep.assignRunner),
@@ -266,14 +267,14 @@ void main() {
   test('a failed step stops, keeps what exists and resumes; a new name is a new key', () async {
     final h = Harness();
     h.port
-      ..failCreate = const NewProjectFailure.offline()
+      ..failCreate = const ApiFailure.offline()
       ..answers.add(_ready);
     h.flow
       ..mode = NewProjectMode.empty
       ..name = 'website';
     await h.flow.run();
     expect(h.flow.failedStep, NewProjectStep.createForum);
-    expect(h.flow.failure?.kind, NewProjectFailureKind.offline);
+    expect(h.flow.failure?.kind, ApiFailureKind.offline);
     expect(
       h.flow.stateOf(NewProjectStep.createForum),
       NewProjectStepState.failed,
@@ -282,7 +283,7 @@ void main() {
       h.flow.stateOf(NewProjectStep.bindProject),
       NewProjectStepState.waiting,
     );
-    h.port.failCreate = const NewProjectFailure.problem('conflict');
+    h.port.failCreate = const ApiFailure.problem('conflict');
     await h.flow.run();
     expect(h.flow.failure?.code, 'conflict');
     expect(h.flow.canEdit(NewProjectField.name), isTrue);
@@ -309,7 +310,7 @@ void main() {
       ..url = 'https://git.example.com/team/website.git';
     await h.flow.run();
     expect(h.flow.failedStep, NewProjectStep.prepareFolder);
-    expect(h.flow.failure?.kind, NewProjectFailureKind.notReady);
+    expect(h.flow.failure?.kind, ApiFailureKind.notReady);
     expect(h.flow.failure?.code, 'clone_failed');
     expect(h.flow.canEdit(NewProjectField.url), isTrue);
     expect(h.flow.canEdit(NewProjectField.name), isFalse);
@@ -445,7 +446,7 @@ void main() {
     () async {
       final h = Harness();
       h.port
-        ..failBind = const NewProjectFailure.problem('conflict')
+        ..failBind = const ApiFailure.problem('conflict')
         ..answers.add(_ready);
       h.flow
         ..mode = NewProjectMode.empty
@@ -480,7 +481,7 @@ void main() {
         ..mode = NewProjectMode.empty;
       expect(h.flow.folder, 'website');
       expect(h.flow.invalidFields, isEmpty);
-      h.port.failBind = const NewProjectFailure.problem('conflict');
+      h.port.failBind = const ApiFailure.problem('conflict');
       await h.flow.run();
       h.flow.folder = 'team/website';
       expect(h.flow.invalidFields, {NewProjectField.folder});
@@ -490,14 +491,14 @@ void main() {
   test('a cancelled step-up fails its step and resumes there', () async {
     final h = Harness();
     h.port
-      ..failBind = const NewProjectFailure.stepUpCancelled()
+      ..failBind = const ApiFailure.stepUpCancelled()
       ..answers.add(_ready);
     h.flow
       ..mode = NewProjectMode.empty
       ..name = 'website';
     await h.flow.run();
     expect(h.flow.failedStep, NewProjectStep.bindProject);
-    expect(h.flow.failure?.kind, NewProjectFailureKind.stepUpCancelled);
+    expect(h.flow.failure?.kind, ApiFailureKind.stepUpCancelled);
     expect(
       h.flow.stateOf(NewProjectStep.createForum),
       NewProjectStepState.done,
@@ -584,7 +585,7 @@ void main() {
   test('the upload grant is created once; a folder failure binds again without a second grant', () async {
     final h = Harness();
     h.port
-      ..failGrant = const NewProjectFailure.offline()
+      ..failGrant = const ApiFailure.offline()
       ..answers.add(
         const BindingReadiness(ready: false, reason: 'workspace_exists'),
       );

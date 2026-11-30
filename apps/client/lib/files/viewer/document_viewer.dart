@@ -127,19 +127,8 @@ class _DocumentViewerState extends ConsumerState<DocumentViewer> {
         );
       }
     }
-    return (content: null, failure: _failureText(l, result));
+    return (content: null, failure: downloadResultText(l, result));
   }
-
-  String? _failureText(AppLocalizations l, DownloadResult result) =>
-      switch (result) {
-        Downloaded() || DownloadCancelled() => null,
-        DownloadDamaged() => l.fileDownloadDamaged,
-        DownloadNotReady() => l.fileStateChecking,
-        DownloadBlocked() => l.fileStateBlocked,
-        DownloadFailed(:final code, :final reason) => l.fileDownloadFailed(
-          uploadFailureText(l, code, reason: reason),
-        ),
-      };
 
   Future<String?> _save() async {
     final l = AppLocalizations.of(context);
@@ -152,7 +141,7 @@ class _DocumentViewerState extends ConsumerState<DocumentViewer> {
     if (!mounted) return null;
     return result is Downloaded
         ? l.fileSaved(dsIsolate(widget.file.originalName))
-        : _failureText(l, result);
+        : downloadResultText(l, result);
   }
 
   Future<String?> _openExternally(FileMeta file) async {
@@ -164,7 +153,7 @@ class _DocumentViewerState extends ConsumerState<DocumentViewer> {
       ref.read(filePortsProvider).opener,
     );
     if (!mounted) return null;
-    return _failureText(l, result);
+    return downloadResultText(l, result);
   }
 
   /// The attachment of the message that a relative reference [href] names (by its file name,

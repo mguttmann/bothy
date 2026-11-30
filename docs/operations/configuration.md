@@ -145,7 +145,7 @@ Source: [01-product.md](../spec/01-product.md), section 14.
 | `ui.composer_paste_file_chars` |  | App |  | `4000` | a paste of more characters becomes a text file attachment in the composer (6.13) |  |
 | `ui.composer_paste_file_lines` |  | App |  | `100` | a paste of more lines becomes a text file attachment in the composer (6.13) |  |
 | `ui.code_block_collapse_lines` |  | App |  | `20` | a code block higher than this many lines of code shows collapsed with a fade and "Show all" (6.14) |  |
-| `ui.autocomplete_debounce` |  | App |  | `150ms` | waiting time before `command.autocomplete` and before the target search of the share sheet |  |
+| `ui.autocomplete_debounce` |  | App |  | `150ms` | waiting time before `command.autocomplete`, before the target search of the share sheet and before the quick switcher searches the typed text |  |
 | `ui.quick_switch_max_results` |  | App |  | `20` | hits in the quick switcher |  |
 | `ui.desktop_min_width_four_columns` |  | App |  | `1280px` | below this width the session column collapses |  |
 | `ui.desktop_min_width_three_columns` |  | App |  | `960px` | below this width a pinned forum overview returns to the content column (navigation stack) |  |
@@ -155,7 +155,7 @@ Source: [01-product.md](../spec/01-product.md), section 14.
 | `ui.new_project_wait` |  | App |  | `2m` | after this time without readiness the new project dialog says that the runner has not finished (6.9) |  |
 | `ui.new_project_poll_interval` |  | App |  | `2s` | interval at which the new project dialog reads the readiness of the binding (6.9) |  |
 | `ui.new_project_name_max_chars` |  | App |  | `40` | longest suggested and accepted name of a new project (6.9) |  |
-| `ui.delete_undo_toast` |  | App |  | `10s` | the undo toast after a deletion shows at most this long, never past `undo_until` (6.18) |  |
+| `ui.delete_undo_toast` |  | App |  | `10s` | how long the undo toast after a deletion shows when the server names no `undo_until`; otherwise it shows until `undo_until` (6.18) |  |
 | `ui.delete_folder_wait` |  | App |  | `2m` | after the undo window the client reads the outcome of a requested folder move for at most this long (6.18) |  |
 | `a11y.live_announce_min_interval` |  | App |  | `10s` | the live box announces a change at most this often |  |
 | `client.share.recent_targets` |  | App |  | `8` | recently used targets in the share sheet |  |

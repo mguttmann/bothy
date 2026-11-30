@@ -3,10 +3,10 @@
 // The entries of the sidebar channel menu run after the menu closed (D-TEAM-APP-6): "Team
 // channel..." and "Rename project" open their dialogs although the menu's ref is gone.
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/app/providers/session.dart'
     show signedInServicesProvider;
 import 'package:client/menus/channel_menu.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/team/providers.dart';
 import 'package:client/thread/providers.dart';
 import 'package:domain/domain.dart';

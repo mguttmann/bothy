@@ -23,9 +23,9 @@ import 'package:l10n/l10n.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sync_engine/sync_engine.dart' show AppActivity;
 
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 
 part 'new_agent_entry.g.dart';
 

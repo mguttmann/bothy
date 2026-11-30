@@ -14,10 +14,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
 import '../app/providers/session.dart';
-import 'new_project_flow.dart';
 import 'new_project_port.dart';
-import 'project_sync_dialog.dart' show serverFailureText;
 
 /// Opens the dialog for [forum] with the client of the signed-in session; returns the new name
 /// after a rename, null when the person cancelled. Does nothing without a session. Takes the
@@ -76,7 +75,7 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
   String? _keyFor;
   bool _busy = false;
   bool _changed = false;
-  NewProjectFailure? _failure;
+  ApiFailure? _failure;
 
   String get _trimmed => _name.text.trim();
 
@@ -105,9 +104,8 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
       );
       if (mounted) Navigator.of(context).pop(name);
       return;
-    } on NewProjectFailure catch (e) {
-      if (e.kind == NewProjectFailureKind.problem &&
-          e.code == 'version_conflict') {
+    } on ApiFailure catch (e) {
+      if (e.kind == ApiFailureKind.problem && e.code == 'version_conflict') {
         await _reread();
         return;
       }
@@ -127,7 +125,7 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
           _changed = true;
         });
       }
-    } on NewProjectFailure catch (e) {
+    } on ApiFailure catch (e) {
       if (mounted) setState(() => _failure = e);
     }
   }
@@ -147,7 +145,7 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
       key: const ValueKey('renameProject.dialog'),
       title: Text(l.renameProjectTitle),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: DsLayout.overlayWidth),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -179,7 +177,7 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
             if (failure != null) ...[
               const SizedBox(height: DsSpace.s8),
               Text(
-                serverFailureText(l, failure),
+                apiFailureText(l, failure),
                 key: const ValueKey('renameProject.failure'),
                 style: dsTextStyle(DsType.body)
                     .copyWith(color: colors.dangerFg),
@@ -189,15 +187,16 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        DsButton(
           key: const ValueKey('renameProject.cancel'),
+          label: l.renameProjectCancel,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.renameProjectCancel),
         ),
-        FilledButton(
+        DsButton(
           key: const ValueKey('renameProject.submit'),
+          label: l.renameProjectSubmit,
+          style: DsButtonStyle.primary,
           onPressed: _canRename ? () => unawaited(_rename()) : null,
-          child: Text(l.renameProjectSubmit),
         ),
       ],
     );

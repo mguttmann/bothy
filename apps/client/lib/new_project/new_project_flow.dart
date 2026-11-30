@@ -13,12 +13,12 @@
 /// idempotency key it already has, so nothing is created twice (D-M4-43-8).
 library;
 
-import 'dart:async';
-
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
 
+import '../app/api_failure.dart';
 import 'project_name.dart';
+import 'project_steps.dart';
 
 /// The four ways to start a project (01 6.9 item 2).
 enum NewProjectMode {
@@ -94,58 +94,6 @@ enum NewProjectField {
   runner,
 }
 
-/// How a step failed.
-enum NewProjectFailureKind {
-  /// The server refused the request with a problem [NewProjectFailure.code].
-  problem,
-
-  /// The person cancelled the step-up prompt.
-  stepUpCancelled,
-
-  /// No answer from the server.
-  offline,
-
-  /// The runner reported the reason [NewProjectFailure.code] (09 18.12).
-  notReady,
-}
-
-/// The failure of a step; the port throws it, the flow keeps it.
-@immutable
-final class NewProjectFailure implements Exception {
-  /// A problem of the server with its [code] and optional [reason].
-  const NewProjectFailure.problem(String this.code, {this.reason})
-    : kind = NewProjectFailureKind.problem;
-
-  /// The step-up prompt was cancelled.
-  const NewProjectFailure.stepUpCancelled()
-    : kind = NewProjectFailureKind.stepUpCancelled,
-      code = null,
-      reason = null;
-
-  /// The server did not answer.
-  const NewProjectFailure.offline()
-    : kind = NewProjectFailureKind.offline,
-      code = null,
-      reason = null;
-
-  /// The runner reported the readiness reason [code].
-  const NewProjectFailure.notReady(String this.code)
-    : kind = NewProjectFailureKind.notReady,
-      reason = null;
-
-  /// The kind.
-  final NewProjectFailureKind kind;
-
-  /// The problem code or the readiness reason, or null.
-  final String? code;
-
-  /// The problem's `reason`, or null.
-  final String? reason;
-
-  @override
-  String toString() => 'NewProjectFailure($kind, $code)';
-}
-
 /// The readiness of a binding (`ProjectBinding.ready` and `ready_reason`).
 @immutable
 final class BindingReadiness {
@@ -181,7 +129,7 @@ final class ProjectRunner {
   final bool canServe;
 }
 
-/// The server side of the flow; every method throws [NewProjectFailure].
+/// The server side of the flow; every method throws [ApiFailure].
 abstract interface class NewProjectPort {
   /// Creates the forum [name] in [space] with [idempotencyKey] and returns its ID.
   Future<ChannelId> createForum(
@@ -247,22 +195,18 @@ final class NewProjectFlow extends ChangeNotifier {
     required this._wait,
     required this.nameMaxChars,
     required this._now,
-    required this._newKey,
+    required String Function() newKey,
     Future<void> Function(Duration)? sleep,
-  }) : _givenSleep = sleep,
+  }) : _sleep = StepSleep(sleep),
+       _project = ProjectSteps(port: _port, space: space, newKey: newKey),
        _runner = spaceRunner;
 
   final NewProjectPort _port;
   final Duration _pollInterval;
   final Duration _wait;
   final DateTime Function() _now;
-  final Future<void> Function(Duration)? _givenSleep;
-  Timer? _timer;
-  Completer<void>? _wake;
-  final String Function() _newKey;
-  String? _key;
-  String? _keyName;
-  String? _grantKey;
+  final StepSleep _sleep;
+  final ProjectSteps _project;
 
   /// The space.
   final SpaceId space;
@@ -284,8 +228,7 @@ final class NewProjectFlow extends ChangeNotifier {
 
   final Map<NewProjectStep, NewProjectStepState> _states = {};
   NewProjectStep? _failedStep;
-  NewProjectFailure? _failure;
-  ChannelId? _forum;
+  ApiFailure? _failure;
   String? _sentEntry;
   bool _ideaSaved = false;
   bool _busy = false;
@@ -375,7 +318,7 @@ final class NewProjectFlow extends ChangeNotifier {
   }
 
   void _suggest() {
-    if (_nameTyped || _forum != null) return;
+    if (_nameTyped || forum != null) return;
     final suggestion = switch (_mode) {
       NewProjectMode.clone => suggestProjectName(
         url: _url,
@@ -392,14 +335,10 @@ final class NewProjectFlow extends ChangeNotifier {
   }
 
   /// The steps of the current mode and runner.
-  List<NewProjectStep> get steps => [
-    NewProjectStep.createForum,
-    if (_needsRunner) NewProjectStep.assignRunner,
-    NewProjectStep.bindProject,
-    NewProjectStep.grantUpload,
-    NewProjectStep.prepareFolder,
-    if (_mode == NewProjectMode.idea) NewProjectStep.postIdea,
-  ];
+  List<NewProjectStep> get steps => ProjectSteps.sequence(
+    assignRunner: _needsRunner,
+    idea: _mode == NewProjectMode.idea,
+  );
 
   bool get _needsRunner => _runner != null && _runner != spaceRunner;
 
@@ -411,10 +350,10 @@ final class NewProjectFlow extends ChangeNotifier {
   NewProjectStep? get failedStep => _failedStep;
 
   /// Why [failedStep] failed, or null.
-  NewProjectFailure? get failure => _failure;
+  ApiFailure? get failure => _failure;
 
   /// The created forum, or null before.
-  ChannelId? get forum => _forum;
+  ChannelId? get forum => _project.forum;
 
   /// The outbox entry of the posted idea, or null.
   String? get sentEntry => _sentEntry;
@@ -447,9 +386,9 @@ final class NewProjectFlow extends ChangeNotifier {
     bool open(NewProjectStep s) => stateOf(s) != NewProjectStepState.done;
     final rebind = _failedStep == NewProjectStep.prepareFolder;
     return switch (field) {
-      NewProjectField.mode || NewProjectField.name => _forum == null,
+      NewProjectField.mode || NewProjectField.name => forum == null,
       NewProjectField.runner =>
-        _forum == null || open(NewProjectStep.assignRunner),
+        forum == null || open(NewProjectStep.assignRunner),
       NewProjectField.url ||
       NewProjectField.folder => open(NewProjectStep.bindProject) || rebind,
       NewProjectField.idea => open(NewProjectStep.postIdea) && !_ideaSaved,
@@ -490,7 +429,7 @@ final class NewProjectFlow extends ChangeNotifier {
     final code = _failure?.code;
     _retried =
         _failedStep == NewProjectStep.prepareFolder &&
-            _failure?.kind == NewProjectFailureKind.notReady &&
+            _failure?.kind == ApiFailureKind.notReady &&
             _retriedReasons.contains(code)
         ? code
         : null;
@@ -510,9 +449,9 @@ final class NewProjectFlow extends ChangeNotifier {
           _failedStep = step;
           // Any other error (local draft or outbox, a malformed answer) fails the step too,
           // so the person keeps "Try again" instead of a step that runs forever.
-          _failure = e is NewProjectFailure
+          _failure = e is ApiFailure
               ? e
-              : const NewProjectFailure.problem('internal_error');
+              : const ApiFailure.problem('internal_error');
           _set(step, NewProjectStepState.failed);
           return;
         }
@@ -532,34 +471,24 @@ final class NewProjectFlow extends ChangeNotifier {
 
   Future<void> _do(NewProjectStep step) async {
     switch (step) {
-      case NewProjectStep.createForum:
-        if (_key == null || _keyName != _name) {
-          _key = _newKey();
-          _keyName = _name;
-        }
-        _forum = await _port.createForum(space, _name, idempotencyKey: _key!);
-        await _saveIdea();
-      case NewProjectStep.assignRunner:
-        await _port.assignRunner(_forum!, _runner!);
-      case NewProjectStep.bindProject:
-        await _saveIdea();
-        await _port.bind(
-          _forum!,
+      case NewProjectStep.prepareFolder:
+        await _waitReady();
+      case NewProjectStep.postIdea:
+        _sentEntry = await _port.postIdea(forum!, _idea);
+      case NewProjectStep.createForum ||
+          NewProjectStep.assignRunner ||
+          NewProjectStep.bindProject ||
+          NewProjectStep.grantUpload:
+        if (step == NewProjectStep.bindProject) await _saveIdea();
+        await _project.perform(
+          step,
+          name: _name,
+          runner: _runner,
           workspaceRef: _workspaceRef,
           provision: _provision,
           repositoryUrl: _mode == NewProjectMode.clone ? _url : null,
         );
-      case NewProjectStep.grantUpload:
-        // One key per flow: a repeat after a failure is answered from the server's record.
-        await _port.grantUpload(
-          _forum!,
-          _runner!,
-          idempotencyKey: _grantKey ??= _newKey(),
-        );
-      case NewProjectStep.prepareFolder:
-        await _waitReady();
-      case NewProjectStep.postIdea:
-        _sentEntry = await _port.postIdea(_forum!, _idea);
+        if (step == NewProjectStep.createForum) await _saveIdea();
     }
   }
 
@@ -567,7 +496,7 @@ final class NewProjectFlow extends ChangeNotifier {
   /// failed later step or an early close keeps it (D-M4-43-9).
   Future<void> _saveIdea() async {
     if (_mode != NewProjectMode.idea || _ideaSaved) return;
-    await _port.saveIdea(_forum!, _idea);
+    await _port.saveIdea(forum!, _idea);
     _ideaSaved = true;
   }
 
@@ -586,32 +515,38 @@ final class NewProjectFlow extends ChangeNotifier {
   Future<void> _waitReady() async {
     final start = _now();
     while (!_closed) {
-      final r = await _port.readiness(_forum!);
-      if (r != null && r.ready) {
+      final bool ready;
+      try {
+        ready = await _project.ready();
+      } on ApiFailure catch (e) {
+        final retried = _retried;
+        if (retried != null &&
+            e.code == retried &&
+            _now().difference(start) < _wait) {
+          // The old reason: the runner tries the same binding again only later.
+          _setRetrying(true);
+          await _sleep.sleep(_pollInterval);
+          continue;
+        }
+        _retried = null;
+        _setRetrying(false);
+        rethrow;
+      }
+      if (ready) {
         _retried = null;
         _setRetrying(false);
         return;
       }
-      final reason = r?.reason;
-      final retried = _retried;
-      if (retried != null && reason != retried) {
+      if (_retried != null) {
         // Another answer (also provisioning): the next reason is the new attempt's.
         _retried = null;
         _setRetrying(false);
-      } else if (retried != null && _now().difference(start) < _wait) {
-        _setRetrying(true);
-        await (_givenSleep ?? _sleep)(_pollInterval);
-        continue;
-      }
-      if (reason != null && reason != 'provisioning') {
-        _setRetrying(false);
-        throw NewProjectFailure.notReady(reason);
       }
       if (!_slow && _now().difference(start) >= _wait) {
         _slow = true;
         if (!_closed) notifyListeners();
       }
-      await (_givenSleep ?? _sleep)(_pollInterval);
+      await _sleep.sleep(_pollInterval);
     }
   }
 
@@ -621,21 +556,10 @@ final class NewProjectFlow extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  /// Waits [d] on a timer that [dispose] cancels, so a closed dialog leaves no timer behind.
-  Future<void> _sleep(Duration d) {
-    final wake = _wake = Completer<void>();
-    _timer = Timer(d, () {
-      if (!wake.isCompleted) wake.complete();
-    });
-    return wake.future;
-  }
-
   @override
   void dispose() {
     _closed = true;
-    _timer?.cancel();
-    final wake = _wake;
-    if (wake != null && !wake.isCompleted) wake.complete();
+    _sleep.close();
     super.dispose();
   }
 }
