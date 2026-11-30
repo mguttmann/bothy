@@ -51,10 +51,17 @@ run uses that seed and the following ones.
 ## Not proven here
 
 - Timing on hosts other than the build host; the medians hold on the host that ran the test.
-- Facets, suggestions and "Running now" (AZ-P5 joins them with M2 and M3). The search (M3-14) is a
-  surface of both properties for messages and thread titles; the random worlds hold no attached
-  files, so the type `files` is collected but always empty there (files are covered by
-  `test/search`).
+- The search (M3-14) is a surface of both properties for messages and thread titles; the random
+  worlds hold no attached files, so the type `files` is collected but always empty there (files
+  are covered by `test/search`).
+
+Proven elsewhere: "Running now" (`listActiveRuns` and `Snapshot.active_runs`) by
+`TestAZP5_RunsOverviewAndSnapshot` in `test/integration/runs/reads_test.go`, the snapshot by
+`TestAZP5SnapshotNoForeignChannel` in `internal/sync/adapters/httpapi`, the mention counts by
+`TestAZP5_CountUnreadRandomWorlds` in `internal/messaging/app` and push by
+`TestAZP5_PushOnlyReadableChannels` in `test/integration/notify`. The API has no operation for
+facets or suggestions (`docs/api/openapi.yaml`): the apps build suggestions from the data they
+synced, which the snapshot and catch-up properties cover.
 - Routes with a `user_id` for a person as requester: every person is readable for a person
   (05 `user.read`), so there is no foreign instance; the agent requester covers them.
 - Mentions of the observed agent and thread-level operators in lists (07 7.2 "Limit").
