@@ -67,7 +67,7 @@ jobs:
       - name: Unit tests (Windows, runner user)
         if: runner.os == 'Windows'
         shell: bash
-        run: cd services/host && go test -count=1 ./cmd/bothy-computer-mcp/... ./internal/buildinfo/... ./internal/clock/... ./internal/computer/... ./internal/confirm/... ./internal/fingerprint/... ./internal/frame/... ./internal/localchan/... ./internal/noise/... ./internal/platform/testkit/... ./internal/pty/... ./internal/session/...
+        run: cd services/host && go test -count=1 ./cmd/bothy-computer-mcp/... ./internal/buildinfo/... ./internal/clock/... ./internal/computer/... ./internal/confirm/... ./internal/fingerprint/... ./internal/frame/... ./internal/localchan/... ./internal/noise/... ./internal/platform/testkit/... ./internal/pty/... ./internal/session/... ./internal/state/...
       # The edit of the configuration keeps its owner (V1-13/24); a step of its own, so it runs
       # also when the step before failed.
       - name: Owner of the edited configuration (Windows, runner user)
