@@ -165,7 +165,7 @@ class _SubjectStepState extends State<SubjectStep> {
             },
             selected: e.id == widget.selectedId,
             selectedColor: colors.textPrimary,
-            selectedTileColor: colors.accentSubtle,
+            selectedTileColor: context.dsAccent.accentSubtle,
             onTap: () => widget.onSelect(e.id, e.name, e.purposeName),
           ),
       ],

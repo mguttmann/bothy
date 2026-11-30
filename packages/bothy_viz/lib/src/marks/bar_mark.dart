@@ -135,7 +135,7 @@ class _BarTrack extends StatelessWidget {
               colors: [
                 for (final s in row.segments)
                   s.runState != null
-                      ? runStateColor(colors, s.runState!)
+                      ? runStateColor(colors, context.dsAccent, s.runState!)
                       : vizSeriesColor(colors, s.colorIndex!),
               ],
               grid: colors.vizGrid,

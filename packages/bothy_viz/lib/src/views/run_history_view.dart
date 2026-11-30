@@ -411,7 +411,7 @@ class _StateTag extends StatelessWidget {
         DsIcon(
           runStateGlyph(state),
           size: DsIconSizeRole.sm,
-          color: runStateColor(colors, state),
+          color: runStateColor(colors, context.dsAccent, state),
           decorative: true,
         ),
         const SizedBox(width: DsSpace.s4),

@@ -369,7 +369,7 @@ class _HostDetailState extends State<HostDetail>
                 key: const ValueKey('host.stateBadge'),
                 text: hostStateLabel(l, h),
                 background: h.state == HostLifecycle.active
-                    ? colors.accentSubtle
+                    ? context.dsAccent.accentSubtle
                     : colors.attentionSubtle,
                 foreground: colors.textPrimary,
               ),

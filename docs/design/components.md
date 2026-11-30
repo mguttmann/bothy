@@ -42,8 +42,9 @@ Common rules for all components:
 - **Motion** only through `motion.*`; no motion in the `reduced` context.
 - **Accent roles from `DsAccent`:** components read `color.accent.*`, `color.text.link`,
   `color.focus.ring` and `color.run.running` only from the theme extension `DsAccent` (Dart) or the
-  `--ds-*` variables under `data-accent` (web), never from `DsColors`, so the instance accent
-  (`branding.accent_color`) applies everywhere. Every variant is in [contrast.md](contrast.md).
+  `--ds-*` variables under `data-accent` (web), so the instance accent
+  (`branding.accent_color`) applies everywhere. `DsColors` has no field for these roles, so a
+  read from it does not compile. Every variant is in [contrast.md](contrast.md).
 
 ## 1. Message
 

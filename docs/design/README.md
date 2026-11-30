@@ -158,7 +158,8 @@ file, it moves one step at a time along its scale towards more contrast until
 every pairing passes; if no step passes, `build` and `check` fail. Every pairing that contains a
 swapped role is checked for every accent in light and dark and listed in
 [contrast.md](contrast.md), moved steps marked. The outputs: the Dart extension `DsAccent` (one
-constant per theme and accent, `DsAccent.of(key, brightness)`, an unknown key gives `spruce`),
+constant per theme and accent, `DsAccent.of(key, brightness)`, an unknown key gives `spruce`,
+`DsAccent.defaultKey` and `DsAccent.keys`; `DsColors` carries no swapped role),
 blocks `[data-accent="<key>"]` in `tokens.css` (on the same element as `data-theme`) and the member
 `accents` of `tokens.resolved.json`. The default accent equals the base roles exactly. The preview
 shows the default accent only.

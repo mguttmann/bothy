@@ -13,6 +13,7 @@ import 'ds_clip_to_height.dart';
 import 'ds_common.dart';
 import 'ds_focus_ring.dart';
 import 'ds_list_selection.dart';
+import 'ds_thread_row.dart';
 import 'ds_trigger_state.dart';
 import 'markdown/ds_markdown.dart';
 import 'view_models.dart';
@@ -896,23 +897,32 @@ class DsAvatar extends StatelessWidget {
   /// The edge length of the tile.
   final double size;
 
+  /// The six tile categories of an avatar, in the order the name's code points pick from.
+  @visibleForTesting
+  static const List<DsCategory> tiles = [
+    DsCategory.spruce,
+    DsCategory.loch,
+    DsCategory.heather,
+    DsCategory.amber,
+    DsCategory.moss,
+    DsCategory.rowan,
+  ];
+
+  /// The eight tile categories of a team member: [tiles], then the two others.
+  @visibleForTesting
+  static const List<DsCategory> teamTiles = [
+    ...tiles,
+    DsCategory.gorse,
+    DsCategory.granite,
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final colors = context.dsColors;
-    final tiles = [
-      (colors.categorySpruceChipBg, colors.categorySpruceChipFg),
-      (colors.categoryLochChipBg, colors.categoryLochChipFg),
-      (colors.categoryHeatherChipBg, colors.categoryHeatherChipFg),
-      (colors.categoryAmberChipBg, colors.categoryAmberChipFg),
-      (colors.categoryMossChipBg, colors.categoryMossChipFg),
-      (colors.categoryRowanChipBg, colors.categoryRowanChipFg),
-      if (teamMember) ...[
-        (colors.categoryGorseChipBg, colors.categoryGorseChipFg),
-        (colors.categoryGraniteChipBg, colors.categoryGraniteChipFg),
-      ],
-    ];
-    final (bg, fg) =
+    final tiles = teamMember ? teamTiles : DsAvatar.tiles;
+    final category =
         tiles[name.runes.fold<int>(0, (a, b) => a + b) % tiles.length];
+    final roles = dsCategoryChip(context, category);
+    final (bg, fg) = (roles.bg, roles.fg);
     final initial = name.trim().isEmpty
         ? '?'
         : String.fromCharCode(name.trim().runes.first).toUpperCase();
@@ -953,7 +963,7 @@ class DsAvatar extends StatelessWidget {
                       color: context.dsAccent.accentBg,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: colors.surfaceCanvas,
+                        color: context.dsColors.surfaceCanvas,
                         width: DsBorderWidth.hairline,
                       ),
                     ),

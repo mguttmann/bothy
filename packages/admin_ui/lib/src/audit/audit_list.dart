@@ -349,7 +349,7 @@ class _AuditRow extends StatelessWidget {
               DsBadge(
                 text: auditResultText(l, e.result),
                 background: e.result == AuditResult.allow
-                    ? colors.accentSubtle
+                    ? context.dsAccent.accentSubtle
                     : colors.dangerSubtle,
                 foreground: colors.textPrimary,
               ),

@@ -114,6 +114,15 @@ def declarations(token: dtcg.Token) -> list[tuple[str, str]]:
     return []
 
 
+def uncovered(model: Model) -> list[str]:
+    """Token paths of the model that give no CSS declaration (a type `declarations` does not know)."""
+    tokens = dict(model.base)
+    for ctxs in model.contexts.values():
+        for ctx_tokens in ctxs.values():
+            tokens.update(ctx_tokens)
+    return sorted(p for p, t in tokens.items() if not declarations(t))
+
+
 def _block(selector: str, tokens: dict[str, dtcg.Token], indent: str = "") -> str:
     lines = [f"{indent}{selector} {{"]
     for path in sorted(tokens):

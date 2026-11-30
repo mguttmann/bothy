@@ -11,18 +11,18 @@ Dart workspace at the repository root (`resolution: workspace`, `publish_to: non
 
 | Symbol | Library | Content |
 |---|---|---|
-| `DsColors`, `DsAccent`, `DsElevation`, `DsDensity`, `DsMotion` | `design_system.dart` | generated `ThemeExtension` classes with one instance per context |
-| `DsPalette`, `DsSpace`, `DsRadius`, `DsBorderWidth`, `DsLayout`, `DsSize`, `DsIconSize`, `DsFonts`, `DsType`, `DsIcons` | `design_system.dart` | generated constants |
+| `DsColors`, `DsAccent`, `DsElevation`, `DsDensity`, `DsMotion` | `design_system.dart` | generated `ThemeExtension` classes with one instance per context; the accent roles exist only in `DsAccent` (with `DsAccent.defaultKey` and `DsAccent.keys`), `DsColors.categoryKeys` and `DsColors.category(key)` give the category roles (`DsCategoryRoles`) |
+| `DsPalette`, `DsSpace`, `DsRadius`, `DsBorderWidth`, `DsLayout`, `DsSize`, `DsIconSize`, `DsFonts`, `DsType`, `DsIcons` | `design_system.dart` | generated constants (`DsOpacity` too once the tokens have an `opacity` group) |
 | `DsContext`, `DsThemeMode`, `DsDensityMode`, `DsMotionMode` | `design_system.dart` | the four theme inputs as a value type |
-| `resolveDsContext`, `dsDefaultAccent` | `design_system.dart` | personal settings and system values to a `DsContext` (pure) |
+| `resolveDsContext`, `dsDefaultAccent` | `design_system.dart` | personal settings and system values to a `DsContext` (pure); `dsDefaultAccent` is the generated `DsAccent.defaultKey` |
 | `buildDsTheme`, `dsTextStyle`, `DsNoTransitionsBuilder` | `design_system.dart` | `ThemeData` of a `DsContext`; a type role ready for rendering |
 | `context.dsColors`, `dsAccent`, `dsDensity`, `dsMotion`, `dsElevation` | `design_system.dart` | accessors on `BuildContext`; a `StateError` naming the extension when the theme was not built with `buildDsTheme` |
 | `DsThemeScope` | `design_system.dart` | applies a `DsContext` with `AnimatedTheme` (`motion.duration.fade`, zero under reduced motion) |
 | `DsIcon`, `DsIconSizeRole`, `DsIconPlaceholder` | `design_system.dart` | a semantic icon of `DsIcons` at `icon.size.*`; see "Icons" |
 | `DsIconAssets`, `dsSemanticIcons`, `dsIconPackage` | `design_system.dart` | generated asset lookup of the icons and the list of every semantic icon |
 | `dsPumpIcons` | `testing.dart` | `pumpBeforeTest` of a golden with icons: pumps until every icon asset is loaded |
-| `dsGoldenMatrix` | `testing.dart` | one alchemist `GoldenTestGroup` per theme, density, text scale and locale; import it from tests only |
-| `DsGoldenFileComparator`, `dsCiGoldenDiffThreshold`, `dsCiGoldenChannelTolerance` | `testing.dart` | the golden comparator of the members with design-system goldens and its two bounds; see "Golden tests" |
+| `dsGoldenMatrix` | `testing.dart` | one alchemist `GoldenTestGroup` per theme, density, text scale and locale, with the default or a given instance accent; import it from tests only |
+| `DsGoldenFileComparator`, `dsCiGoldenRegionLimit`, `dsCiGoldenChannelTolerance`, `dsCiGoldenFlatTolerance` | `testing.dart` | the golden comparator of the members with design-system goldens and its three bounds; see "Golden tests" |
 | `dsAccessibilityTests`, `dsA11yHost`, `dsA11yWindow` | `testing.dart` | the desktop accessibility tests of a screen (labels, tap targets, contrast) in a host window |
 | `dsPhoneAccessibilityTests`, `dsPhoneA11yHost`, `dsPhoneA11yWindow`, `dsSemanticsSnapshot`, `dsExpectSemanticsSnapshot` | `testing.dart` | the same on a phone, and the semantics snapshot of a screen compared with its stored file |
 | `dsSemanticsProblems`, `DsSemanticsProblem`, `dsExpectAccessible`, `DsDesktopTargetGuideline`, `dsDesktopTargetMin`, `DsTextContrastGuideline`, `dsTextContrastGuideline` | `testing.dart` | the semantics audit of a pumped screen and the guidelines it runs |
@@ -204,11 +204,14 @@ goldens: the roles name the plain font family, which resolves only in this packa
 (docs/decisions.d/AUD-pkg-design-system-01.md AUD-DS1/5). No CI job compares a platform golden
 (docs/spec/15-client-architecture.md 20).
 
-`DsGoldenFileComparator` compares a CI golden (a file under `ci/`) with two bounds: a pixel
-counts as different only when one color channel differs by more than
-`dsCiGoldenChannelTolerance`, and the image passes while at most `dsCiGoldenDiffThreshold` of its
-pixels differ; both are relative to the image, so a large sheet tolerates more differing pixels
-than a small one. A platform golden must match exactly.
+`DsGoldenFileComparator` compares a CI golden (a file under `ci/`) with three bounds: a pixel at
+an edge of the golden (one of its eight neighbours differs) counts as different only when one
+color channel differs by more than `dsCiGoldenChannelTolerance`, a pixel in a flat area already
+when one differs by more than `dsCiGoldenFlatTolerance`, and the image passes while no connected
+region (8-connected) of differing pixels has more than `dsCiGoldenRegionLimit` pixels. The bound
+is absolute, not a share of the image: scattered anti-aliasing noise passes on every sheet, a
+removed status dot or icon fails on the largest one as on the smallest, and a surface that moves
+to a close token fails. A platform golden must match exactly.
 
 Regenerate goldens after an intended visual change with
 `flutter test --update-goldens` in the package folder. Platform goldens are updated only on
