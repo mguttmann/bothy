@@ -135,6 +135,29 @@ final class StructureDao {
         );
   });
 
+  /// Puts the sidebar row of [spaceId] back to the server's [state] after a write the server
+  /// refused for good (#1278). The local write kept the version, so the server's row of the
+  /// same version replaces it, and a newer row (a later change of another device) stays. A null
+  /// [state] (the server lists no row) deletes the local row, so the default shows.
+  Future<void> restoreUserSpaceState(SpaceId spaceId, UserSpaceState? state) =>
+      _db.transaction(() async {
+        if (state == null) {
+          await (_db.delete(
+            _db.userSpaceStates,
+          )..where((t) => t.spaceId.equals(spaceId.value))).go();
+          return;
+        }
+        final row = userSpaceStateToCompanion(state);
+        await upsertIfNewerVersion(
+          _db,
+          _db.userSpaceStates,
+          row,
+          update: row,
+          version: (t) => t.version,
+          orEqual: true,
+        );
+      });
+
   /// The sidebar states of all spaces.
   Stream<List<UserSpaceState>> watchUserSpaceStates() =>
       _db.select(_db.userSpaceStates).map(userSpaceStateFromRow).watch();
@@ -244,6 +267,29 @@ final class StructureDao {
             version: const Value(0),
           ),
         );
+  });
+
+  /// Puts the channel sidebar row of [channelId] back to the server's [state] after a write
+  /// the server refused for good, as [restoreUserSpaceState] does (#1278).
+  Future<void> restoreUserChannelState(
+    ChannelId channelId,
+    UserChannelState? state,
+  ) => _db.transaction(() async {
+    if (state == null) {
+      await (_db.delete(
+        _db.userChannelStates,
+      )..where((t) => t.channelId.equals(channelId.value))).go();
+      return;
+    }
+    final row = userChannelStateToCompanion(state);
+    await upsertIfNewerVersion(
+      _db,
+      _db.userChannelStates,
+      row,
+      update: row,
+      version: (t) => t.version,
+      orEqual: true,
+    );
   });
 
   /// The sidebar states of all channels that have one (M4-51).
