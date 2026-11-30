@@ -553,6 +553,9 @@ func writeAtomic(path string, b []byte) error {
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("write configuration: %w", err)
 	}
+	if err := keepOwner(path, tmp); err != nil {
+		return err
+	}
 	if err := os.Rename(tmp, path); err != nil {
 		return fmt.Errorf("write configuration: %w", err)
 	}
