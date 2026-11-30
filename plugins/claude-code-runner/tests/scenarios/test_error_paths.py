@@ -15,7 +15,7 @@ from uuid import UUID
 import pytest
 from bothy_sdk.adapter import unexpected_error_summary
 from bothy_sdk.testing._patience import PATIENCE
-from bothy_sdk.testing.faults import Fault
+from bothy_sdk.testing.faults import Fault, HoldGate
 
 from claude_code_runner.heartbeat import (
     MIN_CLAUDE_CODE_VERSION,
@@ -394,3 +394,18 @@ async def test_a_finish_not_stored_is_repeated_by_the_next_runner(
     assert sent[0]["costs"]
     assert sent[-1]["costs"] == sent[0]["costs"]
     await world.until(lambda: not record.exists())
+
+
+async def test_a_stop_during_the_first_finish_keeps_the_record(world: World) -> None:
+    # The stop cancels the first finishRun before any answer: the end is not stored, so the
+    # record with the decided end stays for the next start (issue 1230).
+    world.scenario(fixture="happy")
+    gate = HoldGate()
+    world.fake.inject("finishRun", Fault.hold(gate))
+    runner = await world.start()
+    run = await world.fake.trigger("Fix it", channel_id=world.forum_a)
+    record = world.state / "turns" / f"{run.run_id}.json"
+    await gate.reached.wait()
+    await world.stop(runner)
+    gate.open()
+    assert json.loads(record.read_text())["finishing"]["state"] == "completed"

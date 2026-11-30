@@ -2865,14 +2865,20 @@ class RunTurn:
             kwargs["summary"] = summary
         if metrics is not None:
             kwargs["metrics"] = metrics
+        # Until the server stores or refuses the end, also when a stop cancels the first call
+        # (issue 1230): `_end` keeps the record for the next start.
+        self.end_unsent = True
         try:
             await self.handle.finish(state, **kwargs)
+            self.end_unsent = False
         except ConflictError as err:
+            self.end_unsent = False
             # invalid_state_transition: the server ended the run already; never retried.
             _log("finish_refused", code=err.code, **self.ids)
         except (ServerError, RateLimitedError, httpx.TransportError):
             await self._finish_again(state, kwargs)
         except ProblemError as err:
+            self.end_unsent = False
             _log("finish_refused", code=err.code, **self.ids)
         _log("run_finished", state=state, reason=kwargs.get("reason", ""), **self.ids)
 

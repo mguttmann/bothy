@@ -105,7 +105,10 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
    its record is removed when the thread and session locks are free, and stays for the next start
    while one is held (log code `adoption_lock_busy`). The server ends such a run as 09 5.5 says
    (`interrupted`, or `stale` while nothing serves the agent), so the next message in the thread
-   starts a new run. At an orderly stop the runner stops the connections of all hosted agents
+   starts a new run. This holds also for a record that keeps a decided end the server had not
+   stored when the runner ended (the resend of 09 18.9, issue 1230): the start does not repeat
+   that end for a hosted run, and the server ends the run as above
+   (`docs/decisions.d/AUD-PKG-Q19-runner.md`, AUD-Q19/1). At an orderly stop the runner stops the connections of all hosted agents
    together; each stops its turns as in 09 18.6, so the wait does not grow with the number of
    agents. This holds with `runner.turn_handover` too: a hosted turn is never handed over at a
    restart (09 18.19.3, D-AR-03-9), so an update of the runner ends the live answers of its
@@ -149,7 +152,8 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
    It fetches the next one when a quarter of the token's lifetime is left; since the issue
    closes the old token's connection (item 1) and with it the agent's running turns, a turn of
    the agent that runs then postpones the fetch until no turn runs, at most until an eighth of
-   the lifetime is left (issue 1467).
+   the lifetime is left (issue 1467); while the next token is fetched, a new run of the agent
+   waits before it is admitted.
    Because the token is bound to the runner's DPoP key, a copy of it without that key connects to
    nothing.
 3. **Revoke.** All tokens of a hosted agent are revoked, and its connections closed with `4012`,

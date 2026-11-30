@@ -36,3 +36,16 @@ Added by the audit package Q19 (2026-11-30, docs/decisions.d/AUD-PKG-Q19-runner.
   them without checking it; only the launch spec and the turn record are checked.
 - A cached trash check result can be stale for up to ten intervals after an uncommitted edit of a
   tracked file (documented; the move itself checks again).
+- Review of pull request 1834 (CodeRabbit), left as minors:
+  - The poll of a turn's stream right after lines stays on the event loop (`streamreader.py`,
+    `items`), bounded by `_LOOP_READ`; moving it to a thread left a `ps` process behind at the
+    end of an adopted turn's follow in `test_the_end_of_a_hosting_runner_keeps_an_adopted_turn_that_works`.
+  - `HostedHandler._write` releases its lock when the waiting task is cancelled while the
+    rebuild thread still runs; a second rebuild could overlap it.
+  - `provision.py`: a failed write of the pending entry keeps it in memory, and a cleanup that
+    could not remove the empty target still forgets the entry.
+  - The trash check cache does not follow a `.git` file that points to a metadata folder inside
+    the workspace (the ten-interval fallback still rechecks).
+  - `interview.Estimate` sums cost amounts without an overflow bound (also on the answered path).
+  - A start after a crash while the server is still down can lose the decided end of an own run
+    (`adoption_run_unreadable`).

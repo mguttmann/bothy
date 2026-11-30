@@ -624,6 +624,8 @@ class HostedHandler(AgentHandler):
         self.adapter: Adapter | None = None
         self.channels: ChannelCache | None = None
         self._runs: dict[UUID, RunState] = {}
+        self.renewing = False
+        """The agent fetches its next token: a new run waits before it is admitted (issue 1467)."""
         self._waiting: dict[UUID, str] = {}
         self._beats: set[asyncio.Task[None]] = set()
         self._state_dir = hosted_dir(context.state_dir, agent_id)
@@ -862,6 +864,10 @@ class HostedHandler(AgentHandler):
                 that fails the check, ``adapter_error`` with ``definition_missing`` and the
                 other causes of the runner, or the reasons of the pre-check.
         """
+        # While the next token is fetched the run is not admitted: the next token closes this
+        # connection, and a turn started now would be cancelled with it (issue 1467).
+        while self.renewing:
+            await self._ctx.clock.sleep(self._ctx.poll_interval)
         payload = inv.payload
         state = RunState(run.run_id, payload.thread_id, payload.channel_id)
         self._runs[run.run_id] = state
@@ -1307,10 +1313,12 @@ class HostedConnection:
                     min(self._ctx.poll_interval, (latest - clock.now()).total_seconds())
                 )
         self._issuing = True
+        self.handler.renewing = True  # set with no await after the busy check: no run slips in
         try:
             new = await self._issue()
         finally:
             self._issuing = False
+            self.handler.renewing = False
         if new is not None:
             await adapter.stop()
 

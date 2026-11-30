@@ -231,6 +231,27 @@ async def test_the_renewal_waits_no_longer_than_its_latest_point(world: HostingW
     world.release(gate)
 
 
+async def test_a_run_waits_while_the_next_token_is_fetched(world: HostingWorld) -> None:
+    # Issue 1467: a run admitted while the next token is fetched would start on the connection
+    # that token closes. It now waits until the fetch is over.
+    world.server.ttl = 100.0
+    backend = await _hosted(world, "scoped", None)
+    backend.fake.set_definition(_definition(world, backend.agent_id), announce=False)
+    world.scenario(fixture="plain")
+    await world.start()
+    await world.until(lambda: bool(_beats(backend)))
+    hold = world.server.issue_hold = asyncio.Event()
+    await backend.fake.pass_time(100 * (1 - TOKEN_REFRESH_FRACTION) + 1)
+    await world.until(lambda: len(world.server.issue_calls) == 2)  # the renewal waits on its answer
+    run = await backend.fake.trigger("Hello")
+    await asyncio.sleep(2)  # real time in which an admitted turn of the fixture would end
+    assert world.calls("turn_end") == []  # no turn started during the fetch
+    assert backend.fake.run_state(run.run_id).starts == 0
+    hold.set()
+    await world.until(lambda: len(backend.tokens) == 2)
+    assert [c.get("signal") for c in world.calls("turn_end")] == []
+
+
 async def test_the_per_turn_mcp_file_holds_the_secret_during_the_turn(
     world: HostingWorld,
 ) -> None:
