@@ -147,3 +147,29 @@ async def test_the_guard_sends_nothing_after_expiry() -> None:
     assert await guarded_search_assist(none, _request(clock, 3), send, clock=clock) is False
     assert await guarded_search_assist(none, _request(clock, 0), send, clock=clock) is False
     assert sent == []
+
+
+async def test_a_cancelled_guard_cancels_the_handler() -> None:
+    # The adapter's close cancels the guard; neither the handler nor the guard's sleep may
+    # outlive it (finding sdk-python-7).
+    clock = FakeClock()
+    cancelled: list[bool] = []
+
+    async def send(_: UUID, __: AssistReply) -> None:
+        raise AssertionError("nothing is sent")
+
+    async def slow(_: AssistQuestion) -> AssistReply | None:
+        try:
+            await clock.sleep(10)
+        except asyncio.CancelledError:
+            cancelled.append(True)
+            raise
+        return AssistReply()
+
+    task = asyncio.ensure_future(guarded_search_assist(slow, _request(clock, 3), send, clock=clock))
+    await eventually(lambda: clock.sleepers == 2, "both sleepers")
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await eventually(lambda: cancelled == [True], "the handler cancelled")
+    await eventually(lambda: clock.sleepers == 0, "the guard's sleep cancelled")

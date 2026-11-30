@@ -183,6 +183,45 @@ describe("/issue", () => {
     },
   );
 
+  it("writes the error line github.auth_failed when GitHub refuses the token with 401", async () => {
+    world = await startWorld();
+    const { card } = await openForm(world);
+    world.github.fail({ status: 401 });
+    await world.serverRequest(
+      "/chat/interactions",
+      submitted(card, { body: "x" }),
+    );
+    await world.app.idle();
+    const auth = world.logs.filter((l) => l.msg === "github.auth_failed");
+    expect(auth).toEqual([
+      expect.objectContaining({
+        level: "error",
+        status: 401,
+        reason: "github_token_rejected",
+      }),
+    ]);
+    // The refusal line of the form stays as well.
+    expect(
+      world.logs.filter(
+        (l) => l.msg === "issue.form.refused" && l.status === 401,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("writes no github.auth_failed line for another refusal", async () => {
+    world = await startWorld();
+    const { card } = await openForm(world);
+    world.github.fail({ status: 403 });
+    await world.serverRequest(
+      "/chat/interactions",
+      submitted(card, { body: "x" }),
+    );
+    await world.app.idle();
+    expect(world.logs.filter((l) => l.msg === "github.auth_failed")).toEqual(
+      [],
+    );
+  });
+
   it.each([
     ["500", { status: 500 }],
     ["time-out", { hang: true } as const],

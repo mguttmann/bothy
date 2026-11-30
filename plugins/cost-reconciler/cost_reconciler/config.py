@@ -12,6 +12,8 @@ Keys (docs/spec/10-backend-policy.md section 17, place "Reconciliation app"):
 - `pass_interval` (default `1h`): time between the end of one pass and the start of the next.
 - `lookback` (default `3d`): this many complete UTC days before today are reconciled.
 - `http_timeout` (default the standard value of `sdk.http_timeout`): time limit of one request.
+- `max_billed_ratio` (default `3.0`): ratio of a workspace's billed daily amount to the sum of
+  its estimates above which the pass logs `implausible_ratio`; the amount is still submitted.
 - `workspace_map` (required, at least one entry): sub-table of workspace ID to a list of agent IDs.
 
 Durations use the format of docs/operations/configuration.md section 2. Every error names the key
@@ -32,6 +34,7 @@ Example:
 from __future__ import annotations
 
 import ipaddress
+import math
 import re
 import tomllib
 import uuid
@@ -49,10 +52,23 @@ DEFAULT_MIN_REQUEST_INTERVAL = "60s"
 DEFAULT_INTERVAL_BETWEEN_PASSES = "1h"
 DEFAULT_LOOKBACK = "3d"
 DEFAULT_HTTP_TIMEOUT = "30s"
+# The estimate is tokens times the list price (10 12.1 to 12.3) and misses surcharges, discounts
+# and price tiers (10 12.4); those move the billed amount by well under a factor of three, so a
+# workspace billed more than three times its estimates most likely holds other usage (a key or a
+# console session outside the mapped agents), which the distribution would book on the runs
+# (owner decision 2026-11-24: warn, still submit).
+DEFAULT_MAX_BILLED_RATIO = 3.0
 
 _REQUIRED = ("server_url", "cost_api_url", "token_ref", "admin_key_ref", "workspace_map")
 _KNOWN = frozenset(
-    (*_REQUIRED, "min_request_interval", "pass_interval", "lookback", "http_timeout")
+    (
+        *_REQUIRED,
+        "min_request_interval",
+        "pass_interval",
+        "lookback",
+        "http_timeout",
+        "max_billed_ratio",
+    )
 )
 _SEGMENT = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
 _DURATION = re.compile(r"(0|[1-9][0-9]*)(ms|s|m|h|d)")
@@ -97,6 +113,8 @@ class Config:
         lookback_days: `reconciler.lookback` in whole days.
         http_timeout_ms: `reconciler.http_timeout` in milliseconds.
         workspace_map: Workspace ID to the IDs of its agents.
+        max_billed_ratio: `reconciler.max_billed_ratio`, the ratio of billed amount to estimate
+            sum above which a distribution is logged as implausible.
     """
 
     server_url: str
@@ -108,6 +126,7 @@ class Config:
     lookback_days: int
     http_timeout_ms: int
     workspace_map: Mapping[str, tuple[str, ...]]
+    max_billed_ratio: float = DEFAULT_MAX_BILLED_RATIO
 
     @property
     def agent_ids(self) -> tuple[str, ...]:
@@ -221,6 +240,16 @@ def _workspace_map(value: object) -> dict[str, tuple[str, ...]]:
     return result
 
 
+def _ratio(value: object) -> float:
+    key = f"{SECTION}.max_billed_ratio"
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ConfigError(key, "must be a number")
+    if not math.isfinite(value) or value < 1:
+        # Below 1 every day on which the invoice exceeds the estimate would warn.
+        raise ConfigError(key, "must be a finite number of at least 1")
+    return float(value)
+
+
 def _is_uuid(text: str) -> bool:
     try:
         return str(uuid.UUID(text)) == text
@@ -284,6 +313,7 @@ def parse_config(data: Mapping[str, object]) -> Config:
         lookback_days=lookback // _DAY_MS,
         http_timeout_ms=timeout,
         workspace_map=_workspace_map(section["workspace_map"]),
+        max_billed_ratio=_ratio(section.get("max_billed_ratio", DEFAULT_MAX_BILLED_RATIO)),
     )
 
 

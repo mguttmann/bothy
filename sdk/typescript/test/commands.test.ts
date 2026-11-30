@@ -7,11 +7,24 @@
 // `409 conflict` on register is skipped; `undefined` makes no request. Autocomplete runs under a
 // guard that ends at `expires_at`; too many choices throw and nothing is sent.
 
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createApiClient, type ApiClient } from "../src/client.js";
 import {
   AutocompleteTooManyChoicesError,
+  FileCommandStore,
   MemoryCommandStore,
   autocompleteRequest,
   guardedAutocomplete,
@@ -669,4 +682,75 @@ describe("autocomplete request and REST answer", () => {
     expect(answer?.path).toBe(`/command-autocompletions/${id(0x602)}/answer`);
     expect(answer?.body).toEqual({ choices: choices(2) });
   });
+});
+
+describe("FileCommandStore", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bothy-commands-"));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps the record across a reopen, so a hidden command is removed after a restart", async () => {
+    const path = join(dir, "state", "commands.json");
+    const first = world();
+    await reconcileCommands(
+      client(first),
+      AGENT,
+      [spec("same", "Unchanged"), spec("hidden", "Soon out of sight")],
+      { store: new FileCommandStore(path) },
+    );
+    if (process.platform !== "win32") {
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      expect(statSync(join(dir, "state")).mode & 0o777).toBe(0o700);
+    }
+    const hiddenId = (await new FileCommandStore(path).load()).hidden ?? "";
+    expect(hiddenId).not.toBe("");
+    const second = world();
+    const result = await reconcileCommands(
+      client(second),
+      AGENT,
+      [spec("same", "Unchanged")],
+      { store: new FileCommandStore(path) },
+    );
+    expect(result.removed).toContain("hidden");
+    expect(
+      second.calls("DELETE").map((r) => r.path.split("/").pop()),
+    ).toContain(hiddenId);
+    expect(await new FileCommandStore(path).load()).toEqual({ same: id(1) });
+  });
+
+  it("starts empty, deletes its crash leftovers and refuses a wrong format", async () => {
+    const path = join(dir, "commands.json");
+    expect(await new FileCommandStore(path).load()).toEqual({});
+    writeFileSync(join(dir, ".tmp-commands.json-crashed"), "{", {
+      mode: 0o600,
+    });
+    await new FileCommandStore(path).save({ status: id(1) });
+    expect(readdirSync(dir)).toEqual(["commands.json"]);
+    writeFileSync(path, "[1]", { mode: 0o600 });
+    await expect(new FileCommandStore(path).load()).rejects.toThrow(
+      /unknown format/,
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a directory or a file open to group or others",
+    async () => {
+      const wide = join(dir, "wide");
+      mkdirSync(wide);
+      chmodSync(wide, 0o755);
+      await expect(
+        new FileCommandStore(join(wide, "commands.json")).load(),
+      ).rejects.toThrow(/0700/);
+      const path = join(dir, "commands.json");
+      writeFileSync(path, "{}", { mode: 0o644 });
+      chmodSync(path, 0o644);
+      await expect(new FileCommandStore(path).load()).rejects.toThrow(/0600/);
+    },
+  );
 });

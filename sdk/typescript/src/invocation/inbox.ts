@@ -39,6 +39,7 @@
 
 import type { Secret } from "../auth/secret.js";
 import type { ReplayStore } from "./verifier.js";
+import { UUID_PATTERN } from "../internal/values.js";
 
 const TOKEN_MEMBER = "invocation_token";
 
@@ -54,7 +55,6 @@ export interface InboxStoreOptions {
   /** How long a closed entry is kept; default {@link CLOSED_ENTRY_RETENTION_MS}. */
   readonly closedRetentionMs?: number | undefined;
 }
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The state of an inbox entry. */
 export const EntryState = Object.freeze({
@@ -282,7 +282,7 @@ export function replaced(
  * @throws `RangeError` naming the rule.
  */
 export function checkNew(entry: InboxEntry): void {
-  if (!UUID.test(entry.eventId))
+  if (!UUID_PATTERN.test(entry.eventId))
     throw new RangeError("the event ID must be a UUID");
   if (Object.hasOwn(entry.envelope, TOKEN_MEMBER))
     throw new RangeError(`the envelope must be stored without ${TOKEN_MEMBER}`);
