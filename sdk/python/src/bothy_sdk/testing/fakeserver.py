@@ -145,6 +145,8 @@ _ROUTES: tuple[tuple[str, str, str], ...] = (
     ("PUT", "/files/{file_id}/transcript", "submitTranscript"),
     ("GET", "/threads/{thread_id}", "getThread"),
     ("GET", "/channels/{channel_id}", "getChannel"),
+    ("GET", "/spaces/{space_id}/channels", "listSpaceChannels"),
+    ("GET", "/channels/{channel_id}/threads", "listChannelThreads"),
     ("POST", "/channels/{channel_id}/threads", "createThread"),
     ("PUT", "/threads/{thread_id}/title", "setThreadTitle"),
     ("POST", "/threads/{thread_id}/close", "closeThread"),
@@ -561,6 +563,15 @@ class FakeServer:
                 ``repository_url`` (M4-43) or ``prompt``.
         """
         self.world.update_forum(channel_id, **changes)
+
+    def name_channel(self, channel_id: UUID, name: str) -> None:
+        """Give a served channel the name ``getChannel`` and ``listSpaceChannels`` show.
+
+        Args:
+            channel_id: The channel.
+            name: Its name.
+        """
+        self.world.channels[channel_id]["name"] = name
 
     def unbind_forum(self, channel_id: UUID) -> None:
         """Delete the project binding of a served forum (``agent.config_changed``).
@@ -1555,6 +1566,11 @@ class FakeServer:
             return 200, doc, {"ETag": f'"{doc["version"]}"'}
         if op == "getChannel":
             return 200, world.channel_doc(p["channel_id"]), {"ETag": '"1"'}
+        if op == "listSpaceChannels":
+            return 200, {"items": world.space_channels(p["space_id"])}, {}
+        if op == "listChannelThreads":
+            state = request.query.get("state")
+            return 200, {"items": world.channel_threads(p["channel_id"], state)}, {}
         if op == "createThread":
             doc = world.create_thread(p["channel_id"], body)
             return 201, doc, {"ETag": f'"{doc["thread"]["version"]}"'}

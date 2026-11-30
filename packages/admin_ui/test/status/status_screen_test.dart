@@ -297,17 +297,60 @@ void main() {
     expect(find.text('The status page is updated.'), findsOneWidget);
   });
 
-  testWidgets('a name of more than 200 characters is refused', (tester) async {
-    await _pump(tester, _repository());
-    await _tap(tester, 'status.addComponent');
-    await tester.enterText(_key('status.form.name'), 'x' * 201);
-    await tester.pumpAndSettle();
-    expect(find.text('At most 200 characters.'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(_key('confirm.submit')).onPressed,
-      isNull,
-    );
-  });
+  testWidgets(
+    'the server decides the name length; its 400 stands at the field',
+    (tester) async {
+      final r = _repository()
+        ..statusWriteError = const SelfActionFailed(
+          ApiProblem(
+            status: 400,
+            code: 'validation_failed',
+            errors: [ProblemFieldError(pointer: '/name', code: 'too_long')],
+          ),
+        );
+      await _pump(tester, r);
+      await _tap(tester, 'status.addComponent');
+      await tester.enterText(_key('status.form.name'), 'x' * 201);
+      await tester.pumpAndSettle();
+      // No limit of its own: the form sends what the person typed.
+      await _tap(tester, 'confirm.submit');
+      expect(r.statusCalls.single.$1, 'createStatusComponent');
+      expect(
+        _in('status.form.name', find.text('This is too long for the server.')),
+        findsOneWidget,
+        reason: 'the form stays open with the server text at the name',
+      );
+      // A second attempt saves and closes the form.
+      await tester.enterText(_key('status.form.name'), 'Calendar');
+      await tester.pumpAndSettle();
+      expect(
+        _in('status.form.name', find.text('This is too long for the server.')),
+        findsNothing,
+      );
+      await _tap(tester, 'confirm.submit');
+      expect(r.statusCalls, hasLength(2));
+      expect(_key('status.form.name'), findsNothing);
+      expect(find.text('The status page is updated.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a refusal without a field of the form closes it and is reported',
+    (tester) async {
+      final r = _repository()
+        ..statusWriteError = const SelfActionFailed(
+          ApiProblem(status: 403, code: 'forbidden'),
+        );
+      await _pump(tester, r);
+      await _tap(tester, 'status.addComponent');
+      await tester.enterText(_key('status.form.name'), 'Calendar');
+      await tester.pumpAndSettle();
+      await _tap(tester, 'confirm.submit');
+      expect(_key('status.form.name'), findsNothing);
+      expect(find.text('The status page is updated.'), findsNothing);
+      expect(_key('self.notice'), findsOneWidget);
+    },
+  );
 
   testWidgets('a change sends the name and only what changed', (tester) async {
     final r = _repository();
@@ -367,6 +410,69 @@ void main() {
     expect(input.componentIds.toList(), [fakeApiComponent]);
     expect(input.bodyMd, 'Sync pauses briefly.');
     expect(input.startedAt, testNow);
+  });
+
+  testWidgets('a maintenance window sends its planned start in the time zone', (
+    tester,
+  ) async {
+    final r = _repository();
+    await _pump(tester, r);
+    await _tap(tester, 'status.openIncident');
+    expect(_key('status.form.start'), findsNothing, reason: 'an incident');
+    await _tap(tester, 'status.form.kind.maintenance');
+    await tester.enterText(_key('status.form.title'), 'Database upgrade');
+    await tester.enterText(_key('status.form.body'), 'Sync pauses briefly.');
+    expect(find.textContaining('Europe/Berlin'), findsOneWidget);
+    await tester.enterText(_key('status.form.start'), '2026-12-01 25:00');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the start as YYYY-MM-DD HH:MM.'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(_key('confirm.submit')).onPressed,
+      isNull,
+    );
+    await tester.enterText(_key('status.form.start'), '2026-12-01 22:00');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'confirm.submit');
+    final input = r.statusCalls.single.$2 as StatusIncidentCreate;
+    expect(input.kind, StatusIncidentKind.maintenance);
+    expect(input.startedAt, DateTime.utc(2026, 12, 1, 21));
+  });
+
+  test('the planned start reads the wall clock of the time zone', () {
+    expect(
+      statusPlannedStart('2026-12-01 22:00', 'Europe/Berlin'),
+      DateTime.utc(2026, 12, 1, 21),
+    );
+    // Summer time starts at 02:00 that day: 12:00 is 10:00 UTC.
+    expect(
+      statusPlannedStart('2026-03-29 12:00', 'Europe/Berlin'),
+      DateTime.utc(2026, 3, 29, 10),
+    );
+    // Before the change the offset is still one hour.
+    expect(
+      statusPlannedStart('2026-03-29 01:30', 'Europe/Berlin'),
+      DateTime.utc(2026, 3, 29, 0, 30),
+    );
+    expect(
+      statusPlannedStart('2026-10-25 12:00', 'Europe/Berlin'),
+      DateTime.utc(2026, 10, 25, 11),
+    );
+    expect(
+      statusPlannedStart('2026-07-01 09:15', 'America/New_York'),
+      DateTime.utc(2026, 7, 1, 13, 15),
+    );
+    expect(
+      statusPlannedStart('2026-07-01 09:15', 'Mars/Olympus'),
+      DateTime.utc(2026, 7, 1, 9, 15),
+    );
+    for (final bad in [
+      '2026-02-30 10:00',
+      '2026-12-01',
+      '2026-12-01 24:00',
+      'x',
+    ]) {
+      expect(statusPlannedStart(bad, 'UTC'), isNull, reason: bad);
+    }
   });
 
   testWidgets('an update sends its state and text', (tester) async {

@@ -396,4 +396,77 @@ void main() {
     expect(copied, [key]);
     expect(inCard(find.text('Copied')), findsOneWidget);
   });
+
+  testWidgets('Change sends only the changed address and event types', (
+    tester,
+  ) async {
+    repository.stepUpFresh = true;
+    await section(tester);
+    await tap(tester, 'subs.edit.sub-active');
+    final submit = find.byKey(const ValueKey('subs.editSubmit'));
+    expect(
+      tester.widget<FilledButton>(submit).onPressed,
+      isNull,
+      reason: 'nothing changed yet',
+    );
+    await type(tester, 'subs.editUrl', 'https://bridge.example.com/hooks/new');
+    await tap(tester, 'subs.editSubmit');
+
+    expect(
+      repository.calls.single,
+      'updateSubscription sub-active https://bridge.example.com/hooks/new  '
+      ' rotate=false',
+    );
+    expect(
+      inRow('sub-active', find.text('https://bridge.example.com/hooks/new')),
+      findsOneWidget,
+    );
+    expect(changes, 1);
+
+    await tap(tester, 'subs.edit.sub-active');
+    await tap(tester, 'subs.editEvent.message.updated');
+    await tap(tester, 'subs.editSubmit');
+    expect(
+      repository.calls.last,
+      'updateSubscription sub-active  message.created  rotate=false',
+    );
+  });
+
+  testWidgets('a refused change keeps the form open with the reason', (
+    tester,
+  ) async {
+    repository.stepUpFresh = true;
+    await section(tester);
+    await tap(tester, 'subs.edit.sub-active');
+    await type(tester, 'subs.editUrl', 'https://other.example.org/hooks');
+    await tap(tester, 'subs.editSubmit');
+    expect(find.byKey(const ValueKey('subs.editForm')), findsOneWidget);
+    expect(
+      find.text('The webhook target is not on the allow list'),
+      findsOneWidget,
+    );
+    expect(changes, 0);
+  });
+
+  testWidgets('Renew HMAC secret shows the new secret once', (tester) async {
+    await section(tester);
+    // Only a subscription that signs with v1 offers it.
+    expect(find.byKey(const ValueKey('subs.rotate.sub-active')), findsNothing);
+    await tap(tester, 'subs.rotate.sub-paused');
+    await tap(tester, 'confirm.submit');
+    await tap(tester, 'stepUp.continue');
+
+    expect(
+      repository.calls.single,
+      'updateSubscription sub-paused    rotate=true',
+    );
+    final secret = repository.handedOut.single;
+    expect(find.byKey(const ValueKey('hmac.secretDialog')), findsOneWidget);
+    expect(find.text(secret), findsOneWidget);
+    await tap(tester, 'hmac.secretClose');
+    for (final w in tester.allWidgets) {
+      expect(w.toStringDeep(), isNot(contains(secret)));
+    }
+    expect(changes, 1);
+  });
 }

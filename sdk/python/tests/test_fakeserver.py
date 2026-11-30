@@ -1016,3 +1016,19 @@ async def test_missing_heartbeats_close_4009_and_the_session_resumes(fake: FakeS
     again = await _resume(fake, session_id)
     assert (await again.until("resumed"))["op"] == "resumed"
     await again.ws.close()
+
+
+async def test_list_channel_threads_filters_by_state() -> None:
+    async with FakeServer(dpop=False) as fake:
+        forum = fake.add_forum("f", None)
+        first = {"first_message": {"client_msg_id": "0192f4a0-7b1c-7000-8000-000000000001"}}
+        second = {"first_message": {"client_msg_id": "0192f4a0-7b1c-7000-8000-000000000002"}}
+        for body in (first, second):
+            body["first_message"]["content_md"] = "x"
+        made = [fake.world.create_thread(str(forum), b)["thread"]["id"] for b in (first, second)]
+        fake.world.close_thread(made[0])
+        listed = {
+            s: [t["id"] for t in fake.world.channel_threads(str(forum), s)]
+            for s in ("open", "closed", None)
+        }
+    assert listed == {"open": [made[1]], "closed": [made[0]], None: [made[1], made[0]]}
