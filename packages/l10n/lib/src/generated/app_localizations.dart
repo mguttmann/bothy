@@ -6695,6 +6695,30 @@ abstract class AppLocalizations {
   /// **'Loading missing messages'**
   String get threadLoadingNewer;
 
+  /// History column of a chat this device does not hold when reading it failed; followed by Try again (issue 1153).
+  ///
+  /// In en, this message translates to:
+  /// **'This chat could not be loaded: {reason}'**
+  String threadLoadFailed(String reason);
+
+  /// Row at the top of the history when a page of older messages failed to load; followed by Try again (issue 1153).
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages could not be loaded: {reason}'**
+  String threadOlderFailed(String reason);
+
+  /// Reason of a failed load of the history when the server could not be reached.
+  ///
+  /// In en, this message translates to:
+  /// **'no connection'**
+  String get threadLoadNoConnection;
+
+  /// Button that loads the history again after a failed load.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get threadLoadTryAgain;
+
   /// History of a thread without messages.
   ///
   /// In en, this message translates to:
@@ -13535,6 +13559,12 @@ abstract class AppLocalizations {
   /// **'Try again'**
   String get mentionsRetry;
 
+  /// Badge of a mention after the read position of its chat on this device (issue 785).
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get mentionsUnread;
+
   /// Heading of the view D10 with the count of shown runs (01 section 5.1).
   ///
   /// In en, this message translates to:
@@ -13792,6 +13822,18 @@ abstract class AppLocalizations {
   /// **'No earlier sessions'**
   String get commandResumeEmpty;
 
+  /// Confirmation after /new (09 section 9.2); during a run it applies after that run.
+  ///
+  /// In en, this message translates to:
+  /// **'New session requested: the next run starts without the earlier session.'**
+  String get commandNewSessionSent;
+
+  /// Confirmation after /resume with the chosen earlier session (09 section 9.4).
+  ///
+  /// In en, this message translates to:
+  /// **'The next run continues the session {session}.'**
+  String commandResumeSent(String session);
+
   /// Line of the /status and /resume dialogs when the sessions of the thread could not be read (09 10.1).
   ///
   /// In en, this message translates to:
@@ -13851,6 +13893,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Earlier sessions ({count})'**
   String sessionAgentEarlier(int count);
+
+  /// Session column, agent part: the time span of an earlier session (09 section 9.3).
+  ///
+  /// In en, this message translates to:
+  /// **'{from} to {to}'**
+  String sessionAgentEarlierPeriod(String from, String to);
 
   /// Note when a built-in command the server's answers do not allow is sent (09 10.1: never sent as a message).
   ///

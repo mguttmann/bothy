@@ -215,7 +215,8 @@ final class FakeAgentInterface {
   }
 
   /// Ends the current session of [threadId] with [reason] and starts a new one, bound to
-  /// [externalRef] when given (`resetAgentSession`, `bindAgentSession`).
+  /// [externalRef] when given (`resetAgentSession`, `bindAgentSession`); each changed row
+  /// appends `agent_session.changed`.
   JsonMap replaceSession(
     String threadId,
     String agentId, {
@@ -229,9 +230,12 @@ final class FakeAgentInterface {
           ..['ended_at'] = world.stamp()
           ..['end_reason'] = reason
           ..['version'] = (s['version']! as int) + 1;
+        world.agentSessionChanged(s);
       }
     }
-    return _newSession(threadId, agentId, externalRef: externalRef);
+    final created = _newSession(threadId, agentId, externalRef: externalRef);
+    world.agentSessionChanged(created);
+    return created;
   }
 
   /// Adds an earlier session of [agentId] in [threadId] with [externalRef] (`/resume`

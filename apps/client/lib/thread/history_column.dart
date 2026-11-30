@@ -8,7 +8,9 @@ library;
 
 import 'dart:async';
 
+import 'package:api_client/api_client.dart' show ApiProblem;
 import 'package:design_system/design_system.dart';
+import 'package:dio/dio.dart' show DioException;
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -115,6 +117,18 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
   bool _loadingOlder = false;
   bool _threadRequested = false;
 
+  /// Why the thread itself could not be loaded, or null (issue 1153): the column then says
+  /// so and offers "Try again" instead of staying empty.
+  HistoryLoadFailure? _threadFailure;
+
+  /// Why the last older page could not be loaded, or null: the gap row then says so and
+  /// offers "Try again", and no automatic trigger (a frame, the list near its top) loads
+  /// again until the person asks or the connection returns, so a failing read never loops.
+  HistoryLoadFailure? _olderFailure;
+
+  /// The window and thread of the last build, for a reload when the connection returns.
+  ContiguousWindow? _window;
+
   /// The newest message of the open thread when the team was read last (09 3.9).
   int? _teamSeq;
 
@@ -199,20 +213,58 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
   }
 
   /// Loads the thread of this column, which the local database does not hold (15 11). A
-  /// refused or failed read leaves the column empty; the target check of the route shows
-  /// "Not found or no access" when the server answers so.
+  /// refused or failed read shows its reason with "Try again" ([_threadFailure]); the target
+  /// check of the route shows "Not found or no access" when the server answers `404`.
   Future<void> _loadThread() async {
     try {
       await ref.read(threadReadsProvider).loadThread(widget.threadId);
-    } on Object {
-      // Offline or refused: nothing to show yet.
+    } on Object catch (error, stack) {
+      final failure = _failed(error, stack);
+      if (mounted) setState(() => _threadFailure = failure);
     }
+  }
+
+  /// "Try again" of a failed thread or page, also when the connection returns.
+  void _retry() {
+    if (!mounted) return;
+    if (_threadFailure != null) {
+      setState(() => _threadFailure = null);
+      unawaited(_loadThread());
+    }
+    final window = _window;
+    if (_olderFailure != null && window != null) {
+      unawaited(_loadOlder(window, _lastThread, retry: true));
+    }
+  }
+
+  /// The failure of a read of this column: an expected error (a problem of the server, a lost
+  /// connection) gives its reason; anything else is a defect of the app, reported to the
+  /// error handler and shown as a general failure.
+  HistoryLoadFailure _failed(Object error, StackTrace stack) {
+    final expected = HistoryLoadFailure.of(error);
+    if (expected != null) return expected;
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'client',
+        context: ErrorDescription('while loading the history of a thread'),
+      ),
+    );
+    return const HistoryLoadFailure('internal_error');
   }
 
   // ---- paging, jump and read state (Design notes 1 and 2) ------------------------------
 
-  Future<void> _loadOlder(ContiguousWindow window, Thread? thread) async {
+  /// Loads the page before the window; after a failed page only a [retry] (the person's
+  /// "Try again", the connection returning) loads again.
+  Future<void> _loadOlder(
+    ContiguousWindow window,
+    Thread? thread, {
+    bool retry = false,
+  }) async {
     if (_loadingOlder || !mounted) return;
+    if (_olderFailure != null && !retry) return;
     final first = window.messages.isEmpty ? null : window.messages.first;
     final limit = ref.read(historyLimitProvider(_thread));
     if (window.messages.length >= limit) {
@@ -232,14 +284,16 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
       before = last.next;
     }
     _loadingOlder = true;
+    if (_olderFailure != null) setState(() => _olderFailure = null);
     try {
       await ref.read(threadReadsProvider).loadOlder(widget.threadId, before);
       if (!mounted) return;
       ref
           .read(historyLimitProvider(_thread).notifier)
           .atLeast(window.messages.length + historyPageSize);
-    } on Object {
-      // Offline or refused: the gap row stays and the next scroll tries again.
+    } on Object catch (error, stack) {
+      final failure = _failed(error, stack);
+      if (mounted) setState(() => _olderFailure = failure);
     } finally {
       _loadingOlder = false;
     }
@@ -264,8 +318,10 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
       ref
           .read(historyLimitProvider(_thread).notifier)
           .atLeast(window.messages.last.threadSeq.value - seq.value + 1);
-    } on Object {
-      // The message stays out of view; the history shows the newest messages.
+    } on Object catch (error, stack) {
+      // Refused or offline: the message stays out of view and the history shows the newest
+      // messages (ruling AUD-PKG-R2-01/B1); a defect is reported.
+      if (HistoryLoadFailure.of(error) == null) _failed(error, stack);
     }
   }
 
@@ -513,6 +569,11 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     final stored = ref.watch(storedThreadProvider(_thread));
     final thread = stored.value;
     ref.listen(syncNoticesProvider, (_, next) => _onNotice(next.value));
+    // A failed read loads again when the connection returns (issue 1153).
+    ref.listen(connectionStateProvider, (before, next) {
+      final live = next.value?.phase == ConnectionPhase.live;
+      if (live && before?.value?.phase != ConnectionPhase.live) _retry();
+    });
     if (thread != null) _lastThread = thread;
     final removed = _removed;
     if (removed != null) {
@@ -524,6 +585,16 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
         _threadRequested = true;
         unawaited(_loadThread());
       }
+      final failure = _threadFailure;
+      if (failure != null) {
+        return Center(
+          child: _LoadFailedRow(
+            key: const ValueKey('history.loadFailed'),
+            text: l.threadLoadFailed(failure.text(l)),
+            onRetry: _retry,
+          ),
+        );
+      }
       return const SizedBox.expand();
     }
     final channelId = thread.channelId.value;
@@ -533,6 +604,7 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     final config = ref.watch(appConfigProvider);
     final windowValue = ref.watch(threadWindowProvider(_thread));
     final window = windowValue.value ?? const ContiguousWindow(messages: []);
+    _window = window;
     if (window.messages.isNotEmpty) {
       _measurements.threadShown(_thread);
     } else if (windowValue.hasValue) {
@@ -645,7 +717,14 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
         : 'message.${widget.jumpTo!.value}';
 
     Widget row(BuildContext context, HistoryItem item) => switch (item) {
-      GapItem(:final before) => _GapRow(before: before),
+      GapItem(:final before) => switch (_olderFailure) {
+        final failure? when before => _LoadFailedRow(
+          key: const ValueKey('history.gapBefore.failed'),
+          text: l.threadOlderFailed(failure.text(l)),
+          onRetry: _retry,
+        ),
+        _ => _GapRow(before: before),
+      },
       // The anchor of a live box (M4-21): the collapsed line once the run ended.
       MessageItem(:final message) when message.kind == MessageKind.run =>
         Padding(
@@ -879,7 +958,17 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
               // CU-07: the chip of a run's computer session, under its live box (27 11).
               ComputerChipSlot(threadId: widget.threadId),
               Expanded(
-                child: items.isEmpty
+                child: items.isEmpty && _olderFailure != null
+                    // The newest page of a thread never opened here failed: its reason,
+                    // not "No messages yet".
+                    ? Center(
+                        child: _LoadFailedRow(
+                          key: const ValueKey('history.gapBefore.failed'),
+                          text: l.threadOlderFailed(_olderFailure!.text(l)),
+                          onRetry: _retry,
+                        ),
+                      )
+                    : items.isEmpty
                     ? Center(
                         key: const ValueKey('history.empty'),
                         child: Text(
@@ -1043,6 +1132,76 @@ class _MessageRow extends ConsumerWidget {
         for (final t in started)
           ThreadStarterLine(thread: t, onOpen: () => onOpenThread(t)),
       ],
+    );
+  }
+}
+
+/// Why a read of the history failed (issue 1153): the problem code of the server's answer
+/// with its reason, or `network` when no answer came.
+final class HistoryLoadFailure {
+  /// Creates the failure of [code] with [reason].
+  const HistoryLoadFailure(this.code, {this.reason});
+
+  /// The failure of an expected read error (an [ApiProblem], a [DioException]), or null for
+  /// any other error, which is a defect of the app.
+  static HistoryLoadFailure? of(Object error) {
+    final problem = error is ApiProblem ? error : ApiProblem.of(error);
+    if (problem != null) {
+      return HistoryLoadFailure(problem.code, reason: problem.reason);
+    }
+    if (error is! DioException) return null;
+    final response = error.response;
+    if (response == null) return const HistoryLoadFailure('network');
+    final answer = ApiProblem.fromResponse(response);
+    return HistoryLoadFailure(answer.code, reason: answer.reason);
+  }
+
+  /// The problem code, `network` without an answer.
+  final String code;
+
+  /// The named cause of the problem, or null.
+  final String? reason;
+
+  /// The reason in the language of [l].
+  String text(AppLocalizations l) => code == 'network'
+      ? l.threadLoadNoConnection
+      : problemText(l, code, reason: reason);
+}
+
+/// A failed load of the history: its reason and "Try again".
+class _LoadFailedRow extends StatelessWidget {
+  const _LoadFailedRow({super.key, required this.text, required this.onRetry});
+
+  final String text;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(DsSpace.s12),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: DsSpace.s8,
+        runSpacing: DsSpace.s6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              text,
+              style: dsTextStyle(DsType.bodySm)
+                  .copyWith(color: context.dsColors.textSecondary),
+            ),
+          ),
+          DsButton(
+            key: const ValueKey('history.loadFailed.retry'),
+            label: l.threadLoadTryAgain,
+            style: DsButtonStyle.secondary,
+            onPressed: onRetry,
+          ),
+        ],
+      ),
     );
   }
 }

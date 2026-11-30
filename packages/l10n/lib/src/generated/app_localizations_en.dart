@@ -4124,6 +4124,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get threadLoadingNewer => 'Loading missing messages';
 
   @override
+  String threadLoadFailed(String reason) {
+    return 'This chat could not be loaded: $reason';
+  }
+
+  @override
+  String threadOlderFailed(String reason) {
+    return 'Earlier messages could not be loaded: $reason';
+  }
+
+  @override
+  String get threadLoadNoConnection => 'no connection';
+
+  @override
+  String get threadLoadTryAgain => 'Try again';
+
+  @override
   String get threadEmpty => 'No messages yet';
 
   @override
@@ -8425,6 +8441,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mentionsRetry => 'Try again';
 
   @override
+  String get mentionsUnread => 'Unread';
+
+  @override
   String runningTitle(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -8593,6 +8612,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commandResumeEmpty => 'No earlier sessions';
 
   @override
+  String get commandNewSessionSent =>
+      'New session requested: the next run starts without the earlier session.';
+
+  @override
+  String commandResumeSent(String session) {
+    return 'The next run continues the session $session.';
+  }
+
+  @override
   String get commandSessionsFailed =>
       'The sessions could not be loaded. Try again.';
 
@@ -8625,6 +8653,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String sessionAgentEarlier(int count) {
     return 'Earlier sessions ($count)';
+  }
+
+  @override
+  String sessionAgentEarlierPeriod(String from, String to) {
+    return '$from to $to';
   }
 
   @override
