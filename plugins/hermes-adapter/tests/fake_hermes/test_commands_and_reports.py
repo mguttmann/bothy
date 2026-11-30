@@ -28,6 +28,8 @@ from fake_hermes_kit import (
 )
 from hermes_harness.fake_model import ScriptTurn
 
+from bothy_hermes_adapter.reports import COLLECT_NAME
+
 pytestmark = pytest.mark.anyio
 
 TODO = {
@@ -237,7 +239,8 @@ async def test_reports_from_hermes_send_and_cron(world: HermesWorld) -> None:
             await rig.until(lambda: len(fake.created_threads) == 2, "the cron report")
         except AssertionError:
             raise AssertionError(ran.stdout[-2000:] + gateway_log(rig)) from None
-        assert _post_texts(fake, 1, forum)
+        # Without a collect channel every cron run goes into one post of the home forum.
+        assert fake.thread(fake.created_threads[1])["title"] == COLLECT_NAME
         assert any("All disks have room." in t for t in _post_texts(fake, 1, forum))
         assert _agents(rig)[-1].startswith("hermes-adapter-standalone/")
         # The gateway's own scheduler fires a due job: the live adapter posts it (no standalone).
@@ -252,12 +255,32 @@ async def test_reports_from_hermes_send_and_cron(world: HermesWorld) -> None:
         made = await _python(rig, code)
         assert made.returncode == 0, made.stderr[-3000:]
         try:
-            await rig.until(lambda: len(fake.created_threads) == 3, "the scheduler's report")
+            await rig.until(lambda: len(_post_texts(fake, 1, forum)) == 2, "the scheduler's report")
         except AssertionError:
             raise AssertionError(gateway_log(rig)) from None
-        assert any("All disks have room." in t for t in _post_texts(fake, 2, forum))
-        assert _agents(rig)[-1].startswith("hermes-adapter/"), gateway_log(rig)
+        assert len(fake.created_threads) == 2
         assert "falling back to standalone" not in gateway_log(rig)
+        live = [q for q in rig.requests("createMessage") if q.path.endswith("/messages")][-1]
+        assert live.headers.get("user-agent", "").startswith("hermes-adapter/"), gateway_log(rig)
+        # A channel named Cronjobs collects the runs instead, one post per job.
+        collect = fake.add_forum("collect", None)
+        fake.name_channel(collect, COLLECT_NAME)
+        due = (datetime.now(UTC) + timedelta(seconds=2)).isoformat()
+        code = (
+            "import json\n"
+            "from tools.cronjob_tools import cronjob\n"
+            f"made = json.loads(cronjob(action='create', schedule='{due}', name='later',\n"
+            f"    no_agent=True, script='report.py', deliver='{PLATFORM_KEY}'))\n"
+            "assert made.get('success'), made\n"
+        )
+        made = await _python(rig, code)
+        assert made.returncode == 0, made.stderr[-3000:]
+        try:
+            await rig.until(lambda: len(fake.created_threads) == 3, "the collected report")
+        except AssertionError:
+            raise AssertionError(gateway_log(rig)) from None
+        post = fake.thread(fake.created_threads[2])
+        assert (post["channel_id"], post["title"]) == (str(collect), "later")
 
 
 def _post_texts(fake: Any, index: int, forum: Any) -> list[str]:
@@ -305,7 +328,7 @@ class Handler:
         self.calls.append(["answer", text])
         return "a-1"
 
-    async def on_report(self, chat, thread, text):
+    async def on_report(self, chat, thread, text, job_id=None):
         self.calls.append(["report", text])
         return "r-1"
 
@@ -388,7 +411,7 @@ class Handler:
         self.calls.append(["answer", text])
         return "a-1"
 
-    async def on_report(self, chat, thread, text):
+    async def on_report(self, chat, thread, text, job_id=None):
         self.calls.append(["report", text])
         return "r-1"
 
