@@ -3249,5 +3249,12 @@
   "adminPersonProfileSaved": "Das Profil von {name} wurde gespeichert.",
   "adminDayPick": "Tag wählen",
   "adminDayInPast": "Wähle heute oder einen späteren Tag.",
-  "adminPersonProfileSave": "Speichern"
+  "adminPersonProfileSave": "Speichern",
+  "statusPlannedStart": "Geplanter Beginn (optional)",
+  "statusPlannedStartHint": "JJJJ-MM-TT HH:MM in {timeZone}; leer beginnt jetzt.",
+  "statusPlannedStartInvalid": "Gib den Beginn als JJJJ-MM-TT HH:MM ein.",
+  "instanceProviderStale": "Jemand anderes hat diesen Anmeldeanbieter geändert, seit du ihn geöffnet hast. Nichts wurde gespeichert; lade neu, um vom aktuellen Stand aus zu beginnen.",
+  "instanceProviderGone": "Dieser Anmeldeanbieter wurde gelöscht, seit du ihn geöffnet hast. Nichts wurde gespeichert.",
+  "adminUnknownValue": "Unbekannt",
+  "adminUnknownSubject": "Unbekannt ({id})"
 }

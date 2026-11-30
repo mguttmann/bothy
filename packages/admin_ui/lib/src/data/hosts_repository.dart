@@ -51,7 +51,11 @@ enum HostLlmLogin {
   personal('personal'),
 
   /// An organization API key of the host service.
-  organization('organization');
+  organization('organization'),
+
+  /// A value of a newer server this build does not know; shown as unknown, never as `none`
+  /// (issue #1206), and never sent.
+  unknown('unknown');
 
   const HostLlmLogin(this.wire);
 
@@ -844,6 +848,8 @@ final class ApiHostsRepository implements HostsRepository {
     HostLlmLogin.none => LlmCredentials.none,
     HostLlmLogin.personal => LlmCredentials.personal,
     HostLlmLogin.organization => LlmCredentials.organization,
+    // Never sent (issue #1206).
+    HostLlmLogin.unknown => throw ArgumentError.value(login, 'login'),
   };
 
   static HostPairingCodeInfo _code(HostPairingCode c) => HostPairingCodeInfo(
@@ -852,7 +858,9 @@ final class ApiHostsRepository implements HostsRepository {
     expiresAt: c.expiresAt,
   );
 
-  static const Map<String, String> _checks = {
+  /// The wire name (`hd1_user`) of each generated check value (`hd1User`); held equal to the
+  /// host service's checks by test/data/server_value_lists_test.dart.
+  static const Map<String, String> doctorCheckNames = {
     'hd1User': 'hd1_user',
     'hd2Groups': 'hd2_groups',
     'hd3Sudo': 'hd3_sudo',
@@ -888,7 +896,8 @@ final class ApiHostsRepository implements HostsRepository {
     llmLogin: switch (h.llmCredentials) {
       LlmCredentials.personal => HostLlmLogin.personal,
       LlmCredentials.organization => HostLlmLogin.organization,
-      _ => HostLlmLogin.none,
+      LlmCredentials.none => HostLlmLogin.none,
+      _ => HostLlmLogin.unknown,
     },
     credentialHolderId: h.credentialHolderId,
     declaredServerHost: h.declaredServerHost,
@@ -902,7 +911,7 @@ final class ApiHostsRepository implements HostsRepository {
     doctor: [
       for (final d in h.doctor)
         HostDoctorEntry(
-          check: _checks[d.check.name] ?? d.check.name,
+          check: doctorCheckNames[d.check.name] ?? d.check.name,
           ok: d.ok,
           code: d.code,
           sessionUser: d.sessionUser,

@@ -20,6 +20,7 @@ String levelLabel(AppLocalizations l, AccessLevel level) => switch (level) {
   AccessLevel.read => l.adminLevelRead,
   AccessLevel.write => l.adminLevelWrite,
   AccessLevel.trigger => l.adminLevelTrigger,
+  AccessLevel.unknown => l.adminUnknownValue,
 };
 
 /// The label of [capability], for example "Upload files".
@@ -30,6 +31,7 @@ String capabilityLabel(AppLocalizations l, AccessCapability capability) =>
       AccessCapability.export => l.adminCapabilityExport,
       AccessCapability.manage => l.adminCapabilityManage,
       AccessCapability.terminal => l.adminCapabilityTerminal,
+      AccessCapability.unknown => l.adminUnknownValue,
     };
 
 /// The level with its capabilities, for example "Trigger agents, Upload files".

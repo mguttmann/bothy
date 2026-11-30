@@ -39,6 +39,10 @@ enum AdminPersonStatus {
 
   /// Deleted.
   deleted,
+
+  /// A state of a newer server this build does not know; shown as unknown, never read as
+  /// another state (06 additive enums, issue #1206).
+  unknown,
 }
 
 /// One person as the administration shows it (`User`).
@@ -1235,6 +1239,7 @@ final class ApiAdminRepository implements AdminRepository {
         AdminPersonStatus.active => UserStatus.active,
         AdminPersonStatus.disabled => UserStatus.disabled,
         AdminPersonStatus.deleted => UserStatus.deleted,
+        AdminPersonStatus.unknown => throw ArgumentError.value(status),
       },
     )).data!;
     return AdminPage([
@@ -1717,7 +1722,8 @@ final class ApiAdminRepository implements AdminRepository {
       UserStatus.pending => AdminPersonStatus.pending,
       UserStatus.disabled => AdminPersonStatus.disabled,
       UserStatus.deleted => AdminPersonStatus.deleted,
-      _ => AdminPersonStatus.active,
+      UserStatus.active => AdminPersonStatus.active,
+      _ => AdminPersonStatus.unknown,
     },
     isOwner: u.isOwner,
     createdAt: u.createdAt,

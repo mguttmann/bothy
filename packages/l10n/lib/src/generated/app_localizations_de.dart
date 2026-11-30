@@ -12421,4 +12421,32 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get adminPersonProfileSave => 'Speichern';
+
+  @override
+  String get statusPlannedStart => 'Geplanter Beginn (optional)';
+
+  @override
+  String statusPlannedStartHint(String timeZone) {
+    return 'JJJJ-MM-TT HH:MM in $timeZone; leer beginnt jetzt.';
+  }
+
+  @override
+  String get statusPlannedStartInvalid =>
+      'Gib den Beginn als JJJJ-MM-TT HH:MM ein.';
+
+  @override
+  String get instanceProviderStale =>
+      'Jemand anderes hat diesen Anmeldeanbieter geändert, seit du ihn geöffnet hast. Nichts wurde gespeichert; lade neu, um vom aktuellen Stand aus zu beginnen.';
+
+  @override
+  String get instanceProviderGone =>
+      'Dieser Anmeldeanbieter wurde gelöscht, seit du ihn geöffnet hast. Nichts wurde gespeichert.';
+
+  @override
+  String get adminUnknownValue => 'Unbekannt';
+
+  @override
+  String adminUnknownSubject(String id) {
+    return 'Unbekannt ($id)';
+  }
 }

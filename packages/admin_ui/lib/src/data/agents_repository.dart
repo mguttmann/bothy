@@ -199,7 +199,7 @@ final class AgentRecord {
   /// When the mode last changed, or null.
   final DateTime? modeChangedAt;
 
-  /// `chat`, `scoped` or `host`.
+  /// `chat`, `scoped` or `host`; `unknown` for a class of a newer server (issue #1206).
   final String toolClass;
 
   /// The reported state of the runtime.
@@ -765,7 +765,9 @@ AgentRecord agentRecordOf(Agent a) {
     toolClass: switch (a.toolClass) {
       ToolClass.scoped => 'scoped',
       ToolClass.host => 'host',
-      _ => 'chat',
+      ToolClass.chat => 'chat',
+      // Never read as chat (issue #1206); the agent page names it unknown.
+      _ => 'unknown',
     },
     runtime: AgentRuntimeInfo(
       state: _state(p.state),

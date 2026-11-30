@@ -65,7 +65,7 @@ import 'admin_routes.dart';
 /// and the editing of a built-in agent on its card (A1-09).
 ///
 /// The body holds no permission logic: a screen the server refuses shows the server's reason
-/// (15 1 principle 1). A section without a screen shows the people list, as the shell does.
+/// (15 1 principle 1). Every section has its screen; a new section without one fails to compile.
 ///
 /// Example:
 /// ```dart
@@ -325,7 +325,7 @@ class AdminBody extends StatelessWidget {
         clock: clock,
         onChanged: changed,
       ),
-      _ => PeopleList(
+      AdminSection.people => PeopleList(
         repository: r,
         timeZone: timeZone,
         onOpen: (p) => onNavigate(AdminLocation(AdminSection.people, id: p)),

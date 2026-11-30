@@ -12350,4 +12350,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminPersonProfileSave => 'Save';
+
+  @override
+  String get statusPlannedStart => 'Planned start (optional)';
+
+  @override
+  String statusPlannedStartHint(String timeZone) {
+    return 'YYYY-MM-DD HH:MM in $timeZone; empty starts now.';
+  }
+
+  @override
+  String get statusPlannedStartInvalid =>
+      'Enter the start as YYYY-MM-DD HH:MM.';
+
+  @override
+  String get instanceProviderStale =>
+      'Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.';
+
+  @override
+  String get instanceProviderGone =>
+      'This login provider was deleted since you opened it. Nothing was saved.';
+
+  @override
+  String get adminUnknownValue => 'Unknown';
+
+  @override
+  String adminUnknownSubject(String id) {
+    return 'Unknown ($id)';
+  }
 }

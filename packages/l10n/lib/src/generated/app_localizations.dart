@@ -19621,6 +19621,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save'**
   String get adminPersonProfileSave;
+
+  /// Status page, owner: field of the maintenance form with the planned start of the window (issue 792).
+  ///
+  /// In en, this message translates to:
+  /// **'Planned start (optional)'**
+  String get statusPlannedStart;
+
+  /// Status page, owner: hint below the planned start of a maintenance window.
+  ///
+  /// In en, this message translates to:
+  /// **'YYYY-MM-DD HH:MM in {timeZone}; empty starts now.'**
+  String statusPlannedStartHint(String timeZone);
+
+  /// Status page, owner: the planned start is no date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the start as YYYY-MM-DD HH:MM.'**
+  String get statusPlannedStartInvalid;
+
+  /// Login provider form: the provider changed since the form opened (updated_at differs); the change was not sent (issue 1208).
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.'**
+  String get instanceProviderStale;
+
+  /// Login provider form: the provider no longer exists; the change was not sent (issue 1208).
+  ///
+  /// In en, this message translates to:
+  /// **'This login provider was deleted since you opened it. Nothing was saved.'**
+  String get instanceProviderGone;
+
+  /// Administration: a value of a newer server this version does not know (a person's state, a capability, an LLM login, a tool class, a scope); shown instead of reading it as another value (issue 1206).
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get adminUnknownValue;
+
+  /// Administration: the subject of a grant whose kind this version does not know, with its ID (issue 1206).
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown ({id})'**
+  String adminUnknownSubject(String id);
 }
 
 class _AppLocalizationsDelegate

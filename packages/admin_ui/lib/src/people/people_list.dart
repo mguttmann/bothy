@@ -26,6 +26,7 @@ String personStatusText(AppLocalizations l, AdminPersonStatus status) =>
       AdminPersonStatus.active => l.adminStatusActive,
       AdminPersonStatus.disabled => l.adminStatusDisabled,
       AdminPersonStatus.deleted => l.adminStatusDeleted,
+      AdminPersonStatus.unknown => l.adminUnknownValue,
     };
 
 /// The people of the instance: search and the state filter are request parameters of

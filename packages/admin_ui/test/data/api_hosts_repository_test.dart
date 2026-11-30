@@ -477,4 +477,21 @@ void main() {
       ),
     );
   });
+
+  test('an unknown LLM login stays unknown, never none (#1206)', () async {
+    adapter.answer = (o) =>
+        (200, {..._hostJson(_host), 'llm_credentials': 'federated_key'});
+    final host = await repository.host(_host);
+    expect(host.llmLogin, HostLlmLogin.unknown);
+    // It is never sent back as another login.
+    expect(
+      () => repository.setLlmLogin(
+        host,
+        HostLlmLogin.unknown,
+        reason: 'r',
+        purpose: 'p',
+      ),
+      throwsA(anything),
+    );
+  });
 }

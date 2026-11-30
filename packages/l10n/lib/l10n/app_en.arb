@@ -18368,5 +18368,45 @@
   "adminPersonProfileSave": "Save",
   "@adminPersonProfileSave": {
     "description": "Confirming button of the dialog that changes another person's profile."
+  },
+  "statusPlannedStart": "Planned start (optional)",
+  "@statusPlannedStart": {
+    "description": "Status page, owner: field of the maintenance form with the planned start of the window (issue 792)."
+  },
+  "statusPlannedStartHint": "YYYY-MM-DD HH:MM in {timeZone}; empty starts now.",
+  "@statusPlannedStartHint": {
+    "description": "Status page, owner: hint below the planned start of a maintenance window.",
+    "placeholders": {
+      "timeZone": {
+        "type": "String",
+        "example": "Europe/Berlin"
+      }
+    }
+  },
+  "statusPlannedStartInvalid": "Enter the start as YYYY-MM-DD HH:MM.",
+  "@statusPlannedStartInvalid": {
+    "description": "Status page, owner: the planned start is no date and time."
+  },
+  "instanceProviderStale": "Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.",
+  "@instanceProviderStale": {
+    "description": "Login provider form: the provider changed since the form opened (updated_at differs); the change was not sent (issue 1208)."
+  },
+  "instanceProviderGone": "This login provider was deleted since you opened it. Nothing was saved.",
+  "@instanceProviderGone": {
+    "description": "Login provider form: the provider no longer exists; the change was not sent (issue 1208)."
+  },
+  "adminUnknownValue": "Unknown",
+  "@adminUnknownValue": {
+    "description": "Administration: a value of a newer server this version does not know (a person's state, a capability, an LLM login, a tool class, a scope); shown instead of reading it as another value (issue 1206)."
+  },
+  "adminUnknownSubject": "Unknown ({id})",
+  "@adminUnknownSubject": {
+    "description": "Administration: the subject of a grant whose kind this version does not know, with its ID (issue 1206).",
+    "placeholders": {
+      "id": {
+        "type": "String",
+        "example": "0192f4a0-7b1c-7a00-8b00-000000000001"
+      }
+    }
   }
 }
