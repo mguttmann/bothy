@@ -91,6 +91,8 @@ def sync_detailed(
 ) -> Response[Any | Problem]:
     """Leave a direct message channel
 
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -123,6 +125,8 @@ def sync(
 ) -> Any | Problem | None:
     """Leave a direct message channel
 
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -149,6 +153,8 @@ async def asyncio_detailed(
     idempotency_key: UUID | Unset = UNSET,
 ) -> Response[Any | Problem]:
     """Leave a direct message channel
+
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -179,6 +185,8 @@ async def asyncio(
     idempotency_key: UUID | Unset = UNSET,
 ) -> Any | Problem | None:
     """Leave a direct message channel
+
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
 
     Args:
         channel_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

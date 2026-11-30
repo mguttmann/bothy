@@ -13,6 +13,21 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// UpdateIdentityProviderWithResponse Change an identity provider
+//
+// Changes an identity provider; absent members stay. Setting `enabled` to true on a `trusted_header` provider while the public listener is not bound to a loopback address is refused with `409 conflict`, `reason: trusted_header_requires_loopback` and a `hint` naming `server.listen_addr` (08, 2.4 rule 1). Disabling a provider ends the sessions of its identities (08, 3.3).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /identity-providers/{provider_id} (the `UpdateIdentityProvider` operationId).
+func (c *ClientWithResponses) UpdateIdentityProviderWithResponse(ctx context.Context, providerId ProviderIdPath, params *UpdateIdentityProviderParams, body UpdateIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIdentityProviderResponse, error) {
+	rsp, err := c.UpdateIdentityProvider(ctx, providerId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateIdentityProviderResponse(rsp)
+}
+
 // ListImportsWithResponse List import sources
 //
 // Returns a wrapper object for the known response body format(s).
@@ -665,6 +680,8 @@ func (c *ClientWithResponses) ApprovePairingWithResponse(ctx context.Context, pa
 }
 
 // ListMyDmsWithResponse List own direct message channels
+//
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
 //
 // Returns a wrapper object for the known response body format(s).
 //

@@ -12366,4 +12366,20 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'Die Abrechnungsquelle ist unbekannt';
+
+  @override
+  String adminHookReasonGapRange(int from, int to) {
+    return 'Eine Lücke: die Ereignisse $from bis $to haben das Ereignisprotokoll verlassen, bevor sie zugestellt wurden.';
+  }
+
+  @override
+  String get adminHookReasonRetryMaxAge =>
+      'Ein Ereignis konnte innerhalb der Wiederholungsfrist nicht zugestellt werden.';
+
+  @override
+  String get adminHookReasonMaxPending =>
+      'Vom Server pausiert: zu viele Zustellungen warten.';
+
+  @override
+  String get adminHookReasonUninstalled => 'Die App wurde deinstalliert.';
 }

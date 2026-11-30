@@ -74,9 +74,13 @@ func TestOpen_HappyPathShell(t *testing.T) {
 	if err := w.h1.VerifyToken(g.SessionToken, ids.MustParse(sid)); err != nil {
 		t.Fatalf("the token does not verify with the key set of hello: %v", err)
 	}
-	// With H1 on Accept the session becomes active after the start frame.
+	// With H1 on Accept the session becomes active after the start frame. The body leaves out the
+	// deprecated cols and rows: the size travels only in the start frame (issue 1120).
 	w.h1.Default(fakehost.Script{Kind: fakehost.Accept})
-	g2 := w.opened(w.alex, w.r1, openBody("shell"))
+	unsized := openBody("shell")
+	delete(unsized, "cols")
+	delete(unsized, "rows")
+	g2 := w.opened(w.alex, w.r1, unsized)
 	d := w.device(w.alex, g2.Session.ID, fakehost.DeviceParams{})
 	w.handshake(d, g2.SessionToken)
 	w.waitState(g2.Session.ID, "active")

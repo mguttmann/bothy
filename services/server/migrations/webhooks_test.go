@@ -36,6 +36,9 @@ func TestWebhookTablesMatchDataModel(t *testing.T) {
 		{"created_by", "uuid", false, ""},
 		{"created_at", ts, false, "now()"},
 		{"disabled_at", ts, true, ""},
+		{"state_cause", "text", true, ""},
+		{"gap_from_seq", "bigint", true, ""},
+		{"gap_to_seq", "bigint", true, ""},
 	}
 	deliveries := []principalColumn{
 		{"id", "uuid", false, ""},
@@ -61,6 +64,10 @@ func TestWebhookTablesMatchDataModel(t *testing.T) {
 			"CHECK (((app_installation_id IS NULL) <> (agent_id IS NULL)))",
 			"CHECK ((hmac_enabled OR (hmac_generation = 0)))",
 			"CHECK ((state = ANY (ARRAY['active'::text, 'paused'::text, 'disabled'::text])))",
+			// 00131 (issue 803): the cause of the state and the lost range of a gap.
+			"CHECK ((((state_cause IS NULL) OR (state_cause = ANY (ARRAY['gone'::text, 'max_consecutive_failures'::text, 'retry_max_age'::text, " +
+				"'gap'::text, 'max_pending'::text, 'app_uninstalled'::text]))) AND ((gap_from_seq IS NULL) = (gap_to_seq IS NULL)) AND " +
+				"((gap_from_seq IS NULL) OR (state_cause = 'gap'::text))))",
 			"FOREIGN KEY (agent_id) REFERENCES agents(principal_id) ON DELETE CASCADE",
 			"FOREIGN KEY (app_installation_id) REFERENCES app_installations(id) ON DELETE CASCADE",
 			"FOREIGN KEY (created_by) REFERENCES principals(id) ON DELETE RESTRICT",
@@ -119,6 +126,14 @@ func TestWebhookTablesMatchDataModel(t *testing.T) {
 	wantCheckViolation(t, exec(app, ins, sub, inst, nil, false, 1, robin), "generation without hmac")
 	mustExec(t, app, ins, sub, inst, nil, true, 1, robin)
 	wantCheckViolation(t, exec(app, `UPDATE webhook_subscriptions SET state = 'gone' WHERE id = $1`, sub), "unknown state")
+	// 00131 (AUD-PKG-Q11-server-contract-api, issue 803): the system cause of the state, and the
+	// lost range only with the cause gap.
+	cause := `UPDATE webhook_subscriptions SET state_cause = $2, gap_from_seq = $3, gap_to_seq = $4 WHERE id = $1`
+	wantCheckViolation(t, exec(app, cause, sub, "owner_pause", nil, nil), "unknown cause")
+	wantCheckViolation(t, exec(app, cause, sub, "gone", 3, 5), "lost range without gap")
+	wantCheckViolation(t, exec(app, cause, sub, "gap", 3, nil), "half a lost range")
+	mustExec(t, app, cause, sub, "gap", 3, 5)
+	mustExec(t, app, cause, sub, "app_uninstalled", nil, nil)
 	dins := `INSERT INTO webhook_deliveries (id, subscription_id, event_seq, event_id, status) VALUES ($1, $2, $3, $4, $5)`
 	mustExec(t, app, dins, "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f9d01", sub, 7, "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f9e01", "pending")
 	wantState(t, exec(app, dins, "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f9d02", sub, 7, "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f9e01", "pending"), "23505", "second row of one event")

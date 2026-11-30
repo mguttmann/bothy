@@ -73,9 +73,6 @@ class _AppSubscriptionsSectionState extends State<AppSubscriptionsSection>
   List<AppSubscription>? _subs;
   ApiProblem? _problem;
 
-  // The newest delivery of each disabled subscription, the source of its reason (Ruling 4).
-  Map<String, AppDelivery?> _newest = const {};
-
   @override
   void initState() {
     super.initState();
@@ -91,40 +88,14 @@ class _AppSubscriptionsSectionState extends State<AppSubscriptionsSection>
   Future<void> _load() async {
     try {
       final subs = await widget.repository.subscriptions(widget.app.id);
-      final newest = <String, AppDelivery?>{};
-      for (final s in subs) {
-        if (s.state != SubscriptionState.disabled) continue;
-        newest[s.id] = await _newestOf(s.id);
-      }
       if (mounted) {
         setState(() {
           _subs = subs;
-          _newest = newest;
           _problem = null;
         });
       }
     } on Object catch (e) {
       if (mounted) setState(() => _problem = loadProblem(e));
-    }
-  }
-
-  /// The newest finished (`failed` or `dead`) delivery on the first page of
-  /// [subscriptionId], or null when there is none or the list is refused (the reason then
-  /// falls back to the failures in a row). The server lists by sequence, newest first, and the
-  /// events after the one that ended the subscription still wait as `pending`, so the newest
-  /// row alone would hide the cause.
-  Future<AppDelivery?> _newestOf(String subscriptionId) async {
-    try {
-      final page = await widget.repository.deliveries(subscriptionId);
-      return page.items
-          .where(
-            (d) =>
-                d.status == DeliveryStatus.failed ||
-                d.status == DeliveryStatus.dead,
-          )
-          .firstOrNull;
-    } on Object {
-      return null;
     }
   }
 
@@ -320,6 +291,7 @@ class _AppSubscriptionsSectionState extends State<AppSubscriptionsSection>
     final secondary = dsTextStyle(DsType.bodySm)
         .copyWith(color: colors.textSecondary);
     final disabled = s.state == SubscriptionState.disabled;
+    final reason = stateReasonText(l, s);
     final details = [
       l.adminHookEvents(s.eventTypes.join(', ')),
       if (s.consecutiveFailures > 0) l.adminHookFailures(s.consecutiveFailures),
@@ -389,9 +361,9 @@ class _AppSubscriptionsSectionState extends State<AppSubscriptionsSection>
             spacing: DsSpace.s12,
             children: [for (final d in details) Text(d, style: secondary)],
           ),
-          if (disabled)
+          if (reason != null)
             Text(
-              disabledReasonText(l, s, _newest[s.id]),
+              reason,
               key: ValueKey('subs.reason.${s.id}'),
               style: dsTextStyle(DsType.body)
                   .copyWith(color: colors.textPrimary),

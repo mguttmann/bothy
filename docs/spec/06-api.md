@@ -727,7 +727,9 @@ request per subscription. Delivery, retry, verification at the receiver and inco
    and the warning of the Python and TypeScript SDKs on the headers. Not built: the server sends
    none of the three headers, because nothing on the route path reads `x-deprecated-at` or
    `x-sunset`; no operation is deprecated today. Plan row V3-20 builds the headers before
-   the first operation is marked.
+   the first operation is marked. Deprecated members: `cols` and `rows` of `TerminalSessionOpen`
+   and `TerminalSessionAttach`, optional request members the server ignores
+   (AUD-PKG-Q11-server-contract-api, issue 1120; the size travels in the `start` frame, 24 5.4).
 5. **Major versions overlap.** Server releases that offer `v2` keep serving `v1` for
    at least `api.major_version_overlap` from the first release with `v2`. Reason: apps from the
    stores and self-hosted servers are not updated at the same time.

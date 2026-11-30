@@ -27,7 +27,8 @@ FOR UPDATE OF s;
 UPDATE webhook_subscriptions SET url = @url, event_types = @event_types, signing_key_kid = @signing_key_kid,
     hmac_generation = @hmac_generation, hmac_rotated_at = sqlc.narg(hmac_rotated_at), state = @state,
     consecutive_failures = @consecutive_failures, last_delivered_seq = @last_delivered_seq,
-    disabled_at = sqlc.narg(disabled_at)
+    disabled_at = sqlc.narg(disabled_at), state_cause = sqlc.narg(state_cause), gap_from_seq = sqlc.narg(gap_from_seq),
+    gap_to_seq = sqlc.narg(gap_to_seq)
 WHERE id = @id;
 
 -- name: DeleteSubscription :execrows

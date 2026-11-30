@@ -73,7 +73,8 @@ func (r *Repository) UpdateSubscription(ctx context.Context, s app.SubscriptionR
 	n, err := q.UpdateSubscription(ctx, sqlcgen.UpdateSubscriptionParams{
 		ID: uuid(s.ID), Url: s.URL, EventTypes: nonNil(s.EventTypes), SigningKeyKid: s.SigningKeyKID, HmacGeneration: gen,
 		HmacRotatedAt: timestamp(s.HMACRotatedAt), State: string(s.State), ConsecutiveFailures: failures,
-		LastDeliveredSeq: s.LastDeliveredSeq, DisabledAt: timestamp(s.DisabledAt),
+		LastDeliveredSeq: s.LastDeliveredSeq, DisabledAt: timestamp(s.DisabledAt), StateCause: optionalText(s.StateCause),
+		GapFromSeq: optionalSeq(s.GapFromSeq), GapToSeq: optionalSeq(s.GapToSeq),
 	})
 	return affected(n, err, "updating a subscription")
 }
@@ -309,9 +310,13 @@ func toSubscription(s sqlcgen.WebhookSubscription, appID ids.ID) app.Subscriptio
 		EventTypes: nonNil(s.EventTypes), SigningKeyKID: s.SigningKeyKid, HMACEnabled: s.HmacEnabled,
 		HMACGeneration: int(s.HmacGeneration), HMACRotatedAt: timeOf(s.HmacRotatedAt), State: domain.SubscriptionState(s.State),
 		ConsecutiveFailures: int(s.ConsecutiveFailures), LastDeliveredSeq: s.LastDeliveredSeq, CreatedBy: ids.ID(s.CreatedBy.Bytes),
-		CreatedAt: s.CreatedAt.Time, DisabledAt: timeOf(s.DisabledAt),
+		CreatedAt: s.CreatedAt.Time, DisabledAt: timeOf(s.DisabledAt), StateCause: s.StateCause.String,
+		GapFromSeq: s.GapFromSeq.Int64, GapToSeq: s.GapToSeq.Int64,
 	}
 }
+
+// optionalSeq is a sequence number as a nullable bigint: NULL for zero.
+func optionalSeq(seq int64) pgtype.Int8 { return pgtype.Int8{Int64: seq, Valid: seq != 0} }
 
 // toDelivery converts a row of webhook_deliveries.
 func toDelivery(d sqlcgen.WebhookDelivery) app.DeliveryRecord {

@@ -29,6 +29,11 @@ type SubscriptionRecord struct {
 	CreatedAt           time.Time
 	// DisabledAt is zero while the subscription is not disabled.
 	DisabledAt time.Time
+	// StateCause is the system cause of the current state (a domain.SubscriptionEvent cause or
+	// domain.CauseAppUninstalled); "" after an owner change. GapFromSeq and GapToSeq are the lost
+	// range of the cause gap and zero otherwise (AUD-PKG-Q11-server-contract-api, issue 803).
+	StateCause           string
+	GapFromSeq, GapToSeq int64
 }
 
 // DeliveryRecord is a row of webhook_deliveries; zero values stand for NULL.

@@ -23,6 +23,9 @@ part 'webhook_subscription.g.dart';
 /// * [signingKeyKid]
 /// * [createdAt] - RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
 /// * [disabledAt] - RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
+/// * [stateCause] - Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
+/// * [gapFromSeq] - First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+/// * [gapToSeq] - Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
 @BuiltValue()
 abstract class WebhookSubscription
     implements Built<WebhookSubscription, WebhookSubscriptionBuilder> {
@@ -65,6 +68,19 @@ abstract class WebhookSubscription
   /// RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
   @BuiltValueField(wireName: r'disabled_at')
   DateTime? get disabledAt;
+
+  /// Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
+  @BuiltValueField(wireName: r'state_cause')
+  WebhookSubscriptionStateCauseEnum? get stateCause;
+  // enum stateCauseEnum {  gone,  max_consecutive_failures,  retry_max_age,  gap,  max_pending,  app_uninstalled,  };
+
+  /// First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+  @BuiltValueField(wireName: r'gap_from_seq')
+  int? get gapFromSeq;
+
+  /// Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+  @BuiltValueField(wireName: r'gap_to_seq')
+  int? get gapToSeq;
 
   WebhookSubscription._();
 
@@ -156,6 +172,27 @@ class _$WebhookSubscriptionSerializer
       yield serializers.serialize(
         object.disabledAt,
         specifiedType: const FullType(DateTime),
+      );
+    }
+    if (object.stateCause != null) {
+      yield r'state_cause';
+      yield serializers.serialize(
+        object.stateCause,
+        specifiedType: const FullType(WebhookSubscriptionStateCauseEnum),
+      );
+    }
+    if (object.gapFromSeq != null) {
+      yield r'gap_from_seq';
+      yield serializers.serialize(
+        object.gapFromSeq,
+        specifiedType: const FullType(int),
+      );
+    }
+    if (object.gapToSeq != null) {
+      yield r'gap_to_seq';
+      yield serializers.serialize(
+        object.gapToSeq,
+        specifiedType: const FullType(int),
       );
     }
   }
@@ -267,6 +304,32 @@ class _$WebhookSubscriptionSerializer
           if (valueDes == null) continue;
           result.disabledAt = valueDes;
           break;
+        case r'state_cause':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(
+              WebhookSubscriptionStateCauseEnum,
+            ),
+          ) as WebhookSubscriptionStateCauseEnum?;
+          if (valueDes == null) continue;
+          result.stateCause = valueDes;
+          break;
+        case r'gap_from_seq':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
+          result.gapFromSeq = valueDes;
+          break;
+        case r'gap_to_seq':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
+          result.gapToSeq = valueDes;
+          break;
         default:
           unhandled.add(key);
           unhandled.add(value);
@@ -341,4 +404,39 @@ class WebhookSubscriptionSignatureSchemesEnum extends EnumClass {
       _$webhookSubscriptionSignatureSchemesEnumValues;
   static WebhookSubscriptionSignatureSchemesEnum valueOf(String name) =>
       _$webhookSubscriptionSignatureSchemesEnumValueOf(name);
+}
+
+/// Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
+class WebhookSubscriptionStateCauseEnum extends EnumClass {
+  @BuiltValueEnumConst(wireName: r'gone')
+  static const WebhookSubscriptionStateCauseEnum gone =
+      _$webhookSubscriptionStateCauseEnum_gone;
+  @BuiltValueEnumConst(wireName: r'max_consecutive_failures')
+  static const WebhookSubscriptionStateCauseEnum maxConsecutiveFailures =
+      _$webhookSubscriptionStateCauseEnum_maxConsecutiveFailures;
+  @BuiltValueEnumConst(wireName: r'retry_max_age')
+  static const WebhookSubscriptionStateCauseEnum retryMaxAge =
+      _$webhookSubscriptionStateCauseEnum_retryMaxAge;
+  @BuiltValueEnumConst(wireName: r'gap')
+  static const WebhookSubscriptionStateCauseEnum gap =
+      _$webhookSubscriptionStateCauseEnum_gap;
+  @BuiltValueEnumConst(wireName: r'max_pending')
+  static const WebhookSubscriptionStateCauseEnum maxPending =
+      _$webhookSubscriptionStateCauseEnum_maxPending;
+  @BuiltValueEnumConst(wireName: r'app_uninstalled')
+  static const WebhookSubscriptionStateCauseEnum appUninstalled =
+      _$webhookSubscriptionStateCauseEnum_appUninstalled;
+  @BuiltValueEnumConst(wireName: r'unknown_default_open_api', fallback: true)
+  static const WebhookSubscriptionStateCauseEnum unknownDefaultOpenApi =
+      _$webhookSubscriptionStateCauseEnum_unknownDefaultOpenApi;
+
+  static Serializer<WebhookSubscriptionStateCauseEnum> get serializer =>
+      _$webhookSubscriptionStateCauseEnumSerializer;
+
+  const WebhookSubscriptionStateCauseEnum._(String name) : super(name);
+
+  static BuiltSet<WebhookSubscriptionStateCauseEnum> get values =>
+      _$webhookSubscriptionStateCauseEnumValues;
+  static WebhookSubscriptionStateCauseEnum valueOf(String name) =>
+      _$webhookSubscriptionStateCauseEnumValueOf(name);
 }

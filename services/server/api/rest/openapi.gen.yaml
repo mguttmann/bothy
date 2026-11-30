@@ -8120,6 +8120,8 @@ paths:
       operationId: listMyDms
       summary: List own direct message channels
       tags: [Channels]
+      description: 'Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.'
+      x-availability: later
       x-authz-action: channel.read
       x-rate-limit-class: rl.read
       responses:
@@ -8171,8 +8173,10 @@ paths:
       summary: Open a direct message channel
       tags: [Channels]
       description: |-
-        Returns the existing channel with 200 when the same participants already have one. 403
-        `feature_disabled` when `dm.enabled` is off.
+        Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+        Once served, it returns the existing channel with 200 when the same participants already
+        have one and answers 403 `feature_disabled` while `dm.enabled` is off.
+      x-availability: later
       x-authz-action: dm.create
       x-rate-limit-class: rl.write
       parameters:
@@ -8236,6 +8240,8 @@ paths:
       operationId: leaveDm
       summary: Leave a direct message channel
       tags: [Channels]
+      description: 'Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.'
+      x-availability: later
       x-authz-action: dm.leave
       x-rate-limit-class: rl.write
       parameters:
@@ -30589,6 +30595,18 @@ components:
           $ref: '#/components/schemas/Timestamp'
         disabled_at:
           $ref: '#/components/schemas/Timestamp'
+        state_cause:
+          type: string
+          enum: [gone, max_consecutive_failures, retry_max_age, gap, max_pending, app_uninstalled]
+          description: 'Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.'
+        gap_from_seq:
+          type: integer
+          format: int64
+          description: First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+        gap_to_seq:
+          type: integer
+          format: int64
+          description: Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
     WebhookSubscriptionCreate:
       type: object
       additionalProperties: false
@@ -35972,7 +35990,7 @@ components:
     TerminalSessionOpen:
       type: object
       additionalProperties: false
-      required: [profile, cols, rows, client_ephemeral_key_hash]
+      required: [profile, client_ephemeral_key_hash]
       properties:
         profile:
           type: string
@@ -35985,10 +36003,20 @@ components:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         rows:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         client_ephemeral_key_hash:
           type: string
           pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'
@@ -36000,16 +36028,26 @@ components:
     TerminalSessionAttach:
       type: object
       additionalProperties: false
-      required: [cols, rows, client_ephemeral_key_hash]
+      required: [client_ephemeral_key_hash]
       properties:
         cols:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         rows:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         client_ephemeral_key_hash:
           type: string
           pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'

@@ -7,6 +7,29 @@ import (
 	"net/http"
 )
 
+type HandleOidcCallbackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers302 the parsed response headers for an HTTP 302 response
+	Headers302 *HandleOidcCallbackResponse302Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *HandleOidcCallbackResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *HandleOidcCallbackResponse401Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *HandleOidcCallbackResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *HandleOidcCallbackResponseDefaultHeaders
+}
+
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r HandleOidcCallbackResponse) GetApplicationproblemJSON400() *BadRequest {
 	return r.ApplicationproblemJSON400
@@ -25823,9 +25846,4 @@ type GetMySidebarResponse429Headers struct {
 	RateLimit       *string
 	RateLimitPolicy *string
 	RetryAfter      *int
-}
-
-// GetMySidebarResponseDefaultHeaders the declared response headers of an HTTP default response for GetMySidebar
-type GetMySidebarResponseDefaultHeaders struct {
-	CorrelationId *CorrelationId
 }

@@ -962,6 +962,7 @@ from .webhook_subscription_signature_schemes_item import (
     WebhookSubscriptionSignatureSchemesItem,
 )
 from .webhook_subscription_state import WebhookSubscriptionState
+from .webhook_subscription_state_cause import WebhookSubscriptionStateCause
 from .webhook_subscription_update import WebhookSubscriptionUpdate
 from .webhook_subscription_update_state import WebhookSubscriptionUpdateState
 
@@ -1898,6 +1899,7 @@ __all__ = (
     "WebhookSubscriptionList",
     "WebhookSubscriptionSignatureSchemesItem",
     "WebhookSubscriptionState",
+    "WebhookSubscriptionStateCause",
     "WebhookSubscriptionUpdate",
     "WebhookSubscriptionUpdateState",
 )
