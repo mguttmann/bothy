@@ -124,7 +124,8 @@ func (q *Queries) Next() Query {
 			out.MustFind = true
 		case ClassAssist:
 			out.Text, out.Limit = q.assist(lang), p.Defaults.AssistMaxCandidates
-		default:
+		case ClassOneWord, ClassTwoWords, ClassThreeWords, ClassNegation, ClassPrefix, ClassProbe, ClassAbsent:
+			// Classes holds no prefix or probe class; the word classes and the negation take words.
 			out.Band = Bands[pick(q.r.Float64(), p.ShareFrequent, p.ShareMedium, p.ShareRare)]
 			words := q.distinct(lang, out.Band, wordsOf[class])
 			out.Text = strings.Join(words, " ")
