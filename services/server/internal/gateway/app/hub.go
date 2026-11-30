@@ -79,6 +79,9 @@ type HubDeps struct {
 	// Metrics records the catch-up, the frames discarded at a 4014 close (M1-68); nil records
 	// nothing.
 	Metrics Metrics
+	// Spans gives the catch-up runner its own span per page read, linked to gateway.connect
+	// (signals.md 5.2); nil traces nothing of its own.
+	Spans RunnerSpans
 }
 
 // member is the hub's state of one registered connection. The hub's mutex guards the index
@@ -188,6 +191,9 @@ func NewHub(cfg HubConfig, d HubDeps) (*Hub, error) {
 		d.Clock = clock.System()
 	}
 	d.Metrics = orNop(d.Metrics)
+	if d.Spans == nil {
+		d.Spans = noSpans{}
+	}
 	return &Hub{
 		cfg: cfg, d: d, members: map[*Connection]*member{}, byPrincipal: map[ids.ID]map[*member]struct{}{},
 		bySpace: map[ids.ID]map[*member]struct{}{}, byChannel: map[ids.ID]map[*member]struct{}{},
@@ -294,8 +300,9 @@ func (h *Hub) Attach(ctx context.Context, c *Connection, from, head int64) error
 		return h.consumers.Attach(ctx, c, m.s, head)
 	}
 	// The runner outlives the identify or resume op: it drops the op's request memo, so every
-	// catch-up page reads the current rights version with its own memo (AZ-P9).
-	rctx, cancel := context.WithCancel(authorize.WithoutRequestScope(context.WithoutCancel(ctx)))
+	// catch-up page reads the current rights version with its own memo (AZ-P9), and the span
+	// gateway.connect, so every page read gets its own span linked to it (signals.md 5.2).
+	rctx, cancel := context.WithCancel(h.d.Spans.Detach(authorize.WithoutRequestScope(context.WithoutCancel(ctx))))
 	m.mu.Lock()
 	m.head, m.lastSeq, m.cancel = head, from, cancel
 	m.mu.Unlock()
@@ -350,11 +357,24 @@ func (h *Hub) OnConnectionGone(fn func()) {
 	h.gone.Store(&fn)
 }
 
-// Len returns the number of registered connections.
-func (h *Hub) Len() int {
+// Phases returns the number of registered connections in each delivery phase, for the gauge
+// bothy.gateway.connections (AUD-Q12). It copies the members under the hub's lock and reads each
+// phase under the member's own lock afterwards, so a collection holds the hub's lock only for the
+// copy.
+func (h *Hub) Phases() map[domain.Phase]int {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	return len(h.members)
+	members := make([]*member, 0, len(h.members))
+	for _, m := range h.members {
+		members = append(members, m)
+	}
+	h.mu.Unlock()
+	out := map[domain.Phase]int{domain.PhaseCatchingUp: 0, domain.PhaseLive: 0, domain.PhaseClosing: 0}
+	for _, m := range members {
+		m.mu.Lock()
+		out[m.phase]++
+		m.mu.Unlock()
+	}
+	return out
 }
 
 // Dispatch delivers ev to every connection that may receive it now (02 "Hub and delivery"). It is
@@ -363,6 +383,8 @@ func (h *Hub) Len() int {
 // principal; session.revoked first closes the connections of that session with 4012 (04 sections
 // 8.3 and 8.5); then the event takes the normal path, so it never overtakes earlier frames.
 func (h *Hub) Dispatch(ctx context.Context, ev sync.Event) {
+	started := h.d.Clock.Now()
+	defer func() { h.d.Metrics.Dispatched(ctx, h.d.Clock.Now().Sub(started)) }()
 	switch {
 	case ev.Type == eventAccessChanged && !ev.AudiencePrincipalID.IsZero():
 		h.accessChanged(ctx, ev)
@@ -379,18 +401,42 @@ func (h *Hub) Dispatch(ctx context.Context, ev sync.Event) {
 	// One structure scope per event: the checks of every candidate read the thread and channel of
 	// the event once instead of once per connection (M1-72, perf.fanout_local_p99).
 	scoped := authorize.WithStructureScope(ctx)
+	var wake []*Connection
 	for _, m := range h.candidates(ev) {
+		if m.consumer {
+			wake = append(wake, h.consumerCandidate(m, ev))
+			continue
+		}
 		h.deliver(scoped, m, ev, enc)
 	}
-	h.advance(ctx, ev.Seq)
+	cursorDue := h.advance(ctx, ev.Seq)
 	h.distributedUpTo(ev.Seq)
 	h.raise(ev.Seq)
 	h.mu.Lock()
 	e := h.consumers
 	h.mu.Unlock()
-	if e != nil {
+	switch {
+	case e == nil:
+	case cursorDue:
+		// Every sync.cursor_advance_every events every runner wakes, so a consumer that is no
+		// candidate still gets its live cursor over the skipped numbers (04 section 7.1).
 		e.WakeAll()
+	default:
+		e.Wake(wake)
 	}
+}
+
+// consumerCandidate handles an agent session served by the ConsumerEngine that is a candidate of
+// ev and returns its connection, whose runner the hub wakes: the runner reads the log up to the
+// hub position itself (brief M2-07 note 6). A runner whose agent is no candidate of ev is not
+// woken, because the candidate set is a superset of the allowed one (AUD-Q12, performance-9). A
+// channel.created adds its channel to the indices of the session, as learn does for people after
+// their admission, so the candidate set of the agent stays a superset (M1-65/13).
+func (h *Hub) consumerCandidate(m *member, ev sync.Event) *Connection {
+	if ev.Type == eventChannelCreated {
+		h.learn(m, ev)
+	}
+	return m.c
 }
 
 // encoded encodes the dispatch frame of one event once per form: with trace_context for agents,
@@ -493,11 +539,6 @@ func (h *Hub) candidates(ev sync.Event) []*member {
 // catches up, otherwise admitted and queued without waiting. A full buffer or queue closes m
 // with 4014; an unauthenticated decision with 4012; a failed check with 4000.
 func (h *Hub) deliver(ctx context.Context, m *member, ev sync.Event, enc *encoded) {
-	if m.consumer {
-		// Its runner reads the log up to the hub position (brief M2-07 note 6); only the
-		// indices of channel.created matter for it, through the revalidation and purge path.
-		return
-	}
 	m.mu.Lock()
 	switch {
 	case m.phase == domain.PhaseClosing:
@@ -600,9 +641,9 @@ func (h *Hub) covered(m *member, ev sync.Event) {
 
 // advance counts the event seq the hub processed and, every sync.cursor_advance_every processed
 // events, sends cursor {seq} to each live connection whose last frame with a seq is older (04 section
-// 7.1, R-SY-03). Not being a candidate implies not visible, because the candidate set is a
-// superset.
-func (h *Hub) advance(_ context.Context, seq int64) {
+// 7.1, R-SY-03) and reports true. Not being a candidate implies not visible, because the candidate
+// set is a superset.
+func (h *Hub) advance(_ context.Context, seq int64) bool {
 	h.mu.Lock()
 	h.processed++
 	due := h.processed%int64(h.cfg.CursorEvery) == 0
@@ -632,6 +673,7 @@ func (h *Hub) advance(_ context.Context, seq int64) {
 			h.closeMember(m, domain.CloseSlowConsumer)
 		}
 	}
+	return due
 }
 
 // flush ends the catch-up of m (04 section 7.2 step 5): the buffered live events with seq > H are

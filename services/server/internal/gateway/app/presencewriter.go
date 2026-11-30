@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	gosync "sync"
 	"time"
 
@@ -40,11 +41,14 @@ type PresenceWriterConfig struct {
 
 // PresenceWriter writes the counted connections of the hub of this process into gateway_presence
 // (M7-17 Design note 2, R-DM-51, docs/decisions.d/M7-17.md D-M7-17-6): every
-// cluster.presence_flush_interval one flush upserts the rows of all live connections with a fresh
-// updated_at (so a connection that became live, changed its focus or idle flag, and a row lost with
-// the UNLOGGED table, are written within one interval), deletes the rows of its connections that
-// ended, and deletes the rows of nodes that stopped refreshing; a clean shutdown deletes all its
-// rows. A connection that ends starts one extra flush (Hub.OnConnectionGone), so a worker stops
+// cluster.presence_flush_interval one flush refreshes the node row in gateway_presence_nodes,
+// writes only the rows that are new or changed since the last successful flush (a connection that
+// became live, changed its focus or idle flag) and deletes the rows of its connections that ended
+// (AUD-Q12, srv-gateway-sync-7: an unchanged connection costs no write); when the node row was
+// missing (the first flush, rows lost with the UNLOGGED tables), and every FullFlushEvery flushes,
+// it writes all its rows, so a row lost outside its knowledge (deleted by a node of an older
+// version during a rolling update) comes back within that bound. It deletes the nodes that stopped
+// refreshing with their rows; a clean shutdown deletes all its rows. A connection that ends starts one extra flush (Hub.OnConnectionGone), so a worker stops
 // routing hints to it without waiting for the interval (AUD-Q01/4): at once when the last extra
 // flush lies at least KickGap back, otherwise one flush when the gap has passed, so a burst of
 // ends costs at most one extra write per gap. A failed write is logged and counted and never blocks a connection: the hub is only read
@@ -62,7 +66,18 @@ type PresenceWriter struct {
 	done   chan struct{}
 	// kick holds at most one pending extra flush after a connection ended.
 	kick chan struct{}
+
+	// flushMu serializes Flush and guards written, the rows of the last successful flush by
+	// gateway session.
+	flushMu gosync.Mutex
+	written map[ids.ID]PresenceRow
+	// flushes counts the successful flushes since the last full one.
+	flushes int
 }
+
+// FullFlushEvery is the number of flush intervals after which the presence writer writes all its
+// rows again (with cluster.presence_flush_interval 2s once a minute).
+const FullFlushEvery = 30
 
 // NewPresenceWriter returns the writer over the hub and store; clk nil means clock.System(), log
 // nil slog.Default(), metrics nil counts nothing. Errors: a missing collaborator, a zero node or an
@@ -94,15 +109,40 @@ func (w *PresenceWriter) connectionGone() {
 	}
 }
 
-// Flush writes the current rows of the hub once (see PresenceWriter). Errors: those of the store,
-// after they were logged and counted.
+// Flush writes the current rows of the hub once (see PresenceWriter): the rows that differ from
+// the last successful flush and the sessions that ended since. After a failure the next flush
+// compares with the same earlier state, so nothing is lost. Errors: those of the store, after they
+// were logged and counted.
 func (w *PresenceWriter) Flush(ctx context.Context) error {
 	now := w.clk.Now()
-	err := w.store.Flush(ctx, w.cfg.Node, w.hub.PresenceRows(), now, now.Add(-w.cfg.TTL))
-	if err != nil {
-		w.failed(ctx)
+	rows := w.hub.PresenceRows()
+	w.flushMu.Lock()
+	defer w.flushMu.Unlock()
+	f := PresenceFlush{Node: w.cfg.Node, Rows: rows, At: now, StaleBefore: now.Add(-w.cfg.TTL), Full: w.flushes == 0}
+	current := make(map[ids.ID]PresenceRow, len(rows))
+	for _, r := range rows {
+		current[r.SessionID] = r
+		if old, ok := w.written[r.SessionID]; !ok || !samePresence(old, r) {
+			f.Changed = append(f.Changed, r)
+		}
 	}
-	return err
+	for id := range w.written {
+		if _, ok := current[id]; !ok {
+			f.Gone = append(f.Gone, id)
+		}
+	}
+	if err := w.store.Flush(ctx, f); err != nil {
+		w.failed(ctx)
+		return err
+	}
+	w.written = current
+	w.flushes = (w.flushes + 1) % FullFlushEvery
+	return nil
+}
+
+// samePresence reports whether a and b carry the same row (person, device, focus in order, idle).
+func samePresence(a, b PresenceRow) bool {
+	return a.PrincipalID == b.PrincipalID && a.DeviceID == b.DeviceID && a.Idle == b.Idle && slices.Equal(a.Focus, b.Focus)
 }
 
 // failed logs and counts one failed write.
@@ -178,5 +218,8 @@ func (w *PresenceWriter) Stop(ctx context.Context) error {
 		w.failed(ctx)
 		return err
 	}
+	w.flushMu.Lock()
+	w.written, w.flushes = nil, 0
+	w.flushMu.Unlock()
 	return nil
 }

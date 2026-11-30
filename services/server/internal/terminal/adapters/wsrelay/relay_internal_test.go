@@ -45,6 +45,9 @@ type fakeRelayUC struct {
 	// session (M2-48); endReads counts the calls of RelaySessionEnd.
 	ended    *domain.End
 	endReads int
+	// stateFails and stateHold script RelayActivate and RelayDetach (srv-terminal-4 and -6).
+	stateFails int
+	stateHold  chan struct{}
 }
 
 func (f *fakeRelayUC) add(s string) {
@@ -53,8 +56,27 @@ func (f *fakeRelayUC) add(s string) {
 	f.mu.Unlock()
 }
 
-func (f *fakeRelayUC) RelayActivate(context.Context, ids.ID) error { f.add("activate"); return nil }
-func (f *fakeRelayUC) RelayDetach(context.Context, ids.ID) error   { f.add("detach"); return nil }
+// RelayActivate and RelayDetach record the call; stateFails makes the next that many of them
+// fail with a store error, and stateHold, when set, keeps them waiting until it is closed.
+func (f *fakeRelayUC) RelayActivate(context.Context, ids.ID) error { return f.stateCall("activate") }
+func (f *fakeRelayUC) RelayDetach(context.Context, ids.ID) error   { return f.stateCall("detach") }
+
+func (f *fakeRelayUC) stateCall(name string) error {
+	f.mu.Lock()
+	hold := f.stateHold
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	f.add(name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stateFails > 0 {
+		f.stateFails--
+		return errors.New("state: database unavailable")
+	}
+	return nil
+}
 
 // RelayHostLost records a detach; ended makes it report an already ended session (M2-48).
 func (f *fakeRelayUC) RelayHostLost(context.Context, ids.ID) (domain.End, bool, error) {
@@ -89,6 +111,9 @@ func (f *fakeRelayUC) RelayCounters(_ context.Context, _ ids.ID, c app.Counts) e
 	return nil
 }
 func (f *fakeRelayUC) RelayUnpaired(_ context.Context, s domain.Side) { f.add("unpaired:" + string(s)) }
+func (f *fakeRelayUC) RelayCallbackFailed(_ context.Context, cb string) {
+	f.add("failed:" + cb)
+}
 func (f *fakeRelayUC) RelayEnd(_ context.Context, _ ids.ID, r domain.CloseReason, p domain.Progress) error {
 	f.add("end:" + string(r))
 	f.mu.Lock()

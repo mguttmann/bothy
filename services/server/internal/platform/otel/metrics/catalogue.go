@@ -55,6 +55,7 @@ const (
 	keyVolume        = "bothy.volume"
 	keyRunState      = "bothy.run.state"
 	keyPushProvider  = "bothy.push.provider"
+	keyPushKind      = "bothy.push.kind"
 	keyJobKind       = "bothy.job.kind"
 	unitNotification = "{notification}"
 	unitRequest      = "{request}"
@@ -93,6 +94,10 @@ var (
 	// pushProviders are bothy.push.provider: the values of push_registrations.provider (03,
 	// signals.md 5.3).
 	pushProviders = []string{"apns", "fcm", "unifiedpush", "wns"}
+	// pushKinds are bothy.push.kind: the kinds of a hint (13 2) and sync, the badge sync of 13 8.
+	// The platform cannot import notify, so the adapter test holds this list equal to
+	// domain.Kinds and KindSync.
+	pushKinds = []string{"message", "mention", "dm", "run_done", "run_failed", "input_needed", "security", "admin", "wake_ended", "sync"}
 	// runEndStates are bothy.run.state of an ended run (09 5.1).
 	runEndStates = []string{"completed", valueFailed, valueCancelled}
 	// runReasons are bothy.reason of bothy.run.finished: the codes of runs.state_reason, the
@@ -219,6 +224,56 @@ var (
 	GatewayPresenceWriteFailures = Spec{
 		Name: "bothy.gateway.presence.write_failures", Kind: KindCounter, Unit: "{write}",
 		Description: "Failed writes of the shared presence state gateway_presence.",
+	}
+	// GatewayDispatchDuration is bothy.gateway.dispatch.duration (4.1, AUD-Q12): one Hub.Dispatch
+	// of a durable event, with the candidates, the admission of each and the queueing.
+	GatewayDispatchDuration = Spec{
+		Name: "bothy.gateway.dispatch.duration", Kind: KindHistogram, Unit: "s",
+		Description: "Time the hub takes to distribute one durable event to its candidates.",
+		Buckets:     BucketsSeconds,
+	}
+	// GatewayConnections is bothy.gateway.connections (4.1, AUD-Q12): the connections of the hub
+	// by delivery phase.
+	GatewayConnections = Spec{
+		Name: "bothy.gateway.connections", Kind: KindGauge, Unit: unitConnection,
+		Description: "Gateway connections registered in the hub of this node, by delivery phase.",
+		Attrs:       []Attr{{Key: "bothy.gateway.phase", Values: []string{"catching_up", "live", "closing"}}},
+	}
+	// GatewayOutboundQueued is bothy.gateway.outbound.queued (4.1, AUD-Q12): the frames in the
+	// outbound queues of every connection of the node.
+	GatewayOutboundQueued = Spec{
+		Name: "bothy.gateway.outbound.queued", Kind: KindGauge, Unit: "{frame}",
+		Description: "Frames waiting in the outbound queues of the gateway connections of this node.",
+	}
+	// GatewaySessions is bothy.gateway.sessions (4.1, AUD-Q12): the gateway sessions of the node,
+	// attached and detached (resumable).
+	GatewaySessions = Spec{
+		Name: "bothy.gateway.sessions", Kind: KindGauge, Unit: unitSession,
+		Description: "Gateway sessions held by this node, attached and detached.",
+	}
+	// GatewayConsumerConnections is bothy.gateway.consumer.connections (4.1, AUD-Q12): the agent
+	// consumer connections served by the consumer engine of the node.
+	GatewayConsumerConnections = Spec{
+		Name: "bothy.gateway.consumer.connections", Kind: KindGauge, Unit: unitConnection,
+		Description: "Agent consumer connections served by the consumer engine of this node.",
+	}
+	// GatewayConsumerRESTWindows is bothy.gateway.consumer.rest_windows (4.1, AUD-Q12): the REST
+	// windows of pollAgentEvents the node holds.
+	GatewayConsumerRESTWindows = Spec{
+		Name: "bothy.gateway.consumer.rest_windows", Kind: KindGauge, Unit: "{window}",
+		Description: "REST windows of agent consumers held by this node.",
+	}
+	// GatewayLiveBoxRuns is bothy.gateway.livebox.runs (4.1, AUD-Q12): the runs the coalescer of
+	// run.updated holds.
+	GatewayLiveBoxRuns = Spec{
+		Name: "bothy.gateway.livebox.runs", Kind: KindGauge, Unit: unitRun,
+		Description: "Runs the live-box coalescer of this node holds.",
+	}
+	// GatewayLiveBoxPending is bothy.gateway.livebox.snapshots_pending (4.1, AUD-Q12): the whole
+	// documents the coalescer still has to send (marks and newly focused threads).
+	GatewayLiveBoxPending = Spec{
+		Name: "bothy.gateway.livebox.snapshots_pending", Kind: KindGauge, Unit: "{snapshot}",
+		Description: "Run snapshots the live-box coalescer of this node still has to send.",
 	}
 	// MessageCreated is bothy.message.created (4.2), counted after commit.
 	MessageCreated = Spec{
@@ -359,6 +414,16 @@ var (
 		Name: "bothy.push.send.duration", Kind: KindHistogram, Unit: "s",
 		Description: "Duration of one push request to a provider.",
 		Attrs:       []Attr{{Key: keyPushProvider, Values: pushProviders}},
+		Buckets:     BucketsSeconds,
+	}
+	// PushHandoffDuration is bothy.push.handoff.duration (4.4, srv-notify-3): t1 minus t0 of 13
+	// section 9 for every push the provider accepted, from the planned send time of the hint (the
+	// commit of the triggering event, or the end of the coalescing window or the desktop delay)
+	// to the accepted answer, retries and pauses included.
+	PushHandoffDuration = Spec{
+		Name: "bothy.push.handoff.duration", Kind: KindHistogram, Unit: "s",
+		Description: "Time from the planned send time of a hint to its acceptance by the provider.",
+		Attrs:       []Attr{{Key: keyPushProvider, Values: pushProviders}, {Key: keyPushKind, Values: pushKinds}},
 		Buckets:     BucketsSeconds,
 	}
 	// SearchDuration is bothy.search.duration (4.4, M3-14): one full-text search (operation search)
@@ -610,6 +675,16 @@ var (
 		Description: "Relay connections whose counterpart did not arrive before terminal.open_timeout.",
 		Attrs:       []Attr{{Key: "bothy.terminal.side", Values: []string{"client", "host"}}},
 	}
+	// TerminalRelayCallbackFailures is bothy.terminal.relay.callback_failures (4.3a,
+	// srv-terminal-4): one failed call of the relay into the use cases of the terminal module, by
+	// the name of the callback; a failed state callback is retried, so one outage counts every
+	// attempt.
+	TerminalRelayCallbackFailures = Spec{
+		Name: "bothy.terminal.relay.callback_failures", Kind: KindCounter, Unit: "{call}",
+		Description: "Failed calls of the terminal relay into the use cases, by callback.",
+		Attrs: []Attr{{Key: "bothy.terminal.callback", Values: []string{"activate", "detach", "host_lost", "open_failed",
+			"opening_timed_out", "counters", "end", "session_state", "session_end", "session_paired"}}},
+	}
 	// RunCost is bothy.run.cost (4.3, M2-22): the amount of each booked cost entry in currency
 	// units (amount_micros divided by one million), counted after the commit of the unit of work
 	// that booked it. bothy.currency is the ISO 4217 code of the entry (SourceCurrencies).
@@ -724,11 +799,13 @@ func All() []Spec {
 	return append([]Spec{
 		HTTPServerRequestDuration, AuthzDecisions, AuthzErrors, RateLimitRejected, MaintenanceRejected, ConsoleCSPViolations,
 		GatewayConnectionsActive, GatewayConnectDuration, GatewayCatchupDuration, GatewayResync,
-		GatewayClose, GatewayOutboundDropped, GatewayPresenceWriteFailures,
+		GatewayClose, GatewayOutboundDropped, GatewayPresenceWriteFailures, GatewayDispatchDuration, GatewayConnections,
+		GatewayOutboundQueued, GatewaySessions, GatewayConsumerConnections, GatewayConsumerRESTWindows, GatewayLiveBoxRuns,
+		GatewayLiveBoxPending,
 		MessageCreated, EventAppended, EventSeqLockWait, EventFanoutLag, EventConsumerLag,
 		EventConsumerPendingAge, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
 		JobDuration, JobQueue, JobDiscarded, EgressBlocked, FileUploadSize, FileScan, FileScanDuration, FileScanQueue, FilePurgeBacklog, RetentionDeleted,
-		PushSent, PushSendDuration, PushSkipped, PushRegistrationsActive, PushFetch, SearchDuration,
+		PushSent, PushSendDuration, PushHandoffDuration, PushSkipped, PushRegistrationsActive, PushFetch, SearchDuration,
 		RunActive, RunStartLatency, RunDuration, RunFinished, RunSteps, RunCost, AgentInvocationDenied, AgentBillingModeMismatch,
 		RunWakePending, RunWakeEnded, RunAutonomyCapReached,
 		StatsFlushDropped, StatsFlushDuration, StatsLiveSubscribers,
@@ -738,7 +815,7 @@ func All() []Spec {
 		StorageVolumeFree, StorageVolumeSize,
 		AuditVerifyFailures, AuditVerifyLastSuccess, TelemetryDropped, TLSCertificateExpiry, SecretsRefreshFailures,
 		ClientMetricsDiscarded,
-		TerminalRelayUnpaired, TerminalSessionsActive, TerminalSessionsClosed, TerminalHostsConnected,
+		TerminalRelayUnpaired, TerminalRelayCallbackFailures, TerminalSessionsActive, TerminalSessionsClosed, TerminalHostsConnected,
 		TerminalComputerRelayBytes, TerminalComputerRelayMessages,
 	}, Client()...)
 }

@@ -77,7 +77,7 @@ func newTerminalHub(v *config.Values, plan ClusterPlan, tm *Terminal, hc *HostCo
 		return nil, ClusterHubConfig{}, err
 	}
 	hub, err := wsrelay.NewHub(wsrelay.ClusterConfig{Multi: plan.Multi, HeartbeatInterval: cfg.HeartbeatInterval,
-		HeartbeatMissLimit: cfg.HeartbeatMissLimit, DuplicateProbeTimeout: cfg.DuplicateProbeTimeout}, tm.Service, hc.Links, ts.Relay, clk, log)
+		HeartbeatMissLimit: cfg.HeartbeatMissLimit, DuplicateProbeTimeout: cfg.DuplicateProbeTimeout}, tm.Service, hc.Links, ts.Relay, clk, nil, log)
 	if err != nil {
 		return nil, ClusterHubConfig{}, err
 	}

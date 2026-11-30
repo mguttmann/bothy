@@ -7,10 +7,12 @@ import (
 	"errors"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
+	syncpg "github.com/OWNER/bothy/services/server/internal/sync/adapters/postgres"
 )
 
 // agentsState is the part of the server state the agents module fills.
@@ -23,7 +25,8 @@ type agentsState struct {
 const moduleAgents = "agents"
 
 // agentsWiring wires the agents module: its start step (6e), the readiness binding in the step
-// chat and the presence tracker of api and all (M2-20).
+// chat, the presence tracker of api and all (M2-20) and the participant of retention.security for
+// the consumer cursors (AUD-Q12).
 func agentsWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleAgents,
@@ -42,6 +45,14 @@ func agentsWiring() moduleWiring {
 			if h.Interview == nil && s.agents != nil {
 				h.Interview = s.agents.InterviewHandlers
 			}
+		},
+		jobs: func(s *server, m *JobModules) error {
+			// retention.security deletes the cursors of consumers not written for
+			// sync.event_retention whose next event has left the log (min(seq) through the sync
+			// repository), so their names are free again under agent.max_consumers; a cursor that
+			// still points into the log stays (AUD-PKG-Q12-server-gateway-notify-terminal).
+			pool := s.currentPool()
+			return m.registerRetention(agentspg.NewConsumerRetention(pool, syncpg.NewRepository(pool, nil)), s.values.Duration("sync.event_retention"))
 		},
 	}
 }

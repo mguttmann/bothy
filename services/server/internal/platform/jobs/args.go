@@ -113,8 +113,13 @@ const (
 	// QueueFilesText holds transcription and text extraction, the long runs of the files module,
 	// so they never hold the workers of the scans (srv-files-adapters-12).
 	QueueFilesText = "files_text"
-	// QueueDelivery holds push and webhook delivery (network).
+	// QueueDelivery holds webhook delivery, the desktop hints and the window, flush and badge
+	// jobs of push (network and short reads).
 	QueueDelivery = "delivery"
+	// QueuePush holds the provider sends of push (notify.push_send), so a provider that does not
+	// answer holds only these workers and never those of webhooks and desktop hints
+	// (srv-notify-6).
+	QueuePush = "push"
 	// QueueMaintenance holds cleanup, partitions and checks.
 	QueueMaintenance = "maintenance"
 	// QueuePrivacy holds export and erasure.
@@ -123,13 +128,13 @@ const (
 
 // Queues returns the queue names in the order of 02 "Queues".
 func Queues() []string {
-	return []string{QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueueMaintenance, QueuePrivacy}
+	return []string{QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueuePush, QueueMaintenance, QueuePrivacy}
 }
 
 // knownQueue reports whether q is one of the queues of Queues.
 func knownQueue(q string) bool {
 	switch q {
-	case QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueueMaintenance, QueuePrivacy:
+	case QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueuePush, QueueMaintenance, QueuePrivacy:
 		return true
 	default:
 		return false

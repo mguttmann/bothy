@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/platform/egress"
@@ -89,6 +90,29 @@ func TestConfigLoad_JWTRefreshIntervalBounds(t *testing.T) {
 	for _, v := range []string{"20m", "40m", "60m"} {
 		if _, err := loadAPNsEnv(t, map[string]string{"BOTHY_PUSH__APNS__JWT_REFRESH_INTERVAL": v}); err != nil {
 			t.Errorf("%s: %v", v, err)
+		}
+	}
+}
+
+// TestAPNsConfig_ConfigErrorPause (srv-notify-4): the pause after an APNs configuration error is
+// push.apns.config_error_pause, 5m by default and independent of push.apns.jwt_refresh_interval.
+func TestAPNsConfig_ConfigErrorPause(t *testing.T) {
+	t.Parallel()
+	for env, want := range map[string]time.Duration{"": 5 * time.Minute, "90s": 90 * time.Second} {
+		e := map[string]string{"BOTHY_PUSH__APNS__JWT_REFRESH_INTERVAL": "60m"}
+		if env != "" {
+			e["BOTHY_PUSH__APNS__CONFIG_ERROR_PAUSE"] = env
+		}
+		v, err := loadAPNsEnv(t, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := wire.APNsConfig(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ConfigErrorPause != want || cfg.JWTRefreshInterval != time.Hour {
+			t.Errorf("%q: pause %s, interval %s; want %s, 1h", env, cfg.ConfigErrorPause, cfg.JWTRefreshInterval, want)
 		}
 	}
 }

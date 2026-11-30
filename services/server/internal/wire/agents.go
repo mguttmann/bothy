@@ -201,7 +201,7 @@ func NewAgents(cfg agentsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az autho
 	if err != nil {
 		return nil, err
 	}
-	cons, err := agentsapp.NewConsumers(agentspg.NewRepository(pool), az)
+	cons, err := agentsapp.NewConsumers(agentspg.NewRepository(pool), az, cfg.MaxConsumers)
 	if err != nil {
 		return nil, err
 	}

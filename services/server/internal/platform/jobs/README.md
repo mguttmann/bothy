@@ -53,7 +53,8 @@ delivers an error and `internal/wire` ends the process with exit code 1 (02 "Hea
 | `default` | short domain jobs | `jobs.queue.default.max_workers` |
 | `files` | scan, thumbnails | `jobs.queue.files.max_workers` |
 | `files_text` | transcription, text extraction | `jobs.queue.files_text.max_workers` |
-| `delivery` | push, webhooks | `jobs.queue.delivery.max_workers` |
+| `delivery` | webhooks, desktop hints, the window, flush and badge jobs of push | `jobs.queue.delivery.max_workers` |
+| `push` | the provider sends of push (`notify.push_send`) | `jobs.queue.push.max_workers` |
 | `maintenance` | cleanup, partitions, checks | `jobs.queue.maintenance.max_workers` |
 | `privacy` | export and erasure | `jobs.queue.privacy.max_workers` |
 

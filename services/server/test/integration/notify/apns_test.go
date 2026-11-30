@@ -147,9 +147,10 @@ func TestPushSendThroughAPNs(t *testing.T) {
 			want: regState{}, outcome: domain.OutcomeRejectedOther, reqs: 1},
 		{name: "403 ExpiredProviderToken then 200", script: []apnstest.Response{{Status: 403, Reason: "ExpiredProviderToken"}},
 			want: regState{}, success: true, outcome: domain.OutcomeAccepted, reqs: 2},
-		// Last: a configuration error pauses production for the rest of the test.
+		// Last: a configuration error pauses production for the rest of the test; the hint is
+		// retried at the end of push.apns.config_error_pause (srv-notify-4).
 		{name: "403 InvalidProviderToken", script: []apnstest.Response{{Status: 403, Reason: "InvalidProviderToken"}},
-			want: regState{}, outcome: domain.OutcomeRejectedOther, reqs: 1},
+			want: regState{}, retry: 5 * time.Minute, outcome: domain.OutcomeRejectedOther, reqs: 1},
 	}
 	for _, c := range cases {
 		w.resetRegistration(reg, 0)
@@ -171,7 +172,7 @@ func TestPushSendThroughAPNs(t *testing.T) {
 				t.Fatalf("%s: follow-ups %+v, want one retry", c.name, follow)
 			}
 			if c.retry > 0 && follow[0].ScheduledAt.Before(w.clk.Now().Add(c.retry)) {
-				t.Fatalf("%s: retry at %s, want no earlier than push.apns.retry_5xx_delay after %s", c.name, follow[0].ScheduledAt, w.clk.Now())
+				t.Fatalf("%s: retry at %s, want no earlier than %s after %s", c.name, follow[0].ScheduledAt, c.retry, w.clk.Now())
 			}
 			w.complete(follow[0].ID)
 		case len(follow) != 0:

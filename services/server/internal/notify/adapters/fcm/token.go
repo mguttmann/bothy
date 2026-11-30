@@ -304,6 +304,20 @@ func (s *tokenState) settle(ctx context.Context, probe, pause bool, errType stri
 	}
 }
 
+// pausedFor reports whether the adapter is paused at now and what is left of the pause; zero
+// while the probe after the pause is out. It waits for the lock without the caller's deadline,
+// as settle does, because the answer is already known.
+func (s *tokenState) pausedFor(ctx context.Context, now time.Time) (time.Duration, bool) {
+	if s.acquireLock(context.WithoutCancel(ctx)) != nil {
+		return 0, false
+	}
+	defer s.unlock()
+	if s.pausedUntil.IsZero() {
+		return 0, false
+	}
+	return max(s.pausedUntil.Sub(now), 0), true
+}
+
 // endProbe ends a probe that got no answer or no settle: the pause stays, and the next send
 // probes again. It does nothing when no probe is out.
 func (s *tokenState) endProbe() {

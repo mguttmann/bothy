@@ -263,3 +263,61 @@ func TestJobsLatestPendingTx(t *testing.T) {
 		t.Fatalf("LatestPendingTx outside a unit = %v, want kind internal", err)
 	}
 }
+
+// TestJobsPendingReadUsesArgsIndex (finding srv-notify-13, the measurement of the read path):
+// River's table holds 50 000 finished jobs and 20 000 pending jobs of the same kind with other
+// arguments, as many open windows and holds of notify would. The read of LatestPendingTx is then
+// planned over River's GIN index river_job_args_index, never as a scan of the whole table or of
+// all pending jobs, and finds the one pending job of its arguments. The plan and its execution
+// time are logged as the measurement.
+func TestJobsPendingReadUsesArgsIndex(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	conn := e.db.SuperConn(t)
+	table := testSchema + ".river_job"
+	// Finished jobs stay until River's cleanup removes them; pending ones are the open markers.
+	for state, n := range map[string]int{"completed": 50000, "scheduled": 20000} {
+		if _, err := conn.Exec(ctx, `INSERT INTO `+table+` (args, kind, max_attempts, queue, state, scheduled_at, finalized_at, priority)
+			SELECT jsonb_build_object('target', gen_random_uuid()::text, 'seq', g), 'fakemodule.echo', 3, 'default', $1::`+testSchema+`.river_job_state,
+				now() + interval '1 hour', CASE WHEN $1 = 'completed' THEN now() END, 1
+			FROM generate_series(1, $2::int) AS g`, state, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := ids.New()
+	if _, err := conn.Exec(ctx, `INSERT INTO `+table+` (args, kind, max_attempts, queue, state, scheduled_at, priority)
+		VALUES (jsonb_build_object('target', $1::text, 'seq', 1), 'fakemodule.echo', 3, 'default', 'scheduled', now() + interval '1 hour', 1)`,
+		target.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `ANALYZE `+table); err != nil {
+		t.Fatal(err)
+	}
+	q := jobs.PendingQueryForTest(testSchema)
+	want := `{"target":"` + target.String() + `"}`
+	rows, err := conn.Query(ctx, "EXPLAIN (ANALYZE, COSTS OFF) "+q, "fakemodule.echo", want, []string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(plan, "\n")
+	t.Logf("plan of the pending read over 70 001 jobs:\n%s", text)
+	if !strings.Contains(text, "river_job_args_index") || strings.Contains(text, "Seq Scan on river_job") {
+		t.Fatalf("the pending read does not use river_job_args_index:\n%s", text)
+	}
+	var found int
+	if err := conn.QueryRow(ctx, "SELECT count(*) FROM ("+q+") AS p", "fakemodule.echo", want, []string{}).Scan(&found); err != nil || found != 1 {
+		t.Fatalf("pending read found %d rows (%v), want 1", found, err)
+	}
+}

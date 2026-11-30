@@ -105,8 +105,10 @@ var appPrivileges = map[string][]string{
 	"agent_definitions": {"SELECT", "INSERT"},
 	// 03 commands (M2-16): a removal sets removed_at, the row stays for runs.triggering_command_id.
 	"commands": {"SELECT", "INSERT", "UPDATE"},
-	// 03 agent_consumer_cursors (M2-07): the rows end with their agent through ON DELETE CASCADE.
-	"agent_consumer_cursors": {"SELECT", "INSERT", "UPDATE"},
+	// 03 agent_consumer_cursors (M2-07): the rows end with their agent through ON DELETE CASCADE;
+	// the class job retention.security deletes the rows not written for sync.event_retention
+	// (00131, AUD-PKG-Q12-server-gateway-notify-terminal).
+	"agent_consumer_cursors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	// 03 spaces (M1-52): archiving is final and the data stays for retention and export, so a
 	// space is never deleted; a sidebar row is personal data that erasure deletes (M7-06).
 	"spaces":            {"SELECT", "INSERT", "UPDATE"},
@@ -244,6 +246,9 @@ var appPrivileges = map[string][]string{
 	// 03 gateway_presence (M7-17): every api node upserts and deletes the rows of its live
 	// connections and deletes the rows of nodes that stopped refreshing.
 	"gateway_presence": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+	// 03 gateway_presence_nodes (AUD-PKG-Q12-server-gateway-notify-terminal): every api node
+	// refreshes its row and deletes the rows of nodes that stopped.
+	"gateway_presence_nodes": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	// 03 price_table and cost_entries (M2-22): a price row changes only its end, which the
 	// column grant UPDATE (valid_to) allows (TestMigration_PriceTable holds it); cost entries
 	// are append only (ruling D-M2-22-1); both are deleted only by the job retention.cost after

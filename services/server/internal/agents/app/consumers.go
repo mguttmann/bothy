@@ -23,6 +23,8 @@ import (
 type ConsumerService struct {
 	store ConsumerStore
 	az    authorize.Authorizer
+	// maxConsumers is agent.max_consumers.
+	maxConsumers int
 
 	mu   gosync.RWMutex
 	feed agents.ConsumerFeed
@@ -36,12 +38,16 @@ var (
 
 // NewConsumers returns the consumer use cases over store and az. The feed of the REST operations
 // is set later with SetFeed, because the delivery engine of the gateway that implements it needs
-// these use cases first. Errors: a missing collaborator.
-func NewConsumers(store ConsumerStore, az authorize.Authorizer) (*ConsumerService, error) {
+// these use cases first. maxConsumers is agent.max_consumers. Errors: a missing collaborator or a
+// maxConsumers below 1.
+func NewConsumers(store ConsumerStore, az authorize.Authorizer, maxConsumers int) (*ConsumerService, error) {
 	if store == nil || az == nil {
 		return nil, errors.New("agents: NewConsumers needs the store and the authorizer")
 	}
-	return &ConsumerService{store: store, az: az}, nil
+	if maxConsumers < 1 {
+		return nil, errors.New("agents: agent.max_consumers must be positive")
+	}
+	return &ConsumerService{store: store, az: az, maxConsumers: maxConsumers}, nil
 }
 
 // SetFeed binds the source port of the REST operations (the gateway engine, internal/wire).
@@ -89,9 +95,15 @@ func (s *ConsumerService) Take(ctx context.Context, consumer string, holder ids.
 	if err != nil {
 		return agents.ConsumerState{}, err
 	}
-	acked, created, err := s.store.TakeConsumer(ctx, key, holder, head)
+	acked, created, limited, err := s.store.TakeConsumer(ctx, key, holder, head, s.maxConsumers)
 	if err != nil {
 		return agents.ConsumerState{}, err
+	}
+	if limited {
+		// A further name of an agent at agent.max_consumers (04 15.1 item 6): the bound keeps an
+		// adapter with changing names from creating rows, runners and locks without end.
+		return agents.ConsumerState{}, errs.New(errs.CodeForbidden, "the agent has agent.max_consumers consumers").
+			WithReason(agents.ReasonConsumerLimit)
 	}
 	return agents.ConsumerState{Consumer: consumer, AckedSeq: acked, Created: created}, nil
 }

@@ -38,6 +38,7 @@ type jobsKeys struct {
 	Files           int           `config:"jobs.queue.files.max_workers"`
 	FilesText       int           `config:"jobs.queue.files_text.max_workers"`
 	Delivery        int           `config:"jobs.queue.delivery.max_workers"`
+	Push            int           `config:"jobs.queue.push.max_workers"`
 	Maintenance     int           `config:"jobs.queue.maintenance.max_workers"`
 	Privacy         int           `config:"jobs.queue.privacy.max_workers"`
 	SoftStopTimeout time.Duration `config:"shutdown.jobs_soft_timeout"`
@@ -58,7 +59,7 @@ func JobsConfig(v *config.Values) (jobs.Config, error) {
 		Schema: k.Schema,
 		MaxWorkers: map[string]int{
 			jobs.QueueDefault: k.Default, jobs.QueueFiles: k.Files, jobs.QueueFilesText: k.FilesText, jobs.QueueDelivery: k.Delivery,
-			jobs.QueueMaintenance: k.Maintenance, jobs.QueuePrivacy: k.Privacy,
+			jobs.QueuePush: k.Push, jobs.QueueMaintenance: k.Maintenance, jobs.QueuePrivacy: k.Privacy,
 		},
 		SoftStopTimeout:  k.SoftStopTimeout,
 		StatementTimeout: k.StatementTimeout,
@@ -234,7 +235,7 @@ func TerminalSweepConfigFrom(v *config.Values) (TerminalSweepConfig, error) {
 // (M2-08), runs.cancel_timeout and the periodic runs.stall_check on the queue maintenance (M2-09),
 // runs.component_expiry, scheduled per card, on the queue maintenance (M2-15), terminal.sweep on
 // the queue maintenance, periodic with terminal.sweep_interval and once at the start (M2-46), the
-// six jobs of notify on the queue delivery (M3-19, notify.gateway_send M3-23),
+// six jobs of notify on the queues delivery and push (M3-19, notify.gateway_send M3-23),
 // runs.invocation_hold_timeout (M3-07) and runs.app_dispatch (M2-25) on the queue default,
 // stats.retention on the queue maintenance, hourly and once at the start (M6-13), the periodic
 // status.probe on the queue maintenance every status.check_interval and once at the start

@@ -80,8 +80,13 @@ type Deps struct {
 	Links    *Links
 	// Schemas checks the bodies of the host ops (httpserver.SchemaValidator over api/rest.Spec).
 	Schemas SchemaChecker
-	// Clock gives hello.server_time and heartbeat_ack.server_time; nil means clock.System().
+	// Clock gives hello.server_time, heartbeat_ack.server_time and the instant the heartbeat
+	// deadline counts from; nil means clock.System().
 	Clock clock.Clock
+	// Timers runs the deadlines of a connection (terminal.host_auth_timeout and the heartbeat
+	// deadline), so tests drive them with the fake clock (srv-terminal-11); nil means
+	// app.RealTimers.
+	Timers app.Timers
 	// Log receives panics and internal errors without content; nil means slog.Default().
 	Log *slog.Logger
 	// Limiter applies rl.host after the proof check and rl.public_auth to failed proofs (M2-46);
@@ -115,6 +120,9 @@ func NewHandler(cfg Config, d Deps) (*Handler, error) {
 	}
 	if d.Clock == nil {
 		d.Clock = clock.System()
+	}
+	if d.Timers == nil {
+		d.Timers = app.RealTimers{}
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -158,9 +166,10 @@ type conn struct {
 	// detach replaces terminal.detach_grace in the hello of a data connection when positive (the
 	// value of its session, D-TSL-1).
 	detach time.Duration
-	// timer is the running deadline: the login, then the heartbeat.
-	mu    gosync.Mutex
-	timer *time.Timer
+	// stop stops the running deadline (the login, then the heartbeat) and reports whether it had
+	// not fired; nil before the first.
+	mu   gosync.Mutex
+	stop func() bool
 }
 
 // serve runs one connection: hello, the login, ready and the ops until the connection ends.
@@ -189,29 +198,31 @@ func (c *conn) fail(ctx context.Context) {
 	c.k.close(domain.CodeUnknownError)
 }
 
-// setTimer arms the deadline d that closes with code; the earlier deadline is stopped.
+// setTimer arms the deadline d that closes with code on the timers of the handler; the earlier
+// deadline is stopped.
 func (c *conn) setTimer(d time.Duration, fire func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.timer != nil {
-		c.timer.Stop()
+	if c.stop != nil {
+		c.stop()
 	}
-	c.timer = time.AfterFunc(d, fire)
+	c.stop = c.h.d.Timers.AfterFunc(d, fire)
 }
 
 // stopTimer stops the running deadline and reports whether it had not fired.
 func (c *conn) stopTimer() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.timer == nil {
+	if c.stop == nil {
 		return true
 	}
-	return c.timer.Stop()
+	return c.stop()
 }
 
-// heartbeatDeadline arms the heartbeat deadline from now: interval times (miss limit + 1).
+// heartbeatDeadline arms the heartbeat deadline from now on the clock of the handler: interval
+// times (miss limit + 1).
 func (c *conn) heartbeatDeadline() {
-	now := time.Now()
+	now := c.h.d.Clock.Now()
 	wait := domain.HeartbeatDeadline(now, c.h.cfg.HeartbeatInterval, c.h.cfg.HeartbeatMissLimit).Sub(now)
 	c.setTimer(wait, func() { c.k.close(domain.CodeHeartbeatTimeout) })
 }

@@ -3,7 +3,8 @@
 // Package jobs is the job adapter of the notify module (docs/spec/02-architecture.md "Job catalogue",
 // brief M3-19 design notes 9, 11 and 16, brief M3-23 design note 4): the arguments and handlers of
 // notify.push_send, notify.gateway_send, notify.coalesce_window, notify.coalesce_flush,
-// notify.badge_sync and notify.badge_sync_hold on the queue delivery, the Scheduler of notify/app
+// notify.badge_sync and notify.badge_sync_hold (notify.push_send on the queue push, the others on
+// the queue delivery), the Scheduler of notify/app
 // over platform/jobs, and the span push.send
 // around every provider request.
 package jobs
@@ -339,14 +340,17 @@ type UseCases interface {
 	BadgeSync(ctx context.Context, user ids.ID, afterSeq int64) error
 }
 
-// Register registers the six job kinds of notify on the queue delivery (02 12.2: they are part
-// of push, so they keep running in maintenance mode). uc may be nil where no job runs (a
-// registry of a test); a job of such a registry fails with an internal error.
+// Register registers the six job kinds of notify: notify.push_send on the queue push, the other
+// five on the queue delivery (02 12.2: they are part of push, so both queues keep running in
+// maintenance mode). The provider sends have their own queue, so a provider that does not answer
+// holds only their workers, never those of the desktop hints, the flushes or webhooks
+// (srv-notify-6). uc may be nil where no job runs (a registry of a test); a job of such a
+// registry fails with an internal error.
 //
 // Errors: those of jobs.Register (a kind registered twice, a bad argument type).
 func Register(reg *jobs.Registry, uc UseCases) error {
 	o := jobs.HandlerOptions{Queue: jobs.QueueDelivery}
-	if err := jobs.Register[PushSend](reg, sendHandler{uc}, o); err != nil {
+	if err := jobs.Register[PushSend](reg, sendHandler{uc}, jobs.HandlerOptions{Queue: jobs.QueuePush}); err != nil {
 		return err
 	}
 	if err := jobs.Register[GatewaySend](reg, gatewayHandler{uc}, o); err != nil {

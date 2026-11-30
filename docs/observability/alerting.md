@@ -101,6 +101,9 @@ alerts of `bothy-alerts.yaml`.
 | `BothyTLSCertificateExpiring` | ticket | the leaf the server serves in TLS mode expires within the warning distance of its log line (`httpserver.CertExpiryWarning`) | |
 | `BothyMalwareScanFailing` | ticket | only errors, no result | |
 | `BothyJobFinallyFailed` | ticket | a job of the kinds `privacy.erase`, `instance.key_rotation` or `sync.partition_maintenance` failed its last attempt in the last 24 hours, per kind | |
+| `BothyPushHintsExpired` | ticket | a push hint was dropped as `expired` in the last hour (`bothy.push.skipped`): no provider accepted it within `push.max_age` | |
+| `BothyPushNoProvider` | ticket | a push hint was dropped as `no_provider` in the last hour: its registration names a provider this instance has not configured | |
+| `BothyPushHandoffSlow` | ticket | for 30 minutes more than 5 % of the accepted pushes took longer than 2.5 s from their planned send time (`bothy.push.handoff.duration`, t1 minus t0 of [13-push-notifications.md](../spec/13-push-notifications.md) 9; the badge sync does not count) | |
 | `BothyBackupStale` | page | no backup for 26 h | `backup.max_age` |
 | `BothyBackupRunFailed` | ticket | a backup run failed in the last 24 hours, per kind of `backup_runs` (`pg_full`, `pg_diff`, `logical`, `objects`) | |
 | `BothyWalArchiveStale` | page | no WAL segment for 15 minutes | above `backup.pg.archive_timeout` |
@@ -315,6 +318,33 @@ Which volume? `files`: retention, quotas; `pgdata`: event log partitions, bloat;
 
 ### bothydatabasedeadlocks
 Search the logs for `deadlock detected`; check the queries involved against the lock order.
+
+### bothypushhintsexpired
+A push hint reached no device because no provider accepted it within `push.max_age` (default 1
+hour) after its planned send time. Push dashboard: the outcome per provider (`provider_error`,
+`throttled`, `rejected_other`) shows why the attempts failed; a configuration error of APNs or
+FCM pauses the provider (`push.apns.config_error_pause`, `push.retry_cap`) and the worker log has
+the line `apns configuration error` or `fcm configuration error` with `error.type`. A long queue
+of the job `notify.push_send` (`bothy.job.queue` of that kind; it runs on the queue `push`) also
+lets hints expire: raise
+`jobs.queue.push.max_workers` and `push.max_concurrent_requests` together. The unread counters
+in the apps are not affected ([13-push-notifications.md](../spec/13-push-notifications.md) 7.3).
+
+### bothypushnoprovider
+A device registered for a push provider that this instance has not configured (for example an
+Android app with FCM while `push.fcm.project_id` is empty), so its hints are dropped. Configure the
+provider ([13-push-notifications.md](../spec/13-push-notifications.md) 11 and 17), or accept that
+these devices get no push; `bothy.push.registrations.active` shows the registrations per
+provider.
+
+### bothypushhandoffslow
+Pushes reach the provider late after their planned send time (t1 minus t0 of
+[13-push-notifications.md](../spec/13-push-notifications.md) 9). Push dashboard: the duration of
+the provider requests (`bothy.push.send.duration`) separates a slow provider from a backlog in
+the worker; `bothy.job.queue` for `notify.push_send` and the lag of the consumer `push`
+(`BothyEventConsumerLag`) show a backlog; retries after `provider_error` or `throttled` and a
+pause after a configuration error also delay hints. Raise `jobs.queue.push.max_workers` and
+`push.max_concurrent_requests` together when the queue grows.
 
 ## 5. Check
 
