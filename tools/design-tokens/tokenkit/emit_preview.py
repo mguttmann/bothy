@@ -914,26 +914,11 @@ def _terminal_section(c: _Ctx) -> str:
     )
 
 
-SLO_FILE = Path(__file__).resolve().parents[3] / "infra" / "observability" / "slo" / "sync.yaml"
 SLO_NAME = "bothy-sync/delivery-latency"
-_SLO_ENTRY = re.compile(r'^  - name: "delivery-latency"\n(?P<body>(?:(?!  - name:).*\n)*)', re.M)
-
-
-def delivery_slo(path: Path = SLO_FILE) -> tuple[float, float]:
-    """Return (objective in percent, threshold in seconds) of the delivery-latency SLO.
-
-    Reads the Sloth file that also generates the alert rules, so the preview shows the real
-    target. The threshold is the `le` bucket of the error query. Raises ValueError if the
-    SLO, its objective or its threshold is missing.
-    """
-    entry = _SLO_ENTRY.search(path.read_text(encoding="utf-8"))
-    if entry is None:
-        raise ValueError(f"{path}: no SLO delivery-latency")
-    objective = re.search(r"^\s+objective:\s*([0-9.]+)\s*$", entry.group("body"), re.M)
-    threshold = re.search(r'le="([0-9.]+)"', entry.group("body"))
-    if objective is None or threshold is None:
-        raise ValueError(f"{path}: delivery-latency lacks objective or le threshold")
-    return float(objective.group(1)), float(threshold.group(1))
+# Sample target of the delivery chart: objective in percent and threshold in seconds. Sample data
+# like every other value of the preview, so a change of the SLO configuration never makes the
+# token gate stale (design-system-14); the chart shows the shape, not the configured target.
+DELIVERY_SAMPLE = (99.5, 0.5)
 
 
 def _num(value: float) -> str:
@@ -973,9 +958,9 @@ def _viz_section(c: _Ctx) -> str:
     legend = "".join(
         f'<span><i style="background:var(--ds-color-viz-series-{k})"></i>{n}</span>' for k, n in enumerate(names, 1)
     )
-    # Share of live deliveries within the threshold of the SLO, per hour. Target and threshold
-    # come from the SLO file (25 "Delivery and sync live"); the sample values are invented.
-    objective, threshold_s = delivery_slo()
+    # Share of live deliveries within the threshold of the SLO, per hour (25 "Delivery and sync
+    # live"); target, threshold and shares are sample values.
+    objective, threshold_s = DELIVERY_SAMPLE
     low = objective - (100 - objective)
 
     def y_of(value: float) -> float:

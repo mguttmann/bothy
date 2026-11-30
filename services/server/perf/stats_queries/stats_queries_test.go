@@ -27,6 +27,10 @@ const (
 	messages = 1_000_000
 	// runsPerChannel runs, each with one tool call and one cost entry, per channel.
 	runsPerChannel = 10_000
+	// threadsPerChannel idle threads per channel besides its main thread, created before the
+	// range: the operations on runs load the ids of every thread of the visible channels (finding
+	// srv-stats-status-6), so the fixture holds the thread count of an old instance.
+	threadsPerChannel = 10_000
 	// samples is how many cold calls each operation gets; each uses another range, so none is a
 	// hit of the result cache.
 	samples = 5
@@ -34,14 +38,15 @@ const (
 
 // TestPerf_StatsQueries seeds the fixture as rows of the database (the use cases would take hours
 // for a million messages) and measures each statistics operation as the Owner over stats.max_range
-// on the measured process. It records the slowest and the median answer per operation and the
-// plans of the message and run reads.
+// on the measured process, the timeline and the backend view over stats.timeline_max_range. It records the slowest and
+// the median answer per operation and the plans of the message and run reads.
 func TestPerf_StatsQueries(t *testing.T) {
 	env := perfkit.Setup(t)
 	p := env.StartSeeding(t, nil)
 	space := perfkit.Space(t, p, "Statistics")
 	chans := perfkit.Channels(t, p, space, "stats", channels)
 	maxRange := perfkit.DefaultDuration(t, "stats.max_range")
+	timelineRange := perfkit.DefaultDuration(t, "stats.timeline_max_range")
 	db := p.AdminDB()
 	ctx := t.Context()
 	var owner string
@@ -65,6 +70,9 @@ func TestPerf_StatsQueries(t *testing.T) {
 	}
 	step := maxRange / (messages / channels)
 	for _, c := range chans {
+		exec(`INSERT INTO threads (id, channel_id, kind, title, created_by, created_at, last_activity_at)
+			SELECT gen_random_uuid(), $1, 'thread', 'idle ' || g, $2, now() - $3::interval, now() - $3::interval
+			FROM generate_series(1, $4) g`, c.ID, owner, seconds(maxRange), threadsPerChannel)
 		exec(`INSERT INTO messages (id, thread_id, channel_id, thread_seq, author_principal_id, client_msg_id, client_payload_sha256, origin, created_at)
 			SELECT gen_random_uuid(), $1, $2, 1000 + g, $3, gen_random_uuid(), '\x00', 'human', now() - g * $4::interval
 			FROM generate_series(1, $5) g`, c.Thread, c.ID, owner, seconds(step), messages/channels)
@@ -85,15 +93,29 @@ func TestPerf_StatsQueries(t *testing.T) {
 	env.Measure(t, p, nil)
 	to := time.Now().UTC().Truncate(time.Hour)
 	extra := map[string]any{"stats_queries.params": map[string]any{"channels": channels, "agents": agents, "messages": messages,
-		"runs": channels * runsPerChannel, "max_range_h": maxRange.Hours(), "samples": samples}}
-	for _, op := range []struct{ name, path, granularity string }{
-		{"usage_day", "/stats/usage", "day"}, {"usage_month", "/stats/usage", "month"}, {"runs_day", "/stats/runs", "day"},
-		{"tool_calls_day", "/stats/tool-calls", "day"}, {"errors_day", "/stats/errors", "day"}, {"costs_day", "/stats/costs", "day"},
+		"runs": channels * runsPerChannel, "threads": channels * (threadsPerChannel + 1), "max_range_h": maxRange.Hours(),
+		"timeline_range_h": timelineRange.Hours(), "samples": samples}}
+	// month is the shift between the samples of an operation over stats.max_range: a new range
+	// that no cached answer covers. The timeline and the backend view read stats_minutes and accept
+	// only ranges inside retention.stats_minutes, so they run over stats.timeline_max_range and
+	// shift by it; their thread set is the same, it depends only on the end of the range.
+	const month = 32 * 24 * time.Hour
+	for _, op := range []struct {
+		name, path, granularity string
+		span, shift             time.Duration
+	}{
+		{"usage_day", "/stats/usage", "day", maxRange, month}, {"usage_month", "/stats/usage", "month", maxRange, month},
+		{"runs_day", "/stats/runs", "day", maxRange, month}, {"tool_calls_day", "/stats/tool-calls", "day", maxRange, month},
+		{"errors_day", "/stats/errors", "day", maxRange, month}, {"costs_day", "/stats/costs", "day", maxRange, month},
+		{"backends", "/stats/backends", "", timelineRange, timelineRange}, {"timeline", "/stats/timeline", "", timelineRange, timelineRange},
 	} {
 		var took []time.Duration
 		for i := range samples {
-			end := to.AddDate(0, 0, -32*i)
-			q := url.Values{"from": {end.Add(-maxRange).Format(time.RFC3339)}, "to": {end.Format(time.RFC3339)}, "granularity": {op.granularity}}
+			end := to.Add(-time.Duration(i) * op.shift)
+			q := url.Values{"from": {end.Add(-op.span).Format(time.RFC3339)}, "to": {end.Format(time.RFC3339)}}
+			if op.granularity != "" {
+				q.Set("granularity", op.granularity)
+			}
 			start := time.Now()
 			if _, err := perfkit.Do(ctx, p.Owner, harness.Request{Method: http.MethodGet, Path: op.path + "?" + q.Encode()}, http.StatusOK); err != nil {
 				t.Fatal(err)
@@ -103,7 +125,7 @@ func TestPerf_StatsQueries(t *testing.T) {
 		slices.Sort(took)
 		extra["stats_queries."+op.name+"_ms_max"] = float64(took[len(took)-1].Milliseconds())
 		extra["stats_queries."+op.name+"_ms_median"] = float64(took[len(took)/2].Milliseconds())
-		t.Logf("%s over %s: median %s, max %s", op.name, maxRange, took[len(took)/2], took[len(took)-1])
+		t.Logf("%s over %s: median %s, max %s", op.name, op.span, took[len(took)/2], took[len(took)-1])
 	}
 	for name, sql := range map[string]string{
 		"messages": `EXPLAIN SELECT date_trunc('day', m.created_at, 'UTC'), count(*) FROM messages m

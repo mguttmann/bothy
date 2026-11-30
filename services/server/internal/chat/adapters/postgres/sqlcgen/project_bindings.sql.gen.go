@@ -210,6 +210,49 @@ func (q *Queries) ReplaceProjectBinding(ctx context.Context, arg ReplaceProjectB
 	return err
 }
 
+const reportedBindings = `-- name: ReportedBindings :many
+SELECT channel_id, ready, ready_reason, trash_check_ok, trash_check_reason
+FROM project_bindings
+WHERE channel_id = ANY ($1::uuid[])
+ORDER BY channel_id
+`
+
+type ReportedBindingsRow struct {
+	ChannelID        pgtype.UUID
+	Ready            bool
+	ReadyReason      pgtype.Text
+	TrashCheckOk     pgtype.Bool
+	TrashCheckReason pgtype.Text
+}
+
+// LockReportedBindings without the lock: the compare of a readiness report before any lock, so a
+// report that changes nothing takes no lock (audit srv-chat-8).
+func (q *Queries) ReportedBindings(ctx context.Context, channelIds []pgtype.UUID) ([]ReportedBindingsRow, error) {
+	rows, err := q.db.Query(ctx, reportedBindings, channelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReportedBindingsRow
+	for rows.Next() {
+		var i ReportedBindingsRow
+		if err := rows.Scan(
+			&i.ChannelID,
+			&i.Ready,
+			&i.ReadyReason,
+			&i.TrashCheckOk,
+			&i.TrashCheckReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resetProjectReadiness = `-- name: ResetProjectReadiness :exec
 UPDATE project_bindings
 SET version = CASE WHEN ready OR ready_reason IS NOT NULL THEN version + 1 ELSE version END,

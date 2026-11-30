@@ -84,18 +84,41 @@ func (r *Repository) DeletionScope(ctx context.Context, kind string, id ids.ID) 
 	if len(channels) == 0 {
 		return out, nil
 	}
-	rows, err := q.ScopeThreads(ctx, uuids(channels))
+	counts, err := q.ScopeCounts(ctx, uuids(channels))
+	if err != nil {
+		return app.Scope{}, mapError(err, "counting the threads of a deletion")
+	}
+	out.Threads, out.Messages = counts.Threads, counts.Messages
+	rows, err := q.ScopeThreadIDs(ctx, uuids(channels))
 	if err != nil {
 		return app.Scope{}, mapError(err, "reading the threads of a deletion")
 	}
-	for _, row := range rows {
-		if row.Kind == string(domain.ThreadKindThread) {
-			out.Threads++
-		}
-		out.Messages += int64(row.MessageCount)
-		out.ThreadIDs = append(out.ThreadIDs, idOf(row.ID))
-	}
+	out.ThreadIDs = idsOf(rows)
 	return out, nil
+}
+
+// ClaimPurge implements app.DeletionStore.
+func (r *Repository) ClaimPurge(ctx context.Context, kind string, id ids.ID, before time.Time) (bool, error) {
+	q, err := r.write(ctx)
+	if err != nil {
+		return false, err
+	}
+	at := optionalTime(before)
+	switch kind {
+	case chat.TargetSpace:
+		_, err = q.ClaimSpacePurge(ctx, sqlcgen.ClaimSpacePurgeParams{ID: uuid(id), Before: at})
+	case chat.TargetChannel:
+		_, err = q.ClaimChannelPurge(ctx, sqlcgen.ClaimChannelPurgeParams{ID: uuid(id), Before: at})
+	default:
+		_, err = q.ClaimThreadPurge(ctx, sqlcgen.ClaimThreadPurgeParams{ID: uuid(id), Before: at})
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, mapError(err, "claiming the purge of a deleted item")
+	}
+	return true, nil
 }
 
 // BindingTrash implements app.DeletionStore.

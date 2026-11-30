@@ -12579,4 +12579,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get consoleSessionStayFailed =>
       'The server did not answer. Try again before the session ends.';
+
+  @override
+  String vizChartPerMinute(String chart) {
+    return '$chart per minute';
+  }
+
+  @override
+  String get vizRefresh => 'Refresh';
 }

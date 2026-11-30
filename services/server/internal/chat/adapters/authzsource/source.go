@@ -51,18 +51,17 @@ func (s *Source) Spaces(ctx context.Context) ([]ids.ID, error) {
 }
 
 // SpaceDetails implements authz.StructureSource: the details of the known spaces among spaceIDs,
-// archived or not; an unknown id is absent (M1-49 on the spaces of M1-52, INT-W15/2).
+// archived or not, read in one statement (audit srv-chat-14); an unknown id is absent (M1-49 on
+// the spaces of M1-52, INT-W15/2).
 func (s *Source) SpaceDetails(ctx context.Context, spaceIDs []ids.ID) (map[ids.ID]authz.SpaceDetail, error) {
-	out := make(map[ids.ID]authz.SpaceDetail, len(spaceIDs))
-	for _, id := range spaceIDs {
-		sp, found, err := s.store.Space(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if found {
-			out[id] = authz.SpaceDetail{ID: sp.ID, Name: sp.Name, Icon: sp.Icon, Color: sp.Color, SortKey: sp.SortKey,
-				DefaultOperatorID: sp.DefaultOperatorAgentID, ArchivedAt: sp.ArchivedAt, Version: sp.Version, CreatedAt: sp.CreatedAt}
-		}
+	list, err := s.store.SpacesByID(ctx, spaceIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[ids.ID]authz.SpaceDetail, len(list))
+	for _, sp := range list {
+		out[sp.ID] = authz.SpaceDetail{ID: sp.ID, Name: sp.Name, Icon: sp.Icon, Color: sp.Color, SortKey: sp.SortKey,
+			DefaultOperatorID: sp.DefaultOperatorAgentID, ArchivedAt: sp.ArchivedAt, Version: sp.Version, CreatedAt: sp.CreatedAt}
 	}
 	return out, nil
 }
@@ -92,37 +91,26 @@ func (s *Source) Channels(ctx context.Context) ([]authz.ChannelFacts, error) {
 }
 
 // ChannelsOperatedBy implements authz.StructureSource: the channels that are not dm channels
-// whose effective operator is agentID, archived ones included, ascending by id; none for the zero
-// id.
+// whose effective operator is agentID, archived ones included, ascending by id, filtered in SQL
+// (audit srv-chat-14); none for the zero id.
 func (s *Source) ChannelsOperatedBy(ctx context.Context, agentID ids.ID) ([]ids.ID, error) {
 	if agentID.IsZero() {
 		return nil, nil
 	}
-	rows, err := s.store.AllChannels(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []ids.ID
-	for _, c := range rows {
-		if c.Channel.Operator(c.SpaceDefaultOperatorID).EffectiveAgentID == agentID {
-			out = append(out, c.Channel.ID)
-		}
-	}
-	return out, nil
+	return s.store.ChannelsOperatedBy(ctx, agentID)
 }
 
 // ChannelDetails implements authz.StructureSource: the details of the known channels among
-// channelIDs, archived or not; an unknown id is absent (M1-49).
+// channelIDs, archived or not, read in one statement (audit srv-chat-14); an unknown id is absent
+// (M1-49).
 func (s *Source) ChannelDetails(ctx context.Context, channelIDs []ids.ID) (map[ids.ID]authz.ChannelDetail, error) {
-	out := make(map[ids.ID]authz.ChannelDetail, len(channelIDs))
-	for _, id := range channelIDs {
-		c, found, err := s.store.Channel(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			continue
-		}
+	list, err := s.store.ChannelsByID(ctx, channelIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[ids.ID]authz.ChannelDetail, len(list))
+	for _, c := range list {
+		id := c.Channel.ID
 		ch := c.Channel
 		op := ch.Operator(c.SpaceDefaultOperatorID)
 		out[id] = authz.ChannelDetail{

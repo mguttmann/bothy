@@ -92,7 +92,19 @@ exceptions:
     reason: "locks the binding of the one forum whose channel.project.bind authorize allowed (M2-03)"
   - query: chat.ListAllChannels
     category: authorize_resolution
-    reason: "the structure source of authz: every non-dm channel with its space and operator, from which Scope and authorize compute visibility (07 section 7.2); also chat.ChannelPlaces of the live frame (M6-15), which carries only IDs and is filtered per receiver by its Scope before anything is sent"
+    reason: "the structure source of authz: every non-dm channel with its space and operator, from which Scope and authorize compute visibility (07 section 7.2)"
+  - query: chat.GetChannels
+    category: authorize_resolution
+    reason: "resolves the given channels (space, archive state, operator) in one statement for the details of authz (ChannelDetails, 07 section 7.2) and for the compare of a readiness report of the serving runner, which writes only bindings of forums it operates (audit srv-chat-14, srv-chat-8)"
+  - query: chat.GetSpaces
+    category: authorize_resolution
+    reason: "resolves the given spaces in one statement for the details of authz (SpaceDetails, 07 section 7.2; audit srv-chat-14)"
+  - query: chat.ChannelsOperatedBy
+    category: authorize_resolution
+    reason: "the structure source of authz: the ids of the non-dm channels whose effective operator is the agent, from which authz computes the operator role (07 section 7.2; audit srv-chat-14)"
+  - query: chat.LiveChannelPlaces
+    category: authorize_resolution
+    reason: "chat.ChannelPlaces of the live frame (M6-15): ids of live channels with their space and effective operator, which stats filters per receiver by its Scope before anything is sent"
   - query: chat.ActiveChannelKeys
     category: after_authorize
     reason: "ids and sort keys of the channels of the one space whose channel.create or channel.reorder authorize allowed; no content leaves the use case"
@@ -222,6 +234,15 @@ exceptions:
   - query: chat.DuePurges
     category: system_job
     reason: "the job messaging.purge_deleted reads the deleted spaces, channels and threads whose undo window passed, without a principal; it serves nothing to a reader and only removes their content (FEAT-delete-spaces-chats)"
+  - query: chat.ClaimSpacePurge
+    category: system_job
+    reason: "the job messaging.purge_deleted locks the one deleted space it read as due and checks it again before its first message goes, without a principal; only whether it is still due leaves (D-DEL-SRV-10 a)"
+  - query: chat.ClaimChannelPurge
+    category: system_job
+    reason: "the job messaging.purge_deleted locks the one deleted channel it read as due and checks it again before its first message goes, without a principal; only whether it is still due leaves (D-DEL-SRV-10 a)"
+  - query: chat.ClaimThreadPurge
+    category: system_job
+    reason: "the job messaging.purge_deleted locks the one deleted thread it read as due and checks it again before its first message goes, without a principal; only whether it is still due leaves (D-DEL-SRV-10 a)"
   - query: chat.PendingTrash
     category: system_job
     reason: "the heartbeat of a runner reads the folder moves of purged forums it was asked to make, by its own agent id after agent.heartbeat allowed it; only the channel id and workspace_ref of these requests leave, to that runner (09 18.15, FEAT-delete-spaces-chats)"

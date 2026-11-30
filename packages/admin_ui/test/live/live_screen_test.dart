@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:admin_ui/admin_ui.dart';
 import 'package:api_client/api_client.dart' show ApiProblem;
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:design_system/testing.dart';
 import 'package:domain/domain.dart';

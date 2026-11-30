@@ -9,8 +9,8 @@
 import 'dart:convert';
 
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:client/platform/app_lifecycle.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -19,8 +19,7 @@ import 'package:sync_engine/sync_engine.dart';
 import 'support/phone_flow.dart';
 
 Future<Map<String, Object?>> _fixture(String name) async =>
-    jsonDecode(await rootBundle.loadString('packages/bothy_viz/fixtures/$name'))
-        as Map<String, Object?>;
+    jsonDecode(embeddedVizFixtures[name]!) as Map<String, Object?>;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

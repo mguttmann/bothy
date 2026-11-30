@@ -3,8 +3,11 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -81,6 +84,8 @@ type liveSources struct {
 	rates      []app.LiveRateRow
 	chats      []chat.StatsRunChat
 	chatReads  [][]ids.ID
+	// ratesErr fails LiveRates, so a build fails.
+	ratesErr error
 }
 
 // StatsRunChats returns the chats of threadIDs in channelIDs and records the thread lists asked.
@@ -134,7 +139,9 @@ func (s *liveSources) ProjectFolders(context.Context, actor.Actor, ids.ID) (agen
 }
 
 func (s *liveSources) LiveRates(context.Context, time.Time, time.Time) ([]app.LiveRateRow, error) {
-	return s.rates, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rates, s.ratesErr
 }
 
 func (s *liveSources) LiveSLI(context.Context, time.Time, time.Time) ([]domain.SLICell, error) {
@@ -562,5 +569,103 @@ func TestLive_ChatNames(t *testing.T) {
 	}
 	if strings.Contains(string(mgr.Payload), "hidden-project") || !strings.Contains(string(mgr.Payload), "payments-service") {
 		t.Fatalf("manager frame %s", mgr.Payload)
+	}
+}
+
+// lockedBuffer is a log destination safe for concurrent use.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// TestLive_BuildFailureLogsOnce (AUD-PKG-Q05-server-chat-messaging-search, finding
+// srv-stats-status-18): a build that keeps failing writes one warning for its first tick and none
+// for the following ones; the next successful build logs how many ticks failed, and a later failure
+// warns again.
+func TestLive_BuildFailureLogsOnce(t *testing.T) {
+	t.Parallel()
+	e := newLiveEnv(t, app.LiveConfig{})
+	logs := &lockedBuffer{}
+	cfg := app.LiveConfig{Enabled: true, Interval: liveInterval, MaxRuns: 200, MaxSubscribers: 3, SLIWindow: 5 * time.Minute, PayloadMax: 1 << 20}
+	l, err := app.NewLive(cfg, app.LiveDeps{Authorizer: e.az, Runs: e.src, Places: e.src, Facts: e.src, Presence: e.src, Store: e.src,
+		Clock: e.clk, Ticker: e.ticker.ticker, Log: slog.New(slog.NewJSONHandler(logs, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Acquire(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	setErr := func(err error) {
+		e.src.mu.Lock()
+		e.src.ratesErr = err
+		e.src.mu.Unlock()
+	}
+	count := func(msg string) int { return strings.Count(logs.String(), `"msg":"`+msg+`"`) }
+	setErr(errors.New("database down"))
+	for range 3 {
+		if !l.Tick(ctx) {
+			t.Fatal("an active node reported idle")
+		}
+	}
+	if n := count("stats live frame build failed"); n != 1 {
+		t.Fatalf("%d warnings for three failed ticks, want 1: %s", n, logs.String())
+	}
+	setErr(nil)
+	l.Tick(ctx)
+	if !strings.Contains(logs.String(), `"msg":"stats live frame build recovered","failed_ticks":3`) {
+		t.Fatalf("no recovery line with three failed ticks: %s", logs.String())
+	}
+	l.Tick(ctx)
+	setErr(errors.New("database down"))
+	l.Tick(ctx)
+	if n, r := count("stats live frame build failed"), count("stats live frame build recovered"); n != 2 || r != 1 {
+		t.Fatalf("%d warnings and %d recovery lines, want 2 and 1: %s", n, r, logs.String())
+	}
+}
+
+// hubCounter is a connection counter that, like the gateway hub, may take locks of its own while
+// it counts: it asks the live stream for its subscribers, which takes the stream's mutex.
+type hubCounter struct{ live *app.Live }
+
+func (h *hubCounter) LiveConnections() stats.LiveConnections {
+	return stats.LiveConnections{User: h.live.Subscribers(), Agent: 2}
+}
+
+// TestLive_ConnectionsOutsideLock (AUD-PKG-Q05-server-chat-messaging-search, finding
+// srv-stats-status-18): the build asks the hub for the connections without holding the mutex of
+// the stream, so a hub that needs it does not deadlock the builder, and the frame carries the
+// counts.
+func TestLive_ConnectionsOutsideLock(t *testing.T) {
+	t.Parallel()
+	e := newLiveEnv(t, app.LiveConfig{})
+	e.live.BindConnections(&hubCounter{live: e.live})
+	if err := e.live.Acquire(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan bool, 1)
+	go func() { done <- e.live.Tick(context.Background()) }()
+	if !testkit.Receive(t, "the end of the tick", done) {
+		t.Fatal("an active node reported idle")
+	}
+	r := testkit.Receive(t, "the round", e.sink.rounds)
+	f, err := r.For(context.Background(), e.person(e.az.owner), stats.LiveQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(f.Payload), `"connections":{"user":1,"agent":2`) {
+		t.Fatalf("the frame lacks the counts of the hub: %s", f.Payload)
 	}
 }

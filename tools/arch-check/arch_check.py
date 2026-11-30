@@ -16,7 +16,8 @@ reads the manifest and every `import` and `export` directive under `lib/`, `test
   root `workspace:` list, or a member without its manifest;
 - rule 10: a test library (`package:<member>/testing.dart` or its `src/testing/` folder,
   brief M4-17) imported or exported outside the `test/` and `integration_test/` folders, also
-  relatively inside its own member; a test library itself may import another one.
+  relatively inside its own member; a test library itself may import another one, and so may
+  every folder of a member listed as test support itself (the harness of `bothy_viz`).
 
 Usage: arch_check.py [--root <repository>] [--rules <rules.yaml>]
 Exit 0 prints `arch-check: <n> members, <m> files, ok`; exit 1 prints one line per finding
@@ -110,6 +111,7 @@ class TestLibraries:
     rule: int
     library: str
     dirs: frozenset[str]
+    members: frozenset[str] = frozenset()
 
     @property
     def folder(self) -> str:
@@ -254,6 +256,7 @@ def _test_libraries(value: Any) -> TestLibraries | None:
         value["rule"],
         value["library"],
         frozenset(_names(value.get("dirs"), "test_libraries.dirs")),
+        frozenset(_names(value.get("members", []), "test_libraries.members")),
     )
 
 
@@ -421,7 +424,7 @@ class _Checker:
     def test_library(self, member: Member, rel: str, line: int, uri: str, top: str) -> bool:
         """Report a test library reached from outside the test folders (rule 10)."""
         tests = self.rules.test_libraries
-        if tests is None or top in tests.dirs:
+        if tests is None or top in tests.dirs or member.name in tests.members:
             return False
         lib = f"{member.path}/lib/"
         if rel.startswith(lib) and tests.is_test_library(rel.removeprefix(lib)):

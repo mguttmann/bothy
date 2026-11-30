@@ -73,7 +73,7 @@ path, as clients behind the reverse proxy of a deployment do, so the per-address
 | `push_handoff` | `TestPerf_PushHandoffP95` | `perf.push_handoff_p95` under `perf.sustained_messages_per_s` | `BudgetShare`, `SendersPerChannel`, `RecipientsPerChannel`, `MentionEvery`, `MentionsPerMessage`, `Warmup`, `Window`, `Drain`, `MinSamples`, `LagSampleEvery` (section `push_handoff`) |
 | `search` | `TestPerf_Search` | `search.p95_target` at `search.benchmark_messages`, `search.prefix_p95_target` | the constants of `perf/internal/searchbench/constants.go` (section `search`) |
 | `capacity` | `TestPerf_CapacitySteadyThroughput` | `perf.capacity_min_messages_per_s` at `perf.capacity_steady_messages_per_s` | the constants of `test/load/params.go` (`GroupSize`, `Headroom`, `Warmup`, `SteadyWindow`) |
-| `stats_queries` | `TestPerf_StatsQueries` | none yet: records the answer time of each statistics operation over `stats.max_range` and the plans of the message and run reads (M6-05) | `channels`, `agents`, `messages`, `runsPerChannel`, `samples` |
+| `stats_queries` | `TestPerf_StatsQueries` | none yet: records the answer time of each statistics operation over `stats.max_range` (the timeline and the backend view over `stats.timeline_max_range`) and the plans of the message and run reads (M6-05) | `channels`, `agents`, `messages`, `runsPerChannel`, `threadsPerChannel`, `samples` |
 
 - `load_messages`: open-loop arrivals at `perf.sustained_messages_per_s`, spread over as many
   senders as keep each one at `headroom` of `ratelimit.rl.message.per_minute`, into the main
@@ -285,10 +285,14 @@ of `GET /api/v1/search` (type `messages`) against `search.p95_target` on a corpu
   samples, then up to `Drain` for open requests; no background writes.
 - Queries of phase `messages`: `GET /search?q=` with the defaults of `openapi.yaml`; German or
   English with equal chance; one word (`ShareOneWord`), two words (`ShareTwoWords`), three words
-  (`ShareThreeWords`), a phrase of two adjacent words of a visible live message (`SharePhrase`) or
-  `a -b` (`ShareNegation`); the words of a query come from one band chosen by share: frequent (ranks
-  1 to `BandFrequentMax`, `ShareFrequent`), medium (up to `BandMediumMax`, `ShareMedium`), rare
-  (`ShareRare`). Phase `prefix`: one word (`SharePrefixOneWord`) or two of the title of a visible
+  (`ShareThreeWords`), a phrase of two adjacent words of a visible live message (`SharePhrase`),
+  `a -b` (`ShareNegation`) or the message search of the search assistant (`ShareAssist`, class
+  `assist`, 14 4.10): `search.assist.max_terms` content words joined with `or`, cut from the end to
+  `search.query_max_chars`, with `limit` = `search.assist.max_candidates` and no band. The assistant's
+  thread title searches are not in the mix, because the target measures type `messages`. The words
+  of the other word classes come from one band chosen by share: frequent (ranks 1 to
+  `BandFrequentMax`, `ShareFrequent`), medium (up to `BandMediumMax`, `ShareMedium`), rare
+  (`ShareRare`); each word of an assist query has its own band. Phase `prefix`: one word (`SharePrefixOneWord`) or two of the title of a visible
   post, each cut to between `search.prefix_min_chars` and its full length.
 - Phase `probe`: the searchers without the probe space send the probe term and the absent term
   alternating at the same rate, `ProbeWarmup` of each unmeasured, then `ProbeQueries` of each
@@ -302,8 +306,9 @@ of `GET /api/v1/search` (type `messages`) against `search.p95_target` on a corpu
   `FunctionWordShare` 0.4, `MessageWordsMin` 3, `MessageWordsMax` 40, `TitleWordsMin` 2,
   `TitleWordsMax` 6, `CorpusSpan` 365 days, `DeletedShare` 0.01, `ProbeTermShare` 0.2,
   `LoadBatch` 100000, `ConsistencySamples` 50; `BudgetShare` 0.5, `Warmup` 30 s, `Window` 3 min,
-  `Drain` 30 s, `MinSamples` 1000, `ProbeWarmup` 20, `ProbeQueries` 200; `ShareOneWord` 0.40,
+  `Drain` 30 s, `MinSamples` 1000, `ProbeWarmup` 20, `ProbeQueries` 200; `ShareOneWord` 0.30,
   `ShareTwoWords` 0.25, `ShareThreeWords` 0.15, `SharePhrase` 0.10, `ShareNegation` 0.10,
+  `ShareAssist` 0.10,
   `BandFrequentMax` 100, `BandMediumMax` 5000, `ShareFrequent` 0.2, `ShareMedium` 0.5,
   `ShareRare` 0.3, `SharePrefixOneWord` 0.7. `searchbench.NewPlan` fails before any work when the
   searchers' rate times `Window` stays below `MinSamples`. PostgreSQL runs with the defaults of its

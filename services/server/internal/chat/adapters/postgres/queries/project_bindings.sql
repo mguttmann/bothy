@@ -34,6 +34,14 @@ WHERE channel_id = @channel_id;
 -- name: DeleteProjectBinding :exec
 DELETE FROM project_bindings WHERE channel_id = @channel_id;
 
+-- name: ReportedBindings :many
+-- LockReportedBindings without the lock: the compare of a readiness report before any lock, so a
+-- report that changes nothing takes no lock (audit srv-chat-8).
+SELECT channel_id, ready, ready_reason, trash_check_ok, trash_check_reason
+FROM project_bindings
+WHERE channel_id = ANY (@channel_ids::uuid[])
+ORDER BY channel_id;
+
 -- name: LockReportedBindings :many
 -- The bindings of the channels of a readiness report, locked in ascending channel id, with the
 -- stored folder check (D-DEL-10).

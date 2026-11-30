@@ -108,15 +108,13 @@ abstract final class DsPalette {
   static const Color spruce975 = Color(0xFF041C1A);
 }
 
-/// Semantic color roles per theme.
+/// The color roles of one category (`color.category.<key>.*`).
+typedef DsCategoryRoles = ({Color chipBg, Color chipFg, Color fg, Color onSidebar});
+
+/// Semantic color roles per theme. The accent roles are in DsAccent.
 @immutable
 final class DsColors extends ThemeExtension<DsColors> {
   const DsColors({
-    required this.accentBg,
-    required this.accentBgHover,
-    required this.accentBgPressed,
-    required this.accentFg,
-    required this.accentSubtle,
     required this.attentionBg,
     required this.attentionBorder,
     required this.attentionFg,
@@ -169,7 +167,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     required this.dangerFg,
     required this.dangerOnBg,
     required this.dangerSubtle,
-    required this.focusRing,
     required this.focusRingOnSidebar,
     required this.infoBg,
     required this.infoBorder,
@@ -180,7 +177,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     required this.runCompleted,
     required this.runFailed,
     required this.runQueued,
-    required this.runRunning,
     required this.runWaiting,
     required this.scrim,
     required this.shadow,
@@ -221,7 +217,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     required this.terminalCursorText,
     required this.terminalFg,
     required this.terminalSelectionBg,
-    required this.textLink,
     required this.textMuted,
     required this.textOnAccent,
     required this.textOnSidebar,
@@ -253,11 +248,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     required this.warningSubtle,
   });
 
-  final Color accentBg;
-  final Color accentBgHover;
-  final Color accentBgPressed;
-  final Color accentFg;
-  final Color accentSubtle;
   final Color attentionBg;
   final Color attentionBorder;
   final Color attentionFg;
@@ -310,7 +300,6 @@ final class DsColors extends ThemeExtension<DsColors> {
   final Color dangerFg;
   final Color dangerOnBg;
   final Color dangerSubtle;
-  final Color focusRing;
   final Color focusRingOnSidebar;
   final Color infoBg;
   final Color infoBorder;
@@ -321,7 +310,6 @@ final class DsColors extends ThemeExtension<DsColors> {
   final Color runCompleted;
   final Color runFailed;
   final Color runQueued;
-  final Color runRunning;
   final Color runWaiting;
   final Color scrim;
   final Color shadow;
@@ -362,7 +350,6 @@ final class DsColors extends ThemeExtension<DsColors> {
   final Color terminalCursorText;
   final Color terminalFg;
   final Color terminalSelectionBg;
-  final Color textLink;
   final Color textMuted;
   final Color textOnAccent;
   final Color textOnSidebar;
@@ -394,11 +381,6 @@ final class DsColors extends ThemeExtension<DsColors> {
   final Color warningSubtle;
 
   static const DsColors light = DsColors(
-    accentBg: Color(0xFF136F69),
-    accentBgHover: Color(0xFF0C5450),
-    accentBgPressed: Color(0xFF063B38),
-    accentFg: Color(0xFF136F69),
-    accentSubtle: Color(0xFFE4FBF8),
     attentionBg: Color(0xFFEDDC59),
     attentionBorder: Color(0xFF8D7716),
     attentionFg: Color(0xFF735E10),
@@ -451,7 +433,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     dangerFg: Color(0xFF63080E),
     dangerOnBg: Color(0xFFFBFEFF),
     dangerSubtle: Color(0xFFFEF2F0),
-    focusRing: Color(0xFF1B8A83),
     focusRingOnSidebar: Color(0xFF7CD5CD),
     infoBg: Color(0xFF12659D),
     infoBorder: Color(0xFF197FC3),
@@ -462,7 +443,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     runCompleted: Color(0xFF1B9046),
     runFailed: Color(0xFFD43538),
     runQueued: Color(0xFF748486),
-    runRunning: Color(0xFF1B8A83),
     runWaiting: Color(0xFF8D7716),
     scrim: Color(0x7A061416),
     shadow: Color(0x2908191C),
@@ -503,7 +483,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     terminalCursorText: Color(0xFFF5FBFC),
     terminalFg: Color(0xFF102326),
     terminalSelectionBg: Color(0xFFCCF5F0),
-    textLink: Color(0xFF136F69),
     textMuted: Color(0xFF59696C),
     textOnAccent: Color(0xFFFBFEFF),
     textOnSidebar: Color(0xFFE4FBF8),
@@ -536,11 +515,6 @@ final class DsColors extends ThemeExtension<DsColors> {
   );
 
   static const DsColors dark = DsColors(
-    accentBg: Color(0xFF49C0B7),
-    accentBgHover: Color(0xFF7CD5CD),
-    accentBgPressed: Color(0xFFA8E8E1),
-    accentFg: Color(0xFF7CD5CD),
-    accentSubtle: Color(0xFF032624),
     attentionBg: Color(0xFFD9C42B),
     attentionBorder: Color(0xFFC2AB24),
     attentionFg: Color(0xFFD9C42B),
@@ -593,7 +567,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     dangerFg: Color(0xFFFB827A),
     dangerOnBg: Color(0xFF430307),
     dangerSubtle: Color(0xFF430307),
-    focusRing: Color(0xFF7CD5CD),
     focusRingOnSidebar: Color(0xFF7CD5CD),
     infoBg: Color(0xFF58B3FA),
     infoBorder: Color(0xFF58B3FA),
@@ -604,7 +577,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     runCompleted: Color(0xFF62C37A),
     runFailed: Color(0xFFFB827A),
     runQueued: Color(0xFF8F9FA1),
-    runRunning: Color(0xFF49C0B7),
     runWaiting: Color(0xFFD9C42B),
     scrim: Color(0xA3061416),
     shadow: Color(0x80061416),
@@ -645,7 +617,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     terminalCursorText: Color(0xFF08191C),
     terminalFg: Color(0xFFE5EEF0),
     terminalSelectionBg: Color(0xFF0F4643),
-    textLink: Color(0xFF7CD5CD),
     textMuted: Color(0xFFAFBEC0),
     textOnAccent: Color(0xFF041C1A),
     textOnSidebar: Color(0xFFE4FBF8),
@@ -677,13 +648,26 @@ final class DsColors extends ThemeExtension<DsColors> {
     warningSubtle: Color(0xFF331902),
   );
 
+  /// Every category key of `color.category.*`.
+  static const List<String> categoryKeys = ['amber', 'gorse', 'granite', 'heather', 'loch', 'moss', 'rowan', 'spruce'];
+
+  /// The roles of category [key] (`color.category.<key>.*`), or null for an unknown key.
+  DsCategoryRoles? category(String key) {
+    return switch (key) {
+      'amber' => (chipBg: categoryAmberChipBg, chipFg: categoryAmberChipFg, fg: categoryAmberFg, onSidebar: categoryAmberOnSidebar),
+      'gorse' => (chipBg: categoryGorseChipBg, chipFg: categoryGorseChipFg, fg: categoryGorseFg, onSidebar: categoryGorseOnSidebar),
+      'granite' => (chipBg: categoryGraniteChipBg, chipFg: categoryGraniteChipFg, fg: categoryGraniteFg, onSidebar: categoryGraniteOnSidebar),
+      'heather' => (chipBg: categoryHeatherChipBg, chipFg: categoryHeatherChipFg, fg: categoryHeatherFg, onSidebar: categoryHeatherOnSidebar),
+      'loch' => (chipBg: categoryLochChipBg, chipFg: categoryLochChipFg, fg: categoryLochFg, onSidebar: categoryLochOnSidebar),
+      'moss' => (chipBg: categoryMossChipBg, chipFg: categoryMossChipFg, fg: categoryMossFg, onSidebar: categoryMossOnSidebar),
+      'rowan' => (chipBg: categoryRowanChipBg, chipFg: categoryRowanChipFg, fg: categoryRowanFg, onSidebar: categoryRowanOnSidebar),
+      'spruce' => (chipBg: categorySpruceChipBg, chipFg: categorySpruceChipFg, fg: categorySpruceFg, onSidebar: categorySpruceOnSidebar),
+      _ => null,
+    };
+  }
+
   @override
   DsColors copyWith({
-    Color? accentBg,
-    Color? accentBgHover,
-    Color? accentBgPressed,
-    Color? accentFg,
-    Color? accentSubtle,
     Color? attentionBg,
     Color? attentionBorder,
     Color? attentionFg,
@@ -736,7 +720,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     Color? dangerFg,
     Color? dangerOnBg,
     Color? dangerSubtle,
-    Color? focusRing,
     Color? focusRingOnSidebar,
     Color? infoBg,
     Color? infoBorder,
@@ -747,7 +730,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     Color? runCompleted,
     Color? runFailed,
     Color? runQueued,
-    Color? runRunning,
     Color? runWaiting,
     Color? scrim,
     Color? shadow,
@@ -788,7 +770,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     Color? terminalCursorText,
     Color? terminalFg,
     Color? terminalSelectionBg,
-    Color? textLink,
     Color? textMuted,
     Color? textOnAccent,
     Color? textOnSidebar,
@@ -820,11 +801,6 @@ final class DsColors extends ThemeExtension<DsColors> {
     Color? warningSubtle,
   }) {
     return DsColors(
-      accentBg: accentBg ?? this.accentBg,
-      accentBgHover: accentBgHover ?? this.accentBgHover,
-      accentBgPressed: accentBgPressed ?? this.accentBgPressed,
-      accentFg: accentFg ?? this.accentFg,
-      accentSubtle: accentSubtle ?? this.accentSubtle,
       attentionBg: attentionBg ?? this.attentionBg,
       attentionBorder: attentionBorder ?? this.attentionBorder,
       attentionFg: attentionFg ?? this.attentionFg,
@@ -877,7 +853,6 @@ final class DsColors extends ThemeExtension<DsColors> {
       dangerFg: dangerFg ?? this.dangerFg,
       dangerOnBg: dangerOnBg ?? this.dangerOnBg,
       dangerSubtle: dangerSubtle ?? this.dangerSubtle,
-      focusRing: focusRing ?? this.focusRing,
       focusRingOnSidebar: focusRingOnSidebar ?? this.focusRingOnSidebar,
       infoBg: infoBg ?? this.infoBg,
       infoBorder: infoBorder ?? this.infoBorder,
@@ -888,7 +863,6 @@ final class DsColors extends ThemeExtension<DsColors> {
       runCompleted: runCompleted ?? this.runCompleted,
       runFailed: runFailed ?? this.runFailed,
       runQueued: runQueued ?? this.runQueued,
-      runRunning: runRunning ?? this.runRunning,
       runWaiting: runWaiting ?? this.runWaiting,
       scrim: scrim ?? this.scrim,
       shadow: shadow ?? this.shadow,
@@ -929,7 +903,6 @@ final class DsColors extends ThemeExtension<DsColors> {
       terminalCursorText: terminalCursorText ?? this.terminalCursorText,
       terminalFg: terminalFg ?? this.terminalFg,
       terminalSelectionBg: terminalSelectionBg ?? this.terminalSelectionBg,
-      textLink: textLink ?? this.textLink,
       textMuted: textMuted ?? this.textMuted,
       textOnAccent: textOnAccent ?? this.textOnAccent,
       textOnSidebar: textOnSidebar ?? this.textOnSidebar,
@@ -968,11 +941,6 @@ final class DsColors extends ThemeExtension<DsColors> {
       return this;
     }
     return DsColors(
-      accentBg: Color.lerp(accentBg, other.accentBg, t)!,
-      accentBgHover: Color.lerp(accentBgHover, other.accentBgHover, t)!,
-      accentBgPressed: Color.lerp(accentBgPressed, other.accentBgPressed, t)!,
-      accentFg: Color.lerp(accentFg, other.accentFg, t)!,
-      accentSubtle: Color.lerp(accentSubtle, other.accentSubtle, t)!,
       attentionBg: Color.lerp(attentionBg, other.attentionBg, t)!,
       attentionBorder: Color.lerp(attentionBorder, other.attentionBorder, t)!,
       attentionFg: Color.lerp(attentionFg, other.attentionFg, t)!,
@@ -1025,7 +993,6 @@ final class DsColors extends ThemeExtension<DsColors> {
       dangerFg: Color.lerp(dangerFg, other.dangerFg, t)!,
       dangerOnBg: Color.lerp(dangerOnBg, other.dangerOnBg, t)!,
       dangerSubtle: Color.lerp(dangerSubtle, other.dangerSubtle, t)!,
-      focusRing: Color.lerp(focusRing, other.focusRing, t)!,
       focusRingOnSidebar: Color.lerp(focusRingOnSidebar, other.focusRingOnSidebar, t)!,
       infoBg: Color.lerp(infoBg, other.infoBg, t)!,
       infoBorder: Color.lerp(infoBorder, other.infoBorder, t)!,
@@ -1036,7 +1003,6 @@ final class DsColors extends ThemeExtension<DsColors> {
       runCompleted: Color.lerp(runCompleted, other.runCompleted, t)!,
       runFailed: Color.lerp(runFailed, other.runFailed, t)!,
       runQueued: Color.lerp(runQueued, other.runQueued, t)!,
-      runRunning: Color.lerp(runRunning, other.runRunning, t)!,
       runWaiting: Color.lerp(runWaiting, other.runWaiting, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       shadow: Color.lerp(shadow, other.shadow, t)!,
@@ -1077,7 +1043,6 @@ final class DsColors extends ThemeExtension<DsColors> {
       terminalCursorText: Color.lerp(terminalCursorText, other.terminalCursorText, t)!,
       terminalFg: Color.lerp(terminalFg, other.terminalFg, t)!,
       terminalSelectionBg: Color.lerp(terminalSelectionBg, other.terminalSelectionBg, t)!,
-      textLink: Color.lerp(textLink, other.textLink, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       textOnAccent: Color.lerp(textOnAccent, other.textOnAccent, t)!,
       textOnSidebar: Color.lerp(textOnSidebar, other.textOnSidebar, t)!,
@@ -1114,7 +1079,7 @@ final class DsColors extends ThemeExtension<DsColors> {
 /// Accent roles per theme and instance accent (`branding.accent_color`, ADR 0044).
 ///
 /// Roles: `color.accent.bg`, `color.accent.bg-hover`, `color.accent.bg-pressed`, `color.accent.fg`, `color.accent.subtle`, `color.text.link`, `color.focus.ring`, `color.run.running`. Components read these roles only
-/// from DsAccent, never from DsColors, so the instance accent applies everywhere. Every
+/// from DsAccent; DsColors has no field for them, so the instance accent applies everywhere. Every
 /// constant passed the contrast gate (docs/design/contrast.md); roles that do not follow
 /// the accent in a theme carry their base value.
 @immutable
@@ -1292,6 +1257,12 @@ final class DsAccent extends ThemeExtension<DsAccent> {
     focusRing: Color(0xFF89D89A),
     runRunning: Color(0xFF62C37A),
   );
+
+  /// The default accent (`accent_variants.default` of design/design-rules.json).
+  static const String defaultKey = 'spruce';
+
+  /// Every accent an instance may choose, in the order of design/design-rules.json.
+  static const List<String> keys = ['spruce', 'loch', 'heather', 'rowan', 'amber', 'gorse', 'moss'];
 
   /// Accent roles for the instance accent [key] (`branding.accent_color`) and [brightness].
   ///

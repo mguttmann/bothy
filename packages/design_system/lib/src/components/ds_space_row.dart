@@ -15,19 +15,8 @@ import 'ds_common.dart';
 import 'view_models.dart';
 
 /// The sidebar color of a category (`category.<name>.on-sidebar`).
-Color dsCategoryOnSidebar(BuildContext context, DsCategory category) {
-  final c = context.dsColors;
-  return switch (category) {
-    DsCategory.spruce => c.categorySpruceOnSidebar,
-    DsCategory.loch => c.categoryLochOnSidebar,
-    DsCategory.heather => c.categoryHeatherOnSidebar,
-    DsCategory.rowan => c.categoryRowanOnSidebar,
-    DsCategory.amber => c.categoryAmberOnSidebar,
-    DsCategory.gorse => c.categoryGorseOnSidebar,
-    DsCategory.moss => c.categoryMossOnSidebar,
-    DsCategory.granite => c.categoryGraniteOnSidebar,
-  };
-}
+Color dsCategoryOnSidebar(BuildContext context, DsCategory category) =>
+    context.dsColors.category(category.code)!.onSidebar;
 
 /// A space in the sidebar: an expandable tree node.
 ///

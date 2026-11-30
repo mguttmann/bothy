@@ -3292,5 +3292,7 @@
   "consoleSessionIdleWarning": "Deine Sitzung endet um {time}, weil nichts passiert ist. Wähle Angemeldet bleiben, um sie und deine offenen Formulare zu behalten.",
   "consoleSessionMaxAgeWarning": "Deine Sitzung endet um {time} und lässt sich nicht verlängern. Sichere offene Formulare und melde dich dann neu an.",
   "consoleSessionStay": "Angemeldet bleiben",
-  "consoleSessionStayFailed": "Der Server hat nicht geantwortet. Versuche es noch einmal, bevor die Sitzung endet."
+  "consoleSessionStayFailed": "Der Server hat nicht geantwortet. Versuche es noch einmal, bevor die Sitzung endet.",
+  "vizChartPerMinute": "{chart} je Minute",
+  "vizRefresh": "Aktualisieren"
 }

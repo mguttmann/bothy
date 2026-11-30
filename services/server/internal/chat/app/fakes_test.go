@@ -45,6 +45,25 @@ type store struct {
 	faults    map[string]error
 	movedTo   ids.ID
 	spaceGone bool
+	// locks records the row locks in the order taken: "space", "channel" and "thread" for the
+	// share and update locks of these rows (03 section 6.3).
+	locks []string
+}
+
+// lock records a row lock of the table kind.
+func (s *store) lock(kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.locks = append(s.locks, kind)
+}
+
+// takenLocks returns the recorded row locks and clears the record.
+func (s *store) takenLocks() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.locks
+	s.locks = nil
+	return out
 }
 
 // fault returns the injected failure of the method name, or nil.
@@ -135,6 +154,45 @@ func (s *store) AllChannels(context.Context) ([]app.ChannelRow, error) {
 	return out, s.fail
 }
 
+func (s *store) ChannelsByID(_ context.Context, list []ids.ID) ([]app.ChannelRow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []app.ChannelRow{}
+	for _, id := range list {
+		if c, ok := s.channels[id]; ok {
+			out = append(out, s.row(c))
+		}
+	}
+	slices.SortFunc(out, func(a, b app.ChannelRow) int { return cmp.Compare(a.Channel.ID.String(), b.Channel.ID.String()) })
+	return out, s.fail
+}
+
+func (s *store) ChannelsOperatedBy(_ context.Context, agent ids.ID) ([]ids.ID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []ids.ID
+	for _, c := range s.channels {
+		if row := s.row(c); c.Kind != domain.ChannelDM && c.Operator(row.SpaceDefaultOperatorID).EffectiveAgentID == agent {
+			out = append(out, c.ID)
+		}
+	}
+	return out, s.fail
+}
+
+func (s *store) ChannelPlaces(context.Context) ([]chat.ChannelPlace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []chat.ChannelPlace
+	for _, c := range s.channels {
+		row := s.row(c)
+		if c.Kind == domain.ChannelDM || c.Archived() || row.SpaceArchived {
+			continue
+		}
+		out = append(out, chat.ChannelPlace{ChannelID: c.ID, SpaceID: c.SpaceID, OperatorID: c.Operator(row.SpaceDefaultOperatorID).EffectiveAgentID})
+	}
+	return out, s.fail
+}
+
 // channelTaken reports a name taken in the space.
 func (s *store) channelTaken(c domain.Channel) error {
 	for _, o := range s.channels {
@@ -221,6 +279,18 @@ func (s *store) Space(_ context.Context, id ids.ID) (domain.Space, bool, error) 
 	defer s.mu.Unlock()
 	sp, ok := s.spaces[id]
 	return sp, ok, s.fail
+}
+
+func (s *store) SpacesByID(_ context.Context, list []ids.ID) ([]domain.Space, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []domain.Space{}
+	for _, id := range list {
+		if sp, ok := s.spaces[id]; ok {
+			out = append(out, sp)
+		}
+	}
+	return out, s.fail
 }
 
 func (s *store) LockSpace(ctx context.Context, id ids.ID) (domain.Space, bool, error) {
@@ -578,6 +648,7 @@ func (s *store) LockThread(ctx context.Context, id ids.ID) (domain.Thread, bool,
 	if err := s.fault("LockThread"); err != nil {
 		return domain.Thread{}, false, err
 	}
+	s.lock("thread")
 	th, ok, err := s.Thread(ctx, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -588,6 +659,7 @@ func (s *store) LockThread(ctx context.Context, id ids.ID) (domain.Thread, bool,
 }
 
 func (s *store) ShareThread(ctx context.Context, id ids.ID) (domain.Thread, bool, error) {
+	s.lock("thread")
 	return s.Thread(ctx, id)
 }
 
@@ -803,6 +875,7 @@ func (s *store) ShareChannel(ctx context.Context, id ids.ID) (app.ChannelRow, bo
 	if err := s.fault("ShareChannel"); err != nil {
 		return app.ChannelRow{}, false, err
 	}
+	s.lock("channel")
 	return s.Channel(ctx, id)
 }
 
@@ -810,6 +883,7 @@ func (s *store) ShareSpace(ctx context.Context, id ids.ID) (domain.Space, bool, 
 	if err := s.fault("ShareSpace"); err != nil {
 		return domain.Space{}, false, err
 	}
+	s.lock("space")
 	sp, ok, err := s.Space(ctx, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -839,4 +913,39 @@ func (s *store) DeleteThreadTags(_ context.Context, thread ids.ID) error {
 	s.ensureThreads()
 	delete(s.threadTags, thread)
 	return s.fail
+}
+
+// The side stores of app.Deps that the in-memory store does not implement: every method panics
+// through the nil embedded interface, so a test that reaches one fails loudly instead of reading
+// an empty answer. app.New refuses a Deps without them.
+type (
+	unusedBehaviors     struct{ app.BehaviorStore }
+	unusedBindings      struct{ app.BindingStore }
+	unusedUnread        struct{ app.UnreadStore }
+	unusedDeletions     struct{ app.DeletionStore }
+	unusedImportThreads struct{ app.ImportThreadStore }
+	unusedSearch        struct{ app.SearchReadStore }
+)
+
+// withSides fills the side stores d leaves empty with the unused stubs.
+func withSides(d app.Deps) app.Deps {
+	if d.Behaviors == nil {
+		d.Behaviors = unusedBehaviors{}
+	}
+	if d.Bindings == nil {
+		d.Bindings = unusedBindings{}
+	}
+	if d.Unread == nil {
+		d.Unread = unusedUnread{}
+	}
+	if d.Deletions == nil {
+		d.Deletions = unusedDeletions{}
+	}
+	if d.ImportThreads == nil {
+		d.ImportThreads = unusedImportThreads{}
+	}
+	if d.Search == nil {
+		d.Search = unusedSearch{}
+	}
+	return d
 }

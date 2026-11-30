@@ -41,6 +41,66 @@ func (q *Queries) BindingTrash(ctx context.Context, channelID pgtype.UUID) (Bind
 	return i, err
 }
 
+const claimChannelPurge = `-- name: ClaimChannelPurge :one
+SELECT id FROM channels
+WHERE id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < $2::timestamptz
+FOR UPDATE
+`
+
+type ClaimChannelPurgeParams struct {
+	ID     pgtype.UUID
+	Before pgtype.Timestamptz
+}
+
+// The claim of the purge of a deleted channel, as ClaimSpacePurge.
+func (q *Queries) ClaimChannelPurge(ctx context.Context, arg ClaimChannelPurgeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimChannelPurge, arg.ID, arg.Before)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const claimSpacePurge = `-- name: ClaimSpacePurge :one
+SELECT id FROM spaces
+WHERE id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < $2::timestamptz
+FOR UPDATE
+`
+
+type ClaimSpacePurgeParams struct {
+	ID     pgtype.UUID
+	Before pgtype.Timestamptz
+}
+
+// The claim of the purge of a deleted space before its first message goes (D-DEL-SRV-10 a, audit
+// srv-chat-4): the row FOR UPDATE, still deleted, not purged and due at @before. A restore that
+// holds the row lock commits first and the claim finds no row; a restore after the claim reads its
+// clock after the claim and refuses with undo_window_passed.
+func (q *Queries) ClaimSpacePurge(ctx context.Context, arg ClaimSpacePurgeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimSpacePurge, arg.ID, arg.Before)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const claimThreadPurge = `-- name: ClaimThreadPurge :one
+SELECT id FROM threads
+WHERE id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < $2::timestamptz
+FOR UPDATE
+`
+
+type ClaimThreadPurgeParams struct {
+	ID     pgtype.UUID
+	Before pgtype.Timestamptz
+}
+
+// The claim of the purge of a deleted thread, as ClaimSpacePurge.
+func (q *Queries) ClaimThreadPurge(ctx context.Context, arg ClaimThreadPurgeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimThreadPurge, arg.ID, arg.Before)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const clearThreadTitlesOfChannels = `-- name: ClearThreadTitlesOfChannels :exec
 UPDATE threads SET title = '', version = version + 1, title_version = version + 1
 WHERE channel_id = ANY ($1::uuid[]) AND title <> ''
@@ -357,32 +417,46 @@ func (q *Queries) ScopeChannelsOfSpace(ctx context.Context, spaceID pgtype.UUID)
 	return items, nil
 }
 
-const scopeThreads = `-- name: ScopeThreads :many
-SELECT id, kind, message_count FROM threads WHERE channel_id = ANY ($1::uuid[]) AND deleted_at IS NULL ORDER BY id
+const scopeCounts = `-- name: ScopeCounts :one
+SELECT count(*) FILTER (WHERE kind = 'thread')::bigint AS threads, coalesce(sum(message_count), 0)::bigint AS messages
+FROM threads WHERE channel_id = ANY ($1::uuid[]) AND deleted_at IS NULL
 `
 
-type ScopeThreadsRow struct {
-	ID           pgtype.UUID
-	Kind         string
-	MessageCount int32
+type ScopeCountsRow struct {
+	Threads  int64
+	Messages int64
 }
 
-// The threads of the channels that are not deleted on their own, main threads included, with
-// their kind and message count (03 threads: message_count counts the messages that are not
-// deleted).
-func (q *Queries) ScopeThreads(ctx context.Context, channelIds []pgtype.UUID) ([]ScopeThreadsRow, error) {
-	rows, err := q.db.Query(ctx, scopeThreads, channelIds)
+// The counts of DeletionInfo over the threads of the channels that are not deleted on their own,
+// aggregated in SQL instead of one row per thread (audit srv-chat-9): the threads of kind thread
+// and the sum of message_count of every such thread, main threads included (03 threads:
+// message_count counts the messages that are not deleted).
+func (q *Queries) ScopeCounts(ctx context.Context, channelIds []pgtype.UUID) (ScopeCountsRow, error) {
+	row := q.db.QueryRow(ctx, scopeCounts, channelIds)
+	var i ScopeCountsRow
+	err := row.Scan(&i.Threads, &i.Messages)
+	return i, err
+}
+
+const scopeThreadIDs = `-- name: ScopeThreadIDs :many
+SELECT id FROM threads WHERE channel_id = ANY ($1::uuid[]) AND deleted_at IS NULL ORDER BY id
+`
+
+// The ids of these threads, main threads included, for the file and session counts of files and
+// agents.
+func (q *Queries) ScopeThreadIDs(ctx context.Context, channelIds []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, scopeThreadIDs, channelIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ScopeThreadsRow
+	var items []pgtype.UUID
 	for rows.Next() {
-		var i ScopeThreadsRow
-		if err := rows.Scan(&i.ID, &i.Kind, &i.MessageCount); err != nil {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

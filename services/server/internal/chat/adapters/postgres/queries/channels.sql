@@ -15,6 +15,20 @@ LEFT JOIN threads t ON t.channel_id = c.id AND t.kind = 'main'
 LEFT JOIN project_bindings pb ON pb.channel_id = c.id
 WHERE c.id = @id;
 
+-- name: GetChannels :many
+-- The channels among @ids with their space facts as GetChannel, for the details of authz
+-- (ChannelDetails) and the read before a readiness report, ascending by id; one statement instead
+-- of one per id (audit srv-chat-14, srv-chat-8).
+SELECT sqlc.embed(c), s.default_operator_agent_id AS space_operator_id,
+       (s.archived_at IS NOT NULL)::boolean AS space_archived, t.id AS main_thread_id,
+       (pb.channel_id IS NOT NULL)::boolean AS project_bound, coalesce(pb.ready, false)::boolean AS project_ready
+FROM channels c
+LEFT JOIN spaces s ON s.id = c.space_id
+LEFT JOIN threads t ON t.channel_id = c.id AND t.kind = 'main'
+LEFT JOIN project_bindings pb ON pb.channel_id = c.id
+WHERE c.id = ANY (@ids::uuid[])
+ORDER BY c.id;
+
 -- name: LockChannel :one
 -- The channel locked for a change (03 section 6.3: domain rows after permission_version).
 SELECT sqlc.embed(c), s.default_operator_agent_id AS space_operator_id,
@@ -53,6 +67,29 @@ LEFT JOIN spaces s ON s.id = c.space_id
 LEFT JOIN threads t ON t.channel_id = c.id AND t.kind = 'main'
 LEFT JOIN project_bindings pb ON pb.channel_id = c.id
 WHERE c.kind <> 'dm'
+ORDER BY c.id;
+
+-- name: ChannelsOperatedBy :many
+-- The channels that are not dm channels whose effective operator is @agent_id
+-- (operator_inherit ? spaces.default_operator_agent_id : operator_agent_id), archived ones
+-- included, ascending by id, for the structure source of authz (audit srv-chat-14).
+SELECT c.id
+FROM channels c
+LEFT JOIN spaces s ON s.id = c.space_id
+WHERE c.kind <> 'dm'
+  AND ((c.operator_inherit AND s.default_operator_agent_id = @agent_id)
+       OR (NOT c.operator_inherit AND c.operator_agent_id = @agent_id))
+ORDER BY c.id;
+
+-- name: LiveChannelPlaces :many
+-- The place of every channel that is not a dm channel and neither archived nor in an archived
+-- space, with its effective operator (NULL for none), ascending by id: chat.ChannelPlaces of the
+-- live frame of stats (M6-15, audit srv-chat-14).
+SELECT c.id, c.space_id,
+       (CASE WHEN c.operator_inherit THEN s.default_operator_agent_id ELSE c.operator_agent_id END)::uuid AS operator_id
+FROM channels c
+JOIN spaces s ON s.id = c.space_id
+WHERE c.kind <> 'dm' AND c.archived_at IS NULL AND s.archived_at IS NULL
 ORDER BY c.id;
 
 -- name: ActiveChannelKeys :many
@@ -101,3 +138,7 @@ UPDATE channels
 SET archived_at = sqlc.narg(archived_at), deleted_at = sqlc.narg(deleted_at), deleted_by = sqlc.narg(deleted_by), sort_key = @sort_key,
     version = @version
 WHERE id = @id;
+
+-- name: SaveChannelAutonomousRuns :exec
+-- channel.autonomous_runs.set writes the switch and the version (AR-04).
+UPDATE channels SET allow_autonomous_runs = @allow_autonomous_runs, version = @version WHERE id = @id;

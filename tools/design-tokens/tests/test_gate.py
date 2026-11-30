@@ -33,10 +33,6 @@ class GateTreeMixin:
         shutil.copytree(HERE, self.root / "tools" / "design-tokens", ignore=ignore)
         shutil.copytree(ROOT / "design", self.root / "design", ignore=ignore)
         shutil.copytree(ROOT / "docs" / "design", self.root / "docs" / "design", ignore=ignore)
-        # The preview reads the delivery SLO (emit_preview.SLO_FILE).
-        slo = self.root / "infra" / "observability" / "slo"
-        slo.mkdir(parents=True)
-        shutil.copy2(ROOT / "infra" / "observability" / "slo" / "sync.yaml", slo / "sync.yaml")
         package = Path("packages", "design_system")
         for sub in (Path("lib", "src", "generated"), Path("assets", "icons")):
             shutil.copytree(ROOT / package / sub, self.root / package / sub, ignore=ignore)
@@ -100,6 +96,17 @@ class CheckGateTest(GateTreeMixin, unittest.TestCase):
         self.assertIn(
             "gate: [light, deuteranopia] color.viz.series.1 and color.viz.series.2: deltaE_ok 0.00", proc.stderr
         )
+
+    def test_token_in_a_new_group_without_an_output_fails(self):
+        def new_groups(data):
+            data["blur"] = {"$type": "dimension", "sm": {"$value": {"value": 4, "unit": "px"}}}
+            data["outline"] = {"$type": "strokeStyle", "dashed": {"$value": "dashed"}}
+
+        self._edit_json("design/tokens/space.tokens.json", new_groups)
+        proc = self._check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("gate: blur.sm: in no Dart member and not in emit_dart.OMITTED", proc.stderr)
+        self.assertIn("gate: outline.dashed: no CSS variable", proc.stderr)
 
     def test_contrast_pair_below_aa_fails(self):
         def text_like_canvas(data):
