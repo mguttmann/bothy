@@ -50,4 +50,4 @@ run it on a Mac and print a SKIP line elsewhere. The script makes the `macos/` f
 failure, because a native folder under `packages/` fails rule 4 of `make arch`. A second test
 replays the `load_tasks` frame (the runs of `load`, the newest with agent trees at
 `stats.live_max_tasks`) the same way and only reports its p95 (`frame_build_tasks_p95_us`): the
-trees are above the budget today, plan row V3-95 of docs/PLAN.md.
+trees are above the budget today, plan row V3-100 of docs/PLAN.md.

@@ -308,6 +308,11 @@ func (w *world) open(o opening) *tsess {
 	w.t.Helper()
 	s, code, reason := w.handshake(o)
 	if s.dev == nil {
+		// What each report offered: TM-T29 (l) was refused with profile_unknown right after a
+		// report offered claude with one working directory (run 46317122223, #622).
+		for i, r := range w.srv.Reports() {
+			w.t.Logf("report %d: claude %v, working directories of %s %v", i, r.HasProfile("claude"), o.osu, r.Workdirs(o.osu))
+		}
 		w.t.Fatalf("%s for %s refused with %d %s", o.prf, o.osu, code, reason)
 	}
 	if e, ended := s.start(); ended {

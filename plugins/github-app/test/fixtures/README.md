@@ -1,35 +1,27 @@
 # Fixtures of the GitHub app tests
 
-The webhook payloads of the tests come from the GitHub webhook documentation (brief M2-49 Design
-note 17, RK-83). Nothing of the source package is copied into the repository.
+The webhook payloads of the tests follow the GitHub webhook documentation (brief M2-49 Design
+note 17, RK-83): https://docs.github.com/en/webhooks/webhook-events-and-payloads. Each file under
+`github/` carries only the members the app reads (Design note 6: `action`, `repository.full_name`,
+`sender.login`, the number, title, `html_url` and body of the issue or pull request, `merged`, the
+comment's `id`, `html_url` and `body`, the review's `html_url`, `body` and `state`), with the
+values of the documented example of the same event. Repository and logins are the example values
+of the project (`example-org/widgets`, Alex, Sam, Robin); `test/helpers/fixtures.ts` loads a file
+by event and action, and a test changes only the repository name, numbers and IDs (`retarget`).
 
-## `@octokit/webhooks-examples`
+| File | Event and action |
+|---|---|
+| `github/issues.opened.json`, `issues.closed.json`, `issues.reopened.json` | `issues` |
+| `github/issue_comment.created.json` | `issue_comment` `created` on an issue |
+| `github/issue_comment.created.pull_request.json` | `issue_comment` `created` on a pull request (`issue.pull_request` set) |
+| `github/pull_request.opened.json`, `pull_request.closed.json`, `pull_request.reopened.json` | `pull_request` |
+| `github/pull_request.closed.merged.json` | `pull_request` `closed` with `merged` true |
+| `github/pull_request_review.submitted.json`, `pull_request_review.dismissed.json` | `pull_request_review` (`dismissed` is not handled) |
+| `github/ping.json` | `ping` |
 
-- Package: `@octokit/webhooks-examples` 7.6.1 (license MIT, pinned exactly in `package.json`), a
-  dev dependency read by `test/helpers/fixtures.ts`.
-- Origin, in the package's own words (its `README.md`): "The update script is scraping [GitHub's
-  Webhooks Event Types & Payloads](https://docs.github.com/en/free-pro-team@latest/developers/webhooks-and-events/webhook-events-and-payloads)
-  documentation page and extracts the meta information using cheerio."
-- Documentation page: https://docs.github.com/en/webhooks/webhook-events-and-payloads (the
-  current address of the page the package names). The package was retrieved from the npm registry
-  on 2026-10-25; the page itself was not opened from the build environment, whose only network
-  access is package downloads.
-- The tests choose an example by event and action and change only the repository name, numbers
-  and IDs (`retarget`); the `html_url` values follow those changes.
-- The package's tarball ships no `LICENSE` file; its license is the `license` member of its
-  `package.json` (`MIT`), which the license gate reads.
-
-## Minimal files of `github/`
-
-The package holds no example for three variants the app handles. These files carry only the
-fields of Design note 6, with the values of the documented examples of the same event:
-
-| File | Event and action | Documentation |
-|---|---|---|
-| `github/issues.closed.json` | `issues` `closed` | https://docs.github.com/en/webhooks/webhook-events-and-payloads#issues |
-| `github/pull_request.closed.merged.json` | `pull_request` `closed` with `merged` true | https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request |
-| `github/issue_comment.created.pull_request.json` | `issue_comment` `created` on a pull request (`issue.pull_request` set) | https://docs.github.com/en/webhooks/webhook-events-and-payloads#issue_comment |
-
-The pages were not opened from the build environment (see above); the values are those of the
-package's examples of the same event (2026-10-25). When GitHub changes a format or a signature
-(RK-83), update the package version and these files together and name the new date here.
+Source of the values: the examples of the package `@octokit/webhooks-examples` 7.6.1 (license
+MIT), which scraped the documentation page, retrieved from the npm registry on 2026-10-25. The
+package was a dev dependency until 2026-11-30; it is deprecated in the registry ("Package no longer
+supported"), so the values now live in these files and the package is gone. The page itself was
+not opened from the build environment, whose only network access is package downloads. When GitHub
+changes a format or a signature (RK-83), update these files and name the new date here.

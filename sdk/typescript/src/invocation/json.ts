@@ -13,6 +13,7 @@
  */
 
 import { Buffer } from "node:buffer";
+import { isRecord as isPlainRecord } from "../internal/values.js";
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
 const NUMBER = /-?(?:0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?/y;
@@ -79,7 +80,7 @@ export type StrictObject = Record<string, unknown>;
  * @returns Whether it is a non-null object that is not an array.
  */
 export function isRecord(value: unknown): value is StrictObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return isPlainRecord(value);
 }
 
 /**

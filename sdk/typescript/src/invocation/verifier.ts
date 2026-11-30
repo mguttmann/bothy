@@ -53,6 +53,8 @@ import {
   parseObject,
   type StrictObject,
 } from "./json.js";
+import { maxAgeMs } from "../internal/values.js";
+import { Serial } from "../internal/serial.js";
 
 const ALG = "EdDSA";
 const TYP = "agent-invocation+jwt";
@@ -606,7 +608,7 @@ export class InvocationVerifier {
   private readonly clock: Clock;
   private readonly allowlist: TriggererLoader | undefined;
   private readonly logger: Logger;
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly serial = new Serial();
   private keys = new Map<string, KeyObject>();
   private loaded = false;
   private expires = 0;
@@ -700,9 +702,7 @@ export class InvocationVerifier {
   }
 
   private exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.tail.then(fn, fn);
-    this.tail = run.catch(() => undefined);
-    return run;
+    return this.serial.run(fn);
   }
 
   private async checkText(
@@ -821,18 +821,6 @@ export class InvocationVerifier {
       this.clock.monotonic() +
       Math.max(0, maxAgeMs ?? this.settings.jwksMaxAgeMs);
   }
-}
-
-function maxAgeMs(cacheControl: string | null): number | undefined {
-  for (const directive of (cacheControl ?? "").split(",")) {
-    const trimmed = directive.trim();
-    const at = trimmed.indexOf("=");
-    const name = at < 0 ? trimmed : trimmed.slice(0, at);
-    if (name.toLowerCase() !== "max-age") continue;
-    const value = (at < 0 ? "" : trimmed.slice(at + 1)).replace(/^"+|"+$/g, "");
-    return /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : undefined;
-  }
-  return undefined;
 }
 
 /**

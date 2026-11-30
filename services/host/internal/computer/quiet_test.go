@@ -287,26 +287,10 @@ func TestQuietInSession(t *testing.T) {
 		t.Errorf("the settle looked %d times", looks)
 	}
 
-	stop := make(chan struct{})
-	flipped := make(chan struct{})
-	go func() {
-		defer close(flipped)
-		for i := 0; ; i++ {
-			select {
-			case <-stop:
-				return
-			case <-time.After(20 * time.Millisecond):
-			}
-			img := still
-			if i%2 == 0 {
-				img = moved
-			}
-			fh.set(func(f *fakeHelper) { f.img = img })
-		}
-	}()
+	// Every capture shows another screen than the one before, so no two looks in a row are equal
+	// whatever their timing (a screen flipped by the clock could alias with the looks, #622).
+	fh.set(func(f *fakeHelper) { f.imgs = [][]byte{moved, still} })
 	res, img, took := timed(actWait, `{"duration_ms":1200}`, false)
-	close(stop)
-	<-flipped
 	if res.Code != CodeOK || len(img) == 0 || took < 1200*time.Millisecond {
 		t.Errorf("wait on a changing screen: %+v with %d image bytes after %v", res, len(img), took)
 	}

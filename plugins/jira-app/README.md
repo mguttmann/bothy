@@ -25,7 +25,7 @@ linked into the server.
 | `jira_app/app.py` | `start_app(config, deps)`: checks, store, SDK client, worker, listener |
 | `jira_app/config.py` | the configuration file and the checks of secret files and the state directory |
 | `jira_app/log.py` | JSON log lines with an allow list of attributes |
-| `jira_app/web.py` | the aiohttp application with the three routes and their checks |
+| `jira_app/web.py` | the aiohttp application with the three routes, the readiness probe and their checks |
 | `jira_app/jira/` | signature check, event parser, ADF, the two Jira REST calls |
 | `jira_app/chat/` | the port to the server, its SDK adapter, the endpoint handlers |
 | `jira_app/domain/` | rendering of Jira text in the chat, mirroring rules |
@@ -76,6 +76,7 @@ restart. The process sets its umask to `0o077`.
 | `POST /jira/webhook` | Jira | `202` queued, `204` nothing to do or a duplicate, `401` signature, `400` JSON or payload, `413`, `415`, `503` |
 | `POST /chat/interactions` | the server (`delivery.interactions_url`) | `202` for `/issue` and form submissions, `200` with `{"choices": []}` for autocomplete |
 | `POST /chat/events` | the server (`delivery.events_url`, mirroring only) | `202` or `204` |
+| `GET /ready` (also `HEAD`) | an orchestrator or a monitor | `200` ready, `503` not ready; a JSON body either way (section "Operations") |
 
 The app speaks plain HTTP on `listen` and runs behind the TLS-terminating proxy of the instance.
 `delivery.interactions_url` and `delivery.events_url` of the manifest are `https` addresses of
@@ -164,11 +165,30 @@ during it, the outcome counts as unknown and the person is told to check the pro
 reply that Jira refused or did not confirm is only logged and not retried. SIGTERM and SIGINT stop
 accepting (`503`), let the running step finish and exit with code 0.
 
+## Operations
+
+- Readiness: `GET /ready` answers `200` when the app is signed in at the server (no `401` since
+  the last successful `getMe`), is not stopping, its store answers and it holds fewer than
+  `max_queued_jobs` jobs, and `503` otherwise; another method answers `405`. The body names each
+  condition and the queue: `ready`, `authenticated`, `accepting`, `store_open`, `queued_jobs`,
+  `max_queued_jobs` and `oldest_job_age_seconds` (whole seconds, `null` for an empty queue). Probe
+  it on `listen` directly; the proxy does not need to forward it.
+- Back-up: `state_dir` is the only record of which thread belongs to which Jira issue. Back it up
+  while the app is stopped: copy `state.sqlite3` together with `state.sqlite3-wal` and
+  `state.sqlite3-shm` when they exist, never the database file alone.
+- Loss of `state_dir`: the app starts with an empty state. The next event of every existing issue
+  opens a new forum post, and open `/issue` forms are forgotten.
+- A job that keeps failing: `oldest_job_age_seconds` of `GET /ready` keeps growing and the log
+  lines name its `job_id`. Stop the app, delete the row from the table `jobs`
+  (`sqlite3 state.sqlite3 "DELETE FROM jobs WHERE id = <job_id>"`) and start the app again.
+
 ## Limits
 
 - Credentials: the app signs in to Jira Cloud with the e-mail address and API token of one account
   (basic authentication), not with OAuth; when that token expires or is revoked, `/issue` and
-  mirroring are refused with status `401`, visible only in the log lines.
+  mirroring are refused with status `401`, and each such call writes the error line
+  `jira.auth_failed` (reason `jira_token_rejected`) besides its refusal line: replace the
+  credentials file.
 - Evidence: the tests use the Fake-Jira API and fixtures written by hand after the Jira
   documentation ([tests/fixtures/README.md](tests/fixtures/README.md)); the target API, the hex
   encoding of the signature and the payload members the app reads are assumed

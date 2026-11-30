@@ -19,6 +19,8 @@ _TIMING_DEFAULTS: tuple[tuple[str, float], ...] = (
     ("agent.ack_timeout", 30),
     ("agent.ack_persist_interval", 1),
     ("sync.heartbeat_interval", 30),
+    ("sync.heartbeat_miss_limit", 2),
+    ("sync.identify_timeout", 10),
     ("sync.resume_window", 300),
     ("agent.max_inflight_events", 100),
     ("command.autocomplete_timeout", 3),

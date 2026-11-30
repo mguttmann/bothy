@@ -10,11 +10,6 @@ them along.
   `stageUnixImpostor` (moved, not new); `make lint` does not lint the platform tag.
 - `TestSudoProbeMatchesSudo` cannot catch a regression on a host without passwordless sudo (both
   answers are "no" there); it does on the hosted runners and on hosts with such a rule.
-- The `OVERLAPPED` of `connectOnce` lies on the goroutine stack while `ConnectNamedPipe` is
-  pending (`internal/winpipe/pipe_windows.go`, shared by the local channel and the confirmation
-  endpoint);
-  a stack shrink between the wait and `CancelIoEx` could leave a closed listener's `Accept`
-  waiting. Not reproduced; a heap-allocated `Overlapped` and event would remove the window.
 - In `winpipe` a real error of `WaitForMultipleObjects` is reported as `net.ErrClosed`.
 - D-M2-42-29 (`docs/decisions.d/M2-42.md`) could point to V1-13/9 and AUD-misc-misc-01, which
   now carry its state.
@@ -45,3 +40,6 @@ them along.
 - `host-platform.yml` does not run the platform suite for a pull request that changes
   `services/host/test/platform` or `internal/hostos`; the move of TM-T24 to `bothy-s-kim` ran on
   Windows only before the merge (red team of 232c79f78).
+- `clearKeptHome` (`test/platform/os_test.go`) only logs an entry of a kept home it cannot
+  remove, so a kept account can start the next test with that entry; no such error has appeared
+  in a run yet (CodeRabbit on #1816).

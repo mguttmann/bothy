@@ -578,7 +578,7 @@ it, which derives the model, to the end of the frame that shows it (build, layou
 replays `StatsLiveFrame.load_tasks.json` (the newest runs with agent trees at
 `stats.live_max_tasks`) the same way and reports that p95 without holding it: the trees are above
 the budget today (about 173 ms on the CI runner in the first measurement), and bringing them under
-it is plan row V3-95 ([PLAN.md](../PLAN.md)).
+it is plan row V3-100 ([PLAN.md](../PLAN.md)).
 The target holds on the reference hardware: `make perf` runs the test with
 `BOTHY_PERF_BUDGET=reference` and fails above `viz.perf.frame_build_p95`. On a shared hosted CI
 runner (`CI` set, job `apps-macos` through `make apps-platform`) the same test runs, records the
@@ -913,7 +913,7 @@ Column "Place": Server = configuration reference of the server; App = constant o
 `bothy_viz` in apps and console.
 Every `App` value is a build constant today: the apps and the console build their `AppConfig`
 with `AppConfig.defaults()`, and only tests apply overrides; where an operator may set them is
-plan row V3-92 ([PLAN.md](../PLAN.md)).
+plan row V3-97 ([PLAN.md](../PLAN.md)).
 
 | Name | Place | Default | Meaning |
 |---|---|---|---|
