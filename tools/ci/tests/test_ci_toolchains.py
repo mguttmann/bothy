@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -252,6 +253,38 @@ def test_flutter_pins_agree() -> None:
     )
     assert len(set(pins.values())) == 1, pins
     assert len(set(sdks.values())) == 1, sdks
+
+
+# The Python project that runs as a service with the interpreter of the tools, not on the lower
+# bound it promises (issue #1556): the live runner starts offline with the pinned interpreter.
+PYTHON_SERVICES = ("plugins/claude-code-runner",)
+
+
+def test_python_projects_pin_their_interpreter() -> None:
+    """Every Python project of `PY_PROJECTS` pins one interpreter in `.python-version`.
+
+    A library or plugin pins the lower bound of its `requires-python`, so its suite runs on the
+    promised oldest version; a service of `PYTHON_SERVICES` pins the Python of
+    `tools/.python-version`, which its tests and its host use. uv reads the file both from the
+    project folder (`cd <project> && uv run`) and with `--project <project>`.
+    """
+    tools = (REPO / "tools" / ".python-version").read_text(encoding="utf-8").strip()
+    tracked = _tracked("sdk/python/pyproject.toml", "plugins/*pyproject.toml")
+    projects = [str(Path(p).parent) for p in tracked]
+    assert projects, "no Python project"
+    pins: dict[str, str] = {}
+    for project in projects:
+        pin_file = REPO / project / ".python-version"
+        assert pin_file.is_file(), f"{project} has no .python-version"
+        pin = pin_file.read_text(encoding="utf-8").strip()
+        assert re.fullmatch(r"3\.\d+", pin), (project, pin)
+        meta = tomllib.loads((REPO / project / "pyproject.toml").read_text(encoding="utf-8"))
+        lower = re.fullmatch(r">=(3\.\d+)", meta["project"]["requires-python"])
+        assert lower, (project, meta["project"]["requires-python"])
+        pins[project] = pin
+        want = tools if project in PYTHON_SERVICES else lower.group(1)
+        assert pin == want, f"{project}: .python-version {pin}, want {want}"
+    assert set(PYTHON_SERVICES) <= set(pins), pins
 
 
 def test_members_resolve_in_the_workspace_and_are_never_published() -> None:

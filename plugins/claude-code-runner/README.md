@@ -899,6 +899,10 @@ uv run --locked claude-code-runner check-config --config /etc/claude-code-runner
 uv run --locked claude-code-runner run --config /etc/claude-code-runner.toml
 ```
 
+uv takes the interpreter from the plugin's `.python-version`, the Python the runner is tested
+and run with (the same as `tools/.python-version`); `pyproject.toml` still allows every version
+from the lower bound of `requires-python`. A host that starts the runner with `--offline` needs
+that interpreter installed (`uv python install` once, before the first offline start).
 `check-config` contacts no server; it prints one code per check (`ok`, `unset` or the problem).
 `run` logs JSON lines on stderr (event codes and IDs, never content, tokens or keys; each line
 with `ts`, `level` and `logger`, the request lines of the HTTP client left out) and stops on
