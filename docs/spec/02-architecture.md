@@ -1329,7 +1329,8 @@ server loads.
    resolves every reference `*_ref` through the secret provider (line `secret <key>: ok` or
    `secret <key>: <error code>`, exit code 1 when one fails). `push.fcm.service_account_ref` is
    resolved only when `push.fcm.project_id` is set (FCM enabled), because its default points at a
-   file that an instance without FCM does not have (M3-21). `bothy config print` shows the
+   file that an instance without FCM does not have (M3-21). It also fails when the stop step
+   budgets of `server.role` exceed `shutdown.total_timeout` (15.3). `bothy config print` shows the
    effective values with the source per key.
 
 ## 14. Error and timeout strategy
@@ -1517,7 +1518,10 @@ the rest of the total deadline. During wiring, the sum of the step budgets
 (`shutdown.drain_delay`, `shutdown.http_grace`, `shutdown.jobs_soft_timeout`,
 `shutdown.telemetry_flush_timeout`, and `shutdown.database_flush_timeout` for each of the two
 flush steps `audit_denials` and `stats_flush`) must not exceed `shutdown.total_timeout`, otherwise the
-start aborts (exit code `2`). The orchestrator must wait longer: Compose sets `stop_grace_period`
+start aborts (exit code `2`); the sum counts the steps of the role (drain and HTTP for `api` and
+`all`, the soft stop of the jobs for `worker` and `all`), it is checked again once every step of
+the start is registered, and `bothy config check` refuses the same sum for `server.role` (exit
+code `1`). The orchestrator must wait longer: Compose sets `stop_grace_period`
 greater than `shutdown.total_timeout` ([infra/compose/compose.yaml](../../infra/compose/compose.yaml),
 a test holds it).
 
