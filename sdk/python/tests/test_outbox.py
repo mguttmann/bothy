@@ -740,6 +740,7 @@ async def test_an_older_store_gets_created_at(tmp_path: Path) -> None:
             (str(THREAD_A), "message", "k1", "{}", "pending"),
         )
         db.commit()
+    path.chmod(0o600)  # as the older SDK created it; independent of the umask of the test run
     store = SqliteOutboxStore(path)
     [kept] = await store.pending()
     assert kept.key == "k1"

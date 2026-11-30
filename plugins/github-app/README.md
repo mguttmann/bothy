@@ -155,19 +155,20 @@ Logs are JSON lines on stdout with `time`, `level`, a fixed `msg` code and only 
 bodies, names, logins, repository names, URLs, header values, tokens or secrets.
 
 `state_dir` holds `state.json` (thread map, drafts, created objects, seen identifiers and the
-schema version `version`), one file per queued job under `jobs/`, and `lock` with the PID of the running process; a second process on
-the same directory does not start, a lock of a process that is gone is taken over. The lock
-compares process IDs of one host: two containers that share the directory on a volume often run
-with the same PID and each takes the other's lock over, so run exactly one instance per
-`state_dir`. At start the app refuses a `state.json` with an unknown schema version or another
-shape, with a message that names the member or the version (a file without `version` is read as
-version 1); a job file that cannot be read as a job is renamed to `<name>.faulty`, logged as
-`store.job.set_aside` (Warn) and not loaded, so the other jobs still run; temporary files of an
-interrupted write are removed. Jobs run one at a time in creation order. A failed write of the store (a full disk)
-keeps the job queued (`job.transient`, reason `store`) and the worker pauses. A write to GitHub is
-attempted at most once: when `/issue` meets a crash during it, the outcome counts as unknown and
-the person is told to check the repository; a mirrored reply that GitHub refused or did not
-confirm is only logged (`mirror.failed`, `mirror.unknown`) and not retried.
+schema version `version`), one file per queued job under `jobs/`, and `lock` with the PID of the
+running process; a second process on the same directory does not start, a lock of a process that
+is gone is taken over. The lock compares process IDs of one host: two containers that share the
+directory on a volume often run with the same PID and each takes the other's lock over, so run
+exactly one instance per `state_dir`. At start the app refuses a `state.json` with an unknown
+schema version or another shape, with a message that names the member or the version (a file
+without `version` is read as version 1); a job file that cannot be read as a job is renamed to
+`<name>.faulty`, logged as `store.job.set_aside` (Warn) and not loaded, so the other jobs still
+run; temporary files of an interrupted write are removed. Jobs run one at a time in creation
+order. A failed write of the store (a full disk) keeps the job queued (`job.transient`, reason
+`store`) and the worker pauses. A write to GitHub is attempted at most once: when `/issue` meets
+a crash during it, the outcome counts as unknown and the person is told to check the repository;
+a mirrored reply that GitHub refused or did not confirm is only logged (`mirror.failed`,
+`mirror.unknown`) and not retried.
 
 ## Operation and limits
 

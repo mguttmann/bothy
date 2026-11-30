@@ -305,7 +305,6 @@ export class JobRunner {
     return "done";
   }
 
-  /** Stores a value in the progress before the step that uses it. */
   /**
    * Writes the error line `github.auth_failed` when GitHub refused a call with `401`: the token
    * of `github_app.github_token_file` expired or was revoked, and every later write fails the
@@ -320,6 +319,7 @@ export class JobRunner {
       });
   }
 
+  /** Stores a value in the progress before the step that uses it. */
   async #ensure(
     job: JobRecord,
     key: string,

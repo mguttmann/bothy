@@ -63,3 +63,7 @@ Versions as the npm registry listed them on 2026-11-30.
   are clean).
 - The readiness routes answer 500 instead of 503 when the GitHub app's `queueStats()` throws or
   the Jira app's `queue_stats()` raises something other than `StoreError`.
+- The warning `store.job.set_aside` of the GitHub app does not name the file it set aside; only
+  the `jobs/*.faulty` files show it.
+- `drain` of the TypeScript outbox does not check, as Python does, whether an entry was
+  discarded between reading and sending, so a `discard` during a flush may still send it once.
