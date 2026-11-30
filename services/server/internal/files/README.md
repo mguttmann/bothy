@@ -194,7 +194,7 @@ Normative: [12-files.md](../../../../docs/spec/12-files.md) sections 4.1, 4.2 an
 - **Conformance suite.** `filestest.RunObjectStoreConformance(t, newStore, filestest.Options{PartSize: ...})` runs the cases of 12 "15. Tests" against a fresh store per case, among them `PartLayout`, the real part layout through `app.NewFSPartStore` and `Put`; `filestest.RunMultipartConformance` runs the multipart cases against a driver that implements `app.MultipartStore` (the S3 driver). A new driver calls them from its own `_test.go` with the smallest part size it accepts (the file system test passes a small size, the S3 driver the S3 minimum).
 - **Configuration.** `file.storage.driver` (`fs` or `s3`, default `fs`) and `file.fs.root` (default `/var/lib/bothy/files`); cross-check `file_fs_root_absolute`. `wire.FilesObjectStore(ctx, values, wire.FilesDeps{Secrets, Egress})` opens the driver.
 - **Observability.** None: the driver logs nothing and adds no metric or span; callers log.
-- **Open points.** A temporary file left in `.tmp` by a crashed process stays (no rule in the specification yet; proposed for M3-08). The readiness check "the object storage answers" (16 "4.2") has no ticket yet. Since M3-03 every role opens the store in the start step `files`, and the server image holds the directory `/var/lib/bothy/files` (D-M3-03-24).
+- **Open points.** A temporary file left in `.tmp` by a crashed process stays (no rule in the specification yet; proposed for M3-08). The readiness check "the object storage answers" (16 "4.2") has no ticket yet. Since M3-03 every role opens the store in the files part of the start step `chat` (AUD-PKG-Q13/11), and the server image holds the directory `/var/lib/bothy/files` (D-M3-03-24).
 
 ## S3 driver (M3-02)
 
