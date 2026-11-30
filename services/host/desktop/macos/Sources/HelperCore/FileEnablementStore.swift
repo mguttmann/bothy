@@ -49,8 +49,13 @@ public final class FileEnablementStore: EnablementStore {
 
     /// The generation of a request to switch on for `account` in the parsed grants file `value`.
     public static func adminGrant(in value: JSONValue, account: String) -> Int? {
+        // Account names match without regard to case, as the host service matches them.
+        let exact = value["accounts"]?[account]
+        let folded = value["accounts"]?.objectValue?.first {
+            $0.key.caseInsensitiveCompare(account) == .orderedSame
+        }?.value
         guard value["v"]?.intValue == 1,
-            let entry = value["accounts"]?[account],
+            let entry = exact ?? folded,
             entry["enabled"]?.boolValue == true,
             let generation = entry["generation"]?.intValue, generation >= 1,
             generation <= Int64(Int.max)

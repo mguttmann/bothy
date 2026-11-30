@@ -2,6 +2,8 @@
 
 #include "bothy/helper/controller.hpp"
 
+#include <limits>
+
 #include <cmath>
 #include <string_view>
 
@@ -295,6 +297,8 @@ void Controller::on_stop_button() {
 void Controller::on_switch_clicked(bool injected) {
   if (!enablement_.enabled) {
     if (injected) return;  // only the person switches on (R-CU-03)
+    // No higher generation is left (a state file can name any): the switch stays off.
+    if (enablement_.generation == std::numeric_limits<std::int64_t>::max()) return;
     EnablementState next{true, enablement_.generation + 1};
     // Switching on without a persisted generation could reuse a generation after a restart and
     // undo a remote disable (D-CU-01-25), so a failed save keeps the switch off.

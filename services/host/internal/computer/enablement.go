@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/OWNER/bothy/services/host/internal/hostos"
@@ -68,6 +69,9 @@ type AccountRecord struct {
 	Seen int64 `json:"seen,omitempty"`
 	// Grant is the generation of the last request of the administrator applied.
 	Grant int64 `json:"grant,omitempty"`
+	// Disabled is the generation of the last remote disable: a helper process that missed it and
+	// reports a switch-on at that generation or below is switched off, not recorded.
+	Disabled int64 `json:"disabled,omitempty"`
 }
 
 // Record is the content of EnablementFile.
@@ -135,12 +139,36 @@ var ErrGenerationExhausted = errors.New("computer: no higher enablement generati
 // NextGrantGeneration returns the generation of a new request of the administrator for account: one
 // above every generation the record and the earlier request know. Errors: ErrGenerationExhausted.
 func NextGrantGeneration(r Record, g Grants, account string) (int64, error) {
-	a := r.Accounts[account]
-	top := max(a.Generation, a.Seen, a.Grant, g.Accounts[account].Generation)
+	top := int64(0)
+	for name, a := range r.Accounts {
+		if strings.EqualFold(name, account) {
+			top = max(top, a.Generation, a.Seen, a.Grant, a.Disabled)
+		}
+	}
+	if req, ok := LookupGrant(g, account); ok {
+		top = max(top, req.Generation)
+	}
 	if top == math.MaxInt64 {
 		return 0, ErrGenerationExhausted
 	}
 	return top + 1, nil
+}
+
+// LookupGrant returns the request for account; account names match without regard to case, as
+// Windows treats them (the helper reports its own spelling). Of several spellings the highest
+// generation counts.
+func LookupGrant(g Grants, account string) (Grant, bool) {
+	if v, ok := g.Accounts[account]; ok {
+		return v, true
+	}
+	var out Grant
+	found := false
+	for name, v := range g.Accounts {
+		if strings.EqualFold(name, account) && (!found || v.Generation > out.Generation) {
+			out, found = v, true
+		}
+	}
+	return out, found
 }
 
 // GrantsPath returns the path of the grants file of goos: next to the configuration file of
@@ -226,6 +254,8 @@ type Enablement struct {
 	mu     sync.Mutex
 	rec    Record
 	loaded bool
+	// dirty is a change in memory whose save failed or had to wait for a readable file.
+	dirty bool
 }
 
 // NewEnablement returns the record of o; it reads the file at the first use.
@@ -250,18 +280,25 @@ func (e *Enablement) load() {
 	if e.loaded {
 		return
 	}
-	e.loaded = true
-	e.rec = Record{V: 1, Accounts: map[string]AccountRecord{}}
+	if e.rec.Accounts == nil {
+		e.rec = Record{V: 1, Accounts: map[string]AccountRecord{}}
+	}
 	if e.o.ReadRecord == nil {
+		e.loaded = true
 		return
 	}
 	b, err := e.o.ReadRecord()
-	if err == nil {
-		e.rec, err = ParseRecord(b)
+	if err != nil {
+		// Fail closed: decide on what is in memory (nothing restores from it), never write it over
+		// the file, and read again at the next use.
+		e.log.LogAttrs(context.Background(), slog.LevelWarn, LogEnablementNotSaved, slog.String(attrCode, LogEnablementNotSaved))
+		return
 	}
+	rec, err := ParseRecord(b)
 	if err != nil {
 		e.log.LogAttrs(context.Background(), slog.LevelWarn, LogEnablementNotSaved, slog.String(attrCode, LogEnablementNotSaved))
 	}
+	e.rec, e.loaded = rec, true
 }
 
 // grant returns the request of the administrator for account, if any.
@@ -277,21 +314,43 @@ func (e *Enablement) grant(account string) (Grant, bool) {
 	if err != nil {
 		return Grant{}, false
 	}
-	v, ok := g.Accounts[account]
-	return v, ok
+	return LookupGrant(g, account)
+}
+
+// key returns the record's spelling of account: an existing entry that matches without regard to
+// case, else account itself. The caller holds e.mu.
+func (e *Enablement) key(account string) string {
+	if _, ok := e.rec.Accounts[account]; ok {
+		return account
+	}
+	for name := range e.rec.Accounts {
+		if strings.EqualFold(name, account) {
+			return name
+		}
+	}
+	return account
 }
 
 // save writes the record; a failure is logged and the record in memory stays.
 func (e *Enablement) save() {
-	if e.o.WriteRecord == nil {
+	if e.o.WriteRecord == nil || !e.loaded {
+		e.dirty = e.o.WriteRecord != nil
 		return
 	}
 	b, err := json.Marshal(e.rec)
 	if err == nil {
 		err = e.o.WriteRecord(b)
 	}
+	e.dirty = err != nil
 	if err != nil {
-		e.log.LogAttrs(context.Background(), slog.LevelWarn, LogEnablementNotSaved, slog.String(attrCode, LogEnablementNotSaved))
+		e.log.LogAttrs(context.Background(), slog.LevelError, LogEnablementNotSaved, slog.String(attrCode, LogEnablementNotSaved))
+	}
+}
+
+// retry writes a record whose last save failed; every use of the record calls it first.
+func (e *Enablement) retry() {
+	if e.dirty {
+		e.save()
 	}
 }
 
@@ -321,7 +380,8 @@ func (e *Enablement) Hello(h Hello) HelloDecision {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.load()
-	account := h.OSAccount
+	e.retry()
+	account := e.key(h.OSAccount)
 	before := e.rec.Accounts[account]
 	r := before
 	r.Seen = max(r.Seen, h.Generation)
@@ -344,8 +404,7 @@ func (e *Enablement) applyGrant(account string, r *AccountRecord, h Hello) (gran
 	if !ok || g.Generation <= r.Grant {
 		return false, false
 	}
-	storedOn := h.StoredOn != nil && *h.StoredOn
-	if g.Enabled && !h.Enabled && !storedOn && g.Generation <= h.Generation {
+	if g.Enabled && !h.Enabled && g.Generation <= h.Generation {
 		e.logEvent(LogEnablementGrantStale, account, h.Generation, ByAdmin)
 		return false, false
 	}
@@ -379,6 +438,10 @@ func (e *Enablement) decide(account string, r *AccountRecord, h Hello, granted, 
 		}
 	case h.Enabled && revoked:
 		d.Send = Disable{Op: OpDisable, Generation: h.Generation}
+	case h.Enabled && !granted && r.Disabled > 0 && h.Generation <= r.Disabled:
+		// A process that missed a remote disable reconnects still on: the disable holds.
+		d.Send = Disable{Op: OpDisable, Generation: h.Generation}
+		e.logEvent(LogEnablementUnconfirmed, account, h.Generation, "")
 	case h.Enabled:
 		e.enabledInProcess(account, r, h.Generation, granted)
 		d.Enabled = true
@@ -420,10 +483,14 @@ func (e *Enablement) State(account string, enabled bool, gen int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.load()
+	e.retry()
+	account = e.key(account)
 	before := e.rec.Accounts[account]
 	r := before
 	r.Seen = max(r.Seen, gen)
 	switch {
+	case enabled && r.Disabled > 0 && gen <= r.Disabled && (!r.On || r.Generation != gen):
+		// A switch-on at a remotely disabled generation is no click (a click raises it).
 	case enabled && (!r.On || r.Generation != gen):
 		r.On, r.Generation, r.By = true, gen, ByClick
 		e.logEvent(LogEnablementRecorded, account, gen, ByClick)
@@ -444,10 +511,12 @@ func (e *Enablement) Disable(gen int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.load()
+	e.retry()
 	changed := e.consumeGrants()
 	for name, r := range e.rec.Accounts {
 		before := r
 		r.Seen = max(r.Seen, gen)
+		r.Disabled = max(r.Disabled, gen, r.Generation)
 		if r.On {
 			r.On, r.By = false, ""
 			r.Generation = max(r.Generation, gen)
@@ -477,7 +546,8 @@ func (e *Enablement) consumeGrants() bool {
 		return false
 	}
 	changed := false
-	for name, req := range g.Accounts {
+	for spelled, req := range g.Accounts {
+		name := e.key(spelled)
 		if r := e.rec.Accounts[name]; req.Generation > r.Grant {
 			r.Grant = req.Generation
 			r.Seen = max(r.Seen, req.Generation)

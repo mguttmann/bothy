@@ -106,7 +106,7 @@ func cmdComputer(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		_, _ = fmt.Fprintf(stderr, "bothy-host computer: the request for %s with generation %d is saved and applies when the host service starts next\n", *account, gen)
 		return code
 	}
-	_, _ = fmt.Fprintf(stdout, "computer %s: %s with generation %d; the host service restarted and applies it when the helper of %s connects\n",
+	_, _ = fmt.Fprintf(stdout, "computer %s: request for %s with generation %d saved; the host service restarted and evaluates it when the helper of %s connects (the log line computer_enablement_grant_stale means: run this command again)\n",
 		verb, *account, gen, *account)
 	return exitOK
 }

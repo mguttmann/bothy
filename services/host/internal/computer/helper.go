@@ -241,6 +241,8 @@ func (h *Helper) accept(ctx context.Context, c net.Conn, accepted time.Time) {
 	h.mu.Lock()
 	old := h.conn
 	h.conn, h.peer = hc, peer
+	// Until its hello is decided the new helper is not admitted on the replaced one's state.
+	h.state = HelperState{}
 	var pend map[int64]chan Reply
 	if old != nil {
 		pend = h.pending
@@ -282,7 +284,7 @@ func (h *Helper) mirrorHello(hc *helperConn, hello *Hello) bool {
 		*s = HelperState{Connected: true, Enabled: d.Enabled, Generation: hello.Generation, OSAccount: hello.OSAccount,
 			Permissions: hello.Permissions, HelperVersion: hello.HelperVersion, Locked: hello.Locked}
 	})
-	if d.Send != nil && h.write(hc, d.Send) != nil {
+	if d.Send != nil && h.writeBounded(hc, d.Send) != nil {
 		h.gone(hc)
 		return false
 	}
@@ -459,7 +461,28 @@ func (h *Helper) DisableSwitch(gen int64) error {
 	h.enMu.Lock()
 	defer h.enMu.Unlock()
 	h.o.Enablement.Disable(gen)
-	return h.Send(Disable{Op: OpDisable, Generation: gen})
+	h.mu.Lock()
+	hc := h.conn
+	h.mu.Unlock()
+	if hc == nil {
+		return ErrHelperAbsent
+	}
+	return h.writeBounded(hc, Disable{Op: OpDisable, Generation: gen})
+}
+
+// enableWriteWait bounds a write of enable or disable under enMu: a helper that stops reading
+// must not hold back a remote disable or the hello of another helper.
+const enableWriteWait = 5 * time.Second
+
+// writeBounded writes m within enableWriteWait and closes the connection when it cannot.
+func (h *Helper) writeBounded(hc *helperConn, m any) error {
+	_ = hc.c.SetWriteDeadline(time.Now().Add(enableWriteWait))
+	err := h.write(hc, m)
+	_ = hc.c.SetWriteDeadline(time.Time{})
+	if err != nil {
+		_ = hc.c.Close()
+	}
+	return err
 }
 
 // Enablement returns the enablement record of the channel.

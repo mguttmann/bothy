@@ -85,6 +85,12 @@ final class EnablementTests: XCTestCase {
         XCTAssertEqual(rig.store.state, EnablementState(enabled: true, generation: 6))
     }
 
+    func testAClickAtTheLargestGenerationStaysOff() {
+        let rig = Rig(enabled: false, generation: Int.max)
+        rig.controller.toggleEnablementByClick()
+        XCTAssertFalse(rig.controller.status.enabled)
+    }
+
     func testHostEnableAloneSwitchesNothingOn() {
         // The state file says off (the person switched off): an enable of the host service, for
         // example of a host service that was taken over, is refused.
@@ -137,6 +143,7 @@ final class EnablementTests: XCTestCase {
         XCTAssertNil(store.adminGrant(account: "sam"), "a request to switch off")
         XCTAssertNil(store.adminGrant(account: "kim"), "generation 0")
         XCTAssertNil(store.adminGrant(account: "robin"), "another account")
+        XCTAssertEqual(store.adminGrant(account: "ALEX"), 4, "names match without case")
         try Data(#"{"v":2,"accounts":{"alex":{"enabled":true,"generation":4}}}"#.utf8).write(to: grants)
         XCTAssertNil(store.adminGrant(account: "alex"), "an unknown version")
     }

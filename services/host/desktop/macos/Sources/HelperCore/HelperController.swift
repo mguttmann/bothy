@@ -178,6 +178,9 @@ public final class HelperController {
         } else if injected {
             // The window shows the switch off again with the update below.
             log("switch-on by injected input refused")
+        } else if enablement.generation == Int.max {
+            // No higher generation is left (a state file can name any): the switch stays off.
+            log("no higher generation left, the switch stays off")
         } else {
             let next = EnablementState(enabled: true, generation: enablement.generation + 1)
             do {

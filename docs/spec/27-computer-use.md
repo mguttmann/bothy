@@ -107,8 +107,11 @@ flowchart LR
    service keeps its own record per account in its state folder, which only the service user and an
    administrator write: it records every switch the helper reports while connected (a switch-on
    there is the person's click) and every remote disable (item 4), also while no helper is
-   connected. After a start of the helper it sends `enable` with the recorded generation when the
-   record says on; the helper obeys only when its own file says on as well, or when the
+   connected. After a start of the helper it sends `enable` with the recorded generation (never
+   below the helper's own) when the record says on and the `hello` says `stored_on`, or when an
+   administrator's request was just applied; when the record says on but the helper's file says
+   off, the record goes off. A helper process that missed a remote disable and reconnects still
+   on at that generation or below gets `disable`. The helper obeys only when its own file says on as well, or when the
    administrator's grants file (below) names its account with that generation above the stored
    one. So neither a rewritten state file nor the host service alone switches on. One exception
    stands: when the person switched off at the machine while the host service could not hear it
@@ -122,7 +125,10 @@ flowchart LR
    host service's record knows into the grants file `computer-enable.json` at a fixed path, the
    folder of the default configuration file also when `--config` names another file (writable by an
    administrator only, readable by every account) and restarts
-   the host service, which applies it when the helper of that account connects and logs it; the
+   the host service, which evaluates it when the helper of that account connects (account names
+   match without regard to case) and logs it; a request whose generation is not above the
+   helper's stays unapplied and is logged as `computer_enablement_grant_stale`, and running the
+   command again then picks a higher one; the
    server sees the switch in the reported object `computer` and audits the change with
    `host.connect` (13.1). `bothy-host computer disable --account <name>` writes a request to switch
    off the same way. A process of the account without administrator rights can do neither; an

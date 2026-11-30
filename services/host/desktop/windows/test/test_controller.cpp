@@ -3,6 +3,7 @@
 // Tests of the Controller against the fakes (brief CU-02 items 15 to 21; CU-T13 part, CU-T14,
 // CU-T15, CU-T16 part).
 
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -146,6 +147,14 @@ CHECK_TEST(a_restore_never_lowers_the_generation) {
   CHECK(rig.controller.enablement() == (EnablementState{true, 6}));
 }
 
+CHECK_TEST(a_click_at_the_largest_generation_stays_off) {
+  Rig rig(false);
+  rig.store.stored = EnablementState{false, std::numeric_limits<std::int64_t>::max()};
+  rig.controller.start();
+  rig.controller.on_switch_clicked();
+  CHECK(!rig.controller.enablement().enabled);
+}
+
 CHECK_TEST(host_enable_alone_switches_nothing_on) {
   // The file says off (the person switched off): an enable of the host service alone is refused.
   Rig rig(false);
@@ -199,6 +208,7 @@ CHECK_TEST(admin_grant_file_is_read_for_the_account) {
   CHECK(!admin_grant_from(text, "robin"));  // another account
   CHECK(!admin_grant_from(R"({"v":2,"accounts":{"alex":{"enabled":true,"generation":4}}})", "alex"));
   CHECK(!admin_grant_from("not json", "alex"));
+  CHECK(admin_grant_from(text, "ALEX") == std::optional<std::int64_t>(4));  // names without case
 }
 
 CHECK_TEST(hello_is_followed_by_secure_desktop_state) {

@@ -59,7 +59,7 @@ func TestComputerEnableWritesTheRequestAndRestarts(t *testing.T) {
 	f, grants := computerFake(t)
 	sys.isAdmin = func() bool { return true }
 	code, out, stderr := runCmd("computer", "enable", "--account", "alex", "--config", f.cfg)
-	if code != 0 || !strings.Contains(out, "computer enable: alex with generation 1") {
+	if code != 0 || !strings.Contains(out, "computer enable: request for alex with generation 1 saved") {
 		t.Fatalf("%d %q %q", code, out, stderr)
 	}
 	if g := readGrants(t, grants).Accounts["alex"]; !g.Enabled || g.Generation != 1 {

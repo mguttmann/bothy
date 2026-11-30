@@ -90,8 +90,8 @@ func startHello(storedOn bool, gen int64) Hello {
 func wantEnable(t *testing.T, d HelloDecision, gen int64) {
 	t.Helper()
 	e, ok := d.Send.(Enable)
-	if !ok || e.Op != OpEnable || e.Generation != gen {
-		t.Fatalf("send = %#v, want enable with generation %d", d.Send, gen)
+	if !ok || e.Op != OpEnable || e.Generation != gen || d.Enabled {
+		t.Fatalf("decision = %#v, want enable with generation %d and the mirror off until the helper answers", d, gen)
 	}
 }
 
@@ -269,6 +269,65 @@ func TestNoGenerationAboveTheLargest(t *testing.T) {
 	wantNothing(t, b.open().Hello(startHello(true, math.MaxInt64)))
 	if _, err := NextGrantGeneration(b.open().Snapshot(), Grants{}, "alex"); !errors.Is(err, ErrGenerationExhausted) {
 		t.Fatalf("err = %v, want ErrGenerationExhausted", err)
+	}
+}
+
+func TestReconnectAfterAMissedRemoteDisableIsSwitchedOff(t *testing.T) {
+	b := newBook(t)
+	b.open().State("alex", true, 4)
+	// The helper lost its connection while on; the remote disable reaches only the record.
+	b.open().Disable(4)
+	d := b.open().Hello(Hello{Op: OpHello, Enabled: true, Generation: 4, OSAccount: "alex", StoredOn: boolp(true)})
+	if _, ok := d.Send.(Disable); !ok || d.Enabled {
+		t.Fatalf("decision = %#v, want a disable and the mirror off", d)
+	}
+	if r := b.open().Snapshot().Accounts["alex"]; r.On {
+		t.Fatalf("record = %+v, want off", r)
+	}
+	// A click raises the generation and counts.
+	b.open().State("alex", true, 5)
+	if r := b.open().Snapshot().Accounts["alex"]; !r.On || r.Generation != 5 {
+		t.Fatalf("record = %+v, want on at 5", r)
+	}
+}
+
+func TestAnUnreadableRecordIsNeverOverwritten(t *testing.T) {
+	b := newBook(t)
+	b.open().State("alex", true, 2)
+	want := mustRead(t, filepath.Join(b.dir, EnablementFile))
+	fail := true
+	e := NewEnablement(EnablementOptions{
+		ReadRecord: func() ([]byte, error) {
+			if fail {
+				return nil, os.ErrPermission
+			}
+			return ReadFileOrEmpty(filepath.Join(b.dir, EnablementFile))
+		},
+		WriteRecord: func(p []byte) error { return os.WriteFile(filepath.Join(b.dir, EnablementFile), p, 0o600) },
+	})
+	wantNothing(t, e.Hello(startHello(false, 4)))
+	if got := mustRead(t, filepath.Join(b.dir, EnablementFile)); string(got) != string(want) {
+		t.Fatalf("record overwritten after a read error: %s", got)
+	}
+	fail = false
+	wantEnable(t, e.Hello(startHello(true, 2)), 2)
+}
+
+func TestAccountNamesMatchWithoutCase(t *testing.T) {
+	b := newBook(t)
+	b.grant(t, "ALEX", true, 1)
+	wantEnable(t, b.open().Hello(startHello(false, 0)), 1)
+	if gen := nextGen(t, b.open().Snapshot(), Grants{}); gen != 2 {
+		t.Fatalf("next generation = %d, want 2", gen)
+	}
+}
+
+func TestStaleRequestStaysUnappliedAlsoWithAStoredSwitchOn(t *testing.T) {
+	b := newBook(t)
+	b.grant(t, "alex", true, 3)
+	wantNothing(t, b.open().Hello(startHello(true, 5)))
+	if r := b.open().Snapshot().Accounts["alex"]; r.Grant != 0 {
+		t.Fatalf("record = %+v, want the request unapplied", r)
 	}
 }
 

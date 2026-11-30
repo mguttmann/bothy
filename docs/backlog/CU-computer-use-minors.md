@@ -133,8 +133,6 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       `state.json` and a restart of the helper before it reconnects: the host's stale record
       sends `enable` and the helper obeys its file. Needs both conditions at once; written down in
       FIX-CU-ENABLE-PROOF/2 and T-CU-06.
-    - A helper process that stays alive but misses a remote disable reconnects with `enabled:
-      true`, which the record takes as a click (as before this fix); FIX-CU-ENABLE-PROOF/2 names it.
     - Version skew: a new helper cannot connect to an older host (strict `hello` decoding of
       `stored_on`); host and helper ship in one package.
     - `computer enable` leaves the grants file written when the restart fails (exit 1); the
@@ -154,7 +152,7 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       the request; after an earlier remote disable the server keeps the desktop unlisted. Way out:
       `disable`, then `enable`; not documented.
     - A request for an account that never connects is not logged anywhere, the command still
-      reports success (typos; Windows account names must match `GetUserNameW` exactly).
+      reports success (typos).
     - T-CU-06 should name a Windows account in the Administrators group with the default UAC as one
       that can use the administrator's way (UAC is no security boundary).
 - FIX-CU-ENABLE-PROOF (CodeRabbit on 6084003d0, 30.11.):
@@ -181,3 +179,7 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       file is at the fixed folder of the default configuration file.
     - `computer_probe.py` checks its deadline only between frames (at most about twice
       `ANSWER_WAIT`).
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 2b5ccdae0, 30.11.):
+    - A failed save of the record is retried only at the next use of the record; a restart of the
+      host service before that loses the change (a remote disable then still holds on the
+      server and in the helper, which received it).
