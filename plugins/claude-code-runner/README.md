@@ -439,7 +439,11 @@ none.
   `tests/unit/test_crash_points.py` enumerates every first and second crash point. A file in
   `turns/` that is no record the runner wrote (no regular file, not named after its run, or
   without UUIDs for the thread and the session) is logged with `turn_record_unreadable` and
-  left where it is; a record whose adoption fails otherwise is kept and logged with
+  left where it is. The record and the launch files carry `format` (`STATE_FORMAT` in
+  `keeper.py`, issue 1238); a record without it counts as the current format, a record of
+  another format (a newer runner's) is left untouched in the same way and logged with
+  `turn_record_format_unknown`, and a keeper starts no CLI for a spec of another format; a
+  record whose adoption fails otherwise is kept and logged with
   `turn_adoption_failed`, and the start goes on with the next record; a process ID the system
   cannot hold names no process. With
   `runner.turn_handover` the record of a run in `preparing` or `waiting_lock` carries no session

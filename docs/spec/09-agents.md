@@ -4893,7 +4893,12 @@ PID or group is signalled only when `os.getpgid(pid)` equals the stored group an
 stored start time and a command that contains the session reference; otherwise the process counts
 as gone. A record is read only as a regular file (no link is followed) with a JSON object whose
 `run_id` is the UUID the file is named after and whose `thread_id` and `session_ref` are UUIDs
-in their canonical text. Only a record of phase `preparing` or `waiting_lock` carries no
+in their canonical text. The record and the launch files of 18.19.5 carry the member `format`
+(raised by a change an older runner would misread); one without it is of the current
+format (an older runner's). A record of another format is left where it is like an unreadable
+one, its process is not signalled and its run not finished, and logged with
+`turn_record_format_unknown`; a keeper starts no CLI for a spec of another format (issue 1238).
+Only a record of phase `preparing` or `waiting_lock` carries no
 `session_ref`, because the runner stores the session of a run from the phase `transcribing` on;
 it is read without one and removed by its phase (18.19.6). Any other file is left where it is and
 logged with `turn_record_unreadable`, so no lock name and no path is built from free text. A

@@ -115,6 +115,7 @@ from claude_code_runner.computer import sweep_computer
 from claude_code_runner.config import RunnerConfig, own_credential_files
 from claude_code_runner.definition import Definition, Limits, intersect, parse
 from claude_code_runner.heartbeat import WAIT_SLOTS_FULL, WAIT_THREAD_BUSY, Probe, runtime_status
+from claude_code_runner.keeper import format_known
 from claude_code_runner.locks import LockTimeout, SlotPool, acquire, release
 from claude_code_runner.materialize import (
     AgentFolders,
@@ -341,6 +342,10 @@ async def _stop_leftover(
     record = None if agent_id is None else _leftover_record(path)
     if agent_id is None or record is None:
         _warn("turn_record_unreadable", record=path.stem)
+        return
+    if not format_known(record):
+        # Left like an unreadable record (issue 1238).
+        _warn("turn_record_format_unknown", record=path.stem, format=record.get("format"))
         return
     thread_id = UUID(record["thread_id"])
     ids = {"agent_id": agent_id, "run_id": UUID(record["run_id"]), "thread_id": thread_id}

@@ -125,6 +125,7 @@ from claude_code_runner.heartbeat import (
     runtime_status,
 )
 from claude_code_runner.hosting import HostedAgents, HostingContext, stop_leftover_turns
+from claude_code_runner.keeper import format_known
 from claude_code_runner.launch import KeeperGroup, LaunchFiles, read_json, remove_launch_files
 from claude_code_runner.locks import LockTimeout, SlotPool, acquire, release
 from claude_code_runner.materialize import sweep_turn_files
@@ -693,6 +694,11 @@ class RunnerHandler(AgentHandler):
             record = read_turn_record(path)
             if record is None:
                 warn("turn_record_unreadable", record=path.stem)
+                continue
+            if not format_known(record):
+                # A newer runner wrote it: left where it is like an unreadable record, nothing
+                # is signalled or locked, and the server ends its run (issue 1238).
+                warn("turn_record_format_unknown", record=path.stem, format=record.get("format"))
                 continue
             run_id, thread_id = UUID(record["run_id"]), UUID(record["thread_id"])
             try:
