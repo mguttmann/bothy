@@ -434,7 +434,7 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
   /// effect immediately (07 9.5). The list loads again.
   Future<void> revoke(AdminGrant grant) async {
     final l = AppLocalizations.of(context);
-    final name = grantSubjectName(grant, labels);
+    final name = grantSubjectName(l, grant, labels);
     final reason = await RevokeGrantDialog.show(context, name: name);
     if (reason == null || !mounted) return;
     final ok = await runChange('revoke.${grant.id}', () async {
@@ -458,7 +458,7 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
   /// `401 step_up_required`). A failed revocation says that the new grant applies.
   Future<void> extend(AdminGrant grant) async {
     final l = AppLocalizations.of(context);
-    final name = grantSubjectName(grant, labels);
+    final name = grantSubjectName(l, grant, labels);
     final created = await showDialog<AdminGrant>(
       context: context,
       builder: (dialog) => Dialog(

@@ -12389,4 +12389,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get adminUnknownValue => 'Unbekannt';
+
+  @override
+  String adminUnknownSubject(String id) {
+    return 'Unbekannt ($id)';
+  }
 }

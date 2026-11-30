@@ -19567,6 +19567,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unknown'**
   String get adminUnknownValue;
+
+  /// Administration: the subject of a grant whose kind this version does not know, with its ID (issue 1206).
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown ({id})'**
+  String adminUnknownSubject(String id);
 }
 
 class _AppLocalizationsDelegate

@@ -18314,5 +18314,15 @@
   "adminUnknownValue": "Unknown",
   "@adminUnknownValue": {
     "description": "Administration: a value of a newer server this version does not know (a person's state, a capability, an LLM login, a tool class, a scope); shown instead of reading it as another value (issue 1206)."
+  },
+  "adminUnknownSubject": "Unknown ({id})",
+  "@adminUnknownSubject": {
+    "description": "Administration: the subject of a grant whose kind this version does not know, with its ID (issue 1206).",
+    "placeholders": {
+      "id": {
+        "type": "String",
+        "example": "0192f4a0-7b1c-7a00-8b00-000000000001"
+      }
+    }
   }
 }

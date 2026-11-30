@@ -20,6 +20,7 @@ String levelLabel(AppLocalizations l, AccessLevel level) => switch (level) {
   AccessLevel.read => l.adminLevelRead,
   AccessLevel.write => l.adminLevelWrite,
   AccessLevel.trigger => l.adminLevelTrigger,
+  AccessLevel.unknown => l.adminUnknownValue,
 };
 
 /// The label of [capability], for example "Upload files".

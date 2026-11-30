@@ -170,11 +170,19 @@ final class AppManifestInfo {
             targetKind: AdminTargetKind.values
                 .where((k) => k.name == g['target_kind'])
                 .firstOrNull,
-            level:
+            level: switch (g['level']) {
+              null => AccessLevel.none,
+              final w =>
                 AccessLevel.values
-                    .where((l) => l != AccessLevel.none && l.wire == g['level'])
-                    .firstOrNull ??
-                AccessLevel.none,
+                        .where(
+                          (l) =>
+                              l != AccessLevel.none &&
+                              l != AccessLevel.unknown &&
+                              l.wire == w,
+                        )
+                        .firstOrNull ??
+                    AccessLevel.unknown,
+            },
             capabilities: {
               for (final c in strings(g['capabilities']))
                 AccessCapability.values

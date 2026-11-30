@@ -570,4 +570,65 @@ void main() {
       AccessCapability.unknown,
     ]);
   });
+
+  test('an unknown level and principal kind stay unknown (#1206)', () async {
+    adapter.routes['GET /api/v1/grants'] = (
+      200,
+      {
+        'items': [
+          {..._grantJson(), 'level': 'administer'},
+        ],
+      },
+    );
+    final grant = (await repository.grantsOn(channel)).single;
+    // Never read as no access.
+    expect(grant.level, AccessLevel.unknown);
+
+    final preview = adapter.routes['POST /api/v1/grants/preview']!;
+    final body = preview.$2 as Map<String, Object?>;
+    final effect = (body['effects']! as List).single as Map<String, Object?>;
+    adapter.routes['POST /api/v1/grants/preview'] = (
+      200,
+      {
+        ...body,
+        'effects': [
+          {
+            ...effect,
+            'principal': {
+              ...(effect['principal']! as Map<String, Object?>),
+              'kind': 'robot',
+            },
+            'before_level': 'administer',
+          },
+        ],
+      },
+    );
+    final result = await repository.previewGrant(
+      GrantRequest(
+        subjectKind: AdminSubjectKind.user,
+        subjectId: _sam,
+        target: channel,
+        level: AccessLevel.read,
+        capabilities: const {},
+        reason: 'r',
+      ),
+    );
+    // Never read as a person, never as no access.
+    expect(result.effects.single.principal.kind, 'unknown');
+    expect(result.effects.single.before, AccessLevel.unknown);
+    // Never sent as another level.
+    await expectLater(
+      repository.previewGrant(
+        GrantRequest(
+          subjectKind: AdminSubjectKind.user,
+          subjectId: _sam,
+          target: channel,
+          level: AccessLevel.unknown,
+          capabilities: const {},
+          reason: 'r',
+        ),
+      ),
+      throwsA(anything),
+    );
+  });
 }

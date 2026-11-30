@@ -27,7 +27,11 @@ enum AccessLevel {
   write('write'),
 
   /// Read, write and trigger agents.
-  trigger('trigger');
+  trigger('trigger'),
+
+  /// A level of a newer server this build does not know; shown as unknown, never read as
+  /// `none` (issue #1206), and never sent.
+  unknown('unknown');
 
   const AccessLevel(this.wire);
 
@@ -144,7 +148,7 @@ final class AccessPrincipal {
   /// The principal ID.
   final String id;
 
-  /// `user`, `agent` or `app`.
+  /// `user`, `agent` or `app`; `unknown` for a kind of a newer server (issue #1206).
   final String kind;
 
   /// The handle.
@@ -1212,6 +1216,8 @@ final class ApiAccessRepository implements AccessRepository {
                   AccessLevel.read || AccessLevel.none => Level.read,
                   AccessLevel.write => Level.write,
                   AccessLevel.trigger => Level.trigger,
+                  // Never sent as another level (issue #1206).
+                  AccessLevel.unknown => throw ArgumentError.value(r.level),
                 }
           ..capabilities.replace([
             for (final c in AccessCapability.values)
@@ -1271,14 +1277,16 @@ final class ApiAccessRepository implements AccessRepository {
     Level.read => AccessLevel.read,
     Level.write => AccessLevel.write,
     Level.trigger => AccessLevel.trigger,
-    _ => AccessLevel.none,
+    null => AccessLevel.none,
+    _ => AccessLevel.unknown,
   };
 
   static AccessLevel _levelOrNone(LevelOrNone level) => switch (level) {
     LevelOrNone.read => AccessLevel.read,
     LevelOrNone.write => AccessLevel.write,
     LevelOrNone.trigger => AccessLevel.trigger,
-    _ => AccessLevel.none,
+    LevelOrNone.none => AccessLevel.none,
+    _ => AccessLevel.unknown,
   };
 
   static AccessPrincipal _principal(PrincipalRef p) => AccessPrincipal(
@@ -1286,7 +1294,9 @@ final class ApiAccessRepository implements AccessRepository {
     kind: switch (p.kind) {
       PrincipalKind.agent => 'agent',
       PrincipalKind.app => 'app',
-      _ => 'user',
+      PrincipalKind.user => 'user',
+      // Never read as a person (issue #1206).
+      _ => 'unknown',
     },
     handle: p.handle,
     displayName: p.displayName,
