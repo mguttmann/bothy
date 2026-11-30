@@ -206,3 +206,6 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       generation).
     - While a remote disable is pending (record or grants file unreadable) no click switches on;
       it applies once both files read again (needs a broken permission of an admin folder).
+    - While a remote disable is pending, a click reported by a connected helper still sets the
+      mirror on (not the record); the next hello switches it off again. `Snapshot` does not apply
+      a pending disable.
