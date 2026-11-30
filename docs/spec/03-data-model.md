@@ -3064,7 +3064,10 @@ Every write transaction takes its locks in this order; otherwise deadlocks can o
    child reads the child without a lock first (a channel never changes its space; a thread that
    moved between the read and its lock is decided again at its new place). `thread.move`,
    `createThread`, the locked notification path, every operator change and `moveChannel` follow
-   this order (audit srv-chat-7).
+   this order (audit srv-chat-7). Exception: the runs paths that create a thread while they
+   already hold a thread lock (the automatic thread of a post, `AppendSystemNote` of a team) take
+   the space and channel `FOR SHARE` after it; no path holds a channel or space `FOR UPDATE` and
+   then waits for a thread, so this child first share does not close a cycle.
 3. `sequence_counters('event_seq')`.
 4. `sequence_counters('audit_seq')`.
 
