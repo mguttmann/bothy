@@ -3,8 +3,10 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -103,6 +105,25 @@ func TestComputerEnableRefusals(t *testing.T) {
 	}
 	if _, err := os.Stat(grants); !os.IsNotExist(err) {
 		t.Fatal("grants file written with computer_use off")
+	}
+}
+
+func TestComputerEnableWithoutAHigherGeneration(t *testing.T) {
+	f, grants := computerFake(t)
+	sys.isAdmin = func() bool { return true }
+	// A helper reported the largest generation (its state file can say anything).
+	record := `{"v":1,"accounts":{"alex":{"on":false,"generation":0,"seen":` + strconv.FormatInt(math.MaxInt64, 10) + `}}}`
+	if err := os.WriteFile(filepath.Join(f.state, computer.EnablementFile), []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runCmd("computer", "enable", "--account", "alex", "--config", f.cfg); code != 1 || !strings.Contains(stderr, "no higher") {
+		t.Fatalf("%d %q", code, stderr)
+	}
+	if _, err := os.Stat(grants); !os.IsNotExist(err) {
+		t.Fatal("grants file written without a generation")
+	}
+	if len(f.applied) != 0 {
+		t.Fatal("restarted without a request")
 	}
 }
 

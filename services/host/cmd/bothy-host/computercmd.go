@@ -87,7 +87,11 @@ func cmdComputer(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return exitFailed
 	}
 	grants, _ := computer.ParseGrants(raw) // a damaged file is replaced
-	gen := computer.NextGrantGeneration(record, grants, *account)
+	gen, err := computer.NextGrantGeneration(record, grants, *account)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "bothy-host computer: %v\n", err)
+		return exitFailed
+	}
 	grants.Accounts[*account] = computer.Grant{Enabled: verb == "enable", Generation: gen}
 	if err := computer.WriteGrantsFile(path, grants); err != nil {
 		_, _ = fmt.Fprintf(stderr, "bothy-host computer: %v\n", err)

@@ -304,7 +304,9 @@ void Controller::on_switch_clicked(bool injected) {
   } else {
     end_session();
     enablement_.enabled = false;
-    // Off holds in memory even when the file cannot be written; off is the safe direction.
+    // Off holds in memory even when the file cannot be written; off is the safe direction, and the
+    // stored switch-on loses its proof in memory as well.
+    stored_.enabled = false;
     if (p_.store.save(enablement_)) stored_ = enablement_;
   }
   p_.indicator.set_enabled(enablement_.enabled);
@@ -469,13 +471,15 @@ bool Controller::handle_disable(const Value& o) {
   end_session();
   if (enablement_.enabled) {
     enablement_.enabled = false;
+    stored_.enabled = false;
     if (p_.store.save(enablement_)) stored_ = enablement_;
     p_.indicator.set_enabled(false);
   } else if (stored_.enabled) {
     // A stored switch-on the host service has not confirmed yet loses its proof, so an enable that
     // crossed this disable cannot switch on (decisions.d/FIX-CU-ENABLE-PROOF.md).
     EnablementState off{false, stored_.generation};
-    if (p_.store.save(off)) stored_ = off;
+    stored_.enabled = false;  // also when the file cannot be written
+    p_.store.save(off);
   }
   send(Value::object({{"op", "state"}, {"enabled", false}, {"generation", enablement_.generation}}));
   return true;

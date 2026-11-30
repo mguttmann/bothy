@@ -4,6 +4,8 @@ package computer
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -68,6 +70,16 @@ func mustRead(t *testing.T, path string) []byte {
 }
 
 func boolp(v bool) *bool { return &v }
+
+// nextGen is the next request's generation for alex.
+func nextGen(t *testing.T, r Record, g Grants) int64 {
+	t.Helper()
+	gen, err := NextGrantGeneration(r, g, "alex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gen
+}
 
 // startHello is the hello of a helper of this version right after its start: off, with what its
 // state file says.
@@ -159,7 +171,7 @@ func TestRemoteDisableHoldsWithoutAHelper(t *testing.T) {
 func TestAdministratorRequestSwitchesOnOnce(t *testing.T) {
 	b := newBook(t)
 	// A machine nobody sits at: the helper was never switched on.
-	gen := NextGrantGeneration(b.open().Snapshot(), Grants{}, "alex")
+	gen := nextGen(t, b.open().Snapshot(), Grants{})
 	if gen != 1 {
 		t.Fatalf("next generation = %d, want 1", gen)
 	}
@@ -179,7 +191,7 @@ func TestAdministratorRequestSwitchesOnOnce(t *testing.T) {
 	wantNothing(t, b.open().Hello(startHello(false, 1)))
 	// A new request gets a higher generation and switches on again.
 	g, _ := ParseGrants(mustRead(t, b.grants))
-	next := NextGrantGeneration(b.open().Snapshot(), g, "alex")
+	next := nextGen(t, b.open().Snapshot(), g)
 	if next != 2 {
 		t.Fatalf("next generation = %d, want 2", next)
 	}
@@ -199,7 +211,7 @@ func TestStaleAdministratorRequestIsLeftForANewOne(t *testing.T) {
 	}
 	// The next request goes above the generation the hello named.
 	g, _ := ParseGrants(mustRead(t, b.grants))
-	next := NextGrantGeneration(b.open().Snapshot(), g, "alex")
+	next := nextGen(t, b.open().Snapshot(), g)
 	if next != 4 {
 		t.Fatalf("next generation = %d, want 4", next)
 	}
@@ -211,7 +223,7 @@ func TestAdministratorRequestAboveEverySeenGeneration(t *testing.T) {
 	b := newBook(t)
 	// The helper's file names a high generation; the host service saw it in a hello.
 	wantNothing(t, b.open().Hello(startHello(true, 41)))
-	if gen := NextGrantGeneration(b.open().Snapshot(), Grants{}, "alex"); gen != 42 {
+	if gen := nextGen(t, b.open().Snapshot(), Grants{}); gen != 42 {
 		t.Fatalf("next generation = %d, want 42", gen)
 	}
 }
@@ -229,6 +241,27 @@ func TestAdministratorRequestOff(t *testing.T) {
 	}
 	if r := b.open().Snapshot().Accounts["alex"]; r.On {
 		t.Fatalf("record = %+v, want off", r)
+	}
+}
+
+func TestRemoteDisableCancelsAPendingRequest(t *testing.T) {
+	b := newBook(t)
+	// The administrator asked while no helper was connected; a client switched off before the
+	// helper started.
+	b.grant(t, "alex", true, 1)
+	b.open().Disable(0)
+	wantNothing(t, b.open().Hello(startHello(false, 0)))
+	if r := b.open().Snapshot().Accounts["alex"]; r.On || r.Grant != 1 {
+		t.Fatalf("record = %+v, want off with the request counted as applied", r)
+	}
+}
+
+func TestNoGenerationAboveTheLargest(t *testing.T) {
+	b := newBook(t)
+	// A process of the account wrote the largest generation into the state file.
+	wantNothing(t, b.open().Hello(startHello(true, math.MaxInt64)))
+	if _, err := NextGrantGeneration(b.open().Snapshot(), Grants{}, "alex"); !errors.Is(err, ErrGenerationExhausted) {
+		t.Fatalf("err = %v, want ErrGenerationExhausted", err)
 	}
 }
 

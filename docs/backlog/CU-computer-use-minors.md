@@ -145,11 +145,10 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       the frames before the state that says on.
     - The Linux test backend ignores the administrator's grants file.
 - FIX-CU-ENABLE-PROOF (red team of 3df32ddf9, 30.11.):
-    - A process of the console user can write a generation of `MaxInt64` into `state.json`; the
-      record takes it as `seen`, `NextGrantGeneration` overflows and `computer enable` writes a
-      negative generation that `ParseGrants` drops, with exit 0. The switch stays off (safe), but
-      the administrator's way is blocked until the record is repaired. Bound the generations of
-      `hello` and refuse a generation below 1 in the command.
+    - A process of the console user can write a generation of `MaxInt64` into `state.json`; since
+      the CodeRabbit round `computer enable` then fails with exit 1 instead of writing a wrong
+      request, but the administrator's way stays blocked until the record is repaired. Bound the
+      generations of `hello`.
     - `computer enable` before the helper ever connected to the new host service, with an old
       state file that says on at a higher generation: the helper takes the lower generation of
       the request; after an earlier remote disable the server keeps the desktop unlisted. Way out:
@@ -158,3 +157,10 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       reports success (typos; Windows account names must match `GetUserNameW` exactly).
     - T-CU-06 should name a Windows account in the Administrators group with the default UAC as one
       that can use the administrator's way (UAC is no security boundary).
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 6084003d0, 30.11.):
+    - Two overlapping `bothy-host computer` runs read the same grants file and the later write
+      wins; a lock across processes around read and write is missing (administrator only).
+    - An administrator's request for a helper that is already on in its process keeps the
+      helper's lower generation instead of the request's.
+    - An older helper (without `stored_on`) gets no `enable`, so the doctor's administrator hint
+      does not help it; host and helper ship in one package.

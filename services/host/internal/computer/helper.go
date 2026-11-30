@@ -113,6 +113,9 @@ type Helper struct {
 	o   HelperOptions
 	log *slog.Logger
 
+	// enMu orders every decision of the enablement record with the message it sends, so a
+	// remote disable and the enable of a hello never cross on the channel (FIX-CU-ENABLE-PROOF).
+	enMu    sync.Mutex
 	mu      sync.Mutex
 	conn    *helperConn
 	peer    confirm.Peer
@@ -132,6 +135,8 @@ type helperConn struct {
 	// views is set once a done carried the member view: the helper knows the monitors and the
 	// op screens (decisions.d/FIX-CU-MONITOR.md D-FIX-CU-MONITOR-8).
 	views atomic.Bool
+	// account is the operating system account of the hello of this connection.
+	account string
 }
 
 // closeProc releases the binding of a peer process, if any.
@@ -261,6 +266,9 @@ func (h *Helper) accept(ctx context.Context, c net.Conn, accepted time.Time) {
 // says enabled, so no session is admitted on a switch-on from a state file. False when the
 // connection broke.
 func (h *Helper) mirrorHello(hc *helperConn, hello *Hello) bool {
+	h.enMu.Lock()
+	defer h.enMu.Unlock()
+	hc.account = hello.OSAccount
 	d := h.o.Enablement.Hello(*hello)
 	h.update(func(s *HelperState) {
 		*s = HelperState{Connected: true, Enabled: d.Enabled, Generation: hello.Generation, OSAccount: hello.OSAccount,
@@ -301,8 +309,7 @@ func (h *Helper) read(hc *helperConn) {
 		case *StateMsg:
 			h.update(func(s *HelperState) { merge(s, m) })
 			if m.Enabled != nil {
-				st := h.State()
-				h.o.Enablement.State(st.OSAccount, st.Enabled, st.Generation)
+				h.recordState(hc, *m.Enabled)
 			}
 		case *Stop:
 			h.emit(Event{Kind: EventStop, Stop: *m})
@@ -413,6 +420,30 @@ func (h *Helper) emit(e Event) {
 	if h.o.OnEvent != nil {
 		h.o.OnEvent(e)
 	}
+}
+
+// recordState takes a switch the helper of hc reported into the record, with the generation the
+// mirror holds after the report; a connection that a newer helper replaced records nothing.
+func (h *Helper) recordState(hc *helperConn, enabled bool) {
+	h.enMu.Lock()
+	defer h.enMu.Unlock()
+	h.mu.Lock()
+	current, gen := h.conn == hc, h.state.Generation
+	h.mu.Unlock()
+	if current {
+		h.o.Enablement.State(hc.account, enabled, gen)
+	}
+}
+
+// DisableSwitch takes a remote disable (27 4 item 4): the record goes off first, so a helper that
+// misses the op is not switched on again at its next start, then the helper gets disable. It runs
+// under the same lock as the decision of a hello, so an enable decided before it is on the channel
+// before the disable, and none is decided after it from a record that was still on.
+func (h *Helper) DisableSwitch(gen int64) error {
+	h.enMu.Lock()
+	defer h.enMu.Unlock()
+	h.o.Enablement.Disable(gen)
+	return h.Send(Disable{Op: OpDisable, Generation: gen})
 }
 
 // Enablement returns the enablement record of the channel.

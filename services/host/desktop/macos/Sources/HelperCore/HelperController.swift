@@ -358,9 +358,9 @@ public final class HelperController {
 
     private func forgetStoredSwitchOn() {
         let off = EnablementState(enabled: false, generation: stored.generation)
+        stored = off  // also when the file cannot be written
         do {
             try store.save(off)
-            stored = off
         } catch {
             log("enablement not saved")
         }
@@ -369,9 +369,10 @@ public final class HelperController {
     private func switchOff() {
         endLocally()
         enablement.enabled = false
+        // The stored switch-on loses its proof in memory even when the file cannot be written.
+        stored = enablement
         do {
             try store.save(enablement)
-            stored = enablement
         } catch {
             // Off in memory at once; the file may still say on until the next save.
             log("enablement not saved")

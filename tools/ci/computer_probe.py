@@ -676,6 +676,8 @@ def run_checks(helper: Path, result: Result, work: Path) -> None:
         hello = decode_object(*endpoint.frame())
         result.hello = {k: v for k, v in hello.items() if k != "os_account"}
         result.check("hello", hello.get("op") == "hello", json.dumps(result.hello))
+        # The helper starts off whatever its state file says (decisions.d/FIX-CU-ENABLE-PROOF.md).
+        result.check("starts_off", hello.get("enabled") is False, json.dumps(result.hello))
         s.switch_on(1)
         result.check("enable", True)
         pid = helper_pid(helper, proc)

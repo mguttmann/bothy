@@ -110,7 +110,12 @@ flowchart LR
    connected. After a start of the helper it sends `enable` with the recorded generation when the
    record says on; the helper obeys only when its own file says on as well, or when the
    administrator's grants file (below) names its account with that generation above the stored
-   one. So neither a rewritten state file nor the host service alone switches on.
+   one. So neither a rewritten state file nor the host service alone switches on. One exception
+   stands: when the person switched off at the machine while the host service could not hear it
+   (it was down or restarting), its record still says on; a process of the account that then
+   rewrites the file to on and restarts the helper before it reconnects gets the switch-on
+   restored, because the host service cannot tell that file from the person's earlier one. A
+   remote disable from any client (item 4) closes it.
    **Administrator's way** (machines nobody sits at, for example a server whose settings window is
    out of reach): `bothy-host computer enable --account <name>`, with administrator rights at the
    machine (`sudo`, an elevated prompt), writes a request with a generation above every one the

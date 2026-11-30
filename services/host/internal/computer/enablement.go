@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -127,11 +128,19 @@ func ParseGrants(b []byte) (Grants, error) {
 	return g, nil
 }
 
+// ErrGenerationExhausted is a generation that cannot be raised any more: a helper reported the
+// largest one (its state file can say anything).
+var ErrGenerationExhausted = errors.New("computer: no higher enablement generation is left")
+
 // NextGrantGeneration returns the generation of a new request of the administrator for account: one
-// above every generation the record and the earlier request know.
-func NextGrantGeneration(r Record, g Grants, account string) int64 {
+// above every generation the record and the earlier request know. Errors: ErrGenerationExhausted.
+func NextGrantGeneration(r Record, g Grants, account string) (int64, error) {
 	a := r.Accounts[account]
-	return max(a.Generation, a.Seen, a.Grant, g.Accounts[account].Generation) + 1
+	top := max(a.Generation, a.Seen, a.Grant, g.Accounts[account].Generation)
+	if top == math.MaxInt64 {
+		return 0, ErrGenerationExhausted
+	}
+	return top + 1, nil
 }
 
 // GrantsPath returns the path of the grants file of goos: next to the configuration file of
@@ -426,12 +435,13 @@ func (e *Enablement) State(account string, enabled bool, gen int64) {
 }
 
 // Disable takes a disable of the server (27 4 item 4): every account of the record goes off, also
-// while no helper is connected, so a later start of the helper is not switched on again.
+// while no helper is connected, so a later start of the helper is not switched on again; a request
+// of the administrator written before it counts as applied, so it cannot switch on afterwards.
 func (e *Enablement) Disable(gen int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.load()
-	changed := false
+	changed := e.consumeGrants()
 	for name, r := range e.rec.Accounts {
 		before := r
 		r.Seen = max(r.Seen, gen)
@@ -447,6 +457,32 @@ func (e *Enablement) Disable(gen int64) {
 	if changed {
 		e.save()
 	}
+}
+
+// consumeGrants counts every request of the administrator in the grants file as applied; it
+// reports whether the record changed. The caller holds e.mu.
+func (e *Enablement) consumeGrants() bool {
+	if e.o.ReadGrants == nil {
+		return false
+	}
+	b, err := e.o.ReadGrants()
+	if err != nil {
+		return false
+	}
+	g, err := ParseGrants(b)
+	if err != nil {
+		return false
+	}
+	changed := false
+	for name, req := range g.Accounts {
+		if r := e.rec.Accounts[name]; req.Generation > r.Grant {
+			r.Grant = req.Generation
+			r.Seen = max(r.Seen, req.Generation)
+			e.rec.Accounts[name] = r
+			changed = true
+		}
+	}
+	return changed
 }
 
 // Snapshot returns a copy of the record, for tests and the command line.

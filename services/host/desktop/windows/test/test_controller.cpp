@@ -124,6 +124,18 @@ CHECK_TEST(a_disable_before_the_enable_wins) {
   CHECK(!rig.controller.enablement().enabled);
 }
 
+CHECK_TEST(a_disable_holds_when_the_file_cannot_be_written) {
+  Rig rig(false);
+  rig.store.stored = EnablementState{true, 5};
+  rig.controller.start();
+  rig.controller.on_connected();
+  rig.store.fail_save = true;
+  CHECK(rig.host(Value::object({{"op", "disable"}, {"generation", 5}})));
+  rig.store.fail_save = false;
+  CHECK(rig.host(Value::object({{"op", "enable"}, {"generation", 5}})));
+  CHECK(!rig.controller.enablement().enabled);
+}
+
 CHECK_TEST(host_enable_alone_switches_nothing_on) {
   // The file says off (the person switched off): an enable of the host service alone is refused.
   Rig rig(false);

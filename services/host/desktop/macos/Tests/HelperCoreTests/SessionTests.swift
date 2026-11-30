@@ -63,6 +63,18 @@ final class EnablementTests: XCTestCase {
         XCTAssertFalse(rig.controller.status.enabled)
     }
 
+    func testADisableHoldsWhenTheFileCannotBeWritten() {
+        let rig = Rig(enabled: false, generation: 0, connect: false)
+        rig.store.state = EnablementState(enabled: true, generation: 5)
+        rig.controller.start()
+        rig.controller.channelOpened(rig.channel)
+        rig.store.failSave = true
+        rig.host(["op": "disable", "generation": 5])
+        rig.store.failSave = false
+        rig.host(["op": "enable", "generation": 5])
+        XCTAssertFalse(rig.controller.status.enabled)
+    }
+
     func testHostEnableAloneSwitchesNothingOn() {
         // The state file says off (the person switched off): an enable of the host service, for
         // example of a host service that was taken over, is refused.
