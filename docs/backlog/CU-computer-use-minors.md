@@ -174,3 +174,10 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - An administrator's request counts as applied when the hello decides it; if the `enable`
       cannot be written, the helper reconnects with its file off and the request is lost until a
       new `computer enable`.
+- FIX-CU-ENABLE-PROOF (delta red team of 614edf6bd, 30.11.):
+    - `takeState` holds the enablement lock while ending a session (drain and report), so a
+      remote disable or a new hello waits that long.
+    - Comments and the host README still say "next to the configuration file" where the grants
+      file is at the fixed folder of the default configuration file.
+    - `computer_probe.py` checks its deadline only between frames (at most about twice
+      `ANSWER_WAIT`).
