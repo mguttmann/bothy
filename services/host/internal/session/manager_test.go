@@ -223,3 +223,38 @@ func TestStartRequest(t *testing.T) {
 		t.Errorf("claude with organization without a key: %q", d)
 	}
 }
+
+// TestReportedIsForgottenAfterTheKeep: the memory of reported and closed sessions forgets an
+// entry reportedKeep after its mark, so it does not grow with every session of a long-running
+// service, but keeps an end that still waits for the control connection (#1317).
+func TestReportedIsForgottenAfterTheKeep(t *testing.T) {
+	clk := clocktest.New(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
+	m := New(Deps{Clock: clk})
+	defer m.Shutdown()
+	m.markReported("ended-a")
+	m.Close(context.Background(), control.SessionClose{SessionID: "closed-b", CloseReason: "user_closed"})
+	m.markReported("pending-c")
+	m.mu.Lock()
+	m.pending = append(m.pending, control.SessionEnded{SessionID: "pending-c", CloseReason: ReasonProcessExited})
+	m.mu.Unlock()
+	clk.Advance(reportedKeep)
+	m.markReported("ended-d")
+	for _, id := range []string{"ended-a", "closed-b", "pending-c", "ended-d"} {
+		if !m.wasReported(id) {
+			t.Errorf("%s forgotten within the keep", id)
+		}
+	}
+	clk.Advance(time.Second)
+	m.markReported("ended-e")
+	for id, want := range map[string]bool{"ended-a": false, "closed-b": false, "pending-c": true, "ended-d": true, "ended-e": true} {
+		if got := m.wasReported(id); got != want {
+			t.Errorf("%s remembered %v after the keep, want %v", id, got, want)
+		}
+	}
+	m.mu.Lock()
+	n := len(m.reported)
+	m.mu.Unlock()
+	if n != 3 {
+		t.Errorf("%d entries, want 3", n)
+	}
+}
