@@ -183,15 +183,15 @@ func (a *Authorizer) Authorize(ctx context.Context, p authorize.Principal, act a
 }
 
 // countError counts a failed Authorize or Scope in bothy.authz.errors: an unknown action is
-// counted by the Catalog already; an unavailable source, and a source read that ended with the
-// request's context (canceled or past its deadline), is dependency_unavailable; every other
-// error internal.
+// counted by the Catalog already; an unavailable source, and a source read that failed on
+// database trouble or the end of the request's context (errs.DependencyUnavailable, whatever
+// code the source module answers with), is dependency_unavailable; every other error internal.
 func (a *Authorizer) countError(ctx context.Context, err error) {
 	if fe, ok := errs.As(err); ok && fe.Cause == errs.CauseUnknownAction {
 		return
 	}
 	reason := ErrorReasonInternal
-	if errs.KindOf(err) == errs.KindUnavailable || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errs.KindOf(err) == errs.KindUnavailable || errs.DependencyUnavailable(err) {
 		reason = ErrorReasonDependencyUnavailable
 	}
 	a.metrics.CheckError(ctx, reason)
