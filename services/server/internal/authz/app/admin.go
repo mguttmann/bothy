@@ -87,8 +87,8 @@ type AdminDeps struct {
 	// when they are these types. Without them those three use cases fail with kind internal.
 	Engine *Authorizer
 	Hook   *RightsHook
-	// Views stores the view of viewAsUser called from a console session (M6-01); nil refuses that
-	// call with kind internal, so a console view is never only a snapshot.
+	// Views stores the view of startViewAs called from a console session (M6-01, AUD-Q11/26); nil
+	// refuses that call with kind internal, so a started console view is never only a snapshot.
 	Views authz.ConsoleViews
 	// Resolver runs the guided flow resolve_i1 of createGrant, addGroupMember and previewGrant
 	// (M2-21); nil refuses a request with resolve_i1 with kind internal (fail closed).

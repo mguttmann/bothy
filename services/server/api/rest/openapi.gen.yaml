@@ -30679,11 +30679,11 @@ components:
         gap_from_seq:
           type: integer
           format: int64
-          description: First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+          description: First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
         gap_to_seq:
           type: integer
           format: int64
-          description: Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+          description: Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
     WebhookSubscriptionCreate:
       type: object
       additionalProperties: false

@@ -218,7 +218,7 @@ M2-30), and so does the Python SDK with the same behaviour (`verify_webhook` and
    (`410`), `max_consecutive_failures`, `retry_max_age` and `gap` for `disabled`, `max_pending` for
    the pause by the quota `webhook.max_pending_per_subscription`, and `app_uninstalled` when
    `app.uninstall` disabled it. With `gap` the members `gap_from_seq` and `gap_to_seq` name the
-   lost range of the audit entry. The owner's pause or resume clears the three members; a
+   lost range of the audit entry when the server knows one. The owner's pause or resume clears the three members; a
    subscription the server last changed before it stored causes has none.
 
 ## 6. Delivery security

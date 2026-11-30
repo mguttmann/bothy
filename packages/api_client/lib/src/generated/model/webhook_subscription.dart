@@ -24,8 +24,8 @@ part 'webhook_subscription.g.dart';
 /// * [createdAt] - RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
 /// * [disabledAt] - RFC 3339 timestamp in UTC with millisecond precision and suffix `Z`.
 /// * [stateCause] - Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
-/// * [gapFromSeq] - First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
-/// * [gapToSeq] - Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+/// * [gapFromSeq] - First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
+/// * [gapToSeq] - Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
 @BuiltValue()
 abstract class WebhookSubscription
     implements Built<WebhookSubscription, WebhookSubscriptionBuilder> {
@@ -74,11 +74,11 @@ abstract class WebhookSubscription
   WebhookSubscriptionStateCauseEnum? get stateCause;
   // enum stateCauseEnum {  gone,  max_consecutive_failures,  retry_max_age,  gap,  max_pending,  app_uninstalled,  };
 
-  /// First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+  /// First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
   @BuiltValueField(wireName: r'gap_from_seq')
   int? get gapFromSeq;
 
-  /// Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+  /// Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
   @BuiltValueField(wireName: r'gap_to_seq')
   int? get gapToSeq;
 

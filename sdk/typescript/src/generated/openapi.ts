@@ -9910,12 +9910,12 @@ export interface components {
             state_cause?: "gone" | "max_consecutive_failures" | "retry_max_age" | "gap" | "max_pending" | "app_uninstalled";
             /**
              * Format: int64
-             * @description First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+             * @description First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
              */
             gap_from_seq?: number;
             /**
              * Format: int64
-             * @description Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+             * @description Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
              */
             gap_to_seq?: number;
         };

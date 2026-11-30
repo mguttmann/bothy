@@ -173,7 +173,7 @@ class ConsoleAdminPage extends StatelessWidget {
 }
 
 /// The structure of "View as person" in the console (07 9.2; brief M6-04 Design note 3): the
-/// spaces and channels of the answer of `viewAsUser` and the "Not visible" list, as text only.
+/// spaces and channels of the answer of `startViewAs` and the "Not visible" list, as text only.
 /// The console has no content routes (ADR 0028), so nothing opens a channel; the desktop app
 /// keeps showing content read-only (M4-27).
 class ConsoleViewAsPage extends StatelessWidget {

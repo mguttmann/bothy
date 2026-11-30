@@ -38,10 +38,10 @@ class WebhookSubscription:
             failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall`
             (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when
             the owner set the state, and on a subscription the server last changed before it stored causes.
-        gap_from_seq (int | Unset): First global sequence of the events the subscription lost; present exactly with
-            `state_cause` `gap`.
-        gap_to_seq (int | Unset): Last global sequence of the events the subscription lost; present exactly with
-            `state_cause` `gap`.
+        gap_from_seq (int | Unset): First global sequence of the events the subscription lost; present only with
+            `state_cause` `gap`, and absent when the server knows no range.
+        gap_to_seq (int | Unset): Last global sequence of the events the subscription lost; present only with
+            `state_cause` `gap`, and absent when the server knows no range.
     """
 
     id: UUID

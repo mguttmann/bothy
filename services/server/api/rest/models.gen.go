@@ -20194,10 +20194,10 @@ type WebhookSubscription struct {
 	DisabledAt *Timestamp `json:"disabled_at,omitempty"`
 	EventTypes []string   `json:"event_types"`
 
-	// GapFromSeq First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+	// GapFromSeq First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
 	GapFromSeq *int64 `json:"gap_from_seq,omitempty"`
 
-	// GapToSeq Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+	// GapToSeq Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
 	GapToSeq *int64 `json:"gap_to_seq,omitempty"`
 
 	// Id UUIDv7 (RFC 9562), lowercase canonical form.
