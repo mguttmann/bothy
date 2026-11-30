@@ -17,11 +17,11 @@ import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:client/platform/device_key_signer.dart' show DeviceKeyStore;
 import 'package:client/share/share_android.dart';
 import 'package:client/share/share_apple.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../../test/support/fake_instance.dart';
 import '../../test/support/fakes.dart';

@@ -18,6 +18,7 @@ have no API pages. Layout and dependency rules of the workspace:
 | [device_key](../api/dart/device_key/index.html) | Keys in the secure storage of each platform (Flutter plugin, Pigeon). |
 | [local_store](../api/dart/local_store/index.html) | drift database, schema mirror, migrations and encryption, without Flutter. |
 | [sync_engine](../api/dart/sync_engine/index.html) | Gateway, catch-up, outbox, reconciliation and run documents, without Flutter. |
+| [fake_server](../api/dart/fake_server/index.html) | The fake server of the client tests (test support, a dev dependency only), without Flutter. |
 | [admin_ui](../api/dart/admin_ui/index.html) | Administration screens for the desktop app, the console and emergency actions on mobile. |
 | [bothy_viz](../api/dart/bothy_viz/index.html) | Visualizations of the statistics: views, primitives, fixtures and harness. |
 | [bothy_noise](../api/dart/bothy_noise/index.html) | Noise handshake NK, transport encryption and frames of the terminal, without Flutter. |

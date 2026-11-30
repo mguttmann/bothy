@@ -13,10 +13,10 @@ import 'package:client/lock/app_lock_controller.dart';
 import 'package:client/lock/providers.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:domain/domain.dart' show AppLockPolicy;
+import 'package:fake_server/testing.dart' show WorldSeed;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart' show AppActivity, ConnectionPhase;
-import 'package:sync_engine/testing.dart' show WorldSeed;
 
 import '../support/fake_instance.dart';
 import 'support/lock_fakes.dart';

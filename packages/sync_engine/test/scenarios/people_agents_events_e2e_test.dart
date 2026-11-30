@@ -5,7 +5,7 @@
 // paths, and SyncEngine on its local database applies each of them through the gateway.
 
 import 'package:domain/domain.dart';
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

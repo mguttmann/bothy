@@ -24,6 +24,7 @@ workspace:
   - packages/device_key
   - packages/local_store
   - packages/sync_engine
+  - packages/fake_server
   - packages/admin_ui
   - packages/bothy_viz
   - packages/bothy_viz/harness

@@ -378,7 +378,7 @@ def test_the_app_sources_leave_out_the_generated_client_and_the_fake_server() ->
     assert not any(NOT_APP_CODE.search(p) for p in sources)
     assert "createThread" in app_code().names
     assert NOT_APP_CODE.search("packages/api_client/lib/src/generated/api/threads_api.dart")
-    assert NOT_APP_CODE.search("packages/sync_engine/lib/src/testing/world.dart")
+    assert NOT_APP_CODE.search("packages/fake_server/lib/src/testing/world.dart")
 
 
 def test_the_legend_explains_the_place_api() -> None:

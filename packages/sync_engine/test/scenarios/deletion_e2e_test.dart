@@ -6,7 +6,7 @@
 // and a space with its channels through REST.
 
 import 'package:domain/domain.dart';
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

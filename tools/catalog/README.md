@@ -207,7 +207,7 @@ it, `make codegen-check` fails when it is stale (docs/DECISIONS.md D-M4-08-3). T
 ## Contract copy of the fake server
 
 `contract_documents_dart.py` (M4-18) writes `docs/api/openapi.yaml` and `docs/api/asyncapi.yaml`
-gzip and base64 encoded into `packages/sync_engine/lib/src/testing/contract_documents.g.dart`.
+gzip and base64 encoded into `packages/fake_server/lib/src/testing/contract_documents.g.dart`.
 The fake server reads that copy where it cannot read the repository: the app's integration
 tests run inside the macOS app sandbox. `make contract-documents` regenerates it after a change
 to `docs/api/`; `make codegen-check` decodes the copy and fails when its text differs

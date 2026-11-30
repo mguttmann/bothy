@@ -14,10 +14,10 @@ import 'package:client/app/providers/session.dart';
 import 'package:client/running/providers.dart';
 import 'package:client/sync/outbox_outcome.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/app_scenario_client.dart';
 import '../support/fake_instance.dart';

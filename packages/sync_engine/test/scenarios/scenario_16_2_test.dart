@@ -3,7 +3,7 @@
 // 04 16.2 against SyncEngine with its local database: a message written offline is sent after
 // the catch-up; the lost response is repeated with the same client_msg_id (brief M4-17, Tests).
 
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

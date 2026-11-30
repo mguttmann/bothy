@@ -8,7 +8,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:terminal_ui/testing.dart' as ui;
 
 /// Connects the stream endpoint of a fake server to an in-process [ui.FakeHost].

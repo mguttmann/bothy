@@ -23,12 +23,12 @@ import 'package:client/platform/device_key_signer.dart';
 import 'package:client/platform/push_android.dart';
 import 'package:client/platform/push_apple.dart';
 import 'package:client/platform/secure_store.dart';
+import 'package:fake_server/testing.dart' show WorldSeed;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart' show ConnectionPhase;
-import 'package:sync_engine/testing.dart' show WorldSeed;
 
 import '../support/fake_instance.dart';
 import '../support/fakes.dart';

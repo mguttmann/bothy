@@ -12,8 +12,8 @@ import 'package:auth/auth.dart' show SessionSecretKeys;
 import 'package:client/app/discovery.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:domain/domain.dart' show ClientVersionDecision;
+import 'package:fake_server/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 import '../support/other_device.dart';

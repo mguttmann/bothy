@@ -32,6 +32,9 @@ import pytest
         ),
         (["apps/client/lib/main.dart", "packages/design_system/lib/a.dart"], ["apps"]),
         (["design/tokens/color.json"], ["apps"]),
+        # The fake server of the client tests is a member of its own (issue #1639); a change of
+        # it runs the Dart gates, which test every member and the apps that use it.
+        (["packages/fake_server/lib/src/testing/world.dart"], ["apps"]),
         # The root files of the Dart workspace and its architecture test run the Dart gates
         # (docs/DECISIONS.md D-M4-01-8).
         (["pubspec.yaml"], ["apps"]),

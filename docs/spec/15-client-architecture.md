@@ -96,6 +96,7 @@ packages/
   device_key/             Plugin: keys in secure storage per platform (Flutter plugin, Pigeon)
   local_store/            drift database, schema mirror, migrations, encryption (Dart)
   sync_engine/            Gateway, catch-up, outbox, reconciliation, run documents (Dart)
+  fake_server/            Fake server of the client tests, test support only (Dart)
   admin_ui/               Administration screens for desktop, console and emergency actions on mobile (Flutter)
   bothy_viz/              Visualizations of the statistics: views, primitives, fixtures, harness (Flutter)
   bothy_noise/            Noise handshake NK, transport encryption and frames of the terminal (Dart)
@@ -111,6 +112,10 @@ place for the desktop app, the mobile app and the console, with its own harness 
 pure Dart and checked against public test vectors (24, section 5.2), so that the same crypto layer runs in the app
 and in the console; `terminal_ui` keeps the view for the desktop app, the mobile app and the console in one
 place (section 23).
+`fake_server` (issue #1639) holds the fake server of the client tests (section 20, row
+"Integration"); it was built inside `sync_engine` (brief M4-17) and is its own member, so that
+its packages are no runtime dependency of an app: `sync_engine` and `apps/client` list it only
+as a dev dependency (rule 10).
 
 ### 3.1 Dependency rules
 
@@ -158,6 +163,10 @@ flowchart TB
   sync --> auth
   sync --> api
   sync --> domain
+  sync --> fake["fake_server"]
+  fake --> auth
+  fake --> api
+  fake --> domain
   store --> domain
   auth --> api
   auth --> domain
@@ -165,7 +174,7 @@ flowchart TB
 
 Rules (checked by an architecture test in the gate, ticket "Dependency rules"):
 
-1. `domain`, `api_client`, `auth`, `local_store`, `sync_engine` do not import `package:flutter`.
+1. `domain`, `api_client`, `auth`, `local_store`, `sync_engine`, `fake_server` do not import `package:flutter`.
 2. Packages never import from `apps/`.
 3. `apps/console` does not depend on `sync_engine` and `local_store` (ADR 0028).
 4. Only `device_key` and `apps/client/{ios,macos,android,windows}` contain platform code.
@@ -188,9 +197,13 @@ Rules (checked by an architecture test in the gate, ticket "Dependency rules"):
    `workspace:` list) and of `tools/arch-check/rules.yaml`, and every member listed there has
    its manifest.
 10. A library named `testing.dart` of any member (and its `lib/src/testing/` folder) is test
-    support, for example the fake server `package:sync_engine/testing.dart` and
+    support, for example the fake server `package:fake_server/testing.dart` and
     `package:design_system/testing.dart`; only the `test/` and `integration_test/` folders
-    import or export it, also inside its own member (brief M4-17).
+    import or export it, also inside its own member (brief M4-17). The member `fake_server` is
+    test support as a whole: every library of it counts as a test library, and another member
+    lists it only under `dev_dependencies`, never under `dependencies` (issue #1639); its
+    arrows in the diagram (`sync_engine` to `fake_server`, `fake_server` to `auth` and
+    `api_client`) serve the tests only.
 
 Rule 4 in the check: native sources (`*.swift`, `*.m`, `*.mm`, `*.kt`, `*.java`, `*.cpp`,
 `*.cc`, `*.h`) lie only in `packages/device_key` and in `apps/client/{ios,macos,android,windows}`;
@@ -1377,7 +1390,7 @@ Default values are in section 22.
 | Widget | components, states, semantics, guidelines `textContrastGuideline`, `androidTapTargetGuideline`, `iOSTapTargetGuideline`, `labeledTapTargetGuideline` (https://api.flutter.dev/flutter/flutter_test/meetsGuideline.html, retrieved 2026-10-10 [verified]) | `flutter test` | every run; `textContrastGuideline` of the shared screen audit only on a macOS host (below) |
 | Golden | every core component and every view of `bothy_viz` with its fixtures in light and dark, `comfortable`, `compact`, `touch`, text scaling 1 and 2, de and en | `alchemist` (MIT, betterment.dev): CI goldens with the Ahem font are the same on all machines; platform goldens only on macOS (https://pub.dev/packages/alchemist, retrieved 2026-10-10 [verified]) | every run (CI goldens); platform goldens only on a macOS host (below) |
 | Migration | generated drift migration tests plus "outbox survives" | `drift_dev make-migrations` | every run |
-| Integration | the whole app against a fake server in Dart (gateway and REST, a subset with fault injection: disconnect, duplicate, delay, `resync_required`, `4012`, `409`, `410`). The fake lives in `packages/sync_engine` as the separate library `package:sync_engine/testing.dart` (world, fault plan, DPoP and contract checks, the scenarios of 04 16 as drivers); the headless tests of `sync_engine` run the same scenarios against `SyncEngine` (M4-17) | `integration_test` | desktop runner per platform |
+| Integration | the whole app against a fake server in Dart (gateway and REST, a subset with fault injection: disconnect, duplicate, delay, `resync_required`, `4012`, `409`, `410`). The fake lives in the member `packages/fake_server` as the library `package:fake_server/testing.dart`, a dev dependency only (rule 10) (world, fault plan, DPoP and contract checks, the scenarios of 04 16 as drivers); the headless tests of `sync_engine` run the same scenarios against `SyncEngine` (M4-17) | `integration_test` | desktop runner per platform |
 | E2E on devices | login, push permission, tapping a notification, sharing, offline sending, opening, detaching and reattaching a terminal against a host service in a container, against the real server in the Compose stack; on mobile (`make e2e-mobile`) the stack runs a test build of the server whose push goes to fake APNs and FCM providers in the stack, the runner hands each captured push to the simulator or emulator as the provider would, and the Android service fetches the text from the real server (the simulator's `xcrun simctl push` runs no Notification Service Extension: observed behaviour with Xcode 27.1 and the iOS 27.0 simulator on 2026-10-27, the system log shows the push added without the extension, for which no public Apple source exists; so its text fetch is checked by the ClientKit tests) | `patrol` (Apache-2.0, leancode.co; Android, iOS, macOS, Web; https://pub.dev/packages/patrol, retrieved 2026-10-10 [verified]) for mobile, macOS, console; `integration_test` for Windows, because `patrol` does not support Windows | nightly and before a release |
 | Performance | targets from section 19 with a profile build and timeline evaluation | `flutter drive --profile` | nightly |
 | Accessibility by hand | VoiceOver, TalkBack, Narrator per release with a checklist | checklist | before a release |

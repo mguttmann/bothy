@@ -105,6 +105,7 @@ COPY packages/device_key/pubspec.yaml packages/device_key/
 COPY packages/domain/pubspec.yaml packages/domain/
 COPY packages/l10n/pubspec.yaml packages/l10n/
 COPY packages/local_store/pubspec.yaml packages/local_store/
+COPY packages/fake_server/pubspec.yaml packages/fake_server/
 COPY packages/sync_engine/pubspec.yaml packages/sync_engine/
 COPY packages/terminal_ui/pubspec.yaml packages/terminal_ui/
 RUN flutter pub get --enforce-lockfile >/dev/null

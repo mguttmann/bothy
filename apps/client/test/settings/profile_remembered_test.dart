@@ -13,10 +13,10 @@ import 'package:client/app/account_wiper.dart';
 import 'package:client/app/providers/ports.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:client/settings/settings_providers.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 import '../support/silent_listener.dart';

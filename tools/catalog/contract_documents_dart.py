@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Embed the documents the fake server of sync_engine reads in the fake itself.
+"""Embed the documents the fake server (packages/fake_server) reads in the fake itself.
 
 The fake server of M4-17 validates every request, response and frame against the API
 documents `docs/api/openapi.yaml` and `docs/api/asyncapi.yaml`, since M4-26 takes the step-up
@@ -8,7 +8,7 @@ the example of `docs/spec/07-permissions.md` 9.3. The app's integration tests ru
 inside the app, and on macOS the app sandbox cannot read the repository, so the fake carries
 a gzip and base64 copy of these documents (`ContractSchemas.embedded`,
 `ActionCatalog.embedded`, `grantPreviewExample`; docs/DECISIONS.md D-M4-18-17, D-M4-26-9,
-D-M4-27-7). The copy is test code only: it lives in `package:sync_engine/testing.dart`, which
+D-M4-27-7). The copy is test code only: it lives in `package:fake_server/testing.dart`, which
 no release build imports (tools/arch-check rule 10).
 
 Usage:
@@ -36,7 +36,7 @@ ASYNCAPI = Path("docs/api/asyncapi.yaml")
 ACTIONS = Path("docs/spec/actions.yaml")
 PERMISSIONS = Path("docs/spec/07-permissions.md")
 SOURCES = (OPENAPI, ASYNCAPI, ACTIONS, PERMISSIONS)
-OUTPUT = Path("packages/sync_engine/lib/src/testing/contract_documents.g.dart")
+OUTPUT = Path("packages/fake_server/lib/src/testing/contract_documents.g.dart")
 _CHUNK = 76
 _LISTS = ("_openapiGzip", "_asyncapiGzip", "_actionsGzip", "_permissionsGzip")
 

@@ -34,7 +34,9 @@ logic; native code only where the system requires it.
 
 Allowed members (docs/spec/15-client-architecture.md, 3.1; `tools/arch-check/rules.yaml`):
 `admin_ui`, `sync_engine`, `design_system`, `device_key`, `terminal_ui` and every member they
-reach; `make arch` checks the manifest and every import. Outside the workspace: `flutter_riverpod`
+reach; `make arch` checks the manifest and every import. The fake server of the tests
+(`packages/fake_server`, `package:fake_server/testing.dart`) is a dev dependency only, imported
+from `test/`, `integration_test/` and the perf drivers (rule 10). Outside the workspace: `flutter_riverpod`
 and `riverpod_annotation` (state, with `riverpod_generator`), `go_router`, `flutter_secure_storage`,
 `url_launcher`, `path_provider`, `timezone` (IANA time zones of the profile), `dio`,
 `sentry_flutter` (crash reports, M4-31), `crypto` (the hashed instance tag of a crash report, the

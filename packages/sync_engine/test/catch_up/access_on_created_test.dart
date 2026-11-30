@@ -9,9 +9,9 @@
 // as the server does.
 
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart' as fake;
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart' as fake;
 import 'package:test/test.dart';
 
 import '../scenarios/support.dart' as scenario;

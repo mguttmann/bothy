@@ -17,10 +17,10 @@ import 'package:client/new_agent/new_agent_entry.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:domain/domain.dart'
     show AgentPresence, AgentRuntimeState, PrincipalId;
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart' show AppActivity;
-import 'package:sync_engine/testing.dart';
 
 import '../admin/admin_step_up_test.dart' show RecordingPrompt;
 import '../support/fake_instance.dart';

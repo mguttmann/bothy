@@ -16,9 +16,9 @@ import 'package:client/delete/delete_port.dart';
 import 'package:client/delete/providers.dart';
 import 'package:client/sidebar/providers.dart';
 import 'package:client/sidebar/sidebar_model.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/app_scenario_client.dart';
 import '../support/fake_instance.dart';

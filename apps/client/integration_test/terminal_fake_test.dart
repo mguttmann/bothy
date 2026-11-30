@@ -15,11 +15,11 @@ import 'package:api_client/api_client.dart'
     show ReasonBody, TerminalSessionAttach;
 import 'package:client/terminal/host_terminal_page.dart' show scrollbackMatches;
 import 'package:client/terminal/providers.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:l10n/l10n.dart';
-import 'package:sync_engine/testing.dart';
 import 'package:terminal_ui/terminal_ui.dart';
 import 'package:terminal_ui/testing.dart' as ui;
 

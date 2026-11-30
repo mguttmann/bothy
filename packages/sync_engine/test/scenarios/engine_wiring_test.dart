@@ -5,8 +5,8 @@
 // store; a run end discards the document; only test builds accept plain http.
 
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
