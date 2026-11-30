@@ -164,3 +164,9 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       helper's lower generation instead of the request's.
     - An older helper (without `stored_on`) gets no `enable`, so the doctor's administrator hint
       does not help it; host and helper ship in one package.
+- FIX-CU-ENABLE-PROOF (delta red team of 9c8453b9a, 30.11.):
+    - No test in the repository holds the order of a hello decision against `DisableSwitch`
+      under the enablement lock, nor `recordState` of a replaced connection.
+    - Spec 27 section 4 item 1 does not say that a remote disable counts pending administrator
+      requests as applied (ruling /2 does).
+    - `mirrorHello` and `DisableSwitch` write under the enablement lock without a write deadline.
