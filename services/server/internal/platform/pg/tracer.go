@@ -91,9 +91,33 @@ func (t *redactingTracer) TracePrepareStart(ctx context.Context, conn *pgx.Conn,
 	return t.Tracer.TracePrepareStart(ctx, conn, data)
 }
 
+// contextEndedKey marks in the custom data of a connection that an operation on it ended after
+// its context had ended (markContextEnded).
+const contextEndedKey = "bothy.context_ended"
+
+// markContextEnded marks conn when ctx, the context of an operation that just finished on it, has
+// ended. pgx sets a deadline on the socket when the context ends; when its background reader (it
+// starts after a write slower than 15ms, as on a loaded host) is blocked in a read at that moment,
+// the read fails, its deadline error stays queued, and the next operation on the connection fails
+// with it at once, also on a live context (#238). The pool does not reuse a marked connection
+// (reusable).
+func markContextEnded(ctx context.Context, conn *pgx.Conn) {
+	if ctx.Err() != nil && conn != nil {
+		conn.PgConn().CustomData()[contextEndedKey] = true
+	}
+}
+
+// reusable reports whether conn may serve the next caller of the pool (PrepareConn): a connection
+// that markContextEnded marked is closed instead.
+func reusable(conn *pgx.Conn) bool {
+	_, ended := conn.PgConn().CustomData()[contextEndedKey]
+	return !ended
+}
+
 // TraceQueryEnd ends the query span with the error redacted and records the query in
 // db.client.operation.duration.
 func (t *redactingTracer) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryEndData) {
+	markContextEnded(ctx, conn)
 	data.Err = redactStatementError(data.Err)
 	t.Tracer.TraceQueryEnd(ctx, conn, data)
 	t.query.end(ctx)
@@ -108,18 +132,21 @@ func (t *redactingTracer) TraceBatchQuery(ctx context.Context, conn *pgx.Conn, d
 
 // TraceBatchEnd ends the batch span with the error redacted.
 func (t *redactingTracer) TraceBatchEnd(ctx context.Context, conn *pgx.Conn, data pgx.TraceBatchEndData) {
+	markContextEnded(ctx, conn)
 	data.Err = redactStatementError(data.Err)
 	t.Tracer.TraceBatchEnd(ctx, conn, data)
 }
 
 // TraceCopyFromEnd ends the copy span with the error redacted.
 func (t *redactingTracer) TraceCopyFromEnd(ctx context.Context, conn *pgx.Conn, data pgx.TraceCopyFromEndData) {
+	markContextEnded(ctx, conn)
 	data.Err = redactStatementError(data.Err)
 	t.Tracer.TraceCopyFromEnd(ctx, conn, data)
 }
 
 // TracePrepareEnd ends the prepare span with the error redacted.
 func (t *redactingTracer) TracePrepareEnd(ctx context.Context, conn *pgx.Conn, data pgx.TracePrepareEndData) {
+	markContextEnded(ctx, conn)
 	data.Err = redactStatementError(data.Err)
 	t.Tracer.TracePrepareEnd(ctx, conn, data)
 }

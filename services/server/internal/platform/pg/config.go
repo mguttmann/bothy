@@ -324,6 +324,8 @@ func poolConfig(c Config, password func(context.Context) (string, error)) (*pgxp
 	pc.MinConns, pc.MinIdleConns = 0, 0
 	pc.MaxConnLifetime, pc.MaxConnIdleTime, pc.HealthCheckPeriod = poolMaxConnLifetime, poolMaxConnIdleTime, poolHealthCheckPeriod
 	pc.MaxConnLifetimeJitter, pc.PingTimeout = 0, 0
+	// A connection whose operation ended after its context may hold a queued deadline error (#238).
+	pc.PrepareConn = func(_ context.Context, conn *pgx.Conn) (bool, error) { return reusable(conn), nil }
 	pc.BeforeConnect = func(ctx context.Context, cc *pgx.ConnConfig) error {
 		pw, err := password(ctx)
 		if err != nil {
