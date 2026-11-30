@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 
-	"go.opentelemetry.io/otel/metric"
-
 	gatewayapp "github.com/OWNER/bothy/services/server/internal/gateway/app"
 	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
 	identityapp "github.com/OWNER/bothy/services/server/internal/identity/app"
@@ -57,7 +55,11 @@ func syncWiring() moduleWiring {
 			s.mu.Lock()
 			sy := s.sync
 			s.mu.Unlock()
-			partitions, err := newHeadroomRecorder(nil, sy.Maintenance(), s.syncCfg.Partitions.Size)
+			gauge, err := metrics.NewGauge(nil, metrics.EventPartitionHeadroom, nil)
+			if err != nil {
+				return err
+			}
+			partitions, err := newHeadroomRecorder(sy.Maintenance(), s.syncCfg.Partitions.Size, gauge)
 			if err != nil {
 				return err
 			}
@@ -201,17 +203,13 @@ type headroomRecorder struct {
 	gauge *metrics.Gauge
 }
 
-// newHeadroomRecorder wraps m with the gauge on mp (nil means the global provider); size is
-// sync.event_log_partition_size. Errors: a size below 1, or the meter provider.
-func newHeadroomRecorder(mp metric.MeterProvider, m syncjobs.Maintainer, size int64) (*headroomRecorder, error) {
+// newHeadroomRecorder wraps m with gauge, the instrument metrics.EventPartitionHeadroom; size is
+// sync.event_log_partition_size. The error reports a size below 1.
+func newHeadroomRecorder(m syncjobs.Maintainer, size int64, gauge *metrics.Gauge) (*headroomRecorder, error) {
 	if size < 1 {
 		return nil, errors.New("wire: sync.event_log_partition_size must be at least 1")
 	}
-	g, err := metrics.NewGauge(mp, metrics.EventPartitionHeadroom, nil)
-	if err != nil {
-		return nil, err
-	}
-	return &headroomRecorder{m: m, size: float64(size), gauge: g}, nil
+	return &headroomRecorder{m: m, size: float64(size), gauge: gauge}, nil
 }
 
 // Run runs the maintenance and records the headroom it found; result and error are those of the

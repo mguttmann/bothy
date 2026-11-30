@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics/metricstest"
 	syncapp "github.com/OWNER/bothy/services/server/internal/sync/app"
 )
@@ -28,7 +29,11 @@ func TestHeadroomRecorder(t *testing.T) {
 	t.Parallel()
 	mp, reader := metricstest.Provider(t)
 	inner := &fixedMaintainer{res: syncapp.MaintenanceResult{Head: 10, Headroom: 2500, HeadroomRead: true, Created: 1}}
-	h, err := newHeadroomRecorder(mp, inner, 1000)
+	g, err := metrics.NewGauge(mp, metrics.EventPartitionHeadroom, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := newHeadroomRecorder(inner, 1000, g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +66,7 @@ func TestHeadroomRecorder(t *testing.T) {
 	if v := gauge(); v != 0.4 {
 		t.Fatalf("headroom after a run without a read = %v, want the last value 0.4", v)
 	}
-	if _, err := newHeadroomRecorder(mp, inner, 0); err == nil {
+	if _, err := newHeadroomRecorder(inner, 0, g); err == nil {
 		t.Fatal("a partition size of 0 was accepted")
 	}
 }
