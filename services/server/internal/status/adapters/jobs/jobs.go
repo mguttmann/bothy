@@ -56,8 +56,9 @@ func Register(reg *jobs.Registry, r Runner, interval time.Duration) error {
 	if interval <= 0 {
 		return errors.New("status: status.check_interval must be positive")
 	}
-	// A round bounds each check with status.check_interval; River sets no timeout of its own.
-	if err := jobs.Register[Probe](reg, Handler{Probe: r}, jobs.HandlerOptions{Queue: jobs.QueueMaintenance, Timeout: -1}); err != nil {
+	// A round bounds its checks with status.check_interval before its unit of work, so that is the
+	// kind's own bound (platform/jobs README rule 7).
+	if err := jobs.Register[Probe](reg, Handler{Probe: r}, jobs.HandlerOptions{Queue: jobs.QueueMaintenance, SelfBound: interval}); err != nil {
 		return err
 	}
 	return reg.AddPeriodic(jobs.PeriodicJob{Args: Probe{}, Interval: interval, RunOnStart: true})

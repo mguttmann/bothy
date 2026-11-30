@@ -54,6 +54,10 @@ func filesWiring() moduleWiring {
 			m.FilesExtractText, m.FilesExtractRefresh = f.ExtractRunners()
 			m.FilesTranscribe, m.FilesTranscribeAttempts = f.TranscribeRunner(), int(s.values.Int("voice.transcription_max_attempts"))
 			m.FilesExtractInterval = s.values.Duration("search.extract.refresh_interval")
+			// The own bounds of the self-bounded kinds (platform/jobs README rule 7).
+			m.FilesScanTimeout = s.values.Duration("file.scan.timeout")
+			m.FilesExtractTimeout = s.values.Duration("search.extract.timeout")
+			m.FilesTranscribeTimeout = s.values.Duration("voice.transcription_timeout")
 			return nil
 		},
 		bindJobs: func(s *server, ins jobs.Inserter) {

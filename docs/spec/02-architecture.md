@@ -1245,6 +1245,15 @@ effective mode `service` ([12-files.md](12-files.md) 8.2), and it runs at most
    `file.image.max_concurrent`) does not wait under its deadline: the handler returns
    `jobs.Snooze`, River runs the job again after the pause, and the snooze uses up no attempt
    (audit finding srv-files-core-13).
+8. A job that bounds its own work with a named value of its chapter (for example `files.scan` with
+   `file.scan.timeout`) has no River deadline below that bound: its River deadline is the bound
+   plus River's rescue of stuck jobs (one hour), never "no deadline", because River's rescuer
+   skips a job without one and a job whose worker died during an attempt would stay `running`
+   (platform/jobs README rule 7, #1179).
+9. Every periodic job also runs once when a worker becomes leader: River keeps the schedule only
+   in the memory of the leader and counts each interval from its start, so a job without this
+   would not run while workers restart more often than its interval (rule 1 makes the extra run
+   harmless; platform/jobs README rule 8, #1371).
 
 ## 13. Configuration loading
 
