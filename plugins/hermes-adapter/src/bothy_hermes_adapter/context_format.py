@@ -58,7 +58,6 @@ __all__ = [
     "command_user_side",
     "cut_utf8",
     "cut_with_note",
-    "find_message_text",
 ]
 
 _LOG = logging.getLogger("bothy_hermes_adapter")
@@ -360,26 +359,3 @@ def command_user_side(channel: ChannelBehavior | None) -> UserSideContext:
         The user side without a context.
     """
     return UserSideContext(tuple(_channel_lines(channel)))
-
-
-def find_message_text(ctx: RunContext, message_id: UUID) -> str | None:
-    """The text of one message of the context (a follow-up), with its transcripts.
-
-    Args:
-        ctx: The run context.
-        message_id: The message.
-
-    Returns:
-        Content and transcripts, or ``None`` when the context does not hold it.
-    """
-    candidates: list[Any] = [ctx.trigger_message, *ctx.thread_context]
-    for message in candidates:
-        if message.message_id == message_id:
-            parts = [message.content_md]
-            parts += [
-                str(a.transcript)
-                for a in message.attachments
-                if isinstance(a.transcript, str) and a.transcript
-            ]
-            return "\n".join(p for p in parts if p)
-    return None

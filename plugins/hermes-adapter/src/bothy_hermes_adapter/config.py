@@ -39,11 +39,16 @@ from bothy_hermes_adapter.defaults import (
     DEFAULT_BACKGROUND_PROGRESS_INTERVAL,
     DEFAULT_BACKGROUND_SETTLE,
     DEFAULT_FOLLOWUP_FILE_WAIT,
+    DEFAULT_INBOUND_FILE_MAX_BYTES,
     DEFAULT_MAX_MESSAGE_BYTES,
+    DEFAULT_MODE_CHECK_TIMEOUT,
+    DEFAULT_READY_TIMEOUT,
+    DEFAULT_TURN_CHECK_INTERVAL,
 )
 
 __all__ = [
     "DEFAULT_ATTACHMENT_TEXT_MAX_BYTES",
+    "DEFAULT_INBOUND_FILE_MAX_BYTES",
     "DEFAULT_MAX_MESSAGE_BYTES",
     "KNOWN_KEYS",
     "AdapterSettings",
@@ -71,10 +76,14 @@ _OWN_KEYS: Final = (
     "hermes_adapter.dpop_key_file",
     "hermes_adapter.max_message_bytes",
     "hermes_adapter.attachment_text_max_bytes",
+    "hermes_adapter.inbound_file_max_bytes",
     "hermes_adapter.background_poll_interval",
     "hermes_adapter.background_settle",
     "hermes_adapter.background_progress_interval",
     "hermes_adapter.followup_file_wait",
+    "hermes_adapter.ready_timeout",
+    "hermes_adapter.turn_check_interval",
+    "hermes_adapter.mode_check_timeout",
     "hermes_adapter.mirror_channel",
     "hermes_adapter.mirror_platforms",
 )
@@ -109,11 +118,16 @@ class AdapterSettings:
             and the longest text attachment of the trigger inlined into the turn.
         attachment_text_max_bytes: ``hermes_adapter.attachment_text_max_bytes``, the longest
             attachment text inlined into the context.
+        inbound_file_max_bytes: ``hermes_adapter.inbound_file_max_bytes``, the largest
+            attachment (audio too) the adapter loads into memory; a larger one becomes a note.
         background_poll_interval: ``hermes_adapter.background_poll_interval`` in seconds.
         background_settle: ``hermes_adapter.background_settle`` in seconds.
         background_progress_interval: ``hermes_adapter.background_progress_interval`` in
             seconds.
         followup_file_wait: ``hermes_adapter.followup_file_wait`` in seconds.
+        ready_timeout: ``hermes_adapter.ready_timeout`` in seconds.
+        turn_check_interval: ``hermes_adapter.turn_check_interval`` in seconds.
+        mode_check_timeout: ``hermes_adapter.mode_check_timeout`` in seconds.
         mirror_channel: ``hermes_adapter.mirror_channel``, the forum of the session mirror
             (09 17.13), ``None`` without a mirror.
         mirror_platforms: ``hermes_adapter.mirror_platforms``, the foreign platform keys whose
@@ -129,10 +143,14 @@ class AdapterSettings:
     dpop_key_file: Path | None = None
     max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES
     attachment_text_max_bytes: int = DEFAULT_ATTACHMENT_TEXT_MAX_BYTES
+    inbound_file_max_bytes: int = DEFAULT_INBOUND_FILE_MAX_BYTES
     background_poll_interval: float = DEFAULT_BACKGROUND_POLL_INTERVAL
     background_settle: float = DEFAULT_BACKGROUND_SETTLE
     background_progress_interval: float = DEFAULT_BACKGROUND_PROGRESS_INTERVAL
     followup_file_wait: float = DEFAULT_FOLLOWUP_FILE_WAIT
+    ready_timeout: float = DEFAULT_READY_TIMEOUT
+    turn_check_interval: float = DEFAULT_TURN_CHECK_INTERVAL
+    mode_check_timeout: float = DEFAULT_MODE_CHECK_TIMEOUT
     mirror_channel: UUID | None = None
     mirror_platforms: frozenset[str] = frozenset()
     sdk: SdkSettings = field(default_factory=SdkSettings)
@@ -252,6 +270,9 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         attachment_text_max_bytes=_positive(
             extra, "hermes_adapter.attachment_text_max_bytes", DEFAULT_ATTACHMENT_TEXT_MAX_BYTES
         ),
+        inbound_file_max_bytes=_positive(
+            extra, "hermes_adapter.inbound_file_max_bytes", DEFAULT_INBOUND_FILE_MAX_BYTES
+        ),
         background_poll_interval=_duration(
             extra, "hermes_adapter.background_poll_interval", DEFAULT_BACKGROUND_POLL_INTERVAL
         ),
@@ -265,6 +286,13 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         ),
         followup_file_wait=_duration(
             extra, "hermes_adapter.followup_file_wait", DEFAULT_FOLLOWUP_FILE_WAIT
+        ),
+        ready_timeout=_duration(extra, "hermes_adapter.ready_timeout", DEFAULT_READY_TIMEOUT),
+        turn_check_interval=_duration(
+            extra, "hermes_adapter.turn_check_interval", DEFAULT_TURN_CHECK_INTERVAL
+        ),
+        mode_check_timeout=_duration(
+            extra, "hermes_adapter.mode_check_timeout", DEFAULT_MODE_CHECK_TIMEOUT
         ),
         mirror_channel=mirror_channel,
         mirror_platforms=mirror_platforms,

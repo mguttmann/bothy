@@ -16,7 +16,7 @@ the runtime, and the Fake-Hermes tests run the pinned Hermes in a subprocess.
 
 | Module | Content |
 |---|---|
-| `runtime` | The seam between the logic and Hermes: `Runtime` and `RuntimeEvents`. |
+| `runtime` | The seam between the logic and Hermes: the protocol `Runtime` and its types. |
 | `config` | The configuration from `PlatformConfig.extra` and the token file. |
 | `actual_mode` | The actual billing mode from the kind of credential Hermes resolves. |
 | `tool_class` | The actual tool class from the enabled toolsets. |
@@ -24,7 +24,7 @@ the runtime, and the Fake-Hermes tests run the pinned Hermes in a subprocess.
 | `media` | Files of the answer, the audio attachments to transcribe and the other attachments passed to Hermes. |
 | `live_box` | Steps, status line and draft of a running turn. |
 | `cards` | Cards for clarify, approval and slash confirmations. |
-| `store` | Resolved callbacks and open cards. |
+| `store` | Resolved callbacks, thread sessions and answer digests. |
 | `heartbeat` | The heartbeat with the Hermes report. |
 | `handler` | The runtime side of the SDK loop. |
 | `installer` | Install into a profile as a self-contained plugin directory, check that the gateway can load it, switch the billing mode. |

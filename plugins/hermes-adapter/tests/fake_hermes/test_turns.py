@@ -173,7 +173,8 @@ async def test_slash_text_never_runs_a_hermes_command(world: HermesWorld) -> Non
 
 
 async def test_slash_mute_text_never_silences_the_thread(world: HermesWorld) -> None:
-    # Hermes' /mute drops a chat's later messages before a turn; a person's text is no command
+    # Hermes' /mute drops a chat's later messages before a turn, and the adapter's chat_id is the
+    # channel, so a mute would silence the whole channel; a person's text is no command
     # (allow_gateway_control off), so the next message of the thread still runs.
     script = [ScriptTurn(text=(f"Answer {n}.",), paced=True) for n in range(2)]
     async with hermes_rig(world, script, texts=["/mute", "Still there?"]) as rig:

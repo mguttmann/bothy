@@ -18,7 +18,9 @@ module of the package starts a process; docs/DECISIONS.md D-M2-33-12):
   turn's thread); it refuses to change an existing platform key
   (D-AG-19), because every thread would lose its Hermes session. It switches the platform on
   only in a new section or with ``--enable``: an operator's ``enabled: false`` (a parked
-  profile) stays, and the summary says so.
+  profile) stays, and the summary says so. It builds the plugin directory in a staging directory
+  (`STAGING_PREFIX`), switches it in by rename and writes ``config.yaml`` last, so an error leaves
+  the profile as it was.
 * ``switch-mode``: ``organization`` requires the API-key variable of the profile environment to
   be set (judged by its name), empties the OAuth variables and Hermes's allow list of the
   platform, refuses a login file of another tool in the profile's home and sets
@@ -26,9 +28,10 @@ module of the package starts a process; docs/DECISIONS.md D-M2-33-12):
   Hermes's allow list (``<KEY>_ALLOWED_USERS``) with exactly the credential holder and the
   adapter's control sender (17.7 layer 3): Hermes judges every sender by that list, also the
   control sender of ``/stop``, ``/new``, ``/resume`` and the control commands (17.4).
-* ``check``: the same reads and the prediction without a change, and whether the gateway can
-  load the adapter (``adapter: loadable`` or ``adapter: not loadable: <reasons>``; the command
-  then exits with ``1``).
+* ``check``: the same reads and the prediction without a change, whether the gateway can
+  load the adapter (``adapter: loadable`` or ``adapter: not loadable: <reasons>``) and one line
+  ``problem: <reason>`` per reason ``connect`` would fail (`connect_problems`); with either the
+  command exits with ``1``.
 
 Every command reads the configuration with Hermes's own reader before and after, prints a summary
 without any value (no URL, no path, no token, no key) and the mode Hermes would now resolve; it
@@ -42,26 +45,36 @@ Examples:
 from __future__ import annotations
 
 import copy
+import importlib.metadata
 import importlib.util
 import json
+import re
+import shutil
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, Protocol
 from uuid import UUID
 
+from bothy_sdk.auth import FileDpopKey, require_safe_url
+
+from bothy_hermes_adapter import __version__
 from bothy_hermes_adapter.actual_mode import ActualMode, determine
-from bothy_hermes_adapter.config import load_settings
+from bothy_hermes_adapter.config import ConfigError, load_settings, load_token, platform_extra
 from bothy_hermes_adapter.runtime import ResolvedCredential
 
 __all__ = [
     "ADAPTER_LOADABLE",
     "ADAPTER_NOT_LOADABLE",
     "ADDED_PACKAGES",
+    "CHECK_PROBLEM",
     "CONTROL_SENDER",
     "HERMES_PACKAGES",
     "OWN_PACKAGES",
     "PACKAGES_FILE",
+    "SDK_DEPENDENCIES",
+    "STAGING_PREFIX",
     "STARTER_FILE",
     "InstallError",
     "InstallRequest",
@@ -69,12 +82,15 @@ __all__ = [
     "ProfileBridge",
     "adapter_problems",
     "check",
+    "connect_problems",
+    "hermes_bool",
     "install",
     "loadable",
     "locate_packages",
     "packages_manifest",
     "plugin_entry",
     "switch_mode",
+    "version_fits",
 ]
 
 CONTROL_SENDER: Final = "bothy-adapter-control"
@@ -103,11 +119,29 @@ PACKAGES_FILE: Final = "packages.json"
 VENDOR_DIR: Final = "vendor"
 """Directory of the plugin directory with the copied packages."""
 
+STAGING_PREFIX: Final = ".install-"
+"""Name prefix of the staging directory `install` builds the plugin directory in; Hermes' plugin
+discovery skips directories with this prefix (``_STAGING_PREFIXES`` of the pinned version)."""
+
 STARTER_FILE: Final = "run.py"
 """The plugin directory's starter of ``python -m bothy_hermes_adapter`` (09 17.12 point 8)."""
 
 ADAPTER_LOADABLE: Final = "adapter: loadable"
 ADAPTER_NOT_LOADABLE: Final = "adapter: not loadable"
+CHECK_PROBLEM: Final = "problem"
+"""Prefix of a line of `check` that names one reason why ``connect`` would fail (exit ``1``)."""
+
+SDK_DEPENDENCIES: Final = {
+    "cryptography": ">=50.0.0",
+    "httpx": ">=0.28.1,<0.29",
+    "pyjwt": ">=2.13.0,<3",
+    "websockets": ">=15.0.1",
+}
+"""The SDK's version ranges of the distributions Hermes' environment ships (`HERMES_PACKAGES`),
+as ``sdk/python/pyproject.toml`` states them (a test holds both equal); `check` compares."""
+
+_TRUTHY: Final = frozenset({"1", "true", "yes", "on"})
+_FALSY: Final = frozenset({"0", "false", "no", "off"})
 
 
 class InstallError(ValueError):
@@ -365,7 +399,7 @@ def plugin_entry(platform_key: str) -> dict[str, str]:
         f"name: {platform_key}\n"
         "label: Chat server adapter\n"
         "kind: platform\n"
-        "version: 0.0.0\n"
+        f"version: {__version__}\n"
         "description: Connects this Hermes profile to the chat server as one agent.\n"
     )
     module = _PLUGIN_MODULE.replace("{platform_key}", platform_key)
@@ -431,6 +465,10 @@ def plan_install(config: Mapping[str, Any], request: InstallRequest) -> dict[str
     if request.dpop_key_file is not None:
         extra["hermes_adapter.dpop_key_file"] = str(request.dpop_key_file)
     load_settings(extra)  # the same validation the plugin applies at connect
+    try:
+        require_safe_url(request.server_url)  # the SDK client refuses it at connect otherwise
+    except ValueError as exc:
+        raise InstallError(f"--server-url: {exc}") from None
     new = copy.deepcopy(dict(config))
     section = _nested(new, "gateway", "platforms", request.platform_key)
     if request.enable or "enabled" not in section:
@@ -482,7 +520,8 @@ def _summary(bridge: ProfileBridge, config: Mapping[str, Any], key: str | None) 
     extra = platform.get("extra") if isinstance(platform, Mapping) else None
     lines.append(f"platform: {'installed' if extra else 'not installed'}")
     if extra:
-        if isinstance(platform, Mapping) and platform.get("enabled") is True:
+        # Hermes reads the switch with its `_coerce_bool` (gateway/config.py), default off.
+        if isinstance(platform, Mapping) and hermes_bool(platform.get("enabled"), default=False):
             lines.append("platform enabled: yes")
         else:
             lines.append("platform enabled: no (kept off; install --enable switches it on)")
@@ -519,14 +558,20 @@ def install(
     packages: Sequence[PackageSource],
     copy_package: Callable[[Path, Path], None],
 ) -> list[str]:
-    """``install``: write the platform section and place the self-contained plugin directory.
+    """``install``: place the self-contained plugin directory, then write the platform section.
+
+    The directory is built complete in a staging directory next to it (`STAGING_PREFIX`, which
+    Hermes' plugin discovery skips) and switched in by a rename; ``config.yaml`` is written
+    last. On any error the old plugin directory and ``config.yaml`` stay as they were: a
+    failed copy never leaves an enabled plugin without its packages, and a running gateway
+    never sees a package directory half deleted.
 
     Args:
         bridge: Hermes's reader and writer for the profile.
         request: The arguments.
         place: Writes one file of the plugin entry (path, text).
         packages: The packages of `locate_packages`.
-        copy_package: Replaces a package directory (source, target) with a copy.
+        copy_package: Copies a package directory (source, target) to a new target.
 
     Returns:
         The printed summary (no values).
@@ -534,28 +579,69 @@ def install(
     Raises:
         InstallError: A refusal of `plan_install`, or the written configuration does not read
             back as written.
+        OSError: The plugin directory could not be written; nothing changed.
     """
     before = bridge.read_config()
     planned = plan_install(before, request)
-    bridge.write_config(planned)
-    after = bridge.read_config()
-    section = _platform_sections(after).get(request.platform_key, {})
-    display = after.get("display") if isinstance(after.get("display"), Mapping) else {}
-    if (section or {}).get("extra", {}).get("hermes_adapter.platform_key") != request.platform_key:
-        raise InstallError("the platform section did not read back")
-    if (display or {}).get("busy_input_mode") != request.busy_input_mode:
-        raise InstallError("busy_input_mode did not read back")
-    directory = bridge.home / "plugins" / request.platform_key
-    # Packages first, their list next and the entry last: a first install never leaves an
-    # entry without the packages it names.
-    for package in packages:
-        if package.copy:
-            copy_package(package.directory, directory / VENDOR_DIR / package.name)
-    place(directory / PACKAGES_FILE, packages_manifest(packages))
-    for name, text in plugin_entry(request.platform_key).items():
-        place(directory / name, text)
+    plugins = bridge.home / "plugins"
+    plugins.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=f"{STAGING_PREFIX}{request.platform_key}-", dir=plugins))
+    try:
+        for package in packages:
+            if package.copy:
+                copy_package(package.directory, stage / VENDOR_DIR / package.name)
+        place(stage / PACKAGES_FILE, packages_manifest(packages))
+        for name, text in plugin_entry(request.platform_key).items():
+            place(stage / name, text)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    directory = plugins / request.platform_key
+    old = _switch_in(stage, directory)
+    try:
+        bridge.write_config(planned)
+        after = bridge.read_config()
+        section = _platform_sections(after).get(request.platform_key, {})
+        display = after.get("display") if isinstance(after.get("display"), Mapping) else {}
+        extra = (section or {}).get("extra", {})
+        if extra.get("hermes_adapter.platform_key") != request.platform_key:
+            raise InstallError("the platform section did not read back")
+        if (display or {}).get("busy_input_mode") != request.busy_input_mode:
+            raise InstallError("busy_input_mode did not read back")
+    except BaseException:
+        _switch_back(directory, old)
+        raise
+    if old is not None:
+        shutil.rmtree(old, ignore_errors=True)
     _, lines = _prediction(bridge)
     return ["installed", *_summary(bridge, after, request.platform_key), *lines]
+
+
+def _switch_in(stage: Path, directory: Path) -> Path | None:
+    """Put the staged plugin directory in place; returns where the old one went (or ``None``)."""
+    old = None
+    if directory.exists():
+        old = stage.with_name(f"{stage.name}.old")
+        directory.rename(old)
+    try:
+        stage.rename(directory)
+    except BaseException:
+        if old is not None:
+            old.rename(directory)
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    return old
+
+
+def _switch_back(directory: Path, old: Path | None) -> None:
+    """Undo `_switch_in` after a failed configuration write: the old directory returns."""
+    if old is None:
+        shutil.rmtree(directory, ignore_errors=True)
+        return
+    new = old.with_name(f"{old.name}.new")
+    directory.rename(new)
+    old.rename(directory)
+    shutil.rmtree(new, ignore_errors=True)
 
 
 def switch_mode(bridge: ProfileBridge, mode: str, credential_holder: UUID | None) -> list[str]:
@@ -649,20 +735,131 @@ def adapter_problems(directory: Path, enabled: bool, available: Callable[[str], 
 
 
 def loadable(lines: Sequence[str]) -> bool:
-    """Whether the lines of `check` report no adapter that cannot be loaded (exit status)."""
-    return not any(line.startswith(ADAPTER_NOT_LOADABLE) for line in lines)
+    """Whether `check` found the adapter loadable and no reason ``connect`` would fail.
+
+    The exit status of ``check``.
+    """
+    return not any(line.startswith((ADAPTER_NOT_LOADABLE, f"{CHECK_PROBLEM}:")) for line in lines)
 
 
-def check(bridge: ProfileBridge, available: Callable[[str], bool] = _importable) -> list[str]:
+def hermes_bool(value: Any, *, default: bool) -> bool:
+    """A switch of ``config.yaml`` as Hermes reads it (``_coerce_bool`` of gateway/config.py).
+
+    Examples:
+        >>> hermes_bool("yes", default=False), hermes_bool("maybe", default=False)
+        (True, False)
+        >>> hermes_bool(None, default=True), hermes_bool(0, default=True)
+        (True, False)
+    """
+    if value is None:
+        return default
+    if isinstance(value, str):
+        token = value.strip().lower()
+        return True if token in _TRUTHY else False if token in _FALSY else default
+    return bool(value)
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"[0-9]+", version.split("+", maxsplit=1)[0])[:3])
+
+
+def version_fits(version: str, spec: str) -> bool:
+    """Whether ``version`` lies in a range of ``>=`` and ``<`` bounds.
+
+    Examples:
+        >>> version_fits("0.28.1", ">=0.28.1,<0.29"), version_fits("0.29.0", ">=0.28.1,<0.29")
+        (True, False)
+    """
+    found = _numbers(version)
+    for part in spec.split(","):
+        bound = part.strip()
+        if bound.startswith(">=") and found < _numbers(bound[2:]):
+            return False
+        if bound.startswith("<") and not found < _numbers(bound[1:]):
+            return False
+    return True
+
+
+def _distribution_version(name: str) -> str | None:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def connect_problems(
+    config: Mapping[str, Any], key: str, version: Callable[[str], str | None]
+) -> list[str]:
+    """Why ``connect`` of the installed platform would fail, without a network call (09 17.2).
+
+    The same reads ``connect`` makes: the platform section (`load_settings`), the URL rule of
+    the SDK client (`require_safe_url`), the token file (`load_token`) and the DPoP key; then
+    the versions of the SDK's dependencies in Hermes' environment against `SDK_DEPENDENCIES`,
+    and Hermes' ``thread_sessions_per_user``, which would give each person of a thread a
+    session of their own (17.4).
+
+    Args:
+        config: ``config.yaml``.
+        key: The installed platform key.
+        version: The installed version of a distribution, ``None`` when it is not installed.
+
+    Returns:
+        One reason per deviation, without a value of the configuration.
+    """
+    problems: list[str] = []
+    try:
+        settings = load_settings(platform_extra(config, key))
+    except ConfigError as exc:
+        problems.append(str(exc))
+        settings = None
+    if settings is not None:
+        try:
+            require_safe_url(settings.server_url)
+        except ValueError as exc:
+            problems.append(f"hermes_adapter.server_url: {exc}")
+        try:
+            load_token(settings.token_file)
+        except ConfigError as exc:
+            problems.append(str(exc))
+        if settings.dpop_key_file is not None:
+            try:
+                FileDpopKey.load(settings.dpop_key_file)
+            except OSError:
+                problems.append(
+                    "hermes_adapter.dpop_key_file: not readable, or open to group or others"
+                )
+            except ValueError:
+                problems.append("hermes_adapter.dpop_key_file: not an unencrypted P-256 key")
+    for name, spec in SDK_DEPENDENCIES.items():
+        found = version(name)
+        # A missing package is a line of `adapter_problems` already.
+        if found is not None and not version_fits(found, spec):
+            problems.append(f"package {name} {found} is outside the SDK's range {spec}")
+    if hermes_bool(config.get("thread_sessions_per_user"), default=False):
+        problems.append(
+            "thread_sessions_per_user is on; the adapter needs one Hermes session per thread"
+        )
+    return problems
+
+
+def check(
+    bridge: ProfileBridge,
+    available: Callable[[str], bool] = _importable,
+    version: Callable[[str], str | None] = _distribution_version,
+) -> list[str]:
     """``check``: the reads and the prediction without a change, and the adapter's state.
 
     Args:
         bridge: Hermes's reader and writer for the profile.
         available: Whether an import package is importable in Hermes' environment (default:
             in this Python, which is the profile's).
+        version: The installed version of a distribution in Hermes' environment (default: in
+            this Python).
 
     Returns:
-        The printed summary (no values); `loadable` decides the exit status.
+        The printed summary (no values): whether the gateway can load the adapter, and one
+        `CHECK_PROBLEM` line per reason of `connect_problems`; `loadable` decides the exit
+        status.
     """
     config = bridge.read_config()
     key = _installed_key(config)
@@ -673,5 +870,6 @@ def check(bridge: ProfileBridge, available: Callable[[str], bool] = _importable)
         enabled = isinstance(listed, list) and key in listed
         problems = adapter_problems(bridge.home / "plugins" / key, enabled, available)
         state = [f"{ADAPTER_NOT_LOADABLE}: {'; '.join(problems)}" if problems else ADAPTER_LOADABLE]
+        state += [f"{CHECK_PROBLEM}: {text}" for text in connect_problems(config, key, version)]
     _, lines = _prediction(bridge)
     return ["check", *_summary(bridge, config, key), *state, *lines]
