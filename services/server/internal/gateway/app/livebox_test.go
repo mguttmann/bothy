@@ -146,6 +146,8 @@ func newLiveEnv(t *testing.T, payloadMax int) *lenv {
 		Authenticator: e.w, Authorizer: e.w, Nonces: staticNonce("nonce-1"), Limiter: fakeLimiter{}, Snapshot: fakeSnapshot{head: 41, log: &callLog{}},
 		CatchUp: e.w, Epoch: staticEpoch{}, Delivery: h, Decoder: jsonDecoder{}, Alarm: &fakeAlarm{}, Clock: e.clk,
 		Threads: e.w, OpLimiter: e.limiter, Publisher: h,
+		Credentials: noCredentialLimit{}, Consumers: newTestEngine(t, h, e.clk), AgentLimiter: agentLimiter{},
+		Runs: &fakePatcher{}, Presence: &fakePresence{},
 	})
 	if err != nil {
 		t.Fatal(err)

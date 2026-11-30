@@ -44,7 +44,7 @@ func (g *Gateway) heartbeat(ctx context.Context, c *Connection, d any) error {
 	now := g.d.Clock.Now()
 	c.beat(now)
 	_ = c.conn.Send(HeartbeatAck{ServerTime: now})
-	if len(in.Agent) == 0 || g.d.Presence == nil {
+	if len(in.Agent) == 0 {
 		return nil
 	}
 	return g.agentHeartbeat(actor.WithActor(ctx, a), a, in.Agent)
@@ -54,14 +54,12 @@ func (g *Gateway) heartbeat(ctx context.Context, c *Connection, d any) error {
 // becomes an OpError with its public code, so the connection stays; internal failures answer
 // internal_error.
 func (g *Gateway) agentHeartbeat(ctx context.Context, a actor.Actor, body json.RawMessage) error {
-	if g.d.AgentLimiter != nil {
-		allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
-		if err != nil {
-			return &OpError{Code: string(errs.CodeInternalError)}
-		}
-		if !allowed {
-			return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry)}
-		}
+	allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
+	if err != nil {
+		return &OpError{Code: string(errs.CodeInternalError)}
+	}
+	if !allowed {
+		return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry)}
 	}
 	if _, err := g.d.Presence.Heartbeat(ctx, body); err != nil {
 		if e, ok := errs.As(err); ok {

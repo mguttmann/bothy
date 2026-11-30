@@ -306,8 +306,8 @@ coalescer `app.Coalescer` (`app/runpatches.go`), which `internal/wire` binds wit
 
 ### Op `run.update`
 
-The handler is `app/runupdate.go`, registered when `Deps.Runs` is set (the `runs` use case
-`runs.Runs.Patch`, the same as REST `patchRun`):
+The handler is `app/runupdate.go` over `Deps.Runs` (the `runs` use case `runs.Runs.Patch`, the
+same as REST `patchRun`):
 
 1. `rl.agent_runtime` keyed by the agent before anything else; exhausted answers
    `error {op: "run.update", code: "rate_limited", detail: "retry_after=<seconds>", ref}`.

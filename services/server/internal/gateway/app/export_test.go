@@ -54,6 +54,12 @@ func (h *Hub) ForceFocus(c *Connection, thread ids.ID) {
 	}
 }
 
+// SessionOf returns the session of c, or nil before identify or resume.
+func (g *Gateway) SessionOf(c *Connection) *Session {
+	s, _ := c.current()
+	return s
+}
+
 // FocusState returns the stored focus of the session.
 func (s *Session) FocusState() domain.Focus { return s.focusState() }
 
