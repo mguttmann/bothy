@@ -760,8 +760,8 @@ the rights hook (M1-29). Calls without effect append nothing.
 
 `adapters/httpapi` implements `explainSpaceAccess`, `explainChannelAccess` (`access.explain`),
 `previewGrant` (`access.preview`) and `viewAsUser` (`access.view_as`) over `authz.Admin`. The use
-cases compute with the Authorizer and the rights hook of authz (`AdminDeps.Engine` and `Hook`),
-so an explanation, a preview and a view cannot disagree with a real decision. Rulings:
+cases compute with the Authorizer and the rights hook of authz (`AdminDeps.Authorizer` and
+`Rights`, each taken once and required by `NewAdminService`, #939), so an explanation, a preview and a view cannot disagree with a real decision. Rulings:
 docs/DECISIONS.md M1-49.
 
 - `ExplainAccess` (07 section 9.1): `authorize(access.explain)` first (no read `404`, read

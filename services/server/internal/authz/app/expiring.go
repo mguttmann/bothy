@@ -45,10 +45,7 @@ func (s *AdminService) ListExpiringAccess(ctx context.Context, caller actor.Acto
 	if err != nil {
 		return authz.ExpiringPage{}, err
 	}
-	eng, err := s.engine()
-	if err != nil {
-		return authz.ExpiringPage{}, err
-	}
+	eng := s.d.Authorizer
 	if s.d.Tokens == nil || s.d.Config.ExpiryReminderLead <= 0 {
 		return authz.ExpiringPage{}, internal("the expiring list needs the token source and authz.expiry_reminder_lead")
 	}

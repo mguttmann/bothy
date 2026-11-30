@@ -342,7 +342,7 @@ func NewAuthzAdmin(pool *pg.Pool, cfg authzapp.AdminConfig, a *Audit, sy *Sync, 
 	admin, err := authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: a.UoW(), Authorizer: az, Store: authzpg.NewRepository(pool),
 		Principals: identityapp.NewPrincipalSource(identitypg.NewRepository(pool)), Structure: NewStructureSource(pool), Hosts: NewHostSource(pool),
-		Rights: a.RightsHook(), Audit: a.Recorder(), Clock: clk, Events: sy.Appender(), Scopes: az, Cursors: authzhttp.Cursors{},
+		Rights: a.RightsHook(), Audit: a.Recorder(), Clock: clk, Events: sy.Appender(), Cursors: authzhttp.Cursors{},
 		Config: cfg, Views: identityapp.NewConsoleViews(identitypg.NewRepository(pool)), Resolver: resolver,
 		Agents: newAgentDirectory(pool), Tokens: tokens,
 	})

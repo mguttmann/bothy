@@ -13,7 +13,6 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/authz/domain/previewtext"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 )
@@ -90,14 +89,8 @@ func (s *AdminService) PreviewGrant(ctx context.Context, caller actor.Actor, cmd
 // newPreviewer checks the shape of cmd like CreateGrant (400 before authorize) and returns the
 // previewer of the proposed grant over the Authorizer and the rights hook of authz.
 func (s *AdminService) newPreviewer(caller actor.Actor, cmd authz.CreateGrantCmd) (*previewer, error) {
-	eng, err := s.engine()
-	if err != nil {
-		return nil, err
-	}
-	hook, err := s.rightsHook()
-	if err != nil {
-		return nil, err
-	}
+	eng := s.d.Authorizer
+	hook := s.d.Rights
 	now := s.d.Clock.Now()
 	reason := strings.TrimSpace(cmd.Reason)
 	subject, target, level, caps, err := grantShape(cmd, reason, s.d.Config.ReasonMaxChars, now)
@@ -167,17 +160,6 @@ func grantRightsChange(subject domain.Subject, target domain.Target, targetID id
 	return txn.DeclareRightsChange(txn.RightsChangeSpec{
 		Action: string(authorize.ActionGrantCreate), Resource: txn.Ref{Kind: string(target.Kind), ID: targetID}, Principals: principals,
 	})
-}
-
-// rightsHook returns AdminDeps.Hook, or Rights when it is the RightsHook.
-func (s *AdminService) rightsHook() (*RightsHook, error) {
-	if s.d.Hook != nil {
-		return s.d.Hook, nil
-	}
-	if h, ok := s.d.Rights.(*RightsHook); ok {
-		return h, nil
-	}
-	return nil, errs.New(errs.CodeInternalError, "authz: access.preview needs the rights hook of authz")
 }
 
 // delegationLimit returns the reason a delegation limit of 07 section 2.6 refuses the grant g to

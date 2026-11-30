@@ -11,7 +11,6 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/authz/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -24,10 +23,7 @@ func (s *AdminService) ExplainAccess(ctx context.Context, caller actor.Actor, ta
 	if err != nil {
 		return authz.AccessExplanation{}, err
 	}
-	eng, err := s.engine()
-	if err != nil {
-		return authz.AccessExplanation{}, err
-	}
+	eng := s.d.Authorizer
 	kind, ok := authorize.ParseResourceKind(target.Kind)
 	if !ok || (kind != authorize.ResourceSpace && kind != authorize.ResourceChannel) || target.ID.IsZero() {
 		return authz.AccessExplanation{}, internal("access.explain needs a space or a channel")
@@ -474,16 +470,4 @@ func sourcesOut(list []domain.Source) []authz.AccessSource {
 		})
 	}
 	return out
-}
-
-// engine returns the Authorizer the access use cases compute with (M1-49): AdminDeps.Engine, or
-// the Authorizer itself when it is one. Without it the use cases fail with kind internal.
-func (s *AdminService) engine() (*Authorizer, error) {
-	if s.d.Engine != nil {
-		return s.d.Engine, nil
-	}
-	if a, ok := s.d.Authorizer.(*Authorizer); ok {
-		return a, nil
-	}
-	return nil, errs.New(errs.CodeInternalError, "authz: the access use cases need the Authorizer of authz")
 }
