@@ -64,6 +64,40 @@ def test_world_of_the_brief(world: World) -> None:
         assert line["ts"].endswith("Z")
 
 
+def test_billed_ratio_is_logged_and_an_implausible_one_warns_but_submits(world: World) -> None:
+    assert world.run("--once") == 0
+    ratios = {(e["bucket_start"], e["workspace_id"]): e for e in world.events("billed_ratio")}
+    assert set(ratios) == {(DAY1, W1), (DAY1, W2)}
+    assert {
+        "level": "info",
+        "currency": "USD",
+        "amount_micros": 10000100,
+        "estimate_micros": 3000000,
+        "ratio": 3.333,
+    }.items() <= ratios[(DAY1, W1)].items()
+    assert ratios[(DAY1, W2)]["ratio"] == 1.67
+    # W1 was billed more than reconciler.max_billed_ratio (default 3.0) times its estimates.
+    warned = world.events("implausible_ratio")
+    assert len(warned) == 1
+    assert {
+        "level": "warning",
+        "bucket_start": DAY1,
+        "workspace_id": W1,
+        "ratio": 3.333,
+        "max_ratio": 3.0,
+    }.items() <= warned[0].items()
+    # The owner decision of 2026-11-24: the amount is still submitted.
+    entries = world.server.submissions()[0].json()["entries"]
+    assert [e["run_id"] for e in entries] == [R1, R3, R5]
+
+
+def test_a_higher_max_billed_ratio_does_not_warn(world: World) -> None:
+    world.extra += "max_billed_ratio = 4\n"
+    assert world.run("--once") == 0
+    assert len(world.events("billed_ratio")) == 2
+    assert world.events("implausible_ratio") == []
+
+
 def test_log_order_follows_buckets(world: World) -> None:
     world.run("--once")
     starts = [e["bucket_start"] for e in world.logs() if "bucket_start" in e]

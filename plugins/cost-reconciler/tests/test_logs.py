@@ -35,6 +35,8 @@ def test_events_are_the_closed_list() -> None:
         "pass_finished",
         "pass_failed",
         "not_assigned",
+        "billed_ratio",
+        "implausible_ratio",
         "currency_mismatch",
         "submitted",
         "unmatched_runs",

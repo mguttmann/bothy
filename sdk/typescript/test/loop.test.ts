@@ -8,13 +8,14 @@
 // inside the test only and never printed (SEC-LOG-2).
 
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Secret } from "../src/auth/secret.js";
+import { CommandSpec, FileCommandStore } from "../src/commands/index.js";
 import { INVOCATION_TOKEN_HEADER } from "../src/client.js";
 import {
   Envelope,
@@ -31,6 +32,7 @@ import {
   MemoryInboxStore,
 } from "../src/invocation/index.js";
 import { silentLogger } from "../src/logger.js";
+import { MemoryOutboxStore, OutboxState } from "../src/outbox/index.js";
 import {
   Adapter,
   AgentHandler,
@@ -41,6 +43,7 @@ import {
   type AdapterOptions,
   type Invocation,
   type RunHandle,
+  type RuntimeStatus,
   type StartOptions,
 } from "../src/runs/index.js";
 import { FakeServer } from "../src/testing/fakeserver.js";
@@ -2028,6 +2031,99 @@ describe("Invocation-Token of the run's requests (07 SR9)", () => {
         (s) => s.method === "POST" && s.path.endsWith("/finish"),
       );
       expect(finish?.bound).toBe(recording.renewed[0]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runtime status, outbox deliverer and command store of the adapter (#1343, #1340)", () => {
+  it("reports degraded with the handler's reasons and online without them", () => {
+    class Degraded extends RecordingHandler {
+      status: RuntimeStatus | undefined = {
+        degradedReasons: ["runtime_unreachable", "runtime_unreachable"],
+      };
+      override runtimeStatus(): RuntimeStatus | undefined {
+        return this.status;
+      }
+    }
+    const handler = new Degraded();
+    const adapter = makeAdapter(handler, "status");
+    let beat = adapter.heartbeat();
+    expect(beat.state).toBe("degraded");
+    expect(beat.details?.degraded_reasons).toEqual(["runtime_unreachable"]);
+    handler.status = { state: "degraded" };
+    beat = adapter.heartbeat();
+    expect(beat.state).toBe("degraded");
+    expect(beat.details?.degraded_reasons).toBeUndefined();
+    handler.status = undefined;
+    expect(adapter.heartbeat().state).toBe("online");
+  });
+
+  it(
+    "stops the outbox deliverer when the first flush at its start fails",
+    async () => {
+      const store = new MemoryOutboxStore();
+      await store.add({
+        entryId: 0,
+        threadId: "01900000-0000-7000-8000-00000000a001",
+        kind: "message",
+        key: "01900000-0000-7000-8000-00000000f003",
+        payload: { client_msg_id: "01900000-0000-7000-8000-00000000f003" },
+        state: OutboxState.PENDING,
+        runId: "01900000-0000-7000-8000-000000000101",
+      });
+      const adapter = makeAdapter(
+        new RecordingHandler(),
+        "failing-flush",
+        {},
+        {
+          outboxStore: store,
+        },
+      );
+      // The token source of the stored entry's run breaks: the first flush rejects.
+      (adapter.outbox as unknown as { tokenFor: unknown }).tokenFor = () =>
+        Promise.reject(new SyntaxError("broken token source"));
+      await expect(adapter.run()).rejects.toThrow(/broken token source/);
+      expect(
+        (adapter.outbox as unknown as { deliverer: unknown }).deliverer,
+      ).toBeUndefined();
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "runs the outbox deliverer while it runs and records its own commands in stateDir",
+    async () => {
+      const stateDir = await mkdtemp(join(tmpdir(), "bothy-loop-"));
+      dirs.push(stateDir);
+      const adapter = makeAdapter(new RecordingHandler(), "commands", {
+        stateDir,
+        commands: [new CommandSpec("status", "Show the run status")],
+      });
+      const deliverer = (): unknown =>
+        (adapter.outbox as unknown as { deliverer: unknown }).deliverer;
+      expect(adapter.commandStore).toBeInstanceOf(FileCommandStore);
+      await running(adapter, async () => {
+        expect(deliverer()).toBeDefined();
+        await until(fake, async () => {
+          try {
+            return (
+              (await readFile(join(stateDir, "commands.json"), "utf8")).length >
+              2
+            );
+          } catch {
+            return false;
+          }
+        });
+      });
+      expect(deliverer()).toBeUndefined();
+      const recorded = await new FileCommandStore(
+        join(stateDir, "commands.json"),
+      ).load();
+      expect(Object.keys(recorded)).toEqual(["status"]);
+      expect((await stat(join(stateDir, "commands.json"))).mode & 0o777).toBe(
+        0o600,
+      );
     },
     TEST_TIMEOUT,
   );

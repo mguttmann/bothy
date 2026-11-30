@@ -717,6 +717,17 @@ PYTHONPATH=sdk/python/src uv run --project sdk/python --locked python sdk/python
 Step 4: connected as lotse with consumer default
 ```
 
+### Private CA and proxy
+
+The Python SDK has no connection setting of its own for TLS or a proxy yet. If the server's
+certificate comes from a private CA, set `SSL_CERT_FILE` to a PEM bundle that holds that CA (and
+the public roots, if the adapter also reaches other hosts) in the environment of the adapter:
+the REST client then trusts that file instead of its built-in bundle, and the gateway connection
+reads it through the system TLS defaults. A proxy is taken only by the gateway connection (from
+`WSS_PROXY` or `HTTPS_PROXY`, honouring `NO_PROXY`); the REST client ignores `HTTP_PROXY` and
+`HTTPS_PROXY`, so the adapter needs a direct route to the server. Details are in the
+[Python SDK reference](../sdk/python.md#private-ca-and-proxy).
+
 ## Step 5: Report adapter features
 
 The heartbeat reports what the adapter can do (`capabilities`), the billing mode its runtime
@@ -1113,15 +1124,25 @@ Every request inside carries that token, so the run can do no more than the pers
 triggered it (07 SR9). The live box shows a status line, one step, a text excerpt and metrics;
 the answer goes out through the outbox, which never sends it twice; ``finishRun`` reports the
 usage.
+
+``run.send`` returns the outbox entry in one of three states: ``sent`` (the server stored the
+message), ``failed`` (the server refused it; ``problem_code`` says why) or ``pending`` (stored in
+the outbox, but the server did not take it yet). A pending entry goes out later with the same
+``client_msg_id``, so `deliver` keeps the run open until it did: the server refuses a message of
+a run that has ended (``run_inactive``).
 """
 
 from __future__ import annotations
+
+import asyncio
+from typing import Any
+from uuid import UUID
 
 from connect import report
 from runtime import TOKENS_IN, Work, usage
 
 from bothy_sdk.adapter import RuntimeFailure
-from bothy_sdk.outbox import OutboxState
+from bothy_sdk.outbox import DELIVER_RETRY_FIRST, OutboxEntry, OutboxState
 from bothy_sdk.runs import RunHandle
 
 
@@ -1141,6 +1162,26 @@ async def show_progress(run: RunHandle, status_line: str) -> None:
     report(8, f"live box updated for run {run.run_id}")
 
 
+async def deliver(run: RunHandle, text: str, **kwargs: Any) -> OutboxEntry:
+    """Send a message of the run and wait while it is pending; return it sent or failed.
+
+    Args:
+        run: The started run.
+        text: The Markdown text.
+        **kwargs: Further arguments of ``run.send``.
+
+    Returns:
+        The entry, ``sent`` or ``failed`` (an entry pending longer than the outbox's
+        ``max_age`` fails with ``outbox_expired``).
+    """
+    sent: OutboxEntry = await run.send(text, **kwargs)
+    while sent.state is OutboxState.PENDING:
+        await asyncio.sleep(DELIVER_RETRY_FIRST)
+        # The same client_msg_id: the outbox sends the stored entry again, never a second one.
+        sent = await run.send(text, client_msg_id=UUID(sent.key))
+    return sent
+
+
 async def answer(work: Work, run: RunHandle, text: str) -> None:
     """Send the answer and finish the run with its usage.
 
@@ -1150,11 +1191,11 @@ async def answer(work: Work, run: RunHandle, text: str) -> None:
         text: The answer.
 
     Raises:
-        RuntimeFailure: The answer was not stored; the run ends ``failed``.
+        RuntimeFailure: The server refused the answer; the run ends ``failed``.
     """
-    sent = await run.send(text)
-    if sent.state is not OutboxState.SENT:
-        raise RuntimeFailure("the answer was not stored")
+    sent = await deliver(run, text)
+    if sent.state is OutboxState.FAILED:
+        raise RuntimeFailure(f"the answer was refused ({sent.problem_code})")
     report(8, f"answer sent in run {run.run_id}")
     await finish(work, run)
 
@@ -1266,7 +1307,7 @@ from typing import Any, BinaryIO, cast
 from uuid import UUID
 
 from connect import ADAPTER_VERSION, report
-from run import answer, finish
+from run import answer, deliver, finish
 from runtime import ANSWER, FILE_NAME, FILE_TEXT, Rule, Work
 
 from bothy_sdk.adapter import Invocation, RuntimeFailure
@@ -1445,7 +1486,7 @@ async def send_file(work: Work, run: RunHandle) -> None:
         run: The started run.
 
     Raises:
-        RuntimeFailure: The run has no channel, or the message was not stored.
+        RuntimeFailure: The run has no channel, or the server refused the message.
     """
     if work.channel_id is None:
         raise RuntimeFailure("the run names no channel")
@@ -1476,9 +1517,11 @@ async def send_file(work: Work, run: RunHandle) -> None:
         file_id=session.file_id,
         body=UploadComplete(parts=[part]),
     )
-    sent = await run.send("Here is the summary as a file.", attachment_file_ids=[session.file_id])
-    if sent.state is not OutboxState.SENT:
-        raise RuntimeFailure("the message with the file was not stored")
+    sent = await deliver(
+        run, "Here is the summary as a file.", attachment_file_ids=[session.file_id]
+    )
+    if sent.state is OutboxState.FAILED:
+        raise RuntimeFailure(f"the message with the file was refused ({sent.problem_code})")
     report(9, f"file sent in run {run.run_id} as message {sent.message_id}")
     await finish(work, run)
 

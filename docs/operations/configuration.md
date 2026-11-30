@@ -566,6 +566,7 @@ Source: [10-backend-policy.md](../spec/10-backend-policy.md), section 17.
 | `reconciler.admin_key_ref` |  | Reconciliation app |  | none (required) | `secret_ref` of the provider's admin key; never sent to the server |  |
 | `reconciler.cost_api_url` |  | Reconciliation app |  | none (required) | Base address of the provider's cost API; `https`, `http` only to a loopback address |  |
 | `reconciler.http_timeout` |  | Reconciliation app |  | `30s` | Time limit of one HTTP request of the app (the standard value of `sdk.http_timeout`) |  |
+| `reconciler.max_billed_ratio` |  | Reconciliation app |  | `3.0` | Ratio of a workspace's billed daily amount to the sum of its estimates above which the app logs `implausible_ratio`; the amount is still submitted |  |
 
 ### 11 Extensions: apps, webhooks, SDK
 

@@ -728,7 +728,11 @@ Flow:
 3. Per day and workspace, the app distributes the actual amount over the estimated entries of the
    assigned agents in proportion to their estimates; the rounding remainder goes to the largest
    entry. It reports an amount without a matching run as "unassigned" (other usage in the
-   workspace).
+   workspace). It logs the ratio of each distributed amount to the sum of the estimates per
+   workspace and day, and warns (`implausible_ratio`) above `reconciler.max_billed_ratio`; the
+   amount is still submitted (owner decision 2026-11-24). Reason: a workspace billed a multiple of
+   its estimates most likely holds other usage that the distribution books on the runs, and only
+   the operator can tell.
 4. It submits new entries with `source = 'reconciled'`, `is_estimate = false` and
    `supersedes_id` pointing to the estimate. The server then sets `runs.cost_is_estimate` and
    `agent_sessions.cost_is_estimate` and adjusts the sums.
@@ -850,3 +854,4 @@ The additions requested during drafting are decided (integration of 2026-10-10):
 | `reconciler.admin_key_ref` | Reconciliation app | none (required) | `secret_ref` of the provider's admin key; never sent to the server |
 | `reconciler.cost_api_url` | Reconciliation app | none (required) | Base address of the provider's cost API; `https`, `http` only to a loopback address |
 | `reconciler.http_timeout` | Reconciliation app | `30s` | Time limit of one HTTP request of the app (the standard value of `sdk.http_timeout`) |
+| `reconciler.max_billed_ratio` | Reconciliation app | `3.0` | Ratio of a workspace's billed daily amount to the sum of its estimates above which the app logs `implausible_ratio`; the amount is still submitted |

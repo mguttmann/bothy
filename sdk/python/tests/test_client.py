@@ -37,7 +37,7 @@ from bothy_sdk.generated.models import (
     RunStart,
     ToolClass,
 )
-from bothy_sdk.retry import EXEMPT_ROUTES, backoff, is_retryable_request
+from bothy_sdk.retry import EXEMPT_ROUTES, RETRY_AFTER_MAX, backoff, is_retryable_request
 from bothy_sdk.settings import SdkSettings
 from bothy_sdk.testing.doubles import FakeClock
 
@@ -143,6 +143,32 @@ async def test_retry_counts_and_retry_after() -> None:
         await client.call(cancel_run.asyncio_detailed, run_id=RUN, body=body)
     assert len(seen) == 3  # an Idempotency-Key makes the cancel repeatable
     clock.sleep = real_sleep  # type: ignore[method-assign]
+    await client.aclose()
+
+
+@pytest.mark.anyio
+async def test_retry_after_is_capped() -> None:
+    # A server cannot impose a sleep of any length (finding sdk-python-7).
+    clock = FakeClock()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429, json=_problem(429, "rate_limited"), headers={"Retry-After": "86400"}
+        )
+
+    slept: list[float] = []
+
+    async def record(seconds: float) -> None:
+        slept.append(seconds)
+        await clock.advance(seconds)
+
+    clock.sleep = record  # type: ignore[method-assign]
+    client = _client(
+        handler, clock=clock, settings=SdkSettings(retry_max_attempts=2), rng=seeded(1)
+    )
+    with pytest.raises(RateLimitedError):
+        await client.call(get_run.asyncio_detailed, run_id=RUN)
+    assert slept == [RETRY_AFTER_MAX]
     await client.aclose()
 
 

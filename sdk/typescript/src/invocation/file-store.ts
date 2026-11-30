@@ -5,20 +5,18 @@
  * @module
  */
 
-import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import {
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  rename,
-  rm,
-  unlink,
-} from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { Secret } from "../auth/secret.js";
+import {
+  TMP_PREFIX,
+  openPrivateDirectory,
+  readPrivateFile,
+  syncDirectory,
+  writePrivateFile,
+} from "../internal/private-file.js";
+import { Serial } from "../internal/serial.js";
 import {
   ClosedEntries,
   EntryState,
@@ -35,13 +33,7 @@ import {
 
 const ENTRY_FILE = /^entry-([0-9a-fA-F-]{36})\.json$/;
 const JTI_FILE = "jti.json";
-const TMP_PREFIX = ".tmp-";
-const DIRECTORY_MODE = 0o700;
-const FILE_MODE = 0o600;
-const OPEN_TO_OTHERS = 0o077;
 const STATES: ReadonlySet<string> = new Set(Object.values(EntryState));
-// The directory fsync is a durability step where the platform offers it; Windows does not.
-const NO_DIRECTORY_SYNC = new Set(["EISDIR", "EPERM", "EINVAL", "EACCES"]);
 
 /** One entry as its file holds it: the event without its token, the token and the state. */
 interface EntryRecord {
@@ -159,7 +151,7 @@ export class FileInboxStore implements InboxStore {
   private jti = new Map<string, number>();
   private nextArrival = 1;
   private ready: Promise<void> | undefined;
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly serial = new Serial();
   private closed = false;
   private readonly closedEntries: ClosedEntries;
 
@@ -338,7 +330,7 @@ export class FileInboxStore implements InboxStore {
         await rm(join(this.directory, entryFile(eventId)), { force: true });
         this.entries.delete(eventId);
       }
-      if (due.length > 0) await this.syncDirectory();
+      if (due.length > 0) await syncDirectory(this.directory);
     });
   }
 
@@ -349,7 +341,7 @@ export class FileInboxStore implements InboxStore {
    */
   async close(): Promise<void> {
     this.closed = true;
-    await this.tail.catch(() => undefined);
+    await this.serial.idle();
   }
 
   private run<T>(fn: () => Promise<T>): Promise<T> {
@@ -360,9 +352,7 @@ export class FileInboxStore implements InboxStore {
       await this.ready;
       return fn();
     };
-    const result = this.tail.then(work, work);
-    this.tail = result.catch(() => undefined);
-    return result;
+    return this.serial.run(work);
   }
 
   private async update(
@@ -391,20 +381,13 @@ export class FileInboxStore implements InboxStore {
   }
 
   private async open(): Promise<void> {
-    await mkdir(this.directory, { recursive: true, mode: DIRECTORY_MODE });
-    const info = await lstat(this.directory);
-    if (!info.isDirectory())
-      throw new Error(`${this.directory} is not a directory`);
-    if (process.platform !== "win32" && info.mode & OPEN_TO_OTHERS)
-      throw new Error(
-        `${this.directory} must not be accessible by group or others (mode 0700)`,
-      );
-    for (const name of await readdir(this.directory)) {
+    // Every file of the inbox directory is the store's, so every temporary name is a leftover.
+    const names = await openPrivateDirectory(this.directory, (name) =>
+      name.startsWith(TMP_PREFIX),
+    );
+    for (const name of names) {
       const path = join(this.directory, name);
-      if (name.startsWith(TMP_PREFIX)) {
-        // Left by a write that never reached its rename; the old file is still in place.
-        await unlink(path);
-      } else if (ENTRY_FILE.test(name)) {
+      if (ENTRY_FILE.test(name)) {
         const held = fromRecord(JSON.parse(await this.readPrivate(path)), name);
         this.entries.set(held.entry.eventId, held);
         this.nextArrival = Math.max(this.nextArrival, held.arrival + 1);
@@ -419,21 +402,9 @@ export class FileInboxStore implements InboxStore {
   }
 
   private async readPrivate(path: string): Promise<string> {
-    const handle = await open(
-      path,
-      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
-    );
-    try {
-      const info = await handle.stat();
-      if (!info.isFile()) throw new Error(`${path} is not a regular file`);
-      if (process.platform !== "win32" && info.mode & OPEN_TO_OTHERS)
-        throw new Error(
-          `${path} must not be accessible by group or others (mode 0600)`,
-        );
-      return await handle.readFile("utf8");
-    } finally {
-      await handle.close();
-    }
+    const text = await readPrivateFile(path);
+    if (text === undefined) throw new Error(`${path} vanished while opening`);
+    return text;
   }
 
   private async writeEntry(held: Held): Promise<void> {
@@ -450,40 +421,6 @@ export class FileInboxStore implements InboxStore {
   }
 
   private async writePrivate(name: string, text: string): Promise<void> {
-    const temporary = join(this.directory, `${TMP_PREFIX}${randomUUID()}.json`);
-    const handle = await open(
-      temporary,
-      constants.O_WRONLY |
-        constants.O_CREAT |
-        constants.O_EXCL |
-        (constants.O_NOFOLLOW ?? 0),
-      FILE_MODE,
-    );
-    try {
-      try {
-        await handle.writeFile(text, "utf8");
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await rename(temporary, join(this.directory, name));
-    } catch (error) {
-      await unlink(temporary).catch(() => undefined);
-      throw error;
-    }
-    await this.syncDirectory();
-  }
-
-  private async syncDirectory(): Promise<void> {
-    let handle;
-    try {
-      handle = await open(this.directory, constants.O_RDONLY);
-      await handle.sync();
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? "";
-      if (!NO_DIRECTORY_SYNC.has(code)) throw error;
-    } finally {
-      await handle?.close();
-    }
+    await writePrivateFile(this.directory, name, text);
   }
 }
