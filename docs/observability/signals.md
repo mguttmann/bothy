@@ -187,6 +187,7 @@ Operating values of the own measurement ([25-visualization.md](../spec/25-visual
 | `bothy.audit.verify.failures` | Counter | `{run}` | none | worker: periodic check of the hash chain | `bothy_audit_verify_failures_total` |
 | `bothy.audit.verify.last_success.timestamp` | Gauge | `s` | none | worker | `bothy_audit_verify_last_success_timestamp_seconds` |
 | `bothy.telemetry.dropped` | Counter | `{item}` | `bothy.signal` (`traces`, `metrics`, `logs`) | all processes | `bothy_telemetry_dropped_total` |
+| `bothy.tls.certificate.expiry.timestamp` | Gauge | `s` | none | api and all in TLS mode (`server.tls_cert_ref`): the NotAfter of the leaf the public listener serves, after every rotation; remaining lifetime = value minus `time()` ([19-security.md](../spec/19-security.md) SEC-TLS-2) | `bothy_tls_certificate_expiry_timestamp_seconds` |
 | `bothy.secrets.refresh.failures` | Counter | `{refresh}` | none | all processes: re-reading a secret fails, the old value stays ([02-architecture.md](../spec/02-architecture.md) 14.4) | `bothy_secrets_refresh_failures_total` |
 | `bothy.client_metrics.discarded` | Counter | `{entry}` | `bothy.reason` (`unknown_name`, `kind_mismatch`, `invalid_bounds`, `invalid_value`) | api: entries of a `submitClientMetrics` batch the server discarded one by one (4.6a, [ADR 0057](../adr/0057-client-telemetry-through-a-server-endpoint.md), M4-31) | `bothy_client_metrics_discarded_total` |
 

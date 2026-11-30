@@ -12,8 +12,11 @@ import (
 	"net/url"
 	"sync/atomic"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/attr"
+	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
 )
 
@@ -48,6 +51,9 @@ type TransportConfig struct {
 	// Clock is the time against which the validity of a leaf is checked and failed rotations
 	// are retried; nil means clock.System(). Tests share it with the secret provider.
 	Clock clock.Clock
+	// MeterProvider receives bothy.tls.certificate.expiry.timestamp in TLS mode; nil means the
+	// global provider, as for every instrument of the catalogue.
+	MeterProvider metric.MeterProvider
 }
 
 // SecretGetter is the part of the secret provider (secrets.Provider) that the TLS mode reads: the
@@ -85,10 +91,11 @@ func CheckTransport(ctx context.Context, cfg TransportConfig, provider SecretGet
 // standard library, no client certificates and the certificate source of tlscert.go, which
 // follows rotation through provider; there is no peer filter and no plaintext redirect listener
 // (SEC-TLS-2, R-SE-08). In plaintext mode it returns the TCP listener wrapped by PeerFilter
-// (SEC-TLS-1). log receives the refusal lines and the errors of a failed rotation; nil means
-// slog.Default().
+// (SEC-TLS-1). log receives the refusal lines, the errors of a failed rotation and the warning
+// of an expiring leaf (LogCertificateExpiring); nil means slog.Default(). In TLS mode the
+// listener observes bothy.tls.certificate.expiry.timestamp on cfg.MeterProvider until it closes.
 //
-// The errors are those of CheckTransport and of Listen.
+// The errors are those of CheckTransport and of Listen, or of the meter provider.
 func ListenPublic(ctx context.Context, cfg TransportConfig, provider SecretGetter, log *slog.Logger) (net.Listener, error) {
 	if log == nil {
 		log = slog.Default()
@@ -108,7 +115,25 @@ func ListenPublic(ctx context.Context, cfg TransportConfig, provider SecretGette
 	if err != nil {
 		return nil, err
 	}
-	return &tlsListener{Listener: ln, cfg: serverTLSConfig(src)}, nil
+	expiry, err := expiryGauge(cfg.MeterProvider, src)
+	if err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	return &tlsListener{Listener: ln, cfg: serverTLSConfig(src), expiry: expiry}, nil
+}
+
+// expiryGauge registers bothy.tls.certificate.expiry.timestamp on mp, observing the NotAfter of
+// the leaf src serves at each collection, so a rotation shows at the next one.
+func expiryGauge(mp metric.MeterProvider, src *certSource) (metric.Registration, error) {
+	g, err := metrics.NewObservableGauge(mp, metrics.TLSCertificateExpiry, nil)
+	if err != nil {
+		return nil, err
+	}
+	return g.Register(func(_ context.Context, o metric.Observer) error {
+		g.Observe(o, float64(src.notAfter().Unix()))
+		return nil
+	})
 }
 
 // serverTLSConfig is the TLS configuration of the public listener: TLS 1.2 as the floor and
@@ -128,6 +153,14 @@ func serverTLSConfig(src *certSource) *tls.Config {
 type tlsListener struct {
 	net.Listener
 	cfg *tls.Config
+	// expiry is the registration of the expiry gauge.
+	expiry metric.Registration
+}
+
+// Close ends the expiry gauge and closes the listener.
+func (l *tlsListener) Close() error {
+	_ = l.expiry.Unregister()
+	return l.Listener.Close()
 }
 
 // Accept waits for the next connection and returns it as a *tls.Conn.
