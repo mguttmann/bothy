@@ -30,3 +30,12 @@ Hermes adapter reads and takes them along.
 - Under a host load of about 24, `tests/fake_hermes/test_paused_session.py::test_owner_reset_starts_a_fresh_session`
   failed once in a full run with a resource warning (a gateway subprocess still running at
   teardown); the file alone passed.
+- `command.autocomplete_requested` counts as a token event, so each autocomplete waits for a full
+  determination of the mode (keychain included), although the SDK compares no mode there
+  (`heartbeat.py`, `_on_envelope`); autocomplete could be left out.
+- `check` reads `thread_sessions_per_user` only at the top level; Hermes' base adapter also reads
+  the platform's `extra.thread_sessions_per_user`, so a per-platform override stays unnoticed.
+- With `_sources` bounded, a thread whose long background work outlived its source in the map can
+  no longer be interrupted (`interrupt` returns silently); not reproduced.
+- The `background_work` yield of `FakeRuntime` named in #662 is a one-line change in
+  `adapter_kit.py`; it went into plan row V3-97 with the rest of that issue.
