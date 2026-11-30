@@ -89,10 +89,20 @@ type HandlerOptions struct {
 	// item 4).
 	NextRetry func(attempt int) time.Duration
 	// Timeout is River's job timeout for the kind: zero means River's default (README "River
-	// defaults"), a negative value no River timeout at all, for a handler that bounds its own work
-	// (files.scan, docs/DECISIONS.md D-M3-04-2).
+	// defaults"); it must not be negative.
 	Timeout time.Duration
+	// SelfBound is set instead of Timeout by a handler that bounds its own work (files.scan,
+	// docs/DECISIONS.md D-M3-04-2): the longest an attempt runs before the unit of work that
+	// records its result. River's job timeout of the kind becomes SelfBound plus RescueHorizon, so
+	// River never cuts such an attempt or the unit that follows it, and River's rescuer runs the
+	// job again when a worker died during an attempt (README rule 7). Zero means no own bound.
+	SelfBound time.Duration
 }
+
+// RescueHorizon is River's rescue of stuck jobs (README "River defaults", JobRescuerRescueAfterDefault
+// of the pinned version): the margin a kind with HandlerOptions.SelfBound gets on top of its own
+// bound, so its River timeout outlasts every attempt that is still alive.
+const RescueHorizon = time.Hour
 
 // The queues of docs/spec/02-architecture.md "Queues".
 const (

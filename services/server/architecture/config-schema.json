@@ -1841,6 +1841,18 @@
       "doc": "How long a request waits for a pool connection before it gets 503 unavailable."
     },
     {
+      "name": "database.health_check_period",
+      "env": "BOTHY_DATABASE__HEALTH_CHECK_PERIOD",
+      "kind": "duration",
+      "default": "1m",
+      "required": false,
+      "enum": [],
+      "min": "1s",
+      "max": "",
+      "chapter": "02-architecture.md",
+      "doc": "How often the pool checks its idle connections against database.max_conn_lifetime and database.max_conn_idle_time."
+    },
+    {
       "name": "database.host",
       "env": "BOTHY_DATABASE__HOST",
       "kind": "string",
@@ -1887,6 +1899,30 @@
       "max": "24d",
       "chapter": "02-architecture.md",
       "doc": "How long a statement waits for a lock."
+    },
+    {
+      "name": "database.max_conn_idle_time",
+      "env": "BOTHY_DATABASE__MAX_CONN_IDLE_TIME",
+      "kind": "duration",
+      "default": "30m",
+      "required": false,
+      "enum": [],
+      "min": "1s",
+      "max": "",
+      "chapter": "02-architecture.md",
+      "doc": "How long a pool connection may sit idle before the pool closes it; keep it below the idle limit of a NAT or a managed database in between."
+    },
+    {
+      "name": "database.max_conn_lifetime",
+      "env": "BOTHY_DATABASE__MAX_CONN_LIFETIME",
+      "kind": "duration",
+      "default": "1h",
+      "required": false,
+      "enum": [],
+      "min": "1s",
+      "max": "",
+      "chapter": "02-architecture.md",
+      "doc": "How long a pool connection lives before the pool closes it and opens a new one."
     },
     {
       "name": "database.max_conns",

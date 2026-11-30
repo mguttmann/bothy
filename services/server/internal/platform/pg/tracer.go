@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"sync"
 
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
@@ -44,6 +45,18 @@ type redactingTracer struct {
 	*otelpgx.Tracer
 	// query records db.client.operation.duration; nil records nothing.
 	query *queryMetric
+	// onRejectedLogin, when set, runs after a connection was refused with SQLSTATE 28P01 (Open:
+	// drop the cached password, #1360).
+	onRejectedLogin func()
+}
+
+// TraceConnectEnd ends the connect span and, for a login refused with 28P01, calls
+// onRejectedLogin.
+func (t *redactingTracer) TraceConnectEnd(ctx context.Context, data pgx.TraceConnectEndData) {
+	t.Tracer.TraceConnectEnd(ctx, data)
+	if t.onRejectedLogin != nil && rejectedLogin(data.Err) {
+		t.onRejectedLogin()
+	}
 }
 
 // errStatementFailed replaces an error of a statement that is not a PostgreSQL error (an encode
@@ -78,16 +91,54 @@ func redactStatement(sql string) string {
 	return passwordLiteral.ReplaceAllString(sql, "${1}'[redacted]'")
 }
 
+// statementInfo is what the tracer derives from the text of a statement: the redacted text and
+// the closed operation and table of db.client.operation.duration.
+type statementInfo struct {
+	text, op, table string
+}
+
+// statementCache keeps the statementInfo per statement text, so a statement is redacted and
+// parsed once, not on every execution (#1361): the statements of sqlc are constant strings. It
+// holds at most pgxCacheCapacity texts, the statements pgx prepares per connection; a full cache
+// starts over, so texts that vary (a statement built at run time) cannot grow it without bound.
+type statementCache struct {
+	mu sync.RWMutex
+	m  map[string]statementInfo
+}
+
+// statements is the cache of every tracer of the process.
+var statements = &statementCache{m: map[string]statementInfo{}}
+
+// info returns the statementInfo of sql.
+func (c *statementCache) info(sql string) statementInfo {
+	c.mu.RLock()
+	si, ok := c.m[sql]
+	c.mu.RUnlock()
+	if ok {
+		return si
+	}
+	si.text = redactStatement(sql)
+	si.op, si.table = closedValues(operationOf(si.text))
+	c.mu.Lock()
+	if len(c.m) >= pgxCacheCapacity {
+		clear(c.m)
+	}
+	c.m[sql] = si
+	c.mu.Unlock()
+	return si
+}
+
 // TraceQueryStart starts the query span with password literals redacted and the clock of
 // db.client.operation.duration.
 func (t *redactingTracer) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	data.SQL = redactStatement(data.SQL)
-	return t.query.start(t.Tracer.TraceQueryStart(ctx, conn, data), data.SQL)
+	si := statements.info(data.SQL)
+	data.SQL = si.text
+	return t.query.start(t.Tracer.TraceQueryStart(ctx, conn, data), si.op, si.table)
 }
 
 // TracePrepareStart starts the prepare span with password literals redacted.
 func (t *redactingTracer) TracePrepareStart(ctx context.Context, conn *pgx.Conn, data pgx.TracePrepareStartData) context.Context {
-	data.SQL = redactStatement(data.SQL)
+	data.SQL = statements.info(data.SQL).text
 	return t.Tracer.TracePrepareStart(ctx, conn, data)
 }
 
@@ -101,7 +152,7 @@ func (t *redactingTracer) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, dat
 
 // TraceBatchQuery records one query of a batch with its error redacted.
 func (t *redactingTracer) TraceBatchQuery(ctx context.Context, conn *pgx.Conn, data pgx.TraceBatchQueryData) {
-	data.SQL = redactStatement(data.SQL)
+	data.SQL = statements.info(data.SQL).text
 	data.Err = redactStatementError(data.Err)
 	t.Tracer.TraceBatchQuery(ctx, conn, data)
 }

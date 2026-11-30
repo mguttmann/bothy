@@ -8,6 +8,9 @@ import "github.com/OWNER/bothy/services/server/internal/platform/config"
 // milliseconds (about 24.8 days), so 24d is the largest whole-day value it accepts.
 const maxPGTimeout = "24d"
 
+// defaultMaxConnIdleTime is the default of database.max_conn_idle_time, pgxpool's own default.
+const defaultMaxConnIdleTime = "30m"
+
 // minDeadline is the smallest deadline of a server connection: PostgreSQL reads 0 as "no
 // deadline", which 02 "Deadlines" rules out for api and worker.
 const minDeadline = "1ms"
@@ -43,6 +46,12 @@ func databaseConfigKeys() []config.Key {
 			Doc: "How long a statement waits for a lock."},
 		{Name: "database.idle_in_tx_timeout", Kind: config.KindDuration, Default: defaultTenSeconds, Min: minDeadline, Max: maxPGTimeout, Chapter: chapter02,
 			Doc: "How long an open transaction may sit without work before the database ends the session."},
+		{Name: "database.max_conn_lifetime", Kind: config.KindDuration, Default: "1h", Min: "1s", Chapter: chapter02,
+			Doc: "How long a pool connection lives before the pool closes it and opens a new one."},
+		{Name: "database.max_conn_idle_time", Kind: config.KindDuration, Default: defaultMaxConnIdleTime, Min: "1s", Chapter: chapter02,
+			Doc: "How long a pool connection may sit idle before the pool closes it; keep it below the idle limit of a NAT or a managed database in between."},
+		{Name: "database.health_check_period", Kind: config.KindDuration, Default: "1m", Min: "1s", Chapter: chapter02,
+			Doc: "How often the pool checks its idle connections against database.max_conn_lifetime and database.max_conn_idle_time."},
 		{Name: "database.tx_retry_max", Kind: config.KindInt, Default: "2", Min: "0", Chapter: chapter02,
 			Doc: "Retries of a unit of work after a deadlock or a lock timeout."},
 		{Name: "database.listen_reconnect_backoff_cap", Kind: config.KindDuration, Default: defaultTenSeconds, Min: minDeadline, Chapter: chapter02,

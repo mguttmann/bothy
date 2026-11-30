@@ -50,12 +50,17 @@ func filesWiring() moduleWiring {
 			var k struct {
 				TranscribeAttempts int           `config:"voice.transcription_max_attempts"`
 				ExtractInterval    time.Duration `config:"search.extract.refresh_interval"`
+				ScanTimeout        time.Duration `config:"file.scan.timeout"`
+				ExtractTimeout     time.Duration `config:"search.extract.timeout"`
+				TranscribeTimeout  time.Duration `config:"voice.transcription_timeout"`
 			}
 			if err := config.Bind(s.values, &k); err != nil {
 				return err
 			}
 			m.FilesTranscribe, m.FilesTranscribeAttempts = f.TranscribeRunner(), k.TranscribeAttempts
 			m.FilesExtractInterval = k.ExtractInterval
+			// The own bounds of the self-bounded kinds (platform/jobs README rule 7).
+			m.FilesScanTimeout, m.FilesExtractTimeout, m.FilesTranscribeTimeout = k.ScanTimeout, k.ExtractTimeout, k.TranscribeTimeout
 			return nil
 		},
 		bindJobs: func(s *server, ins jobs.Inserter) {

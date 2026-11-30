@@ -37,7 +37,7 @@ func TestScanArgsAndRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := jobs.NewRegistry()
-	if err := filesjobs.Register(reg, &runner{}); err != nil {
+	if err := filesjobs.Register(reg, &runner{}, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if q, ok := reg.Queue("files.scan"); !ok || q != jobs.QueueFiles {
