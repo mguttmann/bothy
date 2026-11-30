@@ -29,11 +29,15 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
+	"github.com/OWNER/bothy/services/server/internal/notify"
 	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/attr"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
+	"github.com/OWNER/bothy/services/server/internal/privacy"
 	"github.com/OWNER/bothy/services/server/internal/runs"
+	"github.com/OWNER/bothy/services/server/internal/search"
 	"github.com/OWNER/bothy/services/server/internal/stats"
+	"github.com/OWNER/bothy/services/server/internal/status"
 	"github.com/OWNER/bothy/services/server/internal/sync"
 	"github.com/OWNER/bothy/services/server/internal/terminal"
 )
@@ -49,11 +53,14 @@ const msgRegistrationCheckFailed = "registration check failed"
 // draft.updated, draft.deleted and settings.updated (M1-61) and gateway the ops identify, resume,
 // heartbeat and reauth (M1-64), instance instance.updated (M1-67) and files file.updated (M3-03) and runs
 // run.state_changed (M2-05) and stats the ephemeral stats.live with the ops stats.subscribe and
-// stats.unsubscribe (M6-15);
-// each module's ticket
+// stats.unsubscribe (M6-15), status status.updated, search search.assist_requested, privacy
+// gdpr.request_updated and gdpr.request_due and notify notification_pref.updated,
+// quiet_hours.updated and notification.created; TestRegistryMatchesModuleRegisterEvents holds the
+// events of every module against architecture/modules.yaml (srv-wire-3). Each module's ticket
 // appends its function here.
 var moduleRegistrations = []func(*authorize.Registry){instance.Register, identity.Register, authz.Register, agents.Register, chat.Register,
-	files.Register, messaging.Register, terminal.Register, runs.Register, importer.Register, sync.Register, stats.Register, gateway.Register}
+	files.Register, messaging.Register, status.Register, terminal.Register, runs.Register, search.Register, importer.Register,
+	privacy.Register, sync.Register, stats.Register, notify.Register, gateway.Register}
 
 // BuildRegistry returns a registry filled by every function of register; nil means the
 // production list of the module ports.
