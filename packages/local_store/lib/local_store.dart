@@ -14,6 +14,7 @@ export 'src/daos/host_key_pins_dao.dart';
 export 'src/daos/instance_dao.dart';
 export 'src/daos/messages_dao.dart';
 export 'src/daos/outbox_dao.dart';
+export 'src/daos/pending_reads_dao.dart';
 export 'src/daos/personal_dao.dart';
 export 'src/daos/principals_dao.dart';
 export 'src/daos/recent_targets_dao.dart';

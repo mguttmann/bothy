@@ -89,8 +89,9 @@ final Map<String, List<Map<String, Object?>>> _rowsV1 = {
 /// `channels.allow_autonomous_runs`), version 15 (PROJ-ARCHIVE, `user_channel_states.hidden_at`
 /// and `space_view_states.archived_expanded`), version 16 (AUD-pkg-local-store-01,
 /// `search_rows` and indexes), version 17 (FIX-TEAM-MEMBER-ATTRIBUTION,
-/// `messages.team_handle`) and version 18 (FEAT-PIN-CHANNELS, `user_channel_states.pinned_at`
-/// and `pinned_threads`) left the preserved tables as they were.
+/// `messages.team_handle`), version 18 (FEAT-PIN-CHANNELS, `user_channel_states.pinned_at`
+/// and `pinned_threads`) and version 19 (AUD-PKG-Q18-client-sync-engine, `pending_reads`) left
+/// the preserved tables as they were.
 final Map<String, List<Map<String, Object?>>> _rowsV4 = {
   ..._rowsV1,
   'host_key_pins': [
@@ -146,6 +147,7 @@ final Map<int, Map<String, List<Map<String, Object?>>>> _fixtureRows = {
   16: _rowsV4,
   17: _rowsV4,
   18: _rowsV4,
+  19: _rowsV4,
 };
 
 void _insert(Database raw, Map<String, List<Map<String, Object?>>> rows) {

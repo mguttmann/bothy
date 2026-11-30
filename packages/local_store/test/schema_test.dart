@@ -305,6 +305,9 @@ const Map<String, List<String>> expected = {
     'channel_id',
     'space_id',
   ],
+  // Local only (version 19, AUD-PKG-Q18-client-sync-engine): the follow-up reads of the sync
+  // engine that have not stored their result yet.
+  'pending_reads': ['kind', 'target_id', 'seq', 'args'],
   'share_inbox': [
     'id',
     'target_thread_id',
@@ -359,8 +362,8 @@ void main() {
     return [for (final r in rows) r.read<String>('name')];
   }
 
-  test('schema version 18 has exactly the tables of 15 6.1', () async {
-    expect(db.schemaVersion, 18);
+  test('schema version 19 has exactly the tables of 15 6.1', () async {
+    expect(db.schemaVersion, 19);
     final rows = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type = 'table' "

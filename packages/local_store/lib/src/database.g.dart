@@ -21946,6 +21946,322 @@ class SearchRowsCompanion extends UpdateCompanion<SearchRowRow> {
   }
 }
 
+class $PendingReadsTable extends PendingReads
+    with TableInfo<$PendingReadsTable, PendingReadRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PendingReadsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetIdMeta = const VerificationMeta(
+    'targetId',
+  );
+  @override
+  late final GeneratedColumn<String> targetId = GeneratedColumn<String>(
+    'target_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _seqMeta = const VerificationMeta('seq');
+  @override
+  late final GeneratedColumn<int> seq = GeneratedColumn<int>(
+    'seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _argsMeta = const VerificationMeta('args');
+  @override
+  late final GeneratedColumn<String> args = GeneratedColumn<String>(
+    'args',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [kind, targetId, seq, args];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pending_reads';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PendingReadRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('target_id')) {
+      context.handle(
+        _targetIdMeta,
+        targetId.isAcceptableOrUnknown(data['target_id']!, _targetIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_targetIdMeta);
+    }
+    if (data.containsKey('seq')) {
+      context.handle(
+        _seqMeta,
+        seq.isAcceptableOrUnknown(data['seq']!, _seqMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seqMeta);
+    }
+    if (data.containsKey('args')) {
+      context.handle(
+        _argsMeta,
+        args.isAcceptableOrUnknown(data['args']!, _argsMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {kind, targetId};
+  @override
+  PendingReadRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PendingReadRow(
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      targetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_id'],
+      )!,
+      seq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}seq'],
+      )!,
+      args: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}args'],
+      ),
+    );
+  }
+
+  @override
+  $PendingReadsTable createAlias(String alias) {
+    return $PendingReadsTable(attachedDatabase, alias);
+  }
+}
+
+class PendingReadRow extends DataClass implements Insertable<PendingReadRow> {
+  /// The read, for example `channel.structure` or `message`.
+  final String kind;
+
+  /// The object of the read; empty when the read has none.
+  final String targetId;
+
+  /// The highest global `seq` (of an event, or the `head_seq` of a snapshot) that asked for
+  /// the read.
+  final int seq;
+
+  /// Arguments of the read as JSON text, or null.
+  final String? args;
+  const PendingReadRow({
+    required this.kind,
+    required this.targetId,
+    required this.seq,
+    this.args,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['kind'] = Variable<String>(kind);
+    map['target_id'] = Variable<String>(targetId);
+    map['seq'] = Variable<int>(seq);
+    if (!nullToAbsent || args != null) {
+      map['args'] = Variable<String>(args);
+    }
+    return map;
+  }
+
+  PendingReadsCompanion toCompanion(bool nullToAbsent) {
+    return PendingReadsCompanion(
+      kind: Value(kind),
+      targetId: Value(targetId),
+      seq: Value(seq),
+      args: args == null && nullToAbsent ? const Value.absent() : Value(args),
+    );
+  }
+
+  factory PendingReadRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PendingReadRow(
+      kind: serializer.fromJson<String>(json['kind']),
+      targetId: serializer.fromJson<String>(json['targetId']),
+      seq: serializer.fromJson<int>(json['seq']),
+      args: serializer.fromJson<String?>(json['args']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'kind': serializer.toJson<String>(kind),
+      'targetId': serializer.toJson<String>(targetId),
+      'seq': serializer.toJson<int>(seq),
+      'args': serializer.toJson<String?>(args),
+    };
+  }
+
+  PendingReadRow copyWith({
+    String? kind,
+    String? targetId,
+    int? seq,
+    Value<String?> args = const Value.absent(),
+  }) => PendingReadRow(
+    kind: kind ?? this.kind,
+    targetId: targetId ?? this.targetId,
+    seq: seq ?? this.seq,
+    args: args.present ? args.value : this.args,
+  );
+  PendingReadRow copyWithCompanion(PendingReadsCompanion data) {
+    return PendingReadRow(
+      kind: data.kind.present ? data.kind.value : this.kind,
+      targetId: data.targetId.present ? data.targetId.value : this.targetId,
+      seq: data.seq.present ? data.seq.value : this.seq,
+      args: data.args.present ? data.args.value : this.args,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingReadRow(')
+          ..write('kind: $kind, ')
+          ..write('targetId: $targetId, ')
+          ..write('seq: $seq, ')
+          ..write('args: $args')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(kind, targetId, seq, args);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PendingReadRow &&
+          other.kind == this.kind &&
+          other.targetId == this.targetId &&
+          other.seq == this.seq &&
+          other.args == this.args);
+}
+
+class PendingReadsCompanion extends UpdateCompanion<PendingReadRow> {
+  final Value<String> kind;
+  final Value<String> targetId;
+  final Value<int> seq;
+  final Value<String?> args;
+  final Value<int> rowid;
+  const PendingReadsCompanion({
+    this.kind = const Value.absent(),
+    this.targetId = const Value.absent(),
+    this.seq = const Value.absent(),
+    this.args = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PendingReadsCompanion.insert({
+    required String kind,
+    required String targetId,
+    required int seq,
+    this.args = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : kind = Value(kind),
+       targetId = Value(targetId),
+       seq = Value(seq);
+  static Insertable<PendingReadRow> custom({
+    Expression<String>? kind,
+    Expression<String>? targetId,
+    Expression<int>? seq,
+    Expression<String>? args,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (kind != null) 'kind': kind,
+      if (targetId != null) 'target_id': targetId,
+      if (seq != null) 'seq': seq,
+      if (args != null) 'args': args,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PendingReadsCompanion copyWith({
+    Value<String>? kind,
+    Value<String>? targetId,
+    Value<int>? seq,
+    Value<String?>? args,
+    Value<int>? rowid,
+  }) {
+    return PendingReadsCompanion(
+      kind: kind ?? this.kind,
+      targetId: targetId ?? this.targetId,
+      seq: seq ?? this.seq,
+      args: args ?? this.args,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (targetId.present) {
+      map['target_id'] = Variable<String>(targetId.value);
+    }
+    if (seq.present) {
+      map['seq'] = Variable<int>(seq.value);
+    }
+    if (args.present) {
+      map['args'] = Variable<String>(args.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingReadsCompanion(')
+          ..write('kind: $kind, ')
+          ..write('targetId: $targetId, ')
+          ..write('seq: $seq, ')
+          ..write('args: $args, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$LocalDatabase extends GeneratedDatabase {
   _$LocalDatabase(QueryExecutor e) : super(e);
   late final SearchIndex searchIndex = SearchIndex(this);
@@ -22009,6 +22325,7 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
     this,
   );
   late final $SearchRowsTable searchRows = $SearchRowsTable(this);
+  late final $PendingReadsTable pendingReads = $PendingReadsTable(this);
   late final Index channelsSpace = Index(
     'channels_space',
     'CREATE INDEX channels_space ON channels (space_id)',
@@ -22149,6 +22466,7 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
     spaceViewStates,
     threadSeenStates,
     searchRows,
+    pendingReads,
     channelsSpace,
     forumTagsChannel,
     threadsChannel,

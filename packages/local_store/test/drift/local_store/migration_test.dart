@@ -20,13 +20,15 @@
 // of lookups by `client_msg_id`, channel and thread, with the cursor kept, version 17
 // (FIX-TEAM-MEMBER-ATTRIBUTION) the nullable column `messages.team_handle` with the cursor kept,
 // version 18 (FEAT-PIN-CHANNELS) the columns `user_channel_states.pinned_at` and `pinned_threads`
-// with a cleared cursor; each keeps every row of the mirror. The preserved
+// with a cleared cursor, version 19 (AUD-PKG-Q18-client-sync-engine) the empty local-only table
+// `pending_reads` with the cursor kept; each keeps every row of the mirror. The preserved
 // tables are checked by
 // `survival_test.dart`.
 
 import 'package:domain/domain.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_dev/api/migrations_native.dart';
+import 'package:local_store/local_store.dart' show PendingRead;
 import 'package:local_store/src/database.dart';
 import 'package:test/test.dart';
 
@@ -41,6 +43,7 @@ import 'generated/schema_v15.dart' as v15;
 import 'generated/schema_v16.dart' as v16;
 import 'generated/schema_v17.dart' as v17;
 import 'generated/schema_v18.dart' as v18;
+import 'generated/schema_v19.dart' as v19;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
@@ -896,4 +899,51 @@ void main() {
     );
     await db.close();
   });
+
+  test(
+    'the migration 18 to 19 adds an empty pending_reads, keeps the cursor and '
+    'takes a read',
+    () async {
+      const state = v18.SyncStateData(
+        id: 1,
+        cursor: 900,
+        syncEpoch: 'epoch-4',
+        headSeq: 900,
+        permissionVersion: 8,
+        lastSnapshotAt: 41,
+      );
+      await verifier.testWithDataIntegrity(
+        oldVersion: 18,
+        newVersion: 19,
+        createOld: v18.DatabaseAtV18.new,
+        createNew: v19.DatabaseAtV19.new,
+        openTestedDatabase: LocalDatabase.new,
+        createItems: (batch, oldDb) =>
+            batch.insertAll(oldDb.syncState, [state]),
+        validateItems: (newDb) async {
+          expect(await newDb.select(newDb.pendingReads).get(), isEmpty);
+          expect(await newDb.select(newDb.syncState).get(), [
+            const v19.SyncStateData(
+              id: 1,
+              cursor: 900,
+              syncEpoch: 'epoch-4',
+              headSeq: 900,
+              permissionVersion: 8,
+              lastSnapshotAt: 41,
+            ),
+          ], reason: 'nothing of the mirror changes, so no resync follows');
+        },
+      );
+      final schema = await verifier.schemaAt(18);
+      final db = LocalDatabase(schema.newConnection());
+      await verifier.migrateAndValidate(db, 19);
+      await db.pendingReadsDao.record(
+        const PendingRead(kind: 'instance', seq: 901),
+      );
+      expect(await db.pendingReadsDao.all(), [
+        const PendingRead(kind: 'instance', seq: 901),
+      ]);
+      await db.close();
+    },
+  );
 }
