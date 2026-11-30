@@ -184,6 +184,7 @@ processors:
       - bothy.step.kind
       - bothy.template.findings
       - bothy.template.slug
+      - bothy.terminal.callback
       - bothy.terminal.side
       - bothy.thread.id
       - bothy.version.own

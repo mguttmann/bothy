@@ -139,9 +139,11 @@ def place_file(path: Path, text: str) -> None:
 
 
 def copy_package(source: Path, target: Path) -> None:
-    """Replace ``target`` with a copy of the package directory ``source`` (no byte code)."""
-    if target.exists():
-        shutil.rmtree(target)
+    """Copy the package directory ``source`` to the new directory ``target`` (no byte code).
+
+    ``install`` copies into its staging directory only, never over a directory a running
+    gateway reads.
+    """
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
@@ -206,9 +208,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: The arguments (default ``sys.argv[1:]``).
 
     Returns:
-        ``0`` on success, ``1`` when ``check`` finds an adapter the gateway cannot load, the
-        server refuses a ``thread`` action or ``job deregister`` or ``stages deregister`` finds
-        no record, ``2`` on a refusal.
+        ``0`` on success, ``1`` when ``check`` finds an adapter the gateway cannot load or a
+        reason ``connect`` would fail, the server refuses a ``thread`` action or ``job
+        deregister`` or ``stages deregister`` finds no record, ``2`` on a refusal or a file
+        error (no change was made).
     """
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["job"]:
@@ -233,6 +236,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             lines = check(bridge)
     except (InstallError, ValueError) as exc:
         sys.stderr.write(f"refused: {exc}\n")
+        return 2
+    except OSError as exc:
+        # The text of an OSError names a path; the summary carries none (17.2). `install`
+        # changed nothing on such an error.
+        reason = exc.strerror or type(exc).__name__
+        sys.stderr.write(f"failed: a file of the profile could not be written or read ({reason})\n")
         return 2
     sys.stdout.write("\n".join(lines) + "\n")
     return 0 if loadable(lines) else 1

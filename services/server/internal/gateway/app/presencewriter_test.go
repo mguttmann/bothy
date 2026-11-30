@@ -17,8 +17,10 @@ import (
 // flushCall is one Flush of the fake store.
 type flushCall struct {
 	node            ids.ID
-	rows            []app.PresenceRow
+	rows, changed   []app.PresenceRow
+	gone            []ids.ID
 	at, staleBefore time.Time
+	full            bool
 }
 
 // fakePresenceStore records the writes of the presence writer; fail makes every write fail.
@@ -34,13 +36,14 @@ func newFakePresenceStore() *fakePresenceStore {
 	return &fakePresenceStore{flushed: make(chan struct{}, 64)}
 }
 
-func (s *fakePresenceStore) Flush(_ context.Context, node ids.ID, rows []app.PresenceRow, at, staleBefore time.Time) error {
+func (s *fakePresenceStore) Flush(_ context.Context, f app.PresenceFlush) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail {
 		return errors.New("database down")
 	}
-	s.flushes = append(s.flushes, flushCall{node: node, rows: rows, at: at, staleBefore: staleBefore})
+	s.flushes = append(s.flushes, flushCall{node: f.Node, rows: f.Rows, changed: f.Changed, gone: f.Gone, at: f.At, staleBefore: f.StaleBefore,
+		full: f.Full})
 	select {
 	case s.flushed <- struct{}{}:
 	default:
@@ -134,8 +137,56 @@ func TestPresenceWriter_FailureIsCountedAndNeverBlocks(t *testing.T) {
 	store.mu.Lock()
 	store.fail = false
 	store.mu.Unlock()
-	if err := w.Flush(context.Background()); err != nil || len(store.flushes) != 1 || len(store.flushes[0].rows) != 1 {
+	if err := w.Flush(context.Background()); err != nil || len(store.flushes) != 1 || len(store.flushes[0].rows) != 1 ||
+		len(store.flushes[0].changed) != 1 {
 		t.Fatalf("flush after recovery %v %+v", err, store.flushes)
+	}
+}
+
+// TestPresenceWriter_WritesOnlyChangedRows (AUD-Q12, srv-gateway-sync-7): a flush hands the store
+// only the rows that are new or changed since the last successful flush and the sessions that
+// ended since; an unchanged connection costs no write.
+func TestPresenceWriter_WritesOnlyChangedRows(t *testing.T) {
+	t.Parallel()
+	e := newFocusEnv(t)
+	alex, sam := e.newPerson(), e.newPerson()
+	th := e.w.thread(e.support)
+	e.w.grant(alex.ID, th.ChannelID, levelRead)
+	cla, cls := e.join(alex), e.join(sam)
+	store := newFakePresenceStore()
+	w, err := app.NewPresenceWriter(app.PresenceWriterConfig{Node: ids.New(), FlushInterval: presenceFlush, TTL: presenceTTL}, e.hub, store, e.clk, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flush := func() flushCall {
+		t.Helper()
+		if err := w.Flush(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return store.flushes[len(store.flushes)-1]
+	}
+	if f := flush(); len(f.changed) != 2 || len(f.gone) != 0 || !f.full {
+		t.Fatalf("first flush: %d changed, %d gone, full %v", len(f.changed), len(f.gone), f.full)
+	}
+	if f := flush(); len(f.changed) != 0 || len(f.gone) != 0 || len(f.rows) != 2 || f.full {
+		t.Fatalf("flush without a change: %d changed, %d gone, %d rows, full %v", len(f.changed), len(f.gone), len(f.rows), f.full)
+	}
+	e.focus(cla, true, th.ID)
+	if f := flush(); len(f.changed) != 1 || f.changed[0].PrincipalID != alex.ID || !f.changed[0].Idle {
+		t.Fatalf("after Alex's focus: changed %+v", f.changed)
+	}
+	e.hub.Detach(cls.c)
+	if f := flush(); len(f.changed) != 0 || len(f.gone) != 1 {
+		t.Fatalf("after Sam's end: %d changed, gone %v", len(f.changed), f.gone)
+	}
+	// Every app.FullFlushEvery flushes all rows are written again.
+	for range app.FullFlushEvery - 4 {
+		if f := flush(); f.full {
+			t.Fatal("a full flush before app.FullFlushEvery flushes")
+		}
+	}
+	if f := flush(); !f.full || len(f.rows) != 1 {
+		t.Fatalf("flush %d: full %v, %d rows", app.FullFlushEvery+1, f.full, len(f.rows))
 	}
 }
 

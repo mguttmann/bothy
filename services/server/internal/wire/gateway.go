@@ -121,22 +121,17 @@ type GatewayDeps struct {
 	Instance InstanceLoader
 	// Threads is the chat port of the threads (chat.Threads) for focus and typing (M1-66).
 	Threads gatewayapp.Threads
-	// Delivery nil means the hub of M1-65 over the authenticator, the authorizer and catch-up;
-	// tests of the connection pass their own.
-	Delivery gatewayapp.Delivery
 	// Consumers is the cursor port of agents (M2-07); with the hub it gives the consumer engine
-	// and the ack op. Required when Delivery is nil.
+	// and the ack op.
 	Consumers agents.Consumers
 	// Runs is the runs module for the live box (M2-10): the use case of the op run.update
-	// (runs.Runs.Patch) and the delivery reads of the coalescer (runs.LiveBox); nil leaves
-	// run.updated on the immediate path and run.update ends the connection with 4000 (tests of the
-	// connection that never send it).
+	// (runs.Runs.Patch) and the delivery reads of the coalescer (runs.LiveBox).
 	Runs LiveBoxRuns
 	// Invocations is the port runs.Delivery (M2-08), which the consumer engine calls before every
 	// invocation-bearing event on the WebSocket and in the REST poll; nil refuses such events
 	// with an error (fail closed).
 	Invocations runs.Delivery
-	// Presence takes the member agent of the op heartbeat (M2-20); nil leaves it without effect.
+	// Presence takes the member agent of the op heartbeat (M2-20).
 	Presence agents.Presence
 	// Autocomplete is runs.CommandExec, which takes the answers of the op
 	// command.autocomplete_result (M2-17); required while the op is enabled.
@@ -177,19 +172,18 @@ type InstanceLoader interface {
 }
 
 // Gateway is the gateway of an api process: the use cases with the ops of gateway_ops.enabled
-// registered, the WebSocket handler of GET /api/v1/gateway, the hub that the log tail feeds (nil
-// when GatewayDeps.Delivery was given) and the process's kernel/eventlog.EphemeralPublisher, the
-// hub (M1-66), which runs, agents and notify use from M2 and M3 on.
+// registered, the WebSocket handler of GET /api/v1/gateway, the hub that the log tail feeds and
+// the process's kernel/eventlog.EphemeralPublisher, the hub (M1-66), which runs, agents and notify
+// use from M2 and M3 on.
 type Gateway struct {
 	App       *gatewayapp.Gateway
 	Handler   *gatewayws.Handler
 	Hub       *gatewayapp.Hub
 	Publisher eventlog.EphemeralPublisher
-	// Engine is the delivery engine of agent consumers over the hub (M2-07); nil with a given
-	// Delivery. It is the agents.ConsumerFeed of the REST consumer operations.
+	// Engine is the delivery engine of agent consumers over the hub (M2-07). It is the
+	// agents.ConsumerFeed of the REST consumer operations.
 	Engine *gatewayapp.ConsumerEngine
-	// LiveBox is the coalescer of run.updated over the hub (M2-10); nil without a hub or without
-	// GatewayDeps.Runs.
+	// LiveBox is the coalescer of run.updated over the hub (M2-10).
 	LiveBox *gatewayapp.Coalescer
 }
 
@@ -241,9 +235,9 @@ func liveOf(l *statsapp.Live) stats.Live {
 // missing collaborator, an invalid value, an enabled op without a handler or an unknown action.
 func NewGateway(cfg GatewayConfig, d GatewayDeps) (*Gateway, error) {
 	if d.Authenticator == nil || d.Authorizer == nil || d.Nonces == nil || d.Limiter == nil || d.Reads == nil || d.Instance == nil ||
-		d.Threads == nil {
+		d.Threads == nil || d.Consumers == nil || d.Runs == nil || d.Presence == nil {
 		return nil, errors.New("wire: the gateway needs the authenticator, the authorizer, the nonces, the limiter, catch-up and snapshot, " +
-			"the instance and the threads of chat")
+			"the instance, the threads of chat, the consumer cursors and the presence of agents and the live box of runs")
 	}
 	hub, err := newMeasuredHub(cfg, &d)
 	if err != nil {
@@ -279,7 +273,7 @@ func NewGateway(cfg GatewayConfig, d GatewayDeps) (*Gateway, error) {
 	}, gatewayapp.Deps{
 		Authenticator: d.Authenticator, Authorizer: d.Authorizer, Nonces: d.Nonces, Limiter: connectLimiter{l: d.Limiter},
 		Credentials: credentialLimiter{l: d.Limiter},
-		Snapshot:    d.Reads.Snapshot, CatchUp: d.Reads.CatchUp, Epoch: epochSource{d.Instance}, Delivery: d.Delivery,
+		Snapshot:    d.Reads.Snapshot, CatchUp: d.Reads.CatchUp, Epoch: epochSource{d.Instance}, Delivery: hub,
 		Decoder: gatewayws.NewDecoder(schemas, check), Alarm: proofAlarm{alarm}, Clock: d.Clock, Log: orDiscard(d.Log),
 		Threads: d.Threads, OpLimiter: opLimiter{l: d.Limiter}, Publisher: publisher, Metrics: d.Metrics,
 		Consumers: engine, AgentLimiter: agentLimiter{l: d.Limiter}, Presence: d.Presence, Autocomplete: d.Autocomplete, Runs: patcher,
@@ -304,7 +298,21 @@ func NewGateway(cfg GatewayConfig, d GatewayDeps) (*Gateway, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := registerGatewayGauges(gw, h, hub, engine, liveBox); err != nil {
+		return nil, err
+	}
 	return &Gateway{App: gw, Handler: h, Hub: hub, Publisher: publisher, Engine: engine, LiveBox: liveBox}, nil
+}
+
+// registerGatewayGauges registers the operating gauges of the gateway (signals.md 4.1, AUD-Q12)
+// on the global meter provider over the hub, the WebSocket handler, the session store, the
+// consumer engine and the coalescer. The registration lives as long as the process, like
+// bothy.event.fanout.lag.
+func registerGatewayGauges(gw *gatewayapp.Gateway, h *gatewayws.Handler, hub *gatewayapp.Hub, engine *gatewayapp.ConsumerEngine,
+	lb *gatewayapp.Coalescer) error {
+	_, err := gatewaymetrics.RegisterGauges(nil, gatewaymetrics.Gauges{Phases: hub.Phases, Queued: h.Queued, Sessions: gw.Sessions().Len,
+		Consumers: engine.Len, LiveBox: lb.Pending})
+	return err
 }
 
 // opSchemas maps every enabled op to the schema of its body.
@@ -318,15 +326,8 @@ func opSchemas(ops []routes.GatewayOp) map[string]string {
 
 // newLiveBox binds the coalescer of run.updated to the hub (M2-10 design note 9) over the delivery
 // reads of runs and the REST form of the run document (runs/adapters/httpapi.RunREST), so the
-// snapshot equals getRun; nil without a hub or without runs. The patcher of the op run.update is
-// d.Runs, an untyped nil without runs.
+// snapshot equals getRun. The patcher of the op run.update is d.Runs.
 func newLiveBox(cfg GatewayConfig, d GatewayDeps, hub *gatewayapp.Hub) (*gatewayapp.Coalescer, gatewayapp.RunPatcher, error) {
-	if d.Runs == nil {
-		return nil, nil, nil
-	}
-	if hub == nil {
-		return nil, d.Runs, nil
-	}
 	lb, err := hub.BindLiveBox(gatewayapp.LiveBoxConfig{Interval: cfg.CoalesceInterval}, gatewayapp.LiveBoxDeps{Documents: d.Runs, Encode: encodeRun})
 	return lb, d.Runs, err
 }
@@ -340,26 +341,13 @@ func encodeRun(r runs.Run) (json.RawMessage, error) {
 	return json.Marshal(body)
 }
 
-// StartLiveBox runs the coalescer of run.updated (Coalescer.Run) for the life of the process and
-// returns its stop step in the HTTP phase. Without a coalescer the step does nothing.
-func (g *Gateway) StartLiveBox() lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if g.LiveBox != nil {
-			g.LiveBox.Run(ctx)
-		}
-	}()
-	return lifecycle.StopStep{Name: "gateway_live_box", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// StartLiveBox runs the coalescer of run.updated (Coalescer.Run) as a background loop of r for
+// the life of the process and registers its stop step in the HTTP phase. Without a coalescer
+// nothing starts.
+func (g *Gateway) StartLiveBox(r *lifecycle.Runner) {
+	if g.LiveBox != nil {
+		r.Background("gateway_live_box", lifecycle.PhaseHTTP, g.LiveBox.Run)
+	}
 }
 
 // clusterPublisher returns the publisher of the process and the cluster signals of the gateway:
@@ -388,21 +376,14 @@ func registerOps(gw *gatewayapp.Gateway, ops []routes.GatewayOp) error {
 }
 
 // newConsumerEngine builds the delivery engine of agent consumers over the hub (M2-07) and binds
-// it as the delivery of agent sessions; nil without a hub (a given Delivery). Errors: no
-// consumer port with a hub, or an invalid configuration value.
+// it as the delivery of agent sessions. Errors: an invalid configuration value.
 func newConsumerEngine(cfg GatewayConfig, d GatewayDeps, hub *gatewayapp.Hub, signals gatewayapp.ClusterSignals) (*gatewayapp.ConsumerEngine, error) {
-	if hub == nil {
-		return nil, nil
-	}
-	if d.Consumers == nil {
-		return nil, errors.New("wire: the gateway needs the consumer cursors of agents")
-	}
 	e, err := gatewayapp.NewConsumerEngine(gatewayapp.ConsumerConfig{
 		MaxInflight: cfg.MaxInflightEvents, AckTimeout: cfg.AckTimeout, PersistInterval: cfg.AckPersistInterval,
 		IdleWindow: cfg.ResumeWindow, PageSize: cfg.CatchUpPageSize, CursorEvery: cfg.CursorAdvanceEvery,
 		RetryBase: cfg.LogPollInterval, RetryCap: cfg.ReconnectBackoffCap,
 	}, gatewayapp.ConsumerDeps{Consumers: d.Consumers, CatchUp: d.Reads.CatchUp, Position: hub, Hook: rundelivery.Hook{Delivery: d.Invocations},
-		Epoch: epochSource{d.Instance}, Cluster: signals, Clock: d.Clock, Log: orDiscard(d.Log)})
+		Epoch: epochSource{d.Instance}, Cluster: signals, Clock: d.Clock, Log: orDiscard(d.Log), Spans: gatewayws.RunnerSpans{}})
 	if err != nil {
 		return nil, err
 	}
@@ -411,27 +392,13 @@ func newConsumerEngine(cfg GatewayConfig, d GatewayDeps, hub *gatewayapp.Hub, si
 }
 
 // StartConsumerSaver starts the save ticker and REST window sweeper of the agent consumers
-// (ConsumerEngine.Run) and returns its stop step in the HTTP phase; the shutdown of the gateway
-// flushes every held acknowledgement before the connections close (StopConnections). Without an
-// engine the step does nothing.
-func (g *Gateway) StartConsumerSaver() lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background()) // NOSONAR: the stop step calls cancel; see D-M2-07-17.
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if g.Engine != nil {
-			g.Engine.Run(ctx)
-		}
-	}()
-	return lifecycle.StopStep{Name: "gateway_consumers", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// (ConsumerEngine.Run) as a background loop of r and registers its stop step in the HTTP phase;
+// the shutdown of the gateway flushes every held acknowledgement before the connections close
+// (StopConnections). Without an engine nothing starts.
+func (g *Gateway) StartConsumerSaver(r *lifecycle.Runner) {
+	if g.Engine != nil {
+		r.Background("gateway_consumers", lifecycle.PhaseHTTP, g.Engine.Run)
+	}
 }
 
 // newMeasuredHub sets the gateway metrics of d (adapters/otelmetrics on the global meter
@@ -447,8 +414,8 @@ func newMeasuredHub(cfg GatewayConfig, d *GatewayDeps) (*gatewayapp.Hub, error) 
 	}
 	d.Metrics = gatewayapp.Measured(d.Metrics, d.Measure)
 	hub, err := newHub(cfg, d)
-	if err != nil || hub == nil {
-		return hub, err
+	if err != nil {
+		return nil, err
 	}
 	if _, err := gatewaymetrics.RegisterFanoutLag(nil, hub.FanoutLag); err != nil {
 		return nil, err
@@ -456,22 +423,13 @@ func newMeasuredHub(cfg GatewayConfig, d *GatewayDeps) (*gatewayapp.Hub, error) 
 	return hub, nil
 }
 
-// newHub builds the hub of M1-65 and makes it the delivery of d when d brings none; otherwise it
-// returns nil (tests of the connection pass their own delivery).
+// newHub builds the hub of M1-65, the delivery of the gateway.
 func newHub(cfg GatewayConfig, d *GatewayDeps) (*gatewayapp.Hub, error) {
-	if d.Delivery != nil {
-		return nil, nil
-	}
-	h, err := gatewayapp.NewHub(gatewayapp.HubConfig{
+	return gatewayapp.NewHub(gatewayapp.HubConfig{
 		QueueMax: cfg.OutboundQueueMax, PageSize: cfg.CatchUpPageSize, CursorEvery: cfg.CursorAdvanceEvery,
 		RetryBase: cfg.LogPollInterval, RetryCap: cfg.ReconnectBackoffCap, PayloadMax: cfg.PayloadMax,
 	}, gatewayapp.HubDeps{Authenticator: d.Authenticator, Authorizer: d.Authorizer, CatchUp: d.Reads.CatchUp, Log: orDiscard(d.Log),
-		Clock: d.Clock, Metrics: d.Metrics})
-	if err != nil {
-		return nil, err
-	}
-	d.Delivery = h
-	return h, nil
+		Clock: d.Clock, Metrics: d.Metrics, Spans: gatewayws.RunnerSpans{}})
 }
 
 // Mount mounts the gateway route on mux through chain (only the outer steps run for it, see
@@ -480,24 +438,10 @@ func (g *Gateway) Mount(mux Mux, chain *httpserver.Chain) {
 	mux.Handle(gatewayPattern, chain.Wrap(GatewayOperation(), g.Handler))
 }
 
-// StartSweeper starts the sweeper of the gateway sessions and returns its stop step, which ends
-// it in the HTTP phase.
-func (g *Gateway) StartSweeper() lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		g.App.Sessions().Run(ctx)
-	}()
-	return lifecycle.StopStep{Name: "gateway_sessions", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// StartSweeper starts the sweeper of the gateway sessions as a background loop of r and
+// registers its stop step, which ends it in the HTTP phase.
+func (g *Gateway) StartSweeper(r *lifecycle.Runner) {
+	r.Background("gateway_sessions", lifecycle.PhaseHTTP, g.App.Sessions().Run)
 }
 
 // frameValidator compiles the schemas of the enabled gateway ops once per process, like the

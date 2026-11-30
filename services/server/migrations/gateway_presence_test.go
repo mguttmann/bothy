@@ -47,3 +47,26 @@ func TestMigrationGatewayPresence(t *testing.T) {
 		t.Fatalf("relpersistence %q, want u (UNLOGGED)", persistence)
 	}
 }
+
+// TestMigrationGatewayPresenceNodes holds gateway_presence_nodes against
+// docs/spec/03-data-model.md section 4.16 (AUD-PKG-Q12-server-gateway-notify-terminal): the
+// columns with their defaults, the primary key, no foreign key and the persistence UNLOGGED.
+func TestMigrationGatewayPresenceNodes(t *testing.T) {
+	t.Parallel()
+	db := pgtest.New(t)
+	conn := db.SuperConn(t)
+	cols := []principalColumn{{"node_id", "uuid", false, ""}, {"updated_at", "timestamp with time zone", false, "now()"}}
+	if got := principalColumns(t, conn, "gateway_presence_nodes"); !reflect.DeepEqual(got, cols) {
+		t.Errorf("columns:\n got %+v\nwant %+v", got, cols)
+	}
+	if cons := principalConstraints(t, conn, "gateway_presence_nodes"); !reflect.DeepEqual(cons, []string{"PRIMARY KEY (node_id)"}) {
+		t.Errorf("constraints: %q", cons)
+	}
+	var persistence string
+	if err := conn.QueryRow(context.Background(), `SELECT relpersistence::text FROM pg_class WHERE relname = 'gateway_presence_nodes'`).Scan(&persistence); err != nil {
+		t.Fatal(err)
+	}
+	if persistence != "u" {
+		t.Fatalf("relpersistence %q, want u (UNLOGGED)", persistence)
+	}
+}

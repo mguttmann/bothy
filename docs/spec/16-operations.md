@@ -647,7 +647,7 @@ Level 2 of the scaling path ([02-architecture.md](02-architecture.md), section 1
    a client on one node.
 4. Rolling updates replace one api node after the other; migrations follow expand and contract
    (section 10). A stopped node deletes its rows of `gateway_presence`; a crashed one's rows are
-   ignored after `cluster.presence_ttl`.
+   ignored after `cluster.presence_ttl` without a refresh of its row in `gateway_presence_nodes`.
 5. The guide is [docs/operations/multi-node.md](../operations/multi-node.md); the Compose
    example is the overlay `infra/compose/compose.multi-node.yaml`.
 
@@ -1299,7 +1299,7 @@ A relocation is a restore on a different target without data loss:
    maintenance`. The side writes of `last_seen_at` and `last_used_at` of app sessions, devices
    and API tokens and the own measurement (`stats_minutes`) are dropped; a console session keeps
    its idle clock, because a console logged out in the window could not log in again. In the `worker` only the
-   consumers `push` and `webhooks`, the queue `delivery` and the job `runs.cancel_timeout` run; a
+   consumers `push` and `webhooks`, the queues `delivery` and `push` and the job `runs.cancel_timeout` run; a
    job of another kind on the queue `maintenance` waits `server.maintenance_retry_after` and is
    looked at again without using an attempt. The delivery of an invocation to an agent waits too,
    unless its run is running: the agent's consumer stops before it and receives it after the mode,

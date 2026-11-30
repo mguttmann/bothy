@@ -29,7 +29,7 @@ the assembly of `bothy serve` (M1-11). Only `cmd` imports it.
 | `wiring.go` | `moduleWiring` and the list `moduleWirings`: how each module plugs into `bothy serve` (PL/28) |
 | `module_<name>.go` | one file per wired module of `architecture/modules.yaml`: its state in `server`, its start parts with their order keys, handlers, route bindings, mounts and jobs |
 | `setup.go` | `InstallSetupGate` and `RouteActions` (the setup gate over the instance row, M1-37); `Setup` (`NewSetup`, `BootstrapOwner`, `IssueRecoveryCode`, `Close`): the parts of the server `bothy setup` needs, as `bothy_app` |
-| `restore.go` | `RestoreFinalize` (`NewRestoreFinalize`, `Finalize`, `Close`): `bothy restore finalize` as `database.user` (the schema owner) over the modules of a server of the internal role `restore` (`restore_modules.go`, M7-07: the start parts from the secrets to privacy without listeners, River work, consumers or measurement, an insert-only job runtime, `lifecycle.Runner.Shutdown` on `Close`), so the deletion journal applies through the normal deletion use cases; `NewRestoreService` (with the port `instanceapp.DeletionJournal`, `Privacy.RestoreJournal`), `RestoreCursors` (the cursor ports of agents, apps and sync, in this order), `ParseRelocationManifest` (`backup_manifest.v2`, v1 too); the start lock `checkRestoreGuard` with the readiness check `restore_not_finalized` and `database.restore_guard`; while it holds, `whileFinalized` skips the steps `log_tail`, `agent_presence`, `jobs`, `event_consumers` and `public_listener`, and the terminal reconcile of `routes` waits too (M7-04, R-DM-50, D-M7-04-7) |
+| `restore.go` | `RestoreFinalize` (`NewRestoreFinalize`, `Finalize`, `Close`): `bothy restore finalize` as `database.user` (the schema owner) over the modules of a server of the internal role `restore` (`restore_modules.go`, M7-07: the start parts marked `restoreRuns`, from the secrets to privacy without listeners, River work, consumers or measurement, an insert-only job runtime, `lifecycle.Runner.Shutdown` on `Close`), so the deletion journal applies through the normal deletion use cases; `NewRestoreService` (with the port `instanceapp.DeletionJournal`, `Privacy.RestoreJournal`), `RestoreCursors` (the cursor ports of agents, apps and sync, in this order), `ParseRelocationManifest` (`backup_manifest.v2`, v1 too); the start lock `checkRestoreGuard` with the readiness check `restore_not_finalized` and `database.restore_guard`; while it holds, `whileFinalized` skips the steps `log_tail`, `agent_presence`, `jobs`, `event_consumers` and `public_listener`, and the terminal reconcile of `routes` waits too (M7-04, R-DM-50, D-M7-04-7) |
 | `switchlog.go` | the process logger that follows the switch from stdout JSON to the telemetry logger |
 
 ## Serve assembly
@@ -164,8 +164,10 @@ behind `headroomRecorder`, which records the gauge `bothy.event.partition.headro
 
 Each module wires itself in its own file `module_<name>.go` (PL/28): a function `<name>Wiring`
 returns its `moduleWiring`, listed once in `moduleWirings` (`wiring.go`). A part names its start
-step and an order key; parts of one step with adjacent keys form one start component (the step
-`chat` runs the parts of chat, messaging, runs, sync, agents, notify and stats), and `serve.go`
+step, an order key and whether it runs in `bothy restore finalize` (`restore: restoreRuns` or
+`restoreSkips`; `checkParts` refuses a part that states neither, `TestRestoreStartSequence` pins
+that role); parts of one step with adjacent keys form one start component (the step
+`chat` runs the parts of chat, files, messaging, billing, runs, sync, agents, notify, stats and the importer; files comes right after chat, so the later parts take its ports as built), and `serve.go`
 only iterates. New wiring code goes into the file of its module, not into `serve.go`; a new
 module adds its file and one line in `moduleWirings` and leaves `notWiredYet` of
 `wiring_internal_test.go`, which checks that every module of the register is wired exactly once.

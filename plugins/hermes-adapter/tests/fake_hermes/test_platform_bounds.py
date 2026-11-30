@@ -1,0 +1,320 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Waits with an end, callbacks without a guessed thread, bounded state, and the Hermes internals.
+
+Each probe runs `ServerPlatform` in the pinned Hermes without a gateway
+(AUD-PKG-Q20-hermes-adapter):
+
+* #1306: the wait for Hermes' startup restore ends at ``hermes_adapter.ready_timeout`` (also for
+  a runner without the restore flag), and the wait for a turn's completion ends once Hermes runs
+  nothing for the thread's session at two looks ``hermes_adapter.turn_check_interval`` apart;
+  the platform is connected only once the server's event source is ready.
+* #1307: a callback without a thread in its metadata or in Hermes' session variable belongs to
+  no thread, also when the process knows exactly one thread of the channel.
+* #1308: the thread sources are bounded, a run's context leaves the process after the turn, and
+  sessions past the store's retention leave the platform's maps.
+* #1165: every Hermes internal the adapter uses exists in the pinned version, and a missing one
+  is named.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+
+from fake_hermes_kit import HermesWorld, _bare_env
+
+_PROBE = """
+import asyncio, json, sys, tempfile, uuid
+from pathlib import Path
+from types import SimpleNamespace
+from gateway.config import Platform, PlatformConfig
+from gateway.run import GatewayRunner
+import bothy_hermes_adapter.platform as module
+from bothy_hermes_adapter.context_format import ComposedUserSide, UserSideContext
+from bothy_hermes_adapter.runtime import TurnOutcome, TurnRequest
+from bothy_hermes_adapter.store import SESSION_RETENTION_SECONDS, CallbackStore
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://example.invalid/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": "/nonexistent/token",
+    "hermes_adapter.ready_timeout": "300ms",
+    "hermes_adapter.turn_check_interval": "50ms",
+}
+C, T = uuid.uuid4(), uuid.uuid4()
+
+
+class Handler:
+    def __init__(self):
+        self.calls = []
+
+    def on_draft(self, thread, text):
+        self.calls.append(["draft", str(thread)])
+
+    def on_status(self, thread, text):
+        self.calls.append(["status", str(thread)])
+
+    def on_tool_event(self, thread, *args):
+        self.calls.append(["tool", str(thread)])
+
+    async def on_edit(self, thread, message_id, text, finalize):
+        self.calls.append(["edit", str(thread)])
+        return True
+
+    async def on_file(self, thread, path, kind, caption, name):
+        self.calls.append(["file", str(thread)])
+        return SimpleNamespace(message_id="m", error=None)
+
+    async def on_card(self, thread, request):
+        self.calls.append(["card", str(thread)])
+        return True
+
+
+def turn(thread, user_side=None):
+    return TurnRequest(
+        run_id=uuid.uuid4(), thread_id=thread, channel_id=C, user_id=uuid.uuid4(),
+        user_name="p", message_id=uuid.uuid4(), user_text="hi",
+        user_side=user_side or UserSideContext(),
+    )
+
+
+async def main():
+    out = {}
+    p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+    assert p.settings is not None, p.config_error
+    loop = p._loop = asyncio.get_running_loop()
+
+    # 1165: the internals of the pinned version, and a Hermes without them.
+    out["missing_pin"] = module.hermes_internals_missing(GatewayRunner, p)
+    out["missing_none"] = module.hermes_internals_missing(None, SimpleNamespace())
+
+    # 1306: the restore wait ends; fail closed without the flag; a ready runner passes.
+    for name, runner in (
+        ("restoring", SimpleNamespace(_startup_restore_in_progress=True)),
+        ("no_flag", SimpleNamespace()),
+        ("ready", SimpleNamespace(_startup_restore_in_progress=False)),
+    ):
+        p.gateway_runner = runner
+        try:
+            await asyncio.wait_for(p._hermes_ready(), 5)
+            out[name] = "ready"
+        except TimeoutError:
+            out[name] = "timeout"
+
+    # 1306: connected only when the event source is ready.
+    out["connected_before"] = p.is_connected
+    p._source_ready()
+    out["connected_after"] = p.is_connected
+
+    # 1306: a turn whose completion never comes while Hermes runs nothing for the session.
+    running = {"value": False}
+    p.gateway_runner = SimpleNamespace(
+        _session_key_for_source=lambda source: "k",
+        _is_session_running=lambda key: running["value"],
+    )
+    p._remember_source(turn(T))
+
+    async def accepted_only(event):
+        event._gateway_accepted = True
+
+    p.handle_message = accepted_only
+    event = p._event(T, "hi", control=False)
+    out["lost_turn"] = str(await asyncio.wait_for(p._dispatch(event), 5))
+    running["value"] = True
+    try:
+        await asyncio.wait_for(p._dispatch(p._event(T, "hi", control=False)), 0.5)
+        out["busy_turn"] = "ended"
+    except TimeoutError:
+        out["busy_turn"] = "waits"
+
+    async def dropped(event):
+        return None
+
+    p.handle_message = dropped
+    out["dropped_turn"] = str(await asyncio.wait_for(p._dispatch(p._event(T, "x")), 5))
+
+    # 1307: no metadata, no session variable: no thread, though the channel has one thread.
+    h = p.handler = Handler()
+    out["thread_without"] = p._thread(str(C)) is None
+    out["thread_meta"] = str(p._thread(str(C), {"thread_id": str(T)})) == str(T)
+    draft = await p.send_draft(str(C), 1, "x")
+    edit = await p.edit_message(str(C), "m-1", "x")
+    p.set_status_text(str(C), "working")
+    p.format_tool_event(SimpleNamespace(chat_id=str(C), preview="ls"))
+    doc = await p.send_document(str(C), "/etc/hosts")
+    card = await p.send_clarify(str(C), "Which?", ["a"], "c1", "k")
+    await asyncio.sleep(0)
+    out["unrouted"] = list(h.calls)
+    out["results"] = [draft.success, edit.success, doc.success, card.success]
+    await p.send_draft(str(C), 1, "x", metadata={"thread_id": str(T)})
+    out["routed"] = h.calls
+
+    # 1308: the sources are bounded.
+    for _ in range(module._KNOWN_MESSAGES + 5):
+        p._remember_source(turn(uuid.uuid4()))
+    out["sources"] = len(p._sources)
+
+    # 1308: the context leaves the process after the turn, taken or not; the rules stay.
+    side = ComposedUserSide("RULES", "MESSAGE TEXT")
+    p._user_side = lambda request: side
+    taken = {}
+
+    async def takes(event):
+        taken["first"] = p._user_side_context(T)
+        return TurnOutcome.COMPLETED
+
+    async def skips(event):
+        return TurnOutcome.FAILED
+
+    for name, dispatch in (("taken", takes), ("skipped", skips)):
+        p._dispatch = dispatch
+        await p.start_turn(turn(T))
+        kept = p._user_sides[T]
+        out[f"side_{name}"] = [kept[0].instructions, kept[0].context, kept[1]]
+    out["first_context"] = taken["first"]
+    out["later_context"] = p._user_side_context(T)
+
+    # 1308: a session past the store's retention leaves the maps with its row.
+    store = CallbackStore(Path(tempfile.mkdtemp()) / "hermes.sqlite3")
+    old = uuid.uuid4()
+    await store.put_session(old, "s-old", None, now=1000.0)
+    p._sessions[old], p._parents[old] = "s-old", "s-parent"
+    p._sessions[T] = "s-new"
+    await p._put_session(store, T, "s-new", None)
+    out["sessions"] = sorted(str(t) == str(T) for t in p._sessions)
+    out["parents"] = len(p._parents)
+    await store.close()
+    print(json.dumps(out))
+
+
+asyncio.run(main())
+"""
+
+
+# Hermes' own start (`GatewayRunner._start_aggregate_connect_results`, the path that stamps the
+# platform status after ``connect`` returned) against a `ServerPlatform` whose SDK loop still
+# waits for the restore: Hermes publishes it ``retrying``, and ``connected`` only after the
+# server's event source is ready (AUD-PKG-Q20/1). A disconnect during the restore wait ends it.
+_CONNECT_PROBE = """
+import asyncio, json, os, sys, tempfile, uuid
+from pathlib import Path
+from types import SimpleNamespace
+from gateway.config import Platform, PlatformConfig
+from gateway.run import GatewayRunner
+import bothy_hermes_adapter.platform as module
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+token = Path(tempfile.mkdtemp()) / "token"
+token.write_text("t" * 40)
+os.chmod(token, 0o600)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://127.0.0.1:9/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": str(token),
+}
+
+
+async def stamped(p):
+    published = []
+    runner = SimpleNamespace(
+        _publish_primary_adapter=lambda platform, adapter: None,
+        _update_platform_runtime_status=lambda platform, **kw: published.append(
+            [kw.get("platform_state"), kw.get("error_message") is not None]
+        ),
+        _safe_adapter_disconnect=None,
+    )
+    await GatewayRunner._start_aggregate_connect_results(
+        runner, [(Platform(KEY), p, None, "ok", None)], [], []
+    )
+    return published
+
+
+async def main():
+    out = {}
+    p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+    assert p.settings is not None, p.config_error
+
+    async def agent_id(settings, credentials):
+        return uuid.uuid4()
+
+    p._agent_id = agent_id
+    # A restore that does not end keeps the SDK loop from reaching the server.
+    p.gateway_runner = SimpleNamespace(_startup_restore_in_progress=True)
+    out["connect"] = await asyncio.wait_for(p.connect(), 20)
+    out["waiting"] = [p.is_connected, p.send_path_degraded, await stamped(p)]
+    p._source_ready()
+    out["ready"] = [p.is_connected, p.send_path_degraded, await stamped(p)]
+    await asyncio.wait_for(p.disconnect(), 10)
+    out["disconnected"] = [p.is_connected, p.send_path_degraded]
+    out["reconnect"] = await asyncio.wait_for(p.connect(is_reconnect=True), 20)
+    out["rewaiting"] = [p.is_connected, p.send_path_degraded]
+    await asyncio.wait_for(p.disconnect(), 10)
+    print(json.dumps(out))
+
+
+asyncio.run(main())
+"""
+
+
+def test_hermes_shows_the_platform_connected_only_when_the_source_is_ready(
+    world: HermesWorld,
+) -> None:
+    out = _probe(world, _CONNECT_PROBE)
+    assert out["connect"] is True
+    assert out["waiting"] == [False, True, [["retrying", True]]]
+    assert out["ready"] == [True, False, [["connected", False]]]
+    assert out["disconnected"] == [False, False]
+    assert out["reconnect"] is True
+    assert out["rewaiting"] == [False, True]
+
+
+def _probe(world: HermesWorld, script: str = _PROBE) -> dict[str, object]:
+    out = subprocess.run(
+        [str(world.python), "-c", script, "probe"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**_bare_env(), "HOME": str(world.root / "probe-home")},
+        timeout=120,
+    )
+    assert out.returncode == 0, out.stderr[-3000:]
+    found: dict[str, object] = json.loads(out.stdout.strip().splitlines()[-1])
+    return found
+
+
+def test_platform_waits_callbacks_state_and_internals(world: HermesWorld) -> None:
+    out = _probe(world)
+    # 1165
+    assert out["missing_pin"] == []
+    assert out["missing_none"] == [
+        "GatewayRunner._startup_restore_in_progress",
+        "GatewayRunner._session_key_for_source",
+        "GatewayRunner._is_session_running",
+        "GatewayRunner._enrich_message_with_transcription",
+        "BasePlatformAdapter._session_tasks",
+    ]
+    # 1306
+    assert (out["restoring"], out["no_flag"], out["ready"]) == ("timeout", "timeout", "ready")
+    assert (out["connected_before"], out["connected_after"]) == (False, True)
+    assert out["lost_turn"] == "failed"
+    assert out["busy_turn"] == "waits"
+    assert out["dropped_turn"] == "failed"
+    # 1307
+    assert out["thread_without"] is True
+    assert out["thread_meta"] is True
+    assert out["unrouted"] == []
+    assert out["results"] == [True, False, False, False]
+    assert [c[0] for c in out["routed"]] == ["draft"]  # type: ignore[union-attr]
+    # 1308
+    assert out["sources"] == 4096
+    assert out["side_taken"] == ["RULES", "", True]
+    assert out["side_skipped"] == ["RULES", "", True]
+    assert out["first_context"] == {"context": "RULES\n\nMESSAGE TEXT"}
+    assert out["later_context"] == {"context": "RULES"}
+    assert out["sessions"] == [True]
+    assert out["parents"] == 0

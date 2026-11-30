@@ -75,7 +75,8 @@ func (h ReminderHandler) Work(ctx context.Context, _ jobs.Job[ExpiryReminder]) e
 }
 
 // Register registers both jobs on the queue maintenance and adds them as periodic jobs with
-// interval (authz.expiry_sweep_interval). e may be nil where no job runs (tests of the
+// interval (authz.expiry_sweep_interval), also at the start of a leader (RunOnStart, platform/jobs
+// README rule 8). e may be nil where no job runs (tests of the
 // registration); a worker always passes it. Errors: an interval that is not positive, or the
 // first rejected registration.
 func Register(reg *jobs.Registry, e Expiry, interval time.Duration) error {
@@ -89,8 +90,8 @@ func Register(reg *jobs.Registry, e Expiry, interval time.Duration) error {
 	if err := jobs.Register[ExpiryReminder](reg, ReminderHandler{Expiry: e}, opts); err != nil {
 		return err
 	}
-	if err := reg.AddPeriodic(jobs.PeriodicJob{Args: ExpirySweep{}, Interval: interval}); err != nil {
+	if err := reg.AddPeriodic(jobs.PeriodicJob{Args: ExpirySweep{}, Interval: interval, RunOnStart: true}); err != nil {
 		return err
 	}
-	return reg.AddPeriodic(jobs.PeriodicJob{Args: ExpiryReminder{}, Interval: interval})
+	return reg.AddPeriodic(jobs.PeriodicJob{Args: ExpiryReminder{}, Interval: interval, RunOnStart: true})
 }

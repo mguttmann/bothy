@@ -295,8 +295,7 @@ func (p *program) start(req request) (answer, error) {
 		p.t.Cleanup(func() { _ = f.Close() })
 	}
 	p.dir = req.Dir
-	p.cfg = harness.RaisedRateLimits()
-	maps.Copy(p.cfg, req.Config)
+	p.cfg = startConfig(req.Config)
 	if err := p.openFront(req.AppFront); err != nil {
 		return nil, err
 	}
@@ -333,6 +332,26 @@ func (p *program) start(req request) (answer, error) {
 	}
 	return a, nil
 }
+
+// startConfig returns the configuration of start: the raised rate limits and the raised consumer
+// limit, with the keys of the request over them. The real-server suites run every test with a
+// consumer name of its own against one server and one agent (Lotse), so more than the default 16
+// names of agent.max_consumers (04 section 15.1 item 6) would close the consumer of every later
+// test with 4018 consumer_limit_reached (AUD-PKG-Q12-server-gateway-notify-terminal); a suite that
+// tests the limit passes its own value.
+func startConfig(req map[string]string) map[string]string {
+	cfg := harness.RaisedRateLimits()
+	cfg[keyMaxConsumers] = raisedMaxConsumers
+	maps.Copy(cfg, req)
+	return cfg
+}
+
+// keyMaxConsumers is the consumer limit per agent; raisedMaxConsumers is its largest allowed
+// value (internal/wire/configkeys_agents.go).
+const (
+	keyMaxConsumers    = "agent.max_consumers"
+	raisedMaxConsumers = "10000"
+)
 
 // options are the harness options of every generation: the configuration of start and the
 // forwarder origin as server.public_url. Once the harness has chosen the listener of the

@@ -691,7 +691,8 @@ func TestConsumerShutdownFinishesRound(t *testing.T) {
 	if got := e.cursor(t, sync.ConsumerWebhooks); got != 5 {
 		t.Fatalf("cursor after the stop = %d, want the full batch 5 committed", got)
 	}
-	time.Sleep(300 * time.Millisecond)
+	// Stop returned only after every loop of the runner ended (#1092: the observable end instead
+	// of a fixed wait), so a round after Stop would have run before this check.
 	if counting.rounds.Load() != rounds || e.cursor(t, sync.ConsumerWebhooks) != 5 {
 		t.Fatal("a round ran after Stop although the batch was full")
 	}

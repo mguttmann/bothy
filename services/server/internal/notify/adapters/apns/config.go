@@ -17,8 +17,9 @@ type Config struct {
 	// Topics is push.apns.topics, the bundle IDs an apns-topic may name.
 	Topics []string
 	// JWTRefreshInterval is push.apns.jwt_refresh_interval (the loader keeps it within 20 to 60
-	// minutes); Retry5xxDelay is push.apns.retry_5xx_delay; TTL is push.ttl.
-	JWTRefreshInterval, Retry5xxDelay, TTL time.Duration
+	// minutes); ConfigErrorPause is push.apns.config_error_pause; Retry5xxDelay is
+	// push.apns.retry_5xx_delay; TTL is push.ttl.
+	JWTRefreshInterval, ConfigErrorPause, Retry5xxDelay, TTL time.Duration
 	// TimeSensitiveEnabled is push.apns.time_sensitive_enabled.
 	TimeSensitiveEnabled bool
 }

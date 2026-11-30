@@ -295,7 +295,8 @@ func TestMaintenance_SecondLine(t *testing.T) {
 }
 
 // TestMaintenance_WorkerOnlyDeliveries (02 12.2): in maintenance mode the worker runs a job of the
-// queue delivery and runs.cancel_timeout; a job of another kind on the queue maintenance and a job
+// queue delivery and runs.cancel_timeout (the jobs notify.push_send it inserts run on the queue
+// push); a job of another kind on the queue maintenance and a job
 // of the queue default stay unfinished, no periodic job of another kind is inserted, and the
 // consumer push follows the log.
 func TestMaintenance_WorkerOnlyDeliveries(t *testing.T) {
@@ -319,7 +320,7 @@ func TestMaintenance_WorkerOnlyDeliveries(t *testing.T) {
 		[]int64{cleanup, expiry}); n != 0 {
 		t.Fatalf("%d paused jobs ran", n)
 	}
-	if n := w.count(`SELECT count(*) FROM jobs.river_job WHERE created_at > $1::timestamptz AND NOT (id = ANY($2)) AND queue <> 'delivery'`,
+	if n := w.count(`SELECT count(*) FROM jobs.river_job WHERE created_at > $1::timestamptz AND NOT (id = ANY($2)) AND queue NOT IN ('delivery', 'push')`,
 		since, []int64{delivery, cancel, cleanup, expiry}); n != 0 {
 		t.Fatalf("%d jobs of other queues were inserted in maintenance mode", n)
 	}

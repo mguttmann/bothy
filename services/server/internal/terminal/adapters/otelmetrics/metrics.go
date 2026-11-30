@@ -3,7 +3,8 @@
 // Package otelmetrics is the metrics adapter of the terminal module (M2-44, D-W-105, M2-46): the
 // four instruments of docs/observability/signals.md 4.3a through the declarations of the metric
 // registry, each with a closed attribute set and never an ID of a person or a host name:
-// bothy.terminal.relay.unpaired (bothy.terminal.side), bothy.terminal.sessions.closed
+// bothy.terminal.relay.unpaired (bothy.terminal.side), bothy.terminal.relay.callback_failures
+// (bothy.terminal.callback), bothy.terminal.sessions.closed
 // (bothy.reason), bothy.terminal.sessions.active (bothy.terminal.state) and
 // bothy.terminal.hosts.connected (none). It implements app.Metrics and app.SessionMetrics.
 //
@@ -27,6 +28,8 @@ import (
 // Metrics are the instruments of the terminal module.
 type Metrics struct {
 	unpaired, closed *metrics.Counter
+	// callbackFailures counts the failed calls of the relay into the use cases (srv-terminal-4).
+	callbackFailures *metrics.Counter
 	active, hosts    *metrics.UpDownCounter
 	// relayBytes and relayMessages count the forwarded messages of computer sessions (CU-04).
 	relayBytes, relayMessages *metrics.Counter
@@ -42,6 +45,10 @@ var (
 // in otel.Setup. Errors: those of the meter provider.
 func New(mp metric.MeterProvider) (*Metrics, error) {
 	unpaired, err := metrics.NewCounter(mp, metrics.TerminalRelayUnpaired, nil)
+	if err != nil {
+		return nil, fmt.Errorf("otelmetrics: %w", err)
+	}
+	callbackFailures, err := metrics.NewCounter(mp, metrics.TerminalRelayCallbackFailures, nil)
 	if err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)
 	}
@@ -65,7 +72,7 @@ func New(mp metric.MeterProvider) (*Metrics, error) {
 	if err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)
 	}
-	return &Metrics{unpaired: unpaired, closed: closed, active: active, hosts: hosts, relayBytes: relayBytes, relayMessages: relayMessages}, nil
+	return &Metrics{unpaired: unpaired, callbackFailures: callbackFailures, closed: closed, active: active, hosts: hosts, relayBytes: relayBytes, relayMessages: relayMessages}, nil
 }
 
 // ComputerRelayed implements wsrelay.ComputerMetrics: the length of one forwarded message of a
@@ -93,4 +100,9 @@ func (m *Metrics) HostsConnected(ctx context.Context, delta int64) {
 // RelayUnpaired implements app.Metrics.
 func (m *Metrics) RelayUnpaired(ctx context.Context, side domain.Side) {
 	m.unpaired.Add(ctx, 1, string(side))
+}
+
+// RelayCallbackFailed implements app.Metrics.
+func (m *Metrics) RelayCallbackFailed(ctx context.Context, callback string) {
+	m.callbackFailures.Add(ctx, 1, callback)
 }

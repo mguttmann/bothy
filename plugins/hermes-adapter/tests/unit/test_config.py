@@ -69,6 +69,7 @@ def test_config_defaults_and_values() -> None:
         ("hermes_adapter.consumer", "-x"),
         ("hermes_adapter.max_message_bytes", 0),
         ("hermes_adapter.attachment_text_max_bytes", "many"),
+        ("hermes_adapter.inbound_file_max_bytes", 0),
         ("hermes_adapter.max_message_bytes", True),
         ("sdk.retry_max_attempts", "zero"),
         ("hermes_adapter.server_url", ""),
@@ -76,6 +77,9 @@ def test_config_defaults_and_values() -> None:
         ("hermes_adapter.background_settle", 0),
         ("hermes_adapter.background_progress_interval", True),
         ("hermes_adapter.followup_file_wait", "later"),
+        ("hermes_adapter.ready_timeout", 0),
+        ("hermes_adapter.turn_check_interval", "often"),
+        ("hermes_adapter.mode_check_timeout", -1),
     ],
 )
 def test_config_rejects_invalid_values(key: str, value: Any) -> None:
@@ -138,6 +142,16 @@ def test_max_message_bytes_default_matches_server() -> None:
     )
 
 
+def test_inbound_file_max_bytes_default_matches_server() -> None:
+    from bothy_hermes_adapter.defaults import DEFAULT_INBOUND_FILE_MAX_BYTES
+
+    assert int(_default_of("file.max_upload_bytes")) == DEFAULT_INBOUND_FILE_MAX_BYTES
+    assert int(_default_of("hermes_adapter.inbound_file_max_bytes")) == (
+        DEFAULT_INBOUND_FILE_MAX_BYTES
+    )
+    assert load_settings(_extra()).inbound_file_max_bytes == DEFAULT_INBOUND_FILE_MAX_BYTES
+
+
 def test_background_durations() -> None:
     from bothy_sdk.settings import parse_duration
 
@@ -146,9 +160,15 @@ def test_background_durations() -> None:
         DEFAULT_BACKGROUND_PROGRESS_INTERVAL,
         DEFAULT_BACKGROUND_SETTLE,
         DEFAULT_FOLLOWUP_FILE_WAIT,
+        DEFAULT_MODE_CHECK_TIMEOUT,
+        DEFAULT_READY_TIMEOUT,
+        DEFAULT_TURN_CHECK_INTERVAL,
     )
 
     settings = load_settings(_extra())
+    assert settings.ready_timeout == DEFAULT_READY_TIMEOUT
+    assert settings.turn_check_interval == DEFAULT_TURN_CHECK_INTERVAL
+    assert settings.mode_check_timeout == DEFAULT_MODE_CHECK_TIMEOUT
     assert settings.followup_file_wait == DEFAULT_FOLLOWUP_FILE_WAIT
     assert settings.background_poll_interval == DEFAULT_BACKGROUND_POLL_INTERVAL
     assert settings.background_settle == DEFAULT_BACKGROUND_SETTLE
@@ -158,6 +178,9 @@ def test_background_durations() -> None:
         ("hermes_adapter.background_settle", DEFAULT_BACKGROUND_SETTLE),
         ("hermes_adapter.background_progress_interval", DEFAULT_BACKGROUND_PROGRESS_INTERVAL),
         ("hermes_adapter.followup_file_wait", DEFAULT_FOLLOWUP_FILE_WAIT),
+        ("hermes_adapter.ready_timeout", DEFAULT_READY_TIMEOUT),
+        ("hermes_adapter.turn_check_interval", DEFAULT_TURN_CHECK_INTERVAL),
+        ("hermes_adapter.mode_check_timeout", DEFAULT_MODE_CHECK_TIMEOUT),
     ):
         assert parse_duration(_default_of(key)) == value
     # The progress must come before the server's stall notice (09 5.5).

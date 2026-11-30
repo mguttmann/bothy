@@ -13,7 +13,7 @@ type writeKey struct{}
 // overlooked write with SQLSTATE 25006. Only the exceptions of ADR 0065 item 4 set it: the HTTP
 // stage of maintenance mode for a request whose action is an exception, the gateway for the
 // fencing column of an agent consumer, and the worker for the consumers push and webhooks, the
-// queue delivery and the job runs.cancel_timeout. Outside maintenance mode it changes nothing.
+// queues delivery and push and the job runs.cancel_timeout. Outside maintenance mode it changes nothing.
 // The mark survives Detach, so a denial written after a rollback stays exempt too.
 //
 // Example:

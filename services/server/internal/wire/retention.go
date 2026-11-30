@@ -178,16 +178,18 @@ func registerRetentionJobs(reg *jobs.Registry, r *RetentionJobs, interval time.D
 	return registerRetentionJob[retention.OpsJob](reg, r, retention.ClassOps, interval)
 }
 
-// registerRetentionJob registers the handler of one class and its periodic job.
+// registerRetentionJob registers the handler of one class and its periodic job, which also runs at
+// the start of a leader (RunOnStart, platform/jobs README rule 8).
 func registerRetentionJob[A jobs.Args](reg *jobs.Registry, r *RetentionJobs, c retention.Class, interval time.Duration) error {
 	var args A
 	if err := jobs.Register[A](reg, retentionHandler[A]{jobs: r, class: c}, jobs.HandlerOptions{
-		// The run bounds itself with retention.job_interval (retention.Run), so River sets none.
-		Queue: jobs.QueueMaintenance, Timeout: -1,
+		// The run bounds itself with retention.job_interval (retention.Run), its own bound
+		// (platform/jobs README rule 7).
+		Queue: jobs.QueueMaintenance, SelfBound: interval,
 	}); err != nil {
 		return err
 	}
-	return reg.AddPeriodic(jobs.PeriodicJob{Args: args, Interval: interval})
+	return reg.AddPeriodic(jobs.PeriodicJob{Args: args, Interval: interval, RunOnStart: true})
 }
 
 // retentionModules returns the job modules with an empty participant registry and the bound

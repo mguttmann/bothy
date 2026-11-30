@@ -9,10 +9,9 @@ Two directions, both without a Hermes import:
   toolsets the next turn uses, transcribe audio, put an attachment into Hermes's media
   cache, and read or cancel the background work of a thread's session (09 17.12).
   ``platform.py`` implements it on the pinned Hermes version; unit tests fake it.
-* `RuntimeEvents` is what Hermes tells the logic during a turn (status sentences, drafts, the
-  answer, edits, cards, usage, session IDs, the start and end of every turn of a thread), and
-  whether a tool may run in a thread now. ``platform.py`` forwards the Hermes callbacks to it on
-  the adapter's event loop; `bothy_hermes_adapter.handler.HermesHandler` implements it.
+* What Hermes tells the logic during a turn (status sentences, drafts, the answer, edits, cards,
+  usage, session IDs, the start and end of every turn of a thread) ``platform.py`` forwards on
+  the adapter's event loop to the methods of `bothy_hermes_adapter.handler.HermesHandler`.
 
 Every type here keeps message contents and credential values out of ``repr`` (SEC-LOG-2).
 
@@ -45,7 +44,6 @@ __all__ = [
     "OpenCard",
     "ResolvedCredential",
     "Runtime",
-    "RuntimeEvents",
     "SessionSwitch",
     "Transcription",
     "TurnOutcome",
@@ -69,8 +67,6 @@ class SessionSwitch(StrEnum):
     """A new Hermes session now serves the thread."""
     BOUND = "bound"
     """The thread now continues the named Hermes session."""
-    MISSING = "missing"
-    """There is no thread to switch (no turn of the thread was ever started here)."""
 
 
 class CardKind(StrEnum):
@@ -245,8 +241,6 @@ class Usage:
         tokens_out: Output tokens.
         tokens_cache_read: Cache reads.
         tokens_cache_write: Cache writes.
-        currency: The currency Hermes states, ``None`` when it states none.
-        amount_micros: Hermes's estimate in millionths of the currency, ``None`` without one.
     """
 
     provider: str
@@ -255,8 +249,6 @@ class Usage:
     tokens_out: int = 0
     tokens_cache_read: int = 0
     tokens_cache_write: int = 0
-    currency: str | None = None
-    amount_micros: int | None = None
 
 
 @dataclass(frozen=True)
@@ -335,7 +327,7 @@ class Runtime(Protocol):
         ...
 
     async def resolve_callback(
-        self, card: OpenCard, custom_id: str, values: Mapping[str, Any], operator: UUID
+        self, card: OpenCard, custom_id: str, values: Mapping[str, Any]
     ) -> str | None:
         """Resolve the Hermes callback of a card's component exactly once.
 
@@ -343,7 +335,6 @@ class Runtime(Protocol):
             card: The open card.
             custom_id: The chosen component.
             values: The submitted values.
-            operator: The person who chose.
 
         Returns:
             The chosen label, or ``None`` when Hermes had nothing waiting.
@@ -543,53 +534,4 @@ class Runtime(Protocol):
         Returns:
             True while a turn runs, False when none does, ``None`` when Hermes cannot tell.
         """
-        ...
-
-
-class RuntimeEvents(Protocol):
-    """What Hermes reports during a turn; ``platform.py`` calls it on the adapter's loop."""
-
-    def on_status(self, thread_id: UUID, text: str | None) -> None:
-        """A status sentence of the running turn, ``None`` when it is cleared."""
-        ...
-
-    def on_tool_event(self, thread_id: UUID, preview: str, call_id: str | None, done: bool) -> None:
-        """A tool start or end from ``format_tool_event``."""
-        ...
-
-    def on_draft(self, thread_id: UUID, text: str) -> None:
-        """The draft text so far."""
-        ...
-
-    async def on_answer(
-        self, thread_id: UUID, text: str, reply_to: str | None, *, preview: bool = False
-    ) -> str | None:
-        """An answer message; returns the ID Hermes may edit later, ``None`` on failure.
-
-        ``preview`` marks the first send of Hermes' edit transport (``expect_edits``).
-        """
-        ...
-
-    async def on_edit(self, thread_id: UUID, message_id: str, text: str, finalize: bool) -> bool:
-        """An edit of an own answer; returns whether it was taken."""
-        ...
-
-    async def on_card(self, thread_id: UUID, request: CardRequest) -> bool:
-        """A Hermes prompt to show as a card; returns whether it was shown."""
-        ...
-
-    async def on_file(
-        self, thread_id: UUID, path: str, kind: MediaKind, caption: str | None, name: str | None
-    ) -> FileSent:
-        """A file Hermes sends with its answer: upload it and send it as an attachment."""
-        ...
-
-    def on_usage(self, thread_id: UUID, usage: Usage) -> None:
-        """The token counts of one model request of the running turn."""
-        ...
-
-    def on_model_reply(
-        self, thread_id: UUID, tool_calls: int | None, text: str | None = None
-    ) -> None:
-        """One model reply of the running turn: its tool calls and its text (``None``: unknown)."""
         ...

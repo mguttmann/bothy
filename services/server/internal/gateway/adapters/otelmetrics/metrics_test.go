@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/gateway/adapters/otelmetrics"
+	"github.com/OWNER/bothy/services/server/internal/gateway/domain"
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics/metricstest"
 )
 
@@ -79,5 +80,52 @@ func TestInstruments_ClosedAttributes(t *testing.T) {
 	}
 	if n := metricstest.Sum(got["bothy.gateway.connections.active"], map[string]string{"bothy.principal.kind": "agent"}); n != 1 {
 		t.Errorf("active agents %v, want 1", n)
+	}
+}
+
+// TestGauges_OperatingValues (AUD-Q12, srv-gateway-sync-16): the dispatch histogram and the
+// operating gauges observe their sources with catalogue keys and values only.
+func TestGauges_OperatingValues(t *testing.T) {
+	metricstest.Strict(t)
+	mp, reader := metricstest.Provider(t)
+	m, err := otelmetrics.New(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Dispatched(context.Background(), 3*time.Millisecond)
+	reg, err := otelmetrics.RegisterGauges(mp, otelmetrics.Gauges{
+		Phases: func() map[domain.Phase]int {
+			return map[domain.Phase]int{domain.PhaseCatchingUp: 2, domain.PhaseLive: 7, domain.PhaseClosing: 0}
+		},
+		Queued:    func() int64 { return 11 },
+		Sessions:  func() int { return 9 },
+		Consumers: func() (int, int) { return 3, 1 },
+		LiveBox:   func() (int, int) { return 4, 5 },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reg.Unregister() }()
+	got := metricstest.Collect(t, reader)
+	checks := map[string]struct {
+		attrs map[string]string
+		want  float64
+	}{
+		"bothy.gateway.dispatch.duration":         {nil, 1},
+		"bothy.gateway.connections":               {map[string]string{"bothy.gateway.phase": "live"}, 7},
+		"bothy.gateway.outbound.queued":           {nil, 11},
+		"bothy.gateway.sessions":                  {nil, 9},
+		"bothy.gateway.consumer.connections":      {nil, 3},
+		"bothy.gateway.consumer.rest_windows":     {nil, 1},
+		"bothy.gateway.livebox.runs":              {nil, 4},
+		"bothy.gateway.livebox.snapshots_pending": {nil, 5},
+	}
+	for name, c := range checks {
+		if n := metricstest.Sum(got[name], c.attrs); n != c.want {
+			t.Errorf("%s %v = %v, want %v", name, c.attrs, n, c.want)
+		}
+	}
+	if n := metricstest.Sum(got["bothy.gateway.connections"], map[string]string{"bothy.gateway.phase": "catching_up"}); n != 2 {
+		t.Errorf("catching_up = %v, want 2", n)
 	}
 }

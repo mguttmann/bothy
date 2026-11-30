@@ -64,8 +64,8 @@ type Config struct {
 	// the handler wrapper; nil means slog.Default(). The server logger keeps only catalogue
 	// attributes (signals.md "Logs").
 	Logger *slog.Logger
-	// StatementTimeout is database.statement_timeout: it bounds the count query of bothy.job.queue
-	// (0 means no bound of its own).
+	// StatementTimeout is database.statement_timeout: it bounds the background count of
+	// bothy.job.queue (0 means no bound of its own).
 	StatementTimeout time.Duration
 	// MeterProvider creates bothy.job.duration and bothy.job.queue; nil means the global provider
 	// of platform/otel.
@@ -224,9 +224,10 @@ type Runtime struct {
 	client *river.Client[pgx.Tx]
 	pool   *pg.Pool
 	// metrics are bothy.job.duration and bothy.job.queue; queueReg is the callback of the queue
-	// gauge while River runs.
-	metrics  *jobMetrics
-	queueReg metric.Registration
+	// gauge and queueCount its background count while River runs.
+	metrics    *jobMetrics
+	queueReg   metric.Registration
+	queueCount *queueCounter
 	// works is false for RoleAPI and for a worker without registered kinds: River refuses to
 	// start a client without workers, and such a process has nothing to run.
 	works bool
@@ -355,11 +356,13 @@ func (rt *Runtime) Start(ctx context.Context) error {
 		return fmt.Errorf("jobs: start River: %w", err)
 	}
 	// Only a process that works jobs observes the queue (role worker, signals.md 4.4).
-	reg, err := rt.metrics.registerQueue(rt.pool, rt.cfg.Schema, rt.cfg.StatementTimeout)
+	count := newQueueCounter(rt.pool, rt.cfg.Schema, rt.cfg.StatementTimeout, rt.log)
+	reg, err := rt.metrics.registerQueue(count)
 	if err != nil {
+		count.stop()
 		return errors.Join(fmt.Errorf("jobs: register bothy.job.queue: %w", err), rt.client.StopAndCancel(ctx))
 	}
-	rt.queueReg = reg
+	rt.queueReg, rt.queueCount = reg, count
 	rt.started = true
 	go rt.watch(rt.client.Stopped())
 	return nil
@@ -395,8 +398,8 @@ func (rt *Runtime) Failed() <-chan error { return rt.failed }
 func (rt *Runtime) Stop(ctx context.Context) error {
 	rt.mu.Lock()
 	rt.stopping = true
-	started, reg := rt.started, rt.queueReg
-	rt.queueReg = nil
+	started, reg, count := rt.started, rt.queueReg, rt.queueCount
+	rt.queueReg, rt.queueCount = nil, nil
 	rt.mu.Unlock()
 	if !started {
 		return nil
@@ -404,6 +407,9 @@ func (rt *Runtime) Stop(ctx context.Context) error {
 	if reg != nil {
 		// The queue is not observed after the stop; the error only says it was unregistered.
 		_ = reg.Unregister()
+	}
+	if count != nil {
+		count.stop()
 	}
 	if err := rt.client.Stop(ctx); err == nil {
 		return nil

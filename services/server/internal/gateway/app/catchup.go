@@ -35,8 +35,10 @@ func (h *Hub) runCatchUp(ctx context.Context, m *member, from, head int64) {
 		// The pages are read in filter mode with a request scope, not in delivery mode: events up
 		// to head can lie ahead of the log tail of this process, so Observe may not have seen a
 		// revocation committed before them; the rights version is read once per page (AZ-P9).
-		pctx := actor.WithActor(authorize.WithRequestScope(authorize.Filter(ctx)), a)
+		sctx, end := h.d.Spans.Page(ctx, after)
+		pctx := actor.WithActor(authorize.WithRequestScope(authorize.Filter(sctx)), a)
 		page, err := h.d.CatchUp.PageEvents(pctx, sync.PageInput{After: after, Head: head, Limit: h.cfg.PageSize})
+		end(err)
 		if errs.KindOf(err) == errs.KindUnauthenticated {
 			h.closeMember(m, domain.CloseRevoked)
 			return

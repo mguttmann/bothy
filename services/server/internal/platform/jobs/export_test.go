@@ -20,6 +20,13 @@ func StopClientForTest(ctx context.Context, rt *Runtime) error {
 	return rt.client.StopAndCancel(ctx)
 }
 
+// StartedForTest reports whether Start started the River client of rt.
+func StartedForTest(rt *Runtime) bool {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	return rt.started
+}
+
 // MigrateLockIDForTest is the advisory lock that serialises Migrate.
 const MigrateLockIDForTest = migrateLockID
 
@@ -49,6 +56,11 @@ func WorkInMaintenanceForTest(m *Maintenance) (ran, exempt bool, err error) {
 		workerDeps{tracer: noop.NewTracerProvider().Tracer("test"), log: slog.Default(), maintenance: m})
 	err = w.Work(context.Background(), &river.Job[timeoutArgs]{JobRow: &rivertype.JobRow{}})
 	return ran, exempt, err
+}
+
+// PendingQueryForTest is the read of LatestPendingTx over River's table in schema.
+func PendingQueryForTest(schema string) string {
+	return pendingQuery(schema, "ORDER BY scheduled_at DESC, id DESC")
 }
 
 // ValidateForTest is Config.validate.

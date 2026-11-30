@@ -138,14 +138,14 @@ func (s *server) unitConfig() (pg.UnitConfig, error) {
 }
 
 // MaintenanceJobs returns the job runtime of maintenance mode over the kinds of reg (02 12.2,
-// ADR 0065 item 4): the worker fetches from the queues delivery and maintenance and runs every
-// kind of the queue delivery and runs.cancel_timeout; every other job of the queue maintenance
+// ADR 0065 item 4): the worker fetches from the queues delivery, push and maintenance and runs
+// every kind of the queues delivery and push and runs.cancel_timeout; every other job of the queue maintenance
 // waits pause and is looked at again, and the other queues and periodic jobs pause until a
 // restart without the mode.
 func MaintenanceJobs(reg *jobs.Registry, pause time.Duration) *jobs.Maintenance {
-	m := &jobs.Maintenance{Queues: []string{jobs.QueueDelivery, jobs.QueueMaintenance}, Kinds: []string{runsjobs.KindCancelTimeout}, Pause: pause}
+	m := &jobs.Maintenance{Queues: []string{jobs.QueueDelivery, jobs.QueuePush, jobs.QueueMaintenance}, Kinds: []string{runsjobs.KindCancelTimeout}, Pause: pause}
 	for _, kind := range slices.Sorted(maps.Keys(reg.ArgTypes())) {
-		if q, _ := reg.Queue(kind); q == jobs.QueueDelivery {
+		if q, _ := reg.Queue(kind); q == jobs.QueueDelivery || q == jobs.QueuePush {
 			m.Kinds = append(m.Kinds, kind)
 		}
 	}
