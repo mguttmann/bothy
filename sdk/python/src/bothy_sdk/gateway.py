@@ -17,8 +17,12 @@ Close codes for agents (docs/DECISIONS.md D-M2-29-5, after 04 6.4):
 * ``resume`` after backoff: ``1001``, ``4000``, ``4009``, ``4013`` (first try after a random part
   of ``sync.reconnect_backoff_base``), ``4014``;
 * ``identify`` on ``4006``;
-* ``4008``: wait the ``retry_after`` of the close reason, else backoff;
+* ``4008``: wait the ``retry_after`` of the close reason (at most
+  `bothy_sdk.retry.RETRY_AFTER_MAX`), else backoff;
 * log and reconnect: ``4001``, ``4002``, ``4003``, ``4005`` and unknown codes.
+
+A server that sends no ``hello`` within `HELLO_TIMEOUT` after the upgrade is closed with
+``1001`` and reconnected after backoff. `Gateway.close` also ends a backoff wait at once.
 
 Examples:
     >>> CloseReason(4015, "consumer_taken_over").reconnects
@@ -64,9 +68,11 @@ from bothy_sdk.generated.models import (
     Heartbeat,
     JsonPatchOperation,
 )
+from bothy_sdk.retry import RETRY_AFTER_MAX
 from bothy_sdk.settings import SdkSettings
 
 __all__ = [
+    "HELLO_TIMEOUT",
     "IDENTIFY_ON",
     "PROTOCOL_VERSIONS",
     "RESUME_ON",
@@ -87,6 +93,9 @@ RESUME_ON = frozenset({1001, 4000, 4009, 4013, 4014})
 """Close codes after which the gateway resumes after backoff."""
 IDENTIFY_ON = frozenset({4006})
 """Close codes after which the gateway identifies anew."""
+HELLO_TIMEOUT = 10.0
+"""Seconds from the upgrade until ``hello`` must arrive; the default of the server's own bound
+``sync.identify_timeout`` between ``hello`` and ``identify`` (04 6.3) serves as the guide."""
 
 _LOG = logging.getLogger("bothy_sdk")
 _RETRY_AFTER = re.compile(r"retry_after=(\d+)")
@@ -239,6 +248,9 @@ class Gateway:
         self.close_reason: CloseReason | None = None
         self.connects = 0
         self._beats: asyncio.Task[None] | None = None
+        self._hello_guard: asyncio.Task[None] | None = None
+        self._hello_seen = False
+        self._stop = asyncio.Event()
 
     @property
     def session_id(self) -> UUID | None:
@@ -307,6 +319,7 @@ class Gateway:
     async def close(self) -> None:
         """Close with ``1000``; `frames` ends without reconnecting."""
         self._closing = True
+        self._stop.set()
         if self.close_reason is None:
             self.close_reason = CloseReason(_OWN_CLOSE, "closed by the adapter")
         ws = self._ws
@@ -378,6 +391,8 @@ class Gateway:
                 ) as ws:
                     self._ws = ws
                     self.connects += 1
+                    self._hello_seen = False
+                    self._hello_guard = asyncio.create_task(self._await_hello(ws))
                     async for raw in ws:
                         event = await self._handle(ws, raw)
                         if event is not None:
@@ -400,18 +415,36 @@ class Gateway:
             if wait is None:
                 break
             attempt += 1
-            await self.clock.sleep(wait)
+            await self._sleep(wait)
 
     def _stopped(self) -> bool:
         return self._closing
 
+    async def _sleep(self, seconds: float) -> None:
+        """Wait ``seconds`` on the clock; `close` ends the wait at once."""
+        sleeper = asyncio.ensure_future(self.clock.sleep(seconds))
+        stopper = asyncio.ensure_future(self._stop.wait())
+        try:
+            await asyncio.wait({sleeper, stopper}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            sleeper.cancel()
+            stopper.cancel()
+
+    async def _await_hello(self, ws: ClientConnection) -> None:
+        """Close a connection whose server sends no ``hello`` within `HELLO_TIMEOUT`."""
+        await self.clock.sleep(HELLO_TIMEOUT)
+        if not self._hello_seen:
+            _LOG.info("gateway: no hello within %.0fs; reconnecting", HELLO_TIMEOUT)
+            await ws.close(_HEARTBEAT_TIMEOUT_CLOSE, "hello missing")
+
     async def _end_connection(self) -> None:
-        beats = self._beats
-        if beats is not None:
-            beats.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await beats
+        for task in (self._beats, self._hello_guard):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         self._beats = None
+        self._hello_guard = None
         self._ws = None
         self._ack_pending = False
         self._disconnected_at = self.clock.monotonic()
@@ -429,7 +462,7 @@ class Gateway:
         if code == _RATE_LIMITED_CLOSE:
             match = _RETRY_AFTER.search(reason)
             if match is not None:
-                return float(match.group(1))
+                return min(float(match.group(1)), RETRY_AFTER_MAX)
         return self._backoff(attempt)
 
     async def _handle(  # noqa: PLR0911 - one answer per server op
@@ -469,6 +502,9 @@ class Gateway:
         return None
 
     async def _on_hello(self, ws: ClientConnection, hello: GatewayHello) -> None:
+        self._hello_seen = True
+        if self._hello_guard is not None:
+            self._hello_guard.cancel()
         self._resume_window = hello.resume_window_ms / 1000.0
         if self._nonce_sink is not None:
             self._nonce_sink(hello.dpop_nonce)
