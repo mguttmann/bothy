@@ -652,7 +652,10 @@ async def _prepare(
     else:
         directory = outgoing_dir(cfg.state_dir, ctx.run_id) / str(answer)
         accepted = list(zip(positions, verdict.accepted, strict=True))
-        files = _stage_accepted(ctx, record, accepted, directory, limits)
+        # Copying and hashing up to ``file.max_upload_bytes`` per file runs in a worker thread,
+        # so the streams, heartbeats and connections of every other run go on (issue 1231).
+        # Nothing else touches the new record meanwhile.
+        files = await asyncio.to_thread(_stage_accepted, ctx, record, accepted, directory, limits)
         if overflow is not None:
             index = len(verdict.accepted) + 1
             rest = _stage_overflow(overflow, directory, index, rest_position, limits)

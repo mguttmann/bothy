@@ -83,7 +83,10 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
 2. For each hosted agent the runner holds its own gateway connection with the hosted agent's
    token and the consumer `default`, its own cursor, channel cache, heartbeat and session state.
    State lives under `<runner.state_dir>/hosted/<agent_id>/` (mode `0700`): cursor, channel cache,
-   turn records and session records, never a token (3.3). Each hosted agent sends its own heartbeat
+   turn records and session records, never a token (3.3). Its recordings follow the retention of
+   09 18.2 "Recording": swept at start, once a day and after each of its turns, also after the
+   agent is no longer hosted; what is state (`usage.json`, the inbox) stays, because an agent
+   hosted again resumes its sessions (issue 1232). Each hosted agent sends its own heartbeat
    with its own `reported_tool_class` (3.1 item 3), the runner's `billing_modes_supported` and the
    capabilities of the runner except `hosts_agents`.
 3. Slots are shared: `runner.max_parallel_runs` bounds the turns of the runner's own agent and of

@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -14,6 +17,7 @@ from claude_code_runner.statedir import (
     ensure_private_dir,
     hosted_dir,
     is_private_dir,
+    state_roots,
     sweep,
     write_private,
 )
@@ -158,3 +162,73 @@ def test_hosted_dir_refuses_a_name_that_is_not_an_id(tmp_path: Path) -> None:
     for bad in ("..", "a/b", ""):
         with pytest.raises(ValueError, match="agent id"):
             hosted_dir(state, bad)
+
+
+def _aged(path: Path, seconds: float = 3600) -> Path:
+    past = time.time() - seconds
+    os.utime(path, (past, past), follow_symlinks=False)
+    return path
+
+
+def test_sweep_removes_an_old_lock_file_only_while_its_lock_is_free(tmp_path: Path) -> None:
+    # Issue 1232: one lock file per thread and session stayed for ever. A free old one goes; one
+    # a turn holds through its inherited descriptor stays, and so does a new one.
+    locks = ensure_private_dir(tmp_path / "locks")
+    free, held, new = (locks / f"{n}.lock" for n in ("thread-free", "session-held", "thread-new"))
+    for path in (free, held, new):
+        path.write_text("")
+    for path in (free, held):
+        _aged(path)
+    fd = os.open(held, os.O_RDWR)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"], pass_fds=(fd,), close_fds=True
+    )
+    os.close(fd)  # the turn's inherited copy holds the lock
+    try:
+        assert sweep(tmp_path, 60.0) == 1
+        assert not free.exists()
+        assert held.exists()
+        assert new.exists()
+    finally:
+        child.kill()
+        child.wait()
+    assert sweep(tmp_path, 60.0) == 1  # free now
+    assert not held.exists()
+
+
+def test_sweep_removes_an_old_temporary_file_of_the_supervisor_record(tmp_path: Path) -> None:
+    # Backlog runner-cli-331: a runner killed while it wrote bg/supervisor.json left the
+    # temporary file of the atomic write. An old one goes; a new one may be a write in progress.
+    bg = ensure_private_dir(tmp_path / "bg")
+    record = bg / "supervisor.json"
+    old_tmp = bg / ".supervisor.json.abc123"
+    new_tmp = bg / ".supervisor.json.def456"
+    for path in (record, old_tmp, new_tmp):
+        path.write_text("{}")
+    _aged(record)
+    _aged(old_tmp)
+    assert sweep(tmp_path, 60.0) == 1
+    assert not old_tmp.exists()
+    assert new_tmp.exists()
+    assert record.exists()  # the record itself is state, never swept
+
+
+def test_state_roots_list_every_hosted_folder_also_of_an_agent_no_longer_hosted(
+    tmp_path: Path,
+) -> None:
+    # Issue 1232: the sweep of a hosted agent ran only after its own turn, so an agent without
+    # turns (also one no longer hosted) kept its recordings. Every hosted folder is a root.
+    state = ensure_private_dir(tmp_path / "state")
+    gone = hosted_dir(state, "0192d3a0-0000-7000-8000-0000000000b1")
+    stream = gone / "sessions" / "s" / "r.stream.jsonl"
+    ensure_private_dir(stream.parent)
+    stream.write_text("x")
+    _aged(stream)
+    (state / "hosted" / "not-an-id").mkdir(mode=0o700)
+    elsewhere = ensure_private_dir(tmp_path / "elsewhere")
+    (state / "hosted" / "0192d3a0-0000-7000-8000-0000000000b2").symlink_to(elsewhere)
+    assert state_roots(state) == [state, gone]
+    assert sum(sweep(root, 60.0) for root in state_roots(state)) == 1
+    assert not stream.exists()
+    assert state_roots(tmp_path / "empty") == [tmp_path / "empty"]

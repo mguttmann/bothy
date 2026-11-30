@@ -62,6 +62,7 @@ sessions".
 | `authcheck.py`, `heartbeat.py` | Pre-check `claude auth status`; version probe and the run-time heartbeat members |
 | `prompt.py`, `prompts/runner_prompt.md`, `attachments.py` | System prompt file and first stdin line; attachments as local files |
 | `locks.py`, `turn.py`, `statedir.py` | File locks and the slot pool shared by every agent of the process, the turn process and `terminate` (through `stop.py`), private state files (also of each hosted agent) and retention |
+| `revision.py` | The Git revision of the package for the start line and `details.adapter.version` (issue 1676) |
 | `streamreader.py`, `livebox.py`, `usage.py`, `title.py` | Stream file reader, live box, cost difference, title proposal |
 | `reply_attachments.py`, `reply_upload.py` | Answer attachments: `ATTACH:` lines, roots, denied patterns, the checks of one file and of the set, the notice; staging, upload, sending and the persisted set (M3-12) |
 | `tests/unit/`, `tests/scenarios/` | Unit tests; scenarios with Fake-Claude and the SDK FakeServer |
@@ -918,6 +919,25 @@ keep their records for the next start (docs/spec/09-agents.md 18.6, 18.9). A sto
 manager a stop timeout above that sum (launchd `ExitTimeOut`, systemd `TimeoutStopSec`), or it
 kills the runner in the middle of the stop.
 
+The first line of `run` after the identity check is `runner_started` with the component `version` and the
+`revision` of the package: the content of a file `REVISION` in the package folder when an
+installation wrote one, else `git rev-parse --short HEAD` in the package folder of a Git checkout;
+without both the key is left out. The heartbeat of the runner and of each hosted agent reports the
+revision as build metadata of `details.adapter.version` (`0.0.0+<revision>`), so the server and the
+console tell the states of runners apart before the first release (issue 1676).
+
+The state folder is swept at the start, after every turn (that agent's folder) and once a day (every
+root, also `hosted/<agent_id>/` of an agent without turns or no longer hosted): files older than
+`runner.stream_log_retention` under `sessions/` and `files/` (never `usage.json`), run folders under
+`outgoing/` and `tmp/` whose newest entry is that old and whose run is not active, lock files under
+`locks/` that old whose lock is free (the sweep takes the lock and removes the file while it holds
+it; a waiting runner opens the name again), and temporary files `bg/.supervisor.json.<random>` a
+killed runner left (issue 1232). The sweeps, the staging of answer attachments, the write of
+downloaded attachments, the rebuild of a hosted agent's folders and the first stream poll of a turn
+and each poll after an idle wait (the liveness check, which runs `ps` for an adopted turn, and the
+read) run in worker threads, so a large file never stops the streams and heartbeats of the other
+runs (issue 1231). The poll right after lines stays on the event loop and reads at most 1 MiB.
+
 ## Folder creation (M4-43)
 
 A binding with `provision` `init` or `clone` (a project created from the app) asks the runner to
@@ -936,7 +956,11 @@ create its folder under `runner.projects_root` (docs/spec/09-agents.md 18.12). T
   time limit `runner.provision_timeout`;
 - reports `provisioning` meanwhile, then sends a heartbeat at once with `ready` or one of
   `init_failed`, `clone_failed`, `provision_timeout`; a failure removes only what the attempt
-  created and is not tried again for the same binding before `runner.provision_retry_after`.
+  created and is not tried again for the same binding before `runner.provision_retry_after`;
+- notes a clone with its target and `.provision-<uuid>` folder in `provisioned.json` (key
+  `pending`) before it starts, so a runner that died in the middle of a clone leaves nothing
+  behind: the next start removes that temporary folder and the target while it is still empty,
+  and the binding is created again instead of staying `workspace_exists` (issue 1232).
 
 A private repository needs a credential helper of the runner user (`HOME` is kept); `ssh` clones
 are not supported.
@@ -1151,14 +1175,19 @@ that trash is on another file system or not writable. A person restores it from 
   work tree, submodule or folder of another repository (`foreign_worktree`), uncommitted or
   untracked changes or stashes (`uncommitted_changes`), commits on a local branch no remote branch
   contains (`unpushed_commits`) and any Git error or time out (`check_failed`). A folder without
-  Git has no Git rule. `git` runs with the time limit `runner.cli_probe_timeout`.
+  Git has no Git rule. `git` runs with the time limit `runner.cli_probe_timeout`. A folder whose
+  binding and Git state (the folder, `.git`, `HEAD`, the index, the refs and the stash log, read
+  with `lstat` only) did not change keeps its last outcome without a `git` process for at most
+  ten intervals, so an idle folder starts no `git` per interval (issue 1236); an edit of a
+  tracked file alone shows at the latest then, and the move itself always checks again.
 - The request arrives in the answer of `sendHeartbeat`, which the runner sends every
   `runner.trash_check_interval`. The runner stops a turn still running in the forum, checks again,
   moves the folder and reports `trashed` or `refused` with the code in its next heartbeat. On
   Windows the folder always goes to `.bothy-trash` under the projects root, never to the recycle
   bin. A move is also refused with `move_failed` (the rename failed, or `.bothy-trash` is a link).
 - `<runner.state_dir>/trash.json` remembers each handled request and its result, so a restart
-  neither repeats a move nor loses a result. Log codes: `project_trash_moved`,
+  neither repeats a move nor loses a result. A result an accepted heartbeat carried leaves the
+  file once a later answer of `sendHeartbeat` no longer asks for that folder (issue 1232). Log codes: `project_trash_moved`,
   `project_trash_refused`, `project_trash_deferred` (a turn did not end in time; the request
   waits for the next answer) and `project_trash_failed`; never a path or a folder name.
 

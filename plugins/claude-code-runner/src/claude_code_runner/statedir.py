@@ -5,9 +5,10 @@ Every directory the runner creates there has mode ``0700`` and every file ``0600
 holds transcripts, prompts, downloaded attachments and the inbox with its invocation tokens.
 Files older than ``runner.stream_log_retention`` under ``sessions/``, ``files/``, ``outgoing/``
 (staged answer attachments) and ``tmp/`` (temporary directories of runs) are swept; what is
-state of a session and no recording stays (`_KEPT`). A hosted agent keeps its own state in
-``hosted/<agent_id>/`` (`hosted_dir`, 26 3.2 item 2): its inbox, outbox and locks, never its
-token.
+state of a session and no recording stays (`_KEPT`). So are lock files under ``locks/`` whose lock
+is free, and temporary files a killed runner left of ``bg/supervisor.json``. A hosted agent keeps
+its own state in ``hosted/<agent_id>/`` (`hosted_dir`, 26 3.2 item 2): its inbox, outbox and
+locks, never its token; `state_roots` lists every root the sweep covers.
 
 Examples:
     >>> import tempfile, pathlib
@@ -19,24 +20,32 @@ Examples:
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
 from collections.abc import Collection
 from pathlib import Path
 from uuid import UUID
 
 __all__ = [
+    "SWEEP_INTERVAL",
     "StateDirError",
     "ensure_private_dir",
+    "holds_path",
     "hosted_dir",
     "is_private_dir",
     "recorded_runs",
+    "state_roots",
     "sweep",
     "write_private",
 ]
+
+SWEEP_INTERVAL = 86_400.0
+"""Seconds between two sweeps of every state root while the runner runs (issue 1232)."""
 
 _OPEN_BITS = stat.S_IRWXG | stat.S_IRWXO
 _SWEPT = ("sessions", "files")
@@ -48,6 +57,11 @@ _SWEPT_RUNS = ("outgoing", "tmp")
 # wrote into a session's folder is read by no runner since 2026-11-17 (18.5) and goes with the
 # sweep like any old file.
 _KEPT = frozenset({"usage.json"})
+# The temporary file of an atomic write of ``bg/supervisor.json`` (`write_private`); a runner
+# killed in the middle of the write leaves it, and nothing reads it.
+_SUPERVISOR_TMP = ".supervisor.json."
+# Two turns that end together sweep from two threads; one sweep at a time.
+_SWEEPING = threading.Lock()
 
 
 class StateDirError(Exception):
@@ -176,7 +190,11 @@ def sweep(
     directories left empty are removed; the usage of a session (``usage.json``) is kept. Under
     ``outgoing/`` and ``tmp/`` each run's directory goes as a whole once its newest entry is
     older than ``retention``, never while its run is active (``active``, or a turn record in
-    ``turns/``). Symbolic links are never followed.
+    ``turns/``). A lock file under ``locks/`` older than ``retention`` goes only while its lock
+    is free: the sweep takes the lock itself and removes the file while it holds it, so a turn
+    or a waiting `claude_code_runner.locks.acquire` never loses its lock (`holds_path`). A
+    temporary file of ``bg/supervisor.json`` older than ``retention`` goes; a write in progress
+    is never that old. Symbolic links are never followed. Safe to call from a worker thread.
 
     Args:
         root: ``runner.state_dir``.
@@ -188,8 +206,103 @@ def sweep(
         The number of files deleted.
     """
     limit = (time.time() if now is None else now) - retention
-    deleted = sum(_sweep_files(root / name, limit) for name in _SWEPT)
-    return deleted + _sweep_runs(root, limit, set(active) | recorded_runs(root))
+    with _SWEEPING:
+        deleted = sum(_sweep_files(root / name, limit) for name in _SWEPT)
+        deleted += _sweep_runs(root, limit, set(active) | recorded_runs(root))
+        deleted += _sweep_locks(root / "locks", limit)
+        return deleted + _sweep_supervisor_tmp(root / "bg", limit)
+
+
+def state_roots(state_dir: Path) -> list[Path]:
+    """``runner.state_dir`` and the state folder of every hosted agent found in it.
+
+    A folder under ``hosted/`` counts when its name is an agent ID as `hosted_dir` writes it
+    and it is a private folder itself (no link); a folder of an agent the runner no longer
+    hosts is listed too, so its recordings are swept as well (issue 1232).
+
+    Args:
+        state_dir: ``runner.state_dir``.
+
+    Returns:
+        ``state_dir`` first, then the hosted folders by name.
+    """
+    hosted = state_dir / "hosted"
+    if not is_private_dir(hosted):
+        return [state_dir]
+    found = []
+    for entry in sorted(hosted.iterdir()):
+        try:
+            named = str(UUID(entry.name)) == entry.name
+        except ValueError:
+            named = False
+        if named and is_private_dir(entry):
+            found.append(entry)
+    return [state_dir, *found]
+
+
+def holds_path(fd: int, path: Path) -> bool:
+    """Whether the open file ``fd`` is still the file at ``path`` (no link followed).
+
+    A lock taken on a file the sweep removed meanwhile protects nothing: the next opener
+    creates a new file under the name. So a lock counts only while this is true.
+
+    Args:
+        fd: An open descriptor.
+        path: The name it was opened by.
+
+    Returns:
+        True when ``path`` exists and is the same file as ``fd``.
+    """
+    try:
+        named = os.lstat(path)
+    except OSError:
+        return False
+    opened = os.fstat(fd)
+    return (opened.st_dev, opened.st_ino) == (named.st_dev, named.st_ino)
+
+
+def _sweep_locks(base: Path, limit: float) -> int:
+    """Remove the old lock files under ``base`` whose lock is free (issue 1232)."""
+    if not base.is_dir() or base.is_symlink():
+        return 0
+    deleted = 0
+    for entry in sorted(base.iterdir()):
+        if entry.name.endswith(".lock") and _old_file(entry, limit) and _remove_free_lock(entry):
+            deleted += 1
+    return deleted
+
+
+def _remove_free_lock(path: Path) -> bool:
+    """Take the lock of ``path`` without waiting and remove the file while holding it."""
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False  # held: by a turn through its inherited descriptor, or by a runner
+        if not holds_path(fd, path):
+            return False
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+        return True
+    finally:
+        os.close(fd)
+
+
+def _sweep_supervisor_tmp(base: Path, limit: float) -> int:
+    """Remove old temporary files of ``bg/supervisor.json`` a killed runner left."""
+    if not base.is_dir() or base.is_symlink():
+        return 0
+    deleted = 0
+    for entry in sorted(base.iterdir()):
+        if entry.name.startswith(_SUPERVISOR_TMP) and _old_file(entry, limit):
+            with contextlib.suppress(FileNotFoundError):
+                entry.unlink()
+                deleted += 1
+    return deleted
 
 
 def _sweep_files(base: Path, limit: float) -> int:

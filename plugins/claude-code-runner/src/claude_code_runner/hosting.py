@@ -371,6 +371,14 @@ async def _stop_leftover(
             release(fd)
 
 
+def _sweep_after_turn(state_dir: Path, retention: float | None, active: set[str]) -> None:
+    """The sweep of a hosted agent's state after its turn, run in a worker thread."""
+    with contextlib.suppress(OSError):
+        if retention is not None:
+            sweep(state_dir, retention, active=active)
+        sweep_computer(state_dir, active | recorded_runs(state_dir))
+
+
 @dataclass(frozen=True)
 class HostedToken:
     """A hosted agent's API token, in memory only (26 3.3 item 2).
@@ -564,6 +572,7 @@ class HostingContext:
         http_transport: An ``httpx`` transport for the SDK clients (tests).
         runner: The runner's own handler: configuration, CLI, transcriber and pre-check.
         root: ``runner.hosted_agents_root``.
+        adapter_version: ``details.adapter.version`` with the runner's revision (issue 1676).
     """
 
     client: Client
@@ -586,6 +595,7 @@ class HostingContext:
     http_transport: httpx.AsyncBaseTransport | None = None
     runner: RunnerParts | None = None
     root: Path | None = None
+    adapter_version: str = __version__
 
 
 class HostedHandler(AgentHandler):
@@ -620,6 +630,12 @@ class HostedHandler(AgentHandler):
         self._locks = self._state_dir / "locks"
         self._folders = AgentFolders(context.root, agent_id) if context.root else None
         self._servers: dict[UUID, Materialized] = {}
+        self._writing = asyncio.Lock()
+
+    @property
+    def run_ids(self) -> list[UUID]:
+        """The runs of this agent in prepare or in a turn now."""
+        return list(self._runs)
 
     def actual_tool_class(self) -> ToolClass:
         """The loaded class: the lower of the agent's class and ``runner.hosted_max_tool_class``."""
@@ -766,17 +782,24 @@ class HostedHandler(AgentHandler):
             raise _Refused([f.code for f in found])
         return _Loaded(definition, version)
 
-    def _write(self, loaded: _Loaded) -> Materialized:
-        """Rebuild the agent's folders for the loaded class (26 5.6 items 2 and 3)."""
-        if self._folders is None:  # pragma: no cover - load_config requires the root
+    async def _write(self, loaded: _Loaded) -> Materialized:
+        """Rebuild the agent's folders for the loaded class (26 5.6 items 2 and 3).
+
+        In a worker thread, because the rebuild walks the folders twice (issue 1231); one
+        rebuild at a time, so a turn's own rebuild never runs into that of an event.
+        """
+        folders = self._folders
+        if folders is None:  # pragma: no cover - load_config requires the root
             raise MaterializeError("not_a_folder")
-        done = materialize(
-            self._folders,
-            loaded.definition,
-            loaded.version,
-            self._tool_class(),
-            active_runs=set(self._runs),
-        )
+        async with self._writing:
+            done = await asyncio.to_thread(
+                materialize,
+                folders,
+                loaded.definition,
+                loaded.version,
+                self._tool_class(),
+                active_runs=set(self._runs),
+            )
         _log("hosted_definition_written", agent_id=self.agent_id, version=loaded.version)
         return done
 
@@ -793,7 +816,7 @@ class HostedHandler(AgentHandler):
             return
         try:
             loaded = await self._fetch(self._tool_class())
-            self._write(loaded)
+            await self._write(loaded)
         except NotFoundError:
             _log("definition_missing", agent_id=self.agent_id, cause=reason)
         except _Refused as refused:
@@ -861,7 +884,7 @@ class HostedHandler(AgentHandler):
             _refuse("runtime_unavailable", "runtime_error", ids)
         loaded = await self._definition_for(inv, ids)
         try:
-            done = self._write(loaded)
+            done = await self._write(loaded)
         except (MaterializeError, OSError) as err:
             code = getattr(err, "code", type(err).__name__)
             _warn("hosted_definition_unwritable", code=code, **ids)
@@ -1029,13 +1052,11 @@ class HostedHandler(AgentHandler):
             self._runs.pop(run.run_id, None)
             self._servers.pop(run.run_id, None)
             state.close()
-            with contextlib.suppress(OSError):
-                active = {str(r) for r in self._runs}
-                runner = self._ctx.runner
-                retention = runner.config.stream_log_retention if runner else 0.0
-                if runner is not None:
-                    sweep(self._state_dir, retention, active=active)
-                sweep_computer(self._state_dir, active | recorded_runs(self._state_dir))
+            active = {str(r) for r in self._runs}
+            runner = self._ctx.runner
+            retention = runner.config.stream_log_retention if runner else None
+            # Off the event loop: the sweep walks every recording (issue 1231).
+            await asyncio.to_thread(_sweep_after_turn, self._state_dir, retention, active)
 
     async def on_followup(self, inv: Invocation, run: RunHandle) -> None:
         """A follow-up of a hosted run: held until its turn starts, or offered (09 18.5).
@@ -1303,7 +1324,7 @@ class HostedConnection:
             consumer=HOSTED_CONSUMER,
             state_dir=hosted_dir(ctx.state_dir, self.agent_id),
             adapter_name=ADAPTER_NAME,
-            adapter_version=__version__,
+            adapter_version=ctx.adapter_version,
             runtime_name=RUNTIME_NAME,
             capabilities=ctx.capabilities,
             settings=ctx.settings,
@@ -1330,6 +1351,10 @@ class HostedAgents:
     def agent_ids(self) -> list[UUID]:
         """The agents served now."""
         return sorted(self._connections, key=str)
+
+    def active_runs(self) -> set[str]:
+        """The runs every hosted agent works on now (the periodic sweep keeps their files)."""
+        return {str(r) for c in self._connections.values() for r in c.handler.run_ids}
 
     async def start(self) -> None:
         """List the set and start the timer (once; later calls list again)."""

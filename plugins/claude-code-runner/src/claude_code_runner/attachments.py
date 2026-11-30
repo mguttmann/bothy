@@ -16,6 +16,7 @@ Examples:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -82,12 +83,18 @@ async def fetch_attachments(
         except httpx.TransportError:
             texts[item.file_id] = "unavailable: transport_error"
             continue
-        ensure_private_dir(files_dir)
         path = files_dir / str(item.file_id)
-        write_private(path, response.content)
+        # The SDK hands the whole body over; only the write runs in a worker thread (issue 1231).
+        await asyncio.to_thread(_store, path, response.content)
         texts[item.file_id] = f"local file: {path}"
         stored += 1
     return texts, stored
+
+
+def _store(path: Path, content: bytes) -> None:
+    """Write one downloaded file into its private folder."""
+    ensure_private_dir(path.parent)
+    write_private(path, content)
 
 
 def run_attachments(context: RunContext, team_run: bool) -> list[RunContextAttachment]:
