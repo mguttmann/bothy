@@ -43,7 +43,7 @@ const moduleNotify = "notify"
 // notifyWiring wires the notify module into the start step chat, after catch-up and snapshot,
 // with the APNs adapter (M3-20) right after it, its registration part (M3-22) into the step
 // sessions after the session use cases, and its push path (M3-19) into the jobs step: the five
-// jobs of notify on the queue delivery and the consumer push (startEventConsumers reads s.push).
+// jobs of notify on the queues delivery and push and the consumer push (startEventConsumers reads s.push).
 func notifyWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleNotify,

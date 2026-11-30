@@ -1297,7 +1297,7 @@ A relocation is a restore on a different target without data loss:
    maintenance`. The side writes of `last_seen_at` and `last_used_at` of app sessions, devices
    and API tokens and the own measurement (`stats_minutes`) are dropped; a console session keeps
    its idle clock, because a console logged out in the window could not log in again. In the `worker` only the
-   consumers `push` and `webhooks`, the queue `delivery` and the job `runs.cancel_timeout` run; a
+   consumers `push` and `webhooks`, the queues `delivery` and `push` and the job `runs.cancel_timeout` run; a
    job of another kind on the queue `maintenance` waits `server.maintenance_retry_after` and is
    looked at again without using an attempt. The delivery of an invocation to an agent waits too,
    unless its run is running: the agent's consumer stops before it and receives it after the mode,
