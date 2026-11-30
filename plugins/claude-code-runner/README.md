@@ -431,7 +431,9 @@ none.
   `finish_not_stored` and goes on every `sdk.retry_backoff_cap` until the server stores or
   refuses the end (`finish_refused`) or the runner ends. The run stays in `active_runs`, and
   the turn record with the decided end stays until the end is stored, so a runner that ends
-  meanwhile leaves it to the next start, which repeats the end with the same costs.
+  meanwhile leaves it to the next start, which repeats the end with the same costs (for the
+  runner's own agent; the leftover record of a hosted agent's turn is removed at the next start
+  without a repeat).
 - **Crash of the runner**: turns keep running in their own process group with stdout and stderr in
   files. At start, before the first inbox event and heartbeat, the runner reads the turn records
   and, after checking the identity of each process (`ps` start time and session reference),

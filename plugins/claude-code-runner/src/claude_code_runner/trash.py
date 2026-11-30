@@ -659,7 +659,8 @@ class FolderTrash:
         others = [r for c, r in bound.items() if c != channel_id]
         key = (ref, tuple(sorted(others)))
         try:
-            state = git_state(resolve(self._root, ref))
+            # Off the loop: the walk over `.git/refs` grows with the refs (issue 1231).
+            state = await asyncio.to_thread(git_state, resolve(self._root, ref))
         except WorkspaceError:
             state = ()
         cached = self._cached.get(channel_id)

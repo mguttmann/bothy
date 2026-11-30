@@ -365,6 +365,14 @@ void main() {
       },
     );
 
+    test('ready straight after the old reason ends the notice', () async {
+      final h = await failedClone();
+      h.port.answers.addAll([cloneFailed, _ready]);
+      await h.flow.run();
+      expect(h.flow.finished, isTrue);
+      expect(h.flow.retrying, isFalse);
+    });
+
     test('the old reason past the wait fails the step with it', () async {
       final h = await failedClone();
       h.port.answers.add(cloneFailed);

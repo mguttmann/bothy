@@ -25,3 +25,14 @@ Added by the audit package Q19 (2026-11-30, docs/decisions.d/AUD-PKG-Q19-runner.
 - `ui.new_project_wait` (2 minutes) is shorter than `runner.provision_retry_after` (5 minutes), so
   "Try again" right after a failure can still end before the runner's next attempt; a failure of
   `bindProject` on a retry fails on the old reason at once (AUD-Q19/9).
+- During the resend loop of a finish the server does not store, the turn keeps its slot of
+  `runner.max_parallel_runs` and its thread lock; a server that refuses one body with `5xx` for
+  good holds a slot per such run until a restart. Releasing slot and locks after
+  `finish_not_stored` and keeping only the record would free them (review of 8d63fee5d).
+- `_finish_again` calls `finishRun` past the run handle, so the handle stays "pending" after a
+  stored resend and the SDK may send the end once more (an existing behaviour; `retry_finish`
+  of the handle would avoid it).
+- The files a keeper writes (`cli`, `exit`, `fed`, `keeper`) carry `format`, but the runner reads
+  them without checking it; only the launch spec and the turn record are checked.
+- A cached trash check result can be stale for up to ten intervals after an uncommitted edit of a
+  tracked file (documented; the move itself checks again).

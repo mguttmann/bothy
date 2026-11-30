@@ -635,7 +635,12 @@ class RunnerHandler(AgentHandler):
         while True:
             await asyncio.sleep(SWEEP_INTERVAL)
             active = self.active_runs()
-            roots = state_roots(self.config.state_dir)
+            try:
+                roots = state_roots(self.config.state_dir)
+            except OSError as err:
+                # The timer goes on: the next interval tries again.
+                _LOG.warning(json.dumps({"event": "sweep_failed", "error": type(err).__name__}))
+                continue
             retention = self.config.stream_log_retention
             for root in roots:
                 with contextlib.suppress(OSError):

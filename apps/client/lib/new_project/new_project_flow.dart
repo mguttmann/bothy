@@ -587,7 +587,11 @@ final class NewProjectFlow extends ChangeNotifier {
     final start = _now();
     while (!_closed) {
       final r = await _port.readiness(_forum!);
-      if (r != null && r.ready) return;
+      if (r != null && r.ready) {
+        _retried = null;
+        _setRetrying(false);
+        return;
+      }
       final reason = r?.reason;
       final retried = _retried;
       if (retried != null && reason != retried) {

@@ -63,3 +63,26 @@ async def test_the_timer_sweeps_every_root_and_keeps_active_runs(
         assert busy.exists()
     finally:
         await handler.close()
+
+
+async def test_the_timer_survives_a_state_folder_it_cannot_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = load_config(config_file(tmp_path))
+    ensure_private_dir(config.state_dir)
+    handler = RunnerHandler(config, {})
+    monkeypatch.setattr(app, "SWEEP_INTERVAL", 0.01)
+    calls: list[int] = []
+
+    def roots(state_dir: Path) -> list[Path]:
+        calls.append(1)
+        if len(calls) == 1:
+            raise PermissionError("hosted")
+        return [state_dir]
+
+    monkeypatch.setattr(app, "state_roots", roots)
+    handler.start_sweep()
+    try:
+        await eventually(lambda: len(calls) >= 2, "a second interval after the error")
+    finally:
+        await handler.close()
