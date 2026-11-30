@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
+import 'package:client/app/api_failure.dart';
 import 'package:client/new_project/new_project_dialog.dart';
 import 'package:client/new_project/new_project_flow.dart';
 import 'package:client/new_project/new_project_port.dart';
@@ -130,10 +131,7 @@ void main() {
       _wrapped(const StepUpCancelled()),
       _wrapped(const NotSignedIn()),
     ]) {
-      expect(
-        newProjectFailureOf(e)?.kind,
-        NewProjectFailureKind.stepUpCancelled,
-      );
+      expect(apiFailureOf(e)?.kind, ApiFailureKind.stepUpCancelled);
     }
   });
 
@@ -142,10 +140,10 @@ void main() {
       const StepUpUnavailable(),
       _wrapped(const StepUpUnavailable()),
     ]) {
-      final failure = newProjectFailureOf(e)!;
+      final failure = apiFailureOf(e)!;
       expect(
         (failure.kind, failure.code, failure.reason),
-        (NewProjectFailureKind.problem, 'forbidden', 'step_up_not_possible'),
+        (ApiFailureKind.problem, 'forbidden', 'step_up_not_possible'),
       );
       expect(
         newProjectFailureText(l, NewProjectStep.createForum, failure),
@@ -155,7 +153,7 @@ void main() {
   });
 
   test('a locked password step-up shows its reason', () {
-    final failure = newProjectFailureOf(
+    final failure = apiFailureOf(
       _answered(
         const ApiProblem(
           status: 401,
@@ -238,9 +236,9 @@ void main() {
 
   test('no answer is offline and other errors pass', () {
     expect(
-      newProjectFailureOf(_wrapped(Exception('socket')))?.kind,
-      NewProjectFailureKind.offline,
+      apiFailureOf(_wrapped(Exception('socket')))?.kind,
+      ApiFailureKind.offline,
     );
-    expect(newProjectFailureOf(StateError('bug')), isNull);
+    expect(apiFailureOf(StateError('bug')), isNull);
   });
 }

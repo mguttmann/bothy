@@ -17,8 +17,8 @@ import 'package:local_store/local_store.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../admin/admin_route.dart' show adminRepositoryProvider;
+import '../../app/providers/person.dart' show isOwnerProvider;
 import '../../app/providers/session.dart';
-import '../../notifications_settings/providers.dart' show isOwnerProvider;
 import '../../settings/settings_providers.dart' show personTimeZoneProvider;
 
 part 'emergency_entry.g.dart';

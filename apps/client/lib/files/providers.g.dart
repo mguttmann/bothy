@@ -636,7 +636,7 @@ final class FileTranscriptsProvider
   }
 }
 
-String _$fileTranscriptsHash() => r'e533b9184d66627bdd3b1321256570aa45559a95';
+String _$fileTranscriptsHash() => r'621acc2062bdbf9dcc183d9f74a2585ffe35de30';
 
 /// Whether `voice.enabled` is on for the person in the stored flags (`features` of the instance
 /// row, which `getInstance` and every snapshot refresh); false while unknown.
@@ -809,14 +809,16 @@ final class TranscriptTextFamily extends $Family
   String toString() => r'transcriptTextProvider';
 }
 
-/// Makes the attachment keys of the composers: UUIDv7 of the instance, or of a secure source
-/// of their own without one (tests).
+/// Makes the idempotency keys of the attachments and of the transcript requests: the UUIDv7 source of the signed-in instance
+/// (`InstanceServices.ids`). The app runs an engine only with an instance; the secure source
+/// of its own below serves the test hosts that run an engine without one.
 
 @ProviderFor(attachmentKeys)
 final attachmentKeysProvider = AttachmentKeysProvider._();
 
-/// Makes the attachment keys of the composers: UUIDv7 of the instance, or of a secure source
-/// of their own without one (tests).
+/// Makes the idempotency keys of the attachments and of the transcript requests: the UUIDv7 source of the signed-in instance
+/// (`InstanceServices.ids`). The app runs an engine only with an instance; the secure source
+/// of its own below serves the test hosts that run an engine without one.
 
 final class AttachmentKeysProvider
     extends
@@ -826,8 +828,9 @@ final class AttachmentKeysProvider
           String Function()
         >
     with $Provider<String Function()> {
-  /// Makes the attachment keys of the composers: UUIDv7 of the instance, or of a secure source
-  /// of their own without one (tests).
+  /// Makes the idempotency keys of the attachments and of the transcript requests: the UUIDv7 source of the signed-in instance
+  /// (`InstanceServices.ids`). The app runs an engine only with an instance; the secure source
+  /// of its own below serves the test hosts that run an engine without one.
   AttachmentKeysProvider._()
     : super(
         from: null,

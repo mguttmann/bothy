@@ -4,8 +4,8 @@
 // D-M4-44-7) and "Rename project" in the menu of a bound forum with `manage` (01 6.11;
 // D-M4-44-6).
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/menus/channel_menu.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/gestures.dart';

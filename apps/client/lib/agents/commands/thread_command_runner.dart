@@ -142,10 +142,10 @@ final class ThreadCommandRunner implements BuiltinCommandRunner {
           ],
         ),
         actions: [
-          TextButton(
+          DsButton(
             key: const ValueKey('command.status.close'),
+            label: l.commandStatusClose,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.commandStatusClose),
           ),
         ],
       ),

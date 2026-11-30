@@ -205,7 +205,10 @@ final class FileTestServices {
     cache = FileCache(db: db, root: Directory('${root.path}/files'));
     downloads = DownloadService(api: scriptedApi(adapter), cache: cache);
     tickets = FileTickets(scriptedApi(adapter), scriptedOrigin);
-    transcripts = FileTranscripts(scriptedApi(adapter));
+    transcripts = FileTranscripts(
+      scriptedApi(adapter),
+      newKey: () => 'transcribe-${_keys++}',
+    );
   }
 
   /// The scripted server.

@@ -172,7 +172,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "3bcea3344e6d80b5b0d9a774b6735f55e139b819d7f7ae0775e51b0ec4131044",
+  "inputs_sha256": "51801d89d7ecc6fc4a9b3792e4d22ee24a5d4da86bc239acf1a7e4e657510e19",
   "model_requests": [
     {
       "credential": "none",
@@ -184,7 +184,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:fe553d8331be91102b54ebf90112f91cd8663cf19bc194eb84197e8cf8ac8682:5007",
+        "sha256:9d3c40d9d7c4b7b84e6e6b171e33b4cfed50292cb1919462068626ae176f5f82:5007",
         "sha256:266d5c8789166e7a74817866b97360a713aee0852f2b0b617fe1125397f43594:40"
       ],
       "roles": [
@@ -310,7 +310,7 @@
     }
   ],
   "pin": {
-    "commit": "88d7275f7850cd40469c55ba509cc4df2a8e16d1",
+    "commit": "64a0dbbceddb39f81e54f01cc83b48d403b40274",
     "tag": null
   },
   "scenario": "text_without_draft"

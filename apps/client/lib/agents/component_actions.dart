@@ -30,15 +30,15 @@ CardOutboxState cardOutboxState(
   String? error;
   for (final v in outbox) {
     if (v.entry.kind != AgentOps.createInteraction) continue;
-    final p = v.payload;
-    if (p['message_id'] != messageId.value) continue;
+    final p = InteractionPayload.fromJson(v.payload);
+    if (p.messageId != messageId.value) continue;
     if (v.stateLabel == OutboxStateLabel.failed) {
       final code = v.failureCode;
       error = code == null
           ? null
           : problemText(l, code, reason: v.failureReason);
     } else {
-      pending = p['custom_id'] as String?;
+      pending = p.customId;
       error = null;
     }
   }
@@ -73,7 +73,7 @@ final class ComponentActions {
       (v) =>
           v.entry.kind == AgentOps.createInteraction &&
           v.stateLabel != OutboxStateLabel.failed &&
-          v.payload['message_id'] == message.id.value,
+          InteractionPayload.fromJson(v.payload).messageId == message.id.value,
     );
     if (waiting || !_inFlight.add(message.id)) return null;
     try {
