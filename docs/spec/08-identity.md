@@ -351,7 +351,8 @@ Table `enrollment_codes` (03). Properties:
 - Handover outside the product (in person, telephone). No email sending (Baseline section 4).
 - A code is at the same time the approval of the first device: The device that redeems it becomes
   `active`. A device that is already known and `pending` (an earlier login without a code) is
-  refused with `409 conflict` and reason `device_pending`; the code stays unused and the device
+  refused with `409 conflict` and reason `device_pending`; the code stays unused, the refusal counts
+  no failed attempt of the code, and the device
   is approved with its verification code (section 5.2). It is redeemed only with device keys (`POST /api/v1/auth/enroll/redeem`), together
   with a passkey (`/api/v1/auth/enroll/begin` and `/complete`) or through a login with OIDC or proxy header
   (field `enrollment_code`, section 3.1).

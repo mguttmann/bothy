@@ -538,7 +538,8 @@ is the runner (docs/decisions.d/A1-01.md D-A1-01-4).
   tokens for logins: `TrustConfirmed` makes a new device `active`, `TrustUnconfirmed` `pending`; a
   known device of the same person with the same active key is reused unchanged, except that a
   `TrustConfirmed` login on a known `pending` device is `409` with reason `device_pending` (the code
-  stays unused, AUD-PKG-P07-server-security), any other known device id is `409`; the proof key must be the registered `dpop` key; one allow entry of
+  stays unused and no failed attempt is counted, AUD-PKG-P07-server-security and
+  AUD-PKG-Q17-server-identity-authz-audit), any other known device id is `409`; the proof key must be the registered `dpop` key; one allow entry of
   `auth.login.complete` with the person as actor), `RedeemEnrollmentCode`,
   `CreateEnrollmentCode`, `BootstrapOwner` and `IssueRecoveryCode`; outgoing port
   `EnrollmentStore`.

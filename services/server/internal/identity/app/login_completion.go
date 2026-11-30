@@ -365,8 +365,13 @@ func (s *Service) loginDevice(ctx context.Context, in LoginCompletion) (identity
 }
 
 // countsAsAttempt reports whether the error of a login completion with a matching code is a
-// rejection of the request (a failed attempt of the code), not a failure of the server.
+// rejection of the request (a failed attempt of the code), not a failure of the server. The 409
+// device_pending of a known pending device is none: the code was right and stays unused (08
+// section 3.2).
 func countsAsAttempt(err error) bool {
+	if e, ok := errs.As(err); ok && e.Code == errs.CodeConflict && e.Reason == reasonDevicePending {
+		return false
+	}
 	return slices.Contains([]errs.Kind{errs.KindBadRequest, errs.KindUnauthenticated, errs.KindConflict, errs.KindUnprocessable}, errs.KindOf(err))
 }
 
