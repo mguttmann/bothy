@@ -116,7 +116,7 @@ void main() {
       var calls = 0;
       h.server.handle('createPersonalTemplate', (r) {
         if (++calls == 1) {
-          throw const FakeProblem(428, 'precondition_required');
+          throw const FakeProblem(503, 'unavailable');
         }
         return FakeResponse(
           201,
@@ -128,9 +128,9 @@ void main() {
           ),
         );
       });
-      expect((await create(key)).status, 428);
+      expect((await create(key)).status, 503);
       final r = await create(key);
-      expect(r.status, 201, reason: 'the 428 was not stored');
+      expect(r.status, 201, reason: 'the 503 was not stored');
       expect(r.headers.value('idempotent-replay'), isNull);
     });
   });

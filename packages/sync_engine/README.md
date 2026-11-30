@@ -658,10 +658,22 @@ DPoP (08 7.3): ES256 signature with the header `jwk`, `typ`, `htm`, `htu` (the f
 plus the path; the gateway's `http` form), `ath`, `iat`, `jti` reuse and the bound key; a
 missing or stale nonce answers `401 use_dpop_nonce` with `DPoP-Nonce`, any other failure
 `401 invalid_dpop_proof`; the gateway closes with `4004`. Contract (D-M4-17-4): every request
-body is validated against `docs/api/openapi.yaml` (a violation answers
-`400 validation_failed` with the pointer), every response and every frame the fake sends
-against `openapi.yaml` and `asyncapi.yaml`, every client frame too (a violation closes with
-`4002`); all of them land in `server.violations`. The validator (`ContractSchemas`) reads the
+body and the path, query and header parameters of every request are validated against
+`docs/api/openapi.yaml` (a violation answers `400 validation_failed` with the pointer, `#path/`,
+`#query/` and `#header/` for parameters as the server; a missing required `DPoP` header is
+`401 invalid_dpop_proof`), every response and every frame the fake sends against `openapi.yaml`
+and `asyncapi.yaml`, every client frame too (a violation closes with `4002`), and the JSON
+frames of the terminal stream (`hello` before it is sent; an `identify` that breaks
+`terminal.identify` closes with `4002`, as the server does). A problem answer must use a code of
+`x-problem-codes` with exactly its status, repeat status and code in `status` and `type`, and a
+`4xx` must be listed by the operation (only a `5xx` falls to `default`); the statuses the server
+answers although the contract misses them are listed in `undocumentedServerStatuses`
+(`rest_fake.dart`; today `createGrant` `404`), and a test fails once the contract lists one. A
+handler that plays a server without the operation throws `FakeUnknownRoute` (an unknown path,
+outside the operation's contract). The validator checks the keywords and formats of
+`ContractSchemas.checkedKeywords` and `checkedFormats` and ignores only the annotations;
+`contract_test.dart` fails as soon as `docs/api/` uses any other keyword or format. All
+violations land in `server.violations`. The validator (`ContractSchemas`) reads the
 documents once per isolate, walking up from the working directory. Where no `docs/api/` is
 above it (the app under test in the macOS app sandbox, M4-18), it uses the copy compiled into
 `lib/src/testing/contract_documents.g.dart`; `make contract-documents` writes it and
@@ -733,10 +745,10 @@ the server; the form covers REST requests and durable events, not gateway frames
   cancellation, no runner hand-off of the folder.
 - Events: `agent.invocation` and the agent consumer side are not modelled; `device.pending` is
   not written (the fake has no event for a pending device); `typing.stop` has no effect.
-- Contract check: only the JSON bodies of requests and responses and the gateway frames are
-  validated; path, query and header parameters, the problem code per status
-  (`x-problem-codes`) and the terminal stream frames are not. A handler that throws anything
-  but a `FakeProblem` answers `500 internal_error` and adds a line to `violations`.
+- Contract check: response headers (`ETag`, `Retry-After`, `Correlation-Id` and the like), the
+  binary frames of the terminal stream and the `application/octet-stream` and NDJSON bodies are
+  not validated. A handler that throws anything but a `FakeProblem` answers
+  `500 internal_error` and adds a line to `violations`.
 - `cancelRun` ends the run at once with `cancelled`.
 - Wake-ups (AR-08, `world_wakes.dart`, `rest/wake_handlers.dart`; 09 5.8): `listThreadWakes`
   (every wake-up of a thread the caller sees, newest first, one page), `cancelRunWake` (the

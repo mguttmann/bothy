@@ -129,6 +129,24 @@ final class FakeResponse {
 /// Handles one operation; throw [FakeProblem] for a problem answer.
 typedef FakeHandler = FutureOr<FakeResponse> Function(FakeRequest request);
 
+/// Thrown by a handler that plays a server of an older version without the operation: the
+/// request is answered as an unknown path (`404 not_found`), outside the contract of the
+/// operation, as the router of such a server does.
+final class FakeUnknownRoute implements Exception {
+  /// Creates the signal.
+  const FakeUnknownRoute();
+}
+
+/// The `4xx` statuses the real server answers for an operation although `docs/api/openapi.yaml`
+/// does not list them, so the contract check of the fake accepts them there (a gap of the
+/// contract, not of the fake). Each entry names the server rule; `contract_test.dart` fails
+/// once the contract lists the status, so the entry is removed then.
+const Map<String, Set<int>> undocumentedServerStatuses = {
+  // authz/resolvei1.go: an ID of `resolve_i1` without an agents row is `404 not_found`, and
+  // so is an unknown target (10 11).
+  'createGrant': {404},
+};
+
 /// One request as the fake answered it, for assertions.
 final class FakeRequestRecord {
   /// Creates the record.
@@ -320,7 +338,23 @@ final class RestFake {
         (session, jkt) = (auth.session, auth.jkt);
         previousNonce = auth.previousNonce;
       }
-      final requestViolations = contract.request(op, body);
+      final parameterViolations = contract.parameters(
+        op,
+        path: params,
+        query: request.uri.queryParametersAll,
+        headers: headers,
+      );
+      // As the server (M1-34): a missing required DPoP header is the `401` of a missing proof,
+      // not a parameter error.
+      if (parameterViolations.any(
+        (v) => v.pointer == '#header/DPoP' && v.code == 'required',
+      )) {
+        throw _Unauthorized(_dpopProblem('invalid_dpop_proof'));
+      }
+      final requestViolations = [
+        ...parameterViolations,
+        ...contract.request(op, body),
+      ];
       if (requestViolations.isNotEmpty) {
         violations.add('request $op: ${requestViolations.join('; ')}');
         throw FakeProblem(
@@ -396,6 +430,18 @@ final class RestFake {
       );
     } on _Unauthorized catch (u) {
       response = u.response;
+    } on FakeUnknownRoute {
+      await _send(
+        request,
+        op,
+        method,
+        path,
+        body,
+        headers,
+        _problem(404, 'not_found'),
+        checked: false,
+      );
+      return;
     } on Object catch (error) {
       // A defect of the fake itself (a TypeError, StateError or parse error in a handler): as
       // the server answers an unexpected error, `500 internal_error`, and the violation fails
@@ -672,11 +718,17 @@ final class RestFake {
     String path,
     Object? requestBody,
     Map<String, String> requestHeaders,
-    FakeResponse response,
-  ) async {
+    FakeResponse response, {
+    bool checked = true,
+  }) async {
     var out = response;
-    if (op != 'unknown' && out.status != 501) {
-      final problems = contract.response(op, out.status, out.body);
+    if (checked && op != 'unknown' && out.status != 501) {
+      final problems = contract.response(
+        op,
+        out.status,
+        out.body,
+        alsoListed: undocumentedServerStatuses[op] ?? const {},
+      );
       if (problems.isNotEmpty) {
         violations.add('response $op ${out.status}: ${problems.join('; ')}');
         out = _problem(

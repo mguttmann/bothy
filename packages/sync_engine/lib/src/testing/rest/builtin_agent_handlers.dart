@@ -116,7 +116,8 @@ void registerBuiltinAgentHandlers(
     ..handle('listAgentTemplates', (r) {
       owner(r);
       final templates = world.agentTemplates;
-      if (templates == null) throw const FakeProblem(404, 'not_found');
+      // A server before A1-08 has no such route.
+      if (templates == null) throw const FakeUnknownRoute();
       return FakeResponse(200, {'items': templates});
     })
     ..handle('interviewAgent', (r) {

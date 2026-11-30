@@ -45,26 +45,78 @@ void main() {
       .having((e) => (e.response?.data as Map?)?['code'], 'code', code);
 
   group('REST', () {
-    for (final (status, code) in const [
-      (409, 'request_in_progress'),
-      (410, 'gone'),
-      (412, 'version_conflict'),
-      (500, 'internal_error'),
-      (503, 'unavailable'),
-    ]) {
+    // Each fault on an operation that lists its status (a 5xx falls to `default`); the
+    // contract check turns any other into `500` with a violation.
+    final cases = <(int, String, String, Future<Response<Object?>> Function())>[
+      (
+        409,
+        'request_in_progress',
+        'createMessage',
+        () => alex.api.getMessagesApi().createMessage(
+          threadId: h.seed.releaseNotes,
+          messageCreate: MessageCreate(
+            (b) => b
+              ..clientMsgId = h.server.world.nextId()
+              ..contentMd = 'Hello',
+          ),
+        ),
+      ),
+      (
+        410,
+        'gone',
+        'listEvents',
+        () => alex.api.getSyncApi().listEvents(
+          after: 0,
+          epoch: h.server.world.syncEpoch,
+        ),
+      ),
+      (
+        412,
+        'version_conflict',
+        'markThreadUnread',
+        () async {
+          final read = (await alex.api.getPreferencesApi().putReadState(
+            threadId: h.seed.releaseNotes,
+            readStatePut: ReadStatePut((b) => b..lastReadSeq = 0),
+          )).data!;
+          return alex.api.getPreferencesApi().markThreadUnread(
+            threadId: h.seed.releaseNotes,
+            ifMatch: '"${read.version}"',
+            readStatePut: ReadStatePut((b) => b..lastReadSeq = 0),
+          );
+        },
+      ),
+      (500, 'internal_error', 'getMe', () => alex.api.getMeApi().getMe()),
+      (503, 'unavailable', 'getMe', () => alex.api.getMeApi().getMe()),
+    ];
+    for (final (status, code, op, call) in cases) {
       test(
         'onRequest answers $status $code once, then the handler answers',
         () async {
-          h.server.faults.onRequest('getMe', status: status, code: code);
-          await expectLater(
-            alex.api.getMeApi().getMe(),
-            throwsA(problem(status, code)),
-          );
-          expect((await alex.api.getMeApi().getMe()).statusCode, 200);
+          h.server.faults.onRequest(op, status: status, code: code);
+          await expectLater(call(), throwsA(problem(status, code)));
+          final ok = await call();
+          expect(ok.statusCode, inInclusiveRange(200, 299));
           expect(h.server.faults.pending, isEmpty);
+          expect(h.server.violations, isEmpty);
         },
       );
     }
+
+    test(
+      'a fault with a status the operation does not list is a violation',
+      () async {
+        h.server.faults.onRequest('getMe', status: 409, code: 'conflict');
+        await expectLater(
+          alex.api.getMeApi().getMe(),
+          throwsA(problem(500, 'internal_error')),
+        );
+        expect(
+          h.server.violations.single,
+          contains('response getMe 409: /: invalid (status 409 not listed)'),
+        );
+      },
+    );
 
     test(
       '429 carries Retry-After in seconds, for the given number of times',
