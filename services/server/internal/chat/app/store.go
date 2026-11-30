@@ -79,6 +79,9 @@ type SidebarKeep struct {
 type Store interface {
 	// Space returns the space id; found is false for an unknown id.
 	Space(ctx context.Context, id ids.ID) (s domain.Space, found bool, err error)
+	// SpacesByID returns the known spaces among list like Space, in one statement, ascending by
+	// id; an unknown id is absent.
+	SpacesByID(ctx context.Context, list []ids.ID) ([]domain.Space, error)
 	// LockSpace returns the space id like Space and locks its row until the end of the unit.
 	LockSpace(ctx context.Context, id ids.ID) (s domain.Space, found bool, err error)
 	// ShareSpace returns the space id like Space and holds FOR SHARE on its row until the end of
@@ -143,6 +146,15 @@ type Store interface {
 	// AllChannels returns every channel that is not a dm channel, archived ones included,
 	// ascending by id.
 	AllChannels(ctx context.Context) ([]ChannelRow, error)
+	// ChannelsByID returns the known channels among list like Channel, in one statement,
+	// ascending by id; an unknown id is absent.
+	ChannelsByID(ctx context.Context, list []ids.ID) ([]ChannelRow, error)
+	// ChannelsOperatedBy returns the channels that are not dm channels whose effective operator is
+	// agent, archived ones included, ascending by id.
+	ChannelsOperatedBy(ctx context.Context, agent ids.ID) ([]ids.ID, error)
+	// ChannelPlaces returns the place and the effective operator of every channel that is not a dm
+	// channel and neither archived nor in an archived space, ascending by channel id.
+	ChannelPlaces(ctx context.Context) ([]chat.ChannelPlace, error)
 	// InsertChannel inserts c with read_only and the operator columns as given (M8-03). Errors:
 	// conflict on /name for a name taken in the space.
 	InsertChannel(ctx context.Context, c domain.Channel) error

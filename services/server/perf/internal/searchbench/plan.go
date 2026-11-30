@@ -26,6 +26,11 @@ const (
 	KeyLocaleMap        = "search.locale_map"
 	KeyTitleMaxChars    = "thread.title_max_chars"
 	KeyMaxContentBytes  = "message.max_content_bytes"
+
+	// KeyAssistMaxTerms and KeyAssistMaxCandidates shape the queries of class assist: the terms
+	// and the page size of a message search of the search assistant (14 4.10).
+	KeyAssistMaxTerms      = "search.assist.max_terms"
+	KeyAssistMaxCandidates = "search.assist.max_candidates"
 	// KeyBenchmarkMessages is the corpus size of 14 section 15 (place Load test).
 	KeyBenchmarkMessages = "search.benchmark_messages"
 )
@@ -36,6 +41,7 @@ type Defaults struct {
 	SearchPerMinute, SearchBurst                 int
 	QueryMaxChars, PrefixMinChars, MaxCandidates int
 	TitleMaxChars, MaxContentBytes               int
+	AssistMaxTerms, AssistMaxCandidates          int
 	StatementTimeout, RecencyScale               time.Duration
 	Languages                                    []string
 	LocaleMap                                    map[string]string
@@ -57,7 +63,8 @@ func LoadDefaults() (Defaults, error) {
 		SearchPerMinute: int(v.Int(KeySearchPerMinute)), SearchBurst: int(v.Int(KeySearchBurst)),
 		QueryMaxChars: int(v.Int(KeyQueryMaxChars)), PrefixMinChars: int(v.Int(KeyPrefixMinChars)),
 		MaxCandidates: int(v.Int(KeyMaxCandidates)), TitleMaxChars: int(v.Int(KeyTitleMaxChars)),
-		MaxContentBytes: int(v.Int(KeyMaxContentBytes)), StatementTimeout: v.Duration(KeyStatementTimeout),
+		MaxContentBytes: int(v.Int(KeyMaxContentBytes)), AssistMaxTerms: int(v.Int(KeyAssistMaxTerms)),
+		AssistMaxCandidates: int(v.Int(KeyAssistMaxCandidates)), StatementTimeout: v.Duration(KeyStatementTimeout),
 		RecencyScale: v.Duration(KeyRecencyScale), Languages: v.Strings(KeyLanguages), LocaleMap: v.StringMap(KeyLocaleMap),
 	}, nil
 }
@@ -68,7 +75,8 @@ func (d Defaults) Map() map[string]any {
 		KeySearchPerMinute: d.SearchPerMinute, KeySearchBurst: d.SearchBurst, KeyQueryMaxChars: d.QueryMaxChars,
 		KeyPrefixMinChars: d.PrefixMinChars, KeyMaxCandidates: d.MaxCandidates, KeyTitleMaxChars: d.TitleMaxChars,
 		KeyMaxContentBytes: d.MaxContentBytes, KeyStatementTimeout: d.StatementTimeout.String(),
-		KeyRecencyScale: d.RecencyScale.String(), KeyLanguages: d.Languages, KeyLocaleMap: d.LocaleMap,
+		KeyRecencyScale: d.RecencyScale.String(), KeyAssistMaxTerms: d.AssistMaxTerms,
+		KeyAssistMaxCandidates: d.AssistMaxCandidates, KeyLanguages: d.Languages, KeyLocaleMap: d.LocaleMap,
 	}
 }
 
@@ -171,7 +179,7 @@ func (p Params) check() error {
 		return errors.New("searchbench: the word counts of messages (at least 2) and titles (at least 1) are out of order")
 	case p.BandFrequentMax < 1 || p.BandMediumMax <= p.BandFrequentMax || p.ContentWords <= p.BandMediumMax:
 		return fmt.Errorf("searchbench: bands %d < %d < ContentWords %d", p.BandFrequentMax, p.BandMediumMax, p.ContentWords)
-	case math.Abs(p.ShareOneWord+p.ShareTwoWords+p.ShareThreeWords+p.SharePhrase+p.ShareNegation-1) > eps:
+	case math.Abs(p.ShareOneWord+p.ShareTwoWords+p.ShareThreeWords+p.SharePhrase+p.ShareNegation+p.ShareAssist-1) > eps:
 		return errors.New("searchbench: the class shares do not add up to one")
 	case math.Abs(p.ShareFrequent+p.ShareMedium+p.ShareRare-1) > eps:
 		return errors.New("searchbench: the band shares do not add up to one")

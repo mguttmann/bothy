@@ -24,6 +24,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/measure"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
+	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
@@ -239,6 +240,11 @@ type RunsDeps struct {
 // Compile-time check: the chat use cases are the places of the run history, which runs takes
 // from its Threads (F-LAUFHISTORIE).
 var _ runsapp.HistoryPlaces = (*chatapp.Service)(nil)
+
+// Compile-time check: the messaging port declares the system note that runs writes for wake-ups
+// (WakeNotes), so runs depends on the port and not on the messaging use cases
+// (AUD-PKG-Q05-server-chat-messaging-search).
+var _ runsapp.WakeNotes = messaging.Messages(nil)
 
 // NewRuns builds the runs module over pool with the unit of work uow, the Authorizer az and the
 // collaborators d, the clock (nil means clock.System()) and log (nil means slog.Default()), which

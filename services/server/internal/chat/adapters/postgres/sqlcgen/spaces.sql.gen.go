@@ -88,6 +88,46 @@ func (q *Queries) GetSpace(ctx context.Context, id pgtype.UUID) (Space, error) {
 	return i, err
 }
 
+const getSpaces = `-- name: GetSpaces :many
+SELECT id, name, icon, color, sort_key, default_operator_agent_id, created_by, created_at, archived_at, version, deleted_at, deleted_by, purged_at FROM spaces WHERE id = ANY ($1::uuid[]) ORDER BY id
+`
+
+// The spaces among @ids for the details of authz (SpaceDetails), archived ones included,
+// ascending by id; one statement instead of one per id (audit srv-chat-14).
+func (q *Queries) GetSpaces(ctx context.Context, ids []pgtype.UUID) ([]Space, error) {
+	rows, err := q.db.Query(ctx, getSpaces, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Space
+	for rows.Next() {
+		var i Space
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Icon,
+			&i.Color,
+			&i.SortKey,
+			&i.DefaultOperatorAgentID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.ArchivedAt,
+			&i.Version,
+			&i.DeletedAt,
+			&i.DeletedBy,
+			&i.PurgedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertSpace = `-- name: InsertSpace :exec
 INSERT INTO spaces (id, name, icon, color, sort_key, created_by, created_at, version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

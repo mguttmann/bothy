@@ -356,8 +356,10 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"branding.product_name_max_chars = 64  # default\n" +
 		"channel.history_backfill_limit_default = 20  # default\n" +
 		"channel.history_backfill_limit_max = 200  # default\n" +
+		"channel.max_skills = 128  # default\n" +
 		"channel.name_max_chars = 100  # default\n" +
 		"channel.prompt_max_bytes = 32768  # default\n" +
+		"channel.skill_ref_max_bytes = 1024  # default\n" +
 		"channel.topic_max_chars = 1024  # default\n" +
 		"chat.delete_purge_interval = 30s  # default\n" +
 		"chat.delete_undo_window = 30s  # default\n" +

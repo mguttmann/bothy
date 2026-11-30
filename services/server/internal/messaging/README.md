@@ -112,9 +112,11 @@ a period and never runs.
 
 `app/purge.go` is the job `messaging.purge_deleted` (`adapters/jobs`, queue `maintenance`, periodic
 every `chat.delete_purge_interval` and at worker start): it reads the due items from
-`chat.Purges`, deletes their messages that are not deleted and not system lines
-(`LiveMessagesOfDeleted`) through the same no-actor path as retention (`Retention.remove`, one unit
-per message, batches of `retention.batch_size`), then calls `FinishPurge`. A round that deletes no
+`chat.Purges`, claims each item under its row lock (`ClaimPurge`; an item restored since the read
+is skipped with every message, D-DEL-SRV-10 a), deletes its messages that are not deleted and not
+system lines (`LiveMessagesOfDeleted`) through the same no-actor path as retention
+(`Retention.remove`, one unit per message, batches of `retention.batch_size`), then calls
+`FinishPurge`. A round that deletes no
 message of an item is internal, so a refusal cannot loop. The history (`readThread`) answers 404
 for a deleted thread, which `thread.read` still lets through.
 
@@ -159,7 +161,7 @@ the participant of messaging in the privacy requests (`kernel/personaldata`, 20 
 
 ## Port (root package `internal/messaging`)
 
-- Inbound: `ImportMessages` (M8-11), `Messages` (create, create a thread with its first message, edit, delete, history, `SetTriggerState`, anchor, `AppendSystemLine` since M2-12, `LastAnchorBefore`, `AnchorOf`, `LastAgentMessageBefore`, `Newest`, `ForPreview`), `Reactions`, `Pins`, `Templates`, `Mentions` (list, unread per thread), `Export`, `SearchReads` (`SearchMessages`, `HitMessages` for the search coordinator, M3-14); declares `ComponentReader` and `ComponentWriter` (M2-15, implemented by runs in `internal/runs/adapters/messagingsource`). `Messages` offers runs `LockCard`, `ComponentsChanged` and `PrincipalOf` (M2-15) and `Authors` (M2-25).
+- Inbound: `ImportMessages` (M8-11), `Messages` (create, create a thread with its first message, edit, delete, history, `SetTriggerState`, anchor, `AppendSystemLine` since M2-12, `AppendSystemNote` for the notes of wake-ups, autonomous chains and teams of runs, `LastAnchorBefore`, `AnchorOf`, `LastAgentMessageBefore`, `Newest`, `ForPreview`), `Reactions`, `Pins`, `Templates`, `Mentions` (list, unread per thread), `Export`, `SearchReads` (`SearchMessages`, `HitMessages` for the search coordinator, M3-14); declares `ComponentReader` and `ComponentWriter` (M2-15, implemented by runs in `internal/runs/adapters/messagingsource`). `Messages` offers runs `LockCard`, `ComponentsChanged` and `PrincipalOf` (M2-15) and `Authors` (M2-25). The authorizing operations of `Messages` (create, create a thread, history, get, edit, delete, revisions) form the port `MessageRequests`, which `Messages` embeds; the REST handlers hold only `MessageRequests`, and every other operation of `Messages` serves runs, notify or search, which cut their own narrow interfaces.
 - Emits in-tx events: `MessagePosted`, `MessageDeleted`.
 - Subscribes to in-tx events: `chat.ThreadMoved`.
 - Uses `chat.Purges` for the job `messaging.purge_deleted` (FEAT-delete-spaces-chats).

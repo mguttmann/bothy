@@ -150,6 +150,9 @@ type Live struct {
 	conns       stats.LiveConnectionCounter
 	latest      *domain.BaseFrame
 	builds      int64
+	// failedTicks counts the ticks whose build failed since the last build that succeeded; only
+	// the first of them logs, so a lasting failure writes one warning and not one per tick.
+	failedTicks int64
 
 	// buildMu makes every build a single flight: a caller that waited for it finds the fresh
 	// frame and builds nothing.
@@ -162,11 +165,14 @@ var _ stats.Live = (*Live)(nil)
 
 // Log message and error type of a failed build (docs/observability/signals.md "Logs").
 const (
-	msgBuildFailed   = "stats live frame build failed"
-	errorTypeBuild   = "build"
-	detailLiveOff    = "stats.live_enabled is off"
-	detailLiveFull   = "stats.live_max_subscribers"
-	detailPeopleOnly = "only people subscribe to stats.live"
+	msgBuildFailed    = "stats live frame build failed"
+	msgBuildRecovered = "stats live frame build recovered"
+	errorTypeBuild    = "build"
+	// logKeyFailedTicks is the number of ticks whose build failed before a build succeeded again.
+	logKeyFailedTicks = "failed_ticks"
+	detailLiveOff     = "stats.live_enabled is off"
+	detailLiveFull    = "stats.live_max_subscribers"
+	detailPeopleOnly  = "only people subscribe to stats.live"
 )
 
 // NewLive returns the live stream with cfg over d. Errors: an invalid value of cfg or a missing
@@ -326,8 +332,9 @@ func (l *Live) ticking(ctx context.Context) bool {
 }
 
 // Tick builds one base frame when the node is active and hands it to the sink; false when the
-// node is idle (nothing built). A failed build is logged and counts as built: the next tick tries
-// again. Tests drive the builder through Tick with a fake clock.
+// node is idle (nothing built). A failed build counts as built: the next tick tries again. Only
+// the first failed tick after a successful build logs a warning; the next successful build logs
+// how many ticks failed. Tests drive the builder through Tick with a fake clock.
 func (l *Live) Tick(ctx context.Context) bool {
 	if !l.active(l.d.Clock.Now()) {
 		return false
@@ -335,13 +342,24 @@ func (l *Live) Tick(ctx context.Context) bool {
 	l.buildMu.Lock()
 	base, err := l.build(ctx)
 	l.buildMu.Unlock()
-	if err != nil {
-		l.d.Log.LogAttrs(ctx, slog.LevelWarn, msgBuildFailed, slog.String(logKeyErrorType, errorTypeBuild))
-		return true
-	}
 	l.mu.Lock()
+	failed := l.failedTicks
+	if err != nil {
+		l.failedTicks++
+	} else {
+		l.failedTicks = 0
+	}
 	sink := l.sink
 	l.mu.Unlock()
+	if err != nil {
+		if failed == 0 {
+			l.d.Log.LogAttrs(ctx, slog.LevelWarn, msgBuildFailed, slog.String(logKeyErrorType, errorTypeBuild))
+		}
+		return true
+	}
+	if failed > 0 {
+		l.d.Log.LogAttrs(ctx, slog.LevelInfo, msgBuildRecovered, slog.Int64(logKeyFailedTicks, failed))
+	}
 	if sink != nil {
 		sink.LiveBuilt(ctx, l.round(base))
 	}
@@ -439,10 +457,14 @@ func (l *Live) build(ctx context.Context) (*domain.BaseFrame, error) {
 		return nil, err
 	}
 	l.mu.Lock()
-	if l.cfg.Connections && l.conns != nil {
-		c := l.conns.LiveConnections()
+	conns := l.conns
+	l.mu.Unlock()
+	if l.cfg.Connections && conns != nil {
+		// The hub is asked outside l.mu: its lock is not ordered against the one of the stream.
+		c := conns.LiveConnections()
 		base.Connections = &domain.Connections{User: c.User, Agent: c.Agent, App: c.App}
 	}
+	l.mu.Lock()
 	l.latest = base
 	l.builds++
 	l.mu.Unlock()

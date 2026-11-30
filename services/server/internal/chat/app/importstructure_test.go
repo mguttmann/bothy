@@ -168,11 +168,11 @@ func TestSetChannelReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg.Seal()
-	svc, err := app.New(testConfig(12), app.Deps{
+	svc, err := app.New(testConfig(12), withSides(app.Deps{
 		Store: e.store, UoW: &uow{reg: reg}, Authorizer: e.az, Rights: rightsPort{e.rights}, Audit: e.rec, Events: e.events,
 		Policies: storePolicies{e.store}, Cursors: cursors{}, Clock: clock.NewFake(time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)),
 		RightsChanges: e.affected, Directory: e.dir, Guard: guard{set: map[ids.ID]bool{ctl.ID: true}},
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
