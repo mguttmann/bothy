@@ -7,8 +7,6 @@ import (
 	"errors"
 
 	gatewayapp "github.com/OWNER/bothy/services/server/internal/gateway/app"
-	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
-	identityapp "github.com/OWNER/bothy/services/server/internal/identity/app"
 	instancepg "github.com/OWNER/bothy/services/server/internal/instance/adapters/postgres"
 	instanceapp "github.com/OWNER/bothy/services/server/internal/instance/app"
 	"github.com/OWNER/bothy/services/server/internal/sync"
@@ -160,17 +158,17 @@ func (s *server) startSyncReads(context.Context) error {
 		return err
 	}
 	s.mu.Lock()
-	pool, a, az, c, m, p, rn, ag, st := s.pool, s.audit, s.authorizer, s.chat, s.messaging, s.personal, s.runs, s.agents, s.settings
+	pool, a, az, c, m, p, rn, ag, st, id := s.pool, s.audit, s.authorizer, s.chat, s.messaging, s.personal, s.runs, s.agents, s.settings, s.identity
 	s.mu.Unlock()
-	if ag == nil || st == nil {
-		return errors.New("wire: catch-up and snapshot need the agents and settings steps")
+	if ag == nil || st == nil || id == nil {
+		return errors.New("wire: catch-up and snapshot need the agents, settings and identity steps")
 	}
 	if a == nil || c == nil || m == nil || p == nil || rn == nil {
 		return errors.New("wire: catch-up and snapshot need audit, chat, messaging, the personal data and runs")
 	}
 	r, err := NewSyncReads(cfg, SyncReadDeps{Pool: pool, UoW: a.UoW(), Authorizer: az, Chat: c.Service, Messaging: m.Service, Personal: p.Service,
 		Runs: rn.Service, Snapshot: snap,
-		Agents: ag.Service, Directory: identityapp.NewDirectory(identitypg.NewRepository(pool)), Flags: st.Admin})
+		Agents: ag.Service, Directory: id.Directory, Flags: st.Admin})
 	if err != nil {
 		return err
 	}
