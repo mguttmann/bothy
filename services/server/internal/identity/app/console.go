@@ -86,7 +86,8 @@ type ConsoleDeps struct {
 	Authorizer authorize.Authorizer
 	// Audit writes the entries of the end of a session and of a view.
 	Audit auditing.Recorder
-	// Binding checks every request of a trusted_header session (M1-43); nil checks nothing.
+	// Binding checks every request of a trusted_header session (M1-43); required,
+	// NoSessionBinding checks nothing.
 	Binding SessionBinding
 	// PasskeysEnabled reports a usable WebAuthn relying party (M1-40), for the available methods.
 	PasskeysEnabled bool
@@ -125,6 +126,9 @@ func NewConsole(cfg Config, pepper []byte, d ConsoleDeps) (*Console, error) {
 	if d.Store == nil || d.Sessions == nil || d.Devices == nil || d.People == nil || d.Identities == nil || d.UoW == nil ||
 		d.Authorizer == nil || d.Audit == nil || len(pepper) == 0 {
 		return nil, errors.New("identity: NewConsole needs every collaborator and the token pepper")
+	}
+	if d.Binding == nil {
+		return nil, errNoBinding
 	}
 	t := consolesession.Timing{MaxAge: cfg.ConsoleSessionMaxAge, IdleTimeout: cfg.ConsoleSessionIdleTimeout}
 	if err := t.Validate(); err != nil {
@@ -325,7 +329,7 @@ func (c *Console) Authenticate(ctx context.Context, creds actor.Credentials) (ac
 // 2.4 rule 5, M1-43): a mismatch revokes the session with trusted_header_mismatch and answers 401
 // session_revoked with the clearing cookie.
 func (c *Console) bound(ctx context.Context, s SessionRecord) error {
-	if c.d.Binding == nil || s.AuthMethod != identity.AuthTrustedHeader {
+	if s.AuthMethod != identity.AuthTrustedHeader {
 		return nil
 	}
 	ok, err := c.d.Binding.Bound(ctx, s)

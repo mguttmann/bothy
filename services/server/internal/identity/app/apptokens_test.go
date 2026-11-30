@@ -145,6 +145,7 @@ func TestAuthenticateAPIToken_AppInstallation(t *testing.T) {
 	d := newDPoPEnv(t, "pepper")
 	apps := &fakeInstallations{}
 	a, err := app.NewAuthenticator(app.Config{LastActiveGranularity: 5 * time.Minute, DevicePendingTTL: 24 * time.Hour}, app.AuthenticatorDeps{
+		Binding:      app.NoSessionBinding{},
 		AccessTokens: e.at, DPoP: d.v, Sessions: noSessions{}, APITokens: store, Pepper: tokenPepper, Clock: e.clk, Apps: apps,
 	})
 	if err != nil {
@@ -185,22 +186,23 @@ func reasonOfErr(err error) string {
 
 // TestPrincipalWrites (M2-24): an app principal is created with the handle and display name rules,
 // its status set and its display name updated inside a unit of work; outside one every call is an
-// internal error; a person is not found.
+// internal error; a deleted principal stays deleted (invalid_state_transition, one writer for
+// agents and apps since AUD-PKG-Q17-server-identity-authz-audit).
 func TestPrincipalWrites(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	now := time.Date(2026, 10, 13, 9, 0, 0, 0, time.UTC)
-	w, err := app.NewPrincipalWrites(app.Config{HandleMaxChars: 32, DisplayNameMaxChars: 64}, f.repo, clock.NewFake(now))
+	// The constructor internal/wire calls for the apps module.
+	w, err := app.NewPrincipalWrites(app.Config{HandleMaxChars: 32, DisplayNameMaxChars: 64}, f.repo, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
 	id := ids.New()
-	if _, err := w.CreatePrincipal(ctx, identity.NewPrincipalCmd{ID: id, Kind: actor.KindApp, Handle: "tracker", DisplayName: "Tracker"}); codeOfErr(err) != "internal_error" {
+	if _, err := w.CreatePrincipal(ctx, identity.CreatePrincipalCmd{ID: id, Kind: actor.KindApp, Handle: "tracker", DisplayName: "Tracker"}); codeOfErr(err) != "internal_error" {
 		t.Fatalf("outside a unit: %v", err)
 	}
 	f.do(func(ctx context.Context) error {
-		v, err := w.CreatePrincipal(ctx, identity.NewPrincipalCmd{ID: id, Kind: actor.KindApp, Handle: "tracker", DisplayName: "Tracker"})
+		v, err := w.CreatePrincipal(ctx, identity.CreatePrincipalCmd{ID: id, Kind: actor.KindApp, Handle: "tracker", DisplayName: "Tracker"})
 		if err != nil || v.Kind != actor.KindApp || v.Status != identity.StatusActive || v.Handle != "tracker" {
 			t.Fatalf("create %+v %v", v, err)
 		}
@@ -208,41 +210,56 @@ func TestPrincipalWrites(t *testing.T) {
 	})
 	f.add(domain.KindUser, "alex")
 	_ = f.uow.Do(ctx, func(ctx context.Context) error {
-		_, err := w.CreatePrincipal(ctx, identity.NewPrincipalCmd{ID: ids.New(), Kind: actor.KindApp, Handle: "Alex", DisplayName: "Alex"})
+		_, err := w.CreatePrincipal(ctx, identity.CreatePrincipalCmd{ID: ids.New(), Kind: actor.KindApp, Handle: "Alex", DisplayName: "Alex"})
 		wantField(t, err, "/handle")
-		_, err = w.CreatePrincipal(ctx, identity.NewPrincipalCmd{ID: ids.New(), Kind: actor.KindApp, Handle: "alex", DisplayName: "Alex"})
+		_, err = w.CreatePrincipal(ctx, identity.CreatePrincipalCmd{ID: ids.New(), Kind: actor.KindApp, Handle: "alex", DisplayName: "Alex"})
 		if codeOfErr(err) != "conflict" {
 			t.Errorf("taken handle: %v", err)
 		}
 		return nil
 	})
 	f.do(func(ctx context.Context) error {
-		if err := w.SetPrincipalStatus(ctx, id, identity.StatusDisabled); err != nil {
+		if _, _, err := w.SetPrincipalStatus(ctx, id, identity.StatusDisabled); err != nil {
 			return err
 		}
-		return w.UpdateDisplayName(ctx, id, "Tracker Two")
+		_, _, err := w.SetDisplayName(ctx, id, "Tracker Two")
+		return err
 	})
 	rec, _, _ := f.repo.Principal(ctx, id)
-	if rec.Principal.Status != domain.StatusDisabled || !rec.Principal.DisabledAt.Equal(now) || rec.Principal.DisplayName.String() != "Tracker Two" {
+	if rec.Principal.Status != domain.StatusDisabled || rec.Principal.DisabledAt.IsZero() || rec.Principal.DisplayName.String() != "Tracker Two" {
 		t.Fatalf("after disable %+v", rec.Principal)
 	}
-	f.do(func(ctx context.Context) error { return w.SetPrincipalStatus(ctx, id, identity.StatusActive) })
+	f.do(func(ctx context.Context) error {
+		_, _, err := w.SetPrincipalStatus(ctx, id, identity.StatusActive)
+		return err
+	})
 	rec, _, _ = f.repo.Principal(ctx, id)
 	if rec.Principal.Status != domain.StatusActive || !rec.Principal.DisabledAt.IsZero() {
 		t.Fatalf("after enable %+v", rec.Principal)
 	}
 	_ = f.uow.Do(ctx, func(ctx context.Context) error {
-		if err := w.SetPrincipalStatus(ctx, id, identity.StatusDeleted); codeOfErr(err) != "validation_failed" {
+		if _, _, err := w.SetPrincipalStatus(ctx, id, identity.StatusDeleted); codeOfErr(err) != "invalid_state_transition" {
 			t.Errorf("status deleted: %v", err)
 		}
-		if err := w.SetPrincipalStatus(ctx, ids.New(), identity.StatusActive); codeOfErr(err) != "not_found" {
+		if _, _, err := w.SetPrincipalStatus(ctx, ids.New(), identity.StatusActive); codeOfErr(err) != "not_found" {
 			t.Errorf("unknown principal: %v", err)
 		}
-		if err := w.UpdateDisplayName(ctx, id, " "); codeOfErr(err) != "validation_failed" {
+		if _, _, err := w.SetDisplayName(ctx, id, " "); codeOfErr(err) != "validation_failed" {
 			t.Errorf("blank name: %v", err)
 		}
 		return nil
 	})
+	// A deleted principal stays deleted (08 section 11), as through the writer of the agents.
+	f.sql(`UPDATE principals SET status = 'deleted' WHERE id = $1`, id.String())
+	_ = f.uow.Do(ctx, func(ctx context.Context) error {
+		if _, _, err := w.SetPrincipalStatus(ctx, id, identity.StatusActive); codeOfErr(err) != "invalid_state_transition" {
+			t.Errorf("enable a deleted principal: %v", err)
+		}
+		return nil
+	})
+	if rec, _, _ = f.repo.Principal(ctx, id); rec.Principal.Status != domain.StatusDeleted {
+		t.Fatalf("deleted principal is now %s", rec.Principal.Status)
+	}
 }
 
 // TestPrincipalSource_AppGrantedScopes (M2-25 design note 3 a): the principal source reports the

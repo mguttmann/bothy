@@ -208,7 +208,8 @@ const fieldCodeTaken = "taken"
 // auth.login.complete is recorded with the person as actor. It is the only place that creates
 // devices, sessions and tokens for logins. Errors: unauthenticated for a person that is not
 // active, validation_failed for the registration, invalid_dpop_proof for another key, conflict,
-// and the store errors.
+// and the store errors. The login paths call completeLogin inside their own unit; this entry
+// serves tests that start from a checked login.
 func (s *Service) CompleteLogin(ctx context.Context, in LoginCompletion) (LoginResult, error) {
 	var out LoginResult
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {

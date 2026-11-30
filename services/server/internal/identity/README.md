@@ -27,9 +27,12 @@ Principals, people, owners, login drivers, identities, local credentials, enroll
   `app.Store`. Writes (insert principal, person and owner) run only inside a unit of work;
   granting the owner role is a rights change (`txn.RightsChange`, M1-29). Error mapping: a unique
   violation on the handle, email or active owner index is `conflict` with the field `/handle`,
-  `/email` or `/user_id`; check, trigger, foreign key and not null violations are
-  `validation_failed` with the column as field; no error carries SQL text, constraint names or
-  values.
+  `/email` or `/user_id`; a check or foreign key violation is `validation_failed` with the field
+  of `constraintFields`, a not null violation and a trigger raise with the column as field; every
+  other constraint of an identity table is deliberately `500 internal_error`
+  (`TestMapError_EveryConstraintAssigned` assigns each constraint of the migrated schema to a field
+  or that list, AUD-PKG-Q17-server-identity-authz-audit); no error carries SQL text, constraint
+  names or values.
 - Migration `migrations/00003_identity_principals.sql`: the tables `principals`, `users` and
   `owners` as 03 section 4.2 states them, with the triggers `identity_users_kind_check` (a users
   row only for a principal of kind `user`) and `identity_principals_kind_immutable` (the kind
@@ -39,8 +42,9 @@ Principals, people, owners, login drivers, identities, local credentials, enroll
 
 ### Devices and DPoP (M1-33)
 
-- Port (`devices.go`, `dpop.go`): `Devices` (`Register` joins the ambient unit of work and is
-  called by the login tickets; `Get`, `ListMine`, `ListForUser` authorize `device.list`;
+- Port (`devices.go`, `dpop.go`): `Devices` (`Register` joins the ambient unit of work; it has no
+  production caller and stays as the entry tests and test worlds create devices through, the
+  logins create theirs in `CompleteLogin` with the same `insertDevice`; `Get`, `ListMine`, `ListForUser` authorize `device.list`;
   `ActiveKey` does not authorize) with `KeyPurpose`, `DeviceState`, `Platform`, `PublicKey`,
   `RegisterDevice`, `Device`, `DeviceKey`, `Page`, `DevicePage`; `DPoP` (`CurrentNonce`, `Verify`)
   with `ProofRequest`, `VerifiedProof` and `DPoPError` (unwraps to the `401` problem with
@@ -173,8 +177,9 @@ Principals, people, owners, login drivers, identities, local credentials, enroll
   redacting `Token` (prints `[redacted]` through fmt, slog and JSON; only `Reveal` returns the
   value). In-transaction event `SessionEnded{SessionIDs, UserID, DeviceID, Reason}` on every
   revocation that changed something.
-- `domain/session`: the rotation decision `Decide` (`rotate`, `grace_rotate`, `reuse`, `expired`,
-  `family_revoked`; the grace holds strictly below `auth.refresh_reuse_grace`), `BuildClaims`
+- `domain/session`: the rotation decision `Decide` of a live family (`rotate`, `grace_rotate`,
+  `reuse`, `expired`; the grace holds strictly below `auth.refresh_reuse_grace`; a revoked family
+  is refused before the decision), `BuildClaims`
   (exactly `iss`, `aud`, `sub`, `sid`, `did`, `jti`, `iat`, `nbf`, `exp`, `cnf.jkt`, `amr`; `exp`
   never after the session end), `RefreshExpiry`, `Audience`, `NewRefreshToken` (32 bytes from
   `crypto/rand`, 43 characters base64url) and `TokenHash` (HMAC-SHA-256 with the token pepper).
@@ -327,13 +332,11 @@ Principals, people, owners, login drivers, identities, local credentials, enroll
 ### Identity providers and identities (M1-36)
 
 - Port (`providers.go`): `Providers` (`List`, `Get` authorize `identity_provider.read`; `Create`,
-  `Update`, `Delete` authorize `identity_provider.manage`; `Enabled` and `ListForDiscovery`
-  authorize nothing, the login drivers and the discovery of M1-46 call them) and `Identities`
-  (`Resolve`, `Link`, `MarkLogin` authorize nothing and join the login's unit of work;
-  `Credentials` authorizes `identity.read`, `Unlink` `identity.unlink`) with `ProviderKind`,
-  `ExternalIdentity` (the fields of 08 section 2.1), `Provider`, `CreateProvider`,
-  `UpdateProvider` (pointer fields, PATCH), `ProviderInfo`, `Resolution` (`matched`,
-  `unmatched`), `Identity`, `Passkey` and `CredentialOverview`.
+  `Update`, `Delete` authorize `identity_provider.manage`) and `Identities` (`Credentials`
+  authorizes `identity.read`, `Unlink` `identity.unlink`; the login paths map and link external
+  identities through the stores in their own unit of work, AUD-PKG-Q17-server-identity-authz-audit)
+  with `ProviderKind`, `Provider`, `CreateProvider`, `UpdateProvider` (pointer fields, PATCH),
+  `Identity`, `Passkey` and `CredentialOverview`.
 - `domain/provider`: the kinds, `NewName` (trimmed, display text, at most
   `principal.display_name_max_chars`) and the strict schemas `identity_provider.oidc.v1`,
   `identity_provider.trusted_header.v1`, `identity_provider.local.v1` (08 section 2.6 with the
@@ -345,14 +348,15 @@ Principals, people, owners, login drivers, identities, local credentials, enroll
   `DefaultProviderRules`; M1-41 and M1-43 extend their kind) and `LoginMethodSource` (per
   credential kind: the sources of identities and of active devices that are not `cli`; M1-39 and
   M1-40 add theirs), the outgoing ports `ProviderStore` and `IdentityStore`.
-  Mapping: enabled provider, active row of `(provider_id, subject)`, for `oidc` the same issuer;
-  e-mail and display name are never read (R-ID-02, ID-T04). Unlink locks the person's active
+  Mapping, done by each login path through the stores: enabled provider, active row of
+  `(provider_id, subject)`, for `oidc` the same issuer; e-mail and display name are never read
+  (R-ID-02, ID-T04, `TestOIDC_Login/TestIDT04_NoMappingByEmail`). Unlink locks the person's active
   identities in ascending id, counts the remaining methods of every source (zero: `409 conflict`,
   reason `no_login_method_left`), sets `unlinked_at` and revokes the live sessions of the identity
   through `Auth.RevokeSession` (`logout` by the person, `admin` by an owner). Disabling a provider
-  revokes the live sessions of all its identities (`admin`) in the same unit of work; `Enabled`
-  and `Resolve` take share locks inside a unit, so a concurrent login cannot slip past
-  (docs/DECISIONS.md M1-36/7).
+  revokes the live sessions of all its identities (`admin`) in the same unit of work; the store
+  reads `EnabledProvider` and `ActiveIdentityBySubject` take share locks inside a unit, so a
+  concurrent login cannot slip past (docs/DECISIONS.md M1-36/7).
 - Operations (`adapters/httpapi/providers.go`, `credentials.go`):
 
   | Operation | Action and resource | Audit | Answer |
@@ -374,8 +378,7 @@ Principals, people, owners, login drivers, identities, local credentials, enroll
   as 03 section 4.2, plus the foreign keys `auth_sessions.identity_id` (`ON DELETE SET NULL`) and
   `groups.provider_id` (`ON DELETE RESTRICT`); `bothy_app` may delete providers, not identities.
 - Tests: `domain/provider` (`TestProviderConfig_OIDC`, `TestProviderConfig_TrustedHeader`,
-  `TestProviderConfig_Local`), `app` (`TestResolve_IDT04_EmailNeverMatches`, ID-T04),
-  `migrations/identity_providers_test.go` and the HTTP tests of `adapters/httpapi/providers_test.go`
+  `TestProviderConfig_Local`), `migrations/identity_providers_test.go` and the HTTP tests of `adapters/httpapi/providers_test.go`
   over PostgreSQL 18 with the real Authenticator, step-up, authz and audit (owner and step-up,
   non-owner, single kinds, kind immutable, config on update, delete, idempotency, audit without
   values, issuer, link conflicts, credentials, last method, concurrent unlink, sessions of unlink

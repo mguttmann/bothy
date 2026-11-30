@@ -33,8 +33,8 @@ func NewEnrollment(e identity.Enrollment) *Enrollment {
 // and htu from the chain, no access token). A proof with the previous nonce gets the current one in
 // DPoP-Nonce.
 func (h *Enrollment) RedeemEnrollmentCode(ctx context.Context, req rest.RedeemEnrollmentCodeRequestObject) (rest.RedeemEnrollmentCodeResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	reg, err := registration(req.Body.Device)
 	if err != nil {

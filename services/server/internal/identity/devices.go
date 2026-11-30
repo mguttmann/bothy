@@ -48,6 +48,19 @@ const (
 	PlatformCLI     Platform = "cli"
 )
 
+// KeyPurposes returns every value of device_keys.purpose.
+func KeyPurposes() []KeyPurpose { return []KeyPurpose{KeyPurposeDPoP, KeyPurposeStepUp} }
+
+// DeviceStates returns every value of devices.state.
+func DeviceStates() []DeviceState {
+	return []DeviceState{DeviceStatePending, DeviceStateActive, DeviceStateRevoked}
+}
+
+// Platforms returns every value of devices.platform.
+func Platforms() []Platform {
+	return []Platform{PlatformIOS, PlatformAndroid, PlatformMacOS, PlatformWindows, PlatformWeb, PlatformCLI}
+}
+
 // PublicKey is one public device key as a client registers it (schema DeviceKeyRegistration).
 type PublicKey struct {
 	// JWK is the public JWK (RFC 7517) without private members.
@@ -144,8 +157,9 @@ type DevicePage struct {
 // with device.list; every error is a kernel/errs error without SQL or values.
 type Devices interface {
 	// Register validates and stores a new device with its keys (brief M1-33 "Device
-	// registration"). It joins the ambient unit of work of ctx, or runs its own. The login
-	// tickets (M1-37 to M1-43) call it after their own authorization. A device with state pending
+	// registration"). It joins the ambient unit of work of ctx, or runs its own. It authorizes
+	// nothing; the logins create their devices in the login completion with the same insert, so
+	// only tests and test worlds call it. A device with state pending
 	// appends exactly one durable event device.pending in the same unit of work (R-AZ-31), so a
 	// later veto removes the device and the event together; an active device appends none.
 	// Errors: validation_failed with field pointers, not_found when UserID is no person, conflict

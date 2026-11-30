@@ -203,7 +203,7 @@ func (l *Lifecycle) disable(ctx context.Context, a actor.Actor, userID ids.ID, r
 	for _, d := range devices {
 		list = append(list, d.ID)
 	}
-	nDevices, err := l.revokeDevices(ctx, list, userID, by, domain.DeviceRevokeUserDisabled, now)
+	nDevices, err := l.revokeDevices(ctx, list, userID, by, identity.DeviceRevokeUserDisabled, now)
 	if err != nil {
 		return identity.UserView{}, err
 	}
@@ -229,7 +229,7 @@ func (l *Lifecycle) disable(ctx context.Context, a actor.Actor, userID ids.ID, r
 // revokeDevices revokes the devices of list (already locked) of the person userID with reason, by
 // the principal by (zero for none), revokes their keys and publishes one DeviceRevoked per device;
 // it returns the number of devices it revoked.
-func (l *Lifecycle) revokeDevices(ctx context.Context, list []ids.ID, userID, by ids.ID, reason domain.DeviceRevokeReason, at time.Time) (int, error) {
+func (l *Lifecycle) revokeDevices(ctx context.Context, list []ids.ID, userID, by ids.ID, reason identity.DeviceRevokeReason, at time.Time) (int, error) {
 	if len(list) == 0 {
 		return 0, nil
 	}
@@ -241,7 +241,7 @@ func (l *Lifecycle) revokeDevices(ctx context.Context, list []ids.ID, userID, by
 		return 0, err
 	}
 	for _, id := range revoked {
-		if err := txn.Publish(ctx, identity.DeviceRevoked{DeviceID: id, UserID: userID, Reason: identity.DeviceRevokeReason(reason), At: at}); err != nil {
+		if err := txn.Publish(ctx, identity.DeviceRevoked{DeviceID: id, UserID: userID, Reason: reason, At: at}); err != nil {
 			return 0, err
 		}
 	}
@@ -319,7 +319,8 @@ func (l *Lifecycle) revokeDevice(ctx context.Context, a actor.Actor, deviceID id
 	if !domain.DeviceRevokeTransition(string(d.State)) {
 		return d, l.record(ctx, authorize.ActionDeviceRevoke, resourceDevice, deviceID, noChange(attrs))
 	}
-	code := domain.DeviceRevokeReasonFor(a.ID, d.UserID)
+	// The domain decides the code; the port type holds the same value (TestRevokeReasons_OneValueSet).
+	code := identity.DeviceRevokeReason(domain.DeviceRevokeReasonFor(a.ID, d.UserID))
 	n, err := l.endDevice(ctx, d, a.ID, code, identity.RevokeDeviceRevoked)
 	if err != nil {
 		return identity.Device{}, err
@@ -339,7 +340,7 @@ func (l *Lifecycle) revokeDevice(ctx context.Context, a actor.Actor, deviceID id
 // sessionReason (children included, their families session_revoked), then the device and its keys
 // are revoked with code by the principal by (zero for the system). It returns the number of ended
 // sessions.
-func (l *Lifecycle) endDevice(ctx context.Context, d identity.Device, by ids.ID, code domain.DeviceRevokeReason, sessionReason identity.SessionRevokeReason) (int, error) {
+func (l *Lifecycle) endDevice(ctx context.Context, d identity.Device, by ids.ID, code identity.DeviceRevokeReason, sessionReason identity.SessionRevokeReason) (int, error) {
 	sessions, err := l.d.Store.LockLiveSessionsOfDevice(ctx, d.ID)
 	if err != nil {
 		return 0, err
@@ -481,12 +482,12 @@ func (l *Lifecycle) expireDevice(ctx context.Context, ref DeviceRef, cutoff time
 		if !found || d.State != identity.DeviceStateActive || !inactiveSince(d.LastSeenAt, d.ApprovedAt, d.CreatedAt, cutoff) {
 			return errStillActive
 		}
-		n, err := l.endDevice(ctx, d, ids.ID{}, domain.DeviceRevokeInactive, identity.RevokeInactive)
+		n, err := l.endDevice(ctx, d, ids.ID{}, identity.DeviceRevokeInactive, identity.RevokeInactive)
 		if err != nil {
 			return err
 		}
 		return l.record(ctx, authorize.ActionDeviceExpire, resourceDevice, d.ID, auditing.Attrs{
-			attrRevokeReason: auditing.Code(string(domain.DeviceRevokeInactive)), attrUserID: auditing.ID(d.UserID),
+			attrRevokeReason: auditing.Code(string(identity.DeviceRevokeInactive)), attrUserID: auditing.ID(d.UserID),
 			attrSessionsRevoked: auditing.Int(int64(n)),
 		})
 	})

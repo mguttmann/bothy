@@ -12,7 +12,6 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/identity/app"
-	"github.com/OWNER/bothy/services/server/internal/identity/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -78,7 +77,7 @@ func sessionRows(rows []sqlcgen.AuthSession, err error, what string) ([]app.Sess
 }
 
 // RevokeDevices implements app.LifecycleStore.
-func (r *Repository) RevokeDevices(ctx context.Context, list []ids.ID, by ids.ID, reason domain.DeviceRevokeReason, at time.Time) ([]ids.ID, error) {
+func (r *Repository) RevokeDevices(ctx context.Context, list []ids.ID, by ids.ID, reason identity.DeviceRevokeReason, at time.Time) ([]ids.ID, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err

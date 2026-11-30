@@ -38,6 +38,7 @@ func TestAuthenticate_CredentialExpiresAt(t *testing.T) {
 	e := newTokenEnv(t)
 	d := newDPoPEnv(t, "pepper")
 	a, err := app.NewAuthenticator(app.Config{LastActiveGranularity: 5 * time.Minute, DevicePendingTTL: 24 * time.Hour}, app.AuthenticatorDeps{
+		Binding:      app.NoSessionBinding{},
 		AccessTokens: e.at, DPoP: d.v, Sessions: unknownSessions{}, APITokens: store, Pepper: tokenPepper, Clock: e.clk,
 		Log: slog.New(slog.DiscardHandler),
 	})
