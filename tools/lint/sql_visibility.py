@@ -15,6 +15,10 @@ reads among them:
   parameter (`$n`, `@name`, `sqlc.arg(name)`, `sqlc.narg(name)`) with an optional cast; on the
   tables `spaces` and `channels` their key `id` is that column (ruling M1-70/2). A subquery
   inside `ANY(...)` does not count (03 "Principles" item 12);
+- the predicate binds to a content table: each branch of a top-level `UNION`, `INTERSECT` or
+  `EXCEPT` that names a content table carries its own predicate, and an alias in the predicate
+  names a content table of that branch, or a table joined to one by an equality on the same
+  column (`st.space_id = sp.id`); a predicate on any other alias does not count;
 - otherwise the query must stand under `exceptions` of the configuration with a category of
   CATEGORIES and a non-empty reason.
 
@@ -62,6 +66,10 @@ _PREDICATE = re.compile(
     re.IGNORECASE,
 )
 _TOKEN = re.compile(r"\w+|[(),.;]|\S")
+_SET_OPERATION = re.compile(r"[()]|(?<![\w.])(?:union|intersect|except)(?!\w)", re.IGNORECASE)
+_EQUALITY = re.compile(
+    r"(?<![\w.])(?P<a>\w+)\s*\.\s*(?P<ac>\w+)\s*=\s*(?P<b>\w+)\s*\.\s*(?P<bc>\w+)(?![\w(])"
+)
 # Words that end a table item instead of naming its alias.
 _CLAUSE_WORDS = frozenset(
     {
@@ -238,18 +246,79 @@ def content_tables_of(sql: str, tables: set[str]) -> set[str]:
     return {name for name, _ in _table_refs(sql) if name in tables}
 
 
-def has_predicate(sql: str) -> bool:
-    """Report whether sql carries the visibility predicate with a sqlc parameter."""
-    refs = _table_refs(sql)
+def branches(sql: str) -> list[str]:
+    """Return the branches of sql split at a top-level UNION, INTERSECT or EXCEPT.
+
+    Comments and string literals are removed first; a set operation inside parentheses (a
+    subquery or a CTE body) stays inside its branch.
+    """
+    text = strip_sql(sql)
+    out: list[str] = []
+    depth, start = 0, 0
+    for m in _SET_OPERATION.finditer(text):
+        word = m.group(0)
+        if word == "(":
+            depth += 1
+        elif word == ")":
+            depth -= 1
+        elif depth == 0:
+            out.append(text[start : m.start()])
+            start = m.end()
+    out.append(text[start:])
+    return out
+
+
+def _is_visibility_column(table: str | None, col: str, tables: set[str]) -> bool:
+    """Whether col of table is the channel or space a visibility predicate names."""
+    if table is None:
+        return False
+    if col == "id":
+        return table in KEYED_TABLES
+    return table in tables or table in KEYED_TABLES
+
+
+def _bound(branch: str, tables: set[str]) -> bool:
+    """Whether one branch carries a predicate bound to a content table of the branch."""
+    refs = _table_refs(branch)
     aliases = {alias: name for name, alias in refs}
     keyed = any(name in KEYED_TABLES for name, _ in refs)
-    for m in _PREDICATE.finditer(strip_sql(sql)):
-        if m.group("col").lower() != "id":
-            return True
+    joins = [
+        (m.group("a").lower(), m.group("ac").lower(), m.group("b").lower(), m.group("bc").lower())
+        for m in _EQUALITY.finditer(branch)
+    ]
+    for m in _PREDICATE.finditer(branch):
+        col = m.group("col").lower()
         alias = (m.group("alias") or "").lower()
-        if (alias and aliases.get(alias) in KEYED_TABLES) or (not alias and keyed):
+        if not alias:
+            if col != "id" or keyed:
+                return True
+            continue
+        if _is_visibility_column(aliases.get(alias), col, tables):
             return True
+        if alias not in aliases or col == "id":
+            continue
+        for a, ac, b, bc in joins + [(b, bc, a, ac) for a, ac, b, bc in joins]:
+            if a == alias and ac == col and _is_visibility_column(aliases.get(b), bc, tables):
+                return True
     return False
+
+
+def has_predicate(sql: str, tables: set[str] | None = None) -> bool:
+    """Report whether sql carries the visibility predicate with a sqlc parameter.
+
+    Every branch that names a content table of tables (default: every table, the old reading)
+    needs its own predicate, bound to a content table as the module docstring describes.
+    """
+    found = False
+    for branch in branches(sql):
+        names = {name for name, _ in _table_refs(branch)}
+        content = names if tables is None else names & (tables | KEYED_TABLES)
+        if not content:
+            continue
+        if not _bound(branch, names if tables is None else tables):
+            return False
+        found = True
+    return found
 
 
 def load_queries(repo: Path) -> list[Query]:
@@ -334,7 +403,7 @@ def check(repo: Path) -> list[Finding]:
     for q in queries:
         if q.ident in excepted or not is_read(q.sql) or not content_tables_of(q.sql, tables):
             continue
-        if not has_predicate(q.sql):
+        if not has_predicate(q.sql, tables):
             findings.append(Finding(q.file, q.line, q.ident, "missing-predicate"))
     known = {q.ident for q in queries}
     seen: set[str] = set()

@@ -134,8 +134,11 @@ Not built: a gate that runs every migration against the schema of the previous v
 data and then the test suite of the previous version against the new schema (N-1 compatibility;
 plan row V3-37). Before V1 no such gate runs: it would take hours per change, and there is no
 release to go back to (docs/decisions.d/AUD-PKG-R2-owner-ops.md). Until then rules M1 to M12 hold
-by review, `make migrations-lint` checks numbers, checksums and form rules only, and an older
-build is not tested against a newer schema (section 3 item 1).
+by review. `make migrations-lint` checks numbers, checksums and form rules, and for every
+migration from 00131 on the parts of M1 to M5 that a single statement shows (drops, type changes,
+renames, `NOT NULL` columns without a default, indexes without `CONCURRENTLY`, constraints without
+`NOT VALID`; docs/quality/gates.md "Migrations"); an older build is not tested against a newer
+schema (section 3 item 1).
 
 ## 5. Schema check at startup
 
