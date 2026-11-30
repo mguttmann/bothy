@@ -39,36 +39,37 @@ func TestSecretBoxBindsIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx := t.Context()
 	alex, sam := ids.New(), ids.New()
 	secret := bytes.Repeat([]byte("1234567890"), 2)
-	ct, ref, err := box.Seal(alex, secret)
+	ct, ref, err := box.Seal(ctx, alex, secret)
 	if err != nil || ref != "file:a" {
 		t.Fatalf("seal: ref %q err %v", ref, err)
 	}
 	if bytes.Contains(ct, secret) || ct[0] != 0x01 || len(ct) != 1+12+len(secret)+16 {
 		t.Fatalf("layout: %d bytes, version %#x", len(ct), ct[0])
 	}
-	if again, _, _ := box.Seal(alex, secret); bytes.Equal(again, ct) {
+	if again, _, _ := box.Seal(ctx, alex, secret); bytes.Equal(again, ct) {
 		t.Fatal("two seals share a nonce")
 	}
-	got, err := box.Open(alex, ct, ref)
-	if err != nil || !bytes.Equal(got, secret) {
+	got, stale, err := box.Open(ctx, alex, ct, ref)
+	if err != nil || stale || !bytes.Equal(got, secret) {
 		t.Fatalf("open: %q %v", got, err)
 	}
-	if _, err := box.Open(sam, ct, ref); err == nil {
+	if _, _, err := box.Open(ctx, sam, ct, ref); err == nil {
 		t.Fatal("opened with another identity")
 	}
 	wrongVersion := bytes.Clone(ct)
 	wrongVersion[0] = 0x02
-	if _, err := box.Open(alex, wrongVersion, ref); err == nil {
+	if _, _, err := box.Open(ctx, alex, wrongVersion, ref); err == nil {
 		t.Fatal("opened with a wrong version byte")
 	}
 	tampered := bytes.Clone(ct)
 	tampered[len(tampered)-1] ^= 0x01
-	if _, err := box.Open(alex, tampered, ref); err == nil {
+	if _, _, err := box.Open(ctx, alex, tampered, ref); err == nil {
 		t.Fatal("opened a tampered ciphertext")
 	}
-	if _, err := box.Open(alex, ct[:10], ref); err == nil {
+	if _, _, err := box.Open(ctx, alex, ct[:10], ref); err == nil {
 		t.Fatal("opened a truncated ciphertext")
 	}
 	// A new key applies to new rows; old rows stay readable through their own reference.
@@ -76,13 +77,18 @@ func TestSecretBoxBindsIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := next.Open(alex, ct, "file:a"); err != nil || !bytes.Equal(got, secret) {
-		t.Fatalf("old row with new key: %v", err)
+	if got, stale, err := next.Open(ctx, alex, ct, "file:a"); err != nil || !stale || !bytes.Equal(got, secret) {
+		t.Fatalf("old row with new key: stale %v, %v", stale, err)
 	}
-	if _, err := next.Open(alex, ct, "file:b"); err == nil {
+	// The older key is resolved once and kept: a later open needs no secret provider.
+	delete(src, "file:a")
+	if _, _, err := next.Open(ctx, alex, ct, "file:a"); err != nil {
+		t.Fatalf("old row after the first resolution: %v", err)
+	}
+	if _, _, err := next.Open(ctx, alex, ct, "file:b"); err == nil {
 		t.Fatal("opened with the wrong key")
 	}
-	if _, err := next.Open(alex, ct, "file:missing"); err == nil {
+	if _, _, err := next.Open(ctx, alex, ct, "file:missing"); err == nil {
 		t.Fatal("opened with an unknown reference")
 	}
 }

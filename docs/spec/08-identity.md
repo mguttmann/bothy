@@ -237,7 +237,9 @@ Password with TOTP (table `local_credentials` in 03):
 - The TOTP secret is a secret that the server needs for checking. It is stored encrypted
   (AES-256-GCM with the identity as additional data) in the database; the key lies only
   in the secret provider (`auth.totp_key_ref`, noted per row in `totp_key_ref`, so that a new
-  key leaves old rows readable).
+  key leaves old rows readable; a successful login of a row with an older key seals its secret
+  again with the current key, so an old key can be retired, operations guide
+  [configuration.md](../operations/configuration.md) section 5).
 - There are no recovery codes. Recovery runs through a new enrollment code from the
   owner. Reason: a second permanent set of secrets would be a further attack path.
 
