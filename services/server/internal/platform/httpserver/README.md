@@ -285,7 +285,7 @@ operation ID must be in it. A handler that sends JSON `null` fails the test unle
 | `problem.go` | `WriteProblem` and the error mapping |
 | `idempotency.go` | `StageIdempotency`: fingerprint, unit of work, replay, buffered response |
 | `setupgate.go` | `SetupGate`, `SetupState`, `SetupStateFunc`, `RouteLookup`, `MuxLookup` (M1-37) |
-| `validate.go` | `Validator` (libopenapi-validator) and the FieldError mapping |
+| `validate.go` | `Validator` (libopenapi-validator) and the FieldError mapping; member names of `required` and `additionalProperties` come from the structured error of the JSON Schema library, a missing parameter from the library's `HowToFixMissingValue` (#1379) |
 | `jsonguard.go`, `sanitize.go` | JSON guard (SEC-IN-2), null and integer scan (ADR 0053) |
 | `maintenance.go` | `NewMaintenanceStage`, the exception table of maintenance mode (M7-08) |
 | `schema.go` | `SchemaValidator`: one named schema of the contract, for gateway and terminal frames |
