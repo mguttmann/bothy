@@ -242,7 +242,8 @@ func start(t *testing.T, role wire.Role, env []string, deps wire.Deps) *process 
 		select {
 		case code := <-p.done:
 			if t.Failed() {
-				t.Logf("serve %s ended early with exit code %d; logs:\n%s", role, code, p.logs)
+				// The runner logs no error text of a failed start; its error names the step (#238).
+				t.Logf("serve %s ended early with exit code %d (%v); logs:\n%s", role, code, r.Err(), p.logs)
 			}
 		default:
 			if t.Failed() {
@@ -265,6 +266,18 @@ func (p *process) exit(t *testing.T) int {
 	case <-time.After(testkit.Patience):
 		t.Fatalf("serve did not exit; logs:\n%s", p.logs)
 		return -1
+	}
+}
+
+// failIfEnded fails t at once when p has already ended, with its exit code, the error of its
+// run and its logs, so a wait for a log line of a process that is gone does not take Patience.
+func (p *process) failIfEnded(t *testing.T) {
+	t.Helper()
+	select {
+	case code := <-p.done:
+		p.done <- code
+		t.Fatalf("serve ended with exit code %d (%v); logs:\n%s", code, p.runner.Err(), p.logs)
+	default:
 	}
 }
 

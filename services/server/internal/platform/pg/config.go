@@ -342,6 +342,8 @@ func poolConfig(c Config, password func(context.Context) (string, error)) (*pgxp
 	// Set explicitly from the configuration, so that a libpq service file cannot change them.
 	pc.MaxConnLifetime, pc.MaxConnIdleTime, pc.HealthCheckPeriod = c.MaxConnLifetime, c.MaxConnIdleTime, c.HealthCheckPeriod
 	pc.MaxConnLifetimeJitter, pc.PingTimeout = 0, 0
+	// A connection whose operation ended after its context may hold a queued deadline error (#238).
+	pc.PrepareConn = func(_ context.Context, conn *pgx.Conn) (bool, error) { return reusable(conn), nil }
 	pc.BeforeConnect = func(ctx context.Context, cc *pgx.ConnConfig) error {
 		pw, err := password(ctx)
 		if err != nil {

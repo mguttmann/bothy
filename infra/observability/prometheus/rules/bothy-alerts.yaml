@@ -139,6 +139,16 @@ groups:
           summary: "Re-reading a secret failed; the server keeps the previous value, so a rotation has not taken effect."
           runbook_url: "docs/observability/alerting.md#bothysecretrefreshfailing"
 
+      # 14 days, the warning distance of the server's log line (httpserver.CertExpiryWarning).
+      # The series exists only in TLS mode; behind an edge the edge owns its certificate.
+      - alert: BothyTLSCertificateExpiring
+        expr: min(bothy_tls_certificate_expiry_timestamp_seconds) - time() < 14 * 86400
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The TLS certificate the server serves expires within 14 days; rotate it."
+          runbook_url: "docs/observability/alerting.md#bothytlscertificateexpiring"
+
       # `unless` instead of `and ... == 0`: if no scan has ever produced a result, there is no
       # series clean or infected; the sum is then empty instead of 0, and `and` would have
       # suppressed the alert.

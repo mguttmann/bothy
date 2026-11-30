@@ -149,6 +149,22 @@ func TestValidator_Probe_HeaderAndPathParameters(t *testing.T) {
 	wantFields(t, fieldErrors(t, h.Do(h.NewRequest(http.MethodGet, "/api/v1/things/"+thingID, "", "X-Mode", "slowest"))), "#header/X-Mode invalid_enum")
 }
 
+// TestValidator_MemberNamesFromTheSchemaError holds #1379: the pointer of an unknown member comes
+// from the structured error of the JSON Schema library, not from the quotes of its message, so a
+// member name with an apostrophe keeps its pointer; one violation with several names gives one
+// field error per name. A missing parameter is required by the library's constant advice, not by
+// the word missing in its message. Each wording the validator renders goes through these probes
+// on every update of libopenapi-validator.
+func TestValidator_MemberNamesFromTheSchemaError(t *testing.T) {
+	t.Parallel()
+	h := validationHarness(t)
+	wantFields(t, fieldErrors(t, post(h, "/api/v1/things", `{"name":"ab","color":"red","it's":1}`)), "/it's unknown_member")
+	wantFields(t, fieldErrors(t, post(h, "/api/v1/things", `{"name":"ab","color":"red","a'b'c":1,"'":2}`)),
+		"/' unknown_member", "/a'b'c unknown_member")
+	wantFields(t, fieldErrors(t, post(h, "/api/v1/things", `{"color":"red"}`)), "/name required")
+	wantFields(t, fieldErrors(t, h.Do(h.NewRequest(http.MethodGet, "/api/v1/things/"+thingID, ""))), "#header/X-Mode required")
+}
+
 // TestValidate_UndeclaredQueryParameterIgnored holds the exception of 06 section 2 "Unknown
 // values": a query parameter the operation does not declare is ignored, not refused.
 func TestValidate_UndeclaredQueryParameterIgnored(t *testing.T) {

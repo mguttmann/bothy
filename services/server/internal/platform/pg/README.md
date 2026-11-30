@@ -27,7 +27,7 @@ migrator behind `bothy migrate`. Migrations never run at `bothy serve` (R-AR-16)
 | `convert.go` | conversions between `ids.ID`, `time.Time` and the pgtype values of sqlc |
 | `querier.go` | `DBTX`, `Pool.Exec`, `Pool.Query`, `Pool.QueryRow` |
 | `timeouts.go` | `Timeouts`, `SetLocalTimeouts` |
-| `tracer.go` | otelpgx tracer without query parameters, statement errors redacted |
+| `tracer.go` | otelpgx tracer without query parameters, statement errors redacted; marks a connection whose operation ended after its context (`reusable`) |
 | `metrics.go` | `db.client.operation.duration` of the query tracer with closed attributes, `Pool.RegisterMetrics` (`bothy.db.pool.connections`) (M1-68) |
 | `schema.go` | `CheckSchema`, `SchemaTooOldError`, `RequiredSchemaVersion`, `SchemaVersion` |
 | `roles.go`, `scram.go` | `Role`, `Bootstrap`, `BootstrapRoles`, `BootstrapDatabase`, SCRAM-SHA-256 verifiers |
@@ -246,6 +246,17 @@ embedded migrations cannot be read or name no table, `Open` and `Connect` fail i
 counting every query as `other` (#1369, `TestTableNamesFrom`). `Pool.RegisterMetrics`
 observes `bothy.db.pool.connections` with `bothy.pool.state` `idle`, `acquired` and `max` from the
 pool statistics; `internal/wire` registers the process pool after `Open`.
+
+## Connections whose context ended
+
+The tracer marks a connection when an operation on it finishes after its context ended, and the
+pool closes a marked connection at the next acquire instead of handing it out (`PrepareConn`).
+pgx sets a deadline on the socket when a context ends; when its background reader (started by a
+write slower than 15ms, as on a loaded host) is blocked in a read at that moment, the read fails,
+its deadline error stays queued, and the next operation on the connection failed at once with
+`timeout: read tcp ...: i/o timeout`, also on a live context (#238: 500 and 503 answers right
+after a gateway consumer connection closed). `TestPool_ContextEndedAtTheAnswerDropsTheConnection`
+reproduces it with a connection that stalls its writer.
 
 ## Dedicated connections
 
