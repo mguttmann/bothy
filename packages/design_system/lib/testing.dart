@@ -30,19 +30,25 @@ export 'src/testing/semantics_audit.dart';
 /// beyond [dsCiGoldenFlatTolerance] in a flat area).
 ///
 /// CI goldens recorded on macOS differ on the Linux runner at anti-aliased edges: single pixels
-/// scattered along borders and icons, and at most a one-pixel column of a scenario label
-/// (22 pixels, FIX-KD/4). The bound is absolute, so it does not grow with the sheet: a removed
+/// scattered along borders and icons, and the ends of text blocks, which
+/// [dsCiGoldenStripWidth] and [dsCiGoldenLineLimit] allow. The bound is absolute, so it does not grow with the sheet: a removed
 /// 8 px status dot (about 50 pixels) or 16 px icon fails on the largest sheet as on the
 /// smallest, while any amount of scattered edge noise passes (design-system-9).
 const int dsCiGoldenRegionLimit = 32;
 
-/// Largest number of pixels of a differing region that is a straight line one pixel wide (its
-/// bounding box is one pixel wide or high) with which a CI golden still passes.
+/// Widest short side of a differing region that counts as a strip: the end of a text block
+/// that the Linux runner draws a few pixels wider or narrower than macOS.
 ///
-/// Text drawn as blocks (Ahem) can be one pixel column wider on the Linux runner than on macOS
-/// (FIX-KD/4); at text scale 2 that column is as high as the line, about 52 pixels, which is more
-/// than [dsCiGoldenRegionLimit]. A removed divider or border is longer than this bound and still
-/// fails; a shorter one-pixel line passes.
+/// Text drawn as blocks (Ahem) ends up to a few pixels apart on the Linux runner: a scenario
+/// label one column wider (22 pixels, FIX-KD/4), a block at text scale 2 one column wider
+/// (about 52 pixels) and the end of a label in a chip 5 pixels wider (48 pixels in a box of 5 by
+/// 21). A removed 8 px status dot or 16 px icon is wider than a strip and still fails by
+/// [dsCiGoldenRegionLimit].
+const int dsCiGoldenStripWidth = 6;
+
+/// Longest long side of a strip (a region whose short side is at most [dsCiGoldenStripWidth])
+/// with which a CI golden still passes: as high as a line of text at text scale 2 with margin.
+/// A removed divider or border is longer and still fails.
 const int dsCiGoldenLineLimit = 80;
 
 /// Largest difference of one color channel (0 to 255) at which two pixels at an edge still
@@ -65,10 +71,12 @@ const int dsCiGoldenFlatTolerance = 2;
 
 /// Golden comparator of the members with design-system goldens. A CI golden (a file under
 /// `ci/`, the path of D-M4-04-5) passes while no connected region of differing pixels has more
-/// than [dsCiGoldenRegionLimit] pixels; a pixel differs when one channel differs by more than
-/// [dsCiGoldenChannelTolerance] at an edge of the golden or by more than
-/// [dsCiGoldenFlatTolerance] in a flat area. A platform golden must match exactly, as it is
-/// recorded and compared on macOS only. A different size always fails.
+/// than [dsCiGoldenRegionLimit] pixels, except a strip (short side at most
+/// [dsCiGoldenStripWidth]) whose long side is at most [dsCiGoldenLineLimit]; a pixel differs
+/// when one channel differs by more than [dsCiGoldenChannelTolerance] at an edge of the golden
+/// or by more than [dsCiGoldenFlatTolerance] in a flat area, and a failing CI golden prints the
+/// size and place of the region. A platform golden must match exactly, as it is recorded and
+/// compared on macOS only. A different size always fails.
 ///
 /// Install it in `test/flutter_test_config.dart` and pass no `diffThreshold` to alchemist,
 /// which then keeps this comparator (docs/DECISIONS.md PL/5).
@@ -171,8 +179,9 @@ class DsGoldenFileComparator extends LocalFileComparator {
   }
 
   /// The first 8-connected region of [mask] beyond the bounds, described by its size and
-  /// bounding box, or null: a region passes with at most [dsCiGoldenRegionLimit] pixels, or
-  /// with at most [dsCiGoldenLineLimit] when it is a straight line one pixel wide.
+  /// bounding box, or null: a region passes with at most [dsCiGoldenRegionLimit] pixels, a strip
+  /// (short side at most [dsCiGoldenStripWidth]) while its long side is at most
+  /// [dsCiGoldenLineLimit].
   static String? _failingRegion(Uint8List mask, int width, int height) {
     final stack = <int>[];
     for (var start = 0; start < mask.length; start++) {
@@ -204,11 +213,14 @@ class DsGoldenFileComparator extends LocalFileComparator {
           }
         }
       }
-      final line = x0 == x1 || y0 == y1;
-      final limit = line ? dsCiGoldenLineLimit : dsCiGoldenRegionLimit;
-      if (size > limit) {
-        return '${line ? 'line' : 'region'} of $size differing pixels '
-            '(limit $limit) at x $x0 to $x1, y $y0 to $y1';
+      final w = x1 - x0 + 1;
+      final h = y1 - y0 + 1;
+      final strip = (w < h ? w : h) <= dsCiGoldenStripWidth;
+      final long = w > h ? w : h;
+      if (strip ? long > dsCiGoldenLineLimit : size > dsCiGoldenRegionLimit) {
+        return '${strip ? 'strip' : 'region'} of $size differing pixels, ${w}x$h '
+            '(limits: region $dsCiGoldenRegionLimit pixels, strip $dsCiGoldenLineLimit long) '
+            'at x $x0 to $x1, y $y0 to $y1';
       }
     }
     return null;

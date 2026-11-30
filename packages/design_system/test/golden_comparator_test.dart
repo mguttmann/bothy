@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The golden comparator of the design system (docs/DECISIONS.md PL/5, design-system-9):
-// scattered anti-aliasing noise at edges passes in a CI golden on any sheet; a connected change
-// above dsCiGoldenRegionLimit pixels (a line, a removed dot or icon), a shifted flat surface or
-// a changed size does not, and a platform golden matches exactly.
+// scattered anti-aliasing noise at edges and the moved end of a text block (a strip at most
+// dsCiGoldenStripWidth wide and dsCiGoldenLineLimit long) pass in a CI golden on any sheet; a
+// connected change above dsCiGoldenRegionLimit pixels (a removed dot or icon), a longer line or
+// bar, a shifted flat surface or a changed size does not, and a platform golden matches exactly.
 
 import 'dart:async';
 import 'dart:io';
@@ -167,6 +168,46 @@ void main() {
         _sheetHeight,
       );
       expect(await compare(wider), isTrue);
+    });
+  });
+
+  testWidgets('the end of a chip label 5 pixels wider passes', (tester) async {
+    await tester.runAsync(() async {
+      await writeGolden(await _png(null, _sheetWidth, _sheetHeight));
+      // The end of a label in a chip of the TV mode on the Linux runner: 5 by 21 pixels.
+      final wider = await _png(
+        (rgba, width) {
+          for (var y = 0; y < 21; y++) {
+            for (var x = 0; x < 5; x++) {
+              if (y < 2 && x > 2) continue;
+              _set(rgba, width, 247 + x, 538 + y, 0);
+            }
+          }
+        },
+        _sheetWidth,
+        _sheetHeight,
+      );
+      expect(await compare(wider), isTrue);
+    });
+  });
+
+  testWidgets('a removed bar of strip width longer than the line bound fails', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await writeGolden(await _png(null, _sheetWidth, _sheetHeight));
+      final bar = await _png(
+        (rgba, width) {
+          for (var y = 0; y <= dsCiGoldenLineLimit; y++) {
+            for (var x = 0; x < dsCiGoldenStripWidth; x++) {
+              _set(rgba, width, 700 + x, 400 + y, 0);
+            }
+          }
+        },
+        _sheetWidth,
+        _sheetHeight,
+      );
+      expect(await compare(bar), isFalse);
     });
   });
 
