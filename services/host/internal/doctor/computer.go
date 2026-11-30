@@ -47,8 +47,9 @@ func (c ComputerSection) Format() string {
 		on += " (generation " + strconv.FormatInt(c.Generation, 10) + ")"
 	} else {
 		// The helper shows nothing outside a session (docs/decisions.d/FIX-CU-HELPER-NO-ICON.md),
-		// so the line says where its switch is; switching on stays local (27 4 item 1).
-		on += " (switch it on at this computer: open Computer Helper)"
+		// so the line says where its switch is; switching on stays at the machine: the click or an
+		// administrator's command (27 4 item 1, decisions.d/FIX-CU-ENABLE-PROOF.md).
+		on += " (switch it on at this computer: open Computer Helper, or as an administrator bothy-host computer enable --account <name>)"
 	}
 	line("switched on", on)
 	line("permission capture", c.Capture)

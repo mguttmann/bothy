@@ -93,7 +93,7 @@ flowchart LR
       the same switch; Windows has no permission dialog of its own for capture and input.
    The switch is off after installation. Every switch-on increases the enablement generation by
    one; the helper keeps switch and generation in its own state file in the user's account.
-   The switch sits in the helper's settings window, the only place that switches on. Outside a
+   The switch sits in the helper's settings window, the only place a person switches on. Outside a
    session the helper shows nothing, no menu bar item, tray icon or window (owner ruling of
    2026-11-28, [decisions.d/FIX-CU-HELPER-NO-ICON.md](../decisions.d/FIX-CU-HELPER-NO-ICON.md)).
    The settings window opens when the person opens the helper app at the machine (macOS: the app
@@ -101,6 +101,26 @@ flowchart LR
    entry "Computer Helper", which starts the helper with `--settings`), and by itself at the
    helper's start while the switch was never switched on (generation 0), so the person finds it
    after installing.
+   **Proof of a switch-on** ([decisions.d/FIX-CU-ENABLE-PROOF.md](../decisions.d/FIX-CU-ENABLE-PROOF.md)):
+   any process of the user's account can write the helper's state file, so the helper starts with
+   the switch off whatever the file says and reports the file as `stored_on` in `hello`. The host
+   service keeps its own record per account in its state folder, which only the service user and an
+   administrator write: it records every switch the helper reports while connected (a switch-on
+   there is the person's click) and every remote disable (item 4), also while no helper is
+   connected. After a start of the helper it sends `enable` with the recorded generation when the
+   record says on; the helper obeys only when its own file says on as well, or when the
+   administrator's grants file (below) names its account with that generation above the stored
+   one. So neither a rewritten state file nor the host service alone switches on.
+   **Administrator's way** (machines nobody sits at, for example a server whose settings window is
+   out of reach): `bothy-host computer enable --account <name>`, with administrator rights at the
+   machine (`sudo`, an elevated prompt), writes a request with a generation above every one the
+   host service's record knows into the grants file `computer-enable.json` next to the
+   configuration file (writable by an administrator only, readable by every account) and restarts
+   the host service, which applies it when the helper of that account connects and logs it; the
+   server sees the switch in the reported object `computer` and audits the change with
+   `host.connect` (13.1). `bothy-host computer disable --account <name>` writes a request to switch
+   off the same way. A process of the account without administrator rights can do neither; an
+   account with administrator rights can, which the owner accepts as "at the machine".
 2. **Report.** The host service learns state, generation, the operating system account of the
    helper, the state of the operating system permissions, the helper version and the signature
    state from the helper's `hello` and every change (section 9.4), and sends them in its `report`
@@ -522,7 +542,7 @@ server refuses another): helper installed and trusted (9.4), connected, enabled,
 `%ProgramFiles%\bothy-host\bothy-computer-helper.exe` with the value `bothy-computer-helper` of the
 machine's `Run` key (D-CU-03-7 fixes these paths for the peer rule) and the Start menu entry
 "Computer Helper" with `--settings` (FIX-CU-HELPER-NO-ICON). While the switch is off, the doctor's
-line names where it is. The installer starts the
+line names where it is and the administrator's command (section 4 item 1). The installer starts the
 helper at once in the session of the person at the console (macOS `launchctl bootstrap gui/<uid>`,
 after the old helper is gone and every other helper process of that user has ended, so exactly one runs, in the postinstall, Windows `start-computer-helper.ps1` as a deferred action of the system account
 with a uiAccess token of that session), so no new login is needed; the enablement's state file
@@ -619,7 +639,7 @@ start is not refused, and the host gives no terminal session.
 
 | `op` | Direction | Members |
 |---|---|---|
-| `hello` | helper to host | `enabled`, `generation`, `os_account`, `permissions` (`capture`, `input`), `helper_version`, `signature`, `locked`; first frame of a connection |
+| `hello` | helper to host | `enabled`, `generation`, `os_account`, `permissions` (`capture`, `input`), `helper_version`, `signature`, `locked`, `stored_on` (what the state file says; `enabled` is false after every start of the helper, section 4 item 1); first frame of a connection |
 | `state` | helper to host | the members of `hello` that changed, and `secure_desktop` (Windows) |
 | `stop` | helper to host | `session_id`, `detail` (`local_escape` or `indicator_stop`) |
 | `show` | host to helper | `session_id`, `agent_name`; show the indicator, start the Esc tap and keep the display awake |
@@ -630,6 +650,7 @@ start is not refused, and the host gives no terminal session.
 | `screens` | host to helper | `seq`; the answer carries `screens` (6.5) |
 | `release` | host to helper | release every pressed key and button now |
 | `disable` | host to helper | `generation`; switch the enablement off |
+| `enable` | host to helper | `generation`; switch the enablement on with this generation, sent only from the host service's record; the helper obeys only under the checks of section 4 item 1 and otherwise stays off without an answer |
 | `done` | helper to host | `seq`, `code` (`ok`, `screen_locked`, `secure_desktop`, `os_refused`, `invalid_action`), `app` (`id`, `name`, `signer`), `screen` (`x`, `y`, `width`, `height` in screen space, `scale` pixels per unit), `cursor` for `position`, `image` (`format`, `width`, `height`, `bytes`) for `capture`, followed by one `0x02` frame; `view` (`monitor`, `count`, `main`, `chosen`, `front`, `front_monitor`; 6.5) only when the request asked with `view` (an older host never asks and would refuse it), absent from an older helper, which ignores `view`; the host sends `screens` and `monitor` only to a helper that answered with a `view` (it asks with a `position` first) and answers `screens` itself with `os_refused` otherwise; `screens` (`monitors` with `x`, `y`, `width`, `height`, `scale`, `main`; `windows` with `app`, `monitor`, `state`, `frontmost`) for `screens`. The choice of 6.5 is a pure function of both helper cores, held by `services/host/testdata/computer/screen-vectors.json`. A `done` beyond `host_service.computer_frame_max_bytes` goes out with an empty `app` and without `screens` (which makes it `os_refused`), every other member and its code kept, so an input that ran still answers `ok`; one that still does not fit goes out as `os_refused` with `seq`, `screen` and `view` only. The image of a `capture` follows only a `done` that announces it |
 
 ### 9.5 What the operating system refuses
@@ -947,6 +968,7 @@ the thread (the agent reports it).
 | CU-T23 | Peer rule of 9.4: the service user, a session user, a process of another user, a copy of the helper outside the installed path, an unsigned helper when a requirement is set | refused with `computer_peer_refused` |
 | CU-T24 | End to end in Compose with the Linux test backend (Xvfb, XTest) and a fixture app: open, click, type, zoom, pixel check, a simulated lock with pause and resume, stop | green without a model, scripted agent; built in `services/server/test/terminal/e2e/computer` (build tag `computere2e`), run by `make computer-e2e` in the CI job `test-adapters-e2e` (D-CU-06-8) |
 | CU-T25 | A follow-up of another person into a run before it opens a session, and while it holds one (`followups = steer`); an interaction of another person while it holds one; a message of another person only in the run's context | open refused with `computer_not_owner_run`; the follow-up is not delivered and stays `deferred`; the interaction is refused; the context message refuses nothing |
+| CU-T26 | Proof of a switch-on (section 4 item 1): a state file rewritten to on and the helper restarted; an older helper that reports on from its file; a click, a restart of the helper and of the host service; a switch-off at the machine the host service missed; a remote disable without a helper; `bothy-host computer enable` and `disable` with and without administrator rights; an `enable` of the host service alone against a state file that says off | the helper starts off and stays off without a record that says on; the older helper gets `disable`; the click is restored after every restart; the missed switch-off and the remote disable hold; the administrator's request switches on once and is refused without administrator rights; the lone `enable` is refused (`services/host/internal/computer/enablement_test.go`, `services/host/cmd/bothy-host/computercmd_test.go`, the `HelperCoreTests` of the macOS helper, `test_controller.cpp` of the Windows helper) |
 
 ## 16. Points the build probes
 
@@ -976,7 +998,7 @@ there.
 |---|---|---|
 | R-CU-01 | A computer session opens only in an active run of an active owner that the owner's own message started, on a desktop of that owner enabled on the machine (SR13). | OR-1 makes the owner's order the consent; anything else would let an injected or automatic input reach a desktop. |
 | R-CU-02 | No confirmation per session or per action, no app tier, no key block list; Bothy refuses nothing the operating system accepts. | OR-1. |
-| R-CU-03 | The enablement switches on only at the machine and off from anywhere; a remote disable holds until a new local switch-on (generation). | No desktop becomes reachable that the owner did not prepare in person; a missed op must not keep it listed. |
+| R-CU-03 | The enablement switches on only at the machine and off from anywhere; a remote disable holds until a new local switch-on (generation). At the machine means the person's click in the helper's settings window or the command of an administrator of the machine; a rewritten state file of the helper switches nothing on (section 4 item 1). | No desktop becomes reachable that the owner did not prepare in person; a missed op must not keep it listed. |
 | R-CU-04 | Noise `NK` between `bothy-computer-mcp` and the host service with the prologue `bothy-computer/1`; the server relays ciphertext only. | The server reads nothing (R-TM-02). |
 | R-CU-05 | A single-use attach token of type `computer-session+jwt` bound to session, run, agent, owner, host, the initiator's ephemeral key and the enablement generation; no reattach. | Replay and relay swapping are closed as for the terminal; a lost connection ends the session instead of widening the token's life. |
 | R-CU-06 | One live session per host and per run. | Two agents on one pointer would undo each other. |

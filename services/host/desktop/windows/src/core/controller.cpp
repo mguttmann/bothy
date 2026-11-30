@@ -156,7 +156,11 @@ void Controller::start() {
   p_.esc_tap.stop();
   p_.waker.allow_sleep();
   session_.reset();
-  enablement_ = p_.store.load();
+  // The switch starts off whatever the file says: any process of the account can write it, so only
+  // the host service's enable from its own record, checked against the file or the administrator's
+  // grants file, switches on after a start (decisions.d/FIX-CU-ENABLE-PROOF.md).
+  stored_ = p_.store.load();
+  enablement_ = EnablementState{false, stored_.generation};
   p_.indicator.set_enabled(enablement_.enabled);
   if (interrupt_ != nullptr) {
     interrupt_->set_shown(std::string());
@@ -209,7 +213,8 @@ void Controller::on_connected() {
                                                      {"input", info_.input_permission}})},
                       {"helper_version", info_.helper_version},
                       {"signature", info_.signature},
-                      {"locked", lock_.locked}}));
+                      {"locked", lock_.locked},
+                      {"stored_on", stored_.enabled}}));
   // hello has no secure_desktop member (27 9.4); a state right after it carries it.
   if (lock_.secure_desktop) send(Value::object({{"op", "state"}, {"secure_desktop", true}}));
 }
@@ -295,11 +300,12 @@ void Controller::on_switch_clicked(bool injected) {
     // undo a remote disable (D-CU-01-25), so a failed save keeps the switch off.
     if (!p_.store.save(next)) return;
     enablement_ = next;
+    stored_ = next;
   } else {
     end_session();
     enablement_.enabled = false;
     // Off holds in memory even when the file cannot be written; off is the safe direction.
-    p_.store.save(enablement_);
+    if (p_.store.save(enablement_)) stored_ = enablement_;
   }
   p_.indicator.set_enabled(enablement_.enabled);
   send(Value::object({{"op", "state"},
@@ -392,6 +398,7 @@ bool Controller::on_frame(const Frame& frame) {
   if (*op == "show") return handle_show(frame.object);
   if (*op == "hide") return handle_hide(frame.object);
   if (*op == "disable") return handle_disable(frame.object);
+  if (*op == "enable") return handle_enable(frame.object);
   if (*op == "capture") return handle_capture(frame.object);
   if (*op == "do") return handle_do(frame.object);
   if (*op == "position") return handle_position(frame.object);
@@ -462,10 +469,31 @@ bool Controller::handle_disable(const Value& o) {
   end_session();
   if (enablement_.enabled) {
     enablement_.enabled = false;
-    p_.store.save(enablement_);
+    if (p_.store.save(enablement_)) stored_ = enablement_;
     p_.indicator.set_enabled(false);
   }
   send(Value::object({{"op", "state"}, {"enabled", false}, {"generation", enablement_.generation}}));
+  return true;
+}
+
+bool Controller::handle_enable(const Value& o) {
+  std::optional<std::int64_t> generation = member_int(o, "generation");
+  if (!generation || *generation < 0) return false;
+  if (enablement_.enabled) return true;
+  // The host service sends enable only from its own record, which a process of the account cannot
+  // write; the helper obeys only when, in addition, its own state file says on (a switch-on of the
+  // person the record confirms) or the administrator's grants file names this account with this
+  // generation above the stored one (decisions.d/FIX-CU-ENABLE-PROOF.md). Neither a rewritten
+  // state file nor the host service alone switches on.
+  std::optional<std::int64_t> grant = p_.store.admin_grant(info_.os_account);
+  bool by_administrator = grant && *grant == *generation && *generation > stored_.generation;
+  if (!stored_.enabled && !by_administrator) return true;
+  EnablementState next{true, *generation};
+  if (!p_.store.save(next)) return true;  // not persisted: stays off, as a click would
+  enablement_ = next;
+  stored_ = next;
+  p_.indicator.set_enabled(true);
+  send(Value::object({{"op", "state"}, {"enabled", true}, {"generation", enablement_.generation}}));
   return true;
 }
 

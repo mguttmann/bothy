@@ -3,11 +3,13 @@
 // Tests of the Controller against the fakes (brief CU-02 items 15 to 21; CU-T13 part, CU-T14,
 // CU-T15, CU-T16 part).
 
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "bothy/helper/codec.hpp"
 #include "bothy/helper/controller.hpp"
+#include "bothy/helper/settings.hpp"
 #include "check.hpp"
 #include "fakes.hpp"
 
@@ -71,14 +73,17 @@ CHECK_TEST(enablement_switch_on_needs_a_saved_state) {
 }
 
 CHECK_TEST(enablement_is_read_at_start_and_reported_in_hello) {
+  // Finding of 30.11. (decisions.d/FIX-CU-ENABLE-PROOF.md): the state file says on, written by any
+  // process of the account; the helper still starts off and reports the file as stored_on.
   Rig rig(false);
   rig.store.stored = EnablementState{true, 5};
   rig.controller.start();
   rig.controller.on_connected();
   Value hello = rig.channel.objects.front();
   CHECK_EQ(str(hello, "op"), std::string("hello"));
-  CHECK(hello.find("enabled")->as_bool());
+  CHECK(!hello.find("enabled")->as_bool());
   CHECK_EQ(hello.find("generation")->as_integer(), 5);
+  CHECK(hello.find("stored_on")->as_bool());
   CHECK_EQ(str(hello, "os_account"), std::string("alex"));
   CHECK_EQ(str(hello, "helper_version"), std::string("1.2.3"));
   CHECK_EQ(str(hello, "signature"), std::string("development"));
@@ -86,7 +91,79 @@ CHECK_TEST(enablement_is_read_at_start_and_reported_in_hello) {
   CHECK_EQ(str(*hello.find("permissions"), "input"), std::string("granted"));
   CHECK(!hello.find("locked")->as_bool());
   CHECK(hello.find("secure_desktop") == nullptr);
+  CHECK(!rig.indicator.enabled);
+  rig.show();
+  CHECK(!rig.indicator.shown);
+  CHECK(!rig.channel.last().find("enabled")->as_bool());
+}
+
+CHECK_TEST(host_enable_confirms_a_stored_switch_on) {
+  Rig rig(false);
+  rig.store.stored = EnablementState{true, 5};
+  rig.controller.start();
+  rig.controller.on_connected();
+  CHECK(rig.host(Value::object({{"op", "enable"}, {"generation", 5}})));
+  CHECK(rig.controller.enablement() == (EnablementState{true, 5}));
   CHECK(rig.indicator.enabled);
+  Value st = rig.channel.last();
+  CHECK_EQ(str(st, "op"), std::string("state"));
+  CHECK(st.find("enabled")->as_bool());
+  CHECK_EQ(st.find("generation")->as_integer(), 5);
+}
+
+CHECK_TEST(host_enable_alone_switches_nothing_on) {
+  // The file says off (the person switched off): an enable of the host service alone is refused.
+  Rig rig(false);
+  rig.store.stored = EnablementState{false, 2};
+  rig.controller.start();
+  rig.controller.on_connected();
+  std::size_t sent = rig.channel.objects.size();
+  int saves = rig.store.saves;
+  CHECK(rig.host(Value::object({{"op", "enable"}, {"generation", 3}})));
+  CHECK(!rig.controller.enablement().enabled);
+  CHECK_EQ(rig.store.saves, saves);
+  CHECK_EQ(rig.channel.objects.size(), sent);
+}
+
+CHECK_TEST(administrator_request_switches_on) {
+  Rig rig(false);
+  rig.store.stored = EnablementState{false, 2};
+  rig.store.grants = {{"alex", 3}, {"sam", 9}};
+  rig.controller.start();
+  rig.controller.on_connected();
+  CHECK(rig.host(Value::object({{"op", "enable"}, {"generation", 9}})));  // another account's
+  CHECK(!rig.controller.enablement().enabled);
+  CHECK(rig.host(Value::object({{"op", "enable"}, {"generation", 3}})));
+  CHECK(rig.controller.enablement() == (EnablementState{true, 3}));
+  CHECK(rig.store.stored == (EnablementState{true, 3}));
+}
+
+CHECK_TEST(administrator_request_not_above_the_stored_generation_is_refused) {
+  // Switched off at the machine after the request: the same request does not switch on again.
+  Rig rig(false);
+  rig.store.stored = EnablementState{false, 3};
+  rig.store.grants = {{"alex", 3}};
+  rig.controller.start();
+  CHECK(rig.host(Value::object({{"op", "enable"}, {"generation", 3}})));
+  CHECK(!rig.controller.enablement().enabled);
+}
+
+CHECK_TEST(enable_without_generation_is_a_protocol_fault) {
+  Rig rig(false);
+  CHECK(!rig.host(Value::object({{"op", "enable"}})));
+  CHECK(!rig.host(Value::object({{"op", "enable"}, {"generation", -1}})));
+}
+
+CHECK_TEST(admin_grant_file_is_read_for_the_account) {
+  const std::string text =
+      R"({"v":1,"accounts":{"alex":{"enabled":true,"generation":4},"sam":{"enabled":false,"generation":5},)"
+      R"("kim":{"enabled":true,"generation":0}}})";
+  CHECK(admin_grant_from(text, "alex") == std::optional<std::int64_t>(4));
+  CHECK(!admin_grant_from(text, "sam"));    // a request to switch off
+  CHECK(!admin_grant_from(text, "kim"));    // generation 0
+  CHECK(!admin_grant_from(text, "robin"));  // another account
+  CHECK(!admin_grant_from(R"({"v":2,"accounts":{"alex":{"enabled":true,"generation":4}}})", "alex"));
+  CHECK(!admin_grant_from("not json", "alex"));
 }
 
 CHECK_TEST(hello_is_followed_by_secure_desktop_state) {

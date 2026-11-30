@@ -84,6 +84,9 @@ type HelperOptions struct {
 	MaxBytes int
 	// OnEvent receives every change; it must not block.
 	OnEvent func(Event)
+	// Enablement is the host service's record of the switch (FIX-CU-ENABLE-PROOF); nil keeps an
+	// empty record in memory, so a hello's switch-on from a state file never counts by itself.
+	Enablement *Enablement
 	// Log receives codes only; nil discards.
 	Log *slog.Logger
 }
@@ -143,6 +146,9 @@ func NewHelper(o HelperOptions) *Helper {
 	log := o.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
+	}
+	if o.Enablement == nil {
+		o.Enablement = NewEnablement(EnablementOptions{Log: log})
 	}
 	return &Helper{o: o, log: log, pending: map[int64]chan Reply{}}
 }
@@ -245,11 +251,26 @@ func (h *Helper) accept(ctx context.Context, c net.Conn, accepted time.Time) {
 		}
 		h.emit(Event{Kind: EventGone})
 	}
+	if h.mirrorHello(hc, hello) {
+		h.read(hc)
+	}
+}
+
+// mirrorHello takes the hello into the mirror and sends what the enablement record decided. The
+// switch counts only as the record confirms it (FIX-CU-ENABLE-PROOF): decided before the mirror
+// says enabled, so no session is admitted on a switch-on from a state file. False when the
+// connection broke.
+func (h *Helper) mirrorHello(hc *helperConn, hello *Hello) bool {
+	d := h.o.Enablement.Hello(*hello)
 	h.update(func(s *HelperState) {
-		*s = HelperState{Connected: true, Enabled: hello.Enabled, Generation: hello.Generation, OSAccount: hello.OSAccount,
+		*s = HelperState{Connected: true, Enabled: d.Enabled, Generation: hello.Generation, OSAccount: hello.OSAccount,
 			Permissions: hello.Permissions, HelperVersion: hello.HelperVersion, Locked: hello.Locked}
 	})
-	h.read(hc)
+	if d.Send != nil && h.write(hc, d.Send) != nil {
+		h.gone(hc)
+		return false
+	}
+	return true
 }
 
 // refused closes a connection whose peer the rule refused, logs computer_peer_refused with the
@@ -279,6 +300,10 @@ func (h *Helper) read(hc *helperConn) {
 		switch m := msg.(type) {
 		case *StateMsg:
 			h.update(func(s *HelperState) { merge(s, m) })
+			if m.Enabled != nil {
+				st := h.State()
+				h.o.Enablement.State(st.OSAccount, st.Enabled, st.Generation)
+			}
 		case *Stop:
 			h.emit(Event{Kind: EventStop, Stop: *m})
 		case *Done:
@@ -389,6 +414,9 @@ func (h *Helper) emit(e Event) {
 		h.o.OnEvent(e)
 	}
 }
+
+// Enablement returns the enablement record of the channel.
+func (h *Helper) Enablement() *Enablement { return h.o.Enablement }
 
 // State returns the current mirror.
 func (h *Helper) State() HelperState {

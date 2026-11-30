@@ -157,8 +157,11 @@ class XvfbTest(unittest.TestCase):
 
         hello = self.recv()
         self.assertEqual(hello["op"], "hello")
-        self.assertTrue(hello["enabled"])
-        self.assertEqual(hello["generation"], 3)
+        self.assertFalse(hello["enabled"])
+        self.assertEqual(hello["generation"], 2)
+        self.assertIs(hello["stored_on"], False)
+        # The simulated click of the person (decisions.d/FIX-CU-ENABLE-PROOF.md).
+        self.assertEqual(self.recv(), {"op": "state", "enabled": True, "generation": 3})
         self.send(
             {
                 "op": "show",

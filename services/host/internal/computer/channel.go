@@ -36,6 +36,7 @@ const (
 	OpScreens  = "screens"
 	OpRelease  = "release"
 	OpDisable  = "disable"
+	OpEnable   = "enable"
 	OpDone     = "done"
 )
 
@@ -64,6 +65,10 @@ type Hello struct {
 	HelperVersion string      `json:"helper_version"`
 	Signature     string      `json:"signature"`
 	Locked        bool        `json:"locked"`
+	// StoredOn is what the helper's own state file says (decisions.d/FIX-CU-ENABLE-PROOF.md); a
+	// helper of this version starts with the switch off whatever the file says and sends the
+	// member, an older helper does not.
+	StoredOn *bool `json:"stored_on,omitempty"`
 }
 
 // StateMsg carries the members of hello that changed, and secure_desktop (Windows).
@@ -158,6 +163,15 @@ type Release struct {
 
 // Disable switches the enablement off.
 type Disable struct {
+	Op         string `json:"op"`
+	Generation int64  `json:"generation"`
+}
+
+// Enable switches the enablement on with Generation; the host service sends it only from its
+// enablement record, and the helper obeys only when its own state file says on or the
+// administrator's grants file names its account with that generation
+// (decisions.d/FIX-CU-ENABLE-PROOF.md).
+type Enable struct {
 	Op         string `json:"op"`
 	Generation int64  `json:"generation"`
 }
@@ -291,7 +305,7 @@ func EncodeMsg(v any, maxBytes int) ([]byte, error) {
 }
 
 // DecodeMsg decodes the JSON object of a KindJSON frame by its op into its type (Hello, StateMsg,
-// Stop, Show, Hide, Capture, Do, Position, Screens, Release, Disable or Done). An unknown op, an unknown
+// Stop, Show, Hide, Capture, Do, Position, Screens, Release, Disable, Enable or Done). An unknown op, an unknown
 // member, a null or trailing data wraps ErrChannelMalformed.
 func DecodeMsg(body []byte) (string, any, error) {
 	var env struct {
@@ -324,6 +338,8 @@ func DecodeMsg(body []byte) (string, any, error) {
 		v = &Release{}
 	case OpDisable:
 		v = &Disable{}
+	case OpEnable:
+		v = &Enable{}
 	case OpDone:
 		v = &Done{}
 	default:

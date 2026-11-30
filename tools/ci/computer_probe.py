@@ -10,7 +10,9 @@ host service on its own channel endpoint and a fixture window (`computer_fixture
    `enabled: true`, because the switch needs a click at the machine and a hosted runner has no
    person (this file is what the switch writes; the helper reads it at start only);
 3. the helper starts with `BOTHY_COMPUTER_HELPER_CHANNEL` (D-CU-02-5, development builds only),
-   connects and sends `hello`;
+   connects and sends `hello`, still off with `stored_on: true`; the fake host confirms the
+   stored switch with `enable`, as the host service does from its record
+   (decisions.d/FIX-CU-ENABLE-PROOF.md), and the helper answers with a `state` that is on;
 4. `show`, `capture` (PNG): the image shows the fixture's color at its center and no pixel of the
    indicator color (D-CU-02-9); `do left_click` on the entry, `do type`, `do key Return` and an
    injected `do key Escape`, each seen by the fixture, the Escape without a `stop` of the helper
@@ -518,6 +520,19 @@ class Session:
                 raise ProbeError("the image frame does not follow its done")
             return obj, data
 
+    def switch_on(self, generation: int) -> None:
+        """Send `enable` and read frames until the `state` that says on.
+
+        Raises:
+            ProbeError: the helper answered nothing in time or closed the channel.
+        """
+        self.send({"op": "enable", "generation": generation})
+        while True:
+            kind, content = self.ep.frame()
+            obj = decode_object(kind, content)
+            if obj.get("op") == "state" and obj.get("enabled") is True:
+                return
+
     def request(self, op: str, **members: Any) -> tuple[dict[str, Any], bytes | None]:
         """Send `op` with the next seq and wait for its `done`."""
         self.seq += 1
@@ -661,6 +676,8 @@ def run_checks(helper: Path, result: Result, work: Path) -> None:
         hello = decode_object(*endpoint.frame())
         result.hello = {k: v for k, v in hello.items() if k != "os_account"}
         result.check("hello", hello.get("op") == "hello", json.dumps(result.hello))
+        s.switch_on(1)
+        result.check("enable", True)
         pid = helper_pid(helper, proc)
         windows = lambda: visible_windows(pid)  # noqa: E731
         time.sleep(SETTLE * 2)

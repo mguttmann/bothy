@@ -205,6 +205,7 @@ class Controller {
   bool handle_show(const json::Value& object);
   bool handle_hide(const json::Value& object);
   bool handle_disable(const json::Value& object);
+  bool handle_enable(const json::Value& object);
   bool handle_capture(const json::Value& object);
   bool handle_do(const json::Value& object);
   bool handle_position(const json::Value& object);
@@ -216,6 +217,9 @@ class Controller {
   HelperInfo info_;
   Interrupt* interrupt_;
   EnablementState enablement_;
+  /// What the state file says now: read at start, kept with every save; it never switches on by
+  /// itself (decisions.d/FIX-CU-ENABLE-PROOF.md) and goes into hello as stored_on.
+  EnablementState stored_;
   std::optional<Session> session_;
   LockState lock_;
   bool connected_ = false;

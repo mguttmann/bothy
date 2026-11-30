@@ -35,6 +35,9 @@ public final class HelperController {
     public let interrupt: ActionInterrupt
 
     private var enablement = EnablementState.off
+    /// What the state file says now: read at start, kept with every save. It never switches on by
+    /// itself (decisions.d/FIX-CU-ENABLE-PROOF.md); `hello` reports it as `stored_on`.
+    private var stored = EnablementState.off
     private var locked = false
     private var session: (id: String, agent: String)?
     private var channel: HostChannel?
@@ -107,9 +110,15 @@ public final class HelperController {
     /// Runs once at process start: releases every key and button a crashed earlier run may have
     /// left pressed, undoes indicator, tap and display assertion (27 8.4 item 2), reads the
     /// enablement and starts the lock monitor.
+    ///
+    /// The switch starts off whatever the state file says: any process of the account can write
+    /// the file, so only the host service's `enable` from its own record, which the helper checks
+    /// against the file or the administrator's grants file, switches on again after a start
+    /// (decisions.d/FIX-CU-ENABLE-PROOF.md). The generation is taken from the file.
     public func start() {
         endLocally()
-        enablement = store.load()
+        stored = store.load()
+        enablement = EnablementState(enabled: false, generation: stored.generation)
         lockMonitor.start { [weak self] in self?.lockStateChanged() }
         locked = lockMonitor.isLocked()
         interrupt.setLocked(locked)
@@ -125,6 +134,7 @@ public final class HelperController {
         reported = hello
         var message = hello
         message["op"] = "hello"
+        message["stored_on"] = .bool(stored.enabled)
         send(.object(message))
         indicator.update(status: status)
     }
@@ -154,8 +164,9 @@ public final class HelperController {
         stopByPerson(.indicatorStop)
     }
 
-    /// The person clicked "Allow computer control" (brief item 15). This is the only way to
-    /// switch on: no op of the channel, argument or file does it while the helper runs.
+    /// The person clicked "Allow computer control" (brief item 15). Besides the host service's
+    /// `enable` under the checks of `enableByHost`, this is the only way to switch on: no
+    /// argument or file does it.
     ///
     /// Switching on raises the generation by one and takes effect only once persisted;
     /// switching off takes effect at once and ends a shown session.
@@ -171,6 +182,7 @@ public final class HelperController {
             let next = EnablementState(enabled: true, generation: enablement.generation + 1)
             do {
                 try store.save(next)
+                stored = next
                 enablement = next
             } catch {
                 log("enablement not saved, the switch stays off")
@@ -246,6 +258,11 @@ public final class HelperController {
             // Always switch off: the generation names what the server saw, and a stale
             // disable can only make the person click again, never enable anything.
             if enablement.enabled { switchOff() } else { endLocally() }
+        case "enable":
+            guard let generation = message["generation"]?.intValue, generation >= 0,
+                generation <= Int64(Int.max)
+            else { return false }
+            enableByHost(generation: Int(generation))
         case "capture", "do", "position", "screens":
             guard let seq = message["seq"]?.intValue else { return false }
             wantView = op == "screens" || message["view"]?.boolValue == true
@@ -307,11 +324,37 @@ public final class HelperController {
         indicator.update(status: status)
     }
 
+    /// The host service's `enable` (decisions.d/FIX-CU-ENABLE-PROOF.md). The host service sends it
+    /// only from its own record, which a process of the account cannot write; the helper obeys
+    /// only when, in addition, its own state file says on (a switch-on of the person the record
+    /// confirms) or the administrator's grants file names this account with this generation above
+    /// the stored one (`bothy-host computer enable`). So neither a rewritten state file nor the
+    /// host service alone switches on.
+    private func enableByHost(generation: Int) {
+        guard !enablement.enabled else { return }
+        let byAdministrator =
+            store.adminGrant(account: info.osAccount) == generation && generation > stored.generation
+        guard stored.enabled || byAdministrator else {
+            log("enable refused: neither a switch-on at this machine nor an administrator's request")
+            return
+        }
+        let next = EnablementState(enabled: true, generation: generation)
+        do {
+            try store.save(next)
+            stored = next
+            enablement = next
+        } catch {
+            log("enablement not saved, the switch stays off")
+        }
+        reportChanges()
+    }
+
     private func switchOff() {
         endLocally()
         enablement.enabled = false
         do {
             try store.save(enablement)
+            stored = enablement
         } catch {
             // Off in memory at once; the file may still say on until the next save.
             log("enablement not saved")

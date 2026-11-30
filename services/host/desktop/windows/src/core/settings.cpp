@@ -21,6 +21,22 @@ EnablementState parse_enablement(std::string_view text) {
   return EnablementState{enabled->as_bool(), generation->as_integer()};
 }
 
+std::optional<std::int64_t> admin_grant_from(std::string_view text, const std::string& account) {
+  std::optional<json::Value> v = json::parse(text);
+  if (!v || !v->is_object()) return std::nullopt;
+  const json::Value* version = v->find("v");
+  if (version == nullptr || !version->is_integer() || version->as_integer() != 1) return std::nullopt;
+  const json::Value* accounts = v->find("accounts");
+  if (accounts == nullptr || !accounts->is_object()) return std::nullopt;
+  const json::Value* entry = accounts->find(account);
+  if (entry == nullptr || !entry->is_object()) return std::nullopt;
+  const json::Value* enabled = entry->find("enabled");
+  const json::Value* generation = entry->find("generation");
+  if (enabled == nullptr || !enabled->is_bool() || !enabled->as_bool()) return std::nullopt;
+  if (generation == nullptr || !generation->is_integer() || generation->as_integer() < 1) return std::nullopt;
+  return generation->as_integer();
+}
+
 std::string serialize_enablement(const EnablementState& state) {
   json::Value v = json::Value::object(
       {{"v", 1}, {"enabled", state.enabled}, {"generation", state.generation}});

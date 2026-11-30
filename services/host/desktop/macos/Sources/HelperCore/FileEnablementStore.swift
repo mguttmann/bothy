@@ -5,9 +5,12 @@ import Foundation
 /// The enablement in the helper's own state file (D-CU-02-4):
 /// `{"v": 1, "enabled": <bool>, "generation": <int>}`, file mode `0600`, folder mode `0700`.
 ///
-/// The file is read at start only and never watched: a change of the file is no order, so a
-/// process that rewrites it reaches nothing before the next start, and only the click on the
-/// switch of the settings window switches on while the helper runs.
+/// The file is read at start only and never watched, and its `enabled` never switches on by
+/// itself: any process of the account can write it (decisions.d/FIX-CU-ENABLE-PROOF.md). The
+/// helper starts off and switches on by a click, or by the host service's `enable`, which it obeys
+/// only when this file says on or the administrator's grants file
+/// (`/Library/Application Support/bothy-host/computer-enable.json`, writable by an administrator
+/// only) names the account with that generation.
 ///
 /// Example:
 /// ```swift
@@ -17,12 +20,42 @@ import Foundation
 public final class FileEnablementStore: EnablementStore {
     /// The folder that holds `state.json`.
     public let folder: URL
+    /// The administrator's grants file.
+    public let grantsPath: String
     private var file: URL { folder.appendingPathComponent("state.json") }
 
+    /// The path of the administrator's grants file on macOS, next to the host service's
+    /// configuration file.
+    public static let macOSGrantsPath = "/Library/Application Support/bothy-host/computer-enable.json"
+
     /// Creates a store.
-    /// - Parameter folder: the folder of the state file; created with mode `0700` on save.
-    public init(folder: URL) {
+    /// - Parameters:
+    ///   - folder: the folder of the state file; created with mode `0700` on save.
+    ///   - grantsPath: the administrator's grants file.
+    public init(folder: URL, grantsPath: String = FileEnablementStore.macOSGrantsPath) {
         self.folder = folder
+        self.grantsPath = grantsPath
+    }
+
+    /// Reads the administrator's request for `account` from the grants file
+    /// `{"v": 1, "accounts": {<account>: {"enabled": <bool>, "generation": <int>}}}`.
+    /// - Returns: the generation of a request to switch on, else nil.
+    public func adminGrant(account: String) -> Int? {
+        guard let data = FileManager.default.contents(atPath: grantsPath),
+            let value = try? JSONValue.parse(data)
+        else { return nil }
+        return Self.adminGrant(in: value, account: account)
+    }
+
+    /// The generation of a request to switch on for `account` in the parsed grants file `value`.
+    public static func adminGrant(in value: JSONValue, account: String) -> Int? {
+        guard value["v"]?.intValue == 1,
+            let entry = value["accounts"]?[account],
+            entry["enabled"]?.boolValue == true,
+            let generation = entry["generation"]?.intValue, generation >= 1,
+            generation <= Int64(Int.max)
+        else { return nil }
+        return Int(generation)
     }
 
     /// `~/Library/Application Support/bothy-computer-helper` of the account the helper runs as.

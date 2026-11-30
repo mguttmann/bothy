@@ -227,6 +227,9 @@ func (m *Manager) Disable(ctx context.Context, d control.ComputerDisable) {
 	for _, s := range m.snapshot() {
 		s.end(endSpec{reason: ReasonDeviceDisabled})
 	}
+	// The record goes off first, so a helper that misses the op is not switched on again at its
+	// next start (FIX-CU-ENABLE-PROOF).
+	m.c.Helper.Enablement().Disable(d.Generation)
 	if err := m.c.Helper.Send(Disable{Op: OpDisable, Generation: d.Generation}); err != nil {
 		m.c.Log.LogAttrs(ctx, slog.LevelWarn, "computer disable not delivered", slog.String(attrCode, DetailHelperAbsent))
 	}

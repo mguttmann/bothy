@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -197,7 +198,13 @@ struct FakeStore : EnablementStore {
   EnablementState stored;  ///< the "file"
   bool fail_save = false;  ///< save() fails when true
   int saves = 0;           ///< successful saves
+  std::map<std::string, std::int64_t> grants;  ///< the administrator's requests to switch on
   EnablementState load() override { return stored; }
+  std::optional<std::int64_t> admin_grant(const std::string& account) override {
+    auto it = grants.find(account);
+    if (it == grants.end()) return std::nullopt;
+    return it->second;
+  }
   bool save(const EnablementState& s) override {
     if (fail_save) return false;
     stored = s;
