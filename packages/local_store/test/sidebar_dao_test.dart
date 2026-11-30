@@ -325,6 +325,159 @@ void main() {
     ], containsAll(['user_space_states', 'user_channel_states']));
   });
 
+  test(
+    'a refused sidebar write is put back to the server row of the same '
+    'version, a newer row stays, and no server row deletes it (#1278)',
+    () async {
+      final dao = db.structureDao;
+      final c1 = ChannelId.parse(uuid(0x201));
+      final c2 = ChannelId.parse(uuid(0x202));
+      final server = UserSpaceState(
+        spaceId: spaceA,
+        collapsed: false,
+        sortKey: 'a1',
+        version: const ResourceVersion(4),
+      );
+      await dao.upsertUserSpaceStateIfNewer(server);
+      await dao.putUserSpaceStateLocally(
+        spaceA,
+        collapsed: false,
+        sortKey: 'a0V',
+        channelOrder: [c2, c1],
+      );
+      await dao.restoreUserSpaceState(spaceA, server);
+      var state = (await dao.watchUserSpaceStates().first).single;
+      expect(
+        (state.sortKey, state.channelOrder, state.version.value),
+        ('a1', null, 4),
+      );
+
+      final newer = UserSpaceState(
+        spaceId: spaceA,
+        collapsed: false,
+        sortKey: 'b0',
+        version: const ResourceVersion(5),
+      );
+      await dao.upsertUserSpaceStateIfNewer(newer);
+      await dao.restoreUserSpaceState(spaceA, server);
+      state = (await dao.watchUserSpaceStates().first).single;
+      expect(
+        state.sortKey,
+        'b0',
+        reason: 'a newer row of another device stays',
+      );
+
+      await dao.restoreUserSpaceState(spaceA, null);
+      expect(await dao.watchUserSpaceStates().first, isEmpty);
+
+      await dao.putUserChannelHiddenLocally(c1, hiddenAt: DateTime.utc(2026));
+      await dao.restoreUserChannelState(c1, null);
+      expect(await dao.watchUserChannelStates().first, isEmpty);
+      await dao.upsertUserChannelStateIfNewer(
+        UserChannelState(
+          channelId: c1,
+          threadOrder: const [],
+          version: const ResourceVersion(2),
+        ),
+      );
+      await dao.putUserChannelPinnedLocally(c1, pinnedAt: DateTime.utc(2026));
+      await dao.restoreUserChannelState(
+        c1,
+        UserChannelState(
+          channelId: c1,
+          threadOrder: const [],
+          version: const ResourceVersion(2),
+        ),
+      );
+      final channel = (await dao.watchUserChannelStates().first).single;
+      expect((channel.pinnedAt, channel.version.value), (null, 2));
+    },
+  );
+
+  test('a local level and quiet hours write keeps the version, and the '
+      'server row of the same version puts the level back (#1278)', () async {
+    final dao = db.personalDao;
+    final target = uuid(0x201);
+    await dao.putNotificationPreferenceLocally(
+      NotificationTargetKind.channel,
+      target,
+      NotificationLevel.mute,
+    );
+    var pref = (await dao.notificationPreferences()).single;
+    expect((pref.level, pref.version.value), (NotificationLevel.mute, 0));
+
+    final server = NotificationPreference(
+      targetKind: NotificationTargetKind.channel,
+      targetId: target,
+      level: NotificationLevel.all,
+      version: const ResourceVersion(3),
+    );
+    await dao.restoreNotificationPreference(
+      NotificationTargetKind.channel,
+      target,
+      server,
+    );
+    await dao.putNotificationPreferenceLocally(
+      NotificationTargetKind.channel,
+      target,
+      NotificationLevel.mentions,
+      mutedUntil: DateTime.utc(2026, 12),
+    );
+    pref = (await dao.notificationPreferences()).single;
+    expect(
+      (pref.level, pref.mutedUntil, pref.version.value),
+      (NotificationLevel.mentions, DateTime.utc(2026, 12), 3),
+    );
+    await dao.restoreNotificationPreference(
+      NotificationTargetKind.channel,
+      target,
+      server,
+    );
+    pref = (await dao.notificationPreferences()).single;
+    expect(
+      (pref.level, pref.mutedUntil, pref.version.value),
+      (NotificationLevel.all, null, 3),
+    );
+    await dao.restoreNotificationPreference(
+      NotificationTargetKind.channel,
+      target,
+      null,
+    );
+    expect(await dao.notificationPreferences(), isEmpty);
+
+    final rule = QuietHours(
+      id: QuietHoursId.parse(uuid(0x901)),
+      weekdays: 0x1f,
+      startLocal: '19:00',
+      endLocal: '07:00',
+      enabled: true,
+      version: const ResourceVersion(3),
+    );
+    await dao.putQuietHoursLocally(rule);
+    await dao.putQuietHoursLocally(
+      QuietHours(
+        id: rule.id,
+        weekdays: 0x60,
+        startLocal: '20:00',
+        endLocal: '06:00',
+        timeZone: 'Europe/Berlin',
+        enabled: false,
+        version: const ResourceVersion(9),
+      ),
+    );
+    final stored = (await dao.quietHours()).single;
+    expect(
+      (
+        stored.weekdays,
+        stored.startLocal,
+        stored.timeZone,
+        stored.enabled,
+        stored.version.value,
+      ),
+      (0x60, '20:00', 'Europe/Berlin', false, 3),
+    );
+  });
+
   test('every read state and every notification preference', () async {
     final dao = db.personalDao;
     for (final (n, channelN) in [(1, 1), (2, 2)]) {

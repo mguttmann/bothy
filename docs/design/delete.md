@@ -160,7 +160,9 @@ iOS and Android; the web console has no spaces, channels or chats, so it gets no
 one menu code for all four apps; the console administers the instance, not the conversation.
 
 **D-DEL-15 Undo in the client.** After a delete the client shows a toast "Deleted <name>" with
-"Undo" until `undo_until` minus the round trip, at most `ui.delete_undo_toast`; "Undo" calls the
+"Undo" until `undo_until` minus the round trip (`ui.delete_undo_toast` only without `undo_until`;
+addendum of 2026-11-30, #694: the earlier cap ended "Undo" before the server's window, WCAG 2.2.1),
+with Cmd+Z or Ctrl+Z as a keyboard way to the same undo while it shows; "Undo" calls the
 restore action. When the window has passed and a folder was requested, the client asks
 `getChannelDeletion` until the outcome is known (at most `ui.delete_folder_wait`) and shows it in one
 sentence. Reason: a toast is the known pattern for a slip; the folder outcome arrives later.

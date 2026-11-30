@@ -132,7 +132,8 @@ final class SwitcherLocalData {
   /// Every stored channel, direct messages included.
   final List<Channel> channels;
 
-  /// The stored threads.
+  /// The stored threads the switcher lists: those among the recent targets and those whose
+  /// title matches the query (`switcherRowsProvider`), not every stored thread.
   final List<Thread> threads;
 
   /// The stored principals.
@@ -146,6 +147,18 @@ final class SwitcherLocalData {
 
   /// The signed-in person, or null before the first snapshot.
   final PrincipalId? me;
+
+  /// A copy with [threads].
+  SwitcherLocalData withThreads(List<Thread> threads) => SwitcherLocalData(
+    spaces: spaces,
+    channels: channels,
+    threads: threads,
+    principals: principals,
+    agents: agents,
+    commands: commands,
+    me: me,
+    currentChannel: currentChannel,
+  );
 
   /// The channel the route shows (the channel of a thread route included), or null.
   final ChannelId? currentChannel;

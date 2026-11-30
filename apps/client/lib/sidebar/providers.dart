@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:design_system/design_system.dart' show DsChatStatus;
 import 'package:domain/domain.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:local_store/local_store.dart' show ThreadSeenState;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -110,10 +111,7 @@ DateTime channelActivityOf(Ref ref, String channelId) {
   if (channel == null) {
     return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
   }
-  return channelActivity(
-    channel,
-    ref.watch(forumThreadsProvider(channelId)).value ?? const [],
-  );
+  return channelActivity(channel, ref.watch(forumThreadsProvider(channelId)));
 }
 
 /// The person's sidebar state of every channel (03 `user_channel_states`): the manual order of
@@ -271,7 +269,7 @@ Map<ThreadId, DsChatStatus> channelStatuses(Ref ref, String channelId) {
   final channel = ref.watch(storedChannelOfRouteProvider(channelId)).value;
   if (channel == null) return const {};
   return unseenStatuses(
-    runs: ref.watch(channelRunsProvider(channelId)).value ?? const [],
+    runs: ref.watch(channelRunsProvider(channelId)),
     open: openChatsOf(ref.watch(lastRouteSelectionProvider), channel),
     seen: ref.watch(seenStatesProvider).value ?? const {},
     readStates: [
@@ -317,9 +315,9 @@ class ChannelThreads extends _$ChannelThreads {
     final now = ref.watch(appPortsProvider).clock.now();
     final group = selectSidebarThreads(
       channel: channel,
-      threads: ref.watch(forumThreadsProvider(channelId)).value ?? const [],
+      threads: ref.watch(forumThreadsProvider(channelId)),
       counts: ref.watch(threadCountsOfProvider(channelId)),
-      runs: ref.watch(channelRunsProvider(channelId)).value ?? const [],
+      runs: ref.watch(channelRunsProvider(channelId)),
       selected: ref.watch(lastRouteSelectionProvider).thread,
       me: ref.watch(ownPrincipalProvider).value?.id,
       now: now,
@@ -522,31 +520,49 @@ class ChannelsOfSpace extends _$ChannelsOfSpace {
     );
     return [for (final c in ordered) _sidebarChannel(ref, c)];
   }
+
+  /// An equal list of rows (a counter of another space ticked) wakes no reader (finding #1260).
+  @override
+  bool updateShouldNotify(
+    List<SidebarChannel> previous,
+    List<SidebarChannel> next,
+  ) => !listEquals(previous, next);
 }
 
 /// The whole tree: the spaces in the person's order with their channel rows, the channels the
 /// person archived in the own sidebar (01 6.22) and whether their section is expanded on this
-/// device.
+/// device. A tree equal to the last one wakes no reader, so the sidebar is not built again for
+/// a change it does not show (finding #1260).
 @riverpod
-List<SidebarSpaceNode> sidebarTree(Ref ref) {
-  final expanded = ref.watch(archivedExpandedSpacesProvider).value ?? const {};
-  return [
-    for (final entry in ref.watch(spacesWithStateProvider))
-      SidebarSpaceNode(
-        entry: entry,
-        channels: ref.watch(channelsOfSpaceProvider(entry.space.id.value)),
-        archived: ref.watch(
-          archivedChannelsOfSpaceProvider(entry.space.id.value),
+class SidebarTree extends _$SidebarTree {
+  @override
+  List<SidebarSpaceNode> build() {
+    final expanded =
+        ref.watch(archivedExpandedSpacesProvider).value ?? const {};
+    return [
+      for (final entry in ref.watch(spacesWithStateProvider))
+        SidebarSpaceNode(
+          entry: entry,
+          channels: ref.watch(channelsOfSpaceProvider(entry.space.id.value)),
+          archived: ref.watch(
+            archivedChannelsOfSpaceProvider(entry.space.id.value),
+          ),
+          archivedExpanded: expanded.contains(entry.space.id),
+          manualOrder: [
+            for (final c in ref.watch(
+              manualChannelsOfSpaceProvider(entry.space.id.value),
+            ))
+              c.id,
+          ],
         ),
-        archivedExpanded: expanded.contains(entry.space.id),
-        manualOrder: [
-          for (final c in ref.watch(
-            manualChannelsOfSpaceProvider(entry.space.id.value),
-          ))
-            c.id,
-        ],
-      ),
-  ];
+    ];
+  }
+
+  @override
+  bool updateShouldNotify(
+    List<SidebarSpaceNode> previous,
+    List<SidebarSpaceNode> next,
+  ) => !listEquals(previous, next);
 }
 
 /// The signed-in person as the engine's last snapshot named it, with name and avatar from

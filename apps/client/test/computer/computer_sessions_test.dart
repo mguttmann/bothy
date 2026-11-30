@@ -9,10 +9,9 @@
 import 'dart:async';
 
 import 'package:api_client/api_client.dart';
+import 'package:client/app/providers/person.dart' show isOwnerProvider;
 import 'package:client/computer/computer_status.dart';
 import 'package:client/computer/providers.dart';
-import 'package:client/notifications_settings/providers.dart'
-    show isOwnerProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart' show HostEvent;

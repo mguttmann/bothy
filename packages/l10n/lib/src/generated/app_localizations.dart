@@ -19531,6 +19531,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// Screen reader text of a step of the new project dialog with its state; state is the name of the step state (waiting, running, done, failed).
+  ///
+  /// In en, this message translates to:
+  /// **'{step}: {state, select, waiting{waiting} running{running} done{finished} failed{failed} other{unknown}}'**
+  String newProjectStepStateOf(String step, String state);
+
+  /// Screen reader text of a folder row of the dialog that adds forums for existing folders; state is the name of the row state (waiting, skipped, running, waitingForRunner, ready, failed, notFinished).
+  ///
+  /// In en, this message translates to:
+  /// **'{folder}: {state, select, waiting{will be added} skipped{not added} running{running} waitingForRunner{waiting for the runner} ready{ready} failed{failed} notFinished{not finished} other{unknown}}'**
+  String projectSyncRowStateOf(String folder, String state);
+
+  /// Project banner when the readiness of the binding could not be read (F-PROJEKT-BEREIT); reason is the translated failure. Shown with Check again.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check whether the project is ready: {reason}'**
+  String projectReadinessFailed(String reason);
+
+  /// Undo snack bar after a deletion on a desktop: the sentence deleteDone as message and the key that undoes it while the snack bar shows (01 6.18 item 6, WCAG 2.2.1).
+  ///
+  /// In en, this message translates to:
+  /// **'{message}. Press {keys} to undo.'**
+  String deleteUndoKeyHint(String message, String keys);
+
+  /// Web console banner before the idle end of the session (auth.console_session_idle_timeout, WCAG 2.2.1); time is the local clock time of the end.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session ends at {time} because nothing happened. Choose Stay signed in to keep it and your open forms.'**
+  String consoleSessionIdleWarning(String time);
+
+  /// Web console banner before the absolute end of the session (expires_at, auth.console_session_max_age); time is the local clock time of the end.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session ends at {time} and cannot be extended. Save open forms, then log in again.'**
+  String consoleSessionMaxAgeWarning(String time);
+
+  /// Button of the web console banner before the idle end: reads the session, which counts as activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay signed in'**
+  String get consoleSessionStay;
+
+  /// Web console banner line when Stay signed in got no answer.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not answer. Try again before the session ends.'**
+  String get consoleSessionStayFailed;
 }
 
 class _AppLocalizationsDelegate
