@@ -138,7 +138,8 @@ def load_exceptions(path: Path) -> list[Waiver]:
     """Read the exceptions file: `<pattern> | <reason>` per line, `#` comments.
 
     Raises:
-        PolicyError: a line has no pattern or no reason.
+        PolicyError: a line has no pattern or no reason, or its pattern covers a whole tree
+            (see `covers_a_tree`).
     """
     out = []
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -148,8 +149,24 @@ def load_exceptions(path: Path) -> list[Waiver]:
         pattern, sep, reason = (part.strip() for part in text.partition("|"))
         if not sep or not pattern or not reason:
             raise PolicyError(f"{path.name} line {number}: expected '<pattern> | <reason>'")
+        if covers_a_tree(pattern):
+            raise PolicyError(
+                f"{path.name} line {number}: {pattern} covers a whole top-level tree or more; "
+                "list the reviewed paths, a wildcard only below a folder of its own"
+            )
         out.append(Waiver(pattern, reason))
     return out
+
+
+def covers_a_tree(pattern: str) -> bool:
+    """Whether a pattern reaches files that were never reviewed: a top-level tree or the root.
+
+    `*` also matches `/`, so a wildcard right below a top-level folder (`docs/*`, `docs/*.md`)
+    or at the root would let every later file of that tree pass. A wildcard must follow at least
+    two folders (`packages/design_system/fonts/*`); a pattern without one names a single path.
+    """
+    wildcard = next((i for i, char in enumerate(pattern) if char in "*?["), None)
+    return wildcard is not None and pattern.count("/", 0, wildcard) < 2
 
 
 def load_report(path: Path) -> dict[str, Any]:

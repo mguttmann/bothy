@@ -27,6 +27,7 @@ class MessageEvent:
     user_name: str | None
     channel_prompt: str | None
     source: Any
+    _gateway_accepted: bool
     def __init__(
         self,
         text: str,

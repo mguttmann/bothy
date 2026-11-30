@@ -181,7 +181,13 @@ func (s *server) startEphemeral(ctx context.Context) error {
 	}
 	backoff := hubCfg.ReconnectBackoffCap
 	if backoff <= 0 {
-		backoff = s.values.Duration("database.listen_reconnect_backoff_cap")
+		var k struct {
+			BackoffCap time.Duration `config:"database.listen_reconnect_backoff_cap"`
+		}
+		if err := config.Bind(s.values, &k); err != nil {
+			return err
+		}
+		backoff = k.BackoffCap
 	}
 	l, err := pg.NewEphemeralListener(pool, pg.EphemeralConfig{ReconnectBackoffCap: backoff, Gate: s.deps.TerminalListenerGate},
 		routes, s.runner.Fail, s.logger())

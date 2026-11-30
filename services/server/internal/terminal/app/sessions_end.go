@@ -159,8 +159,8 @@ func (s *Service) endSession(ctx context.Context, ses domain.Session, end domain
 }
 
 // finish is the one end path (M2-46 Design note 1): the end is normalized and its pair checked,
-// the counts the relay of this node has not written yet (RelayControl.Counters) join the counts of
-// the end, the one closing statement writes the row, an end by a person (source close_request)
+// the counts the relay of this node has not written yet (RelayControl.Counters, read without
+// taking them; RelayControl.Consumed takes them after the commit) join the counts of the end, the one closing statement writes the row, an end by a person (source close_request)
 // writes the allow entry terminal.close with session_id, closed_by, close_reason and the reason
 // text, any other end terminal.terminate as the system, then terminal_session.changed to the
 // person, and after the commit bothy.terminal.sessions.closed with the reason. The connections and
@@ -174,7 +174,9 @@ func (s *Service) finish(ctx context.Context, ses domain.Session, end domain.End
 		return errs.New(errs.CodeInternalError, "terminal: a close by a person without the person")
 	}
 	t := s.d.Clock.Now()
-	end.Progress = s.withLiveCounts(ses.ID, end.Progress)
+	rc := s.relayControl()
+	live := rc.Counters(ses.ID)
+	end.Progress = withLiveCounts(live, end.Progress)
 	if err := s.d.Store.EndSession(ctx, ses.ID, end, t); err != nil {
 		return err
 	}
@@ -193,14 +195,28 @@ func (s *Service) finish(ctx context.Context, ses domain.Session, end domain.End
 	}
 	reason, m := end.Reason, s.sessionMetrics()
 	txn.AfterCommit(ctx, func() { m.SessionClosed(context.WithoutCancel(ctx), reason) })
+	// The relay gives up the counts only once the end that wrote them is durable: a unit that
+	// rolls back (phase 3.1, the audit, the event) or that platform/pg retries after 40P01 or
+	// 55P03 leaves them in the slot for the next attempt (D-M2-46-22, srv-terminal-7). Reading
+	// without taking counts nothing twice: the end holds the row lock, and a progress write that
+	// took the same counts meanwhile waits for it and then adds nothing to the closed row
+	// (AddCounters changes only a session that is not closed).
+	if !live.zero() {
+		id := ses.ID
+		if !txn.AfterCommit(ctx, func() { rc.Consumed(id, live) }) {
+			rc.Consumed(id, live)
+		}
+	}
 	return nil
 }
 
-// withLiveCounts adds the live counts of the session's pairing on this node to p (nil for none);
-// it returns nil when there is nothing to add.
-func (s *Service) withLiveCounts(id ids.ID, p *domain.Progress) *domain.Progress {
-	c := s.relayControl().Counters(id)
-	if c.In == 0 && c.Out == 0 && c.LastInput.IsZero() {
+// zero reports counts without bytes and without input.
+func (c Counts) zero() bool { return c.In == 0 && c.Out == 0 && c.LastInput.IsZero() }
+
+// withLiveCounts adds the live counts c of the session's pairing on this node to p (nil for
+// none); it returns p when there is nothing to add.
+func withLiveCounts(c Counts, p *domain.Progress) *domain.Progress {
+	if c.zero() {
 		return p
 	}
 	out := domain.Progress{BytesIn: c.In, BytesOut: c.Out, LastInputAt: c.LastInput}

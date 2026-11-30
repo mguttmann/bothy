@@ -38,9 +38,9 @@ func statsWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleStats,
 		parts: []part{
-			{order: 550, step: stepStatsMeasure, start: (*server).startMeasure},
-			{order: 1370, step: moduleChat, start: (*server).startStats},
-			{order: 1650, step: stepStatistics, when: (*server).api, start: (*server).startStatistics},
+			{order: 550, restore: restoreRuns, step: stepStatsMeasure, start: (*server).startMeasure},
+			{order: 1370, restore: restoreRuns, step: moduleChat, start: (*server).startStats},
+			{order: 1650, restore: restoreRuns, step: stepStatistics, when: (*server).api, start: (*server).startStatistics},
 		},
 		handlers: func(s *server, h *Handlers) { s.stats.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {
@@ -181,7 +181,7 @@ func (s *server) startLive(st *Stats) error {
 		return err
 	}
 	st.Live, st.LiveHandler = live, statshttp.NewLive(live)
-	s.runner.OnStop(startLiveLoop(live))
+	startLiveLoop(s.runner, live)
 	if s.deps.StatsLive != nil {
 		s.deps.StatsLive(live)
 	}

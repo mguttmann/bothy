@@ -169,11 +169,11 @@ func TestTokenRenewOn401(t *testing.T) {
 	w2.fake.RevokeTokens()
 	revoking := &revokeAfterToken{fake: w2.fake}
 	w2.a.tokens.onToken = revoking.after
-	if res := w2.send(w2.sam, w2.hint()); res.Class != domain.ResultConfigError {
+	if res := w2.send(w2.sam, w2.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pauseFor {
 		t.Fatalf("second 401 = %+v", res)
 	}
 	tokens := w2.fake.TokenRequests()
-	if res := w2.send(w2.sam, w2.hint()); res.Class != domain.ResultConfigError || w2.fake.TokenRequests() != tokens {
+	if res := w2.send(w2.sam, w2.hint()); res.Class != domain.ResultPaused || w2.fake.TokenRequests() != tokens {
 		t.Fatalf("send in the pause = %+v, token requests %d", res, w2.fake.TokenRequests()-tokens)
 	}
 
@@ -204,7 +204,7 @@ func TestConfigErrorPauses(t *testing.T) {
 		w := newWorld(t)
 		w.fake.ScriptToken(fcmtest.TokenResponse{Status: 400, Error: "invalid_grant"})
 		w.checkPause(func() {
-			if res := w.send(w.sam, w.hint()); res.Class != domain.ResultConfigError {
+			if res := w.send(w.sam, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pauseFor {
 				t.Fatalf("refused token = %+v", res)
 			}
 		}, "invalid_grant")
@@ -213,7 +213,7 @@ func TestConfigErrorPauses(t *testing.T) {
 		w := newWorld(t)
 		w.resolver.setFail(fmt.Errorf("file: %w", secrets.ErrNotFound))
 		w.checkPause(func() {
-			if res := w.send(w.sam, w.hint()); res.Class != domain.ResultConfigError {
+			if res := w.send(w.sam, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pauseFor {
 				t.Fatalf("missing account = %+v", res)
 			}
 			w.resolver.setFail(nil)
@@ -252,13 +252,15 @@ func (w *world) checkPause(trigger func(), errType string) {
 		t.Fatalf("error.type %q, want %q", got, errType)
 	}
 	sends, tokens := len(w.fake.Requests()), w.fake.TokenRequests()
+	// Every send in the pause returns paused with what is left of it, so the job retries the hint
+	// at its end (srv-notify-4).
 	for range 50 {
-		if res := w.send(w.sam, w.hint()); res.Class != domain.ResultConfigError {
+		if res := w.send(w.sam, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pauseFor {
 			t.Fatalf("send in the pause = %+v", res)
 		}
 	}
 	w.clk.Advance(pauseFor - time.Second)
-	if res := w.send(w.robin, w.hint()); res.Class != domain.ResultConfigError {
+	if res := w.send(w.robin, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != time.Second {
 		t.Fatalf("send one second before the end = %+v", res)
 	}
 	if len(w.fake.Requests()) != sends || w.fake.TokenRequests() != tokens || len(w.log.records()) != 1 {

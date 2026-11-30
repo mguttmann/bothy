@@ -311,7 +311,7 @@ modules:
     depends_on: [instance, identity, authz, chat, agents, messaging, sync, runs]
     adapter_vendors: [pgx, otel]   # sqlc code and the repository (M2-24); the span webhook.deliver (M2-26); adapters/otelmetrics counts the deliveries and transitions (#925)
   gateway:
-    tables: [gateway_presence]
+    tables: [gateway_presence, gateway_presence_nodes]
     actions: [gateway.connect, gateway.focus, typing.start]
     events: []
     ephemeral_events: [typing.started]
@@ -348,8 +348,12 @@ vendors:                    # <group>: [<import path>, <import path>/**]
   xnetpsl: [golang.org/x/net/publicsuffix]
   # Argon2id password hashes of local accounts (identity adapters/passwordhash, M1-39).
   xcrypto: [golang.org/x/crypto/argon2]
+  # pb33f/jsonschema is the JSON Schema engine of the validator; httpserver reads the member names
+  # of a violation from its error kinds (#1379), with the message printer the validator renders
+  # them with (golang.org/x/text/message).
   libopenapi: [github.com/pb33f/libopenapi, github.com/pb33f/libopenapi/**, github.com/pb33f/libopenapi-validator,
-               github.com/pb33f/libopenapi-validator/**]
+               github.com/pb33f/libopenapi-validator/**, github.com/pb33f/jsonschema/v6, github.com/pb33f/jsonschema/v6/**,
+               golang.org/x/text/language, golang.org/x/text/message]
   # JSON Schema 2020-12 validator of api/specschema, the frame check of gate G9 (M1-67).
   jsonschema: [github.com/santhosh-tekuri/jsonschema/v6, github.com/santhosh-tekuri/jsonschema/v6/**]
   # WebSocket servers and test clients of the gateway (M1-64) and of the terminal (M2-43), adapters only.

@@ -116,7 +116,9 @@ reader (`MetricsDeps.Reader`) reads.
    removes `url.path`, `url.query`, `client.address`, `network.peer.*` and whatever a library adds
    later. Server spans also lose `server.address` and `server.port`, which `otelhttp` takes from
    the Host header of the client. The pinned SDK has no supported span attribute filter, so the
-   exporter uses `tracetest.SpanStubFromReadOnlySpan(...).Snapshot()`.
+   exporter wraps each span (`filteredSpan` embeds the `ReadOnlySpan` and overrides only
+   attributes, events, links, status and the two span contexts); every other field passes through,
+   also one a later SDK adds (#1366, `TestFilterSpanKeepsOtherFields`).
 3. Log records that reach the logger provider another way are filtered the same way in the log
    processor.
 4. HTTP: the access log (message `http request`) has only `http.request.method`, `http.route`

@@ -123,7 +123,7 @@ in the app showed the job. Owner goal: nothing may run in the background invisib
 
 | No | Decision | Reason |
 |---|---|---|
-| 10 | Such a process registers itself as an external job of the thread through the helper `bothy_hermes_adapter.jobs` (a Python call or `python -m bothy_hermes_adapter job register`): thread ID, PID, the process's start time, title, optional log path, start time. It removes the record when the job ends (`job deregister`). | A generic contract any script can keep; the adapter cannot see an untracked process by itself. |
+| 10 | Such a process registers itself as an external job of the thread through the helper `bothy_hermes_adapter.jobs` (a Python call or `python <home>/plugins/<platform key>/run.py job register`, the plugin's starter since #1585): thread ID, PID, the process's start time, title, optional log path, start time. It removes the record when the job ends (`job deregister`). | A generic contract any script can keep; the adapter cannot see an untracked process by itself. |
 | 11 | Records are files `0600` in `<profile home>/<platform key>/jobs` (`0700`, the gateway user's, no link); links, foreign owners, open modes, oversized and malformed records are skipped. | The records decide which process the adapter signals. |
 | 12 | A live job of the thread that started after the run started is background work by decisions 1 and 2: a step `background_job` named `external_job` with its title, counted in `/metrics/background_jobs`, with progress against the stall notice; the process gone or its start time changed (a reused PID), or its record removed, completes the step. | Same rules as a process of Hermes' registry. |
 | 13 | Stop and every early end (decision 6) send `SIGTERM`, then `SIGKILL` after the kill grace time `KILL_GRACE_S`, to the job's process group when the job leads one, else to the process; before each signal the PID's start time is read again, and the adapter never signals its own process or group. | A stop ends the supervisor and its worker; a reused PID is never hit. |
@@ -151,7 +151,7 @@ sequenceDiagram
 
 A long command a tool call runs (the coding chain of a Hermes profile) may write its progress as
 one JSON line per stage event. That is no background work of its own: it does not hold the run.
-The tool call registers the file for its thread (`python -m bothy_hermes_adapter stages
-register`), and while a run of the thread is open the adapter shows the lines as steps
+The tool call registers the file for its thread (`python <home>/plugins/<platform key>/run.py stages
+register`, the plugin's starter), and while a run of the thread is open the adapter shows the lines as steps
 `workflow` named `chain_stage` and as the status line. Rule and mapping table: 09 17.12 point 9;
 rulings: docs/decisions.d/FEAT-hermes-adapter-stages.md.

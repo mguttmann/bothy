@@ -94,7 +94,10 @@ planning basis names River (MPL-2.0) for background jobs.
    expression the list above does not satisfy (`OR` needs one allowed side, `AND` both,
    `WITH` its license; `LicenseRef-*` never) and every file ScanCode could not scan is a
    finding, except paths listed with a reason in `quality/licenses/scancode-exceptions.txt`
-   (text that names or quotes a license without licensing the file). In `release.yml` the job
+   (text that names or quotes a license without licensing the file). An entry names reviewed
+   paths: a wildcard needs at least two folders before it, so no pattern covers a whole
+   top-level tree such as `docs/` or `tools/`, and a new file there is scanned like any other.
+   In `release.yml` the job
    `scancode` runs it for every server tag; a finding stops the release before any image tag,
    and the report is attached to the release.
 

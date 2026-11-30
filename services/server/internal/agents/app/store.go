@@ -101,8 +101,10 @@ type TokenRevoker interface {
 // request (docs/DECISIONS.md D-M2-07). Errors are kernel/errs errors without SQL text or values.
 type ConsumerStore interface {
 	// TakeConsumer creates the row of key at head with holder, or sets holder on the existing row,
-	// and returns acked_seq and whether the row was created.
-	TakeConsumer(ctx context.Context, key agents.ConsumerKey, holder ids.ID, head int64) (acked int64, created bool, err error)
+	// and returns acked_seq and whether the row was created; limited is true, and nothing is
+	// written, when the row is missing and the agent of key already has maxConsumers rows.
+	TakeConsumer(ctx context.Context, key agents.ConsumerKey, holder ids.ID, head int64, maxConsumers int) (acked int64, created, limited bool,
+		err error)
 	// SaveConsumerAck raises acked_seq of key to acked while holder holds it; found is false when
 	// no row of key is held by holder.
 	SaveConsumerAck(ctx context.Context, key agents.ConsumerKey, holder ids.ID, acked int64) (found bool, err error)

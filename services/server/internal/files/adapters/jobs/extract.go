@@ -78,17 +78,18 @@ func (h ExtractRefreshHandler) Work(ctx context.Context, job jobs.Job[ExtractRef
 	return h.Refresh.Run(ctx, job.Args.After)
 }
 
-// RegisterExtract adds files.extract_text on the queue files_text without a River job timeout (the use
-// case bounds reading and parsing with search.extract.timeout, and River's default could cut the
-// result write; docs/decisions.d/M3-15.md), and files.extract_text_refresh on the queue
+// RegisterExtract adds files.extract_text on the queue files_text with the HandlerOptions.SelfBound
+// timeout (the use case bounds reading and parsing with search.extract.timeout, and River's
+// default could cut the result write; docs/decisions.d/M3-15.md, platform/jobs README rule 7), and
+// files.extract_text_refresh on the queue
 // maintenance, periodic every interval (search.extract.refresh_interval) and once at the start,
 // because a new binary may bring new extractor versions. text and refresh may be nil where no job
 // runs. Errors: an interval that is not positive, or the first rejected registration.
-func RegisterExtract(reg *jobs.Registry, text TextRunner, refresh RefreshRunner, interval time.Duration) error {
+func RegisterExtract(reg *jobs.Registry, text TextRunner, refresh RefreshRunner, interval, timeout time.Duration) error {
 	if interval <= 0 {
 		return errors.New("files: search.extract.refresh_interval must be positive")
 	}
-	if err := jobs.Register[ExtractText](reg, ExtractTextHandler{Text: text}, jobs.HandlerOptions{Queue: jobs.QueueFilesText, Timeout: -1}); err != nil {
+	if err := jobs.Register[ExtractText](reg, ExtractTextHandler{Text: text}, jobs.HandlerOptions{Queue: jobs.QueueFilesText, SelfBound: timeout}); err != nil {
 		return err
 	}
 	if err := jobs.Register[ExtractRefresh](reg, ExtractRefreshHandler{Refresh: refresh}, jobs.HandlerOptions{Queue: jobs.QueueMaintenance}); err != nil {

@@ -42,7 +42,7 @@ need nothing besides more `worker` containers (level 3).
 | Typing, live box, agent presence | `NOTIFY ephemeral` with IDs; the receiving node reads the rest from the database | `ephemeral listener lost` in the log; live indicators pause until the connection is back |
 | A second connection of the same device | `NOTIFY ephemeral`; the older connection closes with `4017` | both connections stay open until the next reconnect |
 | A second connection of the same agent consumer | the cursor row (`holder_session_id`) and `NOTIFY ephemeral`; the older connection closes with `4015` | the older connection closes at its next save instead of at once; no event is delivered twice |
-| Desktop hints and the delay of mobile pushes | `gateway_presence`, written by every api node every `cluster.presence_flush_interval`, read by the worker; the hint goes to the node of the connection through `NOTIFY ephemeral` | `gateway presence not written` and `bothy.gateway.presence.write_failures`; after `cluster.presence_ttl` new hints count the desktop as offline; a delayed push keeps its release time |
+| Desktop hints and the delay of mobile pushes | `gateway_presence` with the node rows of `gateway_presence_nodes`, refreshed by every api node every `cluster.presence_flush_interval` (the node row and the changed connections), read by the worker; the hint goes to the node of the connection through `NOTIFY ephemeral` | `gateway presence not written` and `bothy.gateway.presence.write_failures`; after `cluster.presence_ttl` new hints count the desktop as offline; a delayed push keeps its release time |
 | Command autocomplete | stays on the node of the request | the request ends with an empty result when the agent has no connection on that node |
 | Interview of the agent builder, search assistant | stay on the node of the request: it goes to a gateway connection of the agent on that node (an agent consumer holds one connection across all nodes), and the open request lives in the memory of the node that took it | on every other node the interview falls back to the templates and the manual form (`builder_offline`) and the search answers with full text only (`assistant_unavailable`); an answer of the agent that reaches another node gets `404`, and the person's request ends with `builder_timeout` or `assistant_timeout` unless a valid answer still reaches the node that asked within the deadline |
 
@@ -50,10 +50,17 @@ need nothing besides more `worker` containers (level 3).
 
 1. Replace one api node after the other. A stopped node deletes its rows of `gateway_presence`;
    its connections reconnect to the other nodes.
-2. A crashed node leaves its rows; the worker ignores them after `cluster.presence_ttl`, and the
-   next flush of any node deletes them.
-3. After a crash of the database the table `gateway_presence` is empty (`UNLOGGED`); every node
-   writes its rows again within one `cluster.presence_flush_interval`.
+2. A crashed node leaves its rows; the worker ignores them once its row in
+   `gateway_presence_nodes` is older than `cluster.presence_ttl`, and the next flush of any node
+   deletes them with it.
+3. After a crash of the database the tables `gateway_presence` and `gateway_presence_nodes` are
+   empty (`UNLOGGED`); every node finds its node row missing and writes all its rows again within
+   one `cluster.presence_flush_interval`.
+   During a rolling update from a version before `gateway_presence_nodes` (AUD-Q12) the older
+   nodes delete the unchanged rows of the newer ones after `cluster.presence_ttl`, so a desktop
+   on a newer node can count as offline for a hint until the last older node stopped; every node
+   writes all its rows again every 30 flushes, so this ends within 30 `cluster.presence_flush_interval`
+   after the update.
 4. Migrations follow expand and contract (16 section 10), because old and new nodes run side by
    side during the update.
 

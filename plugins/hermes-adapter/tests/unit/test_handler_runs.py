@@ -9,6 +9,7 @@ Hermes is the fake runtime of ``adapter_kit``.
 from __future__ import annotations
 
 import asyncio
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -80,7 +81,7 @@ async def test_status_draft_answer_and_finish_order(tmp_path: Path) -> None:
         ev.on_status(turn.thread_id, "Reading notes")
         ev.on_status(turn.thread_id, None)
         ev.on_usage(turn.thread_id, Usage("anthropic", "model-small", 10, 5, 2, 1))
-        ev.on_usage(turn.thread_id, Usage("anthropic", "model-small", 1, 1, currency="EUR"))
+        ev.on_usage(turn.thread_id, Usage("anthropic", "model-large", 1, 1))
         long = "x" * 40
         msg = await ev.on_answer(turn.thread_id, long, str(turn.message_id))
         assert msg is not None
@@ -109,10 +110,12 @@ async def test_status_draft_answer_and_finish_order(tmp_path: Path) -> None:
     assert ("replace", "/last_text_excerpt") in paths
     body = _finish(r, triggered.run_id)
     assert body["state"] == "completed"
-    costs = {c["currency"]: c for c in body["costs"]}
-    assert costs["USD"]["tokens_in"] == 10
-    assert costs["USD"]["tokens_cache_read"] == 2
-    assert costs["EUR"]["tokens_out"] == 1
+    costs = {c["model"]: c for c in body["costs"]}
+    assert costs["model-small"]["tokens_in"] == 10
+    assert costs["model-small"]["tokens_cache_read"] == 2
+    assert costs["model-large"]["tokens_out"] == 1
+    assert {c["currency"] for c in body["costs"]} == {"USD"}
+    assert not any("amount_micros" in c for c in body["costs"])
     assert body["metrics"]["tokens_in"] == 11
     doc = r.fake.run(triggered.run_id)
     steps = list(doc["steps"].values())
@@ -573,13 +576,76 @@ async def test_change_of_actual_mode_during_run_aborts(tmp_path: Path) -> None:
         await r.until(lambda: r.requests("patchRun"))
         patches = len(r.requests("patchRun"))
         rt.credential = ResolvedCredential("anthropic", "oauth")
+        # The heartbeat reports the last determination and starts the next one, which finds the
+        # change and aborts the turn.
         beat = r.loop.heartbeat().to_dict()
-        assert beat["reported_billing_mode"] == "personal"
+        assert beat["reported_billing_mode"] == "organization"
         await r.until(lambda: r.finished(triggered.run_id))
+        assert r.loop.heartbeat().to_dict()["reported_billing_mode"] == "personal"
         assert len(r.requests("patchRun")) == patches
     view = r.fake.run_state(triggered.run_id)
     assert (view.state, view.state_reason) == ("failed", "billing_mode_mismatch")
     assert rt.interrupted == [triggered.thread_id]
+
+
+class _ThreadedRuntime(FakeRuntime):
+    """Records the thread of every credential resolution; ``gate`` holds it (a slow keychain)."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.resolved_on: list[int] = []
+        self.gate: threading.Event | None = None
+
+    def resolved_credential(self) -> ResolvedCredential:
+        self.resolved_on.append(threading.get_ident())
+        if self.gate is not None:
+            self.gate.wait(10)
+        return super().resolved_credential()
+
+
+async def test_mode_is_determined_off_the_event_loop(tmp_path: Path) -> None:
+    """#1163: Hermes' credential resolution never runs on the gateway's loop (09 17.8)."""
+    rt = _ThreadedRuntime()
+    async with rig(tmp_path, runtime=rt) as r:
+        triggered = await r.fake.trigger()
+        await r.until(lambda: r.finished(triggered.run_id))
+        for _ in range(3):
+            r.loop.heartbeat()
+        await r.until(lambda: len(rt.resolved_on) >= 4)
+    assert rt.resolved_on
+    assert threading.get_ident() not in rt.resolved_on
+    assert r.fake.run_state(triggered.run_id).state == "completed"
+
+
+async def test_intake_sees_a_credential_changed_since_the_last_heartbeat(tmp_path: Path) -> None:
+    """#1163: the determination runs again before intake, so a switch takes effect at once."""
+    rt = FakeRuntime()
+    async with rig(tmp_path, runtime=rt, billing_mode="personal") as r:
+        rt.credential = ResolvedCredential("anthropic", "oauth")
+        triggered = await r.fake.trigger()
+        await r.until(lambda: r.finished(triggered.run_id))
+    assert r.fake.run_state(triggered.run_id).state == "completed"
+    assert r.requests("startRun")[0].json["billing_mode_used"] == "personal"
+
+
+async def test_a_hanging_determination_fails_closed_after_its_deadline(tmp_path: Path) -> None:
+    """#1163: past hermes_adapter.mode_check_timeout the mode is unknown, the loop goes on."""
+    rt = _ThreadedRuntime()
+    async with rig(tmp_path, runtime=rt, mode_check_timeout=0.2) as r:
+        gate = rt.gate = threading.Event()
+        try:
+            with captured_logs() as logs:
+                triggered = await r.fake.trigger()
+                await r.until(lambda: r.finished(triggered.run_id))
+            beat = r.loop.heartbeat().to_dict()
+        finally:
+            gate.set()
+    view = r.fake.run_state(triggered.run_id)
+    assert (view.state, view.state_reason) == ("failed", "billing_mode_mismatch")
+    assert "mode not determined within hermes_adapter.mode_check_timeout" in logs.text()
+    assert beat["state"] == "degraded"
+    assert "billing_evidence_unknown" in beat["details"]["degraded_reasons"]
+    assert r.requests("startRun") == []
 
 
 # ---- follow-ups, cards, stop ----------------------------------------------------------------
@@ -1264,6 +1330,57 @@ async def test_discovery_instance_mismatch_stops(tmp_path: Path) -> None:
     assert reason.reason == "instance_mismatch"
     assert not [f for f in fake.frames if f.get("op") in ("identify", "ack")]
     assert [r.operation_id for r in fake.requests] == ["getDiscovery"]
+
+
+async def test_ready_source_reports_connected_and_missing_internals_degrade(
+    tmp_path: Path,
+) -> None:
+    """#1306: connected follows the event source's ready; #1165: a missing internal degrades."""
+    from adapter_kit import settings_for
+    from bothy_sdk.adapter import AdapterConfig
+    from bothy_sdk.testing._patience import eventually
+    from bothy_sdk.testing.fakeserver import FakeServer
+
+    from bothy_hermes_adapter.handler import HermesHandler
+    from bothy_hermes_adapter.heartbeat import HermesAdapterLoop
+    from bothy_hermes_adapter.store import CallbackStore
+
+    ready: list[bool] = []
+    async with FakeServer() as fake:
+        store = CallbackStore(tmp_path / "hermes.sqlite3")
+        handler = HermesHandler(
+            FakeRuntime(),
+            settings_for(fake, tmp_path),
+            store,
+            busy_mode="steer",
+            on_ready=lambda: ready.append(True),
+        )
+        await handler.refresh_detection()
+        config = AdapterConfig(
+            base_url=fake.base_url,
+            instance_id=fake.instance_id,
+            agent_id=fake.agent_id,
+            credentials=fake.credentials,
+            consumer="default",
+            state_dir=tmp_path / "state",
+            allowlist=True,
+            settings=fake.sdk_settings,
+        )
+        tmp_path.chmod(0o700)
+        (tmp_path / "state").mkdir(mode=0o700)
+        loop = HermesAdapterLoop(config, handler, clock=fake.clock, runtime_untested=True)
+        assert ready == []
+        task = asyncio.ensure_future(loop.run())
+        try:
+            await eventually(lambda: ready, "the ready source", step=lambda: fake.pass_time(0.05))
+            beat = loop.heartbeat().to_dict()
+        finally:
+            await loop.stop()
+            await asyncio.wait_for(task, 10)
+            await store.close()
+    assert ready == [True]
+    assert beat["state"] == "degraded"
+    assert beat["details"]["degraded_reasons"] == ["runtime_version_untested"]
 
 
 @pytest.mark.parametrize("answer", [True, False])

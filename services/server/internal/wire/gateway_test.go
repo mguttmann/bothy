@@ -67,6 +67,9 @@ func (fixedInstance) Load(context.Context) (instance.Record, error) { return ins
 // noConsumers is the consumer port of agents for the wiring test; it is never called.
 type noConsumers struct{ agents.Consumers }
 
+// noPresence is the presence of agents for the wiring test; it is never called.
+type noPresence struct{ agents.Presence }
+
 // staticNonces is a nonce source for the wiring test.
 type staticNonces struct{}
 
@@ -107,7 +110,7 @@ func TestGatewayOpsEnableList(t *testing.T) {
 	}
 	gw, err := wire.NewGateway(cfg, wire.GatewayDeps{Authenticator: actor.AnonymousOnly{}, Authorizer: allowAll{}, Nonces: staticNonces{},
 		Limiter: l, Reads: &wire.SyncReads{}, Instance: fixedInstance{}, Threads: noThreads{}, Consumers: noConsumers{},
-		Autocomplete: noAnswers{}, Runs: noRuns{}})
+		Autocomplete: noAnswers{}, Runs: noRuns{}, Presence: noPresence{}})
 	if err != nil {
 		t.Fatal(err)
 	}

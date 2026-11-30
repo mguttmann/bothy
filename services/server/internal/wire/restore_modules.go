@@ -21,24 +21,8 @@ import (
 // runs no job, no consumer and no log tail, and measures nothing. bothy serve refuses the role.
 const roleRestore Role = "restore"
 
-// The order keys that bound the parts of roleRestore: from the secrets to the privacy step. The
-// telemetry and the internal listener before them and the routes, the log tail, River, the
-// consumers, the public listener and readiness after them belong to a serving process.
-const (
-	restoreFirstOrder = 200
-	restoreLastOrder  = 1950
-	// restoreSkipOrder is the internal listener, the one part inside the range that serves.
-	restoreSkipOrder = 300
-)
-
-// restorePart reports whether p runs in roleRestore. Parts with a role condition (api, worker)
-// also check it, and roleRestore is neither.
-func restorePart(p part) bool {
-	return p.order >= restoreFirstOrder && p.order <= restoreLastOrder && p.order != restoreSkipOrder
-}
-
 // restoreModules builds the modules of a server of roleRestore over the loaded values v (M7-07):
-// the start parts of restorePart in their order, then a job runtime of the role api that only
+// the start parts marked restoreRuns in their order, then a job runtime of the role api that only
 // inserts (the deletions queue files.purge_objects and other jobs, which the worker runs after the
 // restore), bound to the modules. The pool connects as database.user, the schema owner of bothy
 // restore finalize. The start lock of R-DM-50 is not checked in this role. On an error the stop

@@ -76,8 +76,8 @@ type MessagingWrites struct {
 	// shows every message without components and answers a card with not_enabled (a role or a
 	// test without runs).
 	Components ComponentSource
-	// Files binds and reads the attachments of messages (M3-07): the server passes its
-	// LazyAttachments, bound in the files step; nil keeps attachment_file_ids refused as
+	// Files binds and reads the attachments of messages (M3-07): the server passes the files
+	// module, built in the chat step before messaging; nil keeps attachment_file_ids refused as
 	// not_enabled (a test world without the files module).
 	Files files.Attachments
 	// ImportThreads hands out the thread numbers of imported messages (M8-11): the server passes

@@ -101,6 +101,17 @@ func terminalConfigKeys() []config.Key {
 			Doc:     "While the relay buffer toward one side is full, the relay stops reading from the other side for at most this long; then the receiver is closed with 4014.",
 			Chapter: chapter24,
 		},
+		// The keepalive of the relay on the device stream and the data connection (srv-terminal-8).
+		{
+			Name: "terminal.relay_ping_interval", Kind: config.KindDuration, Default: thirtySeconds, Min: "1s",
+			Doc:     "The relay sends a WebSocket ping on each device stream and host data connection after this long since the last one.",
+			Chapter: chapter24,
+		},
+		{
+			Name: "terminal.relay_pong_timeout", Kind: config.KindDuration, Default: twentySeconds, Min: "1s",
+			Doc:     "Without the pong of a relay ping within this long the connection counts as closed by its peer (a started session detaches); must be longer than terminal.relay_stall_timeout.",
+			Chapter: chapter24,
+		},
 		// The windows of a session the host service applies, announced in hello (M2-45, 24
 		// sections 6.2 and 6.3); the server's own checks with them follow in M2-46.
 		{
@@ -182,7 +193,8 @@ func fingerprintKeys(v *config.Values) error {
 	return errors.Join(problems...)
 }
 
-// twentySeconds is the default of terminal.host_heartbeat_interval (24 section 17).
+// twentySeconds is the default of terminal.host_heartbeat_interval, terminal.open_timeout and
+// terminal.relay_pong_timeout (24 section 17).
 const twentySeconds = "20s"
 
 // sixtySeconds is the default of the step-up windows of the terminal (24 section 17).

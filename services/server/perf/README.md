@@ -226,6 +226,7 @@ for that person's device with `200`.
   `MentionEvery` 10, `MentionsPerMessage` 2, `Warmup` 30 s, `Window` 3 min, `Drain` 30 s,
   `MinSamples` 1000, `LagSampleEvery` 1 s. At their defaults the value holds for
   `consumer.batch_size`, `consumer.poll_interval`, `jobs.queue.delivery.max_workers`,
+  `jobs.queue.push.max_workers`,
   `push.max_concurrent_requests`, `push.max_age`, `push.ttl`, `push.apns.jwt_refresh_interval`,
   `notify.coalesce_window` and `egress.timeout`.
 - Failure conditions besides the threshold (`pushhandoff.Check`): an answer of `createMessage`

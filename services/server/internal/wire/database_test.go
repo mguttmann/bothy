@@ -30,7 +30,8 @@ func TestDatabaseConfigBindsDefaults(t *testing.T) {
 		Host: "localhost", Port: 5432, Name: "bothy", User: "bothy_app",
 		PasswordRef: "file:/run/bothy/secrets/db_app_password", SSLMode: "verify-full", MaxConns: 20,
 		AcquireTimeout: 2 * time.Second, StatementTimeout: 5 * time.Second, LockTimeout: 2 * time.Second,
-		IdleInTxTimeout: 10 * time.Second,
+		IdleInTxTimeout: 10 * time.Second, MaxConnLifetime: time.Hour, MaxConnIdleTime: 30 * time.Minute,
+		HealthCheckPeriod: time.Minute,
 	}.WithAppName("bothy-api")
 	if cfg != want {
 		t.Errorf("DatabaseConfig = %+v\nwant %+v", cfg, want)
