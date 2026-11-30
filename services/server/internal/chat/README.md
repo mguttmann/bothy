@@ -682,7 +682,7 @@ R-DM-57, 07 4.5a, 20 4.2a.
   `messaging.purge_deleted`. `ClaimPurge` locks the row of a due item `FOR UPDATE` and checks it
   again (still deleted, not purged, deleted before now minus `chat.delete_undo_window`) before its
   first message goes; a restore takes the same row lock and reads its clock after it, so a restore
-  at the end of the undo window either wins or answers `409 undo_window_passed`, never `200` over
+  at the end of the undo window either wins or answers `409 conflict` with `reason` `undo_window_passed`, never `200` over
   an emptied item (D-DEL-SRV-10 a). A clock skew between api and worker hosts larger than the
   time since the window ended stays uncovered. `ProjectTrash` serves the heartbeat: requests of a purged forum for
   its runner, outcomes stored once with the audit entry `channel.project.trash` (actor the

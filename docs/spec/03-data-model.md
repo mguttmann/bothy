@@ -3066,8 +3066,10 @@ Every write transaction takes its locks in this order; otherwise deadlocks can o
    `createThread`, the locked notification path, every operator change and `moveChannel` follow
    this order (audit srv-chat-7). Exception: the runs paths that create a thread while they
    already hold a thread lock (the automatic thread of a post, `AppendSystemNote` of a team) take
-   the space and channel `FOR SHARE` after it; no path holds a channel or space `FOR UPDATE` and
-   then waits for a thread, so this child first share does not close a cycle.
+   the space and channel `FOR SHARE` after it. Such a share waits only for a writer that holds the
+   channel or space and then locks threads of it, which the purge of a deleted channel does
+   (`FinishPurge`); the runs paths create no thread in a deleted channel, and a rare cycle there
+   ends through the deadlock retry (40P01).
 3. `sequence_counters('event_seq')`.
 4. `sequence_counters('audit_seq')`.
 
