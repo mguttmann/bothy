@@ -99,12 +99,12 @@ func (w *wsConn) isDone() bool {
 }
 
 // push queues e and wakes the writer; false when the queue is full or the connection closing.
+// isDone is checked under w.mu: Close and abort close done before dropQueue takes w.mu, so a push
+// either sees done or queues before the drop clears the queue, and no frame stays on a closed
+// connection in bothy.gateway.outbound.queued.
 func (w *wsConn) push(e domain.Entry) bool {
-	if w.isDone() {
-		return false
-	}
 	w.mu.Lock()
-	ok := w.queue.Push(e)
+	ok := !w.isDone() && w.queue.Push(e)
 	if ok {
 		w.count(1)
 	}

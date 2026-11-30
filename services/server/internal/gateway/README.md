@@ -45,7 +45,11 @@ connections.
   (`TestDecode_EveryPropertyReachesTheFrame` holds that every property of a body schema of an
   enabled op reaches the frame of `app`), the span `gateway.connect` from the upgrade to `ready` or
   `resumed` (the server span of the upgrade request ends with the upgrade) and a root span
-  `gateway.op <op>` with a link to it for every later op (signals.md 5.2, AUD-Q12).
+  `gateway.op <op>` with a link to it for every later op (signals.md 5.2, AUD-Q12). The
+  catch-up runner and the runner of an agent consumer, which identify or resume starts inside
+  `gateway.connect`, leave its span (`app.RunnerSpans.Detach`, implemented by `ws.RunnerSpans`)
+  and read every page in a root span `gateway.catchup` linked to it, so no page read and no
+  database span of the connection's lifetime hangs below `gateway.connect`.
 - `app/metrics.go`, `adapters/otelmetrics/` (M1-68): the outbound port `Metrics` and its
   implementation with the declarations of the metric registry, see "Metrics".
 - `adapters/wstest/`: the gateway test harness, the only WebSocket client of the tests (`Dial`,

@@ -79,6 +79,9 @@ type HubDeps struct {
 	// Metrics records the catch-up, the frames discarded at a 4014 close (M1-68); nil records
 	// nothing.
 	Metrics Metrics
+	// Spans gives the catch-up runner its own span per page read, linked to gateway.connect
+	// (signals.md 5.2); nil traces nothing of its own.
+	Spans RunnerSpans
 }
 
 // member is the hub's state of one registered connection. The hub's mutex guards the index
@@ -188,6 +191,9 @@ func NewHub(cfg HubConfig, d HubDeps) (*Hub, error) {
 		d.Clock = clock.System()
 	}
 	d.Metrics = orNop(d.Metrics)
+	if d.Spans == nil {
+		d.Spans = noSpans{}
+	}
 	return &Hub{
 		cfg: cfg, d: d, members: map[*Connection]*member{}, byPrincipal: map[ids.ID]map[*member]struct{}{},
 		bySpace: map[ids.ID]map[*member]struct{}{}, byChannel: map[ids.ID]map[*member]struct{}{},
@@ -294,8 +300,9 @@ func (h *Hub) Attach(ctx context.Context, c *Connection, from, head int64) error
 		return h.consumers.Attach(ctx, c, m.s, head)
 	}
 	// The runner outlives the identify or resume op: it drops the op's request memo, so every
-	// catch-up page reads the current rights version with its own memo (AZ-P9).
-	rctx, cancel := context.WithCancel(authorize.WithoutRequestScope(context.WithoutCancel(ctx)))
+	// catch-up page reads the current rights version with its own memo (AZ-P9), and the span
+	// gateway.connect, so every page read gets its own span linked to it (signals.md 5.2).
+	rctx, cancel := context.WithCancel(h.d.Spans.Detach(authorize.WithoutRequestScope(context.WithoutCancel(ctx))))
 	m.mu.Lock()
 	m.head, m.lastSeq, m.cancel = head, from, cancel
 	m.mu.Unlock()

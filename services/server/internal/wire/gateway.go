@@ -396,7 +396,7 @@ func newConsumerEngine(cfg GatewayConfig, d GatewayDeps, hub *gatewayapp.Hub, si
 		IdleWindow: cfg.ResumeWindow, PageSize: cfg.CatchUpPageSize, CursorEvery: cfg.CursorAdvanceEvery,
 		RetryBase: cfg.LogPollInterval, RetryCap: cfg.ReconnectBackoffCap,
 	}, gatewayapp.ConsumerDeps{Consumers: d.Consumers, CatchUp: d.Reads.CatchUp, Position: hub, Hook: rundelivery.Hook{Delivery: d.Invocations},
-		Epoch: epochSource{d.Instance}, Cluster: signals, Clock: d.Clock, Log: orDiscard(d.Log)})
+		Epoch: epochSource{d.Instance}, Cluster: signals, Clock: d.Clock, Log: orDiscard(d.Log), Spans: gatewayws.RunnerSpans{}})
 	if err != nil {
 		return nil, err
 	}
@@ -456,7 +456,7 @@ func newHub(cfg GatewayConfig, d *GatewayDeps) (*gatewayapp.Hub, error) {
 		QueueMax: cfg.OutboundQueueMax, PageSize: cfg.CatchUpPageSize, CursorEvery: cfg.CursorAdvanceEvery,
 		RetryBase: cfg.LogPollInterval, RetryCap: cfg.ReconnectBackoffCap, PayloadMax: cfg.PayloadMax,
 	}, gatewayapp.HubDeps{Authenticator: d.Authenticator, Authorizer: d.Authorizer, CatchUp: d.Reads.CatchUp, Log: orDiscard(d.Log),
-		Clock: d.Clock, Metrics: d.Metrics})
+		Clock: d.Clock, Metrics: d.Metrics, Spans: gatewayws.RunnerSpans{}})
 }
 
 // Mount mounts the gateway route on mux through chain (only the outer steps run for it, see

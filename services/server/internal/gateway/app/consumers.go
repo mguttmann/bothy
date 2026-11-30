@@ -92,6 +92,9 @@ type ConsumerDeps struct {
 	// Log receives takeovers and failures; nil means slog.Default(). It never receives event
 	// contents or tokens.
 	Log *slog.Logger
+	// Spans gives the runner of a consumer connection its own span per page read, linked to
+	// gateway.connect (signals.md 5.2); nil traces nothing of its own.
+	Spans RunnerSpans
 }
 
 // consumerConn is the state of one agent consumer connection: its key, the connection and
@@ -197,6 +200,9 @@ func NewConsumerEngine(cfg ConsumerConfig, d ConsumerDeps) (*ConsumerEngine, err
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
+	if d.Spans == nil {
+		d.Spans = noSpans{}
+	}
 	return &ConsumerEngine{cfg: cfg, d: d, locks: map[agents.ConsumerKey]*keyLock{}, conns: map[agents.ConsumerKey]*consumerConn{},
 		byConn: map[*Connection]*consumerConn{}, rest: map[agents.ConsumerKey]*restWindow{}}, nil
 }
@@ -292,7 +298,9 @@ func (e *ConsumerEngine) Attach(ctx context.Context, c *Connection, s *Session, 
 		e.d.Log.LogAttrs(ctx, slog.LevelInfo, msgConsumerReplaced, slog.String(logKeyAgentID, key.AgentID.String()),
 			slog.String(logKeyConsumer, key.Consumer), slog.String(logKeySession, s.ID.String()), slog.String(logKeyPrevSession, old.s.ID.String()))
 	}
-	rctx, cancel := context.WithCancel(authorize.WithoutRequestScope(context.WithoutCancel(ctx)))
+	// The runner outlives the identify or resume op: it leaves the span gateway.connect, and every
+	// page read gets its own span linked to it (signals.md 5.2).
+	rctx, cancel := context.WithCancel(e.d.Spans.Detach(authorize.WithoutRequestScope(context.WithoutCancel(ctx))))
 	cc := &consumerConn{key: key, c: c, s: s, actor: a, head: head, win: domain.NewConsumerWindow(e.cfg.window(), acked, head), saved: acked,
 		written: e.d.Clock.Now(), wake: make(chan struct{}, 1), cancel: cancel}
 	e.mu.Lock()
@@ -643,9 +651,11 @@ func (e *ConsumerEngine) step(ctx context.Context, cc *consumerConn) bool {
 		if budget == 0 || read >= pos {
 			return true
 		}
-		ok, err := e.readPage(ctx, cc.actor, &cc.mu, cc.win, pos, e.cfg.MaxInflight, func(ev sync.Event, env sync.Envelope) bool {
+		sctx, end := e.d.Spans.Page(ctx, read)
+		ok, err := e.readPage(sctx, cc.actor, &cc.mu, cc.win, pos, e.cfg.MaxInflight, func(ev sync.Event, env sync.Envelope) bool {
 			return e.dispatch(ctx, cc, ev, env)
 		})
+		end(err)
 		switch {
 		case errs.KindOf(err) == errs.KindUnauthenticated:
 			cc.c.Close(domain.CloseRevoked, "")
