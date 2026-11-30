@@ -51,6 +51,41 @@ would only repeat that.
 | `webhooks` | Standard Webhooks verification for apps: `verify_webhook` and the key cache (M2-50). |
 | `testing` | Test support (extra `testing`): FakeServer, faults, scenario functions, doubles, the Fake-Agent of the agent conformance suite (M2-31) and the signing of test webhook deliveries (M2-50). |
 
+## Replies through the outbox
+
+`Outbox.send_message` (and `RunHandle.send` on top of it) stores the reply with its
+`client_msg_id` before the first send and returns the entry in one of three states; once the
+entry is stored it raises no error:
+
+| State | Meaning | What the caller does |
+|---|---|---|
+| `sent` | The server stored the message; `created` holds it. | Nothing more. |
+| `failed` | The server refused it (`problem_code`, `problem`), or it stayed pending longer than `AdapterConfig.outbox_max_age` (`outbox_expired`, default 24 h); `on_failed` was called. | Decide on a fallback; the entry is never sent again. |
+| `pending` | Stored, but the server did not take it yet (an outage outlasted the client's retries, or `401`/`403`). | Nothing is lost: the outbox sends it again with the same `client_msg_id`. |
+
+A pending entry goes out again at the adapter's start, after every gateway `ready`, with the next
+send in its thread and from the outbox's own deliverer, which needs no `ready` (so a polling
+adapter does not wait for a restart): it flushes `DELIVER_RETRY_FIRST` (5 s) after a delivery
+left an entry pending, doubles the wait up to `DELIVER_RETRY_CAP` (300 s) while nothing goes out,
+and starts over once an entry was sent. A reply of a run should go out before the run ends, since
+the server refuses a message of an ended run (`run_inactive`); the guide's example keeps its run
+open while the answer is pending. `Outbox.discard` removes an entry in any state on purpose.
+
+## Private CA and proxy
+
+The SDK has no connection setting of its own for TLS or a proxy yet; today the environment of
+the process decides, and REST and the gateway differ:
+
+| | REST (`Client`, httpx) | Gateway (`Gateway`, websockets) |
+|---|---|---|
+| Trusted CAs | `SSL_CERT_FILE` (or `SSL_CERT_DIR`) when set, else the certifi bundle | The system TLS defaults of Python's `ssl`, which also read `SSL_CERT_FILE` and `SSL_CERT_DIR` |
+| Proxy | None: `HTTP_PROXY` and `HTTPS_PROXY` are ignored | From the environment (`WSS_PROXY`, `HTTPS_PROXY`, honouring `NO_PROXY`) or the system settings |
+
+For a server whose certificate comes from a private CA, set `SSL_CERT_FILE` to a PEM bundle with
+that CA (plus the public roots the process also needs) in the service definition of the adapter;
+both paths then trust it. Behind a proxy the REST client needs a direct route to the server; to
+keep the gateway on that route as well, name the server's host in `NO_PROXY`.
+
 ## Reference
 
 ::: bothy_sdk.settings

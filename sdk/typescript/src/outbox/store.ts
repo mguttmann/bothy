@@ -3,25 +3,25 @@
  * Storage of outbox entries (port of the stores of `bothy_sdk/outbox.py`).
  *
  * The {@link OutboxStore} is replaceable: {@link MemoryOutboxStore} for tests and
- * {@link FileOutboxStore}, a JSON file of mode `0600` in a directory of mode `0700`, written to
- * a temporary file, flushed to disk and renamed over the old one, so a crash leaves either the
- * old or the new state and never half of one. A sent entry is deleted; a failed one stays
- * visible in {@link OutboxStore.failed} (04 13.2 point 5: nothing is dropped silently).
+ * {@link FileOutboxStore}, a JSON file of mode `0600` in a directory of mode `0700`, written
+ * through the private write path of the inbox store (a temporary file, flushed to disk and
+ * renamed over the old one), so a crash leaves either the old or the new state and never half
+ * of one. A sent entry is deleted; a failed one stays visible in {@link OutboxStore.failed}
+ * (04 13.2 point 5: nothing is dropped silently) until the caller removes it with
+ * {@link OutboxStore.discard}.
  *
  * @module
  */
 
-import { randomBytes } from "node:crypto";
+import { basename, dirname, resolve } from "node:path";
+
 import {
-  constants,
-  lstat,
-  mkdir,
-  open,
-  readFile,
-  rename,
-  unlink,
-} from "node:fs/promises";
-import { dirname } from "node:path";
+  TMP_PREFIX,
+  openPrivateDirectory,
+  readPrivateFile,
+  writePrivateFile,
+} from "../internal/private-file.js";
+import { Serial } from "../internal/serial.js";
 
 /** State of an outbox entry. */
 export const OutboxState = Object.freeze({
@@ -64,6 +64,12 @@ export interface OutboxEntry {
    * a write made outside any run.
    */
   readonly runId?: string | undefined;
+  /**
+   * When the entry was stored, as Unix milliseconds; the outbox fails a pending entry older than
+   * its `maxAgeMs` with `outbox_expired`. Absent on an entry of a store that does not keep it:
+   * such an entry never expires.
+   */
+  readonly createdAtMs?: number | undefined;
 }
 
 /** Durable storage of outbox entries. */
@@ -100,6 +106,13 @@ export interface OutboxStore {
    * @returns The failed entries in `entryId` order.
    */
   failed(): Promise<OutboxEntry[]>;
+  /**
+   * Removes an entry in any state, durably.
+   *
+   * @param entryId - The entry.
+   * @returns Whether the entry was stored.
+   */
+  discard(entryId: number): Promise<boolean>;
   /** Releases the storage after the operations in flight. */
   close(): Promise<void>;
 }
@@ -208,6 +221,16 @@ export class MemoryOutboxStore implements OutboxStore {
     return Promise.resolve(inState(this.contents, OutboxState.FAILED));
   }
 
+  /**
+   * Removes an entry in any state.
+   *
+   * @param entryId - The entry.
+   * @returns Whether the entry was stored.
+   */
+  discard(entryId: number): Promise<boolean> {
+    return Promise.resolve(this.contents.entries.delete(entryId));
+  }
+
   /** Nothing to release. */
   close(): Promise<void> {
     return Promise.resolve();
@@ -215,19 +238,20 @@ export class MemoryOutboxStore implements OutboxStore {
 }
 
 const FILE_VERSION = 1;
-const PRIVATE_FILE = 0o600;
-const PRIVATE_DIR = 0o700;
-// Group and other bits: a store file must be readable by its owner only.
-const SHARED_BITS = 0o077;
+// The temporary name of releases before the shared private write path: `<file>.<12 hex>.tmp`.
+const OLD_TEMPORARY = /^(.*)\.[0-9a-f]{12}\.tmp$/;
 
 /**
  * The durable outbox store: one JSON file of mode `0600`, usually `<state_dir>/outbox.json`.
  *
- * Its directory is created with mode `0700` when missing. Every change writes a temporary file
- * of mode `0600` next to it, flushes it to disk, renames it over the store and flushes the
- * directory, so `add` returns only after the entry survives a crash. An existing file must be a
- * regular file (no symbolic link) without group or other permissions. Operations run one after
- * another; one process uses one store file.
+ * Its directory is created with mode `0700` when missing; an existing one must not be a symbolic
+ * link or open to group or others. Every change writes a temporary file of mode `0600` next to
+ * it (`O_NOFOLLOW`), flushes it to disk, renames it over the store and flushes the directory, so
+ * `add` returns only after the entry survives a crash; a temporary file of this store that a
+ * crash left is deleted on first use. The file is read through `O_NOFOLLOW` and must be a
+ * regular file without group or other permissions. An entry of a file written before
+ * `createdAtMs` existed gets the time it was first read. Operations run one after another; one
+ * process uses one store file.
  *
  * @example
  * ```ts
@@ -238,8 +262,10 @@ const SHARED_BITS = 0o077;
 export class FileOutboxStore implements OutboxStore {
   /** The store file. */
   readonly path: string;
+  private readonly directory: string;
+  private readonly name: string;
   private contents: Contents | undefined;
-  private queue: Promise<unknown> = Promise.resolve();
+  private readonly queue = new Serial();
 
   /**
    * Creates the store; the file is read on first use.
@@ -248,6 +274,8 @@ export class FileOutboxStore implements OutboxStore {
    */
   constructor(path: string) {
     this.path = path;
+    this.directory = dirname(resolve(path));
+    this.name = basename(path);
   }
 
   /**
@@ -313,80 +341,76 @@ export class FileOutboxStore implements OutboxStore {
     );
   }
 
+  /**
+   * Removes an entry in any state, durably.
+   *
+   * @param entryId - The entry.
+   * @returns Whether the entry was stored.
+   * @throws `Error` when the file cannot be read or written.
+   */
+  discard(entryId: number): Promise<boolean> {
+    return this.serial(async (contents) => {
+      const entry = contents.entries.get(entryId);
+      if (entry === undefined) return false;
+      contents.entries.delete(entryId);
+      try {
+        await this.write(contents);
+      } catch (error) {
+        contents.entries.set(entryId, entry);
+        throw error;
+      }
+      return true;
+    });
+  }
+
   /** Waits for the operations in flight and drops the cached state; a later call reads again. */
   async close(): Promise<void> {
-    await this.queue.catch(() => undefined);
+    await this.queue.idle();
     this.contents = undefined;
   }
 
   private serial<T>(work: (contents: Contents) => Promise<T>): Promise<T> {
-    const run = this.queue
-      .catch(() => undefined)
-      .then(async () => work(await this.load()));
-    this.queue = run;
-    return run;
+    return this.queue.run(async () => work(await this.load()));
   }
 
   private async load(): Promise<Contents> {
     if (this.contents !== undefined) return this.contents;
-    let text: string | undefined;
-    try {
-      const info = await lstat(this.path);
-      if (!info.isFile())
-        throw new Error("outbox store must be a regular file");
-      if (process.platform !== "win32" && (info.mode & SHARED_BITS) !== 0)
-        throw new Error(
-          "outbox store must not be accessible by group or others (mode 0600)",
-        );
-      text = await readFile(this.path, "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    await openPrivateDirectory(this.directory, (name) => this.isLeftover(name));
+    const text = await readPrivateFile(this.path);
+    if (text === undefined) {
+      this.contents = { next: 1, entries: new Map() };
+      return this.contents;
     }
-    this.contents =
-      text === undefined ? { next: 1, entries: new Map() } : parse(text);
+    const { contents, stamped } = parse(text);
+    // Store the creation times given to entries of an older file at once, so their age keeps
+    // counting from this read across later restarts.
+    if (stamped) await this.write(contents);
+    this.contents = contents;
     return this.contents;
   }
 
-  private async write(contents: Contents): Promise<void> {
-    const dir = dirname(this.path);
-    await mkdir(dir, { recursive: true, mode: PRIVATE_DIR });
-    const data = JSON.stringify({
-      version: FILE_VERSION,
-      next: contents.next,
-      entries: [...contents.entries.values()],
-    });
-    const temp = `${this.path}.${randomBytes(6).toString("hex")}.tmp`;
-    const handle = await open(
-      temp,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
-      PRIVATE_FILE,
+  /** Whether `name` is a temporary file of this store (current or older naming). */
+  private isLeftover(name: string): boolean {
+    return (
+      name.startsWith(`${TMP_PREFIX}${this.name}-`) ||
+      OLD_TEMPORARY.exec(name)?.[1] === this.name
     );
-    try {
-      await handle.writeFile(data, "utf8");
-      await handle.sync();
-    } catch (error) {
-      await handle.close();
-      await unlink(temp).catch(() => undefined);
-      throw error;
-    }
-    await handle.close();
-    await rename(temp, this.path);
-    await syncDir(dir);
+  }
+
+  private async write(contents: Contents): Promise<void> {
+    await writePrivateFile(
+      this.directory,
+      this.name,
+      JSON.stringify({
+        version: FILE_VERSION,
+        next: contents.next,
+        entries: [...contents.entries.values()],
+      }),
+    );
   }
 }
 
-/** Flushes a directory entry to disk where the platform allows it. */
-async function syncDir(dir: string): Promise<void> {
-  if (process.platform === "win32") return;
-  const handle = await open(dir, constants.O_RDONLY);
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-}
-
-function parse(text: string): Contents {
+function parse(text: string): { contents: Contents; stamped: boolean } {
   const data = JSON.parse(text) as {
     version?: unknown;
     next?: unknown;
@@ -399,7 +423,12 @@ function parse(text: string): Contents {
   )
     throw new Error("outbox store has an unknown format");
   const entries = new Map<number, OutboxEntry>();
-  for (const entry of data.entries as OutboxEntry[])
-    entries.set(entry.entryId, entry);
-  return { next: data.next, entries };
+  // An entry of an older file has no `createdAtMs`: its age counts from this first read.
+  const readAt = Date.now();
+  let stamped = false;
+  for (const entry of data.entries as OutboxEntry[]) {
+    if (typeof entry.createdAtMs !== "number") stamped = true;
+    entries.set(entry.entryId, { createdAtMs: readAt, ...entry });
+  }
+  return { contents: { next: data.next, entries }, stamped };
 }

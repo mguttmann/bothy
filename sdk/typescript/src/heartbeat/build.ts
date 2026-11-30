@@ -17,6 +17,7 @@
  */
 
 import type { components } from "../generated/openapi.js";
+import { UUID_PATTERN } from "../internal/values.js";
 
 type Heartbeat = components["schemas"]["Heartbeat"];
 type BillingEvidence = components["schemas"]["BillingEvidence"];
@@ -212,7 +213,6 @@ const WAIT_REASONS: Readonly<Record<WaitingRun["reason"], true>> = {
 const REASON_MAX = 64;
 // `protocol_version` is a 32-bit integer on the server; a larger one is refused there.
 const PROTOCOL_VERSION_MAX = 2 ** 31 - 1;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // `$` of a JavaScript regex without the `m` flag matches only at the very end, so the forms of
 // the specification match the whole value as written.
@@ -465,7 +465,7 @@ function capabilities(value: unknown): Record<string, unknown> {
 function runs(value: unknown): string[] {
   const field = "details.active_runs";
   const out = list(value, field).map((entry) => {
-    if (typeof entry !== "string" || !UUID.test(entry))
+    if (typeof entry !== "string" || !UUID_PATTERN.test(entry))
       throw new RangeError(`${field}: entries must be run IDs`);
     return entry.toLowerCase();
   });
@@ -518,7 +518,10 @@ function readiness(value: unknown): ProjectReadiness[] {
   const field = "project_readiness";
   const out = list(value, field).map((entry) => {
     const raw = closed(entry, READINESS_KEYS, field);
-    if (typeof raw.channel_id !== "string" || !UUID.test(raw.channel_id))
+    if (
+      typeof raw.channel_id !== "string" ||
+      !UUID_PATTERN.test(raw.channel_id)
+    )
       throw new RangeError(`${field}: entries need a channel_id`);
     if (typeof raw.ready !== "boolean")
       throw new RangeError(`${field}: ready must be a boolean`);
@@ -557,7 +560,10 @@ function trashResults(value: unknown): ProjectTrashResult[] {
   const field = "project_trash_results";
   const out = list(value, field).map((entry) => {
     const raw = closed(entry, TRASH_RESULT_KEYS, field);
-    if (typeof raw.channel_id !== "string" || !UUID.test(raw.channel_id))
+    if (
+      typeof raw.channel_id !== "string" ||
+      !UUID_PATTERN.test(raw.channel_id)
+    )
       throw new RangeError(`${field}: entries need a channel_id`);
     const item: ProjectTrashResult = {
       channel_id: raw.channel_id.toLowerCase(),
@@ -601,7 +607,7 @@ function waitingRuns(value: unknown): WaitingRun[] {
   const field = "waiting_runs";
   const out = list(value, field).map((entry) => {
     const raw = closed(entry, WAITING_RUN_KEYS, field);
-    if (typeof raw.run_id !== "string" || !UUID.test(raw.run_id))
+    if (typeof raw.run_id !== "string" || !UUID_PATTERN.test(raw.run_id))
       throw new RangeError(`${field}.run_id: must be a run ID`);
     return {
       run_id: raw.run_id.toLowerCase(),

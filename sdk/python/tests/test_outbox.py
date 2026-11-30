@@ -10,10 +10,12 @@ failed with its problem code; a transient failure leaves it pending for `Outbox.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import json
 import os
 import random
+import sqlite3
 import stat
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
@@ -28,6 +30,10 @@ from bothy_sdk.client import IDEMPOTENCY_KEY_HEADER, Client
 from bothy_sdk.generated.api.commands import register_command
 from bothy_sdk.generated.models import CommandRegister
 from bothy_sdk.outbox import (
+    DELIVER_RETRY_CAP,
+    DELIVER_RETRY_FIRST,
+    EXPIRED,
+    MAX_AGE,
     PERMANENT_STATUSES,
     MemoryOutboxStore,
     Outbox,
@@ -584,3 +590,159 @@ async def test_run_entries_go_out_bound_to_their_run() -> None:
     assert other.run_id == run_b
     assert entry.state.value == "failed"
     assert failed == ["run_token_unavailable"]  # never sent unbound
+
+
+# Age limit, discard, deliverer (finding sdk-python-4) -------------------------------------------
+
+
+@pytest.mark.parametrize("status", [401, 403, 503])
+async def test_an_entry_pending_longer_than_max_age_fails_and_the_thread_goes_on(
+    status: int,
+) -> None:
+    server = _Server()
+    server.answers[str(THREAD_A)] = [status]
+    reported: list[str | None] = []
+    async with _client(server) as client:
+        clock = client.clock
+        assert isinstance(clock, FakeClock)
+        outbox = Outbox(client, max_age=60, on_failed=lambda e: reported.append(e.problem_code))
+        stuck = await outbox.send_message(THREAD_A, "stuck")
+        assert stuck.state is OutboxState.PENDING
+        # Within the age the entry stays pending and blocks its thread (FIFO).
+        server.answers[str(THREAD_A)] = [status]
+        await clock.advance(60)
+        await outbox.flush()
+        assert [e.key for e in await outbox.store.pending()] == [stuck.key]
+        await clock.advance(1)
+        later = await outbox.send_message(THREAD_A, "later")
+    assert later.state is OutboxState.SENT
+    assert reported == [EXPIRED]
+    [failed] = await outbox.failed()
+    assert (failed.key, failed.problem_code) == (stuck.key, EXPIRED)
+    # The expired entry is not sent again: two attempts within the age, then only "later".
+    assert server.keys(str(THREAD_A)) == [stuck.key, stuck.key, later.key]
+
+
+async def test_the_default_max_age_is_a_day() -> None:
+    async with _client(_Server()) as client:
+        assert Outbox(client).max_age == MAX_AGE == 86400
+
+
+@pytest.mark.parametrize("durable", [False, True])
+async def test_discard_removes_an_entry_in_any_state(tmp_path: Path, durable: bool) -> None:
+    server = _Server()
+    server.answers[str(THREAD_A)] = [503, 422]
+    store = SqliteOutboxStore(tmp_path / "outbox.sqlite3") if durable else MemoryOutboxStore()
+    async with _client(server) as client:
+        outbox = Outbox(client, store)
+        pending = await outbox.send_message(THREAD_A, "pending")
+        await outbox.flush()  # 422: now failed
+        assert [e.key for e in await outbox.failed()] == [pending.key]
+        sent = await outbox.send_message(THREAD_B, "sent")
+        assert await outbox.discard(pending.entry_id) is True
+        assert await outbox.discard(sent.entry_id) is True
+        assert await outbox.discard(pending.entry_id) is False
+        assert await outbox.failed() == []
+        assert await store.by_key(sent.key) is None
+        following = await outbox.send_message(THREAD_B, "following")
+        server.answers[str(THREAD_B)] = [503]
+        waiting = await outbox.send_message(THREAD_B, "waiting")
+        assert waiting.state is OutboxState.PENDING
+        assert await outbox.discard(waiting.entry_id) is True
+        await outbox.flush()
+    assert server.keys(str(THREAD_B)) == [sent.key, following.key, waiting.key]
+    await store.close()
+
+
+async def test_send_message_never_raises_once_stored() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise RuntimeError("an unexpected failure below the outbox")
+
+    store = MemoryOutboxStore()
+    async with _client(handler) as client:  # type: ignore[arg-type]
+        entry = await Outbox(client, store).send_message(THREAD_A, "kept")
+    assert entry.state is OutboxState.PENDING
+    assert [e.key for e in await store.pending()] == [entry.key]
+
+
+async def test_a_failing_on_failed_does_not_raise() -> None:
+    server = _Server()
+    server.answers[str(THREAD_A)] = [422]
+
+    def on_failed(_: OutboxEntry) -> None:
+        raise RuntimeError("a broken callback")
+
+    async with _client(server) as client:
+        entry = await Outbox(client, on_failed=on_failed).send_message(THREAD_A, "rejected")
+    assert entry.state is OutboxState.FAILED
+
+
+async def test_the_deliverer_resends_pending_entries_with_backoff() -> None:
+    server = _Server()
+    # The first send and the next three deliverer rounds fail; the fourth round sends.
+    server.answers[str(THREAD_A)] = [503, 503, 503, 503]
+    async with _client(server) as client:
+        clock = client.clock
+        assert isinstance(clock, FakeClock)
+        outbox = Outbox(client)
+        outbox.start()
+        entry = await outbox.send_message(THREAD_A, "later")
+        assert entry.state is OutboxState.PENDING
+        waits: list[float] = []
+        for expected in (DELIVER_RETRY_FIRST, 2 * DELIVER_RETRY_FIRST, 4 * DELIVER_RETRY_FIRST):
+            await eventually(lambda: clock.sleepers == 1, "the deliverer's wait")
+            [deadline] = clock.deadlines
+            waits.append(deadline - clock.monotonic())
+            await clock.advance(expected)
+        assert waits == [DELIVER_RETRY_FIRST, 2 * DELIVER_RETRY_FIRST, 4 * DELIVER_RETRY_FIRST]
+        await eventually(lambda: clock.sleepers == 1, "the fourth wait")
+        await clock.advance(8 * DELIVER_RETRY_FIRST)
+        await eventually(lambda: server.keys(str(THREAD_A)) == [entry.key] * 5, "the delivery")
+        assert await outbox.store.pending() == []
+        # Sent: the next pending entry waits DELIVER_RETRY_FIRST again.
+        server.answers[str(THREAD_A)] = [503]
+        await outbox.send_message(THREAD_A, "again")
+        await eventually(lambda: clock.sleepers == 1, "the reset wait")
+        assert clock.deadlines == [clock.monotonic() + DELIVER_RETRY_FIRST]
+        await outbox.stop()
+        assert clock.sleepers == 0
+
+
+async def test_the_deliverer_wait_is_capped() -> None:
+    server = _Server()
+    server.answers[str(THREAD_A)] = [503] * 20
+    async with _client(server) as client:
+        clock = client.clock
+        assert isinstance(clock, FakeClock)
+        outbox = Outbox(client)
+        outbox.start()
+        await outbox.send_message(THREAD_A, "never")
+        waits: list[float] = []
+        while len(waits) < 9:
+            await eventually(lambda: clock.sleepers == 1, "the deliverer's wait")
+            [deadline] = clock.deadlines
+            waits.append(deadline - clock.monotonic())
+            await clock.advance(waits[-1])
+        await outbox.stop()
+    assert waits == [5, 10, 20, 40, 80, 160, DELIVER_RETRY_CAP, DELIVER_RETRY_CAP, 300]
+
+
+async def test_an_older_store_gets_created_at(tmp_path: Path) -> None:
+    path = tmp_path / "outbox.sqlite3"
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute(
+            "CREATE TABLE outbox (entry_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " thread_id TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL UNIQUE,"
+            " payload TEXT NOT NULL, state TEXT NOT NULL, problem_code TEXT, run_id TEXT)"
+        )
+        db.execute(
+            "INSERT INTO outbox (thread_id, kind, key, payload, state) VALUES (?, ?, ?, ?, ?)",
+            (str(THREAD_A), "message", "k1", "{}", "pending"),
+        )
+        db.commit()
+    path.chmod(0o600)  # as the older SDK created it; independent of the umask of the test run
+    store = SqliteOutboxStore(path)
+    [kept] = await store.pending()
+    assert kept.key == "k1"
+    assert kept.created_at is not None  # counts from the upgrade, never expires at once
+    await store.close()

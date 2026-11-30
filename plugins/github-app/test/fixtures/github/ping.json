@@ -1,0 +1,14 @@
+{
+  "zen": "Anything added dilutes everything else.",
+  "hook_id": 109948940,
+  "repository": {
+    "name": "widgets",
+    "full_name": "example-org/widgets",
+    "owner": {
+      "login": "example-org"
+    }
+  },
+  "sender": {
+    "login": "alex"
+  }
+}

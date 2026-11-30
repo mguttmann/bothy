@@ -31,7 +31,7 @@ describe("parseGitHubEvent", () => {
         number: 12,
         title: "Spelling error in the README file",
         htmlUrl: "https://github.com/example-org/widgets/issues/12",
-        actor: "Codertocat",
+        actor: "alex",
         text: "It looks like you accidently spelled 'commit' with two 't's.",
       },
     });

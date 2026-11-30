@@ -8,7 +8,7 @@ answers every request with one fixture, on the base URL `https://example.com/api
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from bothy_sdk.generated.client import Client
+from bothy_sdk.testing.fakeserver import FakeServer
 
 REPO = Path(__file__).resolve().parents[3]
 SPEC_PATH = REPO / "docs" / "api" / "openapi.yaml"
@@ -33,6 +34,79 @@ def spec() -> dict[str, Any]:
     with SPEC_PATH.open(encoding="utf-8") as fh:
         loaded: dict[str, Any] = yaml.load(fh, Loader=_Loader)  # noqa: S506 (safe loader)
     return loaded
+
+
+@cache
+def spec_operations() -> dict[str, tuple[str, str, bool, tuple[int, ...]]]:
+    """Every operation of the spec: method, path, whether it takes ``Idempotency-Key``, and its
+    success statuses (below 400), by operationId."""
+    parameters = spec()["components"].get("parameters", {})
+
+    def resolved(parameter: dict[str, Any]) -> dict[str, Any]:
+        ref = parameter.get("$ref")
+        found: dict[str, Any] = parameters[ref.rsplit("/", 1)[-1]] if ref else parameter
+        return found
+
+    out: dict[str, tuple[str, str, bool, tuple[int, ...]]] = {}
+    for path, item in spec()["paths"].items():
+        shared = item.get("parameters", [])
+        for method, op in item.items():
+            if not isinstance(op, dict) or "operationId" not in op:
+                continue
+            params = [resolved(p) for p in [*shared, *op.get("parameters", [])]]
+            keyed = any(
+                p.get("in") == "header" and p.get("name") == "Idempotency-Key" for p in params
+            )
+            success = tuple(
+                sorted(int(s) for s in op["responses"] if str(s).isdigit() and int(s) < 400)
+            )
+            out[op["operationId"]] = (method.upper(), path, keyed, success)
+    return out
+
+
+FAKE_ANSWERS: set[tuple[str, int]] = set()
+"""Every (operationId, status) the FakeServer answered during this test run."""
+
+
+def fake_success_statuses(answers: set[tuple[str, int]]) -> list[str]:
+    """The answers below 400 whose status the spec does not list for their operation."""
+    operations = spec_operations()
+    return [
+        f"{op} answered {status}, the spec lists {list(operations[op][3])}"
+        for op, status in sorted(answers)
+        if status < 400 and status not in operations[op][3]
+    ]
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _record_fake_answers() -> Iterator[None]:
+    """Record the status of every answer of every FakeServer (audit finding sdk-python-11)."""
+    original = FakeServer._respond
+
+    def respond(
+        self: FakeServer, status: int, body: Any, headers: Mapping[str, str], operation_id: str
+    ) -> Any:
+        if operation_id:
+            FAKE_ANSWERS.add((operation_id, status))
+        return original(self, status, body, headers, operation_id)
+
+    FakeServer._respond = respond  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        FakeServer._respond = original  # type: ignore[method-assign]
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Fail the run when the FakeServer answered with a success status the spec lacks."""
+    wrong = fake_success_statuses(FAKE_ANSWERS)
+    if wrong:
+        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter is not None:
+            reporter.write_line("FakeServer success status outside the spec:", red=True)
+            for line in wrong:
+                reporter.write_line(f"  {line}", red=True)
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 def schema(name: str) -> dict[str, Any]:

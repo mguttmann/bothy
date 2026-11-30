@@ -2,9 +2,13 @@
 /**
  * `FileStore`: the `Store` in `github_app.state_dir` (brief M2-49 Design note 8).
  *
- * `state.json` holds the state and `jobs/<seq>.json` one job each. Every write goes to a
- * temporary file, is synced, renamed over the target and followed by a sync of the directory;
- * files have mode `0600`, directories `0700`. The file `lock` keeps a second store away: it is
+ * `state.json` holds the state with its schema version ({@link STATE_VERSION}) and
+ * `jobs/<seq>.json` one job each. Every write goes to a temporary file, is synced, renamed over the
+ * target and followed by a sync of the directory; files have mode `0600`, directories `0700`. At
+ * load the state must have a known version and the shape of the state (else
+ * {@link StoreFormatError}), a job file that cannot be read as a job is renamed with the suffix
+ * {@link FAULTY_SUFFIX} and logged instead of stopping the start, and temporary files of an
+ * interrupted write are removed. The file `lock` keeps a second store away: it is
  * created atomically with the PID inside (a temporary file linked to the name, so it is never
  * seen empty), a second store of the same process is refused before any file is touched, and a
  * lock whose PID is not alive is taken over with a Warn line only under the takeover mutex
@@ -41,6 +45,11 @@ import {
   type StateData,
 } from "./store.js";
 
+/** The schema version `state.json` is written with; a file without one is version 1. */
+export const STATE_VERSION = 1;
+/** The suffix a job file that cannot be read as a job is renamed with. */
+export const FAULTY_SUFFIX = ".faulty";
+
 const STATE_FILE = "state.json";
 const JOBS_DIR = "jobs";
 const LOCK_FILE = "lock";
@@ -49,6 +58,19 @@ const TEMP_MARK = ".tmp-";
 // from one an earlier process with the same PID left behind.
 const OWN_LOCKS = new Set<string>();
 const TAKEOVER_SUFFIX = ".takeover";
+
+/** `state.json` has an unknown schema version or not the shape of the state. */
+export class StoreFormatError extends Error {
+  /**
+   * Creates the error.
+   *
+   * @param detail - What is wrong, naming members and versions, never values.
+   */
+  constructor(detail: string) {
+    super(`state.json cannot be read: ${detail}`);
+    this.name = "StoreFormatError";
+  }
+}
 
 /** Options of {@link FileStore}. */
 export interface FileStoreOptions {
@@ -131,6 +153,101 @@ export async function writeAtomic(
   await syncDir(dir);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isTime(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function recordOf(
+  value: unknown,
+  check: (member: unknown) => boolean,
+): boolean {
+  return isRecord(value) && Object.values(value).every(check);
+}
+
+function isThread(value: unknown): boolean {
+  return (
+    isRecord(value) && isString(value.thread_id) && isString(value.channel_id)
+  );
+}
+
+function isDraft(value: unknown): boolean {
+  return (
+    isThread(value) &&
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.card_message_id) &&
+    isString(value.title) &&
+    Array.isArray(value.repositories) &&
+    value.repositories.every(isString) &&
+    isTime(value.created_at)
+  );
+}
+
+function isSeen(value: unknown): boolean {
+  return isRecord(value) && isTime(value.at) && Number.isInteger(value.status);
+}
+
+/**
+ * Checks the content of `state.json`: a known schema version and the shape of the state.
+ *
+ * @param raw - The parsed file.
+ * @returns The state without the version member.
+ * @throws {@link StoreFormatError} for an unknown version or another shape.
+ */
+export function parseState(raw: unknown): StateData {
+  if (!isRecord(raw)) throw new StoreFormatError("it is not a JSON object");
+  const { version = STATE_VERSION, ...state } = raw;
+  if (version !== STATE_VERSION)
+    throw new StoreFormatError(
+      `schema version ${typeof version === "number" ? String(version) : "of another type"} is unknown; this app reads version ${String(STATE_VERSION)}`,
+    );
+  const checks: [string, boolean][] = [
+    ["threads", recordOf(state.threads, isThread)],
+    ["thread_keys", recordOf(state.thread_keys, isString)],
+    ["drafts", recordOf(state.drafts, isDraft)],
+    ["created", recordOf(state.created, isTime)],
+    ["seen", recordOf(state.seen, isSeen)],
+    [
+      "next_seq",
+      Number.isSafeInteger(state.next_seq) && (state.next_seq as number) >= 1,
+    ],
+  ];
+  const bad = checks.find(([, ok]) => !ok);
+  if (bad !== undefined)
+    throw new StoreFormatError(
+      `the member ${bad[0]} does not have the shape of schema version ${String(STATE_VERSION)}`,
+    );
+  return state as unknown as StateData;
+}
+
+/**
+ * Checks the content of a job file.
+ *
+ * @param raw - The parsed file.
+ * @returns The job, `undefined` when it does not have the shape of a job.
+ */
+export function parseJob(raw: unknown): JobRecord | undefined {
+  if (!isRecord(raw)) return undefined;
+  const ok =
+    isString(raw.id) &&
+    Number.isSafeInteger(raw.seq) &&
+    (raw.seq as number) >= 1 &&
+    isString(raw.kind) &&
+    isTime(raw.created_at) &&
+    (raw.seen_key === undefined || isString(raw.seen_key)) &&
+    raw.data !== undefined &&
+    isRecord(raw.progress);
+  return ok ? (raw as unknown as JobRecord) : undefined;
+}
+
 function jobFile(seq: number): string {
   return `${String(seq).padStart(12, "0")}.json`;
 }
@@ -172,6 +289,7 @@ export class FileStore extends StoreBase {
 
   /** Releases the lock. */
   override async close(): Promise<void> {
+    await super.close();
     if (!this.#locked) return;
     this.#locked = false;
     const path = join(this.#dir, LOCK_FILE);
@@ -262,13 +380,25 @@ export class FileStore extends StoreBase {
 
   /** Loads what was persisted (see `StoreBase.load`). */
   protected async load(): Promise<Loaded> {
+    // Temporary files of an interrupted state write were never renamed: drop them.
+    for (const name of await readdir(this.#dir))
+      if (name.startsWith(`${STATE_FILE}${TEMP_MARK}`))
+        await unlink(join(this.#dir, name)).catch(ignoreMissing);
     let state: StateData | undefined;
+    let text: string | undefined;
     try {
-      state = JSON.parse(
-        await readFile(join(this.#dir, STATE_FILE), "utf8"),
-      ) as StateData;
+      text = await readFile(join(this.#dir, STATE_FILE), "utf8");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      ignoreMissing(err);
+    }
+    if (text !== undefined) {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        throw new StoreFormatError("it is no valid JSON");
+      }
+      state = parseState(raw);
     }
     const jobs: JobRecord[] = [];
     for (const name of await readdir(this.#jobs)) {
@@ -279,9 +409,32 @@ export class FileStore extends StoreBase {
         continue;
       }
       if (!name.endsWith(".json")) continue;
-      jobs.push(JSON.parse(await readFile(path, "utf8")) as JobRecord);
+      const job = await this.#readJob(path);
+      if (job !== undefined) jobs.push(job);
     }
     return { state, jobs };
+  }
+
+  /**
+   * Reads one job file. A file that is no job is renamed with {@link FAULTY_SUFFIX} (kept for
+   * the operator, never loaded again) and logged, so one broken file does not stop the start.
+   *
+   * @returns The job, `undefined` for a file set aside.
+   */
+  async #readJob(path: string): Promise<JobRecord | undefined> {
+    let job: JobRecord | undefined;
+    let reason = "invalid_shape";
+    try {
+      job = parseJob(JSON.parse(await readFile(path, "utf8")));
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
+      reason = "invalid_json";
+    }
+    if (job !== undefined) return job;
+    await rename(path, `${path}${FAULTY_SUFFIX}`);
+    await syncDir(this.#jobs);
+    this.#logger.warn("store.job.set_aside", { reason });
+    return undefined;
   }
 
   /** Writes the state (see `StoreBase.writeState`). */
@@ -289,7 +442,7 @@ export class FileStore extends StoreBase {
     return writeAtomic(
       this.#dir,
       join(this.#dir, STATE_FILE),
-      JSON.stringify(state),
+      JSON.stringify({ version: STATE_VERSION, ...state }),
     );
   }
 

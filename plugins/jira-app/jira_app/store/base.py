@@ -26,6 +26,7 @@ __all__ = [
     "JobRecord",
     "MappedIssue",
     "NewJob",
+    "QueueStats",
     "SeenKey",
     "Store",
     "StoreError",
@@ -101,6 +102,20 @@ class AdmitResult:
     kind: Literal["accepted", "duplicate", "full"]
     status: int
     job_id: int = 0
+
+
+@dataclass(frozen=True)
+class QueueStats:
+    """The size of the queue and the age of its oldest job (the readiness route).
+
+    Attributes:
+        jobs: The number of queued jobs.
+        oldest_created_at: Creation time of the oldest queued job, Unix seconds; ``None`` for
+            an empty queue.
+    """
+
+    jobs: int
+    oldest_created_at: float | None
 
 
 @dataclass(frozen=True)
@@ -190,6 +205,14 @@ class Store(Protocol):
 
     async def next_job(self) -> JobRecord | None:
         """Return the oldest queued job."""
+        ...
+
+    async def queue_stats(self) -> QueueStats:
+        """Return the number of queued jobs and the creation time of the oldest.
+
+        Raises:
+            StoreError: The store is closed or fails.
+        """
         ...
 
     async def save_progress(self, job: JobRecord) -> None:
