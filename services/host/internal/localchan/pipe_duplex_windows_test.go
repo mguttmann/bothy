@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -111,6 +112,50 @@ func TestPipeCloseEndsAccept(t *testing.T) {
 	case <-time.After(testkit.Patience):
 		t.Fatal("Close did not end the waiting Accept")
 	}
+}
+
+// TestPipeCloseEndsAcceptAtAnyStackDepth: Close ends a waiting Accept also when the stack of the
+// accepting goroutine grows between ConnectNamedPipe and the wait. The OVERLAPPED of the pending
+// connect lay on that stack; a growth copied it away from the address the system holds, so the
+// cancel of Close found no I/O and the wait for its result never ended: a helper service that
+// did not stop (#622, V1-13). Each depth starts a fresh goroutine, whose small stack must grow
+// at some depth of the sweep.
+func TestPipeCloseEndsAcceptAtAnyStackDepth(t *testing.T) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for depth := range 160 {
+		path := fmt.Sprintf(`\\.\pipe\bothy-localchan-depth-test-%d-%d-%d`, os.Getpid(), time.Now().UnixNano(), depth)
+		l, err := ListenPipe(path, HelperPipeSDDL(u.User.Sid.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go atDepth(depth, func() { _, err := l.Accept(); done <- err })
+		time.Sleep(20 * time.Millisecond) // Accept waits for a client
+		_ = l.Close()
+		select {
+		case err := <-done:
+			if !errors.Is(err, net.ErrClosed) {
+				t.Fatalf("depth %d: Accept after Close: %v, want net.ErrClosed", depth, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("depth %d: Close did not end the waiting Accept", depth)
+		}
+	}
+}
+
+// atDepth calls f below depth frames of about 100 bytes each.
+func atDepth(depth int, f func()) {
+	var pad [96]byte
+	if depth == 0 {
+		f()
+		return
+	}
+	pad[depth%len(pad)] = 1
+	atDepth(depth-1, f)
+	runtime.KeepAlive(pad)
 }
 
 // TestListenPipeOwnerIsTheCreator: the owner of a pipe is the user of the process that created

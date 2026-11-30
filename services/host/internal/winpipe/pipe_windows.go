@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 	"unsafe"
@@ -123,8 +124,16 @@ func (l *Listener) connectOnce(h windows.Handle) error {
 		return fmt.Errorf("winpipe: connect pipe: %w", err)
 	}
 	defer func() { _ = windows.CloseHandle(ev) }()
-	ov := windows.Overlapped{HEvent: ev}
-	err = windows.ConnectNamedPipe(h, &ov)
+	// The system keeps the address of the OVERLAPPED until the connect completes. On the
+	// goroutine stack it moved when the stack grew before the wait, CancelIoEx then found no I/O
+	// at the new address and GetOverlappedResult waited forever: a closed listener whose Accept
+	// never returned, and a helper service that did not stop (#622, V1-13/23). A pinned heap
+	// object stays in place.
+	ov := &windows.Overlapped{HEvent: ev}
+	var pin runtime.Pinner
+	pin.Pin(ov)
+	defer pin.Unpin()
+	err = windows.ConnectNamedPipe(h, ov)
 	switch {
 	case err == nil, errors.Is(err, windows.ERROR_PIPE_CONNECTED):
 		return nil
@@ -135,13 +144,13 @@ func (l *Listener) connectOnce(h windows.Handle) error {
 	}
 	r, err := windows.WaitForMultipleObjects([]windows.Handle{ev, l.closed}, false, windows.INFINITE)
 	if err != nil || r != windows.WAIT_OBJECT_0 {
-		_ = windows.CancelIoEx(h, &ov)
+		_ = windows.CancelIoEx(h, ov)
 		var n uint32
-		_ = windows.GetOverlappedResult(h, &ov, &n, true)
+		_ = windows.GetOverlappedResult(h, ov, &n, true)
 		return net.ErrClosed
 	}
 	var n uint32
-	if err := windows.GetOverlappedResult(h, &ov, &n, false); err != nil && !errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
+	if err := windows.GetOverlappedResult(h, ov, &n, false); err != nil && !errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
 		return errClientGone
 	}
 	return nil

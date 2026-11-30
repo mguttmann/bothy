@@ -237,7 +237,7 @@ func startAs(t *testing.T, user string, args ...string) func() {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(f.Name()) })
-	cmd := exec.Command("powershell", "-NoProfile", "-Command", script) //nolint:gosec // commands of the suite
+	cmd := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command", script) //nolint:gosec // commands of the suite
 	cmd.Stdout, cmd.Stderr = f, f
 	runErr := cmd.Run()
 	_ = f.Close()
