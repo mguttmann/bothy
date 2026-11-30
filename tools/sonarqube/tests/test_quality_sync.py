@@ -164,7 +164,9 @@ def test_apply_then_check_on_cloud_api() -> None:
     config = qs.load_config(REPO / "quality" / "sonar")
     with running(state) as url:
         qs.apply(_client(url, organization="example-org"), config)
-        assert state.default_gate == "Bothy way"
+        # The gate is assigned to the project, never made the organization default either.
+        assert _posts(state, "/api/qualitygates/set_as_default") == []
+        assert state.default_gate is None
         go = state.profile("go", "Bothy way")
         assert go is not None
         assert go.parent == "Sonar way comprehensive"
@@ -231,8 +233,10 @@ def test_main_apply_then_check(server: tuple[State, str], monkeypatch: pytest.Mo
     assert qs.main(["check", "--url", url]) == 0
 
 
-def test_cloud_plan_refusing_default_gate_still_applies_profiles() -> None:
-    # A SonarQube Cloud plan without that right: api/qualitygates/set_as_default answers HTTP 403.
+def test_cloud_never_asks_for_the_default_gate() -> None:
+    # Audit finding quality-tools-8: whatever SonarQube Cloud answers set_as_default (HTTP 403 on
+    # a plan without it, also "Insufficient privileges"), the call is not made, so no refusal of
+    # it can be mistaken for a plan limit; the gate reaches the project through select.
     state = State(
         cloud=True, builtin_profile="Sonar way comprehensive", gate_default_forbidden=True
     )
@@ -240,7 +244,8 @@ def test_cloud_plan_refusing_default_gate_still_applies_profiles() -> None:
     with running(state) as url:
         applied = qs.apply(_client(url, organization="example-org"), config)
         assert applied.problems == []
-        assert applied.gaps == [qs.GATE_NOT_DEFAULT]
+        assert applied.gaps == []
+        assert _posts(state, "/api/qualitygates/set_as_default") == []
         assert state.default_gate is None
         for language in ("docker", "go", "js", "kotlin", "py", "ts"):
             prof = state.profile(language, "Bothy way")
@@ -250,7 +255,7 @@ def test_cloud_plan_refusing_default_gate_still_applies_profiles() -> None:
         assert state.project_gate == "Bothy way"
         checked = qs.check(_client(url, organization="example-org"), config)
         assert checked.problems == []
-        assert checked.gaps == [qs.GATE_NOT_DEFAULT]
+        assert checked.gaps == []
         # Any other difference still fails the check.
         state.gates["Bothy way"][2]["error"] = "60"
         prof = state.profile("py", "Bothy way")
@@ -263,19 +268,35 @@ def test_cloud_plan_refusing_default_gate_still_applies_profiles() -> None:
 
 
 def test_main_reports_gap_and_passes_on_cloud(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    state = State(
-        cloud=True, builtin_profile="Sonar way comprehensive", gate_default_forbidden=True
-    )
+    state = State(cloud=True, builtin_profile="Sonar way comprehensive", gate_select_forbidden=True)
+    summary = tmp_path / "summary.md"
     monkeypatch.setenv("SONAR_TOKEN", TOKEN)
     monkeypatch.setenv("SONAR_PROJECT_KEY", PROJECT)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     with running(state) as url:
         args = ["--url", url, "--organization", "example-org"]
         assert qs.main(["apply", *args]) == 0
         assert qs.main(["check", *args]) == 0
     out = capsys.readouterr().out
-    assert out.count("quality_sync: gap: gate not default: plan does not allow it") == 2
+    assert out.count(f"quality_sync: gap: {qs.GATE_NOT_ON_PROJECT}") == 2
+    # Audit finding quality-tools-8: the gaps of a green run stand in the job summary.
+    text = summary.read_text(encoding="utf-8")
+    assert "### quality_sync apply: 1 gap(s)" in text
+    assert "### quality_sync check: 1 gap(s)" in text
+    assert f"- {qs.GATE_NOT_ON_PROJECT}: project uses the built-in gate 'Sonar way'" in text
+
+
+def test_main_writes_no_summary_without_a_gap(
+    server: tuple[State, str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _, url = server
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("SONAR_TOKEN", TOKEN)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert qs.main(["apply", "--url", url]) == 0
+    assert not summary.exists()
 
 
 def test_cloud_plan_refusing_project_assignment_is_a_gap_per_language() -> None:
@@ -294,7 +315,6 @@ def test_cloud_plan_refusing_project_assignment_is_a_gap_per_language() -> None:
         # Every language was still tried, and each refusal names the server's reason.
         assert len(_posts(state, "/api/qualityprofiles/add_project")) == len(CLOUD_LANGUAGES)
         assert applied.gaps == [
-            qs.GATE_NOT_DEFAULT,
             *(
                 f"profile {lang}: {qs.PROFILE_NOT_ON_PROJECT} (POST {url}/api/qualityprofiles/"
                 f"add_project: HTTP 400: Organization '{ORG}' is not allowed to perform this "
@@ -311,7 +331,6 @@ def test_cloud_plan_refusing_project_assignment_is_a_gap_per_language() -> None:
         checked = qs.check(_client(url, organization=ORG), config)
         assert checked.problems == []
         assert checked.gaps == [
-            qs.GATE_NOT_DEFAULT,
             f"{qs.GATE_NOT_ON_PROJECT}: project uses the built-in gate 'Sonar way'",
         ] + [
             f"profile {lang}: {qs.PROFILE_NOT_ON_PROJECT}: project uses the built-in profile "
