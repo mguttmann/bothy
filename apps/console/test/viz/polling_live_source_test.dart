@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:api_client/api_client.dart' as api;
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:console/platform/browser.dart';
 import 'package:console/viz/polling_live_source.dart';
 import 'package:domain/domain.dart';

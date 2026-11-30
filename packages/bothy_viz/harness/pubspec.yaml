@@ -31,6 +31,10 @@ dev_dependencies:
   integration_test:
     sdk: flutter
 
-# The Material icons of the toolbar (dropdown arrows).
+# The Material icons of the toolbar (dropdown arrows). The fixtures are assets of the harness
+# only, never of bothy_viz, so no app build carries them: `fixtures` is a link to ../fixtures
+# (on Windows check the repository out with `core.symlinks` set).
 flutter:
   uses-material-design: true
+  assets:
+    - fixtures/

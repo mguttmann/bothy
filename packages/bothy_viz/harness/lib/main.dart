@@ -13,6 +13,7 @@ library;
 
 import 'package:api_client/api_client.dart' as api;
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
@@ -324,8 +325,7 @@ class HarnessAppState extends State<HarnessApp> {
   int selected = 0;
 
   late final VizFixtures _fixtures = VizFixtures(
-    widget.reader ??
-        (name) => rootBundle.loadString('packages/bothy_viz/fixtures/$name'),
+    widget.reader ?? (name) => rootBundle.loadString('fixtures/$name'),
   );
   final Duration _staleAfter = AppConfig.defaults().staleAfter;
   FakeVizClock? _clock;

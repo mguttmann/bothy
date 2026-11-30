@@ -5,6 +5,7 @@ package session
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -124,7 +125,33 @@ func (m *Manager) wasReported(id string) bool {
 func (m *Manager) markReported(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.reported[id] = struct{}{}
+	m.markReportedLocked(id)
+}
+
+// reportedKeep is how long the host service remembers a session whose end it reported or the
+// server closed. Only a session.open the server sent before it learned of the end can still
+// arrive, and its token expires terminal.session_token_ttl after its issue (24 5.3, 30 seconds by
+// default), so an hour covers it with a wide margin. A later attach meets the token check
+// instead: an expired token ends with token_expired, and the server opens no closed session
+// (24 5.1).
+const reportedKeep = time.Hour
+
+// markReportedLocked records id as reported now and forgets the entries older than reportedKeep,
+// except those whose end still waits in pending for the control connection (the server does not
+// know of that end yet); m.mu is held.
+func (m *Manager) markReportedLocked(id string) {
+	now := m.d.Clock.Now()
+	for k, at := range m.reported {
+		if now.Sub(at) > reportedKeep && !m.pendingLocked(k) {
+			delete(m.reported, k)
+		}
+	}
+	m.reported[id] = now
+}
+
+// pendingLocked reports whether the end of id waits in pending; m.mu is held.
+func (m *Manager) pendingLocked(id string) bool {
+	return slices.ContainsFunc(m.pending, func(e control.SessionEnded) bool { return e.SessionID == id })
 }
 
 // closeAfterReport leaves the close of dc to the server after session.ended; only when the server

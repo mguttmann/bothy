@@ -18746,5 +18746,19 @@
   "consoleSessionStayFailed": "The server did not answer. Try again before the session ends.",
   "@consoleSessionStayFailed": {
     "description": "Web console banner line when Stay signed in got no answer."
+  },
+  "vizChartPerMinute": "{chart} per minute",
+  "@vizChartPerMinute": {
+    "description": "Caption of the table of a chart of series with the value of every series per minute (table view of the timeline and the delivery history).",
+    "placeholders": {
+      "chart": {
+        "type": "String",
+        "example": "Rates"
+      }
+    }
+  },
+  "vizRefresh": "Refresh",
+  "@vizRefresh": {
+    "description": "Button of a visualization view that reads its data again (executive page, timeline, backend report, run history)."
   }
 }

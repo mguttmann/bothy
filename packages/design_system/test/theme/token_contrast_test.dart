@@ -107,9 +107,17 @@ void main() {
   });
 
   test('every accent role of the rules is a role of DsAccent', () {
-    expect({
-      for (final t in accentTokens) fieldOf(t),
-    }, accentRoles(DsAccent.of('spruce', Brightness.light)).keys.toSet());
+    expect(
+      {for (final t in accentTokens) fieldOf(t)},
+      accentRoles(DsAccent.of(DsAccent.defaultKey, Brightness.light)).keys
+          .toSet(),
+    );
+  });
+
+  test('the generated accent keys are the ones of the rules', () {
+    expect(DsAccent.defaultKey, variants['default']);
+    expect(DsAccent.keys, accents);
+    expect(dsDefaultAccent, DsAccent.defaultKey);
   });
 
   test('the sidebar roles fail on the light content surface', () {
@@ -148,13 +156,21 @@ void main() {
         expect(parsed['terminalAnsiWhite'], runtime.terminalAnsiWhite);
       });
 
-      test('every role of the rules exists in DsColors', () {
+      test('every role of the rules exists in DsColors or DsAccent', () {
+        final roles = accentRoles(DsAccent.of(DsAccent.defaultKey, brightness));
         final missing = <String>{
           for (final pair in pairs)
             for (final token in [..._list(pair['fg']), ..._list(pair['bg'])])
-              if (!parsed.containsKey(fieldOf(token))) token,
+              if (!parsed.containsKey(fieldOf(token)) &&
+                  !roles.containsKey(fieldOf(token)))
+                token,
         };
         expect(missing, isEmpty);
+      });
+
+      test('DsColors has no accent role, so none is read from it', () {
+        // A swapped role read from DsColors would stay on the default accent (#1450).
+        expect(accentTokens.map(fieldOf).where(parsed.containsKey), isEmpty);
       });
 
       test('every text role of DsColors is in a pair', () {

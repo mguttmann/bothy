@@ -250,8 +250,9 @@ the account needs `own = true` (step 10a of 24 5.3). `require_local_confirm` and
   The run file lets the next start end recorded trees also when their leader is gone.
 - Windows: ConPTY; the leader starts suspended, joins a Job Object with
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and without breakaway, then runs; the end terminates the
-  job. On Windows only the unit tests of the session, PTY and confirmation packages have
-  passed, on the hosted Windows Server runner of `host-platform.yml`; the platform suite has no
+  job. On Windows the unit tests of the packages listed in the job `host-trial-windows` of
+  `ci.yml` pass on the hosted Windows Server runner (AUD-PKG-Q21/6); the tests of the other
+  packages simulate Unix systems or modes and do not run there yet; the platform suite has no
   recorded passing run there, and no Windows 10 or 11 desktop run is recorded (see "Platform
   runs" below).
 - Every end kills the tree at once, without a grace period.

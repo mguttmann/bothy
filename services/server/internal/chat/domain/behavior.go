@@ -50,21 +50,27 @@ type Behavior struct {
 	Skills []string
 }
 
-// BehaviorLimits are the limits of a behaviour, bound from channel.prompt_max_bytes and
-// channel.history_backfill_limit_max at request time.
+// BehaviorLimits are the limits of a behaviour, bound from channel.prompt_max_bytes,
+// channel.max_skills, channel.skill_ref_max_bytes and channel.history_backfill_limit_max at
+// request time.
 type BehaviorLimits struct {
 	PromptMaxBytes, BackfillMax int
+	// MaxSkills is channel.max_skills and SkillRefMaxBytes channel.skill_ref_max_bytes (audit
+	// srv-chat-15).
+	MaxSkills, SkillRefMaxBytes int
 }
 
 // ValidateBehavior checks b against l (design note 5 of M2-02) and returns every failing field in
 // the order history_backfill_limit, prompt, skills; nil when b is valid. history_backfill_limit
 // lies between 0 and l.BackfillMax; the prompt has at most l.PromptMaxBytes bytes of UTF-8 and is
-// otherwise free except for U+0000, which PostgreSQL text cannot store; each skill reference is non-empty, passes kernel/textcheck and appears once. A
-// detail never repeats the input, because prompt and skills are readable only with manage.
+// otherwise free except for U+0000, which PostgreSQL text cannot store; there are at most
+// l.MaxSkills skill references (limit_reached on /skills), and each is non-empty, has at most
+// l.SkillRefMaxBytes bytes, passes kernel/textcheck and appears once. A detail never repeats the
+// input, because prompt and skills are readable only with manage.
 //
 // Example:
 //
-//	if fs := domain.ValidateBehavior(b, domain.BehaviorLimits{PromptMaxBytes: 32768, BackfillMax: 200}); len(fs) > 0 {
+//	if fs := domain.ValidateBehavior(b, domain.BehaviorLimits{PromptMaxBytes: 32768, BackfillMax: 200, MaxSkills: 128, SkillRefMaxBytes: 1024}); len(fs) > 0 {
 //		return errs.New(errs.CodeValidationFailed, "the behaviour is not valid").WithFields(fs...)
 //	}
 func ValidateBehavior(b Behavior, l BehaviorLimits) []errs.FieldError {
@@ -85,12 +91,17 @@ func ValidateBehavior(b Behavior, l BehaviorLimits) []errs.FieldError {
 		// The only character a text column cannot store; everything else stays allowed.
 		add("/prompt", FieldInvalidCharacters, "the prompt contains a NUL character")
 	}
+	if len(b.Skills) > l.MaxSkills {
+		add("/skills", FieldLimitReached, "there are more skill references than channel.max_skills")
+	}
 	seen := make(map[string]bool, len(b.Skills))
 	for i, s := range b.Skills {
 		pointer := "/skills/" + strconv.Itoa(i)
 		switch {
 		case s == "":
 			add(pointer, FieldRequired, "a skill reference must not be empty")
+		case len(s) > l.SkillRefMaxBytes:
+			add(pointer, FieldTooLong, "the skill reference is longer than channel.skill_ref_max_bytes")
 		case textcheck.DisplayText(s) != nil:
 			add(pointer, FieldInvalidCharacters, "the skill reference contains a forbidden character")
 		case seen[s]:

@@ -137,7 +137,7 @@ class _ViewAsPersonState extends State<ViewAsPerson> {
     );
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: colors.accentBg, width: 2),
+        border: Border.all(color: context.dsAccent.accentBg, width: 2),
         borderRadius: BorderRadius.circular(DsRadius.md),
       ),
       child: Column(
@@ -145,7 +145,7 @@ class _ViewAsPersonState extends State<ViewAsPerson> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            color: colors.accentSubtle,
+            color: context.dsAccent.accentSubtle,
             padding: const EdgeInsets.all(DsSpace.s12),
             child: Row(
               children: [

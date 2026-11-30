@@ -17,7 +17,7 @@ import '../../sources/viz_clock.dart';
 /// speed `s` (seconds of time of day per second, `viz.timeline_speeds`) one minute of the
 /// timeline passes every `60 / s` seconds of the clock. The playhead starts at [to], so the
 /// whole period is visible first; [play] at the end starts again at [from], and the playhead
-/// stops at [to]. With a [FakeVizClock], tests advance it deterministically.
+/// stops at [to]. With a `FakeVizClock`, tests advance it deterministically.
 ///
 /// ```dart
 /// final playback = TimelinePlayback(from: from, to: to, clock: clock, speeds: [60, 300]);

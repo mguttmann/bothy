@@ -10,6 +10,7 @@
 import 'dart:convert';
 
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,8 +28,7 @@ const Map<String, String> vizConfig = {
 };
 
 Future<Map<String, Object?>> fixture(String name) async =>
-    jsonDecode(await rootBundle.loadString('packages/bothy_viz/fixtures/$name'))
-        as Map<String, Object?>;
+    jsonDecode(embeddedVizFixtures[name]!) as Map<String, Object?>;
 
 /// The answers of the query operations, from the fixtures (25 7.2 item 3).
 Future<void> storeFixtures(FakeWorld world) async {

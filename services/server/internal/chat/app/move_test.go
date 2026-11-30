@@ -5,6 +5,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/chat"
@@ -144,4 +145,44 @@ func TestMoveOverFakes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLockOrder_ParentBeforeChild (03 section 6.3, audit srv-chat-7 and srv-chat-18): a move, a
+// new thread and the locked notification path take the space, then the channel, then the thread,
+// the order in which every operator change and channel move takes its locks.
+func TestLockOrder_ParentBeforeChild(t *testing.T) {
+	t.Parallel()
+	m := newMoveEnv(t)
+	m.store.takenLocks()
+	if _, err := m.move(m.to.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.store.takenLocks(); !slices.Equal(got, []string{"space", "channel", "thread"}) {
+		t.Errorf("move locks %v, want space, channel, thread", got)
+	}
+	if _, err := m.newThread(m.owner, chat.CreateThreadCmd{ChannelID: m.from.ID, Title: ptr("Second")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.store.takenLocks(); !slices.Equal(got, []string{"space", "channel"}) {
+		t.Errorf("create locks %v, want space, channel", got)
+	}
+	if _, err := m.svc.LockNotificationPath(context.Background(), chat.TargetThread, m.post.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.store.takenLocks(); !slices.Equal(got, []string{"space", "channel", "thread"}) {
+		t.Errorf("notification path locks %v, want space, channel, thread", got)
+	}
+}
+
+// TestCreate_ArchivedUnderTheLock (audit srv-chat-18): a channel archived before the lock of
+// Threads.Create is 409 conflict even when authorize let the request through (an archive that
+// committed between the decision and the lock).
+func TestCreate_ArchivedUnderTheLock(t *testing.T) {
+	t.Parallel()
+	m := newMoveEnv(t)
+	if _, err := m.svc.ArchiveChannel(context.Background(), m.owner, m.from.ID, "Old"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.newThread(m.owner, chat.CreateThreadCmd{ChannelID: m.from.ID, Title: ptr("Late")})
+	wantCode(t, err, errs.CodeConflict)
 }

@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,5 +113,54 @@ func TestRepositoryFinishPurge(t *testing.T) {
 	}
 	if due, err := e.repo.DuePurges(ctx, t0.Add(time.Hour), 10); err != nil || len(due) != 0 {
 		t.Fatalf("due after the purge %+v, %v", due, err)
+	}
+}
+
+// TestRepositoryDeletionScope (D-DEL-6, audit srv-chat-9): the counts of DeletionInfo come from
+// one aggregate in SQL over the threads that are not deleted, of the channels that are not
+// deleted on their own: threads of kind thread, the sum of message_count (main threads included)
+// and the ids for the file and session counts.
+func TestRepositoryDeletionScope(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	alex, _ := e.person(t)
+	space := ids.New()
+	e.exec(t, `INSERT INTO spaces (id, name, sort_key, created_by) VALUES ($1, 'Support', 'a0', $2)`, space.String(), alex.String())
+	channel := func(name string) ids.ID {
+		id := ids.New()
+		e.exec(t, `INSERT INTO channels (id, space_id, kind, name, sort_key, history_backfill_limit, created_by)
+			VALUES ($1, $2, 'text', $3, $3, 20, $4)`, id.String(), space.String(), name, alex.String())
+		return id
+	}
+	thread := func(ch ids.ID, kind string, messages int) ids.ID {
+		id := ids.New()
+		e.exec(t, `INSERT INTO threads (id, channel_id, kind, created_by, message_count, last_activity_at)
+			VALUES ($1, $2, $3, $4, $5, now())`, id.String(), ch.String(), kind, alex.String(), messages)
+		return id
+	}
+	text, gone := channel("a0"), channel("a1")
+	main, first, second := thread(text, "main", 2), thread(text, "thread", 3), thread(text, "thread", 1)
+	deleted := thread(text, "thread", 5)
+	thread(gone, "main", 7)
+	e.exec(t, `UPDATE threads SET deleted_at = now(), deleted_by = $2 WHERE id = $1`, deleted.String(), alex.String())
+	e.exec(t, `UPDATE channels SET deleted_at = now(), deleted_by = $2, archived_at = now() WHERE id = $1`, gone.String(), alex.String())
+
+	want := []ids.ID{main, first, second}
+	slices.SortFunc(want, func(a, b ids.ID) int { return strings.Compare(a.String(), b.String()) })
+	for _, c := range []struct {
+		kind     string
+		id       ids.ID
+		channels int64
+	}{{chat.TargetChannel, text, 1}, {chat.TargetSpace, space, 1}} {
+		got, err := e.repo.DeletionScope(ctx, c.kind, c.id)
+		if err != nil || got.Channels != c.channels || got.Threads != 2 || got.Messages != 6 || !slices.Equal(got.ThreadIDs, want) {
+			t.Errorf("%s scope %+v, %v; want %d channel, 2 threads, 6 messages, ids %v", c.kind, got, err, c.channels, want)
+		}
+	}
+	empty := ids.New()
+	e.exec(t, `INSERT INTO spaces (id, name, sort_key, created_by) VALUES ($1, 'Empty', 'a1', $2)`, empty.String(), alex.String())
+	if got, err := e.repo.DeletionScope(ctx, chat.TargetSpace, empty); err != nil || got.Channels != 0 || got.Threads != 0 || got.Messages != 0 || len(got.ThreadIDs) != 0 {
+		t.Errorf("empty space scope %+v, %v", got, err)
 	}
 }

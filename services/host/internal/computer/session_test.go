@@ -7,6 +7,7 @@ import (
 	"context"
 	"net"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,10 +38,7 @@ func TestSessionActions(t *testing.T) {
 	if s := fh.opsOf(OpShow)[0].(*Show); s.AgentName != "Builder" || s.SessionID != sidA {
 		t.Errorf("show %+v", s)
 	}
-	r.n.mu.Lock()
-	started := r.n.started
-	r.n.mu.Unlock()
-	if len(started) != 1 || started[0].State != "active" {
+	if started := r.n.waitStarted(t); len(started) != 1 || started[0].State != "active" {
 		t.Errorf("computer.started %+v", started)
 	}
 
@@ -369,13 +367,7 @@ func TestPauseResume(t *testing.T) {
 	if res, _, _ := d.action(actKey, `{"keys":"a"}`); res.Code != CodeOK {
 		t.Errorf("action after unlock: %+v", res)
 	}
-	r.n.mu.Lock()
-	var states []string
-	for _, s := range r.n.states {
-		states = append(states, s.State+"/"+s.Reason)
-	}
-	r.n.mu.Unlock()
-	if len(states) < 2 || states[0] != "paused/locked" || states[1] != "active/" {
+	if states := r.n.waitStates(t, 2); len(states) < 2 || states[0] != "paused/locked" || states[1] != "active/" {
 		t.Errorf("computer.state %v", states)
 	}
 	d.sendFrame(frame.Close())
@@ -395,10 +387,50 @@ func TestOpenWhileLocked(t *testing.T) {
 	if st.State != frame.StatePaused || st.Reason != "locked" {
 		t.Errorf("first cu_state %+v", st)
 	}
-	r.n.mu.Lock()
-	defer r.n.mu.Unlock()
-	if len(r.n.started) != 1 || r.n.started[0].State != "paused" {
-		t.Errorf("computer.started %+v", r.n.started)
+	if started := r.n.waitStarted(t); len(started) != 1 || started[0].State != "paused" {
+		t.Errorf("computer.started %+v", started)
+	}
+}
+
+// waitStarted waits for the first computer.started and returns every one recorded. The host
+// service sends cu_state to the device before it reports computer.started on the control
+// connection (session.go), so a test that read the reports right after the first cu_state raced
+// the report (flake #238).
+func (n *notifier) waitStarted(t *testing.T) []control.ComputerStarted {
+	t.Helper()
+	deadline := testkit.Deadline()
+	for {
+		n.mu.Lock()
+		out := slices.Clone(n.started)
+		n.mu.Unlock()
+		if len(out) > 0 || !time.Now().Before(deadline) {
+			return out
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// waitStates waits until the computer.state reports name at least want distinct states in a row
+// and returns them as "state/reason", with a repeat of the same state and reason folded into one.
+// A report repeats a state when actions ran within computer.status_interval (27 12.3: the
+// throttled report follows the timer), and the forced report of a state change follows its
+// cu_state, so both are waited for, not read at once (flake #238).
+func (n *notifier) waitStates(t *testing.T, want int) []string {
+	t.Helper()
+	deadline := testkit.Deadline()
+	for {
+		n.mu.Lock()
+		var out []string
+		for _, s := range n.states {
+			if v := s.State + "/" + s.Reason; len(out) == 0 || out[len(out)-1] != v {
+				out = append(out, v)
+			}
+		}
+		n.mu.Unlock()
+		if len(out) >= want || !time.Now().Before(deadline) {
+			return out
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

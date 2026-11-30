@@ -33,6 +33,8 @@ type BindingStore interface {
 	ReplaceBinding(ctx context.Context, b domain.ProjectBinding) error
 	// DeleteBinding deletes the binding of channel.
 	DeleteBinding(ctx context.Context, channel ids.ID) error
+	// ReportedBindings is LockReportedBindings without a lock.
+	ReportedBindings(ctx context.Context, channels []ids.ID) (map[ids.ID]ReportedBinding, error)
 	// LockReportedBindings locks the bindings of channels in ascending channel id and returns
 	// their ready flags, reasons and folder checks; a channel without a binding is absent.
 	LockReportedBindings(ctx context.Context, channels []ids.ID) (map[ids.ID]ReportedBinding, error)
@@ -377,8 +379,9 @@ func provisionOf(p domain.Provision) string {
 
 // ApplyProjectReadiness implements chat.ProjectBindings (design note 7 of M2-03): a channel
 // reported twice is a validation error before anything is read; otherwise, in the ambient unit
-// of work or an own one, the spaces of the reported channels that inherit their operator FOR
-// SHARE, the channels FOR SHARE and the bindings FOR UPDATE, each in ascending id, then every
+// of work or an own one, a read without locks that ends a report changing nothing (applyReports),
+// else the spaces of the reported channels that inherit their operator FOR SHARE, the channels FOR
+// SHARE and the bindings FOR UPDATE, each in ascending id, then every
 // report whose forum is bound, not archived and served by agentID as effective operator, and
 // whose ready or reason differs, is written with a new binding version; a reason with ready true
 // is dropped (R-DM-55). No event, no audit entry and no
@@ -395,12 +398,30 @@ func (s *Service) ApplyProjectReadiness(ctx context.Context, agentID ids.ID, rep
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error { return s.applyReports(ctx, st, agentID, want, trash, channels) })
 }
 
-// applyReports is ApplyProjectReadiness inside its unit of work: the locks, then every report
-// that differs from the stored value of a bound forum agentID serves; a folder check that is given
-// and differs is written with the time it arrived (D-DEL-10).
+// applyReports is ApplyProjectReadiness inside its unit of work. First the channels and the
+// bindings are read without a lock and compared (audit srv-chat-8): a report that changes no bound
+// forum agentID serves, the normal heartbeat, ends there without a lock and without a write.
+// Otherwise the locks follow, and every report that differs from the stored value of a bound forum
+// agentID serves under them is written; a folder check that is given and differs is written with
+// the time it arrived (D-DEL-10).
 func (s *Service) applyReports(ctx context.Context, st BindingStore, agentID ids.ID, want map[ids.ID]Readiness,
 	trash map[ids.ID]chat.ProjectTrashCheckReport, channels []ids.ID) error {
-	rows, err := s.shareReported(ctx, channels)
+	list, err := s.d.Store.ChannelsByID(ctx, channels)
+	if err != nil {
+		return err
+	}
+	stored, err := st.ReportedBindings(ctx, channels)
+	if err != nil {
+		return err
+	}
+	pre := make(map[ids.ID]ChannelRow, len(list))
+	for _, c := range list {
+		pre[c.Channel.ID] = c
+	}
+	if len(reportChanges(pre, stored, agentID, want, trash, channels)) == 0 {
+		return nil
+	}
+	rows, err := s.shareReported(ctx, list)
 	if err != nil {
 		return err
 	}
@@ -408,30 +429,44 @@ func (s *Service) applyReports(ctx context.Context, st BindingStore, agentID ids
 	if err != nil {
 		return err
 	}
-	for _, id := range channels {
-		c, known := rows[id]
-		stored, bound := ready[id]
-		if !known || !bound || !servedBy(c, agentID) {
-			continue
-		}
-		t, given := trash[id]
-		if err := s.applyReport(ctx, st, id, stored, want[id], t, given); err != nil {
+	for _, id := range reportChanges(rows, ready, agentID, want, trash, channels) {
+		if err := s.applyReport(ctx, st, id, ready[id], want[id], trash); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// reportChanges returns, in the order of channels, the bound forums among rows that agentID serves
+// and whose stored readiness differs from want or whose given folder check differs from the
+// stored one.
+func reportChanges(rows map[ids.ID]ChannelRow, stored map[ids.ID]ReportedBinding, agentID ids.ID, want map[ids.ID]Readiness,
+	trash map[ids.ID]chat.ProjectTrashCheckReport, channels []ids.ID) []ids.ID {
+	var out []ids.ID
+	for _, id := range channels {
+		c, known := rows[id]
+		b, bound := stored[id]
+		if !known || !bound || !servedBy(c, agentID) {
+			continue
+		}
+		t, given := trash[id]
+		if b.Readiness != want[id] || given && (b.Trash == nil || *b.Trash != t) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // applyReport writes the readiness of one bound forum when it differs from stored, and the
 // folder check when it is given and differs.
 func (s *Service) applyReport(ctx context.Context, st BindingStore, id ids.ID, stored ReportedBinding, want Readiness,
-	t chat.ProjectTrashCheckReport, given bool) error {
+	trash map[ids.ID]chat.ProjectTrashCheckReport) error {
 	if stored.Readiness != want {
 		if err := st.SetProjectReady(ctx, id, want); err != nil {
 			return err
 		}
 	}
-	if given && (stored.Trash == nil || *stored.Trash != t) {
+	if t, given := trash[id]; given && (stored.Trash == nil || *stored.Trash != t) {
 		return s.setTrashCheck(ctx, id, t)
 	}
 	return nil
@@ -495,19 +530,15 @@ func servedBy(c ChannelRow, agent ids.ID) bool {
 	return !archived(c) && c.Channel.Operator(c.SpaceDefaultOperatorID).EffectiveAgentID == agent
 }
 
-// shareReported holds the spaces of the reported channels that inherit their operator FOR SHARE
-// and then the channels FOR SHARE, each in ascending id, and returns the channel rows read under
-// these locks; an unknown channel is absent. setChannelOperator and setSpaceOperator update these
-// rows, so a report and an operator change serialize and the effective operator is the one at
-// commit.
-func (s *Service) shareReported(ctx context.Context, channels []ids.ID) (map[ids.ID]ChannelRow, error) {
+// shareReported holds the spaces of the known reported channels list (read without a lock, in
+// ascending id) that inherit their operator FOR SHARE and then the channels FOR SHARE, each in
+// ascending id, and returns the channel rows read under these locks; an unknown channel is absent.
+// setChannelOperator and setSpaceOperator update these rows, so a report and an operator change
+// serialize and the effective operator is the one at commit.
+func (s *Service) shareReported(ctx context.Context, list []ChannelRow) (map[ids.ID]ChannelRow, error) {
 	var spaces []ids.ID
-	for _, id := range channels {
-		c, found, err := s.d.Store.Channel(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if found && c.Channel.OperatorInherit && !c.Channel.SpaceID.IsZero() && !slices.Contains(spaces, c.Channel.SpaceID) {
+	for _, c := range list {
+		if c.Channel.OperatorInherit && !c.Channel.SpaceID.IsZero() && !slices.Contains(spaces, c.Channel.SpaceID) {
 			spaces = append(spaces, c.Channel.SpaceID)
 		}
 	}
@@ -517,8 +548,9 @@ func (s *Service) shareReported(ctx context.Context, channels []ids.ID) (map[ids
 			return nil, err
 		}
 	}
-	out := make(map[ids.ID]ChannelRow, len(channels))
-	for _, id := range channels {
+	out := make(map[ids.ID]ChannelRow, len(list))
+	for _, pre := range list {
+		id := pre.Channel.ID
 		c, found, err := s.d.Store.ShareChannel(ctx, id)
 		if err != nil {
 			return nil, err

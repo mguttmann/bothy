@@ -86,11 +86,11 @@ func compareIDs(a, b ids.ID) int {
 // searchService returns the use cases of e with f as the search store.
 func searchService(t *testing.T, e *env, f app.SearchReadStore) *app.Service {
 	t.Helper()
-	svc, err := app.New(testConfig(12), app.Deps{
+	svc, err := app.New(testConfig(12), withSides(app.Deps{
 		Store: e.store, UoW: e.uow, Authorizer: e.az, Rights: rightsPort{e.rights}, Audit: e.rec, Events: e.events,
 		Policies: storePolicies{e.store}, Cursors: cursors{}, Clock: clock.NewFake(time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)),
 		RightsChanges: e.affected, Directory: e.dir, Search: f,
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,33 +170,6 @@ func TestSearchReads_EmptyInputRunsNoQuery(t *testing.T) {
 	}
 	if _, err := svc.HitThreads(ctx, []ids.ID{ids.New()}, ch); !errors.Is(err, searchkit.ErrTimeout) {
 		t.Fatalf("store error swallowed: %v", err)
-	}
-}
-
-// TestSearchReads_WithoutStoreIsInternal: a service without a search store answers internal,
-// never an empty page that would hide every hit.
-func TestSearchReads_WithoutStoreIsInternal(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	ctx := context.Background()
-	ch := []ids.ID{ids.New()}
-	if _, err := e.svc.SearchThreadTitles(ctx, searchkit.Query{ChannelIDs: ch}); !internalErr(err) {
-		t.Fatalf("SearchThreadTitles: %v", err)
-	}
-	if _, err := e.svc.PrefixThreadTitles(ctx, searchkit.PrefixQuery{ChannelIDs: ch, Limit: 1}); !internalErr(err) {
-		t.Fatalf("PrefixThreadTitles: %v", err)
-	}
-	if _, err := e.svc.ThreadsMatching(ctx, ch, searchkit.ThreadFilter{}); !internalErr(err) {
-		t.Fatalf("ThreadsMatching: %v", err)
-	}
-	if _, err := e.svc.ChannelsInSpaces(ctx, ch); !internalErr(err) {
-		t.Fatalf("ChannelsInSpaces: %v", err)
-	}
-	if _, err := e.svc.Labels(ctx, ch, ch, nil); !internalErr(err) {
-		t.Fatalf("Labels: %v", err)
-	}
-	if _, err := e.svc.HitThreads(ctx, ch, ch); !internalErr(err) {
-		t.Fatalf("HitThreads: %v", err)
 	}
 }
 

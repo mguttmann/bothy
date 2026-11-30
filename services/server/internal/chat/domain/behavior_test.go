@@ -4,6 +4,7 @@ package domain_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -12,9 +13,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 )
 
-// behaviorLimits stand in for channel.prompt_max_bytes and channel.history_backfill_limit_max;
-// the tests derive every boundary from them, never from literals.
-var behaviorLimits = domain.BehaviorLimits{PromptMaxBytes: 16, BackfillMax: 50}
+// behaviorLimits stand in for channel.prompt_max_bytes, channel.history_backfill_limit_max,
+// channel.max_skills and channel.skill_ref_max_bytes; the tests derive every boundary from them,
+// never from literals.
+var behaviorLimits = domain.BehaviorLimits{PromptMaxBytes: 16, BackfillMax: 50, MaxSkills: 3, SkillRefMaxBytes: 8}
 
 // fieldCodes returns pointer:code of every field error, in order.
 func fieldCodes(fs []errs.FieldError) []string {
@@ -29,7 +31,7 @@ func fieldCodes(fs []errs.FieldError) []string {
 func TestValidateBehavior(t *testing.T) {
 	t.Parallel()
 	l := behaviorLimits
-	ok := domain.Behavior{HistoryBackfillLimit: 1, Prompt: "Be kind.", Skills: []string{"support-triage", "faq"}}
+	ok := domain.Behavior{HistoryBackfillLimit: 1, Prompt: "Be kind.", Skills: []string{"triage", "faq"}}
 	for _, c := range []struct {
 		name string
 		edit func(*domain.Behavior)
@@ -54,6 +56,11 @@ func TestValidateBehavior(t *testing.T) {
 		{"bidi control", func(b *domain.Behavior) { b.Skills = []string{"a\u202eb"} }, []string{"/skills/0:invalid_characters"}},
 		{"invalid UTF-8", func(b *domain.Behavior) { b.Skills = []string{"a\xffb"} }, []string{"/skills/0:invalid_characters"}},
 		{"duplicate", func(b *domain.Behavior) { b.Skills = []string{"x", "y", "x"} }, []string{"/skills/2:duplicate"}},
+		{"skills at the count limit", func(b *domain.Behavior) { b.Skills = refs(l.MaxSkills) }, nil},
+		{"one skill above the count limit", func(b *domain.Behavior) { b.Skills = refs(l.MaxSkills + 1) }, []string{"/skills:limit_reached"}},
+		{"skill at the length limit", func(b *domain.Behavior) { b.Skills = []string{strings.Repeat("a", l.SkillRefMaxBytes)} }, nil},
+		{"skill one byte above", func(b *domain.Behavior) { b.Skills = []string{"a", strings.Repeat("a", l.SkillRefMaxBytes+1)} }, []string{"/skills/1:too_long"}},
+		{"skill multi-byte above", func(b *domain.Behavior) { b.Skills = []string{strings.Repeat("ä", l.SkillRefMaxBytes/2) + "a"} }, []string{"/skills/0:too_long"}},
 		{"several failures together", func(b *domain.Behavior) {
 			b.HistoryBackfillLimit = l.BackfillMax + 1
 			b.Prompt = strings.Repeat("a", l.PromptMaxBytes+1)
@@ -68,6 +75,15 @@ func TestValidateBehavior(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
+}
+
+// refs returns n distinct short skill references.
+func refs(n int) []string {
+	out := make([]string, 0, n)
+	for i := range n {
+		out = append(out, "s"+strconv.Itoa(i))
+	}
+	return out
 }
 
 // TestValidateBehavior_NoInputInDetail: no field error repeats the prompt or a skill reference
