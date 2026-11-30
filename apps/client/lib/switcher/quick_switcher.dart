@@ -7,13 +7,17 @@
 /// search assistant (docs/spec/14-search.md 4.10).
 library;
 
+import 'dart:async';
+
 import 'package:design_system/design_system.dart';
+import 'package:domain/domain.dart' show AppConfigValues;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/providers/ports.dart' show appConfigProvider;
 import '../assist/assist_dialog.dart';
 import 'providers.dart';
 import 'switcher_sources.dart';
@@ -87,14 +91,39 @@ class _QuickSwitcherState extends ConsumerState<QuickSwitcher> {
   int _selected = 0;
   List<SwitcherEntry> _rows = const [];
 
+  /// The text the rows are searched for: the field's text once it rested for
+  /// `ui.autocomplete_debounce` (finding #1298), at once when the field is emptied.
+  late String _query = widget.initialQuery;
+  Timer? _wait;
+
+  /// Whether Enter came before the rows of the typed text: the selected row is taken once
+  /// they are there, so Enter never opens a row of an older text.
+  bool _takeWhenReady = false;
+
   @override
   void initState() {
     super.initState();
-    _field.addListener(() => setState(() => _selected = 0));
+    _field.addListener(_onText);
+  }
+
+  void _onText() {
+    setState(() => _selected = 0);
+    final text = _field.text;
+    _wait?.cancel();
+    if (text == _query) return;
+    final delay = ref.read(appConfigProvider).autocompleteDebounce;
+    if (text.trim().isEmpty || delay <= Duration.zero) {
+      setState(() => _query = text);
+      return;
+    }
+    _wait = Timer(delay, () {
+      if (mounted) setState(() => _query = _field.text);
+    });
   }
 
   @override
   void dispose() {
+    _wait?.cancel();
     _field.dispose();
     _fieldFocus.dispose();
     super.dispose();
@@ -128,6 +157,14 @@ class _QuickSwitcherState extends ConsumerState<QuickSwitcher> {
   }
 
   void _takeSelected() {
+    if (_field.text != _query) {
+      _wait?.cancel();
+      setState(() {
+        _query = _field.text;
+        _takeWhenReady = true;
+      });
+      return;
+    }
     if (_selected < _rows.length) {
       _take(_rows[_selected]);
     } else if (_canAsk) {
@@ -180,7 +217,15 @@ class _QuickSwitcherState extends ConsumerState<QuickSwitcher> {
         .watch(switcherCurrentChannelProvider(widget.location))
         .value;
     final loading = ref.watch(switcherLocalDataProvider(current)) == null;
-    _rows = ref.watch(switcherRowsProvider(_field.text, _filter, current));
+    _rows = ref.watch(switcherRowsProvider(_query, _filter, current));
+    if (_takeWhenReady &&
+        !loading &&
+        !ref.watch(switcherThreadMatchesProvider(_query)).isLoading) {
+      _takeWhenReady = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _takeSelected();
+      });
+    }
     if (_selected >= _selectable) _selected = 0;
     return Dialog(
       key: const ValueKey('switcher.dialog'),

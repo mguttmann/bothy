@@ -9,6 +9,7 @@
 // One file per theme keeps each file below repo.max_file_kb.
 
 import 'package:alchemist/alchemist.dart';
+import 'package:client/sidebar/sidebar_actions.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:client/sidebar/sidebar_model.dart';
 import 'package:client/sidebar/sidebar_order.dart';
@@ -212,14 +213,16 @@ void main() {
                 ownName: 'Alex',
                 selectedChannel: channelId(9),
                 selectedThread: threadId(1),
-                onOpenThread: (_) {},
-                onToggleGroup: (_, _) {},
-                onAdd: (_) {},
-                onToggle: (_, _) {},
-                onMove: (_, _) {},
-                onOpenChannel: (_) {},
                 onSettings: () {},
                 onLogout: () {},
+                actions: SidebarActions(
+                  onOpenThread: (_) {},
+                  onToggleGroup: (_, _) {},
+                  onAdd: (_) {},
+                  onToggle: (_, _) {},
+                  onMove: (_, _) {},
+                  onOpenChannel: (_) {},
+                ),
               ),
             ),
           ),

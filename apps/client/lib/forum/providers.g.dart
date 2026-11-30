@@ -148,22 +148,76 @@ final class StoredChannelFamily extends $Family
   String toString() => r'storedChannelProvider';
 }
 
-/// The stored threads of [channelId].
+/// Every stored thread by channel, latest activity first within a channel (finding #1152):
+/// the one database stream behind [forumThreadsProvider] of every channel, so a stored message
+/// costs the same reads whatever the number of channels (`ThreadsDao.watchByChannel`).
+
+@ProviderFor(storedThreadsByChannel)
+final storedThreadsByChannelProvider = StoredThreadsByChannelProvider._();
+
+/// Every stored thread by channel, latest activity first within a channel (finding #1152):
+/// the one database stream behind [forumThreadsProvider] of every channel, so a stored message
+/// costs the same reads whatever the number of channels (`ThreadsDao.watchByChannel`).
+
+final class StoredThreadsByChannelProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<ChannelId, List<Thread>>>,
+          Map<ChannelId, List<Thread>>,
+          Stream<Map<ChannelId, List<Thread>>>
+        >
+    with
+        $FutureModifier<Map<ChannelId, List<Thread>>>,
+        $StreamProvider<Map<ChannelId, List<Thread>>> {
+  /// Every stored thread by channel, latest activity first within a channel (finding #1152):
+  /// the one database stream behind [forumThreadsProvider] of every channel, so a stored message
+  /// costs the same reads whatever the number of channels (`ThreadsDao.watchByChannel`).
+  StoredThreadsByChannelProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'storedThreadsByChannelProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$storedThreadsByChannelHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<Map<ChannelId, List<Thread>>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<Map<ChannelId, List<Thread>>> create(Ref ref) {
+    return storedThreadsByChannel(ref);
+  }
+}
+
+String _$storedThreadsByChannelHash() =>
+    r'e80ed53e38a6ee37cd08f3c2d4d2ac8e1ee6ff15';
+
+/// The stored threads of [channelId], latest activity first; empty while they load. Selected
+/// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+/// because the stream keeps the list of an unchanged channel.
 
 @ProviderFor(forumThreads)
 final forumThreadsProvider = ForumThreadsFamily._();
 
-/// The stored threads of [channelId].
+/// The stored threads of [channelId], latest activity first; empty while they load. Selected
+/// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+/// because the stream keeps the list of an unchanged channel.
 
 final class ForumThreadsProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<List<Thread>>,
-          List<Thread>,
-          Stream<List<Thread>>
-        >
-    with $FutureModifier<List<Thread>>, $StreamProvider<List<Thread>> {
-  /// The stored threads of [channelId].
+    extends $FunctionalProvider<List<Thread>, List<Thread>, List<Thread>>
+    with $Provider<List<Thread>> {
+  /// The stored threads of [channelId], latest activity first; empty while they load. Selected
+  /// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+  /// because the stream keeps the list of an unchanged channel.
   ForumThreadsProvider._({
     required ForumThreadsFamily super.from,
     required String super.argument,
@@ -187,14 +241,21 @@ final class ForumThreadsProvider
 
   @$internal
   @override
-  $StreamProviderElement<List<Thread>> $createElement(
-    $ProviderPointer pointer,
-  ) => $StreamProviderElement(pointer);
+  $ProviderElement<List<Thread>> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
 
   @override
-  Stream<List<Thread>> create(Ref ref) {
+  List<Thread> create(Ref ref) {
     final argument = this.argument as String;
     return forumThreads(ref, argument);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<Thread> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<Thread>>(value),
+    );
   }
 
   @override
@@ -208,12 +269,14 @@ final class ForumThreadsProvider
   }
 }
 
-String _$forumThreadsHash() => r'c4998477dc927b00976bcfdcb44ef4d44c3d55a6';
+String _$forumThreadsHash() => r'80c1c3c803fbcd905edd35adad057d24393232d6';
 
-/// The stored threads of [channelId].
+/// The stored threads of [channelId], latest activity first; empty while they load. Selected
+/// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+/// because the stream keeps the list of an unchanged channel.
 
 final class ForumThreadsFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<List<Thread>>, String> {
+    with $FunctionalFamilyOverride<List<Thread>, String> {
   ForumThreadsFamily._()
     : super(
         retry: null,
@@ -223,7 +286,9 @@ final class ForumThreadsFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The stored threads of [channelId].
+  /// The stored threads of [channelId], latest activity first; empty while they load. Selected
+  /// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+  /// because the stream keeps the list of an unchanged channel.
 
   ForumThreadsProvider call(String channelId) =>
       ForumThreadsProvider._(argument: channelId, from: this);
@@ -316,22 +381,75 @@ final class ForumTagsFamily extends $Family
   String toString() => r'forumTagsProvider';
 }
 
-/// The stored runs of [channelId].
+/// Every stored run by channel in queue order (finding #1152): the one database stream behind
+/// [channelRunsProvider] of every channel (`RunsDao.watchByChannel`).
+
+@ProviderFor(storedRunsByChannel)
+final storedRunsByChannelProvider = StoredRunsByChannelProvider._();
+
+/// Every stored run by channel in queue order (finding #1152): the one database stream behind
+/// [channelRunsProvider] of every channel (`RunsDao.watchByChannel`).
+
+final class StoredRunsByChannelProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<ChannelId, List<RunSummary>>>,
+          Map<ChannelId, List<RunSummary>>,
+          Stream<Map<ChannelId, List<RunSummary>>>
+        >
+    with
+        $FutureModifier<Map<ChannelId, List<RunSummary>>>,
+        $StreamProvider<Map<ChannelId, List<RunSummary>>> {
+  /// Every stored run by channel in queue order (finding #1152): the one database stream behind
+  /// [channelRunsProvider] of every channel (`RunsDao.watchByChannel`).
+  StoredRunsByChannelProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'storedRunsByChannelProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$storedRunsByChannelHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<Map<ChannelId, List<RunSummary>>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<Map<ChannelId, List<RunSummary>>> create(Ref ref) {
+    return storedRunsByChannel(ref);
+  }
+}
+
+String _$storedRunsByChannelHash() =>
+    r'19b67da1c4a108c8aff36972515f9a0563391cc9';
+
+/// The stored runs of [channelId] in queue order; empty while they load. Selected from
+/// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
 @ProviderFor(channelRuns)
 final channelRunsProvider = ChannelRunsFamily._();
 
-/// The stored runs of [channelId].
+/// The stored runs of [channelId] in queue order; empty while they load. Selected from
+/// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
 final class ChannelRunsProvider
     extends
         $FunctionalProvider<
-          AsyncValue<List<RunSummary>>,
           List<RunSummary>,
-          Stream<List<RunSummary>>
+          List<RunSummary>,
+          List<RunSummary>
         >
-    with $FutureModifier<List<RunSummary>>, $StreamProvider<List<RunSummary>> {
-  /// The stored runs of [channelId].
+    with $Provider<List<RunSummary>> {
+  /// The stored runs of [channelId] in queue order; empty while they load. Selected from
+  /// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
   ChannelRunsProvider._({
     required ChannelRunsFamily super.from,
     required String super.argument,
@@ -355,14 +473,21 @@ final class ChannelRunsProvider
 
   @$internal
   @override
-  $StreamProviderElement<List<RunSummary>> $createElement(
-    $ProviderPointer pointer,
-  ) => $StreamProviderElement(pointer);
+  $ProviderElement<List<RunSummary>> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
 
   @override
-  Stream<List<RunSummary>> create(Ref ref) {
+  List<RunSummary> create(Ref ref) {
     final argument = this.argument as String;
     return channelRuns(ref, argument);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<RunSummary> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<RunSummary>>(value),
+    );
   }
 
   @override
@@ -376,12 +501,13 @@ final class ChannelRunsProvider
   }
 }
 
-String _$channelRunsHash() => r'8e5a9179db89f17e48eb21ec82b73d49da057e51';
+String _$channelRunsHash() => r'72f592b3b2189e9bdf8f9bfecc4424261e0bc2ce';
 
-/// The stored runs of [channelId].
+/// The stored runs of [channelId] in queue order; empty while they load. Selected from
+/// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
 final class ChannelRunsFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<List<RunSummary>>, String> {
+    with $FunctionalFamilyOverride<List<RunSummary>, String> {
   ChannelRunsFamily._()
     : super(
         retry: null,
@@ -391,7 +517,8 @@ final class ChannelRunsFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The stored runs of [channelId].
+  /// The stored runs of [channelId] in queue order; empty while they load. Selected from
+  /// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
   ChannelRunsProvider call(String channelId) =>
       ChannelRunsProvider._(argument: channelId, from: this);
@@ -1239,7 +1366,7 @@ final class PostListProvider
   }
 }
 
-String _$postListHash() => r'610e113eedb440268c0a9d6a637ff6fbc346b63d';
+String _$postListHash() => r'f576f9470e413a6ffaba20af8cb210ef2540475f';
 
 /// The post list of [channelId] with [filter] (`buildPostList`); null while the channel is
 /// not stored.

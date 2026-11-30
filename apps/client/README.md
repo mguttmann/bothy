@@ -1131,9 +1131,16 @@ answers with the note "Messages stored only on this device"; the server's hits r
 The index holds the cached messages,
 thread titles and, filled by `SearchIndexFeed`, transcripts; a removed target (04 8.3) and a
 wipe take its rows with them. The quick switcher D6 lists spaces, channels, people, agents and
-commands from the local database and thread titles by prefix, also from `searchThreadTitles`,
-with the recently visited targets of this device first (local-only table `recent_targets`, never
-synchronized) and at most `ui.quick_switch_max_results` rows. Mentions list `listMyMentions` and
+commands from the local database and thread titles by word prefix, also from
+`searchThreadTitles`, with the recently visited targets of this device first (local-only table
+`recent_targets`, never synchronized) and at most `ui.quick_switch_max_results` rows. The local
+titles come from one query over the thread titles of that index with the limit
+(`ThreadsDao.watchTitleMatches`), not from a stream per channel, and the typed text is searched
+once it rested for `ui.autocomplete_debounce`. The sidebar and the post lists read the threads
+and runs of every channel from one stream each (`ThreadsDao.watchByChannel`,
+`RunsDao.watchByChannel`), which keeps the list of an unchanged channel; the row models are equal
+by value, the tree's actions are one `SidebarActions` object, and a row whose data did not change
+is not built again (`SidebarMemo`). Mentions list `listMyMentions` and
 jump to `/t/<thread>?m=<message>`. "Running now" D10 loads `listActiveRuns` once into the local
 `runs` table and then follows `run.state_changed`; Stop shows only where the server reported the
 level `trigger` and the person started the run or holds `manage`, and goes through the outbox;

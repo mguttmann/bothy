@@ -368,6 +368,95 @@ void main() {
     });
   });
 
+  group('local threads (finding #1298)', () {
+    /// The rows for [query] in a database with [channels] channels of three spaces, each with
+    /// two threads titled "Gateway <n>" and "Notes <n>", once there are [rows] of them, and the
+    /// number of provider elements the rows needed.
+    Future<(List<SwitcherEntry>, int)> rowsOf(
+      String query, {
+      required int channels,
+      required int rows,
+    }) async {
+      final db = openInMemoryForTests(clock: () => t0);
+      addTearDown(db.close);
+      for (var sp = 1; sp <= 3; sp++) {
+        await db.structureDao.upsertSpaceIfNewer(space(sp));
+      }
+      for (var n = 1; n <= channels; n++) {
+        await db.structureDao.upsertChannelIfNewer(
+          channel(n, spaceN: 1 + n % 3, name: 'room-$n'),
+        );
+        for (final (i, title) in ['Gateway $n', 'Notes $n'].indexed) {
+          final t = thread(
+            2 * n + i,
+            channelN: n,
+            title: title,
+            activeMinutes: n,
+          );
+          await db.threadsDao.upsertIfNewer(t);
+          await db.searchDao.indexThreadTitle(t);
+        }
+      }
+      final added = _AddedProviders();
+      final c = ProviderContainer(
+        observers: [added],
+        overrides: [
+          localDatabaseProvider.overrideWithValue(db),
+          syncEngineProvider.overrideWithValue(null),
+          connectionStateProvider.overrideWith(
+            (ref) =>
+                Stream.value(const ConnectionState(ConnectionPhase.offline)),
+          ),
+          threadTitleSearchProvider.overrideWithValue(null),
+          appPortsProvider.overrideWithValue(
+            testPorts(
+              dataRoot: io.Directory.systemTemp,
+              clock: TestClock(t0),
+              config: {...fastConfig, 'ui.quick_switch_max_results': '3'},
+            ),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(
+        switcherRowsProvider(query, SwitcherFilter.all, null),
+        (_, _) {},
+      );
+      final until = DateTime.now().add(testPatience);
+      final local = c.listen(switcherLocalDataProvider(null), (_, _) {});
+      while ((sub.read().length < rows ||
+              local.read() == null ||
+              local.read()!.channels.length < channels) &&
+          DateTime.now().isBefore(until)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      return (sub.read(), added.count);
+    }
+
+    test(
+      'the matching threads, latest activity first, at most the limit',
+      () async {
+        final (found, _) = await rowsOf('gate', channels: 6, rows: 3);
+        expect(ids(found), [
+          'thread.${threadId(12).value}',
+          'thread.${threadId(10).value}',
+          'thread.${threadId(8).value}',
+        ]);
+      },
+    );
+
+    test(
+      'no stream per channel: the providers do not grow with the channels',
+      () async {
+        final (few, small) = await rowsOf('gate', channels: 2, rows: 2);
+        final (many, large) = await rowsOf('gate', channels: 30, rows: 3);
+        expect(few, hasLength(2));
+        expect(many, hasLength(3));
+        expect(large, small);
+      },
+    );
+  });
+
   group('overlay', () {
     late ColumnHost host;
     late ScriptedTitles titles;
@@ -391,12 +480,15 @@ void main() {
         await db.structureDao.upsertChannelIfNewer(
           channel(3, name: 'service-desk'),
         );
-        await db.threadsDao.upsertIfNewer(
+        // As `storeThread` of the engine: the thread and its title in the offline index,
+        // which the switcher searches (finding #1298).
+        for (final t in [
           thread(1, channelN: 2, title: 'Gateway: resume after network change'),
-        );
-        await db.threadsDao.upsertIfNewer(
           thread(2, channelN: 1, title: 'Release notes'),
-        );
+        ]) {
+          await db.threadsDao.upsertIfNewer(t);
+          await db.searchDao.indexThreadTitle(t);
+        }
         await db.principalsDao.put(person(sam, 'Sam'));
         await db.recentTargetsDao.visit(
           RecentTargetKind.channel,
@@ -483,6 +575,11 @@ void main() {
         find.byKey(const ValueKey('switcher.field')),
         text,
       );
+      // The rows follow once the text rested for `ui.autocomplete_debounce`.
+      await tester.pump(
+        AppConfig.defaults().autocompleteDebounce +
+            const Duration(milliseconds: 1),
+      );
       await host.settle(tester);
     }
 
@@ -534,6 +631,58 @@ void main() {
           'switcher.row.thread.${threadId(40).value}',
         ]);
         expect(titles.queries, contains('gate'));
+        await host.dispose(tester);
+      },
+    );
+
+    testWidgets('the rows wait until the typing rests for the debounce', (
+      tester,
+    ) async {
+      await open(tester, phase: ConnectionPhase.live);
+      final field = find.byKey(const ValueKey('switcher.field'));
+      final rest = AppConfig.defaults().autocompleteDebounce;
+      for (final text in ['g', 'ga', 'gat', 'gate']) {
+        await tester.enterText(field, text);
+        await tester.pump(rest ~/ 2);
+      }
+      await host.settle(tester);
+      // Still the rows of the empty field (the recent targets); nothing asked yet.
+      expect(titles.queries, isEmpty);
+      expect(rowKeys(tester), [
+        'switcher.row.thread.${threadId(2).value}',
+        'switcher.row.channel.${channelId(3).value}',
+      ]);
+      await tester.pump(rest);
+      await pumpUntil(
+        tester,
+        () => rowKeys(tester).length == 2 && titles.queries.isNotEmpty,
+        what: 'the rows of the rested text',
+      );
+      expect(titles.queries, ['gate']);
+      expect(rowKeys(tester).first, 'switcher.row.thread.${threadId(1).value}');
+      await host.dispose(tester);
+    });
+
+    testWidgets(
+      'Enter before the debounce takes the first row of the typed text',
+      (tester) async {
+        await open(tester);
+        await tester.enterText(
+          find.byKey(const ValueKey('switcher.field')),
+          'service',
+        );
+        await tester.pump();
+        // The rows still show the empty field, the recent thread first; Enter waits for the rows
+        // of "service", whose first is the recent channel service-desk.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await pumpUntil(
+          tester,
+          () =>
+              find.byKey(const ValueKey('switcher.dialog')).evaluate().isEmpty,
+          what: 'the close',
+        );
+        await host.settle(tester);
+        expect(host.visited.last, '/c/${channelId(3).value}');
         await host.dispose(tester);
       },
     );
@@ -660,6 +809,8 @@ void main() {
               find.byKey(const ValueKey('assist.dialog')).evaluate().isNotEmpty,
           what: 'the search assistant',
         );
+        // `type` let the switcher's open transition finish; its close takes as long.
+        await tester.pump(const Duration(milliseconds: 300));
         await host.settle(tester);
         expect(find.byKey(const ValueKey('switcher.dialog')), findsNothing);
         expect(assist.questions, ['takeover of the tool']);
@@ -701,6 +852,17 @@ void main() {
       await host.dispose(tester);
     });
   });
+}
+
+/// Counts the distinct providers a container creates (a family member per argument).
+final class _AddedProviders extends ProviderObserver {
+  final Set<Object> _seen = {};
+
+  int get count => _seen.length;
+
+  @override
+  void didAddProvider(ProviderObserverContext context, Object? value) =>
+      _seen.add(context.provider);
 }
 
 /// The name of the selected filter chip (`switcher.filter.<name>`).

@@ -303,6 +303,11 @@ final class StructureDao {
         spaceId == null ? t.spaceId.isNull() : t.spaceId.equals(spaceId.value),
   ).watch();
 
+  /// Every stored channel, direct messages included, in their order, on every change: one
+  /// stream for the quick switcher instead of one per space (finding #1298).
+  Stream<List<Channel>> watchAllChannels() =>
+      _channelQuery((_) => const Constant(true)).watch();
+
   Selectable<Channel> _channelQuery(
     Expression<bool> Function($ChannelsTable) filter,
   ) {
