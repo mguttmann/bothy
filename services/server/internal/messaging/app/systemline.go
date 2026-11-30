@@ -70,11 +70,11 @@ func (s *Service) AppendSystemLine(ctx context.Context, l messaging.SystemLine) 
 	return m, nil
 }
 
-// AppendSystemNote writes the note of a wake-up end or an ended chain of autonomous inputs
-// (docs/spec/09-agents.md 5.8.4, 5.8.6, AR-04) inside the caller's unit of work: a message with
-// origin system and kind text whose content names the label and the reason, silent, authored by
-// the agent, appended like a system line without reopening a closed thread. It never triggers
-// (origin system, 09 3.2) and creates no hint (13 section 2: origin system); message.created and
+// AppendSystemNote implements messaging.Messages: it writes the note of a wake-up end or an ended
+// chain of autonomous inputs (docs/spec/09-agents.md 5.8.4, 5.8.6, AR-04) inside the caller's unit
+// of work: a message with origin system and kind text whose content names the label and the
+// reason, silent, authored by the agent, appended like a system line without reopening a closed
+// thread. It never triggers (origin system, 09 3.2) and creates no hint (13 section 2: origin system); message.created and
 // MessagePosted follow as for every message. The text is the server's own English line (ruling
 // D-AR-04-6: 03 messages.system_code is a closed list of the core contract that has no code with
 // parameters). It returns the id and the thread_seq of the note.

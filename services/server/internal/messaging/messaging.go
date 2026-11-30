@@ -460,10 +460,11 @@ type PreviewMessage struct {
 	TeamHandle string
 }
 
-// Messages is the incoming port of sending (M1-56) and reading (M1-57). The caller a is the principal of the request;
-// errors are kernel/errs errors, and an unknown and an invisible thread or channel give the same
-// 404 not_found.
-type Messages interface {
+// MessageRequests are the operations of Messages that authorize for the principal of the request
+// (a for Create and CreateThread, the principal of ctx for the others): the REST handlers hold only
+// this port. Errors are kernel/errs errors, and an unknown and an invisible thread or channel give
+// the same 404 not_found.
+type MessageRequests interface {
 	// Create sends a message into a thread (message.create, 04 section 5.1): idempotent by the
 	// author and client_msg_id, with the gapless thread_seq, the origin of the principal kind,
 	// resolved mentions and, in a closed thread, the reopen with its system line. It publishes
@@ -516,6 +517,17 @@ type Messages interface {
 	// (message.revisions.read, M1-58); a deleted message has none. Errors: 404 for a missing or
 	// invisible message.
 	Revisions(ctx context.Context, messageID ids.ID) ([]RevisionView, error)
+}
+
+// Messages is the incoming port of sending (M1-56) and reading (M1-57): the authorizing
+// operations of MessageRequests, which the REST handlers hold alone, and the operations below for
+// runs, notify and search, each of which cuts its own narrow interface
+// (AUD-PKG-Q05-server-chat-messaging-search). Of those, ContextWindow and ContextMessage filter
+// with message.read; every other one never authorizes, its caller decided. Errors are
+// kernel/errs errors.
+type Messages interface {
+	MessageRequests
+
 	// SetTriggerState sets trigger_state, trigger_state_reason and trigger_state_at of a triggering
 	// message for runs (M2-05, 09 section 6). It never authorizes: the caller (runs) decided. It
 	// runs only inside the caller's unit of work. The same state and reason as stored write nothing
@@ -637,6 +649,18 @@ type Messages interface {
 	//
 	//	m, err := msgs.AppendSystemLine(ctx, messaging.SystemLine{ThreadID: th, AuthorID: agent, Code: "agent_session.resume_failed"})
 	AppendSystemLine(ctx context.Context, l SystemLine) (Message, error)
+	// AppendSystemNote writes the note of a wake-up end or an ended chain of autonomous inputs (09
+	// 5.8.4) and the notes of a team, inside the caller's unit of work: a message with origin system
+	// and kind text with the server's own English text, silent, authored by authorID, appended
+	// like a system line without reopening a closed thread. It never triggers and creates no hint;
+	// message.created and MessagePosted follow as for every message. It never authorizes: the
+	// caller (runs) decided. It returns the id and the thread_seq of the note. Errors: internal
+	// outside a unit of work or for an empty or oversized text; the errors of chat and the store.
+	//
+	// Example:
+	//
+	//	id, seq, err := msgs.AppendSystemNote(ctx, thread, agent, "Wake-up 'CI of #123' expired: its deadline passed before it could fire")
+	AppendSystemNote(ctx context.Context, threadID, authorID ids.ID, text string) (ids.ID, int64, error)
 	// ContextWindow returns the messages of a run context window (M2-13 design note 3): the newest
 	// q.Limit messages of q.ThreadID strictly between q.AfterSeq and q.BeforeSeq, without
 	// tombstones and without q.ExcludeAuthorID, ascending, with full content (never cut at
