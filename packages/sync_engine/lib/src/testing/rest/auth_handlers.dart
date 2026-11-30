@@ -126,8 +126,11 @@ void registerAuthHandlers(RestFake rest, {required Duration accessTokenTtl}) {
     })
     ..handle('completePairing', (r) {
       final pairing = world.pairings[r.json['pairing_id']];
-      if (pairing == null) throw const FakeProblem(404, 'not_found');
-      if (pairing.state == 'expired' || pairing.state == 'completed') {
+      // As the server (identity completeStep): an unknown pairing is `410 gone` like an
+      // ended one; the operation lists no 404.
+      if (pairing == null ||
+          pairing.state == 'expired' ||
+          pairing.state == 'completed') {
         throw const FakeProblem(410, 'gone');
       }
       if (r.proofJkt != pairing.jkt) {

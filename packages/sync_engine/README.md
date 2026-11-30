@@ -670,7 +670,7 @@ frames of the terminal stream (`hello` before it is sent; an `identify` that bre
 `x-problem-codes` with exactly its status, repeat status and code in `status` and `type`, and a
 `4xx` must be listed by the operation (only a `5xx` falls to `default`); the statuses the server
 answers although the contract misses them are listed in `undocumentedServerStatuses`
-(`rest_fake.dart`; today `createGrant` `404`), and a test fails once the contract lists one. A
+(`rest_fake.dart`; today `addOwner` `404`, `cancelRun` `409` and `createGrant` `404`), and a test fails once the contract lists one. A
 handler that plays a server without the operation throws `FakeUnknownRoute` (an unknown path,
 outside the operation's contract). The validator checks the keywords and formats of
 `ContractSchemas.checkedKeywords` and `checkedFormats` and ignores only the annotations;

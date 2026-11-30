@@ -142,6 +142,11 @@ final class FakeUnknownRoute implements Exception {
 /// contract, not of the fake). Each entry names the server rule; `contract_test.dart` fails
 /// once the contract lists the status, so the entry is removed then.
 const Map<String, Set<int>> undocumentedServerStatuses = {
+  // identity/app/owners.go `AddOwner`: an unknown person is `404 not_found`
+  // (`checkThenFound`).
+  'addOwner': {404},
+  // runs/app/cancel.go: an ended run cannot be cancelled, `409 invalid_state_transition`.
+  'cancelRun': {409},
   // authz/resolvei1.go: an ID of `resolve_i1` without an agents row is `404 not_found`, and
   // so is an unknown target (10 11).
   'createGrant': {404},
