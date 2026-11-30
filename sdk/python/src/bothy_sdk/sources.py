@@ -527,9 +527,12 @@ class PollingSource(_WindowedSource):
     async def _wait(self, seconds: float) -> None:
         sleeper = asyncio.create_task(self.clock.sleep(seconds))
         stopper = asyncio.create_task(self._stopped.wait())
-        _, pending = await asyncio.wait({sleeper, stopper}, return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
+        try:
+            await asyncio.wait({sleeper, stopper}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            # Also when the wait itself is cancelled (the source closes): nothing outlives it.
+            sleeper.cancel()
+            stopper.cancel()
 
     async def _beat(self) -> None:
         interval = self.settings.poll_interval

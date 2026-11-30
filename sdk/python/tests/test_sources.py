@@ -515,3 +515,20 @@ async def test_polling_survives_a_second_dpop_nonce_challenge() -> None:
         assert [e.seq for e in running.envelopes()] == [3]
         assert source.close_reason is None
         await running.stop(clock)
+
+
+async def test_a_cancelled_wait_leaves_no_task_behind() -> None:
+    # Cancelling the iteration (the adapter closes) must cancel the wait's sleep and stop
+    # watcher too (finding sdk-python-7).
+    clock = FakeClock()
+    settings = SdkSettings()
+    async with _client(clock, _Responder(clock, []), settings) as client:
+        source = PollingSource(client, CONSUMER, settings=settings, clock=clock)
+        before = len(asyncio.all_tasks())
+        task = asyncio.ensure_future(source._wait(100))
+        await eventually(lambda: clock.sleepers == 1, "the wait")
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await eventually(lambda: clock.sleepers == 0, "the sleep cancelled")
+        await eventually(lambda: len(asyncio.all_tasks()) == before, "no helper task left")
