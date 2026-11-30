@@ -27,6 +27,7 @@ import asyncio
 import base64
 import contextlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -106,14 +107,27 @@ def _turn_file(state: Path, run_id: UUID, folder: Path) -> ComputerPaths:
 
 
 def _holders(*roots: Path) -> list[Path]:
-    """Every file under ``roots`` that holds the image: its bytes or its base64 text."""
+    """Every file under ``roots`` that holds the image: its bytes or its base64 text.
+
+    The CLI keeps writing its own files meanwhile: a background session fetches the official
+    plugin marketplace into ``plugins/marketplaces/<name>.staging`` and renames it, so a file or
+    folder found by the walk may be gone when it is read. Such a file holds no image of the
+    turn and is skipped; ``os.walk`` leaves out a folder that vanished (issue #1657 follow-up,
+    the FileNotFoundError of the CI job on main a1747d6ea).
+    """
     data = image_mcp.png()
     needles = (image_mcp.SENTINEL, base64.b64encode(data)[:64])
     found = []
     for root in roots:
-        for path in root.rglob("*"):
-            if path.is_file() and not path.is_symlink():
-                content = path.read_bytes()
+        for folder, _, names in os.walk(root):
+            for name in names:
+                path = Path(folder) / name
+                if path.is_symlink() or not path.is_file():
+                    continue
+                try:
+                    content = path.read_bytes()
+                except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+                    continue
                 if any(n in content for n in needles):
                     found.append(path)
     return found
