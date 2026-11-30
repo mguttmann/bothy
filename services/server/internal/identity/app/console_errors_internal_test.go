@@ -490,6 +490,24 @@ func TestConsoleAuthenticateErrors(t *testing.T) {
 		_, err := c.Authenticate(context.Background(), consoleCreds())
 		wantStoreDown(t, err)
 	})
+	// Issue 1545: an unknown value may be the one before a step-up rotated it; its refusal must
+	// not remove the new value from the browser.
+	t.Run("unknown value keeps the cookie", func(t *testing.T) {
+		t.Parallel()
+		c, _ := newTestConsole(t)
+		_, err := c.Authenticate(context.Background(), consoleCreds())
+		if got := problemOf(t, err, errs.CodeUnauthenticated).Headers.Get(headerSetCookie); got != "" {
+			t.Fatalf("Set-Cookie = %q, want none", got)
+		}
+	})
+	t.Run("session of an app", func(t *testing.T) {
+		t.Parallel()
+		c, f := newTestConsole(t)
+		f.store.st, f.store.found = openConsoleState(), true
+		f.store.st.Session.Component = identity.ComponentApp
+		_, err := c.Authenticate(context.Background(), consoleCreds())
+		wantClearingCookie(t, problemOf(t, err, errs.CodeUnauthenticated))
+	})
 	t.Run("inactive device", func(t *testing.T) {
 		t.Parallel()
 		c, f := newTestConsole(t)
