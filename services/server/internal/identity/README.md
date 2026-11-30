@@ -745,7 +745,10 @@ is the runner (docs/decisions.d/A1-01.md D-A1-01-4).
 - `adapters/oidc`: the provider client over `platform/egress` (one client per provider; the host
   policy allows the issuer host, then the hosts of `token_endpoint` and `jwks_uri` of the checked
   discovery document), discovery and JWKS cached for `auth.oidc_jwks_cache_ttl` with single-flight
-  loads and one forced reload for an unknown `kid`, the token request with `client_secret_basic`
+  loads and one forced reload for an unknown `kid` (a waiting login waits only as long as its own
+  context; a failed load is remembered for `egress.timeout`, and a document or key set past its
+  TTL keeps serving while loads fail, for at most one more `auth.oidc_jwks_cache_ttl`; a deleted
+  provider drops its cache; AUD-PKG-Q17-server-identity-authz-audit), the token request with `client_secret_basic`
   or `private_key_jwt` (`PS256`, `RS256` or `ES256` client assertion with `kid` and `x5t#S256`,
   lifetime `auth.oidc_client_assertion_ttl`) and the JWS check of the ID token through
   `kernel/jose`. `adapters/oidc/oidctest` is the fake identity provider of the tests; the binary
