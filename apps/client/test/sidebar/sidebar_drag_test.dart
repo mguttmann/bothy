@@ -6,6 +6,7 @@
 // never lands in another parent; at an automatic level nothing moves and a note says why; the
 // row menus and the screen reader actions move one place up or down.
 
+import 'package:client/sidebar/sidebar_actions.dart';
 import 'package:client/sidebar/sidebar_arrange.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:client/sidebar/sidebar_model.dart';
@@ -88,17 +89,19 @@ Future<Moves> pumpSidebar(
     SidebarView(
       productName: 'Team Chat',
       nodes: nodes(),
-      onToggle: (_, _) {},
-      onMove: (s, to) => moves.spaces.add((s, to)),
-      onOpenChannel: (_) {},
       onSettings: () {},
       onLogout: () {},
-      onOpenThread: (_) {},
-      onToggleGroup: (_, _) {},
       holdMode: holdMode,
       arrangement: arrangement,
-      onMoveChannel: (s, c, to) => moves.channels.add((s, c, to)),
-      onMoveThread: (f, t, to) => moves.threads.add((f, t, to)),
+      actions: SidebarActions(
+        onToggle: (_, _) {},
+        onMove: (s, to) => moves.spaces.add((s, to)),
+        onOpenChannel: (_) {},
+        onOpenThread: (_) {},
+        onToggleGroup: (_, _) {},
+        onMoveChannel: (s, c, to) => moves.channels.add((s, c, to)),
+        onMoveThread: (f, t, to) => moves.threads.add((f, t, to)),
+      ),
     ),
     locale: locale,
   );

@@ -43,3 +43,12 @@ them along.
 - `clearKeptHome` (`test/platform/os_test.go`) only logs an entry of a kept home it cannot
   remove, so a kept account can start the next test with that entry; no such error has appeared
   in a run yet (CodeRabbit on #1816).
+- `TestPipeWaitsForTheNextClientBetweenAccepts` keeps the first connection open, so on the old
+  code its second dial meets a busy instance and fails only after `testkit.Patience`; closing the
+  first connection before the second dial would fail at once with the error of run 46345351097
+  (red team of 961c1370e).
+- The comment of `winpipe.(*Listener).Accept` still says "a fresh instance"; since V1-13/25 it is
+  mostly the instance `prepareNext` created (red team of 961c1370e).
+- `config.keepOwner` needs SeRestorePrivilege when the replaced configuration belongs to SYSTEM,
+  TrustedInstaller or another account; `session-user add` and `remove` then fail and leave the old
+  file. `install` always gives it Administrators (red team of e201e43f7).

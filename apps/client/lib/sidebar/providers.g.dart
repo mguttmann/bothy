@@ -295,7 +295,7 @@ final class ChannelActivityOfProvider
   }
 }
 
-String _$channelActivityOfHash() => r'91ca55879a2e359fdbbbc06528f2c69586d28e58';
+String _$channelActivityOfHash() => r'c08bd77d4a306c866551588be6c1bce390960c77';
 
 /// The activity of the channel [channelId] (01 6.16 item 4, D-M4-51-4): the newest
 /// `last_activity_at` of its stored threads, the main history included, else its creation time;
@@ -1071,7 +1071,7 @@ final class ChannelStatusesProvider
   }
 }
 
-String _$channelStatusesHash() => r'5891646ef1477b5960d6166594080224e3d4010f';
+String _$channelStatusesHash() => r'9aa93807e01dbbc0c18a731e6c321f31f97f13ad';
 
 /// The unseen status of every chat of [channelId] that has one (01 6.17; `unseenStatuses`): its
 /// stored runs, the chats open on this device, the seen marks of this device, the person's read
@@ -1167,7 +1167,7 @@ final class ChannelThreadsProvider
   }
 }
 
-String _$channelThreadsHash() => r'86d9f368e2a120ed818f13e3586f25b41f67ee3d';
+String _$channelThreadsHash() => r'8ef1a1bb27a2259dfd139f761277f9bbecd9dc10';
 
 /// The thread group of [channelId] (01 6.8 items 2 to 6; `selectSidebarThreads`): its stored
 /// threads, the counters per thread, its runs, the selected thread of the route, the person,
@@ -1785,7 +1785,7 @@ final class ChannelsOfSpaceProvider
   }
 }
 
-String _$channelsOfSpaceHash() => r'1676bc3767d1ff61b38d110e02f0c4712ee0c042';
+String _$channelsOfSpaceHash() => r'19499a25b13f54135a13443318d54c3441fb7829';
 
 /// The channel rows of [spaceId] in the normal list: counters ([channelCounts]), active run,
 /// muted state, the thread group with its collapse state on this device (01 6.8) and the status
@@ -1874,26 +1874,22 @@ abstract class _$ChannelsOfSpace extends $Notifier<List<SidebarChannel>> {
 
 /// The whole tree: the spaces in the person's order with their channel rows, the channels the
 /// person archived in the own sidebar (01 6.22) and whether their section is expanded on this
-/// device.
+/// device. A tree equal to the last one wakes no reader, so the sidebar is not built again for
+/// a change it does not show (finding #1260).
 
-@ProviderFor(sidebarTree)
+@ProviderFor(SidebarTree)
 final sidebarTreeProvider = SidebarTreeProvider._();
 
 /// The whole tree: the spaces in the person's order with their channel rows, the channels the
 /// person archived in the own sidebar (01 6.22) and whether their section is expanded on this
-/// device.
-
+/// device. A tree equal to the last one wakes no reader, so the sidebar is not built again for
+/// a change it does not show (finding #1260).
 final class SidebarTreeProvider
-    extends
-        $FunctionalProvider<
-          List<SidebarSpaceNode>,
-          List<SidebarSpaceNode>,
-          List<SidebarSpaceNode>
-        >
-    with $Provider<List<SidebarSpaceNode>> {
+    extends $NotifierProvider<SidebarTree, List<SidebarSpaceNode>> {
   /// The whole tree: the spaces in the person's order with their channel rows, the channels the
   /// person archived in the own sidebar (01 6.22) and whether their section is expanded on this
-  /// device.
+  /// device. A tree equal to the last one wakes no reader, so the sidebar is not built again for
+  /// a change it does not show (finding #1260).
   SidebarTreeProvider._()
     : super(
         from: null,
@@ -1910,14 +1906,7 @@ final class SidebarTreeProvider
 
   @$internal
   @override
-  $ProviderElement<List<SidebarSpaceNode>> $createElement(
-    $ProviderPointer pointer,
-  ) => $ProviderElement(pointer);
-
-  @override
-  List<SidebarSpaceNode> create(Ref ref) {
-    return sidebarTree(ref);
-  }
+  SidebarTree create() => SidebarTree();
 
   /// {@macro riverpod.override_with_value}
   Override overrideWithValue(List<SidebarSpaceNode> value) {
@@ -1928,7 +1917,31 @@ final class SidebarTreeProvider
   }
 }
 
-String _$sidebarTreeHash() => r'806b166003f00375b3e6a2dc37e4e8b394e229fc';
+String _$sidebarTreeHash() => r'af303edf35c39164cd2dd60d4d7ab239e7a039ad';
+
+/// The whole tree: the spaces in the person's order with their channel rows, the channels the
+/// person archived in the own sidebar (01 6.22) and whether their section is expanded on this
+/// device. A tree equal to the last one wakes no reader, so the sidebar is not built again for
+/// a change it does not show (finding #1260).
+
+abstract class _$SidebarTree extends $Notifier<List<SidebarSpaceNode>> {
+  List<SidebarSpaceNode> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<List<SidebarSpaceNode>, List<SidebarSpaceNode>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<List<SidebarSpaceNode>, List<SidebarSpaceNode>>,
+              List<SidebarSpaceNode>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
 
 /// The signed-in person as the engine's last snapshot named it, with name and avatar from
 /// the local database; null before the first snapshot of this process.

@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import 'new_project_flow.dart';
@@ -71,40 +72,18 @@ Future<NewProjectResult?> showNewProjectDialog(
   );
 }
 
-/// The sentence for [failure] of [step] (01 6.9 item 5).
+/// The sentence for [failure] of [step] (01 6.9 item 5): a `conflict` of the forum name or the
+/// folder has its own sentence, every other failure the sentence of [apiFailureText].
 String newProjectFailureText(
   AppLocalizations l,
   NewProjectStep step,
-  NewProjectFailure failure,
+  ApiFailure failure,
 ) {
-  switch (failure.kind) {
-    case NewProjectFailureKind.stepUpCancelled:
-      return l.newProjectErrStepUp;
-    case NewProjectFailureKind.offline:
-      return l.newProjectErrOffline;
-    case NewProjectFailureKind.problem:
-      final code = failure.code ?? '';
-      if (code == 'conflict' && step == NewProjectStep.createForum) {
-        return l.newProjectErrNameTaken;
-      }
-      if (code == 'conflict' && step == NewProjectStep.bindProject) {
-        return l.newProjectErrFolderBound;
-      }
-      return problemText(l, code, reason: failure.reason);
-    case NewProjectFailureKind.notReady:
-      return switch (failure.code) {
-        'workspace_exists' => l.newProjectErrWorkspaceExists,
-        'clone_failed' => l.newProjectErrCloneFailed,
-        'init_failed' => l.newProjectErrInitFailed,
-        'provision_timeout' => l.newProjectErrTimeout,
-        'provision_refused' => l.newProjectErrRefused,
-        'workspace_missing' => l.newProjectErrMissing,
-        'not_a_git_worktree' => l.newProjectErrNotGit,
-        'not_writable' => l.newProjectErrNotWritable,
-        'outside_root' => l.newProjectErrOutsideRoot,
-        final code => l.newProjectErrNotReady(code ?? ''),
-      };
+  if (failure.kind == ApiFailureKind.problem && failure.code == 'conflict') {
+    if (step == NewProjectStep.createForum) return l.newProjectErrNameTaken;
+    if (step == NewProjectStep.bindProject) return l.newProjectErrFolderBound;
   }
+  return apiFailureText(l, failure);
 }
 
 /// The dialog over [port]; [runners] lists the agents to choose from.
@@ -245,7 +224,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
       key: const ValueKey('newProject.dialog'),
       title: Text(l.newProjectIn(dsIsolate(widget.spaceName))),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: DsLayout.overlayWidth),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,28 +350,30 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
       ),
       actions: [
         if (!started)
-          TextButton(
+          DsButton(
             key: const ValueKey('newProject.cancel'),
+            label: l.newProjectCancel,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.newProjectCancel),
           )
         else
-          TextButton(
+          DsButton(
             key: const ValueKey('newProject.close'),
+            label: l.newProjectClose,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.newProjectClose),
           ),
         if (!started)
-          FilledButton(
+          DsButton(
             key: const ValueKey('newProject.create'),
+            label: l.newProjectCreate,
+            style: DsButtonStyle.primary,
             onPressed: flow.busy ? null : () => unawaited(_start()),
-            child: Text(l.newProjectCreate),
           )
         else if (failure != null)
-          FilledButton(
+          DsButton(
             key: const ValueKey('newProject.retry'),
+            label: l.newProjectRetry,
+            style: DsButtonStyle.primary,
             onPressed: flow.busy ? null : () => unawaited(_start()),
-            child: Text(l.newProjectRetry),
           ),
       ],
     );
@@ -498,6 +479,22 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
   };
 }
 
+/// The decorative mark of a project step or folder in [state]: waiting, running (spinning),
+/// done or failed (shared by the dialogs "New project" and "Add forums for existing folders").
+Widget projectStepMark(BuildContext context, NewProjectStepState state) {
+  final colors = context.dsColors;
+  final (glyph, color) = switch (state) {
+    NewProjectStepState.waiting => (DsIcons.runQueued, colors.textSecondary),
+    NewProjectStepState.running => (
+      DsIcons.runRunning,
+      context.dsAccent.runRunning,
+    ),
+    NewProjectStepState.done => (DsIcons.runCompleted, colors.textPrimary),
+    NewProjectStepState.failed => (DsIcons.runFailed, colors.dangerFg),
+  };
+  return DsIcon(glyph, size: DsIconSizeRole.sm, color: color, decorative: true);
+}
+
 /// One step with its state: a mark and the label, read as one sentence.
 class _StepLine extends StatelessWidget {
   const _StepLine({required this.label, required this.state});
@@ -508,37 +505,11 @@ class _StepLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final colors = context.dsColors;
-    final stateName = switch (state) {
-      NewProjectStepState.waiting => 'waiting',
-      NewProjectStepState.running => 'running',
-      NewProjectStepState.done => 'finished',
-      NewProjectStepState.failed => 'failed',
-    };
-    final mark = switch (state) {
-      NewProjectStepState.running => const SizedBox.square(
-        dimension: DsSpace.s16,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      NewProjectStepState.done => Icon(
-        Icons.check,
-        size: DsSpace.s16,
-        color: colors.textPrimary,
-      ),
-      NewProjectStepState.failed => Icon(
-        Icons.close,
-        size: DsSpace.s16,
-        color: colors.dangerFg,
-      ),
-      NewProjectStepState.waiting => Icon(
-        Icons.circle_outlined,
-        size: DsSpace.s16,
-        color: colors.textSecondary,
-      ),
-    };
+    final mark = projectStepMark(context, state);
     return MergeSemantics(
       child: Semantics(
-        label: l.newProjectStepState(label, stateName),
+        // The select value is the name of the state (newProjectStepStateOf).
+        label: l.newProjectStepStateOf(label, state.name),
         excludeSemantics: true,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: DsSpace.s4),

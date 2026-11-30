@@ -197,7 +197,7 @@ class _SidebarDragRowState extends State<SidebarDragRow> {
               bottom: edge == _Edge.below ? 0 : null,
               child: IgnorePointer(
                 child: Container(
-                  height: 2,
+                  height: DsBorderWidth.focus,
                   color: context.dsColors.focusRingOnSidebar,
                 ),
               ),

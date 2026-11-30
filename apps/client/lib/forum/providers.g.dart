@@ -64,6 +64,117 @@ final class ProjectReadinessPortProvider
 String _$projectReadinessPortHash() =>
     r'20ef7fa3f966be1ede03d11cbbbad952681513e8';
 
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+
+@ProviderFor(projectReadiness)
+final projectReadinessProvider = ProjectReadinessFamily._();
+
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+
+final class ProjectReadinessProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<ProjectReadinessView?>,
+          ProjectReadinessView?,
+          FutureOr<ProjectReadinessView?>
+        >
+    with
+        $FutureModifier<ProjectReadinessView?>,
+        $FutureProvider<ProjectReadinessView?> {
+  /// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+  /// while a banner of the forum is shown, so the banner over the post list and the banner of each
+  /// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+  /// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+  /// the provider's error, shown by the banner, and is not repeated by Riverpod
+  /// ([_noRetry]). The banner asks only for a person with `manage`.
+  ProjectReadinessProvider._({
+    required ProjectReadinessFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: _noRetry,
+         name: r'projectReadinessProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$projectReadinessHash();
+
+  @override
+  String toString() {
+    return r'projectReadinessProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<ProjectReadinessView?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<ProjectReadinessView?> create(Ref ref) {
+    final argument = this.argument as String;
+    return projectReadiness(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ProjectReadinessProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$projectReadinessHash() => r'51dec9a40a4e0c5ddf576bc1d0dce59d59f9e5fa';
+
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+
+final class ProjectReadinessFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<ProjectReadinessView?>, String> {
+  ProjectReadinessFamily._()
+    : super(
+        retry: _noRetry,
+        name: r'projectReadinessProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+  /// while a banner of the forum is shown, so the banner over the post list and the banner of each
+  /// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+  /// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+  /// the provider's error, shown by the banner, and is not repeated by Riverpod
+  /// ([_noRetry]). The banner asks only for a person with `manage`.
+
+  ProjectReadinessProvider call(String forumId) =>
+      ProjectReadinessProvider._(argument: forumId, from: this);
+
+  @override
+  String toString() => r'projectReadinessProvider';
+}
+
 /// The channel [channelId] on every change, null while it is not stored; a channel that is
 /// stored later (opened by a link before the sync brought it) shows when it arrives.
 
@@ -148,22 +259,76 @@ final class StoredChannelFamily extends $Family
   String toString() => r'storedChannelProvider';
 }
 
-/// The stored threads of [channelId].
+/// Every stored thread by channel, latest activity first within a channel (finding #1152):
+/// the one database stream behind [forumThreadsProvider] of every channel, so a stored message
+/// costs the same reads whatever the number of channels (`ThreadsDao.watchByChannel`).
+
+@ProviderFor(storedThreadsByChannel)
+final storedThreadsByChannelProvider = StoredThreadsByChannelProvider._();
+
+/// Every stored thread by channel, latest activity first within a channel (finding #1152):
+/// the one database stream behind [forumThreadsProvider] of every channel, so a stored message
+/// costs the same reads whatever the number of channels (`ThreadsDao.watchByChannel`).
+
+final class StoredThreadsByChannelProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<ChannelId, List<Thread>>>,
+          Map<ChannelId, List<Thread>>,
+          Stream<Map<ChannelId, List<Thread>>>
+        >
+    with
+        $FutureModifier<Map<ChannelId, List<Thread>>>,
+        $StreamProvider<Map<ChannelId, List<Thread>>> {
+  /// Every stored thread by channel, latest activity first within a channel (finding #1152):
+  /// the one database stream behind [forumThreadsProvider] of every channel, so a stored message
+  /// costs the same reads whatever the number of channels (`ThreadsDao.watchByChannel`).
+  StoredThreadsByChannelProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'storedThreadsByChannelProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$storedThreadsByChannelHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<Map<ChannelId, List<Thread>>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<Map<ChannelId, List<Thread>>> create(Ref ref) {
+    return storedThreadsByChannel(ref);
+  }
+}
+
+String _$storedThreadsByChannelHash() =>
+    r'e80ed53e38a6ee37cd08f3c2d4d2ac8e1ee6ff15';
+
+/// The stored threads of [channelId], latest activity first; empty while they load. Selected
+/// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+/// because the stream keeps the list of an unchanged channel.
 
 @ProviderFor(forumThreads)
 final forumThreadsProvider = ForumThreadsFamily._();
 
-/// The stored threads of [channelId].
+/// The stored threads of [channelId], latest activity first; empty while they load. Selected
+/// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+/// because the stream keeps the list of an unchanged channel.
 
 final class ForumThreadsProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<List<Thread>>,
-          List<Thread>,
-          Stream<List<Thread>>
-        >
-    with $FutureModifier<List<Thread>>, $StreamProvider<List<Thread>> {
-  /// The stored threads of [channelId].
+    extends $FunctionalProvider<List<Thread>, List<Thread>, List<Thread>>
+    with $Provider<List<Thread>> {
+  /// The stored threads of [channelId], latest activity first; empty while they load. Selected
+  /// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+  /// because the stream keeps the list of an unchanged channel.
   ForumThreadsProvider._({
     required ForumThreadsFamily super.from,
     required String super.argument,
@@ -187,14 +352,21 @@ final class ForumThreadsProvider
 
   @$internal
   @override
-  $StreamProviderElement<List<Thread>> $createElement(
-    $ProviderPointer pointer,
-  ) => $StreamProviderElement(pointer);
+  $ProviderElement<List<Thread>> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
 
   @override
-  Stream<List<Thread>> create(Ref ref) {
+  List<Thread> create(Ref ref) {
     final argument = this.argument as String;
     return forumThreads(ref, argument);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<Thread> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<Thread>>(value),
+    );
   }
 
   @override
@@ -208,12 +380,14 @@ final class ForumThreadsProvider
   }
 }
 
-String _$forumThreadsHash() => r'c4998477dc927b00976bcfdcb44ef4d44c3d55a6';
+String _$forumThreadsHash() => r'80c1c3c803fbcd905edd35adad057d24393232d6';
 
-/// The stored threads of [channelId].
+/// The stored threads of [channelId], latest activity first; empty while they load. Selected
+/// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+/// because the stream keeps the list of an unchanged channel.
 
 final class ForumThreadsFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<List<Thread>>, String> {
+    with $FunctionalFamilyOverride<List<Thread>, String> {
   ForumThreadsFamily._()
     : super(
         retry: null,
@@ -223,7 +397,9 @@ final class ForumThreadsFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The stored threads of [channelId].
+  /// The stored threads of [channelId], latest activity first; empty while they load. Selected
+  /// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+  /// because the stream keeps the list of an unchanged channel.
 
   ForumThreadsProvider call(String channelId) =>
       ForumThreadsProvider._(argument: channelId, from: this);
@@ -316,22 +492,75 @@ final class ForumTagsFamily extends $Family
   String toString() => r'forumTagsProvider';
 }
 
-/// The stored runs of [channelId].
+/// Every stored run by channel in queue order (finding #1152): the one database stream behind
+/// [channelRunsProvider] of every channel (`RunsDao.watchByChannel`).
+
+@ProviderFor(storedRunsByChannel)
+final storedRunsByChannelProvider = StoredRunsByChannelProvider._();
+
+/// Every stored run by channel in queue order (finding #1152): the one database stream behind
+/// [channelRunsProvider] of every channel (`RunsDao.watchByChannel`).
+
+final class StoredRunsByChannelProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<ChannelId, List<RunSummary>>>,
+          Map<ChannelId, List<RunSummary>>,
+          Stream<Map<ChannelId, List<RunSummary>>>
+        >
+    with
+        $FutureModifier<Map<ChannelId, List<RunSummary>>>,
+        $StreamProvider<Map<ChannelId, List<RunSummary>>> {
+  /// Every stored run by channel in queue order (finding #1152): the one database stream behind
+  /// [channelRunsProvider] of every channel (`RunsDao.watchByChannel`).
+  StoredRunsByChannelProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'storedRunsByChannelProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$storedRunsByChannelHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<Map<ChannelId, List<RunSummary>>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<Map<ChannelId, List<RunSummary>>> create(Ref ref) {
+    return storedRunsByChannel(ref);
+  }
+}
+
+String _$storedRunsByChannelHash() =>
+    r'19b67da1c4a108c8aff36972515f9a0563391cc9';
+
+/// The stored runs of [channelId] in queue order; empty while they load. Selected from
+/// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
 @ProviderFor(channelRuns)
 final channelRunsProvider = ChannelRunsFamily._();
 
-/// The stored runs of [channelId].
+/// The stored runs of [channelId] in queue order; empty while they load. Selected from
+/// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
 final class ChannelRunsProvider
     extends
         $FunctionalProvider<
-          AsyncValue<List<RunSummary>>,
           List<RunSummary>,
-          Stream<List<RunSummary>>
+          List<RunSummary>,
+          List<RunSummary>
         >
-    with $FutureModifier<List<RunSummary>>, $StreamProvider<List<RunSummary>> {
-  /// The stored runs of [channelId].
+    with $Provider<List<RunSummary>> {
+  /// The stored runs of [channelId] in queue order; empty while they load. Selected from
+  /// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
   ChannelRunsProvider._({
     required ChannelRunsFamily super.from,
     required String super.argument,
@@ -355,14 +584,21 @@ final class ChannelRunsProvider
 
   @$internal
   @override
-  $StreamProviderElement<List<RunSummary>> $createElement(
-    $ProviderPointer pointer,
-  ) => $StreamProviderElement(pointer);
+  $ProviderElement<List<RunSummary>> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
 
   @override
-  Stream<List<RunSummary>> create(Ref ref) {
+  List<RunSummary> create(Ref ref) {
     final argument = this.argument as String;
     return channelRuns(ref, argument);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<RunSummary> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<RunSummary>>(value),
+    );
   }
 
   @override
@@ -376,12 +612,13 @@ final class ChannelRunsProvider
   }
 }
 
-String _$channelRunsHash() => r'8e5a9179db89f17e48eb21ec82b73d49da057e51';
+String _$channelRunsHash() => r'72f592b3b2189e9bdf8f9bfecc4424261e0bc2ce';
 
-/// The stored runs of [channelId].
+/// The stored runs of [channelId] in queue order; empty while they load. Selected from
+/// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
 final class ChannelRunsFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<List<RunSummary>>, String> {
+    with $FunctionalFamilyOverride<List<RunSummary>, String> {
   ChannelRunsFamily._()
     : super(
         retry: null,
@@ -391,7 +628,8 @@ final class ChannelRunsFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The stored runs of [channelId].
+  /// The stored runs of [channelId] in queue order; empty while they load. Selected from
+  /// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
 
   ChannelRunsProvider call(String channelId) =>
       ChannelRunsProvider._(argument: channelId, from: this);
@@ -717,7 +955,7 @@ final class PendingPostsProvider
   }
 }
 
-String _$pendingPostsHash() => r'0dd11fd4c43ef5bf766ac3a1f9514601a074d0f1';
+String _$pendingPostsHash() => r'f8458e9cdede22b8b27bb5895cb73bc461dae773';
 
 /// The new posts of the forum [channelId] that wait in the outbox or were refused, newest first.
 /// Threads from a message (`parent_message_id`) are not posts of the forum's list.
@@ -810,7 +1048,7 @@ final class UnsentChannelDraftProvider
 }
 
 String _$unsentChannelDraftHash() =>
-    r'9f6116f4a20bfa74f258a4ac4b281e147a024479';
+    r'5ce43cdf6148fbb51c95c1f55c5fcf916ba59abd';
 
 /// The text of the newest draft write of the person's draft of a new post in [channelId] that
 /// this device has not had confirmed yet, or null when none waits (04 13; brief M4-41): newer
@@ -1239,7 +1477,7 @@ final class PostListProvider
   }
 }
 
-String _$postListHash() => r'610e113eedb440268c0a9d6a637ff6fbc346b63d';
+String _$postListHash() => r'f576f9470e413a6ffaba20af8cb210ef2540475f';
 
 /// The post list of [channelId] with [filter] (`buildPostList`); null while the channel is
 /// not stored.
