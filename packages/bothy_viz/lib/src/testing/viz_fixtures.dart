@@ -8,18 +8,21 @@ import 'dart:convert';
 import 'package:api_client/api_client.dart' as api;
 import 'package:built_value/serializer.dart';
 
+import 'embedded_fixtures.g.dart';
+
 /// Reads the text of one fixture file by its name, for example `StatsLiveFrame.normal.json`.
 typedef FixtureReader = Future<String> Function(String name);
 
 /// The fixtures of `bothy_viz` decoded into the generated `api_client` types.
 ///
-/// The reader decides where the files come from: the harness reads the asset bundle
-/// (`packages/bothy_viz/fixtures/<name>`), the tests read the files of the package. Decoding
+/// The reader decides where the files come from: the harness reads its asset bundle
+/// (`fixtures/<name>`, its link to the folder of `bothy_viz`), the tests read the files of the
+/// package and tests on a device read [embeddedVizFixtures]. Decoding
 /// uses the generated serializers, so a fixture that the client cannot read fails here as it
 /// would on a server response (docs/spec/25-visualization.md 7.2, VZ-T11).
 ///
 /// ```dart
-/// final fixtures = VizFixtures((name) => rootBundle.loadString('packages/bothy_viz/fixtures/$name'));
+/// final fixtures = VizFixtures((name) => rootBundle.loadString('fixtures/$name'));
 /// final frame = await fixtures.liveFrame('normal');
 /// ```
 final class VizFixtures {

@@ -214,7 +214,10 @@ def generate() -> tuple[dict[Path, str], list[str]]:
         if not r.passed
     ]
     problems += accent_problems + guard_problems
-    dart = emit_dart.render(m, HEADER, variants, default)
+    dart_paths: set[str] = set()
+    dart = emit_dart.render(m, HEADER, variants, default, dart_paths)
+    problems += [f"{p}: no CSS variable (emit_css.declarations does not know its type)" for p in emit_css.uncovered(m)]
+    problems += [f"{p}: in no Dart member and not in emit_dart.OMITTED" for p in emit_dart.uncovered(m, dart_paths)]
     outputs = {
         BUILD / "README.md": _build_readme(),
         BUILD / "tokens.css": emit_css.render(m, HEADER, variants, default),

@@ -46,6 +46,9 @@ type DeletionStore interface {
 	// DuePurges returns at most limit deleted items with deleted_at before before and purged_at
 	// NULL, oldest deletion first.
 	DuePurges(ctx context.Context, before time.Time, limit int) ([]PurgeItem, error)
+	// ClaimPurge locks the row of the item of kind until the end of the unit and reports whether
+	// it is still deleted, not purged and deleted before before (D-DEL-SRV-10 a).
+	ClaimPurge(ctx context.Context, kind string, id ids.ID, before time.Time) (bool, error)
 	// FinishPurge clears the thread titles and channel topics of the item and sets purged_at at;
 	// an item purged already changes nothing.
 	FinishPurge(ctx context.Context, kind string, id ids.ID, at time.Time) error
@@ -797,6 +800,27 @@ func (s *Service) DuePurges(ctx context.Context, limit int) ([]chat.PurgeTarget,
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// ClaimPurge implements chat.Purges in its own unit of work without an actor (D-DEL-SRV-10 a, audit
+// srv-chat-4): the row of the item is locked and checked again; it is due only while it is still
+// deleted, not purged and deleted before now minus chat.delete_undo_window. A restore takes the
+// same row lock and reads its clock after it, so a restore that committed first leaves nothing to
+// claim, and a restore after the claim finds the undo window passed (the restore and the purge
+// read the clocks of their processes: a skew between api and worker hosts larger than the time
+// since the window ended is not covered).
+func (s *Service) ClaimPurge(ctx context.Context, t chat.PurgeTarget) (bool, error) {
+	st, err := s.deletions()
+	if err != nil {
+		return false, err
+	}
+	var due bool
+	err = s.d.UoW.Do(ctx, func(ctx context.Context) error {
+		var err error
+		due, err = st.ClaimPurge(ctx, t.Kind, t.ID, s.now().Add(-s.window()))
+		return err
+	})
+	return due, err
 }
 
 // FinishPurge implements chat.Purges in its own unit of work without an actor: the thread titles

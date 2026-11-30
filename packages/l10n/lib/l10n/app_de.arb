@@ -3293,5 +3293,7 @@
   "consoleSessionMaxAgeWarning": "Deine Sitzung endet um {time} und lässt sich nicht verlängern. Sichere offene Formulare und melde dich dann neu an.",
   "consoleSessionStay": "Angemeldet bleiben",
   "consoleSessionStayFailed": "Der Server hat nicht geantwortet. Versuche es noch einmal, bevor die Sitzung endet.",
+  "vizChartPerMinute": "{chart} je Minute",
+  "vizRefresh": "Aktualisieren",
   "newProjectRetryWait": "Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter."
 }

@@ -12581,6 +12581,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The server did not answer. Try again before the session ends.';
 
   @override
+  String vizChartPerMinute(String chart) {
+    return '$chart per minute';
+  }
+
+  @override
+  String get vizRefresh => 'Refresh';
+
+  @override
   String get newProjectRetryWait =>
       'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.';
 }

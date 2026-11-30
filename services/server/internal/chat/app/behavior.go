@@ -86,9 +86,27 @@ func (s *Service) behaviors() (BehaviorStore, error) {
 	return s.d.Behaviors, nil
 }
 
+// The defaults of channel.max_skills and channel.skill_ref_max_bytes (wire/configkeys_chat.go),
+// used by a Config built without the keys.
+const (
+	defaultMaxSkills        = 128
+	defaultSkillRefMaxBytes = 1024
+)
+
+// orDefault returns v, or def for zero.
+func orDefault(v, def int) int {
+	if v == 0 {
+		return def
+	}
+	return v
+}
+
 // behaviorLimits returns the limits of a behaviour from the configuration at request time.
 func (s *Service) behaviorLimits() domain.BehaviorLimits {
-	return domain.BehaviorLimits{PromptMaxBytes: s.cfg.PromptMaxBytes, BackfillMax: s.cfg.HistoryBackfillLimitMax}
+	return domain.BehaviorLimits{
+		PromptMaxBytes: s.cfg.PromptMaxBytes, BackfillMax: s.cfg.HistoryBackfillLimitMax,
+		MaxSkills: orDefault(s.cfg.MaxSkills, defaultMaxSkills), SkillRefMaxBytes: orDefault(s.cfg.SkillRefMaxBytes, defaultSkillRefMaxBytes),
+	}
 }
 
 // readBehavior reads the behaviour of the channel id; an unknown channel is not_found.
@@ -473,21 +491,9 @@ func (s *Service) TriggerChannel(ctx context.Context, channelID ids.ID) (chat.Tr
 // The service answers the channel places of the live frame of stats (M6-15).
 var _ chat.ChannelPlaces = (*Service)(nil)
 
-// ChannelPlaces implements chat.ChannelPlaces over the structure read of authz (Store.AllChannels):
-// archived channels and channels of archived spaces are left out; the operator is the one every
-// other read of chat computes.
+// ChannelPlaces implements chat.ChannelPlaces over Store.ChannelPlaces, which leaves out archived
+// channels and channels of archived spaces in SQL and computes the effective operator there with
+// the rule of every other read of chat (audit srv-chat-14).
 func (s *Service) ChannelPlaces(ctx context.Context) ([]chat.ChannelPlace, error) {
-	rows, err := s.d.Store.AllChannels(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]chat.ChannelPlace, 0, len(rows))
-	for _, row := range rows {
-		c := row.Channel
-		if c.Archived() || row.SpaceArchived {
-			continue
-		}
-		out = append(out, chat.ChannelPlace{ChannelID: c.ID, SpaceID: c.SpaceID, OperatorID: c.Operator(row.SpaceDefaultOperatorID).EffectiveAgentID})
-	}
-	return out, nil
+	return s.d.Store.ChannelPlaces(ctx)
 }

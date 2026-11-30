@@ -383,14 +383,14 @@ class _PersonDetailState extends State<PersonDetail>
                       DsBadge(
                         key: const ValueKey('person.owner'),
                         text: l.adminOwnerBadge,
-                        background: colors.accentSubtle,
+                        background: context.dsAccent.accentSubtle,
                         foreground: colors.textPrimary,
                       ),
                     DsBadge(
                       key: const ValueKey('person.status'),
                       text: personStatusText(l, person.status),
                       background: person.status == AdminPersonStatus.active
-                          ? colors.accentSubtle
+                          ? context.dsAccent.accentSubtle
                           : person.status == AdminPersonStatus.pending
                           ? colors.attentionSubtle
                           : colors.dangerSubtle,

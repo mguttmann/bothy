@@ -190,7 +190,9 @@ Rules (checked by an architecture test in the gate, ticket "Dependency rules"):
 10. A library named `testing.dart` of any member (and its `lib/src/testing/` folder) is test
     support, for example the fake server `package:sync_engine/testing.dart` and
     `package:design_system/testing.dart`; only the `test/` and `integration_test/` folders
-    import or export it, also inside its own member (brief M4-17).
+    import or export it, also inside its own member (brief M4-17). The harness of `bothy_viz`
+    is test support as a whole (never shipped) and imports `package:bothy_viz/testing.dart`
+    from `lib/`.
 
 Rule 4 in the check: native sources (`*.swift`, `*.m`, `*.mm`, `*.kt`, `*.java`, `*.cpp`,
 `*.cc`, `*.h`) lie only in `packages/device_key` and in `apps/client/{ios,macos,android,windows}`;

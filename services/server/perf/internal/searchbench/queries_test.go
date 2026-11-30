@@ -20,8 +20,9 @@ func within(count, total int, share, tol float64) bool {
 
 // TestQueries_Mix: over ten thousand queries the class and band shares lie within two percentage
 // points; phrases are adjacent words of a visible live message with a content word; negation is
-// "a -b"; no query is function words only or holds a probe term; every query fits
-// search.query_max_chars; the same seed gives the same sequence.
+// "a -b"; an assist query is the message search of the search assistant; no query is function
+// words only or holds a probe term; every query fits search.query_max_chars; the same seed gives
+// the same sequence.
 func TestQueries_Mix(t *testing.T) {
 	t.Parallel()
 	const n = 10000
@@ -56,10 +57,16 @@ func TestQueries_Mix(t *testing.T) {
 		if q.Class == searchbench.ClassNegation && (len(words) != 2 || q.Text != words[0]+" -"+words[1]) {
 			t.Fatalf("negation %q is not a -b", q.Text)
 		}
+		if q.Class == searchbench.ClassAssist {
+			checkAssist(t, c, q)
+		} else if q.Limit != 0 {
+			t.Fatalf("query %q of class %s has limit %d", q.Text, q.Class, q.Limit)
+		}
 	}
 	p := c.Plan
 	for k, share := range map[searchbench.Class]float64{searchbench.ClassOneWord: p.ShareOneWord, searchbench.ClassTwoWords: p.ShareTwoWords,
-		searchbench.ClassThreeWords: p.ShareThreeWords, searchbench.ClassPhrase: p.SharePhrase, searchbench.ClassNegation: p.ShareNegation} {
+		searchbench.ClassThreeWords: p.ShareThreeWords, searchbench.ClassPhrase: p.SharePhrase, searchbench.ClassNegation: p.ShareNegation,
+		searchbench.ClassAssist: p.ShareAssist} {
 		if !within(classes[k], n, share, 0.02) {
 			t.Errorf("class %s: %d of %d, want share %g", k, classes[k], n, share)
 		}
@@ -68,6 +75,31 @@ func TestQueries_Mix(t *testing.T) {
 		if !within(bands[k], banded, share, 0.02) {
 			t.Errorf("band %s: %d of %d, want share %g", k, bands[k], banded, share)
 		}
+	}
+}
+
+// checkAssist fails t unless q has the shape of a message search of the search assistant (14
+// 4.10, Assistant.queryText): different content stems joined with " or ", as many as
+// search.assist.max_terms allows within search.query_max_chars, without a band, with limit
+// search.assist.max_candidates.
+func checkAssist(t *testing.T, c *searchbench.Corpus, q searchbench.Query) {
+	t.Helper()
+	d := c.Plan.Defaults
+	terms := strings.Split(q.Text, " or ")
+	if q.Limit != d.AssistMaxCandidates || q.Band != searchbench.BandNone || q.MustFind {
+		t.Fatalf("assist query %q: limit %d, band %q, must find %v", q.Text, q.Limit, q.Band, q.MustFind)
+	}
+	// A dropped term had at least minStem runes, so fewer terms mean the next one did not fit.
+	const minStem = 4
+	if len(terms) > d.AssistMaxTerms || (len(terms) < d.AssistMaxTerms && utf8.RuneCountInString(q.Text+" or ")+minStem <= d.QueryMaxChars) {
+		t.Fatalf("assist query %q has %d terms, search.assist.max_terms is %d", q.Text, len(terms), d.AssistMaxTerms)
+	}
+	seen := map[string]bool{}
+	for _, term := range terms {
+		if term == "" || strings.ContainsAny(term, ` "-`) || c.Vocab.IsFunction(q.Lang, term) || seen[term] {
+			t.Fatalf("assist query %q: term %q is no single new content word", q.Text, term)
+		}
+		seen[term] = true
 	}
 }
 

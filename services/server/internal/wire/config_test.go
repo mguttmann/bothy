@@ -203,6 +203,8 @@ func TestConfigSchemaBuilds(t *testing.T) {
 		"channel.history_backfill_limit_default": {Kind: config.KindInt, Default: "20", Min: "0", Chapter: "03-data-model.md"},
 		"channel.history_backfill_limit_max":     {Kind: config.KindInt, Default: "200", Min: "0", Chapter: "03-data-model.md"},
 		"channel.prompt_max_bytes":               {Kind: config.KindInt, Default: "32768", Min: "1", Chapter: "03-data-model.md"},
+		"channel.max_skills":                     {Kind: config.KindInt, Default: "128", Min: "1", Max: "1024", Chapter: "03-data-model.md"},
+		"channel.skill_ref_max_bytes":            {Kind: config.KindInt, Default: "1024", Min: "1", Max: "2048", Chapter: "03-data-model.md"},
 		"project.binding_text_max_chars":         {Kind: config.KindInt, Default: "512", Min: "1", Max: "600", Chapter: "09-agents.md"},
 		"egress.allowed_hosts":                   {Kind: config.KindStringList, Default: "", Chapter: "19-security.md"},
 		"egress.timeout":                         {Kind: config.KindDuration, Default: "15s", Min: "1ms", Chapter: "19-security.md"},

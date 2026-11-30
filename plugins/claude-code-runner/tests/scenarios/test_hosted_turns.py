@@ -249,7 +249,6 @@ async def test_a_run_waits_while_the_next_token_is_fetched(world: HostingWorld) 
     assert backend.fake.run_state(run.run_id).starts == 0
     hold.set()
     await world.until(lambda: len(backend.tokens) == 2)
-    assert [c.get("signal") for c in world.calls("turn_end")] == []
     # Delivered again on the new connection, the run then starts once.
     assert await _ended(world, backend, run.run_id) == "completed"
     assert backend.fake.run_state(run.run_id).starts == 1

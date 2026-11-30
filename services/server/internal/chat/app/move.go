@@ -37,13 +37,12 @@ func moveResource(th domain.Thread, found bool, id, target ids.ID) authorize.Res
 }
 
 // Move implements chat.Threads (brief M1-62 note 1) in one unit of work; see the port for the
-// contract. Concurrency: the thread row is locked FOR UPDATE, so a concurrent move, message,
-// deletion or read-state write of the same thread is serialized with it (M1-58, M1-61); the target
-// channel and, when it inherits, its space are held FOR SHARE before the effective operator is
+// contract. Concurrency, in the lock order of 03 section 6.3 (space, channel, thread): the space of
+// the target channel and the target channel are held FOR SHARE before the effective operator is
 // computed, so a concurrent channel.operator.set or space.operator.set either committed before
 // (the move sees the new operator) or waits for the commit, and the move never breaks I1 (03 "I1
-// check", target kind 2). A deadlock with an operator change is retried by the unit of work
-// (database.tx_retry_max).
+// check", target kind 2); then the thread row is locked FOR UPDATE, so a concurrent move, message,
+// deletion or read-state write of the same thread is serialized with it (M1-58, M1-61).
 func (s *Service) Move(ctx context.Context, a actor.Actor, cmd chat.MoveThread) (chat.Thread, error) {
 	ctx, err := withCaller(ctx, a)
 	if err != nil {
@@ -70,6 +69,10 @@ func (s *Service) moveThread(ctx context.Context, a actor.Actor, cmd chat.MoveTh
 	if !found {
 		return chat.Thread{}, invisible()
 	}
+	target, operator, err := s.shareTarget(ctx, cmd.TargetChannelID)
+	if err != nil {
+		return chat.Thread{}, err
+	}
 	locked, err := s.lockThread(ctx, cmd.ThreadID)
 	if err != nil {
 		return chat.Thread{}, err
@@ -85,10 +88,6 @@ func (s *Service) moveThread(ctx context.Context, a actor.Actor, cmd chat.MoveTh
 	if err != nil {
 		return chat.Thread{}, err
 	}
-	target, operator, err := s.shareTarget(ctx, cmd.TargetChannelID)
-	if err != nil {
-		return chat.Thread{}, err
-	}
 	if err := domain.CanMove(locked, movePlace(source), movePlace(target), operator); err != nil {
 		return chat.Thread{}, err
 	}
@@ -98,29 +97,48 @@ func (s *Service) moveThread(ctx context.Context, a actor.Actor, cmd chat.MoveTh
 	return s.moveWrite(ctx, locked, source, target, cmd.Reason)
 }
 
-// shareTarget holds the target channel FOR SHARE and, when it inherits its operator, its space,
-// and returns the channel with the effective operator computed after these locks (brief M1-62
-// note 1d). An unknown target cannot pass authorize; a target deleted since answers 404 anyway.
+// shareTarget holds the target channel and its space FOR SHARE (shareChannelPath) and returns
+// the channel with the effective operator computed after these locks (brief M1-62 note 1d). An
+// unknown target cannot pass authorize; a target deleted since answers 404 anyway.
 func (s *Service) shareTarget(ctx context.Context, id ids.ID) (ChannelRow, ids.ID, error) {
-	c, found, err := s.d.Store.ShareChannel(ctx, id)
+	c, found, err := s.shareChannelPath(ctx, id)
 	if err != nil {
 		return ChannelRow{}, ids.ID{}, err
 	}
 	if !found {
 		return ChannelRow{}, ids.ID{}, invisible()
 	}
-	if !c.Channel.OperatorInherit {
-		return c, c.Channel.OperatorAgentID, nil
+	return c, c.Channel.Operator(c.SpaceDefaultOperatorID).EffectiveAgentID, nil
+}
+
+// shareChannelPath holds the space of the channel id FOR SHARE, when the channel has one, and
+// then the channel row FOR SHARE: parent before child, the lock order of 03 section 6.3 that
+// setSpaceOperator, moveChannel and putChannelBehavior take with FOR UPDATE (audit srv-chat-7). A
+// plain read finds the space first; a channel never changes its space. The returned row carries
+// the default operator and the archive state of the locked space. found is false for an unknown
+// channel; a channel whose space is missing is internal.
+func (s *Service) shareChannelPath(ctx context.Context, id ids.ID) (ChannelRow, bool, error) {
+	pre, found, err := s.d.Store.Channel(ctx, id)
+	if err != nil || !found {
+		return ChannelRow{}, false, err
 	}
-	sp, found, err := s.d.Store.ShareSpace(ctx, c.Channel.SpaceID)
-	if err != nil {
-		return ChannelRow{}, ids.ID{}, err
+	var sp domain.Space
+	if !pre.Channel.SpaceID.IsZero() {
+		if sp, found, err = s.d.Store.ShareSpace(ctx, pre.Channel.SpaceID); err != nil {
+			return ChannelRow{}, false, err
+		}
+		if !found {
+			return ChannelRow{}, false, errs.New(errs.CodeInternalError, "chat: a channel without its space")
+		}
 	}
-	if !found {
-		return ChannelRow{}, ids.ID{}, errs.New(errs.CodeInternalError, "chat: a channel without its space")
+	c, found, err := s.d.Store.ShareChannel(ctx, id)
+	if err != nil || !found {
+		return ChannelRow{}, false, err
 	}
-	c.SpaceDefaultOperatorID, c.SpaceArchived = sp.DefaultOperatorAgentID, sp.Archived()
-	return c, sp.DefaultOperatorAgentID, nil
+	if !c.Channel.SpaceID.IsZero() {
+		c.SpaceDefaultOperatorID, c.SpaceArchived = sp.DefaultOperatorAgentID, sp.Archived()
+	}
+	return c, true, nil
 }
 
 // movePlace converts a channel row into the form of domain.CanMove.

@@ -213,7 +213,7 @@ class _PersonRow extends StatelessWidget {
                   if (person.isOwner)
                     DsBadge(
                       text: l.adminOwnerBadge,
-                      background: colors.accentSubtle,
+                      background: context.dsAccent.accentSubtle,
                       foreground: colors.textPrimary,
                     ),
                   if (person.status != AdminPersonStatus.active)

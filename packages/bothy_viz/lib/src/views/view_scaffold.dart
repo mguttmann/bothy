@@ -16,6 +16,7 @@ import '../marks/viz_texts.dart';
 import '../sources/live_frame_source.dart';
 import '../sources/stats_query_source.dart';
 import 'table/viz_table.dart';
+import 'view_texts.dart';
 import 'viz_host_options.dart';
 
 /// Marks the views below it as shown in TV mode: no controls, costs only with
@@ -113,10 +114,23 @@ bool vizInputsChanged({
     oldOptions.scope != options.scope ||
     oldOptions.range != options.range;
 
+/// [range] moved forward by the whole minutes from its end to [now], unchanged when [now] is
+/// not a minute after it: what a view that reads its data again asks for, the same span up to
+/// now on whole minutes (as TV mode moves the range of the next view).
+VizRange vizRangeAt(VizRange range, DateTime now) {
+  final minutes = now.difference(range.to).inMinutes;
+  if (minutes <= 0) return range;
+  final shift = Duration(minutes: minutes);
+  return VizRange(from: range.from.add(shift), to: range.to.add(shift));
+}
+
 /// The frame of a view: title, notes, the switch "As table", the link "Open in Grafana" and
 /// either the chart or the tables with the same values.
 ///
-/// In TV mode ([VizTvScope]) the switch, the link and [controls] are left out.
+/// A view that reads its data once passes [loadedAt], shown as "As of ..." under the title,
+/// and [onRefresh], the button "Refresh" that reads it again (25 7.4: a changed traffic light
+/// is announced then). In TV mode ([VizTvScope]) the switch, the link, the refresh button and
+/// [controls] are left out; TV mode reloads the views itself.
 class VizViewScaffold extends StatefulWidget {
   /// Creates the frame.
   const VizViewScaffold({
@@ -130,10 +144,18 @@ class VizViewScaffold extends StatefulWidget {
     this.notes = const [],
     this.controls,
     this.footer,
+    this.loadedAt,
+    this.onRefresh,
   });
 
   /// A line under the title in both modes, for example the time of the frame.
   final String? subtitle;
+
+  /// When the shown data was read; `null` for a live view and before the first answer.
+  final DateTime? loadedAt;
+
+  /// Reads the data again; `null` for a view without the button.
+  final VoidCallback? onRefresh;
 
   /// Title of the view.
   final String title;
@@ -198,6 +220,13 @@ class _VizViewScaffoldState extends State<VizViewScaffold> {
                 selected: _asTable,
                 onPressed: () => setState(() => _asTable = !_asTable),
               ),
+            if (controls && widget.onRefresh != null && status is! VizLoading)
+              TextButton(
+                key: const ValueKey('viz-refresh'),
+                style: vizButtonStyle(context),
+                onPressed: widget.onRefresh,
+                child: Text(l10n.vizRefresh),
+              ),
             if (controls && grafana != null)
               TextButton(
                 key: const ValueKey('viz-open-grafana'),
@@ -212,6 +241,23 @@ class _VizViewScaffoldState extends State<VizViewScaffold> {
             padding: const EdgeInsets.only(top: DsSpace.s4),
             child: Text(
               widget.subtitle!,
+              style: dsTextStyle(DsType.bodySm)
+                  .copyWith(color: colors.textSecondary),
+            ),
+          ),
+        if (widget.loadedAt case final at?)
+          Padding(
+            padding: const EdgeInsets.only(top: DsSpace.s4),
+            child: Text(
+              l10n.vizFrameTime(
+                vizDayTime(
+                  texts,
+                  at,
+                  widget.options.clock.now(),
+                  widget.options.timeZone,
+                ),
+              ),
+              key: const ValueKey('viz-loaded-at'),
               style: dsTextStyle(DsType.bodySm)
                   .copyWith(color: colors.textSecondary),
             ),

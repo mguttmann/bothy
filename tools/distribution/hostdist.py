@@ -371,6 +371,24 @@ def sign_binary(run: Runner, signer: apple.Signer, binary: Path, team: str | Non
         raise StepError(f"{binary.name} is not signed by the team {team}")
 
 
+def package_modes(root: Path) -> None:
+    """Give every folder and file below `root` the mode the package installs, whatever the umask.
+
+    `pkgbuild` takes the modes of the staged tree as they are. A build in a session with
+    `umask 077` staged the folders with 0700, including `bothy-host` itself, and the installed
+    helper did not start (EX_CONFIG); the installer does not correct an existing folder later.
+    Folders get 0755, files 0755 when their owner may run them and 0644 otherwise; symbolic links
+    of a bundle keep theirs.
+    """
+    for path in (root, *root.rglob("*")):
+        if path.is_symlink():
+            continue
+        if path.is_dir():
+            path.chmod(0o755)
+        else:
+            path.chmod(0o755 if path.stat().st_mode & 0o100 else 0o644)
+
+
 def host_component(run: Runner, version: str, arch: str, binary: Path, workdir: Path) -> Path:
     """Build the component package of the host service from `binary`; return its path.
 
@@ -388,6 +406,7 @@ def host_component(run: Runner, version: str, arch: str, binary: Path, workdir: 
     (program / "bothy-host").chmod(0o755)
     shutil.copy2(INFRA / "macos" / "bothy-host.plist", share / DARWIN_PLIST.name)
     (share / DARWIN_PLIST.name).chmod(0o644)
+    package_modes(root)
     component = workdir / f"pkg-{arch}" / f"{PKG_IDENTIFIER}.pkg"
     run(
         [
@@ -1096,6 +1115,8 @@ def helper_component(run: Runner, version: str, app: Path, workdir: Path) -> Pat
     (scripts / "set-computer-use.sh").chmod(0o755)
     shutil.copy2(INFRA / "macos" / "start-computer-helper.sh", scripts / "start-computer-helper.sh")
     (scripts / "start-computer-helper.sh").chmod(0o755)
+    package_modes(base / "root")
+    package_modes(scripts)
     component_plist = base / "component.plist"
     component_plist.write_bytes(plistlib.dumps(_COMPONENT))
     component = base / f"{HELPER_PKG_IDENTIFIER}.pkg"

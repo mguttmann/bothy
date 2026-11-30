@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:api_client/api_client.dart' as api;
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';
 

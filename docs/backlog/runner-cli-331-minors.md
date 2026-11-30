@@ -51,3 +51,13 @@ Left as minors in the review of pull request 1834 (CodeRabbit):
 - `interview.Estimate` sums cost amounts without an overflow bound (also on the answered path).
 - A start after a crash while the server is still down can lose the decided end of an own run
   (`adoption_run_unreadable`).
+- A hosted run whose end the server has not stored when the renewal reaches its latest point
+  (the agent counts as busy until then) loses that end: the new connection does not resend it,
+  and the leftover record is not repeated (26 3.2 item 5).
+- The renewal gate opens before `Adapter.stop` of the old connection ends; a waiting prepare can
+  wake in that time, and the adapter's close cancels its start.
+- A network error in the retry window of "Try again" clears the remembered reason, so the next
+  "Try again" reports the old reason at once.
+- 01 6.9 could name the runner's restart as a second trigger of a new attempt besides
+  `runner.provision_retry_after`; the ten-interval bound of the trash check cache is a fixed
+  value, not a configuration key.
