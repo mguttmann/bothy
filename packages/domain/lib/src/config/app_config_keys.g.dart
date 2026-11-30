@@ -30,6 +30,8 @@ const List<AppConfigKey> appConfigKeys = <AppConfigKey>[
   AppConfigKey('client.share.recent_targets', 'App', AppConfigKind.integer, '8'),
   AppConfigKey('client.status_poll_interval', 'App', AppConfigKind.duration, '30s'),
   AppConfigKey('client.sync.connect_timeout', 'App', AppConfigKind.duration, '30s'),
+  AppConfigKey('client.sync.max_held_frames', 'App', AppConfigKind.integer, '10000'),
+  AppConfigKey('client.sync.max_page_events', 'App', AppConfigKind.integer, '5000'),
   AppConfigKey('client.sync.parse_offload_bytes', 'App', AppConfigKind.integer, '262144'),
   AppConfigKey('client.sync.read_timeout', 'App', AppConfigKind.duration, '30s'),
   AppConfigKey('client.terminal.font_size_default', 'App', AppConfigKind.integer, '14'),
@@ -132,6 +134,10 @@ extension AppConfigValues on AppConfig {
   Duration get statusPollInterval => value<Duration>('client.status_poll_interval');
   /// `client.sync.connect_timeout` (duration, default `30s`).
   Duration get syncConnectTimeout => value<Duration>('client.sync.connect_timeout');
+  /// `client.sync.max_held_frames` (integer, default `10000`).
+  int get syncMaxHeldFrames => value<int>('client.sync.max_held_frames');
+  /// `client.sync.max_page_events` (integer, default `5000`).
+  int get syncMaxPageEvents => value<int>('client.sync.max_page_events');
   /// `client.sync.parse_offload_bytes` (integer, default `262144`).
   int get syncParseOffloadBytes => value<int>('client.sync.parse_offload_bytes');
   /// `client.sync.read_timeout` (duration, default `30s`).

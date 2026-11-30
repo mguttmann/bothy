@@ -8,6 +8,7 @@ import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 
 import '../dispatcher.dart';
+import '../follow_ups.dart';
 import '../wire.dart';
 import 'host_appliers.dart';
 import 'structure_appliers.dart';
@@ -51,33 +52,26 @@ Future<void> _accessChanged(ApplyContext c) async {
   final added = _targets(p, 'added').where(_structural).toList();
   final changed = _targets(p, 'changed').where(_structural).toList();
   final sync = c.sync;
-  if (added.isNotEmpty) {
-    sync.removedTargets.removeAll([for (final t in added) t.id]);
-    // 04 8.4: the structure of new targets through REST, no catch-up of older events. A
-    // removal while the reads run wins (04 8.3).
-    c.after.reads.add(() => loadStructureOf(sync, added));
+  // 04 8.4: the structure of new targets through REST, no catch-up of older events. A removal
+  // while the reads run wins (04 8.3). The reads are stored with the page (#1502).
+  sync.markVisible(c.after, [for (final t in added) t.id]);
+  for (final t in added) {
+    await recordStructureRead(c, t);
   }
+  // The new level and capabilities come with the view; controls follow them (15 1). Only a
+  // target still stored here is updated, so a later removal is not undone.
   for (final t in changed) {
-    // The new level and capabilities come with the view; controls follow them (15 1). Only a
-    // target still stored here is updated, so a later removal is not undone.
-    c.after.reads.add(() async {
-      if (t.kind == RemovedTargetKind.space) {
-        final v = await sync.fetcher.space(SpaceId.parse(t.id));
-        await sync.db.transaction(() async {
-          final known = await sync.db.structureDao.spaceById(v.space.id);
-          if (known != null && !sync.removedTargets.contains(t.id)) {
-            await storeSpaceView(sync.db, v);
-          }
-        });
-      } else {
-        final v = await sync.fetcher.channel(ChannelId.parse(t.id));
-        await sync.db.transaction(() async {
-          if (await sync.holdsChannel(sync.db, v.channel.id)) {
-            await storeChannelView(sync.db, v);
-          }
-        });
-      }
-    });
+    await recordFollowUp(
+      c.db,
+      c.after,
+      PendingRead(
+        kind: t.kind == RemovedTargetKind.space
+            ? FollowUpKind.space
+            : FollowUpKind.channel,
+        targetId: t.id,
+        seq: c.event.seq ?? 0,
+      ),
+    );
   }
 }
 

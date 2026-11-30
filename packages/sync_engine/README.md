@@ -109,7 +109,7 @@ same limit after the visible ones) and
   `cursor = head_seq` and the epoch, the `active_threads` of the held channels included, so the
   sidebar lists the open threads without a list request per channel (R-SY-28, M4-40); after the
   commit each forum of the snapshot loads every page of its open posts in the background
-  (`listChannelThreads` with `state=open`, D-M4-46-5), since the sidebar lists every open post of
+  (`listChannelThreads` with `state=open`, D-M4-46-5, a stored follow-up read), since the sidebar lists every open post of
   a forum and `active_threads` carries only the unread, running and recently active ones; then goes
   `live` at once (no catch-up follows an `identify` without a cursor); with a cursor only what is
   not an event (counters, agent presence, feature flags, active run summaries) and the catch-up
@@ -154,7 +154,40 @@ same limit after the visible ones) and
   chain of background reads for good (`test/scenarios/read_deadline_test.dart`). Writes of the
   outbox and `getRun` have no deadline.
 - REST reads after a commit store nothing for a target removed meanwhile (the channel row must
-  exist and no removal of the channel, its space or the thread may have happened).
+  exist and no removal of the channel, its space or the thread may have happened). The guards
+  behind that rule (`SyncContext.removedTargets`, `deletedVersions`) change inside a page only
+  through `markRemoved`, `markVisible` and `setDeletedVersion`, which record their undo in the
+  page's `AfterCommit`: a page that rolls back reverts them with its rows. A snapshot that
+  replaces the mirror empties them (`mirrorReplaced`), and the counted threads start again from
+  every snapshot (AUD-PKG-Q18-client-sync-engine, #1633;
+  `test/catch_up/guard_rollback_test.dart`).
+- Follow-up reads are durable (AUD-PKG-Q18-client-sync-engine, #1502): the REST reads that
+  belong to a page or snapshot and run after its commit are stored in `pending_reads` of
+  `local_store` (kind, target, `seq`, arguments) in the transaction of the page and its cursor
+  (`recordFollowUp`, `follow_ups.dart`). The kinds: the structure of a target in
+  `access.changed` `added` or of an undone deletion, the view of a target in `changed`, a
+  truncated message (with `client_msg_id`), thread, channel, space, draft (`listMyDrafts`) or
+  instance event, `instance.updated`, and the newer drafts, read states per channel with unread
+  threads, instance information (with the flags of the snapshot), agent names and open forum
+  posts of a snapshot. Each runs after the commit as before, through the read retry of
+  `api_client`; it deletes its row when it stored its result or the server refused it for good
+  (`isFinalFollowUpError`: a `4xx` other than `401`, `408`, `429`, or an answer that cannot be
+  mapped), and only up to its `seq`, so a read asked for again by a later event stays. Any
+  other failure keeps the row; every row runs again when the next session goes live (after
+  `catchup.complete`, a `ready` at the head, a resync), also in a later process. A row is queued
+  once per process for its `seq`. A snapshot that replaces the mirror drops the rows of the old
+  one and stores its own (`test/catch_up/follow_up_reads_test.dart`). Not stored, because they
+  heal otherwise: the access load of a row learned by `*.created` (every `ready` from a cursor
+  queues it again, FIX-access-on-created), gap fills (`GapFiller.recover` on focus), the load of
+  an unknown thread (the next message of the thread, the thread view through `loadThread`), the
+  wake-ups of a thread (the thread view through `loadThreadWakes`) and the newest page of the
+  open threads after a resync (the thread view loads its page).
+- Bounds of what the listener holds in memory (AUD-PKG-Q18-client-sync-engine, #1634): the
+  events of one catch-up page (`client.sync.max_page_events`) and the frames that wait for a
+  resync snapshot (`client.sync.max_held_frames`). Above a bound the session ends with what it
+  held, nothing of it is applied, and the connection reconnects after the backoff of failed
+  commits, so the next session starts again from the stored cursor
+  (`test/catch_up/buffer_bounds_test.dart`).
 - `access.changed` stores `permission_version`; `removed` deletes the targets with
   `removeTargets` inside the page (rows, files, search entries, drafts; outbox entries stay),
   then deletes the file bytes through `FileCacheEraser` and emits `TargetsRemoved`; `added`
@@ -190,7 +223,9 @@ same limit after the visible ones) and
 Rule "version": `resource.version` must be greater than the stored version (the conditional
 upsert of `local_store`); "seq": no `resource.version`, applied in `seq` order with absolute
 values (04 9 item 3). A `truncated` durable event loads its message, thread, channel or space
-through the `Fetcher` instead.
+through the `Fetcher` instead, a truncated draft the person's drafts and a truncated instance
+event the instance information, as stored follow-up reads; a truncated `run.state_changed` has
+no read and is only logged (the snapshot of every `ready` brings the active runs).
 
 | Event type | Local tables | Rule |
 |---|---|---|
