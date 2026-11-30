@@ -83,7 +83,7 @@ final class VizHostOptions {
   /// `viz.tv_show_costs` of [config]. [onOpenGrafana] is passed only when
   /// `telemetry.dashboard_url` is set (25 9.1); the package never knows the URL. [timeZone] is
   /// the IANA zone of the person (`users.time_zone`) for clock times. [clock] drives the
-  /// timeline playback and the TV rotation; tests pass a [FakeVizClock].
+  /// timeline playback and the TV rotation; tests pass a `FakeVizClock`.
   VizHostOptions({
     required this.formFactor,
     required this.scope,

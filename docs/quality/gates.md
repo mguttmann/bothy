@@ -725,8 +725,8 @@ database is the PostgreSQL of that stack with the image defaults (`fsync` and
 "Skipping and failing").
 
 Dart members (M6-12): a member with `tool/perf_macos.sh` runs its performance test in profile
-mode on macOS, today the live topology of `packages/bothy_viz/harness` against
-`viz.perf.frame_build_p95`. On another host `make perf` prints `SKIP perf-dart needs macOS`;
+mode on macOS, today the live topology of `packages/bothy_viz/harness` (derive and build per
+frame of `StatsLiveFrame.load_tasks.json`) against `viz.perf.frame_build_p95`. On another host `make perf` prints `SKIP perf-dart needs macOS`;
 the CI job `apps-macos` runs the same script through `platform-tests.json` (`make
 apps-platform`), there against the CI budget `viz.perf.frame_build_p95_ci`, because the
 reference budget holds on reference hardware only (`make perf` sets

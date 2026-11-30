@@ -2,7 +2,11 @@
 
 Harness app of [`bothy_viz`](../README.md) (docs/spec/25-visualization.md 7.1, row `harness/`):
 it renders every basic form and every view from the fixtures of
-[`../fixtures/`](../fixtures/README.md), without a server and without network.
+[`../fixtures/`](../fixtures/README.md), without a server and without network. The harness is
+the only member that declares the fixtures as assets, through the link `fixtures` to
+`../fixtures` (on Windows check the repository out with `core.symlinks` set), and it is test
+support as a whole: its `lib/` imports `package:bothy_viz/testing.dart` (`tools/arch-check`,
+rule 10, `test_libraries.members`).
 
 Kind: Flutter app, a member of the Dart workspace (`resolution: workspace`, `publish_to: none`),
 with the same allowed members as `bothy_viz` plus `bothy_viz` itself
@@ -33,9 +37,12 @@ views of the registry; TV mode ends on a key press or a click and returns to the
 `test/harness_test.dart` pumps the app without a server, switches every toggle once and opens
 every view; run it with `make test COMPONENTS=apps` or `flutter test` in this folder.
 
-`integration_test/topology_perf_test.dart` renders the live topology with the `load` frame and
-replays frames on the fixture clock; it fails when the p95 of `FrameTiming.buildDuration` is
-above its budget: `viz.perf.frame_build_p95` on reference hardware (`make perf` sets
+`integration_test/topology_perf_test.dart` renders the live topology with the `load_tasks` frame
+(the runs of `load`, the newest with agent trees at `stats.live_max_tasks`) and replays it on the
+fixture clock with an advancing `at` (`lib/perf_replay.dart`, unit-tested in
+`test/perf_replay_test.dart`); per frame it measures from emitting the frame (the view derives
+its model) to the end of the frame that shows it, and it fails when the p95 is above its
+budget: `viz.perf.frame_build_p95` on reference hardware (`make perf` sets
 `BOTHY_PERF_BUDGET=reference`) and `viz.perf.frame_build_p95_ci` on a shared hosted CI runner
 (`CI` set), docs/DECISIONS.md D-M6-12-10. It needs macOS and runs in profile mode through
 `tool/perf_macos.sh` (listed in `platform-tests.json`), so `make apps-platform` and `make perf`

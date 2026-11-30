@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The performance test of the live topology (docs/spec/25-visualization.md 7.3; brief
-/// M6-12, design note 6): the `load` frame with exactly the default of `stats.live_max_runs`
-/// runs, replayed every `stats.live_interval` of the fixture clock, builds a frame within
-/// `viz.perf.frame_build_p95` at p95. On a shared hosted CI runner `tool/perf_macos.sh` selects
+/// M6-12, design note 6): the `load_tasks` frame (the default of `stats.live_max_runs` runs,
+/// the newest with agent trees at `stats.live_max_tasks`), replayed every `stats.live_interval`
+/// of the fixture clock with an advancing `at`, derives its model and builds a frame within
+/// `viz.perf.frame_build_p95` at p95. Measured per frame: from emitting the frame (the view
+/// derives its model) to the end of the frame that shows it (build, layout and paint), without
+/// the idle wait for the next vsync. On a shared hosted CI runner `tool/perf_macos.sh` selects
 /// the CI budget `viz.perf.frame_build_p95_ci` instead (docs/DECISIONS.md D-M6-12-10); the p95 is
 /// reported either way.
 ///
@@ -12,10 +15,11 @@
 /// --target=integration_test/topology_perf_test.dart`.
 library;
 
-import 'package:api_client/api_client.dart' as api;
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:bothy_viz_harness/main.dart' show harnessNames;
 import 'package:bothy_viz_harness/perf_budget.dart';
+import 'package:bothy_viz_harness/perf_replay.dart';
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
@@ -31,28 +35,6 @@ const String perfBudget = String.fromEnvironment('BOTHY_PERF_BUDGET');
 /// Frames of the replay: at least 200 (brief M6-12, design note 6).
 const int replayFrames = 200;
 
-/// The 95th percentile of [durations] (nearest rank).
-Duration p95(List<Duration> durations) {
-  final sorted = [...durations]..sort();
-  final rank = (sorted.length * 95 / 100).ceil();
-  return sorted[rank - 1];
-}
-
-/// [frame] with every third run in the next state, so a replayed frame changes some cards
-/// and keeps the others, as a live stream does.
-api.StatsLiveFrame changedFrame(api.StatsLiveFrame frame) => frame.rebuild(
-  (b) => b.runs.replace([
-    for (final (i, run) in frame.runs.indexed)
-      i % 3 == 0
-          ? run.rebuild(
-              (r) => r.state = r.state == api.StatsLiveRunStateEnum.running
-                  ? api.StatsLiveRunStateEnum.waitingInput
-                  : api.StatsLiveRunStateEnum.running,
-            )
-          : run,
-  ]),
-);
-
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -62,22 +44,18 @@ void main() {
     final config = AppConfig.defaults();
     final budget = frameBuildBudget(config, perfBudget);
     final fixtures = VizFixtures(
-      (name) => rootBundle.loadString('packages/bothy_viz/fixtures/$name'),
+      (name) => rootBundle.loadString('fixtures/$name'),
     );
-    final load = await fixtures.liveFrame('load');
+    final load = await fixtures.liveFrame('load_tasks');
     expect(load.runsTruncated, isFalse);
-    final changed = changedFrame(load);
+    expect(load.runs.where((r) => r.tasks != null), isNotEmpty);
     final interval = Duration(milliseconds: load.intervalMs);
     final clock = FakeVizClock(load.at);
     final live = FixtureLiveFrameSource(
       clock: clock,
       staleAfter: config.staleAfter,
       names: harnessNames,
-      steps: [
-        (after: Duration.zero, frame: load),
-        for (var i = 1; i <= replayFrames; i++)
-          (after: interval, frame: i.isOdd ? changed : load),
-      ],
+      steps: liveReplay(load, replayFrames),
     );
     final options = VizHostOptions(
       formFactor: VizFormFactor.desktop,
@@ -117,31 +95,40 @@ void main() {
     await tester.pump();
     expect(find.byType(RunCardMark), findsWidgets);
 
-    final builds = <Duration>[];
-    void collect(List<FrameTiming> timings) =>
-        builds.addAll(timings.map((t) => t.buildDuration));
-    SchedulerBinding.instance.addTimingsCallback(collect);
+    final frames = <Duration>[];
+    final emit = Stopwatch();
     for (var i = 0; i < replayFrames; i++) {
+      // Emitting the frame: the source delivers it synchronously and the view derives its
+      // model before it marks itself dirty.
+      emit
+        ..reset()
+        ..start();
       clock.advance(interval);
+      emit.stop();
+      // The frame that shows it: from its begin (transient callbacks) to its end (post-frame
+      // callbacks, after build, layout and paint).
+      final frame = Stopwatch();
+      SchedulerBinding.instance
+        ..scheduleFrameCallback((_) => frame.start())
+        ..addPostFrameCallback((_) => frame.stop());
       await tester.pump();
+      frames.add(emit.elapsed + frame.elapsed);
     }
-    // The engine reports frame timings in batches; let the last batch arrive.
-    await Future<void>.delayed(const Duration(seconds: 2));
-    SchedulerBinding.instance.removeTimingsCallback(collect);
 
-    final measured = p95(builds);
+    final measured = p95(frames);
     binding.reportData = {
-      'frames': builds.length,
+      'frames': frames.length,
       'frame_build_p95_us': measured.inMicroseconds,
       'budget': budget.key,
       'target_us': budget.limit.inMicroseconds,
     };
     // Printed before the checks, so the log carries the measured value also when they fail.
     debugPrint(
-      'perf: viz frame build p95 ${measured.inMicroseconds} us over ${builds.length} frames; '
+      'perf: viz frame derive and build p95 ${measured.inMicroseconds} us over '
+      '${frames.length} frames; '
       '${budget.key} ${budget.limit.inMicroseconds} us',
     );
-    expect(builds.length, greaterThanOrEqualTo(replayFrames));
+    expect(frames.length, replayFrames);
     expect(measured, lessThanOrEqualTo(budget.limit), reason: budget.key);
   });
 }

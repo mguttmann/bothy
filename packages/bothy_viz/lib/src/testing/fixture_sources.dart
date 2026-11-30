@@ -5,10 +5,11 @@ library;
 
 import 'package:api_client/api_client.dart' as api;
 
-import '../fixtures/viz_fixtures.dart';
-import 'live_frame_source.dart';
-import 'stats_query_source.dart';
-import 'viz_clock.dart';
+import '../sources/live_frame_source.dart';
+import '../sources/stats_query_source.dart';
+import '../sources/viz_clock.dart';
+import 'fake_viz_clock.dart';
+import 'viz_fixtures.dart';
 
 /// One frame of a replay: `frame` arrives `after` the previous one (the first after start).
 typedef ReplayStep = ({Duration after, api.StatsLiveFrame frame});
