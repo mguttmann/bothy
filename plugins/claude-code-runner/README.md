@@ -1269,6 +1269,9 @@ no login of the developer is touched. The real CLI runs only behind switches:
   (`@anthropic-ai/claude-code-<platform>` at the pinned version) without a login.
   `test_named_pipe.py` runs the pinned CLI with a named pipe as stdin against a local stand-in for
   the API on loopback (no login, no model call), directly and under the keeper (09 18.19.12).
+  CI runs these checks, the two level-one tests of `test_real_cli.py` and the background tests
+  of `tests/real_cli/ci_cli.py` on a GitHub-hosted Linux runner (`make runner-real-cli`) with
+  the CLI version that file names.
 - Level two, additionally `CLAUDE_CODE_RUNNER_REAL_TURN=1` and `CLAUDE_CODE_RUNNER_REAL_KEY_FILE`:
   `auth status` per mode, two short real turns (one `--resume`) and one turn with a background
   command that checks what 09 18.5 "Background work" relies on. It uses the operator's key or
