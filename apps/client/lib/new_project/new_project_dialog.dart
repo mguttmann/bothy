@@ -245,7 +245,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
       key: const ValueKey('newProject.dialog'),
       title: Text(l.newProjectIn(dsIsolate(widget.spaceName))),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: DsLayout.overlayWidth),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,28 +371,30 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
       ),
       actions: [
         if (!started)
-          TextButton(
+          DsButton(
             key: const ValueKey('newProject.cancel'),
+            label: l.newProjectCancel,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.newProjectCancel),
           )
         else
-          TextButton(
+          DsButton(
             key: const ValueKey('newProject.close'),
+            label: l.newProjectClose,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.newProjectClose),
           ),
         if (!started)
-          FilledButton(
+          DsButton(
             key: const ValueKey('newProject.create'),
+            label: l.newProjectCreate,
+            style: DsButtonStyle.primary,
             onPressed: flow.busy ? null : () => unawaited(_start()),
-            child: Text(l.newProjectCreate),
           )
         else if (failure != null)
-          FilledButton(
+          DsButton(
             key: const ValueKey('newProject.retry'),
+            label: l.newProjectRetry,
+            style: DsButtonStyle.primary,
             onPressed: flow.busy ? null : () => unawaited(_start()),
-            child: Text(l.newProjectRetry),
           ),
       ],
     );
@@ -498,6 +500,22 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
   };
 }
 
+/// The decorative mark of a project step or folder in [state]: waiting, running (spinning),
+/// done or failed (shared by the dialogs "New project" and "Add forums for existing folders").
+Widget projectStepMark(BuildContext context, NewProjectStepState state) {
+  final colors = context.dsColors;
+  final (glyph, color) = switch (state) {
+    NewProjectStepState.waiting => (DsIcons.runQueued, colors.textSecondary),
+    NewProjectStepState.running => (
+      DsIcons.runRunning,
+      context.dsAccent.runRunning,
+    ),
+    NewProjectStepState.done => (DsIcons.runCompleted, colors.textPrimary),
+    NewProjectStepState.failed => (DsIcons.runFailed, colors.dangerFg),
+  };
+  return DsIcon(glyph, size: DsIconSizeRole.sm, color: color, decorative: true);
+}
+
 /// One step with its state: a mark and the label, read as one sentence.
 class _StepLine extends StatelessWidget {
   const _StepLine({required this.label, required this.state});
@@ -508,37 +526,11 @@ class _StepLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final colors = context.dsColors;
-    final stateName = switch (state) {
-      NewProjectStepState.waiting => 'waiting',
-      NewProjectStepState.running => 'running',
-      NewProjectStepState.done => 'finished',
-      NewProjectStepState.failed => 'failed',
-    };
-    final mark = switch (state) {
-      NewProjectStepState.running => const SizedBox.square(
-        dimension: DsSpace.s16,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      NewProjectStepState.done => Icon(
-        Icons.check,
-        size: DsSpace.s16,
-        color: colors.textPrimary,
-      ),
-      NewProjectStepState.failed => Icon(
-        Icons.close,
-        size: DsSpace.s16,
-        color: colors.dangerFg,
-      ),
-      NewProjectStepState.waiting => Icon(
-        Icons.circle_outlined,
-        size: DsSpace.s16,
-        color: colors.textSecondary,
-      ),
-    };
+    final mark = projectStepMark(context, state);
     return MergeSemantics(
       child: Semantics(
-        label: l.newProjectStepState(label, stateName),
+        // The select value is the name of the state (newProjectStepStateOf).
+        label: l.newProjectStepStateOf(label, state.name),
         excludeSemantics: true,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: DsSpace.s4),

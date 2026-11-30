@@ -404,10 +404,11 @@ class _ProjectReadinessBannerState
                       loading: _busy,
                       onPressed: _busy ? null : () => unawaited(_rename(l)),
                     ),
-                  TextButton(
+                  DsButton(
                     key: const ValueKey('project.banner.check'),
+                    label: l.projectActionCheckAgain,
+                    style: DsButtonStyle.ghost,
                     onPressed: _busy ? null : () => unawaited(_load()),
-                    child: Text(l.projectActionCheckAgain),
                   ),
                 ],
               ),
@@ -449,14 +450,15 @@ class _FolderNameDialogState extends State<_FolderNameDialog> {
         onSubmitted: (v) => Navigator.of(context).pop(v),
       ),
       actions: [
-        TextButton(
+        DsButton(
+          label: l.newProjectCancel,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.newProjectCancel),
         ),
-        FilledButton(
+        DsButton(
           key: const ValueKey('project.rename.save'),
+          label: l.projectRenameFolderSave,
+          style: DsButtonStyle.primary,
           onPressed: () => Navigator.of(context).pop(_name.text),
-          child: Text(l.projectRenameFolderSave),
         ),
       ],
     );

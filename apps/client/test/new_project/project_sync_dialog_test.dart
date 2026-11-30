@@ -198,7 +198,7 @@ void main() {
     final port = ScriptedPort(const RunnerFolders(names: [], reported: true));
     await open(tester, port, []);
     expect(find.byKey(const ValueKey('projectSync.empty')), findsOneWidget);
-    final add = tester.widget<FilledButton>(
+    final add = tester.widget<DsButton>(
       find.byKey(const ValueKey('projectSync.add')),
     );
     expect(add.onPressed, isNull);

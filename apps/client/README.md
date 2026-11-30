@@ -56,7 +56,7 @@ SHA-256 of uploads and downloads), and for files and voice (M4-22, docs/DECISION
 | `lib/sidebar/` | the sidebar column (M4-19): head, space tree, channel rows, foot, personal order, `SidebarNavigation` for M4-24; the thread groups with their selection, rows and "All posts" (M4-40) |
 | `lib/forum/` | the forum overview D15 (M4-19, M4-40): head with the kind sentence, "Pin" and filters, rows, Done section, paging, and the new chat view (M4-41) |
 | `lib/new_agent/` | "New agent" (A1-08): the offer of the signed-in owner (`newAgentOfferProvider`), the host part of the shared dialog of `admin_ui` over the session (`newAgentHostOf`) and the entry of the space menu (`openNewAgent`); editing built-in agents (A1-09): the phone's entry and page "Built-in agents" under Me (`builtin_agents_entry.dart`) |
-| `lib/new_project/` | the new project dialog (M4-43): name suggestion and field checks, the steps of `NewProjectFlow`, the port over the API and the outbox, the dialog; forums for existing folders (`ProjectSyncFlow`, its dialog) and the rename of a project forum (M4-44) |
+| `lib/new_project/` | the new project dialog (M4-43): name suggestion and field checks, the steps of `NewProjectFlow` (their order, server calls, readiness read and wait in `ProjectSteps`, `project_steps.dart`, shared with `ProjectSyncFlow`), the port over the API and the outbox, the dialog; forums for existing folders (`ProjectSyncFlow`, its dialog) and the rename of a project forum (M4-44) |
 | `lib/thread/` | the history column (M4-20): header, message list with paging, gaps and jumps, message tiles and actions, outbox rows, dialogs (versions, conflict, delete, reactions, title, move), the D2 layout |
 | `lib/composer/` | the composer (M4-20): send path, draft sync, mention suggestions, templates; long pastes as files and long texts as one message with the rest attached (M4-47, `long_text.dart`, `attachment_chips.dart`) |
 | `lib/session_column/` | the frame of the session column with the agent part (M4-21) and the sections "Pinned" (M4-20) and "Files" (M4-22) |
@@ -875,7 +875,12 @@ steps with their states, names a failed step with one sentence (a problem of the
 cancelled step-up, no answer, or the runner's reason of 09 18.12), and "Try again" resumes there
 with the fields of the steps not done; after `ui.new_project_wait` without readiness it says that
 the runner has not finished. When every step is done it opens the forum, for an idea the new
-chat. The phone has no entry (D-M4-43-12). Rulings: docs/decisions.d/M4-43.md.
+chat. The phone has no entry (D-M4-43-12). The dialogs of this section take their buttons,
+icons and widths from the design system (`DsButton`, `DsIcons`, `DsLayout.overlayWidth`); the
+mode chips and the folder boxes stay Material `ChoiceChip` and `Checkbox`, which the design
+system does not offer yet; `test/a11y/design_system_buttons_test.dart` holds this for the folders
+`new_project`, `agents`, `forum`, `sidebar`, `switcher` and `delete`. Rulings:
+docs/decisions.d/M4-43.md.
 
 ### Forums for existing folders and renaming a project (M4-44)
 

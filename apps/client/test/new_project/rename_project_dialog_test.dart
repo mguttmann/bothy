@@ -5,6 +5,7 @@
 import 'package:client/new_project/new_project_flow.dart';
 import 'package:client/new_project/new_project_port.dart';
 import 'package:client/new_project/rename_project_dialog.dart';
+import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,9 +72,8 @@ Future<AppLocalizations> open(
 TextField nameField(WidgetTester tester) =>
     tester.widget<TextField>(find.byKey(const ValueKey('renameProject.name')));
 
-FilledButton submit(WidgetTester tester) => tester.widget<FilledButton>(
-  find.byKey(const ValueKey('renameProject.submit')),
-);
+DsButton submit(WidgetTester tester) =>
+    tester.widget<DsButton>(find.byKey(const ValueKey('renameProject.submit')));
 
 void main() {
   testWidgets('renames the forum with its version and closes with the name', (

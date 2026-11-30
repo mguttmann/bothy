@@ -9,7 +9,9 @@ import 'package:client/new_project/new_project_flow.dart';
 import 'package:client/new_project/project_steps.dart';
 import 'package:client/new_project/project_sync_flow.dart';
 import 'package:domain/domain.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l10n/l10n.dart';
 
 final _space = SpaceId.parse('0192f4a0-7b1c-72d4-8bae-000000000001');
 final _forum = ChannelId.parse('0192f4a0-7b1c-72d4-8bae-000000000002');
@@ -85,22 +87,25 @@ String _call(NewProjectStep s) => switch (s) {
 };
 
 void main() {
-  test('the step order, with the runner step and the idea step only when asked', () {
-    expect(ProjectSteps.sequence(assignRunner: false, idea: false), [
-      NewProjectStep.createForum,
-      NewProjectStep.bindProject,
-      NewProjectStep.grantUpload,
-      NewProjectStep.prepareFolder,
-    ]);
-    expect(ProjectSteps.sequence(assignRunner: true, idea: true), [
-      NewProjectStep.createForum,
-      NewProjectStep.assignRunner,
-      NewProjectStep.bindProject,
-      NewProjectStep.grantUpload,
-      NewProjectStep.prepareFolder,
-      NewProjectStep.postIdea,
-    ]);
-  });
+  test(
+    'the step order, with the runner step and the idea step only when asked',
+    () {
+      expect(ProjectSteps.sequence(assignRunner: false, idea: false), [
+        NewProjectStep.createForum,
+        NewProjectStep.bindProject,
+        NewProjectStep.grantUpload,
+        NewProjectStep.prepareFolder,
+      ]);
+      expect(ProjectSteps.sequence(assignRunner: true, idea: true), [
+        NewProjectStep.createForum,
+        NewProjectStep.assignRunner,
+        NewProjectStep.bindProject,
+        NewProjectStep.grantUpload,
+        NewProjectStep.prepareFolder,
+        NewProjectStep.postIdea,
+      ]);
+    },
+  );
 
   test('both callers run the server steps in the shared order', () async {
     var n = 0;
@@ -145,33 +150,36 @@ void main() {
     synced.dispose();
   });
 
-  test('the forum key is one per name, the grant key one per project', () async {
-    var n = 0;
-    final port = _Port();
-    final steps = ProjectSteps(
-      port: port,
-      space: _space,
-      newKey: () => 'key-${++n}',
-    );
-    Future<void> run(NewProjectStep s, String name) => steps.perform(
-      s,
-      name: name,
-      runner: _spaceRunner,
-      workspaceRef: name,
-      provision: 'init',
-    );
-    await run(NewProjectStep.createForum, 'site');
-    await run(NewProjectStep.createForum, 'site');
-    await run(NewProjectStep.createForum, 'blog');
-    await run(NewProjectStep.grantUpload, 'blog');
-    await run(NewProjectStep.grantUpload, 'blog');
-    expect(port.keys, ['key-1', 'key-1', 'key-2', 'key-3', 'key-3']);
-    expect(steps.forum, _forum);
-    expect(
-      () => run(NewProjectStep.postIdea, 'blog'),
-      throwsA(isA<StateError>()),
-    );
-  });
+  test(
+    'the forum key is one per name, the grant key one per project',
+    () async {
+      var n = 0;
+      final port = _Port();
+      final steps = ProjectSteps(
+        port: port,
+        space: _space,
+        newKey: () => 'key-${++n}',
+      );
+      Future<void> run(NewProjectStep s, String name) => steps.perform(
+        s,
+        name: name,
+        runner: _spaceRunner,
+        workspaceRef: name,
+        provision: 'init',
+      );
+      await run(NewProjectStep.createForum, 'site');
+      await run(NewProjectStep.createForum, 'site');
+      await run(NewProjectStep.createForum, 'blog');
+      await run(NewProjectStep.grantUpload, 'blog');
+      await run(NewProjectStep.grantUpload, 'blog');
+      expect(port.keys, ['key-1', 'key-1', 'key-2', 'key-3', 'key-3']);
+      expect(steps.forum, _forum);
+      expect(
+        () => run(NewProjectStep.postIdea, 'blog'),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
 
   test('one readiness read: ready, still provisioning, or a reason', () async {
     final port = _Port();
@@ -207,4 +215,27 @@ void main() {
     await done.future.timeout(const Duration(seconds: 1));
     expect(done.isCompleted, isTrue);
   });
+
+  test(
+    'every step and row state has its own screen reader word (issue 1251)',
+    () {
+      for (final locale in const [Locale('en'), Locale('de')]) {
+        final l = lookupAppLocalizations(locale);
+        final other = l.newProjectStepStateOf('x', 'not-a-state');
+        final steps = {
+          for (final s in NewProjectStepState.values)
+            l.newProjectStepStateOf('x', s.name),
+        };
+        expect(steps, hasLength(NewProjectStepState.values.length));
+        expect(steps, isNot(contains(other)));
+        final rowOther = l.projectSyncRowStateOf('x', 'not-a-state');
+        final rows = {
+          for (final s in ProjectSyncRowState.values)
+            l.projectSyncRowStateOf('x', s.name),
+        };
+        expect(rows, hasLength(ProjectSyncRowState.values.length));
+        expect(rows, isNot(contains(rowOther)));
+      }
+    },
+  );
 }

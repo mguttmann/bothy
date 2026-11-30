@@ -12295,4 +12295,31 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'The billing source is unknown';
+
+  @override
+  String newProjectStepStateOf(String step, String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'waiting': 'waiting',
+      'running': 'running',
+      'done': 'finished',
+      'failed': 'failed',
+      'other': 'unknown',
+    });
+    return '$step: $_temp0';
+  }
+
+  @override
+  String projectSyncRowStateOf(String folder, String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'waiting': 'will be added',
+      'skipped': 'not added',
+      'running': 'running',
+      'waitingForRunner': 'waiting for the runner',
+      'ready': 'ready',
+      'failed': 'failed',
+      'notFinished': 'not finished',
+      'other': 'unknown',
+    });
+    return '$folder: $_temp0';
+  }
 }

@@ -265,7 +265,10 @@ void main() {
     expect(find.text(l.newProjectErrNameTaken), findsOneWidget);
     expect(
       find.bySemanticsLabel(
-        l.newProjectStepState(l.newProjectStepForum, 'failed'),
+        l.newProjectStepStateOf(
+          l.newProjectStepForum,
+          NewProjectStepState.failed.name,
+        ),
       ),
       findsOneWidget,
     );

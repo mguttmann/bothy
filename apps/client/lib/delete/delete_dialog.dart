@@ -210,7 +210,7 @@ class _DeleteDialogState extends State<DeleteDialog> {
       key: const ValueKey('delete.dialog'),
       title: Text(l.deleteTitle(dsIsolate(widget.target.name))),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: DsLayout.overlayWidth),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,

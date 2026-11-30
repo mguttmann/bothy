@@ -214,7 +214,7 @@ class _QuickSwitcherState extends ConsumerState<QuickSwitcher> {
                   onSubmitted: _takeSelected,
                   onClose: () => Navigator.of(context).pop(),
                 ),
-                Divider(height: 1, color: c.borderSubtle),
+                Divider(height: DsBorderWidth.hairline, color: c.borderSubtle),
                 Flexible(
                   child: _rows.isEmpty
                       ? Padding(
@@ -260,7 +260,7 @@ class _QuickSwitcherState extends ConsumerState<QuickSwitcher> {
                       onTap: _ask,
                     ),
                   ),
-                Divider(height: 1, color: c.borderSubtle),
+                Divider(height: DsBorderWidth.hairline, color: c.borderSubtle),
                 _FilterRow(
                   filter: _filter,
                   onSelected: (f) {

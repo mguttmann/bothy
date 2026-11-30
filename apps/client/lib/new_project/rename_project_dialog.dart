@@ -147,7 +147,7 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
       key: const ValueKey('renameProject.dialog'),
       title: Text(l.renameProjectTitle),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: DsLayout.overlayWidth),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -189,15 +189,16 @@ class _RenameProjectDialogState extends State<RenameProjectDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        DsButton(
           key: const ValueKey('renameProject.cancel'),
+          label: l.renameProjectCancel,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.renameProjectCancel),
         ),
-        FilledButton(
+        DsButton(
           key: const ValueKey('renameProject.submit'),
+          label: l.renameProjectSubmit,
+          style: DsButtonStyle.primary,
           onPressed: _canRename ? () => unawaited(_rename()) : null,
-          child: Text(l.renameProjectSubmit),
         ),
       ],
     );

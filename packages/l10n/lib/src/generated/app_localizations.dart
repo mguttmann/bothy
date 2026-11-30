@@ -19531,6 +19531,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// Screen reader text of a step of the new project dialog with its state; state is the name of the step state (waiting, running, done, failed).
+  ///
+  /// In en, this message translates to:
+  /// **'{step}: {state, select, waiting{waiting} running{running} done{finished} failed{failed} other{unknown}}'**
+  String newProjectStepStateOf(String step, String state);
+
+  /// Screen reader text of a folder row of the dialog that adds forums for existing folders; state is the name of the row state (waiting, skipped, running, waitingForRunner, ready, failed, notFinished).
+  ///
+  /// In en, this message translates to:
+  /// **'{folder}: {state, select, waiting{will be added} skipped{not added} running{running} waitingForRunner{waiting for the runner} ready{ready} failed{failed} notFinished{not finished} other{unknown}}'**
+  String projectSyncRowStateOf(String folder, String state);
 }
 
 class _AppLocalizationsDelegate
