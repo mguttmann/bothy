@@ -86,6 +86,7 @@ _OWN_KEYS: Final = (
     "hermes_adapter.mode_check_timeout",
     "hermes_adapter.mirror_channel",
     "hermes_adapter.mirror_platforms",
+    "hermes_adapter.cron_channel",
 )
 KNOWN_KEYS: Final = frozenset((*_OWN_KEYS, *_SDK_KEYS))
 """Every dotted key the adapter reads from ``PlatformConfig.extra``."""
@@ -132,6 +133,10 @@ class AdapterSettings:
             (09 17.13), ``None`` without a mirror.
         mirror_platforms: ``hermes_adapter.mirror_platforms``, the foreign platform keys whose
             sessions are mirrored; empty without a mirror.
+        cron_collect: ``False`` when ``hermes_adapter.cron_channel`` is ``off``: a cron job's
+            delivery goes where Hermes names, one new forum post per run (09 17.9).
+        cron_channel: ``hermes_adapter.cron_channel``, the channel that collects every cron
+            delivery; ``None`` looks for the channel named ``Cronjobs`` (09 17.9).
         sdk: The SDK settings of ``adapter.*`` and ``sdk.*``.
     """
 
@@ -153,6 +158,8 @@ class AdapterSettings:
     mode_check_timeout: float = DEFAULT_MODE_CHECK_TIMEOUT
     mirror_channel: UUID | None = None
     mirror_platforms: frozenset[str] = frozenset()
+    cron_collect: bool = True
+    cron_channel: UUID | None = None
     sdk: SdkSettings = field(default_factory=SdkSettings)
 
 
@@ -220,6 +227,22 @@ def _mirror(extra: Mapping[str, Any], platform_key: str) -> tuple[UUID | None, f
     return channel, platforms
 
 
+def _cron(extra: Mapping[str, Any]) -> tuple[bool, UUID | None]:
+    """``hermes_adapter.cron_channel`` (09 17.9): unset, a channel ID, or ``off``."""
+    key = "hermes_adapter.cron_channel"
+    raw = extra.get(key)
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return True, None
+    # Hermes reads its YAML as 1.1: an unquoted `off` arrives as False.
+    text = str(raw).strip()
+    if raw is False or text.lower() in ("off", "false"):
+        return False, None
+    try:
+        return True, UUID(text)
+    except ValueError:
+        raise ConfigError(f"{key}: must be a UUID or off") from None
+
+
 def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
     """Validate the adapter's keys of ``PlatformConfig.extra``.
 
@@ -257,6 +280,7 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         name = next((k for k in sdk_values if k in str(exc)), "sdk")
         raise ConfigError(f"{name}: invalid value") from None
     mirror_channel, mirror_platforms = _mirror(extra, platform_key)
+    cron_collect, cron_channel = _cron(extra)
     return AdapterSettings(
         platform_key=platform_key,
         consumer=consumer,
@@ -296,6 +320,8 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         ),
         mirror_channel=mirror_channel,
         mirror_platforms=mirror_platforms,
+        cron_collect=cron_collect,
+        cron_channel=cron_channel,
         sdk=sdk,
     )
 

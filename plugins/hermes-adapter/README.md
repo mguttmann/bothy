@@ -42,7 +42,7 @@ installation.
 | `src/bothy_hermes_adapter/team.py` | team runs: the member `team` of the invocation, who wrote an input (owner or member), the team lines of the user side and the member label (17.14) |
 | `src/bothy_hermes_adapter/hermes_commands.py` | the command table of the pinned version, the control and skill commands the adapter declares (17.3) |
 | `src/bothy_hermes_adapter/mirror.py` | the mirror of sessions of other platforms into a forum (17.13), imported at the first such hook |
-| `src/bothy_hermes_adapter/reports.py` | reports without a run: targets, a new forum post or the main thread, the standalone sender (17.9) |
+| `src/bothy_hermes_adapter/reports.py` | reports without a run: targets, a new forum post or the main thread, cron deliveries into the collect channel, the standalone sender (17.9) |
 | `src/bothy_hermes_adapter/jobs.py`, `stages.py` | external jobs and stage files a tool call registers (17.12 points 8 and 9); standard library only |
 | `src/bothy_hermes_adapter/live_box.py`, `cards.py`, `store.py`, `heartbeat.py` | live box, cards, resolved callbacks and thread sessions, heartbeat |
 | `src/bothy_hermes_adapter/config.py`, `defaults.py` | the configuration from `PlatformConfig.extra` and its defaults |
@@ -89,8 +89,8 @@ python -m bothy_hermes_adapter install \
 
 `--dpop-key-file <file>` (with `--create-dpop-key` to create one) binds the token to a DPoP key.
 `--report-channel <channel ID>` (optionally with `--report-thread <thread ID>`) makes that channel
-the platform's home channel, the target of `deliver=<platform key>` cron jobs and of `hermes send
---to <platform key>`.
+the platform's home channel, the target of `deliver=<platform key>` cron jobs (which the adapter
+collects, see "Reports without a run") and of `hermes send --to <platform key>`.
 `install` places the plugin in `<home>/plugins/<platform key>` as a self-contained directory,
 the place Hermes itself discovers directory plugins: `packages.json` names the directory of each
 package the plugin needs (the source trees by their path, so the checkout must stay where it
@@ -158,13 +158,30 @@ answers with a notice instead of ending silently.
 
 Cron jobs and `hermes send` deliver to the platform (09 14, 17.9): `<platform key>` (the home
 channel), `<platform key>:<channel ID>` or `<platform key>:<channel ID>:<thread ID>`. A forum gets
-a new post per report, titled by the report's first line; a text channel gets the report in its
+a new post per report (a cron job's delivery: see below), titled by the report's first line; a text channel gets the report in its
 main thread; a thread target gets it in that thread. The server checks every report with the
 agent's own rights (`write` on the channel); a refusal reaches Hermes as a failure with the problem
 code. In the gateway process the report goes out with the adapter's client, in a process without
 the gateway with a client of its own from the platform section (`User-Agent`
 `hermes-adapter-standalone`). Reports with attachments are refused (a report carries text only;
 files go with a turn's answer).
+
+Cron jobs are collected (FIX-cron-reports-collect): a delivery that carries Hermes' `job_id` or
+starts with its `Cronjob Response:` header goes to the collect channel instead of the target, so
+the forums people work in stay free of them. The collect channel is the one of
+`hermes_adapter.cron_channel`, or else the channel named `Cronjobs` the agent may write in the
+same space. In a forum each job keeps one post titled with its name, and every run is a new
+message there. Without a collect channel all runs share one post `Cronjobs` in the target forum.
+The adapter cannot create the channel (an agent holds at most `write`): create a forum `Cronjobs`
+once, give the agent `write` on it, and the next run goes there.
+
+```yaml
+gateway:
+  platforms:
+    bothy:
+      extra:
+        hermes_adapter.cron_channel: "<ID of the collect channel>"   # or "off": a post per run
+```
 
 ## Channel skills and prompts
 

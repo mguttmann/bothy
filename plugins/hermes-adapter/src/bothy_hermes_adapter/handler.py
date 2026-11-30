@@ -154,6 +154,7 @@ from bothy_hermes_adapter.media import (
 from bothy_hermes_adapter.mirror import MIRROR_READ_ONLY, MirrorMap
 from bothy_hermes_adapter.reports import (
     ReportError,
+    cron_job,
     direct_send,
     parse_target,
     post_report,
@@ -2224,13 +2225,18 @@ class HermesHandler(AgentHandler):
             _LOG.info("thread %s: message refused code=%s", thread_id, exc.code)
             raise ReportError(f"refused by the server: {exc.code}") from None
 
-    async def on_report(self, chat_id: str, thread_id: str | None, text: str) -> UUID | None:
+    async def on_report(
+        self, chat_id: str, thread_id: str | None, text: str, job_id: str | None = None
+    ) -> UUID | None:
         """A message Hermes sends without an invocation: a report of the agent (09 14, 17.9).
+
+        A cron job's delivery goes to the collect channel (`bothy_hermes_adapter.reports`).
 
         Args:
             chat_id: Hermes' ``chat_id`` (the channel).
             thread_id: Hermes' ``thread_id`` (a fixed thread), if any.
             text: The report.
+            job_id: The ``job_id`` of the send's metadata (a cron job of Hermes' scheduler).
 
         Returns:
             The message or the new forum post.
@@ -2248,6 +2254,8 @@ class HermesHandler(AgentHandler):
             text,
             max_bytes=self.settings.max_message_bytes,
             send=self._post_own,
+            cron=cron_job(text, job_id) if self.settings.cron_collect else None,
+            cron_channel=self.settings.cron_channel,
         )
 
     async def on_event(self, envelope: Envelope) -> None:

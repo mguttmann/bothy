@@ -15,7 +15,17 @@ The target is Hermes' ``chat_id`` and optional ``thread_id`` (``deliver=<key>`` 
 platform's home channel, ``<key>:<channel>`` a channel, ``<key>:<channel>:<thread>`` a fixed
 thread). Without a thread the post follows the channel's kind (`post_report`): a forum gets a
 new post per report (``createThread`` with the title from the report's first line and the report
-as its first message), a text channel gets the report in its main thread. Every write is the
+as its first message), a text channel gets the report in its main thread.
+
+A cron job's delivery is collected instead (FIX-cron-reports-collect): `cron_job` recognises it by
+the ``job_id`` Hermes puts into the metadata of a live send or by the header Hermes wraps the
+output in (``Cronjob Response: <name>`` and ``(job_id: ...)``). It goes to the collect channel,
+not to the channel Hermes names: the channel of ``hermes_adapter.cron_channel``, or else the
+channel named `COLLECT_NAME` that the agent may write in the space of Hermes' target. In a forum
+every job keeps one post titled with the job's name, and each run is a new message in it; a text
+channel takes every run in its main thread. Without a collect channel all cron runs share one post
+titled `COLLECT_NAME` in the target forum (a text channel: its main thread).
+``hermes_adapter.cron_channel: off`` keeps the earlier behavior. Every write is the
 agent's own (no run, no invocation token) and the server checks it with the agent's rights:
 ``write`` on the channel and ``rl.message`` (09 14). A refusal comes back as a failure result
 with the problem code; nothing is retried by hand, and no log line holds a content.
@@ -32,6 +42,7 @@ Examples:
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
@@ -40,16 +51,21 @@ from uuid import UUID
 from bothy_sdk.auth import Credentials, FileDpopKey
 from bothy_sdk.client import Client
 from bothy_sdk.errors import ProblemError
-from bothy_sdk.generated.api.channels import get_channel
+from bothy_sdk.generated.api.channels import get_channel, list_space_channels
 from bothy_sdk.generated.api.messages import create_message
-from bothy_sdk.generated.api.threads import create_thread
+from bothy_sdk.generated.api.threads import create_thread, list_channel_threads
 from bothy_sdk.generated.models import (
+    Channel,
     ChannelKind,
     ChannelView,
+    ChannelViewList,
+    Level,
     Message,
     MessageCreate,
     ThreadCreate,
     ThreadCreated,
+    ThreadKind,
+    ThreadPage,
 )
 from bothy_sdk.generated.types import Unset
 from bothy_sdk.ids import uuid7
@@ -59,11 +75,14 @@ from bothy_hermes_adapter.config import ConfigError, load_settings, load_token
 from bothy_hermes_adapter.context_format import cut_with_note
 
 __all__ = [
+    "COLLECT_NAME",
     "STANDALONE_AGENT",
     "TITLE_MAX",
+    "CronJob",
     "ReportError",
     "ReportTarget",
     "SendInThread",
+    "cron_job",
     "direct_send",
     "parse_target",
     "post_report",
@@ -82,6 +101,13 @@ STANDALONE_AGENT: Final = "hermes-adapter-standalone"
 
 UNASSIGNED: Final = "unassigned"
 """The installer's placeholder home channel (no report channel assigned)."""
+
+COLLECT_NAME: Final = "Cronjobs"
+"""The channel that collects cron deliveries by name, and the title of the one post they share in
+a forum when no such channel exists (09 17.9)."""
+
+_CRON_HEADER: Final = re.compile(r"Cronjob Response: (?P<name>[^\n]*)\n\(job_id: [^)\n]*\)")
+"""The header Hermes wraps a cron job's output in (``cron.wrap_response``, on by default)."""
 
 SendInThread = Callable[[UUID, str], Awaitable[UUID | None]]
 """Posts a text into a thread as the agent; returns the message ID once it is stored."""
@@ -131,6 +157,47 @@ def recovered_reply(content: str) -> str | None:
     return reply
 
 
+@dataclass(frozen=True)
+class CronJob:
+    """A cron job's delivery.
+
+    Attributes:
+        title: The title of the job's post in a collect forum: the job's name.
+    """
+
+    title: str
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def cron_job(text: str, job_id: object = None) -> CronJob | None:
+    r"""The cron job a delivery comes from, or ``None`` for any other report.
+
+    Args:
+        text: The delivered text.
+        job_id: The ``job_id`` of the send's metadata (a live send of Hermes' scheduler).
+
+    Returns:
+        The job, titled with the name from Hermes' header, else ``Cronjob <job_id>``.
+
+    Examples:
+        >>> cron_job("Cronjob Response: Disk check\n(job_id: 1f)\n---\n\nok").title
+        'Disk check'
+        >>> cron_job("Nightly: green") is None
+        True
+    """
+    match = _CRON_HEADER.match(text)
+    name = _one_line(match["name"]) if match else ""
+    if not name:
+        ident = _one_line(str(job_id or ""))
+        if not ident:
+            return None
+        name = f"Cronjob {ident}"
+    return CronJob(name[:TITLE_MAX].rstrip())
+
+
 def parse_target(chat_id: str, thread_id: str | None) -> ReportTarget:
     """Read Hermes' ``chat_id`` and ``thread_id`` as a report target.
 
@@ -178,6 +245,8 @@ async def post_report(
     *,
     max_bytes: int,
     send: SendInThread,
+    cron: CronJob | None = None,
+    cron_channel: UUID | None = None,
 ) -> UUID | None:
     """Post a report as the agent, without a run (09 14).
 
@@ -187,6 +256,8 @@ async def post_report(
         text: The report (cut to ``max_bytes`` at a UTF-8 boundary, ending with a note).
         max_bytes: ``hermes_adapter.max_message_bytes``.
         send: Posts into an existing thread.
+        cron: The cron job of a delivery to collect; ``None`` posts to ``target``.
+        cron_channel: ``hermes_adapter.cron_channel``; ``None`` looks for `COLLECT_NAME`.
 
     Returns:
         The message ID, or the ID of the new forum post.
@@ -201,6 +272,8 @@ async def post_report(
         raise ReportError("the report is empty")
     try:
         with client.unbound():
+            if cron is not None:
+                return await _collect(client, target.channel_id, cron, cron_channel, body, send)
             if target.thread_id is not None:
                 return await send(target.thread_id, body)
             view = await client.call_as(
@@ -218,10 +291,78 @@ async def post_report(
         raise ReportError(f"refused by the server: {exc.code}") from None
 
 
-async def _new_post(client: Client, channel_id: UUID, body: str) -> UUID:
-    """A forum post per report: ``createThread`` with the report as its first message."""
+async def _channel(client: Client, channel_id: UUID) -> ChannelView:
+    return await client.call_as(ChannelView, get_channel.asyncio_detailed, channel_id=channel_id)
+
+
+async def _named_collect(client: Client, own: Channel) -> Channel | None:
+    """The live channel named `COLLECT_NAME` the agent may write in, in the space of ``own``."""
+    if isinstance(own.space_id, Unset):
+        return None
+    listed = await client.call_as(
+        ChannelViewList, list_space_channels.asyncio_detailed, space_id=own.space_id
+    )
+    for view in listed.items:
+        channel = view.channel
+        if (
+            channel.name.casefold() == COLLECT_NAME.casefold()
+            and channel.kind in (ChannelKind.FORUM, ChannelKind.TEXT)
+            and view.level is not Level.READ
+            and not channel.read_only
+            and isinstance(channel.archived_at, Unset)
+        ):
+            return channel
+    return None
+
+
+async def _collect(
+    client: Client,
+    channel_id: UUID,
+    cron: CronJob,
+    configured: UUID | None,
+    body: str,
+    send: SendInThread,
+) -> UUID | None:
+    """A cron job's delivery into the collect channel, one post per job in a forum (17.9)."""
+    title = cron.title
+    if configured is not None:
+        channel = (await _channel(client, configured)).channel
+    else:
+        own = (await _channel(client, channel_id)).channel
+        found = await _named_collect(client, own)
+        channel, title = (found, title) if found is not None else (own, COLLECT_NAME)
+    if channel.kind is ChannelKind.FORUM:
+        post = await _post_titled(client, channel.id, title)
+        if post is not None:
+            return await send(post, body)
+        return await _new_post(client, channel.id, body, title)
+    main = channel.main_thread_id
+    if channel.kind is not ChannelKind.TEXT or isinstance(main, Unset):
+        raise ReportError("reports go to a text channel or a forum")
+    return await send(main, body)
+
+
+async def _post_titled(client: Client, channel_id: UUID, title: str) -> UUID | None:
+    """The forum post titled ``title`` (spaces folded), or ``None``."""
+    wanted = _one_line(title)
+    cursor: str | None = None
+    while True:
+        extra = {"cursor": cursor} if cursor else {}
+        page = await client.call_as(
+            ThreadPage, list_channel_threads.asyncio_detailed, channel_id=channel_id, **extra
+        )
+        for thread in page.items:
+            if thread.kind is ThreadKind.THREAD and _one_line(thread.title) == wanted:
+                return thread.id
+        if isinstance(page.next_cursor, Unset) or not page.next_cursor:
+            return None
+        cursor = page.next_cursor
+
+
+async def _new_post(client: Client, channel_id: UUID, body: str, title: str | None = None) -> UUID:
+    """A forum post: ``createThread`` with the report as its first message."""
     request = ThreadCreate(
-        title=report_title(body),
+        title=title or report_title(body),
         first_message=MessageCreate(client_msg_id=uuid7(), content_md=body),
     )
     with client.idempotency_key(str(uuid7())):
@@ -299,7 +440,13 @@ async def standalone_send(
                 return await direct_send(client, thread, text)
 
             posted = await post_report(
-                client, target, message, max_bytes=settings.max_message_bytes, send=send
+                client,
+                target,
+                message,
+                max_bytes=settings.max_message_bytes,
+                send=send,
+                cron=cron_job(message) if settings.cron_collect else None,
+                cron_channel=settings.cron_channel,
             )
     except ReportError as exc:
         return {"error": str(exc)}
