@@ -24,7 +24,9 @@ final double tvTextScaleStep = DsType.body.fontSize! / DsType.bodySm.fontSize!;
 
 /// Full screen, dark, density `comfortable` with the font one step larger, no controls:
 /// rotates through [views] every `viz.tv_rotation_interval` and ends on any key press or
-/// pointer down through [onExit].
+/// pointer down through [onExit]. Every rotation builds the next view anew, so it reads its
+/// data again; with a single view that view is built anew at each interval in the same way,
+/// so a screen with one view never shows the data of its start.
 ///
 /// A route-less overlay: the host places it over its screen (desktop app and console only).
 /// Costs appear only with [VizHostOptions.showCostsInTv] (`viz.tv_show_costs`). The switch
@@ -72,6 +74,9 @@ class TvMode extends StatefulWidget {
 
 class _TvModeState extends State<TvMode> {
   int _index = 0;
+
+  /// Counts the rotations; the key of the shown view, so each interval builds it anew.
+  int _rotation = 0;
   VizTimer? _timer;
   late final DateTime _started;
   late VizHostOptions _options = widget.options;
@@ -98,6 +103,7 @@ class _TvModeState extends State<TvMode> {
         if (!mounted) return;
         setState(() {
           _index = (_index + 1) % widget.views.length;
+          _rotation++;
           _options = _movedOptions();
         });
         _schedule();
@@ -205,7 +211,7 @@ class _TvModeState extends State<TvMode> {
                   child: AnimatedSwitcher(
                     duration: context.dsMotion.durationMoveSlow,
                     child: KeyedSubtree(
-                      key: ValueKey(_index),
+                      key: ValueKey(_rotation),
                       child: VizTvScope(
                         showCosts: widget.options.showCostsInTv,
                         child: SingleChildScrollView(

@@ -154,11 +154,11 @@ class _KeyButton extends StatelessWidget {
         onLongPress: onLongPress,
         excludeSemantics: true,
         child: Material(
-          color: latched ? c.accentBg : c.surfaceRaised,
+          color: latched ? context.dsAccent.accentBg : c.surfaceRaised,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(DsRadius.md),
             side: BorderSide(
-              color: oneShot ? c.accentBg : c.borderControl,
+              color: oneShot ? context.dsAccent.accentBg : c.borderControl,
               width: oneShot ? 2 : 1,
             ),
           ),

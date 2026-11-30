@@ -106,7 +106,7 @@ class AppStateBadge extends StatelessWidget {
     final colors = context.dsColors;
     final ({Color background, Color foreground}) look = switch (state) {
       AppInstallState.active => (
-        background: colors.accentSubtle,
+        background: context.dsAccent.accentSubtle,
         foreground: colors.textPrimary,
       ),
       AppInstallState.suspended => () {

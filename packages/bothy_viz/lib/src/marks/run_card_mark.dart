@@ -50,7 +50,7 @@ class RunCardMark extends StatelessWidget {
     final texts = VizTexts.of(context);
     final colors = context.dsColors;
     final density = context.dsDensity;
-    final stateColor = runCardStateColor(colors, model.state);
+    final stateColor = runCardStateColor(colors, context.dsAccent, model.state);
     final secondary = dsTextStyle(DsType.bodySm)
         .copyWith(color: colors.textSecondary);
     final thread = model.label.threadId;

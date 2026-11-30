@@ -19885,6 +19885,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The server did not answer. Try again before the session ends.'**
   String get consoleSessionStayFailed;
+
+  /// Caption of the table of a chart of series with the value of every series per minute (table view of the timeline and the delivery history).
+  ///
+  /// In en, this message translates to:
+  /// **'{chart} per minute'**
+  String vizChartPerMinute(String chart);
+
+  /// Button of a visualization view that reads its data again (executive page, timeline, backend report, run history).
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get vizRefresh;
 }
 
 class _AppLocalizationsDelegate

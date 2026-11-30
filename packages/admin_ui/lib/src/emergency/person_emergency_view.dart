@@ -383,7 +383,7 @@ class _PersonEmergencyViewState extends State<PersonEmergencyView>
                       key: const ValueKey('emergency.person.status'),
                       text: personStatusText(l, person.status),
                       background: person.status == AdminPersonStatus.active
-                          ? colors.accentSubtle
+                          ? context.dsAccent.accentSubtle
                           : person.status == AdminPersonStatus.pending
                           ? colors.attentionSubtle
                           : colors.dangerSubtle,

@@ -31,8 +31,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
-# The fixtures are assets, so the harness (desktop and web) and the tests read the same files
-# through the asset bundle (fixtures/README.md).
-flutter:
-  assets:
-    - fixtures/
+# The fixtures of fixtures/ are no assets of this package: Flutter bundles the assets of every
+# dependency into the apps. Only the harness declares them (harness/pubspec.yaml); tests read the
+# files (fixtures/README.md).

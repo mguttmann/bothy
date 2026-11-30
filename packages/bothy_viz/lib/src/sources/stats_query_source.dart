@@ -11,7 +11,7 @@ import 'package:api_client/api_client.dart' as api;
 /// Every call returns the generated type of the operation or throws the [api.ApiProblem] of
 /// the failed request (M4-02); the views map `forbidden`, `not_found`, `feature_disabled` and
 /// `rate_limited` to their messages (25 11). The apps implement it with the generated client,
-/// the tests and the harness with [FixtureStatsQuerySource].
+/// the tests and the harness with `FixtureStatsQuerySource` (`package:bothy_viz/testing.dart`).
 ///
 /// ```dart
 /// final report = await source.slo();

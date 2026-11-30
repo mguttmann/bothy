@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:client/viz/engine_live_source.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter_test/flutter_test.dart';

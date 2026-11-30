@@ -60,8 +60,10 @@ class ViewAsBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: colors.accentSubtle,
-        border: Border(bottom: BorderSide(color: colors.accentBg, width: 2)),
+        color: context.dsAccent.accentSubtle,
+        border: Border(
+          bottom: BorderSide(color: context.dsAccent.accentBg, width: 2),
+        ),
       ),
       padding: const EdgeInsets.symmetric(
         horizontal: DsSpace.s16,
