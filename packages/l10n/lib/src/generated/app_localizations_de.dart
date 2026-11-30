@@ -12366,4 +12366,8 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'Die Abrechnungsquelle ist unbekannt';
+
+  @override
+  String get newProjectRetryWait =>
+      'Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter.';
 }

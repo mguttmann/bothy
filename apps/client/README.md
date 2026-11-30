@@ -873,8 +873,11 @@ on the forum, one `Idempotency-Key` per flow), then `getChannelBehavior` every
 ready, sends it through the outbox with `clear_draft` and an empty title. The dialog lists the
 steps with their states, names a failed step with one sentence (a problem of the server, a
 cancelled step-up, no answer, or the runner's reason of 09 18.12), and "Try again" resumes there
-with the fields of the steps not done; after `ui.new_project_wait` without readiness it says that
-the runner has not finished. When every step is done it opens the forum, for an idea the new
+with the fields of the steps not done; after "Try again" for a failed creation the old reason
+does not fail the step at once, because the runner tries the same binding again only after
+`runner.provision_retry_after`: the dialog says that the runner retries later and fails with
+that reason only past `ui.new_project_wait`. After `ui.new_project_wait` without readiness it
+says that the runner has not finished. When every step is done it opens the forum, for an idea the new
 chat. The phone has no entry (D-M4-43-12). Rulings: docs/decisions.d/M4-43.md.
 
 ### Forums for existing folders and renaming a project (M4-44)

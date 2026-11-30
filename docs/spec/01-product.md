@@ -1869,7 +1869,11 @@ result like any forum.
    before the addendum of 2026-10-30, which treats Git as optional), a runner that has not
    answered. The fields of the steps not done yet stay editable (for example the URL after a
    failed clone, the folder name after a taken folder); "Try again" resumes at the failed step with
-   them and creates nothing twice; "Close" keeps what exists.
+   them and creates nothing twice; "Close" keeps what exists. After "Try again" for a failed
+   creation (`clone_failed`, `init_failed`, `provision_timeout`) the runner keeps the old reason
+   until it tries the same binding again after `runner.provision_retry_after` (09 18.12 item 6):
+   the dialog says so and reads on, and fails with the old reason only when it stays past
+   `ui.new_project_wait`; any other answer counts as usual.
 6. **Waiting.** When the project is not ready after `ui.new_project_wait`, the dialog says that the
    runner has not finished and that the forum becomes ready by itself; the person may close it.
 7. **Done.** The dialog closes and opens the new forum, for an idea the new chat; the forum shows

@@ -3234,5 +3234,6 @@
   "agentDegradedRuntimeVersionUnsupported": "Die Version der Laufzeit wird nicht unterstützt",
   "agentDegradedBackgroundUnavailable": "Hintergrund-Sitzungen sind nicht verfügbar",
   "agentDegradedBusyModeInvalid": "Kein Modus für Nachrichten während eines Laufs eingestellt",
-  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt"
+  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt",
+  "newProjectRetryWait": "Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter."
 }

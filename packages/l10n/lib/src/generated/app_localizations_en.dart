@@ -12295,4 +12295,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'The billing source is unknown';
+
+  @override
+  String get newProjectRetryWait =>
+      'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.';
 }

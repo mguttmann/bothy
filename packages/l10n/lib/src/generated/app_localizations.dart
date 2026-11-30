@@ -19531,6 +19531,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// Notice of the new project dialog after Try again for a failed folder creation while the runner still reports the old reason (runner.provision_retry_after, 09 section 18.12 item 6).
+  ///
+  /// In en, this message translates to:
+  /// **'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.'**
+  String get newProjectRetryWait;
 }
 
 class _AppLocalizationsDelegate

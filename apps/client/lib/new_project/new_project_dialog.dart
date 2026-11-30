@@ -356,6 +356,15 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
                       .copyWith(color: colors.dangerFg),
                 ),
               ],
+              if (flow.retrying && failure == null) ...[
+                const SizedBox(height: DsSpace.s8),
+                Text(
+                  l.newProjectRetryWait,
+                  key: const ValueKey('newProject.retryWait'),
+                  style: dsTextStyle(DsType.body)
+                      .copyWith(color: colors.textSecondary),
+                ),
+              ],
               if (flow.slow && failure == null) ...[
                 const SizedBox(height: DsSpace.s8),
                 Text(
