@@ -145,7 +145,7 @@ class ProviderEditorDialog extends StatefulWidget {
   /// The provider to change, or null for a new one.
   final IdentityProviderEntry? provider;
 
-  /// Opens the form again on the current state [fresh] of a provider that changed meanwhile,
+  /// Opens the form again on the current state `fresh` of a provider that changed meanwhile,
   /// or null for no "Reload".
   final ValueChanged<IdentityProviderEntry>? onReload;
 

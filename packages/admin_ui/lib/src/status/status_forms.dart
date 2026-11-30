@@ -36,7 +36,7 @@ const List<String> statusHealthSources = [
   'search.query',
 ];
 
-/// What the component form ended with: saved ([failure] null) or a failure the form does not
+/// What the component form ended with: saved (`failure` null) or a failure the form does not
 /// show itself, which the screen reports.
 typedef StatusFormOutcome = ({Object? failure});
 
