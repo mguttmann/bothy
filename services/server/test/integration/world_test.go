@@ -287,7 +287,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 	w.presence.BindPublisher(w.pub)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: uow, Authorizer: w.az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: structure,
-		Rights: hook, Audit: w.rec, Clock: w.clk, Events: appender, Scopes: w.az, Cursors: authzhttp.Cursors{},
+		Rights: hook, Audit: w.rec, Clock: w.clk, Events: appender, Cursors: authzhttp.Cursors{},
 		Config: authzapp.AdminConfig{GroupNameMaxChars: 100, GroupDescriptionMaxChars: 500, PageSizeDefault: 20, PageSizeMax: 50,
 			ReasonMaxChars: reasonMaxChars},
 		Resolver: w.resolver,

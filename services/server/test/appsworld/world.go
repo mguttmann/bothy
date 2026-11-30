@@ -209,7 +209,7 @@ func NewWorldWith(t *testing.T, o Options) *World {
 	Must(t, err)
 	w.az = az
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{UoW: w.uow, Authorizer: az, Store: authzpg.NewRepository(pool), Principals: principals,
-		Structure: w.structure, Rights: hook, Audit: w.rec, Clock: clk, Events: appender, Scopes: az, Cursors: authzhttp.Cursors{},
+		Structure: w.structure, Rights: hook, Audit: w.rec, Clock: clk, Events: appender, Cursors: authzhttp.Cursors{},
 		Config: authzapp.AdminConfig{GroupNameMaxChars: 100, GroupDescriptionMaxChars: 500, PageSizeDefault: 50, PageSizeMax: 200}})
 	Must(t, err)
 	dir := filepath.Join(t.TempDir(), "signing-keys")

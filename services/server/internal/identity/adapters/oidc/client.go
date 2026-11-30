@@ -127,7 +127,11 @@ func New(cfg Config, d Deps) (*Client, error) {
 }
 
 // providerState is the cache of one provider for one stored configuration: its egress client,
-// the allowed hosts, the discovery document and the key set. mu makes every load single-flight.
+// the allowed hosts, the discovery document and the key set. lock makes every load single-flight;
+// a caller waits for it only as long as its context lasts. A failed load is remembered for
+// egress.timeout, so the callers that waited for it answer without a request of their own, and
+// a document or key set past auth.oidc_jwks_cache_ttl stays in use while loads fail, for at most
+// one more auth.oidc_jwks_cache_ttl.
 type providerState struct {
 	raw  string
 	conf provider.OIDCConfig
@@ -136,15 +140,48 @@ type providerState struct {
 	hostsMu sync.RWMutex
 	hosts   map[string]bool
 
-	mu      sync.Mutex
-	meta    app.ProviderMetadata
-	metaAt  time.Time
-	hasMeta bool
-	keys    []providerKey
-	keysAt  time.Time
-	hasKeys bool
-	// keysGen counts the loads of the key set; keyFor reads it before it waits for mu.
+	// lock holds one token while a caller reads or loads the document or the key set.
+	lock      chan struct{}
+	meta      app.ProviderMetadata
+	metaAt    time.Time
+	hasMeta   bool
+	metaErr   error
+	metaErrAt time.Time
+	keys      []providerKey
+	keysAt    time.Time
+	hasKeys   bool
+	keysErr   error
+	keysErrAt time.Time
+	// keysGen counts the loads of the key set; keyFor reads it before it waits for lock.
 	keysGen atomic.Int64
+}
+
+// acquire takes the lock of s or returns when ctx ends first.
+func (s *providerState) acquire(ctx context.Context) error {
+	select {
+	case s.lock <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return fail("waiting for a load of the provider", ctx.Err())
+	}
+}
+
+// release gives the lock of s back.
+func (s *providerState) release() { <-s.lock }
+
+// usable reports whether a document or key set loaded at at may still serve at now: within
+// auth.oidc_jwks_cache_ttl, and stale (a load failed) within one more.
+func (c *Client) usable(at, now time.Time, stale bool) bool {
+	ttl := c.cfg.CacheTTL
+	if stale {
+		ttl *= 2
+	}
+	return now.Before(at.Add(ttl))
+}
+
+// failedRecently reports a failed load at at that is younger than egress.timeout at now.
+func (c *Client) failedRecently(err error, at, now time.Time) bool {
+	return err != nil && now.Before(at.Add(c.cfg.Egress.Timeout))
 }
 
 // providerKey is a key of the provider's JWKS.
@@ -161,6 +198,12 @@ func (c *Client) providerOf(ctx context.Context, id ids.ID) (*providerState, err
 		return nil, fail("reading the provider", err)
 	}
 	if !found || !p.Enabled || p.Kind != identity.ProviderOIDC {
+		if !found {
+			// A deleted provider leaves no cache behind.
+			c.mu.Lock()
+			delete(c.state, id)
+			c.mu.Unlock()
+		}
 		return nil, fail("the provider is not an enabled OIDC provider", nil)
 	}
 	c.mu.Lock()
@@ -168,7 +211,7 @@ func (c *Client) providerOf(ctx context.Context, id ids.ID) (*providerState, err
 	if st, ok := c.state[id]; ok && st.raw == string(p.Config) {
 		return st, nil
 	}
-	st := &providerState{raw: string(p.Config), hosts: map[string]bool{}}
+	st := &providerState{raw: string(p.Config), hosts: map[string]bool{}, lock: make(chan struct{}, 1)}
 	if err := json.Unmarshal(p.Config, &st.conf); err != nil {
 		return nil, fail("reading the configuration", nil)
 	}
@@ -243,17 +286,46 @@ func (c *Client) Metadata(ctx context.Context, providerID ids.ID) (app.ProviderM
 	if err != nil {
 		return app.ProviderMetadata{}, err
 	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
+	if err := st.acquire(ctx); err != nil {
+		return app.ProviderMetadata{}, err
+	}
+	defer st.release()
 	return c.metadata(ctx, st)
 }
 
-// metadata returns the document of st; the caller holds st.mu.
+// metadata returns the document of st; the caller holds the lock of st. A failed load answers
+// with the stale document while it is usable, otherwise with the error.
 func (c *Client) metadata(ctx context.Context, st *providerState) (app.ProviderMetadata, error) {
 	now := c.d.Clock.Now()
-	if st.hasMeta && now.Before(st.metaAt.Add(c.cfg.CacheTTL)) {
+	if st.hasMeta && c.usable(st.metaAt, now, false) {
 		return st.meta, nil
 	}
+	if c.failedRecently(st.metaErr, st.metaErrAt, now) {
+		return c.staleMeta(st, now, st.metaErr)
+	}
+	meta, err := c.loadMetadata(ctx, st)
+	if err != nil {
+		st.metaErr, st.metaErrAt = err, now
+		return c.staleMeta(st, now, err)
+	}
+	st.metaErr = nil
+	if st.hasMeta && st.meta.JWKSURI != meta.JWKSURI {
+		st.hasKeys = false
+	}
+	st.meta, st.metaAt, st.hasMeta = meta, now, true
+	return meta, nil
+}
+
+// staleMeta returns the document of st while it is usable after a failed load, err otherwise.
+func (c *Client) staleMeta(st *providerState, now time.Time, err error) (app.ProviderMetadata, error) {
+	if st.hasMeta && c.usable(st.metaAt, now, true) {
+		return st.meta, nil
+	}
+	return app.ProviderMetadata{}, err
+}
+
+// loadMetadata reads and checks the discovery document of st and allows its endpoint hosts.
+func (c *Client) loadMetadata(ctx context.Context, st *providerState) (app.ProviderMetadata, error) {
 	var doc discovery
 	if err := c.getJSON(ctx, st, discoveryURL(st.conf.Issuer), &doc); err != nil {
 		return app.ProviderMetadata{}, err
@@ -266,10 +338,6 @@ func (c *Client) metadata(ctx context.Context, st *providerState) (app.ProviderM
 		u, _ := url.Parse(raw) // checked by checkDiscovery
 		st.allow(u)
 	}
-	if st.hasMeta && st.meta.JWKSURI != meta.JWKSURI {
-		st.hasKeys = false
-	}
-	st.meta, st.metaAt, st.hasMeta = meta, now, true
 	return meta, nil
 }
 

@@ -151,8 +151,8 @@ func NewAuthorizer(cfg AuthorizerConfig, d AuthorizerDeps) (*Authorizer, error) 
 	return &Authorizer{
 		cfg: cfg, catalog: d.Catalog, store: d.Store, principal: d.Principals, creds: d.Credentials,
 		structure: d.Structure, policies: d.Policies, hosts: hostsOrNone(d.Hosts), versions: d.Versions, recorder: d.Recorder,
-		clock: d.Clock, log: log, metrics: m, cache: newSnapshotCache(cfg.SnapshotCacheMaxEntries),
-		delivery: newDeliveryState(cfg.SnapshotCacheMaxEntries),
+		clock: d.Clock, log: log, metrics: m, cache: newSnapshotCache(cfg.SnapshotCacheMaxEntries, m),
+		delivery: newDeliveryState(cfg.SnapshotCacheMaxEntries, m),
 	}, nil
 }
 
@@ -164,11 +164,15 @@ const msgAuditFailed = "audit of an authorization decision failed"
 // decision to the recorder as a denial outside the business transaction, aggregated per
 // audit.deny_aggregate_window, and every error as decision error (R-AZ-04, AZ-P13). Outside filter
 // mode (delivery mode implies it) every decision without an error is counted in
-// bothy.authz.decisions.
+// bothy.authz.decisions. In every mode the duration is recorded and an error is counted in
+// bothy.authz.errors (countError).
 func (a *Authorizer) Authorize(ctx context.Context, p authorize.Principal, act authorize.Action, r authorize.Resource) (authorize.Decision, error) {
+	start := time.Now()
 	d, err := a.authorize(ctx, p, act, r)
+	a.metrics.CheckDuration(ctx, CheckAuthorize, time.Since(start))
 	if err != nil {
 		d = authorize.Decision{}
+		a.countError(ctx, err)
 	}
 	authorize.RecordCheck(ctx, authorize.Check{Action: string(act), Kind: authorize.CheckAuthorize, Allowed: err == nil && d.Allowed()})
 	a.audit(ctx, p, act, string(r.Kind), r.ID, r.Token, d, err)
@@ -176,6 +180,20 @@ func (a *Authorizer) Authorize(ctx context.Context, p authorize.Principal, act a
 		a.metrics.Decision(ctx, act, d.Outcome)
 	}
 	return d, err
+}
+
+// countError counts a failed Authorize or Scope in bothy.authz.errors: an unknown action is
+// counted by the Catalog already, an unavailable source is dependency_unavailable, every other
+// error internal.
+func (a *Authorizer) countError(ctx context.Context, err error) {
+	if fe, ok := errs.As(err); ok && fe.Cause == errs.CauseUnknownAction {
+		return
+	}
+	reason := ErrorReasonInternal
+	if errs.KindOf(err) == errs.KindUnavailable {
+		reason = ErrorReasonDependencyUnavailable
+	}
+	a.metrics.CheckError(ctx, reason)
 }
 
 // audit hands a denial or an error to the recorder; allows and filter mode write nothing. A denial
@@ -521,14 +539,14 @@ func (a *Authorizer) load(ctx context.Context, ref authz.CredentialRef, v int64,
 	if authorize.IsDelivery(ctx) {
 		return a.loadDelivery(ctx, ref, t)
 	}
-	if e, ok := a.cache.get(key, t); ok {
+	if e, ok := a.cache.get(ctx, key, t); ok {
 		return e, nil
 	}
 	e, err := a.build(ctx, key, ref, t)
 	if err != nil {
 		return entry{}, err
 	}
-	a.cache.put(e)
+	a.cache.put(ctx, e)
 	return e, nil
 }
 
@@ -540,14 +558,14 @@ func (a *Authorizer) loadRecheck(ctx context.Context, ref authz.CredentialRef, v
 	if txn.InRightsChange(ctx) {
 		return a.build(ctx, key, ref, t)
 	}
-	if e, ok := a.cache.get(key, t); ok {
+	if e, ok := a.cache.get(ctx, key, t); ok {
 		return e, nil
 	}
 	e, err := a.build(ctx, key, ref, t)
 	if err != nil {
 		return entry{}, err
 	}
-	a.cache.put(e)
+	a.cache.put(ctx, e)
 	return e, nil
 }
 

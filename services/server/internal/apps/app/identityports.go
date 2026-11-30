@@ -12,10 +12,10 @@ import (
 )
 
 // IdentityPrincipals implements Principals over the ports of identity: Directory for reads and
-// the handle lookup, PrincipalWrites for the app principal (M2-24 design note 12).
+// the handle lookup, PrincipalWriter for the app principal (M2-24 design note 12).
 type IdentityPrincipals struct {
 	Directory identity.Directory
-	Writes    identity.PrincipalWrites
+	Writes    identity.PrincipalWriter
 }
 
 // Compile-time check: IdentityPrincipals is the consumer port.
@@ -54,7 +54,7 @@ func (p IdentityPrincipals) HandleTaken(ctx context.Context, handle string) (boo
 
 // CreateApp implements Principals.
 func (p IdentityPrincipals) CreateApp(ctx context.Context, id ids.ID, handle, displayName string) error {
-	_, err := p.Writes.CreatePrincipal(ctx, identity.NewPrincipalCmd{ID: id, Kind: actor.KindApp, Handle: handle, DisplayName: displayName})
+	_, err := p.Writes.CreatePrincipal(ctx, identity.CreatePrincipalCmd{ID: id, Kind: actor.KindApp, Handle: handle, DisplayName: displayName})
 	return err
 }
 
@@ -64,10 +64,12 @@ func (p IdentityPrincipals) SetActive(ctx context.Context, id ids.ID, active boo
 	if active {
 		status = identity.StatusActive
 	}
-	return p.Writes.SetPrincipalStatus(ctx, id, status)
+	_, _, err := p.Writes.SetPrincipalStatus(ctx, id, status)
+	return err
 }
 
 // Rename implements Principals.
 func (p IdentityPrincipals) Rename(ctx context.Context, id ids.ID, displayName string) error {
-	return p.Writes.UpdateDisplayName(ctx, id, displayName)
+	_, _, err := p.Writes.SetDisplayName(ctx, id, displayName)
+	return err
 }

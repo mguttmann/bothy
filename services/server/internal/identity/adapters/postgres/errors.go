@@ -111,11 +111,12 @@ func mapError(err error, what string) error {
 				WithFields(errs.FieldError{Pointer: field, Code: fieldTaken, Detail: "already taken"})
 		}
 	case sqlstateCheckViolation, sqlstateForeignKeyViolation, sqlstateNotNullViolation:
-		field := ""
-		if pgErr.ColumnName != "" {
+		// A named check or foreign key maps only through constraintFields (an unmapped one stays
+		// internal, TestMapError_EveryConstraintAssigned); the column names the field only for a
+		// NOT NULL violation and for a trigger that raises with COLUMN and no constraint name.
+		field := constraintFields[pgErr.ConstraintName]
+		if pgErr.ColumnName != "" && (pgErr.Code == sqlstateNotNullViolation || pgErr.ConstraintName == "") {
 			field = "/" + pgErr.ColumnName
-		} else {
-			field = constraintFields[pgErr.ConstraintName]
 		}
 		if field != "" {
 			return errs.Wrap(errs.CodeValidationFailed, err, "the value of "+field[1:]+" is not allowed").

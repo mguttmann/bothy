@@ -96,7 +96,7 @@ alerts of `bothy-alerts.yaml`.
 | `BothyAgentConsumerLag` | ticket | consumer backlog of over 1000 events | |
 | `BothyAgentOffline` | ticket | no heartbeat for 5 minutes | above `agent.presence_timeout` |
 | `BothyBillingModeMismatch` | page | reported mode differs from the configured mode, according to the heartbeat for longer than the threshold or at a run (I3) | `billing.mismatch_alert_after` |
-| `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`) | |
+| `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`, `internal`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`); `dependency_unavailable` does not page, an unreachable database has its own alerts | |
 | `BothySecretRefreshFailing` | ticket | re-reading a secret fails | |
 | `BothyMalwareScanFailing` | ticket | only errors, no result | |
 | `BothyJobFinallyFailed` | ticket | a job of the kinds `privacy.erase`, `instance.key_rotation` or `sync.partition_maintenance` failed its last attempt in the last 24 hours, per kind | |
@@ -188,8 +188,10 @@ The heartbeat cause comes from the gauge of the heartbeat comparison (`bothy_age
 
 ### bothyauthzerror
 Treat as an error with a security impact: a route answered without its permission check
-(the answer was replaced by `500`) or an unknown action was checked. Read the logs with the
-`correlation_id` and the route pattern; do not roll out the affected version any further.
+(the answer was replaced by `500`), an unknown action was checked, or a check failed with
+`internal` (missing facts or contradictory hints; the audit holds it as a decision error). Read
+the logs with the `correlation_id` and the route pattern; do not roll out the affected version
+any further.
 
 ### bothysecretrefreshfailing
 The server keeps using the old value. Which reference fails is shown by

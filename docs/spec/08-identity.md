@@ -93,7 +93,8 @@ Flow (diagram in section 14.1):
    `client_secret_basic` from the secret provider). The client assertion of `private_key_jwt` is
    valid for `auth.oidc_client_assertion_ttl`. Check the ID token: signature via the JWKS of the
    provider (discovery and JWKS in the cache `auth.oidc_jwks_cache_ttl`, reload once on an unknown
-   `kid`), allowed algorithms only asymmetric (`RS256`, `PS256`, `ES256`, `EdDSA`; never `none`,
+   `kid`; while a reload fails, the expired entry serves for at most one more
+   `auth.oidc_jwks_cache_ttl` and a failure is retried after `egress.timeout`), allowed algorithms only asymmetric (`RS256`, `PS256`, `ES256`, `EdDSA`; never `none`,
    never `HS*`), `iss`, `aud` equal to its own client ID, `azp` if present, `exp`, `iat` with
    `auth.clock_leeway`, `nonce`. The server reaches discovery, JWKS and token endpoint only through
    the egress client; allowed targets are the host of the issuer and the hosts of `token_endpoint`
@@ -237,7 +238,9 @@ Password with TOTP (table `local_credentials` in 03):
 - The TOTP secret is a secret that the server needs for checking. It is stored encrypted
   (AES-256-GCM with the identity as additional data) in the database; the key lies only
   in the secret provider (`auth.totp_key_ref`, noted per row in `totp_key_ref`, so that a new
-  key leaves old rows readable).
+  key leaves old rows readable; a successful login of a row with an older key seals its secret
+  again with the current key, so an old key can be retired, operations guide
+  [configuration.md](../operations/configuration.md) section 5).
 - There are no recovery codes. Recovery runs through a new enrollment code from the
   owner. Reason: a second permanent set of secrets would be a further attack path.
 
@@ -348,7 +351,8 @@ Table `enrollment_codes` (03). Properties:
 - Handover outside the product (in person, telephone). No email sending (Baseline section 4).
 - A code is at the same time the approval of the first device: The device that redeems it becomes
   `active`. A device that is already known and `pending` (an earlier login without a code) is
-  refused with `409 conflict` and reason `device_pending`; the code stays unused and the device
+  refused with `409 conflict` and reason `device_pending`; the code stays unused, the refusal counts
+  no failed attempt of the code, and the device
   is approved with its verification code (section 5.2). It is redeemed only with device keys (`POST /api/v1/auth/enroll/redeem`), together
   with a passkey (`/api/v1/auth/enroll/begin` and `/complete`) or through a login with OIDC or proxy header
   (field `enrollment_code`, section 3.1).

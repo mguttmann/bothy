@@ -1165,6 +1165,15 @@ and runs `secrets init` again, then restarts `postgres` and `backup`. Compose ru
 with `--owner postgres=999:999 --owner backup=999:999`, because pgBackRest reads keys only with
 mode `0600` or stricter.
 
+Rotating `totp_key`: store the new key (32 random bytes as hex) under a new reference, for example
+`file:<secrets.dir>/totp_key_2`, set `auth.totp_key_ref` to it and restart the server; keep the old
+file readable at its old reference. New TOTP enrollments use the new key; every row of
+`local_credentials` names its key in `totp_key_ref`, and a successful password and TOTP login of a
+row with an older reference seals its secret again with the current key. The old key file may go
+once no row names it any more:
+`SELECT count(*) FROM local_credentials WHERE totp_key_ref <> '<new reference>'` returns 0.
+Until then a login of such a row fails when its old key is missing.
+
 ## 6. Instance settings
 
 Stored in `instance_settings` ([03-data-model.md](../spec/03-data-model.md) 4.1), checked

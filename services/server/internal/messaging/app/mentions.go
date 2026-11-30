@@ -87,7 +87,9 @@ func (s Mentions) ListMine(ctx context.Context, q messaging.MentionListQuery) (m
 	if len(sc.ChannelIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.visibleMentions(authorize.Filter(ctx), a, mq, limit+1)
+	// One structure scope for the page: mentions in the same thread or channel read its facts once
+	// for every check (#689).
+	rows, err := s.visibleMentions(authorize.Filter(authorize.WithStructureScope(ctx)), a, mq, limit+1)
 	if err != nil {
 		return messaging.MentionPage{}, err
 	}

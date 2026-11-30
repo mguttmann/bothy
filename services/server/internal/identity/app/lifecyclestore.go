@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/identity"
-	"github.com/OWNER/bothy/services/server/internal/identity/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -38,7 +37,7 @@ type LifecycleStore interface {
 	// RevokeDevices revokes the devices among list that are not revoked yet: state revoked,
 	// revoked_at = at, revoked_by = by (the zero id stores NULL) and revoke_reason; it returns
 	// the ids it changed, ascending.
-	RevokeDevices(ctx context.Context, list []ids.ID, by ids.ID, reason domain.DeviceRevokeReason, at time.Time) ([]ids.ID, error)
+	RevokeDevices(ctx context.Context, list []ids.ID, by ids.ID, reason identity.DeviceRevokeReason, at time.Time) ([]ids.ID, error)
 	// RevokeKeysOfDevices sets revoked_at = at on every key of the devices in list with
 	// revoked_at IS NULL and returns their number.
 	RevokeKeysOfDevices(ctx context.Context, list []ids.ID, at time.Time) (int, error)

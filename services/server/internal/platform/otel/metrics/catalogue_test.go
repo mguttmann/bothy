@@ -300,6 +300,9 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.backup.failures",
 		// #925: the outgoing webhook deliveries and system transitions (4.2).
 		"bothy.webhook.delivery", "bothy.webhook.transition",
+		// #938: the duration and cache instruments of authz (4.1).
+		"bothy.authz.authorize.duration", "bothy.authz.scope.duration", "bothy.authz.snapshot_cache.lookups",
+		"bothy.authz.snapshot_cache.evictions",
 	}
 	slices.Sort(want)
 	var got []string

@@ -42,9 +42,11 @@ func (c *Client) ExchangeCode(ctx context.Context, providerID ids.ID, code, code
 	if err != nil {
 		return app.IDTokenClaims{}, err
 	}
-	st.mu.Lock()
+	if err := st.acquire(ctx); err != nil {
+		return app.IDTokenClaims{}, err
+	}
 	meta, err := c.metadata(ctx, st)
-	st.mu.Unlock()
+	st.release()
 	if err != nil {
 		return app.IDTokenClaims{}, err
 	}
@@ -192,13 +194,16 @@ func (c *Client) verifyIDToken(ctx context.Context, st *providerState, token str
 
 // keyFor returns the key kid of the provider's key set (without kid: the only key of the set). A
 // stale set or an unknown kid loads the set once; a caller that waited while another caller
-// loaded the set uses that load instead of loading again (single-flight per provider).
+// loaded the set uses that load instead of loading again (single-flight per provider). While
+// loads fail, the stale set serves as long as it is usable (providerState).
 func (c *Client) keyFor(ctx context.Context, st *providerState, kid string) (jose.JWK, error) {
 	before := st.keysGen.Load()
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	fresh := st.hasKeys && c.d.Clock.Now().Before(st.keysAt.Add(c.cfg.CacheTTL))
-	if fresh {
+	if err := st.acquire(ctx); err != nil {
+		return jose.JWK{}, err
+	}
+	defer st.release()
+	now := c.d.Clock.Now()
+	if st.hasKeys && c.usable(st.keysAt, now, false) {
 		if k, ok := pick(st.keys, kid); ok {
 			return k, nil
 		}
@@ -206,7 +211,16 @@ func (c *Client) keyFor(ctx context.Context, st *providerState, kid string) (jos
 			return jose.JWK{}, fail("no key of the provider has the kid of the ID token", nil)
 		}
 	}
-	if err := c.loadKeys(ctx, st); err != nil {
+	err := st.keysErr
+	if !c.failedRecently(err, st.keysErrAt, now) {
+		if err = c.loadKeys(ctx, st); err != nil {
+			st.keysErr, st.keysErrAt = err, now
+		}
+	}
+	if err != nil {
+		if k, ok := pick(st.keys, kid); ok && st.hasKeys && c.usable(st.keysAt, now, true) {
+			return k, nil
+		}
 		return jose.JWK{}, err
 	}
 	if k, ok := pick(st.keys, kid); ok {
@@ -237,7 +251,7 @@ type jwks struct {
 }
 
 // loadKeys reads the key set of the document's jwks_uri; keys for encryption or of a type the
-// profile does not verify are skipped. The caller holds st.mu.
+// profile does not verify are skipped. The caller holds the lock of st.
 func (c *Client) loadKeys(ctx context.Context, st *providerState) error {
 	meta, err := c.metadata(ctx, st)
 	if err != nil {
@@ -262,7 +276,7 @@ func (c *Client) loadKeys(ctx context.Context, st *providerState) error {
 		}
 		keys = append(keys, providerKey{kid: head.Kid, key: k})
 	}
-	st.keys, st.keysAt, st.hasKeys = keys, c.d.Clock.Now(), true
+	st.keys, st.keysAt, st.hasKeys, st.keysErr = keys, c.d.Clock.Now(), true, nil
 	st.keysGen.Add(1)
 	return nil
 }

@@ -28,7 +28,8 @@ func TestSessionActor_ActiveRevokedExpiredForeignUnknown(t *testing.T) {
 	cfg.RefreshTokenTTL, cfg.SessionMaxAge, cfg.DevicePendingTTL = time.Hour, 24*time.Hour, 24*time.Hour
 	cfg.DeviceInactiveRevokeAfter = 180 * 24 * time.Hour
 	sessions, err := app.NewSessions(cfg, tokenPepper, app.SessionsDeps{
-		Store: w.repo, Devices: w.repo, People: w.repo, Tokens: &app.AccessTokens{}, DPoP: noDPoP{}, UoW: w.uow,
+		Binding: app.NoSessionBinding{},
+		Store:   w.repo, Devices: w.repo, People: w.repo, Tokens: &app.AccessTokens{}, DPoP: noDPoP{}, UoW: w.uow,
 		Authorizer: w.az, Audit: w.rec, Events: w.appender, Cursors: httpapi.Cursors{}, Clock: w.clk,
 	})
 	if err != nil {
