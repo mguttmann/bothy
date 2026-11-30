@@ -116,6 +116,40 @@ void main() {
     expect(find.byKey(const ValueKey('$appToken.renew')), findsNothing);
   });
 
+  testWidgets(
+    'a grant with a capability this build cannot name has no "Extend" (#1206)',
+    (tester) async {
+      final old = repository.expiringList.first.grant!;
+      repository.expiringList = [
+        ExpiringEntry(
+          kind: ExpiringKind.grant,
+          expiresAt: old.expiresAt!,
+          grant: AdminGrant(
+            id: old.id,
+            subjectKind: old.subjectKind,
+            subjectId: old.subjectId,
+            targetKind: old.targetKind,
+            targetId: old.targetId,
+            level: old.level,
+            capabilities: const [
+              AccessCapability.upload,
+              AccessCapability.unknown,
+            ],
+            reason: old.reason,
+            grantedAt: old.grantedAt,
+            expiresAt: old.expiresAt,
+          ),
+        ),
+        ...repository.expiringList.skip(1),
+      ];
+      await pump(tester);
+
+      // Extending would create the new grant without the unknown capability and revoke the old.
+      expect(find.byKey(const ValueKey('$grant.revoke')), findsOneWidget);
+      expect(find.byKey(const ValueKey('$grant.extend')), findsNothing);
+    },
+  );
+
   testWidgets('the texts in German come from the German templates', (
     tester,
   ) async {

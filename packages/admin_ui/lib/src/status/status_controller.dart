@@ -10,7 +10,7 @@ import 'package:api_client/api_client.dart' as api;
 import 'package:flutter/foundation.dart';
 
 import '../common/problem_banner.dart' show loadProblem;
-import 'status_source.dart';
+import '../data/status_source.dart';
 
 /// Loads the page of [source], loads it again on every change, and decides whether the view
 /// may show it.

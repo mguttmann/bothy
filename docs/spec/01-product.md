@@ -981,8 +981,9 @@ session user on the host, as a choice from the names that the host reports
 work folders of the profile `claude` (ruling T13); check results of `bothy-host doctor`
 with each session user or former session user that the message names (rule for names: HD6, HD10,
 HD11 and HD9) and the person mapped to it, even when the
-host is disconnected after a refused start ([24](24-terminal.md), section 2.2); disable,
-re-pair, retire. Every change with step-up and reason.
+host is disconnected after a refused start ([24](24-terminal.md), section 2.2); the open terminal
+sessions with person, device, profile, start and state, each with "End" and a required reason
+(`terminal.close`, no step-up); disable, re-pair, retire. Every other change with step-up and reason.
 
 ```text
 +------------------------+----------------------------------------------------------------------------+

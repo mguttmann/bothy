@@ -60,7 +60,22 @@ void main() {
         lines[2],
         '2026-10-17T06:12:00.000Z,sam,agent.invoke,deny,run,'
         '0192f4a0-7b1c-7000-8000-000000000202,missing_grant,'
-        '4bf92f35-77b3-4da6-a3ce-000000000002,2,${'b2' * 32},${'a1' * 32}',
+        r'"{""note"":""said \""no\""""}",'
+        '4bf92f35-77b3-4da6-a3ce-000000000002,e2,2,${'b2' * 32},${'a1' * 32}',
+      );
+    });
+
+    test('the CSV carries the entry id and the details with the reason', () {
+      const columns = auditCsvColumns;
+      expect(columns, containsAll(['id', 'details']));
+      final row = auditCsvRow(auditJson(auditFixture().last));
+      expect(row.split(',')[columns.indexOf('id')], 'e3');
+      // The reason sits in the JSON of `details`; the cell starts with `{`, so a spreadsheet
+      // never runs it as a formula, and its quotes are doubled (RFC 4180).
+      expect(row, contains(r'"{""reason"":""=HYPERLINK(\""x\"")""}"'));
+      expect(
+        auditCsvRow({'details': '=1+1', 'id': '@x'}),
+        startsWith(",,,,,,,'=1+1,,'@x,"),
       );
     });
 

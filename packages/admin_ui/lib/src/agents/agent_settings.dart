@@ -73,34 +73,22 @@ class ToolClassDialog extends StatefulWidget {
 }
 
 class _ToolClassDialogState extends State<ToolClassDialog> {
-  final TextEditingController _reason = TextEditingController();
   late final AgentToolClass _current = AgentToolClass.of(
     widget.agent.toolClass,
   );
   late AgentToolClass _choice = _current;
 
   @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final reason = _reason.text.trim();
     return ConfirmChange(
+      withReason: true,
+      reasonRequired: true,
       title: l.adminAgentClassTitle(widget.agent.displayName),
       body: l.adminAgentClassBody,
       confirmLabel: l.adminAgentClassChange,
-      canConfirm: reason.isNotEmpty && _choice != _current,
-      onConfirm: (_) => Navigator.of(context).pop((_choice, reason)),
+      canConfirm: _choice != _current,
+      onConfirm: (reason) => Navigator.of(context).pop((_choice, reason)),
       fields: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -121,12 +109,6 @@ class _ToolClassDialogState extends State<ToolClassDialog> {
                   ),
               ],
             ),
-          ),
-          // The server stores the reason with the change in the audit log, so it is required.
-          TextField(
-            key: const ValueKey('confirm.reason'),
-            controller: _reason,
-            decoration: InputDecoration(labelText: l.adminReasonRequired),
           ),
         ],
       ),

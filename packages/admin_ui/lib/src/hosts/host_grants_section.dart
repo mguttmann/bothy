@@ -166,9 +166,17 @@ class _HostGrantsSectionState extends State<HostGrantsSection> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        g.subjectKind == AdminSubjectKind.user
-                            ? personName(widget.people, g.subjectId)
-                            : g.subjectId,
+                        switch (g.subjectKind) {
+                          AdminSubjectKind.user => personName(
+                            widget.people,
+                            g.subjectId,
+                          ),
+                          // A subject kind of a newer server (issue #1206).
+                          AdminSubjectKind.unknown => l.adminUnknownSubject(
+                            g.subjectId,
+                          ),
+                          _ => g.subjectId,
+                        },
                         style: dsTextStyle(DsType.body)
                             .copyWith(color: colors.textPrimary),
                       ),

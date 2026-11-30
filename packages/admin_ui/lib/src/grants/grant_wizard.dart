@@ -18,6 +18,7 @@ import '../common/problem_banner.dart';
 import '../data/access_repository.dart';
 import '../data/admin_repository.dart';
 import '../data/self_repository.dart' show SelfActionFailed;
+import '../groups/day_field.dart' show dayIn;
 import '../groups/member_editor.dart' show parseDay;
 import '../self/self_feedback.dart';
 import 'grant_labels.dart';
@@ -78,7 +79,7 @@ class GrantWizard extends StatefulWidget {
     this.capabilities = const {},
     this.title,
     this.step = 0,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.debounce = const Duration(milliseconds: 300),
     this.onCreated,
@@ -131,7 +132,7 @@ class GrantWizard extends StatefulWidget {
     BuildContext context, {
     required AdminRepository repository,
     AdminTarget? target,
-    String timeZone = 'UTC',
+    required String timeZone,
     DateTime Function() clock = DateTime.now,
   }) => showDialog<AdminGrant>(
     context: context,
@@ -245,16 +246,12 @@ class _GrantWizardState extends State<GrantWizard>
     final day = parseDay(text);
     if (day == null) throw const FormatException('no day');
     final format = L10nFormat(Localizations.localeOf(context));
-    try {
-      return format.dayStart(
-        day.year,
-        day.month,
-        day.day + 1,
-        timeZone: widget.timeZone,
-      );
-    } on ArgumentError {
-      return DateTime.utc(day.year, day.month, day.day + 1);
-    }
+    return format.dayStart(
+      day.year,
+      day.month,
+      day.day + 1,
+      timeZone: widget.timeZone,
+    );
   }
 
   bool get _untilValid {
@@ -266,12 +263,27 @@ class _GrantWizardState extends State<GrantWizard>
     }
   }
 
+  /// Whether the typed last day lies before today in the person's time zone: such a grant
+  /// would never hold (07 2.5), so the wizard refuses it with a message.
+  bool get _untilPast {
+    try {
+      final end = _expiresAt();
+      return end != null && !end.isAfter(widget.clock());
+    } on FormatException {
+      return false;
+    }
+  }
+
   /// The full request, or null while a part is missing or the day is invalid.
   GrantRequest? _request() {
     final subject = _subjectId;
     final target = _target;
     final level = _level;
-    if (subject == null || target == null || level == null || !_untilValid) {
+    if (subject == null ||
+        target == null ||
+        level == null ||
+        !_untilValid ||
+        _untilPast) {
       return null;
     }
     return GrantRequest(
@@ -454,6 +466,12 @@ class _GrantWizardState extends State<GrantWizard>
       capabilities: _capabilities,
       until: _until,
       untilValid: _untilValid,
+      untilPast: _untilPast,
+      today: dayIn(
+        L10nFormat(Localizations.localeOf(context)),
+        widget.clock(),
+        widget.timeZone,
+      ),
       reason: _reason,
       onLevel: (v) {
         _level = v;

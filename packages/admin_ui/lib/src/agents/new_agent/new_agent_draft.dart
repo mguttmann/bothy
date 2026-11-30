@@ -10,7 +10,7 @@
 /// server's closed schema sees what the preview shows and nothing else.
 library;
 
-import 'dart:convert';
+import '../../common/canonical_json.dart';
 
 /// A tool class of 07 2.11 (`chat` < `scoped` < `host`).
 enum AgentToolClass {
@@ -456,17 +456,7 @@ final class NewAgentDraft {
 ///
 /// Example: `sameDefinition(stored.json, draft.definitionJson())`.
 bool sameDefinition(Map<String, Object?>? a, Map<String, Object?>? b) =>
-    a != null && b != null && _canonical(a) == _canonical(b);
-
-String _canonical(Object? value) {
-  if (value is Map) {
-    final keys = [for (final k in value.keys) '$k']..sort();
-    return '{${[for (final k in keys) '${jsonEncode(k)}:${_canonical(value[k])}'].join(',')}}';
-  }
-  if (value is List) return '[${value.map(_canonical).join(',')}]';
-  if (value is num) return jsonEncode(value.toDouble());
-  return jsonEncode(value);
-}
+    a != null && b != null && canonicalJson(a) == canonicalJson(b);
 
 String _decimal(num n) {
   final text = n.toString();

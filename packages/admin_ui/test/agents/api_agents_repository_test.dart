@@ -1133,6 +1133,13 @@ void main() {
       );
     },
   );
+  test('an unknown tool class stays unknown, never chat (#1206)', () async {
+    adapter.routes['GET /api/v1/agents/$_texter'] = (
+      200,
+      {..._texterJson(), 'tool_class': 'sandboxed'},
+    );
+    expect((await repository.agentRecord(_texter)).toolClass, 'unknown');
+  });
 }
 
 /// Fails every request like a lost network.

@@ -18,6 +18,7 @@ import '../secrets/once_only_secret.dart';
 import '../self/device_tile.dart' show activityText;
 import '../self/self_feedback.dart';
 import 'deliveries_view.dart';
+import 'subscription_edit_dialog.dart';
 import 'subscription_labels.dart';
 import 'webhook_keys_card.dart';
 
@@ -27,12 +28,16 @@ import 'webhook_keys_card.dart';
 /// installation granted and an `https` address; the server checks the host against
 /// `webhook.allowed_hosts` and its refusal is shown in the form. With "Also sign with HMAC"
 /// the secret of the answer appears once in [OnceOnlySecret] and is kept nowhere else.
+/// "Change" edits address and event types ([SubscriptionEditDialog]); "Renew HMAC secret"
+/// (a subscription that signs with `v1`) sends `rotate_hmac_secret` after one confirmation
+/// and shows the new secret once in [OnceOnlySecret].
 /// Pause, resume and delete run after one confirmation; `webhook_out.manage` has step-up,
 /// which the interceptor asks when the server demands it. "Deliveries" opens the
 /// [DeliveriesView]; the [WebhookKeysCard] below shows the keys receivers verify with.
 ///
 /// Keys: `subs.section`, `subs.create`, row `subs.row.<id>`, `subs.state.<id>`,
 /// `subs.reason.<id>`, `subs.pause.<id>`, `subs.resume.<id>`, `subs.delete.<id>`,
+/// `subs.edit.<id>`, `subs.rotate.<id>`,
 /// `subs.deliveries.<id>`; form `subs.form`, `subs.url`, `subs.event.<type>`, `subs.hmac`,
 /// `subs.submit`; the secret dialog `hmac.*`.
 ///
@@ -199,6 +204,56 @@ class _AppSubscriptionsSectionState extends State<AppSubscriptionsSection>
     if (done) await _changed();
   }
 
+  Future<void> _edit(AppSubscription s) async {
+    final l = AppLocalizations.of(context);
+    final saved = await SubscriptionEditDialog.show(
+      context,
+      repository: widget.repository,
+      subscription: s,
+      events: widget.app.eventSubscriptions,
+    );
+    if (saved == null || !mounted) return;
+    setState(
+      () =>
+          notice = SelfNotice(l.adminHookEditedNotice(saved.subscription.url)),
+    );
+    await _changed();
+  }
+
+  Future<void> _rotate(AppSubscription s) async {
+    final l = AppLocalizations.of(context);
+    final ok = await ConfirmChange.show(
+      context,
+      title: l.adminHookRotateTitle(s.url),
+      body: l.adminHookRotateBody,
+      confirmLabel: l.adminHookRotate,
+    );
+    if (ok == null || !mounted) return;
+    String? secret;
+    final done = await runChange('${s.id}.rotate', () async {
+      secret = (await widget.repository.updateSubscription(
+        s.id,
+        rotateHmacSecret: true,
+        purpose: l.adminHookPurposeChange(s.url),
+      )).hmacSecret;
+      return null;
+    });
+    final shown = secret;
+    // Dropped before the dialog opens, so only the dialog holds the secret (Design note 4).
+    secret = null;
+    if (done && shown != null && mounted) {
+      await OnceOnlySecret.show(
+        context,
+        title: l.adminSecretHmacTitle(s.url),
+        label: l.adminSecretHmacLabel,
+        notice: l.adminSecretHmacOnce,
+        secret: shown,
+        keyPrefix: 'hmac',
+      );
+    }
+    if (done) await _changed();
+  }
+
   Future<void> _delete(AppSubscription s) async {
     final l = AppLocalizations.of(context);
     final ok = await ConfirmChange.show(
@@ -348,6 +403,19 @@ class _AppSubscriptionsSectionState extends State<AppSubscriptionsSection>
           key: ValueKey('subs.resume.${s.id}'),
           onPressed: busy ? null : () => _setState(s, SubscriptionState.active),
           child: Text(l.adminHookResume),
+        ),
+      if (!denied.contains('${s.id}.edit'))
+        OutlinedButton(
+          key: ValueKey('subs.edit.${s.id}'),
+          onPressed: busy ? null : () => _edit(s),
+          child: Text(l.adminHookEdit),
+        ),
+      if (s.signatureSchemes.contains('v1') &&
+          !denied.contains('${s.id}.rotate'))
+        OutlinedButton(
+          key: ValueKey('subs.rotate.${s.id}'),
+          onPressed: busy ? null : () => _rotate(s),
+          child: Text(l.adminHookRotate),
         ),
       OutlinedButton(
         key: ValueKey('subs.deliveries.${s.id}'),

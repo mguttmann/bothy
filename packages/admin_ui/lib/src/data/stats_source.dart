@@ -12,8 +12,8 @@ library;
 import 'package:api_client/api_client.dart' as api;
 import 'package:bothy_viz/bothy_viz.dart' show vizRequiredCurrencies;
 
-import '../data/access_repository.dart' show adminCall;
-import '../data/self_repository.dart' show SelfActionFailed;
+import 'access_repository.dart' show adminCall;
+import 'self_repository.dart' show SelfActionFailed;
 
 /// The bucket size of a statistics query (`StatsGranularity`).
 enum StatsBucketSize {

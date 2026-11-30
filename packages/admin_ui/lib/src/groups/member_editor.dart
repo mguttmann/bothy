@@ -11,6 +11,7 @@ import 'package:l10n/l10n.dart';
 import '../common/confirm_change.dart';
 import '../data/admin_repository.dart';
 import '../people/person_choice.dart';
+import 'day_field.dart';
 
 /// What [MemberEditor] asks for: the person and, optionally, the day the membership ends.
 final class MemberRequest {
@@ -43,18 +44,23 @@ DateTime? parseDay(String text) {
 }
 
 /// The confirmation of "Add member" for [groupName] with the person (one of [candidates]) and
-/// an optional expiry as `YYYY-MM-DD` ([ConfirmChange]). Pops a [MemberRequest] or null.
+/// an optional expiry as `YYYY-MM-DD`, typed or picked ([DayField]); a day before today in
+/// [timeZone] is refused with a message ([ConfirmChange]). Pops a [MemberRequest] or null.
 class MemberEditor extends StatefulWidget {
   /// Creates the editor.
   const MemberEditor({
     super.key,
     required this.groupName,
     required this.candidates,
-    this.timeZone = 'UTC',
+    required this.timeZone,
+    this.clock = DateTime.now,
   });
 
   /// The time zone of the signed-in person, in which the typed day is read.
   final String timeZone;
+
+  /// The current time, for "not before today".
+  final DateTime Function() clock;
 
   /// The name of the group.
   final String groupName;
@@ -67,13 +73,15 @@ class MemberEditor extends StatefulWidget {
     BuildContext context, {
     required String groupName,
     required List<AdminPerson> candidates,
-    String timeZone = 'UTC',
+    required String timeZone,
+    DateTime Function() clock = DateTime.now,
   }) => showDialog<MemberRequest>(
     context: context,
     builder: (_) => MemberEditor(
       groupName: groupName,
       candidates: candidates,
       timeZone: timeZone,
+      clock: clock,
     ),
   );
 
@@ -102,27 +110,29 @@ class _MemberEditorState extends State<MemberEditor> {
     final l = AppLocalizations.of(context);
     final text = _until.text.trim();
     final day = parseDay(text);
-    final validDate = text.isEmpty || day != null;
+    final format = L10nFormat(Localizations.localeOf(context));
+    final now = widget.clock();
     DateTime? until;
     if (day != null) {
-      final next = DateTime.utc(day.year, day.month, day.day + 1);
-      final format = L10nFormat(Localizations.localeOf(context));
-      try {
-        until = format.dayStart(
-          next.year,
-          next.month,
-          next.day,
-          timeZone: widget.timeZone,
-        );
-      } on ArgumentError {
-        until = next;
-      }
+      until = format.dayStart(
+        day.year,
+        day.month,
+        day.day + 1,
+        timeZone: widget.timeZone,
+      );
     }
+    // A membership that ends before now would never hold (07 2.1); today still counts.
+    final past = until != null && !until.isAfter(now);
+    final error = text.isNotEmpty && day == null
+        ? l.adminMemberUntilInvalid
+        : past
+        ? l.adminDayInPast
+        : null;
     return ConfirmChange(
       title: l.adminMemberAddTitle(widget.groupName),
       body: l.adminMemberAddBody,
       confirmLabel: l.adminMemberAdd,
-      canConfirm: _person != null && validDate,
+      canConfirm: _person != null && error == null,
       onConfirm: (_) =>
           Navigator.of(context).pop(MemberRequest(_person!, expiresAt: until)),
       fields: Column(
@@ -144,14 +154,12 @@ class _MemberEditorState extends State<MemberEditor> {
             ],
             onChanged: (p) => setState(() => _person = p),
           ),
-          TextField(
-            key: const ValueKey('member.until'),
+          DayField(
+            fieldKey: 'member.until',
             controller: _until,
-            keyboardType: TextInputType.datetime,
-            decoration: InputDecoration(
-              labelText: l.adminMemberUntil,
-              errorText: validDate ? null : l.adminMemberUntilInvalid,
-            ),
+            label: l.adminMemberUntil,
+            errorText: error,
+            firstDay: dayIn(format, now, widget.timeZone),
           ),
         ],
       ),

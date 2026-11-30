@@ -16,8 +16,8 @@ import '../apps/manifest_picker.dart';
 import '../audit/audit_export.dart';
 import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
+import '../data/status_source.dart';
 import '../instance/instance_common.dart';
-import '../status/status_source.dart';
 import 'admin_body.dart';
 import 'admin_routes.dart';
 
@@ -38,12 +38,12 @@ String adminSectionLabel(AppLocalizations l, AdminSection section) =>
       AdminSection.instance => l.adminNavInstance,
       AdminSection.statistics => l.adminNavStatistics,
       AdminSection.status => l.adminNavStatus,
-      // Entries without a screen are not listed (AdminSection.listed).
-      _ => section.segment,
+      // Web only: the desktop shell does not list it, the console names its page "Import".
+      AdminSection.dataImport => l.consoleNavImport,
     };
 
-/// The administration at [location]: the entries of [AdminSection.listed] (an entry without a
-/// screen is not listed) with the count of waiting devices, and the screen of the location.
+/// The administration at [location]: the entries of [AdminSection.listed] (every entry but the
+/// web-only ones) with the count of waiting devices, and the screen of the location.
 /// "Hosts" is listed when `getMe.is_owner` is true (brief M4-37 fixed requirement 11: A8 is
 /// for owners; `listHosts` itself answers non-owners with their own hosts, so it is no gate).
 /// "Instance and branding" (M6-09) and "Status page" (M7-21) are listed for owners in the same
