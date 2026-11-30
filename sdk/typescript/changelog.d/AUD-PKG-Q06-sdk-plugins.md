@@ -15,7 +15,8 @@
   following symbolic links, deletes the temporary files a crash left and requires its directory
   (the adapter's `stateDir`) to have mode `0700`.
 - `sendMessage` and `call` of the outbox no longer reject once the entry is stored; an unknown
-  error of the delivery leaves the entry pending.
+  error of the delivery leaves the entry pending, and an error thrown by `onFailed` is logged.
+  An outbox file of an older version gets its creation times stored at the first read.
 - The JWKS cache reads `Cache-Control: max-age` only as whole seconds, as the webhook cache does;
   a fraction falls back to `agent.jwks_max_age`.
 - Development tool pins equal those of the other Node components (`@types/node` 24.19.2,

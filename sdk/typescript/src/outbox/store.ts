@@ -377,8 +377,15 @@ export class FileOutboxStore implements OutboxStore {
     if (this.contents !== undefined) return this.contents;
     await openPrivateDirectory(this.directory, (name) => this.isLeftover(name));
     const text = await readPrivateFile(this.path);
-    this.contents =
-      text === undefined ? { next: 1, entries: new Map() } : parse(text);
+    if (text === undefined) {
+      this.contents = { next: 1, entries: new Map() };
+      return this.contents;
+    }
+    const { contents, stamped } = parse(text);
+    // Store the creation times given to entries of an older file at once, so their age keeps
+    // counting from this read across later restarts.
+    if (stamped) await this.write(contents);
+    this.contents = contents;
     return this.contents;
   }
 
@@ -403,7 +410,7 @@ export class FileOutboxStore implements OutboxStore {
   }
 }
 
-function parse(text: string): Contents {
+function parse(text: string): { contents: Contents; stamped: boolean } {
   const data = JSON.parse(text) as {
     version?: unknown;
     next?: unknown;
@@ -418,7 +425,10 @@ function parse(text: string): Contents {
   const entries = new Map<number, OutboxEntry>();
   // An entry of an older file has no `createdAtMs`: its age counts from this first read.
   const readAt = Date.now();
-  for (const entry of data.entries as OutboxEntry[])
+  let stamped = false;
+  for (const entry of data.entries as OutboxEntry[]) {
+    if (typeof entry.createdAtMs !== "number") stamped = true;
     entries.set(entry.entryId, { createdAtMs: readAt, ...entry });
-  return { next: data.next, entries };
+  }
+  return { contents: { next: data.next, entries }, stamped };
 }

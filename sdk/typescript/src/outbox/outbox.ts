@@ -498,7 +498,15 @@ export class Outbox {
       problemCode: code,
     };
     this.logger.warn(`outbox entry ${entry.entryId} failed`, { code });
-    await this.onFailed?.(failed);
+    try {
+      await this.onFailed?.(failed);
+    } catch (error) {
+      // The entry is failed and stored as such; an error of the callback must not hold back
+      // the thread's next entry or turn the result into a rejection (as in the Python SDK).
+      this.logger.warn(`onFailed of outbox entry ${entry.entryId} raised`, {
+        error: String(error),
+      });
+    }
     return failed;
   }
 

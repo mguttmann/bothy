@@ -44,6 +44,9 @@ Versions as the npm registry listed them on 2026-11-30.
 
 ## Python SDK
 
+- The deliverer resets `_sent_since_round` after its sleep, so a successful send of a handler
+  during the wait does not reset the backoff.
+
 - The Python adapter keeps no record of its own commands, so it does not remove a command left
   in a channel it no longer serves after a restart; the TypeScript adapter does
   (`stateDir/commands.json`). Acceptance: a command recorded before a restart and no longer in a
@@ -52,3 +55,11 @@ Versions as the npm registry listed them on 2026-11-30.
   not by body: validating every recorded answer against its response schema needs a JSON
   Schema validator as a development dependency of `sdk/python` (#1329). Acceptance: a session
   hook in `tests/conftest.py` validates the recorded bodies and fails on an injected invalid one.
+
+## Build and apps
+
+- `generate-check` of both SDKs copies the whole output directory into its temporary copy,
+  ignored files included, so a stray ignored file there shows as `removed:` drift (CI checkouts
+  are clean).
+- The readiness routes answer 500 instead of 503 when the GitHub app's `queueStats()` throws or
+  the Jira app's `queue_stats()` raises something other than `StoreError`.

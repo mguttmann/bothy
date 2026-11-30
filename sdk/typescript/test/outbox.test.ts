@@ -13,6 +13,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -904,6 +905,54 @@ describe("maximum age", () => {
       expect(await outbox.store.pending()).toEqual([]);
     },
   );
+
+  it("stores the creation time it gives an entry of an older file at once", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bothy-outbox-"));
+    try {
+      const path = join(dir, "outbox.json");
+      const server = new MockServer();
+      server.answers.set(THREAD_A, [503]);
+      const store = new FileOutboxStore(path);
+      await new Outbox(mockClient(server), {
+        store,
+        logger: silentLogger,
+      }).sendMessage(THREAD_A, "old");
+      await store.close();
+      // An outbox file written before creation times existed.
+      const old = JSON.parse(readFileSync(path, "utf8")) as {
+        entries: Record<string, unknown>[];
+      };
+      for (const e of old.entries) delete e.createdAtMs;
+      writeFileSync(path, JSON.stringify(old), { mode: 0o600 });
+      const reopened = new FileOutboxStore(path);
+      const [entry] = await reopened.pending();
+      await reopened.close();
+      const stored = JSON.parse(readFileSync(path, "utf8")) as {
+        entries: { createdAtMs?: unknown }[];
+      };
+      expect(stored.entries.map((e) => e.createdAtMs)).toEqual([
+        entry?.createdAtMs,
+      ]);
+      expect(typeof entry?.createdAtMs).toBe("number");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("goes on with the thread when onFailed throws", async () => {
+    const server = new MockServer();
+    server.answers.set(THREAD_A, [400]);
+    const outbox = new Outbox(mockClient(server), {
+      onFailed: () => {
+        throw new Error("callback broke");
+      },
+      logger: silentLogger,
+    });
+    const refused = await outbox.sendMessage(THREAD_A, "refused");
+    expect(refused.state).toBe(OutboxState.FAILED);
+    const next = await outbox.sendMessage(THREAD_A, "next");
+    expect(next.state).toBe(OutboxState.SENT);
+  });
 
   it("keeps the age across a restart of a file store", async () => {
     const dir = mkdtempSync(join(tmpdir(), "bothy-outbox-"));
