@@ -43,8 +43,8 @@ type keyLoad struct {
 	err  error
 }
 
-// keyFailure is the error of the last failed load and the time it was loaded for: callers until
-// keyFailureTTL later get the error without a new load.
+// keyFailure is the error of the last failed load and the time it was loaded for: callers whose
+// time is less than keyFailureTTL before or after it get the error without a new load.
 type keyFailure struct {
 	at  time.Time
 	err error
@@ -78,7 +78,7 @@ var errDestroyed = errors.New("audit: the IP key of the current period is destro
 //
 // Concurrent misses share one load, which runs outside the caller's unit of work and
 // cancellation; a caller whose ctx ends stops waiting with an error. A failed load answers
-// callers for keyFailureTTL after the time it loaded for with its error.
+// callers within keyFailureTTL of the time it loaded for, before or after, with its error.
 //
 // Errors (kind internal): the database errors, a destroyed key, a key-encryption key that does not
 // resolve, is not 32 bytes of hex or does not decrypt the row, the end of ctx. No error carries
@@ -90,7 +90,7 @@ func (k *Keyring) Current(ctx context.Context, now time.Time) (ids.ID, []byte, e
 			k.mu.Unlock()
 			return c.id, c.key, nil
 		}
-		if f := k.failed; f != nil && !now.Before(f.at) && now.Before(f.at.Add(keyFailureTTL)) {
+		if f := k.failed; f != nil && now.Sub(f.at).Abs() < keyFailureTTL {
 			k.mu.Unlock()
 			return ids.ID{}, nil, f.err
 		}

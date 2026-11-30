@@ -1167,7 +1167,9 @@ mode `0600` or stricter.
 
 Rotating `totp_key`: store the new key (32 random bytes as hex) under a new reference, for example
 `file:<secrets.dir>/totp_key_2`, set `auth.totp_key_ref` to it and restart the server; keep the old
-file readable at its old reference. New TOTP enrollments use the new key; every row of
+file readable at its old reference. Always replace an old key by a new reference, never the
+content of an existing reference in place: the server keeps an older key it has resolved until it
+restarts. New TOTP enrollments use the new key; every row of
 `local_credentials` names its key in `totp_key_ref`, and a successful password and TOTP login of a
 row with an older reference seals its secret again with the current key. The old key file may go
 once no row names it any more:

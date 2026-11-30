@@ -89,7 +89,8 @@ func TestKeyring_MissSharesOneLoadAndHonoursTheContext(t *testing.T) {
 }
 
 // TestKeyring_FailedLoadAnswersBriefly (#1010): a failed load answers the callers that follow at
-// the same time with its error, without a new load; a later time loads again.
+// about the same time, slightly earlier included, with its error, without a new load; a later
+// time loads again.
 func TestKeyring_FailedLoadAnswersBriefly(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, time.Minute, 10)
@@ -100,6 +101,10 @@ func TestKeyring_FailedLoadAnswersBriefly(t *testing.T) {
 		if _, _, err := keyring.Current(context.Background(), t0); err == nil {
 			t.Fatal("Current with a failing KEK returned a key")
 		}
+	}
+	// A caller whose clock reads slightly earlier than the failed load's gets its error too.
+	if _, _, err := keyring.Current(context.Background(), t0.Add(-time.Millisecond)); err == nil {
+		t.Fatal("Current with a failing KEK returned a key")
 	}
 	if c := kek.calls.Load(); c != 1 {
 		t.Fatalf("KEK calls = %d, want 1", c)
