@@ -809,7 +809,8 @@ func TestApplyProjectReadiness_UnchangedTakesNoLock(t *testing.T) {
 	defer func() { _ = held.Rollback(ctx) }()
 	_, err = held.Exec(ctx, `SELECT 1 FROM channels WHERE id = $1 FOR UPDATE`, w.projektA.String())
 	must(t, err)
-	quick, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// Without the compare first the report waits for the held lock until testkit.Patience runs out.
+	quick, cancel := context.WithTimeout(ctx, testkit.Patience)
 	defer cancel()
 	if err := w.chat.ApplyProjectReadiness(quick, w.runner, []chat.ProjectReadiness{{ChannelID: w.projektA, Ready: true}}); err != nil {
 		t.Fatalf("an unchanged report waited for the channel lock: %v", err)
