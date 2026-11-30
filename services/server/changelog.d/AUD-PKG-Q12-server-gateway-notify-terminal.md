@@ -4,8 +4,8 @@
   is refused with reason `consumer_limit_reached` (close 4018 or 403); consumer cursors not written
   for `sync.event_retention` whose next event has left the event log are deleted, a cursor still
   inside the log stays. Upgrade note: an agent that already has that many consumer names gets
-  4018 or 403 `consumer_limit_reached` for a new name until rows are cleaned up; raise
-  `agent.max_consumers` to admit more.
+  4018 or `403 forbidden` with the reason `consumer_limit_reached` for a new name until rows
+  are cleaned up; raise `agent.max_consumers` to admit more.
 - Gateway metrics for the dispatch duration, connections per phase, the outbound queue, sessions,
   agent consumers and the live box, with a new row in the dashboard `delivery-sync`.
 - Push handoff histogram `bothy.push.handoff.duration` and the ticket alerts

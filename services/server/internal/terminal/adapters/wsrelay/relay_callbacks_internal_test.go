@@ -11,6 +11,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/otel/attr"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 	"github.com/OWNER/bothy/services/server/internal/terminal/app"
 	"github.com/OWNER/bothy/services/server/internal/terminal/domain"
@@ -92,7 +93,7 @@ func TestRelay_ActivateRetriedAfterAStoreError(t *testing.T) {
 	if len(recs) > 0 {
 		rec = recs[len(recs)-1]
 	}
-	if rec == nil || rec[logSessionID] != session.String() || rec[logCallback] != cbActivate || rec["error.type"] != errorRelay {
+	if rec == nil || rec[logSessionID] != session.String() || rec[attr.TerminalCallback] != cbActivate || rec["error.type"] != errorRelay {
 		t.Fatalf("log record %v, want the session, the callback activate and error.type relay", rec)
 	}
 }

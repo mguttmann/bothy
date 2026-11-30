@@ -92,7 +92,6 @@ const (
 	logDurationMS   = "bothy.terminal.duration_ms"
 	eventSessionChg = "terminal_session.changed"
 	errorRelay      = "relay"
-	logCallback     = "bothy.terminal.callback"
 )
 
 // The names of the callbacks into the use cases, on the log record of a failed call and on
@@ -779,7 +778,7 @@ func (r *Relay) failed(ctx context.Context, id ids.ID, cb string, err error) {
 	if err == nil {
 		return
 	}
-	r.log.LogAttrs(ctx, slog.LevelError, msgRelayFailed, slog.String(logSessionID, id.String()), slog.String(logCallback, cb),
+	r.log.LogAttrs(ctx, slog.LevelError, msgRelayFailed, slog.String(logSessionID, id.String()), slog.String(attr.TerminalCallback, cb),
 		slog.String(attr.ErrorType, errorRelay))
 	r.uc.RelayCallbackFailed(ctx, cb)
 }
