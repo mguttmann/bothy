@@ -894,6 +894,9 @@ auth proxy is [grafana-embedding.md](../operations/grafana-embedding.md).
 
 Column "Place": Server = configuration reference of the server; App = constant or setting of
 `bothy_viz` in apps and console.
+Every `App` value is a build constant today: the apps and the console build their `AppConfig`
+with `AppConfig.defaults()`, and only tests apply overrides; where an operator may set them is
+plan row V3-92 ([PLAN.md](../PLAN.md)).
 
 | Name | Place | Default | Meaning |
 |---|---|---|---|
