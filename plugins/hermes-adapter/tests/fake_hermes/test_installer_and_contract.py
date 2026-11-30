@@ -171,8 +171,10 @@ def test_sdk_dependencies_fit_pinned_hermes(world: HermesWorld) -> None:
         if world.before[name] != world.after.get(name)
     }
     assert changed == {}
+    # The harness installs ADDED at the locked versions; a distribution Hermes already carries
+    # (``attrs`` through aiohttp since 88d7275f7850) stays as it was, which ``changed`` holds.
     added = sorted(set(world.after) - set(world.before))
-    assert added == sorted(ADDED)
+    assert added == sorted(set(ADDED) - set(world.before))
     for name, minimum in SDK_MINIMUMS.items():
         version = tuple(int(p) for p in world.after[name].split(".")[:3])
         assert version >= minimum, name

@@ -172,6 +172,24 @@ async def test_slash_text_never_runs_a_hermes_command(world: HermesWorld) -> Non
         assert [m["kind"] for m in rig.fake.messages] == ["text"]
 
 
+async def test_slash_mute_text_never_silences_the_thread(world: HermesWorld) -> None:
+    # Hermes' /mute drops a chat's later messages before a turn; a person's text is no command
+    # (allow_gateway_control off), so the next message of the thread still runs.
+    script = [ScriptTurn(text=(f"Answer {n}.",), paced=True) for n in range(2)]
+    async with hermes_rig(world, script, texts=["/mute", "Still there?"]) as rig:
+        first = await rig.fake.trigger("/mute")
+        await rig.until(lambda: rig.finished(first.run_id), "the end of the first run")
+        second = await rig.fake.trigger("Still there?", thread_id=first.thread_id)
+        try:
+            await rig.until(lambda: rig.finished(second.run_id), "the end of the second run")
+        except AssertionError:
+            raise AssertionError(gateway_log(rig)) from None
+        for run in (first, second):
+            assert rig.fake.run_state(run.run_id).state == "completed", gateway_log(rig)
+        texts = [r["scenario_texts"] for r in rig.model_requests(scripted=True)]
+        assert any("Still there?" in t for t in texts), gateway_log(rig)
+
+
 async def test_new_session_after_a_restart(world: HermesWorld) -> None:
     from fake_hermes_kit import _start_gateway
 
