@@ -93,14 +93,15 @@ DEFAULT_INTERVIEW_LIMITS: dict[str, Any] = {
     "question_max_chars": 4000,
 }
 """The limits of ``agent.interview_requested``: the server defaults of 26 14."""
+# The served operations whose spec names the header Idempotency-Key (06 7); a test holds this
+# list and the routes below equal to docs/api/openapi.yaml.
 _IDEMPOTENT_KEY_OPS = frozenset(
     {
         "updateComponent",
         "respondToInteraction",
         "registerCommand",
-        "updateCommand",
-        "removeCommand",
         "reportAgentSession",
+        "updateMessage",
         "createUpload",
         "completeUpload",
         "createThread",
@@ -238,9 +239,10 @@ class FakeServer:
         clock: The clock shared with the SDK under test; a new `FakeClock` when omitted.
         timings: Server keys to override (``agent.invocation_token_ttl``, ``auth.clock_leeway``,
             ``agent.ack_timeout``, ``agent.ack_persist_interval``, ``sync.heartbeat_interval``,
-            ``sync.resume_window``, ``agent.max_inflight_events``,
-            ``command.autocomplete_timeout``, ``agent.jwks_max_age``, ``agent.cancel_grace``,
-            ``auth.dpop_nonce_ttl``, ``auth.dpop_proof_max_age``), in seconds or counts.
+            ``sync.heartbeat_miss_limit``, ``sync.identify_timeout``, ``sync.resume_window``,
+            ``agent.max_inflight_events``, ``command.autocomplete_timeout``,
+            ``agent.jwks_max_age``, ``agent.cancel_grace``, ``auth.dpop_nonce_ttl``,
+            ``auth.dpop_proof_max_age``), in seconds or counts.
         dpop: Bind Lotse's API token to a DPoP key (``credentials.dpop``); else a bearer token.
         billing_mode: Lotse's configured billing mode (``personal`` or ``organization``).
         tool_class: Lotse's configured tool class (``chat``, ``scoped`` or ``host``).
