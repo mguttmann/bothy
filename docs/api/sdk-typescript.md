@@ -5,6 +5,8 @@ agent adapters and apps on Node.js. Its [API reference](typescript-reference/ind
 generated from the TSDoc comments of the source with typedoc in every `make docs`; status, layout
 and how to run the tests are in [sdk/typescript/README.md](../../sdk/typescript/README.md). The
 Python SDK has the same modules and runs the same scenarios ([Python SDK](../sdk/python.md)).
+References in the TSDoc comments such as `09 4.8` or `M2-34` follow the
+[reference notation](../../CONTRIBUTING.md#reference-notation-in-comments-and-texts).
 
 ## Two layers
 

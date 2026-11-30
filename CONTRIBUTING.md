@@ -226,6 +226,23 @@ file name and, with `BOTHY_CODERABBIT=1`, also runs the CodeRabbit CLI.
   `### Removed`, `### Fixed` or `### Security` headings and list items; the release puts it under
   `Unreleased` ([Fragments](docs/quality/gates.md#fragments)).
 
+## Reference notation in comments and texts
+
+Code comments, docstrings, the API documents and the SDK references point to the specification
+and to the history of a rule with a short notation:
+
+| Form | Example | Means |
+|---|---|---|
+| `<chapter> <section>` | `13 4.6`, `06 section 2` | section 4.6 of chapter 13 of [docs/spec/](docs/spec/), here `13-push-notifications.md` |
+| `<chapter> "<label>"` | `06 section 2 "No effect"` | the heading, table row or run-in label of that name in the chapter |
+| `<chapter> <ID>` | `07 AZ-P3`, `03 principle 12` | a named or numbered item of the chapter: a rule, a test ID, a principle |
+| `R-<abbrev>-<n>` | `R-API-27` | a decision of a chapter; the abbreviation names the chapter |
+| `ADR <n>` | `ADR 0053` | the architecture decision record in [docs/adr/](docs/adr/) |
+| `D-...`, `P-<n>`, `W<n>` | `D-M2-27-5`, `D-W-94` | a ruling; the reading guide of [docs/DECISIONS.md](docs/DECISIONS.md) resolves every prefix |
+| a ticket ID | `M2-34`, `FIX-TEAM-MEMBER-ATTRIBUTION`, `AUD-PKG-Q21-host-and-crosscut` | the ticket that built or changed the code: its brief in [docs/briefs/](docs/briefs/), its rulings in `docs/decisions.d/<ticket>.md`, its pull request |
+
+A chapter number is always two digits.
+
 ## Architecture decisions
 
 Decisions with lasting effect are recorded as ADRs in `docs/adr/` (MADR 4, ADR 0001):
