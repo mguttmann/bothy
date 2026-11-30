@@ -19,7 +19,7 @@ its link `harness/fixtures`, and the integration tests of the apps on a device r
   runs `tasks_truncated`, as the size rule leaves them (`test/fixtures_decode_test.dart` holds
   this against the defaults of 25 15); together it is far above
   `sync.event_payload_max_bytes`, so the performance test of the live topology measures with
-  margin (it reports the p95 of `load_tasks` and holds the one of `load`, plan row V3-104);
+  margin (it reports the p95 of `load_tasks` and holds the one of `load`, plan row Q07-P5);
   `StatsLiveFrame.truncated.json` has `runs_truncated = true`; `no_cost_permission` lacks every
   cost member, as the server filters them without `cost.read.aggregate`.
 - Content: no message text and no titles; only IDs, tool names, numbers and the test world of
