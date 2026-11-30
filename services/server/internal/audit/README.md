@@ -212,7 +212,10 @@ allow entry (20: every read of the log is audited).
   the first retained row (and is raised to it), `to_seq` to the head (and is capped); a range that
   starts later trusts the stored hash of row `from_seq - 1`. Without a sink the result carries
   `checkpoint_sink_not_configured` and compares nothing; a sink that cannot be read is `503
-  unavailable` (`dependency_unavailable`). Details: `{from_seq, to_seq, ok}`.
+  unavailable` (`dependency_unavailable`). The bounds, the anchor and the rows are separate reads
+  on the pool; a failed pass whose first retained row moved meanwhile (a concurrent trim of
+  `retention.audit`) is repeated over the new bounds, at most `verifyAttempts` passes (#1007,
+  `TestVerifyKeepsWorkingWhenATrimRunsMeanwhile`). Details: `{from_seq, to_seq, ok}`.
 
 ### Limits of the verification
 

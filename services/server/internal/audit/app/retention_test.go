@@ -6,6 +6,7 @@ package app_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -165,5 +166,61 @@ func TestForgedAnchorIsDetected(t *testing.T) {
 	res, err := e.log.Verify(e.ctx(), audit.VerifyRequest{})
 	if err != nil || res.OK || res.FailureReason != string(domain.CheckpointMismatch) {
 		t.Fatalf("Log.Verify after an erased log with a forged anchor: %+v, %v", res, err)
+	}
+}
+
+// trimOnBounds is the store of the log that runs trim once, right after the first Bounds of a
+// verification returned: the trim of retention.audit lands between the bounds and the walk.
+type trimOnBounds struct {
+	app.Store
+	once sync.Once
+	trim func()
+}
+
+func (s *trimOnBounds) Bounds(ctx context.Context) (int64, int64, bool, error) {
+	first, head, ok, err := s.Store.Bounds(ctx)
+	s.once.Do(s.trim)
+	return first, head, ok, err
+}
+
+// TestVerifyKeepsWorkingWhenATrimRunsMeanwhile (#1007): a trim that removes the prefix between
+// the bounds and the walk of audit.verify moves the first retained row; the verification repeats
+// its pass over the new bounds and reports ok from the anchor instead of a seq_gap.
+func TestVerifyKeepsWorkingWhenATrimRunsMeanwhile(t *testing.T) {
+	t.Parallel()
+	e := newPGEnv(t, true, false)
+	e.write(5)
+	if err := e.log.RunCheckpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.write(3)
+	if err := e.log.RunCheckpoint(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.write(2)
+	before, _ := e.bounds()
+	trim := trimOf(t, e)
+	store := &trimOnBounds{Store: e.deps.Store, trim: func() {
+		for more := true; more; {
+			var err error
+			if _, more, err = trim.Purge(context.Background(), time.Now().Add(400*24*time.Hour), 100); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}}
+	deps := e.deps
+	deps.Store = store
+	log, err := app.NewLog(e.cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := log.Verify(e.ctx(), audit.VerifyRequest{})
+	first, _ := e.bounds()
+	if first <= before {
+		t.Fatalf("the trim removed nothing: first retained row %d, before %d", first, before)
+	}
+	if err != nil || !res.OK || res.CheckedFromSeq != first {
+		t.Fatalf("Log.Verify with a trim between bounds and walk: %+v, %v; want ok from %d", res, err, first)
 	}
 }
