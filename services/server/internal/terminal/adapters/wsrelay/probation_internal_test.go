@@ -51,7 +51,7 @@ func TestHub_ProbationOnTheFakeClock(t *testing.T) {
 	}
 	uc := &fakeClusterUC{}
 	links := NewLinks(nil, nil)
-	h, err := NewHub(ClusterConfig{Multi: true, HeartbeatInterval: time.Second, HeartbeatMissLimit: 1, DuplicateProbeTimeout: probe},
+	h, err := NewHub(ClusterConfig{Multi: true, HeartbeatInterval: time.Second, HeartbeatMissLimit: 1, DuplicateProbeTimeout: probe}, // nosemgrep: bothy-go-test-gateway-window -- a test of the probation deadline on the injected fake clock, which only the test moves
 		uc, links, relay, clk, timers, nil)
 	if err != nil {
 		t.Fatal(err)
