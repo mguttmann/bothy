@@ -204,3 +204,5 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - A pending remote disable (record or grants file unreadable) lives in memory only; a restart of
       the host service before it is applied loses it on the host (the server keeps its disabled
       generation).
+    - While a remote disable is pending (record or grants file unreadable) no click switches on;
+      it applies once both files read again (needs a broken permission of an admin folder).

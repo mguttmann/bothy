@@ -384,6 +384,14 @@ func (e *Enablement) Hello(h Hello) HelloDecision {
 	e.load()
 	e.retry()
 	e.applyPendingDisable()
+	if e.pendingSet {
+		// A remote disable waits for a readable record or grants file: nothing is on until then.
+		var d HelloDecision
+		if h.Enabled {
+			d.Send = Disable{Op: OpDisable, Generation: h.Generation}
+		}
+		return d
+	}
 	account := e.key(h.OSAccount)
 	before := e.rec.Accounts[account]
 	r := before
@@ -491,6 +499,9 @@ func (e *Enablement) State(account string, enabled bool, gen int64) {
 	e.load()
 	e.retry()
 	e.applyPendingDisable()
+	if e.pendingSet && enabled {
+		return // a remote disable waits; no switch-on is recorded before it applies
+	}
 	account = e.key(account)
 	before := e.rec.Accounts[account]
 	r := before
@@ -536,7 +547,7 @@ func (e *Enablement) applyPendingDisable() {
 		// Keep it pending and off in memory: nothing restores while a disable waits.
 		for name, r := range e.rec.Accounts {
 			r.On, r.By = false, ""
-			r.Disabled = max(r.Disabled, gen, r.Generation)
+			r.Disabled = max(r.Disabled, gen)
 			e.rec.Accounts[name] = r
 		}
 		return

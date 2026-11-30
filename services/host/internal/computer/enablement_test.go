@@ -367,6 +367,23 @@ func TestRemoteDisableHoldsAcrossAnUnreadableRecord(t *testing.T) {
 	}
 }
 
+func TestAPendingRemoteDisableSwitchesOffAReconnect(t *testing.T) {
+	b := newBook(t)
+	b.open().State("alex", true, 4)
+	e := NewEnablement(EnablementOptions{
+		ReadRecord:  func() ([]byte, error) { return nil, os.ErrPermission },
+		WriteRecord: func(p []byte) error { return os.WriteFile(filepath.Join(b.dir, EnablementFile), p, 0o600) },
+	})
+	e.Disable(4)
+	// The helper process missed the disable and reconnects still on, the record still unreadable.
+	d := e.Hello(Hello{Op: OpHello, Enabled: true, Generation: 4, OSAccount: "alex", StoredOn: boolp(true)})
+	if _, ok := d.Send.(Disable); !ok || d.Enabled {
+		t.Fatalf("decision = %#v, want a disable", d)
+	}
+	e.State("alex", true, 5)
+	wantNothing(t, e.Hello(startHello(true, 5)))
+}
+
 func TestRemoteDisableHoldsAcrossAnUnreadableGrantsFile(t *testing.T) {
 	b := newBook(t)
 	b.grant(t, "alex", true, 5) // written before the disable
