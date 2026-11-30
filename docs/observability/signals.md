@@ -73,6 +73,14 @@ They are plan row V3-24.
 | `bothy.gateway.close` | Counter | `{connection}` | `bothy.close.code` | api | `bothy_gateway_close_total` |
 | `bothy.gateway.outbound.dropped` | Counter | `{frame}` | `bothy.reason` (`patch_replaced_by_snapshot`, `slow_consumer`) | api | `bothy_gateway_outbound_dropped_total` |
 | `bothy.gateway.presence.write_failures` | Counter | `{write}` | none | api | `bothy_gateway_presence_write_failures_total` |
+| `bothy.gateway.dispatch.duration` | Histogram | `s` | none | api: one `Hub.Dispatch` of a durable event: candidates, `sync.Admit` of each, queueing (AUD-Q12); the cause of `bothy.event.fanout.lag` | `bothy_gateway_dispatch_duration_seconds` |
+| `bothy.gateway.connections` | Gauge | `{connection}` | `bothy.gateway.phase` (`catching_up`, `live`, `closing`) | api: the connections registered in the hub, by delivery phase (AUD-Q12) | `bothy_gateway_connections` |
+| `bothy.gateway.outbound.queued` | Gauge | `{frame}` | none | api: the frames in the outbound queues of all connections of the node (AUD-Q12) | `bothy_gateway_outbound_queued` |
+| `bothy.gateway.sessions` | Gauge | `{session}` | none | api: the gateway sessions of the node, attached and detached (resumable for `sync.resume_window`) (AUD-Q12) | `bothy_gateway_sessions` |
+| `bothy.gateway.consumer.connections` | Gauge | `{connection}` | none | api: the agent consumer connections the consumer engine serves (AUD-Q12) | `bothy_gateway_consumer_connections` |
+| `bothy.gateway.consumer.rest_windows` | Gauge | `{window}` | none | api: the REST windows of `pollAgentEvents` the node holds (AUD-Q12) | `bothy_gateway_consumer_rest_windows` |
+| `bothy.gateway.livebox.runs` | Gauge | `{run}` | none | api: the runs the coalescer of `run.updated` holds (AUD-Q12) | `bothy_gateway_livebox_runs` |
+| `bothy.gateway.livebox.snapshots_pending` | Gauge | `{snapshot}` | none | api: the whole run documents the coalescer still has to send: marks after a full queue and newly focused threads (AUD-Q12) | `bothy_gateway_livebox_snapshots_pending` |
 
 `client_error` covers the close codes `4001` to `4008`, `4011`, `4012`, `4016` to `4018` and
 client aborts before `ready`; everything else without `ready` or `resumed` is `server_error` (for example
@@ -225,7 +233,7 @@ boundaries "Durations up to seconds" from 4.7; the server discards other boundar
 
 | Histograms | Boundaries |
 |---|---|
-| Durations up to seconds (`http.server.request.duration`, `bothy.delivery.duration`, `bothy.gateway.connect.duration`, `bothy.run.start.latency`, `bothy.push.send.duration`, `bothy.db.event_seq.lock_wait`, `bothy.search.duration`, `bothy.stats.flush.duration`, `db.client.operation.duration`, and the app histograms of 4.6a: `bothy.client.cold_start.duration`, `bothy.client.thread_open.duration`, `bothy.client.send_local.duration`, `bothy.client.catchup.duration`, `bothy.client.push_display.duration`) | 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10 |
+| Durations up to seconds (`http.server.request.duration`, `bothy.delivery.duration`, `bothy.gateway.connect.duration`, `bothy.gateway.dispatch.duration`, `bothy.run.start.latency`, `bothy.push.send.duration`, `bothy.db.event_seq.lock_wait`, `bothy.search.duration`, `bothy.stats.flush.duration`, `db.client.operation.duration`, and the app histograms of 4.6a: `bothy.client.cold_start.duration`, `bothy.client.thread_open.duration`, `bothy.client.send_local.duration`, `bothy.client.catchup.duration`, `bothy.client.push_display.duration`) | 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10 |
 | long durations (`bothy.run.duration`, `bothy.gateway.catchup.duration`, `bothy.job.duration`, `bothy.file.scan.duration`) | 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200 |
 | sizes (`bothy.file.upload.size`) | 1024, 16384, 131072, 1048576, 8388608, 67108864, 536870912 |
 

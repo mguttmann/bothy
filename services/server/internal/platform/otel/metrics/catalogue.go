@@ -220,6 +220,56 @@ var (
 		Name: "bothy.gateway.presence.write_failures", Kind: KindCounter, Unit: "{write}",
 		Description: "Failed writes of the shared presence state gateway_presence.",
 	}
+	// GatewayDispatchDuration is bothy.gateway.dispatch.duration (4.1, AUD-Q12): one Hub.Dispatch
+	// of a durable event, with the candidates, the admission of each and the queueing.
+	GatewayDispatchDuration = Spec{
+		Name: "bothy.gateway.dispatch.duration", Kind: KindHistogram, Unit: "s",
+		Description: "Time the hub takes to distribute one durable event to its candidates.",
+		Buckets:     BucketsSeconds,
+	}
+	// GatewayConnections is bothy.gateway.connections (4.1, AUD-Q12): the connections of the hub
+	// by delivery phase.
+	GatewayConnections = Spec{
+		Name: "bothy.gateway.connections", Kind: KindGauge, Unit: unitConnection,
+		Description: "Gateway connections registered in the hub of this node, by delivery phase.",
+		Attrs:       []Attr{{Key: "bothy.gateway.phase", Values: []string{"catching_up", "live", "closing"}}},
+	}
+	// GatewayOutboundQueued is bothy.gateway.outbound.queued (4.1, AUD-Q12): the frames in the
+	// outbound queues of every connection of the node.
+	GatewayOutboundQueued = Spec{
+		Name: "bothy.gateway.outbound.queued", Kind: KindGauge, Unit: "{frame}",
+		Description: "Frames waiting in the outbound queues of the gateway connections of this node.",
+	}
+	// GatewaySessions is bothy.gateway.sessions (4.1, AUD-Q12): the gateway sessions of the node,
+	// attached and detached (resumable).
+	GatewaySessions = Spec{
+		Name: "bothy.gateway.sessions", Kind: KindGauge, Unit: unitSession,
+		Description: "Gateway sessions held by this node, attached and detached.",
+	}
+	// GatewayConsumerConnections is bothy.gateway.consumer.connections (4.1, AUD-Q12): the agent
+	// consumer connections served by the consumer engine of the node.
+	GatewayConsumerConnections = Spec{
+		Name: "bothy.gateway.consumer.connections", Kind: KindGauge, Unit: unitConnection,
+		Description: "Agent consumer connections served by the consumer engine of this node.",
+	}
+	// GatewayConsumerRESTWindows is bothy.gateway.consumer.rest_windows (4.1, AUD-Q12): the REST
+	// windows of pollAgentEvents the node holds.
+	GatewayConsumerRESTWindows = Spec{
+		Name: "bothy.gateway.consumer.rest_windows", Kind: KindGauge, Unit: "{window}",
+		Description: "REST windows of agent consumers held by this node.",
+	}
+	// GatewayLiveBoxRuns is bothy.gateway.livebox.runs (4.1, AUD-Q12): the runs the coalescer of
+	// run.updated holds.
+	GatewayLiveBoxRuns = Spec{
+		Name: "bothy.gateway.livebox.runs", Kind: KindGauge, Unit: unitRun,
+		Description: "Runs the live-box coalescer of this node holds.",
+	}
+	// GatewayLiveBoxPending is bothy.gateway.livebox.snapshots_pending (4.1, AUD-Q12): the whole
+	// documents the coalescer still has to send (marks and newly focused threads).
+	GatewayLiveBoxPending = Spec{
+		Name: "bothy.gateway.livebox.snapshots_pending", Kind: KindGauge, Unit: "{snapshot}",
+		Description: "Run snapshots the live-box coalescer of this node still has to send.",
+	}
 	// MessageCreated is bothy.message.created (4.2), counted after commit.
 	MessageCreated = Spec{
 		Name: "bothy.message.created", Kind: KindCounter, Unit: "{message}",
@@ -717,7 +767,9 @@ func All() []Spec {
 	return append([]Spec{
 		HTTPServerRequestDuration, AuthzDecisions, AuthzErrors, RateLimitRejected, MaintenanceRejected, ConsoleCSPViolations,
 		GatewayConnectionsActive, GatewayConnectDuration, GatewayCatchupDuration, GatewayResync,
-		GatewayClose, GatewayOutboundDropped, GatewayPresenceWriteFailures,
+		GatewayClose, GatewayOutboundDropped, GatewayPresenceWriteFailures, GatewayDispatchDuration, GatewayConnections,
+		GatewayOutboundQueued, GatewaySessions, GatewayConsumerConnections, GatewayConsumerRESTWindows, GatewayLiveBoxRuns,
+		GatewayLiveBoxPending,
 		MessageCreated, EventAppended, EventSeqLockWait, EventFanoutLag, EventConsumerLag,
 		EventConsumerPendingAge, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
 		JobDuration, JobQueue, JobDiscarded, EgressBlocked, FileUploadSize, FileScan, FileScanDuration, FileScanQueue, FilePurgeBacklog, RetentionDeleted,

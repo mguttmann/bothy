@@ -975,3 +975,30 @@ func TestCoalescerNoSecondSnapshotOfSentVersion(t *testing.T) {
 	s.windowEnd()
 	wantNone(t, r.next(t), "at the window end of the version the snapshot carried")
 }
+
+// TestGatewayGauges_PhasesLiveBoxAndDispatch (AUD-Q12, srv-gateway-sync-16): the sources of the
+// operating gauges count the connections by delivery phase and the runs and pending snapshots of
+// the coalescer, and every Dispatch records its duration once.
+func TestGatewayGauges_PhasesLiveBoxAndDispatch(t *testing.T) {
+	t.Parallel()
+	s := newLiveScene(t, 65536)
+	conn, fc := plain()
+	s.joinOn(s.sam, conn, fc)
+	robin := s.newPerson()
+	s.w.grant(robin.ID, s.th.ChannelID, levelRead)
+	s.registered(robin, s.th)
+	if ph := s.hub.Phases(); ph[domain.PhaseLive] != 1 || ph[domain.PhaseCatchingUp] != 1 || ph[domain.PhaseClosing] != 0 {
+		t.Fatalf("phases %v", ph)
+	}
+	s.publish(s.th, s.run, 1, 2, false, replaceOp("/status_line", "Reading export.log"))
+	if runs, snapshots := s.lb.Pending(); runs != 1 || snapshots != 1 {
+		t.Fatalf("live box runs %d, snapshots pending %d; want 1 and Robin's newly focused thread", runs, snapshots)
+	}
+	s.hub.Dispatch(context.Background(), runStateChanged(s.th, s.run, 42, 2, "running"))
+	s.metrics.mu.Lock()
+	n := s.metrics.dispatched
+	s.metrics.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("%d dispatch durations recorded, want 1", n)
+	}
+}

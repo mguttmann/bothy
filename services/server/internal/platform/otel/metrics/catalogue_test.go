@@ -286,6 +286,10 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.push.registrations.active", "bothy.push.send.duration", "bothy.push.sent", "bothy.push.skipped", "bothy.push.fetch",
 		// M7-17: the failed writes of gateway_presence (4.3).
 		"bothy.gateway.presence.write_failures",
+		// AUD-Q12: the operating values of hub, sessions, consumers and live box (4.1).
+		"bothy.gateway.dispatch.duration", "bothy.gateway.connections", "bothy.gateway.outbound.queued", "bothy.gateway.sessions",
+		"bothy.gateway.consumer.connections", "bothy.gateway.consumer.rest_windows", "bothy.gateway.livebox.runs",
+		"bothy.gateway.livebox.snapshots_pending",
 		// M3-14: the duration of the full-text search (4.4).
 		"bothy.search.duration",
 		// M6-13: the operating values of the own measurement (4.3b).

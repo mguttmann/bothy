@@ -304,7 +304,30 @@ func NewGateway(cfg GatewayConfig, d GatewayDeps) (*Gateway, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := registerGatewayGauges(gw, h, hub, engine, liveBox); err != nil {
+		return nil, err
+	}
 	return &Gateway{App: gw, Handler: h, Hub: hub, Publisher: publisher, Engine: engine, LiveBox: liveBox}, nil
+}
+
+// registerGatewayGauges registers the operating gauges of the gateway (signals.md 4.1, AUD-Q12)
+// on the global meter provider over the hub, the WebSocket handler, the session store, the
+// consumer engine and the coalescer; a part the process does not build observes nothing. The
+// registration lives as long as the process, like bothy.event.fanout.lag.
+func registerGatewayGauges(gw *gatewayapp.Gateway, h *gatewayws.Handler, hub *gatewayapp.Hub, engine *gatewayapp.ConsumerEngine,
+	lb *gatewayapp.Coalescer) error {
+	src := gatewaymetrics.Gauges{Queued: h.Queued, Sessions: gw.Sessions().Len}
+	if hub != nil {
+		src.Phases = hub.Phases
+	}
+	if engine != nil {
+		src.Consumers = engine.Len
+	}
+	if lb != nil {
+		src.LiveBox = lb.Pending
+	}
+	_, err := gatewaymetrics.RegisterGauges(nil, src)
+	return err
 }
 
 // opSchemas maps every enabled op to the schema of its body.

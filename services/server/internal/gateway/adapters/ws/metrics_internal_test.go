@@ -103,16 +103,24 @@ func TestGatewayMetrics_QueueDroppedAt4014(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("the writer did not take the first heartbeat_ack")
 	}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 2; i++ {
 		if err := c.Send("heartbeat", map[string]any{"last_seq": 0}); err != nil {
-			break
+			t.Fatal(err)
 		}
+	}
+	// bothy.gateway.outbound.queued counts the two frames the full queue holds (AUD-Q12).
+	testkit.Until(t, "two queued frames", func() bool { return s.h.Queued() == 2 })
+	if err := c.Send("heartbeat", map[string]any{"last_seq": 0}); err != nil {
+		t.Fatal(err)
 	}
 	if code, _, err := c.ExpectClose(ctx); err != nil || code != int(domain.CloseSlowConsumer) {
 		t.Fatalf("close %d %v", code, err)
 	}
 	if n, _ := m.snapshot(); n != 3 {
 		t.Errorf("dropped %d, want 3 (two queued and the one that did not fit)", n)
+	}
+	if n := s.h.Queued(); n != 0 {
+		t.Errorf("%d frames counted as queued after the close", n)
 	}
 }
 

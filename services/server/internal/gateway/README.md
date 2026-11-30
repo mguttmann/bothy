@@ -418,6 +418,8 @@ adapter.
 | `bothy.gateway.outbound.dropped` | `slow_consumer`: at a 4014 close the live buffer of the hub, the outbound queue of the adapter and the frame that did not fit or missed `gateway.write_timeout`; `patch_replaced_by_snapshot`: each `run.updated` frame of the coalescer that did not fit the outbound queue (M2-10) |
 | `bothy.delivery.duration` | after the successful write of a live dispatch (hub phase `live`, durable and ephemeral), from `occurred_at`; catch-up and its flush are not measured |
 | `bothy.event.fanout.lag` | `Hub.FanoutLag`: the sink of the log tail announces each batch (`Hub.Known`) before `Dispatch`; the lag is now minus the time the oldest batch not fully distributed became known, 0 when everything is distributed |
+| `bothy.gateway.dispatch.duration` | each `Hub.Dispatch` of a durable event, with the candidates, `sync.Admit` of each and the queueing (AUD-Q12) |
+| `bothy.gateway.connections`, `bothy.gateway.outbound.queued`, `bothy.gateway.sessions`, `bothy.gateway.consumer.connections`, `bothy.gateway.consumer.rest_windows`, `bothy.gateway.livebox.runs`, `bothy.gateway.livebox.snapshots_pending` | gauges at each collection (`otelmetrics.RegisterGauges`, AUD-Q12): `Hub.Phases`, `ws.Handler.Queued` (a counter the queues of every connection keep), `Sessions.Len`, `ConsumerEngine.Len`, `Coalescer.Pending` |
 
 ## Ops
 

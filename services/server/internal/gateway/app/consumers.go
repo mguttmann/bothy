@@ -525,7 +525,8 @@ func (e *ConsumerEngine) WakeAll() {
 	}
 }
 
-// Len returns the number of consumer connections and REST windows of this process.
+// Len returns the number of consumer connections and REST windows of this process, for the
+// gauges bothy.gateway.consumer.connections and bothy.gateway.consumer.rest_windows (AUD-Q12).
 func (e *ConsumerEngine) Len() (conns, windows int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

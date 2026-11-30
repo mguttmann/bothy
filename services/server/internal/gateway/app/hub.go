@@ -350,11 +350,24 @@ func (h *Hub) OnConnectionGone(fn func()) {
 	h.gone.Store(&fn)
 }
 
-// Len returns the number of registered connections.
-func (h *Hub) Len() int {
+// Phases returns the number of registered connections in each delivery phase, for the gauge
+// bothy.gateway.connections (AUD-Q12). It copies the members under the hub's lock and reads each
+// phase under the member's own lock afterwards, so a collection holds the hub's lock only for the
+// copy.
+func (h *Hub) Phases() map[domain.Phase]int {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	return len(h.members)
+	members := make([]*member, 0, len(h.members))
+	for _, m := range h.members {
+		members = append(members, m)
+	}
+	h.mu.Unlock()
+	out := map[domain.Phase]int{domain.PhaseCatchingUp: 0, domain.PhaseLive: 0, domain.PhaseClosing: 0}
+	for _, m := range members {
+		m.mu.Lock()
+		out[m.phase]++
+		m.mu.Unlock()
+	}
+	return out
 }
 
 // Dispatch delivers ev to every connection that may receive it now (02 "Hub and delivery"). It is
@@ -363,6 +376,8 @@ func (h *Hub) Len() int {
 // principal; session.revoked first closes the connections of that session with 4012 (04 sections
 // 8.3 and 8.5); then the event takes the normal path, so it never overtakes earlier frames.
 func (h *Hub) Dispatch(ctx context.Context, ev sync.Event) {
+	started := h.d.Clock.Now()
+	defer func() { h.d.Metrics.Dispatched(ctx, h.d.Clock.Now().Sub(started)) }()
 	switch {
 	case ev.Type == eventAccessChanged && !ev.AudiencePrincipalID.IsZero():
 		h.accessChanged(ctx, ev)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	gosync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -50,6 +51,16 @@ type wsConn struct {
 	// frames; clock is the time of the latter. newConn sets no-op and system defaults.
 	metrics app.Metrics
 	clock   clock.Clock
+	// queued counts the frames in the queues of every connection of the handler
+	// (bothy.gateway.outbound.queued, AUD-Q12); nil counts nothing.
+	queued *atomic.Int64
+}
+
+// count adds n to the frames of every queue of the handler.
+func (w *wsConn) count(n int) {
+	if w.queued != nil && n != 0 {
+		w.queued.Add(int64(n))
+	}
 }
 
 // newConn returns the connection over ws with a queue of queueMax frames.
@@ -94,6 +105,9 @@ func (w *wsConn) push(e domain.Entry) bool {
 	}
 	w.mu.Lock()
 	ok := w.queue.Push(e)
+	if ok {
+		w.count(1)
+	}
 	w.mu.Unlock()
 	if ok {
 		select {
@@ -160,7 +174,8 @@ func (w *wsConn) WaitSpace(ctx context.Context) error {
 func (w *wsConn) Purge(t domain.Targets) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.queue.Purge(t) > 0 {
+	if n := w.queue.Purge(t); n > 0 {
+		w.count(-n)
 		w.freed()
 	}
 }
@@ -171,6 +186,7 @@ func (w *wsConn) pop() (domain.Entry, bool) {
 	defer w.mu.Unlock()
 	e, ok := w.queue.Pop()
 	if ok {
+		w.count(-1)
 		w.freed()
 	}
 	return e, ok
@@ -208,6 +224,7 @@ func (w *wsConn) dropQueue() int {
 	defer w.mu.Unlock()
 	n := w.queue.Len()
 	w.queue.Clear()
+	w.count(-n)
 	w.freed()
 	return n
 }

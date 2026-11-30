@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	gosync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -91,7 +92,14 @@ type Handler struct {
 	origin *url.URL
 	// beforeWrite is a test hook passed to every connection's writer; nil in production.
 	beforeWrite func()
+	// queued counts the frames in the outbound queues of every connection of the handler.
+	queued atomic.Int64
 }
+
+// Queued returns the frames waiting in the outbound queues of every connection of the handler,
+// for the gauge bothy.gateway.outbound.queued (AUD-Q12); it reads one counter, so a collection
+// never waits.
+func (h *Handler) Queued() int64 { return h.queued.Load() }
 
 // NewHandler returns the handler. Errors: a server.public_url that is no absolute http or https
 // URL, a limit below 1 or a missing gateway or snapshot encoder.
@@ -226,7 +234,7 @@ func (t *connTrace) opContext(ctx context.Context, c *app.Connection, op string)
 // ready or resumed, or else at the end of the connection.
 func (h *Handler) run(ctx context.Context, ws *websocket.Conn, tr *connTrace, started time.Time) {
 	conn := newConn(ws, h.cfg.OutboundQueueMax, h.d.Snapshot, h.d.Log)
-	conn.metrics, conn.clock = h.d.Metrics, h.d.Clock
+	conn.metrics, conn.clock, conn.queued = h.d.Metrics, h.d.Clock, &h.queued
 	conn.beforeWrite = h.beforeWrite
 	var wg gosync.WaitGroup
 	wg.Add(1)

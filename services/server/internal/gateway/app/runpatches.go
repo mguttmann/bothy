@@ -380,6 +380,21 @@ func (c *Coalescer) unindexLocked(key sentKey) {
 	}
 }
 
+// Pending returns the runs the coalescer holds and the whole documents it still has to send
+// (marks and newly focused threads), for the gauges bothy.gateway.livebox.runs and
+// bothy.gateway.livebox.snapshots_pending (AUD-Q12).
+func (c *Coalescer) Pending() (runs, snapshots int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, inner := range c.marks {
+		snapshots += len(inner)
+	}
+	for _, set := range c.focused {
+		snapshots += len(set)
+	}
+	return len(c.runs), snapshots
+}
+
 // window is one due run, copied out of the state so the round works without the mutex.
 type window struct {
 	run   ids.ID
