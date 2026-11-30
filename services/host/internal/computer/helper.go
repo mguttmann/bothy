@@ -269,6 +269,14 @@ func (h *Helper) mirrorHello(hc *helperConn, hello *Hello) bool {
 	h.enMu.Lock()
 	defer h.enMu.Unlock()
 	hc.account = hello.OSAccount
+	h.mu.Lock()
+	replaced := h.conn != hc
+	h.mu.Unlock()
+	if replaced {
+		// A newer helper took the channel; its own hello decides.
+		h.gone(hc)
+		return false
+	}
 	d := h.o.Enablement.Hello(*hello)
 	h.update(func(s *HelperState) {
 		*s = HelperState{Connected: true, Enabled: d.Enabled, Generation: hello.Generation, OSAccount: hello.OSAccount,
@@ -307,10 +315,7 @@ func (h *Helper) read(hc *helperConn) {
 		}
 		switch m := msg.(type) {
 		case *StateMsg:
-			h.update(func(s *HelperState) { merge(s, m) })
-			if m.Enabled != nil {
-				h.recordState(hc, *m.Enabled)
-			}
+			h.takeState(hc, m)
 		case *Stop:
 			h.emit(Event{Kind: EventStop, Stop: *m})
 		case *Done:
@@ -422,11 +427,22 @@ func (h *Helper) emit(e Event) {
 	}
 }
 
-// recordState takes a switch the helper of hc reported into the record, with the generation the
-// mirror holds after the report; a connection that a newer helper replaced records nothing.
-func (h *Helper) recordState(hc *helperConn, enabled bool) {
+// takeState merges a state frame of hc into the mirror and takes a reported switch into the
+// record, both under the lock of DisableSwitch, so a switch-on reported before a remote disable is
+// never recorded after it.
+func (h *Helper) takeState(hc *helperConn, m *StateMsg) {
 	h.enMu.Lock()
 	defer h.enMu.Unlock()
+	h.update(func(s *HelperState) { merge(s, m) })
+	if m.Enabled != nil {
+		h.recordState(hc, *m.Enabled)
+	}
+}
+
+// recordState takes a switch the helper of hc reported into the record, with the generation the
+// mirror holds after the report; a connection that a newer helper replaced records nothing. The
+// caller holds enMu.
+func (h *Helper) recordState(hc *helperConn, enabled bool) {
 	h.mu.Lock()
 	current, gen := h.conn == hc, h.state.Generation
 	h.mu.Unlock()

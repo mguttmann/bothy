@@ -170,3 +170,7 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - Spec 27 section 4 item 1 does not say that a remote disable counts pending administrator
       requests as applied (ruling /2 does).
     - `mirrorHello` and `DisableSwitch` write under the enablement lock without a write deadline.
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 86926bb97, 30.11.):
+    - An administrator's request counts as applied when the hello decides it; if the `enable`
+      cannot be written, the helper reconnects with its file off and the request is lost until a
+      new `computer enable`.

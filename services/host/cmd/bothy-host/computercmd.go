@@ -103,6 +103,7 @@ func cmdComputer(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return exitUsage
 	}
 	if code := applyOrFail(ctx, stderr, "computer", steps); code != 0 {
+		_, _ = fmt.Fprintf(stderr, "bothy-host computer: the request for %s with generation %d is saved and applies when the host service starts next\n", *account, gen)
 		return code
 	}
 	_, _ = fmt.Fprintf(stdout, "computer %s: %s with generation %d; the host service restarted and applies it when the helper of %s connects\n",

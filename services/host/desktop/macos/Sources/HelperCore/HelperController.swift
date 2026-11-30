@@ -341,7 +341,8 @@ public final class HelperController {
         guard !enablement.enabled else { return }
         let byAdministrator =
             store.adminGrant(account: info.osAccount) == generation && generation > stored.generation
-        guard stored.enabled || byAdministrator else {
+        // A confirmed stored switch-on never lowers the generation (27 section 4 item 4).
+        guard byAdministrator || (stored.enabled && generation >= stored.generation) else {
             log("enable refused: neither a switch-on at this machine nor an administrator's request")
             return
         }

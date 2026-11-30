@@ -496,7 +496,8 @@ bool Controller::handle_enable(const Value& o) {
   // state file nor the host service alone switches on.
   std::optional<std::int64_t> grant = p_.store.admin_grant(info_.os_account);
   bool by_administrator = grant && *grant == *generation && *generation > stored_.generation;
-  if (!stored_.enabled && !by_administrator) return true;
+  // A confirmed stored switch-on never lowers the generation (27 section 4 item 4).
+  if (!by_administrator && (!stored_.enabled || *generation < stored_.generation)) return true;
   EnablementState next{true, *generation};
   if (!p_.store.save(next)) return true;  // not persisted: stays off, as a click would
   enablement_ = next;

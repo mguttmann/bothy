@@ -135,6 +135,13 @@ func TestClickIsRecordedAndRestoredAfterRestart(t *testing.T) {
 	}
 }
 
+func TestRestoreNeverLowersTheGeneration(t *testing.T) {
+	b := newBook(t)
+	b.open().State("alex", true, 2)
+	// The person clicked on again while the host service was down (generation 3 in the file).
+	wantEnable(t, b.open().Hello(startHello(true, 3)), 3)
+}
+
 func TestSwitchOffHolds(t *testing.T) {
 	b := newBook(t)
 	e := b.open()

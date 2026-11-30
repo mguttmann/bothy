@@ -119,8 +119,9 @@ flowchart LR
    **Administrator's way** (machines nobody sits at, for example a server whose settings window is
    out of reach): `bothy-host computer enable --account <name>`, with administrator rights at the
    machine (`sudo`, an elevated prompt), writes a request with a generation above every one the
-   host service's record knows into the grants file `computer-enable.json` next to the
-   configuration file (writable by an administrator only, readable by every account) and restarts
+   host service's record knows into the grants file `computer-enable.json` at a fixed path, the
+   folder of the default configuration file also when `--config` names another file (writable by an
+   administrator only, readable by every account) and restarts
    the host service, which applies it when the helper of that account connects and logs it; the
    server sees the switch in the reported object `computer` and audits the change with
    `host.connect` (13.1). `bothy-host computer disable --account <name>` writes a request to switch

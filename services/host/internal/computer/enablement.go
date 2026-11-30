@@ -382,11 +382,14 @@ func (e *Enablement) decide(account string, r *AccountRecord, h Hello, granted, 
 	case h.Enabled:
 		e.enabledInProcess(account, r, h.Generation, granted)
 		d.Enabled = true
-	case r.On && current && (storedOn || granted):
+	case r.On && current && granted:
 		d.Send = Enable{Op: OpEnable, Generation: r.Generation}
-		if !granted {
-			e.logEvent(LogEnablementRestored, account, r.Generation, r.By)
-		}
+	case r.On && current && storedOn:
+		// A restore never lowers the helper's generation (its file can be ahead of the record
+		// after a click the host service did not hear).
+		r.Generation = max(r.Generation, h.Generation)
+		d.Send = Enable{Op: OpEnable, Generation: r.Generation}
+		e.logEvent(LogEnablementRestored, account, r.Generation, r.By)
 	case r.On && current:
 		// The helper's own file says off: the person switched off while the host service did not hear.
 		r.On, r.By = false, ""

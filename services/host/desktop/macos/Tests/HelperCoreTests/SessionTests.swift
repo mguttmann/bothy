@@ -75,6 +75,16 @@ final class EnablementTests: XCTestCase {
         XCTAssertFalse(rig.controller.status.enabled)
     }
 
+    func testARestoreNeverLowersTheGeneration() {
+        let rig = Rig(enabled: false, generation: 0, connect: false)
+        rig.store.state = EnablementState(enabled: true, generation: 5)
+        rig.controller.start()
+        rig.host(["op": "enable", "generation": 4])
+        XCTAssertFalse(rig.controller.status.enabled)
+        rig.host(["op": "enable", "generation": 6])
+        XCTAssertEqual(rig.store.state, EnablementState(enabled: true, generation: 6))
+    }
+
     func testHostEnableAloneSwitchesNothingOn() {
         // The state file says off (the person switched off): an enable of the host service, for
         // example of a host service that was taken over, is refused.

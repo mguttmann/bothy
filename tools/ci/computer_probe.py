@@ -527,7 +527,10 @@ class Session:
             ProbeError: the helper answered nothing in time or closed the channel.
         """
         self.send({"op": "enable", "generation": generation})
+        deadline = time.monotonic() + ANSWER_WAIT
         while True:
+            if time.monotonic() > deadline:
+                raise ProbeError("the helper did not switch on")
             kind, content = self.ep.frame()
             obj = decode_object(kind, content)
             if obj.get("op") == "state" and obj.get("enabled") is True:
@@ -677,7 +680,11 @@ def run_checks(helper: Path, result: Result, work: Path) -> None:
         result.hello = {k: v for k, v in hello.items() if k != "os_account"}
         result.check("hello", hello.get("op") == "hello", json.dumps(result.hello))
         # The helper starts off whatever its state file says (decisions.d/FIX-CU-ENABLE-PROOF.md).
-        result.check("starts_off", hello.get("enabled") is False, json.dumps(result.hello))
+        result.check(
+            "starts_off",
+            hello.get("enabled") is False and hello.get("stored_on") is True,
+            json.dumps(result.hello),
+        )
         s.switch_on(1)
         result.check("enable", True)
         pid = helper_pid(helper, proc)
