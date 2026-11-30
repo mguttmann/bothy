@@ -31,6 +31,7 @@ import '../agents/run_line.dart';
 import '../agents/wakes/pending_wakes.dart';
 import '../agents/wakes/run_wake_lines.dart';
 import '../agents/wakes/wake_notes.dart';
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../composer/thread_composer.dart';
@@ -48,7 +49,6 @@ import '../forum/providers.dart'
 import '../keyboard/app_shortcuts.dart';
 import '../keyboard/intents.dart';
 import '../menus/thread_menu.dart';
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import '../running/providers.dart' show mayStop;
 import '../search/thread_search.dart';
 import '../session_column/session_column.dart';

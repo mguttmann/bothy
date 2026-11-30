@@ -7,9 +7,12 @@ library;
 
 import 'package:api_client/api_client.dart' as wire show ReadState, Thread;
 import 'package:api_client/api_client.dart' hide ReadState, Thread;
+import 'package:dio/dio.dart' show Response;
 import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
+
+import 'op_payload.dart';
 
 /// Where the executors put what a confirmed write returned, so the view changes at once and
 /// not only with the event that follows (04 13.2 item 6).
@@ -122,30 +125,28 @@ abstract final class AppMessageOps {
     final threads = api.getThreadsApi();
     final messages = api.getMessagesApi();
     final prefs = api.getPreferencesApi();
-    Future<OutboxResponse> thread(Future<dynamic> call) async {
+    Future<OutboxResponse> thread(Future<Response<wire.Thread>> call) async {
       final response = await call;
       final data = response.data;
-      if (data is wire.Thread) {
+      if (data != null) {
         final json = api.serializers.serializeWith(
           wire.Thread.serializer,
           data,
         );
         if (json is Map) await store.storeThread(json.cast<String, Object?>());
       }
-      return OutboxResponse(status: response.statusCode as int?, body: data);
+      return OutboxResponse(status: response.statusCode, body: data);
     }
 
     registry
       ..register(markThreadUnread, (e, ctx) async {
-        final body = decodePayload(e.payload);
+        final p = MarkThreadUnreadPayload.fromJson(decodePayload(e.payload));
         final stored = await store.readVersion?.call(e.threadId!);
-        final version = stored ?? ResourceVersion(_version(e));
+        final version = stored ?? ResourceVersion(entryVersion(e));
         final response = await prefs.markThreadUnread(
-          threadId: _thread(e),
+          threadId: entryThread(e),
           ifMatch: '"${version.value}"',
-          readStatePut: ReadStatePut(
-            (b) => b..lastReadSeq = _required<int>(body, 'last_read_seq'),
-          ),
+          readStatePut: ReadStatePut((b) => b..lastReadSeq = p.lastReadSeq),
           extra: ctx.extra,
         );
         final data = response.data;
@@ -158,91 +159,99 @@ abstract final class AppMessageOps {
       ..register(unpinMessage, (e, ctx) => _pin(messages, store, e, ctx, false))
       ..register(
         closeThread,
-        (e, ctx) =>
-            thread(threads.closeThread(threadId: _thread(e), extra: ctx.extra)),
+        (e, ctx) => thread(
+          threads.closeThread(threadId: entryThread(e), extra: ctx.extra),
+        ),
       )
       ..register(
         reopenThread,
         (e, ctx) => thread(
-          threads.reopenThread(threadId: _thread(e), extra: ctx.extra),
+          threads.reopenThread(threadId: entryThread(e), extra: ctx.extra),
         ),
       )
       ..register(setThreadTitle, (e, ctx) {
-        final body = decodePayload(e.payload);
+        final p = SetThreadTitlePayload.fromJson(decodePayload(e.payload));
         return thread(
           threads.setThreadTitle(
-            threadId: _thread(e),
-            ifMatch: '"${_version(e)}"',
-            threadTitlePut: ThreadTitlePut(
-              (b) => b..title = _required<String>(body, 'title'),
-            ),
+            threadId: entryThread(e),
+            ifMatch: '"${entryVersion(e)}"',
+            threadTitlePut: ThreadTitlePut((b) => b..title = p.title),
             extra: ctx.extra,
           ),
         );
       })
       ..register(moveThread, (e, ctx) {
-        final body = decodePayload(e.payload);
+        final p = MoveThreadPayload.fromJson(decodePayload(e.payload));
         return thread(
           threads.moveThread(
-            threadId: _thread(e),
+            threadId: entryThread(e),
             threadMove: ThreadMove(
               (b) => b
-                ..targetChannelId = _required<String>(body, 'target_channel_id')
-                ..reason = _required<String>(body, 'reason'),
+                ..targetChannelId = p.targetChannelId
+                ..reason = p.reason,
             ),
             extra: ctx.extra,
           ),
         );
       })
       ..register(createPersonalTemplate, (e, ctx) async {
-        final body = decodePayload(e.payload);
+        final p = CreatePersonalTemplatePayload.fromJson(
+          decodePayload(e.payload),
+        );
         final response = await api.getMeApi().createPersonalTemplate(
           templateCreate: TemplateCreate(
             (b) => b
-              ..name = _required<String>(body, 'name')
-              ..contentMd = _required<String>(body, 'content_md'),
+              ..name = p.name
+              ..contentMd = p.contentMd,
           ),
           extra: ctx.extra,
         );
         return OutboxResponse(status: response.statusCode, body: response.data);
       }, lane: (_) => 'templates')
       ..register(cancelRun, (e, ctx) async {
-        final body = decodePayload(e.payload);
+        final p = CancelRunPayload.fromJson(decodePayload(e.payload));
         final response = await api.getRunsApi().cancelRun(
-          runId: _required<String>(body, 'run_id'),
-          runCancel: RunCancel((b) => b..reason = body['reason'] as String?),
+          runId: p.runId,
+          runCancel: RunCancel((b) => b..reason = p.reason),
           extra: ctx.extra,
         );
         return OutboxResponse(status: response.statusCode, body: response.data);
-      }, lane: (e) => 'run:${decodePayload(e.payload)['run_id']}')
+      }, lane: _runLane)
       ..register(retryRun, (e, ctx) async {
         final response = await api.getRunsApi().retryRun(
-          runId: _required<String>(decodePayload(e.payload), 'run_id'),
+          runId: RetryRunPayload.fromJson(decodePayload(e.payload)).runId,
           extra: ctx.extra,
         );
         return OutboxResponse(status: response.statusCode, body: response.data);
-      }, lane: (e) => 'run:${decodePayload(e.payload)['run_id']}')
-      ..register(retriggerMessage, (e, ctx) async {
-        final response = await api.getRunsApi().retriggerMessage(
-          messageId: _required<String>(decodePayload(e.payload), 'message_id'),
-          extra: ctx.extra,
-        );
-        final data = response.data;
-        // 09 3.8: a cause that is still there is no 403; the server answers 200 with the
-        // message failed again. The entry fails with that reason, so "Trigger again" shows it
-        // and offers the button again instead of waiting for a change that never comes.
-        if (data != null && data.triggerState?.name == 'failed') {
-          throw ApiProblem(
-            status: response.statusCode ?? 200,
-            code: retriggerStillFailed,
-            reason: data.triggerStateReason,
+      }, lane: _runLane)
+      ..register(
+        retriggerMessage,
+        (e, ctx) async {
+          final response = await api.getRunsApi().retriggerMessage(
+            messageId: RetriggerMessagePayload.fromJson(
+              decodePayload(e.payload),
+            ).messageId,
+            extra: ctx.extra,
           );
-        }
-        return OutboxResponse(status: response.statusCode, body: data);
-      }, lane: (e) => 'message:${decodePayload(e.payload)['message_id']}')
+          final data = response.data;
+          // 09 3.8: a cause that is still there is no 403; the server answers 200 with the
+          // message failed again. The entry fails with that reason, so "Trigger again" shows it
+          // and offers the button again instead of waiting for a change that never comes.
+          if (data != null && data.triggerState?.name == 'failed') {
+            throw ApiProblem(
+              status: response.statusCode ?? 200,
+              code: retriggerStillFailed,
+              reason: data.triggerStateReason,
+            );
+          }
+          return OutboxResponse(status: response.statusCode, body: data);
+        },
+        lane: (e) =>
+            'message:${lanePart(e, RetriggerMessagePayload._messageOf)}',
+      )
       ..register(PersonalOps.putReadState, (e, ctx) async {
         final response = await prefs.putReadState(
-          threadId: _thread(e),
+          threadId: entryThread(e),
           readStatePut: api.serializers.deserializeWith(
             ReadStatePut.serializer,
             decodePayload(e.payload),
@@ -258,7 +267,7 @@ abstract final class AppMessageOps {
       })
       ..register(PersonalOps.putThreadDraft, (e, ctx) async {
         final response = await prefs.putThreadDraft(
-          threadId: _thread(e),
+          threadId: entryThread(e),
           draftPut: api.serializers.deserializeWith(
             DraftPut.serializer,
             decodePayload(e.payload),
@@ -287,7 +296,10 @@ abstract final class AppMessageOps {
     ApiCallContext ctx,
     bool pinned,
   ) async {
-    final id = _required<String>(decodePayload(e.payload), 'message_id');
+    final id = PinMessagePayload.fromJson(
+      decodePayload(e.payload),
+      pinned: pinned,
+    ).messageId;
     final response = pinned
         ? await messages.pinMessage(messageId: id, extra: ctx.extra)
         : await messages.unpinMessage(messageId: id, extra: ctx.extra);
@@ -307,33 +319,221 @@ abstract final class AppMessageOps {
     updatedAt: r.updatedAt,
   );
 
-  /// Puts a write of [kind] on [thread] with [payload] into the outbox of [engine];
-  /// [expectedVersion] is the `If-Match` of `markThreadUnread` and `setThreadTitle`.
+  /// Puts the write [payload] on [thread] into the outbox of [engine]; [expectedVersion] is
+  /// the `If-Match` of `markThreadUnread` and `setThreadTitle`.
   static Future<OutboxEntry> enqueue(
     SyncEngine engine,
-    String kind, {
+    OpPayload payload, {
     ThreadId? thread,
-    Map<String, Object?> payload = const {},
     ResourceVersion? expectedVersion,
   }) => engine.outbox.enqueue(
-    OutboxRequest(
-      kind: kind,
-      threadId: thread,
-      payload: payload,
-      expectedVersion: expectedVersion,
-    ),
+    payload.request(thread: thread, expectedVersion: expectedVersion),
   );
+
+  static String _runLane(OutboxEntry e) =>
+      'run:${lanePart(e, (json) => member<String>(json, RetryRunPayload.runIdKey))}';
 }
 
-String _thread(OutboxEntry e) =>
-    e.threadId?.value ?? (throw StateError('${e.kind} needs a thread'));
+/// The payload of `markThreadUnread`: the read position [lastReadSeq] to move back to.
+final class MarkThreadUnreadPayload extends OpPayload {
+  /// Creates the payload.
+  const MarkThreadUnreadPayload(this.lastReadSeq);
 
-int _version(OutboxEntry e) =>
-    e.expectedVersion?.value ??
-    (throw StateError('${e.kind} needs an expected version'));
+  /// Reads the stored payload [json].
+  factory MarkThreadUnreadPayload.fromJson(Map<String, Object?> json) =>
+      MarkThreadUnreadPayload(member<int>(json, 'last_read_seq'));
 
-T _required<T extends Object>(Map<String, Object?> body, String key) {
-  final value = body[key];
-  if (value is! T) throw StateError('member $key is missing');
-  return value;
+  /// The new read position.
+  final int lastReadSeq;
+
+  @override
+  String get kind => AppMessageOps.markThreadUnread;
+
+  @override
+  Map<String, Object?> toJson() => {'last_read_seq': lastReadSeq};
+}
+
+/// The payload of `pinMessage` ([pinned]) and `unpinMessage`: the [messageId].
+final class PinMessagePayload extends OpPayload {
+  /// Creates the payload.
+  const PinMessagePayload(this.messageId, {required this.pinned});
+
+  /// Reads the stored payload [json] of a pin ([pinned]) or an unpin.
+  factory PinMessagePayload.fromJson(
+    Map<String, Object?> json, {
+    required bool pinned,
+  }) => PinMessagePayload(member<String>(json, 'message_id'), pinned: pinned);
+
+  /// The message.
+  final String messageId;
+
+  /// Whether it pins.
+  final bool pinned;
+
+  @override
+  String get kind =>
+      pinned ? AppMessageOps.pinMessage : AppMessageOps.unpinMessage;
+
+  @override
+  Map<String, Object?> toJson() => {'message_id': messageId};
+}
+
+/// The empty payload of `closeThread` and of `reopenThread` ([reopen]).
+final class ThreadDonePayload extends OpPayload {
+  /// Creates the payload.
+  const ThreadDonePayload({required this.reopen});
+
+  /// Whether it opens the thread again.
+  final bool reopen;
+
+  @override
+  String get kind =>
+      reopen ? AppMessageOps.reopenThread : AppMessageOps.closeThread;
+
+  @override
+  Map<String, Object?> toJson() => const {};
+}
+
+/// The payload of `setThreadTitle`: the new [title].
+final class SetThreadTitlePayload extends OpPayload {
+  /// Creates the payload.
+  const SetThreadTitlePayload(this.title);
+
+  /// Reads the stored payload [json].
+  factory SetThreadTitlePayload.fromJson(Map<String, Object?> json) =>
+      SetThreadTitlePayload(member<String>(json, 'title'));
+
+  /// The title.
+  final String title;
+
+  @override
+  String get kind => AppMessageOps.setThreadTitle;
+
+  @override
+  Map<String, Object?> toJson() => {'title': title};
+}
+
+/// The payload of `moveThread`: the [targetChannelId] and the [reason].
+final class MoveThreadPayload extends OpPayload {
+  /// Creates the payload.
+  const MoveThreadPayload(this.targetChannelId, this.reason);
+
+  /// Reads the stored payload [json].
+  factory MoveThreadPayload.fromJson(Map<String, Object?> json) =>
+      MoveThreadPayload(
+        member<String>(json, 'target_channel_id'),
+        member<String>(json, 'reason'),
+      );
+
+  /// The channel the thread moves into.
+  final String targetChannelId;
+
+  /// Why it moves.
+  final String reason;
+
+  @override
+  String get kind => AppMessageOps.moveThread;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'target_channel_id': targetChannelId,
+    'reason': reason,
+  };
+}
+
+/// The payload of `createPersonalTemplate`: the template [name] and its [contentMd].
+final class CreatePersonalTemplatePayload extends OpPayload {
+  /// Creates the payload.
+  const CreatePersonalTemplatePayload(this.name, this.contentMd);
+
+  /// Reads the stored payload [json].
+  factory CreatePersonalTemplatePayload.fromJson(Map<String, Object?> json) =>
+      CreatePersonalTemplatePayload(
+        member<String>(json, 'name'),
+        member<String>(json, 'content_md'),
+      );
+
+  /// The name.
+  final String name;
+
+  /// The text.
+  final String contentMd;
+
+  @override
+  String get kind => AppMessageOps.createPersonalTemplate;
+
+  @override
+  Map<String, Object?> toJson() => {'name': name, 'content_md': contentMd};
+}
+
+/// The payload of `retryRun`: the [runId].
+final class RetryRunPayload extends OpPayload {
+  /// Creates the payload.
+  const RetryRunPayload(this.runId);
+
+  /// Reads the stored payload [json].
+  factory RetryRunPayload.fromJson(Map<String, Object?> json) =>
+      RetryRunPayload(member<String>(json, runIdKey));
+
+  /// The member of the run, also the key of the lane `run:<id>`.
+  static const String runIdKey = 'run_id';
+
+  /// The run.
+  final String runId;
+
+  @override
+  String get kind => AppMessageOps.retryRun;
+
+  @override
+  Map<String, Object?> toJson() => {runIdKey: runId};
+}
+
+/// The payload of `cancelRun`: the [runId] and an optional [reason].
+final class CancelRunPayload extends OpPayload {
+  /// Creates the payload.
+  const CancelRunPayload(this.runId, {this.reason});
+
+  /// Reads the stored payload [json].
+  factory CancelRunPayload.fromJson(Map<String, Object?> json) =>
+      CancelRunPayload(
+        member<String>(json, RetryRunPayload.runIdKey),
+        reason: optionalMember<String>(json, 'reason'),
+      );
+
+  /// The run.
+  final String runId;
+
+  /// Why it is cancelled, or null.
+  final String? reason;
+
+  @override
+  String get kind => AppMessageOps.cancelRun;
+
+  @override
+  Map<String, Object?> toJson() => {
+    RetryRunPayload.runIdKey: runId,
+    'reason': ?reason,
+  };
+}
+
+/// The payload of `retriggerMessage`: the [messageId].
+final class RetriggerMessagePayload extends OpPayload {
+  /// Creates the payload.
+  const RetriggerMessagePayload(this.messageId);
+
+  /// Reads the stored payload [json].
+  factory RetriggerMessagePayload.fromJson(Map<String, Object?> json) =>
+      RetriggerMessagePayload(_messageOf(json));
+
+  static String _messageOf(Map<String, Object?> json) =>
+      member<String>(json, 'message_id');
+
+  /// The message.
+  final String messageId;
+
+  @override
+  String get kind => AppMessageOps.retriggerMessage;
+
+  @override
+  Map<String, Object?> toJson() => {'message_id': messageId};
 }

@@ -18,7 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
-import '../notifications_settings/providers.dart' show isOwnerProvider;
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../thread/providers.dart' show spaceAccessProvider;
 import 'providers.dart';
 import 'team_dialog.dart' show showTeamDialogOf;

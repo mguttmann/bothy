@@ -29,6 +29,16 @@ final class SidebarSpace {
   /// The `collapsed` the server holds for the space; a write of the order sends it unchanged
   /// (the API `SidebarStatePut` needs it), false without a state.
   bool get storedCollapsed => state?.collapsed ?? false;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SidebarSpace &&
+      other.space == space &&
+      other.state == state &&
+      other.collapsed == collapsed;
+
+  @override
+  int get hashCode => Object.hash(space, state, collapsed);
 }
 
 /// One write of the personal order: [sortKey] for [spaceId], keeping the [collapsed] the server

@@ -102,7 +102,9 @@ Future<DownloadResult?> thumbnail(
 @Riverpod(keepAlive: true)
 FileTranscripts? fileTranscripts(Ref ref) {
   final engine = ref.watch(syncEngineProvider);
-  return engine == null ? null : FileTranscripts(engine.api);
+  return engine == null
+      ? null
+      : FileTranscripts(engine.api, newKey: ref.watch(attachmentKeysProvider));
 }
 
 /// Whether `voice.enabled` is on for the person in the stored flags (`features` of the instance
@@ -144,8 +146,9 @@ Future<String?> transcriptText(Ref ref, String fileId) async {
   return transcripts.text(meta.id);
 }
 
-/// Makes the attachment keys of the composers: UUIDv7 of the instance, or of a secure source
-/// of their own without one (tests).
+/// Makes the idempotency keys of the attachments and of the transcript requests: the UUIDv7 source of the signed-in instance
+/// (`InstanceServices.ids`). The app runs an engine only with an instance; the secure source
+/// of its own below serves the test hosts that run an engine without one.
 @Riverpod(keepAlive: true)
 String Function() attachmentKeys(Ref ref) {
   final ids = ref.watch(signedInServicesProvider)?.ids;

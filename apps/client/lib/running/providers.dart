@@ -269,10 +269,7 @@ class RunStops extends _$RunStops {
     final OutboxEntry entry;
     try {
       entry = await engine.outbox.enqueue(
-        OutboxRequest(
-          kind: AppMessageOps.cancelRun,
-          payload: {'run_id': run.id.value},
-        ),
+        CancelRunPayload(run.id.value).request(),
       );
     } finally {
       _storing.remove(run.id);

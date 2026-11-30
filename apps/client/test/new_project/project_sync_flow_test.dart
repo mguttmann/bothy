@@ -3,6 +3,7 @@
 // "Add forums for existing folders" over a fake port (01 6.10; docs/decisions.d/M4-44.md
 // D-M4-44-4, D-M4-44-5).
 
+import 'package:client/app/api_failure.dart';
 import 'package:client/new_project/new_project_flow.dart';
 import 'package:client/new_project/project_sync_flow.dart';
 import 'package:domain/domain.dart';
@@ -22,10 +23,10 @@ final class FakePort implements NewProjectPort, ProjectFolderSource {
   final List<String> calls = [];
   final Map<String, List<String>> keysByName = {};
   final Map<PrincipalId?, RunnerFolders> lists = {};
-  final Map<String, NewProjectFailure> failCreate = {};
-  final Map<String, NewProjectFailure> failBind = {};
+  final Map<String, ApiFailure> failCreate = {};
+  final Map<String, ApiFailure> failBind = {};
   final Map<ChannelId, List<BindingReadiness?>> answers = {};
-  NewProjectFailure? failFolders;
+  ApiFailure? failFolders;
   final Map<ChannelId, String> names = {};
 
   @override
@@ -152,9 +153,9 @@ void main() {
 
   test('a failed load keeps its failure', () async {
     final h = Harness();
-    h.port.failFolders = const NewProjectFailure.offline();
+    h.port.failFolders = const ApiFailure.offline();
     await h.flow.load();
-    expect(h.flow.loadFailure?.kind, NewProjectFailureKind.offline);
+    expect(h.flow.loadFailure?.kind, ApiFailureKind.offline);
     expect(h.flow.rows, isEmpty);
   });
 
@@ -209,7 +210,7 @@ void main() {
       reported: true,
     );
     await h.flow.load();
-    h.port.failBind['api'] = const NewProjectFailure.problem('conflict');
+    h.port.failBind['api'] = const ApiFailure.problem('conflict');
     await h.flow.run();
     final api = h.flow.row('api');
     expect(api.state, ProjectSyncRowState.failed);
@@ -231,7 +232,7 @@ void main() {
       reported: true,
     );
     await h.flow.load();
-    h.port.failCreate['api'] = const NewProjectFailure.offline();
+    h.port.failCreate['api'] = const ApiFailure.offline();
     await h.flow.run();
     expect(h.flow.row('api').failedStep, NewProjectStep.createForum);
     await h.flow.run();
@@ -283,7 +284,7 @@ void main() {
         reported: true,
       );
       await h.flow.load();
-      h.port.failCreate['docs'] = const NewProjectFailure.offline();
+      h.port.failCreate['docs'] = const ApiFailure.offline();
       await h.flow.run();
       h.flow
         ..setChecked('api', checked: false)

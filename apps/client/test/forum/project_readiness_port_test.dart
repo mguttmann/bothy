@@ -8,8 +8,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:api_client/api_client.dart';
+import 'package:client/app/api_failure.dart';
 import 'package:client/forum/project_readiness.dart';
-import 'package:client/new_project/new_project_flow.dart';
 import 'package:dio/dio.dart';
 import 'package:domain/domain.dart' as d;
 import 'package:flutter_test/flutter_test.dart';
@@ -128,7 +128,7 @@ ApiProjectReadinessPort _port(_Adapter adapter) => ApiProjectReadinessPort(
   ApiClient(
     dio: Dio(BaseOptions(baseUrl: 'https://chat.example.com/v1'))
       ..httpClientAdapter = adapter,
-    interceptors: const [],
+    interceptors: [ProblemInterceptor()],
   ),
 );
 
@@ -147,6 +147,32 @@ void main() {
         await _port(
           _Adapter({
             _behaviorPath: (403, {'code': 'forbidden', 'status': 403}),
+          }),
+        ).read(_forum),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'a failed behaviour read is an ApiFailure, not a missing banner',
+    () async {
+      await expectLater(
+        _port(
+          _Adapter({
+            _behaviorPath: (503, {'code': 'unavailable', 'status': 503}),
+          }),
+        ).read(_forum),
+        throwsA(
+          isA<ApiFailure>()
+              .having((f) => f.kind, 'kind', ApiFailureKind.problem)
+              .having((f) => f.code, 'code', 'unavailable'),
+        ),
+      );
+      expect(
+        await _port(
+          _Adapter({
+            _behaviorPath: (404, {'code': 'not_found', 'status': 404}),
           }),
         ).read(_forum),
         isNull,
@@ -312,7 +338,7 @@ void main() {
           reason: 'Fix the project',
           purpose: 'Change Shop',
         ),
-        throwsA(isA<NewProjectFailure>()),
+        throwsA(isA<ApiFailure>()),
       );
     },
   );

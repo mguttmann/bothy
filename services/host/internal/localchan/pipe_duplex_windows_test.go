@@ -158,6 +158,47 @@ func atDepth(depth int, f func()) {
 	runtime.KeepAlive(pad)
 }
 
+// TestPipeWaitsForTheNextClientBetweenAccepts: once Accept returned a connection, the next
+// instance of the pipe already waits, so a client that dials before the server calls Accept
+// again connects instead of failing with "The system cannot find the file specified" (no
+// instance of the name existed; TestListenServesASecondConnection of internal/confirm in run
+// 46345351097, #622).
+func TestPipeWaitsForTheNextClientBetweenAccepts(t *testing.T) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf(`\\.\pipe\bothy-localchan-between-test-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	l, err := ListenPipe(path, HelperPipeSDDL(u.User.Sid.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	ctx := testkit.Context(t)
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		if c, err := l.Accept(); err == nil {
+			accepted <- c
+		}
+	}()
+	first, err := dialPipe(ctx, path)
+	if err != nil {
+		t.Fatalf("first dial: %v", err)
+	}
+	defer func() { _ = first.Close() }()
+	select {
+	case c := <-accepted:
+		defer func() { _ = c.Close() }()
+	case <-ctx.Done():
+		t.Fatal("Accept did not return the first client")
+	}
+	second, err := dialPipe(ctx, path) // no Accept is running now
+	if err != nil {
+		t.Fatalf("dial between two Accepts: %v", err)
+	}
+	_ = second.Close()
+}
+
 // TestListenPipeOwnerIsTheCreator: the owner of a pipe is the user of the process that created
 // it, also when that user is an administrator, whose token makes BUILTIN\Administrators the
 // default owner. DialAdmin and DialHelper trust a pipe by its owner, so a host service whose

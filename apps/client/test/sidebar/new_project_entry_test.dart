@@ -3,7 +3,7 @@
 // "New project" at a space row and in the space menu, for owners on the desktop only (01 6.9
 // item 1; docs/decisions.d/M4-43.md D-M4-43-7, D-M4-43-12).
 
-import 'package:client/notifications_settings/providers.dart';
+import 'package:client/app/providers/person.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
