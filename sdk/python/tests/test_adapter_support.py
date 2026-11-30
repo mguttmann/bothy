@@ -20,7 +20,7 @@ from uuid import UUID
 import httpx
 import pytest
 
-from bothy_sdk.adapter import Adapter, AdapterConfig, Invocation
+from bothy_sdk.adapter import CLOSE_DEADLINE, Adapter, AdapterConfig, Invocation
 from bothy_sdk.auth import DpopAuth
 from bothy_sdk.client import Client
 from bothy_sdk.errors import ValidationFailed
@@ -86,6 +86,31 @@ def _api(fake: FakeServer) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         base_url=fake.base_url, auth=DpopAuth(fake.credentials, clock=fake.clock)
     )
+
+
+# ---- close (finding sdk-python-7) ----------------------------------------------------------
+
+
+async def test_close_does_not_wait_forever_for_a_task_that_ignores_its_cancel(
+    fake: FakeServer,
+) -> None:
+    adapter = _adapter(fake, RecordingHandler(), "close-deadline")
+    release = asyncio.Event()
+
+    async def stubborn() -> None:
+        while not release.is_set():
+            with contextlib.suppress(asyncio.CancelledError):
+                await release.wait()
+
+    task = adapter._spawn(stubborn())
+    closing = asyncio.ensure_future(adapter._close())
+    await eventually(lambda: fake.clock.sleepers >= 1, "the close deadline")
+    assert not closing.done()
+    await fake.clock.advance(CLOSE_DEADLINE)
+    await within_patience(closing)
+    assert not task.done()  # closed without it
+    release.set()
+    await within_patience(task)
 
 
 # ---- allow list (Design note 5 of M2-33) -------------------------------------------------

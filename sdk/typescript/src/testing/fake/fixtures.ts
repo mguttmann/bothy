@@ -15,6 +15,7 @@
  */
 
 import { isPlainObject, type JsonObject } from "./base.js";
+import { UUID_PATTERN } from "../../internal/values.js";
 
 /** The recorded fixtures by name (the Python file name without `.json`). */
 export const FIXTURES = {
@@ -402,11 +403,9 @@ function collect(
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 // Only IDs and times are substituted; enum values such as a state stay where they are.
 function isIdentity(text: string): boolean {
-  return UUID.test(text) || (text.endsWith("Z") && text.includes("T"));
+  return UUID_PATTERN.test(text) || (text.endsWith("Z") && text.includes("T"));
 }
 
 function merge(

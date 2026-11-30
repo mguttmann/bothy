@@ -30,7 +30,6 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomInt } from "node:crypto";
 
 import createClient, {
   type Client,
@@ -54,6 +53,7 @@ import {
   parseRetryAfter,
 } from "./retry/policy.js";
 import { toleranceMiddleware } from "./tolerance.js";
+import { cryptoRandom } from "./internal/random.js";
 
 /**
  * The header of 07 SR9 (`components.parameters.InvocationToken` of docs/api/openapi.yaml; a test
@@ -69,8 +69,6 @@ export const SDK_VERSION = "0.0.0";
 
 const ID_SEGMENT =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
-// `randomInt` takes at most 2^48 - 1 as its exclusive bound.
-const RANDOM_RANGE = 2 ** 48 - 1;
 
 /** Retry options of {@link ApiClientOptions}; each default is a key of {@link SdkSettings}. */
 export interface RetryOptions {
@@ -171,10 +169,6 @@ interface Binding {
   readonly runId: string;
   token: Secret;
   refs: number;
-}
-
-function cryptoRandom(): number {
-  return randomInt(RANDOM_RANGE) / RANDOM_RANGE;
 }
 
 /**

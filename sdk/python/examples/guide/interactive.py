@@ -17,7 +17,7 @@ from typing import Any, BinaryIO, cast
 from uuid import UUID
 
 from connect import ADAPTER_VERSION, report
-from run import answer, finish
+from run import answer, deliver, finish
 from runtime import ANSWER, FILE_NAME, FILE_TEXT, Rule, Work
 
 from bothy_sdk.adapter import Invocation, RuntimeFailure
@@ -196,7 +196,7 @@ async def send_file(work: Work, run: RunHandle) -> None:
         run: The started run.
 
     Raises:
-        RuntimeFailure: The run has no channel, or the message was not stored.
+        RuntimeFailure: The run has no channel, or the server refused the message.
     """
     if work.channel_id is None:
         raise RuntimeFailure("the run names no channel")
@@ -227,9 +227,11 @@ async def send_file(work: Work, run: RunHandle) -> None:
         file_id=session.file_id,
         body=UploadComplete(parts=[part]),
     )
-    sent = await run.send("Here is the summary as a file.", attachment_file_ids=[session.file_id])
-    if sent.state is not OutboxState.SENT:
-        raise RuntimeFailure("the message with the file was not stored")
+    sent = await deliver(
+        run, "Here is the summary as a file.", attachment_file_ids=[session.file_id]
+    )
+    if sent.state is OutboxState.FAILED:
+        raise RuntimeFailure(f"the message with the file was refused ({sent.problem_code})")
     report(9, f"file sent in run {run.run_id} as message {sent.message_id}")
     await finish(work, run)
 

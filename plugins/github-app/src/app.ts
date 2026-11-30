@@ -7,8 +7,8 @@
  * starts the worker and the HTTP listener, and returns the listening address with `stop()`.
  * `fetch`, the clock, the logger, the chat port and the store are injectable for tests. After a
  * `401 unauthenticated` the endpoints answer `503` until `getMe` succeeds again, tried once per
- * `sdk.retry_backoff_cap`. `stop()` stops accepting (later requests get `503`), lets the running
- * step finish and releases the lock.
+ * `sdk.retry_backoff_cap`. `GET /ready` reports readiness ({@link readiness}). `stop()` stops
+ * accepting (later requests get `503`), lets the running step finish and releases the lock.
  *
  * @example
  * ```ts
@@ -54,7 +54,84 @@ export const ROUTES = Object.freeze({
   interactions: "/chat/interactions",
   /** `delivery.events_url` of the manifest (mirroring only). */
   events: "/chat/events",
+  /** The readiness probe of an orchestrator (`GET`). */
+  ready: "/ready",
 });
+
+/** The body of `GET /ready`. */
+export interface ReadinessReport {
+  /** `true` when the app accepts deliveries; the status is then `200`, else `503`. */
+  readonly ready: boolean;
+  /** Signed in at the server: no `401` since the last successful `getMe`. */
+  readonly authenticated: boolean;
+  /** The app is not stopping. */
+  readonly accepting: boolean;
+  /** The store is open. */
+  readonly store_open: boolean;
+  /** Queued jobs. */
+  readonly queued_jobs: number;
+  /** `github_app.max_queued_jobs`; at this depth deliveries are answered `503`. */
+  readonly max_queued_jobs: number;
+  /** Age of the oldest queued job in whole seconds, `null` for an empty queue. */
+  readonly oldest_job_age_seconds: number | null;
+}
+
+/** The answer of `GET /ready`. */
+export interface ReadinessReply {
+  /** `200` when ready, else `503`. */
+  readonly status: number;
+  /** The report. */
+  readonly json: ReadinessReport;
+}
+
+/** The inputs of {@link readiness}. */
+export interface ReadinessInput {
+  /** Signed in at the server. */
+  readonly authenticated: boolean;
+  /** The app is stopping. */
+  readonly stopping: boolean;
+  /** The store. */
+  readonly store: Pick<Store, "isOpen" | "queueStats">;
+  /** `github_app.max_queued_jobs`. */
+  readonly maxJobs: number;
+  /** Now in Unix milliseconds. */
+  readonly now: number;
+}
+
+/**
+ * Builds the answer of `GET /ready`: `200` when the app is signed in at the server, not stopping,
+ * its store is open and the queue is below `github_app.max_queued_jobs`, else `503`; the body
+ * names each condition, the queue depth and the age of the oldest job either way.
+ *
+ * @param input - The current conditions.
+ * @returns The reply.
+ */
+export function readiness(input: ReadinessInput): ReadinessReply {
+  const storeOpen = input.store.isOpen();
+  const stats = storeOpen
+    ? input.store.queueStats()
+    : { jobs: 0, oldestCreatedAt: undefined };
+  const ready =
+    input.authenticated &&
+    !input.stopping &&
+    storeOpen &&
+    stats.jobs < input.maxJobs;
+  return {
+    status: ready ? 200 : 503,
+    json: {
+      ready,
+      authenticated: input.authenticated,
+      accepting: !input.stopping,
+      store_open: storeOpen,
+      queued_jobs: stats.jobs,
+      max_queued_jobs: input.maxJobs,
+      oldest_job_age_seconds:
+        stats.oldestCreatedAt === undefined
+          ? null
+          : Math.max(0, Math.floor((input.now - stats.oldestCreatedAt) / 1000)),
+    },
+  };
+}
 
 /** Injectable dependencies of {@link startApp}; everything defaults to production. */
 export interface AppDeps {
@@ -222,6 +299,16 @@ export async function startApp(
         [ROUTES.github]: githubWebhookRoute(context),
         [ROUTES.interactions]: interactionsRoute(context),
         [ROUTES.events]: eventsRoute(context),
+      },
+      probes: {
+        [ROUTES.ready]: () =>
+          readiness({
+            authenticated,
+            stopping,
+            store,
+            maxJobs: config.maxQueuedJobs,
+            now: clock.now(),
+          }),
       },
       ready: () => authenticated && !stopping,
       logger,

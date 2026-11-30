@@ -161,6 +161,24 @@ async def test_refused_issue_gets_failed_and_a_new_card(world: World, fault: str
     assert world.chat.responses[-1][1]["state"] == "acknowledged"
 
 
+async def test_refused_token_writes_the_error_line_auth_failed(world: World) -> None:
+    thread, card = await open_form(world)
+    world.jira.fail("401")
+    await submit(world, thread, card, {"description": "x"})
+    auth = world.logs_with("jira.auth_failed")
+    assert [(line["level"], line["status"], line["reason"]) for line in auth] == [
+        ("error", 401, "jira_token_rejected")
+    ]
+    assert [line["status"] for line in world.logs_with("issue.form.refused")] == [401]
+
+
+async def test_another_refusal_writes_no_auth_failed_line(world: World) -> None:
+    thread, card = await open_form(world)
+    world.jira.fail("400")
+    await submit(world, thread, card, {"description": "x"})
+    assert world.logs_with("jira.auth_failed") == []
+
+
 async def test_server_error_answers_failed_without_new_card(world: World) -> None:
     thread, card = await open_form(world)
     world.jira.fail("500")

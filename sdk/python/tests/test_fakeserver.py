@@ -972,3 +972,47 @@ async def test_identify_refused_while_restarting(fake: FakeServer) -> None:
     assert await _close_code(gw) == 4013
     again = await _connect(fake, "c5")
     await again.ws.close()
+
+
+# Deadlines of the gateway (04 6.3; audit finding sdk-python-11) --------------------------------
+
+
+async def test_no_identify_within_the_timeout_closes_4003(fake: FakeServer) -> None:
+    timeout = fake.timings["sync.identify_timeout"]
+    late, _ = await _open(fake)
+    in_time, nonce = await _open(fake)
+    deadline = fake.clock.monotonic() + timeout
+    await eventually(lambda: fake.clock.deadlines.count(deadline) == 2, "both identify deadlines")
+    await fake.clock.advance(timeout - 1)
+    await in_time.send(
+        "identify", {"protocol_version": 1, "consumer": "in-time", **_credentials(fake, nonce)}
+    )
+    assert (await in_time.until("ready"))["op"] == "ready"
+    await fake.clock.advance(1)
+    assert await _close_code(late) == 4003
+    # The identified connection is not closed by the identify deadline.
+    await in_time.send("heartbeat", {"last_seq": 0})
+    assert (await in_time.until("heartbeat_ack"))["op"] == "heartbeat_ack"
+    await in_time.ws.close()
+
+
+async def test_missing_heartbeats_close_4009_and_the_session_resumes(fake: FakeServer) -> None:
+    interval = fake.timings["sync.heartbeat_interval"]
+    limit = fake.timings["sync.heartbeat_miss_limit"]
+    gw = await _connect(fake, "beats")
+    session_id = gw.session_id
+    # Heartbeats in time keep the connection open beyond the miss limit.
+    for _ in range(int(limit) + 2):
+        await fake.clock.advance(interval)
+        await gw.send("heartbeat", {"last_seq": 0})
+        await gw.until("heartbeat_ack")
+    # Then none: the connection stays open up to limit + 1 intervals after the last one.
+    await fake.clock.advance(interval * (limit + 1) - 1)
+    await gw.send("heartbeat", {"last_seq": 0})
+    await gw.until("heartbeat_ack")
+    await fake.clock.advance(interval * (limit + 1))
+    assert await _close_code(gw) == 4009
+    assert session_id is not None
+    again = await _resume(fake, session_id)
+    assert (await again.until("resumed"))["op"] == "resumed"
+    await again.ws.close()

@@ -1,0 +1,24 @@
+{
+  "action": "dismissed",
+  "pull_request": {
+    "number": 2,
+    "title": "Update the README with new information.",
+    "html_url": "https://github.com/example-org/widgets/pull/2",
+    "body": ""
+  },
+  "review": {
+    "html_url": "https://github.com/example-org/widgets/pull/2#pullrequestreview-237895671",
+    "body": null,
+    "state": "dismissed"
+  },
+  "repository": {
+    "name": "widgets",
+    "full_name": "example-org/widgets",
+    "owner": {
+      "login": "example-org"
+    }
+  },
+  "sender": {
+    "login": "sam"
+  }
+}

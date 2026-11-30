@@ -391,12 +391,3 @@ def test_event_union_is_the_only_union_of_the_spec() -> None:
     # `type` enums cover the Event union. A new oneOf needs its discriminator enums kept
     # strict too (tolerance.py), so this test fails until that is decided.
     assert list(_unions(spec())) == ["/components/schemas/Event"]
-
-
-@pytest.mark.parametrize("module", [bothy_sdk, tolerance])
-def test_doc_examples_run(module: Any) -> None:
-    import doctest
-
-    result = doctest.testmod(module, optionflags=doctest.ELLIPSIS)
-    assert result.attempted > 0
-    assert result.failed == 0

@@ -1,0 +1,24 @@
+{
+  "action": "created",
+  "issue": {
+    "number": 1,
+    "title": "Spelling error in the README file",
+    "html_url": "https://github.com/example-org/widgets/issues/1",
+    "body": "It looks like you accidently spelled 'commit' with two 't's."
+  },
+  "comment": {
+    "id": 492700400,
+    "html_url": "https://github.com/example-org/widgets/issues/1#issuecomment-492700400",
+    "body": "You are totally right! I'll get this fixed right away."
+  },
+  "repository": {
+    "name": "widgets",
+    "full_name": "example-org/widgets",
+    "owner": {
+      "login": "example-org"
+    }
+  },
+  "sender": {
+    "login": "robin"
+  }
+}
