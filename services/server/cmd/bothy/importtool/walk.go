@@ -68,6 +68,8 @@ type walker struct {
 	// handle (the agent_id of an earlier session, M8-06).
 	sessions *sessionsFile
 	agents   map[string]person
+	// bothy are the reads of the command, which read the posted items once (srv-import-7).
+	bothy bothyReads
 }
 
 // errHalted ends a full run or a mirror round after a batch because of a stop request.
@@ -264,6 +266,11 @@ func (wk *walker) channels(ctx context.Context) error {
 		if !c.inScope() {
 			continue
 		}
+		// What replies need to know of the messages read is kept per channel, so the memory of a
+		// full run stays bounded by its largest channel (srv-import-12): thread starters and most
+		// replies point into the same channel, and a reply to a message of an earlier channel
+		// reads it once again (lookup) and gets the same quote line.
+		wk.known = map[string]*refInfo{}
 		if c.kind == kindText && c.selected {
 			if err := wk.thread(ctx, c, nil); err != nil {
 				return err

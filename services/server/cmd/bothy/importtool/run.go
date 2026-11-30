@@ -14,11 +14,11 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/OWNER/bothy/services/server/api/restclient"
 	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/bothyapi"
 	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/discord"
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/internal/sleep"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/platform/egress"
 )
@@ -36,7 +36,7 @@ const (
 const tokenVariable = "BOTHY_IMPORT_DISCORD_TOKEN" // #nosec G101 -- the name of the variable, not a token
 
 // Sleeper waits d or until ctx ends and returns the context error in the second case.
-type Sleeper func(ctx context.Context, d time.Duration) error
+type Sleeper = sleep.Sleeper
 
 // Env are the process inputs and the dependencies of a command; tests replace them.
 type Env struct {
@@ -341,7 +341,7 @@ func newDiscord(cfg Config, tok discord.Token, env Env) (*discord.Client, error)
 		eg.Timeout = cfg.HTTPTimeout
 	}
 	if eg.MaxResponseBytes == 0 {
-		eg.MaxResponseBytes = bothyapi.DefaultLimits().MaxResponseBytes
+		eg.MaxResponseBytes = cfg.MaxResponseBytes
 	}
 	deps := env.Discord
 	deps.Clock, deps.Logger = env.clock(), env.logger()
@@ -373,12 +373,12 @@ func newBothy(ctx context.Context, cfg Config, sessionFile string, env Env) (*bo
 }
 
 // ServerLimits returns the values of the server client from the tool configuration (22 19):
-// import.login_poll_interval, import.discord.max_429_retries, import.discord.max_rate_wait and
-// import.http_timeout; the response limit keeps its default.
+// import.login_poll_interval, import.discord.max_429_retries, import.discord.max_rate_wait,
+// import.http_timeout and import.max_response_bytes.
 func (c Config) ServerLimits() bothyapi.Limits {
 	lim := bothyapi.DefaultLimits()
-	lim.LoginPollInterval, lim.Max429Retries, lim.MaxRateWait, lim.HTTPTimeout =
-		c.LoginPollInterval, c.DiscordMax429Retries, c.DiscordMaxRateWait, c.HTTPTimeout
+	lim.LoginPollInterval, lim.Max429Retries, lim.MaxRateWait, lim.HTTPTimeout, lim.MaxResponseBytes =
+		c.LoginPollInterval, c.DiscordMax429Retries, c.DiscordMaxRateWait, c.HTTPTimeout, c.MaxResponseBytes
 	return lim
 }
 
@@ -411,16 +411,7 @@ func (e Env) sleeper() Sleeper {
 	if e.Sleep != nil {
 		return e.Sleep
 	}
-	return func(ctx context.Context, d time.Duration) error {
-		t := time.NewTimer(d)
-		defer t.Stop()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-			return nil
-		}
-	}
+	return sleep.Context
 }
 
 // leaseSleeper returns the sleeper of the lease ticker.
@@ -513,7 +504,7 @@ func prepare(ctx context.Context, o options, env Env, cfg Config, m *Mapping, sf
 	if err != nil {
 		return nil, nil, err
 	}
-	reads := bothyReads{api: cl.api}
+	reads := newReads(cl.api)
 	s, err := preflightBothy(ctx, reads, m, gs)
 	if err != nil {
 		return nil, nil, err
@@ -543,7 +534,7 @@ func prepare(ctx context.Context, o options, env Env, cfg Config, m *Mapping, sf
 	if err != nil {
 		return nil, nil, err
 	}
-	wk.sessions, wk.agents = sf, s.agents
+	wk.sessions, wk.agents, wk.bothy = sf, s.agents, s.reads
 	return wk, s, nil
 }
 
@@ -573,7 +564,7 @@ func newWalker(o options, env Env, cfg Config, m *Mapping, gs *guildState, p *pl
 		return nil, err
 	}
 	wk.src = s.source.Id
-	fetch, err := discord.NewFetcher(discord.CDNConfig{Hosts: cfg.DiscordCDNHosts, MaxBytes: wk.attachMax, Timeout: cfg.HTTPTimeout,
+	fetch, err := discord.NewFetcher(discord.CDNConfig{Hosts: cfg.DiscordCDNHosts, MaxBytes: wk.attachMax, Timeout: cfg.AttachmentTimeout,
 		MaxRetries: cfg.DiscordMax429Retries, MaxRateWait: cfg.DiscordMaxRateWait, UserAgentVersion: env.version(),
 		Egress: cdnEgress(cfg, env)}, cl.dc, cdnDeps(env))
 	if err != nil {
@@ -592,7 +583,7 @@ const maxBatchItems = 100
 func cdnEgress(cfg Config, env Env) egress.Config {
 	eg := env.CDNEgress
 	if eg.Timeout == 0 {
-		eg.Timeout = cfg.HTTPTimeout
+		eg.Timeout = cfg.AttachmentTimeout
 	}
 	if eg.MaxResponseBytes == 0 {
 		eg.MaxResponseBytes = bothyapi.DefaultLimits().MaxResponseBytes
@@ -674,7 +665,7 @@ func walk(ctx context.Context, o options, env Env, wk *walker) error {
 // loadPostedFiles reads the file items an earlier run posted, so a resumed run reuses them without
 // fetching again (brief design note 7).
 func (wk *walker) loadPostedFiles(ctx context.Context) error {
-	items, err := bothyReads{api: wk.api}.posted(ctx, wk.src)
+	items, err := wk.bothy.posted(ctx, wk.src)
 	if err != nil {
 		return err
 	}

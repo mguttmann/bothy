@@ -29,6 +29,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,6 +83,8 @@ type Options struct {
 type Request struct {
 	// Method and Path of the request; Path without query.
 	Method, Path string
+	// Query is the parsed query of the request.
+	Query url.Values
 	// Header is a copy of the request headers.
 	Header http.Header
 }
@@ -309,7 +312,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Header: r.Header.Clone()})
+	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.Query(), Header: r.Header.Clone()})
 	if s.nonceEvery {
 		s.nonce++
 	}

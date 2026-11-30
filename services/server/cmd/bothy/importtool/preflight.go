@@ -36,7 +36,8 @@ type session struct {
 	agents map[string]person
 	limits restclient.InstanceLimits
 	source *restclient.ImportSource
-	place  placement // where the new spaces and channels of the run go (22 5.1 rule 4)
+	place  placement  // where the new spaces and channels of the run go (22 5.1 rule 4)
+	reads  bothyReads // the reads of the command, with the posted items once read
 }
 
 // preflightDiscord runs steps 1 to 3 of 22 4.4 against Discord: a bot token, the server and every
@@ -174,7 +175,7 @@ func preflightBothy(ctx context.Context, r bothyReads, m *Mapping, gs *guildStat
 	if !me.IsOwner {
 		return nil, finding("preflight: the person of the session is not an owner of the server")
 	}
-	s := &session{me: me}
+	s := &session{me: me, reads: r}
 	if s.users, err = r.users(ctx); err != nil {
 		return nil, err
 	}

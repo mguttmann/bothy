@@ -5,10 +5,12 @@ package importtool
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/bothyapi/bothytest"
 	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/discord/discordtest"
 )
 
@@ -522,5 +524,40 @@ func TestSwitchRefusesThreadOperatorWithoutPlan(t *testing.T) {
 	}
 	if !strings.Contains(e.stderr.String(), "plans no operator") || !strings.Contains(e.stderr.String(), "--force") {
 		t.Errorf("stderr:\n%s", e.stderr.String())
+	}
+}
+
+// TestPostedReadOncePerCommand (srv-import-7): a resumed --apply run, switch and status each page
+// through the posted items of the source once, in pages of postedPageLimit, although the preflight,
+// the checks of switch and the posted files of the run all read them.
+func TestPostedReadOncePerCommand(t *testing.T) {
+	e, src, mapFile := switchEnv(t, "")
+	itemsPath := bothytest.APIPrefix + "/imports/" + src + "/items"
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"a resumed run", []string{"--guild", fxGuild, "--map", mapFile, "--apply"}},
+		{"switch", switchArgs(mapFile, "--discord-locked")},
+		{"status", []string{"status", "--guild", fxGuild}},
+	} {
+		base := len(e.bothy.Requests())
+		if code := e.run(c.args...); code != ExitOK {
+			t.Fatalf("%s: exit %d: %s", c.name, code, e.stderr.String())
+		}
+		var reads []bothytest.Request
+		for _, r := range e.bothy.Requests()[base:] {
+			if r.Method == http.MethodGet && r.Path == itemsPath && r.Query.Get("state") == "posted" {
+				reads = append(reads, r)
+			}
+		}
+		if len(reads) != 1 {
+			t.Errorf("%s: %d reads of the posted items, want 1 (one page)", c.name, len(reads))
+		}
+		for _, r := range reads {
+			if got := r.Query.Get("limit"); got != strconv.Itoa(postedPageLimit) {
+				t.Errorf("%s: limit = %q, want %d", c.name, got, postedPageLimit)
+			}
+		}
 	}
 }
