@@ -67,6 +67,39 @@ func (q *Queries) ChannelIDsOfSpace(ctx context.Context, spaceID pgtype.UUID) ([
 	return items, nil
 }
 
+const channelsOperatedBy = `-- name: ChannelsOperatedBy :many
+SELECT c.id
+FROM channels c
+LEFT JOIN spaces s ON s.id = c.space_id
+WHERE c.kind <> 'dm'
+  AND ((c.operator_inherit AND s.default_operator_agent_id = $1)
+       OR (NOT c.operator_inherit AND c.operator_agent_id = $1))
+ORDER BY c.id
+`
+
+// The channels that are not dm channels whose effective operator is @agent_id
+// (operator_inherit ? spaces.default_operator_agent_id : operator_agent_id), archived ones
+// included, ascending by id, for the structure source of authz (audit srv-chat-14).
+func (q *Queries) ChannelsOperatedBy(ctx context.Context, agentID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, channelsOperatedBy, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getChannel = `-- name: GetChannel :one
 
 SELECT c.id, c.space_id, c.kind, c.name, c.topic, c.sort_key, c.operator_inherit, c.operator_agent_id, c.require_mention, c.thread_require_mention, c.free_response, c.auto_thread, c.allow_mentioned_agents, c.history_backfill_limit, c.prompt, c.forum_default_sort, c.default_notification_level, c.read_only, c.created_by, c.created_at, c.archived_at, c.version, c.settings_version, c.deleted_at, c.deleted_by, c.purged_at, c.allow_autonomous_runs, s.default_operator_agent_id AS space_operator_id,
@@ -132,6 +165,83 @@ func (q *Queries) GetChannel(ctx context.Context, id pgtype.UUID) (GetChannelRow
 		&i.ProjectReady,
 	)
 	return i, err
+}
+
+const getChannels = `-- name: GetChannels :many
+SELECT c.id, c.space_id, c.kind, c.name, c.topic, c.sort_key, c.operator_inherit, c.operator_agent_id, c.require_mention, c.thread_require_mention, c.free_response, c.auto_thread, c.allow_mentioned_agents, c.history_backfill_limit, c.prompt, c.forum_default_sort, c.default_notification_level, c.read_only, c.created_by, c.created_at, c.archived_at, c.version, c.settings_version, c.deleted_at, c.deleted_by, c.purged_at, c.allow_autonomous_runs, s.default_operator_agent_id AS space_operator_id,
+       (s.archived_at IS NOT NULL)::boolean AS space_archived, t.id AS main_thread_id,
+       (pb.channel_id IS NOT NULL)::boolean AS project_bound, coalesce(pb.ready, false)::boolean AS project_ready
+FROM channels c
+LEFT JOIN spaces s ON s.id = c.space_id
+LEFT JOIN threads t ON t.channel_id = c.id AND t.kind = 'main'
+LEFT JOIN project_bindings pb ON pb.channel_id = c.id
+WHERE c.id = ANY ($1::uuid[])
+ORDER BY c.id
+`
+
+type GetChannelsRow struct {
+	Channel         Channel
+	SpaceOperatorID pgtype.UUID
+	SpaceArchived   bool
+	MainThreadID    pgtype.UUID
+	ProjectBound    bool
+	ProjectReady    bool
+}
+
+// The channels among @ids with their space facts as GetChannel, for the details of authz
+// (ChannelDetails) and the read before a readiness report, ascending by id; one statement instead
+// of one per id (audit srv-chat-14, srv-chat-8).
+func (q *Queries) GetChannels(ctx context.Context, ids []pgtype.UUID) ([]GetChannelsRow, error) {
+	rows, err := q.db.Query(ctx, getChannels, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetChannelsRow
+	for rows.Next() {
+		var i GetChannelsRow
+		if err := rows.Scan(
+			&i.Channel.ID,
+			&i.Channel.SpaceID,
+			&i.Channel.Kind,
+			&i.Channel.Name,
+			&i.Channel.Topic,
+			&i.Channel.SortKey,
+			&i.Channel.OperatorInherit,
+			&i.Channel.OperatorAgentID,
+			&i.Channel.RequireMention,
+			&i.Channel.ThreadRequireMention,
+			&i.Channel.FreeResponse,
+			&i.Channel.AutoThread,
+			&i.Channel.AllowMentionedAgents,
+			&i.Channel.HistoryBackfillLimit,
+			&i.Channel.Prompt,
+			&i.Channel.ForumDefaultSort,
+			&i.Channel.DefaultNotificationLevel,
+			&i.Channel.ReadOnly,
+			&i.Channel.CreatedBy,
+			&i.Channel.CreatedAt,
+			&i.Channel.ArchivedAt,
+			&i.Channel.Version,
+			&i.Channel.SettingsVersion,
+			&i.Channel.DeletedAt,
+			&i.Channel.DeletedBy,
+			&i.Channel.PurgedAt,
+			&i.Channel.AllowAutonomousRuns,
+			&i.SpaceOperatorID,
+			&i.SpaceArchived,
+			&i.MainThreadID,
+			&i.ProjectBound,
+			&i.ProjectReady,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertChannel = `-- name: InsertChannel :exec
@@ -346,6 +456,44 @@ func (q *Queries) ListVisibleChannels(ctx context.Context, arg ListVisibleChanne
 			&i.ProjectBound,
 			&i.ProjectReady,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveChannelPlaces = `-- name: LiveChannelPlaces :many
+SELECT c.id, c.space_id,
+       (CASE WHEN c.operator_inherit THEN s.default_operator_agent_id ELSE c.operator_agent_id END)::uuid AS operator_id
+FROM channels c
+JOIN spaces s ON s.id = c.space_id
+WHERE c.kind <> 'dm' AND c.archived_at IS NULL AND s.archived_at IS NULL
+ORDER BY c.id
+`
+
+type LiveChannelPlacesRow struct {
+	ID         pgtype.UUID
+	SpaceID    pgtype.UUID
+	OperatorID pgtype.UUID
+}
+
+// The place of every channel that is not a dm channel and neither archived nor in an archived
+// space, with its effective operator (NULL for none), ascending by id: chat.ChannelPlaces of the
+// live frame of stats (M6-15, audit srv-chat-14).
+func (q *Queries) LiveChannelPlaces(ctx context.Context) ([]LiveChannelPlacesRow, error) {
+	rows, err := q.db.Query(ctx, liveChannelPlaces)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveChannelPlacesRow
+	for rows.Next() {
+		var i LiveChannelPlacesRow
+		if err := rows.Scan(&i.ID, &i.SpaceID, &i.OperatorID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

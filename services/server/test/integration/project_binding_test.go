@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -789,6 +791,42 @@ func TestApplyProjectReadiness_OnlyEffectiveOperator(t *testing.T) {
 	must(t, w.rec.Aggregator().Flush(context.Background()))
 	if w.settingsVersion(w.projektA) != settings || w.eventCount() != events || w.count(`SELECT count(*) FROM audit_events`) != audits {
 		t.Fatal("a readiness report wrote settings_version, an event or an audit entry")
+	}
+}
+
+// TestApplyProjectReadiness_UnchangedTakesNoLock (audit srv-chat-8): a report that changes nothing,
+// the normal heartbeat, compares without a lock and returns while another unit holds the channel
+// FOR UPDATE (an operator change in progress); a report that changes the readiness still waits for
+// that unit and is written after it.
+func TestApplyProjectReadiness_UnchangedTakesNoLock(t *testing.T) {
+	t.Parallel()
+	w := newPBWorld(t)
+	w.bind(w.projektA, "website")
+	w.ready(w.runner, w.projektA, true)
+	ctx := context.Background()
+	held, err := w.db.Begin(ctx, pgx.TxOptions{})
+	must(t, err)
+	defer func() { _ = held.Rollback(ctx) }()
+	_, err = held.Exec(ctx, `SELECT 1 FROM channels WHERE id = $1 FOR UPDATE`, w.projektA.String())
+	must(t, err)
+	quick, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := w.chat.ApplyProjectReadiness(quick, w.runner, []chat.ProjectReadiness{{ChannelID: w.projektA, Ready: true}}); err != nil {
+		t.Fatalf("an unchanged report waited for the channel lock: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- w.chat.ApplyProjectReadiness(ctx, w.runner, []chat.ProjectReadiness{{ChannelID: w.projektA, Ready: false}})
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("a changing report did not wait for the channel lock: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	must(t, held.Rollback(ctx))
+	must(t, <-done)
+	if got := w.bindingState(w.projektA); got != "false:3" {
+		t.Fatalf("binding after the changing report: %s", got)
 	}
 }
 

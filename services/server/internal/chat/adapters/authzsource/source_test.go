@@ -4,6 +4,7 @@ package authzsource_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,11 +19,24 @@ import (
 type store struct {
 	app.Store
 	spaces map[ids.ID]domain.Space
+	// batches counts the calls of SpacesByID.
+	batches *int
 }
 
 func (s store) Space(_ context.Context, id ids.ID) (domain.Space, bool, error) {
 	sp, ok := s.spaces[id]
 	return sp, ok, nil
+}
+
+func (s store) SpacesByID(_ context.Context, list []ids.ID) ([]domain.Space, error) {
+	*s.batches = *s.batches + 1
+	var out []domain.Space
+	for _, id := range list {
+		if sp, ok := s.spaces[id]; ok {
+			out = append(out, sp)
+		}
+	}
+	return out, nil
 }
 
 func (s store) SpaceIDs(context.Context) ([]ids.ID, error) {
@@ -40,7 +54,7 @@ func TestSource(t *testing.T) {
 	open, closed := ids.New(), ids.New()
 	arch := domain.NewSpace(closed, "Research", "", "", "a1", ids.New())
 	arch.Archive(time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC))
-	src := authzsource.New(store{spaces: map[ids.ID]domain.Space{open: domain.NewSpace(open, "Support", "", "", "a0", ids.New()), closed: arch}})
+	src := authzsource.New(store{spaces: map[ids.ID]domain.Space{open: domain.NewSpace(open, "Support", "", "", "a0", ids.New()), closed: arch}, batches: new(int)})
 	ctx := context.Background()
 	for _, c := range []struct {
 		id              ids.ID
@@ -57,8 +71,9 @@ func TestSource(t *testing.T) {
 	}
 }
 
-// TestSourceSpaceDetails: the details of the known spaces among the ids, archived or not; an
-// unknown id is absent (M1-49 on the spaces of M1-52, INT-W15/2).
+// TestSourceSpaceDetails: the details of the known spaces among the ids, archived or not, in one
+// batch read (audit srv-chat-14); an unknown id is absent (M1-49 on the spaces of M1-52,
+// INT-W15/2).
 func TestSourceSpaceDetails(t *testing.T) {
 	t.Parallel()
 	open, closed, op := ids.New(), ids.New(), ids.New()
@@ -67,10 +82,11 @@ func TestSourceSpaceDetails(t *testing.T) {
 	sp.DefaultOperatorAgentID, sp.CreatedAt, sp.Version = op, at, 3
 	arch := domain.NewSpace(closed, "Research", "", "", "a1", ids.New())
 	arch.Archive(at)
-	src := authzsource.New(store{spaces: map[ids.ID]domain.Space{open: sp, closed: arch}})
+	st := store{spaces: map[ids.ID]domain.Space{open: sp, closed: arch}, batches: new(int)}
+	src := authzsource.New(st)
 	got, err := src.SpaceDetails(context.Background(), []ids.ID{open, closed, ids.New()})
-	if err != nil || len(got) != 2 {
-		t.Fatalf("SpaceDetails = %+v, %v", got, err)
+	if err != nil || len(got) != 2 || *st.batches != 1 {
+		t.Fatalf("SpaceDetails = %+v, %v after %d batch reads, want one", got, err, *st.batches)
 	}
 	want := authz.SpaceDetail{ID: open, Name: "Support", Icon: "chat", Color: "teal", SortKey: "a0", DefaultOperatorID: op, Version: 3, CreatedAt: at}
 	if got[open] != want {
@@ -97,6 +113,28 @@ func (s chanStore) Channel(_ context.Context, id ids.ID) (app.ChannelRow, bool, 
 }
 
 func (s chanStore) AllChannels(context.Context) ([]app.ChannelRow, error) { return s.rows, nil }
+
+// ChannelsByID answers the known rows among list; it does not read per id (Channel).
+func (s chanStore) ChannelsByID(_ context.Context, list []ids.ID) ([]app.ChannelRow, error) {
+	var out []app.ChannelRow
+	for _, c := range s.rows {
+		if slices.Contains(list, c.Channel.ID) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// ChannelsOperatedBy applies the rule of the domain, as the query of adapters/postgres does.
+func (s chanStore) ChannelsOperatedBy(_ context.Context, agent ids.ID) ([]ids.ID, error) {
+	var out []ids.ID
+	for _, c := range s.rows {
+		if c.Channel.Operator(c.SpaceDefaultOperatorID).EffectiveAgentID == agent {
+			out = append(out, c.Channel.ID)
+		}
+	}
+	return out, nil
+}
 
 // TestSourceChannels (M1-53): a channel is archived when it or its space is; the effective
 // operator follows inheritance; ChannelsOperatedBy finds the inheriting channel and nothing for

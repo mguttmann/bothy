@@ -8,6 +8,11 @@
 -- rule 1, exception list).
 SELECT * FROM spaces WHERE id = @id;
 
+-- name: GetSpaces :many
+-- The spaces among @ids for the details of authz (SpaceDetails), archived ones included,
+-- ascending by id; one statement instead of one per id (audit srv-chat-14).
+SELECT * FROM spaces WHERE id = ANY (@ids::uuid[]) ORDER BY id;
+
 -- name: LockSpace :one
 -- The space locked for a change (03 section 6.3: domain rows after permission_version).
 SELECT * FROM spaces WHERE id = @id FOR UPDATE;

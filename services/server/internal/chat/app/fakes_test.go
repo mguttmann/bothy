@@ -154,6 +154,45 @@ func (s *store) AllChannels(context.Context) ([]app.ChannelRow, error) {
 	return out, s.fail
 }
 
+func (s *store) ChannelsByID(_ context.Context, list []ids.ID) ([]app.ChannelRow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []app.ChannelRow{}
+	for _, id := range list {
+		if c, ok := s.channels[id]; ok {
+			out = append(out, s.row(c))
+		}
+	}
+	slices.SortFunc(out, func(a, b app.ChannelRow) int { return cmp.Compare(a.Channel.ID.String(), b.Channel.ID.String()) })
+	return out, s.fail
+}
+
+func (s *store) ChannelsOperatedBy(_ context.Context, agent ids.ID) ([]ids.ID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []ids.ID
+	for _, c := range s.channels {
+		if row := s.row(c); c.Kind != domain.ChannelDM && c.Operator(row.SpaceDefaultOperatorID).EffectiveAgentID == agent {
+			out = append(out, c.ID)
+		}
+	}
+	return out, s.fail
+}
+
+func (s *store) ChannelPlaces(context.Context) ([]chat.ChannelPlace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []chat.ChannelPlace
+	for _, c := range s.channels {
+		row := s.row(c)
+		if c.Kind == domain.ChannelDM || c.Archived() || row.SpaceArchived {
+			continue
+		}
+		out = append(out, chat.ChannelPlace{ChannelID: c.ID, SpaceID: c.SpaceID, OperatorID: c.Operator(row.SpaceDefaultOperatorID).EffectiveAgentID})
+	}
+	return out, s.fail
+}
+
 // channelTaken reports a name taken in the space.
 func (s *store) channelTaken(c domain.Channel) error {
 	for _, o := range s.channels {
@@ -240,6 +279,18 @@ func (s *store) Space(_ context.Context, id ids.ID) (domain.Space, bool, error) 
 	defer s.mu.Unlock()
 	sp, ok := s.spaces[id]
 	return sp, ok, s.fail
+}
+
+func (s *store) SpacesByID(_ context.Context, list []ids.ID) ([]domain.Space, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []domain.Space{}
+	for _, id := range list {
+		if sp, ok := s.spaces[id]; ok {
+			out = append(out, sp)
+		}
+	}
+	return out, s.fail
 }
 
 func (s *store) LockSpace(ctx context.Context, id ids.ID) (domain.Space, bool, error) {

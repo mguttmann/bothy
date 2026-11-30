@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/chat/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/chat/app"
 	"github.com/OWNER/bothy/services/server/internal/chat/domain"
@@ -71,6 +72,44 @@ func (r *Repository) AllChannels(ctx context.Context) ([]app.ChannelRow, error) 
 	out := make([]app.ChannelRow, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, toChannel(sqlcgen.GetChannelRow(row)))
+	}
+	return out, nil
+}
+
+// ChannelsByID implements app.Store.
+func (r *Repository) ChannelsByID(ctx context.Context, list []ids.ID) ([]app.ChannelRow, error) {
+	if len(list) == 0 {
+		return []app.ChannelRow{}, nil
+	}
+	rows, err := r.read(ctx).GetChannels(ctx, uuids(list))
+	if err != nil {
+		return nil, mapError(err, "reading channels")
+	}
+	out := make([]app.ChannelRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toChannel(sqlcgen.GetChannelRow(row)))
+	}
+	return out, nil
+}
+
+// ChannelsOperatedBy implements app.Store.
+func (r *Repository) ChannelsOperatedBy(ctx context.Context, agent ids.ID) ([]ids.ID, error) {
+	rows, err := r.read(ctx).ChannelsOperatedBy(ctx, uuid(agent))
+	if err != nil {
+		return nil, mapError(err, "reading the channels of an operator")
+	}
+	return idsOf(rows), nil
+}
+
+// ChannelPlaces implements app.Store.
+func (r *Repository) ChannelPlaces(ctx context.Context) ([]chat.ChannelPlace, error) {
+	rows, err := r.read(ctx).LiveChannelPlaces(ctx)
+	if err != nil {
+		return nil, mapError(err, "reading the channel places")
+	}
+	out := make([]chat.ChannelPlace, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, chat.ChannelPlace{ChannelID: idOf(row.ID), SpaceID: idOf(row.SpaceID), OperatorID: idOf(row.OperatorID)})
 	}
 	return out, nil
 }
