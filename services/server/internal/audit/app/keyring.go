@@ -29,9 +29,29 @@ type Keyring struct {
 	period time.Duration
 	random io.Reader
 
-	mu  sync.Mutex
-	cur *cachedKey
+	// mu guards the fields below only; it is never held across a database or secret access.
+	mu      sync.Mutex
+	cur     *cachedKey
+	loading *keyLoad
+	failed  *keyFailure
 }
+
+// keyLoad is the one load of a cache miss that every concurrent caller waits for; done closes
+// when it ended, with err nil once the key is cached.
+type keyLoad struct {
+	done chan struct{}
+	err  error
+}
+
+// keyFailure is the error of the last failed load and the time it was loaded for: callers until
+// keyFailureTTL later get the error without a new load.
+type keyFailure struct {
+	at  time.Time
+	err error
+}
+
+// keyFailureTTL is how long a failed load answers for itself.
+const keyFailureTTL = time.Second
 
 // cachedKey is the decrypted key of one period.
 type cachedKey struct {
@@ -56,30 +76,75 @@ var errDestroyed = errors.New("audit: the IP key of the current period is destro
 // processes agree on one key. A destroyed key is never
 // used.
 //
+// Concurrent misses share one load, which runs outside the caller's unit of work and
+// cancellation; a caller whose ctx ends stops waiting with an error. A failed load answers
+// callers for keyFailureTTL after the time it loaded for with its error.
+//
 // Errors (kind internal): the database errors, a destroyed key, a key-encryption key that does not
-// resolve, is not 32 bytes of hex or does not decrypt the row. No error carries key material.
+// resolve, is not 32 bytes of hex or does not decrypt the row, the end of ctx. No error carries
+// key material.
 func (k *Keyring) Current(ctx context.Context, now time.Time) (ids.ID, []byte, error) {
+	for {
+		k.mu.Lock()
+		if c := k.cur; c != nil && !now.Before(c.from) && now.Before(c.until) {
+			k.mu.Unlock()
+			return c.id, c.key, nil
+		}
+		if f := k.failed; f != nil && !now.Before(f.at) && now.Before(f.at.Add(keyFailureTTL)) {
+			k.mu.Unlock()
+			return ids.ID{}, nil, f.err
+		}
+		l := k.loading
+		if l == nil {
+			l = &keyLoad{done: make(chan struct{})}
+			k.loading = l
+			go k.run(context.WithoutCancel(txn.Detach(ctx)), now, l)
+		}
+		k.mu.Unlock()
+		select {
+		case <-l.done:
+		case <-ctx.Done():
+			return ids.ID{}, nil, errs.Wrap(errs.CodeInternalError, ctx.Err(), "audit: wait for the IP key")
+		}
+		if l.err != nil {
+			return ids.ID{}, nil, l.err
+		}
+		// The load cached the key of its own now; the next round returns it when it covers this
+		// now, or loads the key of this now.
+	}
+}
+
+// run loads the key of now for l, caches the result and ends l.
+func (k *Keyring) run(ctx context.Context, now time.Time, l *keyLoad) {
+	c, err := k.load(ctx, now)
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if c := k.cur; c != nil && !now.Before(c.from) && now.Before(c.until) {
-		return c.id, c.key, nil
+	if err != nil {
+		k.failed = &keyFailure{at: now, err: err}
+	} else {
+		k.cur, k.failed = c, nil
 	}
-	ctx = txn.Detach(ctx)
+	l.err = err
+	k.loading = nil
+	close(l.done)
+}
+
+// load reads or creates the key of now and decrypts it.
+func (k *Keyring) load(ctx context.Context, now time.Time) (*cachedKey, error) {
 	row, ok, err := k.store.CurrentIPKey(ctx, now)
 	if err != nil {
-		return ids.ID{}, nil, errs.Wrap(errs.CodeInternalError, err, "audit: read the IP key")
+		return nil, errs.Wrap(errs.CodeInternalError, err, "audit: read the IP key")
 	}
 	if !ok {
 		if row, err = k.create(ctx, now); err != nil {
-			return ids.ID{}, nil, err
+			return nil, err
 		}
 	}
 	key, err := k.open(ctx, row)
 	if err != nil {
-		return ids.ID{}, nil, err
+		return nil, err
 	}
-	k.cur = &cachedKey{id: row.ID, key: key, from: row.ValidFrom, until: row.ValidUntil}
-	return row.ID, key, nil
+	return &cachedKey{id: row.ID, key: key, from: row.ValidFrom, until: row.ValidUntil}, nil
 }
 
 // create inserts the key of the period of now and reads the row that won.
