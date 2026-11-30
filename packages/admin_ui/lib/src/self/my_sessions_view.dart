@@ -243,7 +243,7 @@ class _SessionTile extends StatelessWidget {
                       DsBadge(
                         key: const ValueKey('session.current'),
                         text: l.sessionsCurrent,
-                        background: colors.accentSubtle,
+                        background: context.dsAccent.accentSubtle,
                         foreground: colors.textPrimary,
                       ),
                   ],

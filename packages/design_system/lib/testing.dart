@@ -25,17 +25,20 @@ export 'src/testing/a11y_screen.dart';
 export 'src/testing/phone_a11y_screen.dart';
 export 'src/testing/semantics_audit.dart';
 
-/// Largest fraction of differing pixels a CI golden still passes with (0.02 %).
+/// Largest number of differing pixels in one connected region with which a CI golden still
+/// passes (8-connected; a pixel differs beyond [dsCiGoldenChannelTolerance] at an edge or
+/// beyond [dsCiGoldenFlatTolerance] in a flat area).
 ///
-/// CI goldens recorded on macOS differ on the Linux runner in a few anti-aliased edge pixels
-/// (170 of 2.28 million in the sample page), so an exact match fails there. The bound stays
-/// below one full-width line of one pixel in that image, so a missing border or divider still
-/// fails (docs/DECISIONS.md D-M4-04-6). [DsGoldenFileComparator] applies it, counting only
-/// pixels beyond [dsCiGoldenChannelTolerance] (PL/5).
-const double dsCiGoldenDiffThreshold = 0.0002;
+/// CI goldens recorded on macOS differ on the Linux runner at anti-aliased edges: single pixels
+/// scattered along borders and icons, and at most a one-pixel column of a scenario label
+/// (22 pixels, FIX-KD/4). The bound is absolute, so it does not grow with the sheet: a removed
+/// 8 px status dot (about 50 pixels) or 16 px icon fails on the largest sheet as on the
+/// smallest, while any amount of scattered edge noise passes (design-system-9).
+const int dsCiGoldenRegionLimit = 32;
 
-/// Largest difference of one color channel (0 to 255) at which two pixels still count as
-/// equal in [DsGoldenFileComparator].
+/// Largest difference of one color channel (0 to 255) at which two pixels at an edge still
+/// count as equal in [DsGoldenFileComparator]; an edge pixel is one whose golden differs from
+/// one of its eight neighbours.
 ///
 /// Hosts rasterize anti-aliased edges, icons and borders slightly differently: CI goldens
 /// recorded on macOS differ on the Linux runner in many pixels, nearly all by a few steps of
@@ -44,11 +47,19 @@ const double dsCiGoldenDiffThreshold = 0.0002;
 /// neighbour by less still fails the exact platform golden on macOS (docs/DECISIONS.md PL/5).
 const int dsCiGoldenChannelTolerance = 8;
 
-/// Golden comparator of the members with design-system goldens. In a CI golden (a file under
-/// `ci/`, the path of D-M4-04-5) a pixel differs only when one channel differs by more than
-/// [dsCiGoldenChannelTolerance], and the image passes while at most [dsCiGoldenDiffThreshold]
-/// of its pixels differ; a platform golden must match exactly, as it is recorded and compared
-/// on macOS only. A different size always fails.
+/// Largest difference of one color channel at which two pixels in a flat area (a golden pixel
+/// equal to its eight neighbours) still count as equal.
+///
+/// A flat area has no anti-aliasing, so a surface that changes to a close token (light canvas
+/// against raised surface differ by 6 steps) is a difference, not noise.
+const int dsCiGoldenFlatTolerance = 2;
+
+/// Golden comparator of the members with design-system goldens. A CI golden (a file under
+/// `ci/`, the path of D-M4-04-5) passes while no connected region of differing pixels has more
+/// than [dsCiGoldenRegionLimit] pixels; a pixel differs when one channel differs by more than
+/// [dsCiGoldenChannelTolerance] at an edge of the golden or by more than
+/// [dsCiGoldenFlatTolerance] in a flat area. A platform golden must match exactly, as it is
+/// recorded and compared on macOS only. A different size always fails.
 ///
 /// Install it in `test/flutter_test_config.dart` and pass no `diffThreshold` to alchemist,
 /// which then keeps this comparator (docs/DECISIONS.md PL/5).
@@ -88,20 +99,96 @@ class DsGoldenFileComparator extends LocalFileComparator {
       }
       final pa = (await first.toByteData())!.buffer.asUint8List();
       final pb = (await second.toByteData())!.buffer.asUint8List();
-      var differing = 0;
-      for (var i = 0; i < pa.length; i += 4) {
-        for (var c = 0; c < 4; c++) {
-          if ((pa[i + c] - pb[i + c]).abs() > dsCiGoldenChannelTolerance) {
-            differing++;
-            break;
-          }
-        }
-      }
-      return differing <= dsCiGoldenDiffThreshold * first.width * first.height;
+      return _largestRegion(
+            _differing(pa, pb, first.width, first.height),
+            first.width,
+            first.height,
+          ) <=
+          dsCiGoldenRegionLimit;
     } finally {
       first.dispose();
       second.dispose();
     }
+  }
+
+  /// One byte per pixel, 1 where [image] differs from [golden] (RGBA rows of [width]).
+  static Uint8List _differing(
+    Uint8List image,
+    Uint8List golden,
+    int width,
+    int height,
+  ) {
+    final words = golden.buffer.asUint32List(
+      golden.offsetInBytes,
+      golden.lengthInBytes ~/ 4,
+    );
+    final out = Uint8List(width * height);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final p = y * width + x;
+        var diff = 0;
+        for (var c = 0; c < 4; c++) {
+          final d = (image[p * 4 + c] - golden[p * 4 + c]).abs();
+          if (d > diff) diff = d;
+        }
+        if (diff <= dsCiGoldenFlatTolerance) continue;
+        if (diff > dsCiGoldenChannelTolerance ||
+            _flat(words, width, height, x, y)) {
+          out[p] = 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  /// Whether the golden pixel at [x], [y] equals its eight neighbours inside the image.
+  static bool _flat(Uint32List words, int width, int height, int x, int y) {
+    final centre = words[y * width + x];
+    for (var dy = -1; dy <= 1; dy++) {
+      final ny = y + dy;
+      if (ny < 0 || ny >= height) continue;
+      for (var dx = -1; dx <= 1; dx++) {
+        final nx = x + dx;
+        if (nx < 0 || nx >= width) continue;
+        if (words[ny * width + nx] != centre) return false;
+      }
+    }
+    return true;
+  }
+
+  /// The pixel count of the largest 8-connected region of [mask]; stops counting once a
+  /// region exceeds [dsCiGoldenRegionLimit].
+  static int _largestRegion(Uint8List mask, int width, int height) {
+    var largest = 0;
+    final stack = <int>[];
+    for (var start = 0; start < mask.length; start++) {
+      if (mask[start] != 1) continue;
+      mask[start] = 2;
+      stack.add(start);
+      var size = 0;
+      while (stack.isNotEmpty) {
+        final p = stack.removeLast();
+        size++;
+        final x = p % width;
+        final y = p ~/ width;
+        for (var dy = -1; dy <= 1; dy++) {
+          final ny = y + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (var dx = -1; dx <= 1; dx++) {
+            final nx = x + dx;
+            if (nx < 0 || nx >= width) continue;
+            final q = ny * width + nx;
+            if (mask[q] == 1) {
+              mask[q] = 2;
+              stack.add(q);
+            }
+          }
+        }
+      }
+      if (size > largest) largest = size;
+      if (largest > dsCiGoldenRegionLimit) return largest;
+    }
+    return largest;
   }
 
   static Future<ui.Image> _decode(Uint8List bytes) async {
@@ -122,7 +209,8 @@ const String _obscuredFontFamily = 'Ahem';
 ///
 /// Each scenario wraps `builder()` in the given [Locale], a [MediaQuery] with
 /// `TextScaler.linear(scale)` and a [DsThemeScope] (reduced motion, so a golden never
-/// captures a frame of a transition; default accent) on a `color.surface.canvas` background.
+/// captures a frame of a transition; the instance [accent], by default [dsDefaultAccent]) on a
+/// `color.surface.canvas` background.
 /// The scenario name is `<theme> <density> x<scale> <locale>`.
 ///
 /// Parameters: [name] is the group's label in failure messages; [builder] creates a fresh
@@ -143,6 +231,7 @@ GoldenTestGroup dsGoldenMatrix({
   Iterable<DsDensityMode> densities = const [DsDensityMode.comfortable],
   Iterable<double> textScales = const [1.0],
   Iterable<Locale> locales = const [Locale('en')],
+  String accent = dsDefaultAccent,
 }) {
   return GoldenTestGroup(
     columns: textScales.length,
@@ -159,7 +248,7 @@ GoldenTestGroup dsGoldenMatrix({
                     theme: theme,
                     density: density,
                     motion: DsMotionMode.reduced,
-                    accent: dsDefaultAccent,
+                    accent: accent,
                   ),
                   locale: locale,
                   textScale: scale,

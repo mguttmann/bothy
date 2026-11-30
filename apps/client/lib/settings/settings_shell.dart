@@ -139,7 +139,7 @@ class SettingsShell extends StatelessWidget {
                       key: ValueKey('settings.nav.${s.segment}'),
                       selected: s == section,
                       selectedColor: colors.textPrimary,
-                      selectedTileColor: colors.accentSubtle,
+                      selectedTileColor: context.dsAccent.accentSubtle,
                       textColor: colors.textSecondary,
                       title: Text(s.label(l)),
                       onTap: () => context.go(s.path),

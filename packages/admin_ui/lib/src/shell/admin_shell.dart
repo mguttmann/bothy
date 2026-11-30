@@ -251,7 +251,7 @@ class _AdminShellState extends State<AdminShell> {
                         key: ValueKey('admin.nav.${s.segment}'),
                         selected: s == widget.location.section,
                         selectedColor: colors.textPrimary,
-                        selectedTileColor: colors.accentSubtle,
+                        selectedTileColor: context.dsAccent.accentSubtle,
                         textColor: colors.textSecondary,
                         title: Text(
                           s == AdminSection.devices && waiting != null

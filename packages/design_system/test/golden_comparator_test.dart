@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The golden comparator of the design system (docs/DECISIONS.md PL/5): small
-// anti-aliasing noise between hosts passes in a CI golden, a changed line or size does not,
-// and a platform golden matches exactly.
+// The golden comparator of the design system (docs/DECISIONS.md PL/5, design-system-9):
+// scattered anti-aliasing noise at edges passes in a CI golden on any sheet; a connected change
+// above dsCiGoldenRegionLimit pixels (a line, a removed dot or icon), a shifted flat surface or
+// a changed size does not, and a platform golden matches exactly.
 
 import 'dart:async';
 import 'dart:io';
@@ -15,12 +16,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _size = 100;
 
-/// A PNG of [_size] x [_size] grey pixels; [paint] may change single pixels (RGBA bytes).
+/// The size of the largest CI sheet of the package (the component sheets).
+const _sheetWidth = 920;
+const _sheetHeight = 4144;
+
+/// A PNG of [width] x [height] grey pixels; [paint] may change single pixels (RGBA bytes).
 Future<Uint8List> _png([
   void Function(Uint8List rgba, int width)? paint,
   int width = _size,
+  int height = _size,
 ]) async {
-  final rgba = Uint8List(width * _size * 4);
+  final rgba = Uint8List(width * height * 4);
   for (var i = 0; i < rgba.length; i += 4) {
     rgba
       ..[i] = 120
@@ -33,13 +39,54 @@ Future<Uint8List> _png([
   ui.decodeImageFromPixels(
     rgba,
     width,
-    _size,
+    height,
     ui.PixelFormat.rgba8888,
     completer.complete,
   );
   final image = await completer.future;
   final png = await image.toByteData(format: ui.ImageByteFormat.png);
   return png!.buffer.asUint8List();
+}
+
+/// Vertical stripes of 4 px in two greys: every fourth column pair is an edge.
+void _stripes(Uint8List rgba, int width) {
+  for (var i = 0; i < rgba.length; i += 4) {
+    final x = (i ~/ 4) % width;
+    if ((x ~/ 4).isEven) {
+      rgba
+        ..[i] = 60
+        ..[i + 1] = 60
+        ..[i + 2] = 60;
+    }
+  }
+}
+
+/// Sets the red channel of the pixel at [x], [y] to [value].
+void _set(Uint8List rgba, int width, int x, int y, int value) {
+  rgba[(y * width + x) * 4] = value;
+}
+
+/// Paints a filled circle of [diameter] px at [cx], [cy] black (a status dot).
+void _dot(Uint8List rgba, int width, int cx, int cy, int diameter) {
+  final r = diameter / 2;
+  for (var y = cy; y < cy + diameter; y++) {
+    for (var x = cx; x < cx + diameter; x++) {
+      final dx = x - cx - r + 0.5;
+      final dy = y - cy - r + 0.5;
+      if (dx * dx + dy * dy <= r * r) _set(rgba, width, x, y, 0);
+    }
+  }
+}
+
+/// Paints a 16 px glyph outline at [x0], [y0] black: a one-pixel square and its diagonal.
+void _icon(Uint8List rgba, int width, int x0, int y0) {
+  for (var i = 0; i < 16; i++) {
+    _set(rgba, width, x0 + i, y0, 0);
+    _set(rgba, width, x0 + i, y0 + 15, 0);
+    _set(rgba, width, x0, y0 + i, 0);
+    _set(rgba, width, x0 + 15, y0 + i, 0);
+    _set(rgba, width, x0 + i, y0 + i, 0);
+  }
 }
 
 void main() {
@@ -62,18 +109,88 @@ void main() {
     await file.writeAsBytes(golden);
   }
 
-  testWidgets('anti-aliasing noise on many pixels passes', (tester) async {
+  testWidgets('anti-aliasing noise at every edge passes', (tester) async {
     await tester.runAsync(() async {
-      await writeGolden(await _png());
-      // Every pixel of every second row off by the channel tolerance: 50 % of the image.
+      await writeGolden(await _png(_stripes));
+      // Every edge pixel off by the channel tolerance: half of the image (the outer columns
+      // have no neighbour of the other stripe, so they are flat).
       final noisy = await _png((rgba, width) {
-        for (var y = 0; y < _size; y += 2) {
-          for (var x = 0; x < width; x++) {
-            rgba[(y * width + x) * 4] += dsCiGoldenChannelTolerance;
+        _stripes(rgba, width);
+        for (var i = 0; i < rgba.length; i += 4) {
+          final x = (i ~/ 4) % width;
+          final inside = x > 0 && x < width - 1;
+          if (inside && (x % 4 == 0 || x % 4 == 3)) {
+            rgba[i] += dsCiGoldenChannelTolerance;
           }
         }
       });
       expect(await compare(noisy), isTrue);
+    });
+  });
+
+  testWidgets('scattered pixels and a label column on a large sheet pass', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await writeGolden(await _png(null, _sheetWidth, _sheetHeight));
+      final noisy = await _png(
+        (rgba, width) {
+          // 2000 single pixels, far more than a share of the sheet would allow.
+          for (var n = 0; n < 2000; n++) {
+            _set(rgba, width, (n * 7) % width, (n * 2) % _sheetHeight, 0);
+          }
+          // A scenario label one pixel column longer on the Linux runner (FIX-KD/4).
+          for (var y = 0; y < 22; y++) {
+            _set(rgba, width, 500, 3000 + y, 0);
+          }
+        },
+        _sheetWidth,
+        _sheetHeight,
+      );
+      expect(await compare(noisy), isTrue);
+    });
+  });
+
+  testWidgets('a removed 8 px dot on the largest sheet fails', (tester) async {
+    await tester.runAsync(() async {
+      await writeGolden(
+        await _png(
+          (rgba, width) => _dot(rgba, width, 400, 2000, 8),
+          _sheetWidth,
+          _sheetHeight,
+        ),
+      );
+      final without = await _png(null, _sheetWidth, _sheetHeight);
+      expect(await compare(without), isFalse);
+    });
+  });
+
+  testWidgets('a removed 16 px icon on the largest sheet fails', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await writeGolden(
+        await _png(
+          (rgba, width) => _icon(rgba, width, 600, 1000),
+          _sheetWidth,
+          _sheetHeight,
+        ),
+      );
+      final without = await _png(null, _sheetWidth, _sheetHeight);
+      expect(await compare(without), isFalse);
+    });
+  });
+
+  testWidgets('a flat surface shifted to a close token fails', (tester) async {
+    await tester.runAsync(() async {
+      await writeGolden(await _png());
+      // Light canvas against raised surface: 6 steps, below the edge tolerance.
+      final shifted = await _png((rgba, width) {
+        for (var i = 0; i < rgba.length; i += 4) {
+          rgba[i] += 6;
+        }
+      });
+      expect(await compare(shifted), isFalse);
     });
   });
 

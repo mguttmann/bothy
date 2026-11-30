@@ -39,12 +39,12 @@ uv run --project tools --locked check-jsonschema --schemafile https://www.design
 | File | Content |
 |---|---|
 | `design/build/tokens.css` | CSS variables `--ds-*`; theme via `data-theme` or `prefers-color-scheme`, density via `data-density`, motion via `data-motion` or `prefers-reduced-motion`; instance accent over `data-accent="<key>"` on the same element as `data-theme` (only the swapped variables, per non-default accent and theme) |
-| `design/build/dart/design_tokens.g.dart` | `DsPalette`, `DsColors`, `DsAccent`, `DsElevation`, `DsDensity`, `DsMotion` (each a `ThemeExtension` with instances per context; `DsAccent` with one constant per theme and accent and `DsAccent.of(key, brightness)`, an unknown key gives the default), `DsSpace`, `DsRadius`, `DsBorderWidth`, `DsLayout`, `DsSize`, `DsIconSize`, `DsFonts`, `DsType`, `DsIcons` |
+| `design/build/dart/design_tokens.g.dart` | `DsPalette`, `DsColors`, `DsAccent`, `DsElevation`, `DsDensity`, `DsMotion` (each a `ThemeExtension` with instances per context; `DsAccent` with one constant per theme and accent, `DsAccent.of(key, brightness)` (an unknown key gives the default), `DsAccent.defaultKey` and `DsAccent.keys` from `accent_variants`; `DsColors` has no field for the roles that `accent_variants` swaps, so reading one from it does not compile, and carries the category table `DsColors.categoryKeys` and `category(key)` (a `DsCategoryRoles` record of `color.category.<key>.*`)), `DsSpace`, `DsRadius`, `DsBorderWidth`, `DsLayout`, `DsSize`, `DsOpacity` (only when the group `opacity` has tokens), `DsIconSize`, `DsFonts`, `DsType`, `DsIcons` |
 | `packages/design_system/lib/src/generated/design_tokens.g.dart` | the same bytes as `design/build/dart/design_tokens.g.dart`: the package copy, because a package may not import a file outside its folder; `check` reports it as stale when it differs (docs/DECISIONS.md D-M4-04-1) |
 | `design/build/tokens.resolved.json` | all tokens resolved, per context, plus the icon mapping and the allowed space icons; member `accents`: default and, per accent and theme, every accent role with `hex`, `alias`, `moved_from` and `swapped` |
-| `design/build/ts/tokens.gen.ts` | plain TypeScript without imports for the Grafana panel plugin (M7-25): `light` and `dark` with every colour role of the themes (the same roles as `DsColors`, nested by role, keys camelCase, numeric segments as numeric keys: `color.accent.bg-hover` is `light.accent.bgHover`, `color.viz.series.1` is `light.viz.series[1]`), hex strings as in `tokens.resolved.json` (translucent roles as `{ hex, alpha }`), the type `Theme` that `dark` must satisfy, `fonts` (families with fallbacks), `sizes` (font sizes in px) and `radii` (px); every object `as const` |
+| `design/build/ts/tokens.gen.ts` | plain TypeScript without imports for the Grafana panel plugin (M7-25): `light` and `dark` with every colour role of the themes (the roles of `DsColors` and the accent roles with their default values, nested by role, keys camelCase, numeric segments as numeric keys: `color.accent.bg-hover` is `light.accent.bgHover`, `color.viz.series.1` is `light.viz.series[1]`), hex strings as in `tokens.resolved.json` (translucent roles as `{ hex, alpha }`), the type `Theme` that `dark` must satisfy, `fonts` (families with fallbacks), `sizes` (font sizes in px) and `radii` (px); every object `as const` |
 | `design/build/ts/fonts/` | byte-identical copies of every file under `vendor/fonts/`: the WOFF2 files of Atkinson Hyperlegible Next and Mono and their SIL Open Font License texts (`<family>.OFL.txt`) |
-| `design/build/preview.html` | standalone preview with embedded fonts and icons |
+| `design/build/preview.html` | standalone preview with embedded fonts and icons; every value it shows besides the tokens is sample data of `tokenkit/emit_preview.py` (the target of the delivery chart too), so it reads no file outside the token sources and `vendor/` |
 | `design/build/mermaid.config.json`, `design/build/mermaid.dark.config.json` | Mermaid theme `base` with the colors and the font of the light and of the dark theme (one variable map, `tokenkit/emit_mermaid.py`); `make diagrams` renders every diagram with the light file and every `.mmd` file a second time with the dark one, and checks their contrast |
 | `design/build/README.md` | note "generated" |
 | `packages/design_system/assets/icons/<weight>/<glyph>.vec`, `LICENSE`, `MANIFEST.json`, `packages/design_system/lib/src/generated/ds_icon_assets.g.dart` | the icon assets (see "Icon assets") |
@@ -97,7 +97,14 @@ analyzes its users and `flutter test` compiles it (M4-04).
    `tokens.gen.ts` with `tsc --strict --noEmit` (TypeScript 5.9.3 of
    `sdk/typescript/package-lock.json`, installed by `make bootstrap-ci`; without it the target
    fails with a hint).
-6. **Provenance:** `check` compares every file under `vendor/fonts/` and `vendor/phosphor/` with its
+6. **Coverage:** every resolved token path lands in a CSS variable and in a Dart member;
+   `font.size.*`, `font.weight.*` and `font.tracking.*` are named in `emit_dart.OMITTED` because
+   they are folded into the type roles of `DsType`. A token of a type the CSS emitter does not
+   know (`border`, `strokeStyle`, `transition`) fails as `gate: <path>: no CSS variable ...`, a
+   token in a group the Dart emitter does not know as
+   `gate: <path>: in no Dart member and not in emit_dart.OMITTED`; give it an output or name it
+   in the omission list with its reason.
+7. **Provenance:** `check` compares every file under `vendor/fonts/` and `vendor/phosphor/` with its
    SHA-256 in `vendor/MANIFEST.json`; a missing, extra or changed file fails.
 
 ## Deliberate limitations
