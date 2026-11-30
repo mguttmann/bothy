@@ -97,7 +97,13 @@ func TestScenarioRegistry_DeferredGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	// An empty file means that no part is deferred (since #1684 added the import part of AG-01).
+	var want []string
+	for line := range strings.Lines(string(b)) {
+		if line = strings.TrimRight(line, "\n"); line != "" {
+			want = append(want, line)
+		}
+	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("deferred parts of the scenario files:\n%s\nwant (testdata/deferred.golden):\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
