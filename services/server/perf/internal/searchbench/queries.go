@@ -20,6 +20,7 @@ const (
 	ClassThreeWords Class = "three_words"
 	ClassPhrase     Class = "phrase"
 	ClassNegation   Class = "negation"
+	ClassAssist     Class = "assist"
 	ClassPrefix     Class = "prefix"
 	ClassProbe      Class = "probe_term"
 	ClassAbsent     Class = "absent_term"
@@ -39,18 +40,20 @@ const (
 
 // Classes are the classes of phase messages in the order of their shares; Bands the bands.
 var (
-	Classes = []Class{ClassOneWord, ClassTwoWords, ClassThreeWords, ClassPhrase, ClassNegation}
+	Classes = []Class{ClassOneWord, ClassTwoWords, ClassThreeWords, ClassPhrase, ClassNegation, ClassAssist}
 	Bands   = []Band{BandFrequent, BandMedium, BandRare}
 )
 
-// Query is one request of a searcher: Text is the parameter q. MustFind marks a query built from
-// a visible message or title, which must find something (design note 10).
+// Query is one request of a searcher: Text is the parameter q, Limit the parameter limit (0 for
+// none, the default of openapi.yaml). MustFind marks a query built from a visible message or
+// title, which must find something (design note 10).
 type Query struct {
 	Searcher int
 	Class    Class
 	Band     Band
 	Lang     Lang
 	Text     string
+	Limit    int
 	MustFind bool
 }
 
@@ -104,18 +107,24 @@ func pick(u float64, shares ...float64) int {
 // with equal chance, the class by the shares of the constants; the words of the word classes and
 // the negation are content stems of one band chosen by share, uniform within the band, randomly
 // inflected; a phrase is two adjacent words of a visible message that is not deleted, at least
-// one a content word, quoted. No query is function words only or holds a probe term, and every
-// query stays within search.query_max_chars.
+// one a content word, quoted. An assist query is the message search of the search assistant
+// (14 4.10): search.assist.max_terms content stems of different ranks, each of a band chosen by
+// share, joined with "or" and cut from the end to search.query_max_chars as the assistant does,
+// with limit search.assist.max_candidates. No query is function words only or holds a probe term,
+// and every query stays within search.query_max_chars.
 func (q *Queries) Next() Query {
 	p := q.c.Plan
 	for {
 		lang := Langs[q.r.IntN(2)]
-		class := Classes[pick(q.r.Float64(), p.ShareOneWord, p.ShareTwoWords, p.ShareThreeWords, p.SharePhrase, p.ShareNegation)]
+		class := Classes[pick(q.r.Float64(), p.ShareOneWord, p.ShareTwoWords, p.ShareThreeWords, p.SharePhrase, p.ShareNegation, p.ShareAssist)]
 		out := Query{Searcher: q.searcher, Class: class, Lang: lang}
-		if class == ClassPhrase {
+		switch class {
+		case ClassPhrase:
 			out.Text, out.Lang = q.phrase()
 			out.MustFind = true
-		} else {
+		case ClassAssist:
+			out.Text, out.Limit = q.assist(lang), p.Defaults.AssistMaxCandidates
+		default:
 			out.Band = Bands[pick(q.r.Float64(), p.ShareFrequent, p.ShareMedium, p.ShareRare)]
 			words := q.distinct(lang, out.Band, wordsOf[class])
 			out.Text = strings.Join(words, " ")
@@ -127,6 +136,31 @@ func (q *Queries) Next() Query {
 			return out
 		}
 	}
+}
+
+// assist returns the query text of an assist query in lang: search.assist.max_terms inflected
+// stems of different ranks, the band of each chosen by share, joined with " or "; terms are
+// dropped from the end until the text fits search.query_max_chars (Assistant.queryText).
+func (q *Queries) assist(lang Lang) string {
+	p := q.c.Plan
+	lv := &q.c.Vocab.Langs[lang]
+	seen := map[int]bool{}
+	terms := make([]string, 0, p.Defaults.AssistMaxTerms)
+	for len(terms) < p.Defaults.AssistMaxTerms {
+		lo, hi := p.BandRanks(Bands[pick(q.r.Float64(), p.ShareFrequent, p.ShareMedium, p.ShareRare)])
+		rank := lo + q.r.IntN(hi-lo+1)
+		if seen[rank] {
+			continue
+		}
+		seen[rank] = true
+		terms = append(terms, lv.Form(rank, q.r.IntN(len(lv.Inflections))))
+	}
+	for n := len(terms); n > 1; n-- {
+		if text := strings.Join(terms[:n], " or "); utf8.RuneCountInString(text) <= p.Defaults.QueryMaxChars {
+			return text
+		}
+	}
+	return terms[0]
 }
 
 // wordsOf is the number of words of the word classes and the negation.
