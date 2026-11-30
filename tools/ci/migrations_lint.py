@@ -284,7 +284,7 @@ _COLUMN_TYPE = re.compile(
     rf"(?<!{_IDENT})ALTER\s+(?:COLUMN\s+)?{_IDENT}+\s+(?:SET\s+DATA\s+)?TYPE(?!{_IDENT})",
     _WORDS,
 )
-_RENAME = _word("RENAME")
+_RENAME = re.compile(rf"(?<!{_IDENT})RENAME(?!\s+CONSTRAINT(?!{_IDENT}))(?!{_IDENT})", _WORDS)
 _ADD_COLUMN = re.compile(
     rf"(?:^|,)\s*ADD\s+(?!(?:CONSTRAINT|PRIMARY|UNIQUE|FOREIGN|CHECK|EXCLUDE)(?!{_IDENT}))(?:COLUMN\s+)?"
     rf"(?:IF\s+NOT\s+EXISTS\s+)?{_IDENT}+[^,]*",

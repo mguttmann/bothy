@@ -565,6 +565,7 @@ def test_expand_rule_breaks_fail(expand: Path, sums: Path, statement: str, rule:
         "ALTER TABLE t ADD COLUMN checksum text, ADD notes text;",
         "ALTER TABLE t ADD CONSTRAINT t_b_check CHECK (b > 0) NOT VALID;",
         "ALTER TABLE t VALIDATE CONSTRAINT t_b_check;",
+        "ALTER TABLE t RENAME CONSTRAINT t_b_check TO t_b_positive;",
         "ALTER TABLE t DROP CONSTRAINT t_b_check;",
         "ALTER TABLE t ALTER COLUMN a DROP NOT NULL, ALTER COLUMN a SET DEFAULT 'x';",
         "-- +goose NO TRANSACTION\n-- +goose Up\n"
