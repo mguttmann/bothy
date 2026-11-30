@@ -6,7 +6,8 @@ heartbeat, built with `bothy_sdk.heartbeat.build_heartbeat` inside the closed ke
 ``agent_heartbeat.v1`` (docs/DECISIONS.md D-M2-33-11):
 
 * ``state`` ``online``, or ``degraded`` with ``details.degraded_reasons`` from
-  ``busy_mode_invalid`` and ``billing_evidence_unknown``;
+  ``busy_mode_invalid``, ``billing_evidence_unknown`` and ``runtime_version_untested`` (a Hermes
+  internal the adapter uses is missing, checked at connect);
 * ``runtime_version`` the Hermes version; ``reported_billing_mode`` the actual mode and
   ``billing_modes_supported`` exactly that mode, both absent when unknown (Hermes proves one mode
   per profile process); ``billing_evidence`` without any value; ``reported_tool_class``;
@@ -14,8 +15,9 @@ heartbeat, built with `bothy_sdk.heartbeat.build_heartbeat` inside the closed ke
   ``active_runs``, ``adapter`` ``{name, version}``, ``runtime`` ``{name: hermes-agent}`` and
   ``protocol_version`` from the SDK.
 
-Never ``rate_limit`` and never ``project_readiness``. Each heartbeat also determines the mode
-again, so a change during a running turn ends that run (BR-05).
+Never ``rate_limit`` and never ``project_readiness``. Each heartbeat reports the last
+determination of the mode and starts the next one off the event loop; the mode is determined
+again before every intake as well, and a change during a running turn ends that run (BR-05).
 
 Examples:
     >>> ADAPTER_NAME, RUNTIME_NAME
@@ -29,6 +31,8 @@ from typing import Any, Final, Protocol, runtime_checkable
 from bothy_sdk.adapter import Adapter
 from bothy_sdk.generated.models import Heartbeat
 from bothy_sdk.heartbeat import build_heartbeat
+from bothy_sdk.invocation import TOKEN_EVENT_TYPES
+from bothy_sdk.sources import Envelope
 
 from bothy_hermes_adapter.actual_mode import ActualMode
 
@@ -37,6 +41,7 @@ __all__ = [
     "BILLING_UNKNOWN",
     "BUSY_MODE_INVALID",
     "RUNTIME_NAME",
+    "RUNTIME_UNTESTED",
     "HeartbeatReport",
     "HermesAdapterLoop",
     "build_report",
@@ -54,13 +59,20 @@ BUSY_MODE_INVALID: Final = "busy_mode_invalid"
 BILLING_UNKNOWN: Final = "billing_evidence_unknown"
 """Degraded reason: the actual mode cannot be determined (09 17.8)."""
 
+RUNTIME_UNTESTED: Final = "runtime_version_untested"
+"""Degraded reason: a Hermes internal the adapter uses is missing in this Hermes (09 17.1)."""
+
 
 @runtime_checkable
 class HeartbeatReport(Protocol):
     """What the handler adds to every heartbeat."""
 
     def heartbeat_report(self) -> tuple[ActualMode, str, dict[str, Any]]:
-        """Return the actual mode (determined now), the tool class and the capabilities."""
+        """Return the last actual mode, the tool class and the capabilities (no Hermes call)."""
+        ...
+
+    async def refresh_detection(self) -> Any:
+        """Determine the actual mode again, off the event loop."""
         ...
 
 
@@ -70,6 +82,8 @@ def build_report(
     tool_class: str,
     capabilities: dict[str, Any],
     runtime_version: str | None,
+    *,
+    runtime_untested: bool = False,
 ) -> Heartbeat:
     """Build the full heartbeat from the SDK's base heartbeat and the Hermes report.
 
@@ -80,6 +94,7 @@ def build_report(
         tool_class: The actual tool class.
         capabilities: ``details.capabilities``.
         runtime_version: The Hermes version, if known.
+        runtime_untested: Whether a Hermes internal the adapter uses is missing.
 
     Returns:
         The heartbeat.
@@ -92,6 +107,8 @@ def build_report(
         reasons.append(BUSY_MODE_INVALID)
     if actual.mode is None:
         reasons.append(BILLING_UNKNOWN)
+    if runtime_untested:
+        reasons.append(RUNTIME_UNTESTED)
     if reasons:
         details["degraded_reasons"] = reasons
     return build_heartbeat(
@@ -109,15 +126,27 @@ class HermesAdapterLoop(Adapter):
     """The SDK adapter loop with the Hermes heartbeat; everything else is the SDK's.
 
     A handler with ``attach(client)`` gets the loop's client for the agent's own writes without
-    a run (command replies and reports, 09 10.4, 14).
+    a run (command replies and reports, 09 10.4, 14). ``runtime_untested`` adds
+    ``runtime_version_untested`` to every heartbeat.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, runtime_untested: bool = False, **kwargs: Any) -> None:
         """Build the SDK loop, then attach the handler to its client."""
         super().__init__(*args, **kwargs)
+        self.runtime_untested = runtime_untested
         attach = getattr(self.handler, "attach", None)
         if callable(attach):
             attach(self.client)
+
+    async def _on_envelope(self, env: Envelope) -> None:
+        """Determine the mode again before a token event's intake compares it (09 17.8).
+
+        The SDK asks `actual_billing` synchronously at intake; the determination therefore runs
+        here first, off the event loop, and intake reads its result.
+        """
+        if env.type in TOKEN_EVENT_TYPES and isinstance(self.handler, HeartbeatReport):
+            await self.handler.refresh_detection()
+        await super()._on_envelope(env)
 
     def heartbeat(self) -> Heartbeat:
         """Return the heartbeat with the Hermes report (09 4.8).
@@ -129,4 +158,11 @@ class HermesAdapterLoop(Adapter):
         if not isinstance(self.handler, HeartbeatReport):
             return base
         actual, tool_class, capabilities = self.handler.heartbeat_report()
-        return build_report(base, actual, tool_class, capabilities, self.config.runtime_version)
+        return build_report(
+            base,
+            actual,
+            tool_class,
+            capabilities,
+            self.config.runtime_version,
+            runtime_untested=self.runtime_untested,
+        )

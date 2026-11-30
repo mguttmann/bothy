@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/filesink"
@@ -75,9 +74,8 @@ type Audit struct {
 	log      *auditapp.Log
 	handlers *audithttp.Log
 
-	stopOnce sync.Once
-	cancel   context.CancelFunc
-	done     chan struct{}
+	// loop is the aggregator of denials that Start runs.
+	loop *lifecycle.Loop
 }
 
 // NewAudit assembles the audit module over pool: the txn registry with the hooks of every module
@@ -285,13 +283,7 @@ var _ auditing.Recorder = (*auditapp.Recorder)(nil)
 // the pool was registered: steps of one phase run in reverse registration order, so the flush runs
 // before the pool closes. Both roles call it.
 func (a *Audit) Start(r *lifecycle.Runner, budget time.Duration) {
-	// The stop step calls cancel (Audit.stop); gosec cannot see that through the struct field.
-	ctx, cancel := context.WithCancel(context.Background()) //nolint:gosec // G118: cancel is called by the stop step audit_denials
-	a.cancel, a.done = cancel, make(chan struct{})
-	go func() {
-		defer close(a.done)
-		_ = a.recorder.Aggregator().Run(ctx)
-	}()
+	a.loop = r.Go("audit_denials", func(ctx context.Context) { _ = a.recorder.Aggregator().Run(ctx) })
 	r.OnStop(lifecycle.StopStep{Name: "audit_denials", Phase: lifecycle.PhaseDatabase, Budget: budget, Run: a.stop})
 }
 
@@ -300,11 +292,8 @@ func (a *Audit) Start(r *lifecycle.Runner, budget time.Duration) {
 // a write, the buckets still open are closed as well, so they are reported instead of vanishing;
 // the buckets of the write in flight stay with that write.
 func (a *Audit) stop(ctx context.Context) error {
-	a.stopOnce.Do(a.cancel)
-	select {
-	case <-a.done:
-	case <-ctx.Done():
-		return errors.Join(ctx.Err(), a.recorder.Aggregator().Close(ctx))
+	if err := a.loop.Stop(ctx); err != nil {
+		return errors.Join(err, a.recorder.Aggregator().Close(ctx))
 	}
 	return a.recorder.Aggregator().Close(ctx)
 }

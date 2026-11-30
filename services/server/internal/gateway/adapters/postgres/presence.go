@@ -23,7 +23,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 )
 
-// PresenceStore implements app.PresenceStore over gateway_presence. It is safe for concurrent use.
+// PresenceStore implements app.PresenceStore over gateway_presence and gateway_presence_nodes. It
+// is safe for concurrent use.
 type PresenceStore struct {
 	pool *pg.Pool
 	uow  txn.UnitOfWork
@@ -38,41 +39,96 @@ func NewPresenceStore(pool *pg.Pool, uow txn.UnitOfWork) *PresenceStore {
 	return &PresenceStore{pool: pool, uow: uow}
 }
 
-// Flush implements app.PresenceStore in one unit of work: the upsert of rows, the delete of the
-// node's gone rows and the delete of the stale rows of every node. Errors: those of the unit of
-// work, which rolls back.
-func (s *PresenceStore) Flush(ctx context.Context, node ids.ID, rows []app.PresenceRow, at, staleBefore time.Time) error {
+// Flush implements app.PresenceStore in one unit of work: the refresh of the node row, the upsert
+// of the changed rows (all rows when the node row was missing) and the delete of the gone ones,
+// then the delete of the stale nodes with their rows. Errors: those of the unit of work, which
+// rolls back.
+func (s *PresenceStore) Flush(ctx context.Context, f app.PresenceFlush) error {
 	return s.uow.Do(ctx, func(ctx context.Context) error {
-		return flushPresence(ctx, sqlcgen.New(pg.Querier(ctx, s.pool)), node, rows, at, staleBefore)
+		return flushPresence(ctx, sqlcgen.New(pg.Querier(ctx, s.pool)), f)
 	})
 }
 
 // flushPresence runs the statements of Flush on q.
-func flushPresence(ctx context.Context, q *sqlcgen.Queries, node ids.ID, rows []app.PresenceRow, at, staleBefore time.Time) error {
-	sessions := make([]pgtype.UUID, 0, len(rows))
-	if len(rows) > 0 {
-		p := sqlcgen.UpsertPresenceParams{NodeID: pg.UUID(node), At: pgtype.Timestamptz{Time: at, Valid: true}}
-		for _, r := range rows {
-			sessions = append(sessions, pg.UUID(r.SessionID))
-			p.PrincipalIds = append(p.PrincipalIds, pg.UUID(r.PrincipalID))
-			p.DeviceIds = append(p.DeviceIds, pg.UUID(r.DeviceID))
-			p.Focus = append(p.Focus, uuidArray(r.Focus))
-			p.Idle = append(p.Idle, r.Idle)
-		}
-		p.SessionIds = sessions
-		if err := q.UpsertPresence(ctx, p); err != nil {
-			return err
-		}
-	}
-	if err := q.DeleteGonePresence(ctx, sqlcgen.DeleteGonePresenceParams{NodeID: pg.UUID(node), SessionIds: sessions}); err != nil {
+func flushPresence(ctx context.Context, q *sqlcgen.Queries, f app.PresenceFlush) error {
+	at := pgtype.Timestamptz{Time: f.At, Valid: true}
+	created, err := q.TouchPresenceNode(ctx, sqlcgen.TouchPresenceNodeParams{NodeID: pg.UUID(f.Node), At: at})
+	if err != nil {
 		return err
 	}
-	return q.DeleteStalePresence(ctx, pgtype.Timestamptz{Time: staleBefore, Valid: true})
+	// A missing node row means the rows of the node may be missing too (a crash of the database
+	// empties both UNLOGGED tables, a stale node lost its rows): all of them again, as at the
+	// periodic full flush.
+	full := f.Full || created
+	upsert := f.Changed
+	if full {
+		upsert = f.Rows
+	}
+	if err := upsertPresence(ctx, q, f.Node, upsert, at); err != nil {
+		return err
+	}
+	staleBefore := pgtype.Timestamptz{Time: f.StaleBefore, Valid: true}
+	switch {
+	case full:
+		err = q.DeleteOtherPresence(ctx, sqlcgen.DeleteOtherPresenceParams{NodeID: pg.UUID(f.Node), SessionIds: sessionsOf(f.Rows)})
+		if err == nil {
+			err = q.DeleteOrphanPresence(ctx, staleBefore)
+		}
+	case len(f.Gone) > 0:
+		err = q.DeleteGonePresence(ctx, sqlcgen.DeleteGonePresenceParams{NodeID: pg.UUID(f.Node), SessionIds: uuids(f.Gone)})
+	}
+	if err != nil {
+		return err
+	}
+	stale, err := q.DeleteStaleNodes(ctx, staleBefore)
+	if err != nil || len(stale) == 0 {
+		return err
+	}
+	return q.DeleteNodesPresence(ctx, stale)
 }
 
-// DeleteNode implements app.PresenceStore.
+// upsertPresence writes rows of node with updated_at at; nothing without rows.
+func upsertPresence(ctx context.Context, q *sqlcgen.Queries, node ids.ID, rows []app.PresenceRow, at pgtype.Timestamptz) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	p := sqlcgen.UpsertPresenceParams{NodeID: pg.UUID(node), At: at, SessionIds: sessionsOf(rows)}
+	for _, r := range rows {
+		p.PrincipalIds = append(p.PrincipalIds, pg.UUID(r.PrincipalID))
+		p.DeviceIds = append(p.DeviceIds, pg.UUID(r.DeviceID))
+		p.Focus = append(p.Focus, uuidArray(r.Focus))
+		p.Idle = append(p.Idle, r.Idle)
+	}
+	return q.UpsertPresence(ctx, p)
+}
+
+// sessionsOf returns the gateway sessions of rows.
+func sessionsOf(rows []app.PresenceRow) []pgtype.UUID {
+	out := make([]pgtype.UUID, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, pg.UUID(r.SessionID))
+	}
+	return out
+}
+
+// uuids returns list as pgtype.UUID.
+func uuids(list []ids.ID) []pgtype.UUID {
+	out := make([]pgtype.UUID, 0, len(list))
+	for _, id := range list {
+		out = append(out, pg.UUID(id))
+	}
+	return out
+}
+
+// DeleteNode implements app.PresenceStore in one unit of work.
 func (s *PresenceStore) DeleteNode(ctx context.Context, node ids.ID) error {
-	return sqlcgen.New(s.pool).DeleteNodePresence(ctx, pg.UUID(node))
+	return s.uow.Do(ctx, func(ctx context.Context) error {
+		q := sqlcgen.New(pg.Querier(ctx, s.pool))
+		if err := q.DeleteNodePresence(ctx, pg.UUID(node)); err != nil {
+			return err
+		}
+		return q.DeletePresenceNode(ctx, pg.UUID(node))
+	})
 }
 
 // uuidArray returns the PostgreSQL array literal of list, for example {a,b}; {} when empty.
@@ -93,8 +149,9 @@ func uuidArray(list []ids.ID) string {
 // R-DM-51): the presence of every api node for the decision of the consumer push in a process
 // without the hub of those connections (role worker, and role all with cluster.mode multi). It
 // answers exactly what the hub's view answers for the same connections: per person one entry per
-// device, the newest row of the device first; rows not refreshed within cluster.presence_ttl are
-// ignored. It is safe for concurrent use.
+// device, the newest row of the device first; the rows of a node whose row in
+// gateway_presence_nodes was not refreshed within cluster.presence_ttl are ignored. It is safe for
+// concurrent use.
 type PresenceView struct {
 	pool *pg.Pool
 	ttl  time.Duration

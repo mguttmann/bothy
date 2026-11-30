@@ -553,6 +553,65 @@ func TestSend_Retry(t *testing.T) {
 	}
 }
 
+// TestSend_HandoffOnAccepted (finding srv-notify-3; 13 section 9): an accepted push records
+// bothy.push.handoff.duration once with its provider, its kind and t1 minus t0, the time from
+// DueAt to the answer; an answer that is not accepted records none.
+func TestSend_HandoffOnAccepted(t *testing.T) {
+	t.Parallel()
+	w := newPushWorld(t)
+	w.providers = []app.PushProvider{&testProvider{name: "apns", result: domain.SendResult{Class: domain.ResultAccepted}}}
+	job := sendJob(w)
+	job.Kind, job.DueAt = domain.KindMention, w.clock.Now().Add(-3*time.Second)
+	if err := w.push().Send(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.handoffs) != 1 || w.handoffs[0] != (handoff{provider: "apns", kind: "mention", d: 3 * time.Second}) {
+		t.Fatalf("handoffs %+v, want one apns mention of 3s", w.handoffs)
+	}
+	r := newPushWorld(t)
+	r.providers = []app.PushProvider{&testProvider{name: "apns", result: domain.SendResult{Class: domain.ResultRetry}}}
+	if err := r.push().Send(context.Background(), sendJob(r)); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.handoffs) != 0 {
+		t.Fatalf("a transient failure recorded handoffs %+v", r.handoffs)
+	}
+}
+
+// TestSend_PausedRetriesAtPauseEnd (finding srv-notify-4; 13 7.3 row paused): a send that meets
+// a provider pause after a configuration error keeps the row as it is, counts rejected_other and
+// inserts the next attempt at the end of the pause instead of dropping the hint; a pause that
+// would end after push.max_age drops it as expired.
+func TestSend_PausedRetriesAtPauseEnd(t *testing.T) {
+	t.Parallel()
+	w := newPushWorld(t)
+	prov := &testProvider{name: "apns", result: domain.SendResult{Class: domain.ResultPaused, RetryAfter: 5 * time.Minute}}
+	w.providers = []app.PushProvider{prov}
+	job := sendJob(w)
+	_, before, _ := w.store.get(job.RegistrationID)
+	if err := w.push().Send(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.sched.sends) != 1 || w.sched.sends[0].job.Attempt != job.Attempt+1 || !w.sched.sends[0].at.Equal(pushStart.Add(5*time.Minute)) {
+		t.Fatalf("retry %+v, want one at the end of the pause", w.sched.sends)
+	}
+	if _, st, _ := w.store.get(job.RegistrationID); st != before {
+		t.Fatalf("state %+v, want the row unchanged %+v", st, before)
+	}
+	if !slices.Equal(w.sent, []string{"apns/rejected_other"}) || len(w.skips) != 0 {
+		t.Fatalf("sent %v, skips %v", w.sent, w.skips)
+	}
+
+	e := newPushWorld(t)
+	e.providers = []app.PushProvider{&testProvider{name: "apns", result: domain.SendResult{Class: domain.ResultPaused, RetryAfter: 2 * time.Hour}}}
+	if err := e.push().Send(context.Background(), sendJob(e)); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.sched.sends) != 0 || !slices.Equal(e.skips, []string{"expired"}) {
+		t.Fatalf("pause past max age: jobs %d, skips %v", len(e.sched.sends), e.skips)
+	}
+}
+
 // TestSend_NoLimitKeepsRegistration (finding srv-notify-1, AUD-SN01/1): with
 // push.max_consecutive_failures 0, the default, neither a request without an answer (a Go error
 // of the provider call) nor a transient answer ever deactivates the registration: every attempt

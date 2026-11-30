@@ -10,8 +10,8 @@ import 'package:flutter/foundation.dart';
 
 import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
+import '../data/import_repository.dart';
 import '../data/self_repository.dart' show SelfActionFailed;
-import 'import_repository.dart';
 
 /// Where a mapped channel stands (22 13.1), as its row shows it.
 enum ImportChannelPhase {

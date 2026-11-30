@@ -653,6 +653,7 @@ func (c *cluster) config(database, user, passwordRef string) pg.Config {
 		Host: c.host, Port: c.port, Name: database, User: user, PasswordRef: passwordRef,
 		SSLMode: pg.SSLModeDisable, MaxConns: testMaxConns, AcquireTimeout: testAcquireTimeout,
 		StatementTimeout: testStatementTimeout, LockTimeout: testLockTimeout, IdleInTxTimeout: testIdleInTxTimeout,
+		MaxConnLifetime: time.Hour, MaxConnIdleTime: 30 * time.Minute, HealthCheckPeriod: time.Minute,
 	}.WithAppName("bothy-test")
 }
 

@@ -8,9 +8,9 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
+import '../data/import_repository.dart';
 import 'import_controller.dart';
 import 'import_labels.dart';
-import 'import_repository.dart';
 
 /// One row per mapped channel whose target is not `skip`: the Discord ID, the channel here,
 /// the phase (not imported, mirror, led here with the operator check), the read-only state

@@ -140,11 +140,8 @@ func (g *Gateway) connect(ctx context.Context, accessToken, apiToken, proof stri
 // before the credentials of identify, resume or reauth are checked (02 9.1, 05 section 3;
 // CredentialLimiter). ok false means the bucket is empty: the caller refuses without a check and
 // names the wait of retryAfterSeconds. Otherwise the caller calls settle exactly once, with true
-// for a failed check. A gateway without the limiter counts nothing.
+// for a failed check.
 func (g *Gateway) reserveCredentials(ctx context.Context) (settle func(failed bool), retryAfterSeconds int, ok bool) {
-	if g.d.Credentials == nil {
-		return func(bool) {}, 0, true
-	}
 	ip, _ := reqmeta.ClientIP(ctx)
 	ok, retryAfterSeconds, settle = g.d.Credentials.ReserveCredentials(ip)
 	return settle, retryAfterSeconds, ok

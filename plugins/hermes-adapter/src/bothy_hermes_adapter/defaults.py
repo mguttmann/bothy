@@ -14,7 +14,11 @@ __all__ = [
     "DEFAULT_BACKGROUND_PROGRESS_INTERVAL",
     "DEFAULT_BACKGROUND_SETTLE",
     "DEFAULT_FOLLOWUP_FILE_WAIT",
+    "DEFAULT_INBOUND_FILE_MAX_BYTES",
     "DEFAULT_MAX_MESSAGE_BYTES",
+    "DEFAULT_MODE_CHECK_TIMEOUT",
+    "DEFAULT_READY_TIMEOUT",
+    "DEFAULT_TURN_CHECK_INTERVAL",
     "NO_SPLIT_LENGTH",
 ]
 
@@ -48,3 +52,23 @@ DEFAULT_BACKGROUND_PROGRESS_INTERVAL: Final = 120.0
 DEFAULT_FOLLOWUP_FILE_WAIT: Final = 120.0
 """Default of `hermes_adapter.followup_file_wait` in seconds: the longest wait for the server's
 check of a follow-up's attachments before it is steered into the running turn (09 17.5)."""
+
+DEFAULT_READY_TIMEOUT: Final = 300.0
+"""Default of `hermes_adapter.ready_timeout` in seconds: the longest wait for the gateway's
+startup restore before the adapter connects to the server; past it the connect fails with a
+warning and Hermes reconnects the platform (09 17.3)."""
+
+DEFAULT_TURN_CHECK_INTERVAL: Final = 30.0
+"""Default of `hermes_adapter.turn_check_interval` in seconds: while the adapter waits for
+Hermes' end of a turn or command, it looks this often whether Hermes still processes the
+thread's session; idle at two looks in a row ends the wait as a failed turn (09 17.6)."""
+
+DEFAULT_MODE_CHECK_TIMEOUT: Final = 30.0
+"""Default of `hermes_adapter.mode_check_timeout` in seconds: the longest wait for one
+determination of the actual mode, the tool class and speech to text, which runs off the event
+loop; past it the mode counts as not determinable (09 17.8)."""
+
+DEFAULT_INBOUND_FILE_MAX_BYTES: Final = 104857600
+"""Default of `hermes_adapter.inbound_file_max_bytes`: the default of ``file.max_upload_bytes``.
+The adapter's own limit of one attachment it loads into the gateway's memory (audio too), also
+when Hermes' ``gateway.max_inbound_media_bytes`` is ``0``."""

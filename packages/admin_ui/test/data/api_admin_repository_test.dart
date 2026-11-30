@@ -146,6 +146,7 @@ Map<String, (int, Object?)> _routes() => {
     },
   ),
   'GET /api/v1/users/$_sam': (200, _user(_sam, 'Sam')),
+  'PATCH /api/v1/users/$_sam': (200, _user(_sam, 'Samuel')),
   'POST /api/v1/users': (
     201,
     {'user': _user(_sam, 'Sam', status: 'pending'), 'enrollment': _code},
@@ -469,6 +470,42 @@ void main() {
     expectWrite('DELETE', '/api/v1/groups/$_group/members/$_robin', 'Remove');
   });
 
+  test(
+    'a group from a login provider sends source, provider and claim',
+    () async {
+      await repository.createGroup(
+        'Finance',
+        description: 'From Entra',
+        purpose: 'Group',
+        providerId: _provider,
+        externalRef: 'a1b2-finance',
+      );
+      final s = last('POST', '/api/v1/groups');
+      expect(s.json, {
+        'name': 'Finance',
+        'description': 'From Entra',
+        'source': 'oidc_claim',
+        'provider_id': _provider,
+        'external_ref': 'a1b2-finance',
+      });
+      expect(s.options.extra[stepUpPurposeExtra], 'Group');
+      expect(s.options.headers['Idempotency-Key'], isNotNull);
+    },
+  );
+
+  test('the profile of another person goes through updateUser', () async {
+    final changed = await repository.updatePerson(
+      _sam,
+      displayName: 'Samuel',
+      purpose: 'Profile',
+    );
+    expect(changed.displayName, 'Samuel');
+    final s = last('PATCH', '/api/v1/users/$_sam');
+    expect(s.json, {'display_name': 'Samuel'});
+    expect(s.options.extra[stepUpPurposeExtra], 'Profile');
+    expect(s.options.headers['Idempotency-Key'], isNotNull);
+  });
+
   test('a problem answer becomes SelfActionFailed', () async {
     adapter.routes['GET /api/v1/users/$_sam'] = (
       404,
@@ -483,5 +520,13 @@ void main() {
       repository.person(_sam),
       throwsA(isA<SelfActionFailed>()),
     );
+  });
+
+  test('an unknown person state stays unknown, never active (#1206)', () async {
+    adapter.routes['GET /api/v1/users/$_sam'] = (
+      200,
+      _user(_sam, 'Sam', status: 'archived'),
+    );
+    expect((await repository.person(_sam)).status, AdminPersonStatus.unknown);
   });
 }

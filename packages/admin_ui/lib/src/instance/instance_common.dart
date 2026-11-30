@@ -11,8 +11,8 @@ import 'package:api_client/api_client.dart' show ApiProblem, ProblemFieldError;
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
-import '../apps/manifest_picker.dart' show PickedFile;
 import '../data/admin_repository.dart';
+import '../data/picked_file.dart';
 import '../data/self_repository.dart';
 import '../self/device_tile.dart' show activityText;
 

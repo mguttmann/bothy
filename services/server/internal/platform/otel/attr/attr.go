@@ -143,6 +143,10 @@ const (
 	// TemplateFindings are the findings of a skipped private agent template, each "<file>: <rule>",
 	// never a value of the template; logs only, never on metrics.
 	TemplateFindings = "bothy.template.findings"
+	// TerminalCallback is the callback of the relay of the terminal into the use cases of the
+	// terminal module (a closed list, srv-terminal-4): on the counter
+	// bothy.terminal.relay.callback_failures and the log record of a failed callback.
+	TerminalCallback = "bothy.terminal.callback"
 	// TerminalSide is the side of a connection in the relay of the terminal, client or host
 	// (docs/spec/24-terminal.md section 9, M2-44): on the counter bothy.terminal.relay.unpaired and
 	// the log records of the relay.
@@ -200,7 +204,7 @@ var scopes = map[string]scope{
 	RunState: scopeSpanLog, StepKind: scopeSpanLog, VersionOwn: scopeSpanLog, VersionRequired: scopeSpanLog,
 	SigningKeyPurpose: scopeSpanLog, SigningKeyKID: scopeSpanLog, SigningKeyFromState: scopeSpanLog,
 	SigningKeyToState: scopeSpanLog, WebhookSubscriptionID: scopeSpanLog, TerminalSide: scopeSpanLog,
-	TemplateSlug: scopeSpanLog, TemplateFindings: scopeSpanLog,
+	TerminalCallback: scopeSpanLog, TemplateSlug: scopeSpanLog, TemplateFindings: scopeSpanLog,
 
 	ServerRole: scopeResource,
 	Signal:     scopeMetric,

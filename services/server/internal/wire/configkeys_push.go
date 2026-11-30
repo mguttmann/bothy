@@ -19,8 +19,8 @@ func pushConfigKeys() []config.Key {
 			Doc: "Base of the retry backoff of a push."},
 		{Name: "push.retry_cap", Kind: config.KindDuration, Default: "5m", Min: minDeadline, Chapter: chapter13,
 			Doc: "Largest retry backoff of a push."},
-		{Name: "push.max_concurrent_requests", Kind: config.KindInt, Default: "32", Min: "1", Max: "100000", Chapter: chapter13,
-			Doc: "Concurrent provider requests per process."},
+		{Name: "push.max_concurrent_requests", Kind: config.KindInt, Default: defaultPushWorkers, Min: "1", Max: "100000", Chapter: chapter13,
+			Doc: "Concurrent provider requests per process; the default equals jobs.queue.push.max_workers."},
 		{Name: "push.max_consecutive_failures", Kind: config.KindInt, Default: "0", Min: "0", Max: "100000", Chapter: chapter03,
 			Doc: "Consecutive transient failures after which a push registration is deactivated; 0 never deactivates one for them."},
 		{Name: "push.registration_field_max_bytes", Kind: config.KindInt, Default: "1024", Min: "64", Max: "2048", Chapter: chapter13,
@@ -52,6 +52,10 @@ func apnsConfigKeys() []config.Key {
 			Doc: "Allowed bundle IDs (apns-topic) of the apps of this instance."},
 		{Name: "push.apns.jwt_refresh_interval", Kind: config.KindDuration, Default: "40m", Min: "20m", Max: "60m", Chapter: chapter13,
 			Doc: "Renewal interval of the APNs provider JWT; Apple requires 20 to 60 minutes."},
+		// The pause after an APNs configuration error is its own key (srv-notify-4): hints that meet
+		// it are retried at its end, so it bounds how long a passing 403 delays them.
+		{Name: "push.apns.config_error_pause", Kind: config.KindDuration, Default: "5m", Min: defaultTenSeconds, Max: "60m", Chapter: chapter13,
+			Doc: "Pause of APNs sending in one environment after a configuration error; hints that meet it are retried at its end."},
 		{Name: "push.apns.retry_5xx_delay", Kind: config.KindDuration, Default: defaultQuarterHour, Min: "1s", Chapter: chapter13,
 			Doc: "Wait before a push is retried after an APNs 500 or 503."},
 		{Name: "push.apns.time_sensitive_enabled", Kind: config.KindBool, Default: defaultFalse, Chapter: chapter13,

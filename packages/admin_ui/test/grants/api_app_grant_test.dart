@@ -319,6 +319,7 @@ void main() {
         repository: repository,
         targetKey: 'channel.$channel',
         onTarget: (_) {},
+        timeZone: 'UTC',
         clock: testClock,
       ),
       settle: false,

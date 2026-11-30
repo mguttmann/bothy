@@ -270,7 +270,7 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.agent.billing_mode_mismatch",
 		"bothy.secrets.refresh.failures",
 		"bothy.storage.volume.free", "bothy.storage.volume.size", "bothy.telemetry.dropped", "bothy.terminal.computer.relay.size", "bothy.terminal.computer.relay.messages",
-		"bothy.terminal.hosts.connected", "bothy.terminal.relay.unpaired",
+		"bothy.terminal.hosts.connected", "bothy.terminal.relay.callback_failures", "bothy.terminal.relay.unpaired",
 		"bothy.terminal.sessions.active", "bothy.terminal.sessions.closed", "db.client.operation.duration", "http.server.request.duration",
 		// M4-31: the app metrics of 4.6a and the discard counter of their endpoint.
 		"bothy.client.catchup.duration", "bothy.client.catchup.events", "bothy.client.cold_start.duration",
@@ -282,10 +282,15 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.agent.heartbeat.age", "bothy.agent.billing_mode.mismatch_age",
 		// M2-10: the steps adapters add through live-box patches (4.3).
 		"bothy.run.steps",
-		// M3-19: the push instruments of 4.4; M3-22: bothy.push.fetch.
+		// M3-19: the push instruments of 4.4; M3-22: bothy.push.fetch; srv-notify-3: the handoff.
 		"bothy.push.registrations.active", "bothy.push.send.duration", "bothy.push.sent", "bothy.push.skipped", "bothy.push.fetch",
+		"bothy.push.handoff.duration",
 		// M7-17: the failed writes of gateway_presence (4.3).
 		"bothy.gateway.presence.write_failures",
+		// AUD-Q12: the operating values of hub, sessions, consumers and live box (4.1).
+		"bothy.gateway.dispatch.duration", "bothy.gateway.connections", "bothy.gateway.outbound.queued", "bothy.gateway.sessions",
+		"bothy.gateway.consumer.connections", "bothy.gateway.consumer.rest_windows", "bothy.gateway.livebox.runs",
+		"bothy.gateway.livebox.snapshots_pending",
 		// M3-14: the duration of the full-text search (4.4).
 		"bothy.search.duration",
 		// M6-13: the operating values of the own measurement (4.3b).
@@ -303,6 +308,8 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		// #938: the duration and cache instruments of authz (4.1).
 		"bothy.authz.authorize.duration", "bothy.authz.scope.duration", "bothy.authz.snapshot_cache.lookups",
 		"bothy.authz.snapshot_cache.evictions",
+		// #1375: the expiry of the leaf the public listener serves in TLS mode (4.6).
+		"bothy.tls.certificate.expiry.timestamp",
 	}
 	slices.Sort(want)
 	var got []string
@@ -341,6 +348,10 @@ func TestCatalogue_PushInstruments(t *testing.T) {
 			"bothy.outcome":       {"accepted", "rejected_token", "rejected_other", "throttled", "provider_error"},
 		}},
 		{PushSendDuration, KindHistogram, "s", map[string][]string{"bothy.push.provider": providers}},
+		{PushHandoffDuration, KindHistogram, "s", map[string][]string{
+			"bothy.push.provider": providers,
+			"bothy.push.kind":     {"message", "mention", "dm", "run_done", "run_failed", "input_needed", "security", "admin", "wake_ended", "sync"},
+		}},
 		{PushSkipped, KindCounter, "{notification}", map[string][]string{
 			"bothy.reason": {"no_access", "preference", "active_in_thread", "no_registration", "read", "expired", "no_provider"},
 		}},
@@ -359,10 +370,10 @@ func TestCatalogue_PushInstruments(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(PushSendDuration.Buckets, BucketsSeconds) {
-		t.Errorf("bothy.push.send.duration bounds %v, want BucketsSeconds", PushSendDuration.Buckets)
+	if !slices.Equal(PushSendDuration.Buckets, BucketsSeconds) || !slices.Equal(PushHandoffDuration.Buckets, BucketsSeconds) {
+		t.Errorf("push duration bounds %v and %v, want BucketsSeconds", PushSendDuration.Buckets, PushHandoffDuration.Buckets)
 	}
-	if problems := Check([]Spec{PushSent, PushSendDuration, PushSkipped, PushRegistrationsActive}); len(problems) > 0 {
+	if problems := Check([]Spec{PushSent, PushSendDuration, PushHandoffDuration, PushSkipped, PushRegistrationsActive}); len(problems) > 0 {
 		t.Errorf("the push instruments fail Check: %v", problems)
 	}
 }

@@ -116,7 +116,7 @@ func (s *server) mountInternalHooks(cat routes.Catalog, log *slog.Logger) error 
 	if err != nil {
 		return err
 	}
-	s.runner.OnStop(startSweeper(limiter))
+	startSweeper(s.runner, limiter)
 	if err := InstallWebhookToken(chain, ap, limiter); err != nil {
 		return err
 	}

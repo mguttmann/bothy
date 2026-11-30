@@ -22,6 +22,8 @@ import (
 type fakeMetrics struct {
 	mu    gosync.Mutex
 	lines []string
+	// dispatched counts Dispatched apart from lines, so the line checks stay as they are.
+	dispatched int
 }
 
 func (m *fakeMetrics) add(format string, args ...any) {
@@ -45,6 +47,12 @@ func (m *fakeMetrics) Dropped(_ context.Context, reason string, n int) {
 }
 func (m *fakeMetrics) Delivered(_ context.Context, _ time.Duration, durability, kind string) {
 	m.add("delivered %s %s", durability, kind)
+}
+
+func (m *fakeMetrics) Dispatched(context.Context, time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dispatched++
 }
 
 func (m *fakeMetrics) all() []string {

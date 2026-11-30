@@ -44,7 +44,7 @@ func gatewayWiring() moduleWiring {
 		parts: []part{
 			// M7-17 (and M2-47 for the terminal): the one LISTEN ephemeral connection of the
 			// process after the HTTP listeners (soft dependency).
-			{order: 2650, step: pg.EphemeralComponent, when: func(s *server) bool { return s.gatewayPlan().Listener }, start: (*server).startEphemeral},
+			{order: 2650, restore: restoreSkips, step: pg.EphemeralComponent, when: func(s *server) bool { return s.gatewayPlan().Listener }, start: (*server).startEphemeral},
 		},
 		routeBindings: func() []authorize.RouteBinding { return []authorize.RouteBinding{GatewayRouteBinding()} },
 		mounts: []moduleMount{{order: 100, mount: func(s *server, _ context.Context, mux Mux, chain *httpserver.Chain, limiter *ratelimit.Limiter,
@@ -120,9 +120,9 @@ func (s *server) mountGateway(mux Mux, chain *httpserver.Chain, limiter *ratelim
 		rn.Service.BindPublisher(gw.Publisher)
 	}
 	gw.Mount(mux, chain)
-	s.runner.OnStop(gw.StartSweeper())
-	s.runner.OnStop(gw.StartConsumerSaver())
-	s.runner.OnStop(gw.StartLiveBox())
+	gw.StartSweeper(s.runner)
+	gw.StartConsumerSaver(s.runner)
+	gw.StartLiveBox(s.runner)
 	s.runner.OnStop(gw.StopConnections())
 	s.mu.Lock()
 	s.gateway, s.cluster = gw, cluster

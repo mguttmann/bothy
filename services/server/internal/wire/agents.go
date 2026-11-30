@@ -76,6 +76,10 @@ type Agents struct {
 	InterviewHandlers *agentshttp.Interview
 	// Templates is the template catalogue (A1-06); nil until BindTemplates.
 	Templates *agentsapp.TemplateService
+
+	// directory is the principal directory of the identity module (Identity.Directory), which
+	// BindPresence passes on.
+	directory *identityapp.Directory
 }
 
 // InterviewConfigFrom binds the keys of the interview (agents.builder_agent_id,
@@ -190,18 +194,19 @@ func NewAgents(cfg agentsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az autho
 	}
 	repo := agentspg.NewRepository(pool)
 	svc, err := agentsapp.New(cfg, agentsapp.Deps{
-		Store: repo, Definitions: repo, Principals: id.Principals, Directory: identityapp.NewDirectory(identitypg.NewRepository(pool)),
+		Store: repo, Definitions: repo, Principals: id.Principals, Directory: id.Directory,
 		Tokens: id.Tokens, Hosted: id.Tokens, Rights: rights, UoW: uow, Authorizer: az, Audit: w.Audit, Events: w.Events,
 		Cursors: agentshttp.Cursors{}, Clock: clk, Measure: w.Measure, Triggerers: tr,
 	})
 	if err != nil {
 		return nil, err
 	}
-	cons, err := agentsapp.NewConsumers(agentspg.NewRepository(pool), az)
+	cons, err := agentsapp.NewConsumers(agentspg.NewRepository(pool), az, cfg.MaxConsumers)
 	if err != nil {
 		return nil, err
 	}
 	// createToken asks the agents module whether an agent is built in (A1-03, 26 3.3 item 3).
 	id.Tokens.BindHostedAgents(svc)
-	return &Agents{Service: svc, Consumers: cons, Handlers: agentshttp.New(svc, cons).WithDefinitions(svc), Switch: authzsource.NewSwitch(svc)}, nil
+	return &Agents{Service: svc, Consumers: cons, Handlers: agentshttp.New(svc, cons).WithDefinitions(svc), Switch: authzsource.NewSwitch(svc),
+		directory: id.Directory}, nil
 }

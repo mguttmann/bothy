@@ -9,6 +9,7 @@ refused answer ends its run with the error), so such a send must not become a se
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -17,7 +18,12 @@ import pytest
 from adapter_kit import rig
 
 from bothy_hermes_adapter.reports import recovered_reply
-from bothy_hermes_adapter.store import ANSWER_RETENTION_SECONDS, CallbackStore
+from bothy_hermes_adapter.store import (
+    ANSWER_RETENTION_SECONDS,
+    RESOLVED_RETENTION_SECONDS,
+    SESSION_RETENTION_SECONDS,
+    CallbackStore,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -75,6 +81,46 @@ async def test_store_keeps_answer_digests_for_the_retention_only(tmp_path: Path)
         await store.close()
     raw = (tmp_path / "hermes.sqlite3").read_bytes()
     assert b"New answer." not in raw  # a digest, never the text
+
+
+async def test_store_keeps_sessions_and_resolved_ids_for_their_retention(tmp_path: Path) -> None:
+    """#1308: the sessions and resolved tables are pruned by their named retention."""
+    store = CallbackStore(tmp_path / "hermes.sqlite3")
+    other = UUID(int=7)
+    try:
+        assert await store.claim("cl:a:0", now=1000.0)
+        assert not await store.claim("cl:a:0", now=1000.0 + RESOLVED_RETENTION_SECONDS)
+        # Past the retention the old ID is gone: claiming another ID drops it.
+        assert await store.claim("cl:b:0", now=1000.0 + RESOLVED_RETENTION_SECONDS + 1)
+        assert await store.claim("cl:a:0", now=1000.0 + RESOLVED_RETENTION_SECONDS + 2)
+        assert await store.put_session(THREAD, "s-old", None, now=1000.0) == []
+        later = 1000.0 + SESSION_RETENTION_SECONDS + 1
+        assert await store.put_session(other, "s-new", "s-parent", now=later) == [THREAD]
+        assert await store.sessions(now=later) == {other: ("s-new", "s-parent")}
+        assert await store.sessions(now=later + SESSION_RETENTION_SECONDS + 1) == {}
+    finally:
+        await store.close()
+
+
+async def test_store_of_an_older_file_gets_its_retention_stamp(tmp_path: Path) -> None:
+    """#1308: rows written before the retention existed count as written at the next open."""
+    path = tmp_path / "hermes.sqlite3"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE resolved (callback_id TEXT PRIMARY KEY)")
+    conn.execute(
+        "CREATE TABLE sessions (thread_id TEXT PRIMARY KEY, session_id TEXT NOT NULL,"
+        " parent_id TEXT)"
+    )
+    conn.execute("INSERT INTO resolved VALUES ('cl:a:0')")
+    conn.execute("INSERT INTO sessions VALUES (?, 's-1', NULL)", (str(THREAD),))
+    conn.commit()
+    conn.close()
+    store = CallbackStore(path)
+    try:
+        assert await store.sessions() == {THREAD: ("s-1", None)}
+        assert not await store.claim("cl:a:0")
+    finally:
+        await store.close()
 
 
 async def test_a_redelivered_answer_is_recognised_and_nothing_is_posted(tmp_path: Path) -> None:

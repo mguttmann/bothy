@@ -57,17 +57,31 @@ type PresenceRow struct {
 	Idle  bool
 }
 
-// PresenceStore is the outgoing port of the presence writer over gateway_presence (M7-17 Design
-// note 2): only the gateway, the owner of the table, writes it (03 principle 12). Implementations
-// are safe for concurrent use.
+// PresenceFlush is one write of the presence writer: the counted connections of Node now (Rows),
+// the rows new or changed since the last successful write (Changed) and the sessions written then
+// and no longer counted (Gone), at At; StaleBefore is At minus cluster.presence_ttl. Full asks
+// for all rows (the periodic full flush that heals rows lost outside the writer's knowledge).
+type PresenceFlush struct {
+	Node            ids.ID
+	Rows, Changed   []PresenceRow
+	Gone            []ids.ID
+	At, StaleBefore time.Time
+	Full            bool
+}
+
+// PresenceStore is the outgoing port of the presence writer over gateway_presence and
+// gateway_presence_nodes (M7-17 Design note 2, AUD-Q12): only the gateway, the owner of the
+// tables, writes them (03 principle 12). Implementations are safe for concurrent use.
 type PresenceStore interface {
-	// Flush makes the rows of node equal rows, every one with updated_at = at (an upsert, so rows
-	// lost with the UNLOGGED table come back), deletes the rows of node whose session is not in
-	// rows, and deletes the rows of any node with updated_at before staleBefore (a node that
-	// stopped refreshing, cluster.presence_ttl). Errors: those of the database; nothing is
-	// half-applied.
-	Flush(ctx context.Context, node ids.ID, rows []PresenceRow, at, staleBefore time.Time) error
-	// DeleteNode deletes every row of node (a clean shutdown). Errors: those of the database.
+	// Flush refreshes the node row of f.Node with f.At, writes f.Changed (with updated_at = f.At)
+	// and deletes the rows of f.Gone; with f.Full, or when the node row was missing (the first
+	// write, a row lost with the UNLOGGED tables or deleted as stale), it writes all of f.Rows
+	// instead, deletes every other row of the node and the stale rows without a node row. Then it
+	// deletes the node rows not refreshed since f.StaleBefore with the rows of their nodes
+	// (cluster.presence_ttl). Errors: those of the database; nothing is half-applied.
+	Flush(ctx context.Context, f PresenceFlush) error
+	// DeleteNode deletes every row of node and its node row (a clean shutdown). Errors: those of
+	// the database.
 	DeleteNode(ctx context.Context, node ids.ID) error
 }
 

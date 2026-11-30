@@ -21,7 +21,7 @@ func TestRegister_Events(t *testing.T) {
 	got := r.Events()
 	want := []authorize.EventType{
 		authorize.EventAgentDefinitionChanged, authorize.EventAgentHostingChanged, authorize.EventAgentInterviewRequested, authorize.EventAgentPresenceChanged,
-		authorize.EventAgentUpdated, authorize.EventCommandChanged,
+		authorize.EventAgentUpdated, authorize.EventAgentSessionChanged, authorize.EventCommandChanged,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("events %+v", got)

@@ -43,7 +43,8 @@ func (h Handler) Work(ctx context.Context, _ jobs.Job[KeyRotation]) error {
 }
 
 // Register adds the handler on the queue maintenance and the periodic job every interval
-// (signing_key.rotation_check_interval). Every role builds the same registry; only worker and
+// (signing_key.rotation_check_interval) and at the start of a leader (RunOnStart, platform/jobs
+// README rule 8). Every role builds the same registry; only worker and
 // all run River, so the job runs there. The error is the first rejected registration or an
 // interval that is not positive.
 func Register(reg *jobs.Registry, r Rotation, interval time.Duration) error {
@@ -53,5 +54,5 @@ func Register(reg *jobs.Registry, r Rotation, interval time.Duration) error {
 	if err := jobs.Register[KeyRotation](reg, Handler{Rotation: r}, jobs.HandlerOptions{Queue: jobs.QueueMaintenance}); err != nil {
 		return err
 	}
-	return reg.AddPeriodic(jobs.PeriodicJob{Args: KeyRotation{}, Interval: interval})
+	return reg.AddPeriodic(jobs.PeriodicJob{Args: KeyRotation{}, Interval: interval, RunOnStart: true})
 }

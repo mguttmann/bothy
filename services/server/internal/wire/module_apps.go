@@ -28,7 +28,7 @@ const moduleApps = "apps"
 func appsWiring() moduleWiring {
 	return moduleWiring{
 		module:   moduleApps,
-		parts:    []part{{order: 1600, step: moduleApps, start: (*server).startApps}},
+		parts:    []part{{order: 1600, restore: restoreRuns, step: moduleApps, start: (*server).startApps}},
 		handlers: func(s *server, h *Handlers) { s.apps.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {
 			s.mu.Lock()

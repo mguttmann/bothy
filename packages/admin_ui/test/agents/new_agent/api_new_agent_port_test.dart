@@ -209,6 +209,32 @@ void main() {
       expect(offer.templates.single.slug, 'writing-helper');
       expect(offer.templates.single.requiredSecrets, ['DOCS_TOKEN']);
       expect(offer.templates.single.definition, _definition);
+      expect(offer.runners.single.billingMode, AgentBillingMode.organization);
+      expect(offer.runners.single.modesSupported, [
+        AgentBillingMode.organization,
+      ]);
+    });
+
+    test('a billing mode this build does not know stays unknown', () async {
+      build({
+        'GET /api/v1/agent-templates': (
+          200,
+          {
+            'items': [_template()],
+          },
+        ),
+        'GET /api/v1/agents': (
+          200,
+          {
+            'items': [
+              {...runnerCard, 'billing_mode': 'future_mode'},
+            ],
+          },
+        ),
+      });
+      final offer = (await port.offer())!;
+      // Formerly read as `organization`, a concrete statement the server never made.
+      expect(offer.runners.single.billingMode, AgentBillingMode.unknown);
     });
   });
 

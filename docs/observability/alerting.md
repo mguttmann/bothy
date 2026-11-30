@@ -98,8 +98,12 @@ alerts of `bothy-alerts.yaml`.
 | `BothyBillingModeMismatch` | page | reported mode differs from the configured mode, according to the heartbeat for longer than the threshold or at a run (I3) | `billing.mismatch_alert_after` |
 | `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`, `internal`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`); `dependency_unavailable` does not page, an unreachable database has its own alerts | |
 | `BothySecretRefreshFailing` | ticket | re-reading a secret fails | |
+| `BothyTLSCertificateExpiring` | ticket | the leaf the server serves in TLS mode expires within the warning distance of its log line (`httpserver.CertExpiryWarning`) | |
 | `BothyMalwareScanFailing` | ticket | only errors, no result | |
 | `BothyJobFinallyFailed` | ticket | a job of the kinds `privacy.erase`, `instance.key_rotation` or `sync.partition_maintenance` failed its last attempt in the last 24 hours, per kind | |
+| `BothyPushHintsExpired` | ticket | a push hint was dropped as `expired` in the last hour (`bothy.push.skipped`): no provider accepted it within `push.max_age` | |
+| `BothyPushNoProvider` | ticket | a push hint was dropped as `no_provider` in the last hour: its registration names a provider this instance has not configured | |
+| `BothyPushHandoffSlow` | ticket | for 30 minutes more than 5 % of the accepted pushes took longer than 2.5 s from their planned send time (`bothy.push.handoff.duration`, t1 minus t0 of [13-push-notifications.md](../spec/13-push-notifications.md) 9; the badge sync does not count) | |
 | `BothyBackupStale` | page | no backup for 26 h | `backup.max_age` |
 | `BothyBackupRunFailed` | ticket | a backup run failed in the last 24 hours, per kind of `backup_runs` (`pg_full`, `pg_diff`, `logical`, `objects`) | |
 | `BothyWalArchiveStale` | page | no WAL segment for 15 minutes | above `backup.pg.archive_timeout` |
@@ -199,6 +203,15 @@ The server keeps using the old value. Which reference fails is shown by
 profile `tailscale` the service is `api-tailscale`); the log
 line names only the error code. Check the file in the secret provider: present, mode `0400`
 or `0600`, owned by the service user (SEC-SEC-1). Until this is fixed, a rotation has no effect.
+
+### bothytlscertificateexpiring
+Only in TLS mode (`server.tls_cert_ref`, `server.tls_key_ref`); behind an edge the edge owns its
+certificate. The server logs `TLS certificate expires soon, rotate it` once per pair of versions
+at the same distance. Write the renewed chain and key to the files of both references: the
+server picks them up within `secrets.cache_ttl` without a restart, and the metric
+`bothy.tls.certificate.expiry.timestamp` moves to the new NotAfter. If it does not move, the
+rotation failed (log line `TLS certificate rotation failed, keeping the previous certificate`):
+`docker compose exec api bothy config check --secrets` names the reference that fails.
 
 ### bothymalwarescanfailing
 `docker compose logs clamav`; signatures loaded? Enough memory? Scan limits exceeded? A scan
@@ -307,6 +320,33 @@ Which volume? `files`: retention, quotas; `pgdata`: event log partitions, bloat;
 
 ### bothydatabasedeadlocks
 Search the logs for `deadlock detected`; check the queries involved against the lock order.
+
+### bothypushhintsexpired
+A push hint reached no device because no provider accepted it within `push.max_age` (default 1
+hour) after its planned send time. Push dashboard: the outcome per provider (`provider_error`,
+`throttled`, `rejected_other`) shows why the attempts failed; a configuration error of APNs or
+FCM pauses the provider (`push.apns.config_error_pause`, `push.retry_cap`) and the worker log has
+the line `apns configuration error` or `fcm configuration error` with `error.type`. A long queue
+of the job `notify.push_send` (`bothy.job.queue` of that kind; it runs on the queue `push`) also
+lets hints expire: raise
+`jobs.queue.push.max_workers` and `push.max_concurrent_requests` together. The unread counters
+in the apps are not affected ([13-push-notifications.md](../spec/13-push-notifications.md) 7.3).
+
+### bothypushnoprovider
+A device registered for a push provider that this instance has not configured (for example an
+Android app with FCM while `push.fcm.project_id` is empty), so its hints are dropped. Configure the
+provider ([13-push-notifications.md](../spec/13-push-notifications.md) 11 and 17), or accept that
+these devices get no push; `bothy.push.registrations.active` shows the registrations per
+provider.
+
+### bothypushhandoffslow
+Pushes reach the provider late after their planned send time (t1 minus t0 of
+[13-push-notifications.md](../spec/13-push-notifications.md) 9). Push dashboard: the duration of
+the provider requests (`bothy.push.send.duration`) separates a slow provider from a backlog in
+the worker; `bothy.job.queue` for `notify.push_send` and the lag of the consumer `push`
+(`BothyEventConsumerLag`) show a backlog; retries after `provider_error` or `throttled` and a
+pause after a configuration error also delay hints. Raise `jobs.queue.push.max_workers` and
+`push.max_concurrent_requests` together when the queue grows.
 
 ## 5. Check
 

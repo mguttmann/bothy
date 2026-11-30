@@ -111,7 +111,7 @@ func decodeFCM(t *testing.T, r fcmtest.Request) fcmMessage {
 // consequence, Retry-After respected", brief M3-21 "Tests"): one notify.push_send for Sam's
 // phone per answer of Fake-FCM through the real adapter; the registration row, the follow-up jobs
 // and bothy.push.sent are checked after the handler. The row 403 PERMISSION_DENIED pauses the
-// adapter, so it runs last.
+// adapter, so it runs last; its hint is retried at the end of the pause.
 func TestPushSendThroughFCM(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, withFCM())
@@ -148,8 +148,9 @@ func TestPushSendThroughFCM(t *testing.T) {
 			want: regState{Failures: 2}, retry: true, retryMin: retryBase / 2, retryMax: retryCap, outcome: domain.OutcomeProviderError},
 		{name: "401_THIRD_PARTY_AUTH_ERROR", failures: 1, resp: fcmtest.Response{Status: http.StatusUnauthorized, RPCStatus: "UNAUTHENTICATED", ErrorCode: "THIRD_PARTY_AUTH_ERROR"},
 			want: regState{Failures: 1}, outcome: domain.OutcomeRejectedOther},
+		// The pause of push.retry_cap: the hint is retried at its end (srv-notify-4).
 		{name: "403_PERMISSION_DENIED", failures: 1, resp: fcmtest.Response{Status: http.StatusForbidden, RPCStatus: "PERMISSION_DENIED"},
-			want: regState{Failures: 1}, outcome: domain.OutcomeRejectedOther},
+			want: regState{Failures: 1}, retry: true, retryMin: retryCap, retryMax: retryCap, outcome: domain.OutcomeRejectedOther},
 	}
 	run := func(t *testing.T, name string, failures int, script func()) (pushJob, []fcmtest.Request) {
 		t.Helper()

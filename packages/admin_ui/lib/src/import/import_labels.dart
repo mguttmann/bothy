@@ -9,10 +9,10 @@ import 'package:api_client/api_client.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/problem_banner.dart';
+import '../data/import_repository.dart';
 import '../data/self_repository.dart';
 import '../self/self_feedback.dart';
 import 'import_controller.dart';
-import 'import_repository.dart';
 import 'mapping_file.dart';
 
 /// The label of the state of [source]; a cancelled source reads "Cancelled" (the enum has no

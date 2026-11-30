@@ -3,10 +3,10 @@
 package wire
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/api/routes"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
@@ -16,21 +16,22 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/ratelimit"
 )
 
-// RateLimitConfig reads the configuration of the rate limiter from v: per_minute and burst of
-// every class of ratelimit.Classes(), ratelimit.max_tracked_keys and ratelimit.sweep_interval. The
-// schema bounds each value, so the error only reports values loaded with another schema.
-func RateLimitConfig(v *config.Values) (cfg ratelimit.Config, err error) {
-	defer func() {
-		// Values panics on a key the schema does not have; a caller with a foreign schema gets an
-		// error instead.
-		if p := recover(); p != nil {
-			err = fmt.Errorf("wire: rate-limit configuration: %v", p)
-		}
-	}()
-	cfg = ratelimit.Config{
+// RateLimitConfig reads the configuration of the rate limiter from v: ratelimit.max_tracked_keys
+// and ratelimit.sweep_interval through config.Bind, and per_minute and burst of every class of
+// ratelimit.Classes(), whose key names the class catalogue derives (perMinuteKey, burstKey). The
+// schema bounds each value; the error is that of Bind.
+func RateLimitConfig(v *config.Values) (ratelimit.Config, error) {
+	var k struct {
+		MaxTrackedKeys int           `config:"ratelimit.max_tracked_keys"`
+		SweepInterval  time.Duration `config:"ratelimit.sweep_interval"`
+	}
+	if err := config.Bind(v, &k); err != nil {
+		return ratelimit.Config{}, fmt.Errorf("wire: rate-limit configuration: %w", err)
+	}
+	cfg := ratelimit.Config{
 		Classes:        make(map[ratelimit.Class]ratelimit.Limits, len(ratelimit.Classes())),
-		MaxTrackedKeys: int(v.Int(keyMaxTrackedKeys)),
-		SweepInterval:  v.Duration(keySweepInterval),
+		MaxTrackedKeys: k.MaxTrackedKeys,
+		SweepInterval:  k.SweepInterval,
 	}
 	for _, c := range ratelimit.Classes() {
 		cfg.Classes[c] = ratelimit.Limits{PerMinute: int(v.Int(perMinuteKey(c))), Burst: int(v.Int(burstKey(c)))}
@@ -91,24 +92,10 @@ func InstallRateLimits(chain *httpserver.Chain, v *config.Values, ops []routes.O
 	return l, nil
 }
 
-// startSweeper starts l.Run in its own goroutine, independent of the start context (lifecycle:
-// long-running work must not depend on it), and returns the stop step that ends it and waits for
-// it. The step runs in PhaseHTTP, after the public listener closed, because only requests use
-// the buckets; running it twice is harmless.
-func startSweeper(l *ratelimit.Limiter) lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		l.Run(ctx)
-	}()
-	return lifecycle.StopStep{Name: "ratelimit_sweeper", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// startSweeper runs l.Run as a background loop of r (Runner.Background: a panic or an unexpected
+// end fails the runner) and registers the stop step ratelimit_sweeper that ends it and waits for
+// it. The step runs in PhaseHTTP, after the public listener closed, because only requests use the
+// buckets; running it twice is harmless.
+func startSweeper(r *lifecycle.Runner, l *ratelimit.Limiter) {
+	r.Background("ratelimit_sweeper", lifecycle.PhaseHTTP, l.Run)
 }

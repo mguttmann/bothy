@@ -55,7 +55,7 @@ const modulePrivacy = "privacy"
 func privacyWiring() moduleWiring {
 	return moduleWiring{
 		module:   modulePrivacy,
-		parts:    []part{{order: 1950, step: modulePrivacy, start: (*server).startPrivacy}},
+		parts:    []part{{order: 1950, restore: restoreRuns, step: modulePrivacy, start: (*server).startPrivacy}},
 		handlers: func(s *server, h *Handlers) { s.privacy.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {
 			s.mu.Lock()
