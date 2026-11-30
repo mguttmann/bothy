@@ -103,8 +103,22 @@ final class Outbox {
   /// replaced or discarded since it was created. A confirmed one is dropped and a replaced one
   /// becomes its replacement; a discarded or unknown one is never taken as confirmed, so the
   /// entry is stored as failed with `dependency_discarded` (D-M4-15-10).
-  Future<OutboxEntry> enqueue(OutboxRequest request) async {
-    final entry = await _lock.run(() => _db.transaction(() => _store(request)));
+  ///
+  /// [local] runs first in the same locked transaction: the optimistic change of a local row
+  /// that the entry sends (the sidebar, the notification levels). Either both are stored or
+  /// neither; when [local] throws, the error goes to the caller (#1278). A caller must not open
+  /// its own transaction around [enqueue]: the sender holds the lock while it reads the
+  /// database, so the two would wait for each other.
+  Future<OutboxEntry> enqueue(
+    OutboxRequest request, {
+    Future<void> Function()? local,
+  }) async {
+    final entry = await _lock.run(
+      () => _db.transaction(() async {
+        await local?.call();
+        return _store(request);
+      }),
+    );
     _changed();
     _sender.pumpInBackground();
     return entry;

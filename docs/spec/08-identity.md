@@ -857,7 +857,11 @@ Operations and rules of the console session (M6-01, docs/DECISIONS.md D-M6-01-1 
   and TV mode ([25-visualization.md](25-visualization.md), section 6.6) ask every
   `viz.live_poll_interval` while their tab is visible, so a console left open on them stays
   logged in until `auth.console_session_max_age`; the idle end applies once no request arrives
-  any more, for example while the tab is hidden. Reason: TV mode is a screen nobody touches, in the session of a
+  any more, for example while the tab is hidden. The console warns before an end (WCAG 2.2.1,
+  addendum of 2026-11-30, #694): it counts every answered request as activity and, before the
+  idle end (`idle_timeout_seconds` of `getConsoleSession` after the last one), shows a banner
+  with "Stay signed in", which reads the session and so keeps it and the open page; before
+  `expires_at` the banner says that the session cannot be extended. Reason: TV mode is a screen nobody touches, in the session of a
   person (R-VZ-09); the session on such a screen reads what the person may read (threat T-VZ-04),
   and every administration still needs a fresh step-up.
 - "View as person" from the console is stored on the session ([07-permissions.md](07-permissions.md),

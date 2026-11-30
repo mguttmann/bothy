@@ -580,7 +580,8 @@ void main() {
         {for (final p in prefs) p.targetId: (p.level, p.version.value)},
         {
           channel: (NotificationLevel.mentions, 3),
-          kept: (NotificationLevel.all, 1),
+          // A local write keeps the version; a new row starts at 0 (#1278).
+          kept: (NotificationLevel.all, 0),
         },
       );
       await host.dispose(tester);
@@ -676,6 +677,179 @@ void main() {
       );
       final rules = (await tester.runAsync(host.db.personalDao.quietHours))!;
       expect(rules.single.id.value, ruleId);
+      await host.dispose(tester);
+    });
+
+    const channelId = '0192f4a0-7b1c-72d4-8bae-7661d2b2f203';
+    const serverLevel = NotificationPreference(
+      targetKind: NotificationTargetKind.channel,
+      targetId: channelId,
+      level: NotificationLevel.mentions,
+      version: ResourceVersion(3),
+    );
+    final serverLevels = (
+      200,
+      {
+        'items': [
+          {
+            'target_kind': 'channel',
+            'target_id': channelId,
+            'level': 'mentions',
+            'version': 3,
+          },
+        ],
+      },
+    );
+
+    testWidgets('a refused inherit brings back the level the server stores '
+        '(#1278)', (tester) async {
+      host = await ColumnHost.open(tester);
+      final w = writer();
+      await tester.runAsync(
+        () => host.db.personalDao.upsertNotificationPreferenceIfNewer(
+          serverLevel,
+        ),
+      );
+      await tester.runAsync(
+        () => w.inherit(NotificationTargetKind.channel, channelId),
+      );
+      expect(
+        await tester.runAsync(host.db.personalDao.notificationPreferences),
+        isEmpty,
+      );
+      final executors = OutboxExecutors();
+      NotifyOps.register(
+        executors,
+        routed(
+          RouteAdapter({
+            'DELETE /me/notification-preferences/channel/$channelId': refusal,
+            'GET /me/notification-preferences': serverLevels,
+          }),
+        ),
+        host.db,
+      );
+      final entry = (await tester.runAsync(host.db.outboxDao.allEntries))!
+          .single;
+      expect(entry.kind, NotifyOps.deleteNotificationPreference);
+      expect(await sendFailing(tester, executors, entry), isA<DioException>());
+      final prefs = (await tester.runAsync(
+        host.db.personalDao.notificationPreferences,
+      ))!;
+      expect(
+        (prefs.single.level, prefs.single.version.value),
+        (NotificationLevel.mentions, 3),
+      );
+      await host.dispose(tester);
+    });
+
+    testWidgets('a refused quiet hours delete brings back the rule the server '
+        'stores (#1278)', (tester) async {
+      host = await ColumnHost.open(tester);
+      final w = writer();
+      final existing = rule();
+      await tester.runAsync(
+        () => host.db.personalDao.upsertQuietHoursIfNewer(existing),
+      );
+      await tester.runAsync(() => w.deleteQuietHours(existing.id));
+      expect(await tester.runAsync(host.db.personalDao.quietHours), isEmpty);
+      final executors = OutboxExecutors();
+      NotifyOps.register(
+        executors,
+        routed(
+          RouteAdapter({
+            'DELETE /me/quiet-hours/${existing.id.value}': refusal,
+            'GET /me/quiet-hours': (
+              200,
+              {
+                'items': [
+                  {
+                    'id': existing.id.value,
+                    'weekdays': 0x1f,
+                    'start_local': '19:00',
+                    'end_local': '07:00',
+                    'enabled': true,
+                    'version': 3,
+                  },
+                ],
+              },
+            ),
+          }),
+        ),
+        host.db,
+      );
+      final entry = (await tester.runAsync(host.db.outboxDao.allEntries))!
+          .single;
+      expect(entry.kind, NotifyOps.deleteQuietHoursRule);
+      expect(await sendFailing(tester, executors, entry), isA<DioException>());
+      final rules = (await tester.runAsync(host.db.personalDao.quietHours))!;
+      expect(rules.single.id, existing.id);
+      await host.dispose(tester);
+    });
+
+    testWidgets('after a refused level write whose restore failed, refresh '
+        'brings back the server row of the same version (#1278)', (
+      tester,
+    ) async {
+      host = await ColumnHost.open(tester);
+      final w = writer();
+      await tester.runAsync(
+        () => host.db.personalDao.upsertNotificationPreferenceIfNewer(
+          serverLevel,
+        ),
+      );
+      await tester.runAsync(
+        () => w.setLevel(
+          NotificationTargetKind.channel,
+          channelId,
+          NotificationLevel.mute,
+        ),
+      );
+      var prefs = (await tester.runAsync(
+        host.db.personalDao.notificationPreferences,
+      ))!;
+      expect(
+        (prefs.single.level, prefs.single.version.value),
+        (NotificationLevel.mute, 3),
+        reason: 'the local write keeps the version',
+      );
+      // Refused, and offline for the restore: the entry stays failed.
+      final executors = OutboxExecutors();
+      NotifyOps.register(
+        executors,
+        routed(
+          RouteAdapter({
+            'PUT /me/notification-preferences/channel/$channelId': refusal,
+          }),
+        ),
+        host.db,
+      );
+      final entry = (await tester.runAsync(host.db.outboxDao.allEntries))!
+          .single;
+      expect(await sendFailing(tester, executors, entry), isA<DioException>());
+      await tester.runAsync(
+        () => host.db.outboxDao.markState(entry.id, OutboxState.failed),
+      );
+      prefs = (await tester.runAsync(
+        host.db.personalDao.notificationPreferences,
+      ))!;
+      expect(prefs.single.level, NotificationLevel.mute);
+      await tester.runAsync(
+        () => w.refresh(
+          routed(
+            RouteAdapter({
+              'GET /me/notification-preferences': serverLevels,
+              'GET /me/quiet-hours': (200, {'items': <Object?>[]}),
+            }),
+          ),
+        ),
+      );
+      prefs = (await tester.runAsync(
+        host.db.personalDao.notificationPreferences,
+      ))!;
+      expect(
+        (prefs.single.level, prefs.single.version.value),
+        (NotificationLevel.mentions, 3),
+      );
       await host.dispose(tester);
     });
   });

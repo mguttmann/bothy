@@ -50,7 +50,7 @@ deps:
   noise:      { canUse: [v-noise] }
   cmd:        { anyProjectDeps: true, canUse: [v-sys] }
   clocktest:  { mayDependOn: [clock] }
-  config:     { canUse: [v-yaml] }
+  config:     { canUse: [v-yaml, v-sys] }
   state:      { canUse: [v-sys] }
   hostos:     { canUse: [v-sys] }
   hostostest: { mayDependOn: [hostos] }

@@ -67,6 +67,7 @@ class ImagePreview extends ConsumerWidget {
     final bytes = result is Downloaded
         ? ref.watch(cachedBytesProvider(result.file.path)).value
         : null;
+    final failure = result == null ? null : downloadResultText(l, result);
     final Widget body = switch (result) {
       Downloaded() when bytes != null => Image.memory(
         bytes,
@@ -77,12 +78,7 @@ class ImagePreview extends ConsumerWidget {
         semanticLabel: l.fileImageOpen(file.originalName),
         gaplessPlayback: true,
       ),
-      DownloadNotReady() => label(l.fileStateChecking),
-      DownloadBlocked() => label(l.fileStateBlocked),
-      DownloadDamaged() => label(l.fileDownloadDamaged),
-      DownloadFailed(:final code) => label(
-        l.fileDownloadFailed(uploadFailureText(l, code)),
-      ),
+      _ when failure != null => label(failure),
       _ => SizedBox.square(
         dimension: size.extent / 2,
         child: Semantics(
@@ -166,12 +162,9 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
                       semanticLabel: dsIsolate(widget.file.originalName),
                     ),
                   ),
-                  DownloadDamaged() => Text(l.fileDownloadDamaged),
-                  DownloadNotReady() => Text(l.fileStateChecking),
-                  DownloadBlocked() => Text(l.fileStateBlocked),
-                  DownloadFailed(:final code) => Text(
-                    l.fileDownloadFailed(uploadFailureText(l, code)),
-                  ),
+                  final DownloadResult r
+                      when downloadResultText(l, r) != null =>
+                    Text(downloadResultText(l, r)!),
                   _ => const Center(child: CircularProgressIndicator()),
                 },
               ),
@@ -205,13 +198,7 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
                         Downloaded() => l.fileSaved(
                           dsIsolate(widget.file.originalName),
                         ),
-                        DownloadCancelled() => null,
-                        DownloadDamaged() => l.fileDownloadDamaged,
-                        DownloadNotReady() => l.fileStateChecking,
-                        DownloadBlocked() => l.fileStateBlocked,
-                        DownloadFailed(:final code) => l.fileDownloadFailed(
-                          uploadFailureText(l, code),
-                        ),
+                        _ => downloadResultText(l, result),
                       },
                     );
                   },

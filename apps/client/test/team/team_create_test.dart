@@ -8,8 +8,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:api_client/api_client.dart' as wire;
+import 'package:client/app/providers/person.dart';
 import 'package:client/menus/space_menu.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/team/providers.dart';
 import 'package:client/team/team_port.dart';
 import 'package:client/thread/providers.dart';
