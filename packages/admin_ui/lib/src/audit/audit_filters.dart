@@ -23,6 +23,7 @@ String auditResultText(AppLocalizations l, AuditResult result) =>
       AuditResult.allow => l.auditResultAllow,
       AuditResult.deny => l.auditResultDeny,
       AuditResult.error => l.auditResultError,
+      AuditResult.unknown => l.adminUnknownValue,
     };
 
 /// The filter bar. [actions] are the action IDs offered as suggestions of the action field
@@ -216,11 +217,12 @@ class _AuditFiltersState extends State<AuditFilters> {
           items: [
             DropdownMenuItem(child: Text(l.auditResultAll)),
             for (final r in AuditResult.values)
-              DropdownMenuItem(
-                key: ValueKey('audit.filter.result.${r.name}'),
-                value: r,
-                child: Text(auditResultText(l, r)),
-              ),
+              if (r != AuditResult.unknown)
+                DropdownMenuItem(
+                  key: ValueKey('audit.filter.result.${r.name}'),
+                  value: r,
+                  child: Text(auditResultText(l, r)),
+                ),
           ],
           onChanged: (r) {
             setState(() => _result = r);

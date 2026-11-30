@@ -146,6 +146,24 @@ void main() {
     expect(adapter.requests.single.uri.queryParameters['decision'], 'error');
   });
 
+  test(
+    'a decision of a newer server stays unknown, never allowed (#1206)',
+    () async {
+      serve(
+        (_) => _json({
+          'items': [
+            {..._event, 'decision': 'escalated'},
+          ],
+        }),
+      );
+      final page = await repository.auditEvents(
+        const AuditFilter(),
+        purpose: 'p',
+      );
+      expect(page.items.single.result, AuditResult.unknown);
+    },
+  );
+
   test('a refusal arrives as SelfActionFailed with the problem', () async {
     serve(
       (_) => _json({

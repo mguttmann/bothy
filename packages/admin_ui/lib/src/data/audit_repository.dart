@@ -27,6 +27,10 @@ enum AuditResult {
 
   /// The action failed.
   error,
+
+  /// A decision of a newer server this build cannot name; never read as allowed and never
+  /// sent as a filter (issue #1206).
+  unknown,
 }
 
 /// One audit entry (`AuditEvent`) as the screens show it.
@@ -263,6 +267,7 @@ final class ApiAuditRepository implements AuditRepository {
         AuditResult.allow => AuditDecision.allow,
         AuditResult.deny => AuditDecision.deny,
         AuditResult.error => AuditDecision.error,
+        AuditResult.unknown => throw ArgumentError.value(filter.result),
       },
       resourceKind: filter.resourceKind,
       resourceId: filter.resourceId,
@@ -377,9 +382,10 @@ final class ApiAuditRepository implements AuditRepository {
     actorId: e.actorPrincipalId,
     action: e.action,
     result: switch (e.decision) {
+      AuditDecision.allow => AuditResult.allow,
       AuditDecision.deny => AuditResult.deny,
       AuditDecision.error => AuditResult.error,
-      _ => AuditResult.allow,
+      _ => AuditResult.unknown,
     },
     denyReason: e.denyReason,
     resourceKind: e.resourceKind,
