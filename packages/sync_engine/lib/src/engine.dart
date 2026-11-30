@@ -42,6 +42,7 @@ import 'stats/stats_subscription.dart';
 import 'status_events.dart';
 import 'sync_events.dart';
 import 'typing_throttle.dart';
+import 'wire.dart' show readStateFromJson;
 
 /// The run states that end a run (04 11.3 item 6).
 const Set<String> _endStates = {'completed', 'failed', 'cancelled'};
@@ -144,10 +145,20 @@ final class SyncEngine {
     final rnd = random ?? SystemRandomSource();
     final api = auth.api;
     final executors = OutboxExecutors();
-    MessageOps.register(executors, api);
-    PersonalOps.register(executors, api);
-    registerExecutors?.call(executors, api);
     late final CatchUpListener catchUp;
+    MessageOps.register(executors, api);
+    // The one executor of each personal write; it stores the answer here (#1632).
+    PersonalOps.register(
+      executors,
+      api,
+      store: PersonalWriteStore(
+        readState: (json) async {
+          await store.personalDao.applyReadState(readStateFromJson(json));
+        },
+        draftResult: (json) => catchUp.applyDraftPutResult(json),
+      ),
+    );
+    registerExecutors?.call(executors, api);
     final outbox = Outbox(
       db: store,
       executors: executors,

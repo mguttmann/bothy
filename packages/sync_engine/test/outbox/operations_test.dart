@@ -3,6 +3,7 @@
 // The executors of the message and personal operations call the generated client with the
 // entry's ID (04 5.1, 5.2) over a fake network.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -93,11 +94,12 @@ final class _Adapter implements HttpClientAdapter {
 void main() {
   late Harness h;
   late _Adapter adapter;
+  late ApiClient api;
 
   setUp(() {
     h = Harness.open();
     adapter = _Adapter();
-    final api = createApiClient(
+    api = createApiClient(
       baseUrl: Uri.parse('https://chat.example.com'),
       traceContext: () => TraceContext(
         traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
@@ -305,6 +307,14 @@ void main() {
     );
     expect(
       lanes.laneOf(entry(PersonalOps.putReadState, '{}')),
+      'read:${threadA.value}',
+    );
+    expect(
+      lanes.laneOf(entry(PersonalOps.putThreadDraft, '{}')),
+      'thread:${threadA.value}',
+    );
+    expect(
+      lanes.laneOf(entry(PersonalOps.deleteThreadDraft, '{}')),
       'thread:${threadA.value}',
     );
     expect(
@@ -326,5 +336,186 @@ void main() {
       'message:m1',
     );
     expect(lanes.laneOf(entry('unknown', '{}', thread: false)), 'global');
+  });
+
+  group('personal writes never hold back a message (#1632)', () {
+    final readAnswer = {
+      'thread_id': threadA.value,
+      'channel_id': _messageId,
+      'last_read_seq': 42,
+      'mention_count': 0,
+      'version': 3,
+    };
+    final draftAnswer = {
+      'draft': {
+        'id': _messageId,
+        'channel_id': _messageId,
+        'thread_id': threadA.value,
+        'content_md': 'Draft for Robin',
+        'file_ids': <Object>[],
+        'version': 1,
+      },
+      'overwrote_newer': false,
+    };
+
+    Future<OutboxEntry> enqueue(String kind, Map<String, Object?> payload) =>
+        h.outbox.enqueue(
+          OutboxRequest(kind: kind, threadId: threadA, payload: payload),
+        );
+
+    List<String> requests() => [
+      for (final r in adapter.seen) '${r.method} ${r.path}',
+    ];
+
+    final message = 'POST /threads/${threadA.value}/messages';
+    final draft = 'PUT /threads/${threadA.value}/draft';
+
+    test(
+      'a read state write in backoff does not hold back a message',
+      () async {
+        adapter.answers.add((503, null));
+        final read = await enqueue(PersonalOps.putReadState, {
+          'last_read_seq': 42,
+        });
+        await h.outbox.start();
+        await settle();
+        expect((await h.entry(read.id))!.state, OutboxState.waiting);
+
+        final sent = await enqueue(MessageOps.createMessage, {
+          'content_md': 'Hello Sam',
+        });
+        adapter.answers.add((201, _message(sent.id)));
+        await settle();
+        expect(requests().last, message);
+        expect(await h.entry(sent.id), isNull, reason: 'confirmed');
+
+        adapter.answers.add((200, readAnswer));
+        await h.time.advance(const Duration(minutes: 6));
+        expect(
+          await h.entry(read.id),
+          isNull,
+          reason: 'sent after its backoff',
+        );
+      },
+    );
+
+    test('a draft write in backoff leaves the outbox when a send with clear_draft is stored', () async {
+      adapter.answers.add((503, null));
+      final put = await enqueue(PersonalOps.putThreadDraft, {
+        'content_md': 'Draft for Robin',
+      });
+      await h.outbox.start();
+      await settle();
+      expect((await h.entry(put.id))!.state, OutboxState.waiting);
+
+      final sent = await enqueue(MessageOps.createMessage, {
+        'content_md': 'Draft for Robin',
+        'clear_draft': true,
+      });
+      adapter.answers.add((201, _message(sent.id)));
+      await settle();
+      expect(await h.entry(put.id), isNull, reason: 'ended by the send');
+      expect(await h.entry(sent.id), isNull, reason: 'confirmed');
+      await h.time.advance(const Duration(minutes: 6));
+      // The draft never reaches the server after the send that deleted it there.
+      expect(requests(), [draft, message]);
+    });
+
+    test('a draft write in backoff lets a message without clear_draft pass and goes after it', () async {
+      adapter.answers.add((503, null));
+      final put = await enqueue(PersonalOps.putThreadDraft, {
+        'content_md': 'Draft for Robin',
+      });
+      await h.outbox.start();
+      await settle();
+
+      final voice = await enqueue(MessageOps.createMessage, {
+        'content_md': 'A voice note',
+      });
+      adapter.answers.add((201, _message(voice.id)));
+      await settle();
+      expect(await h.entry(voice.id), isNull, reason: 'not held back');
+      expect((await h.entry(put.id))!.state, OutboxState.waiting);
+
+      adapter.answers.add((200, draftAnswer));
+      await h.time.advance(const Duration(minutes: 6));
+      expect(await h.entry(put.id), isNull);
+      expect(requests(), [draft, message, draft]);
+    });
+
+    test('a draft write in flight that must retry leaves the outbox for a send with clear_draft', () async {
+      final answer = Completer<OutboxResponse>();
+      final drafts = ScriptedExecutor()..then([answer]);
+      final messages = ScriptedExecutor();
+      h.executors
+        ..register(
+          PersonalOps.putThreadDraft,
+          drafts.call,
+          endedByClearDraft: true,
+        )
+        ..register(MessageOps.createMessage, messages.call);
+      final put = await enqueue(PersonalOps.putThreadDraft, {
+        'content_md': 'Draft for Robin',
+      });
+      await h.outbox.start();
+      await settle();
+      expect(drafts.inFlight, 1);
+      final sent = await enqueue(MessageOps.createMessage, {
+        'content_md': 'Draft for Robin',
+        'clear_draft': true,
+      });
+      await settle();
+      expect((await h.entry(put.id))!.state, OutboxState.sending);
+      expect(messages.calls, isEmpty, reason: 'the lane is busy');
+
+      answer.completeError(problem(503, 'unavailable'));
+      await settle();
+      expect(await h.entry(put.id), isNull, reason: 'no retry before the send');
+      expect(messages.ids, [sent.id]);
+      await h.time.advance(const Duration(minutes: 6));
+      expect(drafts.calls, hasLength(1));
+    });
+
+    test('a draft write queued after a send waits for it', () async {
+      final sent = await enqueue(MessageOps.createMessage, {
+        'content_md': 'Hello Sam',
+        'clear_draft': true,
+      });
+      final put = await enqueue(PersonalOps.putThreadDraft, {
+        'content_md': 'Next draft',
+      });
+      adapter.answers
+        ..add((503, null))
+        ..add((201, _message(sent.id)))
+        ..add((200, draftAnswer));
+      await h.outbox.start();
+      await settle();
+      expect((await h.entry(put.id))!.state, OutboxState.pending);
+      await h.time.advance(const Duration(minutes: 6));
+      expect(await h.entry(put.id), isNull);
+      expect(requests(), [message, message, draft]);
+    });
+
+    test('the executors hand the answers to the store', () async {
+      final reads = <Map<String, Object?>>[];
+      final drafts = <Map<String, Object?>>[];
+      PersonalOps.register(
+        h.executors,
+        api,
+        store: PersonalWriteStore(
+          readState: (json) async => reads.add(json),
+          draftResult: (json) async => drafts.add(json),
+        ),
+      );
+      adapter.answers
+        ..add((200, readAnswer))
+        ..add((200, draftAnswer));
+      await send(PersonalOps.putReadState, {'last_read_seq': 42});
+      await send(PersonalOps.putThreadDraft, {'content_md': 'Draft for Robin'});
+      expect(reads.single['version'], 3);
+      expect(reads.single['last_read_seq'], 42);
+      expect((drafts.single['draft']! as Map)['content_md'], 'Draft for Robin');
+      expect(drafts.single['overwrote_newer'], isFalse);
+    });
   });
 }

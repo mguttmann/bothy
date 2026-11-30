@@ -750,7 +750,14 @@ the entry the sidebar lists ([15-client-architecture.md](15-client-architecture.
    (`client_msg_id` for messages, `client_interaction_id` for interactions,
    `Idempotency-Key` for everything else), a timestamp and the expected version where needed.
 2. The outbox is strictly FIFO per thread. The client sends the next entry of a thread only
-   after the response to the previous one. Different threads run in parallel.
+   after the response to the previous one. Different threads run in parallel. Addendum of
+   2026-11-30 (#1632): the read state writes of a thread (`putReadState`, "mark as unread")
+   form a FIFO lane of their own, so their order among themselves stays (section 14) and a
+   message never waits behind them. The draft writes of a thread stay in its lane, because a
+   send with `clear_draft` ends the draft written before it and not the one written after it;
+   when such a send is stored, the draft writes ahead of it that wait leave the outbox (the send
+   deletes that draft on the server anyway), one in flight is not retried, and a draft write
+   that waits for its next retry lets the other entries behind it go first.
 3. The interface shows waiting messages at once with the state "sending" at the position
    after the last confirmed `thread_seq`.
 4. Retry on a network error, a timeout, `5xx` and `429`: backoff with full jitter

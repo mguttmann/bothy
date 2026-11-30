@@ -86,7 +86,6 @@ void main() {
         storeThread: (_) async {},
         storeReadState: (_, {required reset}) async {},
         applyPin: (_, {required pinned}) async {},
-        storeDraftResult: (_) async {},
       ),
     );
     final entry = OutboxEntry(

@@ -28,7 +28,9 @@ import 'op_payload.dart';
 /// M4-41) shares the lane of the forum's new posts, so a draft write queued before a send goes
 /// out before it. A new post sent with `clear_draft` (payload member `clear_draft`) has the
 /// server delete the person's draft of the forum in the transaction of the first message (04 14;
-/// docs/decisions.d/M4-41.md), so no `deleteChannelDraft` follows a send. While such an entry
+/// docs/decisions.d/M4-41.md), so no `deleteChannelDraft` follows a send, and the draft writes
+/// of the lane that wait leave the outbox when the send is stored (`endedByClearDraft`, #1632),
+/// so one in backoff never holds it back. While such an entry
 /// waits, `storeDraftPutResult` of `sync_engine` stores no draft of the forum: it reads the
 /// members `clear_draft` and `channel_id` of this payload (FIX-COMPOSER-DRAFT-LOST, FIX-CDL/9).
 ///
@@ -106,36 +108,46 @@ abstract final class ThreadOps {
       return OutboxResponse(status: response.statusCode, body: created);
     }, lane: _lane);
     registry
-      ..register(putChannelDraft, (e, ctx) async {
-        final p = ChannelDraftPayload.fromJson(decodePayload(e.payload));
-        final response = await prefs.putChannelDraft(
-          channelId: p.channelId,
-          draftPut: DraftPut((b) {
-            b.contentMd = p.contentMd;
-            if (p.baseVersion case final base?) b.baseVersion = base;
-          }),
-          extra: ctx.extra,
-        );
-        final data = response.data;
-        if (data != null && storeDraft != null) {
-          final json = api.serializers.serializeWith(
-            DraftPutResult.serializer,
-            data,
+      ..register(
+        putChannelDraft,
+        (e, ctx) async {
+          final p = ChannelDraftPayload.fromJson(decodePayload(e.payload));
+          final response = await prefs.putChannelDraft(
+            channelId: p.channelId,
+            draftPut: DraftPut((b) {
+              b.contentMd = p.contentMd;
+              if (p.baseVersion case final base?) b.baseVersion = base;
+            }),
+            extra: ctx.extra,
           );
-          // 04 14: the answer reports `overwrote_newer`; the app shows a notice.
-          if (json is Map) await storeDraft(json.cast<String, Object?>());
-        }
-        return OutboxResponse(status: response.statusCode, body: data);
-      }, lane: _lane)
-      ..register(deleteChannelDraft, (e, ctx) async {
-        final response = await prefs.deleteChannelDraft(
-          channelId: DeleteChannelDraftPayload.fromJson(
-            decodePayload(e.payload),
-          ).channelId,
-          extra: ctx.extra,
-        );
-        return OutboxResponse(status: response.statusCode);
-      }, lane: _lane);
+          final data = response.data;
+          if (data != null && storeDraft != null) {
+            final json = api.serializers.serializeWith(
+              DraftPutResult.serializer,
+              data,
+            );
+            // 04 14: the answer reports `overwrote_newer`; the app shows a notice.
+            if (json is Map) await storeDraft(json.cast<String, Object?>());
+          }
+          return OutboxResponse(status: response.statusCode, body: data);
+        },
+        lane: _lane,
+        endedByClearDraft: true,
+      )
+      ..register(
+        deleteChannelDraft,
+        (e, ctx) async {
+          final response = await prefs.deleteChannelDraft(
+            channelId: DeleteChannelDraftPayload.fromJson(
+              decodePayload(e.payload),
+            ).channelId,
+            extra: ctx.extra,
+          );
+          return OutboxResponse(status: response.statusCode);
+        },
+        lane: _lane,
+        endedByClearDraft: true,
+      );
   }
 
   static String _lane(OutboxEntry e) => laneOf(

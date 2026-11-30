@@ -84,6 +84,51 @@ void main() {
     },
   );
 
+  test('the engine registers the one read state and draft executor, which stores the answers '
+      '(#1632)', () async {
+    await withScenario((server, w, client) async {
+      await client.start();
+      final thread = ThreadId.parse(w.releaseNotes);
+      final posted = w.post(w.sam, w.releaseNotes, 'Read me, Alex');
+      final seq = posted['thread_seq']! as int;
+      await waitFor(
+        'message',
+        () async =>
+            (await client.messages(w.releaseNotes))
+                .any((m) => m.threadSeq == seq),
+      );
+      // Without the events only the executors' answers can store the two rows.
+      server.faults.holdDispatches();
+      await client.engine.outbox.enqueue(
+        OutboxRequest(
+          kind: PersonalOps.putReadState,
+          threadId: thread,
+          payload: {'last_read_seq': seq},
+        ),
+      );
+      await client.engine.outbox.enqueue(
+        OutboxRequest(
+          kind: PersonalOps.putThreadDraft,
+          threadId: thread,
+          payload: {'content_md': 'Draft for Robin'},
+        ),
+      );
+      await waitFor('confirmed', () async => (await client.outbox()).isEmpty);
+      expect(
+        (await client.db.personalDao.readState(thread))?.lastReadSeq,
+        ThreadSeq(seq),
+      );
+      expect(
+        [
+          for (final d in await client.db.personalDao.allDrafts())
+            if (d.threadId == thread) d.contentMd,
+        ],
+        ['Draft for Robin'],
+      );
+      server.faults.releaseDispatches();
+    });
+  });
+
   test('a run that ended during a gap closed by resync_required drops its document', () async {
     await withScenario((server, w, client) async {
       await client.start();

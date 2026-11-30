@@ -274,9 +274,15 @@ A refused `putReadState`, `putThreadDraft` or `deleteThreadDraft` without depend
 become `failed`: no view shows it, so the row is deleted and the refusal logged.
 
 - One worker per FIFO lane sends the oldest entry and the next only after the response (04 13.2
-  item 2). The lane is the thread, or the lane the executor names for writes outside a thread
-  (`setting:<key>`, `message:<id>`, the client's `upload:<channel id>`); lanes run in parallel, bounded only by the
-  HTTP client's connection limit. An entry goes no later than the oldest entry that waits for
+  item 2). The lane is the thread, or the lane the executor names (`setting:<key>`,
+  `message:<id>`, the client's `upload:<channel id>`, and `read:<thread>` for `putReadState` and
+  the app's `markThreadUnread`, so a read state write in backoff never holds back a message);
+  lanes run in parallel, bounded only by the HTTP client's connection limit. The draft writes
+  (`putThreadDraft`, `deleteThreadDraft`, the app's channel drafts; registered with
+  `endedByClearDraft`) stay in the lane of their thread or forum: storing a send with
+  `clear_draft` drops the ones ahead of it that wait (also one in backoff), one in flight is
+  dropped instead of retried when its answer asks for a retry, and a draft write that waits for
+  its next retry lets the other entries of its lane go first (#1632). An entry goes no later than the oldest entry that waits for
   it, also through other lanes, so a replacement at the end of a lane never waits behind its
   own dependent.
 - An entry with `depends_on` (a message after its uploads) waits until each of them is confirmed;
@@ -347,7 +353,9 @@ executors.register(
 
 Registered by this package: `MessageOps.register` (`createMessage`, `updateMessage`,
 `deleteMessage`, `addReaction`, `removeReaction`) and `PersonalOps.register` (`putReadState`,
-`putThreadDraft`, `deleteThreadDraft`, `putMySetting`, `deleteMySetting`). M4-21 adds the
+`putThreadDraft`, `deleteThreadDraft`, `putMySetting`, `deleteMySetting`); the engine passes a
+`PersonalWriteStore`, so the answer of `putReadState` and of `putThreadDraft` (with
+`overwrote_newer`) is stored at once, and the app registers no second executor for them. M4-21 adds the
 interactions and commands, M4-22 the uploads. An app registers its own writes with the
 `registerExecutors` argument of `SyncEngine.create` (M4-19: `putMySidebarSpace` and
 `createThread` of `apps/client/lib/sync/`; M4-51: `putMySidebarChannel`).

@@ -65,7 +65,8 @@ export 'src/outbox/executors.dart'
         OutboxResponse,
         decodePayload;
 export 'src/outbox/operations/message_ops.dart' show MessageOps;
-export 'src/outbox/operations/personal_ops.dart' show PersonalOps;
+export 'src/outbox/operations/personal_ops.dart'
+    show PersonalOps, PersonalWriteStore;
 export 'src/outbox/outbox.dart' show Outbox;
 export 'src/outbox/sender.dart' show OutboxConfirmationHook, OutboxTimerFactory;
 export 'src/ports.dart';

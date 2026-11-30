@@ -372,7 +372,7 @@ and has ports for clock, network status, transport (WebSocket, HTTP) and login.
 | `CatchUp` | apply pages, store `cursor` frames, `catchup.complete`, `resync_required` |
 | `Dispatcher` | apply durable events (one transaction per page or per live event), version rule, echo of the outbox, access removal |
 | `Fetcher` | REST: snapshot, thread pages (backward from the newest `thread_seq`), filling gaps, run document, files |
-| `Outbox` | sending per thread strictly FIFO, threads in parallel; retry, error classes |
+| `Outbox` | sending per thread strictly FIFO, threads in parallel (read state and draft writes as in 04 13.2 item 2); retry, error classes |
 | `FocusManager` | report visible threads to the gateway (at most `sync.max_focused_threads`) |
 | `RunStore` | run documents in memory; patches according to RFC 6902 (`add`, `replace`, `remove`), rule from [04](04-sync-protocol.md) section 11.3 item 4 |
 | `EphemeralStore` | typing (`sync.typing_ttl`), agent presence |
