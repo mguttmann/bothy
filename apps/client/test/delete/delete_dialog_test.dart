@@ -7,12 +7,13 @@
 
 import 'dart:async';
 
+import 'package:client/app/api_failure.dart';
 import 'package:client/delete/delete_dialog.dart';
 import 'package:client/delete/delete_port.dart';
-import 'package:client/new_project/new_project_flow.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l10n/l10n.dart' show problemText;
 
 import '../support/delete_fakes.dart';
 import '../support/widgets.dart';
@@ -110,7 +111,7 @@ void main() {
   ) async {
     final port = ScriptedDeletePort()
       ..infos.replaceRange(0, 1, [
-        const NewProjectFailure.offline(),
+        const ApiFailure.offline(),
         const DeletionView(messages: 3),
       ]);
     await open(tester, port, target: chat);
@@ -206,10 +207,7 @@ void main() {
     final port = ScriptedDeletePort()
       ..infos[0] = const DeletionView(chats: 1, folder: okFolder)
       ..deleteFailures.add(
-        const NewProjectFailure.problem(
-          'conflict',
-          reason: 'project_folder_refused',
-        ),
+        const ApiFailure.problem('conflict', reason: 'project_folder_refused'),
       );
     final results = <DeleteOutcome?>[];
     await open(tester, port, results: results);
@@ -227,6 +225,24 @@ void main() {
     ], everyElement(contains('key=key-1')));
     expect(results, hasLength(1));
   });
+
+  testWidgets(
+    'a failed delete that is no answer of the server still has a sentence',
+    (tester) async {
+      // D-DEL-UI-8 (a): before #1265 only the failure type of new_project had a sentence.
+      final port = ScriptedDeletePort()
+        ..infos[0] = const DeletionView(chats: 1)
+        ..deleteFailures.add(StateError('defect'));
+      final results = <DeleteOutcome?>[];
+      await open(tester, port, results: results);
+      await tester.tap(byKey('delete.confirm'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(byKey('delete.failure'), findsOneWidget);
+      expect(find.text(problemText(en, 'internal_error')), findsOneWidget);
+      expect(results, isEmpty);
+    },
+  );
 
   testWidgets('Cancel closes without a delete', (tester) async {
     final port = ScriptedDeletePort();

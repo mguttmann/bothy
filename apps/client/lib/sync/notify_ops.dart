@@ -12,6 +12,9 @@ import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
 
+import 'op_payload.dart';
+import 'optimistic_write.dart';
+
 /// The outbox operations of the notification settings and their payloads.
 ///
 /// | Kind | Payload | Lane |
@@ -52,7 +55,9 @@ abstract final class NotifyOps {
 
   /// Registers the five executors on [registry]; they call [api] and store the server's
   /// answer in [db] by the version rule, unless a later write of the same target waits in
-  /// the outbox (its answer follows, the row keeps the newer local state meanwhile).
+  /// the outbox (its answer follows, the row keeps the newer local state meanwhile). A write
+  /// the server refuses for good puts the local rows back to the server's state first
+  /// ([OptimisticWrite.orServerState]).
   static void register(
     OutboxExecutors registry,
     ApiClient api,
@@ -61,24 +66,30 @@ abstract final class NotifyOps {
     final prefs = api.getPreferencesApi();
     registry
       ..register(putNotificationPreference, (e, ctx) async {
-        final body = decodePayload(e.payload);
-        final until = body['muted_until'];
-        final response = await _orServerState(
+        final p = PutNotificationPreferencePayload.fromJson(
+          decodePayload(e.payload),
+        );
+        final response = await OptimisticWrite.orServerState(
           () => prefs.putNotificationPreference(
-            targetKind: _str(body, 'target_kind'),
-            targetId: _str(body, 'target_id'),
+            targetKind: p.target.kind.code,
+            targetId: p.target.id,
             notificationPreferencePut: wire.NotificationPreferencePut(
               (b) => b
-                ..level = wire.NotificationLevel.valueOf(_str(body, 'level'))
-                ..mutedUntil = until is String ? DateTime.parse(until) : null,
+                ..level = wire.NotificationLevel.valueOf(p.level.code)
+                ..mutedUntil = p.mutedUntil,
             ),
             extra: ctx.extra,
           ),
-          () => _restorePreference(api, db, e),
+          () => _restorePreference(api, db, e, p.target),
         );
         final pref = response.data;
         if (pref != null &&
-            !await _laterWriteWaits(db, e, _preferenceWrites, _targetOf)) {
+            !await OptimisticWrite.laterWriteWaits(
+              db,
+              e,
+              _preferenceWrites,
+              _targetOf,
+            )) {
           final json = api.serializers.serializeWith(
             wire.NotificationPreference.serializer,
             pref,
@@ -90,24 +101,28 @@ abstract final class NotifyOps {
           }
         }
         return OutboxResponse(status: response.statusCode, body: pref);
-      }, lane: (e) => 'notify:${_targetOf(e)}')
+      }, lane: (e) => 'notify:${lanePart(e, _targetKey)}')
       ..register(deleteNotificationPreference, (e, ctx) async {
-        final body = decodePayload(e.payload);
-        final response = await _orServerState(
+        final p = DeleteNotificationPreferencePayload.fromJson(
+          decodePayload(e.payload),
+        );
+        final response = await OptimisticWrite.orServerState(
           () => prefs.deleteNotificationPreference(
-            targetKind: _str(body, 'target_kind'),
-            targetId: _str(body, 'target_id'),
+            targetKind: p.target.kind.code,
+            targetId: p.target.id,
             extra: ctx.extra,
           ),
-          () => _restorePreference(api, db, e),
+          () => _restorePreference(api, db, e, p.target),
         );
         return OutboxResponse(status: response.statusCode);
-      }, lane: (e) => 'notify:${_targetOf(e)}')
+      }, lane: (e) => 'notify:${lanePart(e, _targetKey)}')
       ..register(createQuietHoursRule, (e, ctx) async {
-        final body = decodePayload(e.payload);
-        final response = await _orServerState(
+        final p = CreateQuietHoursRulePayload.fromJson(
+          decodePayload(e.payload),
+        );
+        final response = await OptimisticWrite.orServerState(
           () => prefs.createQuietHoursRule(
-            quietHoursRuleInput: _ruleInput(body),
+            quietHoursRuleInput: p.fields.input(),
             idempotencyKey: ctx.idempotencyKey,
             extra: ctx.extra,
           ),
@@ -115,37 +130,41 @@ abstract final class NotifyOps {
         );
         final rule = response.data!;
         // The local row under the entry's ID gives way to the server's rule.
-        await db.personalDao.deleteQuietHours(
-          QuietHoursId.parse(_str(body, 'local_id')),
-        );
+        await db.personalDao.deleteQuietHours(QuietHoursId.parse(p.localId));
         await _storeRule(api, db, rule);
         return OutboxResponse(
           status: response.statusCode,
           body: rule,
-          result: {'rule_id': rule.id},
+          result: {QuietHoursRuleIdPayload.ruleIdKey: rule.id},
         );
       }, lane: (_) => quietHoursLane)
       ..register(putQuietHoursRule, (e, ctx) async {
-        final body = decodePayload(e.payload);
-        final response = await _orServerState(
+        final p = PutQuietHoursRulePayload.fromJson(decodePayload(e.payload));
+        final response = await OptimisticWrite.orServerState(
           () => prefs.putQuietHoursRule(
-            ruleId: _str(body, 'rule_id'),
-            quietHoursRuleInput: _ruleInput(body),
+            ruleId: p.requireRuleId(),
+            quietHoursRuleInput: p.fields.input(),
             extra: ctx.extra,
           ),
           () => _restoreRules(api, db, e),
         );
         final rule = response.data;
         if (rule != null &&
-            !await _laterWriteWaits(db, e, _ruleWrites, _ruleOf)) {
+            !await OptimisticWrite.laterWriteWaits(
+              db,
+              e,
+              _ruleWrites,
+              _ruleOf,
+            )) {
           await _storeRule(api, db, rule);
         }
         return OutboxResponse(status: response.statusCode, body: rule);
       }, lane: (_) => quietHoursLane)
       ..register(deleteQuietHoursRule, (e, ctx) async {
-        final response = await _orServerState(
+        final p = QuietHoursRuleIdPayload.fromJson(decodePayload(e.payload));
+        final response = await OptimisticWrite.orServerState(
           () => prefs.deleteQuietHoursRule(
-            ruleId: _str(decodePayload(e.payload), 'rule_id'),
+            ruleId: p.requireRuleId(),
             extra: ctx.extra,
           ),
           () => _restoreRules(api, db, e),
@@ -154,68 +173,45 @@ abstract final class NotifyOps {
       }, lane: (_) => quietHoursLane);
   }
 
-  /// Runs the request [call]; when the server refuses it for good (the outbox keeps the entry
-  /// as failed, 04 13.2 item 5), [restore] first puts the local rows back to the server's
-  /// state, so D9 and the menus never show a value the server does not know. A failed
-  /// [restore] leaves the rows to the next refresh or event.
-  static Future<T> _orServerState<T>(
-    Future<T> Function() call,
-    Future<void> Function() restore,
-  ) async {
-    try {
-      return await call();
-    } on Object catch (error) {
-      final outcome = classify(error).outcome;
-      if (outcome == OutcomeClass.failed || outcome == OutcomeClass.conflict) {
-        try {
-          await restore();
-        } on Object {
-          // Offline or refused as well: the next refresh or event brings the server's state.
-        }
-      }
-      rethrow;
-    }
-  }
-
-  /// Puts the local level of the target of the refused [e] back to the server's, unless a
-  /// later write of the target waits (its answer decides).
+  /// Puts the local level of [target] of the refused [e] back to the server's, unless a later
+  /// write of the target waits (its answer decides).
   static Future<void> _restorePreference(
     ApiClient api,
     LocalDatabase db,
     OutboxEntry e,
+    NotificationTarget target,
   ) async {
-    if (await _laterWriteWaits(db, e, _preferenceWrites, _targetOf)) return;
-    final body = decodePayload(e.payload);
-    final kind = _str(body, 'target_kind');
-    final id = _str(body, 'target_id');
+    if (await OptimisticWrite.laterWriteWaits(
+      db,
+      e,
+      _preferenceWrites,
+      _targetOf,
+    )) {
+      return;
+    }
     final items =
         (await api.getPreferencesApi().listMyNotificationPreferences())
             .data!
             .items;
     NotificationPreference? server;
-    for (final p in items) {
-      final json = api.serializers.serializeWith(
-        wire.NotificationPreference.serializer,
-        p,
-      );
-      if (json is! Map) continue;
-      final pref = preferenceFromJson(json.cast<String, Object?>());
-      if (pref.targetKind.code == kind && pref.targetId == id) server = pref;
+    for (final pref in _preferences(api, items)) {
+      if (pref.targetKind == target.kind && pref.targetId == target.id) {
+        server = pref;
+      }
     }
+    // The row goes first: a row an older version of the app stored with a raised version
+    // would otherwise stay over the server's.
     await db.transaction(() async {
-      // The local row carries a raised version; it goes before the server's row is stored.
-      for (final local in await db.personalDao.notificationPreferences()) {
-        if (local.targetKind.code == kind && local.targetId == id) {
-          await db.personalDao.deleteNotificationPreferenceIfNewer(
-            local.targetKind,
-            id,
-            ResourceVersion(local.version.value + 1),
-          );
-        }
-      }
-      if (server != null) {
-        await db.personalDao.upsertNotificationPreferenceIfNewer(server);
-      }
+      await db.personalDao.restoreNotificationPreference(
+        target.kind,
+        target.id,
+        null,
+      );
+      await db.personalDao.restoreNotificationPreference(
+        target.kind,
+        target.id,
+        server,
+      );
     });
   }
 
@@ -228,16 +224,6 @@ abstract final class NotifyOps {
   ) async {
     final items =
         (await api.getPreferencesApi().listMyQuietHours()).data!.items;
-    final rules = <QuietHours>[];
-    for (final r in items) {
-      final json = api.serializers.serializeWith(
-        wire.QuietHoursRule.serializer,
-        r,
-      );
-      if (json is Map) {
-        rules.add(quietHoursFromJson(json.cast<String, Object?>()));
-      }
-    }
     final waiting = {
       for (final other in await db.outboxDao.allEntries())
         if (other.id != e.id &&
@@ -245,64 +231,57 @@ abstract final class NotifyOps {
             !other.state.isFinal)
           other.id,
     };
-    await db.transaction(() async {
-      for (final local in await db.personalDao.quietHours()) {
-        if (!waiting.contains(local.id.value)) {
-          await db.personalDao.deleteQuietHours(local.id);
-        }
-      }
-      for (final rule in rules) {
-        await db.personalDao.upsertQuietHoursIfNewer(rule);
-      }
-    });
+    await _replaceRules(db, _rules(api, items), keep: waiting);
   }
 
-  static wire.QuietHoursRuleInput _ruleInput(Map<String, Object?> body) =>
-      wire.QuietHoursRuleInput(
-        (b) => b
-          ..weekdays = body['weekdays']! as int
-          ..startLocal = _str(body, 'start_local')
-          ..endLocal = _str(body, 'end_local')
-          ..timeZone = body['time_zone'] as String?
-          ..enabled = body['enabled'] != false,
-      );
+  /// Replaces the stored quiet hours rules with the server's [rules] in one transaction; the
+  /// local rules of the IDs [keep] (creates that still wait) stay.
+  static Future<void> _replaceRules(
+    LocalDatabase db,
+    List<QuietHours> rules, {
+    Set<String> keep = const {},
+  }) => db.transaction(() async {
+    for (final local in await db.personalDao.quietHours()) {
+      if (!keep.contains(local.id.value)) {
+        await db.personalDao.deleteQuietHours(local.id);
+      }
+    }
+    for (final rule in rules) {
+      await db.personalDao.upsertQuietHoursIfNewer(rule);
+    }
+  });
+
+  static List<NotificationPreference> _preferences(
+    ApiClient api,
+    Iterable<wire.NotificationPreference> items,
+  ) => [
+    for (final p in items)
+      if (api.serializers.serializeWith(
+            wire.NotificationPreference.serializer,
+            p,
+          )
+          case final Map<Object?, Object?> json)
+        preferenceFromJson(json.cast<String, Object?>()),
+  ];
+
+  static List<QuietHours> _rules(
+    ApiClient api,
+    Iterable<wire.QuietHoursRule> items,
+  ) => [
+    for (final r in items)
+      if (api.serializers.serializeWith(wire.QuietHoursRule.serializer, r)
+          case final Map<Object?, Object?> json)
+        quietHoursFromJson(json.cast<String, Object?>()),
+  ];
 
   static Future<void> _storeRule(
     ApiClient api,
     LocalDatabase db,
     wire.QuietHoursRule rule,
   ) async {
-    final json = api.serializers.serializeWith(
-      wire.QuietHoursRule.serializer,
-      rule,
-    );
-    if (json is Map) {
-      await db.personalDao.upsertQuietHoursIfNewer(
-        quietHoursFromJson(json.cast<String, Object?>()),
-      );
+    for (final r in _rules(api, [rule])) {
+      await db.personalDao.upsertQuietHoursIfNewer(r);
     }
-  }
-
-  /// Whether an entry of one of [kinds] with the same key ([keyOf]) after [e] waits in the
-  /// outbox. [kinds] holds only kinds whose payload [keyOf] can read: the preference writes
-  /// and the quiet hours writes have different payloads and share the outbox.
-  static Future<bool> _laterWriteWaits(
-    LocalDatabase db,
-    OutboxEntry e,
-    Set<String> kinds,
-    String? Function(OutboxEntry) keyOf,
-  ) async {
-    final key = keyOf(e);
-    for (final other in await db.outboxDao.allEntries()) {
-      if (other.id == e.id ||
-          other.state.isFinal ||
-          other.createdAt.isBefore(e.createdAt) ||
-          !kinds.contains(other.kind)) {
-        continue;
-      }
-      if (keyOf(other) == key) return true;
-    }
-    return false;
   }
 
   static const Set<String> _preferenceWrites = {
@@ -315,19 +294,250 @@ abstract final class NotifyOps {
     deleteQuietHoursRule,
   };
 
-  static String _targetOf(OutboxEntry e) {
-    final body = decodePayload(e.payload);
-    return '${_str(body, 'target_kind')}:${_str(body, 'target_id')}';
-  }
+  static String _targetKey(Map<String, Object?> json) =>
+      NotificationTarget.fromJson(json).key;
+
+  static String _targetOf(OutboxEntry e) =>
+      _targetKey(decodePayload(e.payload));
 
   static String? _ruleOf(OutboxEntry e) =>
-      decodePayload(e.payload)['rule_id'] as String?;
+      QuietHoursRuleIdPayload.fromJson(decodePayload(e.payload)).ruleId;
 }
 
-String _str(Map<String, Object?> body, String name) {
-  final value = body[name];
-  if (value is! String) throw StateError('member $name is missing');
-  return value;
+/// The target of a level: the members `target_kind` and `target_id` of the payloads of
+/// `putNotificationPreference` and `deleteNotificationPreference`.
+final class NotificationTarget {
+  /// Creates the target [kind] [id].
+  const NotificationTarget(this.kind, this.id);
+
+  /// Reads the target members of [json].
+  factory NotificationTarget.fromJson(Map<String, Object?> json) =>
+      NotificationTarget(
+        NotificationTargetKind.fromCode(member<String>(json, 'target_kind')),
+        member<String>(json, 'target_id'),
+      );
+
+  /// The kind of the target.
+  final NotificationTargetKind kind;
+
+  /// The ID of the target.
+  final String id;
+
+  /// The key of the target's lane and of its later writes: `<kind>:<id>`.
+  String get key => '${kind.code}:$id';
+
+  /// The target members.
+  Map<String, Object?> toJson() => {'target_kind': kind.code, 'target_id': id};
+}
+
+/// The payload of `putNotificationPreference`: the [target], its [level] and [mutedUntil].
+final class PutNotificationPreferencePayload extends OpPayload {
+  /// Creates the payload.
+  const PutNotificationPreferencePayload(
+    this.target,
+    this.level, {
+    this.mutedUntil,
+  });
+
+  /// Reads the stored payload [json].
+  factory PutNotificationPreferencePayload.fromJson(Map<String, Object?> json) {
+    final until = optionalMember<String>(json, 'muted_until');
+    return PutNotificationPreferencePayload(
+      NotificationTarget.fromJson(json),
+      NotificationLevel.fromCode(member<String>(json, 'level')),
+      mutedUntil: until == null ? null : DateTime.parse(until),
+    );
+  }
+
+  /// The target.
+  final NotificationTarget target;
+
+  /// The level.
+  final NotificationLevel level;
+
+  /// The end of a mute (UTC), or null.
+  final DateTime? mutedUntil;
+
+  @override
+  String get kind => NotifyOps.putNotificationPreference;
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...target.toJson(),
+    'level': level.code,
+    'muted_until': ?mutedUntil?.toUtc().toIso8601String(),
+  };
+}
+
+/// The payload of `deleteNotificationPreference`: the [target] that inherits again.
+final class DeleteNotificationPreferencePayload extends OpPayload {
+  /// Creates the payload.
+  const DeleteNotificationPreferencePayload(this.target);
+
+  /// Reads the stored payload [json].
+  factory DeleteNotificationPreferencePayload.fromJson(
+    Map<String, Object?> json,
+  ) => DeleteNotificationPreferencePayload(NotificationTarget.fromJson(json));
+
+  /// The target.
+  final NotificationTarget target;
+
+  @override
+  String get kind => NotifyOps.deleteNotificationPreference;
+
+  @override
+  Map<String, Object?> toJson() => target.toJson();
+}
+
+/// The fields of a quiet hours rule in the payloads of its create and its edit.
+final class QuietHoursFields {
+  /// Creates the fields.
+  const QuietHoursFields({
+    required this.weekdays,
+    required this.startLocal,
+    required this.endLocal,
+    required this.enabled,
+    this.timeZone,
+  });
+
+  /// The fields of [rule].
+  factory QuietHoursFields.of(QuietHours rule) => QuietHoursFields(
+    weekdays: rule.weekdays,
+    startLocal: rule.startLocal,
+    endLocal: rule.endLocal,
+    timeZone: rule.timeZone,
+    enabled: rule.enabled,
+  );
+
+  /// Reads the fields of [json]; an absent `enabled` is true.
+  factory QuietHoursFields.fromJson(Map<String, Object?> json) =>
+      QuietHoursFields(
+        weekdays: member<int>(json, 'weekdays'),
+        startLocal: member<String>(json, 'start_local'),
+        endLocal: member<String>(json, 'end_local'),
+        timeZone: optionalMember<String>(json, 'time_zone'),
+        enabled: json['enabled'] != false,
+      );
+
+  /// The weekday mask, bit 0 on Monday.
+  final int weekdays;
+
+  /// The start, `HH:MM`.
+  final String startLocal;
+
+  /// The end, `HH:MM`.
+  final String endLocal;
+
+  /// The time zone, or null for the person's.
+  final String? timeZone;
+
+  /// Whether the rule applies.
+  final bool enabled;
+
+  /// The fields as members of a payload.
+  Map<String, Object?> toJson() => {
+    'weekdays': weekdays,
+    'start_local': startLocal,
+    'end_local': endLocal,
+    'time_zone': ?timeZone,
+    'enabled': enabled,
+  };
+
+  /// The API body of the fields.
+  wire.QuietHoursRuleInput input() => wire.QuietHoursRuleInput(
+    (b) => b
+      ..weekdays = weekdays
+      ..startLocal = startLocal
+      ..endLocal = endLocal
+      ..timeZone = timeZone
+      ..enabled = enabled,
+  );
+
+  /// The rule [id] at [version] with these fields.
+  QuietHours rule(QuietHoursId id, ResourceVersion version) => QuietHours(
+    id: id,
+    weekdays: weekdays,
+    startLocal: startLocal,
+    endLocal: endLocal,
+    timeZone: timeZone,
+    enabled: enabled,
+    version: version,
+  );
+}
+
+/// The payload of `createQuietHoursRule`: the [localId] of the rule shown meanwhile (the
+/// entry's ID) and its [fields].
+final class CreateQuietHoursRulePayload extends OpPayload {
+  /// Creates the payload.
+  const CreateQuietHoursRulePayload(this.localId, this.fields);
+
+  /// Reads the stored payload [json].
+  factory CreateQuietHoursRulePayload.fromJson(Map<String, Object?> json) =>
+      CreateQuietHoursRulePayload(
+        member<String>(json, 'local_id'),
+        QuietHoursFields.fromJson(json),
+      );
+
+  /// The local ID of the rule.
+  final String localId;
+
+  /// The fields.
+  final QuietHoursFields fields;
+
+  @override
+  String get kind => NotifyOps.createQuietHoursRule;
+
+  @override
+  Map<String, Object?> toJson() => {'local_id': localId, ...fields.toJson()};
+}
+
+/// The payload of `deleteQuietHoursRule`: the [ruleId], null while the rule's create waits
+/// (the outbox fills it from the create's result `rule_id`, D-M4-15-6).
+base class QuietHoursRuleIdPayload extends OpPayload {
+  /// Creates the payload.
+  const QuietHoursRuleIdPayload(this.ruleId);
+
+  /// Reads the stored payload [json].
+  factory QuietHoursRuleIdPayload.fromJson(Map<String, Object?> json) =>
+      QuietHoursRuleIdPayload(optionalMember<String>(json, ruleIdKey));
+
+  /// The member the outbox fills from the result of the rule's create.
+  static const String ruleIdKey = 'rule_id';
+
+  /// The server's ID of the rule, or null while its create waits.
+  final String? ruleId;
+
+  /// The rule ID; throws a [StateError] while the outbox has not filled it.
+  String requireRuleId() =>
+      ruleId ?? (throw StateError('member $ruleIdKey is missing'));
+
+  @override
+  String get kind => NotifyOps.deleteQuietHoursRule;
+
+  @override
+  Map<String, Object?> toJson() => {ruleIdKey: ruleId};
+}
+
+/// The payload of `putQuietHoursRule`: the [ruleId] as for the delete and the new [fields].
+final class PutQuietHoursRulePayload extends QuietHoursRuleIdPayload {
+  /// Creates the payload.
+  const PutQuietHoursRulePayload(super.ruleId, this.fields);
+
+  /// Reads the stored payload [json].
+  factory PutQuietHoursRulePayload.fromJson(Map<String, Object?> json) =>
+      PutQuietHoursRulePayload(
+        optionalMember<String>(json, QuietHoursRuleIdPayload.ruleIdKey),
+        QuietHoursFields.fromJson(json),
+      );
+
+  /// The fields.
+  final QuietHoursFields fields;
+
+  @override
+  String get kind => NotifyOps.putQuietHoursRule;
+
+  @override
+  Map<String, Object?> toJson() => {...super.toJson(), ...fields.toJson()};
 }
 
 /// Writes the notification settings: the local row changes at once, the write goes through
@@ -359,7 +569,7 @@ final class NotifyWriter {
 
   /// Sets the own [level] of target [kind] [id], muted until [mutedUntil] when given (the row
   /// applies [level] again after it, 13 3.1). Nothing happens when the row holds exactly
-  /// this already.
+  /// this already. The local row keeps its version ([OptimisticWrite]).
   Future<void> setLevel(
     NotificationTargetKind kind,
     String id,
@@ -373,25 +583,19 @@ final class NotifyWriter {
         stored.mutedUntil?.toUtc() == until) {
       return;
     }
-    await _db.personalDao.upsertNotificationPreferenceIfNewer(
-      NotificationPreference(
-        targetKind: kind,
-        targetId: id,
-        level: level,
+    await OptimisticWrite.write(
+      _engine,
+      local: () => _db.personalDao.putNotificationPreferenceLocally(
+        kind,
+        id,
+        level,
         mutedUntil: until,
-        version: ResourceVersion((stored?.version.value ?? 0) + 1),
       ),
-    );
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: NotifyOps.putNotificationPreference,
-        payload: {
-          'target_kind': kind.code,
-          'target_id': id,
-          'level': level.code,
-          'muted_until': ?until?.toIso8601String(),
-        },
-      ),
+      request: PutNotificationPreferencePayload(
+        NotificationTarget(kind, id),
+        level,
+        mutedUntil: until,
+      ).request(),
     );
   }
 
@@ -400,16 +604,12 @@ final class NotifyWriter {
   Future<void> inherit(NotificationTargetKind kind, String id) async {
     final stored = await _own(kind, id);
     if (stored == null) return;
-    await _db.personalDao.deleteNotificationPreferenceIfNewer(
-      kind,
-      id,
-      ResourceVersion(stored.version.value + 1),
-    );
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: NotifyOps.deleteNotificationPreference,
-        payload: {'target_kind': kind.code, 'target_id': id},
-      ),
+    await OptimisticWrite.write(
+      _engine,
+      local: () =>
+          _db.personalDao.restoreNotificationPreference(kind, id, null),
+      request: DeleteNotificationPreferencePayload(NotificationTarget(kind, id))
+          .request(),
     );
   }
 
@@ -417,46 +617,42 @@ final class NotifyWriter {
   /// new local ID, sent as `createQuietHoursRule`. Returns the local ID.
   Future<QuietHoursId> addQuietHours(QuietHours rule) async {
     final id = QuietHoursId.parse(_newId());
-    await _db.personalDao.upsertQuietHoursIfNewer(
-      _copy(rule, id: id, version: const ResourceVersion(1)),
-    );
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        id: id.value,
-        kind: NotifyOps.createQuietHoursRule,
-        payload: {'local_id': id.value, ..._fields(rule)},
+    final fields = QuietHoursFields.of(rule);
+    await OptimisticWrite.write(
+      _engine,
+      local: () => _db.personalDao.upsertQuietHoursIfNewer(
+        fields.rule(id, const ResourceVersion(1)),
       ),
+      request: CreateQuietHoursRulePayload(
+        id.value,
+        fields,
+      ).request(id: id.value),
     );
     return id;
   }
 
   /// Replaces the stored rule of the same ID with [rule]; nothing happens when the rule is
-  /// gone or unchanged.
+  /// gone or unchanged. The local row keeps its version ([OptimisticWrite]).
   Future<void> putQuietHours(QuietHours rule) async {
     final stored = (await _db.personalDao.quietHours())
         .where((r) => r.id == rule.id)
         .firstOrNull;
+    final fields = QuietHoursFields.of(rule);
     if (stored == null ||
-        jsonEncode(_fields(stored)) == jsonEncode(_fields(rule))) {
+        jsonEncode(QuietHoursFields.of(stored).toJson()) ==
+            jsonEncode(fields.toJson())) {
       return;
     }
-    await _db.personalDao.upsertQuietHoursIfNewer(
-      _copy(
-        rule,
-        id: rule.id,
-        version: ResourceVersion(stored.version.value + 1),
-      ),
-    );
     final create = await _waitingCreate(rule.id);
-    await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: NotifyOps.putQuietHoursRule,
-        payload: {
-          'rule_id': create == null ? rule.id.value : null,
-          ..._fields(rule),
-        },
-        dependsOn: [?create],
+    await OptimisticWrite.write(
+      _engine,
+      local: () => _db.personalDao.putQuietHoursLocally(
+        fields.rule(rule.id, stored.version),
       ),
+      request: PutQuietHoursRulePayload(
+        create == null ? rule.id.value : null,
+        fields,
+      ).request(dependsOn: [?create]),
     );
   }
 
@@ -474,11 +670,8 @@ final class NotifyWriter {
     }
     final waiting = await _waitingCreate(id);
     await _engine.outbox.enqueue(
-      OutboxRequest(
-        kind: NotifyOps.deleteQuietHoursRule,
-        payload: {'rule_id': waiting == null ? id.value : null},
-        dependsOn: [?waiting],
-      ),
+      QuietHoursRuleIdPayload(waiting == null ? id.value : null)
+          .request(dependsOn: [?waiting]),
     );
   }
 
@@ -492,32 +685,11 @@ final class NotifyWriter {
         : null;
   }
 
-  static Map<String, Object?> _fields(QuietHours rule) => {
-    'weekdays': rule.weekdays,
-    'start_local': rule.startLocal,
-    'end_local': rule.endLocal,
-    'time_zone': ?rule.timeZone,
-    'enabled': rule.enabled,
-  };
-
-  static QuietHours _copy(
-    QuietHours rule, {
-    required QuietHoursId id,
-    required ResourceVersion version,
-  }) => QuietHours(
-    id: id,
-    weekdays: rule.weekdays,
-    startLocal: rule.startLocal,
-    endLocal: rule.endLocal,
-    timeZone: rule.timeZone,
-    enabled: rule.enabled,
-    version: version,
-  );
-
-  /// Loads the person's levels and quiet hours from the server and stores them by the
-  /// version rule; a local row the server no longer lists goes, unless a write of it still
-  /// waits in the outbox. The snapshot carries neither (04 6.3), so a device that signs in
-  /// learns them here and from the events after it.
+  /// Loads the person's levels and quiet hours from the server and stores them; a target or
+  /// rule no write waits for takes the server's row (also one of the same version, which puts
+  /// back a local write the server never took), and a local row the server no longer lists
+  /// goes. The snapshot carries neither (04 6.3), so a device that signs in learns them here
+  /// and from the events after it.
   ///
   /// Throws the `DioException` of a failed request; the stored rows stay.
   Future<void> refresh(ApiClient api) async {
@@ -540,45 +712,29 @@ final class NotifyWriter {
           e.kind == NotifyOps.putQuietHoursRule ||
           e.kind == NotifyOps.deleteQuietHoursRule,
     );
-    final listed = <String>{};
-    for (final p in levels) {
-      final json = api.serializers.serializeWith(
-        wire.NotificationPreference.serializer,
-        p,
-      );
-      if (json is! Map) continue;
-      final pref = preferenceFromJson(json.cast<String, Object?>());
-      final key = '${pref.targetKind.code}:${pref.targetId}';
-      listed.add(key);
+    final listed = <String, NotificationPreference>{
+      for (final pref in NotifyOps._preferences(api, levels))
+        NotificationTarget(pref.targetKind, pref.targetId).key: pref,
+    };
+    for (final MapEntry(:key, value: pref) in listed.entries) {
       if (busyTargets.contains(key)) continue;
-      await _db.personalDao.upsertNotificationPreferenceIfNewer(pref);
+      await _db.personalDao.restoreNotificationPreference(
+        pref.targetKind,
+        pref.targetId,
+        pref,
+      );
     }
     for (final stored in await _db.personalDao.notificationPreferences()) {
-      final key = '${stored.targetKind.code}:${stored.targetId}';
-      if (listed.contains(key) || busyTargets.contains(key)) continue;
-      await _db.personalDao.deleteNotificationPreferenceIfNewer(
+      final key = NotificationTarget(stored.targetKind, stored.targetId).key;
+      if (listed.containsKey(key) || busyTargets.contains(key)) continue;
+      await _db.personalDao.restoreNotificationPreference(
         stored.targetKind,
         stored.targetId,
-        ResourceVersion(stored.version.value + 1),
+        null,
       );
     }
     // While a rule write waits the next `quiet_hours.updated` brings the list; nothing here.
     if (quietBusy) return;
-    final ids = <QuietHoursId>{};
-    for (final r in rules) {
-      final json = api.serializers.serializeWith(
-        wire.QuietHoursRule.serializer,
-        r,
-      );
-      if (json is! Map) continue;
-      final rule = quietHoursFromJson(json.cast<String, Object?>());
-      ids.add(rule.id);
-      await _db.personalDao.upsertQuietHoursIfNewer(rule);
-    }
-    for (final stored in await _db.personalDao.quietHours()) {
-      if (!ids.contains(stored.id)) {
-        await _db.personalDao.deleteQuietHours(stored.id);
-      }
-    }
+    await NotifyOps._replaceRules(_db, NotifyOps._rules(api, rules));
   }
 }

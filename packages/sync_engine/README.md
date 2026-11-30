@@ -293,7 +293,10 @@ become `failed`: no view shows it, so the row is deleted and the refusal logged.
 - A change over several rows (a replacement and the delete of the failed entry, a failed chain
   and the delete of the discarded entry, the slots of the dependents and the delete of a
   confirmed entry) is one database transaction, so a process that ends between its steps
-  leaves the rows as they were before it.
+  leaves the rows as they were before it. `enqueue(request, local: ...)` runs the optimistic
+  change of a local row in the same locked transaction as the entry, so both are stored or
+  neither (#1278); a caller never opens its own transaction around `enqueue`, because the
+  sender holds the outbox lock while it reads the database.
 - `start()` sends (M4-17 calls it after `catchup.complete`, 04 13.4), `pause()` lets running
   requests finish and starts none. The first `start()` resets `sending` entries of an earlier run
   to `pending`; they are sent again with their stored IDs.

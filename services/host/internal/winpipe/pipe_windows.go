@@ -96,7 +96,27 @@ func (l *Listener) Accept() (net.Conn, error) {
 		_ = windows.CloseHandle(h)
 		return nil, err
 	}
+	l.prepareNext()
 	return &Conn{f: os.NewFile(uintptr(h), l.path), h: h}, nil
+}
+
+// prepareNext creates the instance for the next client before Accept returns, so a client that
+// dials before the next Accept finds one; without it the name had no instance in between, and
+// such a dial failed with ERROR_FILE_NOT_FOUND, which Dial does not wait out (#622, V1-13/25).
+// A failure leaves it to the next Accept. Close sets closed before it takes mu, so an instance
+// created after Close is closed here.
+func (l *Listener) prepareNext() {
+	h, err := l.instance(false)
+	if err != nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if ev, _ := windows.WaitForSingleObject(l.closed, 0); ev == windows.WAIT_OBJECT_0 || l.next != 0 {
+		_ = windows.CloseHandle(h)
+		return
+	}
+	l.next = h
 }
 
 // connect waits until a client connects to h or the listener closes. A client that connected and

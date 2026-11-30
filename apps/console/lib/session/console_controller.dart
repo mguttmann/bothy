@@ -84,6 +84,47 @@ final class ConsoleLoggedOut extends ConsoleState {
   final String? reasonCode;
 }
 
+/// How long before the end of a session the console warns (WCAG 2.2.1, #694); for a short idle
+/// timeout half of it.
+const Duration sessionEndWarningLead = Duration(minutes: 2);
+
+/// Which end of the session a [SessionEndWarning] announces.
+enum SessionEndKind {
+  /// The idle end: `auth.console_session_idle_timeout` after the last request; a request keeps
+  /// the session ("Stay signed in").
+  idle,
+
+  /// The absolute end `expires_at` (`auth.console_session_max_age`); nothing extends it.
+  maxAge,
+}
+
+/// The warning before the session ends, shown while the console still works.
+@immutable
+final class SessionEndWarning {
+  /// Creates the warning of [kind] for the end [at]; [stayFailed] after a "Stay signed in"
+  /// without an answer.
+  const SessionEndWarning(this.kind, this.at, {this.stayFailed = false});
+
+  /// Which end comes.
+  final SessionEndKind kind;
+
+  /// When the session ends, by the clock of the console.
+  final DateTime at;
+
+  /// Whether the last "Stay signed in" got no answer.
+  final bool stayFailed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SessionEndWarning &&
+      other.kind == kind &&
+      other.at == at &&
+      other.stayFailed == stayFailed;
+
+  @override
+  int get hashCode => Object.hash(kind, at, stayFailed);
+}
+
 /// A message on the current screen; each names the cause and the next step (01 5.6).
 enum ConsoleNotice {
   /// A refused password login.
@@ -159,13 +200,16 @@ class ConsoleController extends ChangeNotifier {
   /// source unless a test passes one); [onSessionEnd] deletes what must not outlive the session
   /// before E7 and when the start finds no session (the terminal's pins, ADR 0070 item 3);
   /// [config] gives the timeouts of the HTTP client (`client.http_connect_timeout`,
-  /// `client.http_receive_timeout`; the defaults of the configuration when null).
+  /// `client.http_receive_timeout`; the defaults of the configuration when null); [clock] is the
+  /// time of the warning before the session ends (a test passes a fake).
   ConsoleController(
     this.environment, {
     Random? random,
     this.onSessionEnd,
     AppConfig? config,
-  }) : _random = random ?? Random.secure() {
+    DateTime Function()? clock,
+  }) : _random = random ?? Random.secure(),
+       _clock = clock ?? DateTime.now {
     final settings = config ?? AppConfig.defaults();
     actionStepUp = ConsoleActionStepUp(
       api: () => api,
@@ -183,6 +227,7 @@ class ConsoleController extends ChangeNotifier {
       origin: environment.origin,
       onUnauthorized: _onUnauthorized,
       interceptors: [
+        _ActivityInterceptor(_onActivity),
         ConsoleStepUpInterceptor(
           dio: () => api.dio,
           stepUp: actionStepUp.confirm,
@@ -220,7 +265,15 @@ class ConsoleController extends ChangeNotifier {
   /// it an action that needs a step-up is cancelled.
   ConsoleStepUpPrompt? stepUpPrompt;
 
+  /// The warning before the session ends, or null (WCAG 2.2.1, #694). Its own listenable, so a
+  /// change rebuilds only the banner and never the page with its open forms.
+  final ValueNotifier<SessionEndWarning?> sessionWarning = ValueNotifier(null);
+
   final Random _random;
+  final DateTime Function() _clock;
+  DateTime? _lastActivity;
+  Timer? _warningTimer;
+  bool _disposed = false;
   StreamSubscription<bool>? _visibility;
   bool _started = false;
   bool _ending = false;
@@ -487,6 +540,25 @@ class ConsoleController extends ChangeNotifier {
   /// to itself and reads once more instead of starting a step-up.
   Future<void> refreshSession({bool afterViewEnd = false}) =>
       _loadSession(own: afterViewEnd, again: afterViewEnd);
+
+  /// "Stay signed in" of the warning before the idle end: reads the session, which the server
+  /// counts as activity (08 7.5), so the idle end moves and the warning goes; the page and its
+  /// forms stay. A read without an answer keeps the warning and says so.
+  Future<void> staySignedIn() async {
+    try {
+      await refreshSession();
+    } on DioException {
+      if (_disposed) return;
+      final warning = sessionWarning.value;
+      if (warning != null) {
+        sessionWarning.value = SessionEndWarning(
+          warning.kind,
+          warning.at,
+          stayFailed: true,
+        );
+      }
+    }
+  }
 
   /// Logs in with [provider]: OIDC sends the tab to the login service, a proxy provider logs in
   /// without input.
@@ -871,6 +943,9 @@ class ConsoleController extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(_visibility?.cancel());
+    _disposed = true;
+    _warningTimer?.cancel();
+    sessionWarning.dispose();
     super.dispose();
   }
 
@@ -880,7 +955,59 @@ class ConsoleController extends ChangeNotifier {
     if (state is ConsoleLoggedOut) _location.reset();
     _state = state;
     notice = null;
+    _scheduleWarning();
     notifyListeners();
+  }
+
+  /// A request the server answered (any status below 500 but `401`): it counts as activity of
+  /// the session (08 7.5), so the idle end moves.
+  void _onActivity() {
+    _lastActivity = _clock();
+    _scheduleWarning();
+  }
+
+  /// Plans the warning before the next end of the session: the idle end
+  /// (`idle_timeout_seconds` after the last answered request) or `expires_at`, whichever comes
+  /// first, [sessionEndWarningLead] before it (half of the idle timeout when that is shorter).
+  /// An `expires_at` that has passed by the console's clock is left to the server's `401`.
+  void _scheduleWarning() {
+    _warningTimer?.cancel();
+    _warningTimer = null;
+    // An answer may arrive after the page is gone.
+    if (_disposed) return;
+    final s = session;
+    final last = _lastActivity;
+    if (s == null || last == null) {
+      sessionWarning.value = null;
+      return;
+    }
+    final now = _clock();
+    final idle = Duration(seconds: s.idleTimeoutSeconds);
+    var kind = SessionEndKind.idle;
+    var end = last.add(idle);
+    final halfIdle = idle ~/ 2;
+    var lead = halfIdle < sessionEndWarningLead
+        ? halfIdle
+        : sessionEndWarningLead;
+    final expires = s.expiresAt;
+    if (expires.isAfter(now) && !expires.isAfter(end)) {
+      kind = SessionEndKind.maxAge;
+      end = expires;
+      lead = sessionEndWarningLead;
+    }
+    final warnIn = end.subtract(lead).difference(now);
+    if (warnIn <= Duration.zero) {
+      _warn(kind, end);
+      return;
+    }
+    sessionWarning.value = null;
+    _warningTimer = Timer(warnIn, () => _warn(kind, end));
+  }
+
+  void _warn(SessionEndKind kind, DateTime end) {
+    final current = sessionWarning.value;
+    if (current?.kind == kind && current?.at == end) return;
+    sessionWarning.value = SessionEndWarning(kind, end);
   }
 
   void _notify(ConsoleNotice value) {
@@ -897,4 +1024,28 @@ class ConsoleController extends ChangeNotifier {
   static Map<String, Object?> _plain(BuiltMap<String, JsonObject?> map) => {
     for (final e in map.entries) e.key: e.value?.value,
   };
+}
+
+/// Reports every request the server answered, except a `401` and a server error (which a proxy
+/// may have sent without asking the server), as activity of the session.
+final class _ActivityInterceptor extends Interceptor {
+  _ActivityInterceptor(this._onActivity);
+
+  final void Function() _onActivity;
+
+  @override
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) {
+    _onActivity();
+    handler.next(response);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    final status = err.response?.statusCode;
+    if (status != null && status != 401 && status < 500) _onActivity();
+    handler.next(err);
+  }
 }

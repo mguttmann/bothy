@@ -10,13 +10,16 @@ import 'package:drift/drift.dart';
 /// `INSERT ... ON CONFLICT DO UPDATE SET ... WHERE excluded.version > <table>.version`.
 ///
 /// [version] selects the version column of a table instance. Returns whether a row was
-/// written; an older or equal version leaves the row as it is and returns false.
+/// written; an older or equal version leaves the row as it is and returns false. With
+/// [orEqual] an equal version replaces the row too: the server's row puts back a local write
+/// that kept the version and that the server refused (#1278).
 Future<bool> upsertIfNewerVersion<T extends Table, D>(
   DatabaseConnectionUser db,
   TableInfo<T, D> table,
   Insertable<D> insert, {
   required Insertable<D> update,
   required GeneratedColumn<int> Function(T table) version,
+  bool orEqual = false,
 }) async {
   final row = await db
       .into(table)
@@ -24,8 +27,9 @@ Future<bool> upsertIfNewerVersion<T extends Table, D>(
         insert,
         onConflict: DoUpdate.withExcluded(
           (old, excluded) => update,
-          where: (old, excluded) =>
-              version(excluded).isBiggerThan(version(old)),
+          where: (old, excluded) => orEqual
+              ? version(excluded).isBiggerOrEqual(version(old))
+              : version(excluded).isBiggerThan(version(old)),
         ),
       );
   return row != null;

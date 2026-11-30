@@ -23,6 +23,7 @@ import 'ops/grafana_page.dart';
 import 'platform/browser.dart';
 import 'routes.dart';
 import 'session/console_controller.dart';
+import 'session/session_warning_banner.dart';
 import 'shell/console_shell.dart';
 import 'shell/status_view.dart';
 import 'terminal/console_terminals.dart';
@@ -357,7 +358,14 @@ class _ConsoleRouterDelegate extends RouterDelegate<Uri>
         onLogout: c.logout,
         notice: c.notice == null ? null : noticeText(l, c.notice!),
         busy: c.busy,
-        banner: ConsoleViewAsBanner(admin: admin),
+        banner: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConsoleSessionWarningBanner(controller: c),
+            ConsoleViewAsBanner(admin: admin),
+          ],
+        ),
         navigation: consoleNavigationFor(
           grafana: admin.grafanaEmbedUrl != null,
         ),

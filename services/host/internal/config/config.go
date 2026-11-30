@@ -527,6 +527,9 @@ func workdirs(key string, v *yaml.Node) ([]WorkdirList, error) {
 
 // writeAtomic replaces path with b through a temporary file in the same folder, keeping the mode
 // of the old file.
+// keepOwnerOf is keepOwner; a test replaces it to reach the failure of that step.
+var keepOwnerOf = keepOwner
+
 func writeAtomic(path string, b []byte) error {
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {
@@ -552,6 +555,9 @@ func writeAtomic(path string, b []byte) error {
 	}
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("write configuration: %w", err)
+	}
+	if err := keepOwnerOf(path, tmp); err != nil {
+		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		return fmt.Errorf("write configuration: %w", err)

@@ -3248,5 +3248,13 @@
   "mentionsUnread": "Ungelesen",
   "commandNewSessionSent": "Neue Sitzung angefordert: Der nächste Lauf beginnt ohne die frühere Sitzung.",
   "commandResumeSent": "Der nächste Lauf setzt die Sitzung {session} fort.",
-  "sessionAgentEarlierPeriod": "{from} bis {to}"
+  "sessionAgentEarlierPeriod": "{from} bis {to}",
+  "newProjectStepStateOf": "{step}: {state, select, waiting{wartet} running{läuft} done{fertig} failed{fehlgeschlagen} other{unbekannt}}",
+  "projectSyncRowStateOf": "{folder}: {state, select, waiting{wird angelegt} skipped{nicht angelegt} running{läuft} waitingForRunner{wartet auf den Runner} ready{bereit} failed{fehlgeschlagen} notFinished{nicht fertig} other{unbekannt}}",
+  "projectReadinessFailed": "Ob das Projekt bereit ist, ließ sich nicht prüfen: {reason}",
+  "deleteUndoKeyHint": "{message}. Mit {keys} rückgängig machen.",
+  "consoleSessionIdleWarning": "Deine Sitzung endet um {time}, weil nichts passiert ist. Wähle Angemeldet bleiben, um sie und deine offenen Formulare zu behalten.",
+  "consoleSessionMaxAgeWarning": "Deine Sitzung endet um {time} und lässt sich nicht verlängern. Sichere offene Formulare und melde dich dann neu an.",
+  "consoleSessionStay": "Angemeldet bleiben",
+  "consoleSessionStayFailed": "Der Server hat nicht geantwortet. Versuche es noch einmal, bevor die Sitzung endet."
 }

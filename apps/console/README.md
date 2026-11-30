@@ -111,6 +111,11 @@ holds. A `step_up_required` of a signed-in console starts the step-up of the act
 above). The HTTP client has the connect timeout `client.http_connect_timeout` and the receive
 timeout `client.http_receive_timeout`; in the browser both add up to one deadline of the whole
 request, so a streamed answer (the audit export) gets neither.
+Before the session ends, `lib/session/session_warning_banner.dart` warns above the header
+(WCAG 2.2.1, #694): the controller counts every answered request as activity and warns
+`sessionEndWarningLead` before the idle end (`idle_timeout_seconds` after the last request) with
+"Stay signed in", a session read that the server counts as activity; before `expires_at` it says
+that the session cannot be extended. The banner rebuilds alone, so open forms stay.
 
 ## Terminal
 
