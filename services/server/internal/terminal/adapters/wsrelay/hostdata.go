@@ -118,10 +118,12 @@ func (d *DataHandler) serve(ctx context.Context, ws *websocket.Conn, id ids.ID) 
 }
 
 // runSide runs the reader of sd until the connection ends, with the writer of the relay beside it
-// (Design note 7): each binary message goes to the relay unchanged; a text frame or a message
-// above the Noise limit is a protocol error; the end is reported with the peer's close code.
+// (Design note 7) and the keepalive of the side (srv-terminal-8): each binary message goes to the
+// relay unchanged; a text frame or a message above the Noise limit is a protocol error; the end is
+// reported with the peer's close code.
 func runSide(ctx context.Context, r *Relay, sd *side) {
 	go r.write(ctx, sd)
+	go r.keepalive(ctx, sd)
 	for {
 		msg, err := readFrame(ctx, sd.ws)
 		switch {

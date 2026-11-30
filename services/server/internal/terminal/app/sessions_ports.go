@@ -100,11 +100,15 @@ type RealTimers struct{}
 // AfterFunc implements Timers.
 func (RealTimers) AfterFunc(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
 
-// Metrics records the instruments of the relay (D-W-105: only bothy.terminal.relay.unpaired here).
+// Metrics records the instruments of the relay (D-W-105: bothy.terminal.relay.unpaired, and
+// bothy.terminal.relay.callback_failures of srv-terminal-4).
 type Metrics interface {
 	// RelayUnpaired counts one connection whose counterpart did not arrive before the deadline,
 	// with the side of that connection.
 	RelayUnpaired(ctx context.Context, side domain.Side)
+	// RelayCallbackFailed counts one failed call of the relay into the use cases, with the name of
+	// the callback (a closed list of adapters/wsrelay).
+	RelayCallbackFailed(ctx context.Context, callback string)
 }
 
 // NoMetrics records nothing.
@@ -112,3 +116,6 @@ type NoMetrics struct{}
 
 // RelayUnpaired implements Metrics.
 func (NoMetrics) RelayUnpaired(context.Context, domain.Side) {}
+
+// RelayCallbackFailed implements Metrics.
+func (NoMetrics) RelayCallbackFailed(context.Context, string) {}

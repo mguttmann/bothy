@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -265,6 +267,42 @@ func (s *Service) connected(ctx context.Context, hostID ids.ID) bool {
 	}
 	return s.d.Presence.Connected(ctx, hostID)
 }
+
+// CheckAPIBindings reports the late bound ports an api process needs and still lacks
+// (srv-terminal-9): without a binding the module would fall back to a silent substitute (NoRelay:
+// no slot and no counts; NoLinks: no host ever connected; NoMetrics: no relay instrument) or work
+// without the signer of the session tokens or the keys of purpose terminal, and a wiring mistake
+// would show only at the first session. internal/wire calls it in the api roles once the control
+// connection, the streams and the hub are built; an error fails the start. A process without the
+// stream routes (the worker) needs none of them and does not call it.
+func (s *Service) CheckAPIBindings() error {
+	var missing []string
+	if h := s.relay.Load(); h == nil || isNoRelay(h.r) {
+		missing = append(missing, "relay (BindRelay)")
+	}
+	if h := s.links.Load(); h == nil || isNoLinks(h.l) {
+		missing = append(missing, "control connections (BindControl)")
+	}
+	if h := s.metrics.Load(); h == nil || isNoMetrics(h.m) {
+		missing = append(missing, "relay metrics (BindMetrics)")
+	}
+	if s.tokenSigner() == nil {
+		missing = append(missing, "session token signer (BindSigner)")
+	}
+	if s.terminalKeys() == nil {
+		missing = append(missing, "terminal keys (BindKeys)")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("terminal: unbound in an api process: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// isNoRelay, isNoLinks and isNoMetrics report the silent substitutes themselves (a type that
+// embeds one is a real binding).
+func isNoRelay(r RelayControl) bool { _, ok := r.(NoRelay); return ok }
+func isNoLinks(l ControlLinks) bool { _, ok := l.(NoLinks); return ok }
+func isNoMetrics(m Metrics) bool    { _, ok := m.(NoMetrics); return ok }
 
 // Compile-time check: the incoming port.
 var _ terminal.Hosts = (*Service)(nil)
