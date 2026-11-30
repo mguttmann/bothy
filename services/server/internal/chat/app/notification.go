@@ -28,15 +28,8 @@ func (s *Service) LockNotificationPath(ctx context.Context, kind string, id ids.
 		if err != nil {
 			return chat.NotificationPath{}, err
 		}
-		if !p.SpaceID.IsZero() {
-			if _, _, err := s.d.Store.ShareSpace(ctx, p.SpaceID); err != nil {
-				return chat.NotificationPath{}, err
-			}
-		}
-		if !p.ChannelID.IsZero() {
-			if _, _, err := s.d.Store.ShareChannel(ctx, p.ChannelID); err != nil {
-				return chat.NotificationPath{}, err
-			}
+		if err := s.sharePlace(ctx, p); err != nil {
+			return chat.NotificationPath{}, err
 		}
 		if kind != chat.TargetThread {
 			return s.NotificationPath(ctx, kind, id)
@@ -52,6 +45,21 @@ func (s *Service) LockNotificationPath(ctx context.Context, kind string, id ids.
 			return s.NotificationPath(ctx, kind, id)
 		}
 	}
+}
+
+// sharePlace holds the space and then the channel of p FOR SHARE, each when p has one.
+func (s *Service) sharePlace(ctx context.Context, p chat.NotificationPath) error {
+	if !p.SpaceID.IsZero() {
+		if _, _, err := s.d.Store.ShareSpace(ctx, p.SpaceID); err != nil {
+			return err
+		}
+	}
+	if !p.ChannelID.IsZero() {
+		if _, _, err := s.d.Store.ShareChannel(ctx, p.ChannelID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ChannelIDsOfSpace implements chat.Structure (M3-18) without authorizing.

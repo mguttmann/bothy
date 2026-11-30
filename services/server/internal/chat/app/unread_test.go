@@ -11,7 +11,6 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/chat/app"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -51,10 +50,4 @@ func TestThreadsUnreadCandidates(t *testing.T) {
 	if err != nil || !slices.Equal(got, unread.rows) || len(unread.calls) != 1 || !slices.Equal(unread.calls[0], channels) {
 		t.Fatalf("candidates %+v %v, calls %v", got, err, unread.calls)
 	}
-}
-
-// internalErr reports whether err is the internal error of kernel/errs.
-func internalErr(err error) bool {
-	e, ok := errs.As(err)
-	return ok && e.Code == errs.CodeInternalError
 }

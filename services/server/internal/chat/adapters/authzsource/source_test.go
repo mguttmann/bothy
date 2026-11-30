@@ -29,7 +29,7 @@ func (s store) Space(_ context.Context, id ids.ID) (domain.Space, bool, error) {
 }
 
 func (s store) SpacesByID(_ context.Context, list []ids.ID) ([]domain.Space, error) {
-	*s.batches = *s.batches + 1
+	*s.batches++
 	var out []domain.Space
 	for _, id := range list {
 		if sp, ok := s.spaces[id]; ok {

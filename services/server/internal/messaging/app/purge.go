@@ -64,6 +64,15 @@ func (p *Purge) item(ctx context.Context, t chat.PurgeTarget) (int, error) {
 	if due, err := p.chat.ClaimPurge(ctx, t); err != nil || !due {
 		return 0, err
 	}
+	total, err := p.messages(ctx, t)
+	if err != nil {
+		return total, err
+	}
+	return total, p.chat.FinishPurge(ctx, t)
+}
+
+// messages deletes the live messages of the claimed item t in batches and returns their number.
+func (p *Purge) messages(ctx context.Context, t chat.PurgeTarget) (int, error) {
 	total := 0
 	for {
 		list, err := p.r.s.d.Store.LiveMessagesOfDeleted(ctx, t.ChannelIDs, t.ThreadIDs, p.batch)
@@ -88,5 +97,5 @@ func (p *Purge) item(ctx context.Context, t chat.PurgeTarget) (int, error) {
 			return total, errs.New(errs.CodeInternalError, "messaging: a purge round deleted no message of a deleted item")
 		}
 	}
-	return total, p.chat.FinishPurge(ctx, t)
+	return total, nil
 }
