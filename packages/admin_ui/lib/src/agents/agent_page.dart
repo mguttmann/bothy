@@ -479,7 +479,10 @@ class _AgentPageState extends State<AgentPage>
       if (adapter) ...[
         _heading(l.newAgentClass),
         Text(
-          toolClassName(l, toolClass),
+          // A class of a newer server is named unknown, never read as chat (issue #1206).
+          AgentToolClass.values.any((c) => c.wire == a.toolClass)
+              ? toolClassName(l, toolClass)
+              : l.adminUnknownValue,
           key: const ValueKey('agentPage.toolClass'),
           style: body,
         ),

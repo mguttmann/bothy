@@ -84,12 +84,13 @@ class LlmLoginChoice extends StatelessWidget {
           spacing: DsSpace.s8,
           children: [
             for (final v in HostLlmLogin.values)
-              ChoiceChip(
-                key: ValueKey('llmChoice.${v.wire}'),
-                label: Text(llmLoginLabel(l, v)),
-                selected: login == v,
-                onSelected: (_) => onLogin(v),
-              ),
+              if (v != HostLlmLogin.unknown)
+                ChoiceChip(
+                  key: ValueKey('llmChoice.${v.wire}'),
+                  label: Text(llmLoginLabel(l, v)),
+                  selected: login == v,
+                  onSelected: (_) => onLogin(v),
+                ),
           ],
         ),
         if (login == HostLlmLogin.personal) ...[

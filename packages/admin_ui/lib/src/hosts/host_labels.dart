@@ -30,6 +30,7 @@ String llmLoginLabel(AppLocalizations l, HostLlmLogin login) => switch (login) {
   HostLlmLogin.none => l.hostLlmNone,
   HostLlmLogin.personal => l.hostLlmPersonal,
   HostLlmLogin.organization => l.hostLlmOrganization,
+  HostLlmLogin.unknown => l.adminUnknownValue,
 };
 
 /// [fingerprint] in groups of four separated by spaces (24 4.3: the form `bothy-host pair`

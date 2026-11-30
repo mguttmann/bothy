@@ -51,7 +51,11 @@ enum AccessCapability {
   manage('manage'),
 
   /// Open a terminal on a host.
-  terminal('terminal');
+  terminal('terminal'),
+
+  /// A capability of a newer server this build does not know; shown as unknown, never
+  /// dropped (issue #1206), and never sent.
+  unknown('unknown');
 
   const AccessCapability(this.wire);
 
@@ -72,6 +76,10 @@ enum AdminSubjectKind {
 
   /// An app.
   app,
+
+  /// A subject kind of a newer server this build does not know; shown as unknown, never read
+  /// as a person (issue #1206).
+  unknown,
 }
 
 /// Where a grant applies (`TargetKind`).
@@ -1207,7 +1215,8 @@ final class ApiAccessRepository implements AccessRepository {
                 }
           ..capabilities.replace([
             for (final c in AccessCapability.values)
-              if (r.capabilities.contains(c)) _wireCapability(c),
+              if (c != AccessCapability.unknown && r.capabilities.contains(c))
+                _wireCapability(c),
           ])
           ..expiresAt = r.expiresAt?.toUtc()
           ..reason = r.reason,
@@ -1218,6 +1227,8 @@ final class ApiAccessRepository implements AccessRepository {
     AdminSubjectKind.group => GrantSubjectKind.group,
     AdminSubjectKind.agent => GrantSubjectKind.agent,
     AdminSubjectKind.app => GrantSubjectKind.app,
+    // Never sent as another kind (issue #1206).
+    AdminSubjectKind.unknown => throw ArgumentError.value(kind, 'kind'),
   };
 
   static TargetKind _wireTarget(AdminTargetKind kind) => switch (kind) {
@@ -1241,17 +1252,18 @@ final class ApiAccessRepository implements AccessRepository {
     AccessCapability.export => Capability.export_,
     AccessCapability.manage => Capability.manage,
     AccessCapability.terminal => Capability.terminal,
+    AccessCapability.unknown => throw ArgumentError.value(c, 'capability'),
   };
 
   static List<AccessCapability> _capabilities(Iterable<Capability> list) => [
     for (final c in list)
-      ?switch (c) {
+      switch (c) {
         Capability.approveActions => AccessCapability.approveActions,
         Capability.upload => AccessCapability.upload,
         Capability.export_ => AccessCapability.export,
         Capability.manage => AccessCapability.manage,
         Capability.terminal => AccessCapability.terminal,
-        _ => null,
+        _ => AccessCapability.unknown,
       },
   ];
 
@@ -1286,7 +1298,8 @@ final class ApiAccessRepository implements AccessRepository {
       GrantSubjectKind.group => AdminSubjectKind.group,
       GrantSubjectKind.agent => AdminSubjectKind.agent,
       GrantSubjectKind.app => AdminSubjectKind.app,
-      _ => AdminSubjectKind.user,
+      GrantSubjectKind.user => AdminSubjectKind.user,
+      _ => AdminSubjectKind.unknown,
     },
     subjectId: g.subjectId,
     targetKind: _targetKind(g.targetKind),

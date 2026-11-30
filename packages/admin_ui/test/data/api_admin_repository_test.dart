@@ -484,4 +484,12 @@ void main() {
       throwsA(isA<SelfActionFailed>()),
     );
   });
+
+  test('an unknown person state stays unknown, never active (#1206)', () async {
+    adapter.routes['GET /api/v1/users/$_sam'] = (
+      200,
+      _user(_sam, 'Sam', status: 'archived'),
+    );
+    expect((await repository.person(_sam)).status, AdminPersonStatus.unknown);
+  });
 }

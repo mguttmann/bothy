@@ -30,6 +30,7 @@ String capabilityLabel(AppLocalizations l, AccessCapability capability) =>
       AccessCapability.export => l.adminCapabilityExport,
       AccessCapability.manage => l.adminCapabilityManage,
       AccessCapability.terminal => l.adminCapabilityTerminal,
+      AccessCapability.unknown => l.adminUnknownValue,
     };
 
 /// The level with its capabilities, for example "Trigger agents, Upload files".

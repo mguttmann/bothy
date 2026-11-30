@@ -177,7 +177,12 @@ final class AppManifestInfo {
                 AccessLevel.none,
             capabilities: {
               for (final c in strings(g['capabilities']))
-                ?AccessCapability.values.where((a) => a.wire == c).firstOrNull,
+                AccessCapability.values
+                        .where(
+                          (a) => a != AccessCapability.unknown && a.wire == c,
+                        )
+                        .firstOrNull ??
+                    AccessCapability.unknown,
             },
             purpose: str(g['purpose']),
           ),
@@ -252,6 +257,11 @@ final class AppManifestInfo {
         if (Uri.tryParse(url)?.host case final String h when h.isNotEmpty) h,
   }.toList();
 }
+
+/// The entry of [AppRecord.grantedScopes] for a granted scope of a newer server this build
+/// does not know: listed and named unknown, never dropped (issue #1206); never sent back,
+/// because the generated client cannot carry its name.
+const String appScopeUnknown = 'unknown';
 
 /// An app with its latest installation (`App`).
 final class AppRecord {
@@ -922,7 +932,9 @@ final class ApiAppsRepository implements AppsRepository {
         appId: appId,
         appScopesPut: AppScopesPut(
           (b) => b
-            ..grantedScopes.replace(grantedScopes.map(_scope))
+            ..grantedScopes.replace(
+              grantedScopes.where((s) => s != appScopeUnknown).map(_scope),
+            )
             ..eventSubscriptions.replace(eventSubscriptions)
             ..reason = reason,
         ),
@@ -1150,7 +1162,7 @@ final class ApiAppsRepository implements AppsRepository {
       installationId: i.id,
       grantedScopes: [
         for (final s in i.grantedScopes)
-          if (s != AppScope.unknownDefaultOpenApi) scope(s),
+          s == AppScope.unknownDefaultOpenApi ? appScopeUnknown : scope(s),
       ],
       eventSubscriptions: i.eventSubscriptions.toList(),
       state: switch (i.state) {

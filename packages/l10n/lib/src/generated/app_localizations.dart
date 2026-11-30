@@ -19561,6 +19561,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This login provider was deleted since you opened it. Nothing was saved.'**
   String get instanceProviderGone;
+
+  /// Administration: a value of a newer server this version does not know (a person's state, a capability, an LLM login, a tool class, a scope); shown instead of reading it as another value (issue 1206).
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get adminUnknownValue;
 }
 
 class _AppLocalizationsDelegate

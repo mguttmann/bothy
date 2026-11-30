@@ -12386,4 +12386,7 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get instanceProviderGone =>
       'Dieser Anmeldeanbieter wurde gelöscht, seit du ihn geöffnet hast. Nichts wurde gespeichert.';
+
+  @override
+  String get adminUnknownValue => 'Unbekannt';
 }

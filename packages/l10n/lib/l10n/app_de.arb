@@ -3239,5 +3239,6 @@
   "statusPlannedStartHint": "JJJJ-MM-TT HH:MM in {timeZone}; leer beginnt jetzt.",
   "statusPlannedStartInvalid": "Gib den Beginn als JJJJ-MM-TT HH:MM ein.",
   "instanceProviderStale": "Jemand anderes hat diesen Anmeldeanbieter geändert, seit du ihn geöffnet hast. Nichts wurde gespeichert; lade neu, um vom aktuellen Stand aus zu beginnen.",
-  "instanceProviderGone": "Dieser Anmeldeanbieter wurde gelöscht, seit du ihn geöffnet hast. Nichts wurde gespeichert."
+  "instanceProviderGone": "Dieser Anmeldeanbieter wurde gelöscht, seit du ihn geöffnet hast. Nichts wurde gespeichert.",
+  "adminUnknownValue": "Unbekannt"
 }

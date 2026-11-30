@@ -18310,5 +18310,9 @@
   "instanceProviderGone": "This login provider was deleted since you opened it. Nothing was saved.",
   "@instanceProviderGone": {
     "description": "Login provider form: the provider no longer exists; the change was not sent (issue 1208)."
+  },
+  "adminUnknownValue": "Unknown",
+  "@adminUnknownValue": {
+    "description": "Administration: a value of a newer server this version does not know (a person's state, a capability, an LLM login, a tool class, a scope); shown instead of reading it as another value (issue 1206)."
   }
 }

@@ -548,4 +548,26 @@ void main() {
       );
     },
   );
+
+  test('an unknown subject kind and capability stay visible (#1206)', () async {
+    adapter.routes['GET /api/v1/grants'] = (
+      200,
+      {
+        'items': [
+          {
+            ..._grantJson(),
+            'subject_kind': 'team',
+            'capabilities': ['upload', 'schedule'],
+          },
+        ],
+      },
+    );
+    final grant = (await repository.grantsOn(channel)).single;
+    // Never read as a person, never dropped.
+    expect(grant.subjectKind, AdminSubjectKind.unknown);
+    expect(grant.capabilities, [
+      AccessCapability.upload,
+      AccessCapability.unknown,
+    ]);
+  });
 }

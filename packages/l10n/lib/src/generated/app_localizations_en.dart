@@ -12315,4 +12315,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get instanceProviderGone =>
       'This login provider was deleted since you opened it. Nothing was saved.';
+
+  @override
+  String get adminUnknownValue => 'Unknown';
 }

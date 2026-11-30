@@ -51,7 +51,11 @@ enum HostLlmLogin {
   personal('personal'),
 
   /// An organization API key of the host service.
-  organization('organization');
+  organization('organization'),
+
+  /// A value of a newer server this build does not know; shown as unknown, never as `none`
+  /// (issue #1206), and never sent.
+  unknown('unknown');
 
   const HostLlmLogin(this.wire);
 
@@ -844,6 +848,8 @@ final class ApiHostsRepository implements HostsRepository {
     HostLlmLogin.none => LlmCredentials.none,
     HostLlmLogin.personal => LlmCredentials.personal,
     HostLlmLogin.organization => LlmCredentials.organization,
+    // Never sent (issue #1206).
+    HostLlmLogin.unknown => throw ArgumentError.value(login, 'login'),
   };
 
   static HostPairingCodeInfo _code(HostPairingCode c) => HostPairingCodeInfo(
@@ -890,7 +896,8 @@ final class ApiHostsRepository implements HostsRepository {
     llmLogin: switch (h.llmCredentials) {
       LlmCredentials.personal => HostLlmLogin.personal,
       LlmCredentials.organization => HostLlmLogin.organization,
-      _ => HostLlmLogin.none,
+      LlmCredentials.none => HostLlmLogin.none,
+      _ => HostLlmLogin.unknown,
     },
     credentialHolderId: h.credentialHolderId,
     declaredServerHost: h.declaredServerHost,
