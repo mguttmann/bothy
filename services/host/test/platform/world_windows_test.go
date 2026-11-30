@@ -7,6 +7,7 @@ package platform
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -228,7 +229,31 @@ func startAs(t *testing.T, user string, args ...string) func() {
 		script += " -ArgumentList " + strings.Join(quoted, ",")
 	}
 	script += "; $r.Id"
-	pid := atoiOr(strings.TrimSpace(sh(t, "powershell", "-NoProfile", "-Command", script)))
+	// The output goes to a file, not a pipe: Start-Process hands its own standard handles to the
+	// started program, which keeps a pipe open for as long as it runs, and CombinedOutput then
+	// waited for the end of the agent until the suite's bound of one hour (#622).
+	f, err := os.CreateTemp("", "bothy-platform-start-*.out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(f.Name()) })
+	cmd := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command", script) //nolint:gosec // commands of the suite
+	cmd.Stdout, cmd.Stderr = f, f
+	runErr := cmd.Run()
+	_ = f.Close()
+	out, _ := os.ReadFile(f.Name())
+	if runErr != nil {
+		t.Fatalf("start %s as %s: %v\n%s", args[0], user, runErr, out)
+	}
+	// The started program writes to the same file (the confirm agent logs to its standard error),
+	// so the PID is the first line that is a number only.
+	pid := 0
+	for l := range strings.Lines(string(out)) {
+		if n, err := strconv.Atoi(strings.TrimSpace(l)); err == nil && n > 0 {
+			pid = n
+			break
+		}
+	}
 	stop := func() {
 		if pid > 0 {
 			_, _ = try("taskkill", "/F", "/PID", strconv.Itoa(pid))

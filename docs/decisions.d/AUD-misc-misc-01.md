@@ -48,15 +48,13 @@ Platform runs (V1-13), read from run 42556146760 of 2026-11-09 on commit `7c46cb
   resolver did not follow, a stale password of the suite, the profile entry of a deleted
   account). In run 46292477665 every test of the suite up to `TestPlatform_HelperChannelBreak`
   passed, and the suite then ran into its bound of one hour in `TestPlatform_LocalConfirm`.
-- Windows, cause not known: in run 46292477665 several tests spent about three minutes in their
-  cleanup, the bound of the suite (`testkit.Patience`) for a service that does not stop, and the
-  suite ran into its bound of one hour. The wait comes after the host service is removed, at a
-  helper service: in `TestPlatform_TMT21_SessionUserAddRemove` the cleanup reached Robin, Alex and
-  Sam about three minutes apart, in `TestPlatform_TMT28c` Alex 10 seconds after the start and Sam
-  three minutes later. Other tests (TM-T22, TM-T26, TM-T29 (k), `TestPlatform_NoNetworkListener`)
-  cleaned up in seconds. Since this change the cleanup logs the name of a service that did not
-  stop; the next run shows which helper and when. `TestPlatform_EntryScanMeasurement` alone took
-  702 seconds of the hour.
+- Windows: the helper services that did not stop in the cleanups (three minutes each, run
+  46292477665 and 46317122223) waited in `winpipe` for a cancelled connect whose `OVERLAPPED` had
+  moved with the goroutine stack (V1-13/23); `TestPlatform_LocalConfirm` hung on a pipe the
+  started agent held (V1-13/22); the macOS unit test `TestQuietInSession` aliased its clock-driven
+  screen with the looks of the wait (V1-13/21). `TestPlatform_TMT29l` with `profile_unknown` (run
+  46317122223 and an earlier diagnostic run; passed in 46292477665 and 46324787318) has no cause
+  read yet. `TestPlatform_EntryScanMeasurement` alone took 702 seconds of the hour.
 - macOS: run 46103059338 ran the whole suite; its causes are V1-13/2 to V1-13/5. The attach part
   of TM-T26 is not provable on the hosted runner, which runs without System Integrity Protection
   (V1-13/7). Decided for the owner on 2026-11-28 (V1-13/10) and built in V1-13/13: `doctor` warns
