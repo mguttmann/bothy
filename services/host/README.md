@@ -113,7 +113,8 @@ says on as well, or when the administrator's grants file names its account with 
 An older helper that reports a switch-on from its file gets a `disable` unless the record says on
 with the same generation. A hello whose file says on without a record is logged as
 `computer_enablement_unconfirmed`; the other log codes are `computer_enablement_recorded`,
-`_restored`, `_granted`, `_revoked` and `_not_saved`, with the account under `os_user` and the
+`_restored`, `_granted`, `_revoked`, `_grant_stale` (a request whose generation the helper would
+refuse; run the command again) and `_not_saved`, with the account under `os_user` and the
 generation.
 
 For a machine nobody sits at (a server whose settings window is out of reach), an administrator

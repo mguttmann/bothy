@@ -128,3 +128,19 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - Windows `do`: the `view` of the answer is read before the input runs and the app after it,
       so a click that brings a window on another monitor to the front names the new app with the
       old monitor; the view should be read after the input.
+- FIX-CU-ENABLE-PROOF (review of 1c22d9921, 30.11.):
+    - A switch-off at the machine while the host service is unreachable, then a rewritten
+      `state.json` and a restart of the helper before it reconnects: the host's stale record
+      sends `enable` and the helper obeys its file. Needs both conditions at once; written down in
+      FIX-CU-ENABLE-PROOF/2 and T-CU-06.
+    - A helper process that stays alive but misses a remote disable reconnects with `enabled:
+      true`, which the record takes as a click (as before this fix); FIX-CU-ENABLE-PROOF/2 names it.
+    - Version skew: a new helper cannot connect to an older host (strict `hello` decoding of
+      `stored_on`); host and helper ship in one package.
+    - `computer enable` leaves the grants file written when the restart fails (exit 1); the
+      request then applies at the next start of the host service.
+    - Windows: the helper opens the grants file with `FILE_SHARE_READ` only, so the command's
+      rename can fail for a moment with a sharing violation.
+    - `computer_probe.py`: `result.check("enable", True)` always passes, and `switch_on` drops
+      the frames before the state that says on.
+    - The Linux test backend ignores the administrator's grants file.

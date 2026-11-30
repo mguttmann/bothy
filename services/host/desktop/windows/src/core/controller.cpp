@@ -471,6 +471,11 @@ bool Controller::handle_disable(const Value& o) {
     enablement_.enabled = false;
     if (p_.store.save(enablement_)) stored_ = enablement_;
     p_.indicator.set_enabled(false);
+  } else if (stored_.enabled) {
+    // A stored switch-on the host service has not confirmed yet loses its proof, so an enable that
+    // crossed this disable cannot switch on (decisions.d/FIX-CU-ENABLE-PROOF.md).
+    EnablementState off{false, stored_.generation};
+    if (p_.store.save(off)) stored_ = off;
   }
   send(Value::object({{"op", "state"}, {"enabled", false}, {"generation", enablement_.generation}}));
   return true;

@@ -111,6 +111,19 @@ CHECK_TEST(host_enable_confirms_a_stored_switch_on) {
   CHECK_EQ(st.find("generation")->as_integer(), 5);
 }
 
+CHECK_TEST(a_disable_before_the_enable_wins) {
+  // A remote disable that overtakes the host service's enable after hello: the stored switch-on
+  // loses its proof, the enable is refused.
+  Rig rig(false);
+  rig.store.stored = EnablementState{true, 5};
+  rig.controller.start();
+  rig.controller.on_connected();
+  CHECK(rig.host(Value::object({{"op", "disable"}, {"generation", 5}})));
+  CHECK(rig.store.stored == (EnablementState{false, 5}));
+  CHECK(rig.host(Value::object({{"op", "enable"}, {"generation", 5}})));
+  CHECK(!rig.controller.enablement().enabled);
+}
+
 CHECK_TEST(host_enable_alone_switches_nothing_on) {
   // The file says off (the person switched off): an enable of the host service alone is refused.
   Rig rig(false);

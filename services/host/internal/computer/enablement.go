@@ -46,6 +46,7 @@ const (
 	LogEnablementRevoked     = "computer_enablement_revoked"
 	LogEnablementRestored    = "computer_enablement_restored"
 	LogEnablementUnconfirmed = "computer_enablement_unconfirmed"
+	LogEnablementGrantStale  = "computer_enablement_grant_stale"
 	LogEnablementNotSaved    = "computer_enablement_not_saved"
 	msgEnablement            = "computer enablement"
 	attrAccount              = "os_user"
@@ -315,7 +316,7 @@ func (e *Enablement) Hello(h Hello) HelloDecision {
 	before := e.rec.Accounts[account]
 	r := before
 	r.Seen = max(r.Seen, h.Generation)
-	granted, revoked := e.applyGrant(account, &r, h.Generation)
+	granted, revoked := e.applyGrant(account, &r, h)
 	d := e.decide(account, &r, h, granted, revoked)
 	if r != before {
 		e.rec.Accounts[account] = r
@@ -325,12 +326,21 @@ func (e *Enablement) Hello(h Hello) HelloDecision {
 }
 
 // applyGrant applies a request of the administrator for account that is newer than the last one
-// applied; it reports whether it switched on or off.
-func (e *Enablement) applyGrant(account string, r *AccountRecord, helloGen int64) (granted, revoked bool) {
+// applied; it reports whether it switched on or off. A request to switch on whose generation is not
+// above the generation of a helper that is off and whose file says off would be refused by the
+// helper (FIX-CU-ENABLE-PROOF/1); it is left unapplied and logged, and the generation the hello
+// named is in the record, so the next `bothy-host computer enable` picks a higher one.
+func (e *Enablement) applyGrant(account string, r *AccountRecord, h Hello) (granted, revoked bool) {
 	g, ok := e.grant(account)
 	if !ok || g.Generation <= r.Grant {
 		return false, false
 	}
+	storedOn := h.StoredOn != nil && *h.StoredOn
+	if g.Enabled && !h.Enabled && !storedOn && g.Generation <= h.Generation {
+		e.logEvent(LogEnablementGrantStale, account, h.Generation, ByAdmin)
+		return false, false
+	}
+	helloGen := h.Generation
 	r.Grant = g.Generation
 	r.Seen = max(r.Seen, g.Generation)
 	if g.Enabled {

@@ -187,6 +187,26 @@ func TestAdministratorRequestSwitchesOnOnce(t *testing.T) {
 	wantEnable(t, b.open().Hello(startHello(false, 1)), 2)
 }
 
+func TestStaleAdministratorRequestIsLeftForANewOne(t *testing.T) {
+	b := newBook(t)
+	// The request was written before the host service ever saw this helper, whose file says off
+	// at generation 3: the helper would refuse generation 1.
+	b.grant(t, "alex", true, 1)
+	wantNothing(t, b.open().Hello(startHello(false, 3)))
+	r := b.open().Snapshot().Accounts["alex"]
+	if r.On || r.Grant != 0 || r.Seen != 3 {
+		t.Fatalf("record = %+v, want off, the request unapplied and seen 3", r)
+	}
+	// The next request goes above the generation the hello named.
+	g, _ := ParseGrants(mustRead(t, b.grants))
+	next := NextGrantGeneration(b.open().Snapshot(), g, "alex")
+	if next != 4 {
+		t.Fatalf("next generation = %d, want 4", next)
+	}
+	b.grant(t, "alex", true, next)
+	wantEnable(t, b.open().Hello(startHello(false, 3)), 4)
+}
+
 func TestAdministratorRequestAboveEverySeenGeneration(t *testing.T) {
 	b := newBook(t)
 	// The helper's file names a high generation; the host service saw it in a hello.

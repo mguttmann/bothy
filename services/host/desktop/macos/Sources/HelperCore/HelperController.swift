@@ -257,7 +257,14 @@ public final class HelperController {
         case "disable":
             // Always switch off: the generation names what the server saw, and a stale
             // disable can only make the person click again, never enable anything.
-            if enablement.enabled { switchOff() } else { endLocally() }
+            if enablement.enabled {
+                switchOff()
+            } else {
+                endLocally()
+                // A stored switch-on the host service has not confirmed yet loses its proof, so
+                // an enable that crossed this disable cannot switch on (FIX-CU-ENABLE-PROOF).
+                if stored.enabled { forgetStoredSwitchOn() }
+            }
         case "enable":
             guard let generation = message["generation"]?.intValue, generation >= 0,
                 generation <= Int64(Int.max)
@@ -347,6 +354,16 @@ public final class HelperController {
             log("enablement not saved, the switch stays off")
         }
         reportChanges()
+    }
+
+    private func forgetStoredSwitchOn() {
+        let off = EnablementState(enabled: false, generation: stored.generation)
+        do {
+            try store.save(off)
+            stored = off
+        } catch {
+            log("enablement not saved")
+        }
     }
 
     private func switchOff() {
