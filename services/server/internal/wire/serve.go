@@ -318,12 +318,13 @@ type server struct {
 //     6e. agents (M1-51): build the agent records over the unit of work, the Authorizer, the rights
 //     hook and the identity module (startAgents),
 //     6f. chat (M1-52): build the spaces and the sidebar over the unit of work, the Authorizer,
-//     the recorder and the appender (startChat), then messaging over the threads of chat (M1-56),
-//     runs, the personal data, catch-up and snapshot, notify and stats (their module files),
-//     6f'. files (M3-03): open the object store of file.storage.driver and build the upload
-//     sessions over the unit of work, the Authorizer, the appender and the structure of chat
-//     (startFiles); a root the file system driver refuses ends the start; worker and all also
-//     build the scan pass with the clamd client and its health monitor (M3-04),
+//     the recorder and the appender (startChat), then files (M3-03: open the object store of
+//     file.storage.driver and build the upload sessions over the unit of work, the Authorizer,
+//     the appender and the structure of chat, startFiles; a root the file system driver refuses
+//     ends the start; worker and all also build the scan pass with the clamd client, M3-04), then
+//     messaging over the threads of chat (M1-56), runs, the personal data, catch-up and snapshot,
+//     notify, stats and the importer (their module files), which take the ports of files as built,
+//     6f'. search (M3-14): the search coordinator over messaging, chat and files (startSearch),
 //     6g. terminal (M2-39): build the host records over the unit of work, the Authorizer, the
 //     recorder, the appender and the identity module (startTerminal),
 //     6h. apps (M2-24): build the app use cases and their handlers over identity, the rights hook

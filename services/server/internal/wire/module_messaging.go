@@ -67,14 +67,14 @@ func (s *server) startMessaging(context.Context) error {
 		return err
 	}
 	s.mu.Lock()
-	pool, a, az, sy, id, c := s.pool, s.audit, s.authorizer, s.sync, s.identity, s.chat
+	pool, a, az, sy, id, c, f := s.pool, s.audit, s.authorizer, s.sync, s.identity, s.chat, s.files
 	s.mu.Unlock()
-	if a == nil || sy == nil || id == nil || c == nil {
-		return errors.New("wire: messaging needs audit, sync, identity and chat")
+	if a == nil || sy == nil || id == nil || c == nil || f == nil {
+		return errors.New("wire: messaging needs audit, sync, identity, chat and files")
 	}
 	components := messagingsource.New()
 	m, err := NewMessaging(mcfg, pool, a.UoW(), az, MessagingWrites{Events: sy.Appender(), Redactor: sy.Redactor(), Audit: a.Recorder(),
-		Credentials: lazyCredentials(s.authenticator), Components: components, Files: &s.attachments, ImportThreads: c.Service.ImportThreads(),
+		Credentials: lazyCredentials(s.authenticator), Components: components, Files: f.Service, ImportThreads: c.Service.ImportThreads(),
 		Measure: s.measureRecorder()}, c.Service, id.Directory,
 		s.deps.Clock, s.logger())
 	if err != nil {

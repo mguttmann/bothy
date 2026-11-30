@@ -166,7 +166,7 @@ returns its `moduleWiring`, listed once in `moduleWirings` (`wiring.go`). A part
 step, an order key and whether it runs in `bothy restore finalize` (`restore: restoreRuns` or
 `restoreSkips`; `checkParts` refuses a part that states neither, `TestRestoreStartSequence` pins
 that role); parts of one step with adjacent keys form one start component (the step
-`chat` runs the parts of chat, messaging, runs, sync, agents, notify and stats), and `serve.go`
+`chat` runs the parts of chat, files, messaging, billing, runs, sync, agents, notify, stats and the importer; files comes right after chat, so the later parts take its ports as built), and `serve.go`
 only iterates. New wiring code goes into the file of its module, not into `serve.go`; a new
 module adds its file and one line in `moduleWirings` and leaves `notWiredYet` of
 `wiring_internal_test.go`, which checks that every module of the register is wired exactly once.

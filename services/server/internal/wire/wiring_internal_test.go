@@ -145,11 +145,12 @@ func TestCheckWiringsRefuses(t *testing.T) {
 // cluster.mode for the hints of a separate worker; M6-13 added stats_measure after the schema;
 // M6-05 added statistics after apps in the roles api and all, which serve the statistics
 // operations; M7-09 added status after them; M7-06 added privacy after sessions, whose revocation
-// use cases the participant of identity needs.
+// use cases the participant of identity needs; Q13 (srv-wire-5) moved files into the step chat,
+// right after chat, and gave the search coordinator its own step search.
 func TestStartSequenceUnchanged(t *testing.T) {
 	t.Parallel()
 	modules := []string{"telemetry", "secrets", "internal_listener", "database", "schema", "stats_measure", "instance", "audit", "sync", "authz",
-		"settings", "identity", "agents", "chat", "files", "terminal", "apps"}
+		"settings", "identity", "agents", "chat", "search", "terminal", "apps"}
 	rest := []string{"signing_keys", "audit_log", "sessions", "privacy", "routes"}
 	common := slices.Concat(modules, []string{"status"}, rest)
 	served := slices.Concat(modules, []string{"statistics", "status"}, rest)
@@ -172,16 +173,17 @@ func TestStartSequenceUnchanged(t *testing.T) {
 func TestRestoreStartSequence(t *testing.T) {
 	t.Parallel()
 	want := []string{"secrets", "database", "schema", "stats_measure", "instance", "audit", "sync", "authz", "settings", "identity",
-		"agents", "chat", "files", "terminal", "apps", "status", "signing_keys", "audit_log", "sessions", "privacy"}
+		"agents", "chat", "search", "terminal", "apps", "status", "signing_keys", "audit_log", "sessions", "privacy"}
 	if got := componentNames(t, roleRestore); !slices.Equal(got, want) {
 		t.Fatalf("restore start sequence\n got %v\nwant %v", got, want)
 	}
 }
 
-// TestChatStepParts: the step chat runs the parts of chat, messaging, runs, the personal data of
-// sync, the readiness of agents, catch-up and snapshot, notify, the APNs adapter (M3-20) and the
-// FCM adapter (M3-21) of notify, stats and the importer (M8-03) in this order, as the single start
-// function did before the module files.
+// TestChatStepParts: the step chat runs the parts of chat, files, messaging, billing, runs, the
+// personal data of sync, the readiness of agents, catch-up and snapshot, notify, the APNs adapter
+// (M3-20) and the FCM adapter (M3-21) of notify, stats and the importer (M8-03) in this order:
+// files right after chat, so messaging, runs and the importer take its ports as built
+// (srv-wire-5).
 func TestChatStepParts(t *testing.T) {
 	t.Parallel()
 	var got []string
@@ -190,7 +192,7 @@ func TestChatStepParts(t *testing.T) {
 			got = append(got, p.module)
 		}
 	}
-	want := []string{"chat", "messaging", "billing", "runs", "sync", "agents", "sync", "notify", "notify", "notify", "stats", "importer"}
+	want := []string{"chat", "files", "messaging", "billing", "runs", "sync", "agents", "sync", "notify", "notify", "notify", "stats", "importer"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("parts of step chat by module: %v, want %v", got, want)
 	}

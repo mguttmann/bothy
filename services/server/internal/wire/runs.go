@@ -216,13 +216,13 @@ type RunsDeps struct {
 	// job runtime of the process (Runs.BindJobs).
 	ComponentExpiry runsapp.ComponentExpiryScheduler
 	// Files answers whether the attachments of a triggering message are final and where a file
-	// is attached (M3-07); the server passes its LazyAttachments. nil holds no invocation.
+	// is attached (M3-07); the server passes the files module. nil holds no invocation.
 	Files files.Attachments
 	// Holds schedules runs.invocation_hold_timeout (M3-07); nil means the scheduler over the job
 	// runtime of the process (Runs.BindJobs).
 	Holds runsapp.HoldScheduler
 	// Transcripts answers the transcription mode of the author of a voice message (M3-09); the
-	// server passes its LazyTranscripts. nil means mode off (a test world without files).
+	// server passes the files module. nil means mode off (a test world without files).
 	Transcripts runsapp.VoiceModes
 	// Sessions decides the session of every operator invocation and attaches it at the start
 	// (agents, M2-12); nil gives every operator run session_mode new without a row (a test world

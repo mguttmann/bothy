@@ -77,13 +77,13 @@ func (s *server) startRuns(context.Context) error {
 		return err
 	}
 	s.mu.Lock()
-	pool, a, az, sy, c, m, ag, comps, bl := s.pool, s.audit, s.authorizer, s.sync, s.chat, s.messaging, s.agents, s.cardComponents, s.billing
+	pool, a, az, sy, c, m, ag, comps, bl, f := s.pool, s.audit, s.authorizer, s.sync, s.chat, s.messaging, s.agents, s.cardComponents, s.billing, s.files
 	s.mu.Unlock()
 	if ag == nil {
 		return errors.New("wire: the runs module needs the agents step")
 	}
-	if a == nil || sy == nil || c == nil || m == nil || bl == nil {
-		return errors.New("wire: the runs module needs audit, sync, chat, messaging and billing")
+	if a == nil || sy == nil || c == nil || m == nil || bl == nil || f == nil {
+		return errors.New("wire: the runs module needs audit, sync, chat, messaging, billing and files")
 	}
 	scfg, err := SessionsConfig(s.values)
 	if err != nil {
@@ -99,9 +99,9 @@ func (s *server) startRuns(context.Context) error {
 	rn, err := NewRuns(cfg, pool, a.UoW(), az, RunsDeps{
 		Events: sy.Appender(), Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service,
 		Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: a.Recorder(), Sessions: ss.Service,
-		Components: comps, Cards: m.Service, ThreadLocks: c.Service, Files: &s.attachments, Costs: bl.Service,
+		Components: comps, Cards: m.Service, ThreadLocks: c.Service, Files: f.Service, Costs: bl.Service,
 		Measure:     s.measureRecorder(),
-		Transcripts: &s.transcripts,
+		Transcripts: f.Service,
 	}, s.deps.Clock, s.logger())
 	if err != nil {
 		return err
