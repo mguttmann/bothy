@@ -38,7 +38,7 @@ Hermes adapter reads and takes them along.
 - With `_sources` bounded, a thread whose long background work outlived its source in the map can
   no longer be interrupted (`interrupt` returns silently); not reproduced.
 - The `background_work` yield of `FakeRuntime` named in #662 is a one-line change in
-  `adapter_kit.py`; it went into plan row V3-101 with the rest of that issue.
+  `adapter_kit.py`; it went into plan row Q20-P2 (collective PR AUD-PLAN-ROWS-1130) with the rest of that issue.
 - A `disconnect` during the first mode determination of `connect` still lets `loop.run()` start
   (`platform.py`, the `_closing` check follows only the restore wait); the SDK checks `_stopping`
   only after the first delivery of the source. Checking `_closing` right before `loop.run()` closes
