@@ -127,3 +127,96 @@ func TestJWKS_StaleKeysWhileDown(t *testing.T) {
 		t.Fatalf("jwks requested %d times, want 2", n)
 	}
 }
+
+// TestMetadata_CanceledLoadNotShared (AUD-PKG-Q17-server-identity-authz-audit): a login that
+// gives up while it loads the discovery document leaves no failure behind; the next login loads
+// the document at once instead of failing until egress.timeout has passed.
+func TestMetadata_CanceledLoadNotShared(t *testing.T) {
+	t.Parallel()
+	e := resilienceEnv(t)
+	release := e.idp.Hold("discovery")
+	defer release()
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+	go func() {
+		_, err := e.client.Metadata(ctx, e.id)
+		first <- err
+	}()
+	waitCount(t, e.idp, "discovery", 1)
+	cancel()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled login: %v", err)
+	}
+	release()
+	if _, err := e.client.Metadata(context.Background(), e.id); err != nil {
+		t.Fatalf("next login: %v", err)
+	}
+	if n := e.idp.Count("discovery"); n != 2 {
+		t.Fatalf("discovery requested %d times, want 2", n)
+	}
+}
+
+// TestJWKS_CanceledLoadNotShared (AUD-PKG-Q17-server-identity-authz-audit): a login that gives
+// up while it loads the key set leaves no failure behind; the next login loads the set at once.
+func TestJWKS_CanceledLoadNotShared(t *testing.T) {
+	t.Parallel()
+	e := resilienceEnv(t)
+	release := e.idp.Hold("jwks")
+	defer release()
+	ctx, cancel := context.WithCancel(context.Background())
+	e.idp.NextLogin(oidctest.Login{Subject: "a"})
+	code := e.code(t, "n")
+	first := make(chan error, 1)
+	go func() {
+		_, err := e.client.ExchangeCode(ctx, e.id, code, verifier, callback)
+		first <- err
+	}()
+	waitCount(t, e.idp, "jwks", 1)
+	cancel()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled login: %v", err)
+	}
+	release()
+	e.idp.NextLogin(oidctest.Login{Subject: "a"})
+	if _, err := e.client.ExchangeCode(context.Background(), e.id, e.code(t, "n"), verifier, callback); err != nil {
+		t.Fatalf("next login: %v", err)
+	}
+	if n := e.idp.Count("jwks"); n != 2 {
+		t.Fatalf("jwks requested %d times, want 2", n)
+	}
+}
+
+// TestJWKS_NewURIForgetsFailure (AUD-PKG-Q17-server-identity-authz-audit): a discovery document
+// with a new jwks_uri drops the failure of a key set load from the old one, so the next login
+// loads the set from the new address at once.
+func TestJWKS_NewURIForgetsFailure(t *testing.T) {
+	t.Parallel()
+	e := resilienceEnv(t)
+	ctx := context.Background()
+	e.idp.NextLogin(oidctest.Login{Subject: "a"})
+	if _, err := e.client.ExchangeCode(ctx, e.id, e.code(t, "n"), verifier, callback); err != nil {
+		t.Fatal(err)
+	}
+	// A new key while the key set endpoint fails: the reload fails and is remembered.
+	e.clk.Advance(time.Hour - 2*time.Second)
+	e.idp.RotateKey("k2", false)
+	e.idp.Down("jwks", true)
+	e.idp.NextLogin(oidctest.Login{Subject: "a"})
+	if _, err := e.client.ExchangeCode(ctx, e.id, e.code(t, "n"), verifier, callback); !errors.Is(err, oidc.ErrProvider) {
+		t.Fatalf("failing key set: %v", err)
+	}
+	// The provider moves its key set; the document past its TTL names the new address.
+	e.idp.Down("jwks", false)
+	e.idp.SetJWKSURI(e.idp.URL() + "/jwks?v=2")
+	e.clk.Advance(2 * time.Second)
+	if _, err := e.client.Metadata(ctx, e.id); err != nil {
+		t.Fatal(err)
+	}
+	e.idp.NextLogin(oidctest.Login{Subject: "a"})
+	if _, err := e.client.ExchangeCode(ctx, e.id, e.code(t, "n"), verifier, callback); err != nil {
+		t.Fatalf("key set at the new address: %v", err)
+	}
+	if n := e.idp.Count("jwks"); n != 3 {
+		t.Fatalf("jwks requested %d times, want 3", n)
+	}
+}

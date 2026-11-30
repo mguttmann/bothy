@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/identity/app"
 	"github.com/OWNER/bothy/services/server/internal/identity/domain/oidcflow"
@@ -211,13 +212,7 @@ func (c *Client) keyFor(ctx context.Context, st *providerState, kid string) (jos
 			return jose.JWK{}, fail("no key of the provider has the kid of the ID token", nil)
 		}
 	}
-	err := st.keysErr
-	if !c.failedRecently(err, st.keysErrAt, now) {
-		if err = c.loadKeys(ctx, st); err != nil {
-			st.keysErr, st.keysErrAt = err, now
-		}
-	}
-	if err != nil {
+	if err := c.reloadKeys(ctx, st, now); err != nil {
 		if k, ok := pick(st.keys, kid); ok && st.hasKeys && c.usable(st.keysAt, now, true) {
 			return k, nil
 		}
@@ -227,6 +222,20 @@ func (c *Client) keyFor(ctx context.Context, st *providerState, kid string) (jos
 		return k, nil
 	}
 	return jose.JWK{}, fail("no key of the provider has the kid of the ID token", nil)
+}
+
+// reloadKeys loads the key set of st unless a load failed within egress.timeout, whose error it
+// returns instead. A failure is remembered unless the load ended with the caller's own context,
+// which says nothing about the provider (metadata). The caller holds the lock of st.
+func (c *Client) reloadKeys(ctx context.Context, st *providerState, now time.Time) error {
+	if c.failedRecently(st.keysErr, st.keysErrAt, now) {
+		return st.keysErr
+	}
+	err := c.loadKeys(ctx, st)
+	if err != nil && ctx.Err() == nil {
+		st.keysErr, st.keysErrAt = err, now
+	}
+	return err
 }
 
 // pick finds kid in keys; without kid the set must hold exactly one key.

@@ -94,7 +94,8 @@ Flow (diagram in section 14.1):
    valid for `auth.oidc_client_assertion_ttl`. Check the ID token: signature via the JWKS of the
    provider (discovery and JWKS in the cache `auth.oidc_jwks_cache_ttl`, reload once on an unknown
    `kid`; while a reload fails, the expired entry serves for at most one more
-   `auth.oidc_jwks_cache_ttl` and a failure is retried after `egress.timeout`), allowed algorithms only asymmetric (`RS256`, `PS256`, `ES256`, `EdDSA`; never `none`,
+   `auth.oidc_jwks_cache_ttl` and a failure is retried after `egress.timeout`; a load that ended
+   with the context of the login that started it is no failure of the provider), allowed algorithms only asymmetric (`RS256`, `PS256`, `ES256`, `EdDSA`; never `none`,
    never `HS*`), `iss`, `aud` equal to its own client ID, `azp` if present, `exp`, `iat` with
    `auth.clock_leeway`, `nonce`. The server reaches discovery, JWKS and token endpoint only through
    the egress client; allowed targets are the host of the issuer and the hosts of `token_endpoint`

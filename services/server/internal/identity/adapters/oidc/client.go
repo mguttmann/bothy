@@ -305,12 +305,16 @@ func (c *Client) metadata(ctx context.Context, st *providerState) (app.ProviderM
 	}
 	meta, err := c.loadMetadata(ctx, st)
 	if err != nil {
-		st.metaErr, st.metaErrAt = err, now
+		// A load that ended with the caller's own context says nothing about the provider, so
+		// it is not shared with the next caller.
+		if ctx.Err() == nil {
+			st.metaErr, st.metaErrAt = err, now
+		}
 		return c.staleMeta(st, now, err)
 	}
 	st.metaErr = nil
 	if st.hasMeta && st.meta.JWKSURI != meta.JWKSURI {
-		st.hasKeys = false
+		st.hasKeys, st.keysErr, st.keysErrAt = false, nil, time.Time{}
 	}
 	st.meta, st.metaAt, st.hasMeta = meta, now, true
 	return meta, nil

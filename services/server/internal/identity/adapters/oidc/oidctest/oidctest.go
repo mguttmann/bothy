@@ -112,6 +112,8 @@ type IDP struct {
 	// held are the endpoints whose requests wait for the channel to close; down answer 503.
 	held map[string]chan struct{}
 	down map[string]bool
+	// jwksURI replaces Options.JWKSURI after SetJWKSURI.
+	jwksURI string
 }
 
 // New starts the provider for the life of t.
@@ -149,6 +151,13 @@ func (p *IDP) Hold(endpoint string) (release func()) {
 			close(ch)
 		})
 	}
+}
+
+// SetJWKSURI makes the next discovery documents name uri as jwks_uri.
+func (p *IDP) SetJWKSURI(uri string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.jwksURI = uri
 }
 
 // Down makes endpoint ("discovery", "jwks") answer 503 after it is counted, until called again
@@ -390,7 +399,12 @@ func (p *IDP) discovery(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	jwksURI := p.opts.JWKSURI
+	p.mu.Lock()
+	jwksURI := p.jwksURI
+	p.mu.Unlock()
+	if jwksURI == "" {
+		jwksURI = p.opts.JWKSURI
+	}
 	if jwksURI == "" {
 		jwksURI = p.srv.URL + "/jwks"
 	}
