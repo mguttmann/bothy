@@ -16,7 +16,9 @@ reads the manifest and every `import` and `export` directive under `lib/`, `test
   root `workspace:` list, or a member without its manifest;
 - rule 10: a test library (`package:<member>/testing.dart` or its `src/testing/` folder,
   brief M4-17) imported or exported outside the `test/` and `integration_test/` folders, also
-  relatively inside its own member; a test library itself may import another one.
+  relatively inside its own member; a test library itself may import another one. A member
+  listed as test support (`test_libraries.members`, the fake server `fake_server`, issue #1639)
+  is a test library as a whole, and another member lists it only under `dev_dependencies`.
 
 Usage: arch_check.py [--root <repository>] [--rules <rules.yaml>]
 Exit 0 prints `arch-check: <n> members, <m> files, ok`; exit 1 prints one line per finding
@@ -110,6 +112,9 @@ class TestLibraries:
     rule: int
     library: str
     dirs: frozenset[str]
+    # Members that are test support as a whole: every library of theirs is a test library, and
+    # other members list them only under `dev_dependencies` (issue #1639).
+    members: frozenset[str] = frozenset()
 
     @property
     def folder(self) -> str:
@@ -237,7 +242,11 @@ def load_rules(path: Path) -> Rules:
     for name, member in members.items():
         if any(name in _closure(e, lambda n: members[n].edges) | {e} for e in member.edges):
             raise RulesError(f"{name}: the edges form a cycle")
-    return Rules(members, test_libraries=_test_libraries(data.get("test_libraries")))
+    tests = _test_libraries(data.get("test_libraries"))
+    for name in sorted(tests.members if tests else ()):
+        if name not in members:
+            raise RulesError(f"test_libraries: unknown member {name}")
+    return Rules(members, test_libraries=tests)
 
 
 def _test_libraries(value: Any) -> TestLibraries | None:
@@ -250,10 +259,12 @@ def _test_libraries(value: Any) -> TestLibraries | None:
         or not value["library"].endswith(".dart")
     ):
         raise RulesError("test_libraries needs a rule number and a library file name")
+    members = value.get("members")
     return TestLibraries(
         value["rule"],
         value["library"],
         frozenset(_names(value.get("dirs"), "test_libraries.dirs")),
+        frozenset() if members is None else frozenset(_names(members, "test_libraries.members")),
     )
 
 
@@ -393,6 +404,17 @@ class _Checker:
                     rule,
                     f"{member.name} must not depend on the Flutter SDK ({', '.join(sdk)})",
                 )
+        tests = self.rules.test_libraries
+        runtime = data.get("dependencies")
+        for dep in sorted(runtime if isinstance(runtime, dict) else {}):
+            if tests is not None and dep in tests.members:
+                self.add(
+                    manifest,
+                    1,
+                    tests.rule,
+                    f"{member.name} lists the test support {dep} under dependencies;"
+                    " only dev_dependencies may name it",
+                )
         if member.runtime_dependencies:
             allowed = set(member.runtime_dependencies.names)
             runtime = data.get("dependencies")
@@ -424,6 +446,9 @@ class _Checker:
         if tests is None or top in tests.dirs:
             return False
         lib = f"{member.path}/lib/"
+        if member.name in tests.members and top == "lib":
+            # Every library of a test support member is a test library (issue #1639).
+            return False
         if rel.startswith(lib) and tests.is_test_library(rel.removeprefix(lib)):
             # Test support may build on the test support of a member it reaches (brief
             # M4-35); production code still never imports a test library, so it cannot reach
@@ -432,6 +457,8 @@ class _Checker:
         if uri.startswith("package:"):
             package, _, inner = uri[len("package:") :].partition("/")
             target = f"package:{package}/{tests.library}"
+            if package in tests.members:
+                inner = tests.library
         elif re.match(r"^[a-z][a-z0-9+.-]*:", uri):
             return False
         else:

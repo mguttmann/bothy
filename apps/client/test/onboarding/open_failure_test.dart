@@ -21,11 +21,11 @@ import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:client/onboarding/start_route.dart';
 import 'package:client/platform/device_key_signer.dart';
 import 'package:device_key/device_key.dart' as dk;
+import 'package:fake_server/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart' show LocalStoreKeyError;
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 import '../support/software_keys.dart';

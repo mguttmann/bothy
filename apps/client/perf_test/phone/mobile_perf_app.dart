@@ -28,11 +28,11 @@ import 'package:client/platform/frame_ticker.dart';
 import 'package:client/platform/secure_store.dart';
 import 'package:device_key/device_key.dart' as dk;
 import 'package:domain/domain.dart' show AppConfig;
+import 'package:fake_server/testing.dart' show WorldSeed;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart' show WorldSeed;
 
 import '../../e2e_test/support/e2e_transport.dart';
 import '../../test/support/fakes.dart';

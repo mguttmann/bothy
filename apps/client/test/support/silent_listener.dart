@@ -4,7 +4,7 @@
 
 import 'dart:io';
 
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 
 /// A listener at the address of a stopped fake that accepts every connection and never
 /// answers, as a network does that drops the answers (a VPN or tailnet that is off). The

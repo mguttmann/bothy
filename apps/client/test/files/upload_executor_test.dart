@@ -16,10 +16,10 @@ import 'package:client/files/upload_planner.dart';
 import 'package:client/thread/thread_actions.dart';
 import 'package:crypto/crypto.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart' show FilesWorld;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart' show decodePayload;
-import 'package:sync_engine/testing.dart' show FilesWorld;
 
 import '../support/fake_instance.dart' show eventually;
 import '../support/file_fakes.dart';

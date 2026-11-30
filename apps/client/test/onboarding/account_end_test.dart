@@ -17,10 +17,10 @@ import 'package:client/platform/device_key_signer.dart';
 import 'package:client/platform/secure_store.dart';
 import 'package:client/telemetry/client_metrics.dart';
 import 'package:client/telemetry/telemetry_providers.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 import '../support/silent_listener.dart';

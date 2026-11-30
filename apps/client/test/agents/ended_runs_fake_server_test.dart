@@ -17,13 +17,13 @@ import 'package:client/app/app.dart';
 import 'package:client/app/providers/ports.dart';
 import 'package:client/app/providers/session.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/app_scenario_client.dart';
 import '../support/fake_instance.dart';

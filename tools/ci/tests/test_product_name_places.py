@@ -25,7 +25,7 @@ NAME = "bothy"
 # the name) and this test, whose fixtures name the forms it checks.
 SKIP = re.compile(
     r"^docs/|^tools/ci/tests/test_product_name_places\.py$|\.(md|png|jpe?g|svg|ico|woff2?|ttf|otf|pdf|lock|sum)$|(^|/)package-lock\.json$|\.gen\.(go|ya?ml)$|/generated/"
-    r"|^packages/sync_engine/lib/src/testing/contract_documents\.g\.dart$",
+    r"|^packages/fake_server/lib/src/testing/contract_documents\.g\.dart$",
 )
 
 # Characters of a token around a hit.
@@ -277,7 +277,7 @@ def test_forms_of_the_kinds() -> None:
 
 
 def test_generated_contract_documents_are_skipped(tmp_path: Path) -> None:
-    rel = "packages/sync_engine/lib/src/testing/contract_documents.g.dart"
+    rel = "packages/fake_server/lib/src/testing/contract_documents.g.dart"
     (tmp_path / rel).parent.mkdir(parents=True)
     (tmp_path / rel).write_text("  'nbO8oZtbOtHY69p57',\n", encoding="utf-8")
     (tmp_path / "other.g.dart").write_text("  'nbO8oZtbOtHY69p57',\n", encoding="utf-8")

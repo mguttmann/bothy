@@ -18,13 +18,13 @@ import 'package:client/menus/autonomous_runs_dialog.dart';
 import 'package:client/sync/wake_ops.dart';
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:l10n/l10n.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/app_scenario_client.dart';
 import '../support/fake_instance.dart';

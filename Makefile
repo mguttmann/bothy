@@ -497,9 +497,10 @@ codegen-check: ## Generated code equals a fresh generation (sqlc, go generate, f
 	else $(UVRUN) python tools/configdoc/app_config.py --check || exit 1; \
 	  $(UVRUN) python tools/catalog/event_catalog_dart.py --check || exit 1; \
 	  $(UVRUN) python tools/catalog/event_copies.py || exit 1; fi
-	@# The copy of docs/api/ in the fake server of sync_engine, which the app's integration tests
-	@# read inside the macOS app sandbox (docs/DECISIONS.md D-M4-18-17); Python only, like above.
-	@if [ ! -f packages/sync_engine/pubspec.yaml ]; then $(call skip,codegen-contract,packages/sync_engine is not tracked); \
+	@# The copy of docs/api/ in the fake server (packages/fake_server), which the app's
+	@# integration tests read inside the macOS app sandbox (docs/DECISIONS.md D-M4-18-17);
+	@# Python only, like above.
+	@if [ ! -f packages/fake_server/pubspec.yaml ]; then $(call skip,codegen-contract,packages/fake_server is not tracked); \
 	else $(UVRUN) python tools/catalog/contract_documents_dart.py --check || exit 1; fi
 	@# The native push strings of iOS and macOS from the ARB files of packages/l10n (brief M5-04
 	@# Design note 6); Python only, so a changed text without regeneration fails on any selection.
@@ -663,7 +664,7 @@ app-config: ## Regenerate the AppConfig key table of packages/domain from the co
 event-catalog: ## Regenerate the event catalogue of packages/domain from docs/spec/actions.yaml
 	$(UVRUN) python tools/catalog/event_catalog_dart.py
 
-contract-documents: ## Regenerate the copy of docs/api/ in the fake server of packages/sync_engine
+contract-documents: ## Regenerate the copy of docs/api/ in the fake server of packages/fake_server
 	$(UVRUN) python tools/catalog/contract_documents_dart.py
 
 apple-strings: ## Regenerate the native push strings of iOS, macOS and Android from the ARB files

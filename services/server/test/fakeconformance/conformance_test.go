@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package fakeconformance_test holds the server side of the behaviour conformance between the
-// real server and the fake server of the client tests (packages/sync_engine/lib/src/testing):
-// every scenario file of packages/sync_engine/test/fixtures/conformance names the requests of
+// real server and the fake server of the client tests (packages/fake_server/lib/src/testing):
+// every scenario file of packages/fake_server/test/fixtures/conformance names the requests of
 // one rule and the answers and events the real server gives to them. This test sends the
 // requests to the server of this tree (test/harness: the real wire graph on a disposable
 // PostgreSQL) and holds the recorded part of each file; the Dart test
-// packages/sync_engine/test/fake_server/conformance_test.dart sends the same requests to the
+// packages/fake_server/test/conformance_test.dart sends the same requests to the
 // fake and compares with the same file. So a rule the fake copies by hand fails a test when
 // either side changes (AUD-pkg-sync-engine-01, README.md).
 package fakeconformance_test
@@ -33,7 +33,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(harness.Main(m)) }
 
 // scenarioDir holds the scenario files, next to the Dart test that reads them too.
-const scenarioDir = "../../../../packages/sync_engine/test/fixtures/conformance"
+const scenarioDir = "../../../../packages/fake_server/test/fixtures/conformance"
 
 // updateConformance rewrites the recorded part of every scenario file from the real server.
 var updateConformance = flag.Bool("update-conformance", false, "rewrite the recorded answers of the conformance scenarios")

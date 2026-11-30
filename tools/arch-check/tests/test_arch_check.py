@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the architecture test of the Dart workspace (tools/arch-check, brief M4-01).
 
-Each case writes a throwaway workspace with the fourteen members of the real `rules.yaml`
-(manifests with the edges of the diagram, one library each) and changes one thing in it. The
+Each case writes a throwaway workspace with the members of the real `rules.yaml` (manifests
+with the edges of the diagram, an edge to a test support member as a dev dependency, one
+library each) and changes one thing in it. The
 last two cases run the real rules against the real repository.
 """
 
@@ -25,8 +26,13 @@ class Tree:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.rules = arch_check.load_rules(RULES)
+        support = self.rules.test_libraries.members if self.rules.test_libraries else frozenset()
         for member in self.rules.members.values():
-            self.pubspec(member.name, dependencies=list(member.edges))
+            self.pubspec(
+                member.name,
+                dependencies=[e for e in member.edges if e not in support],
+                dev_dependencies=[e for e in member.edges if e in support],
+            )
             self.write(f"{member.path}/lib/{member.name}.dart", "library;\n")
         workspace = [m.path for m in self.rules.members.values()]
         self.write(
@@ -200,9 +206,9 @@ def test_conditional_and_multiline_imports_are_read(tree: Tree) -> None:
 def test_test_library_outside_test_folders_fails(tree: Tree) -> None:
     # Rule 10 (brief M4-17): package:<member>/testing.dart and its src/testing/ folder are test
     # support; production code, also of the own member, never reaches them.
-    app = tree.source("client", "lib/main.dart", "import 'package:sync_engine/testing.dart';\n")
+    app = tree.source("client", "lib/main.dart", "import 'package:fake_server/testing.dart';\n")
     deep = tree.source(
-        "client", "bin/tool.dart", "import 'package:sync_engine/src/testing/world.dart';\n"
+        "client", "bin/tool.dart", "import 'package:fake_server/src/testing/world.dart';\n"
     )
     own = tree.source("sync_engine", "lib/sync_engine.dart", "export 'testing.dart';\n")
     inner = tree.source("sync_engine", "lib/src/engine.dart", "import 'testing/world.dart';\n")
@@ -212,9 +218,9 @@ def test_test_library_outside_test_folders_fails(tree: Tree) -> None:
     reach = "outside integration_test/ and test/"
     assert _only(lines) == [
         f"{deep}:1: rule 10 (15 3.1): client reaches the test library"
-        f" package:sync_engine/testing.dart {reach}",
+        f" package:fake_server/testing.dart {reach}",
         f"{app}:1: rule 10 (15 3.1): client reaches the test library"
-        f" package:sync_engine/testing.dart {reach}",
+        f" package:fake_server/testing.dart {reach}",
         f"{ds}:1: rule 10 (15 3.1): admin_ui reaches the test library"
         f" package:design_system/testing.dart {reach}",
         f"{inner}:1: rule 10 (15 3.1): sync_engine reaches the test library"
@@ -225,9 +231,9 @@ def test_test_library_outside_test_folders_fails(tree: Tree) -> None:
 
 
 def test_test_library_inside_test_folders_passes(tree: Tree) -> None:
-    tree.source("client", "test/x_test.dart", "import 'package:sync_engine/testing.dart';\n")
+    tree.source("client", "test/x_test.dart", "import 'package:fake_server/testing.dart';\n")
     tree.source(
-        "client", "integration_test/app_test.dart", "import 'package:sync_engine/testing.dart';\n"
+        "client", "integration_test/app_test.dart", "import 'package:fake_server/testing.dart';\n"
     )
     tree.source("sync_engine", "lib/testing.dart", "export 'src/testing/world.dart';\n")
     tree.source(
@@ -238,6 +244,47 @@ def test_test_library_inside_test_folders_passes(tree: Tree) -> None:
     tree.source("sync_engine", "test/x_test.dart", "import '../lib/src/testing/world.dart';\n")
     code, lines = tree.run()
     assert code == 0, lines
+
+
+def test_test_support_member_is_a_test_library_as_a_whole(tree: Tree) -> None:
+    # Issue #1639: every library of the fake server is test support, also one outside
+    # testing.dart and src/testing/; its own lib/ imports itself freely.
+    tree.source("fake_server", "lib/testing.dart", "export 'helpers.dart';\n")
+    tree.source("fake_server", "lib/helpers.dart", "import 'package:fake_server/testing.dart';\n")
+    tree.source("sync_engine", "test/x_test.dart", "import 'package:fake_server/helpers.dart';\n")
+    app = tree.source("client", "lib/main.dart", "import 'package:fake_server/helpers.dart';\n")
+    code, lines = tree.run()
+    assert code == 1
+    assert _only(lines) == [
+        f"{app}:1: rule 10 (15 3.1): client reaches the test library"
+        " package:fake_server/testing.dart outside integration_test/ and test/"
+    ]
+
+
+def test_test_support_member_as_runtime_dependency_fails(tree: Tree) -> None:
+    # Issue #1639: the packages of the fake server never count as part of an app or package.
+    tree.pubspec(
+        "sync_engine", dependencies=["local_store", "auth", "api_client", "domain", "fake_server"]
+    )
+    tree.pubspec("client", dependencies=["sync_engine", "fake_server"])
+    code, lines = tree.run()
+    assert code == 1
+    message = "under dependencies; only dev_dependencies may name it"
+    assert _only(lines) == [
+        f"apps/client/pubspec.yaml:1: rule 10 (15 3.1): client lists the test support fake_server"
+        f" {message}",
+        f"packages/sync_engine/pubspec.yaml:1: rule 10 (15 3.1): sync_engine lists the test"
+        f" support fake_server {message}",
+    ]
+
+
+def test_unknown_test_support_member_is_rejected(tmp_path: Path) -> None:
+    data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+    data["test_libraries"]["members"] = ["nobody"]
+    bad = tmp_path / "rules.yaml"
+    bad.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(arch_check.RulesError, match="unknown member nobody"):
+        arch_check.load_rules(bad)
 
 
 def test_test_library_inside_a_test_library_passes(tree: Tree) -> None:

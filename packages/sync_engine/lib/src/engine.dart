@@ -101,7 +101,7 @@ final class SyncEngine {
   /// [baseUrl] is the server origin; the gateway is `wss://<host>/api/v1/gateway` (04 6.1).
   /// Only `https` is accepted: DPoP and the device binding assume a protected transport
   /// (15 8); [allowPlainHttpForTests] admits `http` (gateway `ws`) for the fake server of
-  /// `package:sync_engine/testing.dart` and the app's test entry point, never a production
+  /// `package:fake_server/testing.dart` and the app's test entry point, never a production
   /// build (D-M4-17-6). The REST client is the one of [auth] (`AuthSession.api`, built with
   /// its interceptors). [store] is the local database; [ticker] paces the run documents;
   /// [config] the client values of D-W-115; [client] names platform and version for

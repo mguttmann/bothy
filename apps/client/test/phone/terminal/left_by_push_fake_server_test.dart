@@ -25,6 +25,7 @@ import 'package:client/lock/providers.dart';
 import 'package:client/phone/terminal/terminal_session_screen.dart';
 import 'package:client/platform/push_platform.dart';
 import 'package:client/terminal/providers.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -32,7 +33,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 import 'package:terminal_ui/terminal_ui.dart';
 import 'package:terminal_ui/testing.dart' as ui;
 

@@ -15,11 +15,11 @@ import 'dart:io';
 
 import 'package:client/app/providers/session.dart';
 import 'package:client/notifications/providers.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart'
     show ConnectionPhase, NotificationCreated;
-import 'package:sync_engine/testing.dart';
 
 import '../phone/support/phone_device.dart';
 import '../support/fake_instance.dart';

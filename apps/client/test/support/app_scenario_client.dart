@@ -7,10 +7,10 @@
 import 'package:client/app/providers/session.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import 'fakes.dart';
 

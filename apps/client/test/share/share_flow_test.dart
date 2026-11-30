@@ -17,10 +17,10 @@ import 'package:client/share/providers.dart';
 import 'package:client/share/share_apple.dart';
 import 'package:client/thread/thread_actions.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 import 'share_fakes.dart';

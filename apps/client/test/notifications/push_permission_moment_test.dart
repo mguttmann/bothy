@@ -11,9 +11,9 @@ import 'dart:io';
 
 import 'package:client/platform/push_apple.dart';
 import 'package:client/telemetry/client_metrics.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../phone/support/phone_device.dart';
 import '../support/fake_instance.dart';

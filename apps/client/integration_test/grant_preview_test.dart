@@ -6,11 +6,11 @@
 // run time by the fake and by this test, D-W-94) and the H1 hint, confirms with step-up, and
 // "Who has access?" then lists Sam with the direct source.
 
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import 'support/test_app.dart';
 

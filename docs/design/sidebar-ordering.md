@@ -120,5 +120,5 @@ Collected for the next change in this area; none loses an order or moves a row o
   "Show more".
 - With an automatic level every channel's threads are watched to compute the activity; a forum
   with many posts rebuilds the order on every thread change.
-- The fake server of `packages/sync_engine` checks the order lists for duplicates, not for
+- The fake server of `packages/fake_server` checks the order lists for duplicates, not for
   `sidebar.order_max_items`.

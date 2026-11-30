@@ -7,11 +7,11 @@
 import 'dart:async';
 
 import 'package:design_system/design_system.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:l10n/l10n.dart';
-import 'package:sync_engine/testing.dart';
 
 import 'support/agent_flow.dart';
 
