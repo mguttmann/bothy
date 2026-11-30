@@ -161,7 +161,7 @@ final class FakeServer {
       timings: options.timings,
       baseUri: () => base,
     );
-    final faults = FaultPlan(gateway);
+    final faults = FaultPlan(gateway, now: () => world.now());
     final rest = RestFake(
       world: world,
       contract: contract,
@@ -205,7 +205,12 @@ final class FakeServer {
       contract,
       actions,
       audit,
-      TerminalStreamFake(world: world, verifier: verifier, baseUri: () => base),
+      TerminalStreamFake(
+        world: world,
+        verifier: verifier,
+        contract: contract,
+        baseUri: () => base,
+      ),
     );
     http.listen(server._onRequest);
     return server;
@@ -220,7 +225,11 @@ final class FakeServer {
 
   /// Every contract violation of a request, response or frame, with its JSON Pointer; a test
   /// expects this list to be empty.
-  List<String> get violations => [...rest.violations, ...gateway.violations];
+  List<String> get violations => [
+    ...rest.violations,
+    ...gateway.violations,
+    ...terminalStreams.violations,
+  ];
 
   /// Every REST request, in order.
   List<FakeRequestRecord> get requests => rest.requests;
@@ -332,7 +341,7 @@ final class FakeServer {
     for (final a in _agents) {
       a.detach();
     }
-    faults.cancelTimers();
+    faults.releaseResponses();
     await gateway.close();
     await terminalStreams.close();
     await _http.close(force: true);

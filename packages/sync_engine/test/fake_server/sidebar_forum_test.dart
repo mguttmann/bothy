@@ -289,7 +289,11 @@ void main() {
         ),
       );
       expect(empty?.response?.statusCode, 400);
-      expect(h.server.violations, isEmpty);
+      expect(
+        h.server.violations.single,
+        'request putMySidebarChannel: /: invalid (at least 1 members)',
+        reason: 'minProperties of SidebarChannelPut',
+      );
     },
   );
 

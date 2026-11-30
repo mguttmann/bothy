@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:api_client/api_client.dart';
 import 'package:dio/dio.dart';
+import 'package:sync_engine/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -45,26 +46,78 @@ void main() {
       .having((e) => (e.response?.data as Map?)?['code'], 'code', code);
 
   group('REST', () {
-    for (final (status, code) in const [
-      (409, 'request_in_progress'),
-      (410, 'gone'),
-      (412, 'version_conflict'),
-      (500, 'internal_error'),
-      (503, 'unavailable'),
-    ]) {
+    // Each fault on an operation that lists its status (a 5xx falls to `default`); the
+    // contract check turns any other into `500` with a violation.
+    final cases = <(int, String, String, Future<Response<Object?>> Function())>[
+      (
+        409,
+        'request_in_progress',
+        'createMessage',
+        () => alex.api.getMessagesApi().createMessage(
+          threadId: h.seed.releaseNotes,
+          messageCreate: MessageCreate(
+            (b) => b
+              ..clientMsgId = h.server.world.nextId()
+              ..contentMd = 'Hello',
+          ),
+        ),
+      ),
+      (
+        410,
+        'gone',
+        'listEvents',
+        () => alex.api.getSyncApi().listEvents(
+          after: 0,
+          epoch: h.server.world.syncEpoch,
+        ),
+      ),
+      (
+        412,
+        'version_conflict',
+        'markThreadUnread',
+        () async {
+          final read = (await alex.api.getPreferencesApi().putReadState(
+            threadId: h.seed.releaseNotes,
+            readStatePut: ReadStatePut((b) => b..lastReadSeq = 0),
+          )).data!;
+          return alex.api.getPreferencesApi().markThreadUnread(
+            threadId: h.seed.releaseNotes,
+            ifMatch: '"${read.version}"',
+            readStatePut: ReadStatePut((b) => b..lastReadSeq = 0),
+          );
+        },
+      ),
+      (500, 'internal_error', 'getMe', () => alex.api.getMeApi().getMe()),
+      (503, 'unavailable', 'getMe', () => alex.api.getMeApi().getMe()),
+    ];
+    for (final (status, code, op, call) in cases) {
       test(
         'onRequest answers $status $code once, then the handler answers',
         () async {
-          h.server.faults.onRequest('getMe', status: status, code: code);
-          await expectLater(
-            alex.api.getMeApi().getMe(),
-            throwsA(problem(status, code)),
-          );
-          expect((await alex.api.getMeApi().getMe()).statusCode, 200);
+          h.server.faults.onRequest(op, status: status, code: code);
+          await expectLater(call(), throwsA(problem(status, code)));
+          final ok = await call();
+          expect(ok.statusCode, inInclusiveRange(200, 299));
           expect(h.server.faults.pending, isEmpty);
+          expect(h.server.violations, isEmpty);
         },
       );
     }
+
+    test(
+      'a fault with a status the operation does not list is a violation',
+      () async {
+        h.server.faults.onRequest('getMe', status: 409, code: 'conflict');
+        await expectLater(
+          alex.api.getMeApi().getMe(),
+          throwsA(problem(500, 'internal_error')),
+        );
+        expect(
+          h.server.violations.single,
+          contains('response getMe 409: /: invalid (status 409 not listed)'),
+        );
+      },
+    );
 
     test(
       '429 carries Retry-After in seconds, for the given number of times',
@@ -116,6 +169,49 @@ void main() {
       },
     );
 
+    test(
+      'holdResponse stores the write and holds its response until release',
+      () async {
+        h.server.faults.holdResponse('createMessage');
+        final sent = alex.api.getMessagesApi().createMessage(
+          threadId: h.seed.releaseNotes,
+          messageCreate: MessageCreate(
+            (b) => b
+              ..clientMsgId = h.server.world.nextId()
+              ..contentMd = 'Held answer',
+          ),
+        );
+        await waitFor(
+          'the held response',
+          () => h.server.faults.heldResponses == 1,
+        );
+        expect(h.server.world.messagesOf(h.seed.releaseNotes), hasLength(1));
+        expect(h.server.requestsOf('createMessage'), isEmpty);
+        h.server.faults.releaseResponses();
+        expect((await sent).statusCode, 201);
+        expect(h.server.faults.heldResponses, 0);
+        expect(h.server.requestsOf('createMessage').single.status, 201);
+        expect(h.server.faults.pending, isEmpty);
+      },
+    );
+
+    test('rateLimit refills by the clock of the world', () async {
+      var clock = DateTime.utc(2026, 11, 30, 9);
+      final timed = await FakeWorldHarness.start(
+        options: FakeServerOptions(now: () => clock),
+      );
+      addTearDown(timed.stop);
+      final faults = timed.server.faults
+        ..rateLimit({'getMe'}, burst: 1, refill: const Duration(seconds: 10));
+      expect(faults.limit('getMe'), isNull);
+      expect(faults.limit('getMe'), const Duration(seconds: 10));
+      clock = clock.add(const Duration(seconds: 4));
+      expect(faults.limit('getMe'), const Duration(seconds: 6));
+      clock = clock.add(const Duration(seconds: 6));
+      expect(faults.limit('getMe'), isNull, reason: 'no real time passed');
+      expect(faults.limited, {'getMe': 2});
+    });
+
     test('delay holds the response after the handler ran', () async {
       h.server.faults.delay(
         const Duration(milliseconds: 300),
@@ -131,24 +227,12 @@ void main() {
   });
 
   group('gateway', () {
-    test(
-      'closeGateway closes with the chosen code and reason, also after a delay',
-      () async {
-        final g = await live();
-        h.server.faults.closeGateway(4000, reason: 'unknown_error');
-        await g.waitClosed();
-        expect(g.closeCode, 4000);
-
-        final later = await live();
-        h.server.faults.closeGateway(
-          4013,
-          after: const Duration(milliseconds: 50),
-        );
-        expect(later.done, isFalse);
-        await later.waitClosed();
-        expect(later.closeCode, 4013);
-      },
-    );
+    test('closeGateway closes with the chosen code and reason', () async {
+      final g = await live();
+      h.server.faults.closeGateway(4000, reason: 'unknown_error');
+      await g.waitClosed();
+      expect(g.closeCode, 4000);
+    });
 
     test('duplicateNextDispatch delivers the next dispatch twice', () async {
       final g = await live();

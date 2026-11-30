@@ -75,6 +75,12 @@ final class _Snapshot {
   final int _permissionVersion;
   final int _rows;
 
+  /// The agents whose version differs from the snapshot, in ascending ID.
+  List<String> changedAgents() => [
+    for (final a in _world.agents.values)
+      if (_agents[a.id]?.$3 != a.version) a.id,
+  ]..sort();
+
   void restore() {
     for (final MapEntry(key: id, value: (mode, holder, version, at, seen))
         in _agents.entries) {
@@ -210,6 +216,11 @@ final class FakeI1Guard {
       details: change.details,
       correlationId: correlation,
     );
+    // Only a kept change writes events: `agent.updated` for every agent whose row changed (the
+    // switches of `resolve_i1` included), in ascending ID.
+    for (final id in saved.changedAgents()) {
+      world.agentUpdated(world.agents[id]!, actor: r.person.id);
+    }
     return change.response;
   }
 

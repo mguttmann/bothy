@@ -192,6 +192,7 @@ void registerSelfHandlers(RestFake rest) {
       person
         ..locale = body['locale'] as String? ?? person.locale
         ..timeZone = body['time_zone'] as String? ?? person.timeZone;
+      world.userUpdated(person, actor: person.id);
       return FakeResponse(200, _user(world, person));
     });
 }

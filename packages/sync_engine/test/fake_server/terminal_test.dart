@@ -42,8 +42,9 @@ final class _Stream {
   static Future<_Stream> open(
     FakeServer server,
     TestDevice device,
-    String streamPath,
-  ) async {
+    String streamPath, {
+    Map<String, Object?> identify = const {},
+  }) async {
     final url = server.baseUri.replace(scheme: 'ws', path: streamPath);
     final socket = await WebSocket.connect(url.toString());
     final messages = StreamIterator<Object?>(socket);
@@ -65,6 +66,7 @@ final class _Stream {
           'access_token': token,
           'dpop': proof,
           'device_id': device.auth.session!.deviceId.value,
+          ...identify,
         },
       }),
     );
@@ -332,6 +334,51 @@ void main() {
       expect((await own.closed()).$1, 4002);
     },
   );
+
+  test('hello and identify are checked against asyncapi; an invalid identify closes with 4002', () async {
+    final alex = h.device();
+    await signedIn(h, alex);
+    final grant = (await alex.api.getTerminalApi().openTerminalSession(
+      hostId: buildHost().id,
+      terminalSessionOpen: opening('shell'),
+    )).data!;
+    final invalid = await _Stream.open(
+      h.server,
+      alex,
+      grant.streamPath,
+      identify: {'device_id': 'not-a-uuid'},
+    );
+    expect((await invalid.closed()).$1, 4002);
+    expect(h.server.violations, [
+      'terminal frame identify: /d/device_id: invalid_format (uuid)',
+    ]);
+    // Expected here; the tear-down holds every other test to none.
+    h.server.terminalStreams.violations.clear();
+    final contract = ContractSchemas.load();
+    expect(
+      contract
+          .terminalFrame({
+            'op': 'hello',
+            'd': {
+              'protocol_versions': [1],
+              'server_time': '2026-11-30T10:00:00.000Z',
+            },
+          }, fromServer: true)
+          .map((v) => '${v.pointer} ${v.code}'),
+      ['/d/dpop_nonce required'],
+    );
+    expect(
+      contract
+          .terminalFrame({
+            'op': 'identify',
+            'd': {'protocol_version': 1},
+          }, fromServer: true)
+          .single
+          .pointer,
+      '/op',
+      reason: 'the server never sends identify',
+    );
+  });
 
   test('identify with the token of a revoked session closes with 4012', () async {
     final alex = h.device();

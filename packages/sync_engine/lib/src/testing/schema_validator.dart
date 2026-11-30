@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The contract checks of the fake server (brief M4-17 Design note 5): every request body it
-/// receives and every response body and gateway frame it sends is validated against the
-/// schemas of `docs/api/openapi.yaml` and `docs/api/asyncapi.yaml`.
+/// The contract checks of the fake server (brief M4-17 Design note 5): every request body and
+/// the path, query and header parameters it receives, every response body, problem code and
+/// status, every gateway frame and the JSON frames of the terminal stream are validated against
+/// `docs/api/openapi.yaml` and `docs/api/asyncapi.yaml`. Response headers are not checked.
 library;
 
 import 'dart:convert';
@@ -26,7 +27,8 @@ final class ContractViolation {
 
   /// The rule that failed: `required`, `unknown_member`, `invalid_type`, `invalid_format`,
   /// `invalid_enum`, `too_short`, `too_long`, `too_small`, `too_large`, `too_few_items`,
-  /// `too_many_items`, `pattern_mismatch` or `invalid`.
+  /// `too_many_items`, `pattern_mismatch` or `invalid` (also `uniqueItems` and
+  /// `minProperties`, as the server's validator maps them).
   final String code;
 
   /// What was expected.
@@ -65,6 +67,7 @@ final class ContractOperation {
     this.authzAction,
     this.requestOptional = false,
     this.idempotencyKey = false,
+    this.parameters = const [],
   });
 
   /// The `operationId`.
@@ -97,14 +100,45 @@ final class ContractOperation {
   /// Whether the operation declares the header `Idempotency-Key` (06 7); the header has no
   /// effect on any other operation.
   final bool idempotencyKey;
+
+  /// The path, query and header parameters of the path item and the operation.
+  final List<ContractParameter> parameters;
+}
+
+/// One parameter of a [ContractOperation].
+final class ContractParameter {
+  /// Creates the parameter.
+  const ContractParameter({
+    required this.name,
+    required this.location,
+    required this.required,
+    required this.schema,
+  });
+
+  /// The name as written in the contract (`thread_id`, `If-Match`).
+  final String name;
+
+  /// `path`, `query` or `header`.
+  final String location;
+
+  /// Whether a request must send it.
+  final bool required;
+
+  /// The JSON Schema of the value.
+  final Map<String, Object?> schema;
+
+  /// The field pointer of the server's `400 validation_failed` (06 5): `#path/<name>`,
+  /// `#query/<name>` or `#header/<name>`.
+  String get pointer => '#$location/$name';
 }
 
 /// The API documents of the repository, loaded once per isolate.
 ///
-/// Validates the JSON Schema subset the documents use: `type`, `required`, `properties`,
-/// `additionalProperties`, `enum`, `items`, `$ref`, `allOf`, `oneOf` with a discriminator,
-/// `format` for `uuid` and `date-time`, and the bounds `minimum`, `maximum`, `minLength`,
-/// `maxLength`, `minItems`, `maxItems` and `pattern`. Every other keyword is ignored. JSON
+/// Validates the JSON Schema subset the documents use: the keywords of [checkedKeywords]
+/// (`type`, `required`, `properties`, `additionalProperties`, `enum`, `items`, `$ref`, `allOf`,
+/// `oneOf` with a discriminator, `format` for the [checkedFormats], the bounds and
+/// `uniqueItems` and `minProperties`); the [annotationKeywords] carry no rule. A keyword or
+/// format outside these lists is reported by [unknownKeywords], and a test fails on it. JSON
 /// `null` never validates, because the API has no `null` (ADR 0053).
 ///
 /// Example:
@@ -114,15 +148,79 @@ final class ContractOperation {
 /// // [/id: invalid_format (uuid), /channel_id: required (...), ...]
 /// ```
 final class ContractSchemas {
-  ContractSchemas._(this._openapi, Map<String, Object?> asyncapi) {
+  ContractSchemas._(this._openapi, this._asyncapi) {
     _indexOperations();
-    _indexMessages(asyncapi);
+    _indexMessages(_asyncapi);
+    _indexProblemCodes();
   }
+
+  /// A validator over the parsed documents [openapi] and [asyncapi] (plain maps and lists, as
+  /// `jsonDecode` gives them); [load] and [embedded] read the repository's documents.
+  factory ContractSchemas.fromDocuments(
+    Map<String, Object?> openapi,
+    Map<String, Object?> asyncapi,
+  ) => ContractSchemas._(openapi, asyncapi);
+
+  /// The keywords with a rule in this validator.
+  static const Set<String> checkedKeywords = {
+    r'$ref',
+    'type',
+    'required',
+    'properties',
+    'additionalProperties',
+    'enum',
+    'items',
+    'allOf',
+    'oneOf',
+    'discriminator',
+    'format',
+    'minimum',
+    'maximum',
+    'minLength',
+    'maxLength',
+    'minItems',
+    'maxItems',
+    'pattern',
+    'uniqueItems',
+    'minProperties',
+  };
+
+  /// The keywords without a validation rule (annotations); `x-` extensions count too.
+  static const Set<String> annotationKeywords = {
+    'description',
+    'title',
+    'examples',
+    'example',
+    'default',
+    'readOnly',
+    'writeOnly',
+    'deprecated',
+    r'$comment',
+  };
+
+  /// The values of `format` this validator checks or knows to carry no rule (`int64`,
+  /// `double`, `binary` and `password` are annotations for a valid value of their type).
+  static const Set<String> checkedFormats = {
+    'uuid',
+    'date-time',
+    'email',
+    'uri',
+    'uri-reference',
+    'int32',
+    'int64',
+    'double',
+    'binary',
+    'password',
+  };
 
   static ContractSchemas? _loaded;
 
   final Map<String, Object?> _openapi;
+  final Map<String, Object?> _asyncapi;
   final Map<String, ContractOperation> _operations = {};
+  final Map<String, int> _problemCodes = {};
+  final Map<String, String> _terminalServerOps = {};
+  final Map<String, String> _terminalClientOps = {};
   final Map<String, String> _serverOps = {};
   final Map<String, String> _clientOps = {};
   final Map<String, String> _events = {};
@@ -206,12 +304,16 @@ final class ContractSchemas {
   }
 
   /// Validates the response [body] of [operationId] with [status]; a status the operation does
-  /// not list is a violation.
+  /// not list is a violation. A problem answer (`4xx`, `5xx`) is also checked against the
+  /// operation's responses and `x-problem-codes`: a `4xx` must be listed (or be one of
+  /// [alsoListed], a status the server answers although the contract misses it), and the code
+  /// must have exactly this status in the catalogue.
   List<ContractViolation> response(
     String operationId,
     int status,
-    Object? body,
-  ) {
+    Object? body, {
+    Set<int> alsoListed = const {},
+  }) {
     final responses = operation(operationId).responseSchemas;
     final key = responses.containsKey('$status')
         ? '$status'
@@ -224,12 +326,204 @@ final class ContractSchemas {
       return [ContractViolation('', 'invalid', 'status $status not listed')];
     }
     final schema = responses[key];
-    if (schema == null) {
-      return body == null
-          ? const []
-          : const [ContractViolation('', 'invalid', 'no body expected')];
+    final out = schema == null
+        ? body == null
+              ? <ContractViolation>[]
+              : [const ContractViolation('', 'invalid', 'no body expected')]
+        : validate(body, schema);
+    if (status >= 400) {
+      out.addAll(
+        _problem(
+          status,
+          body,
+          listed: key != 'default' || alsoListed.contains(status),
+        ),
+      );
     }
-    return validate(body, schema);
+    return out;
+  }
+
+  /// The status [code] of `x-problem-codes`, or null for a code the catalogue does not know.
+  int? problemStatus(String code) => _problemCodes[code];
+
+  /// A problem answer against the operation's responses and `x-problem-codes` (06 5): a `4xx`
+  /// must be [listed] by the operation (only a `5xx` falls to `default`, "any other error"),
+  /// the code must be in the catalogue with exactly this status, and `status` and `type` of
+  /// the body repeat status and code.
+  List<ContractViolation> _problem(
+    int status,
+    Object? body, {
+    required bool listed,
+  }) {
+    final out = <ContractViolation>[
+      if (!listed && status < 500)
+        ContractViolation('', 'invalid', 'status $status not listed'),
+    ];
+    if (body is! Map<String, Object?>) return out;
+    final code = body['code'];
+    if (code is! String) return out;
+    final expected = _problemCodes[code];
+    if (expected == null) {
+      out.add(
+        const ContractViolation(
+          '/code',
+          'invalid_enum',
+          'a code of x-problem-codes',
+        ),
+      );
+    } else if (expected != status) {
+      out.add(
+        ContractViolation(
+          '/code',
+          'invalid',
+          'x-problem-codes gives status $expected',
+        ),
+      );
+    }
+    if (body['status'] != status) {
+      out.add(const ContractViolation('/status', 'invalid', 'the HTTP status'));
+    }
+    if (body['type'] != '/api/v1/problems/$code') {
+      out.add(
+        const ContractViolation('/type', 'invalid', '/api/v1/problems/<code>'),
+      );
+    }
+    return out;
+  }
+
+  /// Validates the path, query and header parameters of a request to [operationId]: every
+  /// required one is present and every value sent fits its schema. [path] holds the decoded
+  /// path parameters, [query] every value per query name, [headers] the headers with lower
+  /// case names. The pointers are those of the server (`#path/<name>`, `#query/<name>`,
+  /// `#header/<name>`, 06 5).
+  List<ContractViolation> parameters(
+    String operationId, {
+    Map<String, String> path = const {},
+    Map<String, List<String>> query = const {},
+    Map<String, String> headers = const {},
+  }) {
+    final out = <ContractViolation>[];
+    for (final p in operation(operationId).parameters) {
+      final List<String>? values = switch (p.location) {
+        'path' => path[p.name] == null ? null : [path[p.name]!],
+        'query' => query[p.name],
+        _ =>
+          headers[p.name.toLowerCase()] == null
+              ? null
+              : [headers[p.name.toLowerCase()]!],
+      };
+      if (values == null || values.isEmpty) {
+        if (p.required) {
+          out.add(ContractViolation(p.pointer, 'required', 'present'));
+        }
+        continue;
+      }
+      var schema = p.schema;
+      final ref = schema[r'$ref'];
+      if (ref is String) schema = _resolve(ref)! as Map<String, Object?>;
+      final Object? value;
+      if (schema['type'] == 'array') {
+        final items = schema['items'];
+        var itemSchema = items is Map<String, Object?>
+            ? items
+            : const <String, Object?>{};
+        final itemRef = itemSchema[r'$ref'];
+        if (itemRef is String) {
+          itemSchema = _resolve(itemRef)! as Map<String, Object?>;
+        }
+        value = [for (final v in values) _coerce(v, itemSchema)];
+      } else {
+        value = _coerce(values.first, schema);
+      }
+      final inner = <ContractViolation>[];
+      _check(value, p.schema, '', inner);
+      for (final v in inner) {
+        out.add(ContractViolation(p.pointer, v.code, v.detail));
+      }
+    }
+    return out;
+  }
+
+  /// [text] of a parameter as the JSON value its [schema] expects; text that does not parse
+  /// stays a string, so the type check reports it.
+  static Object? _coerce(String text, Map<String, Object?> schema) =>
+      switch (schema['type']) {
+        'integer' => int.tryParse(text) ?? text,
+        'number' => num.tryParse(text) ?? text,
+        'boolean' =>
+          text == 'true'
+              ? true
+              : text == 'false'
+              ? false
+              : text,
+        _ => text,
+      };
+
+  /// Validates a JSON frame `{op, d}` of the terminal stream (asyncapi channel
+  /// `terminalStream`): [fromServer] for `hello` and `error`, else `identify`.
+  List<ContractViolation> terminalFrame(
+    Map<String, Object?> frame, {
+    required bool fromServer,
+  }) => _frame(
+    frame,
+    fromServer ? _terminalServerOps : _terminalClientOps,
+    dispatch: false,
+  );
+
+  /// Every keyword and `format` of the schemas of both documents that this validator neither
+  /// checks nor knows as an annotation, as `<where>: <keyword>`; empty while the validator
+  /// covers the documents.
+  List<String> unknownKeywords() {
+    final out = <String>[];
+    _walkDocument(_openapi, 'openapi.yaml', out);
+    _walkDocument(_asyncapi, 'asyncapi.yaml', out);
+    return out;
+  }
+
+  void _walkDocument(Object? node, String at, List<String> out) {
+    if (node is Map<String, Object?>) {
+      for (final MapEntry(:key, :value) in node.entries) {
+        if (key == 'examples' || key == 'example') continue;
+        if (key == 'schema' || key == 'payload') {
+          _walkSchema(value, '$at/$key', out);
+        } else if (key == 'schemas' && value is Map<String, Object?>) {
+          for (final MapEntry(key: name, value: schema) in value.entries) {
+            _walkSchema(schema, '$at/schemas/$name', out);
+          }
+        } else {
+          _walkDocument(value, '$at/$key', out);
+        }
+      }
+    } else if (node is List<Object?>) {
+      for (var i = 0; i < node.length; i++) {
+        _walkDocument(node[i], '$at/$i', out);
+      }
+    }
+  }
+
+  void _walkSchema(Object? node, String at, List<String> out) {
+    if (node is! Map<String, Object?>) return;
+    for (final MapEntry(:key, :value) in node.entries) {
+      if (key.startsWith('x-') || annotationKeywords.contains(key)) continue;
+      if (!checkedKeywords.contains(key)) {
+        out.add('$at: $key');
+        continue;
+      }
+      switch (key) {
+        case 'format' when !checkedFormats.contains(value):
+          out.add('$at: format $value');
+        case 'properties' when value is Map<String, Object?>:
+          for (final MapEntry(key: name, value: schema) in value.entries) {
+            _walkSchema(schema, '$at/properties/$name', out);
+          }
+        case 'items' || 'additionalProperties':
+          _walkSchema(value, '$at/$key', out);
+        case 'allOf' || 'oneOf' when value is List<Object?>:
+          for (var i = 0; i < value.length; i++) {
+            _walkSchema(value[i], '$at/$key/$i', out);
+          }
+      }
+    }
   }
 
   /// Validates a gateway frame `{op, d}` the server sends; a `dispatch` is checked against
@@ -304,6 +598,13 @@ final class ContractSchemas {
             ...?(item['parameters'] as List<Object?>?),
             ...?(op['parameters'] as List<Object?>?),
           ].any(_isIdempotencyKey),
+          parameters: [
+            for (final raw in [
+              ...?(item['parameters'] as List<Object?>?),
+              ...?(op['parameters'] as List<Object?>?),
+            ])
+              ?_parameter(raw),
+          ],
           responseSchemas: {
             for (final MapEntry(:key, :value)
                 in (op['responses'] as Map<String, Object?>? ?? const {})
@@ -311,6 +612,42 @@ final class ContractSchemas {
               key: _bodySchema(value),
           },
         );
+      }
+    }
+  }
+
+  ContractParameter? _parameter(Object? parameter) {
+    var p = parameter;
+    if (p is Map<String, Object?> && p[r'$ref'] is String) {
+      p = _resolve(p[r'$ref']! as String);
+    }
+    if (p is! Map<String, Object?>) return null;
+    final location = p['in'];
+    final schema = p['schema'];
+    if (location is! String ||
+        !const {'path', 'query', 'header'}.contains(location) ||
+        schema is! Map<String, Object?>) {
+      return null;
+    }
+    return ContractParameter(
+      name: p['name']! as String,
+      location: location,
+      required: p['required'] == true,
+      schema: schema,
+    );
+  }
+
+  void _indexProblemCodes() {
+    final schemas =
+        (_openapi['components'] as Map<String, Object?>?)?['schemas']
+            as Map<String, Object?>?;
+    final problem = schemas?['Problem'] as Map<String, Object?>?;
+    for (final entry
+        in (problem?['x-problem-codes'] as List<Object?>? ?? const [])) {
+      if (entry is Map<String, Object?> &&
+          entry['code'] is String &&
+          entry['status'] is int) {
+        _problemCodes[entry['code']! as String] = entry['status']! as int;
       }
     }
   }
@@ -354,12 +691,16 @@ final class ContractSchemas {
         components['messages'] as Map<String, Object?>? ?? const {};
     final operations =
         asyncapi['operations'] as Map<String, Object?>? ?? const {};
-    // Which ops the client sends: the messages of `receive` operations of the gateway.
+    // Which ops the client sends: the messages of `receive` operations of the gateway and of
+    // the terminal stream.
     final received = <String>{};
     for (final op in operations.values) {
       if (op is! Map<String, Object?> || op['action'] != 'receive') continue;
       final channel = (op['channel'] as Map<String, Object?>?)?[r'$ref'];
-      if (channel != '#/channels/gateway') continue;
+      if (channel != '#/channels/gateway' &&
+          channel != '#/channels/terminalStream') {
+        continue;
+      }
       for (final m in (op['messages'] as List<Object?>? ?? const [])) {
         final ref = (m as Map<String, Object?>?)?[r'$ref'];
         if (ref is String) received.add(ref.split('/').last);
@@ -374,6 +715,13 @@ final class ContractSchemas {
       final schema = ref.split('/').last;
       if (name.startsWith('event.')) {
         _events[name.substring('event.'.length)] = schema;
+      } else if (name.startsWith('terminal.')) {
+        final op = message['name'];
+        if (op is! String) continue;
+        (received.contains(name)
+                ? _terminalClientOps
+                : _terminalServerOps)[op] =
+            schema;
       } else if (name.startsWith('op.')) {
         final op = name.substring('op.'.length);
         final isClient = received.any((r) => r.endsWith(name) || r == name);
@@ -403,6 +751,7 @@ final class ContractSchemas {
   static final RegExp _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   );
+  static final RegExp _email = RegExp(r'^[^@\s]+@[^@\s]+$');
   static final RegExp _dateTime = RegExp(
     r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$',
   );
@@ -524,6 +873,12 @@ final class ContractSchemas {
       case 'date-time'
           when !_dateTime.hasMatch(s) || DateTime.tryParse(s) == null:
         out.add(ContractViolation(at, 'invalid_format', 'date-time'));
+      case 'email' when !_email.hasMatch(s):
+        out.add(ContractViolation(at, 'invalid_format', 'email'));
+      case 'uri' when !(Uri.tryParse(s)?.hasScheme ?? false):
+        out.add(ContractViolation(at, 'invalid_format', 'uri'));
+      case 'uri-reference' when Uri.tryParse(s) == null:
+        out.add(ContractViolation(at, 'invalid_format', 'uri-reference'));
     }
     final min = schema['minLength'];
     if (min is int && s.length < min) {
@@ -555,6 +910,9 @@ final class ContractSchemas {
     if (max is num && n > max) {
       out.add(ContractViolation(at, 'too_large', 'at most $max'));
     }
+    if (schema['format'] == 'int32' && (n < -0x80000000 || n > 0x7fffffff)) {
+      out.add(ContractViolation(at, 'invalid_format', 'int32'));
+    }
   }
 
   void _array(
@@ -570,6 +928,10 @@ final class ContractSchemas {
     final max = schema['maxItems'];
     if (max is int && list.length > max) {
       out.add(ContractViolation(at, 'too_many_items', 'at most $max items'));
+    }
+    if (schema['uniqueItems'] == true &&
+        {for (final v in list) jsonEncode(v)}.length != list.length) {
+      out.add(ContractViolation(at, 'invalid', 'unique items'));
     }
     final items = schema['items'];
     if (items is Map<String, Object?>) {
@@ -587,6 +949,12 @@ final class ContractSchemas {
   ) {
     final properties =
         schema['properties'] as Map<String, Object?>? ?? const {};
+    final minProperties = schema['minProperties'];
+    if (minProperties is int && map.length < minProperties) {
+      out.add(
+        ContractViolation(at, 'invalid', 'at least $minProperties members'),
+      );
+    }
     for (final name in (schema['required'] as List<Object?>? ?? const [])) {
       if (!map.containsKey(name)) {
         out.add(

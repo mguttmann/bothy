@@ -106,7 +106,8 @@ final class _Finish extends AgentStep {
   final String state;
 }
 
-/// The steps of a run and the pause before each one.
+/// The steps of a run and the pause before each one (pacing only: a step that waits for the
+/// test, a follow-up or an interaction waits for that event, never for time).
 final class AgentScript {
   /// Creates the script.
   const AgentScript(
@@ -225,20 +226,41 @@ final class ScriptedAgent {
   Completer<void> _done = Completer<void>();
   final Map<String, List<String>> _followups = {};
   bool _attached = false;
+  Completer<void>? _wake;
 
-  /// Starts listening to created messages.
+  /// Starts listening to created messages and interactions.
   void attach() {
     if (_attached) return;
     _attached = true;
     world.triggerChecks.add(_triggerState);
     world.messageHooks.add(_onMessage);
+    FakeAgentInterface.of(world).interactionHooks.add(_onInteraction);
   }
 
-  /// Stops listening.
+  /// Stops listening; a step that waits for an event ends the run's script.
   void detach() {
     _attached = false;
     world.triggerChecks.remove(_triggerState);
     world.messageHooks.remove(_onMessage);
+    FakeAgentInterface.of(world).interactionHooks.remove(_onInteraction);
+    _signal();
+  }
+
+  void _onInteraction(JsonMap interaction) => _signal();
+
+  /// Wakes every step that waits in [_waitUntil].
+  void _signal() {
+    final wake = _wake;
+    _wake = null;
+    wake?.complete();
+  }
+
+  /// Waits until [ready] holds, checked again on every follow-up, interaction and [detach]
+  /// (an event, never a timer).
+  Future<void> _waitUntil(bool Function() ready) async {
+    while (_attached && !ready()) {
+      await (_wake ??= Completer<void>()).future;
+    }
   }
 
   bool _mentions(JsonMap message) =>
@@ -280,6 +302,7 @@ final class ScriptedAgent {
           'value': {'message_id': id, 'state': 'queued'},
         },
       ]);
+      _signal();
       return;
     }
     if (!_mentions(message) || active != null) return;
@@ -330,10 +353,8 @@ final class ScriptedAgent {
       case _Patch(:final ops):
         world.patchRun(runId, ops);
       case _AwaitFollowup():
-        while ((_followups[runId] ?? const []).isEmpty) {
-          if (!_attached) return;
-          await Future<void>.delayed(script.pause);
-        }
+        await _waitUntil(() => (_followups[runId] ?? const []).isNotEmpty);
+        if (!_attached) return;
       case _DeliverFollowup():
         final f = _followups[runId]!.first;
         world.patchRun(runId, [
@@ -375,10 +396,7 @@ final class ScriptedAgent {
           return comps.any((c) => c is JsonMap && ui.used(c['id']! as String));
         }
 
-        while (!used()) {
-          if (!_attached) return;
-          await Future<void>.delayed(script.pause);
-        }
+        await _waitUntil(used);
       case _Finish(:final state):
         final trigger = state == 'completed' ? 'done' : 'failed';
         world.setRunState(runId, state, triggerState: trigger);

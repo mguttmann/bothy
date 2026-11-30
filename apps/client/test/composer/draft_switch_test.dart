@@ -548,7 +548,7 @@ void main() {
         );
         fake.server.faults.onRequest(
           'putThreadDraft',
-          status: 422,
+          status: 400,
           code: 'validation_failed',
         );
         await app.type(one, 'Message two');

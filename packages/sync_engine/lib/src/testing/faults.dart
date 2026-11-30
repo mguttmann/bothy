@@ -48,14 +48,23 @@ final class DropResponseFault extends RequestFault {
   const DropResponseFault(super.operationId);
 }
 
-/// Handle the request, then hold the response for [duration], so the echo on the gateway can
-/// arrive before it.
+/// Handle the request, then hold the response for [duration] of real time. Only for a test
+/// whose client measures real time (a receive deadline, a UI timer); to keep a response back
+/// until the test has seen something else, use [HoldFault].
 final class DelayFault extends RequestFault {
   /// Creates the fault.
   const DelayFault(super.operationId, this.duration);
 
   /// How long the response waits.
   final Duration duration;
+}
+
+/// Handle the request (the write is stored and its events are appended), then hold the
+/// response until [FaultPlan.releaseResponses]: the REST counterpart of
+/// [FaultPlan.holdDispatches], without a clock.
+final class HoldFault extends RequestFault {
+  /// Creates the fault.
+  const HoldFault(super.operationId);
 }
 
 /// The gateway side the gateway faults act on; the fake server implements it.
@@ -123,8 +132,8 @@ class _Rule {
 /// A queue of fault rules, matched in order (Design note 4).
 ///
 /// REST rules wait for the next request of their operation and apply [times] times; gateway
-/// faults act at once (or after `after`). Nothing is random, so a test sees the same faults
-/// on every run.
+/// faults act at once. Nothing is random, and the only clock is the world's ([rateLimit]), so
+/// a test sees the same faults on every run; [delay] alone waits real time.
 ///
 /// Example:
 /// ```dart
@@ -135,13 +144,20 @@ class _Rule {
 /// server.faults.closeGateway(4000);
 /// ```
 final class FaultPlan {
-  /// Creates the plan acting on the gateway of the fake server.
-  FaultPlan(this._gateway);
+  /// Creates the plan acting on the gateway of the fake server; [now] is the clock of
+  /// [rateLimit] (the fake server passes `FakeWorld.now`), real time when null.
+  FaultPlan(this._gateway, {DateTime Function()? now})
+    : _now = now ?? DateTime.now;
 
   final GatewayFaultTarget _gateway;
+  final DateTime Function() _now;
   final List<_Rule> _rules = [];
-  final List<Timer> _timers = [];
   final List<_Bucket> _buckets = [];
+  Completer<void> _release = Completer<void>();
+
+  /// The responses [holdResponse] holds now.
+  int get heldResponses => _held;
+  int _held = 0;
 
   /// Requests refused by [rateLimit], by operation.
   final Map<String, int> limited = {};
@@ -150,13 +166,14 @@ final class FaultPlan {
   /// that gains one token every [refill], as one rate-limit class of the server does for one
   /// principal (06 9). A request without a token is answered `429 rate_limited` with
   /// `Retry-After` in whole seconds until the next token, at least `1`, like the server
-  /// (06 9 item 5); nothing is handled or stored. [now] replaces the clock.
+  /// (06 9 item 5); nothing is handled or stored. The tokens refill by the clock of the world
+  /// (`FakeWorld.now`), so a test advances that clock instead of waiting; [now] replaces it.
   void rateLimit(
     Set<String> operationIds, {
     required int burst,
     required Duration refill,
     DateTime Function()? now,
-  }) => _buckets.add(_Bucket(operationIds, burst, refill, now ?? DateTime.now));
+  }) => _buckets.add(_Bucket(operationIds, burst, refill, now ?? _now));
 
   /// The wait of a request of [operationId] that a [rateLimit] bucket refuses, or null when it
   /// may pass (it took a token). The fake server calls this once per request, before [take].
@@ -198,18 +215,35 @@ final class FaultPlan {
       _rules.add(_Rule(DropResponseFault(operationId), times));
 
   /// Holds the responses of the next [times] requests of [operationId] (of any operation when
-  /// null) for [duration] after they were handled.
+  /// null) for [duration] of real time after they were handled; see [DelayFault].
   void delay(Duration duration, {String? operationId, int times = 1}) =>
       _rules.add(_Rule(DelayFault(operationId, duration), times));
 
-  /// Closes every gateway connection with [code] and [reason], now or [after] a delay.
-  void closeGateway(int code, {String? reason, Duration? after}) {
-    if (after == null) {
-      _gateway.closeAll(code, reason);
-      return;
-    }
-    _timers.add(Timer(after, () => _gateway.closeAll(code, reason)));
+  /// Handles the next [times] requests of [operationId] (of any operation when null) and holds
+  /// their responses until [releaseResponses]; [heldResponses] counts them meanwhile.
+  void holdResponse(String? operationId, {int times = 1}) =>
+      _rules.add(_Rule(HoldFault(operationId), times));
+
+  /// Sends every response [holdResponse] holds.
+  void releaseResponses() {
+    final release = _release;
+    _release = Completer<void>();
+    release.complete();
   }
+
+  /// Waits until [releaseResponses]; the fake server calls this for a [HoldFault].
+  Future<void> held() async {
+    _held++;
+    try {
+      await _release.future;
+    } finally {
+      _held--;
+    }
+  }
+
+  /// Closes every gateway connection with [code] and [reason].
+  void closeGateway(int code, {String? reason}) =>
+      _gateway.closeAll(code, reason);
 
   /// Delivers the next `dispatch` twice (at-least-once delivery, 04 9).
   void duplicateNextDispatch() => _gateway.duplicateNextDispatch();
@@ -238,13 +272,5 @@ final class FaultPlan {
       return rule.fault;
     }
     return null;
-  }
-
-  /// Cancels the gateway faults that wait for their delay.
-  void cancelTimers() {
-    for (final t in _timers) {
-      t.cancel();
-    }
-    _timers.clear();
   }
 }

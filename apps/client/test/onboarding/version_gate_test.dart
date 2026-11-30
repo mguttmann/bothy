@@ -114,6 +114,13 @@ void main() {
     await signIn();
     final services = state().services!;
     final network = f.ports.network as SwitchNetwork;
+    // The background read of the agent the snapshot names (Robin) ends before the gate.
+    await eventually(
+      'the agent card of the snapshot',
+      () => f.server.requests.any(
+        (r) => r.operationId == 'getAgent' && r.status == 200,
+      ),
+    );
     // The device goes offline; a message waits in the outbox.
     network.set(false);
     f.server.disconnect(deviceId: services.auth.session!.deviceId.value);

@@ -116,7 +116,8 @@ void registerBuiltinAgentHandlers(
     ..handle('listAgentTemplates', (r) {
       owner(r);
       final templates = world.agentTemplates;
-      if (templates == null) throw const FakeProblem(404, 'not_found');
+      // A server before A1-08 has no such route.
+      if (templates == null) throw const FakeUnknownRoute();
       return FakeResponse(200, {'items': templates});
     })
     ..handle('interviewAgent', (r) {
@@ -180,6 +181,8 @@ void registerBuiltinAgentHandlers(
         'adapter_kind': kind,
         'hosted_by': ?hostedBy,
       });
+      // The server has no separate type for a new agent: `agent.updated` (05 6).
+      world.agentUpdated(a, actor: r.person.id);
       return card(a, status: 201);
     })
     ..handle('setAgentToolClass', (r) {
@@ -218,6 +221,7 @@ void registerBuiltinAgentHandlers(
           ..toolClass = target
           ..version += 1;
         world.permissionVersion++;
+        world.agentUpdated(a, actor: r.person.id);
       }
       row(r, 'agent.tool_class.set', 'agent', a.id, {
         'from_tool_class': from,
@@ -302,6 +306,7 @@ void registerBuiltinAgentHandlers(
       a
         ..hostedBy = host.id
         ..version += 1;
+      world.agentUpdated(a, actor: r.person.id);
       row(r, 'agent.host.set', 'agent', a.id, {
         'from_hosted_by': ?from,
         'to_hosted_by': host.id,
@@ -318,6 +323,7 @@ void registerBuiltinAgentHandlers(
         person.status = 'disabled';
         a.version += 1;
         world.permissionVersion++;
+        world.agentUpdated(a, actor: r.person.id);
       }
       row(r, 'agent.disable', 'agent', a.id, {'reason': r.json['reason']});
       return card(a);
@@ -361,6 +367,7 @@ void registerBuiltinAgentHandlers(
         a
           ..definitions.add(definition)
           ..version += 1;
+        world.agentUpdated(a, actor: r.person.id);
         row(r, 'agent.update', 'agent', a.id, {
           'definition_version': a.definitions.length,
         });

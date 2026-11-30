@@ -116,7 +116,7 @@ void main() {
       var calls = 0;
       h.server.handle('createPersonalTemplate', (r) {
         if (++calls == 1) {
-          throw const FakeProblem(428, 'precondition_required');
+          throw const FakeProblem(503, 'unavailable');
         }
         return FakeResponse(
           201,
@@ -128,9 +128,9 @@ void main() {
           ),
         );
       });
-      expect((await create(key)).status, 428);
+      expect((await create(key)).status, 503);
       final r = await create(key);
-      expect(r.status, 201, reason: 'the 428 was not stored');
+      expect(r.status, 201, reason: 'the 503 was not stored');
       expect(r.headers.value('idempotent-replay'), isNull);
     });
   });
@@ -275,6 +275,31 @@ void main() {
     await first.waitClosed();
     expect(first.closeCode, 4017);
     await second.close();
+  });
+
+  test('a scripted agent waits for its follow-up as an event and ends when detached', () async {
+    final agent = h.server.addAgent(
+      h.seed.robin.id,
+      const AgentScript([
+        AgentStep.queue(),
+        AgentStep.awaitFollowup(),
+        AgentStep.absorbFollowup(),
+      ], pause: Duration.zero),
+    );
+    final mention = world.createMessage(h.seed.alex.id, h.seed.releaseNotes, {
+      'client_msg_id': world.nextId(),
+      'content_md': 'Robin, look',
+      'mention_ids': [h.seed.robin.id],
+    });
+    final run = agent.runIds.single;
+    // The first step ran; the second waits for a follow-up that never comes.
+    await waitFor(
+      'the queued trigger',
+      () => world.messages[mention.message['id']]!['trigger_state'] == 'queued',
+    );
+    agent.detach();
+    await agent.done;
+    expect(world.runs[run]!['followups'] ?? const {}, isEmpty);
   });
 
   test(

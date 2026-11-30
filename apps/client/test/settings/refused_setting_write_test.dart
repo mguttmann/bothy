@@ -84,7 +84,7 @@ void main() {
     /// The instance refuses the next write of [operation] for good.
     void refuseNext(String operation) => f.server.faults.onRequest(
       operation,
-      status: 422,
+      status: 400,
       code: 'validation_failed',
       reason: 'unknown_key',
     );

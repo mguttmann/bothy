@@ -135,6 +135,7 @@ void registerAdminHandlers(
             ..locale = body['locale'] as String?
             ..timeZone = body['time_zone'] as String?
             ..createdAt = world.stamp();
+      world.userUpdated(p, actor: r.person.id);
       return FakeResponse(201, {
         'user': p.user,
         if (body['local_account'] == true)
@@ -150,6 +151,7 @@ void registerAdminHandlers(
         ..email = r.json['email'] as String? ?? p.email
         ..locale = r.json['locale'] as String? ?? p.locale
         ..timeZone = r.json['time_zone'] as String? ?? p.timeZone;
+      world.userUpdated(p, actor: r.person.id);
       return FakeResponse(200, p.user);
     })
     ..handle('disableUser', (r) {
@@ -163,7 +165,7 @@ void registerAdminHandlers(
       if (p.isOwner && p.status == 'active' && activeOwners() == 1) {
         throw const FakeProblem(409, 'last_owner');
       }
-      if (p.status != 'disabled') world.disablePerson(p.id);
+      if (p.status != 'disabled') world.disablePerson(p.id, actor: r.person.id);
       return FakeResponse(200, p.user);
     })
     ..handle('enableUser', (r) {
@@ -176,7 +178,9 @@ void registerAdminHandlers(
       if (world.i1OnEnable.contains(p.id)) {
         throw const FakeProblem(409, 'i1_violation');
       }
-      p.status = 'active';
+      if (p.status != 'active') {
+        world.userUpdated(p..status = 'active', actor: r.person.id);
+      }
       return FakeResponse(200, p.user);
     })
     ..handle('createEnrollmentCode', (r) {
@@ -260,8 +264,9 @@ void registerAdminHandlers(
         throw const FakeProblem(404, 'not_found');
       }
       if (p.isOwner) throw const FakeProblem(409, 'conflict');
-      // An owner triggers every agent, so I1 covers all personal agents (10 5.1).
-      return guard.run(
+      // An owner triggers every agent, so I1 covers all personal agents (10 5.1). The event
+      // only after the guard kept the change.
+      final response = guard.run(
         r,
         action: 'owner.add',
         resourceKind: 'user',
@@ -283,6 +288,8 @@ void registerAdminHandlers(
           );
         },
       );
+      world.userUpdated(p, actor: r.person.id);
+      return response;
     })
     ..handle('revokeOwner', (r) {
       owner(r);
@@ -294,6 +301,7 @@ void registerAdminHandlers(
       }
       p.isOwner = false;
       world.permissionVersion++;
+      world.userUpdated(p, actor: r.person.id);
       return const FakeResponse.noContent();
     })
     ..handle('listGroups', (r) {

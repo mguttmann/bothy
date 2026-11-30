@@ -164,14 +164,15 @@ Future<List<ScenarioMessage>> _withId(
 ];
 
 /// 04 16.1: a message sent online; its echo confirms the outbox entry while the response is
-/// still on its way (the fake holds it), and exactly one message exists on both sides.
+/// still on its way (the fake holds it until the echo confirmed the entry), and exactly one
+/// message exists on both sides.
 Future<void> scenarioSendOnline(
   FakeServer server,
   WorldSeed w,
   ScenarioClient client,
 ) async {
   await client.start();
-  server.faults.delay(const Duration(seconds: 2), operationId: 'createMessage');
+  server.faults.holdResponse('createMessage');
   final id = await client.send(w.releaseNotes, 'Hello Sam');
   await waitFor(
     'the echo of $id',
@@ -182,12 +183,14 @@ Future<void> scenarioSendOnline(
     () async => (await client.outbox()).isEmpty,
   );
   _check(
-    server.requestsOf('createMessage').isEmpty,
+    server.requestsOf('createMessage').isEmpty &&
+        server.faults.heldResponses == 1,
     'the echo, not the response, confirmed the entry: '
     '${[for (final r in server.requestsOf('createMessage')) r.status]}',
   );
+  server.faults.releaseResponses();
   await waitFor(
-    'the delayed response',
+    'the released response',
     () => server.requestsOf('createMessage').length == 1,
   );
   _check(

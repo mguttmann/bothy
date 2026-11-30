@@ -119,6 +119,9 @@ void registerAgentUiHandlers(RestFake rest) {
         'created_at': now,
       };
       ui.interactions[key] = interaction;
+      for (final hook in List.of(ui.interactionHooks)) {
+        hook(interaction);
+      }
       return FakeResponse(201, interaction);
     })
     ..handle('listChannelCommands', (r) {

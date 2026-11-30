@@ -1371,7 +1371,17 @@ final class FakeWorld {
             runSummary(r),
       ],
       'active_threads': activeThreads(principalId, unread),
-      'agents': <Object?>[],
+      // As the server: the presence of every agent of the listing behind `listAgents`.
+      'agents': [
+        for (final p in people.values)
+          if (p.kind == 'agent')
+            if (agentOf(p.id) case final a?)
+              {
+                'agent_id': a.id,
+                'state': a.state,
+                'reported_billing_mode': ?a.reportedBillingMode,
+              },
+      ],
       'settings': [...?settings[principalId]?.values],
       'drafts': [
         for (final MapEntry(:key, :value) in drafts.entries)
@@ -2863,10 +2873,31 @@ final class FakeWorld {
   void rejectPendingDevice(String deviceId) =>
       revokeDevice(deviceId, reason: 'verification_failed');
 
-  /// Disables the person [userId] as 08 11 does: status `disabled`, every session revoked
-  /// (`user_disabled`), every device revoked (`user_disabled`).
-  void disablePerson(String userId) {
-    people[userId]!.status = 'disabled';
+  /// Appends `user.updated` for [person] as the server does after every change of a person
+  /// (identity `emitUpdated`: creation, profile, status, owner role): resource `user` without
+  /// version, empty scope, payload `UserPayload` with the person after the change.
+  void userUpdated(FakePerson person, {String? actor}) => append(
+    'user.updated',
+    resource: {'kind': 'user', 'id': person.id},
+    payload: {'user': person.user},
+    actor: actor,
+  );
+
+  /// Appends `instance.updated` with [changedKeys] (the keys only; values via REST), as the
+  /// server does for a change of instance settings, flags or branding. The fake has no
+  /// operation that writes them: a test changes the value (`appLockRequired`, `logo`, ...) and
+  /// calls this.
+  void instanceUpdated(List<String> changedKeys, {String? actor}) => append(
+    'instance.updated',
+    resource: {'kind': 'instance', 'id': instanceId},
+    payload: {'changed_keys': changedKeys},
+    actor: actor,
+  );
+
+  /// Disables the person [userId] as 08 11 does: status `disabled` with `user.updated`, every
+  /// session revoked (`user_disabled`), every device revoked (`user_disabled`).
+  void disablePerson(String userId, {String? actor}) {
+    userUpdated(people[userId]!..status = 'disabled', actor: actor);
     for (final d in devices.values.where((d) => d.userId == userId).toList()) {
       if (d.state != 'revoked') revokeDevice(d.id, reason: 'user_disabled');
     }
@@ -3032,6 +3063,7 @@ final class FakeWorld {
     bool clearReported = false,
   }) {
     final a = agentOf(agentId)!;
+    final before = (a.state, a.reportedBillingMode);
     if (clearReported) a.reportedBillingMode = null;
     if (reportedBillingMode != null) {
       a.reportedBillingMode = reportedBillingMode;
@@ -3044,7 +3076,30 @@ final class FakeWorld {
     a.mismatchAtHeartbeat =
         a.reportedBillingMode != null && a.reportedBillingMode != a.billingMode;
     a.lastHeartbeatAt = stamp();
+    // As the server's presence tracker (agents/app/presence.go): the ephemeral
+    // `agent.presence_changed` when state or reported mode differ from the last published pair.
+    if (before != (a.state, a.reportedBillingMode)) {
+      publishEphemeral(
+        'agent.presence_changed',
+        resource: {'kind': 'agent', 'id': a.id},
+        payload: {
+          'agent_id': a.id,
+          'state': a.state,
+          'reported_billing_mode': ?a.reportedBillingMode,
+        },
+      );
+    }
   }
+
+  /// Appends `agent.updated` for [a] as the server does after every change of an agent row
+  /// (agents `emitUpdated`, also on creation): resource `agent` with its version, empty scope,
+  /// payload `AgentPayload` with the agent after the change (without the owner-only members).
+  void agentUpdated(FakeAgent a, {String? actor}) => append(
+    'agent.updated',
+    resource: {'kind': 'agent', 'id': a.id, 'version': a.version},
+    payload: {'agent': agentJson(a)},
+    actor: actor,
+  );
 
   /// The codes of `AgentRuntimeStatus.warnings` for [a] as the server computes them at each
   /// heartbeat (10 8, 09 4.8), only while the runtime is `online` or `degraded`.

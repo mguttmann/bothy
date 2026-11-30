@@ -10,10 +10,11 @@
 ///
 /// [FakeServer.start] binds `127.0.0.1` with a free port, serves REST under `/api/v1/` and the
 /// gateway at `/api/v1/gateway`, keeps a [FakeWorld] in memory ([WorldSeed.standard] fills it
-/// with Alex, Sam and Robin), checks DPoP proofs ([DpopVerifier]), validates the JSON bodies
-/// of requests and responses and the gateway frames against `docs/api/` ([ContractSchemas];
-/// parameters, headers, problem codes per status and the terminal stream frames are not
-/// checked) and injects the faults of its
+/// with Alex, Sam and Robin), checks DPoP proofs ([DpopVerifier]), validates the JSON bodies,
+/// the path, query and header parameters of requests, the problem code and status of every
+/// problem answer, the gateway frames and the JSON frames of the terminal stream against
+/// `docs/api/` ([ContractSchemas]; response headers and binary bodies are not checked) and
+/// injects the faults of its
 /// [FaultPlan]. [ScriptedAgent] plays the agent run of 04 16.5; `scenarios.dart` holds the
 /// five flows of 04 16 as drivers over a [ScenarioClient].
 library;

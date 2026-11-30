@@ -679,15 +679,17 @@ answer the body stored in `world.stats` under their operation ID, else an empty 
 ### Faults
 
 `server.faults` is a `FaultPlan`, a queue of rules matched in order and fully deterministic
-(D-M4-17-3):
+(D-M4-17-3): its only clock is the world's (`FakeWorld.now`), and only `delay` waits real
+time:
 
 | Fault | Effect |
 |---|---|
 | `onRequest(op, status:, code:, retryAfter:, times:)` | answers `409`, `410`, `412`, `429` (with `Retry-After`), `5xx` or any problem instead of the handler |
-| `rateLimit(ops, burst:, refill:, now:)` | one token bucket over the operations `ops`, as one rate-limit class of one principal: without a token `429 rate_limited` with `Retry-After` in whole seconds, at least 1; `limited` counts the refusals |
+| `rateLimit(ops, burst:, refill:, now:)` | one token bucket over the operations `ops`, as one rate-limit class of one principal: without a token `429 rate_limited` with `Retry-After` in whole seconds, at least 1; `limited` counts the refusals; the tokens refill by `FakeWorld.now` unless `now` is given |
 | `dropResponseAfterCommit(op)` | stores the write and appends its events, then closes the connection before the response (04 16.2) |
-| `delay(duration, operationId:)` | holds the response after the handler ran |
-| `closeGateway(code, reason:, after:)` | closes every gateway connection with any code |
+| `holdResponse(op, times:)`, `releaseResponses()` | stores the write, then holds the response until the release (`heldResponses` counts them), the REST side of `holdDispatches` |
+| `delay(duration, operationId:)` | holds the response after the handler ran, for real time: only for a client that measures real time (a receive deadline, a UI timer); anything else uses `holdResponse` |
+| `closeGateway(code, reason:)` | closes every gateway connection with any code |
 | `duplicateNextDispatch()` | sends the next `dispatch` twice |
 | `resyncRequired(reason)` | answers the next catch-up with `resync_required` |
 | `revoke(deviceId:)` | closes the device's connections with `4012` and revokes its sessions |
@@ -701,10 +703,22 @@ DPoP (08 7.3): ES256 signature with the header `jwk`, `typ`, `htm`, `htu` (the f
 plus the path; the gateway's `http` form), `ath`, `iat`, `jti` reuse and the bound key; a
 missing or stale nonce answers `401 use_dpop_nonce` with `DPoP-Nonce`, any other failure
 `401 invalid_dpop_proof`; the gateway closes with `4004`. Contract (D-M4-17-4): every request
-body is validated against `docs/api/openapi.yaml` (a violation answers
-`400 validation_failed` with the pointer), every response and every frame the fake sends
-against `openapi.yaml` and `asyncapi.yaml`, every client frame too (a violation closes with
-`4002`); all of them land in `server.violations`. The validator (`ContractSchemas`) reads the
+body and the path, query and header parameters of every request are validated against
+`docs/api/openapi.yaml` (a violation answers `400 validation_failed` with the pointer, `#path/`,
+`#query/` and `#header/` for parameters as the server; a missing required `DPoP` header is
+`401 invalid_dpop_proof`), every response and every frame the fake sends against `openapi.yaml`
+and `asyncapi.yaml`, every client frame too (a violation closes with `4002`), and the JSON
+frames of the terminal stream (`hello` before it is sent; an `identify` that breaks
+`terminal.identify` closes with `4002`, as the server does). A problem answer must use a code of
+`x-problem-codes` with exactly its status, repeat status and code in `status` and `type`, and a
+`4xx` must be listed by the operation (only a `5xx` falls to `default`); the statuses the server
+answers although the contract misses them are listed in `undocumentedServerStatuses`
+(`rest_fake.dart`; today `addOwner` `404`, `cancelRun` `409` and `createGrant` `404`), and a test fails once the contract lists one. A
+handler that plays a server without the operation throws `FakeUnknownRoute` (an unknown path,
+outside the operation's contract). The validator checks the keywords and formats of
+`ContractSchemas.checkedKeywords` and `checkedFormats` and ignores only the annotations;
+`contract_test.dart` fails as soon as `docs/api/` uses any other keyword or format. All
+violations land in `server.violations`. The validator (`ContractSchemas`) reads the
 documents once per isolate, walking up from the working directory. Where no `docs/api/` is
 above it (the app under test in the macOS app sandbox, M4-18), it uses the copy compiled into
 `lib/src/testing/contract_documents.g.dart`; `make contract-documents` writes it and
@@ -774,12 +788,21 @@ the server; the form covers REST requests and durable events, not gateway frames
   `404`, and the restore after `world.deleteUndoWindow` answers `409 conflict` with reason `undo_window_passed`.
   Simplified: no purge after the window, no `access.changed` for the rights change, no run
   cancellation, no runner hand-off of the folder.
-- Events: `agent.invocation` and the agent consumer side are not modelled; `device.pending` is
-  not written (the fake has no event for a pending device); `typing.stop` has no effect.
-- Contract check: only the JSON bodies of requests and responses and the gateway frames are
-  validated; path, query and header parameters, the problem code per status
-  (`x-problem-codes`) and the terminal stream frames are not. A handler that throws anything
-  but a `FakeProblem` answers `500 internal_error` and adds a line to `violations`.
+- Events: `agent.invocation` and the agent consumer side are not modelled; `typing.stop` has no
+  effect. The catalogue types the fake never emits are the list `neverEmitted` of
+  `test/fake_server/event_coverage_test.dart`, each with its reason; the test fails on a new
+  type and on a listed type that is emitted now. `user.updated` follows every change of a
+  person (`createUser`, `updateUser`, `disableUser` and `disablePerson`, `enableUser`,
+  `addOwner`, `revokeOwner`, `updateMyProfile`), `agent.updated` every change of an agent row
+  (the I1 guard's kept changes, `createAgent`, `setAgentToolClass`, `setAgentHost`,
+  `disableAgent`, `putAgentDefinition`; `world.agentUpdated` for a test), the ephemeral
+  `agent.presence_changed` a heartbeat (`agentHeartbeat`) that changes state or reported mode,
+  `device.pending` a login that registers a pending device, and `world.instanceUpdated(keys)`
+  stands in for the instance settings writes the fake does not have.
+- Contract check: response headers (`ETag`, `Retry-After`, `Correlation-Id` and the like), the
+  binary frames of the terminal stream and the `application/octet-stream` and NDJSON bodies are
+  not validated. A handler that throws anything but a `FakeProblem` answers
+  `500 internal_error` and adds a line to `violations`.
 - `cancelRun` ends the run at once with `cancelled`.
 - Wake-ups (AR-08, `world_wakes.dart`, `rest/wake_handlers.dart`; 09 5.8): `listThreadWakes`
   (every wake-up of a thread the caller sees, newest first, one page), `cancelRunWake` (the
@@ -835,12 +858,13 @@ the server; the form covers REST requests and durable events, not gateway frames
   from the suggestion function a test registers; `invokeCommand` records the invocation;
   `listThreadRuns`, `getThreadCosts` (no tokens), `listAgentSessions`, `resetAgentSession` and
   `bindAgentSession` follow the API with visibility and the level `trigger`. `ScriptedAgent`
-  posts cards, waits for an interaction or a gate of the test, and writes the live box anchor
+  posts cards, waits for an interaction, a follow-up or a gate of the test as an event (the
+  `AgentScript.pause` before each step only paces the run), and writes the live box anchor
   with `anchors: true`; `world.resolveMentions` resolves `@handle` tokens like the server.
 - Snapshot: `unread_threads` and the read state's `mention_count` are computed (messages of
   others after the read position, not deleted); `sidebar` and `sidebar_channels` (M4-51) hold the
-  person's rows of the visible spaces and channels; the agent presence (`agents`) is always
-  empty. `active_threads` holds per visible channel the open threads of kind `thread` with
+  person's rows of the visible spaces and channels; `agents` holds the presence of every agent
+  that `listAgents` lists. `active_threads` holds per visible channel the open threads of kind `thread` with
   an active run or unread, then the newest others up to 20 (`snapshotThreadsPerChannel`; no
   activity window). Every channel carries `project_bound`; `setProjectBound` creates or deletes a
   binding as the server does: the flag, a higher `version` and `channel.updated` (R-DM-54).

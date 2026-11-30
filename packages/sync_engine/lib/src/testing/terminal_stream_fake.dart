@@ -2,8 +2,9 @@
 
 /// The device stream of the terminal in the fake server (asyncapi channel `terminalStream`;
 /// docs/spec/24-terminal.md 5; brief M4-36 Scope): `terminal.hello` with the DPoP nonce, the
-/// check of `terminal.identify` (access token, DPoP proof with `htm = GET` and the HTTPS form
-/// of the stream URL, the device of the session), then only binary frames, relayed to the
+/// check of `terminal.identify` (its schema, access token, DPoP proof with `htm = GET` and the
+/// HTTPS form of the stream URL, the device of the session), then only binary frames, relayed
+/// to the
 /// in-process host of [FakeTerminal.hostLink]. Nothing of the frames is read or kept: the fake
 /// is a relay like the server (24 5.1).
 library;
@@ -14,6 +15,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'dpop_verifier.dart';
+import 'schema_validator.dart';
 import 'world.dart';
 
 /// The pattern of the stream path.
@@ -28,8 +30,16 @@ final class TerminalStreamFake {
   TerminalStreamFake({
     required this.world,
     required this.verifier,
+    required this.contract,
     required this.baseUri,
   });
+
+  /// The API documents: `hello` and `identify` are validated against asyncapi
+  /// `terminal.hello` and `terminal.identify`.
+  final ContractSchemas contract;
+
+  /// Contract violations of the JSON frames, as text with the pointer.
+  final List<String> violations = [];
 
   /// The world.
   final FakeWorld world;
@@ -63,16 +73,20 @@ final class TerminalStreamFake {
       _open.remove(socket);
       return;
     }
-    socket.add(
-      jsonEncode({
-        'op': 'hello',
-        'd': {
-          'protocol_versions': [1],
-          'dpop_nonce': verifier.currentNonce,
-          'server_time': world.stamp(),
-        },
-      }),
-    );
+    final hello = <String, Object?>{
+      'op': 'hello',
+      'd': {
+        'protocol_versions': [1],
+        'dpop_nonce': verifier.currentNonce,
+        'server_time': world.stamp(),
+      },
+    };
+    final helloProblems = contract.terminalFrame(hello, fromServer: true);
+    if (helloProblems.isNotEmpty) {
+      violations.add('terminal frame hello: ${helloProblems.join('; ')}');
+      throw ContractError('terminal frame hello', helloProblems);
+    }
+    socket.add(jsonEncode(hello));
     FakeTerminalStream? stream;
     FakeTerminalPipe? pipe;
     try {
@@ -155,8 +169,10 @@ final class TerminalStreamFake {
   }
 
   /// Checks `terminal.identify` in [text]; returns the close code and reason of the failure,
-  /// or null when it passes. As the server (24 5): a revoked session or device closes with
-  /// `4012`, every other failure (an expired token included) with `4004`.
+  /// or null when it passes. As the server (24 5, `readIdentify`): a frame that is no JSON, no
+  /// `identify`, breaks its schema or names an unsupported protocol version closes with
+  /// `4002`, a revoked session or device with `4012`, every other failure (an expired token
+  /// included) with `4004`.
   ({int code, String reason})? _identify(
     String text,
     FakeTerminalSession session,
@@ -164,7 +180,14 @@ final class TerminalStreamFake {
   ) {
     final reason = _identifyFailure(text, session, path);
     if (reason == null) return null;
-    return (code: reason == 'revoked' ? 4012 : 4004, reason: reason);
+    return (
+      code: switch (reason) {
+        'revoked' => 4012,
+        'decode' || 'no identify' || 'protocol_version' => 4002,
+        _ => 4004,
+      },
+      reason: reason,
+    );
   }
 
   String? _identifyFailure(
@@ -178,7 +201,12 @@ final class TerminalStreamFake {
     } on FormatException {
       return 'decode';
     }
-    if (json is! Map || json['op'] != 'identify' || json['d'] is! Map) {
+    if (json is! Map<String, Object?> || json['op'] != 'identify') {
+      return 'no identify';
+    }
+    final problems = contract.terminalFrame(json, fromServer: false);
+    if (problems.isNotEmpty) {
+      violations.add('terminal frame identify: ${problems.join('; ')}');
       return 'no identify';
     }
     final d = (json['d']! as Map).cast<String, Object?>();
