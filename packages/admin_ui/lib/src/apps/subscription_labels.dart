@@ -56,8 +56,9 @@ String? stateReasonText(AppLocalizations l, AppSubscription subscription) {
   final from = subscription.gapFromSeq, to = subscription.gapToSeq;
   return switch (subscription.stateCause) {
     SubscriptionCause.gone => l.adminHookReasonGone,
-    SubscriptionCause.maxConsecutiveFailures =>
-      l.adminHookReasonFailures(subscription.consecutiveFailures),
+    SubscriptionCause.maxConsecutiveFailures => l.adminHookReasonFailures(
+      subscription.consecutiveFailures,
+    ),
     SubscriptionCause.retryMaxAge => l.adminHookReasonRetryMaxAge,
     SubscriptionCause.gap when from != null && to != null =>
       l.adminHookReasonGapRange(from, to),

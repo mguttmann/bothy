@@ -145,7 +145,9 @@ void main() {
   });
 
   testWidgets('the cause comes from the subscription, not from its '
-      'deliveries, also where the deliveries would say otherwise', (tester) async {
+      'deliveries, also where the deliveries would say otherwise', (
+    tester,
+  ) async {
     // issue 803: the deliveries of sub-failing end with a 410 and an expired event, the server
     // names max_consecutive_failures; the old guess from the newest delivery would show the gap.
     repository.deliveriesBySubscription['sub-failing'] = [
