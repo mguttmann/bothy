@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import 'new_project_dialog.dart' show newProjectFailureText, projectStepMark;
@@ -61,14 +62,6 @@ Future<List<ChannelId>?> showProjectSyncDialog(
     builder: (_) => dialog,
   );
 }
-
-/// The sentence for a failed load of the folder list.
-String serverFailureText(AppLocalizations l, NewProjectFailure failure) =>
-    switch (failure.kind) {
-      NewProjectFailureKind.offline => l.newProjectErrOffline,
-      NewProjectFailureKind.stepUpCancelled => l.newProjectErrStepUp,
-      _ => problemText(l, failure.code ?? '', reason: failure.reason),
-    };
 
 /// The dialog over [port] and [source]; [runners] lists the agents to choose from.
 class ProjectSyncDialog extends StatefulWidget {
@@ -240,7 +233,7 @@ class _ProjectSyncDialogState extends State<ProjectSyncDialog> {
     }
     if (flow.loadFailure case final f?) {
       return [
-        note('projectSync.loadFailed', serverFailureText(l, f), danger: true),
+        note('projectSync.loadFailed', apiFailureText(l, f), danger: true),
       ];
     }
     if (flow.loading || !flow.loaded) {

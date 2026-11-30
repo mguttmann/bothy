@@ -17,6 +17,7 @@ library;
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
 
+import '../app/api_failure.dart';
 import 'new_project_flow.dart';
 import 'project_steps.dart';
 
@@ -33,7 +34,7 @@ final class RunnerFolders {
   final bool reported;
 }
 
-/// The server side that lists a runner's folders; throws [NewProjectFailure].
+/// The server side that lists a runner's folders; throws [ApiFailure].
 abstract interface class ProjectFolderSource {
   /// The folders of [runner] that no forum is bound to (`listAgentProjectFolders`).
   Future<RunnerFolders> folders(PrincipalId runner);
@@ -83,8 +84,8 @@ final class ProjectSyncRow {
   NewProjectStep? _failedStep;
 
   /// Why [failedStep] failed, or null.
-  NewProjectFailure? get failure => _failure;
-  NewProjectFailure? _failure;
+  ApiFailure? get failure => _failure;
+  ApiFailure? _failure;
 
   /// The created forum, or null before.
   ChannelId? get forum => _project.forum;
@@ -146,7 +147,7 @@ final class ProjectSyncFlow extends ChangeNotifier {
   bool _reported = true;
   bool _loading = false;
   bool _loaded = false;
-  NewProjectFailure? _loadFailure;
+  ApiFailure? _loadFailure;
   bool _busy = false;
   bool _started = false;
   bool _closed = false;
@@ -178,7 +179,7 @@ final class ProjectSyncFlow extends ChangeNotifier {
   bool get loaded => _loaded;
 
   /// Why the list could not be loaded, or null.
-  NewProjectFailure? get loadFailure => _loadFailure;
+  ApiFailure? get loadFailure => _loadFailure;
 
   /// Whether a step runs now.
   bool get busy => _busy;
@@ -238,7 +239,7 @@ final class ProjectSyncFlow extends ChangeNotifier {
       ];
       _reported = list.reported;
       _loaded = true;
-    } on NewProjectFailure catch (e) {
+    } on ApiFailure catch (e) {
       if (_closed || load != _loads) return;
       _rows = const [];
       _loadFailure = e;
@@ -341,9 +342,9 @@ final class ProjectSyncFlow extends ChangeNotifier {
     r
       .._failedStep = step
       // Any other error (a malformed answer) fails the folder too, so "Try again" stays.
-      .._failure = e is NewProjectFailure
+      .._failure = e is ApiFailure
           ? e
-          : const NewProjectFailure.problem('internal_error');
+          : const ApiFailure.problem('internal_error');
     _set(r, ProjectSyncRowState.failed);
   }
 

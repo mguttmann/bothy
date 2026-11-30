@@ -31,6 +31,21 @@ ProjectReadinessPort? projectReadinessPort(Ref ref) {
   return services == null ? null : ApiProjectReadinessPort(services.auth.api);
 }
 
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+@Riverpod(retry: _noRetry)
+Future<ProjectReadinessView?> projectReadiness(Ref ref, String forumId) async {
+  final port = ref.watch(projectReadinessPortProvider);
+  if (port == null) return null;
+  return port.read(ChannelId.parse(forumId));
+}
+
+Duration? _noRetry(int retryCount, Object error) => null;
+
 /// The channel [channelId] on every change, null while it is not stored; a channel that is
 /// stored later (opened by a link before the sync brought it) shows when it arrives.
 @riverpod

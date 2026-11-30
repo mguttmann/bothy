@@ -3,6 +3,7 @@
 // The dialog "Add forums for existing folders" over a fake port (01 6.10; docs/decisions.d/
 // M4-44.md D-M4-44-4, D-M4-44-5).
 
+import 'package:client/app/api_failure.dart';
 import 'package:client/new_project/new_project_flow.dart';
 import 'package:client/new_project/project_sync_dialog.dart';
 import 'package:client/new_project/project_sync_flow.dart';
@@ -26,7 +27,7 @@ final class ScriptedPort implements NewProjectPort, ProjectFolderSource {
 
   final RunnerFolders list;
   final List<String> calls = [];
-  final Map<String, NewProjectFailure> failBind = {};
+  final Map<String, ApiFailure> failBind = {};
 
   @override
   Future<RunnerFolders> folders(PrincipalId runner) async {
@@ -171,7 +172,7 @@ void main() {
     (tester) async {
       final port = ScriptedPort(
         const RunnerFolders(names: ['api', 'web'], reported: true),
-      )..failBind['api'] = const NewProjectFailure.problem('conflict');
+      )..failBind['api'] = const ApiFailure.problem('conflict');
       final results = <List<ChannelId>?>[];
       final l = await open(tester, port, results);
       await tester.tap(find.byKey(const ValueKey('projectSync.add')));

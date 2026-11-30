@@ -1882,7 +1882,11 @@ result like any forum.
    The banner offers the action that fixes the cause: "Make <runner> the runner" for
    `operator_cannot_serve_project` (owner, `channel.operator.set`, offered when exactly one agent
    can serve a project), "Change folder name" for `workspace_exists` (owner,
-   `channel.project.bind` with the new folder) and otherwise "Check again". A message whose
+   `channel.project.bind` with the new folder) and otherwise "Check again". The banner needs the
+   binding, which only a person with `manage` may read: the app asks only for such a person, once
+   for all banners of the forum on screen, and a read that fails shows "Could not check whether
+   the project is ready: <reason>" with "Check again" instead of looking ready (addendum of
+   2026-11-30, #1258). A message whose
    trigger icon is the red X with `project_not_ready`, `operator_cannot_serve_project` or
    `operator_not_in_channel` shows the same cause next to the icon and, for its author,
    "Trigger again" (`retriggerMessage`, [09](09-agents.md) 3.8), which sends the stored message to
@@ -2241,8 +2245,11 @@ restores), 07 4.5a and 20 4.2a.
 5. **Step-up.** Deleting and restoring a space or a channel asks for the step-up of the device
    (05 4.5); deleting and restoring a chat does not.
 6. **Undo.** After the delete the item leaves the sidebar at once, and a toast "Deleted <name>"
-   with "Undo" shows until `undo_until` of the answer minus 2 seconds, at most
-   `ui.delete_undo_toast`. "Undo" calls `restoreSpace`, `restoreChannel` or `restoreThread`; when
+   with "Undo" shows until `undo_until` of the answer minus 2 seconds (`ui.delete_undo_toast`
+   only when the answer has no `undo_until`), so the undo stays as long as the server allows it
+   (WCAG 2.2.1). While it shows, Cmd+Z on macOS and Ctrl+Z on Windows do the same as "Undo",
+   unless the focus is in a text field or a terminal, and on a desktop the toast names that key
+   (addendum of 2026-11-30, #694). "Undo" calls `restoreSpace`, `restoreChannel` or `restoreThread`; when
    the server answers that the window has passed (`409 conflict`, `undo_window_passed`), the toast
    says in one sentence that the deletion can no longer be undone.
 7. **Folder outcome.** When the box was checked, the client reads `getChannelDeletion` every 2
@@ -2832,7 +2839,7 @@ Rules:
 | `ui.new_project_wait` | `2m` | after this time without readiness the new project dialog says that the runner has not finished (6.9) |
 | `ui.new_project_poll_interval` | `2s` | interval at which the new project dialog reads the readiness of the binding (6.9) |
 | `ui.new_project_name_max_chars` | `40` | longest suggested and accepted name of a new project (6.9) |
-| `ui.delete_undo_toast` | `10s` | the undo toast after a deletion shows at most this long, never past `undo_until` (6.18) |
+| `ui.delete_undo_toast` | `10s` | how long the undo toast after a deletion shows when the server names no `undo_until`; otherwise it shows until `undo_until` (6.18) |
 | `ui.delete_folder_wait` | `2m` | after the undo window the client reads the outcome of a requested folder move for at most this long (6.18) |
 | `a11y.live_announce_min_interval` | `10s` | the live box announces a change at most this often |
 | `client.share.recent_targets` | `8` | recently used targets in the share sheet |

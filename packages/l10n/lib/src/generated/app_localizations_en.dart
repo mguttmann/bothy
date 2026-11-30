@@ -12322,4 +12322,31 @@ class AppLocalizationsEn extends AppLocalizations {
     });
     return '$folder: $_temp0';
   }
+
+  @override
+  String projectReadinessFailed(String reason) {
+    return 'Could not check whether the project is ready: $reason';
+  }
+
+  @override
+  String deleteUndoKeyHint(String message, String keys) {
+    return '$message. Press $keys to undo.';
+  }
+
+  @override
+  String consoleSessionIdleWarning(String time) {
+    return 'Your session ends at $time because nothing happened. Choose Stay signed in to keep it and your open forms.';
+  }
+
+  @override
+  String consoleSessionMaxAgeWarning(String time) {
+    return 'Your session ends at $time and cannot be extended. Save open forms, then log in again.';
+  }
+
+  @override
+  String get consoleSessionStay => 'Stay signed in';
+
+  @override
+  String get consoleSessionStayFailed =>
+      'The server did not answer. Try again before the session ends.';
 }

@@ -64,6 +64,117 @@ final class ProjectReadinessPortProvider
 String _$projectReadinessPortHash() =>
     r'20ef7fa3f966be1ede03d11cbbbad952681513e8';
 
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+
+@ProviderFor(projectReadiness)
+final projectReadinessProvider = ProjectReadinessFamily._();
+
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+
+final class ProjectReadinessProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<ProjectReadinessView?>,
+          ProjectReadinessView?,
+          FutureOr<ProjectReadinessView?>
+        >
+    with
+        $FutureModifier<ProjectReadinessView?>,
+        $FutureProvider<ProjectReadinessView?> {
+  /// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+  /// while a banner of the forum is shown, so the banner over the post list and the banner of each
+  /// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+  /// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+  /// the provider's error, shown by the banner, and is not repeated by Riverpod
+  /// ([_noRetry]). The banner asks only for a person with `manage`.
+  ProjectReadinessProvider._({
+    required ProjectReadinessFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: _noRetry,
+         name: r'projectReadinessProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$projectReadinessHash();
+
+  @override
+  String toString() {
+    return r'projectReadinessProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<ProjectReadinessView?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<ProjectReadinessView?> create(Ref ref) {
+    final argument = this.argument as String;
+    return projectReadiness(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ProjectReadinessProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$projectReadinessHash() => r'51dec9a40a4e0c5ddf576bc1d0dce59d59f9e5fa';
+
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+
+final class ProjectReadinessFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<ProjectReadinessView?>, String> {
+  ProjectReadinessFamily._()
+    : super(
+        retry: _noRetry,
+        name: r'projectReadinessProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+  /// while a banner of the forum is shown, so the banner over the post list and the banner of each
+  /// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+  /// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+  /// the provider's error, shown by the banner, and is not repeated by Riverpod
+  /// ([_noRetry]). The banner asks only for a person with `manage`.
+
+  ProjectReadinessProvider call(String forumId) =>
+      ProjectReadinessProvider._(argument: forumId, from: this);
+
+  @override
+  String toString() => r'projectReadinessProvider';
+}
+
 /// The channel [channelId] on every change, null while it is not stored; a channel that is
 /// stored later (opened by a link before the sync brought it) shows when it arrives.
 

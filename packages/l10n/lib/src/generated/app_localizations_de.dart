@@ -12393,4 +12393,31 @@ class AppLocalizationsDe extends AppLocalizations {
     });
     return '$folder: $_temp0';
   }
+
+  @override
+  String projectReadinessFailed(String reason) {
+    return 'Ob das Projekt bereit ist, ließ sich nicht prüfen: $reason';
+  }
+
+  @override
+  String deleteUndoKeyHint(String message, String keys) {
+    return '$message. Mit $keys rückgängig machen.';
+  }
+
+  @override
+  String consoleSessionIdleWarning(String time) {
+    return 'Deine Sitzung endet um $time, weil nichts passiert ist. Wähle Angemeldet bleiben, um sie und deine offenen Formulare zu behalten.';
+  }
+
+  @override
+  String consoleSessionMaxAgeWarning(String time) {
+    return 'Deine Sitzung endet um $time und lässt sich nicht verlängern. Sichere offene Formulare und melde dich dann neu an.';
+  }
+
+  @override
+  String get consoleSessionStay => 'Angemeldet bleiben';
+
+  @override
+  String get consoleSessionStayFailed =>
+      'Der Server hat nicht geantwortet. Versuche es noch einmal, bevor die Sitzung endet.';
 }

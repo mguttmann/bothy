@@ -16,11 +16,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
+import '../app/project_binding.dart';
 import '../app/providers/person.dart' show isOwnerProvider;
-import '../new_project/new_project_dialog.dart' show newProjectFailureText;
-import '../new_project/new_project_flow.dart';
-import '../new_project/new_project_port.dart'
-    show codeRunnerAdapterKind, newProjectFailureOf;
+import '../thread/providers.dart' show channelAccessProvider;
 import 'providers.dart';
 
 /// The ready reason the server derives for an operator that cannot serve a project (09 18.16).
@@ -28,6 +27,19 @@ const String reasonOperatorCannotServe = 'operator_cannot_serve_project';
 
 /// The ready reason of a folder the runner did not create (09 18.12).
 const String reasonWorkspaceExists = 'workspace_exists';
+
+/// An active agent that can serve a project: the target of "Make NAME the runner".
+@immutable
+final class ReadinessRunner {
+  /// Creates the entry.
+  const ReadinessRunner({required this.id, required this.name});
+
+  /// The agent.
+  final PrincipalId id;
+
+  /// Its display name.
+  final String name;
+}
 
 /// What the banner shows of a project forum.
 @immutable
@@ -55,13 +67,16 @@ final class ProjectReadinessView {
 
   /// The only active agent that can serve a project, the target of "Make NAME the runner";
   /// null when there is none or more than one.
-  final ProjectRunner? fixRunner;
+  final ReadinessRunner? fixRunner;
 }
 
-/// The server side of the banner; the actions throw [NewProjectFailure].
+/// The server side of the banner; every method throws [ApiFailure] for an answer of the server
+/// or the login layer.
 abstract interface class ProjectReadinessPort {
   /// The readiness of the binding of [forum], or null when the forum has none or the reader
-  /// may not read it (`getChannelBehavior` needs `manage`).
+  /// may not read it (`getChannelBehavior` needs `manage`: `403` and `404` are null). Any other
+  /// failure of the behaviour read throws; the reads of the operator and the runners only leave
+  /// their part out.
   Future<ProjectReadinessView?> read(ChannelId forum);
 
   /// Makes [agent] the operator of [forum] (`setChannelOperator`) with the audit [reason]; the
@@ -98,8 +113,14 @@ final class ApiProjectReadinessPort implements ProjectReadinessPort {
       binding = (await _api.getChannelsApi().getChannelBehavior(
         channelId: forum.value,
       )).data?.projectBinding;
-    } on Object {
-      return null;
+    } on Object catch (e) {
+      final failure = apiFailureOf(e);
+      if (failure == null) rethrow;
+      if (failure.kind == ApiFailureKind.problem &&
+          (failure.code == 'forbidden' || failure.code == 'not_found')) {
+        return null;
+      }
+      throw failure;
     }
     if (binding == null) return null;
     if (binding.ready) return const ProjectReadinessView(ready: true);
@@ -119,7 +140,7 @@ final class ApiProjectReadinessPort implements ProjectReadinessPort {
     } on Object {
       // Without the operator the banner still names the cause.
     }
-    ProjectRunner? fix;
+    ReadinessRunner? fix;
     if (binding.readyReason == reasonOperatorCannotServe) {
       fix = await _onlyRunner();
     }
@@ -133,8 +154,8 @@ final class ApiProjectReadinessPort implements ProjectReadinessPort {
   }
 
   /// The only active agent that can serve a project, or null.
-  Future<ProjectRunner?> _onlyRunner() async {
-    final found = <ProjectRunner>[];
+  Future<ReadinessRunner?> _onlyRunner() async {
+    final found = <ReadinessRunner>[];
     try {
       String? cursor;
       do {
@@ -144,7 +165,7 @@ final class ApiProjectReadinessPort implements ProjectReadinessPort {
           if (a.status == wire.AgentStatusEnum.active &&
               a.adapterKind == codeRunnerAdapterKind) {
             found.add(
-              ProjectRunner(id: PrincipalId.parse(a.id), name: a.displayName),
+              ReadinessRunner(id: PrincipalId.parse(a.id), name: a.displayName),
             );
           }
         }
@@ -190,7 +211,7 @@ final class ApiProjectReadinessPort implements ProjectReadinessPort {
         .data
         ?.projectBinding;
     if (current == null) {
-      throw const NewProjectFailure.problem('not_found');
+      throw const ApiFailure.problem('not_found');
     }
     await channels.putProjectBinding(
       channelId: forum.value,
@@ -212,7 +233,7 @@ final class ApiProjectReadinessPort implements ProjectReadinessPort {
     try {
       return await call();
     } on Object catch (e) {
-      final failure = newProjectFailureOf(e);
+      final failure = apiFailureOf(e);
       if (failure == null) rethrow;
       throw failure;
     }
@@ -225,16 +246,23 @@ String projectReasonText(AppLocalizations l, String? reason) =>
       null || '' => l.projectReasonWaiting,
       reasonOperatorCannotServe => l.projectReasonOperatorCannotServe,
       'provisioning' => l.projectReasonProvisioning,
-      final code => newProjectFailureText(
-        l,
-        NewProjectStep.prepareFolder,
-        NewProjectFailure.notReady(code),
-      ),
+      final code => readyReasonText(l, code),
     };
 
-/// The banner of the project forum [forum]: nothing while the project is ready or the reader
-/// may not read the binding; otherwise the cause, an offline runner and, for an owner
-/// (`isOwnerProvider`), the action that fixes the cause, and "Check again" for everyone.
+/// The sentence of a failed owner action of the banner: a `conflict` of the folder has its own
+/// sentence (the folder is bound to another forum), every other failure that of
+/// [apiFailureText].
+String projectActionFailureText(AppLocalizations l, ApiFailure failure) =>
+    failure.kind == ApiFailureKind.problem && failure.code == 'conflict'
+    ? l.newProjectErrFolderBound
+    : apiFailureText(l, failure);
+
+/// The banner of the project forum [forum] (F-PROJEKT-BEREIT): nothing for a reader without
+/// `manage` (who cannot read the binding, so nothing is asked), while the readiness loads and
+/// while the project is ready; otherwise the cause, an offline runner and, for an owner
+/// (`isOwnerProvider`), the action that fixes the cause. A failed read shows as its own state.
+/// Both show "Check again". The readiness comes from [projectReadinessProvider], one read for
+/// all banners of the forum on screen.
 class ProjectReadinessBanner extends ConsumerStatefulWidget {
   /// Creates the banner.
   const ProjectReadinessBanner({
@@ -256,32 +284,20 @@ class ProjectReadinessBanner extends ConsumerStatefulWidget {
 
 class _ProjectReadinessBannerState
     extends ConsumerState<ProjectReadinessBanner> {
-  ProjectReadinessView? _view;
   bool _busy = false;
-  NewProjectFailure? _failure;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
+  ApiFailure? _failure;
 
   @override
   void didUpdateWidget(ProjectReadinessBanner old) {
     super.didUpdateWidget(old);
-    if (old.forum != widget.forum) {
-      _view = null;
-      unawaited(_load());
-    }
+    if (old.forum != widget.forum) _failure = null;
   }
 
-  Future<void> _load() async {
-    final port = ref.read(projectReadinessPortProvider);
-    if (port == null) return;
-    final view = await port.read(widget.forum);
-    if (mounted) setState(() => _view = view);
-  }
+  void _checkAgain() =>
+      ref.invalidate(projectReadinessProvider(widget.forum.value));
 
+  /// Runs the owner action [fn]; any failure shows below the cause (an error that is no answer
+  /// of the server as `internal_error`), and the readiness is read again.
   Future<void> _act(Future<void> Function(ProjectReadinessPort port) fn) async {
     final port = ref.read(projectReadinessPortProvider);
     if (port == null || _busy) return;
@@ -289,14 +305,18 @@ class _ProjectReadinessBannerState
       _busy = true;
       _failure = null;
     });
+    ApiFailure? failure;
     try {
       await fn(port);
-    } on NewProjectFailure catch (f) {
-      if (mounted) setState(() => _failure = f);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    } on Object catch (e) {
+      failure = apiFailureOrInternal(e);
     }
-    await _load();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _failure = failure;
+    });
+    _checkAgain();
   }
 
   Future<void> _rename(AppLocalizations l) async {
@@ -317,15 +337,94 @@ class _ProjectReadinessBannerState
 
   @override
   Widget build(BuildContext context) {
-    final view = _view;
-    if (view == null || view.ready) return const SizedBox.shrink();
+    // The behaviour read needs `manage`; without it the server would refuse every read.
+    final access = ref.watch(channelAccessProvider(widget.forum.value)).value;
+    if (!(access?.capabilities.contains(Capability.manage) ?? false)) {
+      return const SizedBox.shrink();
+    }
+    final readiness = ref.watch(projectReadinessProvider(widget.forum.value));
     final l = AppLocalizations.of(context);
+    final error = readiness.error;
+    if (error != null) {
+      return _frame(
+        context,
+        l,
+        title: l.projectReadinessFailed(
+          apiFailureText(l, apiFailureOrInternal(error)),
+        ),
+        titleKey: const ValueKey('project.banner.readFailed'),
+        checking: readiness.isLoading,
+      );
+    }
+    final view = readiness.value;
+    if (view == null || view.ready) return const SizedBox.shrink();
     // The actions are owner actions with step-up (05 channel.operator.set, channel.project.bind).
     final owner = ref.watch(isOwnerProvider).value ?? false;
-    final tone = dsToneColors(context, DsTone.warning);
     final colors = context.dsColors;
     final fix = view.fixRunner;
     final failure = _failure;
+    return _frame(
+      context,
+      l,
+      title: l.projectNotReady(projectReasonText(l, view.reason)),
+      titleKey: const ValueKey('project.banner.reason'),
+      checking: readiness.isLoading,
+      details: [
+        if (view.runnerOffline && view.runnerName != null)
+          Text(
+            l.projectRunnerOffline(view.runnerName!),
+            key: const ValueKey('project.banner.offline'),
+            style: dsTextStyle(DsType.bodySm),
+          ),
+        if (failure != null)
+          Text(
+            l.projectActionFailed(projectActionFailureText(l, failure)),
+            key: const ValueKey('project.banner.failure'),
+            style: dsTextStyle(DsType.bodySm).copyWith(color: colors.dangerFg),
+          ),
+      ],
+      actions: [
+        if (owner && view.reason == reasonOperatorCannotServe && fix != null)
+          DsButton(
+            key: const ValueKey('project.banner.setRunner'),
+            label: l.projectActionSetRunner(fix.name),
+            loading: _busy,
+            onPressed: _busy
+                ? null
+                : () => unawaited(
+                    _act(
+                      (port) => port.setRunner(
+                        widget.forum,
+                        fix.id,
+                        reason: l.newProjectAuditReason,
+                        purpose: l.stepUpPurposeNewProject(widget.forumName),
+                      ),
+                    ),
+                  ),
+          ),
+        if (owner && view.reason == reasonWorkspaceExists)
+          DsButton(
+            key: const ValueKey('project.banner.rename'),
+            label: l.projectActionRenameFolder,
+            loading: _busy,
+            onPressed: _busy ? null : () => unawaited(_rename(l)),
+          ),
+      ],
+    );
+  }
+
+  /// The warning frame with [title], [details], the [actions] and "Check again", disabled while
+  /// an action runs or the readiness is read again ([checking]).
+  Widget _frame(
+    BuildContext context,
+    AppLocalizations l, {
+    required String title,
+    required Key titleKey,
+    required bool checking,
+    List<Widget> details = const [],
+    List<Widget> actions = const [],
+  }) {
+    final tone = dsToneColors(context, DsTone.warning);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: DsSpace.s8,
@@ -347,68 +446,22 @@ class _ProjectReadinessBannerState
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                l.projectNotReady(projectReasonText(l, view.reason)),
-                key: const ValueKey('project.banner.reason'),
+                title,
+                key: titleKey,
                 style: dsTextStyle(DsType.bodyStrong).copyWith(color: tone.fg),
               ),
-              if (view.runnerOffline && view.runnerName != null)
-                Text(
-                  l.projectRunnerOffline(view.runnerName!),
-                  key: const ValueKey('project.banner.offline'),
-                  style: dsTextStyle(DsType.bodySm),
-                ),
-              if (failure != null)
-                Text(
-                  l.projectActionFailed(
-                    newProjectFailureText(
-                      l,
-                      NewProjectStep.bindProject,
-                      failure,
-                    ),
-                  ),
-                  key: const ValueKey('project.banner.failure'),
-                  style: dsTextStyle(DsType.bodySm)
-                      .copyWith(color: colors.dangerFg),
-                ),
+              ...details,
               const SizedBox(height: DsSpace.s4),
               Wrap(
                 spacing: DsSpace.s8,
                 runSpacing: DsSpace.s4,
                 children: [
-                  if (owner &&
-                      view.reason == reasonOperatorCannotServe &&
-                      fix != null)
-                    DsButton(
-                      key: const ValueKey('project.banner.setRunner'),
-                      label: l.projectActionSetRunner(fix.name),
-                      loading: _busy,
-                      onPressed: _busy
-                          ? null
-                          : () => unawaited(
-                              _act(
-                                (port) => port.setRunner(
-                                  widget.forum,
-                                  fix.id,
-                                  reason: l.newProjectAuditReason,
-                                  purpose: l.stepUpPurposeNewProject(
-                                    widget.forumName,
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
-                  if (owner && view.reason == reasonWorkspaceExists)
-                    DsButton(
-                      key: const ValueKey('project.banner.rename'),
-                      label: l.projectActionRenameFolder,
-                      loading: _busy,
-                      onPressed: _busy ? null : () => unawaited(_rename(l)),
-                    ),
+                  ...actions,
                   DsButton(
                     key: const ValueKey('project.banner.check'),
                     label: l.projectActionCheckAgain,
                     style: DsButtonStyle.ghost,
-                    onPressed: _busy ? null : () => unawaited(_load()),
+                    onPressed: _busy || checking ? null : _checkAgain,
                   ),
                 ],
               ),

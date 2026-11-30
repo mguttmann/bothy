@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:domain/domain.dart';
 
+import '../app/api_failure.dart';
 import 'new_project_flow.dart';
 
 /// The server side of one project: the forum and the keys it already has, so a repeated step
@@ -61,7 +62,7 @@ final class ProjectSteps {
   ChannelId? _forum;
 
   /// Runs the server call of [step] ([NewProjectStep.createForum], `assignRunner`,
-  /// `bindProject` or `grantUpload`); throws [NewProjectFailure]. The forum key is one per
+  /// `bindProject` or `grantUpload`); throws [ApiFailure]. The forum key is one per
   /// [name], so a retry of the same request is answered from the server's record and a changed
   /// name is a new request; the grant key is one per project.
   Future<void> perform(
@@ -101,13 +102,13 @@ final class ProjectSteps {
 
   /// Reads the readiness once (09 18.12): true when the runner reported the project ready,
   /// false while there is no binding, no reason or `provisioning`; throws
-  /// [NewProjectFailure.notReady] with any other reason.
+  /// [ApiFailure.notReady] with any other reason.
   Future<bool> ready() async {
     final r = await _port.readiness(_forum!);
     if (r != null && r.ready) return true;
     final reason = r?.reason;
     if (reason != null && reason != 'provisioning') {
-      throw NewProjectFailure.notReady(reason);
+      throw ApiFailure.notReady(reason);
     }
     return false;
   }

@@ -16,6 +16,7 @@ library;
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
 
+import '../app/api_failure.dart';
 import 'project_name.dart';
 import 'project_steps.dart';
 
@@ -93,58 +94,6 @@ enum NewProjectField {
   runner,
 }
 
-/// How a step failed.
-enum NewProjectFailureKind {
-  /// The server refused the request with a problem [NewProjectFailure.code].
-  problem,
-
-  /// The person cancelled the step-up prompt.
-  stepUpCancelled,
-
-  /// No answer from the server.
-  offline,
-
-  /// The runner reported the reason [NewProjectFailure.code] (09 18.12).
-  notReady,
-}
-
-/// The failure of a step; the port throws it, the flow keeps it.
-@immutable
-final class NewProjectFailure implements Exception {
-  /// A problem of the server with its [code] and optional [reason].
-  const NewProjectFailure.problem(String this.code, {this.reason})
-    : kind = NewProjectFailureKind.problem;
-
-  /// The step-up prompt was cancelled.
-  const NewProjectFailure.stepUpCancelled()
-    : kind = NewProjectFailureKind.stepUpCancelled,
-      code = null,
-      reason = null;
-
-  /// The server did not answer.
-  const NewProjectFailure.offline()
-    : kind = NewProjectFailureKind.offline,
-      code = null,
-      reason = null;
-
-  /// The runner reported the readiness reason [code].
-  const NewProjectFailure.notReady(String this.code)
-    : kind = NewProjectFailureKind.notReady,
-      reason = null;
-
-  /// The kind.
-  final NewProjectFailureKind kind;
-
-  /// The problem code or the readiness reason, or null.
-  final String? code;
-
-  /// The problem's `reason`, or null.
-  final String? reason;
-
-  @override
-  String toString() => 'NewProjectFailure($kind, $code)';
-}
-
 /// The readiness of a binding (`ProjectBinding.ready` and `ready_reason`).
 @immutable
 final class BindingReadiness {
@@ -180,7 +129,7 @@ final class ProjectRunner {
   final bool canServe;
 }
 
-/// The server side of the flow; every method throws [NewProjectFailure].
+/// The server side of the flow; every method throws [ApiFailure].
 abstract interface class NewProjectPort {
   /// Creates the forum [name] in [space] with [idempotencyKey] and returns its ID.
   Future<ChannelId> createForum(
@@ -279,7 +228,7 @@ final class NewProjectFlow extends ChangeNotifier {
 
   final Map<NewProjectStep, NewProjectStepState> _states = {};
   NewProjectStep? _failedStep;
-  NewProjectFailure? _failure;
+  ApiFailure? _failure;
   String? _sentEntry;
   bool _ideaSaved = false;
   bool _busy = false;
@@ -399,7 +348,7 @@ final class NewProjectFlow extends ChangeNotifier {
   NewProjectStep? get failedStep => _failedStep;
 
   /// Why [failedStep] failed, or null.
-  NewProjectFailure? get failure => _failure;
+  ApiFailure? get failure => _failure;
 
   /// The created forum, or null before.
   ChannelId? get forum => _project.forum;
@@ -486,9 +435,9 @@ final class NewProjectFlow extends ChangeNotifier {
           _failedStep = step;
           // Any other error (local draft or outbox, a malformed answer) fails the step too,
           // so the person keeps "Try again" instead of a step that runs forever.
-          _failure = e is NewProjectFailure
+          _failure = e is ApiFailure
               ? e
-              : const NewProjectFailure.problem('internal_error');
+              : const ApiFailure.problem('internal_error');
           _set(step, NewProjectStepState.failed);
           return;
         }

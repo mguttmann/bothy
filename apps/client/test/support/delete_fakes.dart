@@ -5,7 +5,6 @@
 import 'dart:async';
 
 import 'package:client/delete/delete_port.dart';
-import 'package:client/new_project/new_project_flow.dart';
 
 /// A [DeletePort] whose answers the test sets; [calls] records each call as text.
 final class ScriptedDeletePort implements DeletePort {
@@ -17,7 +16,7 @@ final class ScriptedDeletePort implements DeletePort {
   DeletionView deleted = DeletionView(undoUntil: DateTime.utc(2026, 11, 1, 9));
 
   /// The failures of [delete], one per call while not empty.
-  final List<NewProjectFailure> deleteFailures = [];
+  final List<Object> deleteFailures = [];
 
   /// The failures of [restore], one per call while not empty.
   final List<Object> restoreFailures = [];

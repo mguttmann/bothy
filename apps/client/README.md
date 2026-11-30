@@ -22,8 +22,8 @@ logic; native code only where the system requires it.
 - Spaces, channels, forums and threads; agent sessions with live box, follow-ups, components
   and slash commands ([01-product.md](../../docs/spec/01-product.md)).
 - Deleting spaces, channels, project forums and chats from their menus, with a confirmation that
-  names what goes, an undo toast and, for a project, the folder optionally moved to the trash
-  (01 6.18, R-PR-33).
+  names what goes, an undo toast for the whole undo window with Cmd+Z or Ctrl+Z as a keyboard
+  way to undo and, for a project, the folder optionally moved to the trash (01 6.18, R-PR-33).
 - Offline reading and writing with an outbox; catch-up according to
   [04-sync-protocol.md](../../docs/spec/04-sync-protocol.md).
 - Push without content, the app fetches the text itself; sharing from other apps; voice
@@ -51,6 +51,7 @@ SHA-256 of uploads and downloads), and for files and voice (M4-22, docs/DECISION
 | `lib/app/app.dart`, `router.dart`, `deep_links.dart` | the app widget, the paths of 15 11, links from outside |
 | `lib/app/account_wiper.dart` | the one wipe of every sign-out cause (R-SY-14) and the entry of a wipe that left something |
 | `lib/app/discovery.dart`, `target_resolver.dart` | E1's discovery, "Not found or no access" |
+| `lib/app/api_failure.dart`, `project_binding.dart` | the one failure type of a server call (`ApiFailure`, `apiFailureOf`, its sentence) and the shared values of a project binding (#1265) |
 | `lib/app/providers/` | Riverpod providers (generated `*.g.dart`): ports, session, engine, settings, targets, and what many features read of the signed-in person (`person.dart`: `isOwnerProvider`, `personalSettingsLoadedProvider`) |
 | `lib/app/layout/` | the desktop shell, the four columns and their stored widths |
 | `lib/sidebar/` | the sidebar column (M4-19): head, space tree, channel rows, foot, personal order, `SidebarNavigation` for M4-24; the thread groups with their selection, rows and "All posts" (M4-40) |
@@ -970,7 +971,11 @@ list and over each of its chats (desktop and phone): "Project not ready: <cause>
 an owner "Make <runner> the runner" (`setChannelOperator`, when exactly one active agent can serve
 a project) for `operator_cannot_serve_project` or "Change folder name" (`putProjectBinding` with
 the other values kept) for `workspace_exists`; "Check again" reads it again. A reader without
-`manage` cannot read the binding and sees no banner. A message whose trigger state is `failed`
+`manage` (`channelAccessProvider`) cannot read the binding: the app does not ask and shows no
+banner. The readiness is `projectReadinessProvider` per forum (`lib/forum/providers.dart`): one
+read for the banners of a forum on screen, again on "Check again" and after an action, without
+Riverpod's retry; a failed read shows "Could not check whether the project is ready" with "Check
+again" instead of nothing (#1258). A message whose trigger state is `failed`
 with `project_not_ready`, `operator_cannot_serve_project` or `operator_not_in_channel` shows its
 cause below the content (`lib/thread/retrigger_notice.dart`) and, for its author, "Trigger again",
 which puts one `retriggerMessage` into the outbox (lane `message:<id>`, 09 3.8); a refusal shows

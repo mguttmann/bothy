@@ -3,6 +3,7 @@
 // The new project dialog over a fake port (01 6.9 items 2 to 7; docs/decisions.d/M4-43.md
 // D-M4-43-8 to D-M4-43-11).
 
+import 'package:client/app/api_failure.dart';
 import 'package:client/new_project/new_project_dialog.dart';
 import 'package:client/new_project/new_project_flow.dart';
 import 'package:design_system/design_system.dart';
@@ -24,7 +25,7 @@ DateTime fakeNow = DateTime.utc(2026, 10, 28, 9);
 final class ScriptedPort implements NewProjectPort {
   final List<String> calls = [];
   final List<BindingReadiness?> answers = [];
-  NewProjectFailure? failCreate;
+  ApiFailure? failCreate;
 
   @override
   Future<ChannelId> createForum(
@@ -252,7 +253,7 @@ void main() {
     tester,
   ) async {
     final port = ScriptedPort()
-      ..failCreate = const NewProjectFailure.problem('conflict')
+      ..failCreate = const ApiFailure.problem('conflict')
       ..answers.add(const BindingReadiness(ready: true));
     final l = await open(tester, port);
     await tester.enterText(
@@ -375,7 +376,7 @@ void main() {
         newProjectFailureText(
           l,
           NewProjectStep.prepareFolder,
-          NewProjectFailure.notReady(code),
+          ApiFailure.notReady(code),
         ),
     };
     expect(texts, hasLength(9));
@@ -383,7 +384,7 @@ void main() {
       newProjectFailureText(
         l,
         NewProjectStep.prepareFolder,
-        const NewProjectFailure.notReady('later_code'),
+        const ApiFailure.notReady('later_code'),
       ),
       l.newProjectErrNotReady('later_code'),
     );
@@ -391,7 +392,7 @@ void main() {
       newProjectFailureText(
         l,
         NewProjectStep.bindProject,
-        const NewProjectFailure.problem('conflict'),
+        const ApiFailure.problem('conflict'),
       ),
       l.newProjectErrFolderBound,
     );
@@ -399,7 +400,7 @@ void main() {
       newProjectFailureText(
         l,
         NewProjectStep.bindProject,
-        const NewProjectFailure.stepUpCancelled(),
+        const ApiFailure.stepUpCancelled(),
       ),
       l.newProjectErrStepUp,
     );
@@ -407,7 +408,7 @@ void main() {
       newProjectFailureText(
         l,
         NewProjectStep.createForum,
-        const NewProjectFailure.offline(),
+        const ApiFailure.offline(),
       ),
       l.newProjectErrOffline,
     );

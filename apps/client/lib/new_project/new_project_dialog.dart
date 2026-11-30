@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/api_failure.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import 'new_project_flow.dart';
@@ -71,40 +72,18 @@ Future<NewProjectResult?> showNewProjectDialog(
   );
 }
 
-/// The sentence for [failure] of [step] (01 6.9 item 5).
+/// The sentence for [failure] of [step] (01 6.9 item 5): a `conflict` of the forum name or the
+/// folder has its own sentence, every other failure the sentence of [apiFailureText].
 String newProjectFailureText(
   AppLocalizations l,
   NewProjectStep step,
-  NewProjectFailure failure,
+  ApiFailure failure,
 ) {
-  switch (failure.kind) {
-    case NewProjectFailureKind.stepUpCancelled:
-      return l.newProjectErrStepUp;
-    case NewProjectFailureKind.offline:
-      return l.newProjectErrOffline;
-    case NewProjectFailureKind.problem:
-      final code = failure.code ?? '';
-      if (code == 'conflict' && step == NewProjectStep.createForum) {
-        return l.newProjectErrNameTaken;
-      }
-      if (code == 'conflict' && step == NewProjectStep.bindProject) {
-        return l.newProjectErrFolderBound;
-      }
-      return problemText(l, code, reason: failure.reason);
-    case NewProjectFailureKind.notReady:
-      return switch (failure.code) {
-        'workspace_exists' => l.newProjectErrWorkspaceExists,
-        'clone_failed' => l.newProjectErrCloneFailed,
-        'init_failed' => l.newProjectErrInitFailed,
-        'provision_timeout' => l.newProjectErrTimeout,
-        'provision_refused' => l.newProjectErrRefused,
-        'workspace_missing' => l.newProjectErrMissing,
-        'not_a_git_worktree' => l.newProjectErrNotGit,
-        'not_writable' => l.newProjectErrNotWritable,
-        'outside_root' => l.newProjectErrOutsideRoot,
-        final code => l.newProjectErrNotReady(code ?? ''),
-      };
+  if (failure.kind == ApiFailureKind.problem && failure.code == 'conflict') {
+    if (step == NewProjectStep.createForum) return l.newProjectErrNameTaken;
+    if (step == NewProjectStep.bindProject) return l.newProjectErrFolderBound;
   }
+  return apiFailureText(l, failure);
 }
 
 /// The dialog over [port]; [runners] lists the agents to choose from.

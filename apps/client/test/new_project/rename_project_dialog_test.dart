@@ -2,7 +2,7 @@
 
 // "Rename project" over a fake port (01 6.11; docs/decisions.d/M4-44.md D-M4-44-6).
 
-import 'package:client/new_project/new_project_flow.dart';
+import 'package:client/app/api_failure.dart';
 import 'package:client/new_project/new_project_port.dart';
 import 'package:client/new_project/rename_project_dialog.dart';
 import 'package:design_system/design_system.dart';
@@ -18,7 +18,7 @@ final _forum = ChannelId.parse('0192f4a0-7b1c-72d4-8bae-000000000002');
 final class ScriptedRename implements RenameProjectPort {
   final List<String> calls = [];
   final List<int> versions = [3];
-  final List<NewProjectFailure> failures = [];
+  final List<ApiFailure> failures = [];
 
   @override
   Future<int> version(ChannelId forum) async {
@@ -111,7 +111,7 @@ void main() {
       final port = ScriptedRename()
         ..versions.addAll([3, 4])
         ..versions.removeAt(0)
-        ..failures.add(const NewProjectFailure.problem('version_conflict'));
+        ..failures.add(const ApiFailure.problem('version_conflict'));
       final results = <String?>[];
       await open(tester, port, results);
       await tester.enterText(
@@ -141,8 +141,7 @@ void main() {
   testWidgets('a refusal shows its sentence and keeps the dialog', (
     tester,
   ) async {
-    final port = ScriptedRename()
-      ..failures.add(const NewProjectFailure.offline());
+    final port = ScriptedRename()..failures.add(const ApiFailure.offline());
     final results = <String?>[];
     final l = await open(tester, port, results);
     await tester.enterText(

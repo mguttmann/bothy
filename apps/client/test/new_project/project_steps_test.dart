@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:client/app/api_failure.dart';
 import 'package:client/new_project/new_project_flow.dart';
 import 'package:client/new_project/project_steps.dart';
 import 'package:client/new_project/project_sync_flow.dart';
@@ -200,8 +201,8 @@ void main() {
     await expectLater(
       steps.ready(),
       throwsA(
-        isA<NewProjectFailure>()
-            .having((f) => f.kind, 'kind', NewProjectFailureKind.notReady)
+        isA<ApiFailure>()
+            .having((f) => f.kind, 'kind', ApiFailureKind.notReady)
             .having((f) => f.code, 'code', 'folder_taken'),
       ),
     );

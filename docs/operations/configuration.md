@@ -155,7 +155,7 @@ Source: [01-product.md](../spec/01-product.md), section 14.
 | `ui.new_project_wait` |  | App |  | `2m` | after this time without readiness the new project dialog says that the runner has not finished (6.9) |  |
 | `ui.new_project_poll_interval` |  | App |  | `2s` | interval at which the new project dialog reads the readiness of the binding (6.9) |  |
 | `ui.new_project_name_max_chars` |  | App |  | `40` | longest suggested and accepted name of a new project (6.9) |  |
-| `ui.delete_undo_toast` |  | App |  | `10s` | the undo toast after a deletion shows at most this long, never past `undo_until` (6.18) |  |
+| `ui.delete_undo_toast` |  | App |  | `10s` | how long the undo toast after a deletion shows when the server names no `undo_until`; otherwise it shows until `undo_until` (6.18) |  |
 | `ui.delete_folder_wait` |  | App |  | `2m` | after the undo window the client reads the outcome of a requested folder move for at most this long (6.18) |  |
 | `a11y.live_announce_min_interval` |  | App |  | `10s` | the live box announces a change at most this often |  |
 | `client.share.recent_targets` |  | App |  | `8` | recently used targets in the share sheet |  |
