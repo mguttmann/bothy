@@ -89,7 +89,7 @@ Step-up comes only from the server: a changing call carries its purpose text
 `agent.billing_mode.set_all`, `agent.credential_holder.set`, `token.create`,
 `instance.settings.update`, `instance.branding.update`, `feature_flag.update` and
 `identity_provider.manage` have step-up,
-`session.revoke` and `token.revoke` have none). A `403` hides the refused action for that item and shows the
+`session.revoke`, `token.revoke` and `terminal.close` have none). A `403` hides the refused action for that item and shows the
 translated reason; the screens hold no permission logic (15 1 principle 1).
 
 ## Embedding the administration
@@ -109,7 +109,7 @@ page and `ViewAsStructure` instead of channel content, because it has no content
 0028). The desktop passes no hook and keeps the dialog with `ViewAsPerson`. Every screen also works on its own with a repository
 in its constructor. Every changing action asks once (`ConfirmChange`) and then sends the call;
 the step-up dialog appears when the server answers `401 step_up_required` (05 2.4: every
-administration action here has step-up except `session.revoke`). Reading, checking and
+administration action here has step-up except `session.revoke` and `terminal.close`). Reading, checking and
 exporting the audit log have step-up too (`audit.read`, `audit.verify`). The desktop app passes
 no `saveTarget` yet, so it shows the audit log without the export buttons until a host wires a
 save dialog ([D-M4-29-3](../../docs/decisions.d/M4-29.md)).

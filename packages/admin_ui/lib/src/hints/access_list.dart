@@ -359,7 +359,8 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
   }
 
   /// The actions on [grant] of the row [key]: "Explain", "Revoke" (hidden after a refusal)
-  /// and "Extend" when the grant has an end.
+  /// and "Extend" when the grant has an end and carries no value this build cannot name: the
+  /// new grant would drop an unknown capability or level (issue #1206).
   List<Widget> grantActions(String key, AdminGrant grant) {
     final l = AppLocalizations.of(context);
     return [
@@ -370,7 +371,9 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
           onPressed: busy ? null : () => revoke(grant),
           child: Text(l.adminRevoke),
         ),
-      if (grant.expiresAt != null)
+      if (grant.expiresAt != null &&
+          grant.level != AccessLevel.unknown &&
+          !grant.capabilities.contains(AccessCapability.unknown))
         TextButton(
           key: ValueKey('$key.extend'),
           onPressed: busy ? null : () => extend(grant),
