@@ -9,7 +9,7 @@ import 'dart:ui' show Locale;
 
 import 'package:l10n/l10n.dart' show L10nFormat;
 
-import 'stats_source.dart';
+import '../data/stats_source.dart';
 
 /// The choices of the time range selector.
 enum StatsPreset {

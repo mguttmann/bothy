@@ -111,7 +111,7 @@ void main() {
         flow = newFlow()
           ..useTemplate(writingTemplate)
           ..runner = alexRunner
-          ..billing = 'personal'
+          ..billing = AgentBillingMode.personal
           ..edit(
             (d) => d
               ..toolClass = AgentToolClass.scoped
@@ -384,8 +384,8 @@ void main() {
         ..useEmpty()
         ..runner = devRunner;
       expect(flow.personalOffer, PersonalOffer.runnerNotPersonal);
-      flow.billing = 'personal';
-      expect(flow.billing, 'organization');
+      flow.billing = AgentBillingMode.personal;
+      expect(flow.billing, AgentBillingMode.organization);
 
       flow.runner = alexRunner;
       expect(flow.personalOffer, PersonalOffer.offered);
@@ -405,9 +405,9 @@ void main() {
           id: 'runner-3',
           name: 'Old laptop',
           ceiling: AgentToolClass.chat,
-          billingMode: 'personal',
+          billingMode: AgentBillingMode.personal,
           holderId: 'alex',
-          modesSupported: ['organization'],
+          modesSupported: [AgentBillingMode.organization],
         );
       expect(unsupported.personalOffer, PersonalOffer.notSupported);
     });

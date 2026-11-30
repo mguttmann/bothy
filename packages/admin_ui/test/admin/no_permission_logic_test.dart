@@ -41,7 +41,10 @@ void main() {
     tester,
   ) async {
     repository.refuse['people'] = _ownerOnly;
-    await pump(tester, PeopleList(repository: repository, onOpen: (_) {}));
+    await pump(
+      tester,
+      PeopleList(repository: repository, timeZone: 'UTC', onOpen: (_) {}),
+    );
 
     expect(find.byKey(const ValueKey('admin.denied')), findsOneWidget);
     expect(find.textContaining(reason), findsOneWidget);
@@ -74,7 +77,10 @@ void main() {
     tester,
   ) async {
     repository.refuse['credentials'] = _ownerOnly;
-    await pump(tester, PersonDetail(repository: repository, userId: 'sam'));
+    await pump(
+      tester,
+      PersonDetail(repository: repository, userId: 'sam', timeZone: 'UTC'),
+    );
 
     expect(find.byKey(const ValueKey('admin.denied')), findsOneWidget);
     expect(find.byKey(const ValueKey('credentials')), findsNothing);
@@ -85,7 +91,10 @@ void main() {
     tester,
   ) async {
     repository.refuse['disablePerson'] = _ownerOnly;
-    await pump(tester, PersonDetail(repository: repository, userId: 'sam'));
+    await pump(
+      tester,
+      PersonDetail(repository: repository, userId: 'sam', timeZone: 'UTC'),
+    );
 
     await tester.tap(find.byKey(const ValueKey('person.disable')));
     await tester.pumpAndSettle();

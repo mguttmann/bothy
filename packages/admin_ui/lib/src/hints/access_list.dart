@@ -359,7 +359,8 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
   }
 
   /// The actions on [grant] of the row [key]: "Explain", "Revoke" (hidden after a refusal)
-  /// and "Extend" when the grant has an end.
+  /// and "Extend" when the grant has an end and carries no value this build cannot name: the
+  /// new grant would drop an unknown capability or level (issue #1206).
   List<Widget> grantActions(String key, AdminGrant grant) {
     final l = AppLocalizations.of(context);
     return [
@@ -370,7 +371,9 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
           onPressed: busy ? null : () => revoke(grant),
           child: Text(l.adminRevoke),
         ),
-      if (grant.expiresAt != null)
+      if (grant.expiresAt != null &&
+          grant.level != AccessLevel.unknown &&
+          !grant.capabilities.contains(AccessCapability.unknown))
         TextButton(
           key: ValueKey('$key.extend'),
           onPressed: busy ? null : () => extend(grant),
@@ -434,7 +437,7 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
   /// effect immediately (07 9.5). The list loads again.
   Future<void> revoke(AdminGrant grant) async {
     final l = AppLocalizations.of(context);
-    final name = grantSubjectName(grant, labels);
+    final name = grantSubjectName(l, grant, labels);
     final reason = await RevokeGrantDialog.show(context, name: name);
     if (reason == null || !mounted) return;
     final ok = await runChange('revoke.${grant.id}', () async {
@@ -458,7 +461,7 @@ mixin AccessListState<W extends AccessListView, I> on AdminActionState<W> {
   /// `401 step_up_required`). A failed revocation says that the new grant applies.
   Future<void> extend(AdminGrant grant) async {
     final l = AppLocalizations.of(context);
-    final name = grantSubjectName(grant, labels);
+    final name = grantSubjectName(l, grant, labels);
     final created = await showDialog<AdminGrant>(
       context: context,
       builder: (dialog) => Dialog(

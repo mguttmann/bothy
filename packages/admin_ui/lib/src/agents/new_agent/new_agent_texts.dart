@@ -8,6 +8,7 @@ library;
 import 'package:api_client/api_client.dart' show ApiClient;
 import 'package:l10n/l10n.dart';
 
+import '../agent_select_keys.dart';
 import 'agent_edit_changes.dart';
 import 'new_agent_draft.dart';
 import 'new_agent_flow.dart';
@@ -41,7 +42,9 @@ String newAgentStepLabel(
       toolClassName(l, flow.targetClass),
     ),
     NewAgentStep.storeDefinition => l.newAgentStepDefinition,
-    NewAgentStep.setBilling => l.newAgentStepBilling(flow.billing),
+    NewAgentStep.setBilling => l.newAgentStepBilling(
+      billingStepKey(flow.billing),
+    ),
     NewAgentStep.createChannel => l.newAgentStepChannel(d?.channelName ?? ''),
     NewAgentStep.setOperator => l.newAgentStepOperator,
   };
@@ -103,7 +106,7 @@ String _errorKey(String code) => switch (code) {
 
 /// The sentence why `personal` is not offered (10 10.3 item 3).
 String personalOfferText(AppLocalizations l, PersonalOffer offer) =>
-    l.newAgentPersonalNot(offer.name);
+    l.newAgentPersonalNot(personalOfferKey(offer));
 
 /// The sentence of an interview fallback [reason] (26 6.1 item 4).
 String interviewFallbackText(AppLocalizations l, String reason) =>
@@ -118,12 +121,12 @@ String agentEditChangeText(AppLocalizations l, DefinitionChange change) {
   String className(String wire) => toolClassName(l, AgentToolClass.of(wire));
   return switch (kind) {
     DefinitionChangeKind.toolClass => l.agentEditChange(
-      'toolClass',
+      definitionChangeKey(kind),
       className(change.name),
       className(change.from),
     ),
     DefinitionChangeKind.setting => l.agentEditChange(
-      'setting',
+      definitionChangeKey(kind),
       switch (change.name) {
         'model' => l.newAgentModel,
         'allowed_tools' => l.newAgentAllowedTools,
@@ -132,7 +135,7 @@ String agentEditChangeText(AppLocalizations l, DefinitionChange change) {
       },
       '',
     ),
-    _ => l.agentEditChange(kind.name, change.name, ''),
+    _ => l.agentEditChange(definitionChangeKey(kind), change.name, ''),
   };
 }
 

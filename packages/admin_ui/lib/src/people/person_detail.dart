@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// A person's detail: owner flag, state, credentials, devices and sessions; disable, enable and
-/// a new enrollment code (docs/spec/01-product.md 5.2 A1; 08 3.2, 5.2, 5.4, 10, 11; 07 SR7).
+/// A person's detail: owner flag, state, credentials, devices, sessions and direct grants;
+/// edit the profile, disable, enable and a new enrollment code (docs/spec/01-product.md 5.2 A1;
+/// 08 3.2, 5.2, 5.4, 10, 11; 07 SR7, 9.5).
 library;
 
 import 'package:api_client/api_client.dart' show ApiProblem;
@@ -13,8 +14,10 @@ import '../access/who_has_access.dart' show AdminViewAs;
 import '../common/admin_action.dart';
 import '../common/confirm_change.dart';
 import '../common/problem_banner.dart';
+import '../data/access_repository.dart' show AdminSubjectKind;
 import '../data/admin_repository.dart';
 import '../data/self_repository.dart';
+import '../grants/subject_grants_section.dart';
 import '../self/confirm_device_dialog.dart';
 import '../self/device_tile.dart';
 import '../self/my_sessions_view.dart' show authMethodText;
@@ -22,13 +25,16 @@ import '../self/self_feedback.dart';
 import 'credentials_section.dart';
 import 'enrollment_code_view.dart';
 import 'people_list.dart' show personStatusText;
+import 'person_profile_dialog.dart';
 
 /// The detail of the person [userId].
 ///
 /// Every change asks once ([ConfirmChange]) and then runs through [repository]; the step-up
 /// interceptor asks for the step-up where the server answers `401 step_up_required` (05:
 /// `user.disable`, `user.enable`, `user.update`, `identity.unlink`, `passkey.revoke`,
-/// `device.approve`, `device.revoke` have step-up; `session.revoke` has none). Disabling says
+/// `device.approve`, `device.revoke`, `grant.revoke` have step-up; `session.revoke` has
+/// none). "Edit profile" changes the display name (`updateUser`). The direct grants of the
+/// person show with "Revoke" ([SubjectGrantsSection]). Disabling says
 /// that every session ends (08 11); enabling explains `409 i1_violation` (M4-28 resolves
 /// it). A section whose list the server refuses shows the reason instead (fixed requirement
 /// 9). [onBack] returns to the list; [onViewAs] adds "View as this person", which the host
@@ -39,7 +45,7 @@ class PersonDetail extends StatefulWidget {
     super.key,
     required this.repository,
     required this.userId,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.onBack,
     this.onChanged,
@@ -174,6 +180,20 @@ class _PersonDetailState extends State<PersonDetail>
         purpose: l.stepUpPurposeEnablePerson(p.displayName),
       );
       return SelfNotice(l.adminPersonEnabled(p.displayName));
+    });
+  }
+
+  Future<void> _editProfile(AdminPerson p) async {
+    final l = AppLocalizations.of(context);
+    final name = await PersonProfileDialog.show(context, person: p);
+    if (name == null || !mounted) return;
+    await _change('profile', () async {
+      await widget.repository.updatePerson(
+        p.id,
+        displayName: name,
+        purpose: l.stepUpPurposeUpdatePerson(p.nameWithHandle),
+      );
+      return SelfNotice(l.adminPersonProfileSaved(name));
     });
   }
 
@@ -386,6 +406,13 @@ class _PersonDetailState extends State<PersonDetail>
             spacing: DsSpace.s8,
             runSpacing: DsSpace.s8,
             children: [
+              if (person.status != AdminPersonStatus.deleted &&
+                  !denied.contains('profile'))
+                OutlinedButton(
+                  key: const ValueKey('person.editProfile'),
+                  onPressed: busy ? null : () => _editProfile(person),
+                  child: Text(l.adminPersonEditProfile),
+                ),
               if (person.status == AdminPersonStatus.disabled &&
                   !denied.contains('enable'))
                 FilledButton(
@@ -515,6 +542,17 @@ class _PersonDetailState extends State<PersonDetail>
                 ),
                 Divider(height: 1, color: colors.borderSubtle),
               ],
+          SubjectGrantsSection(
+            key: ValueKey('person.grants.${person.id}'),
+            repository: widget.repository,
+            kind: AdminSubjectKind.user,
+            subjectId: person.id,
+            subjectName: person.displayName,
+            timeZone: widget.timeZone,
+            clock: widget.clock,
+            note: l.adminPersonGrantsGroupsNote,
+            onChanged: widget.onChanged,
+          ),
         ],
       ],
     );

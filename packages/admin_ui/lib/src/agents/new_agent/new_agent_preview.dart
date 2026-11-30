@@ -16,6 +16,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
+import '../../data/agents_repository.dart' show AgentBillingMode;
 import 'new_agent_draft.dart';
 import 'new_agent_flow.dart';
 import 'new_agent_port.dart';
@@ -791,7 +792,7 @@ class _BillingChoice extends StatelessWidget {
     final offer = flow.personalOffer;
     if (flow.mode == NewAgentMode.edit || flow.mode == NewAgentMode.view) {
       // An edit keeps the agent's mode; "Switch backend" of the agent card changes it.
-      final personal = flow.billing == 'personal';
+      final personal = flow.billing == AgentBillingMode.personal;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -800,7 +801,7 @@ class _BillingChoice extends StatelessWidget {
           Wrap(
             children: [
               ChoiceChip(
-                key: ValueKey('newAgent.billing.${flow.billing}'),
+                key: ValueKey('newAgent.billing.${flow.billing.wire}'),
                 label: Text(
                   personal
                       ? l.newAgentBillingPersonal
@@ -825,19 +826,19 @@ class _BillingChoice extends StatelessWidget {
             ChoiceChip(
               key: const ValueKey('newAgent.billing.organization'),
               label: Text(l.newAgentBillingOrganization),
-              selected: flow.billing == 'organization',
+              selected: flow.billing == AgentBillingMode.organization,
               onSelected: !_billingEditable(flow)
                   ? null
-                  : (_) => flow.billing = 'organization',
+                  : (_) => flow.billing = AgentBillingMode.organization,
             ),
             if (offer == PersonalOffer.offered)
               ChoiceChip(
                 key: const ValueKey('newAgent.billing.personal'),
                 label: Text(l.newAgentBillingPersonal),
-                selected: flow.billing == 'personal',
+                selected: flow.billing == AgentBillingMode.personal,
                 onSelected: !_billingEditable(flow)
                     ? null
-                    : (_) => flow.billing = 'personal',
+                    : (_) => flow.billing = AgentBillingMode.personal,
               ),
           ],
         ),

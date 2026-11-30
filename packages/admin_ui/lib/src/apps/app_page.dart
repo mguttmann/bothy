@@ -400,16 +400,15 @@ class _AppPageState extends State<AppPage> with AdminActionState<AppPage> {
   }
 }
 
-/// The texts and keys of an app's tokens (Ruling 6): the DPoP thumbprint is optional, because
-/// `auth.dpop_required_for` asks it only of agents by default; the secret of a new token is shown
-/// once with the keys `appToken.*`.
+/// The texts and keys of an app's tokens (Ruling 6): the DPoP thumbprint is optional in the
+/// form, and an instance whose `auth.dpop_required_for` names `app` answers with its refusal;
+/// the secret of a new token is shown once with the keys `appToken.*`.
 final PrincipalTokensStyle _appTokens = PrincipalTokensStyle(
   sectionKey: 'appTokens',
   createKey: 'appTokens.create',
   rowKey: 'appToken',
   formKey: 'appTokenForm',
   secretKey: 'appToken',
-  dpopRequired: false,
   createLabel: (l) => l.adminAppTokenNew,
   formTitle: (l, name) => l.adminAppTokenCreateTitle(name),
   formBody: (l, _) => l.adminAppTokenBody,

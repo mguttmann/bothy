@@ -434,7 +434,12 @@ mixin FakeApps {
         if (s.id != subscriptionId) continue;
         _checkSubscription(appId, url ?? s.url, eventTypes ?? s.eventTypes);
         subs[i] = _sub(s, state: state, url: url, eventTypes: eventTypes);
-        return SubscriptionSaved(subs[i]);
+        // `rotate_hmac_secret` answers the new secret once (webhooks.md 2.1 point 3).
+        final secret = rotateHmacSecret
+            ? 'whsec_ROTATED${subscriptionId}SecretShownOnce'
+            : null;
+        if (secret != null) handedOut.add(secret);
+        return SubscriptionSaved(subs[i], hmacSecret: secret);
       }
     }
     throw const SelfActionFailed(ApiProblem(status: 404, code: 'not_found'));

@@ -137,17 +137,17 @@ class _HostsListState extends State<HostsList> {
           ListTile(
             key: ValueKey('hostRow.${h.id}'),
             title: Text(h.name),
-            subtitle: Text(
-              [
+            subtitle: Text(switch (h.assignedUserId) {
+              final id? => l.hostRowAssigned(
                 hostStateLabel(l, h),
                 h.connected ? l.hostConnected : l.hostDisconnected,
-                switch (h.assignedUserId) {
-                  final id? =>
-                    '${l.hostFieldAssignee}: ${personName(_people, id)}',
-                  null => l.hostOwnersOnly,
-                },
-              ].join('  |  '),
-            ),
+                personName(_people, id),
+              ),
+              null => l.hostRowOwnersOnly(
+                hostStateLabel(l, h),
+                h.connected ? l.hostConnected : l.hostDisconnected,
+              ),
+            }),
             onTap: () => widget.onOpen(h.id),
           ),
       ],

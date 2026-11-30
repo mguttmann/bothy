@@ -545,6 +545,9 @@ mixin FakeAgents {
   }
 
   /// Creates a token; the secret is in the answer only.
+  /// The token kinds of `auth.dpop_required_for` on this fake server.
+  Set<String> dpopRequiredFor = {'agent'};
+
   Future<AgentTokenCreated> createToken(
     String principalId, {
     required String name,
@@ -557,11 +560,16 @@ mixin FakeAgents {
       '$principalId $name ${expiresAt.toUtc().toIso8601String()}',
       purpose,
     );
-    // 08 12: `auth.dpop_required_for` contains `agent` by default, so an agent token
-    // without a key thumbprint is refused; an app token needs none (M6-08).
-    if (dpopJkt == null && !principalId.startsWith('app-')) {
+    // 08 12: `auth.dpop_required_for` ([dpopRequiredFor], `agent` by default) refuses a
+    // token of a named kind without a key thumbprint, as the server does.
+    final kind = principalId.startsWith('app-') ? 'app' : 'agent';
+    if (dpopJkt == null && dpopRequiredFor.contains(kind)) {
       throw const SelfActionFailed(
-        ApiProblem(status: 400, code: 'validation_failed'),
+        ApiProblem(
+          status: 400,
+          code: 'validation_failed',
+          errors: [ProblemFieldError(pointer: '/dpop_jkt', code: 'required')],
+        ),
       );
     }
     final n = _tokens++;

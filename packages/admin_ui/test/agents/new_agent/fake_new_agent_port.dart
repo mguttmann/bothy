@@ -27,9 +27,9 @@ const HostingRunner alexRunner = HostingRunner(
   id: 'runner-2',
   name: 'Alex laptop',
   ceiling: AgentToolClass.scoped,
-  billingMode: 'personal',
+  billingMode: AgentBillingMode.personal,
   holderId: 'alex',
-  modesSupported: ['personal', 'organization'],
+  modesSupported: [AgentBillingMode.personal, AgentBillingMode.organization],
 );
 
 /// A template with a `stdio` server and the wish `host`.
@@ -112,7 +112,7 @@ class _Agent {
     id: id,
     version: version,
     toolClass: toolClass,
-    billingMode: billing,
+    billingMode: AgentBillingMode.of(billing),
     holderId: billing == 'personal' ? holder : null,
     name: displayName.isEmpty ? name : displayName,
     handle: name,
@@ -424,19 +424,19 @@ class FakeNewAgentPort implements NewAgentPort {
   @override
   Future<NewAgentState> setBilling(
     NewAgentState agent,
-    String mode, {
+    AgentBillingMode mode, {
     String? holderId,
     required String name,
     AgentChangeKind change = AgentChangeKind.create,
   }) async {
     changes.add('setBilling ${change.name}');
-    await _enter('setBilling $mode');
+    await _enter('setBilling ${mode.wire}');
     final a = _agents[agent.id]!;
     if (agent.version != a.version) {
       throw const NewAgentFailure.problem('version_conflict');
     }
     a
-      ..billing = mode
+      ..billing = mode.wire
       ..holder = holderId
       ..version += 1;
     audit.add('agent.billing_mode.set');
@@ -532,9 +532,9 @@ class FakeNewAgentPort implements NewAgentPort {
       );
     }
     if (a.billing == 'personal' &&
-        (runner.billingMode != 'personal' ||
+        (runner.billingMode != AgentBillingMode.personal ||
             runner.holderId != a.holder ||
-            !runner.modesSupported.contains('personal'))) {
+            !runner.modesSupported.contains(AgentBillingMode.personal))) {
       throw const NewAgentFailure.problem(
         'conflict',
         reason: 'hosted_holder_mismatch',

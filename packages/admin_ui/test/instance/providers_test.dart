@@ -197,6 +197,120 @@ void main() {
     expect(r.providerBodies.single.containsKey('name'), isFalse);
   });
 
+  group('a change by someone else since the form opened (issue #1208)', () {
+    Map<String, Object?> config(String clientId) => {
+      'issuer': 'https://login.example.com',
+      'client_id': clientId,
+      'client_auth': 'client_secret_basic',
+      'client_secret_ref': _secretRef,
+    };
+
+    /// Stores [id] as another owner would: a new config and a new updated_at.
+    void otherOwnerChanges(String id) {
+      final p = r.providersById[id]!;
+      r.providersById[id] = IdentityProviderEntry(
+        id: id,
+        kind: p.kind,
+        name: p.name,
+        config: config('their-client'),
+        enabled: p.enabled,
+        allowProvisioning: p.allowProvisioning,
+        updatedAt: DateTime.utc(2026, 11, 30, 10),
+      );
+    }
+
+    testWidgets('nothing is sent; Reload starts from the current state', (
+      tester,
+    ) async {
+      r.stepUpFresh = true;
+      final p = r.seedProvider(
+        ProviderKind.oidc,
+        'Company login',
+        config('bothy-example'),
+      );
+      await pump(tester);
+      await tester.tap(find.byKey(ValueKey('provider.${p.id}.edit')));
+      await tester.pumpAndSettle();
+      otherOwnerChanges(p.id);
+
+      await type(tester, 'provider.oidc.groupsClaim', 'groups');
+      await save(tester);
+      await confirmChange(tester);
+      expect(r.providerBodies, isEmpty, reason: 'the stale config is not sent');
+      expect(
+        find.text(
+          'Someone else changed this login provider since you opened it. '
+          'Nothing was saved; reload to start from the current state.',
+        ),
+        findsOneWidget,
+      );
+      expect(r.providersById[p.id]!.config['client_id'], 'their-client');
+
+      await tester.ensureVisible(find.text('Reload'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reload'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('provider.stale')), findsNothing);
+      final clientId = tester.widget<TextField>(
+        find.byKey(const ValueKey('provider.oidc.clientId')),
+      );
+      expect(clientId.controller!.text, 'their-client');
+
+      await type(tester, 'provider.oidc.groupsClaim', 'groups');
+      await save(tester);
+      await confirmChange(tester);
+      expect(r.providerBodies.single['config'], {
+        ...config('their-client'),
+        'groups_claim': 'groups',
+      });
+    });
+
+    testWidgets('an unchanged provider is saved as before', (tester) async {
+      r.stepUpFresh = true;
+      final p = r.seedProvider(
+        ProviderKind.oidc,
+        'Company login',
+        config('bothy-example'),
+      );
+      await pump(tester);
+      await tester.tap(find.byKey(ValueKey('provider.${p.id}.edit')));
+      await tester.pumpAndSettle();
+      await type(tester, 'provider.oidc.groupsClaim', 'groups');
+      await save(tester);
+      await confirmChange(tester);
+      expect(r.providerBodies, hasLength(1));
+      expect(find.byKey(const ValueKey('provider.stale')), findsNothing);
+      expect(find.byKey(const ValueKey('provider.editor')), findsNothing);
+    });
+
+    testWidgets('a provider deleted meanwhile is said, without Reload', (
+      tester,
+    ) async {
+      r.stepUpFresh = true;
+      final p = r.seedProvider(
+        ProviderKind.oidc,
+        'Company login',
+        config('bothy-example'),
+      );
+      await pump(tester);
+      await tester.tap(find.byKey(ValueKey('provider.${p.id}.edit')));
+      await tester.pumpAndSettle();
+      r.providersById.remove(p.id);
+      await type(tester, 'provider.oidc.groupsClaim', 'groups');
+      await save(tester);
+      await confirmChange(tester);
+      expect(r.providerBodies, isEmpty);
+      expect(
+        find.text(
+          'This login provider was deleted since you opened it. '
+          'Nothing was saved.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Reload'), findsNothing);
+    });
+  });
+
   testWidgets('a new reference is named in the summary, never shown', (
     tester,
   ) async {
