@@ -992,7 +992,7 @@ class AccessApi {
   }
 
   /// See the instance as a person sees it
-  /// Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (&#x60;authz.view_as_max_duration&#x60;). The person&#39;s direct messages stay invisible (SR6). In M1 the view lives only within this request (07, 9.2).
+  /// Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (&#x60;authz.view_as_max_duration&#x60;). The person&#39;s direct messages stay invisible (SR6). A snapshot: the view lives only within this request and is never stored on a session; the console stores a view with &#x60;startViewAs&#x60; (07, 9.2).
   ///
   /// Parameters:
   /// * [userId]

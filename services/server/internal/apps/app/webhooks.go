@@ -427,7 +427,8 @@ func (w *WebhookService) CreateAgentSubscription(ctx context.Context, a actor.Ac
 }
 
 // ListAgentSubscriptions implements apps.Webhooks (V1-01): webhook_out.read on the agent, then
-// every subscription of the agent.
+// the subscriptions of the agent, oldest first, at most api.page_size_max (the bound of the
+// unpaginated list, 06 section 6 item 6).
 func (w *WebhookService) ListAgentSubscriptions(ctx context.Context, a actor.Actor, agentID ids.ID) ([]apps.Subscription, error) {
 	if err := w.authorizeOn(ctx, a, authorize.ActionWebhookOutRead, agentResource(agentID)); err != nil {
 		return nil, err
@@ -435,7 +436,7 @@ func (w *WebhookService) ListAgentSubscriptions(ctx context.Context, a actor.Act
 	if err := w.knownAgent(ctx, agentID); err != nil {
 		return nil, err
 	}
-	rows, err := w.d.Store.AgentSubscriptions(ctx, agentID)
+	rows, err := w.d.Store.AgentSubscriptions(ctx, agentID, w.cfg.PageSizeMax)
 	if err != nil {
 		return nil, err
 	}
@@ -618,7 +619,8 @@ func (w *WebhookService) DeleteSubscription(ctx context.Context, a actor.Actor, 
 }
 
 // ListSubscriptions implements apps.Webhooks (M2-26 design note 2 d): webhook_out.read on the app,
-// then every subscription of every installation of the app.
+// then the subscriptions of every installation of the app, oldest first, at most
+// api.page_size_max (the bound of the unpaginated list, 06 section 6 item 6).
 func (w *WebhookService) ListSubscriptions(ctx context.Context, a actor.Actor, appID ids.ID) ([]apps.Subscription, error) {
 	if err := w.authorizeOn(ctx, a, authorize.ActionWebhookOutRead, appResource(appID)); err != nil {
 		return nil, err
@@ -626,7 +628,7 @@ func (w *WebhookService) ListSubscriptions(ctx context.Context, a actor.Actor, a
 	if _, found, err := w.d.Repo.App(ctx, appID); err != nil || !found {
 		return nil, orNotFound(err)
 	}
-	rows, err := w.d.Store.AppSubscriptions(ctx, appID)
+	rows, err := w.d.Store.AppSubscriptions(ctx, appID, w.cfg.PageSizeMax)
 	if err != nil {
 		return nil, err
 	}

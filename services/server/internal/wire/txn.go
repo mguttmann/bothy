@@ -249,7 +249,8 @@ func registerArchiveAndTerminal(reg *txn.Registry, m *Modules) error {
 	return subscribeArchivesAndRuns(reg, m)
 }
 
-// subscribeArchivesAndRuns registers chat.ChannelArchived and chat.SpaceArchived -> notify, then
+// subscribeArchivesAndRuns registers chat.ChannelArchived, chat.SpaceArchived and
+// chat.ContentPurged -> notify, then
 // messaging.MessagePosted -> runs after the existing subscribers (M2-05) and -> notify (the
 // automatic following, M3-19), then chat.ChannelArchived -> apps (the incoming webhooks of the
 // channel, M2-27), then authorize.AccessChanged and agents.AgentDisabled -> runs (M2-09), then
@@ -264,6 +265,10 @@ func subscribeArchivesAndRuns(reg *txn.Registry, m *Modules) error {
 		return err
 	}
 	if err := txn.Subscribe(reg, m.NotifySubscribers.OnSpaceArchived); err != nil {
+		return err
+	}
+	// The end of a purge removes the notification preferences of the purged item (D-DEL-SRV-10 c).
+	if err := txn.Subscribe(reg, m.NotifySubscribers.OnContentPurged); err != nil {
 		return err
 	}
 	if m.RunsAcceptor == nil {

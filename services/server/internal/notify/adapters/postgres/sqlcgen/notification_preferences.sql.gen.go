@@ -229,6 +229,108 @@ func (q *Queries) ListPreferences(ctx context.Context, userID pgtype.UUID) ([]No
 	return items, nil
 }
 
+const listPreferencesAfter = `-- name: ListPreferencesAfter :many
+SELECT user_id, target_kind, target_id, level, muted_until, version, updated_at FROM notification_preferences
+WHERE user_id = $1 AND (target_kind, target_id) > ($2::text, $3::uuid)
+ORDER BY target_kind, target_id
+LIMIT $4
+`
+
+type ListPreferencesAfterParams struct {
+	UserID    pgtype.UUID
+	AfterKind string
+	AfterID   pgtype.UUID
+	RowLimit  int32
+}
+
+// One batch of listMyNotificationPreferences (AUD-PKG-Q11-server-contract-api): at most row_limit
+// rows of the person after the keyset (after_kind, after_id), over the primary key; the first
+// batch passes an empty after_kind.
+func (q *Queries) ListPreferencesAfter(ctx context.Context, arg ListPreferencesAfterParams) ([]NotificationPreference, error) {
+	rows, err := q.db.Query(ctx, listPreferencesAfter,
+		arg.UserID,
+		arg.AfterKind,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotificationPreference
+	for rows.Next() {
+		var i NotificationPreference
+		if err := rows.Scan(
+			&i.UserID,
+			&i.TargetKind,
+			&i.TargetID,
+			&i.Level,
+			&i.MutedUntil,
+			&i.Version,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const preferencesOfTargets = `-- name: PreferencesOfTargets :many
+SELECT user_id, target_kind, target_id, level, muted_until, version, updated_at FROM notification_preferences
+WHERE user_id = $1
+  AND ((target_kind = 'thread' AND target_id = ANY ($2::uuid[]))
+    OR (target_kind = 'channel' AND target_id = ANY ($3::uuid[]))
+    OR (target_kind = 'space' AND target_id = ANY ($4::uuid[])))
+ORDER BY target_kind, target_id
+`
+
+type PreferencesOfTargetsParams struct {
+	UserID     pgtype.UUID
+	ThreadIds  []pgtype.UUID
+	ChannelIds []pgtype.UUID
+	SpaceIds   []pgtype.UUID
+}
+
+// The badge of 13 section 8 (LevelFactsOfUser, AUD-PKG-Q11-server-contract-api): the person's own
+// rows on the named threads, channels and spaces only, so the read is bounded by the threads of the
+// badge and not by every row the automatic following wrote.
+func (q *Queries) PreferencesOfTargets(ctx context.Context, arg PreferencesOfTargetsParams) ([]NotificationPreference, error) {
+	rows, err := q.db.Query(ctx, preferencesOfTargets,
+		arg.UserID,
+		arg.ThreadIds,
+		arg.ChannelIds,
+		arg.SpaceIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotificationPreference
+	for rows.Next() {
+		var i NotificationPreference
+		if err := rows.Scan(
+			&i.UserID,
+			&i.TargetKind,
+			&i.TargetID,
+			&i.Level,
+			&i.MutedUntil,
+			&i.Version,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertPreference = `-- name: UpsertPreference :one
 
 INSERT INTO notification_preferences (user_id, target_kind, target_id, level, muted_until, version, updated_at)

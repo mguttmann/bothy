@@ -33,7 +33,14 @@ func New(c billing.Costs, p billing.Prices) *Billing { return &Billing{costs: c,
 
 // GetThreadCosts implements rest.StrictServerInterface (GET /threads/{thread_id}/costs).
 func (h *Billing) GetThreadCosts(ctx context.Context, req rest.GetThreadCostsRequestObject) (rest.GetThreadCostsResponseObject, error) {
-	tc, err := h.costs.ThreadCosts(ctx, ids.ID(req.ThreadId))
+	q := billing.ThreadCostsQuery{ThreadID: ids.ID(req.ThreadId)}
+	if req.Params.Cursor != nil {
+		q.Cursor = *req.Params.Cursor
+	}
+	if req.Params.Limit != nil {
+		q.Limit = *req.Params.Limit
+	}
+	tc, err := h.costs.ThreadCosts(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +114,10 @@ func BreakdownREST(tc billing.ThreadCosts) rest.CostBreakdown {
 			rc.Costs = &costs
 		}
 		out.Runs = append(out.Runs, rc)
+	}
+	if tc.NextCursor != "" {
+		next := tc.NextCursor
+		out.NextCursor = &next
 	}
 	return out
 }

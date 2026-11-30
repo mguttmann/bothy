@@ -611,13 +611,14 @@ adapter's `/cost` patches (09 4.10, 18.7) and becomes the booked sum at `run.fin
 
 Server side of the display rule (M2-22):
 
-- `getThreadCosts` (`cost.read.thread`) reads the valid entries of the thread, whatever channel
-  they were booked in, and answers per run and per billing mode and currency. For a run in mode
+- `getThreadCosts` (`cost.read.thread`) sums the valid entries of the thread in SQL, whatever
+  channel they were booked in, and answers per run and per billing mode and currency. For a run in mode
   `personal` the run's `costs` are absent and its amounts are left out of `totals`, unless
   `billing.show_personal_estimates` is on; `billing_mode` and `tokens` are always present, and
   `unpriced` marks a run with an `unpriced` entry ("Price missing"). Mode `organization` always has
-  amounts with `is_estimate`. Runs stand by `run_id` ascending; the list is not paginated (spec gap
-  for very long threads). A thread without entries answers `200` with empty lists. The answer
+  amounts with `is_estimate`. Runs stand by `run_id` ascending in pages of `cursor` and `limit`
+  ([06-api.md](06-api.md) section 6, AUD-PKG-Q11-server-contract-api); `totals` sum the whole
+  thread on every page. A thread without entries answers `200` with empty lists. The answer
   never names a person: in threads only costs per run ([20-privacy.md](20-privacy.md)
   section 9).
 - `Run.cost`, `RunSummary.cost`, the member `/cost` of the run document and `AgentSession.cost`
@@ -669,7 +670,8 @@ Start file and price changes (M2-22):
   set up before this load existed has no start prices until the owner enters them.
 - **`listPrices`** (`price.read`, owner, no step-up, no audit) returns every row, closed ones
   included, ordered by `provider`, `model`, `unit`, `valid_from`, `id`; it is a small unpaginated
-  list ([06-api.md](06-api.md) section 6 point 6).
+  list bounded by `retention.cost`, which prunes older closed rows ([06-api.md](06-api.md)
+  section 6 point 6).
 - **`createPrice`** (`price.manage`, owner with step-up, audited, `Idempotency-Key`) authorizes
   before it validates or reads. Rules (`400 validation_failed`): `provider` and `model` non-empty
   without control or bidi characters; `unit` one of the units of 03; `price_micros` not negative

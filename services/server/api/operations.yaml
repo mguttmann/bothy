@@ -333,6 +333,7 @@ enabled:             # operationIds that have a handler; sorted ascending
   - setThreadTitle
   - startImport
   - startRun
+  - startViewAs
   - stepUpWithPassword
   - stopChannelTeam
   - stopComputerSession

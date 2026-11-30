@@ -636,9 +636,11 @@ class PreferencesApi {
   }
 
   /// List notification levels
-  /// The caller&#39;s own levels, ordered by target kind, then target id. Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns.
+  /// One page of the caller&#39;s own levels, ordered by target kind, then target id (&#x60;cursor&#x60; and &#x60;limit&#x60; as every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns. The rows of a deleted space, channel or thread go when its content is purged.
   ///
   /// Parameters:
+  /// * [cursor] - Cursor from `next_cursor` of the previous page.
+  /// * [limit]
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -649,6 +651,8 @@ class PreferencesApi {
   /// Returns a [Future] containing a [Response] with a [NotificationPreferenceList] as data
   /// Throws [DioException] if API call or serialization fails
   Future<Response<NotificationPreferenceList>> listMyNotificationPreferences({
+    String? cursor,
+    int? limit,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -676,9 +680,25 @@ class PreferencesApi {
       validateStatus: validateStatus,
     );
 
+    final _queryParameters = <String, dynamic>{
+      if (cursor != null)
+        r'cursor': encodeQueryParameter(
+          _serializers,
+          cursor,
+          const FullType(String),
+        ),
+      if (limit != null)
+        r'limit': encodeQueryParameter(
+          _serializers,
+          limit,
+          const FullType(int),
+        ),
+    };
+
     final _response = await _dio.request<Object>(
       _path,
       options: _options,
+      queryParameters: _queryParameters,
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
       onReceiveProgress: onReceiveProgress,

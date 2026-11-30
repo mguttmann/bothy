@@ -1191,6 +1191,10 @@ final class ApiAdminRepository implements AdminRepository {
       _access.viewAs(userId, purpose: purpose);
 
   @override
+  Future<ViewAsResult> startViewAs(String userId, {required String purpose}) =>
+      _access.startViewAs(userId, purpose: purpose);
+
+  @override
   Future<AccessHintPage> permissionHints({
     String? spaceId,
     AccessHintKind? kind,

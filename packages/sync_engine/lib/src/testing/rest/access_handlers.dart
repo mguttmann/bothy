@@ -77,6 +77,20 @@ void registerAccessHandlers(
 
   void stepUp(FakeRequest r) => requireCatalogStepUp(r, rest.contract, catalog);
 
+  // The `ViewAsSnapshot` of [userId] (`viewAsUser`, `startViewAs`): 404 for no person.
+  JsonMap snapshot(String? userId) {
+    final p = world.people[userId];
+    if (p == null || p.kind != 'user') {
+      throw const FakeProblem(404, 'not_found');
+    }
+    return {
+      'user': p.ref,
+      'expires_at': world.stamp(world.now().add(const Duration(minutes: 15))),
+      'spaces': world.spaceViews(p.id),
+      'channels': world.channelViews(p.id),
+    };
+  }
+
   /// The channels a target covers; `404` for a target the world does not have.
   List<FakeChannel> covered(String kind, String? id) => switch (kind) {
     'instance' => world.channels.values.toList(),
@@ -473,15 +487,18 @@ void registerAccessHandlers(
     ..handle('viewAsUser', (r) {
       owner(r);
       stepUp(r);
-      final p = world.people[r.param('user_id')];
-      if (p == null || p.kind != 'user') {
-        throw const FakeProblem(404, 'not_found');
+      return FakeResponse(200, snapshot(r.param('user_id')));
+    })
+    // The fake has no console sessions: a request with the console header `X-Console-Request`
+    // stands for one and gets the snapshot of `viewAsUser` (the fake keeps no stored view), any
+    // other is refused as the server refuses it outside a console session: owner and step-up
+    // first, then 403 (07 9.2, R-AZ-32).
+    ..handle('startViewAs', (r) {
+      owner(r);
+      stepUp(r);
+      if (r.headers['x-console-request'] != '1') {
+        throw const FakeProblem(403, 'forbidden');
       }
-      return FakeResponse(200, {
-        'user': p.ref,
-        'expires_at': world.stamp(world.now().add(const Duration(minutes: 15))),
-        'spaces': world.spaceViews(p.id),
-        'channels': world.channelViews(p.id),
-      });
+      return FakeResponse(200, snapshot(r.json['user_id'] as String?));
     });
 }

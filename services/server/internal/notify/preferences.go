@@ -17,9 +17,10 @@ import (
 //
 //	p, err := prefs.Put(ctx, notify.PutPreference{Target: notify.Target{Kind: "thread", ID: threadID}, Level: "mute"})
 type Preferences interface {
-	// List returns the caller's rows on targets the caller can still read, ordered by target
-	// kind, then target id (settings.read). Rows on targets the caller lost stay stored.
-	List(ctx context.Context) ([]Preference, error)
+	// List returns one page of the caller's rows on targets the caller can still read, ordered by
+	// target kind, then target id (settings.read). Rows on targets the caller lost stay stored.
+	// Errors: cursor_invalid for a cursor of another list or person.
+	List(ctx context.Context, p Page) (PreferencePage, error)
 	// Put sets the level of one target (notification_pref.update, "self and read"). An unchanged
 	// value answers the stored row without event. Errors: not_found for an unknown or unreadable
 	// target (the same answer), conflict target_archived for an archived target,
@@ -107,4 +108,18 @@ type QuietHoursRule struct {
 	Enabled bool
 	// Version counts the changes of the rule, from 1.
 	Version int64
+}
+
+// Page is the position of a list request (06 section 6): Cursor is the opaque position ("" for
+// the first page), Limit the page size (0 is api.page_size_default, larger values are capped at
+// api.page_size_max).
+type Page struct {
+	Cursor string
+	Limit  int
+}
+
+// PreferencePage is one page of Preferences.List; NextCursor is empty on the last page.
+type PreferencePage struct {
+	Items      []Preference
+	NextCursor string
 }

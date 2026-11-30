@@ -48,8 +48,9 @@ type Repository interface {
 	LockPriceSet(ctx context.Context, provider, model string, at time.Time) ([]domain.PriceRow, error)
 	// InsertEntries inserts the entries with is_estimate true and no reconciliation columns.
 	InsertEntries(ctx context.Context, es []NewEntry) error
-	// ThreadEntries returns every entry with thread_id, superseded ones included, in ascending id.
-	ThreadEntries(ctx context.Context, threadID ids.ID) ([]domain.EntryRow, error)
+	// ThreadRunSums returns the valid sums per run and currency of at most limit runs of the
+	// thread after the run after (zero: from the first), ordered by run, then currency.
+	ThreadRunSums(ctx context.Context, threadID, after ids.ID, limit int) ([]domain.RunSum, error)
 	// Totals returns the valid sums per billing mode and currency of f, ordered by billing mode,
 	// then currency.
 	Totals(ctx context.Context, f TotalsFilter) ([]domain.Total, error)

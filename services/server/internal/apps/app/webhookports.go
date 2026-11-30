@@ -73,11 +73,12 @@ type WebhookStore interface {
 	UpdateSubscription(ctx context.Context, r SubscriptionRecord) error
 	// DeleteSubscription deletes id with its deliveries; found is false when no row existed.
 	DeleteSubscription(ctx context.Context, id ids.ID) (bool, error)
-	// AppSubscriptions returns the subscriptions of every installation of appID, ordered by
-	// created_at, then id.
-	AppSubscriptions(ctx context.Context, appID ids.ID) ([]SubscriptionRecord, error)
-	// AgentSubscriptions returns the subscriptions of agentID, ordered by created_at, then id.
-	AgentSubscriptions(ctx context.Context, agentID ids.ID) ([]SubscriptionRecord, error)
+	// AppSubscriptions returns at most limit subscriptions of every installation of appID,
+	// ordered by created_at, then id.
+	AppSubscriptions(ctx context.Context, appID ids.ID, limit int) ([]SubscriptionRecord, error)
+	// AgentSubscriptions returns at most limit subscriptions of agentID, ordered by created_at,
+	// then id.
+	AgentSubscriptions(ctx context.Context, agentID ids.ID, limit int) ([]SubscriptionRecord, error)
 	// LockInstallationSubscriptions returns the subscriptions of an installation FOR UPDATE.
 	LockInstallationSubscriptions(ctx context.Context, installationID ids.ID) ([]SubscriptionRecord, error)
 	// LockLiveSubscriptions returns every app subscription in state active or paused whose

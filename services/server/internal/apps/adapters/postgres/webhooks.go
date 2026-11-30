@@ -92,8 +92,9 @@ func (r *Repository) DeleteSubscription(ctx context.Context, id ids.ID) (bool, e
 }
 
 // AppSubscriptions implements app.WebhookStore.
-func (r *Repository) AppSubscriptions(ctx context.Context, appID ids.ID) ([]app.SubscriptionRecord, error) {
-	rows, err := r.read(ctx).ListAppSubscriptions(ctx, uuid(appID))
+func (r *Repository) AppSubscriptions(ctx context.Context, appID ids.ID, limit int) ([]app.SubscriptionRecord, error) {
+	rows, err := r.read(ctx).ListAppSubscriptions(ctx, sqlcgen.ListAppSubscriptionsParams{AppID: uuid(appID),
+		RowLimit: int32(min(limit, math.MaxInt32))}) //nolint:gosec // G115: bounded by MaxInt32 above
 	if err != nil {
 		return nil, mapError(err, "listing subscriptions")
 	}
@@ -105,8 +106,9 @@ func (r *Repository) AppSubscriptions(ctx context.Context, appID ids.ID) ([]app.
 }
 
 // AgentSubscriptions implements app.WebhookStore.
-func (r *Repository) AgentSubscriptions(ctx context.Context, agentID ids.ID) ([]app.SubscriptionRecord, error) {
-	rows, err := r.read(ctx).ListAgentSubscriptions(ctx, uuid(agentID))
+func (r *Repository) AgentSubscriptions(ctx context.Context, agentID ids.ID, limit int) ([]app.SubscriptionRecord, error) {
+	rows, err := r.read(ctx).ListAgentSubscriptions(ctx, sqlcgen.ListAgentSubscriptionsParams{AgentID: uuid(agentID),
+		RowLimit: int32(min(limit, math.MaxInt32))}) //nolint:gosec // G115: bounded by MaxInt32 above
 	if err != nil {
 		return nil, mapError(err, "listing the subscriptions of an agent")
 	}

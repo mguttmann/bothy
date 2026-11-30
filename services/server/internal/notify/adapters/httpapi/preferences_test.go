@@ -61,7 +61,7 @@ type env struct {
 
 // config is the notify configuration of the world: fixture values, not the defaults.
 func config(payloadMax int) notifyapp.Config {
-	return notifyapp.Config{EventPayloadMaxBytes: payloadMax, UserDefaultLevel: "mentions"}
+	return notifyapp.Config{EventPayloadMaxBytes: payloadMax, UserDefaultLevel: "mentions", PageSizeDefault: 2, PageSizeMax: 3}
 }
 
 func newEnv(t *testing.T) *env { return newEnvWith(t, mw.PayloadMax) }
@@ -482,6 +482,53 @@ func TestListMyNotificationPreferences_ReadableOnly(t *testing.T) {
 	if items := list(); len(items) != 2 {
 		t.Fatalf("after a new grant: %v", items)
 	}
+}
+
+// TestListMyNotificationPreferences_Pages (06 section 6, AUD-PKG-Q11-server-contract-api): the
+// list comes in pages of api.page_size_default (2 here) with next_cursor until the last page, a
+// larger limit is capped at api.page_size_max (3 here), and the cursor of one person is 400
+// cursor_invalid for another.
+func TestListMyNotificationPreferences_Pages(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.Want(e.put("alex", "space", e.support, level("all")), http.StatusOK, "")
+	e.Want(e.put("alex", "channel", e.allgemein, level("all")), http.StatusOK, "")
+	e.Want(e.put("alex", "channel", e.eskalation, level("mute")), http.StatusOK, "")
+	e.Want(e.put("alex", "thread", e.t, level("mute")), http.StatusOK, "")
+	page := func(name, query string) ([]string, string) {
+		t.Helper()
+		m := e.Want(e.Do(name, http.MethodGet, prefsPath+query, ""), http.StatusOK, "")
+		items, _ := m["items"].([]any)
+		out := []string{}
+		for _, it := range items {
+			out = append(out, it.(map[string]any)["target_id"].(string))
+		}
+		next, _ := m["next_cursor"].(string)
+		return out, next
+	}
+	var all []string
+	first, next := page("alex", "")
+	if len(first) != 2 || next == "" {
+		t.Fatalf("first page %v %q", first, next)
+	}
+	all = append(all, first...)
+	second, last := page("alex", "?cursor="+next)
+	if len(second) != 2 || last != "" {
+		t.Fatalf("second page %v %q", second, last)
+	}
+	all = append(all, second...)
+	want := []string{e.allgemein.String(), e.eskalation.String(), e.support.String(), e.t.String()}
+	if a, b := want[0], want[1]; b < a {
+		want[0], want[1] = b, a
+	}
+	if len(all) != 4 || all[0] != want[0] || all[1] != want[1] || all[2] != want[2] || all[3] != want[3] {
+		t.Fatalf("pages %v, want %v", all, want)
+	}
+	capped, more := page("alex", "?limit=50")
+	if len(capped) != 3 || more == "" {
+		t.Fatalf("capped page %v %q", capped, more)
+	}
+	e.Want(e.Do("sam", http.MethodGet, prefsPath+"?cursor="+next, ""), http.StatusBadRequest, "cursor_invalid")
 }
 
 // TestArchiveCleanup_Channel (R-DM-16): archiving Allgemein removes the rows on it and on T of

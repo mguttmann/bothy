@@ -369,6 +369,9 @@ type ServerInterface interface {
 	// EndViewAs End the stored view as person
 	// (DELETE /console/session/view-as)
 	EndViewAs(w http.ResponseWriter, r *http.Request, params EndViewAsParams)
+	// StartViewAs Start the stored view as person
+	// (POST /console/session/view-as)
+	StartViewAs(w http.ResponseWriter, r *http.Request, params StartViewAsParams)
 	// ListCostEstimates Cost estimates per run for reconciliation
 	// (GET /costs/estimates)
 	ListCostEstimates(w http.ResponseWriter, r *http.Request, params ListCostEstimatesParams)
@@ -653,7 +656,7 @@ type ServerInterface interface {
 	ListMyMentions(w http.ResponseWriter, r *http.Request, params ListMyMentionsParams)
 	// ListMyNotificationPreferences List notification levels
 	// (GET /me/notification-preferences)
-	ListMyNotificationPreferences(w http.ResponseWriter, r *http.Request)
+	ListMyNotificationPreferences(w http.ResponseWriter, r *http.Request, params ListMyNotificationPreferencesParams)
 	// DeleteNotificationPreference Inherit the notification level again
 	// (DELETE /me/notification-preferences/{target_kind}/{target_id})
 	DeleteNotificationPreference(w http.ResponseWriter, r *http.Request, targetKind DeleteNotificationPreferenceParamsTargetKind, targetId TargetIdPath)
@@ -971,7 +974,7 @@ type ServerInterface interface {
 	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath, params CloseThreadParams)
 	// GetThreadCosts Costs of a thread per run
 	// (GET /threads/{thread_id}/costs)
-	GetThreadCosts(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath)
+	GetThreadCosts(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath, params GetThreadCostsParams)
 	// DeleteThread Delete a thread
 	// (POST /threads/{thread_id}/delete)
 	DeleteThread(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath, params DeleteThreadParams)
@@ -5815,6 +5818,66 @@ func (siw *ServerInterfaceWrapper) EndViewAs(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// StartViewAs operation middleware
+func (siw *ServerInterfaceWrapper) StartViewAs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartViewAsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	// ------------- Optional header parameter "X-Console-Request" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Console-Request")]; found {
+		var XConsoleRequest StartViewAsParamsXConsoleRequest
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Console-Request", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Console-Request", valueList[0], &XConsoleRequest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Console-Request", Err: err})
+			return
+		}
+
+		params.XConsoleRequest = &XConsoleRequest
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartViewAs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCostEstimates operation middleware
 func (siw *ServerInterfaceWrapper) ListCostEstimates(w http.ResponseWriter, r *http.Request) {
 
@@ -9406,8 +9469,40 @@ func (siw *ServerInterfaceWrapper) ListMyMentions(w http.ResponseWriter, r *http
 // ListMyNotificationPreferences operation middleware
 func (siw *ServerInterfaceWrapper) ListMyNotificationPreferences(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyNotificationPreferencesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMyNotificationPreferences(w, r)
+		siw.Handler.ListMyNotificationPreferences(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13733,8 +13828,37 @@ func (siw *ServerInterfaceWrapper) GetThreadCosts(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetThreadCostsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetThreadCosts(w, r, threadId)
+		siw.Handler.GetThreadCosts(w, r, threadId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15675,6 +15799,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/step-up/oidc/complete", wrapper.CompleteStepUpOidcReauth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/console/session", wrapper.GetConsoleSession)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/console/session/view-as", wrapper.EndViewAs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/console/session/view-as", wrapper.StartViewAs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/csp-reports", wrapper.SubmitCspReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me/profile", wrapper.UpdateMyProfile)

@@ -396,10 +396,18 @@ const listAgentSubscriptions = `-- name: ListAgentSubscriptions :many
 SELECT id, app_installation_id, agent_id, url, event_types, signing_key_kid, hmac_enabled, hmac_generation, hmac_rotated_at, state, consecutive_failures, last_delivered_seq, created_by, created_at, disabled_at FROM webhook_subscriptions
 WHERE agent_id = $1
 ORDER BY created_at, id
+LIMIT $2
 `
 
-func (q *Queries) ListAgentSubscriptions(ctx context.Context, agentID pgtype.UUID) ([]WebhookSubscription, error) {
-	rows, err := q.db.Query(ctx, listAgentSubscriptions, agentID)
+type ListAgentSubscriptionsParams struct {
+	AgentID  pgtype.UUID
+	RowLimit int32
+}
+
+// listAgentWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+// (AUD-PKG-Q11-server-contract-api).
+func (q *Queries) ListAgentSubscriptions(ctx context.Context, arg ListAgentSubscriptionsParams) ([]WebhookSubscription, error) {
+	rows, err := q.db.Query(ctx, listAgentSubscriptions, arg.AgentID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -439,15 +447,23 @@ SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_
 JOIN app_installations i ON i.id = s.app_installation_id
 WHERE i.app_id = $1
 ORDER BY s.created_at, s.id
+LIMIT $2
 `
+
+type ListAppSubscriptionsParams struct {
+	AppID    pgtype.UUID
+	RowLimit int32
+}
 
 type ListAppSubscriptionsRow struct {
 	WebhookSubscription WebhookSubscription
 	AppID               pgtype.UUID
 }
 
-func (q *Queries) ListAppSubscriptions(ctx context.Context, appID pgtype.UUID) ([]ListAppSubscriptionsRow, error) {
-	rows, err := q.db.Query(ctx, listAppSubscriptions, appID)
+// listWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+// (AUD-PKG-Q11-server-contract-api).
+func (q *Queries) ListAppSubscriptions(ctx context.Context, arg ListAppSubscriptionsParams) ([]ListAppSubscriptionsRow, error) {
+	rows, err := q.db.Query(ctx, listAppSubscriptions, arg.AppID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

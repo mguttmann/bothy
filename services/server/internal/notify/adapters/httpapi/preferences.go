@@ -18,6 +18,7 @@ import (
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/notify"
+	"github.com/OWNER/bothy/services/server/internal/platform/httpserver"
 )
 
 // Preferences implements the REST operations of the notification levels and quiet hours.
@@ -33,16 +34,40 @@ func New(p notify.Preferences, q notify.QuietHours) *Preferences {
 
 // ListMyNotificationPreferences implements rest.StrictServerInterface (GET
 // /me/notification-preferences).
-func (h *Preferences) ListMyNotificationPreferences(ctx context.Context, _ rest.ListMyNotificationPreferencesRequestObject) (rest.ListMyNotificationPreferencesResponseObject, error) {
-	list, err := h.prefs.List(ctx)
+func (h *Preferences) ListMyNotificationPreferences(ctx context.Context, req rest.ListMyNotificationPreferencesRequestObject) (rest.ListMyNotificationPreferencesResponseObject, error) {
+	var page notify.Page
+	if req.Params.Cursor != nil {
+		page.Cursor = *req.Params.Cursor
+	}
+	if req.Params.Limit != nil {
+		page.Limit = *req.Params.Limit
+	}
+	list, err := h.prefs.List(ctx, page)
 	if err != nil {
 		return nil, err
 	}
-	out := rest.NotificationPreferenceList{Items: make([]rest.NotificationPreference, 0, len(list))}
-	for _, p := range list {
+	out := rest.NotificationPreferenceList{Items: make([]rest.NotificationPreference, 0, len(list.Items))}
+	for _, p := range list.Items {
 		out.Items = append(out.Items, preferenceREST(p))
 	}
+	if list.NextCursor != "" {
+		next := list.NextCursor
+		out.NextCursor = &next
+	}
 	return rest.ListMyNotificationPreferences200JSONResponse{Body: out}, nil
+}
+
+// Cursors implements app.Cursors with the cursor codec of the HTTP layer (06 "Pagination").
+type Cursors struct{}
+
+// Encode implements app.Cursors with httpserver.EncodeCursor.
+func (Cursors) Encode(list string, binding []byte, key any) (string, error) {
+	return httpserver.EncodeCursor(list, binding, key)
+}
+
+// Decode implements app.Cursors with httpserver.DecodeCursor (400 cursor_invalid on a mismatch).
+func (Cursors) Decode(list string, binding []byte, s string, key any) error {
+	return httpserver.DecodeCursor(list, binding, s, key)
 }
 
 // PutNotificationPreference implements rest.StrictServerInterface (PUT

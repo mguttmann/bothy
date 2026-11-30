@@ -904,6 +904,7 @@ Serializers _$serializers =
           ..add(UserUpdatedEvent.serializer)
           ..add(UserUpdatedEventTypeEnum.serializer)
           ..add(ViewAsSnapshot.serializer)
+          ..add(ViewAsStart.serializer)
           ..add(WaitingRun.serializer)
           ..add(WaitingRunReasonEnum.serializer)
           ..add(WebAuthnChallenge.serializer)

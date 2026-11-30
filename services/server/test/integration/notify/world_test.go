@@ -544,7 +544,7 @@ func newEmptyWorld(t *testing.T, o options) *world {
 
 // registry builds the sealed txn registry of the world in the order of internal/wire
 // (registerTxn): the four phase hooks, then messaging.MessagePosted -> sync, chat.ThreadMoved ->
-// messaging and -> sync, chat.ChannelArchived and chat.SpaceArchived -> notify,
+// messaging and -> sync, chat.ChannelArchived, chat.SpaceArchived and chat.ContentPurged -> notify,
 // messaging.MessagePosted -> runs and -> notify (the automatic following), the access change and
 // the disabled agent -> runs, chat.ChannelArchived -> apps; with o.veto the vetoing subscriber
 // last. internal/wire.NewTxnRegistry seals the registry, which would leave no place for it.
@@ -561,6 +561,7 @@ func (w *world) registry(mods *wire.Modules, o options) *txn.Registry {
 	must(w.t, txn.Subscribe(reg, mods.SyncSubscribers.OnThreadMoved))
 	must(w.t, txn.Subscribe(reg, mods.NotifySubscribers.OnChannelArchived))
 	must(w.t, txn.Subscribe(reg, mods.NotifySubscribers.OnSpaceArchived))
+	must(w.t, txn.Subscribe(reg, mods.NotifySubscribers.OnContentPurged))
 	must(w.t, txn.Subscribe(reg, mods.RunsAcceptor.OnMessagePosted))
 	must(w.t, txn.Subscribe(reg, mods.NotifySubscribers.OnMessagePosted))
 	must(w.t, txn.Subscribe(reg, mods.RunsAcceptor.OnAccessChanged))

@@ -1297,6 +1297,10 @@ func (stubServer) EndViewAs(context.Context, rest.EndViewAsRequestObject) (rest.
 	return nil, nil
 }
 
+func (stubServer) StartViewAs(context.Context, rest.StartViewAsRequestObject) (rest.StartViewAsResponseObject, error) {
+	return nil, nil
+}
+
 func (stubServer) StepUpWithPassword(context.Context, rest.StepUpWithPasswordRequestObject) (rest.StepUpWithPasswordResponseObject, error) {
 	return nil, nil
 }
@@ -1786,6 +1790,7 @@ func TestRealTable_Enabled(t *testing.T) {
 		// M6-01
 		"getConsoleSession":        {"GET /api/v1/console/session", "self.read", "rl.read"},
 		"endViewAs":                {"DELETE /api/v1/console/session/view-as", "access.view_as.end", "rl.admin"},
+		"startViewAs":              {"POST /api/v1/console/session/view-as", "access.view_as", "rl.admin"},
 		"stepUpWithPassword":       {"POST /api/v1/auth/step-up/password", "auth.step_up", "rl.public_auth"},
 		"beginStepUpOidcReauth":    {"POST /api/v1/auth/step-up/oidc", "auth.step_up", "rl.public_auth"},
 		"completeStepUpOidcReauth": {"POST /api/v1/auth/step-up/oidc/complete", "auth.step_up", "rl.public_auth"},

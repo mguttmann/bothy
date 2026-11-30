@@ -6844,6 +6844,21 @@ func (e EndViewAsParamsXConsoleRequest) Valid() bool {
 	}
 }
 
+// Defines values for StartViewAsParamsXConsoleRequest.
+const (
+	StartViewAsParamsXConsoleRequestN1 StartViewAsParamsXConsoleRequest = "1"
+)
+
+// Valid indicates whether the value is a known member of the StartViewAsParamsXConsoleRequest enum.
+func (e StartViewAsParamsXConsoleRequest) Valid() bool {
+	switch e {
+	case StartViewAsParamsXConsoleRequestN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DownloadThumbnailParamsVariant.
 const (
 	DownloadThumbnailParamsVariantLarge  DownloadThumbnailParamsVariant = "large"
@@ -10361,7 +10376,12 @@ type CorrelationId = openapi_types.UUID
 
 // CostBreakdown defines model for CostBreakdown.
 type CostBreakdown struct {
-	// Runs Runs of the thread with at least one valid cost entry, by `run_id` ascending.
+	// NextCursor Opaque pagination cursor. Clients must not parse or build cursors.
+	//
+	// Examples: eyJrIjoiMDE5MmY0YTAtN2IxYy03MDAwLThhMDAtMDAwMDAwMDAwMDAxIn0
+	NextCursor *Cursor `json:"next_cursor,omitempty"`
+
+	// Runs One page of the runs of the thread with at least one valid cost entry, by `run_id` ascending.
 	Runs []RunCost `json:"runs"`
 
 	// ThreadId UUIDv7 (RFC 9562), lowercase canonical form.
@@ -14749,9 +14769,14 @@ type NotificationPreference struct {
 // NotificationPreferenceTargetKind defines model for NotificationPreference.TargetKind.
 type NotificationPreferenceTargetKind string
 
-// NotificationPreferenceList defines model for NotificationPreferenceList.
+// NotificationPreferenceList One page. `next_cursor` is absent on the last page.
 type NotificationPreferenceList struct {
 	Items []NotificationPreference `json:"items"`
+
+	// NextCursor Opaque pagination cursor. Clients must not parse or build cursors.
+	//
+	// Examples: eyJrIjoiMDE5MmY0YTAtN2IxYy03MDAwLThhMDAtMDAwMDAwMDAwMDAxIn0
+	NextCursor *Cursor `json:"next_cursor,omitempty"`
 }
 
 // NotificationPreferencePut defines model for NotificationPreferencePut.
@@ -20012,6 +20037,12 @@ type ViewAsSnapshot struct {
 	User PrincipalRef `json:"user"`
 }
 
+// ViewAsStart The person whose view `startViewAs` stores on the console session.
+type ViewAsStart struct {
+	// UserId UUIDv7 (RFC 9562), lowercase canonical form.
+	UserId Uuid `json:"user_id"`
+}
+
 // WaitingRun One run an adapter accepted that waits before its start (09 5.2.1).
 type WaitingRun struct {
 	// Reason `slots_full`: every slot of `runner.max_parallel_runs` is in use; `thread_busy`: the thread or session lock is held by another turn.
@@ -20956,6 +20987,18 @@ type EndViewAsParams struct {
 // EndViewAsParamsXConsoleRequest defines parameters for EndViewAs.
 type EndViewAsParamsXConsoleRequest string
 
+// StartViewAsParams defines parameters for StartViewAs.
+type StartViewAsParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// XConsoleRequest CSRF header of the console (SEC-CORS-4).
+	XConsoleRequest *StartViewAsParamsXConsoleRequest `json:"X-Console-Request,omitempty"`
+}
+
+// StartViewAsParamsXConsoleRequest defines parameters for StartViewAs.
+type StartViewAsParamsXConsoleRequest string
+
 // ListCostEstimatesParams defines parameters for ListCostEstimates.
 type ListCostEstimatesParams struct {
 	// Cursor Cursor from `next_cursor` of the previous page.
@@ -21331,6 +21374,13 @@ type ApprovePairingParams struct {
 
 // ListMyMentionsParams defines parameters for ListMyMentions.
 type ListMyMentionsParams struct {
+	// Cursor Cursor from `next_cursor` of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListMyNotificationPreferencesParams defines parameters for ListMyNotificationPreferences.
+type ListMyNotificationPreferencesParams struct {
 	// Cursor Cursor from `next_cursor` of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -21835,6 +21885,13 @@ type ResetAgentSessionParams struct {
 type CloseThreadParams struct {
 	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetThreadCostsParams defines parameters for GetThreadCosts.
+type GetThreadCostsParams struct {
+	// Cursor Cursor from `next_cursor` of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // DeleteThreadParams defines parameters for DeleteThread.
@@ -22622,6 +22679,9 @@ type CreateInteractionJSONRequestBody = InteractionCreate
 
 // OpenComputerSessionJSONRequestBody defines body for OpenComputerSession for application/json ContentType.
 type OpenComputerSessionJSONRequestBody = ComputerSessionOpen
+
+// StartViewAsJSONRequestBody defines body for StartViewAs for application/json ContentType.
+type StartViewAsJSONRequestBody = ViewAsStart
 
 // ReconcileCostsJSONRequestBody defines body for ReconcileCosts for application/json ContentType.
 type ReconcileCostsJSONRequestBody = CostReconcile

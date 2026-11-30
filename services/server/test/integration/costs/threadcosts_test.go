@@ -82,6 +82,42 @@ func TestGetThreadCosts_Organization(t *testing.T) {
 	}
 }
 
+// TestGetThreadCosts_Pages (AUD-PKG-Q11-server-contract-api): the runs come in pages of limit by
+// run_id with next_cursor until the last page; totals sum the whole thread on every page; a cursor
+// of another thread is 400 cursor_invalid.
+func TestGetThreadCosts_Pages(t *testing.T) {
+	w := costsWorld(t)
+	thread, r1 := w.started()
+	w.wantOK(w.costs(r1, report("model-large", 10, "USD", "")))
+	r2 := w.startedIn(thread)
+	w.wantOK(w.costs(r2, report("model-large", 20, "USD", "")))
+	r3 := w.startedIn(thread)
+	w.wantOK(w.costs(r3, report("model-large", 30, "USD", "")))
+	decode := func(r *httpservertest.Response) breakdown {
+		t.Helper()
+		w.want(r, http.StatusOK, "")
+		var b breakdown
+		must(t, json.Unmarshal(r.Body, &b))
+		return b
+	}
+	first := decode(w.threadCostsPage(w.h, "alex", thread, "limit=2"))
+	if len(first.Runs) != 2 || first.Runs[0].RunID != r1 || first.Runs[1].RunID != r2 || first.NextCursor == "" {
+		t.Fatalf("first page %+v", first)
+	}
+	wantUSD := large(10) + large(20) + large(30)
+	last := decode(w.threadCostsPage(w.h, "alex", thread, "limit=2&cursor="+first.NextCursor))
+	if len(last.Runs) != 1 || last.Runs[0].RunID != r3 || last.NextCursor != "" {
+		t.Fatalf("last page %+v", last)
+	}
+	for _, b := range []breakdown{first, last} {
+		if len(b.Totals) != 1 || b.Totals[0].AmountMicros != wantUSD {
+			t.Fatalf("totals of a page %+v (want %d)", b.Totals, wantUSD)
+		}
+	}
+	other, _ := w.started()
+	w.want(w.threadCostsPage(w.h, "alex", other, "cursor="+first.NextCursor), http.StatusBadRequest, "cursor_invalid")
+}
+
 // TestGetThreadCosts_Personal_BR11: the owner (Robin of the brief, credential holder of the
 // personal agent Assistent that operates Research/Notizen) triggers Assistent, which starts with
 // personal and finishes with costs: getThreadCosts shows the mode personal and the tokens, no

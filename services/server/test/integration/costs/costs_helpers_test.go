@@ -200,11 +200,20 @@ func (w *world) runCostOf(run string) runCost {
 
 // threadCosts sends getThreadCosts as name on the harness h.
 func (w *world) threadCosts(h *httpservertest.Harness, name string, thread ids.ID) *httpservertest.Response {
+	return w.threadCostsPage(h, name, thread, "")
+}
+
+// threadCostsPage calls getThreadCosts with the query query (without "?"; "" for none).
+func (w *world) threadCostsPage(h *httpservertest.Harness, name string, thread ids.ID, query string) *httpservertest.Response {
 	headers := []string{}
 	if name != "" {
 		headers = append(headers, "Authorization", "Bearer "+name)
 	}
-	return h.Do(h.NewRequest(http.MethodGet, "/api/v1/threads/"+thread.String()+"/costs", "", headers...))
+	path := "/api/v1/threads/" + thread.String() + "/costs"
+	if query != "" {
+		path += "?" + query
+	}
+	return h.Do(h.NewRequest(http.MethodGet, path, "", headers...))
 }
 
 // breakdown is the decoded CostBreakdown.
@@ -228,6 +237,7 @@ type breakdown struct {
 		} `json:"costs"`
 		Unpriced bool `json:"unpriced"`
 	} `json:"runs"`
+	NextCursor string `json:"next_cursor"`
 }
 
 // costsOf reads getThreadCosts of thread as name and decodes the 200 body.

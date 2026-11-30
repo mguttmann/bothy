@@ -600,7 +600,7 @@ as cursor.
 From M4-30 the world decides hints as 13 says, in `world_notify.dart`. Preferences are set
 directly with `setNotificationPref(userId, targetKind, targetId, level, mutedUntil:)` and
 `deleteNotificationPref` (setup steps without events). Since M4-33 `rest/notify_handlers.dart`
-serves `listMyNotificationPreferences`, `putNotificationPreference` and
+serves `listMyNotificationPreferences` (pages of `api.page_size_default`, `searchSettings.listPageSizeDefault`, with an offset as cursor), `putNotificationPreference` and
 `deleteNotificationPreference` (`notification_pref.updated` per row, an equal write keeps the
 version, `409 conflict` with reason `target_archived`), the quiet hours operations (`world.quietHoursRules`, the
 complete list in `quiet_hours.updated`; stored, not evaluated) and `exportChannel` (NDJSON of the

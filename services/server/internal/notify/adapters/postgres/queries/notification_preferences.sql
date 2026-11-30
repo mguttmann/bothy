@@ -24,6 +24,26 @@ RETURNING *;
 -- name: ListPreferences :many
 SELECT * FROM notification_preferences WHERE user_id = @user_id ORDER BY target_kind, target_id;
 
+-- name: ListPreferencesAfter :many
+-- One batch of listMyNotificationPreferences (AUD-PKG-Q11-server-contract-api): at most row_limit
+-- rows of the person after the keyset (after_kind, after_id), over the primary key; the first
+-- batch passes an empty after_kind.
+SELECT * FROM notification_preferences
+WHERE user_id = @user_id AND (target_kind, target_id) > (@after_kind::text, @after_id::uuid)
+ORDER BY target_kind, target_id
+LIMIT @row_limit;
+
+-- name: PreferencesOfTargets :many
+-- The badge of 13 section 8 (LevelFactsOfUser, AUD-PKG-Q11-server-contract-api): the person's own
+-- rows on the named threads, channels and spaces only, so the read is bounded by the threads of the
+-- badge and not by every row the automatic following wrote.
+SELECT * FROM notification_preferences
+WHERE user_id = @user_id
+  AND ((target_kind = 'thread' AND target_id = ANY (@thread_ids::uuid[]))
+    OR (target_kind = 'channel' AND target_id = ANY (@channel_ids::uuid[]))
+    OR (target_kind = 'space' AND target_id = ANY (@space_ids::uuid[])))
+ORDER BY target_kind, target_id;
+
 -- name: DeletePreferencesOfTargets :many
 -- The cleanup on archiving (R-DM-16): every row of the space, of the channels and of the threads,
 -- of every person. A NULL space matches nothing.

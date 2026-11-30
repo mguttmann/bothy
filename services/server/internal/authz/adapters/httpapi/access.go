@@ -7,6 +7,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/authz"
+	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -48,6 +49,20 @@ func (h *Access) ViewAsUser(ctx context.Context, req rest.ViewAsUserRequestObjec
 		return nil, err
 	}
 	return rest.ViewAsUser200JSONResponse{Body: viewAsREST(v)}, nil
+}
+
+// StartViewAs implements rest.StrictServerInterface (POST /console/session/view-as,
+// access.view_as, R-AZ-32): the stored view of the console session.
+func (h *Access) StartViewAs(ctx context.Context, req rest.StartViewAsRequestObject) (rest.StartViewAsResponseObject, error) {
+	if req.Body == nil {
+		return nil, errs.New(errs.CodeValidationFailed, "the request body is required").
+			WithFields(errs.FieldError{Pointer: "", Code: "required", Detail: "the request body is required"})
+	}
+	v, err := h.admin.StartViewAs(ctx, principal(ctx), ids.ID(req.Body.UserId))
+	if err != nil {
+		return nil, err
+	}
+	return rest.StartViewAs200JSONResponse{Body: viewAsREST(v)}, nil
 }
 
 // refREST converts a principal view (schema PrincipalRef).

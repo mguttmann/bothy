@@ -34,15 +34,21 @@ WHERE id = @id;
 DELETE FROM webhook_subscriptions WHERE id = @id;
 
 -- name: ListAppSubscriptions :many
+-- listWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+-- (AUD-PKG-Q11-server-contract-api).
 SELECT sqlc.embed(s), i.app_id FROM webhook_subscriptions s
 JOIN app_installations i ON i.id = s.app_installation_id
 WHERE i.app_id = @app_id
-ORDER BY s.created_at, s.id;
+ORDER BY s.created_at, s.id
+LIMIT @row_limit;
 
 -- name: ListAgentSubscriptions :many
+-- listAgentWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+-- (AUD-PKG-Q11-server-contract-api).
 SELECT * FROM webhook_subscriptions
 WHERE agent_id = @agent_id
-ORDER BY created_at, id;
+ORDER BY created_at, id
+LIMIT @row_limit;
 
 -- name: LockInstallationSubscriptions :many
 -- uninstallApp and resumeApp change every subscription of an installation in their unit.
