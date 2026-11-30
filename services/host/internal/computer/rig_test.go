@@ -59,13 +59,17 @@ func (l *pipeListener) Addr() net.Addr { return &net.UnixAddr{Name: "pipe", Net:
 // fakeHelper is the computer helper of the tests: it answers capture, do and position like the
 // helper of 27 9.4 and records every op it got.
 type fakeHelper struct {
-	t    *testing.T
-	c    net.Conn
-	wmu  sync.Mutex
-	mu   sync.Mutex
-	ops  []any
-	scr  Screen
-	img  []byte
+	t   *testing.T
+	c   net.Conn
+	wmu sync.Mutex
+	mu  sync.Mutex
+	ops []any
+	scr Screen
+	img []byte
+	// imgs, when set, are the images of the captures in turn (one per capture, from the first
+	// again after the last) instead of img.
+	imgs [][]byte
+	caps int
 	imgW int64
 	imgH int64
 	// doCode is the code of every do; empty means ok.
@@ -136,6 +140,10 @@ func (f *fakeHelper) loop() {
 		f.mu.Lock()
 		f.ops = append(f.ops, msg)
 		scr, img, w, h, code, cur := f.scr, f.img, f.imgW, f.imgH, f.doCode, f.cursor
+		if _, isCap := msg.(*Capture); isCap && len(f.imgs) > 0 {
+			img = f.imgs[f.caps%len(f.imgs)]
+			f.caps++
+		}
 		capCode, posCode, noCursor := f.capCode, f.posCode, f.noCursor
 		view, overview := f.view, f.overview
 		f.mu.Unlock()

@@ -6,7 +6,8 @@ and ``DELETE`` always; ``POST`` and ``PATCH`` only when they carry ``Idempotency
 route of `EXEMPT_ROUTES` whose reason is ``client_id`` (the ID is in the body) or
 ``agent_runtime`` (monotone or compare-and-swap, docs/spec/06-api.md 7 point 3). Repeated are
 network errors and timeouts, ``5xx`` except ``503 setup_required``, ``429 rate_limited`` and
-``409 request_in_progress``. The wait is the larger of ``Retry-After`` and full jitter
+``409 request_in_progress``. The wait is the larger of ``Retry-After`` (at most
+`RETRY_AFTER_MAX`, so a server cannot impose a sleep of any length) and full jitter
 ``uniform(0, min(cap, base * 2**n))`` with ``sdk.retry_backoff_base`` and
 ``sdk.retry_backoff_cap``; at most ``sdk.retry_max_attempts`` attempts. Each attempt gets a
 fresh DPoP proof through the ``prepare`` hook, because a proof's ``jti`` is single use.
@@ -36,6 +37,7 @@ from bothy_sdk.settings import SdkSettings
 __all__ = [
     "API_PREFIX",
     "EXEMPT_ROUTES",
+    "RETRY_AFTER_MAX",
     "ExemptRoute",
     "RetryTransport",
     "SyncRetryTransport",
@@ -47,6 +49,10 @@ __all__ = [
 
 API_PREFIX = "/api/v1"
 """The path prefix of every operation (``servers`` of ``docs/api/openapi.yaml``)."""
+
+RETRY_AFTER_MAX = 300.0
+"""The longest wait in seconds the SDK takes over from a server: ``Retry-After`` of a repeated
+request and ``retry_after`` of the gateway close ``4008``. A larger value waits this long."""
 
 
 @dataclass(frozen=True)
@@ -253,7 +259,7 @@ class _Policy:
         if response is None:
             return jitter
         after = parse_retry_after(response.headers.get("Retry-After"), self.now())
-        return max(jitter, after or 0.0)
+        return max(jitter, min(after or 0.0, RETRY_AFTER_MAX))
 
 
 class RetryTransport(httpx.AsyncBaseTransport):
