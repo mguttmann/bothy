@@ -1474,13 +1474,18 @@ class World:
             raise FakeProblem("not_found")
         return [self.channel_doc(str(channel)) for channel in self.channels]
 
-    def channel_threads(self, channel_id: str) -> list[dict[str, Any]]:
-        """``listChannelThreads``: the forum posts of a served channel, newest first."""
+    def channel_threads(self, channel_id: str, state: str | None = None) -> list[dict[str, Any]]:
+        """``listChannelThreads``: the forum posts of a served channel, newest first.
+
+        ``state`` (``open`` or ``closed``) filters; ``None`` lists both.
+        """
         key = self.channel_or_404(channel_id)
         posts = [
             t
             for t, meta in self.thread_meta.items()
-            if meta["channel_id"] == key and meta["kind"] == "thread"
+            if meta["channel_id"] == key
+            and meta["kind"] == "thread"
+            and (state is None or meta["state"] == state)
         ]
         return [self.thread_doc(str(t)) for t in reversed(posts)]
 

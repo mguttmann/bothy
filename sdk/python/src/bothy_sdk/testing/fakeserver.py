@@ -1569,7 +1569,8 @@ class FakeServer:
         if op == "listSpaceChannels":
             return 200, {"items": world.space_channels(p["space_id"])}, {}
         if op == "listChannelThreads":
-            return 200, {"items": world.channel_threads(p["channel_id"])}, {}
+            state = request.query.get("state")
+            return 200, {"items": world.channel_threads(p["channel_id"], state)}, {}
         if op == "createThread":
             doc = world.create_thread(p["channel_id"], body)
             return 201, doc, {"ETag": f'"{doc["thread"]["version"]}"'}
