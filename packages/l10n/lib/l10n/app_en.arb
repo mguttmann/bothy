@@ -18348,5 +18348,25 @@
         "example": "Sam"
       }
     }
+  },
+  "adminIncomingUninstallAppTitle": "Uninstall the incoming app {name} too?",
+  "@adminIncomingUninstallAppTitle": {
+    "description": "Title of the offer after the last incoming webhook of an incoming app was revoked (11 8.1).",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Alerts"
+      }
+    }
+  },
+  "adminIncomingUninstallAppBody": "{name} has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.",
+  "@adminIncomingUninstallAppBody": {
+    "description": "Body of the offer to uninstall an incoming app after its last webhook was revoked.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Alerts"
+      }
+    }
   }
 }

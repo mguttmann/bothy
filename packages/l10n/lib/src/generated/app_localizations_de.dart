@@ -12405,4 +12405,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String hostTerminalSessionEnded(String person) {
     return 'Die Terminal-Sitzung von $person ist beendet.';
   }
+
+  @override
+  String adminIncomingUninstallAppTitle(String name) {
+    return 'Eingangs-App $name auch deinstallieren?';
+  }
+
+  @override
+  String adminIncomingUninstallAppBody(String name) {
+    return '$name hat in diesem Kanal keinen eingehenden Webhook mehr. Die Deinstallation entfernt ihre Schreibfreigabe auf den Kanal.';
+  }
 }

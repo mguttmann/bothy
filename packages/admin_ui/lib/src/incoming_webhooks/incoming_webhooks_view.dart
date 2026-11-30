@@ -26,7 +26,11 @@ import 'create_incoming_dialog.dart';
 ///
 /// The address of a new webhook holds its token: it goes from the dialog's answer straight
 /// into [OnceOnlySecret] and this view keeps no reference, so after "Close" nothing shows it
-/// and a reload lists the webhook without any part of the token (08 12; Design note 4). The
+/// and a reload lists the webhook without any part of the token (08 12; Design note 4).
+///
+/// For an owner, revoking the last webhook of an "incoming app" (slug `incoming-`) of the
+/// channel offers to uninstall that app with one confirmation, so a rotation leaves no app with
+/// a write grant behind; "Create" preselects the channel's incoming app for the rotation. The
 /// chosen channel lives in this state only, never in a route (the console keeps no content in
 /// its routes, ADR 0028). "New incoming app" is offered when `callerIsOwner()` answers true;
 /// the server decides every change (15 1 principle 1).
@@ -154,6 +158,21 @@ class _IncomingWebhooksViewState extends State<IncomingWebhooksView>
     _loadHooks();
   }
 
+  /// The active "incoming app" (slug `incoming-`) that [hooks] of the chosen channel write
+  /// as, or null: a rotation (create the new webhook, then revoke the old one, 11 8 point 5)
+  /// reuses it instead of installing one more app.
+  AppRecord? _incomingAppOf(List<IncomingWebhookInfo> hooks) {
+    for (final h in hooks) {
+      final app = _apps.where((a) => a.id == h.appId).firstOrNull;
+      if (app != null &&
+          isIncomingApp(app) &&
+          app.state == AppInstallState.active) {
+        return app;
+      }
+    }
+    return null;
+  }
+
   Future<void> _create(AdminTarget channel) async {
     final l = AppLocalizations.of(context);
     var created = await CreateIncomingDialog.show(
@@ -165,6 +184,7 @@ class _IncomingWebhooksViewState extends State<IncomingWebhooksView>
           if (a.state == AppInstallState.active) a,
       ],
       offerIncomingApp: _owner,
+      preselectedAppId: _incomingAppOf(_hooks ?? const [])?.id,
       newSlugSuffix: widget.newSlugSuffix,
       onChanged: widget.onChanged,
     );
@@ -218,7 +238,46 @@ class _IncomingWebhooksViewState extends State<IncomingWebhooksView>
     });
     if (!done) return;
     widget.onChanged?.call();
-    if (mounted) await _loadHooks();
+    if (!mounted) return;
+    await _loadHooks();
+    if (!mounted) return;
+    final app = _apps.where((a) => a.id == hook.appId).firstOrNull;
+    final hooks = _hooks;
+    if (_owner &&
+        app != null &&
+        isIncomingApp(app) &&
+        app.state != AppInstallState.uninstalled &&
+        hooks != null &&
+        _hooksProblem == null &&
+        !hooks.any((h) => h.appId == app.id)) {
+      await _offerUninstall(app);
+    }
+  }
+
+  /// After the last webhook of an "incoming app" was revoked: one confirmation with a reason
+  /// uninstalls the app, which drops its write grant on the channel (11 8.1).
+  Future<void> _offerUninstall(AppRecord app) async {
+    final l = AppLocalizations.of(context);
+    final reason = await ConfirmChange.show(
+      context,
+      title: l.adminIncomingUninstallAppTitle(app.displayName),
+      body: l.adminIncomingUninstallAppBody(app.displayName),
+      confirmLabel: l.adminIncomingUninstall,
+      destructive: true,
+      reasonRequired: true,
+    );
+    if (reason == null || !mounted) return;
+    final done = await runChange('${app.id}.uninstall', () async {
+      await widget.repository.uninstallApp(
+        app.id,
+        reason: reason,
+        purpose: l.adminIncomingPurposeUninstall(app.displayName),
+      );
+      return SelfNotice(l.adminIncomingUninstalled);
+    });
+    if (!done) return;
+    widget.onChanged?.call();
+    if (mounted) await _loadApps();
   }
 
   @override

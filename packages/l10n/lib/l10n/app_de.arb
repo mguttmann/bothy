@@ -3240,5 +3240,7 @@
   "hostTerminalSessionEnd": "Beenden",
   "hostTerminalSessionEndTitle": "Terminal-Sitzung von {person} beenden?",
   "hostTerminalSessionEndBody": "Die Sitzung endet sofort auf dem Rechner, und die Programme darin werden beendet.",
-  "hostTerminalSessionEnded": "Die Terminal-Sitzung von {person} ist beendet."
+  "hostTerminalSessionEnded": "Die Terminal-Sitzung von {person} ist beendet.",
+  "adminIncomingUninstallAppTitle": "Eingangs-App {name} auch deinstallieren?",
+  "adminIncomingUninstallAppBody": "{name} hat in diesem Kanal keinen eingehenden Webhook mehr. Die Deinstallation entfernt ihre Schreibfreigabe auf den Kanal."
 }

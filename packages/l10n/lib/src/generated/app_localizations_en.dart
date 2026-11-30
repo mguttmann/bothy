@@ -12334,4 +12334,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String hostTerminalSessionEnded(String person) {
     return 'The terminal session of $person has ended.';
   }
+
+  @override
+  String adminIncomingUninstallAppTitle(String name) {
+    return 'Uninstall the incoming app $name too?';
+  }
+
+  @override
+  String adminIncomingUninstallAppBody(String name) {
+    return '$name has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.';
+  }
 }

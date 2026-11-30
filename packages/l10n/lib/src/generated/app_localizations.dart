@@ -19573,6 +19573,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The terminal session of {person} has ended.'**
   String hostTerminalSessionEnded(String person);
+
+  /// Title of the offer after the last incoming webhook of an incoming app was revoked (11 8.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall the incoming app {name} too?'**
+  String adminIncomingUninstallAppTitle(String name);
+
+  /// Body of the offer to uninstall an incoming app after its last webhook was revoked.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.'**
+  String adminIncomingUninstallAppBody(String name);
 }
 
 class _AppLocalizationsDelegate
