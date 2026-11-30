@@ -4241,12 +4241,6 @@ abstract class AppLocalizations {
   /// **'All groups'**
   String get adminPeopleGroupAll;
 
-  /// Note below the filters while a group filter is active; the server has no group filter for people.
-  ///
-  /// In en, this message translates to:
-  /// **'The group filter applies only to the people loaded on this page.'**
-  String get adminPeopleGroupNote;
-
   /// Text of the people list when nobody matches.
   ///
   /// In en, this message translates to:
@@ -11558,7 +11552,7 @@ abstract class AppLocalizations {
   /// Helper text of the group claim.
   ///
   /// In en, this message translates to:
-  /// **'Without a group claim, groups are not synchronized.'**
+  /// **'Without a group claim, groups are not synchronized. Members come only into the groups created for this provider under Groups, one per claim value.'**
   String get instanceProviderGroupsClaimHelp;
 
   /// Label of the login header of the proxy header driver.
@@ -19531,6 +19525,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// Choice in Create group: the owner adds and removes the members.
+  ///
+  /// In en, this message translates to:
+  /// **'Members added here'**
+  String get adminGroupSourceLocal;
+
+  /// Choice in Create group: the group claim of a login provider manages the members (08 3.4).
+  ///
+  /// In en, this message translates to:
+  /// **'From login provider'**
+  String get adminGroupSourceProvider;
+
+  /// Picker of the login provider of a group created from a group claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Login provider'**
+  String get adminGroupProvider;
+
+  /// Field of the group claim value of a group created from a login provider.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim value'**
+  String get adminGroupClaimValue;
+
+  /// Help below the claim value field in Create group.
+  ///
+  /// In en, this message translates to:
+  /// **'The value the provider sends in its group claim, for example the object ID of the group in Entra. The provider manages the members.'**
+  String get adminGroupClaimValueHelp;
+
+  /// Empty grants section of a person or a group.
+  ///
+  /// In en, this message translates to:
+  /// **'No direct access grants.'**
+  String get adminSubjectGrantsEmpty;
+
+  /// Note below the grants section of a person.
+  ///
+  /// In en, this message translates to:
+  /// **'Access grants through a group show on the page of the group.'**
+  String get adminPersonGrantsGroupsNote;
+
+  /// Part of the delete dialog of a group: the grants of the group, one per line.
+  ///
+  /// In en, this message translates to:
+  /// **'These access grants end with it:\n{grants}'**
+  String adminGroupDeleteGrants(String grants);
+
+  /// Button in a person's detail that changes the profile (updateUser).
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get adminPersonEditProfile;
+
+  /// Title of the dialog that changes another person's profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit the profile of {name}'**
+  String adminPersonProfileTitle(String name);
+
+  /// Body of the dialog that changes another person's profile.
+  ///
+  /// In en, this message translates to:
+  /// **'The new display name shows wherever the person appears.'**
+  String get adminPersonProfileBody;
+
+  /// Purpose of the step-up of updateUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the profile of {name}'**
+  String stepUpPurposeUpdatePerson(String name);
+
+  /// Notice after another person's profile was changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The profile of {name} was saved.'**
+  String adminPersonProfileSaved(String name);
+
+  /// Button next to a typed day that opens the date picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a day'**
+  String get adminDayPick;
+
+  /// Error below the last day of a membership or an access grant when the day lies in the past.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick today or a later day.'**
+  String get adminDayInPast;
+
+  /// Confirming button of the dialog that changes another person's profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminPersonProfileSave;
 }
 
 class _AppLocalizationsDelegate
