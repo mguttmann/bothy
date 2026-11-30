@@ -52,10 +52,14 @@ UPDATE agent_consumer_cursors SET acked_seq = @head_seq, updated_at = now();
 
 -- name: DeleteIdleConsumers :execrows
 -- The class job retention.security (03 agent_consumer_cursors, 20 section 4.1): at most @batch
--- rows not written since @cutoff (sync.event_retention before now). Such a position lies before
--- the retention of the event log, so the consumer would restart at the head anyway; a held
--- consumer is written at least every sync.resume_window and never reaches the cutoff.
+-- rows not written since @cutoff (sync.event_retention before now) whose next event acked_seq + 1
+-- has left the event log (acked_seq + 1 < @min_retained, the rule retention of 04 "resync_required").
+-- The log drops only whole partitions and never the head partition, so an idle cursor often still
+-- points into the log; such a row stays and its consumer catches up from acked_seq. A held consumer
+-- is written at least every sync.resume_window and never reaches the cutoff.
 DELETE FROM agent_consumer_cursors
 WHERE (agent_id, consumer_name) IN (
-    SELECT c.agent_id, c.consumer_name FROM agent_consumer_cursors AS c WHERE c.updated_at < @cutoff LIMIT @batch
+    SELECT c.agent_id, c.consumer_name FROM agent_consumer_cursors AS c
+    WHERE c.updated_at < @cutoff AND c.acked_seq + 1 < @min_retained::bigint
+    LIMIT @batch
 );

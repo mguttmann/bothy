@@ -857,12 +857,16 @@ back, they appear again.
    `consumer_limit_reached`, `pollAgentEvents` answers `403 forbidden` with the same `reason`; a
    name the agent already has is always taken over. Concurrent first connections of new names
    can pass the bound together, so it is exceeded at most by the takeovers running at once. A
-   cursor not written for `sync.event_retention` is deleted by the job `retention.security`
-   (its position lies before the retention of the log, so the consumer would restart at the head
-   anyway), and its name is free again; the gateway writes the cursor of a connected consumer at
-   least every `sync.resume_window`, so a held cursor is never deleted. Reason: an adapter with
-   changing names (host name plus process number) would otherwise create cursors without end
-   (AUD-Q12).
+   cursor not written for `sync.event_retention` whose next event has left the log
+   (`acked_seq < min_retained_seq - 1`, the rule of the reason `retention` of section 7.3) is
+   deleted by the job `retention.security`, and its name is free again: its events are gone, so a
+   new cursor at the head is where a resync would lead anyway. An idle cursor whose next event is
+   still in the log stays, because the log drops only whole partitions and never the head
+   partition ([03-data-model.md](03-data-model.md), `event_log`), so an idle position is often
+   still retained and its consumer catches up from `acked_seq`. The gateway writes the cursor of
+   a connected consumer at least every `sync.resume_window`, so a held cursor is never deleted.
+   Reason: an adapter with changing names (host name plus process number) would otherwise create
+   cursors without end (AUD-Q12).
 
 ### 15.2 Ack and redelivery
 

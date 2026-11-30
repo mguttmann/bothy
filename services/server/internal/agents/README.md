@@ -74,8 +74,10 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   creates a row only while the agent has fewer than `agent.max_consumers` rows; `Take` answers
   `forbidden` with the reason `consumer_limit_reached` otherwise (04 15.1 item 6, AUD-Q12).
   `adapters/postgres.ConsumerRetention` is the participant of `retention.security` that deletes
-  the rows not written for `sync.event_retention` (query `DeleteIdleConsumers`, `DELETE` granted
-  by migration `00131_agent_consumer_cursors_delete.sql`).
+  the rows not written for `sync.event_retention` whose next event has left the event log (query
+  `DeleteIdleConsumers` with `min(seq)` read through the port `RetainedLog`, which wire fills with
+  the sync repository; `DELETE` granted by migration `00131_agent_consumer_cursors_delete.sql`). A
+  row whose position is still in the log stays, so its consumer catches up from `acked_seq`.
 - `adapters/httpapi/consumers.go`: `getConsumerState`, `pollAgentEvents`, `ackAgentEvents`.
   The poll reads through `ConsumerFeed`, the delivery engine of the gateway, so every
   invocation-bearing event of a page passes `runs.Delivery` there with the same rules as on the

@@ -12,6 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
+	syncpg "github.com/OWNER/bothy/services/server/internal/sync/adapters/postgres"
 )
 
 // agentsState is the part of the server state the agents module fills.
@@ -46,10 +47,12 @@ func agentsWiring() moduleWiring {
 			}
 		},
 		jobs: func(s *server, m *JobModules) error {
-			// The cursors of consumers not written for sync.event_retention lie before the
-			// retention of the log; retention.security deletes them, so their names are free again
-			// under agent.max_consumers (AUD-PKG-Q12-server-gateway-notify-terminal).
-			return m.registerRetention(agentspg.NewConsumerRetention(s.currentPool()), s.values.Duration("sync.event_retention"))
+			// retention.security deletes the cursors of consumers not written for
+			// sync.event_retention whose next event has left the log (min(seq) through the sync
+			// repository), so their names are free again under agent.max_consumers; a cursor that
+			// still points into the log stays (AUD-PKG-Q12-server-gateway-notify-terminal).
+			pool := s.currentPool()
+			return m.registerRetention(agentspg.NewConsumerRetention(pool, syncpg.NewRepository(pool, nil)), s.values.Duration("sync.event_retention"))
 		},
 	}
 }

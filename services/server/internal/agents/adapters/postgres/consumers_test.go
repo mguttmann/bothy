@@ -10,6 +10,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	syncpg "github.com/OWNER/bothy/services/server/internal/sync/adapters/postgres"
 )
 
 // TestConsumerCursorQueries holds the statements of agent_consumer_cursors (brief M2-07 notes 2
@@ -78,7 +79,9 @@ func TestConsumerCursorQueries(t *testing.T) {
 
 // TestConsumerLimitAndIdleCleanup: a new name of an agent at the bound writes nothing and reports
 // limited while an existing name is still taken over (agent.max_consumers); the retention
-// participant deletes the cursors not written before the cutoff, in batches (AUD-Q12).
+// participant deletes only the cursors not written before the cutoff whose next event has left the
+// event log, in batches; an idle cursor that still points into the log keeps acked_seq, so its
+// consumer catches up as before (AUD-Q12/4).
 func TestConsumerLimitAndIdleCleanup(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -101,20 +104,43 @@ func TestConsumerLimitAndIdleCleanup(t *testing.T) {
 	if _, _, limited, err := e.repo.TakeConsumer(ctx, agents.ConsumerKey{AgentID: agent, Consumer: "host-a"}, ids.New(), 10, 2); err != nil || limited {
 		t.Fatalf("existing name at the bound: limited %v, %v", limited, err)
 	}
-	if _, err := e.owner.Exec(ctx, `UPDATE agent_consumer_cursors SET updated_at = now() - interval '40 days' WHERE agent_id = $1`, agent.String()); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, _, err := e.repo.TakeConsumer(ctx, agents.ConsumerKey{AgentID: agent, Consumer: "host-b"}, ids.New(), 10, 2); err != nil {
-		t.Fatal(err)
-	}
-	r := postgres.NewConsumerRetention(e.pool)
-	n, more, err := r.Purge(ctx, time.Now().Add(-30*24*time.Hour), 10)
-	if err != nil || n != 1 || more {
-		t.Fatalf("purge = %d %v %v, want the one idle cursor", n, more, err)
-	}
-	for name, want := range map[string]bool{"host-a": false, "host-b": true} {
-		if _, found, err := e.repo.GetConsumer(ctx, agents.ConsumerKey{AgentID: agent, Consumer: name}); err != nil || found != want {
-			t.Fatalf("%s found %v, want %v (%v)", name, found, want, err)
+	// host-c and host-d: a gap like host-a, host-c recently written, host-d idle and still in the log.
+	for _, name := range []string{"host-c", "host-d"} {
+		if _, _, limited, err := e.repo.TakeConsumer(ctx, agents.ConsumerKey{AgentID: agent, Consumer: name}, ids.New(), 10, 5); err != nil || limited {
+			t.Fatalf("take %s: limited %v, %v", name, limited, err)
 		}
+	}
+	if _, err := e.owner.Exec(ctx, `UPDATE agent_consumer_cursors SET updated_at = now() - interval '40 days' WHERE agent_id = $1 AND consumer_name <> 'host-c'`, agent.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.owner.Exec(ctx, `UPDATE agent_consumer_cursors SET acked_seq = 19 WHERE agent_id = $1 AND consumer_name IN ('host-b', 'host-d')`, agent.String()); err != nil {
+		t.Fatal(err)
+	}
+	r := postgres.NewConsumerRetention(e.pool, syncpg.NewRepository(e.pool, nil))
+	cutoff := time.Now().Add(-30 * 24 * time.Hour)
+	if n, more, err := r.Purge(ctx, cutoff, 10); err != nil || n != 0 || more {
+		t.Fatalf("purge over an empty log = %d %v %v, want nothing", n, more, err)
+	}
+	// The log keeps seq 20 to 22: the events up to 19 have left it, 20 is the oldest retained.
+	for seq := int64(20); seq <= 22; seq++ {
+		if _, err := e.owner.Exec(ctx, "SELECT sync_event_log_ensure_partitions(1000, 1, $1::bigint)", seq); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.owner.Exec(ctx, `INSERT INTO event_log (seq, id, type, resource_kind, receive_action, payload, permission_version)
+			VALUES ($1::bigint, gen_random_uuid(), 'settings.updated', 'user', 'settings.read', '{}'::jsonb, 0)`, seq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, more, err := r.Purge(ctx, cutoff, 10)
+	if err != nil || n != 1 || more {
+		t.Fatalf("purge = %d %v %v, want the one idle cursor whose next event left the log", n, more, err)
+	}
+	for name, want := range map[string]int64{"host-b": 19, "host-c": 10, "host-d": 19} {
+		if acked, found, err := e.repo.GetConsumer(ctx, agents.ConsumerKey{AgentID: agent, Consumer: name}); err != nil || !found || acked != want {
+			t.Fatalf("%s: acked %d found %v, want %d kept (%v)", name, acked, found, want, err)
+		}
+	}
+	if _, found, err := e.repo.GetConsumer(ctx, agents.ConsumerKey{AgentID: agent, Consumer: "host-a"}); err != nil || found {
+		t.Fatalf("host-a outlived the purge: %v %v", found, err)
 	}
 }

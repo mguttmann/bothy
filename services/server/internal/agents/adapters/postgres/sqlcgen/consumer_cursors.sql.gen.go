@@ -36,21 +36,26 @@ func (q *Queries) AckConsumer(ctx context.Context, arg AckConsumerParams) (int64
 const deleteIdleConsumers = `-- name: DeleteIdleConsumers :execrows
 DELETE FROM agent_consumer_cursors
 WHERE (agent_id, consumer_name) IN (
-    SELECT c.agent_id, c.consumer_name FROM agent_consumer_cursors AS c WHERE c.updated_at < $1 LIMIT $2
+    SELECT c.agent_id, c.consumer_name FROM agent_consumer_cursors AS c
+    WHERE c.updated_at < $1 AND c.acked_seq + 1 < $2::bigint
+    LIMIT $3
 )
 `
 
 type DeleteIdleConsumersParams struct {
-	Cutoff pgtype.Timestamptz
-	Batch  int32
+	Cutoff      pgtype.Timestamptz
+	MinRetained int64
+	Batch       int32
 }
 
 // The class job retention.security (03 agent_consumer_cursors, 20 section 4.1): at most @batch
-// rows not written since @cutoff (sync.event_retention before now). Such a position lies before
-// the retention of the event log, so the consumer would restart at the head anyway; a held
-// consumer is written at least every sync.resume_window and never reaches the cutoff.
+// rows not written since @cutoff (sync.event_retention before now) whose next event acked_seq + 1
+// has left the event log (acked_seq + 1 < @min_retained, the rule retention of 04 "resync_required").
+// The log drops only whole partitions and never the head partition, so an idle cursor often still
+// points into the log; such a row stays and its consumer catches up from acked_seq. A held consumer
+// is written at least every sync.resume_window and never reaches the cutoff.
 func (q *Queries) DeleteIdleConsumers(ctx context.Context, arg DeleteIdleConsumersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteIdleConsumers, arg.Cutoff, arg.Batch)
+	result, err := q.db.Exec(ctx, deleteIdleConsumers, arg.Cutoff, arg.MinRetained, arg.Batch)
 	if err != nil {
 		return 0, err
 	}
