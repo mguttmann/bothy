@@ -60,21 +60,25 @@ void main() {
     expect(message.replyToMessageId, isNull);
   });
 
+  // The path the sync engine uses: every envelope on its own through decodeEnvelope
+  // (packages/sync_engine/lib/src/isolate_decode.dart); the cursor advancing over the unknown
+  // type is held in sync_engine (test/catch_up/version_rule_test.dart).
   test('unknown event type is skipped', () {
-    final page = EventsPageDecoder.decode(fixture('events_unknown_type.json'));
+    final elements =
+        (fixture('events_unknown_type.json')['events']! as List<Object?>)
+            .cast<Map<String, Object?>>();
 
-    expect(page.events, hasLength(3));
-    expect(page.events.whereType<KnownEvent>().map((e) => e.seq), [101, 103]);
-    final unknown = page.events[1] as UnknownEvent;
+    final events = elements.map(EventsPageDecoder.decodeEnvelope).toList();
+
+    expect(events, hasLength(3));
+    expect(events.whereType<KnownEvent>().map((e) => e.seq), [101, 103]);
+    final unknown = events[1] as UnknownEvent;
     expect(unknown.type, 'future.happened');
     expect(unknown.seq, 102);
     expect(unknown.schemaVersion, 1);
     expect(unknown.raw['payload'], {
       'rocket': {'stage': 2},
     });
-    expect(page.nextCursor, 103);
-    expect(page.headSeq, 140);
-    expect(page.syncEpoch, '0192f4a0-7b1c-7e00-8e00-0000000000e1');
   });
 
   test('unknown event schema version is read', () {

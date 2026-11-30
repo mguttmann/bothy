@@ -71,10 +71,10 @@ able to mount them (Colima mounts only the home folder by default, so set `TMPDI
 - Problems: every response error reaches the caller as a `DioException` carrying an
   `ApiProblem` (`ApiProblem.of(e)`) with `status`, `code` (or `http_<status>` without a problem
   body), `reason`, `hint`, `errors`, `current`, `correlationId` and `retryAfter`.
-- Events: `EventsPageDecoder.decode` and `fetchEvents` read an event page element by element; an
-  unknown event type becomes `UnknownEvent` instead of failing the page.
-  `EventsPageDecoder.decodeEnvelope` reads the `d` member of a gateway `dispatch` frame the
-  same way.
+- Events: `EventsPageDecoder.decodeEnvelope` decodes one event (an element of an event page or
+  the `d` member of a gateway `dispatch` frame); an unknown event type becomes `UnknownEvent`
+  instead of an error. The sync engine decodes every envelope this way and reads events only
+  through the gateway; there is no hand-written page reader (AUD-PKG-Q18, #1224).
 
 Request bodies carry no JSON `null`: the generated serializers leave absent optional members
 out (`test/null_free_test.dart`).
