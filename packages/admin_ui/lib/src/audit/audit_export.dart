@@ -17,8 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/problem_banner.dart';
+import '../data/audit_repository.dart';
 import '../self/self_feedback.dart';
-import 'audit_repository.dart';
 
 /// The file of one export as the host keeps it: the bytes arrive through [addStream], then
 /// exactly one of [close] and [discard] ends it.

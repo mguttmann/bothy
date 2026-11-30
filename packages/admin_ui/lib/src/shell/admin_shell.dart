@@ -16,8 +16,8 @@ import '../apps/manifest_picker.dart';
 import '../audit/audit_export.dart';
 import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
+import '../data/status_source.dart';
 import '../instance/instance_common.dart';
-import '../status/status_source.dart';
 import 'admin_body.dart';
 import 'admin_routes.dart';
 

@@ -19,8 +19,8 @@ import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 import 'package:dio/dio.dart';
 
-import '../apps/manifest_picker.dart' show PickedFile;
 import 'access_repository.dart' show adminCall;
+import 'picked_file.dart';
 import 'self_repository.dart';
 
 /// One instance setting (`InstanceSetting`, configuration reference 6): its [key], its JSON

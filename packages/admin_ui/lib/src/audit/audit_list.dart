@@ -13,10 +13,10 @@ import 'package:l10n/l10n.dart';
 
 import '../common/problem_banner.dart';
 import '../data/admin_repository.dart';
+import '../data/audit_repository.dart';
 import 'audit_entry_detail.dart';
 import 'audit_export.dart';
 import 'audit_filters.dart';
-import 'audit_repository.dart';
 import 'chain_check.dart';
 
 /// The audit log of the instance.

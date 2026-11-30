@@ -13,10 +13,10 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/problem_banner.dart';
+import '../data/stats_source.dart';
 import 'stats_controller.dart';
 import 'stats_range.dart';
 import 'stats_sections.dart';
-import 'stats_source.dart';
 
 /// A7 "Statistics": the time range (presets and a custom range; the server bounds it with
 /// `stats.max_range` and answers a longer one with its reason), the scope ("All spaces" and the

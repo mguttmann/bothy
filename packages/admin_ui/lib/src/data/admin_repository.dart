@@ -13,18 +13,18 @@ import 'dart:typed_data';
 import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 
-import '../apps/manifest_picker.dart' show PickedFile;
-import '../audit/audit_repository.dart';
-import '../import/import_repository.dart';
-import '../stats/stats_source.dart';
-import '../status/status_repository.dart';
 import 'access_repository.dart';
 import 'agents_repository.dart';
 import 'apps_repository.dart';
+import 'audit_repository.dart';
 import 'hosts_repository.dart';
+import 'import_repository.dart';
 import 'instance_repository.dart';
+import 'picked_file.dart';
 import 'request_keys.dart';
 import 'self_repository.dart';
+import 'stats_source.dart';
+import 'status_repository.dart';
 
 /// The state of a person (`UserStatus`).
 enum AdminPersonStatus {

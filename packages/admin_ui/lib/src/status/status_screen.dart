@@ -16,12 +16,12 @@ import 'package:l10n/l10n.dart';
 import '../common/admin_action.dart';
 import '../common/confirm_change.dart';
 import '../common/problem_banner.dart';
+import '../data/status_repository.dart';
+import '../data/status_source.dart';
 import '../self/self_feedback.dart';
 import 'status_controller.dart';
 import 'status_forms.dart';
 import 'status_labels.dart';
-import 'status_repository.dart';
-import 'status_source.dart';
 
 /// The status page over [source].
 ///

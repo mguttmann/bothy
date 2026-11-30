@@ -185,7 +185,7 @@ Further rules checked by `make arch`:
 | Path | Content |
 |---|---|
 | `lib/admin_ui.dart` | the public library; every public symbol has a doc comment (`make lint`, `public_member_api_docs`) |
-| `lib/src/data/` | the repositories over the generated client: `self_repository.dart`, `admin_repository.dart` (the port of the whole administration) and the parts it delegates to, `access_repository.dart`, `agents_repository.dart`, `apps_repository.dart`, `hosts_repository.dart`, `instance_repository.dart`, and `request_keys.dart` (the `Idempotency-Key` of a creating request kept across a lost answer); the audit, import, statistics and status sources live in their feature folders (`audit_repository.dart`, `import_repository.dart`, `stats_source.dart`, `status_repository.dart` and `status_source.dart`) |
+| `lib/src/data/` | the repositories over the generated client: `self_repository.dart`, `admin_repository.dart` (the port of the whole administration) and the parts it delegates to, `access_repository.dart`, `agents_repository.dart`, `apps_repository.dart`, `hosts_repository.dart`, `instance_repository.dart`, `request_keys.dart` (the `Idempotency-Key` of a creating request kept across a lost answer), the audit, import, statistics, live and status sources (`audit_repository.dart`, `import_repository.dart`, `stats_source.dart`, `live_query_source.dart`, `status_repository.dart`, `status_source.dart`) and `picked_file.dart`; no file there imports a screen folder, and no repository or source lives outside it (`test/data/data_layer_test.dart`) |
 | `lib/src/self/` | the device and session views and their dialogs |
 | `lib/src/shell/`, `lib/src/people/`, `lib/src/groups/`, `lib/src/devices/`, `lib/src/common/` | the administration of M4-26 |
 | `lib/src/audit/` | the audit log of M4-29 |
@@ -200,7 +200,7 @@ Further rules checked by `make arch`:
 | `lib/src/emergency/`, `test/emergency/` | the emergency actions on the phone of M5-09 and their tests over the fake repository |
 | `lib/src/hints/` | "Permission hints" and "Expiring soon" of M6-07 (07 9.4, 9.5) |
 | `lib/src/instance/`, `lib/src/data/instance_repository.dart` | the instance administration of M6-09 |
-| `lib/src/live/`, `test/live/` | the page "Live" and the REST source of the views of M6-16, and their tests |
+| `lib/src/live/`, `test/live/` | the page "Live" of M6-16 and its tests (its REST source is `lib/src/data/live_query_source.dart`) |
 | `test/instance/` | settings, branding, accent picker, providers, flags, the step-up of every write and the REST source over the instance fake (`test/admin/instance_fake.dart`) |
 | `test/hints/` | both lists, "Extend" with one step-up, "Explain", the navigation entries and the REST source of the two lists |
 | `test/agents/` | agent page, switches, switch of all agents, tokens, guided flow and the REST source over the agent fake (`test/admin/agents_fake.dart`) |

@@ -10,9 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../data/admin_repository.dart';
+import '../data/audit_repository.dart';
 import '../groups/member_editor.dart' show parseDay;
 import '../people/person_choice.dart';
-import 'audit_repository.dart';
 
 /// The text of the result [result].
 String auditResultText(AppLocalizations l, AuditResult result) =>

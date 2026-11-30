@@ -19,6 +19,7 @@ import '../audit/audit_export.dart';
 import '../audit/audit_list.dart';
 import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
+import '../data/status_source.dart';
 import '../devices/waiting_devices.dart';
 import '../grants/grants_list.dart';
 import '../groups/group_detail.dart';
@@ -37,7 +38,6 @@ import '../people/people_list.dart';
 import '../people/person_detail.dart';
 import '../stats/stats_screen.dart';
 import '../status/status_screen.dart';
-import '../status/status_source.dart';
 import 'admin_routes.dart';
 
 /// The screen of [location] with the padding of the administration: the audit log gets the

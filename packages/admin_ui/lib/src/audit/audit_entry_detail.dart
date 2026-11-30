@@ -11,8 +11,8 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
+import '../data/audit_repository.dart';
 import 'audit_filters.dart' show auditResultText;
-import 'audit_repository.dart';
 
 /// The translated label of the action [id] where `l10n` has one, else null (the screen then
 /// shows the ID alone; brief M4-29 Design note 1).

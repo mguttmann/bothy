@@ -14,7 +14,7 @@ import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 import 'package:dio/dio.dart';
 
-import '../data/access_repository.dart' show I1Resolution, adminCall;
+import 'access_repository.dart' show I1Resolution, adminCall;
 
 /// The state of an import source (`ImportSource.state`, 22 7.4 and 13.5).
 enum ImportState {

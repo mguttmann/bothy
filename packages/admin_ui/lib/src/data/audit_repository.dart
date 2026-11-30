@@ -15,7 +15,7 @@ import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 import 'package:dio/dio.dart';
 
-import '../data/self_repository.dart';
+import 'self_repository.dart';
 
 /// The decision of an audit entry (`AuditDecision`).
 enum AuditResult {
