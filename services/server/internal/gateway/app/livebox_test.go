@@ -235,6 +235,9 @@ func (e *lenv) state(runsN, sentN, marksN int) {
 	if r != runsN || s != sentN || m != marksN || f != 0 {
 		e.t.Fatalf("coalescer state runs %d sent %d marks %d focused %d, want %d %d %d 0", r, s, m, f, runsN, sentN, marksN)
 	}
+	if !e.lb.LiveBoxIndexConsistent() {
+		e.t.Fatal("the run index of the coalescer differs from its sent versions and marks")
+	}
 }
 
 // capConn is a fake connection whose outbound queue holds capacity dispatch entries until drain;
@@ -633,6 +636,22 @@ func TestCoalescerDropsStateOnPruneAndRunEnd(t *testing.T) {
 		s.focus(cl, false, other.ID)
 		s.tick()
 		s.state(1, 0, 0)
+	})
+	t.Run("unfocus keeps the state of another connection", func(t *testing.T) {
+		t.Parallel()
+		s := newLiveScene(t, 65536)
+		conn, fc := plain()
+		cl, _ := s.focused(s.sam, conn, fc, 1)
+		robin := s.newPerson()
+		s.w.grant(robin.ID, s.th.ChannelID, levelRead)
+		rconn, rfc := plain()
+		s.focused(robin, rconn, rfc, 1)
+		s.state(0, 2, 0)
+		other := s.w.thread(s.support)
+		s.w.grant(s.sam.ID, other.ChannelID, levelRead)
+		s.focus(cl, false, other.ID)
+		s.tick()
+		s.state(0, 1, 0)
 	})
 	t.Run("unfocus after the focus snapshot only", func(t *testing.T) {
 		t.Parallel()

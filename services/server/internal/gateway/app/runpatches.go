@@ -103,11 +103,16 @@ type Coalescer struct {
 
 	mu   gosync.Mutex
 	runs map[ids.ID]*runChain
-	// sent is the version of a run each connection last received, with the run's thread.
-	sent map[sentKey]sentVersion
+	// sent is the version of a run each connection last received, with the run's thread, indexed
+	// by connection and run, so a focus change or a detach touches only the state of its
+	// connection (AUD-Q12, srv-gateway-sync-15).
+	sent map[*member]map[ids.ID]sentVersion
 	// marks are the connections and runs that need the whole document (a dropped frame, a
-	// connection that was not live at a window end), with the run's thread.
-	marks map[sentKey]ids.ID
+	// connection that was not live at a window end), with the run's thread, indexed like sent.
+	marks map[*member]map[ids.ID]ids.ID
+	// byRun indexes the connections that hold a sent version or a mark of a run, so the end of a
+	// run touches only the state of that run.
+	byRun map[ids.ID]map[*member]struct{}
 	// focused are the newly focused threads per connection whose snapshot is not sent yet.
 	focused map[*member]map[ids.ID]struct{}
 }
@@ -123,7 +128,8 @@ func (h *Hub) BindLiveBox(cfg LiveBoxConfig, d LiveBoxDeps) (*Coalescer, error) 
 		return nil, errors.New("gateway: BindLiveBox needs the documents and the encoder")
 	}
 	c := &Coalescer{h: h, cfg: cfg, d: d, clock: h.d.Clock, wake: make(chan struct{}, 1),
-		runs: map[ids.ID]*runChain{}, sent: map[sentKey]sentVersion{}, marks: map[sentKey]ids.ID{}, focused: map[*member]map[ids.ID]struct{}{}}
+		runs: map[ids.ID]*runChain{}, sent: map[*member]map[ids.ID]sentVersion{}, marks: map[*member]map[ids.ID]ids.ID{},
+		byRun: map[ids.ID]map[*member]struct{}{}, focused: map[*member]map[ids.ID]struct{}{}}
 	h.mu.Lock()
 	h.livebox = c
 	h.mu.Unlock()
@@ -256,7 +262,7 @@ func (c *Coalescer) focusChanged(m *member, added, removed []ids.ID) {
 }
 
 // unfocusLocked drops the sent versions, marks and pending snapshots of m for the threads of
-// removed; c.mu is held.
+// removed; c.mu is held. It touches only the state of m.
 func (c *Coalescer) unfocusLocked(m *member, removed []ids.ID) {
 	if len(removed) == 0 {
 		return
@@ -266,46 +272,110 @@ func (c *Coalescer) unfocusLocked(m *member, removed []ids.ID) {
 		gone[t] = true
 		delete(c.focused[m], t)
 	}
-	for k, v := range c.sent {
-		if k.m == m && gone[v.thread] {
-			delete(c.sent, k)
+	for run, v := range c.sent[m] {
+		if gone[v.thread] {
+			c.dropSentLocked(sentKey{m: m, run: run})
 		}
 	}
-	for k, t := range c.marks {
-		if k.m == m && gone[t] {
-			delete(c.marks, k)
+	for run, t := range c.marks[m] {
+		if gone[t] {
+			c.dropMarkLocked(sentKey{m: m, run: run})
 		}
 	}
 }
 
-// memberGone drops every state of m (Detach).
+// memberGone drops every state of m (Detach); it touches only the state of m.
 func (c *Coalescer) memberGone(m *member) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.focused, m)
-	for k := range c.sent {
-		if k.m == m {
-			delete(c.sent, k)
-		}
+	for run := range c.sent[m] {
+		c.dropSentLocked(sentKey{m: m, run: run})
 	}
-	for k := range c.marks {
-		if k.m == m {
-			delete(c.marks, k)
-		}
+	for run := range c.marks[m] {
+		c.dropMarkLocked(sentKey{m: m, run: run})
 	}
 }
 
-// dropRunLocked removes every state of run; c.mu is held.
+// dropRunLocked removes every state of run; c.mu is held. It touches only the connections of run.
 func (c *Coalescer) dropRunLocked(run ids.ID) {
 	delete(c.runs, run)
-	for k := range c.sent {
-		if k.run == run {
-			delete(c.sent, k)
+	for m := range c.byRun[run] {
+		c.dropSentLocked(sentKey{m: m, run: run})
+		c.dropMarkLocked(sentKey{m: m, run: run})
+	}
+}
+
+// sentLocked returns the version key last received and its thread; c.mu is held.
+func (c *Coalescer) sentLocked(key sentKey) sentVersion { return c.sent[key.m][key.run] }
+
+// setSentLocked records v as the version key last received; c.mu is held.
+func (c *Coalescer) setSentLocked(key sentKey, v sentVersion) {
+	inner := c.sent[key.m]
+	if inner == nil {
+		inner = map[ids.ID]sentVersion{}
+		c.sent[key.m] = inner
+	}
+	inner[key.run] = v
+	c.indexLocked(key)
+}
+
+// setMarkLocked marks key for the whole document of the run of thread; c.mu is held.
+func (c *Coalescer) setMarkLocked(key sentKey, thread ids.ID) {
+	inner := c.marks[key.m]
+	if inner == nil {
+		inner = map[ids.ID]ids.ID{}
+		c.marks[key.m] = inner
+	}
+	inner[key.run] = thread
+	c.indexLocked(key)
+}
+
+// dropSentLocked removes the sent version of key; c.mu is held.
+func (c *Coalescer) dropSentLocked(key sentKey) {
+	if inner := c.sent[key.m]; inner != nil {
+		delete(inner, key.run)
+		if len(inner) == 0 {
+			delete(c.sent, key.m)
 		}
 	}
-	for k := range c.marks {
-		if k.run == run {
-			delete(c.marks, k)
+	c.unindexLocked(key)
+}
+
+// dropMarkLocked removes the mark of key; c.mu is held.
+func (c *Coalescer) dropMarkLocked(key sentKey) {
+	if inner := c.marks[key.m]; inner != nil {
+		delete(inner, key.run)
+		if len(inner) == 0 {
+			delete(c.marks, key.m)
+		}
+	}
+	c.unindexLocked(key)
+}
+
+// indexLocked adds the connection of key to the index of its run; c.mu is held.
+func (c *Coalescer) indexLocked(key sentKey) {
+	set := c.byRun[key.run]
+	if set == nil {
+		set = map[*member]struct{}{}
+		c.byRun[key.run] = set
+	}
+	set[key.m] = struct{}{}
+}
+
+// unindexLocked removes the connection of key from the index of its run once it holds neither a
+// sent version nor a mark of it; c.mu is held.
+func (c *Coalescer) unindexLocked(key sentKey) {
+	if _, ok := c.sent[key.m][key.run]; ok {
+		return
+	}
+	if _, ok := c.marks[key.m][key.run]; ok {
+		return
+	}
+	if set := c.byRun[key.run]; set != nil {
+		delete(set, key.m)
+		if len(set) == 0 {
+			delete(c.byRun, key.run)
 		}
 	}
 }
@@ -428,7 +498,7 @@ type opsOnce struct {
 // active or the connection already holds the window's newest version.
 func (c *Coalescer) windowFrame(ctx context.Context, w window, key sentKey, ops *opsOnce, docs map[ids.ID]*docRead) ([]byte, int64, bool) {
 	c.mu.Lock()
-	last := c.sent[key].version
+	last := c.sentLocked(key).version
 	c.mu.Unlock()
 	// A retried snapshot can already carry the window's newest version; sending it again would
 	// only repeat the document.
@@ -455,10 +525,12 @@ func (c *Coalescer) windowFrame(ctx context.Context, w window, key sentKey, ops 
 // focuses the thread or when the run is no longer active.
 func (c *Coalescer) retryMarks(ctx context.Context, docs map[ids.ID]*docRead, earlier map[sentKey]bool) {
 	c.mu.Lock()
-	marks := make(map[sentKey]ids.ID, len(c.marks))
-	for k, t := range c.marks {
-		if earlier[k] {
-			marks[k] = t
+	marks := make(map[sentKey]ids.ID, len(earlier))
+	for m, inner := range c.marks {
+		for run, t := range inner {
+			if k := (sentKey{m: m, run: run}); earlier[k] {
+				marks[k] = t
+			}
 		}
 	}
 	c.mu.Unlock()
@@ -492,9 +564,11 @@ func (c *Coalescer) retryMarks(ctx context.Context, docs map[ids.ID]*docRead, ea
 func (c *Coalescer) markKeys() map[sentKey]bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := make(map[sentKey]bool, len(c.marks))
-	for k := range c.marks {
-		out[k] = true
+	out := map[sentKey]bool{}
+	for m, inner := range c.marks {
+		for run := range inner {
+			out[sentKey{m: m, run: run}] = true
+		}
 	}
 	return out
 }
@@ -553,7 +627,7 @@ func (c *Coalescer) sendFocusSnapshot(ctx context.Context, m *member, doc runs.R
 	}
 	key := sentKey{m: m, run: doc.ID}
 	c.mu.Lock()
-	have := c.sent[key].version
+	have := c.sentLocked(key).version
 	c.mu.Unlock()
 	if have >= doc.Version {
 		return
@@ -586,14 +660,14 @@ func (c *Coalescer) place(run ids.ID, e domain.FocusEntry) runChain {
 func (c *Coalescer) mark(key sentKey, thread ids.ID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.marks[key] = thread
+	c.setMarkLocked(key, thread)
 }
 
 // unmark removes the mark of key.
 func (c *Coalescer) unmark(key sentKey) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.marks, key)
+	c.dropMarkLocked(key)
 }
 
 // admitted reports whether m may receive run.updated of run now: sync.Admit with run.read in
@@ -628,8 +702,8 @@ func (c *Coalescer) offer(ctx context.Context, m *member, key sentKey, rc runCha
 		return
 	}
 	c.mu.Lock()
-	c.sent[key] = sentVersion{version: version, thread: rc.thread}
-	delete(c.marks, key)
+	c.setSentLocked(key, sentVersion{version: version, thread: rc.thread})
+	c.dropMarkLocked(key)
 	c.mu.Unlock()
 }
 

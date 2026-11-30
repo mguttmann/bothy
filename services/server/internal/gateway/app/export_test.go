@@ -65,5 +65,40 @@ func (e *ConsumerEngine) Sweep(now time.Time) { e.sweep(now) }
 func (c *Coalescer) LiveBoxState() (runs, sent, marks, focused int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.runs), len(c.sent), len(c.marks), len(c.focused)
+	for _, inner := range c.sent {
+		sent += len(inner)
+	}
+	for _, inner := range c.marks {
+		marks += len(inner)
+	}
+	return len(c.runs), sent, marks, len(c.focused)
+}
+
+// LiveBoxIndexConsistent reports whether the run index of the coalescer holds exactly the
+// connections and runs that have a sent version or a mark, so a test can prove that the index
+// goes with the state it indexes.
+func (c *Coalescer) LiveBoxIndexConsistent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	want := map[sentKey]bool{}
+	for m, inner := range c.sent {
+		for run := range inner {
+			want[sentKey{m: m, run: run}] = true
+		}
+	}
+	for m, inner := range c.marks {
+		for run := range inner {
+			want[sentKey{m: m, run: run}] = true
+		}
+	}
+	n := 0
+	for run, set := range c.byRun {
+		for m := range set {
+			if !want[sentKey{m: m, run: run}] {
+				return false
+			}
+			n++
+		}
+	}
+	return n == len(want)
 }
