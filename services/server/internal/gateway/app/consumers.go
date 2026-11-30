@@ -458,7 +458,28 @@ func (e *ConsumerEngine) Purge(c *Connection, t domain.Targets) {
 	cc.signal()
 }
 
-// WakeAll wakes every runner of this process; the hub calls it after each event it dispatched.
+// Wake wakes the runners of the consumer connections conns; the hub calls it after each event it
+// dispatched with the agent sessions that are candidates of the event. A connection without a
+// runner is skipped.
+func (e *ConsumerEngine) Wake(conns []*Connection) {
+	if len(conns) == 0 {
+		return
+	}
+	e.mu.Lock()
+	woken := make([]*consumerConn, 0, len(conns))
+	for _, c := range conns {
+		if cc := e.byConn[c]; cc != nil {
+			woken = append(woken, cc)
+		}
+	}
+	e.mu.Unlock()
+	for _, cc := range woken {
+		cc.signal()
+	}
+}
+
+// WakeAll wakes every runner of this process; the hub calls it every sync.cursor_advance_every
+// events, so every runner sends its live cursor over the numbers it skipped.
 func (e *ConsumerEngine) WakeAll() {
 	e.mu.Lock()
 	all := make([]*consumerConn, 0, len(e.conns))

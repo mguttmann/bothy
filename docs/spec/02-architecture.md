@@ -926,7 +926,8 @@ The REST poll goes through the same engine and the same call; a refused event co
 again with the next delivery (M2-08).
 An agent consumer connection reads the log through its own runner, up to the hub position (the
 highest `seq` the log tail of the process has passed), and is woken by the hub after each event
-(M2-07).
+whose candidate set holds the agent, and after every `sync.cursor_advance_every` events for its live
+`cursor` (M2-07, AUD-Q12).
 
 The ops `stats.subscribe` and `stats.unsubscribe` (M6-15) are handled by the gateway on the port
 `stats.Live` of the node: the subscription check (`stats.live_enabled`, `stats.read` on the
@@ -983,7 +984,9 @@ of new channels are not missing (04, section 7.2).
 - Connections in catch-up buffer live events and send them after `catchup.complete` (04,
   7.2).
 - Agent consumer connections take no durable dispatch from the hub: each reads the log through its
-  own runner up to the hub position and is woken by the hub after each event (M2-07).
+  own runner up to the hub position and is woken by the hub after each event whose candidate set
+  holds the agent (the indices of people, a `channel.created` added like `learn` does for people),
+  and every `sync.cursor_advance_every` events (M2-07, AUD-Q12).
 
 ### 11.5 Worker consumers (push, webhooks, deletion journal)
 

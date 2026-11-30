@@ -31,6 +31,8 @@ type consumerLog struct {
 	hidden map[int64]bool
 	head   int64
 	reason sync.ResyncReason
+	// pages counts the page reads, so a test can prove that a runner was not woken.
+	pages int
 }
 
 // add appends events up to seq n.
@@ -56,6 +58,7 @@ func (l *consumerLog) Page(context.Context, sync.PageInput) (sync.PageResult, er
 func (l *consumerLog) PageEvents(_ context.Context, in sync.PageInput) (sync.EventPage, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.pages++
 	out := sync.EventPage{NextCursor: in.Head}
 	rows := 0
 	for _, ev := range l.events {

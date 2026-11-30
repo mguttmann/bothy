@@ -149,7 +149,9 @@ source port `agents.ConsumerFeed`, which it implements.
 - Runner: one goroutine per consumer connection reads pages after the window's position up to the
   hub position (`Hub.Position`, the highest seq the log tail passed through `Observe` and
   `Dispatch`), in filter mode with the rights version read once per page, and is woken by the hub
-  after each event, by an `ack` and by the ack deadline. The window (`domain.ConsumerWindow`)
+  after each event whose candidates hold the agent (the indices of delivery; a `channel.created`
+  adds its channel to them, as admission does for people) and after every
+  `sync.cursor_advance_every` events, by an `ack` and by the ack deadline (AUD-Q12). The window (`domain.ConsumerWindow`)
   holds at most `agent.max_inflight_events` unacknowledged dispatches, redelivers from
   `acked_seq + 1` with `redelivered: true` after `agent.ack_timeout`, sends `cursor` after each
   backlog page with skipped numbers, `catchup.complete {head_seq}` once it reaches the head of

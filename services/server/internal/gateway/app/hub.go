@@ -379,18 +379,42 @@ func (h *Hub) Dispatch(ctx context.Context, ev sync.Event) {
 	// One structure scope per event: the checks of every candidate read the thread and channel of
 	// the event once instead of once per connection (M1-72, perf.fanout_local_p99).
 	scoped := authorize.WithStructureScope(ctx)
+	var wake []*Connection
 	for _, m := range h.candidates(ev) {
+		if m.consumer {
+			wake = append(wake, h.consumerCandidate(m, ev))
+			continue
+		}
 		h.deliver(scoped, m, ev, enc)
 	}
-	h.advance(ctx, ev.Seq)
+	cursorDue := h.advance(ctx, ev.Seq)
 	h.distributedUpTo(ev.Seq)
 	h.raise(ev.Seq)
 	h.mu.Lock()
 	e := h.consumers
 	h.mu.Unlock()
-	if e != nil {
+	switch {
+	case e == nil:
+	case cursorDue:
+		// Every sync.cursor_advance_every events every runner wakes, so a consumer that is no
+		// candidate still gets its live cursor over the skipped numbers (04 section 7.1).
 		e.WakeAll()
+	default:
+		e.Wake(wake)
 	}
+}
+
+// consumerCandidate handles an agent session served by the ConsumerEngine that is a candidate of
+// ev and returns its connection, whose runner the hub wakes: the runner reads the log up to the
+// hub position itself (brief M2-07 note 6). A runner whose agent is no candidate of ev is not
+// woken, because the candidate set is a superset of the allowed one (AUD-Q12, performance-9). A
+// channel.created adds its channel to the indices of the session, as learn does for people after
+// their admission, so the candidate set of the agent stays a superset (M1-65/13).
+func (h *Hub) consumerCandidate(m *member, ev sync.Event) *Connection {
+	if ev.Type == eventChannelCreated {
+		h.learn(m, ev)
+	}
+	return m.c
 }
 
 // encoded encodes the dispatch frame of one event once per form: with trace_context for agents,
@@ -493,11 +517,6 @@ func (h *Hub) candidates(ev sync.Event) []*member {
 // catches up, otherwise admitted and queued without waiting. A full buffer or queue closes m
 // with 4014; an unauthenticated decision with 4012; a failed check with 4000.
 func (h *Hub) deliver(ctx context.Context, m *member, ev sync.Event, enc *encoded) {
-	if m.consumer {
-		// Its runner reads the log up to the hub position (brief M2-07 note 6); only the
-		// indices of channel.created matter for it, through the revalidation and purge path.
-		return
-	}
 	m.mu.Lock()
 	switch {
 	case m.phase == domain.PhaseClosing:
@@ -600,9 +619,9 @@ func (h *Hub) covered(m *member, ev sync.Event) {
 
 // advance counts the event seq the hub processed and, every sync.cursor_advance_every processed
 // events, sends cursor {seq} to each live connection whose last frame with a seq is older (04 section
-// 7.1, R-SY-03). Not being a candidate implies not visible, because the candidate set is a
-// superset.
-func (h *Hub) advance(_ context.Context, seq int64) {
+// 7.1, R-SY-03) and reports true. Not being a candidate implies not visible, because the candidate
+// set is a superset.
+func (h *Hub) advance(_ context.Context, seq int64) bool {
 	h.mu.Lock()
 	h.processed++
 	due := h.processed%int64(h.cfg.CursorEvery) == 0
@@ -632,6 +651,7 @@ func (h *Hub) advance(_ context.Context, seq int64) {
 			h.closeMember(m, domain.CloseSlowConsumer)
 		}
 	}
+	return due
 }
 
 // flush ends the catch-up of m (04 section 7.2 step 5): the buffered live events with seq > H are
