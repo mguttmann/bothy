@@ -2950,8 +2950,9 @@ is a manual option. While the pin follows upstream main, the newest release is o
   folder, and the plugin entry serves exactly those import names, the adapter's own before the
   environment and `attrs` only when the environment lacks it. The installer builds the folder in
   a staging folder next to it (prefix `.install-`, which Hermes' discovery skips), switches it in
-  by rename and writes `config.yaml` last; on an error the old folder and configuration stay
-  (#1303). A missing
+  by rename and writes `config.yaml` last. An error before the switch changes nothing; an error of
+  the configuration write or its read-back puts the old folder back, and `config.yaml` keeps what
+  Hermes' writer left (#1303, AUD-PKG-Q20/6). A missing
   package stops the plugin at the gateway's start with an error in the gateway log that names the
   package and the fix (run `install` again); the installer's `check` reports the same state
   (`adapter: loadable` or `adapter: not loadable: <reasons>`) and, one line `problem: <reason>`

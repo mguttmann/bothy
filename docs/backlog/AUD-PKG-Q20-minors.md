@@ -39,3 +39,13 @@ Hermes adapter reads and takes them along.
   no longer be interrupted (`interrupt` returns silently); not reproduced.
 - The `background_work` yield of `FakeRuntime` named in #662 is a one-line change in
   `adapter_kit.py`; it went into plan row V3-97 with the rest of that issue.
+- A `disconnect` during the first mode determination of `connect` still lets `loop.run()` start
+  (`platform.py`, the `_closing` check follows only the restore wait); the SDK checks `_stopping`
+  only after the first delivery of the source. Checking `_closing` right before `loop.run()` closes
+  it. Older than the package, and smaller since.
+- Spec 09 17.3 and the README quote Hermes' start log `connected (degraded)`; on a reconnect Hermes
+  logs "reconnected in degraded mode (receive path not yet confirmed)", and the README shortens
+  the notice "connected but not yet confirmed active; recovering in background".
+- `test_hermes_shows_the_platform_connected_only_when_the_source_is_ready` checks the reconnect
+  with `connect(is_reconnect=True)` on the same instance; Hermes reconnects with a new instance
+  (`_install_reconnected_adapter`), which the red team's probe showed right but no test holds.

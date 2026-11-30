@@ -109,8 +109,10 @@ install: a profile parked with `enabled: false` stays off through every later `i
 summary says `platform enabled: no (kept off; install --enable switches it on)`. Pass
 `--enable` to switch a parked profile on. `install` builds the plugin directory complete in a
 staging directory next to it (`<home>/plugins/.install-<platform key>-*`, which Hermes'
-discovery skips), switches it in with a rename and writes `config.yaml` last; on any error the old
-plugin directory and `config.yaml` stay as they were and the command prints `failed: ...` (or
+discovery skips), switches it in with a rename and writes `config.yaml` last. An error while the
+staging directory is built changes nothing; an error of the configuration write or of its
+read-back puts the old plugin directory back, while `config.yaml` keeps what Hermes' writer left
+(after a failed read-back the new configuration). The command then prints `failed: ...` (or
 `refused: ...`) and exits with `2`. `plugin.yaml` carries the adapter's version. Restart the
 gateway of the profile afterwards: a running gateway keeps the modules it loaded, but may import a
 module it had not loaded yet (the session mirror, at its first hook) from the new directory.

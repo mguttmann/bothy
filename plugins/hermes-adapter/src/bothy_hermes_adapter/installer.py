@@ -562,9 +562,11 @@ def install(
 
     The directory is built complete in a staging directory next to it (`STAGING_PREFIX`, which
     Hermes' plugin discovery skips) and switched in by a rename; ``config.yaml`` is written
-    last. On any error the old plugin directory and ``config.yaml`` stay as they were: a
-    failed copy never leaves an enabled plugin without its packages, and a running gateway
-    never sees a package directory half deleted.
+    last. An error while the staging directory is built changes nothing; an error of the
+    configuration write or its read-back puts the old plugin directory back, while
+    ``config.yaml`` keeps what Hermes' writer left. So a failed copy never leaves an enabled
+    plugin without its packages, and a running gateway never sees a package directory half
+    deleted.
 
     Args:
         bridge: Hermes's reader and writer for the profile.
@@ -579,7 +581,8 @@ def install(
     Raises:
         InstallError: A refusal of `plan_install`, or the written configuration does not read
             back as written.
-        OSError: The plugin directory could not be written; nothing changed.
+        OSError: The plugin directory or the configuration could not be written; the old
+            plugin directory is back in place.
     """
     before = bridge.read_config()
     planned = plan_install(before, request)
