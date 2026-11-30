@@ -252,6 +252,71 @@ final class PersonalDao {
     return deleted > 0;
   }
 
+  /// Writes the own [level] of [targetKind] [targetId] (muted until [mutedUntil]) at once on
+  /// this device, before the server confirms it (#1278): the version stays, so the server's
+  /// answer and a later change of another device win by version (04 14), and the server's row
+  /// puts it back after a refusal ([restoreNotificationPreference]); a missing row starts at
+  /// version 0.
+  Future<void> putNotificationPreferenceLocally(
+    NotificationTargetKind targetKind,
+    String targetId,
+    NotificationLevel level, {
+    DateTime? mutedUntil,
+  }) => _db.transaction(() async {
+    final updated =
+        await (_db.update(_db.notificationPreferences)..where(
+              (t) =>
+                  t.targetKind.equals(targetKind.code) &
+                  t.targetId.equals(targetId),
+            ))
+            .write(
+              NotificationPreferencesCompanion(
+                level: Value(level.code),
+                mutedUntil: Value(mutedUntil),
+              ),
+            );
+    if (updated > 0) return;
+    await _db
+        .into(_db.notificationPreferences)
+        .insert(
+          NotificationPreferencesCompanion.insert(
+            targetKind: targetKind.code,
+            targetId: targetId,
+            level: level.code,
+            mutedUntil: Value(mutedUntil),
+            version: 0,
+          ),
+        );
+  });
+
+  /// Puts the preference of [targetKind] [targetId] back to the server's [server] (#1278):
+  /// stored when its version is not older than the local row's (a local write keeps the
+  /// version), deleted when the server lists none (the target inherits).
+  Future<void> restoreNotificationPreference(
+    NotificationTargetKind targetKind,
+    String targetId,
+    NotificationPreference? server,
+  ) => _db.transaction(() async {
+    if (server == null) {
+      await (_db.delete(_db.notificationPreferences)..where(
+            (t) =>
+                t.targetKind.equals(targetKind.code) &
+                t.targetId.equals(targetId),
+          ))
+          .go();
+      return;
+    }
+    final row = preferenceToCompanion(server);
+    await upsertIfNewerVersion(
+      _db,
+      _db.notificationPreferences,
+      row,
+      update: row,
+      version: (t) => t.version,
+      orEqual: true,
+    );
+  });
+
   /// All notification preferences.
   Future<List<NotificationPreference>> notificationPreferences() async {
     final rows = await _db.select(_db.notificationPreferences).get();
@@ -273,6 +338,27 @@ final class PersonalDao {
       version: (t) => t.version,
     );
   }
+
+  /// Writes the fields of [rule] into the stored rule of its ID at once on this device, before
+  /// the server confirms it (#1278): the version stays, as in
+  /// [putNotificationPreferenceLocally]; a missing rule is stored at the version of [rule].
+  Future<void> putQuietHoursLocally(QuietHours rule) =>
+      _db.transaction(() async {
+        final updated =
+            await (_db.update(
+              _db.quietHoursRules,
+            )..where((t) => t.id.equals(rule.id.value))).write(
+              QuietHoursRulesCompanion(
+                weekdays: Value(rule.weekdays),
+                startLocal: Value(rule.startLocal),
+                endLocal: Value(rule.endLocal),
+                timeZone: Value(rule.timeZone),
+                enabled: Value(rule.enabled),
+              ),
+            );
+        if (updated > 0) return;
+        await _db.into(_db.quietHoursRules).insert(quietHoursToCompanion(rule));
+      });
 
   /// Deletes the quiet hours rule [id].
   Future<void> deleteQuietHours(QuietHoursId id) async {

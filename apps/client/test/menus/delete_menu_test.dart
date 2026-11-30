@@ -5,15 +5,15 @@
 // creator or `manage` with `write`, never a main thread and never in an archived or read only
 // channel; the entry stands last after a divider; the "More" button of a history has it too; on
 // the phone a long press opens the same menu, also on a row that a long press drags; after the
-// delete the open view of the item is left and the undo snack bar shows for the shorter of the
-// window and ui.delete_undo_toast.
+// delete the open view of the item is left and the undo snack bar shows until the window ends
+// (ui.delete_undo_toast only without undo_until, #694).
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/delete/delete_port.dart' show DeletionView;
 import 'package:client/delete/providers.dart';
 import 'package:client/menus/channel_menu.dart';
 import 'package:client/menus/space_menu.dart';
 import 'package:client/menus/thread_menu.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/sidebar/sidebar_arrange.dart';
 import 'package:client/sidebar/sidebar_drag.dart';
 import 'package:client/thread/providers.dart';
@@ -406,37 +406,38 @@ void main() {
       expect(port.calls.last, startsWith('delete ${threadId(1).value}'));
       expect(host.visited.last, '/');
       final bar = tester.widget<SnackBar>(byKey('delete.toast'));
-      // undo_until minus 2 seconds, shorter than ui.delete_undo_toast.
+      // undo_until minus 2 seconds.
       expect(bar.duration, const Duration(seconds: 3));
       expect(find.text('Deleted Release notes'), findsOneWidget);
       await host.dispose(tester);
     });
 
-    testWidgets('a long window shows the snack bar for ui.delete_undo_toast', (
-      tester,
-    ) async {
-      final port = await pumpMenu(
-        tester,
-        () => ChannelMenu(channel: general, child: const Text(rowText)),
-        channels: [general],
-        access: manage,
-        location: '/c/${channelId(3).value}',
-      );
-      port.deleted = DeletionView(
-        undoUntil: t0.add(const Duration(minutes: 1)),
-      );
-      await openMenu(tester);
-      await tester.tap(byKey('menu.delete'));
-      await tester.pumpAndSettle();
-      await tester.tap(byKey('delete.confirm'));
-      await tester.pumpAndSettle();
-      expect(port.calls.last, contains('purpose=Delete the channel general'));
-      expect(host.visited.last, '/c/${channelId(3).value}', reason: 'stays');
-      expect(
-        tester.widget<SnackBar>(byKey('delete.toast')).duration,
-        const Duration(seconds: 10),
-      );
-      await host.dispose(tester);
-    });
+    testWidgets(
+      'a long window keeps Undo until undo_until, past ui.delete_undo_toast',
+      (tester) async {
+        final port = await pumpMenu(
+          tester,
+          () => ChannelMenu(channel: general, child: const Text(rowText)),
+          channels: [general],
+          access: manage,
+          location: '/c/${channelId(3).value}',
+        );
+        port.deleted = DeletionView(
+          undoUntil: t0.add(const Duration(minutes: 1)),
+        );
+        await openMenu(tester);
+        await tester.tap(byKey('menu.delete'));
+        await tester.pumpAndSettle();
+        await tester.tap(byKey('delete.confirm'));
+        await tester.pumpAndSettle();
+        expect(port.calls.last, contains('purpose=Delete the channel general'));
+        expect(host.visited.last, '/c/${channelId(3).value}', reason: 'stays');
+        expect(
+          tester.widget<SnackBar>(byKey('delete.toast')).duration,
+          const Duration(seconds: 58),
+        );
+        await host.dispose(tester);
+      },
+    );
   });
 }

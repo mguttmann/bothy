@@ -4,6 +4,7 @@
 // tree nodes with their expanded state, channels say unread, mentions, a running agent and
 // muted in words, the selected channel is selected, and every control is a labelled button.
 
+import 'package:client/sidebar/sidebar_actions.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:design_system/testing.dart';
 import 'package:flutter/material.dart';
@@ -20,11 +21,13 @@ Widget sidebar() => Builder(
       nodes: golden.nodes(),
       ownName: 'Alex',
       selectedChannel: channelId(6),
-      onToggle: (_, _) {},
-      onMove: (_, _) {},
-      onOpenChannel: (_) {},
       onSettings: () {},
       onLogout: () {},
+      actions: SidebarActions(
+        onToggle: (_, _) {},
+        onMove: (_, _) {},
+        onOpenChannel: (_) {},
+      ),
     ),
   ),
 );

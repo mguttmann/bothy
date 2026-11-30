@@ -5,8 +5,7 @@
 // note), and consecutive replies of two members of one agent are never one group.
 
 import 'package:client/agents/providers.dart';
-import 'package:client/notifications_settings/providers.dart'
-    show isOwnerProvider;
+import 'package:client/app/providers/person.dart' show isOwnerProvider;
 import 'package:client/team/providers.dart';
 import 'package:client/thread/history_column.dart';
 import 'package:client/thread/message_tile.dart';

@@ -8,6 +8,7 @@ library;
 
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_store/local_store.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sync_engine/sync_engine.dart';
@@ -30,6 +31,21 @@ ProjectReadinessPort? projectReadinessPort(Ref ref) {
   return services == null ? null : ApiProjectReadinessPort(services.auth.api);
 }
 
+/// The readiness of the project forum [forumId] for its banners (F-PROJEKT-BEREIT): read once
+/// while a banner of the forum is shown, so the banner over the post list and the banner of each
+/// chat share one read and a chat switch inside the forum asks nothing. "Check again" and an
+/// owner action read again (`ref.invalidate`); leaving the forum ends the cache. A failed read is
+/// the provider's error, shown by the banner, and is not repeated by Riverpod
+/// ([_noRetry]). The banner asks only for a person with `manage`.
+@Riverpod(retry: _noRetry)
+Future<ProjectReadinessView?> projectReadiness(Ref ref, String forumId) async {
+  final port = ref.watch(projectReadinessPortProvider);
+  if (port == null) return null;
+  return port.read(ChannelId.parse(forumId));
+}
+
+Duration? _noRetry(int retryCount, Object error) => null;
+
 /// The channel [channelId] on every change, null while it is not stored; a channel that is
 /// stored later (opened by a link before the sync brought it) shows when it arrives.
 @riverpod
@@ -40,13 +56,27 @@ Stream<Channel?> storedChannel(Ref ref, String channelId) {
       : db.structureDao.watchChannel(ChannelId.parse(channelId));
 }
 
-/// The stored threads of [channelId].
+/// Every stored thread by channel, latest activity first within a channel (finding #1152):
+/// the one database stream behind [forumThreadsProvider] of every channel, so a stored message
+/// costs the same reads whatever the number of channels (`ThreadsDao.watchByChannel`).
 @riverpod
-Stream<List<Thread>> forumThreads(Ref ref, String channelId) {
+Stream<Map<ChannelId, List<Thread>>> storedThreadsByChannel(Ref ref) {
   final db = ref.watch(localDatabaseProvider);
-  return db == null
-      ? Stream.value(const [])
-      : db.threadsDao.watchForChannel(ChannelId.parse(channelId));
+  return db == null ? Stream.value(const {}) : db.threadsDao.watchByChannel();
+}
+
+/// The stored threads of [channelId], latest activity first; empty while they load. Selected
+/// from [storedThreadsByChannelProvider]: it changes only when the threads of this channel do,
+/// because the stream keeps the list of an unchanged channel.
+@riverpod
+List<Thread> forumThreads(Ref ref, String channelId) {
+  final id = ChannelId.parse(channelId);
+  return ref.watch(
+    storedThreadsByChannelProvider.select(
+      (AsyncValue<Map<ChannelId, List<Thread>>> v) =>
+          v.value?[id] ?? const <Thread>[],
+    ),
+  );
 }
 
 /// The tags of the forum [channelId] in their order.
@@ -58,13 +88,25 @@ Stream<List<ForumTag>> forumTags(Ref ref, String channelId) {
       : db.structureDao.watchForumTags(ChannelId.parse(channelId));
 }
 
-/// The stored runs of [channelId].
+/// Every stored run by channel in queue order (finding #1152): the one database stream behind
+/// [channelRunsProvider] of every channel (`RunsDao.watchByChannel`).
 @riverpod
-Stream<List<RunSummary>> channelRuns(Ref ref, String channelId) {
+Stream<Map<ChannelId, List<RunSummary>>> storedRunsByChannel(Ref ref) {
   final db = ref.watch(localDatabaseProvider);
-  return db == null
-      ? Stream.value(const [])
-      : db.runsDao.watchForChannel(ChannelId.parse(channelId));
+  return db == null ? Stream.value(const {}) : db.runsDao.watchByChannel();
+}
+
+/// The stored runs of [channelId] in queue order; empty while they load. Selected from
+/// [storedRunsByChannelProvider], so it changes only when the runs of this channel do.
+@riverpod
+List<RunSummary> channelRuns(Ref ref, String channelId) {
+  final id = ChannelId.parse(channelId);
+  return ref.watch(
+    storedRunsByChannelProvider.select(
+      (AsyncValue<Map<ChannelId, List<RunSummary>>> v) =>
+          v.value?[id] ?? const <RunSummary>[],
+    ),
+  );
 }
 
 /// Whether the Done section of [channelId] is collapsed on this device (01 6.1; collapsed by
@@ -181,15 +223,14 @@ Stream<List<PendingPost>> pendingPosts(Ref ref, String channelId) {
               e.state == OutboxState.confirmed) {
             continue;
           }
-          final body = decodePayload(e.payload);
-          if (body['channel_id'] != channelId ||
-              body['parent_message_id'] != null) {
+          final post = CreateThreadPayload.fromJson(decodePayload(e.payload));
+          if (post.channelId != channelId || post.parentMessageId != null) {
             continue;
           }
           posts.add(
             PendingPost(
               entryId: e.id,
-              title: body['title'] as String? ?? '',
+              title: post.title ?? '',
               failed:
                   e.state == OutboxState.failed ||
                   _failedUploadsOf(e, byId).isNotEmpty,
@@ -217,13 +258,13 @@ Stream<String?> unsentChannelDraft(Ref ref, String channelId) {
     String? text;
     for (final e in entries) {
       if (e.state.isFinal) continue;
-      final body = decodePayload(e.payload);
-      if (body['channel_id'] != channelId) continue;
+      final json = decodePayload(e.payload);
+      if (json[CreateThreadPayload.channelIdKey] != channelId) continue;
       if (e.kind == ThreadOps.putChannelDraft) {
-        text = body['content_md'] as String? ?? '';
+        text = ChannelDraftPayload.fromJson(json).contentMd;
       } else if (e.kind == ThreadOps.deleteChannelDraft ||
           (e.kind == ThreadOps.createThread &&
-              body['parent_message_id'] == null)) {
+              CreateThreadPayload.fromJson(json).parentMessageId == null)) {
         text = null;
       }
     }
@@ -345,11 +386,11 @@ PostListModel? postList(Ref ref, String channelId, PostListFilter filter) {
   final channel = ref.watch(storedChannelProvider(channelId)).value;
   if (channel == null) return null;
   return buildPostList(
-    threads: ref.watch(forumThreadsProvider(channelId)).value ?? const [],
+    threads: ref.watch(forumThreadsProvider(channelId)),
     channel: channel,
     filter: filter,
     counts: ref.watch(threadCountsOfProvider(channelId)),
-    runs: ref.watch(channelRunsProvider(channelId)).value ?? const [],
+    runs: ref.watch(channelRunsProvider(channelId)),
     me: ref.watch(ownPrincipalProvider).value?.id,
   );
 }

@@ -8,6 +8,7 @@ library;
 
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import 'sidebar_order.dart';
 import 'sidebar_threads.dart';
@@ -44,9 +45,20 @@ final class SidebarNewChatRow {
   DsDraftRowState get state => isDraft
       ? DsDraftRowState.draft
       : (failed ? DsDraftRowState.failed : DsDraftRowState.sending);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SidebarNewChatRow &&
+      other.entryId == entryId &&
+      other.title == title &&
+      other.failed == failed;
+
+  @override
+  int get hashCode => Object.hash(entryId, title, failed);
 }
 
-/// A channel row of the sidebar with what it shows.
+/// A channel row of the sidebar with what it shows; equal by value, so an unchanged row is not
+/// built again (finding #1260).
 final class SidebarChannel {
   /// Creates the entry.
   const SidebarChannel({
@@ -144,9 +156,36 @@ final class SidebarChannel {
     status: status,
     pinned: pinned,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SidebarChannel &&
+      other.channel == channel &&
+      other.counts == counts &&
+      other.runActive == runActive &&
+      other.muted == muted &&
+      other.group == group &&
+      other.expanded == expanded &&
+      listEquals(other.newChatRows, newChatRows) &&
+      other.status == status &&
+      other.pinned == pinned;
+
+  @override
+  int get hashCode => Object.hash(
+    channel.id,
+    counts,
+    runActive,
+    muted,
+    group,
+    expanded,
+    Object.hashAll(newChatRows),
+    status,
+    pinned,
+  );
 }
 
-/// A space node of the tree: the space in the person's order with its channels.
+/// A space node of the tree: the space in the person's order with its channels; equal by
+/// value, so an unchanged space is not built again (finding #1260).
 final class SidebarSpaceNode {
   /// Creates the node; [manualOrder] defaults to [channels] followed by [archived].
   SidebarSpaceNode({
@@ -207,6 +246,24 @@ final class SidebarSpaceNode {
     // 01 6.22 item 4: the unread items of an archived channel still reach the person.
     hasUnread:
         channels.any((c) => c.hasUnread) || archived.any((c) => c.hasUnread),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SidebarSpaceNode &&
+      other.entry == entry &&
+      listEquals(other.channels, channels) &&
+      listEquals(other.archived, archived) &&
+      other.archivedExpanded == archivedExpanded &&
+      listEquals(other.manualOrder, manualOrder);
+
+  @override
+  int get hashCode => Object.hash(
+    entry,
+    Object.hashAll(channels),
+    Object.hashAll(archived),
+    archivedExpanded,
+    Object.hashAll(manualOrder),
   );
 }
 
@@ -415,4 +472,13 @@ final class SidebarNewChatSelection {
   /// Whether [row] of [channel] is the selected row.
   bool selects(ChannelId channel, SidebarNewChatRow row) =>
       channel == forum && row.entryId == entry;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SidebarNewChatSelection &&
+      other.forum == forum &&
+      other.entry == entry;
+
+  @override
+  int get hashCode => Object.hash(forum, entry);
 }

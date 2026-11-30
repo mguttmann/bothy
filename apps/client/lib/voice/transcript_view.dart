@@ -9,7 +9,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:api_client/api_client.dart' show ApiClient, ApiProblem;
 import 'package:design_system/design_system.dart';
@@ -25,28 +24,13 @@ import '../files/providers.dart';
 ///
 /// Example: `final text = await transcripts.text(file.id);`
 final class FileTranscripts {
-  /// Creates the operations on [api]; [newKey] makes the `Idempotency-Key` of a request
-  /// (default: a UUIDv7 from a secure source).
-  FileTranscripts(this._api, {String Function()? newKey})
-    : _newKey = newKey ?? _secureIds().next;
+  /// Creates the operations on [api]; [newKey] makes the `Idempotency-Key` of [request] (the
+  /// instance's `InstanceServices.ids`). Without it the operations only read: [request]
+  /// throws a [StateError].
+  FileTranscripts(this._api, {this._newKey});
 
   final ApiClient _api;
-  final String Function() _newKey;
-
-  static Uuid7Generator _secureIds() {
-    final random = Random.secure();
-    return Uuid7Generator(
-      nowMillis: () => DateTime.now().millisecondsSinceEpoch,
-      random: (bits) {
-        var value = 0;
-        for (var left = bits; left > 0; left -= 30) {
-          final take = left > 30 ? 30 : left;
-          value = (value << take) | random.nextInt(1 << take);
-        }
-        return value;
-      },
-    );
-  }
+  final String Function()? _newKey;
 
   /// The text of the transcript of [fileId], or null when there is none.
   ///
@@ -67,13 +51,21 @@ final class FileTranscripts {
     return info?.voiceTranscriptionMode?.name;
   }
 
+  String _requestKey() {
+    final newKey = _newKey;
+    if (newKey == null) {
+      throw StateError('FileTranscripts.request needs newKey');
+    }
+    return newKey();
+  }
+
   /// Asks the server for a transcript of [fileId] (`file.transcribe`); returns null when it
   /// accepted, else the problem code (with its `reason` for a `409 conflict`).
   Future<String?> request(FileId fileId) async {
     try {
       await _api.getFilesApi().requestTranscription(
         fileId: fileId.value,
-        idempotencyKey: _newKey(),
+        idempotencyKey: _requestKey(),
       );
       return null;
     } on DioException catch (e) {
