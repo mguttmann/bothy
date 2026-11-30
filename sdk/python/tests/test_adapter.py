@@ -21,8 +21,10 @@ from bothy_sdk.adapter import (
     RuntimeStatus,
     StartOptions,
 )
+from bothy_sdk.auth import Credentials, Secret
 from bothy_sdk.generated.api.runs import get_run
 from bothy_sdk.inbox import EntryState, InboxEntry, MemoryInboxStore
+from bothy_sdk.outbox import MAX_AGE, OutboxState
 from bothy_sdk.runs import RunHandle
 from bothy_sdk.sources import EventSource, SourceReady
 from bothy_sdk.testing._patience import eventually, within_patience
@@ -652,3 +654,42 @@ async def test_followup_while_the_run_starts_reaches_the_handler(fake: FakeServe
         await until(fake, lambda: handler.count("on_followup") == 1)
         assert handler.block_execute is not None
         handler.block_execute.set()
+
+
+@pytest.mark.anyio
+async def test_polling_adapter_resends_a_pending_reply_without_ready(fake: FakeServer) -> None:
+    # The outbox's own deliverer sends what stayed pending; polling reports no further ready,
+    # so before it the reply waited for a restart (finding sdk-python-4).
+    handler = RecordingHandler()
+    adapter = make_adapter(fake, handler, "polling-outbox", transport="polling")
+    async with running(adapter, fake=fake):
+        triggered = await fake.trigger()
+        await until(fake, lambda: fake.run_state(triggered.run_id).state == "completed")
+        ready_count = sum(isinstance(d, SourceReady) for d in adapter.source.deliveries)  # type: ignore[union-attr]
+        from bothy_sdk.testing.faults import Fault
+
+        fake.inject(
+            "createMessage",
+            Fault.problem("unavailable"),
+            times=fake.sdk_settings.retry_max_attempts,
+        )
+        task = asyncio.ensure_future(adapter.outbox.send_message(triggered.thread_id, "late"))
+        await until(fake, task.done)
+        entry = task.result()
+        assert entry.state is OutboxState.PENDING
+        await until(fake, lambda: any(b["client_msg_id"] == entry.key for b in fake.messages))
+        assert sum(isinstance(d, SourceReady) for d in adapter.source.deliveries) == ready_count  # type: ignore[union-attr]
+    assert adapter.outbox._deliverer is None  # stopped with the adapter
+
+
+def test_outbox_max_age_reaches_the_outbox() -> None:
+    config = AdapterConfig(
+        base_url="https://example.com/api/v1",
+        instance_id=UUID("01900000-0000-7000-8000-000000000001"),
+        agent_id=UUID("01900000-0000-7000-8000-000000000002"),
+        credentials=Credentials(Secret("example-api-token")),
+        consumer="alpha",
+        outbox_max_age=60,
+    )
+    assert AdapterConfig.__dataclass_fields__["outbox_max_age"].default == MAX_AGE == 86400
+    assert Adapter(config, RecordingHandler()).outbox.max_age == 60

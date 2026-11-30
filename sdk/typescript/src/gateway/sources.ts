@@ -23,8 +23,6 @@
  * @module
  */
 
-import { randomInt } from "node:crypto";
-
 import { Secret } from "../auth/secret.js";
 import { type ApiClient, unwrap } from "../client.js";
 import type { Clock } from "../clock.js";
@@ -44,14 +42,14 @@ import {
   decodeEvent,
 } from "../tolerance.js";
 import { CloseReason, type Gateway, type GatewayEvent } from "./gateway.js";
+import { UUID_PATTERN } from "../internal/values.js";
+import { cryptoRandom } from "../internal/random.js";
+import { Serial } from "../internal/serial.js";
 
 type S = components["schemas"];
 
 const AUTOCOMPLETE = "command.autocomplete_requested";
 const TOKEN_FIELD = "invocation_token";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// randomInt needs a range below 2^48.
-const RANDOM_RANGE = 2 ** 47;
 
 /**
  * The ephemeral `command.autocomplete_requested` event, which is not part of the durable
@@ -178,7 +176,11 @@ export function envelopeFrom(
       ? new Secret(tokenText)
       : undefined;
   const { type, id, seq } = raw;
-  if (typeof type !== "string" || typeof id !== "string" || !UUID.test(id))
+  if (
+    typeof type !== "string" ||
+    typeof id !== "string" ||
+    !UUID_PATTERN.test(id)
+  )
     throw new TypeError("envelope without id or type");
   const event: KnownEvent | UnknownEvent | EphemeralEvent =
     type === AUTOCOMPLETE
@@ -302,17 +304,6 @@ export interface EventSource extends AsyncIterable<Delivery> {
   ): Promise<void>;
   /** Stops the source; the iterator ends. */
   close(): Promise<void>;
-}
-
-/** Runs the settle steps of one source one after another (the lock of the Python source). */
-class Serial {
-  private tail: Promise<void> = Promise.resolve();
-
-  run(step: () => Promise<void>): Promise<void> {
-    const next = this.tail.then(step);
-    this.tail = next.catch(() => undefined);
-    return next;
-  }
 }
 
 async function settleWith(
@@ -463,10 +454,6 @@ function pageEnvelopes(events: unknown): Envelope[] {
     }
   }
   return out;
-}
-
-function cryptoRandom(): number {
-  return randomInt(RANDOM_RANGE) / RANDOM_RANGE;
 }
 
 /** The options of {@link PollingSource}. */

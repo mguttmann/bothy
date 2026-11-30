@@ -43,6 +43,7 @@ from jira_app.store.base import (
     JobRecord,
     MappedIssue,
     NewJob,
+    QueueStats,
     SeenKey,
     StoreError,
     StoreLockedError,
@@ -232,6 +233,15 @@ class SqlStore:
         def go(db: sqlite3.Connection) -> int:
             (count,) = db.execute("SELECT COUNT(*) FROM jobs").fetchone()
             return int(count)
+
+        return await self._run(go)
+
+    async def queue_stats(self) -> QueueStats:
+        """See `jira_app.store.base.Store.queue_stats`."""
+
+        def go(db: sqlite3.Connection) -> QueueStats:
+            count, oldest = db.execute("SELECT COUNT(*), MIN(created_at) FROM jobs").fetchone()
+            return QueueStats(int(count), None if oldest is None else float(oldest))
 
         return await self._run(go)
 

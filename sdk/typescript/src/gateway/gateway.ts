@@ -42,8 +42,6 @@
  * @module
  */
 
-import { randomInt } from "node:crypto";
-
 import { createDpopProof, gatewayHtu, requireSafeUrl } from "../auth/dpop.js";
 import type { Credentials } from "../auth/types.js";
 import { type Clock, systemClock } from "../clock.js";
@@ -51,6 +49,8 @@ import { type SdkSettings, resolveSettings } from "../config.js";
 import { GatewayOpError, TransportError } from "../errors.js";
 import type { components } from "../generated/openapi.js";
 import { type Logger, defaultLogger } from "../logger.js";
+import { cryptoRandom } from "../internal/random.js";
+import { isRecord, withoutNullMembers } from "../internal/values.js";
 
 type S = components["schemas"];
 
@@ -79,8 +79,6 @@ const PRINCIPAL_MISMATCH = "principal_mismatch";
 const OWN_REASON = "closed by the adapter";
 const CONNECTING = 0;
 const OPEN = 1;
-// randomInt needs a range below 2^48.
-const RANDOM_RANGE = 2 ** 47;
 
 /**
  * Why a gateway (or an adapter) stopped: the close code and its reason text.
@@ -230,24 +228,6 @@ export function gatewayUrl(baseUrl: string, url: string): string {
   return out;
 }
 
-function cryptoRandom(): number {
-  return randomInt(RANDOM_RANGE) / RANDOM_RANGE;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// JSON.parse reviver: a member whose value is null is dropped (returning undefined deletes it);
-// null items of an array stay, because only members can be absent (04 15.1).
-function withoutNullMembers(
-  this: unknown,
-  _key: string,
-  value: unknown,
-): unknown {
-  return value === null && !Array.isArray(this) ? undefined : value;
-}
-
 /** Reads one text frame into its op and `d`; anything else is skipped. */
 function decode(
   raw: unknown,
@@ -259,8 +239,8 @@ function decode(
   } catch {
     return undefined;
   }
-  if (!isObject(frame) || typeof frame.op !== "string") return undefined;
-  return [frame.op, isObject(frame.d) ? frame.d : {}];
+  if (!isRecord(frame) || typeof frame.op !== "string") return undefined;
+  return [frame.op, isRecord(frame.d) ? frame.d : {}];
 }
 
 function isHello(d: Readonly<Record<string, unknown>>): boolean {
@@ -790,7 +770,7 @@ export class Gateway {
 
   private onReady(link: Link, data: Readonly<Record<string, unknown>>): void {
     const ready = data as S["GatewayReady"];
-    const principal = isObject(ready.principal)
+    const principal = isRecord(ready.principal)
       ? ready.principal.id
       : undefined;
     if (

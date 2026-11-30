@@ -7,7 +7,9 @@ DPoP proof (``htm = GET``, ``htu`` the HTTPS form of the gateway URL as the serv
 its public URL, the nonce of ``hello``), ``ready``, the consumer's dispatches with
 ``invocation_token`` and ``redelivered``, ``cursor``, ``catchup.complete``, ``heartbeat_ack``,
 ``error`` frames for failing ops and the close codes of the server (``4015`` for a replaced
-consumer, ``4013`` on a restart).
+consumer, ``4013`` on a restart, ``4003`` without ``identify`` or ``resume`` within
+``sync.identify_timeout``, ``4009`` when no heartbeat arrived for ``sync.heartbeat_miss_limit``
+intervals after the last one, 04 6.3). Both deadlines run on the FakeServer's clock.
 """
 
 from __future__ import annotations
@@ -120,7 +122,7 @@ class Gateway:
         """One WebSocket connection from ``hello`` to its close."""
         ws = web.WebSocketResponse(max_msg_size=0, autoping=True)
         await ws.prepare(request)
-        state: dict[str, Any] = {"conn": None, "sent_code": None}
+        state: dict[str, Any] = {"conn": None, "sent_code": None, "last_beat": None}
         lock = asyncio.Lock()
 
         async def send(frame: dict[str, Any]) -> None:
@@ -136,6 +138,7 @@ class Gateway:
             await ws.close(code=code, message=reason.encode())
 
         self.sockets[ws] = close
+        watch: asyncio.Task[None] | None = None
         try:
             if self.draining:
                 raise _Close(4013, "server_restart")
@@ -154,6 +157,7 @@ class Gateway:
                     },
                 }
             )
+            watch = asyncio.ensure_future(self._deadlines(state, close))
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     raise _Close(4002, "binary_frame")
@@ -169,9 +173,33 @@ class Gateway:
             if request.transport is not None:
                 request.transport.close()
         finally:
+            if watch is not None:
+                if not state.get("watch_closing"):
+                    watch.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await watch
             await self._end(state, state["sent_code"] or ws.close_code or 1006)
             self.sockets.pop(ws, None)
         return ws
+
+    async def _deadlines(self, state: dict[str, Any], close: Callable[[int, str], Any]) -> None:
+        """Close with ``4003`` or ``4009`` when a deadline of 04 6.3 passes (the server's Tick)."""
+        clock = self.world.clock
+        timings = self.world.timings
+        deadline = clock.monotonic() + timings["sync.identify_timeout"]
+        while True:
+            await clock.sleep(deadline - clock.monotonic())
+            if state["conn"] is None:
+                code, reason = 4003, "not_identified"
+            else:
+                misses = int(timings["sync.heartbeat_miss_limit"]) + 1
+                deadline = state["last_beat"] + timings["sync.heartbeat_interval"] * misses
+                if clock.monotonic() < deadline:
+                    continue
+                code, reason = 4009, "heartbeat_timeout"
+            state["watch_closing"] = True
+            await close(code, reason)
+            return
 
     async def _end(self, state: dict[str, Any], code: int) -> None:
         conn: Connection | None = state.get("conn")
@@ -219,10 +247,13 @@ class Gateway:
             raise _Dropped
         if op == "identify":
             await self._identify(d, state, send, close)
+            state["last_beat"] = self.world.clock.monotonic()
         elif op == "resume":
             await self._resume(d, state, send, close)
+            state["last_beat"] = self.world.clock.monotonic()
         elif op == "heartbeat":
             await self._heartbeat(d, send)
+            state["last_beat"] = self.world.clock.monotonic()
         elif op == "ack":
             if set(d) - {"seq"} or not _int(d.get("seq")):
                 raise _Close(4002, "decode_error")

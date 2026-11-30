@@ -7,8 +7,8 @@
 # again with `make -C plugins/hermes-adapter record`. The Python is one that Hermes' own lock
 # installs; it locks only 3.14 (D-HERMES-COMPAT-2).
 repository = "https://github.com/NousResearch/hermes-agent"
-commit = "88d7275f7850cd40469c55ba509cc4df2a8e16d1"
+commit = "64a0dbbceddb39f81e54f01cc83b48d403b40274"
 python = "3.14"
 install = "uv-lock"
 extras = ["anthropic"]
-recorded_on = 2026-11-29
+recorded_on = 2026-11-30

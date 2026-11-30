@@ -5,10 +5,21 @@ A reply gets its ``client_msg_id`` (UUIDv7) stored before the first send, and ev
 the same ID, so the server answers a repeat with the original (docs/spec/04-sync-protocol.md
 13.2, 06 7). Other writes (`Outbox.call`) get an ``Idempotency-Key`` stored the same way. Entries
 leave in order per thread (FIFO), threads in parallel. Transient failures use the retry policy of
-the client; after the last attempt the entry stays pending and `Outbox.flush` (the adapter calls
-it at its start and after every ``ready``) sends it again with the same ID. ``400``, ``404``,
-``409``, ``410``, ``413`` and ``422`` mark it failed with its problem code: it stays visible in
+the client; after the last attempt the entry stays pending and goes out again with the same ID:
+from `Outbox.flush` (the adapter calls it at its start and after every ``ready``), from the next
+send in its thread, and from the outbox's own deliverer (`Outbox.start`, the adapter starts it
+in `bothy_sdk.adapter.Adapter.run`), which flushes `DELIVER_RETRY_FIRST` seconds after a
+delivery left an entry pending, doubling the wait up to `DELIVER_RETRY_CAP` and starting over at
+`DELIVER_RETRY_FIRST` once an entry was sent; it needs no ``ready``, so a polling adapter sends a
+pending reply without a restart. ``400``, ``404``, ``409``, ``410``, ``413`` and ``422`` mark it
+failed with its problem code; so does an age above ``max_age`` (code ``outbox_expired``), which
+also ends an entry that ``401`` or ``403`` keeps pending. A failed entry stays visible in
 `Outbox.failed` and `on_failed` is called; nothing is dropped silently (04 13.2 point 5).
+`Outbox.discard` removes an entry in any state on purpose.
+
+`Outbox.send_message` returns one of three states and never raises once the entry is stored:
+``sent`` (with the created message), ``failed`` (with the problem of the refusal) or
+``pending`` (stored, goes out later by itself with the same ``client_msg_id``).
 
 The store is exchangeable: `SqliteOutboxStore` (``outbox.sqlite3`` in the adapter's state
 directory, mode ``0600``) or `MemoryOutboxStore`.
@@ -29,6 +40,7 @@ import json
 import logging
 import os
 import sqlite3
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -40,6 +52,7 @@ import httpx
 from bothy_sdk._store import Db
 from bothy_sdk.auth import Secret
 from bothy_sdk.client import Client
+from bothy_sdk.clock import Clock
 from bothy_sdk.errors import InvocationTokenInvalid, ProblemError, RequestInProgress
 from bothy_sdk.generated import models
 from bothy_sdk.generated.api.messages import create_message
@@ -47,6 +60,10 @@ from bothy_sdk.generated.models import ComponentCreate, Message, MessageCreate, 
 from bothy_sdk.ids import uuid7
 
 __all__ = [
+    "DELIVER_RETRY_CAP",
+    "DELIVER_RETRY_FIRST",
+    "EXPIRED",
+    "MAX_AGE",
     "PERMANENT_STATUSES",
     "MemoryOutboxStore",
     "Outbox",
@@ -60,6 +77,18 @@ _LOG = logging.getLogger("bothy_sdk")
 
 PERMANENT_STATUSES = frozenset({400, 404, 409, 410, 413, 422})
 """Statuses that mark an entry failed instead of retrying it later."""
+
+MAX_AGE = 86400.0
+"""Default largest age in seconds of a pending entry (24 h); an older one fails with `EXPIRED`."""
+
+EXPIRED = "outbox_expired"
+"""The problem code of an entry that stayed pending longer than ``max_age``."""
+
+DELIVER_RETRY_FIRST = 5.0
+"""Seconds the deliverer waits after a delivery left an entry pending."""
+
+DELIVER_RETRY_CAP = 300.0
+"""The deliverer's largest wait in seconds; each round that sends nothing doubles the wait."""
 
 _FORBIDDEN = 403
 _MESSAGE = "message"
@@ -96,6 +125,8 @@ class OutboxEntry:
         problem: The refusal of the server on the entry a send returns after it failed now
             (its ``reason`` and ``errors`` let a caller decide on a fallback); not stored,
             ``None`` otherwise.
+        created_at: When the entry was stored, in seconds since the epoch (wall time of the
+            outbox's clock); its age decides `EXPIRED`. ``None`` never expires.
     """
 
     entry_id: int
@@ -108,6 +139,7 @@ class OutboxEntry:
     run_id: UUID | None = None
     created: Message | None = None
     problem: ProblemError | None = None
+    created_at: float | None = None
 
     @property
     def message_id(self) -> UUID | None:
@@ -143,6 +175,10 @@ class OutboxStore(Protocol):
         """Return the entry with ``key`` in any state, or ``None``."""
         ...
 
+    async def discard(self, entry_id: int) -> bool:
+        """Remove the entry in any state; return whether it existed."""
+        ...
+
     async def close(self) -> None:
         """Release the storage."""
         ...
@@ -168,10 +204,10 @@ class MemoryOutboxStore:
         return [e for e in self._entries.values() if e.state is OutboxState.PENDING]
 
     async def mark(self, entry_id: int, state: OutboxState, problem_code: str | None) -> None:
-        """Change the state of an entry."""
-        self._entries[entry_id] = replace(
-            self._entries[entry_id], state=state, problem_code=problem_code
-        )
+        """Change the state of an entry (a discarded one stays discarded)."""
+        entry = self._entries.get(entry_id)
+        if entry is not None:
+            self._entries[entry_id] = replace(entry, state=state, problem_code=problem_code)
 
     async def failed(self) -> list[OutboxEntry]:
         """Return the failed entries in order."""
@@ -180,6 +216,10 @@ class MemoryOutboxStore:
     async def by_key(self, key: str) -> OutboxEntry | None:
         """Return the entry with ``key``, or ``None``."""
         return next((e for e in self._entries.values() if e.key == key), None)
+
+    async def discard(self, entry_id: int) -> bool:
+        """Remove the entry; return whether it existed."""
+        return self._entries.pop(entry_id, None) is not None
 
     async def close(self) -> None:
         """Nothing to release."""
@@ -194,9 +234,23 @@ CREATE TABLE IF NOT EXISTS outbox (
     payload TEXT NOT NULL,
     state TEXT NOT NULL,
     problem_code TEXT,
-    run_id TEXT
+    run_id TEXT,
+    created_at REAL
 )
 """
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    """Create the table; give a store of an older SDK the column ``created_at``.
+
+    An entry stored before the column existed counts as stored at the migration, so it expires
+    ``max_age`` after the upgrade instead of at once.
+    """
+    c.execute(_SCHEMA)
+    columns = {row[1] for row in c.execute("PRAGMA table_info(outbox)").fetchall()}
+    if "created_at" not in columns:
+        c.execute("ALTER TABLE outbox ADD COLUMN created_at REAL")
+        c.execute("UPDATE outbox SET created_at = ? WHERE created_at IS NULL", (time.time(),))
 
 
 def _row(row: Sequence[Any]) -> OutboxEntry:
@@ -209,10 +263,11 @@ def _row(row: Sequence[Any]) -> OutboxEntry:
         state=OutboxState(row[5]),
         problem_code=row[6],
         run_id=UUID(row[7]) if row[7] else None,
+        created_at=float(row[8]) if row[8] is not None else None,
     )
 
 
-_COLUMNS = "entry_id, thread_id, kind, key, payload, state, problem_code, run_id"
+_COLUMNS = "entry_id, thread_id, kind, key, payload, state, problem_code, run_id, created_at"
 
 
 class SqliteOutboxStore:
@@ -229,7 +284,7 @@ class SqliteOutboxStore:
 
     async def _init(self) -> None:
         if not self._ready:
-            await self._db.run(lambda c: c.execute(_SCHEMA))
+            await self._db.run(_migrate)
             self._ready = True
 
     async def add(self, entry: OutboxEntry) -> OutboxEntry:
@@ -238,8 +293,9 @@ class SqliteOutboxStore:
 
         def insert(c: sqlite3.Connection) -> int:
             cur = c.execute(
-                "INSERT INTO outbox (thread_id, kind, key, payload, state, problem_code, run_id)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO outbox"
+                " (thread_id, kind, key, payload, state, problem_code, run_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(entry.thread_id),
                     entry.kind,
@@ -248,6 +304,7 @@ class SqliteOutboxStore:
                     entry.state.value,
                     entry.problem_code,
                     str(entry.run_id) if entry.run_id else None,
+                    entry.created_at,
                 ),
             )
             return int(cur.lastrowid or 0)
@@ -292,6 +349,14 @@ class SqliteOutboxStore:
                 (state.value, problem_code, entry_id),
             )
         )
+
+    async def discard(self, entry_id: int) -> bool:
+        """Remove the entry; return whether it existed."""
+        await self._init()
+        removed = await self._db.run(
+            lambda c: c.execute("DELETE FROM outbox WHERE entry_id = ?", (entry_id,)).rowcount
+        )
+        return bool(removed)
 
     async def close(self) -> None:
         """Close the database."""
@@ -339,22 +404,86 @@ class Outbox:
         token_for: Returns the newest invocation token of a run. With it, an entry of a run goes
             out bound to that run (07 SR9) whenever it is sent, also from a later `flush`, and
             an entry of a run without a known token fails instead of going out unbound.
+        max_age: Largest age in seconds of a pending entry; an older one fails with `EXPIRED`
+            instead of being sent (default `MAX_AGE`).
+        clock: The time source of the age and of the deliverer's waits (default the client's).
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - every input of the outbox is explicit
         self,
         client: Client,
         store: OutboxStore | None = None,
         *,
         on_failed: Callable[[OutboxEntry], Awaitable[None] | None] | None = None,
         token_for: Callable[[UUID], Awaitable[Secret | None]] | None = None,
+        max_age: float = MAX_AGE,
+        clock: Clock | None = None,
     ) -> None:
         """Create the outbox; see the class docstring."""
         self.client = client
         self.store: OutboxStore = store or MemoryOutboxStore()
         self.on_failed = on_failed
         self.token_for = token_for
+        self.max_age = max_age
+        self.clock: Clock = clock or client.clock
         self._locks: dict[UUID, asyncio.Lock] = {}
+        self._left_pending = asyncio.Event()
+        self._sent_since_round = False
+        self._deliverer: asyncio.Task[None] | None = None
+
+    def start(self) -> None:
+        """Start the deliverer, which flushes pending entries without waiting for ``ready``.
+
+        The first flush runs `DELIVER_RETRY_FIRST` seconds after a delivery left an entry
+        pending; every round that sends nothing doubles the wait up to `DELIVER_RETRY_CAP`, and
+        a sent entry starts it over. Calling it again while it runs changes nothing.
+        """
+        if self._deliverer is None or self._deliverer.done():
+            self._deliverer = asyncio.ensure_future(self._deliver())
+
+    async def stop(self) -> None:
+        """Stop the deliverer and wait until it ended; pending entries stay stored.
+
+        Nothing stays armed: a later `start` waits for the next delivery that leaves an entry
+        pending.
+        """
+        task, self._deliverer = self._deliverer, None
+        self._left_pending.clear()
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    async def _deliver(self) -> None:
+        wait = DELIVER_RETRY_FIRST
+        while True:
+            await self._left_pending.wait()
+            self._left_pending.clear()
+            await self.clock.sleep(wait)
+            self._sent_since_round = False
+            try:
+                await self.flush()
+                left = bool(await self.store.pending())
+            except Exception:  # the deliverer must outlive a failing store or callback
+                _LOG.exception("outbox deliverer round failed")
+                left = True
+            if self._sent_since_round or not left:
+                wait = DELIVER_RETRY_FIRST
+            else:
+                wait = min(wait * 2, DELIVER_RETRY_CAP)
+            if left:
+                self._left_pending.set()
+
+    async def discard(self, entry_id: int) -> bool:
+        """Remove an entry in any state from the store; it is never sent (again).
+
+        Args:
+            entry_id: The entry.
+
+        Returns:
+            Whether the entry existed.
+        """
+        return await self.store.discard(entry_id)
 
     def _lock(self, thread_id: UUID) -> asyncio.Lock:
         return self._locks.setdefault(thread_id, asyncio.Lock())
@@ -393,13 +522,16 @@ class Outbox:
                 fallback without the attachments.
 
         Returns:
-            The entry after the send attempt (sent, failed or still pending).
+            The entry after the send attempt: ``sent`` (with `OutboxEntry.created`),
+            ``failed`` (with `OutboxEntry.problem` when the server refused it now) or
+            ``pending`` (stored; it goes out later with the same ``client_msg_id``). Once the
+            entry is stored, no error is raised.
         """
         if client_msg_id is not None:
             existing = await self.store.by_key(str(client_msg_id))
             if existing is not None:
                 if existing.state is OutboxState.PENDING:
-                    return await self._drain(existing.thread_id, until=existing) or existing
+                    return await self._first_send(existing)
                 return existing
         body = MessageCreate(
             client_msg_id=client_msg_id or uuid7(),
@@ -423,9 +555,10 @@ class Outbox:
             # Every write made inside a run goes out under that run's binding (09 4.7, 07 SR9),
             # also one into another thread that is not the run's reply.
             run_id=run_id or self.client.bound_run,
+            created_at=self._now(),
         )
         stored = await self.store.add(entry)
-        return await self._drain(thread_id, until=stored) or stored
+        return await self._first_send(stored)
 
     async def call(
         self,
@@ -458,9 +591,22 @@ class Outbox:
             key=str(uuid7()),
             payload=payload,
             run_id=run_id or self.client.bound_run,
+            created_at=self._now(),
         )
         stored = await self.store.add(entry)
-        return await self._drain(thread_id, until=stored) or stored
+        return await self._first_send(stored)
+
+    def _now(self) -> float:
+        return self.clock.now().timestamp()
+
+    async def _first_send(self, stored: OutboxEntry) -> OutboxEntry:
+        """Send a stored entry; any error leaves it pending for a later delivery."""
+        try:
+            return await self._drain(stored.thread_id, until=stored) or stored
+        except Exception:  # stored means accepted: the deliverer sends it later
+            _LOG.exception("outbox entry %d stays pending after an error", stored.entry_id)
+            self._left_pending.set()
+            return stored
 
     async def flush(self) -> None:
         """Send every pending entry again, in order per thread, threads in parallel."""
@@ -487,12 +633,21 @@ class Outbox:
             for entry in pending:
                 if until is not None and entry.entry_id > until.entry_id:
                     break
-                sent = await self._send(entry)
+                if await self.store.by_key(entry.key) is None:
+                    continue  # discarded since the list was read
+                if self._expired(entry):
+                    sent = await self._fail(entry, EXPIRED)
+                else:
+                    sent = await self._send(entry)
                 if until is not None and entry.entry_id == until.entry_id:
                     result = sent
                 if sent.state is OutboxState.PENDING:
+                    self._left_pending.set()
                     break
         return result
+
+    def _expired(self, entry: OutboxEntry) -> bool:
+        return entry.created_at is not None and self._now() - entry.created_at > self.max_age
 
     async def _binding(self, entry: OutboxEntry) -> contextlib.AbstractContextManager[None] | None:
         """The SR9 binding an entry is sent under; ``None`` when it must not be sent."""
@@ -513,9 +668,12 @@ class Outbox:
         failed = replace(entry, state=OutboxState.FAILED, problem_code=code, problem=problem)
         _LOG.warning("outbox entry %d failed code=%s", entry.entry_id, code)
         if self.on_failed is not None:
-            result = self.on_failed(failed)
-            if asyncio.iscoroutine(result):
-                await result
+            try:
+                result = self.on_failed(failed)
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception:  # the entry is failed either way; the thread goes on
+                _LOG.exception("on_failed of outbox entry %d failed", entry.entry_id)
         return failed
 
     async def _send(self, entry: OutboxEntry) -> OutboxEntry:
@@ -539,6 +697,7 @@ class Outbox:
             _LOG.info("outbox entry %d stays pending: %s", entry.entry_id, type(exc).__name__)
             return entry
         await self.store.mark(entry.entry_id, OutboxState.SENT, None)
+        self._sent_since_round = True
         created = result if isinstance(result, Message) else None
         return replace(entry, state=OutboxState.SENT, created=created)
 

@@ -19,6 +19,7 @@
 import type { Middleware } from "openapi-fetch";
 
 import type { components } from "./generated/openapi.js";
+import { isRecord, withoutNullMembers } from "./internal/values.js";
 
 /** Any durable event of this SDK version (the `Event` union of docs/api/openapi.yaml). */
 export type Event = components["schemas"]["Event"];
@@ -131,10 +132,6 @@ export interface UnknownEvent {
   readonly raw: unknown;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Tells whether a value is an event object of a type this SDK version knows.
  *
@@ -143,7 +140,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
  */
 export function isKnownEvent(value: unknown): value is Event {
   return (
-    isObject(value) && typeof value.type === "string" && KNOWN.has(value.type)
+    isRecord(value) && typeof value.type === "string" && KNOWN.has(value.type)
   );
 }
 
@@ -166,8 +163,8 @@ export function decodeEvent(raw: unknown): KnownEvent | UnknownEvent {
   if (isKnownEvent(raw)) {
     return { kind: "known", event: raw };
   }
-  const type = isObject(raw) && typeof raw.type === "string" ? raw.type : "";
-  const seq = isObject(raw) ? raw.seq : undefined;
+  const type = isRecord(raw) && typeof raw.type === "string" ? raw.type : "";
+  const seq = isRecord(raw) ? raw.seq : undefined;
   if (typeof seq === "number" && Number.isSafeInteger(seq)) {
     return { kind: "unknown", type, seq, raw };
   }
@@ -197,16 +194,6 @@ function isJson(response: Response): boolean {
     (media === "application/json" ||
       (media.startsWith("application/") && media.endsWith("+json")))
   );
-}
-
-// JSON.parse reviver: a member whose value is null is dropped (returning undefined deletes it);
-// null items of an array stay, because only members can be absent.
-function withoutNullMembers(
-  this: unknown,
-  _key: string,
-  value: unknown,
-): unknown {
-  return value === null && !Array.isArray(this) ? undefined : value;
 }
 
 /**
