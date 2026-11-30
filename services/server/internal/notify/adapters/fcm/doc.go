@@ -17,7 +17,8 @@
 // is reused for half its lifetime, with at most one token request in flight; each token request
 // reads the service account again, so a rotated key is used without a restart. A 401 renews the
 // token once; a credential error pauses the adapter for push.retry_cap, after which one send
-// probes again.
+// probes again; sends during the pause return the class paused, so the job retries them at its
+// end.
 //
 // Payload: a data message only, without a notification block and without collapse_key
 // (R-PN-08), whose data holds only the keys of 13 6.2 (IDs, numbers and fixed keys, never a name

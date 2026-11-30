@@ -370,9 +370,14 @@ reads `push.apns.private_key_ref` again, so a rotated key is used from the next 
 exception is `403 ExpiredProviderToken`: the adapter creates one replacement at once and repeats
 the request once; a second `ExpiredProviderToken` within the interval is a configuration error,
 because a fresh token does not help (the server clock or the key is wrong). A configuration
-error pauses that environment for one `push.apns.jwt_refresh_interval`: sends return without a
-request, then the first send probes once with a new JWT, and an answer other than a
-configuration error ends the pause (docs/DECISIONS.md D-M3-20-4, D-M3-20-5).
+error pauses that environment for `push.apns.config_error_pause` (default 5 minutes, its own key
+since audit finding srv-notify-4, no longer one `push.apns.jwt_refresh_interval`): sends return
+the class `paused` of 7.3 without a request, so the job retries their hints at the end of the
+pause, then the first send probes once, and an answer other than a configuration error ends the
+pause. The probe creates a new JWT, reading the key again, only when the current one is at least
+20 minutes old, Apple's lower bound for token updates; a younger JWT is probed as it is, so a
+short pause never updates the token faster than Apple allows (docs/DECISIONS.md D-M3-20-4,
+D-M3-20-5, changed by AUD-PKG-Q12-server-gateway-notify-terminal).
 
 ### 5.2 Android: FCM data message
 
@@ -433,8 +438,9 @@ in the roles that run `notify.push_send` (`worker`, `all`); without it a send en
 - **Pause.** A configuration error of the credentials (the rows of 7.2 that pause, a token request
   the token endpoint refuses with a `4xx` answer, or a failed resolve or parse of the service
   account at that time) drops the token, writes one Error record and pauses the adapter for
-  `push.retry_cap`: meanwhile every send returns `config_error` at once, without a request and
-  without a log record, and the job drops the hint (the unread counts carry the state, 7.3). The
+  `push.retry_cap`: meanwhile every send returns the class `paused` of 7.3 at once, without a
+  request and without a log record, and the job retries the hint at the end of the pause while it
+  is within `push.max_age` (audit finding srv-notify-4; before, the hint was dropped). The
   first send at or after the end of the pause requests a new token, reading the key again, and so
   probes once: any other result ends the pause with one Info record, a configuration error starts
   the next pause. A token endpoint that answers `429`, `5xx` or not at all gives a transient
@@ -771,7 +777,7 @@ may be retried after 15 minutes, `TooManyRequests` with a delay [Q15, verified].
 | `400 BadDeviceToken` | disable (`token_invalid`); if the environment does not match the registration, also a configuration alert |
 | `400 DeviceTokenNotForTopic` | disable (`topic_mismatch`) |
 | `403 ExpiredProviderToken` | create a new JWT, retry once |
-| `403 InvalidProviderToken`, `MissingProviderToken`, `BadEnvironmentKeyIdInToken`, `UnrelatedKeyIdInToken`, `Forbidden` | configuration error: alert, APNs sending paused, status page "Push disrupted" |
+| `403 InvalidProviderToken`, `MissingProviderToken`, `BadEnvironmentKeyIdInToken`, `UnrelatedKeyIdInToken`, `Forbidden` | configuration error: alert, APNs sending paused for `push.apns.config_error_pause` (the hint is retried at its end, 7.3 class `paused`), status page "Push disrupted" |
 | `429 TooManyProviderTokenUpdates` | bug in the JWT cache: alert |
 | `429 TooManyRequests` | retry later (backoff), same device |
 | `413 PayloadTooLarge`, other `400` | bug: alert, no retry |
@@ -893,6 +899,7 @@ classes; the job `notify.push_send` applies the class to the registration row, l
 | `disable` | `disabled_at = now`, `disabled_reason` = `token_invalid`, `topic_mismatch` or `sender_mismatch`; unchanged when the provider names the time since which the token is invalid and the row was created after it (7.1 row `410`) | done | `rejected_token` |
 | `retry` | `failure_count + 1`; only with `push.max_consecutive_failures` above `0`: at that value `disabled_at = now` with `repeated_failures` | retried unless deactivated or past `push.max_age` | `provider_error` |
 | `throttled` | unchanged (the limit is the server's, not the token's) | retried | `throttled` |
+| `paused` | unchanged (the configuration of the server is wrong, not the token) | retried at the end of the pause (the provider's `Retry-After` is what is left of it) unless past `push.max_age` | `rejected_other` |
 | `config_error`, `program_error` | unchanged | dropped (a retry cannot help; the adapter raises its alert) | `rejected_other` |
 
 A Go error of the provider call counts as `retry`. The pause before the next attempt is
@@ -983,9 +990,17 @@ of the triggering transaction and t1 as the `200` of the Fake; the value is held
 measured in operation is stated below.
 
 As built: the operational SLO of push is the provider acceptance (`sli.push_acceptance`,
-`docs/observability/slos.md`); t1 minus t0 is measured only by `perf/push_handoff`, t2 minus t0
-and the confirmation rate per platform are not measured in operation, and the skips `expired` and
-`no_provider` (`bothy.push.skipped`) have no alert rule yet.
+`docs/observability/slos.md`). t1 minus t0 is measured in operation by the histogram
+`bothy.push.handoff.duration` per provider and kind (`bothy.push.kind`): the job
+`notify.push_send` records, for every push the provider accepted, the time from `DueAt` (t0 as
+above) to the answer, retries and pauses included (audit finding srv-notify-3). Its threshold is
+held by the alert `BothyPushHandoffSlow` (ticket: for 30 minutes more than 5 % of the accepted
+pushes above 2.5 s, the bucket bound next above `perf.push_handoff_p95`; the badge sync does not
+count), not yet by a Sloth SLO with an own measurement in `stats_minutes`. The skips `expired`
+and `no_provider` of `bothy.push.skipped` raise the ticket alerts `BothyPushHintsExpired` and
+`BothyPushNoProvider` at the first dropped hint
+([alerting.md](../observability/alerting.md) 3.2). t2 minus t0 and the confirmation rate per
+platform are not measured in operation.
 
 Signal names: `docs/observability/signals.md`. Attributes only provider, kind, result, platform;
 no person, device or thread IDs.
@@ -1123,7 +1138,10 @@ no person, device or thread IDs.
 5. Per registration one job `notify.push_send` (job catalogue in 02, section 12.3) with
    retries according to section 7. HTTP/2 connections to APNs are shared while in use and close after the idle timeout of the egress client (there are no HTTP/2 keepalive pings, so the next send after a quiet period opens a new connection); at most `push.max_concurrent_requests` at the same time.
 
-   As built (M3-19): the job is `notify.push_send` on the queue `delivery`, one per active
+   As built (M3-19; queue since audit finding srv-notify-6): the job is `notify.push_send` on its
+   own queue `push`, whose default of `jobs.queue.push.max_workers` equals the default of
+   `push.max_concurrent_requests`, so a provider that does not answer holds only these workers and
+   never those of the desktop hints, the flushes and webhooks on the queue `delivery`; one per active
    registration of a hint, with only IDs and numbers as arguments (the kind as a fixed code that
    is never renumbered). Step 1, in one transaction: the registration is loaded; gone, deactivated
    or on a device that is no longer active ends the job with `no_registration`; older than
@@ -1269,13 +1287,14 @@ them sends what it configured, but D9 still shows the default of this table (AUD
 | `push.max_age` | `1h` | a notification not yet sent that is older than this is discarded |
 | `push.retry_base` | `2s` | base of the backoff |
 | `push.retry_cap` | `5m` | largest backoff interval |
-| `push.max_concurrent_requests` | `32` | concurrent requests to providers per process |
+| `push.max_concurrent_requests` | `16` | concurrent requests to providers per process; the default equals `jobs.queue.push.max_workers` (02) |
 | `push.registration_field_max_bytes` | `1024` | largest `token` and `app_id` of a push registration in bytes, between 64 and 2048, so a token always fits the unique key `(provider, token)` |
 | `push.apns.team_id` | empty | Apple team ID |
 | `push.apns.key_id` | empty | key ID of the `.p8` key |
 | `push.apns.private_key_ref` | empty | reference to the key in the secret provider |
 | `push.apns.topics` | empty | allowed bundle IDs |
 | `push.apns.jwt_refresh_interval` | `40m` | renewal of the provider JWT, must be between 20 and 60 minutes |
+| `push.apns.config_error_pause` | `5m` | pause of APNs sending in one environment after a configuration error, between 10 seconds and 60 minutes; hints that meet it are retried at its end |
 | `push.apns.retry_5xx_delay` | `15m` | waiting time after `500` or `503` |
 | `push.apns.time_sensitive_enabled` | `false` | `time-sensitive` for `input_needed` |
 | `push.fcm.project_id` | empty | Firebase project |

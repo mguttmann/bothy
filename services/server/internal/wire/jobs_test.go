@@ -39,7 +39,7 @@ func TestJobsConfigBindsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"default": 8, "files": 5, "files_text": 2, "delivery": 16, "maintenance": 2, "privacy": 1}
+	want := map[string]int{"default": 8, "files": 5, "files_text": 2, "delivery": 16, "push": 16, "maintenance": 2, "privacy": 1}
 	if cfg.Schema != "jobs" || cfg.SoftStopTimeout != 20*time.Second || cfg.StatementTimeout <= 0 || len(cfg.MaxWorkers) != len(want) {
 		t.Fatalf("JobsConfig = %+v", cfg)
 	}
@@ -211,8 +211,9 @@ func TestWire_AppDispatchJob(t *testing.T) {
 	}
 }
 
-// TestJobRegistryHasNotifyJobs: the six jobs of notify are on the queue delivery in every role
-// (M3-19, notify.gateway_send M3-23, 02 12.2).
+// TestJobRegistryHasNotifyJobs: notify.push_send is on the queue push, the other five jobs of
+// notify on the queue delivery, in every role (M3-19, notify.gateway_send M3-23, 02 12.2;
+// srv-notify-6).
 func TestJobRegistryHasNotifyJobs(t *testing.T) {
 	t.Parallel()
 	reg, err := wire.NewJobRegistry(&wire.JobModules{RetentionInterval: time.Hour, StatusProbeInterval: time.Minute, TerminalSweepInterval: time.Minute, FilesGCInterval: time.Minute, MessagingPurgeInterval: time.Minute, FilesExtractInterval: time.Hour, PartitionInterval: time.Minute, CleanupInterval: time.Hour, ExpiryInterval: time.Minute,
@@ -221,8 +222,12 @@ func TestJobRegistryHasNotifyJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []string{"notify.push_send", "notify.gateway_send", "notify.coalesce_window", "notify.coalesce_flush", "notify.badge_sync", "notify.badge_sync_hold"} {
-		if q, ok := reg.Queue(kind); !ok || q != jobs.QueueDelivery {
-			t.Errorf("%s: queue %q, %v", kind, q, ok)
+		want := jobs.QueueDelivery
+		if kind == "notify.push_send" {
+			want = jobs.QueuePush
+		}
+		if q, ok := reg.Queue(kind); !ok || q != want {
+			t.Errorf("%s: queue %q, %v; want %q", kind, q, ok, want)
 		}
 	}
 }

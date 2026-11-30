@@ -51,6 +51,11 @@ func WorkInMaintenanceForTest(m *Maintenance) (ran, exempt bool, err error) {
 	return ran, exempt, err
 }
 
+// PendingQueryForTest is the read of LatestPendingTx over River's table in schema.
+func PendingQueryForTest(schema string) string {
+	return pendingQuery(schema, "ORDER BY scheduled_at DESC, id DESC")
+}
+
 // ValidateForTest is Config.validate.
 func ValidateForTest(c Config) error { return c.validate() }
 

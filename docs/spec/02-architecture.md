@@ -1149,13 +1149,18 @@ take neither a counter nor `NOTIFY`. The target `perf.event_commit_min_per_s` ho
 | `default` | short domain jobs | `jobs.queue.default.max_workers` |
 | `files` | scan, thumbnails (CPU, memory) | `jobs.queue.files.max_workers` |
 | `files_text` | transcription, text extraction (long runs) | `jobs.queue.files_text.max_workers` |
-| `delivery` | push, webhooks (network) | `jobs.queue.delivery.max_workers` |
+| `delivery` | webhooks, desktop hints, the window, flush and badge jobs of push (network) | `jobs.queue.delivery.max_workers` |
+| `push` | the provider sends of push (`notify.push_send`, network) | `jobs.queue.push.max_workers` |
 | `maintenance` | cleanup, partitions, checks | `jobs.queue.maintenance.max_workers` |
 | `privacy` | export and erasure | `jobs.queue.privacy.max_workers` |
 
 Reason for separate queues: many thumbnails or a large GDPR export must not delay push
 and webhooks, and slow transcriptions and text extractions must not hold the workers that scan
-new uploads (`files_text`, audit finding srv-files-adapters-12). Imports do not run as a job in
+new uploads (`files_text`, audit finding srv-files-adapters-12). The provider sends of push have
+their own queue `push`, so a provider that does not answer holds only their workers until
+`egress.timeout`, never those of webhooks and desktop hints (audit finding srv-notify-6); its
+default parallelism equals the default of `push.max_concurrent_requests`
+([13-push-notifications.md](13-push-notifications.md) 12). Imports do not run as a job in
 the server, but in the tool `bothy import` through the API ([22-import-migration.md](22-import-migration.md), section 2).
 The scan and processing jobs of imported files stand on the queue `files` with the lowest River
 job priority, while every other job keeps the default (highest) priority: a worker fetches the
@@ -1165,12 +1170,12 @@ without a separate queue ([12-files.md](12-files.md) 11).
 In maintenance mode (`server.maintenance_mode = read_only`,
 [ADR 0065](../adr/0065-maintenance-mode-read-only.md)) the `worker` processes only the consumers
 `push` and `webhooks` ([ADR 0051](../adr/0051-worker-consumers-of-the-event-log-with-a-cursor.md)),
-the queue `delivery` and the job `runs.cancel_timeout`; their transactions are exempt from the
+the queues `delivery` and `push` and the job `runs.cancel_timeout`; their transactions are exempt from the
 read-only Unit of Work. All other queues and periodic jobs pause and only continue
 after the restart without the mode, or, during a move, on the target from the copied state.
 Reason: every other job would write state that would be missing on the target.
-As built (M7-08): the job runtime fetches only from the queues `delivery` and `maintenance`,
-registers no periodic job and runs the kinds of the queue `delivery` and `runs.cancel_timeout`
+As built (M7-08): the job runtime fetches only from the queues `delivery`, `push` and `maintenance`,
+registers no periodic job and runs the kinds of the queues `delivery` and `push` and `runs.cancel_timeout`
 with `txn.WithWriteInMaintenance`; a job of another kind on the queue `maintenance` is held with
 River's snooze for `server.maintenance_retry_after` without using an attempt (`jobs.Maintenance`).
 The consumers run over a unit of work that is always exempt (`txn.ExemptInMaintenance`). Every
@@ -1189,7 +1194,7 @@ maintenance` (`pg.UnitConfig.ReadOnly`).
 | `files.cleanup_pending` | `files` | periodic every `file.gc_interval` and at worker start: expiry of open sessions, never attached files, failed and blocked rows, catch-up of purges, temporary files of the file system driver, deletion backlog (M3-08) | `maintenance` | 12 |
 | `files.purge_objects` | `files` | `InsertTx` when a file is deleted or becomes failed or blocked; caught up by `files.cleanup_pending` (M3-08) | `maintenance` | 12, 20 |
 | `messaging.purge_deleted` | `messaging` | periodic every `chat.delete_purge_interval` and at worker start (addendum of 2026-11-01): for every space, channel and thread deleted before now minus `chat.delete_undo_window` and not purged, oldest first, deletes its messages through the deletion path of 20 4.2 without an actor, each in its own transaction, in batches of `retention.batch_size`, then clears its thread titles and channel topics and sets `purged_at` through `chat.Purges`; idempotent, a stopped run is resumed by the next. Every run first releases the project bindings of purged forums and of the forums of purged spaces that no folder move waits for, also those purged before the release existed, and the purge of a channel or space releases them in its own transaction (addendum of 2026-11-02, FIX-delete-releases-binding) | `maintenance` | 03, 20 |
-| `notify.push_send` | `notify` | consumer `push` (one job per active registration of a hint), the flush `notify.coalesce_flush` and the badge sync `notify.badge_sync`; a retry inserts the same args with the next attempt (M3-19) | `delivery` | 13 |
+| `notify.push_send` | `notify` | consumer `push` (one job per active registration of a hint), the flush `notify.coalesce_flush` and the badge sync `notify.badge_sync`; a retry inserts the same args with the next attempt (M3-19) | `push` | 13 |
 | `notify.gateway_send` | `notify` | consumer `push` (gateway route of a hint) and the flush `notify.coalesce_flush`: one unique job per hint and recipient, which publishes `notification.created` after the commit (M3-23) | `delivery` | 13 |
 | `notify.coalesce_window` | `notify` | consumer `push` or the flush `notify.coalesce_flush`: a send that opens a bundling window inserts it unique per (recipient, thread, window end), scheduled at the window end; its handler does nothing (13 4.5, M3-19) | `delivery` | 13 |
 | `notify.coalesce_flush` | `notify` | consumer `push`: the first `message` hint collected in an open window inserts it unique, scheduled at the window end; it sends the unread count or nothing (13 4.5, M3-19) | `delivery` | 13 |
@@ -1782,6 +1787,7 @@ the limits of outbound calls (`egress.*`) are listed in [19-security.md](19-secu
 | `jobs.queue.files.max_workers` | Server | `2` | parallelism `files` |
 | `jobs.queue.files_text.max_workers` | Server | `2` | parallelism `files_text` |
 | `jobs.queue.delivery.max_workers` | Server | `16` | parallelism `delivery` |
+| `jobs.queue.push.max_workers` | Server | `16` | parallelism `push`; the default equals `push.max_concurrent_requests` |
 | `jobs.queue.maintenance.max_workers` | Server | `2` | parallelism `maintenance` |
 | `jobs.queue.privacy.max_workers` | Server | `1` | parallelism `privacy` |
 | `shutdown.drain_delay` | Server | `5s` | waiting after `ready = false` |

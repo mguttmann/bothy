@@ -72,12 +72,19 @@ func (m minter) mint(ctx context.Context, now time.Time) (tok, errType string, e
 	return tok, "", nil
 }
 
+// appleMinRefresh is Apple's lower bound between two provider JWTs of one key (13 5.1): a new
+// JWT earlier than this after the last one risks 429 TooManyProviderTokenUpdates.
+const appleMinRefresh = 20 * time.Minute
+
 // envState is the JWT cache and the pause of one environment (Design note 4 of brief M3-20).
 // Its mutex guards every field, and JWT creation happens under it, so parallel sends wait for one
 // creation; no lock is held during a request.
 type envState struct {
 	env      string
 	interval time.Duration
+	// pauseFor is push.apns.config_error_pause, the length of a pause after a configuration
+	// error, independent of the JWT interval (srv-notify-4).
+	pauseFor time.Duration
 	mint     minter
 	log      *slog.Logger
 
@@ -98,6 +105,10 @@ type envState struct {
 // acquire returns the JWT for a send at now. probe is true when this send is the one probe after
 // a pause. errPaused means the environment is paused (no request, no log); any other error is a
 // configuration error that started a pause and was logged.
+//
+// A JWT is created when there is none, when it is one interval old, and for the probe when it
+// is at least appleMinRefresh old, so the probe reads the key again (a rotated key takes effect)
+// without ever creating JWTs faster than Apple allows; a younger JWT is probed as it is.
 func (s *envState) acquire(ctx context.Context, now time.Time) (tok string, probe bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -107,7 +118,7 @@ func (s *envState) acquire(ctx context.Context, now time.Time) (tok string, prob
 		}
 		probe = true
 	}
-	if s.jwt == "" || !now.Before(s.created.Add(s.interval)) {
+	if s.jwt == "" || !now.Before(s.created.Add(s.interval)) || (probe && !now.Before(s.created.Add(appleMinRefresh))) {
 		if err := s.createLocked(ctx, now); err != nil {
 			return "", false, err
 		}
@@ -186,6 +197,17 @@ func (s *envState) settle(ctx context.Context, probe, configErr bool, errType st
 	}
 }
 
+// pausedFor reports whether the environment is paused at now and what is left of the pause;
+// zero while the probe after the pause is out.
+func (s *envState) pausedFor(now time.Time) (time.Duration, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pausedUntil.IsZero() {
+		return 0, false
+	}
+	return max(s.pausedUntil.Sub(now), 0), true
+}
+
 // abandonProbe ends a probe that got no answer (a transport error): the pause stays, and the
 // next send probes again with the same token while it is valid.
 func (s *envState) abandonProbe() {
@@ -194,10 +216,15 @@ func (s *envState) abandonProbe() {
 	s.probing = false
 }
 
-// pauseLocked starts a pause of one interval, drops the JWT and writes one Error record; keyErr
-// selects the message that names push.apns.private_key_ref.
+// pauseLocked starts a pause of push.apns.config_error_pause and writes one Error record; keyErr
+// (the key could not be used, so there is no new JWT) drops the JWT and selects the message that
+// names push.apns.private_key_ref. Any other configuration error keeps the JWT, so the probe
+// creates a new one only by the rules of acquire.
 func (s *envState) pauseLocked(ctx context.Context, now time.Time, keyErr bool, errType string) {
-	s.pausedUntil, s.jwt, s.probing = now.Add(s.interval), "", false
+	s.pausedUntil, s.probing = now.Add(s.pauseFor), false
+	if keyErr {
+		s.jwt = ""
+	}
 	attrs := []any{slog.String(attr.PushProvider, providerName), slog.String(attr.ErrorType, errType)}
 	if keyErr {
 		s.log.ErrorContext(ctx, msgKeyUnavailable, attrs...)
