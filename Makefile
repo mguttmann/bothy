@@ -181,7 +181,7 @@ TOOLS_SOURCE_TESTS := ci/tests/test_product_name_places.py docs/tests/test_confi
         runners-check release-pins install-options tofu-check tofu-vm-test templates-check commitlint fragments-check changelog-preview \
         review labels-check labels-sync tools-lock release-build release-prep release-trial scancode install-test clean \
         codegen-check arch register-check migrations-lint migrations-lock sql-visibility flag-check perf bench-search ops-check signal-check \
-        image image-test postgres-image postgres-image-test apps-platform runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
+        print-image image image-test postgres-image postgres-image-test apps-platform runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
         e2e-desktop-terminal perf-desktop-terminal terminal-stack demo demo-e2e showcase
 
 help: ## Show the targets
@@ -994,6 +994,9 @@ IMAGE_OCI ?= .cache/image/bothy-server.oci.tar
 IMAGE_BUILDER ?=
 image_build = docker buildx build $(if $(IMAGE_BUILDER),--builder '$(IMAGE_BUILDER)') --file services/server/Dockerfile \
   --build-arg VERSION='$(SERVER_VERSION)' --build-arg REVISION="$$rev"
+
+print-image: ## Print the reference `make image` loads, IMAGE_NAME:IMAGE_TAG (read by infra/compose/lib.sh)
+	@echo '$(IMAGE_NAME):$(IMAGE_TAG)'
 
 image: ## Build bothy-server for IMAGE_PLATFORMS into IMAGE_OCI and load the host platform as IMAGE_NAME:IMAGE_TAG
 	@docker buildx version >/dev/null 2>&1 || { echo "image: docker buildx is required (Docker with the buildx plugin, CONTRIBUTING.md)" >&2; exit 1; }
