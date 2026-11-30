@@ -153,7 +153,8 @@ modules, the partition maintenance); the step `log_tail` (api and all, after `ro
 log tail, waits until it has read the head and registers the stop step `event_tail` in
 `lifecycle.PhaseEventTail`; a tail that fails later calls `Runner.Fail` (exit code 1). The step
 `jobs` builds the job registry with `sync.partition_maintenance` (`NewJobRegistry(&JobModules{})`,
-queue `maintenance`, every `sync.partition_maintenance_interval`, `RunOnStart`).
+queue `maintenance`, every `sync.partition_maintenance_interval`, `RunOnStart`); the use case runs
+behind `headroomRecorder`, which records the gauge `bothy.event.partition.headroom` (#748).
 `MigrateUpSteps(pool, fsys, MigrateUpConfig{}, result)` adds the after-step
 `event_log_partitions` (the same maintenance with the configured values, upgrade.md rule M10);
 `MigrationSteps`, which `pgtest.WithSteps` uses, does not, so test databases have no partitions.

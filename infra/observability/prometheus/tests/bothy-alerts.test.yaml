@@ -591,6 +591,29 @@ tests:
         alertname: BothyJobFinallyFailed
         exp_alerts: []
 
+  # The gauge counts partitions of sync.event_log_partition_size (signals.md 4.2): exactly one
+  # partition left is quiet, just below it fires at once (no `for`).
+  - name: BothyEventLogHeadroomLow fires below one partition of headroom
+    interval: 1m
+    input_series:
+      - series: 'bothy_event_partition_headroom{job="bothy/bothy-server"}'
+        values: '3 1 0.99 0.99'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: BothyEventLogHeadroomLow
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: BothyEventLogHeadroomLow
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: BothyEventLogHeadroomLow
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "event_log has less than one partition of free sequence numbers left; writes fail once it is used up."
+              runbook_url: "docs/observability/alerting.md#bothyeventlogheadroomlow"
+
   # ---- bothy-data -------------------------------------------------------------------------
 
   # Every kind reports a value in the two threshold cases: a kind without one fires too (the
