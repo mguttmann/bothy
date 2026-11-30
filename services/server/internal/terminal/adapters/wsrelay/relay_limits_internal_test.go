@@ -536,3 +536,37 @@ func TestRelayLimits_FailedEndKeepsProgress(t *testing.T) {
 		t.Fatalf("bytes_in %d over the progress writes after a failed end, want %d (writes %v)", in, want, uc.okWritten)
 	}
 }
+
+// TestRelay_CountersReadConsumedTakes (srv-terminal-7, D-M2-46-22): the end path reads the live
+// counts without taking them, so a rolled-back end finds them again; Consumed takes the committed
+// counts after the commit and never goes below zero when a progress write took them meanwhile.
+func TestRelay_CountersReadConsumedTakes(t *testing.T) {
+	t.Parallel()
+	r, _, timers := limitRelay(t)
+	t0 := timers.Clock.Now()
+	id := ids.New()
+	r.Expect(app.Expectation{SessionID: id, HostID: ids.New(), DeviceID: ids.New(), Deadline: t0.Add(farDeadline), Started: true})
+	r.mu.Lock()
+	s := r.slots[id]
+	s.in, s.out, s.lastInput = 10, 5, t0
+	r.mu.Unlock()
+
+	want := app.Counts{In: 10, Out: 5, LastInput: t0}
+	if c := r.Counters(id); c != want {
+		t.Fatalf("counters %+v, want %+v", c, want)
+	}
+	if c := r.Counters(id); c != want {
+		t.Fatalf("a second read %+v: the first one took the counts", c)
+	}
+	r.mu.Lock()
+	s.in += 3 // a frame after the end read the counts
+	r.mu.Unlock()
+	r.Consumed(id, want)
+	if c := r.Counters(id); c != (app.Counts{In: 3}) {
+		t.Fatalf("after Consumed %+v, want the 3 bytes after the read", c)
+	}
+	r.Consumed(id, want) // a progress write took them first: nothing goes below zero
+	if c := r.Counters(id); c != (app.Counts{}) {
+		t.Fatalf("after a second Consumed %+v, want zero", c)
+	}
+}

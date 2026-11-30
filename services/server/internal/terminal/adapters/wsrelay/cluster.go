@@ -65,15 +65,17 @@ type Hub struct {
 	links    *Links
 	relay    *Relay
 	clk      clock.Clock
+	timers   app.Timers
 	gen      *ids.Generator
 	presence *domain.PresenceView
 	log      *slog.Logger
 }
 
 // NewHub returns the hub over the registry of control connections and the relay of this process
-// and binds itself to the registry. clk nil means clock.System(), log nil slog.Default(). Errors:
-// a missing collaborator or, with Multi, a window or probe below 1.
-func NewHub(cfg ClusterConfig, uc ClusterUseCases, links *Links, relay *Relay, clk clock.Clock, log *slog.Logger) (*Hub, error) {
+// and binds itself to the registry. clk nil means clock.System(), timers nil app.RealTimers (the
+// end of the probation of a new connection runs on them, srv-terminal-11), log nil
+// slog.Default(). Errors: a missing collaborator or, with Multi, a window or probe below 1.
+func NewHub(cfg ClusterConfig, uc ClusterUseCases, links *Links, relay *Relay, clk clock.Clock, timers app.Timers, log *slog.Logger) (*Hub, error) {
 	if uc == nil || links == nil || relay == nil {
 		return nil, errors.New("wsrelay: NewHub needs the use cases, the registry and the relay")
 	}
@@ -84,10 +86,13 @@ func NewHub(cfg ClusterConfig, uc ClusterUseCases, links *Links, relay *Relay, c
 	if clk == nil {
 		clk = clock.System()
 	}
+	if timers == nil {
+		timers = app.RealTimers{}
+	}
 	if log == nil {
 		log = slog.Default()
 	}
-	h := &Hub{cfg: cfg, uc: uc, links: links, relay: relay, clk: clk, gen: ids.NewGenerator(clk, rand.Reader),
+	h := &Hub{cfg: cfg, uc: uc, links: links, relay: relay, clk: clk, timers: timers, gen: ids.NewGenerator(clk, rand.Reader),
 		presence: domain.NewPresenceView(), log: log}
 	links.bindHub(h)
 	if cfg.Multi {
@@ -226,7 +231,7 @@ func (h *Hub) holdOpen(k *link, hostID ids.ID, cmd app.SessionOpen) bool {
 	if wait <= 0 {
 		return false
 	}
-	time.AfterFunc(wait, func() {
+	h.timers.AfterFunc(wait, func() {
 		if !h.links.current(k) || k.isClosing() {
 			return
 		}

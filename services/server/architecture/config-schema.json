@@ -6087,6 +6087,30 @@
       "doc": "Buffer of the relay per direction and session, in bytes of queued messages."
     },
     {
+      "name": "terminal.relay_ping_interval",
+      "env": "BOTHY_TERMINAL__RELAY_PING_INTERVAL",
+      "kind": "duration",
+      "default": "30s",
+      "required": false,
+      "enum": [],
+      "min": "1s",
+      "max": "",
+      "chapter": "24-terminal.md",
+      "doc": "The relay sends a WebSocket ping on each device stream and host data connection after this long since the last one."
+    },
+    {
+      "name": "terminal.relay_pong_timeout",
+      "env": "BOTHY_TERMINAL__RELAY_PONG_TIMEOUT",
+      "kind": "duration",
+      "default": "20s",
+      "required": false,
+      "enum": [],
+      "min": "1s",
+      "max": "",
+      "chapter": "24-terminal.md",
+      "doc": "Without the pong of a relay ping within this long the connection counts as closed by its peer (a started session detaches); must be longer than terminal.relay_stall_timeout."
+    },
+    {
       "name": "terminal.relay_stall_timeout",
       "env": "BOTHY_TERMINAL__RELAY_STALL_TIMEOUT",
       "kind": "duration",

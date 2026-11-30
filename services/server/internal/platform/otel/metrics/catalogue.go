@@ -675,6 +675,16 @@ var (
 		Description: "Relay connections whose counterpart did not arrive before terminal.open_timeout.",
 		Attrs:       []Attr{{Key: "bothy.terminal.side", Values: []string{"client", "host"}}},
 	}
+	// TerminalRelayCallbackFailures is bothy.terminal.relay.callback_failures (4.3a,
+	// srv-terminal-4): one failed call of the relay into the use cases of the terminal module, by
+	// the name of the callback; a failed state callback is retried, so one outage counts every
+	// attempt.
+	TerminalRelayCallbackFailures = Spec{
+		Name: "bothy.terminal.relay.callback_failures", Kind: KindCounter, Unit: "{call}",
+		Description: "Failed calls of the terminal relay into the use cases, by callback.",
+		Attrs: []Attr{{Key: "bothy.terminal.callback", Values: []string{"activate", "detach", "host_lost", "open_failed",
+			"opening_timed_out", "counters", "end", "session_state", "session_end", "session_paired"}}},
+	}
 	// RunCost is bothy.run.cost (4.3, M2-22): the amount of each booked cost entry in currency
 	// units (amount_micros divided by one million), counted after the commit of the unit of work
 	// that booked it. bothy.currency is the ISO 4217 code of the entry (SourceCurrencies).
@@ -798,7 +808,7 @@ func All() []Spec {
 		StorageVolumeFree, StorageVolumeSize,
 		AuditVerifyFailures, AuditVerifyLastSuccess, TelemetryDropped, SecretsRefreshFailures,
 		ClientMetricsDiscarded,
-		TerminalRelayUnpaired, TerminalSessionsActive, TerminalSessionsClosed, TerminalHostsConnected,
+		TerminalRelayUnpaired, TerminalRelayCallbackFailures, TerminalSessionsActive, TerminalSessionsClosed, TerminalHostsConnected,
 		TerminalComputerRelayBytes, TerminalComputerRelayMessages,
 	}, Client()...)
 }

@@ -105,6 +105,8 @@ type TerminalStreamsConfig struct {
 	OwnerAccountMaxSessionDuration time.Duration `config:"terminal.owner_account_max_session_duration"`
 	BufferMaxBytes                 int           `config:"terminal.relay_buffer_max_bytes"`
 	StallTimeout                   time.Duration `config:"terminal.relay_stall_timeout"`
+	PingInterval                   time.Duration `config:"terminal.relay_ping_interval"`
+	PongTimeout                    time.Duration `config:"terminal.relay_pong_timeout"`
 	MaxFrameBytes                  int           `config:"sync.ws_max_frame_bytes"`
 	MaxJSONDepth                   int           `config:"http.max_json_depth"`
 	// ComputerOpenTimeout is computer.open_timeout and WriteTimeout gateway.write_timeout, the
@@ -191,7 +193,7 @@ func NewTerminalStreams(cfg TerminalStreamsConfig, t *Terminal, hc *HostControl,
 	windows := domain.Windows{Idle: cfg.IdleTimeout, IdleGrace: cfg.IdleGrace, MaxDuration: cfg.MaxSessionDuration, DetachGrace: cfg.DetachGrace,
 		OpenTimeout: cfg.OpenTimeout, OwnerDetachGrace: cfg.OwnerAccountDetachGrace, OwnerMaxDuration: cfg.OwnerAccountMaxSessionDuration}
 	relay, err := wsrelay.NewRelay(wsrelay.RelayConfig{BufferMaxBytes: cfg.BufferMaxBytes, StallTimeout: cfg.StallTimeout, OpenTimeout: cfg.OpenTimeout, Multi: d.Multi,
-		Windows: windows, Metrics: t.Service.Instruments()}, t.Service, hc.Links, d.Timers, d.Clock, d.Log)
+		Windows: windows, Metrics: t.Service.Instruments(), PingInterval: cfg.PingInterval, PongTimeout: cfg.PongTimeout}, t.Service, hc.Links, d.Timers, d.Clock, d.Log)
 	if err != nil {
 		return nil, err
 	}
