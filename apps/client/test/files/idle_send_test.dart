@@ -103,14 +103,18 @@ void main() {
         }
       });
     });
+    const idle = Duration(milliseconds: 400);
     final watch = Stopwatch()..start();
     await _put(
       store(),
       server,
       Uint8List(size),
-      const Duration(milliseconds: 400),
+      idle,
     ).timeout(const Duration(seconds: 60));
-    expect(watch.elapsed, greaterThan(const Duration(milliseconds: 1200)));
+    // The part took well over the idle bound in total and was not cut. How far over depends
+    // on the chunk size the platform's socket reads (about 1.1 s on Linux, more on macOS), so
+    // the check asks for twice the bound, not a fixed time.
+    expect(watch.elapsed, greaterThan(idle * 2));
   });
 
   test('the object store client ends an answer that never comes', () async {
