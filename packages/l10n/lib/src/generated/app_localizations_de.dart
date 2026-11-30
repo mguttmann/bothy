@@ -2560,10 +2560,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get adminPeopleGroupAll => 'Alle Gruppen';
 
   @override
-  String get adminPeopleGroupNote =>
-      'Der Gruppenfilter wirkt nur auf die auf dieser Seite geladenen Personen.';
-
-  @override
   String get adminPeopleEmpty => 'Keine Person passt.';
 
   @override
@@ -7237,7 +7233,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get instanceProviderGroupsClaimHelp =>
-      'Ohne Gruppen-Claim werden keine Gruppen abgeglichen.';
+      'Ohne Gruppen-Claim werden keine Gruppen abgeglichen. Mitglieder kommen nur in Gruppen, die unter Gruppen für diesen Anbieter angelegt sind, eine je Claim-Wert.';
 
   @override
   String get instanceProviderLoginHeader => 'Anmelde-Header';
@@ -12366,4 +12362,63 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'Die Abrechnungsquelle ist unbekannt';
+
+  @override
+  String get adminGroupSourceLocal => 'Mitglieder hier pflegen';
+
+  @override
+  String get adminGroupSourceProvider => 'Vom Anmeldeanbieter';
+
+  @override
+  String get adminGroupProvider => 'Anmeldeanbieter';
+
+  @override
+  String get adminGroupClaimValue => 'Claim-Wert';
+
+  @override
+  String get adminGroupClaimValueHelp =>
+      'Der Wert, den der Anbieter in seinem Gruppen-Claim sendet, zum Beispiel die Objekt-ID der Gruppe in Entra. Der Anbieter verwaltet die Mitglieder.';
+
+  @override
+  String get adminSubjectGrantsEmpty => 'Keine direkten Freigaben.';
+
+  @override
+  String get adminPersonGrantsGroupsNote =>
+      'Freigaben über eine Gruppe stehen auf der Seite der Gruppe.';
+
+  @override
+  String adminGroupDeleteGrants(String grants) {
+    return 'Diese Freigaben enden damit:\n$grants';
+  }
+
+  @override
+  String get adminPersonEditProfile => 'Profil bearbeiten';
+
+  @override
+  String adminPersonProfileTitle(String name) {
+    return 'Profil von $name bearbeiten';
+  }
+
+  @override
+  String get adminPersonProfileBody =>
+      'Der neue Anzeigename erscheint überall, wo die Person vorkommt.';
+
+  @override
+  String stepUpPurposeUpdatePerson(String name) {
+    return 'Profil von $name ändern';
+  }
+
+  @override
+  String adminPersonProfileSaved(String name) {
+    return 'Das Profil von $name wurde gespeichert.';
+  }
+
+  @override
+  String get adminDayPick => 'Tag wählen';
+
+  @override
+  String get adminDayInPast => 'Wähle heute oder einen späteren Tag.';
+
+  @override
+  String get adminPersonProfileSave => 'Speichern';
 }

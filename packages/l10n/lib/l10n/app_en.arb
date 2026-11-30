@@ -3635,10 +3635,6 @@
   "@adminPeopleGroupAll": {
     "description": "Choice of the group filter that shows everybody."
   },
-  "adminPeopleGroupNote": "The group filter applies only to the people loaded on this page.",
-  "@adminPeopleGroupNote": {
-    "description": "Note below the filters while a group filter is active; the server has no group filter for people."
-  },
   "adminPeopleEmpty": "No person matches.",
   "@adminPeopleEmpty": {
     "description": "Text of the people list when nobody matches."
@@ -10984,7 +10980,7 @@
   "@instanceProviderGroupsClaim": {
     "description": "Label of the group claim."
   },
-  "instanceProviderGroupsClaimHelp": "Without a group claim, groups are not synchronized.",
+  "instanceProviderGroupsClaimHelp": "Without a group claim, groups are not synchronized. Members come only into the groups created for this provider under Groups, one per claim value.",
   "@instanceProviderGroupsClaimHelp": {
     "description": "Helper text of the group claim."
   },
@@ -18284,5 +18280,93 @@
   "agentDegradedBillingEvidenceUnknown": "The billing source is unknown",
   "@agentDegradedBillingEvidenceUnknown": {
     "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
+  },
+  "adminGroupSourceLocal": "Members added here",
+  "@adminGroupSourceLocal": {
+    "description": "Choice in Create group: the owner adds and removes the members."
+  },
+  "adminGroupSourceProvider": "From login provider",
+  "@adminGroupSourceProvider": {
+    "description": "Choice in Create group: the group claim of a login provider manages the members (08 3.4)."
+  },
+  "adminGroupProvider": "Login provider",
+  "@adminGroupProvider": {
+    "description": "Picker of the login provider of a group created from a group claim."
+  },
+  "adminGroupClaimValue": "Claim value",
+  "@adminGroupClaimValue": {
+    "description": "Field of the group claim value of a group created from a login provider."
+  },
+  "adminGroupClaimValueHelp": "The value the provider sends in its group claim, for example the object ID of the group in Entra. The provider manages the members.",
+  "@adminGroupClaimValueHelp": {
+    "description": "Help below the claim value field in Create group."
+  },
+  "adminSubjectGrantsEmpty": "No direct access grants.",
+  "@adminSubjectGrantsEmpty": {
+    "description": "Empty grants section of a person or a group."
+  },
+  "adminPersonGrantsGroupsNote": "Access grants through a group show on the page of the group.",
+  "@adminPersonGrantsGroupsNote": {
+    "description": "Note below the grants section of a person."
+  },
+  "adminGroupDeleteGrants": "These access grants end with it:\n{grants}",
+  "@adminGroupDeleteGrants": {
+    "description": "Part of the delete dialog of a group: the grants of the group, one per line.",
+    "placeholders": {
+      "grants": {
+        "type": "String",
+        "example": "Space Support: Trigger agents"
+      }
+    }
+  },
+  "adminPersonEditProfile": "Edit profile",
+  "@adminPersonEditProfile": {
+    "description": "Button in a person's detail that changes the profile (updateUser)."
+  },
+  "adminPersonProfileTitle": "Edit the profile of {name}",
+  "@adminPersonProfileTitle": {
+    "description": "Title of the dialog that changes another person's profile.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
+  },
+  "adminPersonProfileBody": "The new display name shows wherever the person appears.",
+  "@adminPersonProfileBody": {
+    "description": "Body of the dialog that changes another person's profile."
+  },
+  "stepUpPurposeUpdatePerson": "Change the profile of {name}",
+  "@stepUpPurposeUpdatePerson": {
+    "description": "Purpose of the step-up of updateUser.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sam (@sam)"
+      }
+    }
+  },
+  "adminPersonProfileSaved": "The profile of {name} was saved.",
+  "@adminPersonProfileSaved": {
+    "description": "Notice after another person's profile was changed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
+  },
+  "adminDayPick": "Pick a day",
+  "@adminDayPick": {
+    "description": "Button next to a typed day that opens the date picker."
+  },
+  "adminDayInPast": "Pick today or a later day.",
+  "@adminDayInPast": {
+    "description": "Error below the last day of a membership or an access grant when the day lies in the past."
+  },
+  "adminPersonProfileSave": "Save",
+  "@adminPersonProfileSave": {
+    "description": "Confirming button of the dialog that changes another person's profile."
   }
 }

@@ -37,6 +37,7 @@ export 'status_fake.dart';
 /// The changing calls of this fake and whether 05 gives their action step-up.
 const Map<String, bool> stepUpOf = {
   'createPerson': true,
+  'updatePerson': true,
   'disablePerson': true,
   'enablePerson': true,
   'newEnrollmentCode': true,
@@ -491,6 +492,24 @@ class FakeAdminRepository
   }
 
   @override
+  Future<AdminPerson> updatePerson(
+    String userId, {
+    required String displayName,
+    required String purpose,
+  }) async {
+    await _change('updatePerson', '$userId $displayName', purpose);
+    final p = peopleById[userId]!;
+    return peopleById[userId] = AdminPerson(
+      id: p.id,
+      handle: p.handle,
+      displayName: displayName,
+      status: p.status,
+      isOwner: p.isOwner,
+      createdAt: p.createdAt,
+    );
+  }
+
+  @override
   Future<PersonCreated> createPerson({
     required String handle,
     required String displayName,
@@ -750,6 +769,7 @@ class FakeAdminRepository
     name: g.name,
     description: g.description,
     memberCount: membersById[g.id]?.length ?? 0,
+    fromProvider: g.fromProvider,
   );
 
   @override
@@ -774,8 +794,14 @@ class FakeAdminRepository
     String name, {
     required String description,
     required String purpose,
+    String? providerId,
+    String? externalRef,
   }) async {
-    await _change('createGroup', name, purpose);
+    await _change(
+      'createGroup',
+      [name, ?providerId, ?externalRef].join(' '),
+      purpose,
+    );
     final id = name.toLowerCase();
     membersById[id] = [];
     return groupsById[id] = AdminGroup(
@@ -783,6 +809,7 @@ class FakeAdminRepository
       name: name,
       description: description,
       memberCount: 0,
+      fromProvider: providerId != null,
     );
   }
 

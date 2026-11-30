@@ -36,7 +36,7 @@ class GrantsList extends StatefulWidget {
     required this.repository,
     required this.onTarget,
     this.targetKey,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.onChanged,
     this.onViewAs,

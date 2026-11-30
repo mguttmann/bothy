@@ -2542,10 +2542,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPeopleGroupAll => 'All groups';
 
   @override
-  String get adminPeopleGroupNote =>
-      'The group filter applies only to the people loaded on this page.';
-
-  @override
   String get adminPeopleEmpty => 'No person matches.';
 
   @override
@@ -7203,7 +7199,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get instanceProviderGroupsClaimHelp =>
-      'Without a group claim, groups are not synchronized.';
+      'Without a group claim, groups are not synchronized. Members come only into the groups created for this provider under Groups, one per claim value.';
 
   @override
   String get instanceProviderLoginHeader => 'Login header';
@@ -12295,4 +12291,63 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'The billing source is unknown';
+
+  @override
+  String get adminGroupSourceLocal => 'Members added here';
+
+  @override
+  String get adminGroupSourceProvider => 'From login provider';
+
+  @override
+  String get adminGroupProvider => 'Login provider';
+
+  @override
+  String get adminGroupClaimValue => 'Claim value';
+
+  @override
+  String get adminGroupClaimValueHelp =>
+      'The value the provider sends in its group claim, for example the object ID of the group in Entra. The provider manages the members.';
+
+  @override
+  String get adminSubjectGrantsEmpty => 'No direct access grants.';
+
+  @override
+  String get adminPersonGrantsGroupsNote =>
+      'Access grants through a group show on the page of the group.';
+
+  @override
+  String adminGroupDeleteGrants(String grants) {
+    return 'These access grants end with it:\n$grants';
+  }
+
+  @override
+  String get adminPersonEditProfile => 'Edit profile';
+
+  @override
+  String adminPersonProfileTitle(String name) {
+    return 'Edit the profile of $name';
+  }
+
+  @override
+  String get adminPersonProfileBody =>
+      'The new display name shows wherever the person appears.';
+
+  @override
+  String stepUpPurposeUpdatePerson(String name) {
+    return 'Change the profile of $name';
+  }
+
+  @override
+  String adminPersonProfileSaved(String name) {
+    return 'The profile of $name was saved.';
+  }
+
+  @override
+  String get adminDayPick => 'Pick a day';
+
+  @override
+  String get adminDayInPast => 'Pick today or a later day.';
+
+  @override
+  String get adminPersonProfileSave => 'Save';
 }

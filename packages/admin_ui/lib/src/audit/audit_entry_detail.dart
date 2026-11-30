@@ -14,24 +14,31 @@ import 'package:l10n/l10n.dart';
 import 'audit_filters.dart' show auditResultText;
 import 'audit_repository.dart';
 
+/// The action IDs that have a label in `l10n`, with their labels: the known actions the
+/// action filter offers besides the loaded ones (finding admin-ui-access-audit-stats-13).
+final Map<String, String Function(AppLocalizations l)> _actionLabels = {
+  'audit.read': (l) => l.auditActionAuditRead,
+  'audit.verify': (l) => l.auditActionAuditVerify,
+  'grant.create': (l) => l.auditActionGrantCreate,
+  'grant.revoke': (l) => l.auditActionGrantRevoke,
+  'owner.add': (l) => l.auditActionOwnerAdd,
+  'owner.remove': (l) => l.auditActionOwnerRemove,
+  'user.create': (l) => l.auditActionUserCreate,
+  'user.disable': (l) => l.auditActionUserDisable,
+  'user.enable': (l) => l.auditActionUserEnable,
+  'device.approve': (l) => l.auditActionDeviceApprove,
+  'device.revoke': (l) => l.auditActionDeviceRevoke,
+  'group.create': (l) => l.auditActionGroupCreate,
+  'auth.step_up': (l) => l.auditActionStepUp,
+};
+
+/// The action IDs that have a label in `l10n`, sorted.
+List<String> get auditLabelledActions => _actionLabels.keys.toList()..sort();
+
 /// The translated label of the action [id] where `l10n` has one, else null (the screen then
 /// shows the ID alone; brief M4-29 Design note 1).
-String? auditActionLabel(AppLocalizations l, String id) => switch (id) {
-  'audit.read' => l.auditActionAuditRead,
-  'audit.verify' => l.auditActionAuditVerify,
-  'grant.create' => l.auditActionGrantCreate,
-  'grant.revoke' => l.auditActionGrantRevoke,
-  'owner.add' => l.auditActionOwnerAdd,
-  'owner.remove' => l.auditActionOwnerRemove,
-  'user.create' => l.auditActionUserCreate,
-  'user.disable' => l.auditActionUserDisable,
-  'user.enable' => l.auditActionUserEnable,
-  'device.approve' => l.auditActionDeviceApprove,
-  'device.revoke' => l.auditActionDeviceRevoke,
-  'group.create' => l.auditActionGroupCreate,
-  'auth.step_up' => l.auditActionStepUp,
-  _ => null,
-};
+String? auditActionLabel(AppLocalizations l, String id) =>
+    _actionLabels[id]?.call(l);
 
 /// The resource of [entry] as its kind and ID (the `AuditEvent` carries no name), or an
 /// empty text without a resource.

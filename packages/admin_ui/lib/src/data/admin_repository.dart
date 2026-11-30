@@ -330,6 +330,14 @@ abstract interface class AdminRepository
   /// One person (`getUser`).
   Future<AdminPerson> person(String userId);
 
+  /// Changes the display name of another person [userId] to [displayName] (`updateUser`,
+  /// 05 `user.update` with step-up).
+  Future<AdminPerson> updatePerson(
+    String userId, {
+    required String displayName,
+    required String purpose,
+  });
+
   /// Creates a person (`createUser`); with [localAccount] the answer carries the enrollment
   /// code of the first login, shown once.
   Future<PersonCreated> createPerson({
@@ -430,11 +438,15 @@ abstract interface class AdminRepository
   /// One group (`getGroup`).
   Future<AdminGroup> group(String groupId);
 
-  /// Creates a group (`createGroup`).
+  /// Creates a group (`createGroup`). With [providerId] and [externalRef] the group has the
+  /// source `oidc_claim`: the group claim value [externalRef] of the login provider
+  /// [providerId] manages its members (08 3.4); without them it is a local group.
   Future<AdminGroup> createGroup(
     String name, {
     required String description,
     required String purpose,
+    String? providerId,
+    String? externalRef,
   });
 
   /// Renames [groupId] (`updateGroup`).
@@ -1235,6 +1247,22 @@ final class ApiAdminRepository implements AdminRepository {
       _call(() async => _person((await _users.getUser(userId: userId)).data!));
 
   @override
+  Future<AdminPerson> updatePerson(
+    String userId, {
+    required String displayName,
+    required String purpose,
+  }) => _call(
+    () async => _person(
+      (await _users.updateUser(
+        userId: userId,
+        userUpdate: UserUpdate((b) => b..displayName = displayName),
+        idempotencyKey: _newKey(),
+        extra: _purpose(purpose),
+      )).data!,
+    ),
+  );
+
+  @override
   Future<PersonCreated> createPerson({
     required String handle,
     required String displayName,
@@ -1516,11 +1544,17 @@ final class ApiAdminRepository implements AdminRepository {
     String name, {
     required String description,
     required String purpose,
+    String? providerId,
+    String? externalRef,
   }) => _call(() async {
+    final fromProvider = providerId != null && externalRef != null;
     final body = GroupCreate(
       (b) => b
         ..name = name
-        ..description = description.isEmpty ? null : description,
+        ..description = description.isEmpty ? null : description
+        ..source_ = fromProvider ? GroupSource.oidcClaim : null
+        ..providerId = fromProvider ? providerId : null
+        ..externalRef = fromProvider ? externalRef : null,
     );
     return _group(
       (await _keys.run(
