@@ -636,15 +636,17 @@ answer the body stored in `world.stats` under their operation ID, else an empty 
 ### Faults
 
 `server.faults` is a `FaultPlan`, a queue of rules matched in order and fully deterministic
-(D-M4-17-3):
+(D-M4-17-3): its only clock is the world's (`FakeWorld.now`), and only `delay` waits real
+time:
 
 | Fault | Effect |
 |---|---|
 | `onRequest(op, status:, code:, retryAfter:, times:)` | answers `409`, `410`, `412`, `429` (with `Retry-After`), `5xx` or any problem instead of the handler |
-| `rateLimit(ops, burst:, refill:, now:)` | one token bucket over the operations `ops`, as one rate-limit class of one principal: without a token `429 rate_limited` with `Retry-After` in whole seconds, at least 1; `limited` counts the refusals |
+| `rateLimit(ops, burst:, refill:, now:)` | one token bucket over the operations `ops`, as one rate-limit class of one principal: without a token `429 rate_limited` with `Retry-After` in whole seconds, at least 1; `limited` counts the refusals; the tokens refill by `FakeWorld.now` unless `now` is given |
 | `dropResponseAfterCommit(op)` | stores the write and appends its events, then closes the connection before the response (04 16.2) |
-| `delay(duration, operationId:)` | holds the response after the handler ran |
-| `closeGateway(code, reason:, after:)` | closes every gateway connection with any code |
+| `holdResponse(op, times:)`, `releaseResponses()` | stores the write, then holds the response until the release (`heldResponses` counts them), the REST side of `holdDispatches` |
+| `delay(duration, operationId:)` | holds the response after the handler ran, for real time: only for a client that measures real time (a receive deadline, a UI timer); anything else uses `holdResponse` |
+| `closeGateway(code, reason:)` | closes every gateway connection with any code |
 | `duplicateNextDispatch()` | sends the next `dispatch` twice |
 | `resyncRequired(reason)` | answers the next catch-up with `resync_required` |
 | `revoke(deviceId:)` | closes the device's connections with `4012` and revokes its sessions |
@@ -813,7 +815,8 @@ the server; the form covers REST requests and durable events, not gateway frames
   from the suggestion function a test registers; `invokeCommand` records the invocation;
   `listThreadRuns`, `getThreadCosts` (no tokens), `listAgentSessions`, `resetAgentSession` and
   `bindAgentSession` follow the API with visibility and the level `trigger`. `ScriptedAgent`
-  posts cards, waits for an interaction or a gate of the test, and writes the live box anchor
+  posts cards, waits for an interaction, a follow-up or a gate of the test as an event (the
+  `AgentScript.pause` before each step only paces the run), and writes the live box anchor
   with `anchors: true`; `world.resolveMentions` resolves `@handle` tokens like the server.
 - Snapshot: `unread_threads` and the read state's `mention_count` are computed (messages of
   others after the read position, not deleted); `sidebar` and `sidebar_channels` (M4-51) hold the

@@ -57,13 +57,16 @@ void main() {
   test('the echo confirms the entry while the response is held', () async {
     await withScenario((server, w, client) async {
       await client.start();
-      server.faults.delay(
-        const Duration(seconds: 2),
-        operationId: 'createMessage',
-      );
+      server.faults.holdResponse('createMessage');
       await client.send(w.releaseNotes, 'Echo first');
       await waitFor('confirmed', () async => (await client.outbox()).isEmpty);
       expect(server.requestsOf('createMessage'), isEmpty);
+      expect(server.faults.heldResponses, 1);
+      server.faults.releaseResponses();
+      await waitFor(
+        'the response',
+        () => server.requestsOf('createMessage').length == 1,
+      );
     });
   });
 

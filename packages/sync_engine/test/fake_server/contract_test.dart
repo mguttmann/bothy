@@ -1366,7 +1366,7 @@ void main() {
       epoch: h.server.world.syncEpoch,
     );
     await g.waitFor('catchup.complete');
-    h.server.addAgent(
+    final robin = h.server.addAgent(
       w.robin.id,
       const AgentScript([
         AgentStep.queue(),
@@ -1405,7 +1405,8 @@ void main() {
         'access.changed',
       ]),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    // The script ended: its patch went out (an event, no fixed wait).
+    await robin.done;
     expect(types.length, greaterThan(3));
     expect(
       g.ops,

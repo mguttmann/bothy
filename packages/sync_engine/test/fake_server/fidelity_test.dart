@@ -277,6 +277,31 @@ void main() {
     await second.close();
   });
 
+  test('a scripted agent waits for its follow-up as an event and ends when detached', () async {
+    final agent = h.server.addAgent(
+      h.seed.robin.id,
+      const AgentScript([
+        AgentStep.queue(),
+        AgentStep.awaitFollowup(),
+        AgentStep.absorbFollowup(),
+      ], pause: Duration.zero),
+    );
+    final mention = world.createMessage(h.seed.alex.id, h.seed.releaseNotes, {
+      'client_msg_id': world.nextId(),
+      'content_md': 'Robin, look',
+      'mention_ids': [h.seed.robin.id],
+    });
+    final run = agent.runIds.single;
+    // The first step ran; the second waits for a follow-up that never comes.
+    await waitFor(
+      'the queued trigger',
+      () => world.messages[mention.message['id']]!['trigger_state'] == 'queued',
+    );
+    agent.detach();
+    await agent.done;
+    expect(world.runs[run]!['followups'] ?? const {}, isEmpty);
+  });
+
   test(
     'done of a scripted agent waits for the newest of two overlapping runs',
     () async {

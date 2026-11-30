@@ -161,7 +161,7 @@ final class FakeServer {
       timings: options.timings,
       baseUri: () => base,
     );
-    final faults = FaultPlan(gateway);
+    final faults = FaultPlan(gateway, now: () => world.now());
     final rest = RestFake(
       world: world,
       contract: contract,
@@ -341,7 +341,7 @@ final class FakeServer {
     for (final a in _agents) {
       a.detach();
     }
-    faults.cancelTimers();
+    faults.releaseResponses();
     await gateway.close();
     await terminalStreams.close();
     await _http.close(force: true);

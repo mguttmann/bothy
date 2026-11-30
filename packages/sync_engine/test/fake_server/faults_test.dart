@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:api_client/api_client.dart';
 import 'package:dio/dio.dart';
+import 'package:sync_engine/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -168,6 +169,49 @@ void main() {
       },
     );
 
+    test(
+      'holdResponse stores the write and holds its response until release',
+      () async {
+        h.server.faults.holdResponse('createMessage');
+        final sent = alex.api.getMessagesApi().createMessage(
+          threadId: h.seed.releaseNotes,
+          messageCreate: MessageCreate(
+            (b) => b
+              ..clientMsgId = h.server.world.nextId()
+              ..contentMd = 'Held answer',
+          ),
+        );
+        await waitFor(
+          'the held response',
+          () => h.server.faults.heldResponses == 1,
+        );
+        expect(h.server.world.messagesOf(h.seed.releaseNotes), hasLength(1));
+        expect(h.server.requestsOf('createMessage'), isEmpty);
+        h.server.faults.releaseResponses();
+        expect((await sent).statusCode, 201);
+        expect(h.server.faults.heldResponses, 0);
+        expect(h.server.requestsOf('createMessage').single.status, 201);
+        expect(h.server.faults.pending, isEmpty);
+      },
+    );
+
+    test('rateLimit refills by the clock of the world', () async {
+      var clock = DateTime.utc(2026, 11, 30, 9);
+      final timed = await FakeWorldHarness.start(
+        options: FakeServerOptions(now: () => clock),
+      );
+      addTearDown(timed.stop);
+      final faults = timed.server.faults
+        ..rateLimit({'getMe'}, burst: 1, refill: const Duration(seconds: 10));
+      expect(faults.limit('getMe'), isNull);
+      expect(faults.limit('getMe'), const Duration(seconds: 10));
+      clock = clock.add(const Duration(seconds: 4));
+      expect(faults.limit('getMe'), const Duration(seconds: 6));
+      clock = clock.add(const Duration(seconds: 6));
+      expect(faults.limit('getMe'), isNull, reason: 'no real time passed');
+      expect(faults.limited, {'getMe': 2});
+    });
+
     test('delay holds the response after the handler ran', () async {
       h.server.faults.delay(
         const Duration(milliseconds: 300),
@@ -183,24 +227,12 @@ void main() {
   });
 
   group('gateway', () {
-    test(
-      'closeGateway closes with the chosen code and reason, also after a delay',
-      () async {
-        final g = await live();
-        h.server.faults.closeGateway(4000, reason: 'unknown_error');
-        await g.waitClosed();
-        expect(g.closeCode, 4000);
-
-        final later = await live();
-        h.server.faults.closeGateway(
-          4013,
-          after: const Duration(milliseconds: 50),
-        );
-        expect(later.done, isFalse);
-        await later.waitClosed();
-        expect(later.closeCode, 4013);
-      },
-    );
+    test('closeGateway closes with the chosen code and reason', () async {
+      final g = await live();
+      h.server.faults.closeGateway(4000, reason: 'unknown_error');
+      await g.waitClosed();
+      expect(g.closeCode, 4000);
+    });
 
     test('duplicateNextDispatch delivers the next dispatch twice', () async {
       final g = await live();

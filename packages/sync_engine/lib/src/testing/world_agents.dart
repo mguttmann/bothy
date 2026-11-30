@@ -50,6 +50,10 @@ final class FakeAgentInterface {
   /// The interactions by `principal|client_interaction_id` (API `Interaction`).
   final Map<String, JsonMap> interactions = {};
 
+  /// Called with every interaction `createInteraction` accepts (a `ScriptedAgent` waiting for
+  /// one wakes up).
+  final List<void Function(JsonMap interaction)> interactionHooks = [];
+
   /// The agent sessions per thread (API `AgentSession`), oldest first.
   final Map<String, List<JsonMap>> sessions = {};
 

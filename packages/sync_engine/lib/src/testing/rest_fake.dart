@@ -400,6 +400,7 @@ final class RestFake {
       } else {
         response = await _idempotent(fake, handler);
         if (fault is DelayFault) await Future<void>.delayed(fault.duration);
+        if (fault is HoldFault) await faults.held();
         if (fault is DropResponseFault) {
           requests.add(
             FakeRequestRecord(
