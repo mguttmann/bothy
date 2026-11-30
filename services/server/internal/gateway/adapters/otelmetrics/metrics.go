@@ -170,31 +170,41 @@ func RegisterGauges(mp metric.MeterProvider, src Gauges) (metric.Registration, e
 		}
 		obs[i] = g[i].Observable()
 	}
-	connections, queued, sessions, consumers, windows, runs, pending := g[0], g[1], g[2], g[3], g[4], g[5], g[6]
+	set := gaugeSet{connections: g[0], queued: g[1], sessions: g[2], consumers: g[3], windows: g[4], runs: g[5], pending: g[6]}
 	return g[0].Meter().RegisterCallback(func(_ context.Context, o metric.Observer) error {
-		if src.Phases != nil {
-			for phase, n := range src.Phases() {
-				connections.Observe(o, float64(n), string(phase))
-			}
-		}
-		if src.Queued != nil {
-			queued.Observe(o, float64(src.Queued()))
-		}
-		if src.Sessions != nil {
-			sessions.Observe(o, float64(src.Sessions()))
-		}
-		if src.Consumers != nil {
-			c, w := src.Consumers()
-			consumers.Observe(o, float64(c))
-			windows.Observe(o, float64(w))
-		}
-		if src.LiveBox != nil {
-			r, p := src.LiveBox()
-			runs.Observe(o, float64(r))
-			pending.Observe(o, float64(p))
-		}
+		set.observe(o, src)
 		return nil
 	}, obs...)
+}
+
+// gaugeSet are the instruments RegisterGauges observes.
+type gaugeSet struct {
+	connections, queued, sessions, consumers, windows, runs, pending *metrics.ObservableGauge
+}
+
+// observe observes every source of src that is set.
+func (g gaugeSet) observe(o metric.Observer, src Gauges) {
+	if src.Phases != nil {
+		for phase, n := range src.Phases() {
+			g.connections.Observe(o, float64(n), string(phase))
+		}
+	}
+	if src.Queued != nil {
+		g.queued.Observe(o, float64(src.Queued()))
+	}
+	if src.Sessions != nil {
+		g.sessions.Observe(o, float64(src.Sessions()))
+	}
+	if src.Consumers != nil {
+		c, w := src.Consumers()
+		g.consumers.Observe(o, float64(c))
+		g.windows.Observe(o, float64(w))
+	}
+	if src.LiveBox != nil {
+		r, p := src.LiveBox()
+		g.runs.Observe(o, float64(r))
+		g.pending.Observe(o, float64(p))
+	}
 }
 
 // RegisterFanoutLag registers bothy.event.fanout.lag on mp (nil means the global provider) with a
