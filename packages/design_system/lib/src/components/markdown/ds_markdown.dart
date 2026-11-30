@@ -96,10 +96,25 @@ class DsMarkdown extends StatelessWidget {
   }) : source = '',
        _nodes = [document._blocks[index]];
 
+  /// Creates the renderer of every block of [document], parsed once by the caller: a message
+  /// keeps its document in its state, so a rebuild (hover, focus) parses nothing.
+  DsMarkdown.document(
+    DsMarkdownDocument document, {
+    super.key,
+    required this.onOpenLink,
+    this.attachments,
+    this.style,
+    this.mentionHandles = const {},
+    this.search,
+    this.resolveLink,
+  }) : source = '',
+       _nodes = document._blocks;
+
   /// The Markdown text, unchanged content of the message.
   final String source;
 
-  /// The parsed nodes of [DsMarkdown.block], or null to parse [source].
+  /// The parsed nodes of [DsMarkdown.block] and [DsMarkdown.document], or null to parse
+  /// [source].
   final List<md.Node>? _nodes;
 
   /// The search whose matches are marked, or null.
@@ -136,11 +151,16 @@ class DsMarkdown extends StatelessWidget {
   /// and every level is a widget subtree, so thousands of levels would freeze the interface.
   static const int maxNesting = 8;
 
+  /// How often [parse] ran; tests reset it to count the parses of a build.
+  @visibleForTesting
+  static int parseCount = 0;
+
   /// Parses [source] into the AST nodes the renderer draws.
   ///
   /// Public for tests and for callers that need to know the structure (for example to count
   /// lines); the result never contains an HTML node, because the HTML syntaxes are left out.
   static List<md.Node> parse(String source) {
+    parseCount++;
     final document = md.Document(
       extensionSet: md.ExtensionSet.none,
       blockSyntaxes: const [
@@ -251,6 +271,9 @@ final class DsMarkdownDocument {
   DsMarkdownDocument.parse(String source) : _blocks = DsMarkdown.parse(source);
 
   final List<md.Node> _blocks;
+
+  /// The top-level blocks, as [DsMarkdown.parse] returns them.
+  List<md.Node> get blocks => List.unmodifiable(_blocks);
 
   /// The number of top-level blocks.
   int get length => _blocks.length;

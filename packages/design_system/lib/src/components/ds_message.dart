@@ -195,10 +195,55 @@ class DsMessageState extends State<DsMessage> {
     return out.toString();
   }
 
-  String _plain(String source) =>
-      _plainNode(md.Element('root', DsMarkdown.parse(source)))
+  // The content parsed once per text: the label and the renderer read the same nodes, and a
+  // rebuild for hover or focus parses nothing (design-system-19).
+  String? _parsedContent;
+  DsMarkdownDocument? _parsed;
+  String _parsedPlain = '';
+
+  /// The parsed [DsMessageData.content], parsed again only when the text changed.
+  DsMarkdownDocument _document(String content) {
+    if (_parsed == null || _parsedContent != content) {
+      final document = DsMarkdownDocument.parse(content);
+      _parsed = document;
+      _parsedContent = content;
+      _parsedPlain = _plainNode(md.Element('root', document.blocks))
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
+    }
+    return _parsed!;
+  }
+
+  String _plain(String content) {
+    _document(content);
+    return _parsedPlain;
+  }
+
+  // The renderer of the last build; reused while its inputs are the same, so Flutter skips
+  // its subtree when only hover or focus changed.
+  DsMarkdown? _markdown;
+  DsMarkdownDocument? _markdownDocument;
+
+  DsMarkdown _markdownOf(DsMarkdownDocument document, TextStyle style) {
+    final d = widget.data;
+    final last = _markdown;
+    if (last != null &&
+        identical(_markdownDocument, document) &&
+        last.style == style &&
+        last.onOpenLink == widget.onOpenLink &&
+        last.attachments == widget.attachments &&
+        last.mentionHandles == d.mentionHandles) {
+      return last;
+    }
+    _markdownDocument = document;
+    return _markdown = DsMarkdown.document(
+      document,
+      onOpenLink: widget.onOpenLink,
+      attachments: widget.attachments,
+      style: style,
+      mentionHandles: d.mentionHandles,
+    );
+  }
 
   String _label(BuildContext context) {
     final l = dsL10n(context);
@@ -532,13 +577,7 @@ class DsMessageState extends State<DsMessage> {
       );
       // The content keeps its own semantics, so links and the copy button of code blocks
       // stay reachable for screen readers below the message label.
-      Widget markdown = DsMarkdown(
-        d.content,
-        onOpenLink: widget.onOpenLink,
-        attachments: widget.attachments,
-        style: style,
-        mentionHandles: d.mentionHandles,
-      );
+      Widget markdown = _markdownOf(_document(d.content), style);
       if (widget.selectable) {
         // The selection of the list above (01 6.15 item 1): it spans messages and scrolls
         // the list while a drag is held beyond its edge.
