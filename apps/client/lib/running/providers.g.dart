@@ -428,7 +428,7 @@ final class RunStopsProvider extends $NotifierProvider<RunStops, Set<RunId>> {
   }
 }
 
-String _$runStopsHash() => r'1fb08a88c16cd9a93f705cf4508ea5a4aa6444b2';
+String _$runStopsHash() => r'c8c9db1c2f929a7e43c1c434420e6993233f21df';
 
 /// The runs whose Stop is on its way (01 6.2; docs/decisions.d/AUD-client-misc-01.md, ruling
 /// AUD-CM01/3): from the activation of Stop until the server refused it. A Stop the server

@@ -99,15 +99,9 @@ class _VoicePlayerState extends ConsumerState<VoicePlayer> {
     await _ensurePlayer().setSpeed(voiceSpeeds[_speed]);
   }
 
-  String _speedText(BuildContext context) {
-    final speed = voiceSpeeds[_speed];
-    final text = speed == speed.roundToDouble()
-        ? speed.toStringAsFixed(0)
-        : speed.toString();
-    return Localizations.localeOf(context).languageCode == 'de'
-        ? text.replaceAll('.', ',')
-        : text;
-  }
+  String _speedText(BuildContext context) =>
+      L10nFormat(Localizations.localeOf(context))
+          .decimal(voiceSpeeds[_speed], maxDigits: 2);
 
   @override
   Widget build(BuildContext context) {

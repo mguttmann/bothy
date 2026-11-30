@@ -11,21 +11,18 @@
 library;
 
 import 'package:api_client/api_client.dart';
-import 'package:auth/auth.dart'
-    show AuthException, StepUpUnavailable, stepUpPurposeExtra;
+import 'package:auth/auth.dart' show stepUpPurposeExtra;
 import 'package:built_collection/built_collection.dart';
-import 'package:dio/dio.dart';
 import 'package:domain/domain.dart' as d;
 import 'package:local_store/local_store.dart' show OutboxDao;
 import 'package:sync_engine/sync_engine.dart' show Outbox;
 
+import '../app/api_failure.dart';
+import '../app/project_binding.dart' show codeRunnerAdapterKind;
 import '../composer/draft_sync.dart';
 import '../sync/thread_ops.dart';
 import 'new_project_flow.dart';
 import 'project_sync_flow.dart';
-
-/// The `adapter_kind` of an agent that can serve a project (09 18.16).
-const String codeRunnerAdapterKind = 'code_runner';
 
 /// [NewProjectPort] over [ApiClient] and the outbox.
 ///
@@ -200,41 +197,20 @@ final class ApiNewProjectPort implements NewProjectPort, ProjectFolderSource {
     return entry.id;
   }
 
-  /// Runs [call] and turns its errors into [NewProjectFailure] ([newProjectFailureOf]).
+  /// Runs [call] and turns its errors into [ApiFailure] ([apiFailureOf]).
   static Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();
     } on Object catch (e) {
-      final failure = newProjectFailureOf(e);
+      final failure = apiFailureOf(e);
       if (failure == null) rethrow;
       throw failure;
     }
   }
 }
 
-/// The [NewProjectFailure] of [error] of a port call, or null for an error that is no answer
-/// of the server or the login layer: a session without any step-up method
-/// ([StepUpUnavailable], for example a Windows device without a local account) is the server's
-/// `403 forbidden` with reason `step_up_not_possible`; another error of the login layer (a
-/// cancelled step-up, a lost session) is a cancel; a `DioException` without an answer is
-/// offline; otherwise the server's problem with its code and reason.
-NewProjectFailure? newProjectFailureOf(Object error) {
-  final own = error is DioException ? error.error : error;
-  if (own is StepUpUnavailable) {
-    return const NewProjectFailure.problem(
-      'forbidden',
-      reason: 'step_up_not_possible',
-    );
-  }
-  if (own is AuthException) return const NewProjectFailure.stepUpCancelled();
-  if (error is! DioException) return null;
-  final problem = error.response == null ? null : ApiProblem.of(error);
-  if (problem == null) return const NewProjectFailure.offline();
-  return NewProjectFailure.problem(problem.code, reason: problem.reason);
-}
-
 /// The server side of "Rename project" (01 6.11; D-M4-44-6); every method throws
-/// [NewProjectFailure].
+/// [ApiFailure].
 abstract interface class RenameProjectPort {
   /// The current version of [forum], the `If-Match` of the rename.
   Future<int> version(d.ChannelId forum);

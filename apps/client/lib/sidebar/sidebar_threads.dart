@@ -8,6 +8,7 @@ library;
 
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import 'sidebar_arrange.dart' show applyPersonalOrder, pinnedFirst;
 
@@ -126,6 +127,30 @@ final class SidebarThread {
       pinned: pinned,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SidebarThread &&
+      other.thread == thread &&
+      other.counts == counts &&
+      other.activeRun == activeRun &&
+      other.lastRun == lastRun &&
+      other.waitingForMe == waitingForMe &&
+      other.muted == muted &&
+      other.status == status &&
+      other.pinned == pinned;
+
+  @override
+  int get hashCode => Object.hash(
+    thread.id,
+    counts,
+    activeRun,
+    lastRun,
+    waitingForMe,
+    muted,
+    status,
+    pinned,
+  );
 }
 
 /// The thread group of one channel: its rows and the counters of the channel row and of "All
@@ -176,6 +201,26 @@ final class SidebarThreadGroup {
   /// Whether the group has thread rows; a channel without rows shows no arrow and no "All
   /// posts" (01 6.8 item 7).
   bool get hasRows => rows.isNotEmpty;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SidebarThreadGroup &&
+      listEquals(other.rows, rows) &&
+      listEquals(other.candidates, candidates) &&
+      listEquals(other.order, order) &&
+      listEquals(other.heldOrder, heldOrder) &&
+      other.more == more &&
+      other.channelCounts == channelCounts &&
+      other.allPostsCounts == allPostsCounts;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(rows),
+    Object.hashAll(candidates),
+    more,
+    channelCounts,
+    allPostsCounts,
+  );
 }
 
 const Set<RunState> _activeStates = {

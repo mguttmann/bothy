@@ -12,8 +12,7 @@ import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart' show stepUpPurposeExtra;
 import 'package:flutter/foundation.dart';
 
-import '../new_project/new_project_flow.dart' show NewProjectFailure;
-import '../new_project/new_project_port.dart' show newProjectFailureOf;
+import '../app/api_failure.dart';
 
 /// What is deleted: the entry of the menu it came from (01 6.18 item 1).
 enum DeleteKind {
@@ -140,8 +139,8 @@ final class DeletionView {
   final FolderView? folder;
 }
 
-/// The server side of a deletion; every method throws [NewProjectFailure] (the client's
-/// failure of a server call, with the problem's code and reason).
+/// The server side of a deletion; every method throws [ApiFailure] for an answer of the server
+/// or the login layer (with the problem's code and reason).
 abstract interface class DeletePort {
   /// What deleting [target] removes, or after a delete its state and the folder outcome.
   Future<DeletionView> info(DeleteTarget target);
@@ -261,12 +260,12 @@ final class ApiDeletePort implements DeletePort {
     }
   });
 
-  /// Runs [call] and turns its errors into [NewProjectFailure].
+  /// Runs [call] and turns its errors into [ApiFailure] ([apiFailureOf]).
   static Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();
     } on Object catch (e) {
-      final failure = newProjectFailureOf(e);
+      final failure = apiFailureOf(e);
       if (failure == null) rethrow;
       throw failure;
     }

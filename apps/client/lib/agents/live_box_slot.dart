@@ -170,42 +170,17 @@ class _LiveBoxSlotState extends ConsumerState<LiveBoxSlot> {
     }
     if (run == null) return const SizedBox.shrink();
     _shown = run;
-    final doc = ref.watch(runDocumentProvider(run.id.value, thread)).value;
-    final me = ref.watch(myPrincipalIdProvider);
-    final access = ref
-        .watch(channelAccessProvider(widget.channelId.value))
-        .value;
-    final now = ref.watch(appPortsProvider).clock.now();
-    // A question waits for the person who triggered the run; for that person it reads
-    // "Waiting for you" (components.md 2.1).
-    final waitingFor = run.triggeredBy == me ? null : name(run.triggeredBy);
-    final wait = liveBoxWait(
+    final view = liveBoxView(
+      context,
       ref,
       run,
+      threadId: widget.threadId,
+      channelId: widget.channelId,
       open: (thread) => context.go('/t/${thread.value}'),
     );
-    final data = doc == null
-        ? runFromSummary(
-            run,
-            agentName: name(run.agentId),
-            now: now,
-            wait: wait,
-          )
-        : runFromDocument(
-            doc,
-            agentName: name(run.agentId),
-            now: now,
-            waitingForName: waitingFor,
-            wait: wait,
-          );
+    final data = view.data;
+    final stop = view.stop;
     final expanded = ref.watch(runExpansionProvider)[run.id.value] ?? true;
-    final engine = ref.watch(syncEngineProvider);
-    // No second Stop while one is on its way (ruling AUD-CM01/3).
-    final canStop =
-        engine != null &&
-        mayStop(run, access, me) &&
-        !ref.watch(runStopsProvider).contains(run.id);
-    void stop() => unawaited(stopRun(context, ref, run));
     void toggle(bool open) => ref
         .read(runExpansionProvider.notifier)
         .set(run.id.value, expanded: open);
@@ -230,7 +205,7 @@ class _LiveBoxSlotState extends ConsumerState<LiveBoxSlot> {
               runId: run.id,
             ),
           ),
-          onStop: canStop ? stop : null,
+          onStop: stop,
           announcer: announcer,
         ),
       );
@@ -238,7 +213,10 @@ class _LiveBoxSlotState extends ConsumerState<LiveBoxSlot> {
     return KeyboardActions(
       priority: widget.keyboardPriority,
       handlers: {
-        ShortcutAction.stopRun: KeyboardHandler(stop, enabled: canStop),
+        ShortcutAction.stopRun: KeyboardHandler(
+          stop ?? () {},
+          enabled: stop != null,
+        ),
         ShortcutAction.toggleLiveBox: KeyboardHandler(() => toggle(!expanded)),
       },
       child: Padding(
@@ -256,7 +234,7 @@ class _LiveBoxSlotState extends ConsumerState<LiveBoxSlot> {
                 visibleSteps: config.liveboxVisibleSteps,
                 announceMinInterval: config.liveAnnounceMinInterval,
                 // Stop asks for no confirmation (01 6.2): it is harmless and must be fast.
-                onStop: canStop ? stop : null,
+                onStop: stop,
                 onCollapse: () => toggle(false),
                 // 01 D3, 6.2: the run graph D14 of this run (brief M4-39).
                 onGraph: () => context.go(
@@ -273,7 +251,7 @@ class _LiveBoxSlotState extends ConsumerState<LiveBoxSlot> {
                 key: ValueKey('livebox.line.${run.id.value}'),
                 announceMinInterval: config.liveAnnounceMinInterval,
                 onOpen: () => toggle(true),
-                onStop: canStop ? stop : null,
+                onStop: stop,
                 announcer: announcer,
               ),
       ),

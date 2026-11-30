@@ -16,6 +16,7 @@ import 'package:client/phone/android/android_controls.dart';
 import 'package:client/phone/phone_back_scope.dart';
 import 'package:client/phone/phone_navigation.dart';
 import 'package:client/phone/phone_shell.dart';
+import 'package:client/sidebar/sidebar_actions.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:client/sidebar/sidebar_model.dart';
 import 'package:client/sidebar/sidebar_order.dart';
@@ -138,12 +139,14 @@ Widget spacesScene() => phoneFrame(
     runningCount: 2,
     onRunningNow: () {},
     onJumpTo: () {},
-    onToggle: (_, _) {},
-    onMove: (_, _) {},
-    onOpenChannel: (_) {},
     onSettings: () {},
     onLogout: () {},
     showFooter: false,
+    actions: SidebarActions(
+      onToggle: (_, _) {},
+      onMove: (_, _) {},
+      onOpenChannel: (_) {},
+    ),
   ),
 );
 
@@ -263,16 +266,18 @@ Widget spacesThreadsScene() => phoneFrame(
     runningCount: 1,
     onRunningNow: () {},
     onJumpTo: () {},
-    onToggle: (_, _) {},
-    onMove: (_, _) {},
-    onOpenChannel: (_) {},
-    onOpenThread: (_) {},
-    onToggleGroup: (_, _) {},
-    onAdd: (_) {},
-    onOpenNewChat: (_, _) {},
     onSettings: () {},
     onLogout: () {},
     showFooter: false,
+    actions: SidebarActions(
+      onToggle: (_, _) {},
+      onMove: (_, _) {},
+      onOpenChannel: (_) {},
+      onOpenThread: (_) {},
+      onToggleGroup: (_, _) {},
+      onAdd: (_) {},
+      onOpenNewChat: (_, _) {},
+    ),
   ),
 );
 

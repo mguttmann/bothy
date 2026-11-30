@@ -110,7 +110,8 @@ void main() {
     });
     final stored = (await rows(tester)).single;
     expect(stored.level, NotificationLevel.mute);
-    expect(stored.version, const ResourceVersion(1));
+    // The local write keeps the version; a new row starts at 0 (#1278).
+    expect(stored.version, const ResourceVersion(0));
     await host.dispose(tester);
   });
 

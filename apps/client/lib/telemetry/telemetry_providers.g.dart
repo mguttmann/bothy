@@ -101,59 +101,6 @@ final class CrashReportsProvider
 
 String _$crashReportsHash() => r'd72119bc6fd2f4684417e851ffb437db4428690f';
 
-/// Whether the personal settings of the signed-in person are read from the local database.
-/// Before that `personalSettingsProvider` holds the defaults, which would start crash reports
-/// and send metrics of a person who turned them off (D-M4-31-5).
-
-@ProviderFor(personalSettingsLoaded)
-final personalSettingsLoadedProvider = PersonalSettingsLoadedProvider._();
-
-/// Whether the personal settings of the signed-in person are read from the local database.
-/// Before that `personalSettingsProvider` holds the defaults, which would start crash reports
-/// and send metrics of a person who turned them off (D-M4-31-5).
-
-final class PersonalSettingsLoadedProvider
-    extends $FunctionalProvider<bool, bool, bool>
-    with $Provider<bool> {
-  /// Whether the personal settings of the signed-in person are read from the local database.
-  /// Before that `personalSettingsProvider` holds the defaults, which would start crash reports
-  /// and send metrics of a person who turned them off (D-M4-31-5).
-  PersonalSettingsLoadedProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'personalSettingsLoadedProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$personalSettingsLoadedHash();
-
-  @$internal
-  @override
-  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  bool create(Ref ref) {
-    return personalSettingsLoaded(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(bool value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<bool>(value),
-    );
-  }
-}
-
-String _$personalSettingsLoadedHash() =>
-    r'edd77cc8b2bf833f336e727a1ad174b162321e14';
-
 /// `privacy.client_metrics` of the signed-in person, false while it is not loaded.
 
 @ProviderFor(clientMetricsOn)

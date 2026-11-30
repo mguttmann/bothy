@@ -4,6 +4,7 @@
 // on a channel expands its group or enters its first row, arrow left goes back to the channel,
 // collapses the group or goes to the space; a thread row has no group of its own.
 
+import 'package:client/sidebar/sidebar_actions.dart';
 import 'package:client/sidebar/sidebar_column.dart';
 import 'package:client/sidebar/sidebar_model.dart';
 import 'package:client/sidebar/sidebar_order.dart';
@@ -72,17 +73,19 @@ class _TreeState extends State<Tree> {
             channels: [entry(expanded: expanded)],
           ),
         ],
-        onToggle: (_, _) {},
-        onMove: (_, _) {},
-        onOpenChannel: (_) {},
         onSettings: () {},
         onLogout: () {},
-        onOpenThread: (_) {},
-        onToggleGroup: (_, next) {
-          widget.toggles.add(next);
-          setState(() => expanded = next);
-        },
-        onAdd: (_) {},
+        actions: SidebarActions(
+          onToggle: (_, _) {},
+          onMove: (_, _) {},
+          onOpenChannel: (_) {},
+          onOpenThread: (_) {},
+          onToggleGroup: (_, next) {
+            widget.toggles.add(next);
+            setState(() => expanded = next);
+          },
+          onAdd: (_) {},
+        ),
       ),
     ),
   );

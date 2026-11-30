@@ -1,0 +1,152 @@
+[
+  {
+    "label": "CI of #12",
+    "state": "expired",
+    "reason": "deadline_passed",
+    "text": "Wake-up 'CI of #12' expired: its deadline passed before it could fire",
+    "expect": {
+      "kind": "expired",
+      "label": "CI of #12",
+      "reason": null
+    }
+  },
+  {
+    "label": "",
+    "state": "expired",
+    "reason": "deadline_passed",
+    "text": "Wake-up expired: its deadline passed before it could fire",
+    "expect": {
+      "kind": "expired",
+      "label": null,
+      "reason": null
+    }
+  },
+  {
+    "label": "Sam's build (main)",
+    "state": "cancelled",
+    "reason": "cancelled_by_person",
+    "text": "Wake-up 'Sam's build (main)' cancelled (cancelled_by_person)",
+    "expect": {
+      "kind": "cancelled",
+      "label": "Sam's build (main)",
+      "reason": "cancelled_by_person"
+    }
+  },
+  {
+    "label": "",
+    "state": "cancelled",
+    "reason": "cancelled_by_agent",
+    "text": "Wake-up cancelled (cancelled_by_agent)",
+    "expect": {
+      "kind": "cancelled",
+      "label": null,
+      "reason": "cancelled_by_agent"
+    }
+  },
+  {
+    "label": "CI of #12",
+    "state": "failed",
+    "reason": "wake_check_failed",
+    "text": "Wake-up 'CI of #12' failed: its check could not run (wake_check_failed)",
+    "expect": {
+      "kind": "failed",
+      "label": "CI of #12",
+      "reason": null
+    }
+  },
+  {
+    "label": "CI of #12",
+    "state": "refused",
+    "reason": "agent_not_reachable",
+    "text": "Wake-up 'CI of #12' refused (agent_not_reachable)",
+    "expect": {
+      "kind": "refused",
+      "label": "CI of #12",
+      "reason": "agent_not_reachable"
+    }
+  },
+  {
+    "label": "",
+    "state": "refused",
+    "reason": "usage_wake_max",
+    "text": "Wake-up refused (usage_wake_max)",
+    "expect": {
+      "kind": "refused",
+      "label": null,
+      "reason": "usage_wake_max"
+    }
+  },
+  {
+    "label": "Nightly",
+    "state": "refused",
+    "reason": "autonomous_not_allowed",
+    "text": "Wake-up 'Nightly' refused: agents may not run on alone in this channel",
+    "expect": {
+      "kind": "notAllowed",
+      "label": "Nightly",
+      "reason": null
+    }
+  },
+  {
+    "label": "",
+    "state": "refused",
+    "reason": "autonomous_chain_max",
+    "text": "Wake-up refused (autonomous_chain_max): a reply of the person continues the work",
+    "expect": {
+      "kind": "chainCap",
+      "label": null,
+      "reason": "autonomous_chain_max"
+    }
+  },
+  {
+    "label": "Nightly",
+    "state": "refused",
+    "reason": "autonomous_idle_max",
+    "text": "Wake-up 'Nightly' refused (autonomous_idle_max): a reply of the person continues the work",
+    "expect": {
+      "kind": "idleCap",
+      "label": "Nightly",
+      "reason": "autonomous_idle_max"
+    }
+  },
+  {
+    "label": "Nightly",
+    "state": "fired",
+    "reason": "condition_met",
+    "text": "Wake-up 'Nightly' ended (condition_met)",
+    "expect": {
+      "kind": "ended",
+      "label": "Nightly",
+      "reason": "condition_met"
+    }
+  },
+  {
+    "label": "",
+    "reason": "autonomous_idle_max",
+    "autonomy": true,
+    "text": "Autonomous work stopped (autonomous_idle_max): a reply continues it",
+    "expect": {
+      "kind": "idleCap",
+      "label": null,
+      "reason": "autonomous_idle_max"
+    }
+  },
+  {
+    "label": "",
+    "reason": "autonomous_chain_max",
+    "autonomy": true,
+    "text": "Autonomous work stopped (autonomous_chain_max): a reply continues it",
+    "expect": {
+      "kind": "chainCap",
+      "label": null,
+      "reason": "autonomous_chain_max"
+    }
+  },
+  {
+    "label": "",
+    "reason": "autonomous_budget_max",
+    "autonomy": true,
+    "text": "Autonomous work stopped (autonomous_budget_max): a reply continues it",
+    "expect": null
+  }
+]

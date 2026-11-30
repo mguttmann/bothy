@@ -50,6 +50,7 @@ export 'platform/browser.dart';
 export 'routes.dart';
 export 'run.dart';
 export 'session/console_controller.dart';
+export 'session/session_warning_banner.dart';
 export 'shell/console_shell.dart';
 export 'shell/thread_link.dart';
 export 'terminal/console_terminals.dart';

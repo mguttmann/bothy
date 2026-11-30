@@ -7,6 +7,7 @@
 
 import 'dart:io';
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/app/providers/ports.dart';
 import 'package:client/notifications/push_provider.dart';
 import 'package:client/notifications_settings/notification_settings_page.dart';
