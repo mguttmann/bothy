@@ -8,7 +8,7 @@
 /// - The local row keeps its version (the DAO's `...Locally` writes). The server's answer and a
 ///   later change of another device win by version, and the server's row of the same version
 ///   puts a refused write back; a raised local version made `refresh()` drop the server's row.
-/// - The writer stores the row, then queues the entry ([OptimisticWrite.write]).
+/// - The writer stores the row and queues the entry in one transaction ([OptimisticWrite.write]).
 /// - An executor runs its request through [OptimisticWrite.orServerState]: when the server refuses it for good
 ///   (the outbox keeps the entry as failed, 04 13.2 item 5), the local row goes back to the
 ///   server's state before the error reaches the outbox, unless a later write of the same target
@@ -29,20 +29,14 @@ import 'package:sync_engine/sync_engine.dart';
 /// );
 /// ```
 abstract final class OptimisticWrite {
-  /// Changes the local row with [local], then queues [request] on the outbox of [engine].
-  ///
-  /// Not one database transaction: the outbox takes its own lock before its transaction, and
-  /// its sender holds that lock while it reads the database, so a transaction around both could
-  /// wait for each other for good. An end of the process between the two steps leaves the
-  /// local value without its write until the next refresh or event of the target.
+  /// Changes the local row with [local] and queues [request] on the outbox of [engine] in one
+  /// locked transaction of the outbox (`Outbox.enqueue` with `local`): either both are stored
+  /// or neither, also when the process ends between them.
   static Future<OutboxEntry> write(
     SyncEngine engine, {
     required Future<void> Function() local,
     required OutboxRequest request,
-  }) async {
-    await local();
-    return engine.outbox.enqueue(request);
-  }
+  }) => engine.outbox.enqueue(request, local: local);
 
   /// Runs the request [call]; when the server refuses it for good (`failed` or `conflict`),
   /// [restore] first puts the local rows back to the server's state, so the sidebar, D9 and the
