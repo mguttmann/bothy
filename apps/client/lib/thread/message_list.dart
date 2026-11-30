@@ -52,12 +52,24 @@ class MessageList extends StatefulWidget {
   final ValueNotifier<String>? selection;
 
   @override
-  State<MessageList> createState() => _MessageListState();
+  State<MessageList> createState() => MessageListState();
 }
 
-class _MessageListState extends State<MessageList> {
+/// State of [MessageList].
+class MessageListState extends State<MessageList> {
   final ScrollController _scroll = ScrollController();
+
+  /// The key of each row's subtree by item key, only for the rows of the current items
+  /// (issue 1253: rows that left the items lose theirs).
   final Map<String, GlobalKey> _keys = {};
+
+  /// The list index of each row by its key (`row.<item key>`), built once per items and not
+  /// searched per lookup (issue 1253); null until asked after a change.
+  Map<String, int>? _indexByKey;
+
+  /// How many row keys the list holds (tests: never more than the rows).
+  @visibleForTesting
+  int get retainedKeys => _keys.length;
   String? _jumped;
   bool? _newest;
 
@@ -74,8 +86,13 @@ class _MessageListState extends State<MessageList> {
   }
 
   @override
-  void didUpdateWidget(MessageList old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(MessageList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.items, widget.items)) {
+      _indexByKey = null;
+      final live = {for (final i in widget.items) i.key};
+      _keys.removeWhere((key, _) => !live.contains(key));
+    }
     SchedulerBinding.instance.addPostFrameCallback((_) => _afterFrame());
   }
 
@@ -200,8 +217,11 @@ class _MessageListState extends State<MessageList> {
           itemCount: items.length,
           findChildIndexCallback: (key) {
             if (key is! ValueKey<String>) return null;
-            final at = items.indexWhere((i) => 'row.${i.key}' == key.value);
-            return at < 0 ? null : items.length - 1 - at;
+            final index = _indexByKey ??= {
+              for (final (at, item) in items.indexed)
+                'row.${item.key}': items.length - 1 - at,
+            };
+            return index[key.value];
           },
           itemBuilder: (context, index) {
             final item = items[items.length - 1 - index];
