@@ -34,5 +34,16 @@ generate: ## Regenerate $(OUT) from $(SPEC) with standard settings (never edit i
 	rm -f "$$log"
 
 generate-check: ## G4: a fresh generation equals the checked-in types, which compile with tsc --strict
-	$(UV) run --project "$(TOOLS)" --locked --quiet python "$(TOOLS)/ci/codegen_check.py" --dir . -- $(MAKE) generate
+	@# The check never writes the working tree (an abort, or a test running at the same time,
+	@# would meet half-written types): it copies the checked-in types into a temporary git
+	@# directory in the same layout, generates there and lets codegen_check.py compare. Only
+	@# `generate` replaces $(OUT_DIR).
+	@tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/bothy-sdk-typescript-check.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git init -q "$$tmp"; \
+	mkdir -p "$$tmp/$(OUT_DIR)"; \
+	tar -C $(OUT_DIR) -cf - . | tar -C "$$tmp/$(OUT_DIR)" -xf -; \
+	if ! $(UV) run --project "$(TOOLS)" --locked --quiet python "$(TOOLS)/ci/codegen_check.py" \
+	  --dir "$$tmp" -- $(MAKE) -C "$(CURDIR)" generate OUT_DIR="$$tmp/$(OUT_DIR)"; then \
+	  echo "generate-check: run \`make -C sdk/typescript generate\` and commit the result" >&2; exit 1; fi
 	npm run --silent typecheck
