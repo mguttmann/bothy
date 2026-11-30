@@ -208,15 +208,14 @@ Stream<List<PendingPost>> pendingPosts(Ref ref, String channelId) {
               e.state == OutboxState.confirmed) {
             continue;
           }
-          final body = decodePayload(e.payload);
-          if (body['channel_id'] != channelId ||
-              body['parent_message_id'] != null) {
+          final post = CreateThreadPayload.fromJson(decodePayload(e.payload));
+          if (post.channelId != channelId || post.parentMessageId != null) {
             continue;
           }
           posts.add(
             PendingPost(
               entryId: e.id,
-              title: body['title'] as String? ?? '',
+              title: post.title ?? '',
               failed:
                   e.state == OutboxState.failed ||
                   _failedUploadsOf(e, byId).isNotEmpty,
@@ -244,13 +243,13 @@ Stream<String?> unsentChannelDraft(Ref ref, String channelId) {
     String? text;
     for (final e in entries) {
       if (e.state.isFinal) continue;
-      final body = decodePayload(e.payload);
-      if (body['channel_id'] != channelId) continue;
+      final json = decodePayload(e.payload);
+      if (json[CreateThreadPayload.channelIdKey] != channelId) continue;
       if (e.kind == ThreadOps.putChannelDraft) {
-        text = body['content_md'] as String? ?? '';
+        text = ChannelDraftPayload.fromJson(json).contentMd;
       } else if (e.kind == ThreadOps.deleteChannelDraft ||
           (e.kind == ThreadOps.createThread &&
-              body['parent_message_id'] == null)) {
+              CreateThreadPayload.fromJson(json).parentMessageId == null)) {
         text = null;
       }
     }

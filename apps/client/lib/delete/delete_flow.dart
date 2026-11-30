@@ -17,12 +17,12 @@ import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 import 'package:local_store/local_store.dart' show LocalDatabase;
 
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../app/router.dart';
 import '../new_project/new_project_flow.dart'
     show NewProjectFailure, NewProjectFailureKind;
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import 'delete_dialog.dart';
 import 'delete_port.dart';
 import 'delete_text.dart';

@@ -17,7 +17,6 @@ import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
-import 'package:sync_engine/sync_engine.dart';
 
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
@@ -216,10 +215,7 @@ class _RetryButtonState extends ConsumerState<_RetryButton> {
       _refusalCode = _refusalReason = null;
     });
     final entry = await engine.outbox.enqueue(
-      OutboxRequest(
-        kind: AppMessageOps.retryRun,
-        payload: {'run_id': widget.run.id.value},
-      ),
+      RetryRunPayload(widget.run.id.value).request(),
     );
     // The wait ends with the entry, also when this line is gone by then (AUD-CA01/4).
     final refusal = await outboxOutcome(engine.outbox, entry.id);

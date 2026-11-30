@@ -11,6 +11,8 @@ import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
 
+import 'op_payload.dart';
+
 /// The operations of the agent interface and their payloads.
 ///
 /// | Kind | Payload | Thread | Lane |
@@ -45,51 +47,47 @@ abstract final class AgentOps {
     final threads = api.getThreadsApi();
     registry
       ..register(createInteraction, (e, ctx) async {
-        final body = decodePayload(e.payload);
+        final p = InteractionPayload.fromJson(decodePayload(e.payload));
         final response = await interactions.createInteraction(
-          componentId: _required(body, 'component_id'),
+          componentId: p.componentId,
           interactionCreate: api.serializers.deserializeWith(
             InteractionCreate.serializer,
-            {
-              'client_interaction_id': ctx.idempotencyKey,
-              'values': body['values'] ?? const <String, Object?>{},
-            },
+            {'client_interaction_id': ctx.idempotencyKey, 'values': p.values},
           )!,
         );
         return OutboxResponse(status: response.statusCode, body: response.data);
       })
       ..register(invokeCommand, (e, ctx) async {
-        final body = decodePayload(e.payload);
+        final p = InvokeCommandPayload.fromJson(decodePayload(e.payload));
         final response = await commands.invokeCommand(
-          channelId: _required(body, 'channel_id'),
-          commandId: _required(body, 'command_id'),
+          channelId: p.channelId,
+          commandId: p.commandId,
           commandInvoke: api.serializers.deserializeWith(
             CommandInvoke.serializer,
             {
-              'thread_id': ?body['thread_id'],
-              'options': body['options'] ?? const <Object?>[],
+              'thread_id': ?p.threadId,
+              'options': [for (final o in p.options) o.toJson()],
             },
           )!,
           extra: ctx.extra,
         );
         return OutboxResponse(status: response.statusCode, body: response.data);
-      }, lane: (e) => 'command:${decodePayload(e.payload)['channel_id']}')
+      }, lane: (e) => 'command:${lanePart(e, InvokeCommandPayload._channelOf)}')
       ..register(resetAgentSession, (e, ctx) async {
         final response = await threads.resetAgentSession(
-          threadId: _thread(e),
+          threadId: entryThread(e),
           extra: ctx.extra,
         );
         return OutboxResponse(status: response.statusCode, body: response.data);
       })
       ..register(bindAgentSession, (e, ctx) async {
-        final body = decodePayload(e.payload);
+        final p = BindAgentSessionPayload.fromJson(decodePayload(e.payload));
         final response = await threads.bindAgentSession(
-          threadId: _thread(e),
+          threadId: entryThread(e),
           agentSessionBind: AgentSessionBind(
             (b) => b
-              ..externalSessionRef = _required(body, 'external_session_ref')
-              ..expectedCurrentSessionId =
-                  body['expected_current_session_id'] as String?,
+              ..externalSessionRef = p.externalSessionRef
+              ..expectedCurrentSessionId = p.expectedCurrentSessionId,
           ),
           extra: ctx.extra,
         );
@@ -106,16 +104,12 @@ abstract final class AgentOps {
     required MessageComponent component,
     required Map<String, Object?> values,
   }) => engine.outbox.enqueue(
-    OutboxRequest(
-      kind: createInteraction,
-      threadId: thread,
-      payload: {
-        'component_id': component.id.value,
-        'message_id': message.value,
-        'custom_id': component.customId,
-        'values': values,
-      },
-    ),
+    InteractionPayload(
+      componentId: component.id.value,
+      messageId: message.value,
+      customId: component.customId,
+      values: values,
+    ).request(thread: thread),
   );
 
   /// Puts the invocation of [command] in [channel] from [thread] with the option values
@@ -131,24 +125,18 @@ abstract final class AgentOps {
     required ThreadId thread,
     List<({String name, String value})> options = const [],
   }) => engine.outbox.enqueue(
-    OutboxRequest(
-      kind: invokeCommand,
-      threadId: thread,
-      payload: {
-        'channel_id': channel.value,
-        'command_id': command.value,
-        'thread_id': thread.value,
-        'options': [
-          for (final o in options) {'name': o.name, 'value': o.value},
-        ],
-      },
-    ),
+    InvokeCommandPayload(
+      channelId: channel.value,
+      commandId: command.value,
+      threadId: thread.value,
+      options: [for (final o in options) CommandOptionValue(o.name, o.value)],
+    ).request(thread: thread),
   );
 
   /// Puts `/new` of [thread] into the outbox of [engine] (`agent_session.reset`).
   static Future<OutboxEntry> enqueueReset(SyncEngine engine, ThreadId thread) =>
       engine.outbox.enqueue(
-        OutboxRequest(kind: resetAgentSession, threadId: thread, payload: {}),
+        const ResetAgentSessionPayload().request(thread: thread),
       );
 
   /// Puts `/resume` of [thread] with [externalSessionRef] into the outbox of [engine]
@@ -159,25 +147,179 @@ abstract final class AgentOps {
     required String externalSessionRef,
     String? expectedCurrent,
   }) => engine.outbox.enqueue(
-    OutboxRequest(
-      kind: bindAgentSession,
-      threadId: thread,
-      payload: {
-        'external_session_ref': externalSessionRef,
-        'expected_current_session_id': ?expectedCurrent,
-      },
-    ),
+    BindAgentSessionPayload(
+      externalSessionRef,
+      expectedCurrentSessionId: expectedCurrent,
+    ).request(thread: thread),
   );
+}
 
-  static String _thread(OutboxEntry e) {
-    final thread = e.threadId;
-    if (thread == null) throw StateError('entry ${e.id} has no thread');
-    return thread.value;
-  }
+/// The payload of `createInteraction`: the [componentId] used, its [messageId] and
+/// [customId], and the `InteractionCreate.values` object [values] (09 11.1).
+final class InteractionPayload extends OpPayload {
+  /// Creates the payload.
+  const InteractionPayload({
+    required this.componentId,
+    required this.messageId,
+    required this.customId,
+    required this.values,
+  });
 
-  static String _required(Map<String, Object?> body, String key) {
-    final value = body[key];
-    if (value is! String) throw StateError('member $key is missing');
-    return value;
-  }
+  /// Reads the stored payload [json]; absent `values` are empty.
+  factory InteractionPayload.fromJson(Map<String, Object?> json) =>
+      InteractionPayload(
+        componentId: member<String>(json, 'component_id'),
+        messageId: member<String>(json, 'message_id'),
+        customId: optionalMember<String>(json, 'custom_id'),
+        values:
+            optionalMember<Map<Object?, Object?>>(
+              json,
+              'values',
+            )?.cast<String, Object?>() ??
+            const {},
+      );
+
+  /// The component.
+  final String componentId;
+
+  /// The message of the component.
+  final String messageId;
+
+  /// The `custom_id` of the component, shown as pending meanwhile.
+  final String? customId;
+
+  /// The values.
+  final Map<String, Object?> values;
+
+  @override
+  String get kind => AgentOps.createInteraction;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'component_id': componentId,
+    'message_id': messageId,
+    'custom_id': customId,
+    'values': values,
+  };
+}
+
+/// One option value of a command invocation.
+final class CommandOptionValue {
+  /// Creates the value [value] of the option [name].
+  const CommandOptionValue(this.name, this.value);
+
+  /// Reads the stored option [json].
+  factory CommandOptionValue.fromJson(Map<String, Object?> json) =>
+      CommandOptionValue(
+        member<String>(json, 'name'),
+        member<String>(json, 'value'),
+      );
+
+  /// The option.
+  final String name;
+
+  /// Its value.
+  final String value;
+
+  /// The stored option.
+  Map<String, Object?> toJson() => {'name': name, 'value': value};
+}
+
+/// The payload of `invokeCommand`: the [commandId] of [channelId], invoked from [threadId]
+/// with the option values [options] in the command's order.
+final class InvokeCommandPayload extends OpPayload {
+  /// Creates the payload.
+  const InvokeCommandPayload({
+    required this.channelId,
+    required this.commandId,
+    this.threadId,
+    this.options = const [],
+  });
+
+  /// Reads the stored payload [json]; absent options are none.
+  factory InvokeCommandPayload.fromJson(Map<String, Object?> json) =>
+      InvokeCommandPayload(
+        channelId: _channelOf(json),
+        commandId: member<String>(json, 'command_id'),
+        threadId: optionalMember<String>(json, 'thread_id'),
+        options: [
+          for (final o
+              in optionalMember<List<Object?>>(json, 'options') ??
+                  const <Object?>[])
+            CommandOptionValue.fromJson((o! as Map).cast<String, Object?>()),
+        ],
+      );
+
+  static String _channelOf(Map<String, Object?> json) =>
+      member<String>(json, 'channel_id');
+
+  /// The channel of the command.
+  final String channelId;
+
+  /// The command.
+  final String commandId;
+
+  /// The thread it is invoked from, or null.
+  final String? threadId;
+
+  /// The option values.
+  final List<CommandOptionValue> options;
+
+  @override
+  String get kind => AgentOps.invokeCommand;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'channel_id': channelId,
+    'command_id': commandId,
+    'thread_id': ?threadId,
+    'options': [for (final o in options) o.toJson()],
+  };
+}
+
+/// The empty payload of `resetAgentSession` (`/new`).
+final class ResetAgentSessionPayload extends OpPayload {
+  /// Creates the payload.
+  const ResetAgentSessionPayload();
+
+  @override
+  String get kind => AgentOps.resetAgentSession;
+
+  @override
+  Map<String, Object?> toJson() => {};
+}
+
+/// The payload of `bindAgentSession` (`/resume`): the [externalSessionRef] and the session
+/// [expectedCurrentSessionId] that must still be current, or null.
+final class BindAgentSessionPayload extends OpPayload {
+  /// Creates the payload.
+  const BindAgentSessionPayload(
+    this.externalSessionRef, {
+    this.expectedCurrentSessionId,
+  });
+
+  /// Reads the stored payload [json].
+  factory BindAgentSessionPayload.fromJson(Map<String, Object?> json) =>
+      BindAgentSessionPayload(
+        member<String>(json, 'external_session_ref'),
+        expectedCurrentSessionId: optionalMember<String>(
+          json,
+          'expected_current_session_id',
+        ),
+      );
+
+  /// The session of the agent to continue.
+  final String externalSessionRef;
+
+  /// The session expected to be current, or null.
+  final String? expectedCurrentSessionId;
+
+  @override
+  String get kind => AgentOps.bindAgentSession;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'external_session_ref': externalSessionRef,
+    'expected_current_session_id': ?expectedCurrentSessionId,
+  };
 }

@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/providers/person.dart';
 import '../notifications/push_provider.dart';
 import '../settings/appearance_section.dart' show SettingChoice;
 import '../settings/settings_providers.dart';

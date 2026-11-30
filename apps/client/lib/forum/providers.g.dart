@@ -844,7 +844,7 @@ final class PendingPostsProvider
   }
 }
 
-String _$pendingPostsHash() => r'0dd11fd4c43ef5bf766ac3a1f9514601a074d0f1';
+String _$pendingPostsHash() => r'f8458e9cdede22b8b27bb5895cb73bc461dae773';
 
 /// The new posts of the forum [channelId] that wait in the outbox or were refused, newest first.
 /// Threads from a message (`parent_message_id`) are not posts of the forum's list.
@@ -937,7 +937,7 @@ final class UnsentChannelDraftProvider
 }
 
 String _$unsentChannelDraftHash() =>
-    r'9f6116f4a20bfa74f258a4ac4b281e147a024479';
+    r'5ce43cdf6148fbb51c95c1f55c5fcf916ba59abd';
 
 /// The text of the newest draft write of the person's draft of a new post in [channelId] that
 /// this device has not had confirmed yet, or null when none waits (04 13; brief M4-41): newer

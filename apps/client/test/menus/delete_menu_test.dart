@@ -8,12 +8,12 @@
 // delete the open view of the item is left and the undo snack bar shows for the shorter of the
 // window and ui.delete_undo_toast.
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/delete/delete_port.dart' show DeletionView;
 import 'package:client/delete/providers.dart';
 import 'package:client/menus/channel_menu.dart';
 import 'package:client/menus/space_menu.dart';
 import 'package:client/menus/thread_menu.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/sidebar/sidebar_arrange.dart';
 import 'package:client/sidebar/sidebar_drag.dart';
 import 'package:client/thread/providers.dart';

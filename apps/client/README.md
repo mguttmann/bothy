@@ -51,7 +51,7 @@ SHA-256 of uploads and downloads), and for files and voice (M4-22, docs/DECISION
 | `lib/app/app.dart`, `router.dart`, `deep_links.dart` | the app widget, the paths of 15 11, links from outside |
 | `lib/app/account_wiper.dart` | the one wipe of every sign-out cause (R-SY-14) and the entry of a wipe that left something |
 | `lib/app/discovery.dart`, `target_resolver.dart` | E1's discovery, "Not found or no access" |
-| `lib/app/providers/` | Riverpod providers (generated `*.g.dart`): ports, session, engine, settings, targets |
+| `lib/app/providers/` | Riverpod providers (generated `*.g.dart`): ports, session, engine, settings, targets, and what many features read of the signed-in person (`person.dart`: `isOwnerProvider`, `personalSettingsLoadedProvider`) |
 | `lib/app/layout/` | the desktop shell, the four columns and their stored widths |
 | `lib/sidebar/` | the sidebar column (M4-19): head, space tree, channel rows, foot, personal order, `SidebarNavigation` for M4-24; the thread groups with their selection, rows and "All posts" (M4-40) |
 | `lib/forum/` | the forum overview D15 (M4-19, M4-40): head with the kind sentence, "Pin" and filters, rows, Done section, paging, and the new chat view (M4-41) |
@@ -62,7 +62,7 @@ SHA-256 of uploads and downloads), and for files and voice (M4-22, docs/DECISION
 | `lib/session_column/` | the frame of the session column with the agent part (M4-21) and the sections "Pinned" (M4-20) and "Files" (M4-22) |
 | `lib/files/` | files (M4-22): the upload executor and the attaching of its files, the part plan and hashing, the composer's attachments (button, drag and drop, paste), attachment tiles and their states, image previews, downloads with `Repr-Digest`, the file cache, ticket players, the file ports and providers |
 | `lib/voice/` | voice messages (M4-22): the recorder port over `record`, the recording bar, the player with speeds and the transcript |
-| `lib/sync/` | the app's outbox executors: `putMySidebarSpace` and `putMySidebarChannel` (`sidebar_ops.dart`, M4-51), `createThread` (`thread_ops.dart`), the thread view's writes (`message_ops_app.dart`), the notification levels and quiet hours (`notify_ops.dart`, M4-33), the interactions, commands and session actions of the agent interface (`agent_ops.dart`, M4-21), the cancel of a wake-up and the channel switch of autonomous runs (`wake_ops.dart`, AR-08); the transcript feed of the offline search (`search_index_feed.dart`, M4-23) |
+| `lib/sync/` | the app's outbox executors: `putMySidebarSpace` and `putMySidebarChannel` (`sidebar_ops.dart`, M4-51), `createThread` (`thread_ops.dart`), the thread view's writes (`message_ops_app.dart`), the notification levels and quiet hours (`notify_ops.dart`, M4-33), the interactions, commands and session actions of the agent interface (`agent_ops.dart`, M4-21), the cancel of a wake-up and the channel switch of autonomous runs (`wake_ops.dart`, AR-08); the transcript feed of the offline search (`search_index_feed.dart`, M4-23). Each operation has a typed payload class with `toJson` and `fromJson` that its writer and its executor share (`OpPayload`, `op_payload.dart`, with the shared payload helpers); the levels, quiet hours and sidebar writes follow `OptimisticWrite` (`optimistic_write.dart`): the local row keeps its version, and a write the server refuses for good puts the row back to the server's state |
 | `lib/search/` | search D7 (M4-23): the notation of `from:`, `in:`, `has:file`, `before:` and `after:`, the controller that merges server and local hits, the offline search over the FTS5 index, the segments of the server, the view with its filter column |
 | `lib/switcher/` | the quick switcher D6 (M4-23): local sources and the prefix search of thread titles, the recently visited targets of this device, the overlay with the row that asks the search assistant |
 | `lib/assist/` | the search assistant (14 4.10, D6a): the port over `assistSearch`, the conversation of one popup (kept only while it is open, sent back as `history`), the popup with its hits, notes and deep links |
@@ -1255,7 +1255,10 @@ line `RunEndLines` shows the end state from the run document (`metrics.end_state
 thread continues (the newest run, while a wake-up is pending), the note "Ended waiting, but
 nothing will wake this thread" and the usage-limit notice. The server's notes of wake-up ends
 and caps (origin `system`) are drawn by `ThreadNoteLine` (`lib/thread/thread_note.dart`) as notes
-of the thread, translated by `decodeWakeNote`, never as a message of a person. The channel menu
+of the thread, translated by `decodeWakeNote`, never as a message of a person; the shared fixture
+`services/server/internal/runs/domain/testdata/wake_notes.json` holds the server's texts and what
+the client reads from them (`test/agents/wake_notes_fixture_test.dart` against the Go test of the
+same file). The channel menu
 of a person with `manage` has "Let agents continue on their own..." (`menus/autonomous_runs_dialog.dart`):
 a dialog with the switch and the sentence of 01 6.21 item 5, one `setChannelAutonomousRuns` with
 `If-Match`; it is hidden in a DM, in an archived channel and on a server before stage AR. Every

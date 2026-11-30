@@ -7,9 +7,9 @@
 // channel's version as If-Match into the outbox; it is hidden without `manage`, in a direct
 // message and on a server before stage AR (the channel carries no switch).
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/menus/autonomous_runs_dialog.dart';
 import 'package:client/menus/channel_menu.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:client/sync/wake_ops.dart';
 import 'package:client/thread/providers.dart';
 import 'package:domain/domain.dart';

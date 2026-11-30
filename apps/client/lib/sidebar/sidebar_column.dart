@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../admin/admin_route.dart' show adminPathOf;
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../app/providers/session.dart';
 import '../app/router.dart' show NewChatLocation;
 import '../forum/new_chat_view.dart' show openNewChat;
@@ -22,7 +23,6 @@ import '../new_agent/new_agent_entry.dart'
     show newAgentOfferProvider, openNewAgent;
 import '../new_project/new_project_dialog.dart' show showNewProjectDialog;
 import '../new_project/project_sync_dialog.dart' show showProjectSyncDialog;
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import '../onboarding/onboarding_controller.dart';
 import '../phone/me/logout_confirm.dart' show confirmLogout;
 import '../phone/providers.dart' show outboxWaitingProvider;

@@ -16,11 +16,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/providers/person.dart' show isOwnerProvider;
 import '../new_project/new_project_dialog.dart' show newProjectFailureText;
 import '../new_project/new_project_flow.dart';
 import '../new_project/new_project_port.dart'
     show codeRunnerAdapterKind, newProjectFailureOf;
-import '../notifications_settings/providers.dart' show isOwnerProvider;
 import 'providers.dart';
 
 /// The ready reason the server derives for an operator that cannot serve a project (09 18.16).

@@ -4,10 +4,10 @@
 // F-PROJEKT-BEREIT): the cause, an offline runner, the action for an owner, and nothing once
 // the project is ready.
 
+import 'package:client/app/providers/person.dart';
 import 'package:client/forum/project_readiness.dart';
 import 'package:client/forum/providers.dart';
 import 'package:client/new_project/new_project_flow.dart';
-import 'package:client/notifications_settings/providers.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
