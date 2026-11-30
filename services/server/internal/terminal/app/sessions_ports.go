@@ -59,8 +59,14 @@ type RelayControl interface {
 	// Expect creates or replaces the slot of e.SessionID: an older device side closes with 4103,
 	// an older host side with 1000, and the deadline restarts.
 	Expect(e Expectation)
-	// Counters returns the live counts of the session's pairing; zero without a slot.
+	// Counters returns the live counts of the session's pairing without taking them; zero without
+	// a slot. The end path reads them inside its unit of work and hands them to Consumed only
+	// after the commit, so a rollback or a retry of the unit loses no byte (D-M2-46-22).
 	Counters(sessionID ids.ID) Counts
+	// Consumed takes c, counts an end of the session wrote and committed, out of the slot: never
+	// below zero, because a progress write may have taken them meanwhile (it adds nothing to a
+	// closed row).
+	Consumed(sessionID ids.ID, c Counts)
 	// OpeningWorkdir returns the working directory index the slot of an opening session remembers.
 	OpeningWorkdir(sessionID ids.ID) (*int, bool)
 }
@@ -73,6 +79,9 @@ func (NoRelay) Expect(Expectation) {}
 
 // Counters implements RelayControl: zero.
 func (NoRelay) Counters(ids.ID) Counts { return Counts{} }
+
+// Consumed implements RelayControl: nothing to take.
+func (NoRelay) Consumed(ids.ID, Counts) {}
 
 // OpeningWorkdir implements RelayControl: none.
 func (NoRelay) OpeningWorkdir(ids.ID) (*int, bool) { return nil, false }

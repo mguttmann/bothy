@@ -517,8 +517,10 @@ func (r *Relay) expire(s *slot, started bool, state string) effects {
 // lonePresent reports a present side without its counterpart.
 func (s *slot) lonePresent() bool { return !s.paired && (s.dev != nil) != (s.hst != nil) }
 
-// Counters implements app.RelayControl: it takes the live counts of the session's pairings, so the
-// end path writes them once and the relay never writes them again.
+// Counters implements app.RelayControl: it reads the live counts of the session's pairings
+// without taking them. The end path writes them inside its unit of work and takes them with
+// Consumed after the commit, so a unit that rolls back or is retried finds them again
+// (D-M2-46-22: no byte is lost or counted twice).
 func (r *Relay) Counters(sessionID ids.ID) app.Counts {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -526,7 +528,24 @@ func (r *Relay) Counters(sessionID ids.ID) app.Counts {
 	if s == nil {
 		return app.Counts{}
 	}
-	return s.take()
+	return app.Counts{In: s.in, Out: s.out, LastInput: s.lastInput}
+}
+
+// Consumed implements app.RelayControl: it takes c, the counts a committed end wrote, out of the
+// slot of the session. A progress write that took them meanwhile left less in the slot; the
+// counts never go below zero, and that write adds nothing to the closed row. The time of the last
+// input clears when the end carried it or a later one.
+func (r *Relay) Consumed(sessionID ids.ID, c app.Counts) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.slots[sessionID]
+	if s == nil {
+		return
+	}
+	s.in, s.out = max(s.in-c.In, 0), max(s.out-c.Out, 0)
+	if !c.LastInput.IsZero() && !s.lastInput.After(c.LastInput) {
+		s.lastInput = time.Time{}
+	}
 }
 
 // take returns and clears the counts of s.
