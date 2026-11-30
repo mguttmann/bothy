@@ -15,7 +15,9 @@
 // push.apns.private_key_ref. Each environment keeps its own JWT and creates at most one per
 // push.apns.jwt_refresh_interval, reading the key again at each creation; the only exception is
 // the one forced replacement after 403 ExpiredProviderToken. A configuration error pauses the
-// environment for one interval, after which one send probes again.
+// environment for push.apns.config_error_pause, after which one send probes again; the probe
+// creates a new JWT only when the current one is at least 20 minutes old (Apple's bound), and
+// sends during the pause return the class paused, so the job retries them at its end.
 //
 // Payload: only the keys of 13 6.1 (IDs, numbers and fixed keys, never a name or a text), built
 // from structs, checked against Apple's size limit before any request and never truncated. The

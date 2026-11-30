@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:design_system/design_system.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -503,5 +504,61 @@ void main() {
       ),
     );
     expect(find.byType(DsTriggerStateIcon), findsOneWidget);
+  });
+
+  testWidgets('the content is parsed once, hover and focus keep the renderer', (
+    tester,
+  ) async {
+    final l = await en();
+    final actions = [
+      DsMessageAction(
+        glyph: DsIcons.actionReply,
+        label: l.messageActionReply,
+        onPressed: () {},
+      ),
+    ];
+    const content =
+        '# Title\n\nSome **bold** text and a [link](https://example.com).';
+    DsMarkdown.parseCount = 0;
+    await pumpDs(tester, _message(_with(content: content), actions: actions));
+    // One parse feeds the label and the renderer (design-system-19).
+    expect(DsMarkdown.parseCount, 1);
+    final before = tester.widget<DsMarkdown>(find.byType(DsMarkdown));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(DsMessage)));
+    await tester.pump();
+    // The hover rebuilt the message: its bar is there.
+    expect(find.bySemanticsLabel(l.messageActionReply), findsOneWidget);
+    expect(DsMarkdown.parseCount, 1);
+    expect(
+      identical(tester.widget<DsMarkdown>(find.byType(DsMarkdown)), before),
+      isTrue,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(
+      tester.state<DsMessageState>(find.byType(DsMessage)).focusedMessage,
+      isTrue,
+    );
+    expect(DsMarkdown.parseCount, 1);
+    expect(
+      identical(tester.widget<DsMarkdown>(find.byType(DsMarkdown)), before),
+      isTrue,
+    );
+
+    // A changed text is parsed again.
+    await pumpDs(
+      tester,
+      _message(_with(content: '$content More.'), actions: actions),
+    );
+    expect(DsMarkdown.parseCount, 2);
+    expect(
+      identical(tester.widget<DsMarkdown>(find.byType(DsMarkdown)), before),
+      isFalse,
+    );
   });
 }

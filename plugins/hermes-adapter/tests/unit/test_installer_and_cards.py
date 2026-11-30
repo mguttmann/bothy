@@ -121,12 +121,10 @@ def test_install_switch_and_check_without_values(tmp_path: Path) -> None:
     placed: dict[Path, str] = {}
     lines = install(bridge, _request(), placed.__setitem__, [], _no_copy)
     assert lines[0] == "installed"
-    assert set(placed) == {
-        tmp_path / "plugins" / "bothy" / "plugin.yaml",
-        tmp_path / "plugins" / "bothy" / "__init__.py",
-        tmp_path / "plugins" / "bothy" / "packages.json",
-        tmp_path / "plugins" / "bothy" / STARTER_FILE,
-    }
+    # The files go into the staging directory that then becomes plugins/bothy (#1303).
+    assert {p.name for p in placed} == {"plugin.yaml", "__init__.py", "packages.json", STARTER_FILE}
+    assert {p.parent.parent for p in placed} == {tmp_path / "plugins"}
+    assert (tmp_path / "plugins" / "bothy").is_dir()
     assert "predicted mode: organization" in "\n".join(lines)
     with pytest.raises(InstallError, match="credential-holder"):
         switch_mode(bridge, "personal", None)
@@ -341,18 +339,12 @@ def test_parse_and_chosen_label() -> None:
     assert cards.chosen_label(approval, "appr:a1:session", {}) == "session"
 
 
-async def test_store_claims_once_and_keeps_cards(tmp_path: Path) -> None:
+async def test_store_claims_once(tmp_path: Path) -> None:
     path = tmp_path / "hermes.sqlite3"
     store = CallbackStore(path)
-    run = uuid7()
     assert await store.claim("cl:c1")
     assert not await store.claim("cl:c1")
-    assert await store.resolved("cl:c1")
-    assert not await store.resolved("cl:c2")
-    await store.put_card(run, {"kind": "clarify", "hermes_id": "c1"})
-    assert (await store.card(run)) == {"kind": "clarify", "hermes_id": "c1"}
-    await store.drop_card(run)
-    assert await store.card(run) is None
+    assert await store.claim("cl:c2")
     await store.close()
     assert path.stat().st_mode & 0o077 == 0
     reopened = CallbackStore(path)

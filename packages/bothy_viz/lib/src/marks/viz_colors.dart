@@ -26,13 +26,14 @@ Color vizSeriesColor(DsColors colors, int index) =>
       _ => colors.vizSeries8,
     };
 
-/// The run state role of an active run (components.md 2).
-Color runCardStateColor(DsColors colors, RunCardState state) => switch (state) {
-  RunCardState.queued => colors.runQueued,
-  RunCardState.running => colors.runRunning,
-  RunCardState.waitingInput => colors.runWaiting,
-  RunCardState.unknown => colors.borderDefault,
-};
+/// The run state role of an active run (components.md 2); `running` from the instance [accent].
+Color runCardStateColor(DsColors colors, DsAccent accent, RunCardState state) =>
+    switch (state) {
+      RunCardState.queued => colors.runQueued,
+      RunCardState.running => accent.runRunning,
+      RunCardState.waitingInput => colors.runWaiting,
+      RunCardState.unknown => colors.borderDefault,
+    };
 
 /// The icon of an active run state; the state is never color alone (25 7.4).
 DsGlyph runCardStateGlyph(RunCardState state) => switch (state) {
@@ -42,11 +43,11 @@ DsGlyph runCardStateGlyph(RunCardState state) => switch (state) {
   RunCardState.unknown => DsIcons.stateInfo,
 };
 
-/// The run state role of a run of the timeline.
-Color runStateColor(DsColors colors, api.RunState state) =>
+/// The run state role of a run of the timeline; `running` from the instance [accent].
+Color runStateColor(DsColors colors, DsAccent accent, api.RunState state) =>
     <api.RunState, Color>{
       api.RunState.queued: colors.runQueued,
-      api.RunState.running: colors.runRunning,
+      api.RunState.running: accent.runRunning,
       api.RunState.waitingInput: colors.runWaiting,
       api.RunState.completed: colors.runCompleted,
       api.RunState.failed: colors.runFailed,

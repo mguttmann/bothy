@@ -1491,6 +1491,7 @@ Diagram: [seq-8-open-terminal.svg](../architecture/seq-8-open-terminal.svg) (sou
 | Sessions per person | `terminal.max_sessions_per_person` | not `closed`; rejection `terminal_session_limit` |
 | Sessions per host | `terminal.max_sessions_per_host` | the same |
 | Buffer in the relay | `terminal.relay_buffer_max_bytes` per direction | full: the relay stops reading from the sending side until the buffer has room again (the transport holds the sender back); without room within `terminal.relay_stall_timeout`, or for a message larger than the buffer: close the connection of the slow end with `4014`, session `detached` |
+| Keepalive of the relay | `terminal.relay_ping_interval`, `terminal.relay_pong_timeout` | the relay sends a WebSocket ping on each device stream and host data connection after `terminal.relay_ping_interval` since the last one; the libraries of the peers answer it while they read. Without the pong within `terminal.relay_pong_timeout` the connection closes without a handshake and counts as closed by its peer: a started session becomes `detached` (`terminal.detach_grace` and the fast reattach apply). The pong wait is longer than `terminal.relay_stall_timeout`, because a reader held back by a full buffer reads no pong (srv-terminal-8) |
 | Rate limit | `rl.terminal` per person, `rl.host` per host | 05, section 3 |
 
 The host service measures idle time, because only it sees the frame types; it reports the end over
@@ -2573,6 +2574,8 @@ Column "Place": Server = configuration reference of the server; Host service = c
 | `terminal.max_sessions_per_host` | Server | `10` | open sessions per host |
 | `terminal.relay_buffer_max_bytes` | Server | `262144` | Buffer of the relay per direction and session |
 | `terminal.relay_stall_timeout` | Server | `10s` | While the buffer toward one side is full, the relay stops reading from the other side for at most this long; then `4014` for the receiver |
+| `terminal.relay_ping_interval` | Server | `30s` | The relay sends a WebSocket ping on each device stream and host data connection after this long since the last one (6.3) |
+| `terminal.relay_pong_timeout` | Server | `20s` | Without the pong of a relay ping within this long the connection counts as closed by its peer; must be longer than `terminal.relay_stall_timeout` (6.3) |
 | `terminal.host_heartbeat_interval` | Server | `20s` | Interval of the heartbeats of the control connection (reported in `hello`) |
 | `terminal.host_heartbeat_miss_limit` | Server | `3` | missing heartbeats until the control connection is closed |
 | `terminal.host_auth_timeout` | Server | `10s` | Deadline between `hello` and `identify` of the control and data connection |

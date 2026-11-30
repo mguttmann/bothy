@@ -88,6 +88,7 @@ class _RunHistoryViewState extends State<RunHistoryView> {
   api.RunState? _state;
   RunHistoryRow? _selected;
   int _generation = 0;
+  DateTime? _loadedAt;
 
   @override
   void initState() {
@@ -116,6 +117,7 @@ class _RunHistoryViewState extends State<RunHistoryView> {
     _error = null;
     _moreError = null;
     _selected = null;
+    _loadedAt = null;
     unawaited(_load(reset: true));
   }
 
@@ -144,6 +146,7 @@ class _RunHistoryViewState extends State<RunHistoryView> {
         _loadingMore = false;
         _error = null;
         _moreError = null;
+        if (reset) _loadedAt = widget.options.clock.now();
       });
     } on Object catch (error, stack) {
       if (!mounted || generation != _generation) return;
@@ -217,6 +220,10 @@ class _RunHistoryViewState extends State<RunHistoryView> {
           : const VizLoading(),
       notes: [(tone: DsTone.info, text: l10n.vizHistoryRetention)],
       controls: _StateFilter(selected: _state, onSelected: _filter),
+      loadedAt: _loadedAt,
+      // Reads the first page again; the loaded runs stay until it arrives and are then
+      // replaced by it.
+      onRefresh: () => unawaited(_load(reset: true)),
       tables: (texts) => runHistoryTables(
         texts,
         model,
@@ -411,7 +418,7 @@ class _StateTag extends StatelessWidget {
         DsIcon(
           runStateGlyph(state),
           size: DsIconSizeRole.sm,
-          color: runStateColor(colors, state),
+          color: runStateColor(colors, context.dsAccent, state),
           decorative: true,
         ),
         const SizedBox(width: DsSpace.s4),

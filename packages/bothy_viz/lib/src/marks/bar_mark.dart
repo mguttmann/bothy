@@ -7,6 +7,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../model/bar_model.dart';
+import 'area_mark.dart' show vizSameColors;
 import 'run_card_mark.dart';
 import 'run_label_mark.dart';
 import 'viz_colors.dart';
@@ -135,7 +136,7 @@ class _BarTrack extends StatelessWidget {
               colors: [
                 for (final s in row.segments)
                   s.runState != null
-                      ? runStateColor(colors, s.runState!)
+                      ? runStateColor(colors, context.dsAccent, s.runState!)
                       : vizSeriesColor(colors, s.colorIndex!),
               ],
               grid: colors.vizGrid,
@@ -237,5 +238,6 @@ class BarPainter extends CustomPainter {
       oldDelegate.segments != segments ||
       oldDelegate.from != from ||
       oldDelegate.to != to ||
-      oldDelegate.grid != grid;
+      oldDelegate.grid != grid ||
+      !vizSameColors(oldDelegate.colors, colors);
 }

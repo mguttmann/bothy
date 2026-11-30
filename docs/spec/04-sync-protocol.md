@@ -855,6 +855,21 @@ back, they appear again.
 5. Ephemeral, only to one active connection of the agent: `command.autocomplete_requested`
    (section 15.7) and, for the assistant agent of `search.assist.agent_id`,
    `search.assist_requested` without a token ([14-search.md](14-search.md) 4.10).
+6. An agent has at most `agent.max_consumers` consumer names. The first connection or REST poll
+   of a further name creates no cursor: `identify` closes with `4018` and the reason
+   `consumer_limit_reached`, `pollAgentEvents` answers `403 forbidden` with the same `reason`; a
+   name the agent already has is always taken over. Concurrent first connections of new names
+   can pass the bound together, so it is exceeded at most by the takeovers running at once. A
+   cursor not written for `sync.event_retention` whose next event has left the log
+   (`acked_seq < min_retained_seq - 1`, the rule of the reason `retention` of section 7.3) is
+   deleted by the job `retention.security`, and its name is free again: its events are gone, so a
+   new cursor at the head is where a resync would lead anyway. An idle cursor whose next event is
+   still in the log stays, because the log drops only whole partitions and never the head
+   partition ([03-data-model.md](03-data-model.md), `event_log`), so an idle position is often
+   still retained and its consumer catches up from `acked_seq`. The gateway writes the cursor of
+   a connected consumer at least every `sync.resume_window`, so a held cursor is never deleted.
+   Reason: an adapter with changing names (host name plus process number) would otherwise create
+   cursors without end (AUD-Q12).
 
 ### 15.2 Ack and redelivery
 
@@ -1247,6 +1262,7 @@ sequenceDiagram
 | `agent.ack_timeout` | Server | `30s` | without `ack`: redelivery |
 | `agent.ack_persist_interval` | Server | `1s` | `acked_seq` is stored at least this often |
 | `agent.max_inflight_events` | Server | `100` | unacknowledged events per consumer |
+| `agent.max_consumers` | Server | `16` | consumer names per agent (15.1 item 6) |
 | `agent.run_update_min_interval` | Adapter | `500ms` | adapter throttle for `run.update` |
 | `agent.presence_timeout` | Server | `90s` | without a heartbeat, the agent counts as `offline` |
 | `agent.cancel_grace` | Server | `30s` | time for the adapter to report a cancellation |

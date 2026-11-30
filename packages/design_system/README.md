@@ -11,18 +11,18 @@ Dart workspace at the repository root (`resolution: workspace`, `publish_to: non
 
 | Symbol | Library | Content |
 |---|---|---|
-| `DsColors`, `DsAccent`, `DsElevation`, `DsDensity`, `DsMotion` | `design_system.dart` | generated `ThemeExtension` classes with one instance per context |
-| `DsPalette`, `DsSpace`, `DsRadius`, `DsBorderWidth`, `DsLayout`, `DsSize`, `DsIconSize`, `DsFonts`, `DsType`, `DsIcons` | `design_system.dart` | generated constants |
+| `DsColors`, `DsAccent`, `DsElevation`, `DsDensity`, `DsMotion` | `design_system.dart` | generated `ThemeExtension` classes with one instance per context; the accent roles exist only in `DsAccent` (with `DsAccent.defaultKey` and `DsAccent.keys`), `DsColors.categoryKeys` and `DsColors.category(key)` give the category roles (`DsCategoryRoles`) |
+| `DsPalette`, `DsSpace`, `DsRadius`, `DsBorderWidth`, `DsLayout`, `DsSize`, `DsIconSize`, `DsFonts`, `DsType`, `DsIcons` | `design_system.dart` | generated constants (`DsOpacity` too once the tokens have an `opacity` group) |
 | `DsContext`, `DsThemeMode`, `DsDensityMode`, `DsMotionMode` | `design_system.dart` | the four theme inputs as a value type |
-| `resolveDsContext`, `dsDefaultAccent` | `design_system.dart` | personal settings and system values to a `DsContext` (pure) |
+| `resolveDsContext`, `dsDefaultAccent` | `design_system.dart` | personal settings and system values to a `DsContext` (pure); `dsDefaultAccent` is the generated `DsAccent.defaultKey` |
 | `buildDsTheme`, `dsTextStyle`, `DsNoTransitionsBuilder` | `design_system.dart` | `ThemeData` of a `DsContext`; a type role ready for rendering |
 | `context.dsColors`, `dsAccent`, `dsDensity`, `dsMotion`, `dsElevation` | `design_system.dart` | accessors on `BuildContext`; a `StateError` naming the extension when the theme was not built with `buildDsTheme` |
 | `DsThemeScope` | `design_system.dart` | applies a `DsContext` with `AnimatedTheme` (`motion.duration.fade`, zero under reduced motion) |
 | `DsIcon`, `DsIconSizeRole`, `DsIconPlaceholder` | `design_system.dart` | a semantic icon of `DsIcons` at `icon.size.*`; see "Icons" |
 | `DsIconAssets`, `dsSemanticIcons`, `dsIconPackage` | `design_system.dart` | generated asset lookup of the icons and the list of every semantic icon |
 | `dsPumpIcons` | `testing.dart` | `pumpBeforeTest` of a golden with icons: pumps until every icon asset is loaded |
-| `dsGoldenMatrix` | `testing.dart` | one alchemist `GoldenTestGroup` per theme, density, text scale and locale; import it from tests only |
-| `DsGoldenFileComparator`, `dsCiGoldenDiffThreshold`, `dsCiGoldenChannelTolerance` | `testing.dart` | the golden comparator of the members with design-system goldens and its two bounds; see "Golden tests" |
+| `dsGoldenMatrix` | `testing.dart` | one alchemist `GoldenTestGroup` per theme, density, text scale and locale, with the default or a given instance accent; import it from tests only |
+| `DsGoldenFileComparator`, `dsCiGoldenRegionLimit`, `dsCiGoldenStripWidth`, `dsCiGoldenLineLimit`, `dsCiGoldenChannelTolerance`, `dsCiGoldenFlatTolerance` | `testing.dart` | the golden comparator of the members with design-system goldens and its bounds; see "Golden tests" |
 | `dsAccessibilityTests`, `dsA11yHost`, `dsA11yWindow` | `testing.dart` | the desktop accessibility tests of a screen (labels, tap targets, contrast) in a host window |
 | `dsPhoneAccessibilityTests`, `dsPhoneA11yHost`, `dsPhoneA11yWindow`, `dsSemanticsSnapshot`, `dsExpectSemanticsSnapshot` | `testing.dart` | the same on a phone, and the semantics snapshot of a screen compared with its stored file |
 | `dsSemanticsProblems`, `DsSemanticsProblem`, `dsExpectAccessible`, `DsDesktopTargetGuideline`, `dsDesktopTargetMin`, `DsTextContrastGuideline`, `dsTextContrastGuideline` | `testing.dart` | the semantics audit of a pumped screen and the guidelines it runs |
@@ -44,7 +44,7 @@ the apps pass them from the app configuration (M4-08), this package holds no num
 |---|---|---|---|
 | `DsMessage` | `DsMessageData`, `DsMessageAction` | `collapseLines` (`ui.message_collapse_lines`); `isContinuation` computed by the caller from `ui.message_group_window` | 1 |
 | `DsMarkdown` | the Markdown source, `DsAttachmentResolver` | none | 1 |
-| `DsMarkdownDocument`, `DsMarkdown.block`, `DsTextSearch`, `dsCodeTokens` | a parsed document and its headings, the query and current match, the syntax runs of a code block | none | 1 (01 6.19, FEAT-markdown-viewer: one document rendered lazily block by block, search marks counted as drawn, links a caller activates, syntax colors of code blocks) |
+| `DsMarkdownDocument`, `DsMarkdown.block`, `DsMarkdown.document`, `DsTextSearch`, `dsCodeTokens` | a parsed document and its headings, the query and current match, the syntax runs of a code block | none | 1 (01 6.19, FEAT-markdown-viewer: one document rendered lazily block by block, search marks counted as drawn, links a caller activates, syntax colors of code blocks; `DsMessage` keeps the document of its content in its state and renders it whole with `DsMarkdown.document`, so label and renderer share one parse and a hover or focus change parses nothing) |
 | `DsMarkdownCodeBlock`, `DsMarkdownQuoteBlock`, `DsClipboardScope` | `DsCopyData`, `DsClipboard`, `dsCodeBlockText`, `dsQuoteCopy`, `dsProseCopy`, `dsIsProseBlock` | none | 1 (01 6.12; item 7, F-KOPIER-FLIESSTEXT: "Copy as text" of a block without a language or with a text language joins the lines of a paragraph) |
 | `DsCodeBlockScope`, `DsCodeLines` | the wrap choice of the device, its callback, `ui.code_block_collapse_lines` | none | 1 (01 6.14, M4-49: wrap by default with a hanging indent, the toggle "Wrap display" with a visible horizontal scrollbar, a long block collapsed with "Show all") |
 | `DsSelectionJoin` | the separator of a container, `.table`, `.replace` | none | 1 (01 6.15, M4-50: the plain text of a selection over a message: blocks apart by an empty line, list items, table cells and code lines) |
@@ -204,11 +204,17 @@ goldens: the roles name the plain font family, which resolves only in this packa
 (docs/decisions.d/AUD-pkg-design-system-01.md AUD-DS1/5). No CI job compares a platform golden
 (docs/spec/15-client-architecture.md 20).
 
-`DsGoldenFileComparator` compares a CI golden (a file under `ci/`) with two bounds: a pixel
-counts as different only when one color channel differs by more than
-`dsCiGoldenChannelTolerance`, and the image passes while at most `dsCiGoldenDiffThreshold` of its
-pixels differ; both are relative to the image, so a large sheet tolerates more differing pixels
-than a small one. A platform golden must match exactly.
+`DsGoldenFileComparator` compares a CI golden (a file under `ci/`) with three bounds: a pixel at
+an edge of the golden (one of its eight neighbours differs) counts as different only when one
+color channel differs by more than `dsCiGoldenChannelTolerance`, a pixel in a flat area already
+when one differs by more than `dsCiGoldenFlatTolerance`, and the image passes while no connected
+region (8-connected) of differing pixels has more than `dsCiGoldenRegionLimit` pixels, except a strip
+(short side at most `dsCiGoldenStripWidth`) whose long side is at most `dsCiGoldenLineLimit` (the
+end of a text block that the Linux runner draws a few pixels wider); a failing CI golden prints the size and the
+place of that region, because the runner keeps no image. The bound
+is absolute, not a share of the image: scattered anti-aliasing noise passes on every sheet, a
+removed status dot or icon fails on the largest one as on the smallest, and a surface that moves
+to a close token fails. A platform golden must match exactly.
 
 Regenerate goldens after an intended visual change with
 `flutter test --update-goldens` in the package folder. Platform goldens are updated only on

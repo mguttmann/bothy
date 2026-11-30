@@ -94,7 +94,7 @@ type Deps struct {
 	// Limiter is rl.gateway_connect.
 	Limiter ConnectLimiter
 	// Credentials counts failed credential checks of identify, resume and reauth against
-	// rl.public_auth of the client address (02 9.1); nil counts nothing (tests of the connection).
+	// rl.public_auth of the client address (02 9.1).
 	Credentials CredentialLimiter
 	// Snapshot builds the snapshot of ready (sync, M1-63).
 	Snapshot sync.Snapshot
@@ -114,17 +114,15 @@ type Deps struct {
 	OpLimiter OpLimiter
 	// Publisher relays typing.started (the hub of this process, M1-66).
 	Publisher eventlog.EphemeralPublisher
-	// Consumers is the delivery engine of agent consumers (M2-07); nil leaves agent sessions on
-	// the delivery of people (tests of the connection) and registers no handler of ack.
+	// Consumers is the delivery engine of agent consumers (M2-07): it serves every agent session
+	// and the op ack.
 	Consumers *ConsumerEngine
-	// AgentLimiter is rl.agent_runtime of the ack op and of the member agent of heartbeat; nil
-	// applies no limit (tests).
+	// AgentLimiter is rl.agent_runtime of the ops ack, run.update, command.autocomplete_result and
+	// of the member agent of heartbeat.
 	AgentLimiter AgentLimiter
-	// Runs patches live boxes for the op run.update (runs, M2-10); without it run.update ends
-	// the connection with 4000 (tests of the connection that never send it).
+	// Runs patches live boxes for the op run.update (runs, M2-10).
 	Runs RunPatcher
-	// Presence takes the member agent of heartbeat (agents, M2-20); nil leaves the member without
-	// effect (tests of the connection).
+	// Presence takes the member agent of heartbeat (agents, M2-20).
 	Presence agents.Presence
 	// Autocomplete takes the answers of command.autocomplete_result (runs.CommandExec, M2-17); nil
 	// registers no handler of the op.
@@ -171,14 +169,17 @@ type Gateway struct {
 	helloEpoch atomic.Pointer[ids.ID]
 }
 
-// New returns the gateway over d with the configuration cfg. Errors: an invalid value of cfg or
-// a missing collaborator.
+// New returns the gateway over d with the configuration cfg. Every collaborator the wiring of a
+// process always passes is required, so no branch of the production path runs only without one
+// (AUD-Q12); Autocomplete, Cluster and Live stay optional with the meaning their fields state.
+// Errors: an invalid value of cfg or a missing collaborator.
 func New(cfg Config, d Deps) (*Gateway, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
-	if d.Authenticator == nil || d.Authorizer == nil || d.Nonces == nil || d.Limiter == nil || d.Snapshot == nil || d.CatchUp == nil ||
-		d.Epoch == nil || d.Delivery == nil || d.Decoder == nil || d.Alarm == nil || d.Threads == nil || d.OpLimiter == nil || d.Publisher == nil {
+	if d.Authenticator == nil || d.Authorizer == nil || d.Nonces == nil || d.Limiter == nil || d.Credentials == nil || d.Snapshot == nil ||
+		d.CatchUp == nil || d.Epoch == nil || d.Delivery == nil || d.Decoder == nil || d.Alarm == nil || d.Threads == nil ||
+		d.OpLimiter == nil || d.Publisher == nil || d.Consumers == nil || d.AgentLimiter == nil || d.Runs == nil || d.Presence == nil {
 		return nil, errors.New("gateway: New needs every collaborator")
 	}
 	if d.Clock == nil {
@@ -193,14 +194,10 @@ func New(cfg Config, d Deps) (*Gateway, error) {
 		open: map[*Connection]struct{}{}, gone: make(chan struct{}), liveSubs: map[*Connection]*liveSub{}}
 	g.handlers = map[string]OpHandler{opIdentify: g.identify, opResume: g.resume, "heartbeat": g.heartbeat, "reauth": g.reauth,
 		opFocus: g.focus, opTypingStart: g.typingStart, opTypingStop: g.typingStop,
-		opStatsSubscribe: g.statsSubscribe, opStatsUnsubscribe: g.statsUnsubscribe}
-	if d.Consumers != nil {
-		g.handlers["ack"] = g.ack
-	}
+		opStatsSubscribe: g.statsSubscribe, opStatsUnsubscribe: g.statsUnsubscribe, "ack": g.ack, opRunUpdate: g.runUpdate}
 	if d.Autocomplete != nil {
 		g.handlers[opAutocompleteResult] = g.autocompleteResult
 	}
-	g.handlers[opRunUpdate] = g.runUpdate
 	return g, nil
 }
 
@@ -215,17 +212,13 @@ func (g *Gateway) Register(op string, action authorize.Action) error {
 	return g.ops.Register(op, action, h)
 }
 
-// Dispatcher returns the op registry, for handlers of later tickets.
+// Dispatcher returns the op registry. internal/wire has no other way to read the registered ops,
+// and its test TestRegister_MatchesActionsAndAsyncAPI holds them against gateway_ops of
+// api/operations.yaml; the gateway itself registers through Register.
 func (g *Gateway) Dispatcher() *Dispatcher { return g.ops }
 
 // Sessions returns the session store; the lifecycle runs its sweeper.
 func (g *Gateway) Sessions() *Sessions { return g.sessions }
-
-// SessionOf returns the session of c, or nil before identify or resume.
-func (g *Gateway) SessionOf(c *Connection) *Session {
-	s, _ := c.current()
-	return s
-}
 
 // Open starts a connection on conn right after the upgrade and sends hello (04 section 6.3 step
 // 2): heartbeat interval and resume window, protocol versions, the current nonce, the server time
@@ -439,7 +432,7 @@ func (g *Gateway) DeviceTaken(device, session, bind ids.ID) {
 // consumerSession reports whether a session of kind is an agent consumer: its durable cursor
 // decides where delivery starts, so the client cursor and epoch are ignored (brief M2-07 note 4).
 func (g *Gateway) consumerSession(kind actor.Kind) bool {
-	return kind == actor.KindAgent && g.d.Consumers != nil
+	return kind == actor.KindAgent
 }
 
 // attach is note 12 of the brief: with a cursor, catch-up decides; a reason sends

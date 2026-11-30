@@ -225,7 +225,7 @@ class _VizTableState extends State<VizTable> {
                                     child: Text(
                                       row[i].text,
                                       style: cellStyle.copyWith(
-                                        color: colors.textLink,
+                                        color: context.dsAccent.textLink,
                                         decoration: TextDecoration.underline,
                                       ),
                                     ),

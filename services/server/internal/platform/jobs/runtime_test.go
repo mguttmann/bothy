@@ -554,6 +554,35 @@ func TestPeriodicJobRunsOnStart(t *testing.T) {
 	}
 }
 
+// TestSelfBound_RescuedAfterWorkerDeath (#1179): a job of a kind that bounds its own work
+// (HandlerOptions.SelfBound) whose worker died during an attempt (its row stays running, the
+// attempt never ended) is rescued by River's rescuer once the attempt is older than its River
+// timeout (SelfBound plus RescueHorizon) and runs again; with River's "never time out" the row
+// stayed running for good.
+func TestSelfBound_RescuedAfterWorkerDeath(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ran := make(chan jobs.Job[fakemodule.Echo], 1)
+	opts := jobs.HandlerOptions{SelfBound: time.Minute, NextRetry: func(int) time.Duration { return 0 }}
+	api, err := jobs.New(e.pool, testConfig(t, time.Second), jobs.RoleAPI, registry(t, recorder(ran), opts), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := ids.New()
+	e.insert(t, api.Inserter(), fakemodule.Echo{Target: target}, nil)
+	// The state a killed worker leaves: running, attempt 1, attempted longer ago than the River
+	// timeout of the kind.
+	if _, err := e.db.SuperConn(t).Exec(t.Context(), "UPDATE "+table("river_job")+
+		" SET state = 'running', attempt = 1, attempted_at = now() - interval '2 hours', attempted_by = ARRAY['killed-worker']"); err != nil {
+		t.Fatal(err)
+	}
+	e.runtime(t, testConfig(t, time.Second), jobs.RoleWorker, registry(t, recorder(ran), opts))
+	if j := receive(t, ran); j.Args.Target != target || j.Attempt != 2 {
+		t.Fatalf("job = %+v, want the stuck job again on attempt 2", j)
+	}
+	waitCompleted(t, e)
+}
+
 func TestRegisterAfterNewFails(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -598,7 +627,11 @@ func TestWorkerWithoutKindsDoesNotStart(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	rt := e.runtime(t, testConfig(t, time.Second), jobs.RoleWorker, jobs.NewRegistry())
-	time.Sleep(2 * time.Second)
+	// Start returned without starting River (#1092: the observable end instead of a fixed wait);
+	// a client that never started cannot elect a leader later.
+	if jobs.StartedForTest(rt) {
+		t.Fatal("a worker without kinds started River")
+	}
 	var leaders int
 	e.query(t, "SELECT count(*) FROM "+table("river_leader"), &leaders)
 	if leaders != 0 {

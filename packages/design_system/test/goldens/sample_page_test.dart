@@ -80,4 +80,16 @@ void main() {
       textScales: const [1.0, 2.0],
     ),
   );
+
+  // A non-default instance accent reaches the accent roles of the page (the primary button
+  // takes `color.accent.bg` of loch), held in CI (design-system-4).
+  goldenTest(
+    'sample page with the instance accent loch in light and dark',
+    fileName: 'sample_page_accent_loch',
+    builder: () => dsGoldenMatrix(
+      name: 'sample page, accent loch',
+      builder: SamplePage.new,
+      accent: 'loch',
+    ),
+  );
 }

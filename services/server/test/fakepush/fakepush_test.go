@@ -170,7 +170,7 @@ func adapters(t *testing.T, s *fakepush.Server, dir string) (*apns.Adapter, *fcm
 	ed := egress.Deps{RootCAs: caPool(t, dir)}
 	a, err := apns.New(t.Context(), apns.Config{TeamID: fakepush.APNsTeamID, KeyID: fakepush.APNsKeyID,
 		PrivateKeyRef: "file:" + filepath.Join(dir, fakepush.FileAPNsKey), Topics: []string{topic},
-		JWTRefreshInterval: 40 * time.Minute, Retry5xxDelay: 15 * time.Minute, TTL: 24 * time.Hour},
+		JWTRefreshInterval: 40 * time.Minute, ConfigErrorPause: 5 * time.Minute, Retry5xxDelay: 15 * time.Minute, TTL: 24 * time.Hour},
 		apns.Deps{Egress: cfg, EgressDeps: ed, Secrets: sp, Endpoints: map[string]string{"production": s.APNsURL(), "sandbox": s.APNsURL()}})
 	if err != nil {
 		t.Fatal(err)

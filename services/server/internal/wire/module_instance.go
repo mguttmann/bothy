@@ -38,9 +38,9 @@ func instanceWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleInstance,
 		parts: []part{
-			{order: 600, step: moduleInstance, start: (*server).loadInstance},
-			{order: 1000, step: "settings", start: (*server).startSettings},
-			{order: 1700, step: "signing_keys", start: (*server).startSigningKeys},
+			{order: 600, restore: restoreRuns, step: moduleInstance, start: (*server).loadInstance},
+			{order: 1000, restore: restoreRuns, step: "settings", start: (*server).startSettings},
+			{order: 1700, restore: restoreRuns, step: "signing_keys", start: (*server).startSigningKeys},
 		},
 		handlers: func(s *server, h *Handlers) {
 			if h.Keys == nil && s.signingKeys != nil {

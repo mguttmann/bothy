@@ -3,7 +3,9 @@
 package jobs_test
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -92,4 +94,75 @@ func TestJobsMetrics_SnoozeIsSnoozed(t *testing.T) {
 	if n := metricstest.Sum(got["bothy.job.discarded"], map[string]string{"bothy.job.kind": "jobs.timeout"}); n != 0 {
 		t.Errorf("discarded after a snooze = %v, want 0", n)
 	}
+}
+
+// messageHandler sends every record with the message msg to ch and drops the rest.
+type messageHandler struct {
+	msg string
+	ch  chan<- slog.Record
+}
+
+func (messageHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h messageHandler) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == h.msg {
+		select {
+		case h.ch <- r:
+		default:
+		}
+	}
+	return nil
+}
+
+func (h messageHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h messageHandler) WithGroup(string) slog.Handler      { return h }
+
+// TestJobsMetrics_QueueCountNeverBlocksCollection (#1367): the count of bothy.job.queue runs in
+// the background, so a collection returns at once while River's job table is locked, instead of
+// waiting up to database.statement_timeout; a failed count logs "job queue count failed" with
+// error.type and drops the last count, so the next collection observes nothing; after the lock the
+// gauge comes back.
+func TestJobsMetrics_QueueCountNeverBlocksCollection(t *testing.T) {
+	metricstest.Strict(t)
+	e := newEnv(t)
+	mp, reader := metricstest.Provider(t)
+	failed := make(chan slog.Record, 8)
+	cfg := testConfig(t, time.Second)
+	cfg.MeterProvider, cfg.StatementTimeout = mp, 2*time.Second
+	cfg.Logger = slog.New(messageHandler{msg: "job queue count failed", ch: failed})
+	e.runtime(t, cfg, jobs.RoleWorker, registry(t, recorder(make(chan jobs.Job[fakemodule.Echo], 1)), jobs.HandlerOptions{}))
+
+	tx, err := e.db.SuperConn(t).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), "LOCK TABLE "+table("river_job")+" IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	begin := time.Now()
+	metricstest.Collect(t, reader)
+	if took := time.Since(begin); took >= cfg.StatementTimeout {
+		t.Fatalf("a collection took %s while the job table was locked, want less than database.statement_timeout %s", took, cfg.StatementTimeout)
+	}
+	r := testkit.Receive(t, "the line of the failed count", failed)
+	var errType string
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "error.type" {
+			errType = a.Value.String()
+		}
+		return true
+	})
+	if errType == "" {
+		t.Fatalf("the line of the failed count has no error.type: %v", r)
+	}
+	if pts := metricstest.Points(metricstest.Collect(t, reader)["bothy.job.queue"]); len(pts) != 0 {
+		t.Fatalf("queue points %v after a failed count, want none", pts)
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	testkit.Until(t, "bothy.job.queue observed again", func() bool {
+		return len(metricstest.Points(metricstest.Collect(t, reader)["bothy.job.queue"])) == 1
+	})
 }

@@ -82,7 +82,7 @@ class ConsoleShell extends StatelessWidget {
         navigationLabel(l, page),
         l.consoleTitle(productName),
       ),
-      color: colors.accentBg,
+      color: context.dsAccent.accentBg,
       child: LayoutBuilder(
         builder: (context, box) {
           final narrow = box.maxWidth < consoleNarrowWidth;

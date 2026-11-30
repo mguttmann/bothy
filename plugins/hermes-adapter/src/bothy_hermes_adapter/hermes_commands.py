@@ -24,7 +24,7 @@ and one command per skill. The adapter maps them onto the server's command contr
 Examples:
     >>> [spec.name for spec in control_specs()]
     ['context', 'version']
-    >>> command_text("context", {})
+    >>> command_text("context")
     '/context'
     >>> sorted(BUILT_IN)
     ['close', 'new', 'resume', 'status', 'stop', 'title']
@@ -82,7 +82,10 @@ _HOST = "refused: reads or writes the host (files, git, logs, network)"
 _PROFILE = "refused: acts on the whole Hermes profile, not on this thread"
 _LISTING = "refused: lists Hermes commands this platform does not offer; the client lists them"
 _PLATFORM = "refused: a feature of another platform"
-_SILENCE = "refused: silences the thread; the server decides which messages start a run"
+_SILENCE = (
+    "refused: silences the whole channel (Hermes mutes a chat_id, the channel); the server"
+    " decides which messages start a run"
+)
 _CONTROL = "control: reads the thread's Hermes session or Hermes itself, no model call"
 
 COMMAND_CLASSES: Final[Mapping[str, tuple[str, str]]] = {
@@ -252,7 +255,7 @@ def option_values(options: Sequence[object] | object) -> dict[str, str]:
     return values
 
 
-def command_text(name: str, options: Mapping[str, str]) -> str:
+def command_text(name: str) -> str:
     """The Hermes command line of a control command: ``/<name>``, never an option value.
 
     The control commands take no options; a value the server passed anyway is not forwarded,
@@ -260,10 +263,8 @@ def command_text(name: str, options: Mapping[str, str]) -> str:
 
     Args:
         name: A control command of `COMMAND_CLASSES`.
-        options: The option values (ignored).
 
     Returns:
         The command line.
     """
-    del options
     return f"/{name}"

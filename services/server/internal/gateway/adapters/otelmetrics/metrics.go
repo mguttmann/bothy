@@ -26,13 +26,14 @@ import (
 
 // Metrics are the instruments of the gateway.
 type Metrics struct {
-	active    *metrics.UpDownCounter
-	connect   *metrics.Histogram
-	catchup   *metrics.Histogram
-	resync    *metrics.Counter
-	closes    *metrics.Counter
-	dropped   *metrics.Counter
-	delivered *metrics.Histogram
+	active     *metrics.UpDownCounter
+	connect    *metrics.Histogram
+	catchup    *metrics.Histogram
+	resync     *metrics.Counter
+	closes     *metrics.Counter
+	dropped    *metrics.Counter
+	delivered  *metrics.Histogram
+	dispatched *metrics.Histogram
 }
 
 // Compile-time check: Metrics is the outgoing port of app.
@@ -92,6 +93,9 @@ func New(mp metric.MeterProvider) (*Metrics, error) {
 	if m.delivered, err = metrics.NewHistogram(mp, metrics.DeliveryDuration, nil); err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)
 	}
+	if m.dispatched, err = metrics.NewHistogram(mp, metrics.GatewayDispatchDuration, nil); err != nil {
+		return nil, fmt.Errorf("otelmetrics: %w", err)
+	}
 	return &m, nil
 }
 
@@ -128,6 +132,79 @@ func (m *Metrics) Dropped(ctx context.Context, reason string, n int) {
 // Delivered implements app.Metrics.
 func (m *Metrics) Delivered(ctx context.Context, d time.Duration, durability, kind string) {
 	m.delivered.RecordDuration(ctx, d, durability, kind)
+}
+
+// Dispatched implements app.Metrics.
+func (m *Metrics) Dispatched(ctx context.Context, d time.Duration) {
+	m.dispatched.RecordDuration(ctx, d)
+}
+
+// Gauges are the sources of the operating gauges of the gateway (signals.md 4.1, AUD-Q12); every
+// field may be nil, and its gauge then observes nothing. Each source reads the state of the node
+// under short locks of its own, never a database or a connection queue.
+type Gauges struct {
+	// Phases is Hub.Phases: the connections by delivery phase (bothy.gateway.connections).
+	Phases func() map[domain.Phase]int
+	// Queued is the frames in the outbound queues (ws.Handler.Queued).
+	Queued func() int64
+	// Sessions is Sessions.Len.
+	Sessions func() int
+	// Consumers is ConsumerEngine.Len: the consumer connections and the REST windows.
+	Consumers func() (conns, windows int)
+	// LiveBox is Coalescer.Pending: the runs and the snapshots still to send.
+	LiveBox func() (runs, snapshots int)
+}
+
+// RegisterGauges registers the operating gauges of the gateway on mp (nil means the global
+// provider) with one callback over src, which lives as long as the registration. Errors: those of
+// the meter provider.
+func RegisterGauges(mp metric.MeterProvider, src Gauges) (metric.Registration, error) {
+	specs := []metrics.Spec{metrics.GatewayConnections, metrics.GatewayOutboundQueued, metrics.GatewaySessions,
+		metrics.GatewayConsumerConnections, metrics.GatewayConsumerRESTWindows, metrics.GatewayLiveBoxRuns, metrics.GatewayLiveBoxPending}
+	g := make([]*metrics.ObservableGauge, len(specs))
+	obs := make([]metric.Observable, len(specs))
+	for i, s := range specs {
+		var err error
+		if g[i], err = metrics.NewObservableGauge(mp, s, nil); err != nil {
+			return nil, fmt.Errorf("otelmetrics: %w", err)
+		}
+		obs[i] = g[i].Observable()
+	}
+	set := gaugeSet{connections: g[0], queued: g[1], sessions: g[2], consumers: g[3], windows: g[4], runs: g[5], pending: g[6]}
+	return g[0].Meter().RegisterCallback(func(_ context.Context, o metric.Observer) error {
+		set.observe(o, src)
+		return nil
+	}, obs...)
+}
+
+// gaugeSet are the instruments RegisterGauges observes.
+type gaugeSet struct {
+	connections, queued, sessions, consumers, windows, runs, pending *metrics.ObservableGauge
+}
+
+// observe observes every source of src that is set.
+func (g gaugeSet) observe(o metric.Observer, src Gauges) {
+	if src.Phases != nil {
+		for phase, n := range src.Phases() {
+			g.connections.Observe(o, float64(n), string(phase))
+		}
+	}
+	if src.Queued != nil {
+		g.queued.Observe(o, float64(src.Queued()))
+	}
+	if src.Sessions != nil {
+		g.sessions.Observe(o, float64(src.Sessions()))
+	}
+	if src.Consumers != nil {
+		c, w := src.Consumers()
+		g.consumers.Observe(o, float64(c))
+		g.windows.Observe(o, float64(w))
+	}
+	if src.LiveBox != nil {
+		r, p := src.LiveBox()
+		g.runs.Observe(o, float64(r))
+		g.pending.Observe(o, float64(p))
+	}
 }
 
 // RegisterFanoutLag registers bothy.event.fanout.lag on mp (nil means the global provider) with a

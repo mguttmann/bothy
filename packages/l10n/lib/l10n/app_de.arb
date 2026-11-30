@@ -3293,6 +3293,8 @@
   "consoleSessionMaxAgeWarning": "Deine Sitzung endet um {time} und lässt sich nicht verlängern. Sichere offene Formulare und melde dich dann neu an.",
   "consoleSessionStay": "Angemeldet bleiben",
   "consoleSessionStayFailed": "Der Server hat nicht geantwortet. Versuche es noch einmal, bevor die Sitzung endet.",
+  "vizChartPerMinute": "{chart} je Minute",
+  "vizRefresh": "Aktualisieren",
   "onboardingLoggingOut": "Wird abgemeldet",
   "onboardingContinueInBrowser": "Im Browser fortfahren",
   "terminalEndedAuditReason": "In der Terminalansicht beendet",

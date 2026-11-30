@@ -12652,6 +12652,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Server hat nicht geantwortet. Versuche es noch einmal, bevor die Sitzung endet.';
 
   @override
+  String vizChartPerMinute(String chart) {
+    return '$chart je Minute';
+  }
+
+  @override
+  String get vizRefresh => 'Aktualisieren';
+
+  @override
   String get onboardingLoggingOut => 'Wird abgemeldet';
 
   @override

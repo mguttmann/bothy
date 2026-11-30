@@ -482,19 +482,21 @@ func TestSessionEnded_HostReasons(t *testing.T) {
 }
 
 // TestHeartbeatMissCloses4009 (M2-43 Design note 9): without heartbeats the server closes with
-// 4009 after interval times (miss limit + 1) and the active session becomes detached.
+// 4009 after interval times (miss limit + 1) and the active session becomes detached. The deadline
+// runs on the fake clock (srv-terminal-11): one tick before it the connection is open.
 func TestHeartbeatMissCloses4009(t *testing.T) {
 	t.Parallel()
-	cfg := hostCfg
-	cfg.HeartbeatInterval, cfg.HeartbeatMissLimit = 150*time.Millisecond, 1
-	c := newCtlWith(t, cfg)
+	c := newCtl(t)
 	ses := c.TerminalSession(c.h1, c.Alex, c.alexSU, "active")
 	cl, _ := c.login(c.h1, ses)
-	start := time.Now()
-	c.expectClose(cl, 4009)
-	if d := time.Since(start); d < 2*cfg.HeartbeatInterval-50*time.Millisecond {
-		t.Errorf("closed after %v, before the deadline", d)
+	c.armed(1)
+	deadline := hbInterval * time.Duration(hbMissLimit+1)
+	c.timers.Advance(deadline - time.Millisecond)
+	if n := c.timers.Pending(); n != 1 {
+		t.Fatalf("the heartbeat deadline fired one tick early (%d pending)", n)
 	}
+	c.timers.Advance(time.Millisecond)
+	c.expectClose(cl, 4009)
 	c.eventually("detached", func() bool { return c.sessionState(ses) == "detached" })
 }
 

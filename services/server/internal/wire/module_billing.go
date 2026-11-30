@@ -27,7 +27,7 @@ const moduleBilling = "billing"
 func billingWiring() moduleWiring {
 	return moduleWiring{
 		module:   moduleBilling,
-		parts:    []part{{order: 1315, step: moduleChat, start: (*server).startBilling}},
+		parts:    []part{{order: 1315, restore: restoreRuns, step: moduleChat, start: (*server).startBilling}},
 		handlers: func(s *server, h *Handlers) { s.billing.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {
 			s.mu.Lock()

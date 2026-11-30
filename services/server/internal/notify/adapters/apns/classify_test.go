@@ -58,7 +58,11 @@ func answerRows() []answerRow {
 		errRow("301", 301, "", domain.ResultProgramError),
 	}
 	for _, r := range []string{"InvalidProviderToken", "MissingProviderToken", "BadEnvironmentKeyIdInToken", "UnrelatedKeyIdInToken", "Forbidden", "Other"} {
-		rows = append(rows, errRow("403 "+r, 403, r, domain.ResultConfigError))
+		// A configuration error pauses the environment, so the send returns paused for the whole
+		// pause and the job retries the hint at its end (srv-notify-4).
+		row := errRow("403 "+r, 403, r, domain.ResultPaused)
+		row.retry = pause
+		rows = append(rows, row)
 	}
 	return rows
 }

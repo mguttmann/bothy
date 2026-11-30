@@ -54,6 +54,10 @@ type Config struct {
 	// TemplatesDir is agents.templates_dir, the folder of private templates read at start
 	// (docs/spec/26-builtin-agents.md 7.2, A1-06); empty means shipped templates only.
 	TemplatesDir string `config:"agents.templates_dir"`
+	// MaxConsumers is agent.max_consumers, the most consumer names one agent may have
+	// (docs/spec/04-sync-protocol.md 15.1 item 6, AUD-Q12); the consumer use cases refuse a value
+	// below 1.
+	MaxConsumers int `config:"agent.max_consumers"`
 }
 
 // DefinitionLimits returns the limits of a definition from the configuration keys.

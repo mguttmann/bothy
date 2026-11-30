@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:api_client/api_client.dart' as api;
 import 'package:bothy_viz/bothy_viz.dart';
+import 'package:bothy_viz/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:design_system/testing.dart';
 import 'package:domain/domain.dart';

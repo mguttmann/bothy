@@ -21,17 +21,20 @@ import (
 // validConfig is a configuration with the defaults of the chapter tables and a TCP host.
 func validConfig() Config {
 	return Config{ // #nosec G101 -- a secret reference, not a credential
-		Host:             "db.example.com",
-		Port:             5432,
-		Name:             "bothy",
-		User:             "bothy_app",
-		PasswordRef:      "file:/run/bothy/secrets/db_app_password",
-		SSLMode:          SSLModeVerifyFull,
-		MaxConns:         20,
-		AcquireTimeout:   2 * time.Second,
-		StatementTimeout: 5 * time.Second,
-		LockTimeout:      2 * time.Second,
-		IdleInTxTimeout:  10 * time.Second,
+		Host:              "db.example.com",
+		Port:              5432,
+		Name:              "bothy",
+		User:              "bothy_app",
+		PasswordRef:       "file:/run/bothy/secrets/db_app_password",
+		SSLMode:           SSLModeVerifyFull,
+		MaxConns:          20,
+		AcquireTimeout:    2 * time.Second,
+		StatementTimeout:  5 * time.Second,
+		LockTimeout:       2 * time.Second,
+		IdleInTxTimeout:   10 * time.Second,
+		MaxConnLifetime:   time.Hour,
+		MaxConnIdleTime:   30 * time.Minute,
+		HealthCheckPeriod: time.Minute,
 	}.WithAppName("bothy-api")
 }
 

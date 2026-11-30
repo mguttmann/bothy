@@ -3,9 +3,7 @@
 package wire
 
 import (
-	"context"
 	"errors"
-	"sync/atomic"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/chat"
@@ -17,9 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
-	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/platform/config"
@@ -44,8 +40,8 @@ type ImporterDeps struct {
 	Structure chat.ImportStructure
 	People    identity.ImportPeople
 	// Threads, Messages and Files are the ports of the content items (M8-11): the threads of
-	// chat, the imported messages of messaging and the import files of files (bound lazily, the
-	// files step runs after the importer).
+	// chat, the imported messages of messaging and the import files of files (built in the chat
+	// step before the importer).
 	Threads  chat.ImportThreads
 	Messages messaging.ImportMessages
 	Files    files.ImportFiles
@@ -87,62 +83,4 @@ func (i *Importer) fillHandlers(h *Handlers) {
 	if h.Imports == nil {
 		h.Imports = i.Handlers
 	}
-}
-
-// LazyImportFiles is the port files.ImportFiles for the importer (M8-11), bound to the files module
-// once its start step has run: the importer is built in the chat step before the files step, like
-// messaging with LazyAttachments. Until Bind every method fails with an internal error; the server
-// accepts requests only after every step ran. It is safe for concurrent use.
-type LazyImportFiles struct {
-	p atomic.Pointer[files.ImportFiles]
-}
-
-// Compile-time check: LazyImportFiles is the port.
-var _ files.ImportFiles = (*LazyImportFiles)(nil)
-
-// Bind sets the import files of the files module; a second call replaces the first.
-func (l *LazyImportFiles) Bind(f files.ImportFiles) { l.p.Store(&f) }
-
-// get returns the bound port or the internal error of an unbound one.
-func (l *LazyImportFiles) get() (files.ImportFiles, error) {
-	if p := l.p.Load(); p != nil && *p != nil {
-		return *p, nil
-	}
-	return nil, errs.New(errs.CodeInternalError, "wire: the import files of the files module are not bound yet")
-}
-
-// Reserve implements files.ImportFiles.
-func (l *LazyImportFiles) Reserve(ctx context.Context, r files.ImportReserve) (files.ImportSlot, error) {
-	f, err := l.get()
-	if err != nil {
-		return files.ImportSlot{}, err
-	}
-	return f.Reserve(ctx, r)
-}
-
-// Slot implements files.ImportFiles.
-func (l *LazyImportFiles) Slot(ctx context.Context, fileID ids.ID) (files.ImportSlot, error) {
-	f, err := l.get()
-	if err != nil {
-		return files.ImportSlot{}, err
-	}
-	return f.Slot(ctx, fileID)
-}
-
-// UploadPart implements files.ImportFiles.
-func (l *LazyImportFiles) UploadPart(ctx context.Context, cmd files.PutPart) (files.PartRef, error) {
-	f, err := l.get()
-	if err != nil {
-		return files.PartRef{}, err
-	}
-	return f.UploadPart(ctx, cmd)
-}
-
-// Complete implements files.ImportFiles.
-func (l *LazyImportFiles) Complete(ctx context.Context, cmd files.CompleteUpload) (files.File, error) {
-	f, err := l.get()
-	if err != nil {
-		return files.File{}, err
-	}
-	return f.Complete(ctx, cmd)
 }

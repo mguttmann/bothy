@@ -73,11 +73,18 @@ func TestReadyResentOnDeclarationChange(t *testing.T) {
 
 // TestConnect_AuthTimeout4113 and TestConnect_OpBeforeIdentify4113 (M2-43 Design note 3 a): no
 // frame within terminal.host_auth_timeout, or another host op first, closes with 4113; the denial
-// stands aggregated in the audit log with host_auth_failed.
+// stands aggregated in the audit log with host_auth_failed. The deadline runs on the fake clock
+// (srv-terminal-11): one tick before it the connection is open, at it the server closes.
 func TestConnect_AuthTimeout4113(t *testing.T) {
 	t.Parallel()
 	c := newCtl(t)
 	cl := c.dial()
+	c.armed(1)
+	c.timers.Advance(authTimeout - time.Millisecond)
+	if n := c.timers.Pending(); n != 1 {
+		t.Fatalf("the login deadline fired one tick early (%d pending)", n)
+	}
+	c.timers.Advance(time.Millisecond)
 	c.expectClose(cl, 4113)
 	c.wantDenial("host_auth_failed")
 }

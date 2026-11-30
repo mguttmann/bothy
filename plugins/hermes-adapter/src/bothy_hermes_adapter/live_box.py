@@ -51,7 +51,6 @@ class LiveBox:
         self._by_call: dict[str, UUID] = {}
         self._fifo: deque[UUID] = deque()
         self.dropped = False
-        self.steps_added = 0
 
     def drop(self) -> None:
         """Stop patching: the run was cancelled or has ended."""
@@ -80,7 +79,6 @@ class LiveBox:
         self._status_step = self._patch.add_step(
             self.STEP_KIND, self.STEP_NAME, title=text, status="running"
         )
-        self.steps_added += 1
         self._patch.set_status_line(text)
 
     def tool_event(self, preview: str, call_id: str | None, done: bool) -> None:
@@ -101,7 +99,6 @@ class LiveBox:
                 status="running",
                 detail={"preview": preview},
             )
-            self.steps_added += 1
             if call_id:
                 self._by_call[call_id] = step
             else:

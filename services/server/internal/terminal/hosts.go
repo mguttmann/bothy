@@ -16,11 +16,13 @@ import (
 
 // Register declares what the terminal module emits and accepts (M1-25, docs/spec/05-actions.md
 // sections 6 and 7): the durable events host.updated (M2-39) and terminal_session.changed (the
-// one end path of a session, M2-43), the ephemeral event host.presence_changed and the ops the
+// one end path of a session, M2-43), computer_session.changed of the computer sessions, the
+// ephemeral event host.presence_changed and the ops the
 // host service sends on host_control (M2-43). internal/wire lists it in moduleRegistrations.
 func Register(r *authorize.Registry) {
 	r.Event("terminal", authorize.EventHostUpdated)
 	r.Event("terminal", authorize.EventTerminalSessionChanged)
+	r.Event("terminal", authorize.EventComputerSessionChanged)
 	r.Event("terminal", authorize.EventHostPresenceChanged)
 	for _, op := range []authorize.ChannelOp{
 		authorize.ChannelOpHostControlIdentify, authorize.ChannelOpHostControlHeartbeat, authorize.ChannelOpHostControlReport,

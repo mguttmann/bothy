@@ -16,26 +16,10 @@ import 'view_models.dart';
   BuildContext context,
   DsCategory category,
 ) {
-  final c = context.dsColors;
-  return switch (category) {
-    DsCategory.spruce => (
-      bg: c.categorySpruceChipBg,
-      fg: c.categorySpruceChipFg,
-    ),
-    DsCategory.loch => (bg: c.categoryLochChipBg, fg: c.categoryLochChipFg),
-    DsCategory.heather => (
-      bg: c.categoryHeatherChipBg,
-      fg: c.categoryHeatherChipFg,
-    ),
-    DsCategory.rowan => (bg: c.categoryRowanChipBg, fg: c.categoryRowanChipFg),
-    DsCategory.amber => (bg: c.categoryAmberChipBg, fg: c.categoryAmberChipFg),
-    DsCategory.gorse => (bg: c.categoryGorseChipBg, fg: c.categoryGorseChipFg),
-    DsCategory.moss => (bg: c.categoryMossChipBg, fg: c.categoryMossChipFg),
-    DsCategory.granite => (
-      bg: c.categoryGraniteChipBg,
-      fg: c.categoryGraniteChipFg,
-    ),
-  };
+  // The generated table of `color.category.*`; test/components/category_test.dart holds
+  // DsCategory to its keys.
+  final roles = context.dsColors.category(category.code)!;
+  return (bg: roles.chipBg, fg: roles.chipFg);
 }
 
 /// A forum post in the dense post list, two lines in `density.row-post`.

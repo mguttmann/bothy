@@ -167,7 +167,12 @@ class _DeliveryViewState extends State<DeliveryView> with VizLiveSubscription {
               vizClockTime(texts, model.at, widget.options.timeZone),
             ),
       notes: vizLiveNotes(l10n, stale: liveStale),
-      tables: (texts) => deliveryTables(texts, model!, history!),
+      tables: (texts) => deliveryTables(
+        texts,
+        model!,
+        history!,
+        timeZone: widget.options.timeZone,
+      ),
       chart: (context) {
         final colors = context.dsColors;
         return Column(
@@ -219,7 +224,11 @@ class _DeliveryViewState extends State<DeliveryView> with VizLiveSubscription {
             ),
             if (history!.isNotEmpty) ...[
               const SizedBox(height: DsSpace.s16),
-              AreaMark(title: l10n.vizChartHistory, series: history),
+              AreaMark(
+                title: l10n.vizChartHistory,
+                series: history,
+                timeZone: widget.options.timeZone,
+              ),
             ],
           ],
         );

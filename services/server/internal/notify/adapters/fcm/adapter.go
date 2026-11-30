@@ -153,8 +153,10 @@ func (a *Adapter) Name() string { return providerName }
 // Before any request: a registration of another provider, an unknown kind, a zero nid or
 // instance ID, HasBadge false or data above the FCM limit give program_error; a token that is
 // empty or holds a byte outside printable ASCII without space gives disable with token_invalid.
-// A paused adapter gives config_error without a request. Every FCM answer maps through the
-// table of 13 7.2; 401 UNAUTHENTICATED renews the access token and retries once.
+// A paused adapter gives paused without a request. Every FCM answer maps through the table of
+// 13 7.2; 401 UNAUTHENTICATED renews the access token and retries once. A config_error while the
+// adapter is paused (the answer that started the pause included) is returned as paused with
+// RetryAfter what is left of the pause, so the job retries the hint at its end (srv-notify-4).
 //
 // Errors: a request without an answer (name resolution, connection, TLS, deadline, egress
 // refusal with errors.Is(err, egress.ErrBlocked), an oversize answer) and a token request
@@ -169,7 +171,7 @@ func (a *Adapter) Send(ctx context.Context, reg app.Registration, n app.Notifica
 	tok, probe, err := a.tokens.acquire(ctx, a.clock.Now())
 	switch {
 	case errors.Is(err, errPaused), errors.Is(err, errConfig):
-		return configError, nil
+		return a.paused(ctx, configError), nil
 	case err != nil:
 		return domain.SendResult{}, err
 	}
@@ -185,7 +187,7 @@ func (a *Adapter) Send(ctx context.Context, reg app.Registration, n app.Notifica
 		next, err := a.tokens.renew(ctx, tok, probe, a.clock.Now())
 		switch {
 		case errors.Is(err, errPaused), errors.Is(err, errConfig):
-			return configError, nil
+			return a.paused(ctx, configError), nil
 		case err != nil:
 			return domain.SendResult{}, err
 		}
@@ -200,7 +202,19 @@ func (a *Adapter) Send(ctx context.Context, reg app.Registration, n app.Notifica
 	}
 	a.tokens.settle(ctx, probe, v.pause, v.errType, a.clock.Now())
 	a.record(ctx, v)
-	return v.result, nil
+	return a.paused(ctx, v.result), nil
+}
+
+// paused turns a config_error of a paused adapter into the class paused with RetryAfter what is
+// left of the pause; every other result passes unchanged.
+func (a *Adapter) paused(ctx context.Context, res domain.SendResult) domain.SendResult {
+	if res.Class != domain.ResultConfigError {
+		return res
+	}
+	if left, ok := a.tokens.pausedFor(ctx, a.clock.Now()); ok {
+		return domain.SendResult{Class: domain.ResultPaused, RetryAfter: left}
+	}
+	return res
 }
 
 // precheck runs the checks of Design note 5 c of brief M3-21 and serializes the message. ok is

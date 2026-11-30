@@ -33,6 +33,35 @@ func (q *Queries) AckConsumer(ctx context.Context, arg AckConsumerParams) (int64
 	return acked_seq, err
 }
 
+const deleteIdleConsumers = `-- name: DeleteIdleConsumers :execrows
+DELETE FROM agent_consumer_cursors
+WHERE (agent_id, consumer_name) IN (
+    SELECT c.agent_id, c.consumer_name FROM agent_consumer_cursors AS c
+    WHERE c.updated_at < $1 AND c.acked_seq + 1 < $2::bigint
+    LIMIT $3
+)
+`
+
+type DeleteIdleConsumersParams struct {
+	Cutoff      pgtype.Timestamptz
+	MinRetained int64
+	Batch       int32
+}
+
+// The class job retention.security (03 agent_consumer_cursors, 20 section 4.1): at most @batch
+// rows not written since @cutoff (sync.event_retention before now) whose next event acked_seq + 1
+// has left the event log (acked_seq + 1 < @min_retained, the rule retention of 04 "resync_required").
+// The log drops only whole partitions and never the head partition, so an idle cursor often still
+// points into the log; such a row stays and its consumer catches up from acked_seq. A held consumer
+// is written at least every sync.resume_window and never reaches the cutoff.
+func (q *Queries) DeleteIdleConsumers(ctx context.Context, arg DeleteIdleConsumersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIdleConsumers, arg.Cutoff, arg.MinRetained, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getConsumer = `-- name: GetConsumer :one
 SELECT acked_seq FROM agent_consumer_cursors WHERE agent_id = $1 AND consumer_name = $2
 `
@@ -121,7 +150,11 @@ func (q *Queries) SaveConsumerAck(ctx context.Context, arg SaveConsumerAckParams
 const takeConsumer = `-- name: TakeConsumer :one
 
 INSERT INTO agent_consumer_cursors (agent_id, consumer_name, acked_seq, holder_session_id)
-VALUES ($1, $2, $3, $4)
+SELECT $1::uuid, $2::text, $3::bigint, $4::uuid
+WHERE EXISTS (
+        SELECT 1 FROM agent_consumer_cursors AS e WHERE e.agent_id = $1::uuid AND e.consumer_name = $2::text
+    )
+    OR (SELECT count(*) FROM agent_consumer_cursors AS n WHERE n.agent_id = $1::uuid) < $5::bigint
 ON CONFLICT (agent_id, consumer_name) DO UPDATE
     SET holder_session_id = EXCLUDED.holder_session_id, updated_at = now()
 RETURNING acked_seq, (xmax = 0)::boolean AS created
@@ -132,6 +165,7 @@ type TakeConsumerParams struct {
 	ConsumerName    string
 	HeadSeq         int64
 	HolderSessionID pgtype.UUID
+	MaxConsumers    int64
 }
 
 type TakeConsumerRow struct {
@@ -141,18 +175,22 @@ type TakeConsumerRow struct {
 
 // SPDX-License-Identifier: Apache-2.0
 // Queries on agent_consumer_cursors (agents module, M2-07; docs/spec/03-data-model.md). Only this
-// module reads and writes the table (03 principle 12). Each statement touches one row, appends no
-// event and takes no lock beyond its row, so none of them needs event_seq or NOTIFY (02 section
-// 11.7, 03 section 6.3).
+// module reads and writes the table (03 principle 12). Each statement touches one row (the
+// restore and the retention batch aside), appends no event and takes no lock beyond its rows, so
+// none of them needs event_seq or NOTIFY (02 section 11.7, 03 section 6.3).
 // The takeover of a consumer (04 section 15.1 items 2 and 3): a missing row is created at the
 // head, an existing one keeps acked_seq and gets the new holder. created reports the insert
-// (xmax = 0 only for a row this statement inserted).
+// (xmax = 0 only for a row this statement inserted). A missing row is created only while the
+// agent has fewer than @max_consumers rows (agent.max_consumers); otherwise no row comes back.
+// Two first connections of new names at the same moment may both pass the count, so the bound
+// is exceeded at most by the takeovers running at once (each needs rl.gateway_connect).
 func (q *Queries) TakeConsumer(ctx context.Context, arg TakeConsumerParams) (TakeConsumerRow, error) {
 	row := q.db.QueryRow(ctx, takeConsumer,
 		arg.AgentID,
 		arg.ConsumerName,
 		arg.HeadSeq,
 		arg.HolderSessionID,
+		arg.MaxConsumers,
 	)
 	var i TakeConsumerRow
 	err := row.Scan(&i.AckedSeq, &i.Created)

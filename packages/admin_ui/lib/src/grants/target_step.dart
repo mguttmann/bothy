@@ -55,7 +55,7 @@ class TargetStep extends StatelessWidget {
             ),
             selected: t == selected,
             selectedColor: colors.textPrimary,
-            selectedTileColor: colors.accentSubtle,
+            selectedTileColor: context.dsAccent.accentSubtle,
             onTap: () => onSelect(t),
           ),
         if (hosts.isNotEmpty)
@@ -74,7 +74,7 @@ class TargetStep extends StatelessWidget {
             contentPadding: const EdgeInsets.only(left: DsSpace.s8),
             selected: t == selected,
             selectedColor: colors.textPrimary,
-            selectedTileColor: colors.accentSubtle,
+            selectedTileColor: context.dsAccent.accentSubtle,
             onTap: () => onSelect(t),
           ),
       ],

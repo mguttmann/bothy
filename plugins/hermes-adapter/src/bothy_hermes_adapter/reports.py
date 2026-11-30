@@ -31,7 +31,7 @@ agent's own (no run, no invocation token) and the server checks it with the agen
 with the problem code; nothing is retried by hand, and no log line holds a content.
 
 Examples:
-    >>> report_title("## Nightly build\\nAll green")
+    >>> report_title("## Nightly build\nAll green")
     'Nightly build'
     >>> parse_target("unassigned", None)
     Traceback (most recent call last):

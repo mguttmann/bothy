@@ -230,7 +230,10 @@ func TestRetention_DPT05(t *testing.T) {
 		// AUD-PKG-R2-owner-server (#685): run texts and thread titles follow retention.content.
 		"runs", "run_steps", "run_wakes", "threads",
 		// CU-04 (D-CU-04-20): the computer sessions follow retention.security.
-		"computer_sessions"}
+		"computer_sessions",
+		// AUD-PKG-Q12-server-gateway-notify-terminal: idle agent consumer cursors follow
+		// retention.security.
+		"agent_consumer_cursors"}
 	for _, tb := range want {
 		if !tables[tb] {
 			t.Errorf("the server registers no participant for %s", tb)

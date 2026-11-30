@@ -47,6 +47,10 @@ func lbBaseEnv() []string {
 		"BOTHY_RATELIMIT__RL__READ__BURST=5000", "BOTHY_RATELIMIT__RL__READ__PER_MINUTE=60000",
 		"BOTHY_RATELIMIT__RL__AGENT_RUNTIME__BURST=5000", "BOTHY_RATELIMIT__RL__AGENT_RUNTIME__PER_MINUTE=60000",
 		"BOTHY_AGENT__CANCEL_GRACE=1s",
+		// The suite identifies the Owner's device more often than the production burst of
+		// rl.gateway_connect allows within its refill, so on a fast machine a later subtest got 4008
+		// retry_after; the class is not under test here (#238).
+		"BOTHY_RATELIMIT__RL__GATEWAY_CONNECT__BURST=1000",
 		"BOTHY_SYNC__RUN_PATCH_COALESCE_INTERVAL=" + lbCoalesce.String(), "BOTHY_RUN__MAX_STEPS_PERSISTED=" + strconv.Itoa(lbMaxSteps),
 	}
 }

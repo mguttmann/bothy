@@ -71,7 +71,8 @@ var errSealed = errors.New("jobs: the registry is in use by a runtime; register 
 //   - A passes ValidateArgsType (only IDs and int64),
 //   - the kind matches "<module>.<name>" and <module> is the module of A's package,
 //   - the kind is not registered yet,
-//   - o.Queue is empty or one of the queues of Queues, o.MaxAttempts is not negative.
+//   - o.Queue is empty or one of the queues of Queues, o.MaxAttempts, o.Timeout and o.SelfBound
+//     are not negative, and o.Timeout and o.SelfBound are not both set.
 //
 // The error names the kind or the type; it also reports a nil registry or handler and a
 // registry that New already took.
@@ -102,6 +103,9 @@ func Register[A Args](r *Registry, h Handler[A], o HandlerOptions) error {
 	}
 	if o.MaxAttempts < 0 {
 		return fmt.Errorf("jobs: kind %q: MaxAttempts must not be negative", kind)
+	}
+	if o.Timeout < 0 || o.SelfBound < 0 || o.Timeout > 0 && o.SelfBound > 0 {
+		return fmt.Errorf("jobs: kind %q: Timeout and SelfBound must not be negative, and only one may be set", kind)
 	}
 	e := &entry{typ: t, opts: o}
 	e.add = func(w *river.Workers, d workerDeps) error {

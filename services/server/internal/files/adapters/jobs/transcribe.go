@@ -5,6 +5,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/files/app"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -52,12 +53,13 @@ func (h TranscribeHandler) Work(ctx context.Context, job jobs.Job[TranscribeArgs
 }
 
 // RegisterTranscribe adds files.transcribe on the queue files_text to reg (every role builds the same
-// registry) with maxAttempts (voice.transcription_max_attempts) and River's default backoff. It
-// has no River job timeout: every attempt is bounded by voice.transcription_timeout of the
-// egress client, and River's default could cut the result unit of work that follows.
-func RegisterTranscribe(reg *jobs.Registry, t TranscribeRunner, maxAttempts int) error {
+// registry) with maxAttempts (voice.transcription_max_attempts) and River's default backoff. Every
+// attempt is bounded by timeout (voice.transcription_timeout of the egress client), and River's
+// default could cut the result unit of work that follows, so timeout is the kind's
+// HandlerOptions.SelfBound (platform/jobs README rule 7).
+func RegisterTranscribe(reg *jobs.Registry, t TranscribeRunner, maxAttempts int, timeout time.Duration) error {
 	return jobs.Register[TranscribeArgs](reg, TranscribeHandler{Transcription: t},
-		jobs.HandlerOptions{Queue: jobs.QueueFilesText, MaxAttempts: maxAttempts, Timeout: -1})
+		jobs.HandlerOptions{Queue: jobs.QueueFilesText, MaxAttempts: maxAttempts, SelfBound: timeout})
 }
 
 // TranscribeQueue implements app.TranscribeQueue over jobs.Inserter.InsertTx; internal/wire binds
