@@ -69,8 +69,11 @@ class _BackendViewState extends State<BackendView> with VizLiveSubscription {
   void _refresh() {
     _generation++;
     final now = widget.options.clock.now();
-    // A failed report stopped the stream too; reading again starts it again.
-    if (_queryError != null) restartLive(widget.live, widget.options.scope);
+    // A failed report or a failed stream shows the error; reading again starts the stream
+    // again, so Refresh also recovers from an error of the stream.
+    if (_queryError != null || liveError != null) {
+      restartLive(widget.live, widget.options.scope);
+    }
     unawaited(_load(vizRangeAt(widget.options.range, now)));
   }
 

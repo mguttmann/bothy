@@ -142,4 +142,43 @@ void main() {
       expect(reads(), i);
     }
   });
+
+  testWidgets(
+    'Refresh of the backend report starts a failed live stream again',
+    (tester) async {
+      final world = ViewWorld();
+      await tester.runAsync(world.load);
+      await pumpWorld(tester, world, world.view(VizViewKind.backend));
+      final live = world.live!;
+      live.simulateError('rate_limited');
+      await tester.pump();
+      expect(live.isRunning, isFalse);
+      await tester.tap(find.byKey(const ValueKey('viz-refresh')));
+      await settleWorld(tester, world);
+      expect(live.isRunning, isTrue, reason: 'Refresh recovers the stream');
+    },
+  );
+
+  testWidgets(
+    'the timeline table leaves out the minutes while the playback runs',
+    (tester) async {
+      final world = ViewWorld();
+      await tester.runAsync(world.load);
+      await pumpWorld(tester, world, world.view(VizViewKind.timeline));
+      await tester.tap(find.byKey(const ValueKey('viz-as-table')));
+      await tester.pumpAndSettle();
+      final texts = VizTexts.of(tester.element(find.byType(VizTables)));
+      final perMinute = texts.l10n.vizChartPerMinute(texts.l10n.vizChartRates);
+      bool minutesShown() => tester
+          .widgetList<VizTable>(find.byType(VizTable))
+          .any((t) => t.data.caption == perMinute);
+      expect(minutesShown(), isTrue);
+      await tester.tap(find.byKey(const ValueKey('viz-timeline-play')));
+      await tester.pump();
+      expect(minutesShown(), isFalse);
+      await tester.tap(find.byKey(const ValueKey('viz-timeline-play')));
+      await tester.pump();
+      expect(minutesShown(), isTrue);
+    },
+  );
 }

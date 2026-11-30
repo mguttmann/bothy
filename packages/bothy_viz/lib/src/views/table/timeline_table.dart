@@ -11,13 +11,15 @@ import 'viz_table.dart';
 
 /// The timeline at the playhead: one row per run bar (chat, run, start, end, state), the
 /// series with their value at the playhead, the same the legend of the area shows, and the
-/// value of every series per minute up to the playhead. The chat of a
-/// row the server named opens it through [onOpenThread].
+/// value of every series per minute up to the playhead. The table per minute is left out
+/// while [playing]: it has a row per minute of the day and would be rebuilt on every
+/// playback tick. The chat of a row the server named opens it through [onOpenThread].
 List<VizTableData> timelineTables(
   VizTexts texts,
   TimelineModel model, {
   required DateTime now,
   required String timeZone,
+  bool playing = false,
   void Function(String threadId)? onOpenThread,
 }) {
   final l10n = texts.l10n;
@@ -59,6 +61,7 @@ List<VizTableData> timelineTables(
       ],
     ),
     seriesTable(texts, l10n.vizChartRates, model.series),
-    seriesBucketTable(texts, l10n.vizChartRates, model.series, timeZone),
+    if (!playing)
+      seriesBucketTable(texts, l10n.vizChartRates, model.series, timeZone),
   ];
 }

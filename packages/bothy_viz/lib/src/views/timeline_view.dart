@@ -210,6 +210,7 @@ class _TimelineViewState extends State<TimelineView> {
         shown!,
         now: now,
         timeZone: zone,
+        playing: playback?.playing ?? false,
         onOpenThread: widget.onOpenThread,
       ),
       chart: (context) => Column(
