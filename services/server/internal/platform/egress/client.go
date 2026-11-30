@@ -285,8 +285,9 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 // take a client (OIDC, S3). Each call returns a new copy, so a caller that changes its copy
 // changes nothing for others; CloseIdleConnections reaches the shared transport. Callers must
 // not replace its Transport or CheckRedirect: without the transport nothing is checked, and
-// without CheckRedirect the redirect mode is lost. Errors of such a client are those of net/http
-// and carry the full URL of the request.
+// without CheckRedirect the redirect mode is lost; TestHTTPClientCallersKeepTheGuard fails for a
+// production file that calls HTTPClient and names either field. Errors of such a client are those
+// of net/http and carry the full URL of the request.
 func (c *Client) HTTPClient() *http.Client {
 	hc := *c.http
 	return &hc

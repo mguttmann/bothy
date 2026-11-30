@@ -20,6 +20,13 @@ func StopClientForTest(ctx context.Context, rt *Runtime) error {
 	return rt.client.StopAndCancel(ctx)
 }
 
+// StartedForTest reports whether Start started the River client of rt.
+func StartedForTest(rt *Runtime) bool {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	return rt.started
+}
+
 // MigrateLockIDForTest is the advisory lock that serialises Migrate.
 const MigrateLockIDForTest = migrateLockID
 

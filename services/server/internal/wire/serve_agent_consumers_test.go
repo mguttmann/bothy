@@ -751,7 +751,12 @@ func TestAgentConsumers(t *testing.T) {
 		fs := dispatches(readUntil(t, c, message(w.post(ch.thread, "to B"))))
 		seq := fs[len(fs)-1].seq
 		sendAck(t, c, seq)
-		time.Sleep(200 * time.Millisecond)
+		// The process handles the frames of a connection one after the other, so the error of an
+		// ack above the head proves that the acknowledgement before it is in the window; a fixed
+		// pause let a loaded runner send SIGTERM before that, and the flush then had nothing to
+		// save (#238).
+		sendAck(t, c, seq+1_000_000)
+		readUntil(t, c, func(f frame) bool { return f.op == "error" })
 		if acked, _, _ := w.row(a.id); acked == seq {
 			t.Fatal("B saved before its shutdown; the test would not prove the flush")
 		}

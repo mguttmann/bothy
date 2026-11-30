@@ -37,11 +37,11 @@ func TestExtractArgsAndRegistration(t *testing.T) {
 	if (filesjobs.ExtractText{}).Kind() != "files.extract_text" || (filesjobs.ExtractRefresh{}).Kind() != "files.extract_text_refresh" {
 		t.Fatal("kinds")
 	}
-	if err := filesjobs.RegisterExtract(jobs.NewRegistry(), nil, nil, 0); err == nil {
+	if err := filesjobs.RegisterExtract(jobs.NewRegistry(), nil, nil, 0, time.Minute); err == nil {
 		t.Fatal("zero interval accepted")
 	}
 	reg := jobs.NewRegistry()
-	if err := filesjobs.RegisterExtract(reg, &idRunner{}, &idRunner{}, 24*time.Hour); err != nil {
+	if err := filesjobs.RegisterExtract(reg, &idRunner{}, &idRunner{}, 24*time.Hour, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if q, ok := reg.Queue("files.extract_text"); !ok || q != jobs.QueueFilesText {

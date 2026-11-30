@@ -98,6 +98,7 @@ alerts of `bothy-alerts.yaml`.
 | `BothyBillingModeMismatch` | page | reported mode differs from the configured mode, according to the heartbeat for longer than the threshold or at a run (I3) | `billing.mismatch_alert_after` |
 | `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`) | |
 | `BothySecretRefreshFailing` | ticket | re-reading a secret fails | |
+| `BothyTLSCertificateExpiring` | ticket | the leaf the server serves in TLS mode expires within the warning distance of its log line (`httpserver.CertExpiryWarning`) | |
 | `BothyMalwareScanFailing` | ticket | only errors, no result | |
 | `BothyJobFinallyFailed` | ticket | a job of the kinds `privacy.erase`, `instance.key_rotation` or `sync.partition_maintenance` failed its last attempt in the last 24 hours, per kind | |
 | `BothyBackupStale` | page | no backup for 26 h | `backup.max_age` |
@@ -197,6 +198,15 @@ The server keeps using the old value. Which reference fails is shown by
 profile `tailscale` the service is `api-tailscale`); the log
 line names only the error code. Check the file in the secret provider: present, mode `0400`
 or `0600`, owned by the service user (SEC-SEC-1). Until this is fixed, a rotation has no effect.
+
+### bothytlscertificateexpiring
+Only in TLS mode (`server.tls_cert_ref`, `server.tls_key_ref`); behind an edge the edge owns its
+certificate. The server logs `TLS certificate expires soon, rotate it` once per pair of versions
+at the same distance. Write the renewed chain and key to the files of both references: the
+server picks them up within `secrets.cache_ttl` without a restart, and the metric
+`bothy.tls.certificate.expiry.timestamp` moves to the new NotAfter. If it does not move, the
+rotation failed (log line `TLS certificate rotation failed, keeping the previous certificate`):
+`docker compose exec api bothy config check --secrets` names the reference that fails.
 
 ### bothymalwarescanfailing
 `docker compose logs clamav`; signatures loaded? Enough memory? Scan limits exceeded? A scan

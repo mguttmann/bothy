@@ -318,12 +318,13 @@ type server struct {
 //     6e. agents (M1-51): build the agent records over the unit of work, the Authorizer, the rights
 //     hook and the identity module (startAgents),
 //     6f. chat (M1-52): build the spaces and the sidebar over the unit of work, the Authorizer,
-//     the recorder and the appender (startChat), then messaging over the threads of chat (M1-56),
-//     runs, the personal data, catch-up and snapshot, notify and stats (their module files),
-//     6f'. files (M3-03): open the object store of file.storage.driver and build the upload
-//     sessions over the unit of work, the Authorizer, the appender and the structure of chat
-//     (startFiles); a root the file system driver refuses ends the start; worker and all also
-//     build the scan pass with the clamd client and its health monitor (M3-04),
+//     the recorder and the appender (startChat), then files (M3-03: open the object store of
+//     file.storage.driver and build the upload sessions over the unit of work, the Authorizer,
+//     the appender and the structure of chat, startFiles; a root the file system driver refuses
+//     ends the start; worker and all also build the scan pass with the clamd client, M3-04), then
+//     messaging over the threads of chat (M1-56), runs, the personal data, catch-up and snapshot,
+//     notify, stats and the importer (their module files), which take the ports of files as built,
+//     6f'. search (M3-14): the search coordinator over messaging, chat and files (startSearch),
 //     6g. terminal (M2-39): build the host records over the unit of work, the Authorizer, the
 //     recorder, the appender and the identity module (startTerminal),
 //     6h. apps (M2-24): build the app use cases and their handlers over identity, the rights hook
@@ -517,15 +518,15 @@ const stepJobs = "jobs"
 // readiness last. The order keys of the modules lie between them (module_<name>.go).
 func processWiring() moduleWiring {
 	return moduleWiring{parts: []part{
-		{order: 100, step: "telemetry", start: (*server).startTelemetry},
-		{order: 200, step: "secrets", start: (*server).startSecrets},
-		{order: 300, step: "internal_listener", start: (*server).startInternal},
-		{order: 400, step: "database", start: (*server).startDatabase},
-		{order: 500, step: stepSchema, start: (*server).checkSchema},
-		{order: 2000, step: "routes", start: (*server).mountRoutes},
-		{order: 2300, step: stepJobs, start: whileFinalized((*server).startJobs)},
-		{order: 2600, step: "public_listener", when: (*server).api, start: whileFinalized((*server).startPublic)},
-		{order: 2700, step: "ready", start: (*server).ready},
+		{order: 100, restore: restoreSkips, step: "telemetry", start: (*server).startTelemetry},
+		{order: 200, restore: restoreRuns, step: "secrets", start: (*server).startSecrets},
+		{order: 300, restore: restoreSkips, step: "internal_listener", start: (*server).startInternal},
+		{order: 400, restore: restoreRuns, step: "database", start: (*server).startDatabase},
+		{order: 500, restore: restoreRuns, step: stepSchema, start: (*server).checkSchema},
+		{order: 2000, restore: restoreSkips, step: "routes", start: (*server).mountRoutes},
+		{order: 2300, restore: restoreSkips, step: stepJobs, start: whileFinalized((*server).startJobs)},
+		{order: 2600, restore: restoreSkips, step: "public_listener", when: (*server).api, start: whileFinalized((*server).startPublic)},
+		{order: 2700, restore: restoreSkips, step: "ready", start: (*server).ready},
 	}}
 }
 
@@ -828,7 +829,7 @@ func (s *server) mountAPI(ctx context.Context, cat *authzapp.Catalog, log *slog.
 	if err != nil {
 		return err
 	}
-	s.runner.OnStop(startSweeper(limiter))
+	startSweeper(s.runner, limiter)
 	s.mu.Lock()
 	sy := s.sync
 	s.mu.Unlock()
@@ -933,15 +934,48 @@ func (s *server) jobsStopSteps() []lifecycle.StopStep {
 const databaseFlushSteps = 2
 
 // jobsWaitBudget returns the budget of the stop step jobs_wait for role: shutdown.total_timeout
-// minus the fixed budgets of the role's stop steps (drain and HTTP for all, the soft stop soft,
-// the telemetry flush, the flush steps of the phase database). 0 means there is no slack and the
-// step is left out; a step budget of 0 would take the whole rest of the total instead.
+// minus the fixed budgets of the role's stop steps (shutdownBudgetSum with the soft stop soft).
+// 0 means there is no slack and the step is left out; a step budget of 0 would take the whole rest
+// of the total instead.
 func jobsWaitBudget(cfg ServeConfig, role Role, soft time.Duration) time.Duration {
-	fixed := soft + cfg.TelemetryFlushTimeout + databaseFlushSteps*cfg.DatabaseFlushTimeout
+	return max(cfg.TotalTimeout-shutdownBudgetSum(cfg, role, soft), 0)
+}
+
+// shutdownBudgetSum returns the sum of the fixed stop step budgets that role registers (02
+// "Shutdown"): drain and HTTP for api and all, the soft stop soft of the jobs for worker and all,
+// the telemetry flush and the flush steps of the phase database for every role. jobs_wait is not
+// part of it, because it only takes what the others leave of the total.
+func shutdownBudgetSum(cfg ServeConfig, role Role, soft time.Duration) time.Duration {
+	sum := cfg.TelemetryFlushTimeout + databaseFlushSteps*cfg.DatabaseFlushTimeout
 	if role == RoleAPI || role == RoleAll {
-		fixed += cfg.DrainDelay + cfg.HTTPGrace
+		sum += cfg.DrainDelay + cfg.HTTPGrace
 	}
-	return max(cfg.TotalTimeout-fixed, 0)
+	if role == RoleWorker || role == RoleAll {
+		sum += soft
+	}
+	return sum
+}
+
+// CheckShutdownBudgets is the budget check of bothy config check (srv-wire-12): the stop step
+// budgets of the role in server.role (shutdownBudgetSum) must not exceed shutdown.total_timeout,
+// the check Runner.Run makes at the start of bothy serve (exit code 2), so an operator learns it
+// before a deploy. The error names the role, the sum, the total and the key.
+func CheckShutdownBudgets(v *config.Values) error {
+	var cfg ServeConfig
+	if err := config.Bind(v, &cfg); err != nil {
+		return err
+	}
+	var k struct {
+		Role string        `config:"server.role"`
+		Soft time.Duration `config:"shutdown.jobs_soft_timeout"`
+	}
+	if err := config.Bind(v, &k); err != nil {
+		return err
+	}
+	if sum := shutdownBudgetSum(cfg, Role(k.Role), k.Soft); sum > cfg.TotalTimeout {
+		return fmt.Errorf("config: the stop step budgets of role %s add up to %s, more than shutdown.total_timeout %s", k.Role, sum, cfg.TotalTimeout)
+	}
+	return nil
 }
 
 // startJobs checks River's migrations, builds the job registry with the jobs of the modules and

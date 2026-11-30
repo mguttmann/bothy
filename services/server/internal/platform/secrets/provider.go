@@ -277,6 +277,16 @@ func (p *Provider) writer(ctx context.Context, ref Ref) (Writer, error) {
 	return w, nil
 }
 
+// Invalidate drops the cached value of the reference raw (parsed like Resolve), so the next Get or
+// Resolve reads it again instead of waiting for secrets.cache_ttl. A consumer calls it when the
+// value was rejected, for example platform/pg on SQLSTATE 28P01 after a password rotation. An
+// invalid reference does nothing.
+func (p *Provider) Invalidate(raw string) {
+	if ref, err := ParseRef(raw, p.dir); err == nil {
+		p.forget(ref)
+	}
+}
+
 // forget drops the cache entry of ref.
 func (p *Provider) forget(ref Ref) {
 	p.mu.Lock()

@@ -29,6 +29,26 @@ func TestWireJobArgsOnlyIDs(t *testing.T) {
 	}
 }
 
+// TestWirePeriodicJobsRunOnStart (#1371): every periodic job of the real registry runs at the
+// start of a leader as well. River keeps the schedule in the memory of the leader and counts each
+// interval from its start, so a kind without RunOnStart never ran while workers restarted more
+// often than its interval (platform/jobs README rule 8); every job is idempotent (rule 5).
+func TestWirePeriodicJobsRunOnStart(t *testing.T) {
+	t.Parallel()
+	reg, err := wire.NewJobRegistry(&wire.JobModules{RetentionInterval: time.Hour, StatusProbeInterval: time.Minute, TerminalSweepInterval: time.Minute, FilesGCInterval: time.Minute, MessagingPurgeInterval: time.Minute, FilesExtractInterval: time.Hour, PartitionInterval: time.Minute, CleanupInterval: time.Hour, ExpiryInterval: time.Minute, KeyRotationInterval: time.Minute, AuthCleanupInterval: time.Hour, ChainVerifyInterval: time.Hour, StallInterval: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reg.Periodic()) == 0 {
+		t.Fatal("the registry has no periodic jobs")
+	}
+	for _, p := range reg.Periodic() {
+		if !p.RunOnStart {
+			t.Errorf("periodic job %s lacks RunOnStart", p.Args.Kind())
+		}
+	}
+}
+
 func TestJobsConfigBindsDefaults(t *testing.T) {
 	t.Parallel()
 	v, err := config.Load(schema(t), config.Sources{Env: []string{testPublicURL, "BOTHY_JOBS__QUEUE__FILES__MAX_WORKERS=5"}})

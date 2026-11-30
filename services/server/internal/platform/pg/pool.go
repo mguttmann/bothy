@@ -76,13 +76,17 @@ type Pool struct {
 	log  *slog.Logger
 	// password resolves the password of a new connection; DialDedicated uses it as well.
 	password func(context.Context) (string, error)
+	// forgetPassword drops the cached password, so the next connection reads the secret again.
+	forgetPassword func()
 }
 
 // Open returns the pool for cfg. It does not connect: the first connection is made by the first
 // Acquire, Begin, Ping or WaitReady, so a start calls WaitReady next (02 "Start" step 3).
 //
-// Every new connection resolves cfg.PasswordRef through sp, so a rotated password takes effect
-// after secrets.cache_ttl without a restart. Connections start with the session deadlines of cfg,
+// Every new connection resolves cfg.PasswordRef through sp. When the database rejects a login with
+// SQLSTATE 28P01, the cached value is dropped (secrets.Provider.Invalidate), so the next
+// connection reads the secret again, and Acquire, Begin and Ping try once more: a rotated password
+// takes effect at once, not after secrets.cache_ttl (#1360). Connections start with the session deadlines of cfg,
 // application_name, READ COMMITTED and the time zone UTC; spans of the otelpgx tracer go to the
 // global tracer provider and never carry query parameters. log receives the retry lines of
 // WaitReady; nil means slog.Default().
@@ -93,10 +97,12 @@ func Open(ctx context.Context, cfg Config, sp *secrets.Provider, log *slog.Logge
 		return nil, errors.New("pg: Open needs a secret provider")
 	}
 	password := passwordFunc(cfg, sp)
+	forget := func() { sp.Invalidate(cfg.PasswordRef) }
 	pc, err := poolConfig(cfg, password)
 	if err != nil {
 		return nil, err
 	}
+	onRejectedLogin(pc.ConnConfig, forget)
 	p, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
 		return nil, fmt.Errorf("pg: create the pool: %w", err)
@@ -104,7 +110,33 @@ func Open(ctx context.Context, cfg Config, sp *secrets.Provider, log *slog.Logge
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Pool{pool: p, cfg: cfg, log: log, password: password}, nil
+	return &Pool{pool: p, cfg: cfg, log: log, password: password, forgetPassword: forget}, nil
+}
+
+// rejectedLogin reports whether err is PostgreSQL's invalid_password (28P01): the password the
+// connection sent is not (or no longer) the one of its role.
+func rejectedLogin(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "28P01"
+}
+
+// onRejectedLogin makes the tracer of cc call forget when a connection made with cc is refused
+// with 28P01, for every connection of the pool, River's included.
+func onRejectedLogin(cc *pgx.ConnConfig, forget func()) {
+	if t, ok := cc.Tracer.(*redactingTracer); ok {
+		t.onRejectedLogin = forget
+	}
+}
+
+// againAfterRejectedLogin runs op, and once more when it failed with 28P01 while ctx is still live:
+// the tracer dropped the cached password with the failure, so the second attempt reads the secret
+// again and a rotated password works without a failed request (#1360).
+func againAfterRejectedLogin(ctx context.Context, op func(context.Context) error) error {
+	err := op(ctx)
+	if rejectedLogin(err) && ctx.Err() == nil {
+		err = op(ctx)
+	}
+	return err
 }
 
 // DialDedicated opens one connection with the configuration of the pool outside the pool, named
@@ -122,6 +154,7 @@ func (p *Pool) DialDedicated(ctx context.Context, applicationName string) (*pgx.
 	if err != nil {
 		return nil, err
 	}
+	onRejectedLogin(cc, p.forgetPassword)
 	pw, err := p.password(ctx)
 	if err != nil {
 		return nil, err
@@ -172,7 +205,7 @@ func (p *Pool) Ping(ctx context.Context) error {
 func (p *Pool) ping(ctx context.Context) error {
 	actx, cancel := context.WithTimeout(ctx, p.cfg.AcquireTimeout)
 	defer cancel()
-	return p.pool.Ping(actx)
+	return againAfterRejectedLogin(actx, p.pool.Ping)
 }
 
 // Acquire returns a connection of the pool, waiting at most database.acquire_timeout. The caller
@@ -187,7 +220,12 @@ func (p *Pool) ping(ctx context.Context) error {
 func (p *Pool) Acquire(ctx context.Context) (*pgxpool.Conn, error) {
 	actx, cancel := context.WithTimeout(ctx, p.cfg.AcquireTimeout)
 	defer cancel()
-	c, err := p.pool.Acquire(actx)
+	var c *pgxpool.Conn
+	err := againAfterRejectedLogin(actx, func(ctx context.Context) error {
+		var err error
+		c, err = p.pool.Acquire(ctx)
+		return err
+	})
 	if err != nil {
 		return nil, p.unavailable(ctx, err, "acquire")
 	}
@@ -204,7 +242,12 @@ func (p *Pool) Begin(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) {
 	}
 	actx, cancel := context.WithTimeout(ctx, p.cfg.AcquireTimeout)
 	defer cancel()
-	tx, err := p.pool.BeginTx(actx, opts) // NOSONAR: Begin hands the open transaction to the caller, who commits or rolls it back.
+	var tx pgx.Tx
+	err := againAfterRejectedLogin(actx, func(ctx context.Context) error {
+		var err error
+		tx, err = p.pool.BeginTx(ctx, opts) // NOSONAR: Begin hands the open transaction to the caller, who commits or rolls it back.
+		return err
+	})
 	if err != nil {
 		return nil, p.unavailable(ctx, err, "begin")
 	}
@@ -265,6 +308,8 @@ func Connect(ctx context.Context, cfg Config, sp *secrets.Provider, maxWait time
 		return nil, err
 	}
 	password := passwordFunc(cfg, sp)
+	// A refused login drops the cached password, so the next attempt of retryUntil reads it again.
+	onRejectedLogin(cc, func() { sp.Invalidate(cfg.PasswordRef) })
 	var conn *pgx.Conn
 	if log == nil {
 		log = slog.Default()

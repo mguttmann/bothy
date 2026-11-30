@@ -335,7 +335,7 @@ type Deps struct {
 
 // VoiceModes is the part of files.Transcripts the acceptance reads (M3-09 design note 12 b): the
 // effective transcription mode of a subject, voice.transcription_mode with service reported as off
-// while voice.enabled is off for the subject. internal/wire passes its LazyTranscripts.
+// while voice.enabled is off for the subject. internal/wire passes the files module.
 type VoiceModes interface {
 	Mode(ctx context.Context, subjectID ids.ID, subjectKind string) (files.Mode, error)
 }

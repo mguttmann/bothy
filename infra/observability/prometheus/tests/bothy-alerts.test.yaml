@@ -447,6 +447,25 @@ tests:
         alertname: BothySecretRefreshFailing
         exp_alerts: []
 
+  - name: BothyTLSCertificateExpiring fires 14 days before the leaf expires
+    interval: 1m
+    input_series:
+      # NotAfter at 14 days plus 2 minutes after the start of the test.
+      - series: 'bothy_tls_certificate_expiry_timestamp_seconds{job="bothy/bothy-server"}'
+        values: '1209720x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BothyTLSCertificateExpiring
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: BothyTLSCertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+            exp_annotations:
+              summary: "The TLS certificate the server serves expires within 14 days; rotate it."
+              runbook_url: "docs/observability/alerting.md#bothytlscertificateexpiring"
+
   - name: BothyMalwareScanFailing fires when scans only fail
     interval: 1m
     input_series:

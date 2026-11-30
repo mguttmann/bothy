@@ -68,6 +68,14 @@ type Config struct {
 	LockTimeout time.Duration `config:"database.lock_timeout"`
 	// IdleInTxTimeout is the session default of idle_in_transaction_session_timeout.
 	IdleInTxTimeout time.Duration `config:"database.idle_in_tx_timeout"`
+	// MaxConnLifetime is how long a pool connection lives before the pool closes it.
+	MaxConnLifetime time.Duration `config:"database.max_conn_lifetime"`
+	// MaxConnIdleTime is how long a pool connection may sit idle before the pool closes it; below
+	// the idle limit of a NAT or a managed database in between.
+	MaxConnIdleTime time.Duration `config:"database.max_conn_idle_time"`
+	// HealthCheckPeriod is how often the pool checks its idle connections against the two limits
+	// above.
+	HealthCheckPeriod time.Duration `config:"database.health_check_period"`
 
 	// appName is the application_name of the connections (see WithAppName).
 	appName string
@@ -134,8 +142,18 @@ func (c Config) numberProblems() []string {
 	if c.MaxConns < 1 || c.MaxConns > math.MaxInt32 {
 		problems = append(problems, fmt.Sprintf("database.max_conns must be between 1 and %d", math.MaxInt32))
 	}
-	if c.AcquireTimeout <= 0 {
-		problems = append(problems, "database.acquire_timeout must be positive")
+	for _, d := range []struct {
+		key string
+		v   time.Duration
+	}{
+		{"database.acquire_timeout", c.AcquireTimeout},
+		{"database.max_conn_lifetime", c.MaxConnLifetime},
+		{"database.max_conn_idle_time", c.MaxConnIdleTime},
+		{"database.health_check_period", c.HealthCheckPeriod},
+	} {
+		if d.v <= 0 {
+			problems = append(problems, d.key+" must be positive")
+		}
 	}
 	for _, d := range []struct {
 		key string
@@ -276,13 +294,6 @@ func harden(cc *pgx.ConnConfig, c Config) {
 // pgxCacheCapacity is pgx's default size of the statement and description caches.
 const pgxCacheCapacity = 512
 
-// The pgxpool defaults, set explicitly so that a libpq service file cannot change them.
-const (
-	poolMaxConnLifetime   = time.Hour
-	poolMaxConnIdleTime   = 30 * time.Minute
-	poolHealthCheckPeriod = time.Minute
-)
-
 // parseError wraps an error of the pgx parser and names the key of the CA file when that file
 // cannot be read, the one parse failure a valid Config can still hit.
 func parseError(c Config, err error) error {
@@ -300,6 +311,9 @@ func connConfig(c Config) (*pgx.ConnConfig, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
+	if err := checkTableNames(); err != nil {
+		return nil, err
+	}
 	cc, err := pgx.ParseConfig(connString(c))
 	if err != nil {
 		return nil, parseError(c, err)
@@ -309,10 +323,13 @@ func connConfig(c Config) (*pgx.ConnConfig, error) {
 }
 
 // poolConfig returns the pool configuration for c. password resolves the password of each new
-// connection; Open passes the secret provider, so a rotated secret takes effect after
-// secrets.cache_ttl without a restart.
+// connection; Open passes the secret provider, so a rotated secret takes effect without a restart
+// (at once, because Open also drops the cached value when the database refuses it).
 func poolConfig(c Config, password func(context.Context) (string, error)) (*pgxpool.Config, error) {
 	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	if err := checkTableNames(); err != nil {
 		return nil, err
 	}
 	pc, err := pgxpool.ParseConfig(connString(c))
@@ -322,8 +339,11 @@ func poolConfig(c Config, password func(context.Context) (string, error)) (*pgxp
 	harden(pc.ConnConfig, c)
 	pc.MaxConns = int32(c.MaxConns) // #nosec G115 -- Validate keeps MaxConns within int32.
 	pc.MinConns, pc.MinIdleConns = 0, 0
-	pc.MaxConnLifetime, pc.MaxConnIdleTime, pc.HealthCheckPeriod = poolMaxConnLifetime, poolMaxConnIdleTime, poolHealthCheckPeriod
+	// Set explicitly from the configuration, so that a libpq service file cannot change them.
+	pc.MaxConnLifetime, pc.MaxConnIdleTime, pc.HealthCheckPeriod = c.MaxConnLifetime, c.MaxConnIdleTime, c.HealthCheckPeriod
 	pc.MaxConnLifetimeJitter, pc.PingTimeout = 0, 0
+	// A connection whose operation ended after its context may hold a queued deadline error (#238).
+	pc.PrepareConn = func(_ context.Context, conn *pgx.Conn) (bool, error) { return reusable(conn), nil }
 	pc.BeforeConnect = func(ctx context.Context, cc *pgx.ConnConfig) error {
 		pw, err := password(ctx)
 		if err != nil {

@@ -9,15 +9,18 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/pb33f/jsonschema/v6"
+	"github.com/pb33f/jsonschema/v6/kind"
 	"github.com/pb33f/libopenapi"
 	validator "github.com/pb33f/libopenapi-validator"
 	"github.com/pb33f/libopenapi-validator/config"
 	verrors "github.com/pb33f/libopenapi-validator/errors"
 	v3 "github.com/pb33f/libopenapi/datamodel/high/v3"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 )
@@ -75,10 +78,6 @@ var fieldDetails = map[string]string{
 	fieldCodePattern:       "The value does not match the required pattern.",
 	fieldCodeInvalid:       "The value is invalid.",
 }
-
-// quotedName finds the member names the validator quotes in "additional properties 'x' not
-// allowed" and "missing property 'x'".
-var quotedName = regexp.MustCompile(`'([^']*)'`)
 
 // keepResponses keeps the responses of the operations in the validator. Only the test build with
 // the tag contract_validate sets it (contractcheck_install.go), because only its response check
@@ -347,30 +346,69 @@ func parameterField(ve *verrors.ValidationError) errs.FieldError {
 	for _, s := range ve.SchemaValidationErrors {
 		code = keywordCode(s.KeywordLocation)
 	}
-	if strings.Contains(strings.ToLower(ve.Message), "missing") {
+	// The validator marks every missing parameter (query, header, cookie, path) with this advice;
+	// a constant of the library, not a wording.
+	if ve.HowToFix == verrors.HowToFixMissingValue {
 		code = fieldCodeRequired
 	}
 	return field("#"+ve.ValidationSubType+"/"+ve.ParameterName, code)
 }
 
 // schemaFields are the field errors of one body violation. required and additionalProperties
-// report at the object that holds the member, so the member names quoted in the reason are added
-// to the pointer; unevaluatedProperties reports at the member itself.
+// report at the object that holds the member, so the member names of the violation (memberNames)
+// are added to the pointer; unevaluatedProperties reports at the member itself.
 func schemaFields(s *verrors.SchemaValidationFailure) []errs.FieldError {
 	code := keywordCode(s.KeywordLocation)
 	base := ""
 	if len(s.InstancePath) > 0 {
 		base = "/" + strings.Join(s.InstancePath, "/")
 	}
-	names := quotedName.FindAllStringSubmatch(s.Reason, -1)
-	if code != fieldCodeRequired && code != fieldCodeUnknownMember || len(names) == 0 {
+	var names []string
+	if code == fieldCodeRequired || code == fieldCodeUnknownMember {
+		names = memberNames(s)
+	}
+	if len(names) == 0 {
 		return []errs.FieldError{field(base, code)}
 	}
 	out := make([]errs.FieldError, 0, len(names))
 	for _, n := range names {
-		out = append(out, field(base+"/"+escapePointer(n[1]), code))
+		out = append(out, field(base+"/"+escapePointer(n), code))
 	}
 	return out
+}
+
+// reasonPrinter renders an error kind of the JSON Schema library the way the validator renders
+// SchemaValidationFailure.Reason (requests.ValidateRequestSchema of libopenapi-validator).
+var reasonPrinter = message.NewPrinter(language.Tag{})
+
+// memberNames returns the member names of a required or additionalProperties violation s from
+// the structured error of the JSON Schema library under the validator (kind.Required.Missing,
+// kind.AdditionalProperties.Properties), never from the text of the reason, so a name with an
+// apostrophe keeps its pointer (#1379). The violation is the error of the tree at the instance
+// location of s whose kind renders the reason of s, since the validator builds the reason from
+// that kind. nil when none matches: the field error then points at the object.
+func memberNames(s *verrors.SchemaValidationFailure) []string {
+	var walk func(e *jsonschema.ValidationError) []string
+	walk = func(e *jsonschema.ValidationError) []string {
+		if slices.Equal(e.InstanceLocation, s.InstancePath) && e.ErrorKind != nil && e.ErrorKind.LocalizedString(reasonPrinter) == s.Reason {
+			switch k := e.ErrorKind.(type) {
+			case *kind.Required:
+				return k.Missing
+			case *kind.AdditionalProperties:
+				return k.Properties
+			}
+		}
+		for _, c := range e.Causes {
+			if names := walk(c); names != nil {
+				return names
+			}
+		}
+		return nil
+	}
+	if s.OriginalJsonSchemaError == nil {
+		return nil
+	}
+	return walk(s.OriginalJsonSchemaError)
 }
 
 // keywordCode maps a keyword location such as /properties/name/minLength to its field code.

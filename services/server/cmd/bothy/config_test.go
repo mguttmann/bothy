@@ -62,6 +62,23 @@ func TestConfigCheckOK(t *testing.T) {
 	}
 }
 
+// TestConfigCheckRefusesShutdownBudgetsAboveTotal: config check fails when the stop step budgets
+// of the role exceed shutdown.total_timeout, the sum bothy serve refuses at its start with exit
+// code 2; the role decides which budgets count (srv-wire-12).
+func TestConfigCheckRefusesShutdownBudgetsAboveTotal(t *testing.T) {
+	t.Parallel()
+	// api: drain 30s, HTTP 30s, telemetry 5s and twice 2s for the database flushes.
+	env := []string{"BOTHY_SHUTDOWN__DRAIN_DELAY=30s", "BOTHY_SHUTDOWN__HTTP_GRACE=30s", "BOTHY_SHUTDOWN__TOTAL_TIMEOUT=60s", reasonEnv}
+	code, stdout, stderr := runConfig(t, wire.ConfigSchema, env, "check", "--role", "api")
+	if code != 1 || stdout != "" || !strings.Contains(stderr, "role api add up to 1m9s, more than shutdown.total_timeout 1m0s") {
+		t.Fatalf("api: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	// worker: no drain and no HTTP step, so the same values pass.
+	if code, stdout, stderr := runConfig(t, wire.ConfigSchema, env, "check", "--role", "worker"); code != 0 || stdout != "configuration ok\n" {
+		t.Fatalf("worker: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
 // TestConfigCheckWarnsOnEmptyOffsiteTarget: config check warns while backup.offsite.target is
 // empty and stays quiet once a target is set; the warning does not fail the check, and a schema
 // without the key gets none.
@@ -382,10 +399,13 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"consumer.pending_alert_after = 15m  # default\n" +
 		"consumer.poll_interval = 1s  # default\n" +
 		"database.acquire_timeout = 2s  # default\n" +
+		"database.health_check_period = 1m  # default\n" +
 		"database.host = localhost  # default\n" +
 		"database.idle_in_tx_timeout = 10s  # default\n" +
 		"database.listen_reconnect_backoff_cap = 10s  # default\n" +
 		"database.lock_timeout = 2s  # default\n" +
+		"database.max_conn_idle_time = 30m  # default\n" +
+		"database.max_conn_lifetime = 1h  # default\n" +
 		"database.max_conns = 20  # default\n" +
 		"database.name = bothy  # default\n" +
 		"database.password_ref = file:/run/bothy/secrets/db_app_password  # default\n" +

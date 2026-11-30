@@ -183,6 +183,9 @@ Source: [02-architecture.md](../spec/02-architecture.md), section 22.
 | `database.idle_in_tx_timeout` | `BOTHY_DATABASE__IDLE_IN_TX_TIMEOUT` | Server | duration | `10s` | open transaction without work | active |
 | `database.tx_retry_max` | `BOTHY_DATABASE__TX_RETRY_MAX` | Server | int | `2` | retries of the Unit of Work on `40P01` and `55P03` | active |
 | `database.listen_reconnect_backoff_cap` | `BOTHY_DATABASE__LISTEN_RECONNECT_BACKOFF_CAP` | Server | duration | `10s` | largest interval when re-establishing `LISTEN` | active |
+| `database.max_conn_lifetime` | `BOTHY_DATABASE__MAX_CONN_LIFETIME` | Server | duration | `1h` | lifetime of a pool connection before the pool replaces it | active |
+| `database.max_conn_idle_time` | `BOTHY_DATABASE__MAX_CONN_IDLE_TIME` | Server | duration | `30m` | idle time after which the pool closes a connection; below the idle limit of a NAT or a managed database in between | active |
+| `database.health_check_period` | `BOTHY_DATABASE__HEALTH_CHECK_PERIOD` | Server | duration | `1m` | how often the pool checks its idle connections against the two values above | active |
 | `startup.dependency_wait` | `BOTHY_STARTUP__DEPENDENCY_WAIT` | Server | duration | `60s` | waiting for the database at start | active |
 | `sync.log_poll_interval` | `BOTHY_SYNC__LOG_POLL_INTERVAL` | Server | duration | `1s` | poll of the log tail without `NOTIFY` | active |
 | `sync.tail_batch_size` | `BOTHY_SYNC__TAIL_BATCH_SIZE` | Server | int | `1000` | events per read of the log tail | active |
@@ -1166,6 +1169,14 @@ run, so no service can issue further certificates; a rotation removes the direct
 and runs `secrets init` again, then restarts `postgres` and `backup`. Compose runs `secrets-init`
 with `--owner postgres=999:999 --owner backup=999:999`, because pgBackRest reads keys only with
 mode `0600` or stricter.
+
+Rotating a database password (for example `db_app_password` of `bothy_app`): set the new
+password on the role (`ALTER ROLE bothy_app PASSWORD '...'` as `bothy_owner` or the superuser),
+then write the new value into the secret file the processes read (`database.password_ref`). Open
+connections stay logged in. A new connection that is refused with the old, cached value
+(SQLSTATE `28P01`) makes the process drop the cached value and read the file again, so the next
+attempt logs in at once instead of after `secrets.cache_ttl`; only connections opened between the
+two steps fail, so keep them close together. No restart is needed.
 
 ## 6. Instance settings
 

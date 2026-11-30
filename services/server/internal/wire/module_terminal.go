@@ -41,7 +41,7 @@ func terminalWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleTerminal,
 		parts: []part{
-			{order: 1500, step: moduleTerminal, start: (*server).startTerminal},
+			{order: 1500, restore: restoreRuns, step: moduleTerminal, start: (*server).startTerminal},
 		},
 		handlers: func(s *server, h *Handlers) { s.terminal.fillHandlers(h) },
 		routeBindings: func() []authorize.RouteBinding {

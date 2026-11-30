@@ -1245,6 +1245,15 @@ effective mode `service` ([12-files.md](12-files.md) 8.2), and it runs at most
    `file.image.max_concurrent`) does not wait under its deadline: the handler returns
    `jobs.Snooze`, River runs the job again after the pause, and the snooze uses up no attempt
    (audit finding srv-files-core-13).
+8. A job that bounds its own work with a named value of its chapter (for example `files.scan` with
+   `file.scan.timeout`) has no River deadline below that bound: its River deadline is the bound
+   plus River's rescue of stuck jobs (one hour), never "no deadline", because River's rescuer
+   skips a job without one and a job whose worker died during an attempt would stay `running`
+   (platform/jobs README rule 7, #1179).
+9. Every periodic job also runs once when a worker becomes leader: River keeps the schedule only
+   in the memory of the leader and counts each interval from its start, so a job without this
+   would not run while workers restart more often than its interval (rule 1 makes the extra run
+   harmless; platform/jobs README rule 8, #1371).
 
 ## 13. Configuration loading
 
@@ -1329,7 +1338,8 @@ server loads.
    resolves every reference `*_ref` through the secret provider (line `secret <key>: ok` or
    `secret <key>: <error code>`, exit code 1 when one fails). `push.fcm.service_account_ref` is
    resolved only when `push.fcm.project_id` is set (FCM enabled), because its default points at a
-   file that an instance without FCM does not have (M3-21). `bothy config print` shows the
+   file that an instance without FCM does not have (M3-21). It also fails when the stop step
+   budgets of `server.role` exceed `shutdown.total_timeout` (15.3). `bothy config print` shows the
    effective values with the source per key.
 
 ## 14. Error and timeout strategy
@@ -1392,6 +1402,19 @@ response.
 The context of an aborted client cancels the transaction. If it has already committed, idempotency
 covers the client's retry.
 
+Fixed timings of the platform (exception to SPEC section 13 rule 3, like rule 5 of 12.4 for the
+River defaults): the pause between attempts of the start's database wait (100 ms doubling up to
+2 s with full jitter, `platform/pg` `backoffBase` and `backoffCap`; the total is
+`startup.dependency_wait`), the poll of the advisory lock of `bothy migrate` (every second up to
+five minutes, as goose polls its own lock), the close of a broken `LISTEN ephemeral` connection
+(one second, `closeWait`) and the gap between two lines of the telemetry error handler (ten
+seconds, `exportErrorInterval`). Reason: none of them bounds work an operator tunes; each only
+paces a retry or a log line around a value that is named (`startup.dependency_wait`,
+`migrate.lock_timeout`, `database.listen_reconnect_backoff_cap`), and a key of their own would
+be a second source without a need. The lifetime, idle time and health check of pool connections
+are named values (section 22), because a NAT or a managed database with a shorter idle limit
+needs another value (#1365).
+
 ### 14.3 Retries
 
 - In the request path: only the whole Unit of Work on `40P01` and `55P03` (section 8.2). After
@@ -1423,7 +1446,10 @@ Caught per request, per job and per connection: request `500`, job as an error t
 connection closed with `4000`. A panic in the handler of a worker consumer becomes the error of
 its round, which rolls back (11.5 item 7); a panic in the frame of the consumers itself ends the
 process. A panic in the log tail or the hub ends the process with an error
-code, because a process without fan-out would not be ready but would still hold connections. The
+code, because a process without fan-out would not be ready but would still hold connections. A
+panic in a background loop of the process (the sweepers, the flush loops, the health monitor of
+the scanner), or its end before the shutdown, ends the process the same way, through the stop plan
+with exit code `1`. The
 orchestrator restarts, clients resume according to 04.
 
 ## 15. Start and graceful shutdown
@@ -1514,7 +1540,10 @@ the rest of the total deadline. During wiring, the sum of the step budgets
 (`shutdown.drain_delay`, `shutdown.http_grace`, `shutdown.jobs_soft_timeout`,
 `shutdown.telemetry_flush_timeout`, and `shutdown.database_flush_timeout` for each of the two
 flush steps `audit_denials` and `stats_flush`) must not exceed `shutdown.total_timeout`, otherwise the
-start aborts (exit code `2`). The orchestrator must wait longer: Compose sets `stop_grace_period`
+start aborts (exit code `2`); the sum counts the steps of the role (drain and HTTP for `api` and
+`all`, the soft stop of the jobs for `worker` and `all`), it is checked again once every step of
+the start is registered, and `bothy config check` refuses the same sum for `server.role` (exit
+code `1`). The orchestrator must wait longer: Compose sets `stop_grace_period`
 greater than `shutdown.total_timeout` ([infra/compose/compose.yaml](../../infra/compose/compose.yaml),
 a test holds it).
 
@@ -1758,6 +1787,9 @@ the limits of outbound calls (`egress.*`) are listed in [19-security.md](19-secu
 | `database.idle_in_tx_timeout` | Server | `10s` | open transaction without work |
 | `database.tx_retry_max` | Server | `2` | retries of the Unit of Work on `40P01` and `55P03` |
 | `database.listen_reconnect_backoff_cap` | Server | `10s` | largest interval when re-establishing `LISTEN` |
+| `database.max_conn_lifetime` | Server | `1h` | lifetime of a pool connection before the pool replaces it |
+| `database.max_conn_idle_time` | Server | `30m` | idle time after which the pool closes a connection; below the idle limit of a NAT or a managed database in between |
+| `database.health_check_period` | Server | `1m` | how often the pool checks its idle connections against the two values above |
 | `startup.dependency_wait` | Server | `60s` | waiting for the database at start |
 | `sync.log_poll_interval` | Server | `1s` | poll of the log tail without `NOTIFY` |
 | `sync.tail_batch_size` | Server | `1000` | events per read of the log tail |

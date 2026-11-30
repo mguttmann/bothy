@@ -704,6 +704,13 @@ var (
 		Description: "Noise messages the relay of computer sessions forwarded, by direction.",
 		Attrs:       []Attr{{Key: keyComputerDirection, Values: []string{"to_host", "to_agent"}}},
 	}
+	// TLSCertificateExpiry is bothy.tls.certificate.expiry.timestamp (4.6, #1375): the NotAfter of
+	// the leaf the public listener serves in TLS mode, so the remaining lifetime is the value minus
+	// the time of the query.
+	TLSCertificateExpiry = Spec{
+		Name: "bothy.tls.certificate.expiry.timestamp", Kind: KindGauge, Unit: "s", Float: true,
+		Description: "Unix time at which the leaf certificate the public listener serves in TLS mode expires.",
+	}
 	// SecretsRefreshFailures is bothy.secrets.refresh.failures (4.6, M1-09).
 	SecretsRefreshFailures = Spec{
 		Name: "bothy.secrets.refresh.failures", Kind: KindCounter, Unit: "{refresh}",
@@ -729,7 +736,7 @@ func All() []Spec {
 		BackupLastSuccess, BackupWALLastArchived, BackupDuration, BackupSize, BackupFailures,
 		BackupRestoreTestLastSuccess, BackupRestoreTestDuration, BackupRestoreTestFailures,
 		StorageVolumeFree, StorageVolumeSize,
-		AuditVerifyFailures, AuditVerifyLastSuccess, TelemetryDropped, SecretsRefreshFailures,
+		AuditVerifyFailures, AuditVerifyLastSuccess, TelemetryDropped, TLSCertificateExpiry, SecretsRefreshFailures,
 		ClientMetricsDiscarded,
 		TerminalRelayUnpaired, TerminalSessionsActive, TerminalSessionsClosed, TerminalHostsConnected,
 		TerminalComputerRelayBytes, TerminalComputerRelayMessages,
