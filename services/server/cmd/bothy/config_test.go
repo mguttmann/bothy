@@ -382,10 +382,13 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"consumer.pending_alert_after = 15m  # default\n" +
 		"consumer.poll_interval = 1s  # default\n" +
 		"database.acquire_timeout = 2s  # default\n" +
+		"database.health_check_period = 1m  # default\n" +
 		"database.host = localhost  # default\n" +
 		"database.idle_in_tx_timeout = 10s  # default\n" +
 		"database.listen_reconnect_backoff_cap = 10s  # default\n" +
 		"database.lock_timeout = 2s  # default\n" +
+		"database.max_conn_idle_time = 30m  # default\n" +
+		"database.max_conn_lifetime = 1h  # default\n" +
 		"database.max_conns = 20  # default\n" +
 		"database.name = bothy  # default\n" +
 		"database.password_ref = file:/run/bothy/secrets/db_app_password  # default\n" +

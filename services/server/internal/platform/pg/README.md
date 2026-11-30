@@ -44,8 +44,15 @@ migrator behind `bothy migrate`. Migrations never run at `bothy serve` (R-AR-16)
 - Every connection is configured completely by `Config`: pgx would otherwise read `PG*`
   environment variables, `~/.pgpass`, `~/.pg_service.conf` and `~/.postgresql/` (only
   `cmd/bothy` reads the environment, 02 "Configuration loading" item 5).
-- Each new connection resolves `database.password_ref` through the secret provider, so a rotated
-  password works after `secrets.cache_ttl` without a restart.
+- Each new connection resolves `database.password_ref` through the secret provider. When the
+  database refuses the login with SQLSTATE `28P01`, the connect tracer drops the cached value
+  (`secrets.Provider.Invalidate`, for every connection of the pool, River's included) and
+  `Acquire`, `Begin` and `Ping` try once more, so a rotated password works at once, without a
+  restart and without a failed request (#1360, `TestPoolPasswordRotation`;
+  docs/operations/configuration.md section 5).
+- `database.max_conn_lifetime`, `database.max_conn_idle_time` and `database.health_check_period`
+  set the lifetime, the idle limit and the health check of pool connections; they are set
+  explicitly, so a libpq service file cannot change them (#1365).
 - Session parameters: `statement_timeout`, `lock_timeout`,
   `idle_in_transaction_session_timeout` from the configuration, `application_name`
   (`bothy-<role>`), `default_transaction_isolation = 'read committed'`, `TimeZone = 'UTC'`.
@@ -232,7 +239,11 @@ tracer of this package records the metric itself for every query: `db.operation.
 first keyword (for `WITH` the keyword of the main statement) from the closed list of
 `metrics.DBClientOperationDuration`, `db.collection.name` the table the statement reads or writes
 from the tables the embedded migrations create (the module register), anything else `other`, and
-no attribute without a table. Batches and `COPY FROM` are not measured. `Pool.RegisterMetrics`
+no attribute without a table. Batches and `COPY FROM` are not measured. The redacted text, the
+operation and the table are derived once per statement text and kept in a cache of at most
+`pgxCacheCapacity` texts, which starts over when full (#1361, `BenchmarkTraceQueryStart`). When the
+embedded migrations cannot be read or name no table, `Open` and `Connect` fail instead of
+counting every query as `other` (#1369, `TestTableNamesFrom`). `Pool.RegisterMetrics`
 observes `bothy.db.pool.connections` with `bothy.pool.state` `idle`, `acquired` and `max` from the
 pool statistics; `internal/wire` registers the process pool after `Open`.
 

@@ -1401,6 +1401,19 @@ response.
 The context of an aborted client cancels the transaction. If it has already committed, idempotency
 covers the client's retry.
 
+Fixed timings of the platform (exception to SPEC section 13 rule 3, like rule 5 of 12.4 for the
+River defaults): the pause between attempts of the start's database wait (100 ms doubling up to
+2 s with full jitter, `platform/pg` `backoffBase` and `backoffCap`; the total is
+`startup.dependency_wait`), the poll of the advisory lock of `bothy migrate` (every second up to
+five minutes, as goose polls its own lock), the close of a broken `LISTEN ephemeral` connection
+(one second, `closeWait`) and the gap between two lines of the telemetry error handler (ten
+seconds, `exportErrorInterval`). Reason: none of them bounds work an operator tunes; each only
+paces a retry or a log line around a value that is named (`startup.dependency_wait`,
+`migrate.lock_timeout`, `database.listen_reconnect_backoff_cap`), and a key of their own would
+be a second source without a need. The lifetime, idle time and health check of pool connections
+are named values (section 22), because a NAT or a managed database with a shorter idle limit
+needs another value (#1365).
+
 ### 14.3 Retries
 
 - In the request path: only the whole Unit of Work on `40P01` and `55P03` (section 8.2). After
@@ -1767,6 +1780,9 @@ the limits of outbound calls (`egress.*`) are listed in [19-security.md](19-secu
 | `database.idle_in_tx_timeout` | Server | `10s` | open transaction without work |
 | `database.tx_retry_max` | Server | `2` | retries of the Unit of Work on `40P01` and `55P03` |
 | `database.listen_reconnect_backoff_cap` | Server | `10s` | largest interval when re-establishing `LISTEN` |
+| `database.max_conn_lifetime` | Server | `1h` | lifetime of a pool connection before the pool replaces it |
+| `database.max_conn_idle_time` | Server | `30m` | idle time after which the pool closes a connection; below the idle limit of a NAT or a managed database in between |
+| `database.health_check_period` | Server | `1m` | how often the pool checks its idle connections against the two values above |
 | `startup.dependency_wait` | Server | `60s` | waiting for the database at start |
 | `sync.log_poll_interval` | Server | `1s` | poll of the log tail without `NOTIFY` |
 | `sync.tail_batch_size` | Server | `1000` | events per read of the log tail |

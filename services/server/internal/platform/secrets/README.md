@@ -92,6 +92,10 @@ with duplicate names the first entry applies, as with `os.Getenv`. Unset or empt
   the future (clock set back, for example by NTP), the entry counts as expired. `0` reads on every
   call and then logs every failed read; that is why the key `secrets.cache_ttl` is at least `1s`,
   and `0` exists only in tests.
+- `Provider.Invalidate(raw)` drops the entry of a reference, so the next `Get` reads again before
+  the cache TTL ends; `platform/pg` calls it when the database rejects the cached password
+  (SQLSTATE `28P01`), so a rotated password works at once (#1360,
+  `TestProviderInvalidateReadsAgain`).
 - Concurrent misses on the same reference read once (a mutex per entry): whoever comes during a
   read waits for it and gets its result; the context is checked at the call. Other references do
   not wait.
