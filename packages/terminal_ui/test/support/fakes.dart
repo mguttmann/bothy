@@ -58,8 +58,12 @@ final class FakePins implements HostKeyPinStore {
   /// When set, [write] throws it (the local store failed).
   Object? writeError;
 
+  /// When set, [write] waits for it (a store that hangs, issue 1546).
+  Completer<void>? writeGate;
+
   @override
   Future<void> write(HostKeyPin pin) async {
+    await writeGate?.future;
     final error = writeError;
     if (error != null) throw error;
     writes.add(pin);

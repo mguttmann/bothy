@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The REST operations of the terminal view over the console's API client (brief M6-18 Scope
-/// "Client"; docs/api/openapi.yaml `getHost`, `openTerminalSession`, `attachTerminalSession`,
-/// `closeTerminalSession`).
+/// "Client"; docs/api/openapi.yaml `getHost`, `listTerminalSessions`, `openTerminalSession`,
+/// `attachTerminalSession`, `closeTerminalSession`).
 library;
 
 import 'package:api_client/api_client.dart';
@@ -96,6 +96,22 @@ final class ConsoleTerminalApi implements TerminalServerApi {
   Future<TerminalSession> getSession(String sessionId) async =>
       (await api.getTerminalApi().getTerminalSession(sessionId: sessionId))
           .data!;
+
+  /// Every terminal session the server lists for the person (`listTerminalSessions`), on
+  /// [hostId] when given, all pages in order (issue 678).
+  Future<List<TerminalSession>> listSessions({String? hostId}) async {
+    final sessions = <TerminalSession>[];
+    String? cursor;
+    do {
+      final page = (await api.getTerminalApi().listTerminalSessions(
+        cursor: cursor,
+        hostId: hostId,
+      )).data!;
+      sessions.addAll(page.items);
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    return sessions;
+  }
 
   TerminalSessionGrant _record(TerminalSessionGrant grant) {
     _devices[grant.streamPath] = grant.session.deviceId;

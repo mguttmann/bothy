@@ -375,7 +375,8 @@ func TestConsoleBeforeStepUp_OnlyOwnProfile(t *testing.T) {
 }
 
 // TestConsoleStepUp_RotatesCookie (D-M6-01-2, D-M6-01-6): each step-up method gives a new cookie;
-// the old one answers 401 and clears itself, the new one works; step_up_method records the method.
+// the old one answers 401 without the clearing cookie, the new one works; step_up_method records
+// the method.
 func TestConsoleStepUp_RotatesCookie(t *testing.T) {
 	t.Parallel()
 	w := newConsoleWorld(t)
@@ -390,7 +391,13 @@ func TestConsoleStepUp_RotatesCookie(t *testing.T) {
 		}
 		stale := w.newConsole()
 		stale.jar.SetCookies(publicURL, []*http.Cookie{{Name: consoleCookieName, Value: old, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}})
-		w.wantCleared(stale.do(http.MethodGet, mePath, ""), "unauthenticated")
+		// The old value is unknown now; its 401 has no clearing cookie, which would remove the new
+		// value from a browser whose request with the old one was under way (issue 1545).
+		refused := stale.do(http.MethodGet, mePath, "")
+		w.want(refused, http.StatusUnauthorized, "unauthenticated")
+		if got := refused.Header.Get("Set-Cookie"); got != "" {
+			t.Fatalf("Set-Cookie of the old value = %q, want none", got)
+		}
 		w.want(c.do(http.MethodGet, usersPath, ""), http.StatusOK, "")
 	}
 	t.Run("Passkey", func(t *testing.T) {

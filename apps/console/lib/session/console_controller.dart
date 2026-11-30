@@ -15,6 +15,7 @@ import 'package:auth/auth.dart';
 import 'package:built_collection/built_collection.dart';
 import 'package:built_value/json_object.dart';
 import 'package:dio/dio.dart';
+import 'package:domain/domain.dart' show AppConfig, AppConfigValues;
 import 'package:flutter/foundation.dart';
 
 import '../admin/console_route.dart';
@@ -23,9 +24,8 @@ import '../http/console_client.dart';
 import '../login/oidc_flow.dart';
 import '../platform/browser.dart';
 import '../routes.dart';
-import '../terminal/pin_store.dart';
-import '../terminal/ports.dart' show MemoryPinDatabase;
 import '../version/version_check.dart';
+import 'console_location.dart';
 
 /// What the console shows: one state at a time.
 sealed class ConsoleState {
@@ -150,17 +150,23 @@ enum StepUpMethod {
 
 /// The state machine of the console. One instance per page load; the browser keeps only the
 /// cookie, which the console never reads (08 7.5).
+///
+/// The place the console shows lives in a [ConsoleLocation]; what must not outlive the session
+/// (the terminal's pinned host keys) is the composition root's [onSessionEnd], so this layer
+/// knows no terminal (issue 1680).
 class ConsoleController extends ChangeNotifier {
   /// Creates the controller for [environment]; [random] draws the PKCE verifiers (a secure
-  /// source unless a test passes one); [terminalPins] are the pinned host keys of the terminal
-  /// (IndexedDB of the origin from the composition root, memory when none is given).
+  /// source unless a test passes one); [onSessionEnd] deletes what must not outlive the session
+  /// before E7 and when the start finds no session (the terminal's pins, ADR 0070 item 3);
+  /// [config] gives the timeouts of the HTTP client (`client.http_connect_timeout`,
+  /// `client.http_receive_timeout`; the defaults of the configuration when null).
   ConsoleController(
     this.environment, {
     Random? random,
-    IndexedDbHostKeyPinStore? terminalPins,
-  }) : _random = random ?? Random.secure(),
-       terminalPins =
-           terminalPins ?? IndexedDbHostKeyPinStore(MemoryPinDatabase()) {
+    this.onSessionEnd,
+    AppConfig? config,
+  }) : _random = random ?? Random.secure() {
+    final settings = config ?? AppConfig.defaults();
     actionStepUp = ConsoleActionStepUp(
       api: () => api,
       passkeys: environment.passkeys,
@@ -185,6 +191,8 @@ class ConsoleController extends ChangeNotifier {
         ),
       ],
       adapter: environment.adapter,
+      connectTimeout: settings.httpConnectTimeout,
+      receiveTimeout: settings.httpReceiveTimeout,
     );
     // A tab that becomes visible again reads its session: a logout or another person's login
     // in another tab of the browser changed the cookie the requests of this tab send.
@@ -202,8 +210,11 @@ class ConsoleController extends ChangeNotifier {
   /// The step-up of an administration action (brief M6-04 Design note 2).
   late final ConsoleActionStepUp actionStepUp;
 
-  /// The pinned host keys of the terminal; deleted before E7 (brief M6-18 Design note 3).
-  final IndexedDbHostKeyPinStore terminalPins;
+  /// Deletes what must not outlive the session (the terminal's pinned host keys, brief M6-18
+  /// Design note 3); runs before E7 and when the start finds no session. A failure or a
+  /// deletion that never ends does not keep E7 away for longer than the store allows
+  /// (`IndexedDbPinDatabase`).
+  final Future<void> Function()? onSessionEnd;
 
   /// The dialog of the action step-up; the app sets it once its navigator exists, and without
   /// it an action that needs a step-up is cancelled.
@@ -213,10 +224,9 @@ class ConsoleController extends ChangeNotifier {
   StreamSubscription<bool>? _visibility;
   bool _started = false;
   bool _ending = false;
+  Future<void>? _confirming;
   ConsoleState _state = const ConsoleStarting();
-  ConsoleRoute _route = ConsoleRoute.ofPage(ConsolePage.live);
-  ConsolePage? _initial;
-  bool _public = false;
+  final ConsoleLocation _location = ConsoleLocation();
 
   /// The public instance metadata, null until the start read it.
   Discovery? discovery;
@@ -237,17 +247,19 @@ class ConsoleController extends ChangeNotifier {
   /// The page the browser shows for the state: the login, the step-up, E7 or the administration
   /// page the person chose; null while starting on a path outside the table.
   ConsolePage? get page => switch (_state) {
-    ConsoleStarting() || ConsoleUnavailable() || ConsoleOutdated() => _initial,
+    ConsoleStarting() ||
+    ConsoleUnavailable() ||
+    ConsoleOutdated() => _location.initial,
     // The public status page shows in every other state, signed in or not (M7-21).
-    _ when _public => ConsolePage.publicStatus,
+    _ when _location.public => ConsolePage.publicStatus,
     ConsoleSignedOut() => ConsolePage.login,
     ConsoleNeedsStepUp() => ConsolePage.stepUp,
     ConsoleLoggedOut() => ConsolePage.loggedOut,
-    ConsoleSignedIn() => _route.page,
+    ConsoleSignedIn() => _location.route.page,
   };
 
   /// The place of the administration the signed-in console shows (brief M6-04 Design note 1).
-  ConsoleRoute get route => _route;
+  ConsoleRoute get route => _location.route;
 
   /// The session of the current state, or null without one.
   ConsoleSession? get session => switch (_state) {
@@ -258,8 +270,8 @@ class ConsoleController extends ChangeNotifier {
 
   /// The path the browser shows for the current page and place, relative to the console base.
   String? get path => switch (_state) {
-    _ when _public => ConsolePage.publicStatus.path,
-    ConsoleSignedIn() => _route.path,
+    _ when _location.public => ConsolePage.publicStatus.path,
+    ConsoleSignedIn() => _location.route.path,
     _ => page?.path,
   };
 
@@ -321,11 +333,8 @@ class ConsoleController extends ChangeNotifier {
   Future<void> start(Uri location) async {
     if (_started) return;
     _started = true;
-    final at = ConsoleRoute.parse(location.path);
-    final requested = at?.page;
-    _initial = requested;
-    _public = requested == ConsolePage.publicStatus;
-    if (at != null && at.page.isAdministration) _route = at;
+    _location.start(ConsoleRoute.parse(location.path));
+    final requested = _location.initial;
     try {
       final d = (await api.getDiscoveryApi().getDiscovery()).data!;
       final built = await readBuiltSpecVersion(
@@ -426,7 +435,7 @@ class ConsoleController extends ChangeNotifier {
     }
     // The page reads the result once when it mounts, so it shows only after the result is set.
     _linkResult = (outcome: outcome, provider: provider);
-    _route = ConsoleRoute.ofPage(ConsolePage.signIn);
+    _location.replace(ConsoleRoute.ofPage(ConsolePage.signIn));
     notifyListeners();
   }
 
@@ -449,34 +458,21 @@ class ConsoleController extends ChangeNotifier {
   /// Shows the place [to] when the person may see it (an administration page only with a
   /// step-up); the same place again changes nothing.
   void openRoute(ConsoleRoute to) {
-    if (to.page == ConsolePage.publicStatus) {
-      openPublicStatus();
-      return;
-    }
-    if (_public) {
-      // Leaving the public status page shows the page of the state again.
-      _public = false;
-      notifyListeners();
-    }
-    if (_state is ConsoleSignedIn && to.page.isAdministration && to != _route) {
-      _route = to;
+    // Leaving the public status page shows the page of the state again.
+    if (_location.open(to, administration: _state is ConsoleSignedIn)) {
       notifyListeners();
     }
   }
 
   /// Shows the public status page (`getPublicStatus`, brief M7-21), which needs no login.
   void openPublicStatus() {
-    if (_public) return;
-    _public = true;
-    notifyListeners();
+    if (_location.showPublic()) notifyListeners();
   }
 
   /// Leaves the public status page for the page of the current state (the login when signed
   /// out).
   void leavePublicStatus() {
-    if (!_public) return;
-    _public = false;
-    notifyListeners();
+    if (_location.leavePublic()) notifyListeners();
   }
 
   /// Shows the place [location] of the administration, on the page of its section.
@@ -744,11 +740,7 @@ class ConsoleController extends ChangeNotifier {
         if (e.response?.statusCode == 401) {
           // No session in this browser: one that expired while no tab was open leaves no pins
           // behind either (ADR 0070 item 3).
-          try {
-            await terminalPins.clear();
-          } on Object {
-            // As at the logout: the login shows regardless.
-          }
+          await _clearOnEnd();
           _set(const ConsoleSignedOut());
         } else {
           _set(const ConsoleUnavailable());
@@ -775,10 +767,48 @@ class ConsoleController extends ChangeNotifier {
   /// the step-up screen it changes nothing either.
   ///
   /// The terminal's pins are deleted before E7 shows, as at the logout (ADR 0070 item 3).
+  ///
+  /// `unauthenticated` (an unknown cookie value) first reads the session once
+  /// ([_confirmUnauthenticated]): a request that was under way while a step-up rotated the
+  /// cookie carried the old value, and the new one still holds the session (issue 1545).
   void _onUnauthorized(ApiProblem problem) {
     final current = session;
     if (current == null || problem.code == 'step_up_required') return;
+    if (problem.code == 'unauthenticated') {
+      _confirming ??= _confirmUnauthenticated().whenComplete(
+        () => _confirming = null,
+      );
+      return;
+    }
     unawaited(_endSession(null, reasonCode: problem.code));
+  }
+
+  /// Reads the session once after an `unauthenticated` answer: a session keeps the console as
+  /// it is read (the request that failed shows its own failure), a `401` or no answer leads to
+  /// E7 with the code of the read, `unauthenticated` without one. Further `unauthenticated`
+  /// answers while the read runs wait for it.
+  Future<void> _confirmUnauthenticated() async {
+    var code = 'unauthenticated';
+    try {
+      _applySession(
+        (await api.getAuthApi().getConsoleSession(
+          extra: const {consoleNoStepUpExtra: true},
+        )).data!,
+      );
+      return;
+    } on DioException catch (e) {
+      final response = e.response;
+      if (response != null && response.statusCode == 401) {
+        code = ApiProblem.fromResponse(response).code;
+      }
+      // A stored view that ended answers step_up_required; the session itself holds.
+      if (code == 'step_up_required') {
+        await _readQuietly(own: true);
+        return;
+      }
+    }
+    if (session == null) return;
+    await _endSession(null, reasonCode: code);
   }
 
   /// Ends the session of the tab: runs [request] (the logout) when given, deletes the pinned
@@ -794,13 +824,21 @@ class ConsoleController extends ChangeNotifier {
     if (request != null) await request();
     _ending = true;
     try {
-      await terminalPins.clear();
-    } on Object {
-      // Nothing to show: the database is gone or blocked; E7 follows regardless.
+      await _clearOnEnd();
     } finally {
       _ending = false;
     }
     _set(ConsoleLoggedOut(reasonCode: reasonCode));
+  }
+
+  /// Runs [onSessionEnd]; a failure shows nothing (the store is gone or blocked), the next
+  /// screen follows regardless.
+  Future<void> _clearOnEnd() async {
+    try {
+      await onSessionEnd?.call();
+    } on Object {
+      // E7 or the login shows regardless.
+    }
   }
 
   /// Runs [action] as the request of the current screen: busy while it runs, then the notice of
@@ -839,9 +877,7 @@ class ConsoleController extends ChangeNotifier {
   void _set(ConsoleState state) {
     // E7 ends the session: the next login in this tab starts at the first page, not at a place
     // of the person who logged out (brief M6-04, D-M6-04-3).
-    if (state is ConsoleLoggedOut) {
-      _route = ConsoleRoute.ofPage(ConsolePage.live);
-    }
+    if (state is ConsoleLoggedOut) _location.reset();
     _state = state;
     notice = null;
     notifyListeners();

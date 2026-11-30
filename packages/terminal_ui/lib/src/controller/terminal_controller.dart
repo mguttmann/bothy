@@ -695,9 +695,12 @@ final class TerminalController extends ChangeNotifier {
               ),
             );
             if (checked.writePin) {
-              try {
-                await _owned(
-                  generation,
+              // Not awaited: the frames of the stream keep flowing while the store writes
+              // (a blocked or slow IndexedDB in the console, issue 1546). A failed write
+              // leaves the checked session alone; without a stored pin the next opening is a
+              // first contact again (D-M4-35-21).
+              unawaited(
+                Future<void>.sync(
                   () => _pins.write(
                     HostKeyPin(
                       hostId: host.id,
@@ -707,13 +710,8 @@ final class TerminalController extends ChangeNotifier {
                       firstSeen: _clock.now(),
                     ),
                   ),
-                );
-              } on _Superseded {
-                rethrow;
-              } on Object {
-                // The local store failed: the session is checked and stays; without a stored
-                // pin the next opening is a first contact again (D-M4-35-21).
-              }
+                ).catchError((Object _) {}),
+              );
             }
           case _Stage.frames:
             if (message is! Uint8List) {

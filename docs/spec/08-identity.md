@@ -837,8 +837,11 @@ Operations and rules of the console session (M6-01, docs/DECISIONS.md D-M6-01-1 
 - Cookie: name `__Host-console_session`, value 32 random bytes as base64url without padding,
   stored only as HMAC-SHA-256 with the token pepper. Attributes exactly `Secure; HttpOnly;
   SameSite=Strict; Path=/` with `Max-Age` up to `expires_at`; every answer of the API carries
-  `Cache-Control: no-store` (SEC-HDR-2). `logout` with the cookie and every `401` for an unknown,
-  revoked, expired or idle cookie answer with the clearing cookie (empty value, `Max-Age=0`).
+  `Cache-Control: no-store` (SEC-HDR-2). `logout` with the cookie and every `401` for a revoked,
+  expired or idle cookie answer with the clearing cookie (empty value, `Max-Age=0`); the `401
+  unauthenticated` of an unknown value carries none, because a request that was under way with the
+  value before a step-up rotated it would otherwise remove the new value from the browser. The
+  console answers `unauthenticated` by reading `getConsoleSession` once before it shows E7.
 - CSRF: every request with the cookie and a method other than `GET`, `HEAD` and `OPTIONS` carries
   `X-Console-Request: 1` (parameter `ConsoleRequest` of openapi.yaml) and an `Origin` equal to the
   origin of `server.public_url`; otherwise `403 forbidden` with reason `csrf_check_failed` before
