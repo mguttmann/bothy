@@ -21,6 +21,7 @@
  */
 
 import type { components } from "./generated/openapi.js";
+import { isRecord } from "./internal/values.js";
 
 /** A field error of `400 validation_failed` (the generated schema `FieldError`). */
 export type ProblemFieldError = components["schemas"]["FieldError"];
@@ -367,10 +368,6 @@ export function errorClass(status: number, code: string): ProblemErrorClass {
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function fieldErrors(value: unknown): ProblemFieldError[] {

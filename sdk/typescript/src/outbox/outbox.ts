@@ -7,12 +7,19 @@
  * the same ID, so the server answers a repeat with the original (`Idempotent-Replay: true`).
  * Other writes ({@link Outbox.call}) get an `Idempotency-Key` stored the same way. Entries leave
  * in order per thread (FIFO), threads in parallel. Transient failures use the retry policy of
- * the client; after the last attempt the entry stays pending and {@link Outbox.flush} (the
- * adapter calls it at its start and after every `ready`) sends it again with the same ID. `400`,
- * `404`, `409` (except `request_in_progress`), `410`, `413` and `422` (also
- * `idempotency_key_reuse`) mark it failed with its
- * problem code: it leaves the pending entries, stays visible in {@link Outbox.failed} and
- * `onFailed` is called; nothing is dropped silently (04 13.2 point 5). A `2xx` deletes it.
+ * the client; after the last attempt the entry stays pending and is sent again with the same ID
+ * by {@link Outbox.flush} (the adapter calls it at its start and after every `ready`) and by the
+ * outbox's own deliverer ({@link Outbox.start}): {@link OUTBOX_RETRY_FIRST_MS} after a delivery
+ * left an entry pending, then with waits doubling up to {@link OUTBOX_RETRY_CAP_MS}, back to the
+ * first wait after a successful delivery. `400`, `404`, `409` (except `request_in_progress`),
+ * `410`, `413` and `422` (also `idempotency_key_reuse`) mark it failed with its problem code. A
+ * pending entry older than `maxAgeMs` (default {@link OUTBOX_MAX_AGE_MS}, 24 hours) is marked
+ * failed with `outbox_expired` before its next send, so a `401`, `403`, `429` or `5xx` that never
+ * ends cannot hold its thread back for good; the thread goes on with its next entry. A failed
+ * entry leaves the pending entries, stays visible in {@link Outbox.failed} until
+ * {@link Outbox.discard} removes it, and `onFailed` is called; nothing is dropped silently (04
+ * 13.2 point 5). A `2xx` deletes it. {@link Outbox.sendMessage} and {@link Outbox.call} never
+ * reject once the entry is stored: an unexpected error of the send leaves it pending.
  *
  * Log lines carry entry numbers and problem codes, never content, a token or a key.
  *
@@ -29,8 +36,10 @@ import {
   RequestInProgress,
   TransportError,
 } from "../errors.js";
+import type { Clock } from "../clock.js";
 import type { components, paths } from "../generated/openapi.js";
 import { uuidv7 } from "../ids.js";
+import { KeyedSerial } from "../internal/serial.js";
 import type { Logger } from "../logger.js";
 import {
   MemoryOutboxStore,
@@ -46,6 +55,18 @@ type ComponentCreate = components["schemas"]["ComponentCreate"];
 export const PERMANENT_STATUSES: ReadonlySet<number> = new Set([
   400, 404, 409, 410, 413, 422,
 ]);
+
+/** The default `maxAgeMs`: a pending entry older than 24 hours fails with `outbox_expired`. */
+export const OUTBOX_MAX_AGE_MS = 86_400_000;
+
+/** The problem code of an entry that stayed pending longer than `maxAgeMs`. */
+export const OUTBOX_EXPIRED = "outbox_expired";
+
+/** The deliverer's first wait after a delivery left an entry pending. */
+export const OUTBOX_RETRY_FIRST_MS = 5_000;
+
+/** The deliverer's largest wait; the wait doubles from {@link OUTBOX_RETRY_FIRST_MS} up to it. */
+export const OUTBOX_RETRY_CAP_MS = 300_000;
 
 /** The methods of a write {@link Outbox.call} stores. */
 export type OutboxMethod = "post" | "put" | "patch" | "delete";
@@ -82,6 +103,13 @@ export interface OutboxOptions {
     ((runId: string) => Promise<string | undefined>) | undefined;
   /** The logger (default the client's logger). */
   readonly logger?: Logger | undefined;
+  /**
+   * The age after which a pending entry fails with `outbox_expired` (default
+   * {@link OUTBOX_MAX_AGE_MS}).
+   */
+  readonly maxAgeMs?: number | undefined;
+  /** The time source of the age and the deliverer (default the client's clock). */
+  readonly clock?: Clock | undefined;
 }
 
 /** Options of {@link Outbox.sendMessage}; each maps to a member of `MessageCreate`. */
@@ -145,13 +173,19 @@ export class Outbox {
   private readonly onFailed: OutboxOptions["onFailed"];
   private readonly tokenFor: OutboxOptions["tokenFor"];
   private readonly logger: Logger;
-  private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly clock: Clock;
+  private readonly maxAgeMs: number;
+  private readonly threads = new KeyedSerial<string>();
+  private retryMs = OUTBOX_RETRY_FIRST_MS;
+  private deliverer: AbortController | undefined;
+  private armed = false;
+  private readonly retries = new Set<Promise<void>>();
 
   /**
    * Creates the outbox.
    *
    * @param api - The REST client of `createApiClient`.
-   * @param options - Store, `onFailed`, `tokenFor` and logger.
+   * @param options - Store, `onFailed`, `tokenFor`, logger, `maxAgeMs` and clock.
    */
   constructor(api: ApiClient, options: OutboxOptions = {}) {
     this.api = api;
@@ -159,6 +193,8 @@ export class Outbox {
     this.onFailed = options.onFailed;
     this.tokenFor = options.tokenFor;
     this.logger = options.logger ?? api.logger;
+    this.clock = options.clock ?? api.clock;
+    this.maxAgeMs = options.maxAgeMs ?? OUTBOX_MAX_AGE_MS;
   }
 
   /**
@@ -167,9 +203,11 @@ export class Outbox {
    * @param threadId - The thread.
    * @param contentMd - The Markdown text.
    * @param options - Run, the message it answers, kind and components.
-   * @returns The entry after the send attempt (sent, failed or still pending).
+   * @returns The entry after the send attempt (sent, failed or still pending; also pending when
+   *   the send failed with an unexpected error).
    * @throws `RangeError` before storing when the components break the limits of
-   *   `component.max_per_message` or `component.custom_id_max_chars`; an error of the store.
+   *   `component.max_per_message` or `component.custom_id_max_chars`; an error of the store
+   *   before the entry was stored.
    */
   async sendMessage(
     threadId: string,
@@ -206,9 +244,10 @@ export class Outbox {
    * @param path - The path template of the operation, for example `/commands`.
    * @param init - Its parameters and body as openapi-fetch takes them (plain JSON).
    * @param options - The thread whose order it keeps and the run.
-   * @returns The entry after the send attempt.
+   * @returns The entry after the send attempt (pending also after an unexpected error).
    * @throws `TypeError` before storing for a value that is not plain JSON or a header the outbox
-   *   owns (`Idempotency-Key`) or that carries a credential; an error of the store.
+   *   owns (`Idempotency-Key`) or that carries a credential; an error of the store before the
+   *   entry was stored.
    *
    * @example
    * ```ts
@@ -268,6 +307,70 @@ export class Outbox {
     return this.store.failed();
   }
 
+  /**
+   * Removes an entry in any state, for example a failed one the caller has dealt with.
+   *
+   * @param entryId - The entry.
+   * @returns Whether the entry was stored.
+   */
+  discard(entryId: number): Promise<boolean> {
+    return this.store.discard(entryId);
+  }
+
+  /**
+   * Starts the deliverer: from now on, {@link OUTBOX_RETRY_FIRST_MS} after a delivery left an
+   * entry pending, the outbox flushes again by itself, with waits doubling up to
+   * {@link OUTBOX_RETRY_CAP_MS} while entries stay pending and back to the first wait after a
+   * successful delivery. Starting twice is harmless.
+   *
+   * @returns A promise that resolves once the deliverer is armed for what is pending now.
+   */
+  async start(): Promise<void> {
+    if (this.deliverer !== undefined) return;
+    this.deliverer = new AbortController();
+    if ((await this.store.pending()).length > 0) this.schedule();
+  }
+
+  /**
+   * Stops the deliverer and waits for a flush it started; pending entries stay stored.
+   *
+   * @returns A promise that resolves when the deliverer is idle.
+   */
+  async stop(): Promise<void> {
+    this.deliverer?.abort();
+    this.deliverer = undefined;
+    await Promise.allSettled([...this.retries]);
+  }
+
+  /** Arms one retry of the deliverer unless one is armed or the deliverer is stopped. */
+  private schedule(): void {
+    const deliverer = this.deliverer;
+    if (deliverer === undefined || this.armed) return;
+    this.armed = true;
+    const wait = this.retryMs;
+    this.retryMs = Math.min(this.retryMs * 2, OUTBOX_RETRY_CAP_MS);
+    const retry = (async () => {
+      try {
+        await this.clock.sleep(wait, deliverer.signal);
+      } catch {
+        return; // stopped
+      } finally {
+        this.armed = false;
+      }
+      try {
+        await this.flush();
+      } catch (error) {
+        // The entries stay stored; the next retry sends them again.
+        this.logger.warn("outbox delivery failed", {
+          error: error instanceof Error ? error.name : typeof error,
+        });
+        this.schedule();
+      }
+    })();
+    this.retries.add(retry);
+    void retry.finally(() => this.retries.delete(retry));
+  }
+
   private async store_(
     threadId: string,
     kind: OutboxEntry["kind"],
@@ -285,42 +388,60 @@ export class Outbox {
       key,
       payload: payload as Record<string, unknown>,
       state: OutboxState.PENDING,
+      createdAtMs: this.clock.now(),
       ...(runId === undefined ? {} : { runId }),
     };
     const stored = await this.store.add(entry);
-    return (await this.drain(threadId, stored)) ?? stored;
+    try {
+      return (await this.drain(threadId, stored)) ?? stored;
+    } catch (error) {
+      // The entry is stored: a second send by the caller would make a duplicate, so it stays
+      // pending for the deliverer and the next flush.
+      this.logger.warn(`outbox entry ${stored.entryId} stays pending`, {
+        error: error instanceof Error ? error.name : typeof error,
+      });
+      this.schedule();
+      return stored;
+    }
   }
 
   /**
    * Sends the pending entries of one thread in order and stops at the first transient error;
-   * returns the state of `until` after the attempt (it stays pending when an earlier entry of
+   * an entry older than `maxAgeMs` fails with `outbox_expired` instead and the thread goes on.
+   * Returns the state of `until` after the attempt (it stays pending when an earlier entry of
    * the thread is still pending).
    */
   private drain(
     threadId: string,
     until?: OutboxEntry,
   ): Promise<OutboxEntry | undefined> {
-    const previous = this.locks.get(threadId) ?? Promise.resolve();
-    const run = previous.then(async () => {
+    return this.threads.run(threadId, async () => {
       let result = until;
       const pending = (await this.store.pending()).filter(
         (e) => e.threadId === threadId,
       );
       for (const entry of pending) {
         if (until !== undefined && entry.entryId > until.entryId) break;
-        const sent = await this.send(entry);
+        const sent = this.expired(entry)
+          ? await this.fail(entry, OUTBOX_EXPIRED)
+          : await this.send(entry);
         if (until !== undefined && entry.entryId === until.entryId)
           result = sent;
-        if (sent.state === OutboxState.PENDING) break;
+        if (sent.state === OutboxState.PENDING) {
+          this.schedule();
+          break;
+        }
       }
       return result;
     });
-    const settled = run.catch(() => undefined);
-    this.locks.set(threadId, settled);
-    void settled.then(() => {
-      if (this.locks.get(threadId) === settled) this.locks.delete(threadId);
-    });
-    return run;
+  }
+
+  /** Whether a pending entry is older than `maxAgeMs`. */
+  private expired(entry: OutboxEntry): boolean {
+    return (
+      entry.createdAtMs !== undefined &&
+      this.clock.now() - entry.createdAtMs > this.maxAgeMs
+    );
   }
 
   private async send(entry: OutboxEntry): Promise<OutboxEntry> {
@@ -365,6 +486,7 @@ export class Outbox {
       throw error;
     }
     await this.store.mark(entry.entryId, OutboxState.SENT);
+    this.retryMs = OUTBOX_RETRY_FIRST_MS;
     return { ...entry, state: OutboxState.SENT };
   }
 

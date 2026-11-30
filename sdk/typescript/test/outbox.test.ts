@@ -8,7 +8,16 @@
 // `stored_then_502` and `stored_late` of the FakeServer prove that a resend gets the stored
 // message instead of a second one.
 
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,6 +35,10 @@ import { silentLogger } from "../src/logger.js";
 import {
   FileOutboxStore,
   MemoryOutboxStore,
+  OUTBOX_EXPIRED,
+  OUTBOX_MAX_AGE_MS,
+  OUTBOX_RETRY_CAP_MS,
+  OUTBOX_RETRY_FIRST_MS,
   Outbox,
   OutboxState,
   PERMANENT_STATUSES,
@@ -845,5 +858,288 @@ describe("run binding", () => {
     await outbox.sendMessage(THREAD_A, "outside");
     await api.bindRun(RUN, "token-of-run", () => outbox.flush());
     expect(server.seen.map((s) => s.token)).toEqual([null, null]);
+  });
+});
+
+// Maximum age, discard and the deliverer (#1340) -----------------------------------------------
+
+describe("maximum age", () => {
+  it("has the named defaults", () => {
+    expect(OUTBOX_MAX_AGE_MS).toBe(86_400_000);
+    expect(OUTBOX_RETRY_FIRST_MS).toBe(5_000);
+    expect(OUTBOX_RETRY_CAP_MS).toBe(300_000);
+  });
+
+  it.each<Answer>([401, 403, 429, 503])(
+    "fails an entry that stays pending on %s past maxAgeMs and goes on with the thread",
+    async (answer) => {
+      const server = new MockServer();
+      server.answers.set(THREAD_A, [answer, answer]);
+      const clock = new FakeClock();
+      const reported: OutboxEntry[] = [];
+      const outbox = new Outbox(mockClient(server, undefined, clock), {
+        onFailed: (e) => {
+          reported.push(e);
+        },
+        maxAgeMs: 60_000,
+        logger: silentLogger,
+      });
+      const stuck = await outbox.sendMessage(THREAD_A, "stuck");
+      expect(stuck.state).toBe(OutboxState.PENDING);
+      await clock.advance(50_000);
+      // Not yet expired: sent again, still refused, and the later entry waits behind it (FIFO).
+      const later = await outbox.sendMessage(THREAD_A, "later");
+      expect(later.state).toBe(OutboxState.PENDING);
+      expect(server.keys(THREAD_A)).toEqual([stuck.key, stuck.key]);
+      await clock.advance(10_001);
+      await outbox.flush();
+      expect(reported.map((e) => [e.key, e.problemCode])).toEqual([
+        [stuck.key, OUTBOX_EXPIRED],
+      ]);
+      expect(
+        (await outbox.failed()).map((e) => [e.key, e.problemCode]),
+      ).toEqual([[stuck.key, OUTBOX_EXPIRED]]);
+      // The expired entry is not sent again; the thread went on with the later one.
+      expect(server.keys(THREAD_A)).toEqual([stuck.key, stuck.key, later.key]);
+      expect(await outbox.store.pending()).toEqual([]);
+    },
+  );
+
+  it("keeps the age across a restart of a file store", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bothy-outbox-"));
+    try {
+      const path = join(dir, "outbox.json");
+      const server = new MockServer();
+      server.answers.set(THREAD_A, [503]);
+      const clock = new FakeClock();
+      const store = new FileOutboxStore(path);
+      const entry = await new Outbox(mockClient(server, undefined, clock), {
+        store,
+        logger: silentLogger,
+      }).sendMessage(THREAD_A, "old");
+      expect(entry.createdAtMs).toBe(clock.now());
+      await store.close();
+      await clock.advance(OUTBOX_MAX_AGE_MS + 1);
+      const reopened = new FileOutboxStore(path);
+      await new Outbox(mockClient(server, undefined, clock), {
+        store: reopened,
+        logger: silentLogger,
+      }).flush();
+      expect((await reopened.failed()).map((e) => e.problemCode)).toEqual([
+        OUTBOX_EXPIRED,
+      ]);
+      expect(server.keys(THREAD_A)).toEqual([entry.key]);
+      await reopened.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("discard", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bothy-outbox-"));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.each(["memory", "file"])(
+    "removes a failed and a pending entry of the %s store and says whether it existed",
+    async (kind) => {
+      const path = join(dir, "outbox.json");
+      const store: OutboxStore =
+        kind === "file" ? new FileOutboxStore(path) : new MemoryOutboxStore();
+      const server = new MockServer();
+      server.answers.set(THREAD_A, [409]);
+      server.answers.set(THREAD_B, [503]);
+      const outbox = new Outbox(mockClient(server), {
+        store,
+        logger: silentLogger,
+      });
+      const failed = await outbox.sendMessage(THREAD_A, "conflict");
+      const pending = await outbox.sendMessage(THREAD_B, "later");
+      expect(await outbox.discard(failed.entryId)).toBe(true);
+      expect(await outbox.discard(pending.entryId)).toBe(true);
+      expect(await outbox.discard(failed.entryId)).toBe(false);
+      expect(await outbox.failed()).toEqual([]);
+      expect(await store.pending()).toEqual([]);
+      await store.close();
+      if (kind === "file") {
+        const reopened = new FileOutboxStore(path);
+        expect(await reopened.failed()).toEqual([]);
+        expect(await reopened.pending()).toEqual([]);
+        await reopened.close();
+      }
+    },
+  );
+});
+
+describe("sendMessage after storing", () => {
+  it("returns the entry pending instead of rejecting on an unexpected error", async () => {
+    const server = new MockServer();
+    const store = new MemoryOutboxStore();
+    let broken = true;
+    const outbox = new Outbox(mockClient(server), {
+      store,
+      tokenFor: () =>
+        broken
+          ? Promise.reject(new SyntaxError("broken token source"))
+          : Promise.resolve("token-of-run"),
+      logger: silentLogger,
+    });
+    const entry = await outbox.sendMessage(THREAD_A, "kept", { runId: RUN });
+    expect(entry.state).toBe(OutboxState.PENDING);
+    expect((await store.pending()).map((e) => e.key)).toEqual([entry.key]);
+    // The stored entry goes out later with its own ID, so a resend by the caller is not needed.
+    broken = false;
+    await outbox.flush();
+    expect(server.keys(THREAD_A)).toEqual([entry.key]);
+    expect(await store.pending()).toEqual([]);
+  });
+});
+
+describe("deliverer", () => {
+  it("resends after 5 s, doubles the wait up to 300 s and resets after a success", async () => {
+    const server = new MockServer();
+    server.answers.set(THREAD_A, Array<Answer>(8).fill(503));
+    const clock = new FakeClock();
+    const outbox = new Outbox(mockClient(server, undefined, clock), {
+      logger: silentLogger,
+    });
+    await outbox.start();
+    const entry = await outbox.sendMessage(THREAD_A, "later");
+    expect(entry.state).toBe(OutboxState.PENDING);
+    const sends = (): number => server.keys(THREAD_A).length;
+    // The waits after each failed delivery: 5, 10, 20, ... capped at 300 seconds.
+    const waits = [5, 10, 20, 40, 80, 160, 300, 300].map((s) => s * 1_000);
+    let expected = 1;
+    const armed = (what: string) =>
+      patiently(() => clock.sleepers === 1, `the armed retry before ${what}`);
+    for (const wait of waits) {
+      await armed(`send ${expected + 1}`);
+      await clock.advance(wait - 1);
+      await settle();
+      expect(sends()).toBe(expected);
+      await clock.advance(1);
+      expected += 1;
+      await patiently(() => sends() === expected, `send ${expected}`);
+    }
+    // The ninth send succeeded (the queue is empty): nothing pending, nothing armed.
+    await patiently(
+      async () => (await outbox.store.pending()).length === 0,
+      "the successful delivery",
+    );
+    // A new pending entry is retried after the first wait again.
+    server.answers.set(THREAD_A, [503]);
+    const next = await outbox.sendMessage(THREAD_A, "again");
+    expect(next.state).toBe(OutboxState.PENDING);
+    await armed("the new entry");
+    await clock.advance(OUTBOX_RETRY_FIRST_MS - 1);
+    await settle();
+    expect(await outbox.store.pending()).toHaveLength(1);
+    await clock.advance(1);
+    await patiently(
+      async () => (await outbox.store.pending()).length === 0,
+      "the resend after the first wait",
+    );
+    await outbox.stop();
+  });
+
+  it("delivers what a previous process left pending once started, and not after stop", async () => {
+    const server = new MockServer();
+    server.answers.set(THREAD_A, [503]);
+    const clock = new FakeClock();
+    const store = new MemoryOutboxStore();
+    const first = new Outbox(mockClient(server, undefined, clock), {
+      store,
+      logger: silentLogger,
+    });
+    // Not started: a pending entry waits for a flush.
+    const entry = await first.sendMessage(THREAD_A, "left");
+    await clock.advance(OUTBOX_RETRY_CAP_MS);
+    await settle();
+    expect(server.keys(THREAD_A)).toEqual([entry.key]);
+    await first.start();
+    await patiently(() => clock.sleepers === 1, "the armed retry");
+    await clock.advance(OUTBOX_RETRY_FIRST_MS);
+    await patiently(
+      () => server.keys(THREAD_A).length === 2,
+      "the deliverer's send",
+    );
+    await first.stop();
+    server.answers.set(THREAD_A, [503]);
+    await first.sendMessage(THREAD_A, "after stop");
+    await clock.advance(OUTBOX_RETRY_CAP_MS);
+    await settle();
+    expect(server.keys(THREAD_A)).toHaveLength(3);
+  });
+});
+
+describe("FileOutboxStore private files", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bothy-outbox-"));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const entry: OutboxEntry = {
+    entryId: 0,
+    threadId: THREAD_A,
+    kind: "message",
+    key: "01900000-0000-7000-8000-00000000f002",
+    payload: {},
+    state: OutboxState.PENDING,
+  };
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a store file that is a symbolic link",
+    async () => {
+      const target = join(dir, "elsewhere.json");
+      writeFileSync(target, '{"version":1,"next":1,"entries":[]}', {
+        mode: 0o600,
+      });
+      const path = join(dir, "outbox.json");
+      symlinkSync(target, path);
+      await expect(new FileOutboxStore(path).pending()).rejects.toThrow();
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a directory open to group or others",
+    async () => {
+      const wide = join(dir, "wide");
+      mkdirSync(wide);
+      chmodSync(wide, 0o755);
+      await expect(
+        new FileOutboxStore(join(wide, "outbox.json")).add(entry),
+      ).rejects.toThrow(/0700/);
+    },
+  );
+
+  it("deletes the temporary files a crash left, and only its own", async () => {
+    const path = join(dir, "outbox.json");
+    const store = new FileOutboxStore(path);
+    await store.add(entry);
+    await store.close();
+    writeFileSync(join(dir, ".tmp-outbox.json-crashed"), "{", { mode: 0o600 });
+    writeFileSync(join(dir, "outbox.json.0123456789ab.tmp"), "{", {
+      mode: 0o600,
+    });
+    writeFileSync(join(dir, ".tmp-other.json-x"), "{", { mode: 0o600 });
+    const reopened = new FileOutboxStore(path);
+    expect((await reopened.pending()).map((e) => e.key)).toEqual([entry.key]);
+    expect(readdirSync(dir).sort()).toEqual([
+      ".tmp-other.json-x",
+      "outbox.json",
+    ]);
+    await reopened.close();
   });
 });
