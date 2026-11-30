@@ -59,8 +59,11 @@ def test_cron_channel_setting() -> None:
         "hermes_adapter.token_file": "/srv/hermes/bothy/token",
     }
     assert (load_settings(base).cron_collect, load_settings(base).cron_channel) == (True, None)
-    off = load_settings({**base, "hermes_adapter.cron_channel": "off"})
-    assert (off.cron_collect, off.cron_channel) == (False, None)
+    for value in ("off", False, "false"):  # Hermes' YAML 1.1 reader turns `off` into False
+        off = load_settings({**base, "hermes_adapter.cron_channel": value})
+        assert (off.cron_collect, off.cron_channel) == (False, None)
+    empty = load_settings({**base, "hermes_adapter.cron_channel": " "})
+    assert (empty.cron_collect, empty.cron_channel) == (True, None)
     channel = "0192f4a0-7b1c-7000-8000-0000000000aa"
     fixed = load_settings({**base, "hermes_adapter.cron_channel": channel})
     assert (fixed.cron_collect, fixed.cron_channel) == (True, UUID(channel))

@@ -89,8 +89,8 @@ python -m bothy_hermes_adapter install \
 
 `--dpop-key-file <file>` (with `--create-dpop-key` to create one) binds the token to a DPoP key.
 `--report-channel <channel ID>` (optionally with `--report-thread <thread ID>`) makes that channel
-the platform's home channel, the target of `deliver=<platform key>` cron jobs and of `hermes send
---to <platform key>`.
+the platform's home channel, the target of `deliver=<platform key>` cron jobs (which the adapter
+collects, see "Reports without a run") and of `hermes send --to <platform key>`.
 `install` places the plugin in `<home>/plugins/<platform key>` as a self-contained directory,
 the place Hermes itself discovers directory plugins: `packages.json` names the directory of each
 package the plugin needs (the source trees by their path, so the checkout must stay where it
@@ -164,7 +164,7 @@ gateway:
   platforms:
     bothy:
       extra:
-        hermes_adapter.cron_channel: "<ID of the collect channel>"   # or off: a post per run
+        hermes_adapter.cron_channel: "<ID of the collect channel>"   # or "off": a post per run
 ```
 
 ## Channel skills and prompts

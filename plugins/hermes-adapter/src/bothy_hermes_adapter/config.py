@@ -213,10 +213,11 @@ def _cron(extra: Mapping[str, Any]) -> tuple[bool, UUID | None]:
     """``hermes_adapter.cron_channel`` (09 17.9): unset, a channel ID, or ``off``."""
     key = "hermes_adapter.cron_channel"
     raw = extra.get(key)
-    if raw is None:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
         return True, None
+    # Hermes reads its YAML as 1.1: an unquoted `off` arrives as False.
     text = str(raw).strip()
-    if text.lower() == "off":
+    if raw is False or text.lower() in ("off", "false"):
         return False, None
     try:
         return True, UUID(text)

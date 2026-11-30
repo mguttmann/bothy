@@ -328,7 +328,7 @@ class Handler:
         self.calls.append(["answer", text])
         return "a-1"
 
-    async def on_report(self, chat, thread, text):
+    async def on_report(self, chat, thread, text, job_id=None):
         self.calls.append(["report", text])
         return "r-1"
 
@@ -411,7 +411,7 @@ class Handler:
         self.calls.append(["answer", text])
         return "a-1"
 
-    async def on_report(self, chat, thread, text):
+    async def on_report(self, chat, thread, text, job_id=None):
         self.calls.append(["report", text])
         return "r-1"
 
