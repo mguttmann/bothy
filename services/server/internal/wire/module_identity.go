@@ -34,8 +34,8 @@ func identityWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleIdentity,
 		parts: []part{
-			{order: 1100, step: moduleIdentity, start: (*server).startIdentity},
-			{order: 1900, step: stepSessions, start: (*server).startSessions},
+			{order: 1100, restore: restoreRuns, step: moduleIdentity, start: (*server).startIdentity},
+			{order: 1900, restore: restoreRuns, step: stepSessions, start: (*server).startSessions},
 		},
 		handlers: func(s *server, h *Handlers) {
 			if s.identity != nil {

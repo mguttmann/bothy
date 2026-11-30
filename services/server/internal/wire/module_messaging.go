@@ -27,7 +27,7 @@ const moduleMessaging = "messaging"
 func messagingWiring() moduleWiring {
 	return moduleWiring{
 		module:   moduleMessaging,
-		parts:    []part{{order: 1310, step: moduleChat, start: (*server).startMessaging}},
+		parts:    []part{{order: 1310, restore: restoreRuns, step: moduleChat, start: (*server).startMessaging}},
 		handlers: func(s *server, h *Handlers) { s.messaging.fillHandlers(h) },
 		// The job retention.content deletes expired messages through the deletion path (M7-05);
 		// retention.content = none (period zero) registers it without a run. The job

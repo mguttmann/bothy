@@ -20,7 +20,7 @@ const moduleChat = "chat"
 func chatWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleChat,
-		parts:  []part{{order: 1300, step: moduleChat, start: (*server).startChat}},
+		parts:  []part{{order: 1300, restore: restoreRuns, step: moduleChat, start: (*server).startChat}},
 		handlers: func(s *server, h *Handlers) {
 			if s.chat != nil {
 				s.chat.fillHandlers(h)

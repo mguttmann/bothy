@@ -47,10 +47,10 @@ func notifyWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleNotify,
 		parts: []part{
-			{order: 1360, step: moduleChat, start: (*server).startNotify},
-			{order: 1365, step: moduleChat, start: (*server).startAPNs},
-			{order: 1366, step: moduleChat, when: (*server).worker, start: (*server).startFCM},
-			{order: 1910, step: stepSessions, start: (*server).startPushRegistrations},
+			{order: 1360, restore: restoreRuns, step: moduleChat, start: (*server).startNotify},
+			{order: 1365, restore: restoreRuns, step: moduleChat, start: (*server).startAPNs},
+			{order: 1366, restore: restoreRuns, step: moduleChat, when: (*server).worker, start: (*server).startFCM},
+			{order: 1910, restore: restoreRuns, step: stepSessions, start: (*server).startPushRegistrations},
 		},
 		handlers: func(s *server, h *Handlers) {
 			s.notify.fillHandlers(h)

@@ -115,6 +115,10 @@ func TestCheckWiringsRefuses(t *testing.T) {
 			ws:   []moduleWiring{{module: "a", parts: []part{{order: 10, step: "a"}}}},
 			want: "has no step or no start",
 		},
+		"restore unstated": {
+			ws:   []moduleWiring{{module: "a", parts: []part{{order: 10, step: "a", start: start}}}},
+			want: "does not state whether it runs in bothy restore finalize",
+		},
 		"mount order twice": {
 			ws: []moduleWiring{
 				{module: "a", mounts: []moduleMount{{order: 1}}},
@@ -159,6 +163,18 @@ func TestStartSequenceUnchanged(t *testing.T) {
 		if got := componentNames(t, role); !slices.Equal(got, w) {
 			t.Errorf("%s: start sequence\n got %v\nwant %v", role, got, w)
 		}
+	}
+}
+
+// TestRestoreStartSequence pins the components of roleRestore (bothy restore finalize, M7-07):
+// the parts marked restoreRuns, from the secrets to privacy without the internal listener, the
+// set the order range 200 to 1950 chose before the parts stated it (srv-wire-6).
+func TestRestoreStartSequence(t *testing.T) {
+	t.Parallel()
+	want := []string{"secrets", "database", "schema", "stats_measure", "instance", "audit", "sync", "authz", "settings", "identity",
+		"agents", "chat", "files", "terminal", "apps", "status", "signing_keys", "audit_log", "sessions", "privacy"}
+	if got := componentNames(t, roleRestore); !slices.Equal(got, want) {
+		t.Fatalf("restore start sequence\n got %v\nwant %v", got, want)
 	}
 }
 

@@ -41,8 +41,8 @@ func filesWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleFiles,
 		parts: []part{
-			{order: 1400, step: moduleFiles, start: (*server).startFiles},
-			{order: 2500, step: "scan_health", when: (*server).worker, start: (*server).startScanHealth},
+			{order: 1400, restore: restoreRuns, step: moduleFiles, start: (*server).startFiles},
+			{order: 2500, restore: restoreSkips, step: "scan_health", when: (*server).worker, start: (*server).startScanHealth},
 		},
 		handlers: func(s *server, h *Handlers) { s.files.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {

@@ -28,9 +28,9 @@ func agentsWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleAgents,
 		parts: []part{
-			{order: 1200, step: moduleAgents, start: (*server).startAgents},
-			{order: 1340, step: moduleChat, start: (*server).bindAgentReadiness},
-			{order: 2200, step: "agent_presence", when: (*server).api, start: whileFinalized((*server).startPresence)},
+			{order: 1200, restore: restoreRuns, step: moduleAgents, start: (*server).startAgents},
+			{order: 1340, restore: restoreRuns, step: moduleChat, start: (*server).bindAgentReadiness},
+			{order: 2200, restore: restoreSkips, step: "agent_presence", when: (*server).api, start: whileFinalized((*server).startPresence)},
 		},
 		handlers: func(s *server, h *Handlers) {
 			if h.Agents == nil && s.agents != nil {

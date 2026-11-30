@@ -42,13 +42,32 @@ type moduleWiring struct {
 }
 
 // part is one piece of start work: start runs as (part of) the component step at the place of
-// order in the start sequence, in the roles where when holds (nil means every role).
+// order in the start sequence, in the roles where when holds (nil means every role). restore
+// states whether the part also runs in roleRestore (bothy restore finalize); every part states it
+// (checkParts).
 type part struct {
-	order int
-	step  string
-	when  func(*server) bool
-	start func(s *server, ctx context.Context) error
+	order   int
+	restore restoreMembership
+	step    string
+	when    func(*server) bool
+	start   func(s *server, ctx context.Context) error
 }
+
+// restoreMembership says whether a part runs in roleRestore. The zero value states nothing and
+// fails checkParts, so a new part decides explicitly instead of inheriting it from its order key
+// (srv-wire-6).
+type restoreMembership int
+
+const (
+	restoreUnstated restoreMembership = iota
+	// restoreRuns: the part builds a module or a dependency the restored database needs (the
+	// secrets, the pool, the schema and the module steps up to privacy); a role condition (when)
+	// still applies, and roleRestore is neither api nor worker.
+	restoreRuns
+	// restoreSkips: the part belongs to a serving process (telemetry, the listeners, the routes,
+	// the log tail, River, the consumers, readiness).
+	restoreSkips
+)
 
 // moduleMount is one mount function of a module, run at the place of order after the REST routes.
 type moduleMount struct {
@@ -124,8 +143,8 @@ func checkWirings(ws []moduleWiring) error {
 	return checkMounts(ws)
 }
 
-// checkParts checks the parts sorted by order: a step and a start each, unique order keys, and
-// the parts of one step adjacent.
+// checkParts checks the parts sorted by order: a step and a start each, unique order keys, the
+// parts of one step adjacent, and a stated restore membership each.
 func checkParts(parts []modulePart) error {
 	done := map[string]bool{}
 	for i, p := range parts {
@@ -142,6 +161,11 @@ func checkParts(parts []modulePart) error {
 			return fmt.Errorf("wire: the parts of step %q are not adjacent (order %d of module %q)", p.step, p.order, p.module)
 		}
 		done[p.step] = true
+	}
+	for _, p := range parts {
+		if p.restore != restoreRuns && p.restore != restoreSkips {
+			return fmt.Errorf("wire: the part of module %q at order %d does not state whether it runs in bothy restore finalize (restore)", p.module, p.order)
+		}
 	}
 	return nil
 }
@@ -192,9 +216,9 @@ func (s *server) components() []lifecycle.Component {
 }
 
 // runsPart reports whether p starts in the role of s: its role condition holds, and in
-// roleRestore it lies in the range of restorePart.
+// roleRestore it is marked restoreRuns.
 func (s *server) runsPart(p part) bool {
-	if s.role == roleRestore && !restorePart(p) {
+	if s.role == roleRestore && p.restore != restoreRuns {
 		return false
 	}
 	return p.when == nil || p.when(s)

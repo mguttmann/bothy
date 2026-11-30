@@ -21,7 +21,7 @@ const moduleSearch = "search"
 func searchWiring() moduleWiring {
 	return moduleWiring{
 		module:   moduleSearch,
-		parts:    []part{{order: 1410, step: moduleFiles, start: (*server).startSearch}},
+		parts:    []part{{order: 1410, restore: restoreRuns, step: moduleFiles, start: (*server).startSearch}},
 		handlers: func(s *server, h *Handlers) { s.searchModule.fillHandlers(h) },
 	}
 }

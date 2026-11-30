@@ -517,15 +517,15 @@ const stepJobs = "jobs"
 // readiness last. The order keys of the modules lie between them (module_<name>.go).
 func processWiring() moduleWiring {
 	return moduleWiring{parts: []part{
-		{order: 100, step: "telemetry", start: (*server).startTelemetry},
-		{order: 200, step: "secrets", start: (*server).startSecrets},
-		{order: 300, step: "internal_listener", start: (*server).startInternal},
-		{order: 400, step: "database", start: (*server).startDatabase},
-		{order: 500, step: stepSchema, start: (*server).checkSchema},
-		{order: 2000, step: "routes", start: (*server).mountRoutes},
-		{order: 2300, step: stepJobs, start: whileFinalized((*server).startJobs)},
-		{order: 2600, step: "public_listener", when: (*server).api, start: whileFinalized((*server).startPublic)},
-		{order: 2700, step: "ready", start: (*server).ready},
+		{order: 100, restore: restoreSkips, step: "telemetry", start: (*server).startTelemetry},
+		{order: 200, restore: restoreRuns, step: "secrets", start: (*server).startSecrets},
+		{order: 300, restore: restoreSkips, step: "internal_listener", start: (*server).startInternal},
+		{order: 400, restore: restoreRuns, step: "database", start: (*server).startDatabase},
+		{order: 500, restore: restoreRuns, step: stepSchema, start: (*server).checkSchema},
+		{order: 2000, restore: restoreSkips, step: "routes", start: (*server).mountRoutes},
+		{order: 2300, restore: restoreSkips, step: stepJobs, start: whileFinalized((*server).startJobs)},
+		{order: 2600, restore: restoreSkips, step: "public_listener", when: (*server).api, start: whileFinalized((*server).startPublic)},
+		{order: 2700, restore: restoreSkips, step: "ready", start: (*server).ready},
 	}}
 }
 

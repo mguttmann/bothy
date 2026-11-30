@@ -27,7 +27,7 @@ const moduleImporter = "importer"
 func importerWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleImporter,
-		parts:  []part{{order: 1380, step: moduleChat, start: (*server).startImporter}},
+		parts:  []part{{order: 1380, restore: restoreRuns, step: moduleChat, start: (*server).startImporter}},
 		handlers: func(s *server, h *Handlers) {
 			if s.importer != nil {
 				s.importer.fillHandlers(h)

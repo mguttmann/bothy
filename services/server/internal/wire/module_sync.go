@@ -35,12 +35,12 @@ func syncWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleSync,
 		parts: []part{
-			{order: 800, step: moduleSync, start: (*server).startSync},
-			{order: 1330, step: moduleChat, start: (*server).startPersonal},
-			{order: 1350, step: moduleChat, start: (*server).startSyncReads},
-			{order: 2100, step: "log_tail", when: (*server).api, start: whileFinalized((*server).startLogTail)},
+			{order: 800, restore: restoreRuns, step: moduleSync, start: (*server).startSync},
+			{order: 1330, restore: restoreRuns, step: moduleChat, start: (*server).startPersonal},
+			{order: 1350, restore: restoreRuns, step: moduleChat, start: (*server).startSyncReads},
+			{order: 2100, restore: restoreSkips, step: "log_tail", when: (*server).api, start: whileFinalized((*server).startLogTail)},
 			// 02 "Start" step 8: the worker consumers start after River (M2-01).
-			{order: 2400, step: "event_consumers", when: (*server).worker, start: whileFinalized((*server).startEventConsumers)},
+			{order: 2400, restore: restoreSkips, step: "event_consumers", when: (*server).worker, start: whileFinalized((*server).startEventConsumers)},
 		},
 		handlers: func(s *server, h *Handlers) {
 			s.personal.fillHandlers(h)

@@ -27,7 +27,7 @@ const moduleAuthz = "authz"
 func authzWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleAuthz,
-		parts:  []part{{order: 900, step: moduleAuthz, start: (*server).startAuthz}},
+		parts:  []part{{order: 900, restore: restoreRuns, step: moduleAuthz, start: (*server).startAuthz}},
 		handlers: func(s *server, h *Handlers) {
 			if h.Access == nil && s.authzAdmin != nil {
 				h.Access = s.authzAdmin.Handlers
