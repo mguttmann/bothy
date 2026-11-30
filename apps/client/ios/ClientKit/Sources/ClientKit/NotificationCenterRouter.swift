@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-// The SDKs differ in the sendability of the delegate's completion handlers (Xcode 16 plain,
-// later SDKs `@Sendable`); `@preconcurrency` lets the same witnesses satisfy both.
-@preconcurrency import UserNotifications
+import UserNotifications
 
 /// Something that holds the delegate of the notification center; `UNUserNotificationCenter` in
 /// the app, a plain object in the tests (the real center needs an app bundle).

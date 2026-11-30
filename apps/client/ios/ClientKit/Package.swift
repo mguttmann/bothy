@@ -13,8 +13,11 @@
 // ClientKit. Only the Share Extensions link it, so the runners and the Notification Service
 // Extensions stay free of SwiftUI.
 //
-// The library targets build in the Swift 6 language mode, so a data race the compiler can see is
-// an error (finding client-native-13); the test targets stay in Swift 5 mode.
+// The library targets build with complete strict concurrency checking (finding client-native-13):
+// their types are Sendable where they cross tasks, and a data race the compiler can see is a
+// warning. They stay in the Swift 5 language mode because the Swift 6.0 compiler of Xcode 16 (the
+// CI images) and later compilers judge the same code differently in the Swift 6 mode; the Swift 6
+// mode follows the pinned Xcode of plan row V3-86.
 
 import PackageDescription
 
@@ -31,11 +34,13 @@ let package = Package(
     targets: [
         .target(
             name: "ClientKit",
-            dependencies: [.product(name: "DeviceKeyCore", package: "DeviceKeyCore")]
+            dependencies: [.product(name: "DeviceKeyCore", package: "DeviceKeyCore")],
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
         ),
         .target(
             name: "ClientKitShare",
-            dependencies: ["ClientKit"]
+            dependencies: ["ClientKit"],
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
         ),
         .testTarget(
             name: "ClientKitTests",
@@ -57,5 +62,5 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ],
-    swiftLanguageModes: [.v6]
+    swiftLanguageModes: [.v5]
 )
