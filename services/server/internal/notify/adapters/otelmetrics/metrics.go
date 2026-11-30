@@ -2,11 +2,11 @@
 
 // Package otelmetrics is the metrics adapter of the notify module (M3-19): the push instruments
 // of docs/observability/signals.md 4.4 through the declarations metrics.PushSent,
-// metrics.PushSendDuration, metrics.PushSkipped and metrics.PushRegistrationsActive of the metric
-// registry (M1-68). Metrics implements app.Metrics; RegisterActiveGauge registers the gauge
-// bothy.push.registrations.active. Attribute values are codes from closed sets only (the
-// provider, the outcome, the skip reason), never a person, a thread or a token; a value outside
-// its set records as "other".
+// metrics.PushSendDuration, metrics.PushHandoffDuration, metrics.PushSkipped and
+// metrics.PushRegistrationsActive of the metric registry (M1-68). Metrics implements
+// app.Metrics; RegisterActiveGauge registers the gauge bothy.push.registrations.active.
+// Attribute values are codes from closed sets only (the provider, the kind, the outcome, the
+// skip reason), never a person, a thread or a token; a value outside its set records as "other".
 //
 // Example:
 //
@@ -26,8 +26,8 @@ import (
 
 // Metrics holds the instruments of the push path.
 type Metrics struct {
-	sent, skipped *metrics.Counter
-	duration      *metrics.Histogram
+	sent, skipped     *metrics.Counter
+	duration, handoff *metrics.Histogram
 }
 
 // Fetch holds bothy.push.fetch, the counter of the preview endpoint (M3-22).
@@ -67,11 +67,20 @@ func New(mp metric.MeterProvider) (*Metrics, error) {
 	if err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)
 	}
+	handoff, err := metrics.NewHistogram(mp, metrics.PushHandoffDuration, nil)
+	if err != nil {
+		return nil, fmt.Errorf("otelmetrics: %w", err)
+	}
 	skipped, err := metrics.NewCounter(mp, metrics.PushSkipped, nil)
 	if err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)
 	}
-	return &Metrics{sent: sent, skipped: skipped, duration: dur}, nil
+	// The series of the two skip reasons with an alert start at 0, so the first dropped hint is
+	// an increase (BothyPushHintsExpired, BothyPushNoProvider).
+	for _, reason := range []string{"expired", "no_provider"} {
+		skipped.Add(context.Background(), 0, reason)
+	}
+	return &Metrics{sent: sent, skipped: skipped, duration: dur, handoff: handoff}, nil
 }
 
 // Sent implements app.Metrics: bothy.push.sent with bothy.push.provider and bothy.outcome.
@@ -83,6 +92,12 @@ func (m *Metrics) Sent(ctx context.Context, provider, outcome string) {
 // bothy.push.provider.
 func (m *Metrics) SendDuration(ctx context.Context, provider string, d time.Duration) {
 	m.duration.RecordDuration(ctx, d, provider)
+}
+
+// Handoff implements app.Metrics: bothy.push.handoff.duration in seconds with
+// bothy.push.provider and bothy.push.kind.
+func (m *Metrics) Handoff(ctx context.Context, provider, kind string, d time.Duration) {
+	m.handoff.RecordDuration(ctx, d, provider, kind)
 }
 
 // Skipped implements app.Metrics: bothy.push.skipped with bothy.reason.

@@ -55,6 +55,7 @@ const (
 	keyVolume        = "bothy.volume"
 	keyRunState      = "bothy.run.state"
 	keyPushProvider  = "bothy.push.provider"
+	keyPushKind      = "bothy.push.kind"
 	keyJobKind       = "bothy.job.kind"
 	unitNotification = "{notification}"
 	unitRequest      = "{request}"
@@ -93,6 +94,10 @@ var (
 	// pushProviders are bothy.push.provider: the values of push_registrations.provider (03,
 	// signals.md 5.3).
 	pushProviders = []string{"apns", "fcm", "unifiedpush", "wns"}
+	// pushKinds are bothy.push.kind: the kinds of a hint (13 2) and sync, the badge sync of 13 8.
+	// The platform cannot import notify, so the adapter test holds this list equal to
+	// domain.Kinds and KindSync.
+	pushKinds = []string{"message", "mention", "dm", "run_done", "run_failed", "input_needed", "security", "admin", "wake_ended", "sync"}
 	// runEndStates are bothy.run.state of an ended run (09 5.1).
 	runEndStates = []string{"completed", valueFailed, valueCancelled}
 	// runReasons are bothy.reason of bothy.run.finished: the codes of runs.state_reason, the
@@ -359,6 +364,16 @@ var (
 		Name: "bothy.push.send.duration", Kind: KindHistogram, Unit: "s",
 		Description: "Duration of one push request to a provider.",
 		Attrs:       []Attr{{Key: keyPushProvider, Values: pushProviders}},
+		Buckets:     BucketsSeconds,
+	}
+	// PushHandoffDuration is bothy.push.handoff.duration (4.4, srv-notify-3): t1 minus t0 of 13
+	// section 9 for every push the provider accepted, from the planned send time of the hint (the
+	// commit of the triggering event, or the end of the coalescing window or the desktop delay)
+	// to the accepted answer, retries and pauses included.
+	PushHandoffDuration = Spec{
+		Name: "bothy.push.handoff.duration", Kind: KindHistogram, Unit: "s",
+		Description: "Time from the planned send time of a hint to its acceptance by the provider.",
+		Attrs:       []Attr{{Key: keyPushProvider, Values: pushProviders}, {Key: keyPushKind, Values: pushKinds}},
 		Buckets:     BucketsSeconds,
 	}
 	// SearchDuration is bothy.search.duration (4.4, M3-14): one full-text search (operation search)
@@ -721,7 +736,7 @@ func All() []Spec {
 		MessageCreated, EventAppended, EventSeqLockWait, EventFanoutLag, EventConsumerLag,
 		EventConsumerPendingAge, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
 		JobDuration, JobQueue, JobDiscarded, EgressBlocked, FileUploadSize, FileScan, FileScanDuration, FileScanQueue, FilePurgeBacklog, RetentionDeleted,
-		PushSent, PushSendDuration, PushSkipped, PushRegistrationsActive, PushFetch, SearchDuration,
+		PushSent, PushSendDuration, PushHandoffDuration, PushSkipped, PushRegistrationsActive, PushFetch, SearchDuration,
 		RunActive, RunStartLatency, RunDuration, RunFinished, RunSteps, RunCost, AgentInvocationDenied, AgentBillingModeMismatch,
 		RunWakePending, RunWakeEnded, RunAutonomyCapReached,
 		StatsFlushDropped, StatsFlushDuration, StatsLiveSubscribers,

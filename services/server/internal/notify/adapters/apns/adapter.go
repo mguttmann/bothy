@@ -102,8 +102,8 @@ func New(ctx context.Context, cfg Config, deps Deps) (*Adapter, error) {
 	switch {
 	case !cfg.Enabled():
 		return nil, errors.New("apns: APNs is not enabled (push.apns.team_id, push.apns.key_id and push.apns.topics)")
-	case cfg.JWTRefreshInterval <= 0 || cfg.Retry5xxDelay <= 0 || cfg.TTL <= 0:
-		return nil, errors.New("apns: push.apns.jwt_refresh_interval, push.apns.retry_5xx_delay and push.ttl must be positive")
+	case cfg.JWTRefreshInterval <= 0 || cfg.ConfigErrorPause <= 0 || cfg.Retry5xxDelay <= 0 || cfg.TTL <= 0:
+		return nil, errors.New("apns: push.apns.jwt_refresh_interval, push.apns.config_error_pause, push.apns.retry_5xx_delay and push.ttl must be positive")
 	case deps.Secrets == nil:
 		return nil, errors.New("apns: the adapter needs the secret provider for push.apns.private_key_ref")
 	}
@@ -133,7 +133,7 @@ func New(ctx context.Context, cfg Config, deps Deps) (*Adapter, error) {
 	for _, env := range []string{envProduction, envSandbox} {
 		c := &counter{}
 		a.signs[env] = c
-		a.envs[env] = &envState{env: env, interval: cfg.JWTRefreshInterval, log: a.log,
+		a.envs[env] = &envState{env: env, interval: cfg.JWTRefreshInterval, pauseFor: cfg.ConfigErrorPause, log: a.log,
 			mint: minter{cfg: cfg, secrets: deps.Secrets, signed: c.add}}
 	}
 	return a, nil
@@ -148,9 +148,11 @@ func (a *Adapter) Name() string { return providerName }
 // Before any request: a registration of another provider or environment, an unknown kind, a
 // zero nid or instance ID, HasBadge false or a payload above Apple's limit give program_error; a
 // token that is empty or not hex gives disable with token_invalid; an app_id outside
-// push.apns.topics gives disable with topic_mismatch. A paused environment gives config_error
-// without a request. Every APNs answer maps through the table of 13 7.1; 403
-// ExpiredProviderToken renews the JWT and retries once.
+// push.apns.topics gives disable with topic_mismatch. A paused environment gives paused without
+// a request. Every APNs answer maps through the table of 13 7.1; 403 ExpiredProviderToken renews
+// the JWT and retries once. A configuration error that pauses the environment is returned as
+// paused with RetryAfter the length of the pause, so the job retries the hint at its end
+// (srv-notify-4).
 //
 // Errors: a request without an answer (name resolution, connection, TLS, HTTP/2, deadline,
 // egress refusal with errors.Is(err, egress.ErrBlocked), an oversize answer) and a JWT
@@ -168,7 +170,7 @@ func (a *Adapter) Send(ctx context.Context, reg app.Registration, n app.Notifica
 		return domain.SendResult{}, err
 	}
 	if err != nil {
-		return domain.SendResult{Class: domain.ResultConfigError}, nil
+		return a.paused(st, domain.SendResult{Class: domain.ResultConfigError}), nil
 	}
 	v, settled, err := a.exchange(ctx, st, reg, n, body, tok, probe)
 	if err != nil {
@@ -181,7 +183,19 @@ func (a *Adapter) Send(ctx context.Context, reg app.Registration, n app.Notifica
 		st.settle(ctx, probe, v.pause, v.errType, a.clock.Now())
 		a.record(ctx, v, reg.Environment)
 	}
-	return v.result, nil
+	return a.paused(st, v.result), nil
+}
+
+// paused turns a config_error of an environment that is paused into the class paused with
+// RetryAfter what is left of the pause; every other result passes unchanged.
+func (a *Adapter) paused(st *envState, res domain.SendResult) domain.SendResult {
+	if res.Class != domain.ResultConfigError {
+		return res
+	}
+	if left, ok := st.pausedFor(a.clock.Now()); ok {
+		return domain.SendResult{Class: domain.ResultPaused, RetryAfter: left}
+	}
+	return res
 }
 
 // exchange sends body with tok and handles 403 ExpiredProviderToken (Design note 4 b): one

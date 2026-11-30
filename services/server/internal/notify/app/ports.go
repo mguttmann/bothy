@@ -297,13 +297,16 @@ type RegistrationWriter interface {
 }
 
 // Metrics records the push signals of docs/observability/signals.md 4.4 (bothy.push.sent,
-// bothy.push.send.duration, bothy.push.skipped). Attribute values are codes only, never a person,
-// a thread, a token or a text.
+// bothy.push.send.duration, bothy.push.handoff.duration, bothy.push.skipped). Attribute values
+// are codes only, never a person, a thread, a token or a text.
 type Metrics interface {
 	// Sent counts one provider answer with bothy.push.provider and bothy.outcome.
 	Sent(ctx context.Context, provider, outcome string)
 	// SendDuration records the duration of one provider request.
 	SendDuration(ctx context.Context, provider string, d time.Duration)
+	// Handoff records t1 minus t0 of 13 section 9 of one accepted push, with bothy.push.provider
+	// and bothy.push.kind.
+	Handoff(ctx context.Context, provider, kind string, d time.Duration)
 	// Skipped counts one hint or job that ends without sending, with bothy.reason.
 	Skipped(ctx context.Context, reason string)
 }
@@ -316,6 +319,9 @@ func (NopMetrics) Sent(context.Context, string, string) {}
 
 // SendDuration implements Metrics.
 func (NopMetrics) SendDuration(context.Context, string, time.Duration) {}
+
+// Handoff implements Metrics.
+func (NopMetrics) Handoff(context.Context, string, string, time.Duration) {}
 
 // Skipped implements Metrics.
 func (NopMetrics) Skipped(context.Context, string) {}

@@ -95,11 +95,7 @@ func (i inserter) LatestPendingTx(ctx context.Context, args Args, fields ...stri
 // pendingAt reads the scheduled time of the first not finalized job of kind in order whose
 // stored arguments hold every field of want with an equal value and none of absent.
 func (i inserter) pendingAt(ctx context.Context, tx pgx.Tx, kind, want string, absent []string, order string) (time.Time, bool, error) {
-	q := "SELECT scheduled_at FROM " + pgx.Identifier{i.rt.cfg.Schema, "river_job"}.Sanitize() +
-		` WHERE kind = $1 AND state IN ('available', 'pending', 'retryable', 'running', 'scheduled')
-		AND args @> $2::jsonb
-		AND NOT EXISTS (SELECT 1 FROM jsonb_each($2::jsonb) AS w(key, value) WHERE args -> w.key IS DISTINCT FROM w.value)
-		AND NOT (args ?| $3::text[]) ` + order + ` LIMIT 1`
+	q := pendingQuery(i.rt.cfg.Schema, order)
 	var at time.Time
 	err := tx.QueryRow(ctx, q, kind, want, absent).Scan(&at) // nosemgrep: bothy-go-sql-string-building -- the schema of River's table is a sanitized identifier and order one of the two ORDER BY literals of PendingTx and LatestPendingTx; every value is a parameter
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -109,6 +105,18 @@ func (i inserter) pendingAt(ctx context.Context, tx pgx.Tx, kind, want string, a
 		return time.Time{}, false, fmt.Errorf("jobs: read the pending %s: %w", kind, err)
 	}
 	return at.UTC(), true, nil
+}
+
+// pendingQuery is the read of pendingAt over River's table in schema: $1 the kind, $2 the JSON
+// object of the compared fields, $3 the names that must be absent. The containment args @> $2
+// lets PostgreSQL use River's GIN index river_job_args_index, so the read stays an index lookup
+// however many finished jobs the table holds (TestJobsPendingReadUsesArgsIndex, srv-notify-13).
+func pendingQuery(schema, order string) string {
+	return "SELECT scheduled_at FROM " + pgx.Identifier{schema, "river_job"}.Sanitize() +
+		` WHERE kind = $1 AND state IN ('available', 'pending', 'retryable', 'running', 'scheduled')
+		AND args @> $2::jsonb
+		AND NOT EXISTS (SELECT 1 FROM jsonb_each($2::jsonb) AS w(key, value) WHERE args -> w.key IS DISTINCT FROM w.value)
+		AND NOT (args ?| $3::text[]) ` + order + ` LIMIT 1`
 }
 
 // comparedArgs returns the JSON object of the fields names of args that its encoding holds, and

@@ -163,6 +163,39 @@ groups:
           summary: "A job of kind {{ $labels.bothy_job_kind }} failed for good in the last 24 hours."
           runbook_url: "docs/observability/alerting.md#bothyjobfinallyfailed"
 
+      # Push hints dropped for good (13 section 9, srv-notify-3). The series of both reasons start
+      # at 0 with the worker, so the first dropped hint is an increase. expired: a hint the
+      # provider had not accepted after push.max_age; no_provider: a registration of a provider
+      # this instance has not configured.
+      - alert: BothyPushHintsExpired
+        expr: sum(increase(bothy_push_skipped_total{job="bothy/bothy-server",bothy_reason="expired"}[1h])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Push hints were dropped in the last hour because no provider accepted them within push.max_age."
+          runbook_url: "docs/observability/alerting.md#bothypushhintsexpired"
+
+      - alert: BothyPushNoProvider
+        expr: sum(increase(bothy_push_skipped_total{job="bothy/bothy-server",bothy_reason="no_provider"}[1h])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Push hints were dropped in the last hour because their registration names a provider this instance has not configured."
+          runbook_url: "docs/observability/alerting.md#bothypushnoprovider"
+
+      # The handoff time t1 minus t0 of 13 section 9 (bothy.push.handoff.duration): more than 5 %
+      # of the accepted pushes of 30 minutes took longer than 2.5 s from their planned send time,
+      # the bucket bound next above the load-test target perf.push_handoff_p95 (2 s). The badge
+      # sync has no user-facing delay and does not count.
+      - alert: BothyPushHandoffSlow
+        expr: (sum(rate(bothy_push_handoff_duration_seconds_count{job="bothy/bothy-server",bothy_push_kind!="sync"}[30m])) - sum(rate(bothy_push_handoff_duration_seconds_bucket{job="bothy/bothy-server",bothy_push_kind!="sync",le="2.5"}[30m]))) / sum(rate(bothy_push_handoff_duration_seconds_count{job="bothy/bothy-server",bothy_push_kind!="sync"}[30m])) > 0.05
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "More than 5 % of the accepted pushes took longer than 2.5 s from their planned send time."
+          runbook_url: "docs/observability/alerting.md#bothypushhandoffslow"
+
   - name: bothy-data
     rules:
       # The three alerts on a last timestamp fail closed: a gauge without a value in a window as

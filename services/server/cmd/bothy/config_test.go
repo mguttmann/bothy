@@ -467,6 +467,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"jobs.queue.files_text.max_workers = 2  # default\n" +
 		"jobs.queue.maintenance.max_workers = 2  # default\n" +
 		"jobs.queue.privacy.max_workers = 1  # default\n" +
+		"jobs.queue.push.max_workers = 16  # default\n" +
 		"jobs.schema = jobs  # default\n" +
 		"message.list_content_max_bytes = 16384  # default\n" +
 		"message.max_attachments = 10  # default\n" +
@@ -507,6 +508,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"privacy.stats_min_group_size = 5  # default\n" +
 		"privacy.telemetry_pseudonym_rotation = 30d  # default\n" +
 		"project.binding_text_max_chars = 512  # default\n" +
+		"push.apns.config_error_pause = 5m  # default\n" +
 		"push.apns.jwt_refresh_interval = 40m  # default\n" +
 		"push.apns.key_id =   # default\n" +
 		"push.apns.private_key_ref =   # default\n" +
@@ -517,7 +519,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"push.fcm.project_id =   # default\n" +
 		"push.fcm.service_account_ref = file:/run/bothy/secrets/fcm_service_account.json  # default\n" +
 		"push.max_age = 1h  # default\n" +
-		"push.max_concurrent_requests = 32  # default\n" +
+		"push.max_concurrent_requests = 16  # default\n" +
 		"push.max_consecutive_failures = 0  # default\n" +
 		"push.registration_field_max_bytes = 1024  # default\n" +
 		"push.retry_base = 2s  # default\n" +

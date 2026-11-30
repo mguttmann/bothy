@@ -282,8 +282,9 @@ func TestCatalogue_M1InstrumentSet(t *testing.T) {
 		"bothy.agent.heartbeat.age", "bothy.agent.billing_mode.mismatch_age",
 		// M2-10: the steps adapters add through live-box patches (4.3).
 		"bothy.run.steps",
-		// M3-19: the push instruments of 4.4; M3-22: bothy.push.fetch.
+		// M3-19: the push instruments of 4.4; M3-22: bothy.push.fetch; srv-notify-3: the handoff.
 		"bothy.push.registrations.active", "bothy.push.send.duration", "bothy.push.sent", "bothy.push.skipped", "bothy.push.fetch",
+		"bothy.push.handoff.duration",
 		// M7-17: the failed writes of gateway_presence (4.3).
 		"bothy.gateway.presence.write_failures",
 		// M3-14: the duration of the full-text search (4.4).
@@ -338,6 +339,10 @@ func TestCatalogue_PushInstruments(t *testing.T) {
 			"bothy.outcome":       {"accepted", "rejected_token", "rejected_other", "throttled", "provider_error"},
 		}},
 		{PushSendDuration, KindHistogram, "s", map[string][]string{"bothy.push.provider": providers}},
+		{PushHandoffDuration, KindHistogram, "s", map[string][]string{
+			"bothy.push.provider": providers,
+			"bothy.push.kind":     {"message", "mention", "dm", "run_done", "run_failed", "input_needed", "security", "admin", "wake_ended", "sync"},
+		}},
 		{PushSkipped, KindCounter, "{notification}", map[string][]string{
 			"bothy.reason": {"no_access", "preference", "active_in_thread", "no_registration", "read", "expired", "no_provider"},
 		}},
@@ -356,10 +361,10 @@ func TestCatalogue_PushInstruments(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(PushSendDuration.Buckets, BucketsSeconds) {
-		t.Errorf("bothy.push.send.duration bounds %v, want BucketsSeconds", PushSendDuration.Buckets)
+	if !slices.Equal(PushSendDuration.Buckets, BucketsSeconds) || !slices.Equal(PushHandoffDuration.Buckets, BucketsSeconds) {
+		t.Errorf("push duration bounds %v and %v, want BucketsSeconds", PushSendDuration.Buckets, PushHandoffDuration.Buckets)
 	}
-	if problems := Check([]Spec{PushSent, PushSendDuration, PushSkipped, PushRegistrationsActive}); len(problems) > 0 {
+	if problems := Check([]Spec{PushSent, PushSendDuration, PushHandoffDuration, PushSkipped, PushRegistrationsActive}); len(problems) > 0 {
 		t.Errorf("the push instruments fail Check: %v", problems)
 	}
 }

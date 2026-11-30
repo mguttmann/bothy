@@ -2829,7 +2829,7 @@
       "min": "1",
       "max": "10000",
       "chapter": "02-architecture.md",
-      "doc": "Parallel workers of the queue delivery for push and webhooks."
+      "doc": "Parallel workers of the queue delivery for webhooks, desktop hints and the window and badge jobs of push."
     },
     {
       "name": "jobs.queue.files.max_workers",
@@ -2878,6 +2878,18 @@
       "max": "10000",
       "chapter": "02-architecture.md",
       "doc": "Parallel workers of the queue privacy for export and erasure."
+    },
+    {
+      "name": "jobs.queue.push.max_workers",
+      "env": "BOTHY_JOBS__QUEUE__PUSH__MAX_WORKERS",
+      "kind": "int",
+      "default": "16",
+      "required": false,
+      "enum": [],
+      "min": "1",
+      "max": "10000",
+      "chapter": "02-architecture.md",
+      "doc": "Parallel workers of the queue push for the provider sends of push."
     },
     {
       "name": "jobs.schema",
@@ -3371,6 +3383,18 @@
       "doc": "Longest workspace_ref, repository_url, default_branch, model and tool name of a project binding in Unicode characters (M2-03)."
     },
     {
+      "name": "push.apns.config_error_pause",
+      "env": "BOTHY_PUSH__APNS__CONFIG_ERROR_PAUSE",
+      "kind": "duration",
+      "default": "5m",
+      "required": false,
+      "enum": [],
+      "min": "10s",
+      "max": "60m",
+      "chapter": "13-push-notifications.md",
+      "doc": "Pause of APNs sending in one environment after a configuration error; hints that meet it are retried at its end."
+    },
+    {
       "name": "push.apns.jwt_refresh_interval",
       "env": "BOTHY_PUSH__APNS__JWT_REFRESH_INTERVAL",
       "kind": "duration",
@@ -3494,13 +3518,13 @@
       "name": "push.max_concurrent_requests",
       "env": "BOTHY_PUSH__MAX_CONCURRENT_REQUESTS",
       "kind": "int",
-      "default": "32",
+      "default": "16",
       "required": false,
       "enum": [],
       "min": "1",
       "max": "100000",
       "chapter": "13-push-notifications.md",
-      "doc": "Concurrent provider requests per process."
+      "doc": "Concurrent provider requests per process; the default equals jobs.queue.push.max_workers."
     },
     {
       "name": "push.max_consecutive_failures",

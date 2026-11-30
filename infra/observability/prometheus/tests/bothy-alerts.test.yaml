@@ -557,6 +557,87 @@ tests:
               summary: "A job of kind privacy.erase failed for good in the last 24 hours."
               runbook_url: "docs/observability/alerting.md#bothyjobfinallyfailed"
 
+  # The skip series of expired and no_provider start at 0 with the worker (signals.md 4.4), so
+  # the first dropped hint is an increase; other reasons are quiet.
+  - name: BothyPushHintsExpired fires at once
+    interval: 1m
+    input_series:
+      - series: 'bothy_push_skipped_total{job="bothy/bothy-server", bothy_reason="expired"}'
+        values: '0 0 1 1'
+      - series: 'bothy_push_skipped_total{job="bothy/bothy-server", bothy_reason="read"}'
+        values: '0 5 9 9'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BothyPushHintsExpired
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: BothyPushHintsExpired
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+            exp_annotations:
+              summary: "Push hints were dropped in the last hour because no provider accepted them within push.max_age."
+              runbook_url: "docs/observability/alerting.md#bothypushhintsexpired"
+
+  - name: BothyPushNoProvider fires at once
+    interval: 1m
+    input_series:
+      - series: 'bothy_push_skipped_total{job="bothy/bothy-server", bothy_reason="no_provider"}'
+        values: '0 0 2 2'
+      - series: 'bothy_push_skipped_total{job="bothy/bothy-server", bothy_reason="expired"}'
+        values: '0 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BothyPushNoProvider
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: BothyPushNoProvider
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+            exp_annotations:
+              summary: "Push hints were dropped in the last hour because their registration names a provider this instance has not configured."
+              runbook_url: "docs/observability/alerting.md#bothypushnoprovider"
+
+  # 10 % of the accepted pushes are slower than 2.5 s from the first rate on (1m), so the alert is
+  # pending until its `for` of 30 minutes has run out and fires at 31m.
+  - name: BothyPushHandoffSlow fires after 30 minutes above 5 %
+    interval: 1m
+    input_series:
+      - series: 'bothy_push_handoff_duration_seconds_count{job="bothy/bothy-server", bothy_push_provider="apns", bothy_push_kind="mention"}'
+        values: '0+100x40'
+      - series: 'bothy_push_handoff_duration_seconds_bucket{job="bothy/bothy-server", bothy_push_provider="apns", bothy_push_kind="mention", le="2.5"}'
+        values: '0+90x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BothyPushHandoffSlow
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: BothyPushHandoffSlow
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+            exp_annotations:
+              summary: "More than 5 % of the accepted pushes took longer than 2.5 s from their planned send time."
+              runbook_url: "docs/observability/alerting.md#bothypushhandoffslow"
+
+  # Exactly 5 % slow pushes is not above the threshold, and a slow badge sync does not count.
+  - name: BothyPushHandoffSlow stays quiet at the threshold and ignores the badge sync
+    interval: 1m
+    input_series:
+      - series: 'bothy_push_handoff_duration_seconds_count{job="bothy/bothy-server", bothy_push_provider="fcm", bothy_push_kind="message"}'
+        values: '0+64x40'
+      - series: 'bothy_push_handoff_duration_seconds_bucket{job="bothy/bothy-server", bothy_push_provider="fcm", bothy_push_kind="message", le="2.5"}'
+        values: '0+60.8x40'
+      - series: 'bothy_push_handoff_duration_seconds_count{job="bothy/bothy-server", bothy_push_provider="fcm", bothy_push_kind="sync"}'
+        values: '0+50x40'
+      - series: 'bothy_push_handoff_duration_seconds_bucket{job="bothy/bothy-server", bothy_push_provider="fcm", bothy_push_kind="sync", le="2.5"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: BothyPushHandoffSlow
+        exp_alerts: []
+
   - name: BothyJobFinallyFailed covers key rotation and partition maintenance
     interval: 1m
     input_series:

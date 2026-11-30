@@ -25,6 +25,11 @@ const (
 	// ResultConfigError: the server's provider configuration is wrong; the adapter raises its
 	// alert, the hint is dropped.
 	ResultConfigError ResultClass = "config_error"
+	// ResultPaused: a configuration error paused the provider (or its environment), either with
+	// this answer or before the request; SendResult.RetryAfter is what is left of the pause. The
+	// hint is retried at the end of the pause while it is within push.max_age, so a pause never
+	// drops a hint for good (srv-notify-4).
+	ResultPaused ResultClass = "paused"
 	// ResultProgramError: the request was malformed; the hint is dropped.
 	ResultProgramError ResultClass = "program_error"
 )
@@ -57,7 +62,7 @@ const (
 	OutcomeProviderError = "provider_error"
 	// OutcomeThrottled: the provider limited the server.
 	OutcomeThrottled = "throttled"
-	// OutcomeRejectedOther: a configuration or program error.
+	// OutcomeRejectedOther: a configuration or program error, or a send during a pause.
 	OutcomeRejectedOther = "rejected_other"
 )
 
@@ -113,6 +118,9 @@ type RegistrationChange struct {
 //     never deactivates): at maxFailures disabled_at = now with repeated_failures, and the hint
 //     is not retried;
 //   - throttled: the row stays (the limit is the server's, not the token's); the hint is retried;
+//   - paused: the row stays (the configuration of the server is wrong, not the token); the hint
+//     is retried, not before RetryAfter, the end of the pause; the outcome is rejected_other, as
+//     for config_error;
 //   - config_error and program_error: the row stays; the hint is dropped.
 //
 // A row that is already disabled (a session end, a revocation or a newer registration between
@@ -149,6 +157,8 @@ func ApplyResult(state RegistrationState, res SendResult, now time.Time, maxFail
 		out.Retry = true
 	case ResultThrottled:
 		out.Retry, out.Outcome = true, OutcomeThrottled
+	case ResultPaused:
+		out.Retry = true
 	case ResultConfigError, ResultProgramError:
 	}
 	if !state.DisabledAt.IsZero() {
