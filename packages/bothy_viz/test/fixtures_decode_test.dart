@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:io';
+
 import 'package:api_client/api_client.dart' as api;
 import 'package:built_value/serializer.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,5 +41,53 @@ void main() {
       ),
       throwsA(anything),
     );
+  });
+
+  test('the load_tasks frame is the load frame with agent trees at the server limits', () async {
+    // The defaults of the server limits, read from the configuration table of 25 15.
+    final spec = File('../../docs/spec/25-visualization.md').readAsStringSync();
+    int limit(String key) => int.parse(
+      RegExp(
+        '^\\| `$key` \\| Server \\| `(\\d+)`',
+        multiLine: true,
+      ).firstMatch(spec)!.group(1)!,
+    );
+    final maxTasks = limit('stats.live_max_tasks');
+    final maxDepth = limit('stats.live_task_max_depth');
+    final load = await fixtures.liveFrame('load');
+    final tasks = await fixtures.liveFrame('load_tasks');
+    expect(tasks.at, load.at);
+    expect(tasks.runs.map((r) => r.runId), load.runs.map((r) => r.runId));
+    final trees = tasks.runs.where((r) => r.tasks != null).toList();
+    expect(trees, isNotEmpty);
+    // The size rule drops the trees of the oldest runs (the list is newest first) first.
+    final runs = tasks.runs.toList();
+    final lastTree = runs.lastIndexWhere((r) => r.tasks != null);
+    final firstDropped = runs.indexWhere((r) => r.tasksTruncated ?? false);
+    expect(firstDropped, greaterThan(lastTree));
+    for (final run in trees) {
+      final nodes = run.tasks!;
+      expect(nodes, hasLength(maxTasks), reason: run.runId);
+      final depth = <String, int>{};
+      for (final node in nodes) {
+        final level = node.parentId == null ? 1 : depth[node.parentId]! + 1;
+        expect(level, lessThanOrEqualTo(maxDepth), reason: node.id);
+        depth[node.id] = level;
+        expect(
+          node.startedAt.isBefore(run.startedAt!),
+          isFalse,
+          reason: node.id,
+        );
+        expect(node.startedAt.isAfter(tasks.at), isFalse, reason: node.id);
+      }
+      expect(depth.values, contains(maxDepth));
+      expect(
+        nodes.map((n) => n.state).toSet(),
+        containsAll([
+          api.StatsLiveTaskStateEnum.running,
+          api.StatsLiveTaskStateEnum.completed,
+        ]),
+      );
+    }
   });
 }

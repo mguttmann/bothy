@@ -178,6 +178,7 @@ class _ExecutiveViewState extends State<ExecutiveView> {
   ExecutiveData? _data;
   String? _error;
   int _generation = 0;
+  DateTime? _loadedAt;
 
   /// The period of the tiles: what the page asks for is what the server answers.
   late VizRange _period = executiveRange(widget.options.range);
@@ -185,7 +186,15 @@ class _ExecutiveViewState extends State<ExecutiveView> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_load(_period));
+  }
+
+  /// Reads the page again for the host's range moved up to now; the shown tiles stay until
+  /// the answers arrive, so a traffic light that changed announces its new state.
+  void _refresh() {
+    _generation++;
+    final now = widget.options.clock.now();
+    unawaited(_load(executiveRange(vizRangeAt(widget.options.range, now))));
   }
 
   @override
@@ -205,16 +214,17 @@ class _ExecutiveViewState extends State<ExecutiveView> {
     _period = executiveRange(widget.options.range);
     _data = null;
     _error = null;
-    unawaited(_load());
+    _loadedAt = null;
+    unawaited(_load(_period));
   }
 
   static bool _forbidden(Object error) =>
       error is api.ApiProblem && error.code == 'forbidden';
 
-  Future<void> _load() async {
+  Future<void> _load(VizRange period) async {
     final generation = _generation;
     final q = widget.queries;
-    final VizRange(:from, :to) = _period;
+    final VizRange(:from, :to) = period;
     final space = widget.options.scope.spaceId;
     const hour = api.StatsGranularity.hour;
     var ownerOnly = false;
@@ -268,7 +278,14 @@ class _ExecutiveViewState extends State<ExecutiveView> {
         sloOwnerOnly: ownerOnly,
         costsOneCurrency: oneCurrency,
       );
-      if (mounted && generation == _generation) setState(() => _data = data);
+      if (mounted && generation == _generation) {
+        setState(() {
+          _period = period;
+          _data = data;
+          _error = null;
+          _loadedAt = widget.options.clock.now();
+        });
+      }
     } on Object catch (error, stack) {
       if (!mounted || generation != _generation) return;
       setState(() => _error = vizProblemCode(error, stack));
@@ -298,6 +315,8 @@ class _ExecutiveViewState extends State<ExecutiveView> {
         texts.dayTime(_period.from, now, zone),
         texts.dayTime(_period.to, now, zone),
       ),
+      loadedAt: _loadedAt,
+      onRefresh: _refresh,
       notes: [
         if (costsVisible && (data?.costsOneCurrency ?? false))
           (tone: DsTone.info, text: l10n.statsCurrencyRequired),

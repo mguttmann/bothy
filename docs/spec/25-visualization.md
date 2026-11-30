@@ -500,8 +500,9 @@ Flutter package in the pub workspace (15, section 3). Dependencies: `design_syst
 | `lib/src/marks/` | Basic forms: lane, run card, area, bar, traffic light, metric tile; all with `CustomPainter` and semantics |
 | `lib/src/slo/` | `slo_catalog.g.dart` (3.3) |
 | `lib/src/run_graph/` | Addendum of 2026-10-24: the pure derivation of the run graph from the run document ([09-agents.md](09-agents.md), section 5.6), the trace view with its list form and the control room card; input is the generated `Run` and `RunSummary` of `api_client`, so the package keeps its dependencies (no `sync_engine`); fixtures `Run.<state>.json` for the graph |
-| `fixtures/` | JSON fixtures per view and state (empty, normal, load, truncated, without cost permission, offline) |
-| `harness/` | Flutter app for desktop and web that shows every view from the fixtures, with switches for theme, density, text size, language and time-lapse |
+| `fixtures/` | JSON fixtures per view and state (empty, normal, load, truncated, without cost permission, offline); no assets of the package, so no app build carries them |
+| `lib/testing.dart` | Test support (`package:bothy_viz/testing.dart`): the fixture sources, the fake clock, the fixture reader and the fixture texts that device tests read; only test folders and the harness import it (15 3.1 rule 10) |
+| `harness/` | Flutter app for desktop and web that shows every view from the fixtures, with switches for theme, density, text size, language and time-lapse; the only member that declares the fixtures as assets |
 
 The desktop app and the mobile app implement `LiveFrameSource` through `sync_engine` (gateway,
 `stats.subscribe`; on mobile only in the foreground, because the app disconnects in the background),
@@ -514,7 +515,9 @@ Built state (M6-11, docs/DECISIONS.md D-M6-11-1 to D-M6-11-7): `lib/src/model/` 
 `CostSeries` too; a missing cost member stays "not shown", never zero. `lib/src/sources/` holds
 the base class `LiveFrameSourceBase` with the stale rule (`viz.stale_after` on an injected
 `VizClock`), the error events `forbidden`, `not_found`, `feature_disabled` and `rate_limited`, and
-the fixture sources `FixtureLiveFrameSource` and `FixtureStatsQuerySource`. `lib/src/slo/` adds
+the fixture sources `FixtureLiveFrameSource` and `FixtureStatsQuerySource` (since
+AUD-PKG-Q07-client-ui-packages in `lib/src/testing/`, exported only by `lib/testing.dart`).
+`lib/src/slo/` adds
 `slo_catalog.dart` (display names through `l10n`). `harness/` is the workspace member
 `bothy_viz_harness` without checked-in platform folders.
 
@@ -569,7 +572,10 @@ Golden tests as in 15, section 20 (`alchemist`, CI goldens identical on all host
 with every fixture in light and dark, `comfortable`, `compact` and `touch`, text scaling 1 and 2,
 de and en (same matrix as 15, section 20).
 In addition, widget tests for semantics and the table view and a performance test for the live
-topology with `stats.live_max_runs` runs (target `viz.perf.frame_build_p95`).
+topology with `stats.live_max_runs` runs (target `viz.perf.frame_build_p95`). The test replays
+the fixture `StatsLiveFrame.load_tasks.json` (the newest runs with agent trees at
+`stats.live_max_tasks`) with an advancing `at` and measures per frame from emitting it, which
+derives the model, to the end of the frame that shows it (build, layout, paint).
 The target holds on the reference hardware: `make perf` runs the test with
 `BOTHY_PERF_BUDGET=reference` and fails above `viz.perf.frame_build_p95`. On a shared hosted CI
 runner (`CI` set, job `apps-macos` through `make apps-platform`) the same test runs, records the
@@ -581,7 +587,15 @@ p95 and fails only above the CI budget `viz.perf.frame_build_p95_ci`; `BOTHY_PER
 - Every view has a switch "As table" with the same values and column headers.
 - States carry an icon and text, never only color.
 - Live values are not read out continuously; the screen reader reads changes of the traffic light
-  and the end of a run (polite), not every frame.
+  (polite), not every frame. The end of a run is not announced: a live frame carries only the
+  active runs, so a run that leaves it may have ended, left the visible channels or the scope, or
+  fallen behind `stats.live_max_runs`, and the client cannot tell which (precision of
+  AUD-PKG-Q07-client-ui-packages); the table view lists the active runs.
+- The views that read their data once (executive page, timeline, backend report, run history)
+  show the time of the read under the title ("As of ...") and offer "Refresh", which reads again
+  for the host's range moved up to now and keeps the shown data until the answer arrives, so a
+  changed traffic light is announced. TV mode builds the next view anew at every
+  `viz.tv_rotation_interval`, a single view too.
 - Reduced motion: no animated transitions, the timeline jumps.
 
 ## 8. Level b: Grafana panel plugin

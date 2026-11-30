@@ -1825,7 +1825,7 @@
   },
   "vizFrameTime": "As of {time}",
   "@vizFrameTime": {
-    "description": "Time of the shown live frame under the view title.",
+    "description": "Time of the shown live frame, or the time a view read its data, under the view title.",
     "placeholders": {
       "time": {
         "type": "String",
@@ -18284,5 +18284,19 @@
   "agentDegradedBillingEvidenceUnknown": "The billing source is unknown",
   "@agentDegradedBillingEvidenceUnknown": {
     "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
+  },
+  "vizChartPerMinute": "{chart} per minute",
+  "@vizChartPerMinute": {
+    "description": "Caption of the table of a chart of series with the value of every series per minute (table view of the timeline and the delivery history).",
+    "placeholders": {
+      "chart": {
+        "type": "String",
+        "example": "Rates"
+      }
+    }
+  },
+  "vizRefresh": "Refresh",
+  "@vizRefresh": {
+    "description": "Button of a visualization view that reads its data again (executive page, timeline, backend report, run history)."
   }
 }

@@ -3234,5 +3234,7 @@
   "agentDegradedRuntimeVersionUnsupported": "Die Version der Laufzeit wird nicht unterstützt",
   "agentDegradedBackgroundUnavailable": "Hintergrund-Sitzungen sind nicht verfügbar",
   "agentDegradedBusyModeInvalid": "Kein Modus für Nachrichten während eines Laufs eingestellt",
-  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt"
+  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt",
+  "vizChartPerMinute": "{chart} je Minute",
+  "vizRefresh": "Aktualisieren"
 }

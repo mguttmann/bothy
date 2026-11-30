@@ -12366,4 +12366,12 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'Die Abrechnungsquelle ist unbekannt';
+
+  @override
+  String vizChartPerMinute(String chart) {
+    return '$chart je Minute';
+  }
+
+  @override
+  String get vizRefresh => 'Aktualisieren';
 }

@@ -2081,7 +2081,7 @@ abstract class AppLocalizations {
   /// **'Sort by {column}'**
   String vizSortBy(String column);
 
-  /// Time of the shown live frame under the view title.
+  /// Time of the shown live frame, or the time a view read its data, under the view title.
   ///
   /// In en, this message translates to:
   /// **'As of {time}'**
@@ -19531,6 +19531,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// Caption of the table of a chart of series with the value of every series per minute (table view of the timeline and the delivery history).
+  ///
+  /// In en, this message translates to:
+  /// **'{chart} per minute'**
+  String vizChartPerMinute(String chart);
+
+  /// Button of a visualization view that reads its data again (executive page, timeline, backend report, run history).
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get vizRefresh;
 }
 
 class _AppLocalizationsDelegate
