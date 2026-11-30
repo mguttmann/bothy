@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import UserNotifications
+// The SDKs differ in the sendability of the delegate's completion handlers (Xcode 16 plain,
+// later SDKs `@Sendable`); `@preconcurrency` lets the same witnesses satisfy both.
+@preconcurrency import UserNotifications
 
 /// Something that holds the delegate of the notification center; `UNUserNotificationCenter` in
 /// the app, a plain object in the tests (the real center needs an app bundle).
@@ -63,7 +65,7 @@ public final class NotificationCenterRouter: NSObject, UNUserNotificationCenterD
     /// A push the person opened goes to `onTap`; anything else to the previous delegate.
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+        withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         guard let payload = Self.push(response.notification.request.content.userInfo) else {
             let selector = #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))
@@ -84,7 +86,7 @@ public final class NotificationCenterRouter: NSObject, UNUserNotificationCenterD
     /// the thread the person is active in, 13 4.4); anything else is the previous delegate's.
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         guard Self.push(notification.request.content.userInfo) != nil else {
             let selector = #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))
