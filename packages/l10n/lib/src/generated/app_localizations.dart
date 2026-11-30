@@ -6479,11 +6479,11 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get hostPairingClose;
 
-  /// Fingerprint field of step 3 (24 section 3.2).
+  /// Fingerprint field of step 3 (24 section 3.2). It names no number: terminal.fingerprint_confirm_chars is a server setting and the server judges the length.
   ///
   /// In en, this message translates to:
-  /// **'Type the fingerprint from the host (first {count} characters)'**
-  String hostFingerprintLabel(int count);
+  /// **'Type the first characters of the fingerprint the host shows'**
+  String get hostFingerprintLabel;
 
   /// Advice after fingerprint_mismatch.
   ///
@@ -19651,6 +19651,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The update is saved, but the subscription for {events} could not be moved: {reason}'**
   String adminAppUpdateMoveFailed(String events, String reason);
+
+  /// The server answered invalid_format for the fingerprint prefix (24 section 3.2): wrong length for terminal.fingerprint_confirm_chars or a character outside the alphabet.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not accept this prefix: it expects another number of characters or a character outside the fingerprint. Compare with the output on the host.'**
+  String get hostFingerprintInvalidFormat;
+
+  /// The server refused a token without DPoP thumbprint (auth.dpop_required_for, validation_failed required under /dpop_jkt).
+  ///
+  /// In en, this message translates to:
+  /// **'This server requires a DPoP key thumbprint for this token. Create it again with the thumbprint.'**
+  String get adminTokenDpopRequired;
+
+  /// Description of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming webhook {name}'**
+  String adminIncomingManifestDescription(String name);
+
+  /// Publisher of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in'**
+  String get adminIncomingManifestPublisher;
+
+  /// Name of a billing mode the server sent but this app does not know; it is shown, never sent back.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get adminBillingModeUnknown;
+
+  /// Second line of a host in the hosts list: state, connection and the assigned person.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}  |  {connection}  |  Assignee: {person}'**
+  String hostRowAssigned(String state, String connection, String person);
+
+  /// Second line of a host in the hosts list without an assigned person.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}  |  {connection}  |  Owners only'**
+  String hostRowOwnersOnly(String state, String connection);
+
+  /// Connection field of the host page: connected or disconnected and when the host was last seen.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}, last seen {when}'**
+  String hostConnectionLastSeen(String state, String when);
+
+  /// Banner after fingerprint_mismatch: the server's problem, the advice and the attempts left (24 section 3.2).
+  ///
+  /// In en, this message translates to:
+  /// **'{problem}. Compare with the output on the host and type it again. {count, plural, =1{1 attempt left} other{{count} attempts left}}'**
+  String hostFingerprintMismatchLine(String problem, int count);
 }
 
 class _AppLocalizationsDelegate

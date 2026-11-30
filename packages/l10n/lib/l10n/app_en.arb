@@ -5995,15 +5995,9 @@
   "@hostPairingClose": {
     "description": "Closes the pairing wizard."
   },
-  "hostFingerprintLabel": "Type the fingerprint from the host (first {count} characters)",
+  "hostFingerprintLabel": "Type the first characters of the fingerprint the host shows",
   "@hostFingerprintLabel": {
-    "description": "Fingerprint field of step 3 (24 section 3.2).",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "3"
-      }
-    }
+    "description": "Fingerprint field of step 3 (24 section 3.2). It names no number: terminal.fingerprint_confirm_chars is a server setting and the server judges the length."
   },
   "hostFingerprintCompare": "Compare with the output on the host and type it again.",
   "@hostFingerprintCompare": {
@@ -18460,6 +18454,92 @@
       "reason": {
         "type": "String",
         "example": "Host not allowed"
+      }
+    }
+  },
+  "hostFingerprintInvalidFormat": "The server does not accept this prefix: it expects another number of characters or a character outside the fingerprint. Compare with the output on the host.",
+  "@hostFingerprintInvalidFormat": {
+    "description": "The server answered invalid_format for the fingerprint prefix (24 section 3.2): wrong length for terminal.fingerprint_confirm_chars or a character outside the alphabet."
+  },
+  "adminTokenDpopRequired": "This server requires a DPoP key thumbprint for this token. Create it again with the thumbprint.",
+  "@adminTokenDpopRequired": {
+    "description": "The server refused a token without DPoP thumbprint (auth.dpop_required_for, validation_failed required under /dpop_jkt)."
+  },
+  "adminIncomingManifestDescription": "Incoming webhook {name}",
+  "@adminIncomingManifestDescription": {
+    "description": "Description of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Alerts"
+      }
+    }
+  },
+  "adminIncomingManifestPublisher": "Built-in",
+  "@adminIncomingManifestPublisher": {
+    "description": "Publisher of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it."
+  },
+  "adminBillingModeUnknown": "Unknown",
+  "@adminBillingModeUnknown": {
+    "description": "Name of a billing mode the server sent but this app does not know; it is shown, never sent back."
+  },
+  "hostRowAssigned": "{state}  |  {connection}  |  Assignee: {person}",
+  "@hostRowAssigned": {
+    "description": "Second line of a host in the hosts list: state, connection and the assigned person.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "active"
+      },
+      "connection": {
+        "type": "String",
+        "example": "connected"
+      },
+      "person": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "hostRowOwnersOnly": "{state}  |  {connection}  |  Owners only",
+  "@hostRowOwnersOnly": {
+    "description": "Second line of a host in the hosts list without an assigned person.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "active"
+      },
+      "connection": {
+        "type": "String",
+        "example": "disconnected"
+      }
+    }
+  },
+  "hostConnectionLastSeen": "{state}, last seen {when}",
+  "@hostConnectionLastSeen": {
+    "description": "Connection field of the host page: connected or disconnected and when the host was last seen.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "connected"
+      },
+      "when": {
+        "type": "String",
+        "example": "Today 09:58"
+      }
+    }
+  },
+  "hostFingerprintMismatchLine": "{problem}. Compare with the output on the host and type it again. {count, plural, =1{1 attempt left} other{{count} attempts left}}",
+  "@hostFingerprintMismatchLine": {
+    "description": "Banner after fingerprint_mismatch: the server's problem, the advice and the attempts left (24 section 3.2).",
+    "placeholders": {
+      "problem": {
+        "type": "String",
+        "example": "The fingerprint does not match the host"
+      },
+      "count": {
+        "type": "int",
+        "example": "2"
       }
     }
   }

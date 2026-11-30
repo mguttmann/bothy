@@ -3996,9 +3996,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get hostPairingClose => 'Schließen';
 
   @override
-  String hostFingerprintLabel(int count) {
-    return 'Fingerabdruck vom Rechner eingeben (erste $count Zeichen)';
-  }
+  String get hostFingerprintLabel =>
+      'Erste Zeichen des Fingerabdrucks eingeben, den der Rechner zeigt';
 
   @override
   String get hostFingerprintCompare =>
@@ -12468,5 +12467,50 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String adminAppUpdateMoveFailed(String events, String reason) {
     return 'Das Update ist gespeichert, aber das Abonnement für $events konnte nicht umgestellt werden: $reason';
+  }
+
+  @override
+  String get hostFingerprintInvalidFormat =>
+      'Der Server nimmt diesen Anfang nicht an: Er erwartet eine andere Anzahl Zeichen oder ein Zeichen, das im Fingerabdruck nicht vorkommt. Vergleiche mit der Ausgabe auf dem Rechner.';
+
+  @override
+  String get adminTokenDpopRequired =>
+      'Dieser Server verlangt für dieses Token einen Fingerabdruck des DPoP-Schlüssels. Lege es mit dem Fingerabdruck erneut an.';
+
+  @override
+  String adminIncomingManifestDescription(String name) {
+    return 'Eingehender Webhook $name';
+  }
+
+  @override
+  String get adminIncomingManifestPublisher => 'Eingebaut';
+
+  @override
+  String get adminBillingModeUnknown => 'Unbekannt';
+
+  @override
+  String hostRowAssigned(String state, String connection, String person) {
+    return '$state  |  $connection  |  Zugewiesen an: $person';
+  }
+
+  @override
+  String hostRowOwnersOnly(String state, String connection) {
+    return '$state  |  $connection  |  Nur Owner';
+  }
+
+  @override
+  String hostConnectionLastSeen(String state, String when) {
+    return '$state, zuletzt gesehen $when';
+  }
+
+  @override
+  String hostFingerprintMismatchLine(String problem, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Versuche übrig',
+      one: '1 Versuch übrig',
+    );
+    return '$problem. Mit der Ausgabe auf dem Rechner vergleichen und erneut eingeben. $_temp0';
   }
 }

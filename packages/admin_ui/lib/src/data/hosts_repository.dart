@@ -17,8 +17,8 @@ import 'self_repository.dart';
 
 /// The reference default of `terminal.fingerprint_confirm_chars` (24 17). The server sends
 /// neither this value nor a hint of it before the first attempt; a prefix of another length
-/// answers `400 validation_failed` (`invalid_format`), which the screen shows. The constant
-/// only names the number in the field's help text.
+/// answers `400 validation_failed` (`invalid_format`), which the screen shows. The screen
+/// states no number (an instance may configure another one); tests use the constant.
 const int fingerprintConfirmCharsDefault = 8;
 
 /// The life cycle of a host (`HostState`, 24 3.1).

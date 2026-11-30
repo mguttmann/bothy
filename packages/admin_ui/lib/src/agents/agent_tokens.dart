@@ -12,8 +12,9 @@ import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
 
 /// The token section of the agent page: [PrincipalTokens] with the texts of an agent and the
-/// keys `agentTokens`, `tokens.create`, `token.<id>`, `token.name` and the secret `token.*`;
-/// the DPoP thumbprint is required (08 12: `auth.dpop_required_for` contains `agent`).
+/// keys `agentTokens`, `tokens.create`, `token.<id>`, `token.name` and the secret `token.*`.
+/// The DPoP thumbprint is not enforced by the form: `auth.dpop_required_for` names `agent` by
+/// default, but an instance may change it, so the server's refusal is shown (08 12).
 ///
 /// Example: `AgentTokens(repository: repository, agent: agent, timeZone: 'Europe/Berlin')`.
 class AgentTokens extends StatelessWidget {
@@ -45,7 +46,6 @@ class AgentTokens extends StatelessWidget {
     rowKey: 'token',
     formKey: 'token',
     secretKey: 'token',
-    dpopRequired: true,
     createLabel: (l) => l.adminTokenCreate,
     formTitle: (l, name) => l.adminTokenCreateTitle(name),
     formBody: (l, name) => l.adminTokenCreateBody(name),

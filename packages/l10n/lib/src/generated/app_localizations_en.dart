@@ -3976,9 +3976,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostPairingClose => 'Close';
 
   @override
-  String hostFingerprintLabel(int count) {
-    return 'Type the fingerprint from the host (first $count characters)';
-  }
+  String get hostFingerprintLabel =>
+      'Type the first characters of the fingerprint the host shows';
 
   @override
   String get hostFingerprintCompare =>
@@ -12397,5 +12396,50 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String adminAppUpdateMoveFailed(String events, String reason) {
     return 'The update is saved, but the subscription for $events could not be moved: $reason';
+  }
+
+  @override
+  String get hostFingerprintInvalidFormat =>
+      'The server does not accept this prefix: it expects another number of characters or a character outside the fingerprint. Compare with the output on the host.';
+
+  @override
+  String get adminTokenDpopRequired =>
+      'This server requires a DPoP key thumbprint for this token. Create it again with the thumbprint.';
+
+  @override
+  String adminIncomingManifestDescription(String name) {
+    return 'Incoming webhook $name';
+  }
+
+  @override
+  String get adminIncomingManifestPublisher => 'Built-in';
+
+  @override
+  String get adminBillingModeUnknown => 'Unknown';
+
+  @override
+  String hostRowAssigned(String state, String connection, String person) {
+    return '$state  |  $connection  |  Assignee: $person';
+  }
+
+  @override
+  String hostRowOwnersOnly(String state, String connection) {
+    return '$state  |  $connection  |  Owners only';
+  }
+
+  @override
+  String hostConnectionLastSeen(String state, String when) {
+    return '$state, last seen $when';
+  }
+
+  @override
+  String hostFingerprintMismatchLine(String problem, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attempts left',
+      one: '1 attempt left',
+    );
+    return '$problem. Compare with the output on the host and type it again. $_temp0';
   }
 }

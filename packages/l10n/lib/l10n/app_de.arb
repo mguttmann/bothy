@@ -1062,7 +1062,7 @@
   "hostPairingNotYet": "Der Rechner hat sich noch nicht gemeldet. Den Befehl auf dem Rechner eingeben, dann erneut versuchen.",
   "hostPairingNeedsCode": "Dieser Rechner wartet auf einen Kopplungs-Code. Einen neuen Code ausstellen, um fortzufahren.",
   "hostPairingClose": "Schließen",
-  "hostFingerprintLabel": "Fingerabdruck vom Rechner eingeben (erste {count} Zeichen)",
+  "hostFingerprintLabel": "Erste Zeichen des Fingerabdrucks eingeben, den der Rechner zeigt",
   "hostFingerprintCompare": "Mit der Ausgabe auf dem Rechner vergleichen und erneut eingeben.",
   "hostAttemptsLeft": "{count, plural, =1{1 Versuch übrig} other{{count} Versuche übrig}}",
   "hostFingerprintFallback": "Keine Versuche mehr: der Rechner ist zurück in der Kopplung, seine Schlüssel sind verworfen. Einen neuen Kopplungs-Code ausstellen.",
@@ -3253,5 +3253,14 @@
   "adminAppUpdateSubsOld": "{count, plural, =1{1 Abonnement liefert} other{{count} Abonnements liefern}} weiter an die alte Adresse {url}; das Update ändert keine Abonnements.",
   "adminAppUpdateSubLine": "Abonnement für {events}",
   "adminAppUpdateMoveSubs": "Auf {url} umstellen",
-  "adminAppUpdateMoveFailed": "Das Update ist gespeichert, aber das Abonnement für {events} konnte nicht umgestellt werden: {reason}"
+  "adminAppUpdateMoveFailed": "Das Update ist gespeichert, aber das Abonnement für {events} konnte nicht umgestellt werden: {reason}",
+  "hostFingerprintInvalidFormat": "Der Server nimmt diesen Anfang nicht an: Er erwartet eine andere Anzahl Zeichen oder ein Zeichen, das im Fingerabdruck nicht vorkommt. Vergleiche mit der Ausgabe auf dem Rechner.",
+  "adminTokenDpopRequired": "Dieser Server verlangt für dieses Token einen Fingerabdruck des DPoP-Schlüssels. Lege es mit dem Fingerabdruck erneut an.",
+  "adminIncomingManifestDescription": "Eingehender Webhook {name}",
+  "adminIncomingManifestPublisher": "Eingebaut",
+  "adminBillingModeUnknown": "Unbekannt",
+  "hostRowAssigned": "{state}  |  {connection}  |  Zugewiesen an: {person}",
+  "hostRowOwnersOnly": "{state}  |  {connection}  |  Nur Owner",
+  "hostConnectionLastSeen": "{state}, zuletzt gesehen {when}",
+  "hostFingerprintMismatchLine": "{problem}. Mit der Ausgabe auf dem Rechner vergleichen und erneut eingeben. {count, plural, =1{1 Versuch übrig} other{{count} Versuche übrig}}"
 }

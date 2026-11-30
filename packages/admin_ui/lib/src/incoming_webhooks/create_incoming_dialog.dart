@@ -166,13 +166,17 @@ class _CreateIncomingDialogState extends State<CreateIncomingDialog> {
     ]);
   }
 
-  /// The built-in manifest of Ruling 5: the minimum an incoming webhook needs.
-  Map<String, Object?> _manifest(String name) => {
+  /// The built-in manifest of Ruling 5: the minimum an incoming webhook needs. Description
+  /// and publisher are display texts (11 3.1), written in the language of the person who
+  /// creates the app, since the server stores them as sent. `version` and `min_api_version`
+  /// are technical values: the manifest's own version and the lowest API version this client's
+  /// calls need, not a setting of the instance.
+  Map<String, Object?> _manifest(AppLocalizations l, String name) => {
     'schema_version': 1,
     'slug': 'incoming-$_suffix',
     'name': name,
-    'description': 'Incoming webhook $name',
-    'publisher': 'Built-in',
+    'description': l.adminIncomingManifestDescription(name),
+    'publisher': l.adminIncomingManifestPublisher,
     'version': '1.0.0',
     'min_api_version': '0.2',
     'scopes': {
@@ -226,7 +230,7 @@ class _CreateIncomingDialogState extends State<CreateIncomingDialog> {
         if (_installedAppId == null &&
             !await _step((s) => _install = s, () async {
               final app = await widget.repository.installApp(
-                ManifestUpload.ofObject(_manifest(name)),
+                ManifestUpload.ofObject(_manifest(l, name)),
                 grantedScopes: const ['messages:write'],
                 eventSubscriptions: const [],
                 reason: reason,
