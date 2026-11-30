@@ -1273,13 +1273,25 @@ class HostedConnection:
             return token
         return await self._issue()
 
-    async def _issue(self) -> HostedToken | None:
-        """Fetch a token, retrying with the SDK's backoff until it works or the agent stops."""
+    async def _issue(self, renewal: HostedToken | None = None) -> HostedToken | None:
+        """Fetch a token, retrying with the SDK's backoff until it works or the agent stops.
+
+        Args:
+            renewal: The current token when this fetch renews it (issue 1467): before every
+                attempt the fetch waits for the agent's running turns (`_postpone`), and only
+                during the call itself a new run waits before it is admitted
+                (`HostedHandler.renewing`); a failed attempt revokes nothing, so the agent
+                takes runs again during the backoff.
+        """
         attempt = 0
         while not self._stopping:
+            if renewal is not None:
+                await self._postpone(renewal)
+                self.handler.renewing = True  # no await since the busy check: no run slips in
             try:
                 token = await issue_token(self._ctx.client, self.agent_id)
             except (ProblemError, httpx.TransportError) as err:
+                self.handler.renewing = False
                 _warn(
                     "hosted_token_issue_failed",
                     agent_id=self.agent_id,
@@ -1305,6 +1317,18 @@ class HostedConnection:
         clock = self._ctx.clock
         while clock.now() < token.refresh_at:
             await clock.sleep((token.refresh_at - clock.now()).total_seconds())
+        self._issuing = True
+        try:
+            new = await self._issue(renewal=token)
+        finally:
+            self._issuing = False
+            self.handler.renewing = False
+        if new is not None:
+            await adapter.stop()
+
+    async def _postpone(self, token: HostedToken) -> None:
+        """Wait while a turn of the agent runs, at most until the token's latest renewal."""
+        clock = self._ctx.clock
         latest = token.renew_latest
         if self.handler.busy() and latest is not None and clock.now() < latest:
             _log("hosted_token_renewal_postponed", agent_id=self.agent_id)
@@ -1312,15 +1336,6 @@ class HostedConnection:
                 await clock.sleep(
                     min(self._ctx.poll_interval, (latest - clock.now()).total_seconds())
                 )
-        self._issuing = True
-        self.handler.renewing = True  # set with no await after the busy check: no run slips in
-        try:
-            new = await self._issue()
-        finally:
-            self._issuing = False
-            self.handler.renewing = False
-        if new is not None:
-            await adapter.stop()
 
     def _build(self, token: HostedToken) -> Adapter:
         ctx = self._ctx

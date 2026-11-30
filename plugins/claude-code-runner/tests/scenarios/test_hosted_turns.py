@@ -250,6 +250,28 @@ async def test_a_run_waits_while_the_next_token_is_fetched(world: HostingWorld) 
     hold.set()
     await world.until(lambda: len(backend.tokens) == 2)
     assert [c.get("signal") for c in world.calls("turn_end")] == []
+    # Delivered again on the new connection, the run then starts once.
+    assert await _ended(world, backend, run.run_id) == "completed"
+    assert backend.fake.run_state(run.run_id).starts == 1
+
+
+async def test_a_failed_fetch_of_the_next_token_does_not_hold_runs(world: HostingWorld) -> None:
+    # A failed fetch revokes nothing: the agent's connection lives on, and a run during the
+    # backoff starts at once (red team of b305e985f).
+    world.server.ttl = 100.0
+    backend = await _hosted(world, "scoped", None)
+    backend.fake.set_definition(_definition(world, backend.agent_id), announce=False)
+    world.scenario(fixture="plain")
+    await world.start()
+    await world.until(lambda: bool(_beats(backend)))
+    world.server.issue_problem[backend.agent_id] = "forbidden"
+    await backend.fake.pass_time(100 * (1 - TOKEN_REFRESH_FRACTION) + 1)
+    await world.until(lambda: len(world.server.issue_calls) >= 2)  # the renewal failed
+    run = await backend.fake.trigger("Hello")
+    # Within a short real time, long before the fetch could succeed or the token expire.
+    await asyncio.wait_for(world.until(lambda: backend.fake.run_state(run.run_id).starts == 1), 15)
+    assert await _ended(world, backend, run.run_id) == "completed"
+    assert len(backend.tokens) == 1
 
 
 async def test_the_per_turn_mcp_file_holds_the_secret_during_the_turn(

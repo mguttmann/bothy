@@ -152,8 +152,8 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
    It fetches the next one when a quarter of the token's lifetime is left; since the issue
    closes the old token's connection (item 1) and with it the agent's running turns, a turn of
    the agent that runs then postpones the fetch until no turn runs, at most until an eighth of
-   the lifetime is left (issue 1467); while the next token is fetched, a new run of the agent
-   waits before it is admitted.
+   the lifetime is left (issue 1467); during each call that fetches the next token a new run
+   of the agent waits before it is admitted, and a failed call holds no run.
    Because the token is bound to the runner's DPoP key, a copy of it without that key connects to
    nothing.
 3. **Revoke.** All tokens of a hosted agent are revoked, and its connections closed with `4012`,
