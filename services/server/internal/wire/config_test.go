@@ -121,6 +121,7 @@ func TestConfigSchemaBuilds(t *testing.T) {
 		"file.scan.max_concurrent":                    {Kind: config.KindInt, Default: "2", Min: "1", Chapter: "12-files.md"},
 		"file.scan.retry_backoff_cap":                 {Kind: config.KindDuration, Default: "5m", Min: "1s", Chapter: "12-files.md"},
 		"file.scan.health_interval":                   {Kind: config.KindDuration, Default: "30s", Min: "1s", Chapter: "12-files.md"},
+		"file.scan.signatures_max_age":                {Kind: config.KindDuration, Default: "72h", Min: "1h", Chapter: "12-files.md"},
 		"file.scan.clamd_stream_max_bytes":            {Kind: config.KindInt, Default: "104857600", Min: "1", Chapter: "12-files.md"},
 		"file.sniff_bytes":                            {Kind: config.KindInt, Default: "1048576", Min: "1", Chapter: "12-files.md"},
 		"file.ticket_ttl":                             {Kind: config.KindDuration, Default: "5m", Min: "1s", Chapter: "12-files.md"},

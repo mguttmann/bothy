@@ -131,6 +131,8 @@ type scanner struct {
 	verdict   domain.Verdict
 	err       error
 	pingErr   error
+	sigAt     time.Time
+	sigErr    error
 	readLimit int
 	scans     int
 	pings     int
@@ -163,6 +165,12 @@ func (s *scanner) Ping(context.Context) error {
 	defer s.mu.Unlock()
 	s.pings++
 	return s.pingErr
+}
+
+func (s *scanner) Signatures(context.Context) (time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sigAt, s.sigErr
 }
 
 func (s *scanner) counts() (scans, pings int) {
