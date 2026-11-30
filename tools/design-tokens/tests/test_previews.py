@@ -2,12 +2,9 @@
 """Tests of the preview page sections and of `tokens.py previews --view`."""
 
 import re
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
-import yaml
 
 import tokens
 from tokenkit import emit_preview, model
@@ -47,32 +44,19 @@ class PreviewSectionsTest(unittest.TestCase):
             with self.subTest(role=role):
                 self.assertIn(f"--ds-color-viz-{role}", self.html)
 
-    def test_delivery_target_comes_from_the_slo_file(self):
-        """The preview never invents a target: objective and threshold of the Sloth file (K2-15)."""
-        text = emit_preview.SLO_FILE.read_text(encoding="utf-8")
-        slo = next(e for e in yaml.safe_load(text)["slos"] if e["name"] == "delivery-latency")
-        threshold = re.search(r'le="([0-9.]+)"', slo["sli"]["events"]["error_query"]).group(1)
-        self.assertEqual(emit_preview.delivery_slo(), (float(slo["objective"]), float(threshold)))
+    def test_delivery_target_is_sample_data(self):
+        """The chart shows its own sample target, never a value read from infra/ (design-system-14)."""
+        objective, threshold = emit_preview.DELIVERY_SAMPLE
         section = self.html.split('<section class="pv" id="viz"', 1)[1].split("</section>", 1)[0]
-        objective = f"{float(slo['objective']):.10g}"
-        self.assertIn(f"Target {objective}%", section)
-        self.assertIn(f"share within {float(threshold) * 1000:.10g} ms", section)
+        self.assertIn(f"Target {objective:.10g}%", section)
+        self.assertIn(f"share within {threshold * 1000:.10g} ms", section)
         self.assertIn('stroke-dasharray="6 4"', section)
         self.assertNotIn("250 ms", section)
 
-    def test_delivery_slo_follows_the_file_and_fails_without_it(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "sync.yaml"
-            path.write_text(
-                emit_preview.SLO_FILE.read_text(encoding="utf-8")
-                .replace("objective: 99.5", "objective: 99.9")
-                .replace('le="0.5"', 'le="0.25"'),
-                encoding="utf-8",
-            )
-            self.assertEqual(emit_preview.delivery_slo(path), (99.9, 0.25))
-            path.write_text('slos:\n  - name: "reconnect"\n    objective: 99.0\n', encoding="utf-8")
-            with self.assertRaises(ValueError):
-                emit_preview.delivery_slo(path)
+    def test_preview_reads_no_infra_file(self):
+        # The gate tests (test_gate.py) also run `check` on a tree without infra/.
+        source = (HERE / "tokenkit" / "emit_preview.py").read_text(encoding="utf-8")
+        self.assertNotIn("infra", source)
 
 
 class PreviewsCommandTest(unittest.TestCase):
