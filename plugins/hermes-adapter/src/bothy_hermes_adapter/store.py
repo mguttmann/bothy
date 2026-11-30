@@ -66,7 +66,7 @@ _SCHEMA = (
     " parent_id TEXT)",
     "CREATE TABLE IF NOT EXISTS answers (digest TEXT PRIMARY KEY, at REAL NOT NULL)",
 )
-# Tables of a file written before the retention (FIX-hermes-adapter-state): each gets the column
+# Tables of a file written before the retention (AUD-PKG-Q20/3): each gets the column
 # ``at`` (wall time of the last write); older rows count as written when the file is opened.
 _STAMPED = {
     "resolved": (

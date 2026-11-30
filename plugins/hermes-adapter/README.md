@@ -463,8 +463,9 @@ until its first turn took it, and a bounded number of recent threads. After a
 restart, runs that were accepted but not started start again (an expired token is renewed);
 runs whose turn was running are not resumed (the server ends them `interrupted`). The adapter
 connects only after Hermes finished its startup restore, at most `hermes_adapter.ready_timeout`
-(then it fails like below and Hermes retries); Hermes shows the platform connected once the
-server's event source is ready. At connect the adapter checks the Hermes internals it uses beyond
+(then it fails like below and Hermes retries). Until the server's event source is ready Hermes
+shows the platform `retrying` with its notice "connected but not yet confirmed active" (its log
+line reads `connected (degraded)`); it shows it connected once the source is ready. At connect the adapter checks the Hermes internals it uses beyond
 the stubbed functions; a missing one is named in a warning in the gateway log, and the heartbeat
 reports `degraded` with `runtime_version_untested`.
 

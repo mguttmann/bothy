@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Waits with an end, callbacks without a guessed thread, bounded state, and the Hermes internals.
 
-Each probe runs `ServerPlatform` in the pinned Hermes without a gateway (FIX-hermes-adapter-state):
+Each probe runs `ServerPlatform` in the pinned Hermes without a gateway
+(AUD-PKG-Q20-hermes-adapter):
 
 * #1306: the wait for Hermes' startup restore ends at ``hermes_adapter.ready_timeout`` (also for
   a runner without the restore flag), and the wait for a turn's completion ends once Hermes runs
@@ -193,9 +194,88 @@ asyncio.run(main())
 """
 
 
-def _probe(world: HermesWorld) -> dict[str, object]:
+# Hermes' own start (`GatewayRunner._start_aggregate_connect_results`, the path that stamps the
+# platform status after ``connect`` returned) against a `ServerPlatform` whose SDK loop still
+# waits for the restore: Hermes publishes it ``retrying``, and ``connected`` only after the
+# server's event source is ready (AUD-PKG-Q20/1). A disconnect during the restore wait ends it.
+_CONNECT_PROBE = """
+import asyncio, json, os, sys, tempfile, uuid
+from pathlib import Path
+from types import SimpleNamespace
+from gateway.config import Platform, PlatformConfig
+from gateway.run import GatewayRunner
+import bothy_hermes_adapter.platform as module
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+token = Path(tempfile.mkdtemp()) / "token"
+token.write_text("t" * 40)
+os.chmod(token, 0o600)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://127.0.0.1:9/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": str(token),
+}
+
+
+async def stamped(p):
+    published = []
+    runner = SimpleNamespace(
+        _publish_primary_adapter=lambda platform, adapter: None,
+        _update_platform_runtime_status=lambda platform, **kw: published.append(
+            [kw.get("platform_state"), kw.get("error_message") is not None]
+        ),
+        _safe_adapter_disconnect=None,
+    )
+    await GatewayRunner._start_aggregate_connect_results(
+        runner, [(Platform(KEY), p, None, "ok", None)], [], []
+    )
+    return published
+
+
+async def main():
+    out = {}
+    p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+    assert p.settings is not None, p.config_error
+
+    async def agent_id(settings, credentials):
+        return uuid.uuid4()
+
+    p._agent_id = agent_id
+    # A restore that does not end keeps the SDK loop from reaching the server.
+    p.gateway_runner = SimpleNamespace(_startup_restore_in_progress=True)
+    out["connect"] = await asyncio.wait_for(p.connect(), 20)
+    out["waiting"] = [p.is_connected, p.send_path_degraded, await stamped(p)]
+    p._source_ready()
+    out["ready"] = [p.is_connected, p.send_path_degraded, await stamped(p)]
+    await asyncio.wait_for(p.disconnect(), 10)
+    out["disconnected"] = [p.is_connected, p.send_path_degraded]
+    out["reconnect"] = await asyncio.wait_for(p.connect(is_reconnect=True), 20)
+    out["rewaiting"] = [p.is_connected, p.send_path_degraded]
+    await asyncio.wait_for(p.disconnect(), 10)
+    print(json.dumps(out))
+
+
+asyncio.run(main())
+"""
+
+
+def test_hermes_shows_the_platform_connected_only_when_the_source_is_ready(
+    world: HermesWorld,
+) -> None:
+    out = _probe(world, _CONNECT_PROBE)
+    assert out["connect"] is True
+    assert out["waiting"] == [False, True, [["retrying", True]]]
+    assert out["ready"] == [True, False, [["connected", False]]]
+    assert out["disconnected"] == [False, False]
+    assert out["reconnect"] is True
+    assert out["rewaiting"] == [False, True]
+
+
+def _probe(world: HermesWorld, script: str = _PROBE) -> dict[str, object]:
     out = subprocess.run(
-        [str(world.python), "-c", _PROBE, "probe"],
+        [str(world.python), "-c", script, "probe"],
         capture_output=True,
         text=True,
         check=False,

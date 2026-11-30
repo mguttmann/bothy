@@ -170,7 +170,7 @@ _INTERIM: Final = "interim text is shown as the run's progress"
 _READY_POLL_S: Final = 0.1
 # Hermes internals the adapter uses beyond the stubbed functions (09 17.1, 17.3): attributes and
 # methods of the gateway runner, the accepted flag of an event and the skill loader. A missing
-# one is named at connect and reported as ``runtime_version_untested`` (FIX-hermes-adapter-state).
+# one is named at connect and reported as ``runtime_version_untested`` (AUD-PKG-Q20/4).
 _RUNNER_INTERNALS: Final = (
     "_startup_restore_in_progress",
     "_session_key_for_source",
@@ -283,6 +283,9 @@ class ServerPlatform(BasePlatformAdapter):
         self._serve_task: asyncio.Task[Any] | None = None
         # Set by `disconnect`: an end of the SDK loop after it is no failure to report.
         self._closing = False
+        # True from a successful `connect` until the server's event source is ready: Hermes then
+        # publishes the platform as retrying, not connected (`send_path_degraded`).
+        self._awaiting_source = False
         # The task that reports a failed SDK loop to Hermes (kept: asyncio holds weak refs).
         self._fatal_task: asyncio.Task[Any] | None = None
         self._sdk: HermesAdapterLoop | None = None
@@ -419,12 +422,25 @@ class ServerPlatform(BasePlatformAdapter):
         self._sdk = HermesAdapterLoop(config, self.handler, runtime_untested=bool(missing))
         self._serve_task = asyncio.ensure_future(self._serve(store))
         _PLATFORMS[self.platform_key] = self
-        # Connected is reported once the server's event source is ready (`_source_ready`).
+        # Connected is reported once the server's event source is ready (`_source_ready`); until
+        # then Hermes publishes the platform as retrying (`send_path_degraded`).
+        self._awaiting_source = True
         return True
+
+    @property
+    def send_path_degraded(self) -> bool:
+        """Whether `connect` returned but the server's event source is not ready yet (09 17.3).
+
+        Hermes stamps a platform ``connected`` once ``connect`` returns, at the start and at a
+        reconnect, unless this is true; then it stamps ``retrying`` with its
+        ``DEGRADED_STATUS_MESSAGE``, as for Telegram's unconfirmed receive path.
+        """
+        return self._awaiting_source
 
     def _source_ready(self) -> None:
         """The SDK's event source is ready: only now Hermes shows the platform connected."""
         if not self._closing:
+            self._awaiting_source = False
             self._mark_connected()
 
     def _skills_or_none(self) -> Mapping[str, str]:
@@ -451,14 +467,14 @@ class ServerPlatform(BasePlatformAdapter):
         therefore connects to the server only after the restore, so nothing is delivered before.
         A runner without the restore flag counts as restoring (fail closed). The wait ends at
         ``hermes_adapter.ready_timeout`` with a warning and a `TimeoutError`, which `_serve`
-        reports to Hermes as a retryable fatal error.
+        reports to Hermes as a retryable fatal error; a `disconnect` ends it at once.
 
         Raises:
             TimeoutError: Hermes was not ready within ``hermes_adapter.ready_timeout``.
         """
         limit = self.settings.ready_timeout if self.settings else 0.0
         deadline = asyncio.get_running_loop().time() + limit
-        while True:
+        while not self._closing:  # a disconnect ends the wait (`_serve` then stops)
             runner = getattr(self, "gateway_runner", None)
             if runner is not None and not getattr(runner, "_startup_restore_in_progress", True):
                 return
@@ -474,6 +490,8 @@ class ServerPlatform(BasePlatformAdapter):
         watch: asyncio.Task[None] | None = None
         try:
             await self._hermes_ready()
+            if self._closing:
+                return
             if self.handler is not None:
                 # The first determination of the mode before any intake (09 17.8).
                 await self.handler.refresh_detection()
@@ -499,6 +517,7 @@ class ServerPlatform(BasePlatformAdapter):
             if watch is not None:
                 watch.cancel()
             await store.close()
+            self._awaiting_source = False
             self._mark_disconnected()
 
     async def disconnect(self) -> None:
@@ -510,6 +529,7 @@ class ServerPlatform(BasePlatformAdapter):
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._serve_task
         _PLATFORMS.pop(self.platform_key, None)
+        self._awaiting_source = False
         self._mark_disconnected()
 
     # ---- Runtime -----------------------------------------------------------------------------
@@ -1061,7 +1081,7 @@ class ServerPlatform(BasePlatformAdapter):
 
         Without either the callback belongs to no thread (fail closed): a file, card, draft,
         status or edit then fails or is dropped and never lands in another thread's run
-        (FIX-hermes-adapter-state). ``chat_id`` names the channel only, never a thread.
+        (AUD-PKG-Q20/2). ``chat_id`` names the channel only, never a thread.
         """
         raw = (metadata or {}).get("thread_id") or get_session_env(_THREAD_VAR, "")
         return _uuid_of(raw)
