@@ -645,7 +645,7 @@ Level 2 of the scaling path ([02-architecture.md](02-architecture.md), section 1
    a client on one node.
 4. Rolling updates replace one api node after the other; migrations follow expand and contract
    (section 10). A stopped node deletes its rows of `gateway_presence`; a crashed one's rows are
-   ignored after `cluster.presence_ttl`.
+   ignored after `cluster.presence_ttl` without a refresh of its row in `gateway_presence_nodes`.
 5. The guide is [docs/operations/multi-node.md](../operations/multi-node.md); the Compose
    example is the overlay `infra/compose/compose.multi-node.yaml`.
 

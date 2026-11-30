@@ -380,14 +380,18 @@ docs/spec/02-architecture.md 11.6 and 16, docs/decisions.d/M7-17.md.
   `agents` and closes it with `4015` when the row is gone.
 - Shared presence: `app.PresenceWriter` writes `Hub.PresenceRows` (one row per counted
   connection, the rule of "Presence for the hint decision") into `gateway_presence` every
-  `cluster.presence_flush_interval` (an upsert with a fresh `updated_at`, the delete of ended
-  rows and of every node's rows older than `cluster.presence_ttl`), flushes once more
+  `cluster.presence_flush_interval`: it refreshes the node row in `gateway_presence_nodes`,
+  upserts only the rows new or changed since its last successful flush and deletes the ended
+  ones; all its rows when the node row was missing (first flush, a crash of the database) and
+  every `app.FullFlushEvery` flushes; the node rows older than `cluster.presence_ttl` go with the
+  rows of their nodes (AUD-Q12). It flushes once more
   when a connection ends (`Hub.OnConnectionGone`, at most once per `KickGap`, a quarter of the
   interval; AUD-Q01/4) and deletes the node's rows
   in its stop step; a failed write is logged and counted
   (`bothy.gateway.presence.write_failures`). `adapters/postgres` holds the store, the
   table-backed `presence.View` (`PresenceView`, the newest fresh row per device) and the
-  `pg_notify` sender.
+  `pg_notify` sender. The view joins the node row and counts a row without one (a node of an older
+  version during a rolling update) while its own `updated_at` is fresh.
 - Wiring (`internal/wire/gateway_cluster.go`, `GatewayPlan`): role `all` with `single` runs none
   of it; role `api` always listens and writes presence and sends signals with `multi`; role
   `worker` reads the table and sends hints; role `all` with `multi` does everything.
@@ -536,9 +540,10 @@ instance row, the threads of chat and the hub, which is also the process's `Ephe
 
 ## Tables
 
-`gateway_presence` (03-data-model.md, section 4.16, R-DM-51; built by M7-17).
+`gateway_presence` (03-data-model.md, section 4.16, R-DM-51; built by M7-17) and
+`gateway_presence_nodes` (03 4.16, AUD-Q12).
 
-Only this module writes and reads this table via SQL (03-data-model.md, principle 12); for everything else it reads through the ports of other modules.
+Only this module writes and reads these tables via SQL (03-data-model.md, principle 12); for everything else it reads through the ports of other modules.
 
 ## Personal data
 

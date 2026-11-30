@@ -1102,9 +1102,10 @@ no person, device or thread IDs.
    is the table `gateway_presence` (R-DM-51), which only the gateway reads and writes. Every
    process in role `api`, and in role `all` with `cluster.mode = multi`, writes the counted live
    connections of its hub (the rule of D-M3-23-2, one row per gateway session) every
-   `cluster.presence_flush_interval`; the table-backed `presence.View` of the gateway returns, per
-   person, one entry per device (its newest fresh row) and ignores rows older than
-   `cluster.presence_ttl`. The wiring by role and mode:
+   `cluster.presence_flush_interval` (the changed rows and its node row in
+   `gateway_presence_nodes`, AUD-Q12); the table-backed `presence.View` of the gateway returns, per
+   person, one entry per device (its newest row) and ignores the rows of a node whose node row is
+   older than `cluster.presence_ttl`. The wiring by role and mode:
 
    | `server.role`, `cluster.mode` | `presence.View` | live routes | publisher of `notify.gateway_send` |
    |---|---|---|---|

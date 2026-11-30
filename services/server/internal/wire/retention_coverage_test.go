@@ -40,16 +40,17 @@ var timeClasses = []string{"security", "content", "transient", "audit", "cost", 
 // "ticket:<id>" (the later ticket that owns the table) or "module:<text>" (the module removes the
 // row outside a job).
 var handledElsewhere = map[string]string{
-	"event_log":            "job:sync.partition_maintenance",
-	"idempotency_keys":     "job:sync.idempotency_cleanup",
-	"auth_challenges":      "job:identity.auth_cleanup",
-	"auth_login_flows":     "job:identity.auth_cleanup",
-	"device_pairings":      "job:identity.auth_cleanup",
-	"stats_minutes":        "job:stats.retention",
-	"file_upload_sessions": "job:files.cleanup_pending",
-	"file_upload_parts":    "job:files.cleanup_pending",
-	"gateway_presence":     "module:gateway deletes the rows of ended connections and stale nodes (R-DM-51)",
-	"dev_environments":     "ticket:V2",
+	"event_log":              "job:sync.partition_maintenance",
+	"idempotency_keys":       "job:sync.idempotency_cleanup",
+	"auth_challenges":        "job:identity.auth_cleanup",
+	"auth_login_flows":       "job:identity.auth_cleanup",
+	"device_pairings":        "job:identity.auth_cleanup",
+	"stats_minutes":          "job:stats.retention",
+	"file_upload_sessions":   "job:files.cleanup_pending",
+	"file_upload_parts":      "job:files.cleanup_pending",
+	"gateway_presence":       "module:gateway deletes the rows of ended connections and stale nodes (R-DM-51)",
+	"gateway_presence_nodes": "module:gateway deletes the row of a stopped node and of stale nodes (R-DM-51, AUD-Q12)",
+	"dev_environments":       "ticket:V2",
 }
 
 // withParent are the tables whose rows go with a parent row by the deletion path of 20 section 2

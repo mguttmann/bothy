@@ -117,6 +117,7 @@ personal data, also of third parties and also special categories under Art. 9),
 | `computer_sessions` (03, 27) | indirect | which owner's run and agent controlled which desktop when, pauses, number of actions, the last frontmost app, reason for the end; never an image, a coordinate, typed text or a key | `security` | after `closed_at` plus `retention.security_after_end`; on account deletion with a pseudonymous ID |
 | `stats_minutes` (03, 25) | no | minute aggregates per channel, agent and code (count, sum, good events); no column for people, no contents. In channels with a single person indirectly relatable to that person (section 9) | `stats` | detaching the daily partitions after `retention.stats_minutes` |
 | `gateway_presence` (03) | indirect | which device of a person holds a live connection right now, the threads in focus there, idle; only the routing of notifications reads it (section 9) | `transient` | deleted when the connection ends; the rows of a node that stopped are ignored after `cluster.presence_ttl` and deleted |
+| `gateway_presence_nodes` (03) | no | the process instance of an api node and its last refresh | `transient` | deleted on the orderly shutdown of the node; the row of a node that stopped is deleted after `cluster.presence_ttl` |
 
 Data outside the database:
 

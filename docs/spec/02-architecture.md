@@ -168,7 +168,7 @@ Diagram: [c4-3-server-components.svg](../architecture/c4-3-server-components.svg
 | `runs` | trigger decision, runs and run document, steps, follow-ups, components, interactions, command execution, invocation tokens, wake-ups and the counts of autonomous inputs (stage AR), team channels (09 3.9) | `runs`, `run_steps`, `run_followups`, `run_wakes`, `run_autonomy`, `message_components`, `interactions`, `team_channels`, `team_members`, `team_inputs`, `team_mirrors`, `run_feeders`, `run_answers` | 09, 10 |
 | `sync` | event log (append, tail, catch-up, redaction, partitions), snapshot, idempotency keys, read state, drafts, personal settings, cursors of the worker consumers | `event_log`, `event_consumer_cursors`, `idempotency_keys`, `read_states`, `drafts`, `user_settings` | 04, 15 |
 | `notify` | notification levels, quiet hours, push registrations, push consumer and dispatch | `notification_preferences`, `quiet_hours`, `push_registrations` | 13 |
-| `gateway` | WebSocket endpoint, gateway sessions, hub, focus, typing, forwarding of ephemeral events, agent connections, shared presence state of several nodes | `gateway_presence` | 04, 06 |
+| `gateway` | WebSocket endpoint, gateway sessions, hub, focus, typing, forwarding of ephemeral events, agent connections, shared presence state of several nodes | `gateway_presence`, `gateway_presence_nodes` | 04, 06 |
 | `search` | search query over messages, thread titles and files with a permission filter, ranking; the search assistant (14 4.10) | none | 14 |
 | `stats` | statistics for console and apps: usage per space, runs, tool calls, costs, error rates; own measurement (counters in memory, flush, retention), SLO traffic light, live frame `stats.live`, timeline | `stats_minutes` | 01, 17, 25 |
 | `apps` | apps and manifests, installations, scopes, outgoing webhooks with consumer and delivery, incoming webhooks | `apps`, `app_installations`, `webhook_subscriptions`, `webhook_deliveries`, `incoming_webhooks` | 11 |
@@ -1590,12 +1590,15 @@ Multiple nodes in detail (level 2):
 - Presence and typing: via `NOTIFY ephemeral` (section 11.6).
 - Presence for notifications (M7-17, R-DM-51): every process in role `api` (and role `all` with
   `multi`) writes its counted live connections into `gateway_presence` every
-  `cluster.presence_flush_interval` (an upsert of all of them with a fresh `updated_at`, the
-  delete of ended ones and of the rows of any node older than `cluster.presence_ttl`), writes once
+  `cluster.presence_flush_interval` (a refresh of its row in `gateway_presence_nodes`, an upsert of
+  the new and changed connections only, all of them when its node row was missing and every 30
+  flushes, the delete of ended ones, and the delete of every node row older than
+  `cluster.presence_ttl` with the rows of that node; AUD-Q12), writes once
   more when one of its connections ends, at most once per quarter of that interval (so a worker stops routing hints to a closed
   connection without waiting for the interval, AUD-Q01/4), and deletes
   its rows on an orderly shutdown; the push decision of the `worker` (and of role `all` with
-  `multi`) reads the table, ignoring rows older than `cluster.presence_ttl`. A failed write is
+  `multi`) reads the table, ignoring the rows of a node whose node row is older than
+  `cluster.presence_ttl`. A failed write is
   logged and counted (`bothy.gateway.presence.write_failures`) and never blocks a connection.
 - Device connections: a newer `identify` or `resume` of a device on any node closes the older
   connection with `4017` (section 11.6).
@@ -1746,7 +1749,7 @@ the limits of outbound calls (`egress.*`) are listed in [19-security.md](19-secu
 |---|---|---|---|
 | `cluster.mode` | Server | `single` | `single` or `multi` (several api nodes) |
 | `cluster.presence_flush_interval` | Server | `2s` | interval at which a process writes the presence of its live connections into `gateway_presence` (M7-17) |
-| `cluster.presence_ttl` | Server | `10s` | age after which a row of `gateway_presence` is ignored and deleted; more than twice `cluster.presence_flush_interval` |
+| `cluster.presence_ttl` | Server | `10s` | age of a node row in `gateway_presence_nodes` after which the rows of that node in `gateway_presence` are ignored and deleted; more than twice `cluster.presence_flush_interval` |
 | `http.read_header_timeout` | Server | `5s` | deadline for headers |
 | `http.request_timeout` | Server | `15s` | context deadline of normal requests |
 | `http.transfer_timeout` | Server | `10m` | deadline for upload and download |

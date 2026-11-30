@@ -3001,14 +3001,33 @@ section 12 point 4; [02-architecture.md](02-architecture.md), section 16). Modul
 | `device_id` | `uuid` | no | | the device of the connection |
 | `focus_thread_ids` | `uuid[]` | no | `'{}'` | threads in focus after the checks of the gateway (op `focus`, [04-sync-protocol.md](04-sync-protocol.md), section 6.2); only `thread_ids`, never `background_thread_ids` (addendum of 2026-10-24, R-SY-27) |
 | `idle` | `boolean` | no | `false` | the client reported `idle` |
-| `updated_at` | `timestamptz` | no | `now()` | last write or refresh by the node |
+| `updated_at` | `timestamptz` | no | `now()` | last write of the row by the node: when it appeared or changed, and at the node's full write (AUD-Q12) |
 
 PK: `gateway_session_id`. FK: none (a row lives only as long as its connection; it is not
 evidence). Indexes: `(principal_id)`; `(node_id)`. Retention: `transient` (the node deletes the row
-when the connection ends and all its rows on an orderly shutdown; readers ignore rows whose
-`updated_at` is older than `cluster.presence_ttl`, and the gateway deletes them). Only processes in
-role `api`, and in role `all` with `cluster.mode = multi`, write the table; a process in role `all`
-with `cluster.mode = single` keeps the state in memory (R-DM-51).
+when the connection ends and all its rows on an orderly shutdown; readers ignore the rows of a node
+whose row in `gateway_presence_nodes` is older than `cluster.presence_ttl`, and the gateway deletes
+them with it). A node writes only new and changed rows, and all of them when its node row was
+missing and every 30 flushes; a row without a node row (a node of an older server version during
+a rolling update) counts while its own `updated_at` is fresh. Only processes in role `api`, and in
+role `all` with `cluster.mode = multi`, write the table; a process in role `all` with
+`cluster.mode = single` keeps the state in memory (R-DM-51).
+
+#### `gateway_presence_nodes`
+
+Purpose: the liveness of the nodes that write `gateway_presence`, one row per node, so a node
+refreshes one row per `cluster.presence_flush_interval` instead of every row of its connections
+(AUD-Q12). Module: `gateway`. `UNLOGGED` like `gateway_presence`: after a crash of the database
+both are empty, and a node that finds its row missing writes all its rows again.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `node_id` | `uuid` | no | | process instance of the `api` node (`gateway_presence.node_id`) |
+| `updated_at` | `timestamptz` | no | `now()` | last refresh by the node |
+
+PK: `node_id`. FK: none. Indexes: covered by the PK. Retention: `transient` (the node deletes its
+row on an orderly shutdown; the row of a node not refreshed within `cluster.presence_ttl` is
+deleted with the rows of that node by the next flush of any node).
 
 ## 5. Search vectors
 
@@ -3232,7 +3251,7 @@ section 4 applies, and the gate fails.
 | R-DM-48 | The ETag of a transcript is derived from its four transcript columns; `files` gets no `version` column. | 05 section 4.8 requires `If-Match` for `file.transcript.submit`; a derived strong ETag (as for other rows without a version, 06 section 8 point 1) detects a lost update without a new column that every file write would have to raise (D-W-108). |
 | R-DM-49 | `auth_sessions` stores "View as person" of a console session in `view_as_user_id` and `view_as_started_at` (console sessions only, both set or both empty); `access.view_as` from a console session sets them in the transaction of its audit entry, `access.view_as.end` or the first request after `authz.view_as_max_duration` clears them with an audit entry of the end. | [07-permissions.md](07-permissions.md) section 9.2 requires state on the console session (target person, start) and operations to start and end it, added to the core contract before PLAN M6-01 builds the console session (D-W-100 extended to M5 and M6). |
 | R-DM-50 | `instance` stores the identity of the database cluster (`pg_system_identifier`, `pg_timeline_id`); `bothy migrate up` fills it while empty, `bothy restore finalize` replaces it after a restore or a move, and a differing current identity keeps the server not ready (section 6.7). | [ADR 0059](../adr/0059-sync-epoch-after-restore.md) leaves the start lock open; a point-in-time restore raises the timeline and a logical restore changes the system identifier, so both are detected without a value outside the database. |
-| R-DM-51 | `gateway_presence` (module `gateway`, `UNLOGGED`) holds the counted live connections of humans with device, focus and `idle`; processes in role `api` (and in role `all` with `cluster.mode = multi`) write it, the `worker` reads it through the presence port; rows of a node that stopped refreshing are ignored after `cluster.presence_ttl`. | With separate roles or several `api` nodes, the presence state of one process is not visible to the `worker` that decides about hints (13, section 12 point 4; RK-37); a table read in the decision's transaction needs no broker, and `UNLOGGED` keeps the write cost low for data that is worthless after a crash. |
+| R-DM-51 | `gateway_presence` (module `gateway`, `UNLOGGED`) holds the counted live connections of humans with device, focus and `idle`; processes in role `api` (and in role `all` with `cluster.mode = multi`) write it, the `worker` reads it through the presence port; rows of a node that stopped refreshing its row in `gateway_presence_nodes` are ignored after `cluster.presence_ttl`. | With separate roles or several `api` nodes, the presence state of one process is not visible to the `worker` that decides about hints (13, section 12 point 4; RK-37); a table read in the decision's transaction needs no broker, and `UNLOGGED` keeps the write cost low for data that is worthless after a crash. |
 | R-DM-52 | The deletion journal numbers its objects densely in `deletion_journal_state` (module `privacy`): the consumer `privacy.journal` writes object `next_number` and moves the number with its cursor, the retention removes objects from `low_number` upward, and `bothy restore finalize` continues from the restored `next_number` to the first missing number. | The object storage port has no listing and no conditional write (core S3, [ADR 0010](../adr/0010-object-storage-behind-an-s3-interface-local-driver-as-default.md)); dense numbers make the journal readable and deletable without either. |
 | R-DM-53 | `runs.last_progress_at` holds the server time of the last start or stored patch, and the server keeps one summary step per parent in `run_steps` (addendum of 2026-10-24, run visualization). | The stall notice needs a server fact instead of a client clock; merging old steps at the root would flatten the run graph ([09-agents.md](09-agents.md), sections 5.3, 5.5 and 5.6). |
 | R-DM-54 | `Channel.project_bound` is derived from `project_bindings`; creating or deleting a binding raises `channels.version` and writes `channel.updated` (addendum of 2026-10-27). | Readers of a forum see that it is a project without the binding, which needs `manage`; clients learn the change through the event they already follow. |
