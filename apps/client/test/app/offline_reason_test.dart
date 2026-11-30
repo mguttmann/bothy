@@ -65,4 +65,25 @@ void main() {
       expect(find.text(en.connectionReconnect), findsNothing);
     });
   }
+
+  // Issue 856: a proof the server rejects for good is named instead of "Offline".
+  testWidgets('a rejected device proof names its cause and no reconnect', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      hostScreen(
+        Scaffold(
+          body: PhoneBanner(
+            phase: ConnectionPhase.backoff,
+            waiting: 2,
+            proofRejected: true,
+            onReconnect: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text(en.connectionDeviceProofRejected), findsOneWidget);
+    expect(find.text(en.phoneOfflineWaiting(2)), findsNothing);
+    expect(find.text(en.connectionReconnect), findsNothing);
+  });
 }
