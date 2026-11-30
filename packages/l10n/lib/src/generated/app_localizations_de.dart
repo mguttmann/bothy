@@ -3992,9 +3992,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get hostPairingClose => 'Schließen';
 
   @override
-  String hostFingerprintLabel(int count) {
-    return 'Fingerabdruck vom Rechner eingeben (erste $count Zeichen)';
-  }
+  String get hostFingerprintLabel =>
+      'Erste Zeichen des Fingerabdrucks eingeben, den der Rechner zeigt';
 
   @override
   String get hostFingerprintCompare =>
@@ -12448,5 +12447,153 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String adminUnknownSubject(String id) {
     return 'Unbekannt ($id)';
+  }
+
+  @override
+  String hostTerminalSessionRow(
+    String person,
+    String device,
+    String profile,
+    String when,
+    String state,
+  ) {
+    return '$person auf $device, $profile, seit $when, $state';
+  }
+
+  @override
+  String hostTerminalSessionState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'opening': 'wird geöffnet',
+      'active': 'verbunden',
+      'detached': 'getrennt',
+      'other': 'unbekannter Zustand',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get hostTerminalSessionEnd => 'Beenden';
+
+  @override
+  String hostTerminalSessionEndTitle(String person) {
+    return 'Terminal-Sitzung von $person beenden?';
+  }
+
+  @override
+  String get hostTerminalSessionEndBody =>
+      'Die Sitzung endet sofort auf dem Rechner, und die Programme darin werden beendet.';
+
+  @override
+  String hostTerminalSessionEnded(String person) {
+    return 'Die Terminal-Sitzung von $person ist beendet.';
+  }
+
+  @override
+  String adminIncomingUninstallAppTitle(String name) {
+    return 'Eingangs-App $name auch deinstallieren?';
+  }
+
+  @override
+  String adminIncomingUninstallAppBody(String name) {
+    return '$name hat in diesem Kanal keinen eingehenden Webhook mehr. Die Deinstallation entfernt ihre Schreibfreigabe auf den Kanal.';
+  }
+
+  @override
+  String get adminHookEdit => 'Ändern';
+
+  @override
+  String adminHookEditTitle(String url) {
+    return 'Abonnement an $url ändern';
+  }
+
+  @override
+  String get adminHookEditSubmit => 'Speichern';
+
+  @override
+  String adminHookEditedNotice(String url) {
+    return 'Das Abonnement an $url ist geändert.';
+  }
+
+  @override
+  String get adminHookRotate => 'HMAC-Geheimnis erneuern';
+
+  @override
+  String adminHookRotateTitle(String url) {
+    return 'HMAC-Geheimnis des Abonnements an $url erneuern?';
+  }
+
+  @override
+  String get adminHookRotateBody =>
+      'Das neue Geheimnis wird einmal angezeigt. Eine Zeit lang signiert der Server mit dem alten und dem neuen Geheimnis, damit der Empfänger wechseln kann.';
+
+  @override
+  String adminAppUpdateSubsOld(int count, String url) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Abonnements liefern',
+      one: '1 Abonnement liefert',
+    );
+    return '$_temp0 weiter an die alte Adresse $url; das Update ändert keine Abonnements.';
+  }
+
+  @override
+  String adminAppUpdateSubLine(String events) {
+    return 'Abonnement für $events';
+  }
+
+  @override
+  String adminAppUpdateMoveSubs(String url) {
+    return 'Auf $url umstellen';
+  }
+
+  @override
+  String adminAppUpdateMoveFailed(String events, String reason) {
+    return 'Das Update ist gespeichert, aber das Abonnement für $events konnte nicht umgestellt werden: $reason';
+  }
+
+  @override
+  String get hostFingerprintInvalidFormat =>
+      'Der Server nimmt diesen Anfang nicht an: Er erwartet eine andere Anzahl Zeichen oder ein Zeichen, das im Fingerabdruck nicht vorkommt. Vergleiche mit der Ausgabe auf dem Rechner.';
+
+  @override
+  String get adminTokenDpopRequired =>
+      'Dieser Server verlangt für dieses Token einen Fingerabdruck des DPoP-Schlüssels. Lege es mit dem Fingerabdruck erneut an.';
+
+  @override
+  String adminIncomingManifestDescription(String name) {
+    return 'Eingehender Webhook $name';
+  }
+
+  @override
+  String get adminIncomingManifestPublisher => 'Eingebaut';
+
+  @override
+  String get adminBillingModeUnknown => 'Unbekannt';
+
+  @override
+  String hostRowAssigned(String state, String connection, String person) {
+    return '$state  |  $connection  |  Zugewiesen an: $person';
+  }
+
+  @override
+  String hostRowOwnersOnly(String state, String connection) {
+    return '$state  |  $connection  |  Nur Owner';
+  }
+
+  @override
+  String hostConnectionLastSeen(String state, String when) {
+    return '$state, zuletzt gesehen $when';
+  }
+
+  @override
+  String hostFingerprintMismatchLine(String problem, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Versuche übrig',
+      one: '1 Versuch übrig',
+    );
+    return '$problem. Mit der Ausgabe auf dem Rechner vergleichen und erneut eingeben. $_temp0';
   }
 }

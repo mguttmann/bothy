@@ -6473,11 +6473,11 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get hostPairingClose;
 
-  /// Fingerprint field of step 3 (24 section 3.2).
+  /// Fingerprint field of step 3 (24 section 3.2). It names no number: terminal.fingerprint_confirm_chars is a server setting and the server judges the length.
   ///
   /// In en, this message translates to:
-  /// **'Type the fingerprint from the host (first {count} characters)'**
-  String hostFingerprintLabel(int count);
+  /// **'Type the first characters of the fingerprint the host shows'**
+  String get hostFingerprintLabel;
 
   /// Advice after fingerprint_mismatch.
   ///
@@ -19663,6 +19663,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unknown ({id})'**
   String adminUnknownSubject(String id);
+
+  /// One open terminal session in the list of the host page A8: person, device, profile, start and state.
+  ///
+  /// In en, this message translates to:
+  /// **'{person} on {device}, {profile}, since {when}, {state}'**
+  String hostTerminalSessionRow(
+    String person,
+    String device,
+    String profile,
+    String when,
+    String state,
+  );
+
+  /// State of an open terminal session in the list of the host page A8 (24 section 5).
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, opening{opening} active{attached} detached{detached} other{unknown state}}'**
+  String hostTerminalSessionState(String state);
+
+  /// Button that ends one terminal session of the host page A8.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get hostTerminalSessionEnd;
+
+  /// Title of the confirmation that ends one terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'End the terminal session of {person}?'**
+  String hostTerminalSessionEndTitle(String person);
+
+  /// Body of the confirmation that ends one terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'The session ends at once on the host, and the programs running in it stop.'**
+  String get hostTerminalSessionEndBody;
+
+  /// Notice after an owner ended a terminal session.
+  ///
+  /// In en, this message translates to:
+  /// **'The terminal session of {person} has ended.'**
+  String hostTerminalSessionEnded(String person);
+
+  /// Title of the offer after the last incoming webhook of an incoming app was revoked (11 8.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall the incoming app {name} too?'**
+  String adminIncomingUninstallAppTitle(String name);
+
+  /// Body of the offer to uninstall an incoming app after its last webhook was revoked.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.'**
+  String adminIncomingUninstallAppBody(String name);
+
+  /// Button that changes address and event types of a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get adminHookEdit;
+
+  /// Title of the form that changes a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the subscription to {url}'**
+  String adminHookEditTitle(String url);
+
+  /// Confirming button of the form that changes a webhook subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get adminHookEditSubmit;
+
+  /// Notice after a webhook subscription was changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription to {url} is changed.'**
+  String adminHookEditedNotice(String url);
+
+  /// Button that renews the HMAC secret (v1) of a webhook subscription (rotate_hmac_secret).
+  ///
+  /// In en, this message translates to:
+  /// **'Renew HMAC secret'**
+  String get adminHookRotate;
+
+  /// Title of the confirmation that renews the HMAC secret of a subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Renew the HMAC secret of the subscription to {url}?'**
+  String adminHookRotateTitle(String url);
+
+  /// Body of the confirmation that renews the HMAC secret (webhook.secret_rotation_overlap).
+  ///
+  /// In en, this message translates to:
+  /// **'The new secret is shown once. For a while the server signs with the old and the new secret, so the receiver can switch.'**
+  String get adminHookRotateBody;
+
+  /// Warning in the update of an app when the new manifest names another delivery.events_url.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subscription still delivers} other{{count} subscriptions still deliver}} to the old address {url}; the update does not change subscriptions.'**
+  String adminAppUpdateSubsOld(int count, String url);
+
+  /// One subscription that still delivers to the old events_url, named by its event types.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription for {events}'**
+  String adminAppUpdateSubLine(String events);
+
+  /// Checkbox in the update of an app: move the named subscriptions to the new events_url.
+  ///
+  /// In en, this message translates to:
+  /// **'Move them to {url}'**
+  String adminAppUpdateMoveSubs(String url);
+
+  /// Failure after the update when moving a subscription to the new events_url was refused.
+  ///
+  /// In en, this message translates to:
+  /// **'The update is saved, but the subscription for {events} could not be moved: {reason}'**
+  String adminAppUpdateMoveFailed(String events, String reason);
+
+  /// The server answered invalid_format for the fingerprint prefix (24 section 3.2): wrong length for terminal.fingerprint_confirm_chars or a character outside the alphabet.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not accept this prefix: it expects another number of characters or a character outside the fingerprint. Compare with the output on the host.'**
+  String get hostFingerprintInvalidFormat;
+
+  /// The server refused a token without DPoP thumbprint (auth.dpop_required_for, validation_failed required under /dpop_jkt).
+  ///
+  /// In en, this message translates to:
+  /// **'This server requires a DPoP key thumbprint for this token. Create it again with the thumbprint.'**
+  String get adminTokenDpopRequired;
+
+  /// Description of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming webhook {name}'**
+  String adminIncomingManifestDescription(String name);
+
+  /// Publisher of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in'**
+  String get adminIncomingManifestPublisher;
+
+  /// Name of a billing mode the server sent but this app does not know; it is shown, never sent back.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get adminBillingModeUnknown;
+
+  /// Second line of a host in the hosts list: state, connection and the assigned person.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}  |  {connection}  |  Assignee: {person}'**
+  String hostRowAssigned(String state, String connection, String person);
+
+  /// Second line of a host in the hosts list without an assigned person.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}  |  {connection}  |  Owners only'**
+  String hostRowOwnersOnly(String state, String connection);
+
+  /// Connection field of the host page: connected or disconnected and when the host was last seen.
+  ///
+  /// In en, this message translates to:
+  /// **'{state}, last seen {when}'**
+  String hostConnectionLastSeen(String state, String when);
+
+  /// Banner after fingerprint_mismatch: the server's problem, the advice and the attempts left (24 section 3.2).
+  ///
+  /// In en, this message translates to:
+  /// **'{problem}. Compare with the output on the host and type it again. {count, plural, =1{1 attempt left} other{{count} attempts left}}'**
+  String hostFingerprintMismatchLine(String problem, int count);
 }
 
 class _AppLocalizationsDelegate

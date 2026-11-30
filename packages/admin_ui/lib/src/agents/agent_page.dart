@@ -24,6 +24,7 @@ import '../data/agents_repository.dart';
 import '../data/self_repository.dart';
 import '../grants/grant_labels.dart';
 import '../hosts/host_labels.dart';
+import '../self/device_tile.dart' show activityText;
 import '../self/self_feedback.dart';
 import 'agent_labels.dart';
 import 'agent_settings.dart';
@@ -357,19 +358,8 @@ class _AgentPageState extends State<AgentPage>
         AgentLiveStateKind.unknown => l.adminAgentStateUnknown,
       };
 
-  /// The last heartbeat [at] as "today 10:58" in the person's time zone (UTC when the zone is
-  /// unknown), like the connection of a host.
-  String _when(DateTime at) {
-    final format = L10nFormat(Localizations.localeOf(context));
-    String in_(String zone) =>
-        '${format.relativeDay(at, now: widget.clock(), timeZone: zone)} '
-        '${format.time(at, timeZone: zone)}';
-    try {
-      return in_(widget.timeZone);
-    } on ArgumentError {
-      return in_('UTC');
-    }
-  }
+  String _when(DateTime at) =>
+      activityText(context, at, now: widget.clock(), timeZone: widget.timeZone);
 
   Widget _field(String label, Widget value) {
     final colors = context.dsColors;
@@ -666,7 +656,7 @@ class _AgentPageState extends State<AgentPage>
       _field(
         l.adminAgentConfigured,
         Text(
-          agentModeLabel(l, a.mode, code: a.mode.wire),
+          agentModeLabel(l, a.mode),
           key: const ValueKey('agentPage.configured'),
           style: body,
         ),
@@ -713,7 +703,7 @@ class _AgentPageState extends State<AgentPage>
       if (a.runtime.modeMatches == false ||
           a.runtime.warnings.contains('billing_mode_mismatch'))
         Text(
-          l.adminAgentSwitchHint(agentModeLabel(l, a.mode, code: a.mode.wire)),
+          l.adminAgentSwitchHint(agentModeLabel(l, a.mode)),
           key: const ValueKey('agentPage.switchHint'),
           style: body,
         ),

@@ -121,8 +121,8 @@ void main() {
     expect(find.text('Enter a day as YYYY-MM-DD.'), findsOneWidget);
     expect(canSubmit(tester), isFalse);
     await type(tester, 'token.lastDay', '2026-12-31');
-    // 08 12: the DPoP thumbprint is required for an agent token.
-    expect(canSubmit(tester), isFalse);
+    // The thumbprint is the server's rule (`auth.dpop_required_for`), not the form's.
+    expect(canSubmit(tester), isTrue);
     await type(
       tester,
       'token.dpop',
@@ -183,6 +183,38 @@ void main() {
     await tap(tester, 'stepUp.continue');
     await tap(tester, 'token.secretClose');
     expect(repository.tokensById['texter']!.single.dpopBound, isTrue);
+  });
+
+  testWidgets('the form does not require a thumbprint; the server names a '
+      'missing one', (tester) async {
+    await section(tester);
+    await tap(tester, 'tokens.create');
+    await type(tester, 'token.name', 'Unbound');
+    await type(tester, 'token.lastDay', '2026-11-30');
+    final submit = find.byKey(const ValueKey('confirm.submit'));
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    await tap(tester, 'confirm.submit');
+    await tap(tester, 'stepUp.continue');
+    expect(
+      find.text(
+        'This server requires a DPoP key thumbprint for this token. Create it '
+        'again with the thumbprint.',
+      ),
+      findsOneWidget,
+    );
+    expect(repository.tokensById['texter'] ?? const [], isEmpty);
+  });
+
+  testWidgets('an instance without agent in auth.dpop_required_for creates '
+      'an unbound agent token', (tester) async {
+    repository.dpopRequiredFor = {};
+    await section(tester);
+    await tap(tester, 'tokens.create');
+    await type(tester, 'token.name', 'Unbound');
+    await type(tester, 'token.lastDay', '2026-11-30');
+    await tap(tester, 'confirm.submit');
+    await tap(tester, 'stepUp.continue');
+    expect(find.byKey(const ValueKey('token.secretDialog')), findsOneWidget);
   });
 
   testWidgets('revoke asks once and needs no step-up', (tester) async {

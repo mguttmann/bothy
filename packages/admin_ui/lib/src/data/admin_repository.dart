@@ -1155,6 +1155,16 @@ final class ApiAdminRepository implements AdminRepository {
   Future<int> openSessions(String hostId) => _hosts.openSessions(hostId);
 
   @override
+  Future<List<AdminTerminalSession>> terminalSessions(String hostId) =>
+      _hosts.terminalSessions(hostId);
+
+  @override
+  Future<void> closeTerminalSession(
+    String sessionId, {
+    required String reason,
+  }) => _hosts.closeTerminalSession(sessionId, reason: reason);
+
+  @override
   Future<AdminComputerSession?> liveComputerSession(String hostId) =>
       _hosts.liveComputerSession(hostId);
 
