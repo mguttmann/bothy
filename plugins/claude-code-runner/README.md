@@ -420,6 +420,12 @@ none.
   running with its record, and the next start adopts it again. A failed follow or takeover is
   logged by the kind of its error only (`adopted_follow_failed`, `turn_takeover_failed`); the
   traceback is a line of level debug, which `run` does not write.
+- **End not stored** (issue 1230): `finishRun` that gets no answer, `5xx` or `429` is sent
+  again with the same body; after `sdk.retry_max_attempts - 1` further calls the runner logs
+  `finish_not_stored` and goes on every `sdk.retry_backoff_cap` until the server stores or
+  refuses the end (`finish_refused`) or the runner ends. The run stays in `active_runs`, and
+  the turn record with the decided end stays until the end is stored, so a runner that ends
+  meanwhile leaves it to the next start, which repeats the end with the same costs.
 - **Crash of the runner**: turns keep running in their own process group with stdout and stderr in
   files. At start, before the first inbox event and heartbeat, the runner reads the turn records
   and, after checking the identity of each process (`ps` start time and session reference),

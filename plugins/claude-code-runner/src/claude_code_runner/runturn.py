@@ -577,6 +577,9 @@ class RunTurn:
         self.stopped_tasks = 0
         """The background tasks the process held when a stop came; a stop ends them (issue 553)."""
         self.server_ended = False
+        self.end_unsent = False
+        """The server has not stored the decided end yet (`_finish_again`): the turn record
+        stays until it does, for the next start (issue 1230)."""
         self.reply_problem: str | None = None
         self.title = ""
         self.prompt_line = ""
@@ -909,6 +912,8 @@ class RunTurn:
             self._fed.cancel()
         if self.handed_over or self._handing_over():
             return  # the record and the files of a handed-over run stay (18.19.3)
+        if self.end_unsent:
+            return  # the next start repeats the decided end of the record (issue 1230)
         if self.process is None:
             # Only once no process of the turn is left: a record of a live turn stays for the
             # next start, which adopts or stops it (18.9).
@@ -2867,6 +2872,15 @@ class RunTurn:
         _log("run_finished", state=state, reason=kwargs.get("reason", ""), **self.ids)
 
     async def _finish_again(self, state: str, kwargs: Mapping[str, Any]) -> None:
+        """Send the decided end again until the server stores or refuses it (issue 1230).
+
+        After ``sdk.retry_max_attempts - 1`` further calls the end is ``finish_not_stored``:
+        the turn record with the decided end stays (`_end`), and the calls go on every
+        ``sdk.retry_backoff_cap`` while the runner lives. The run stays in the heartbeat's
+        ``active_runs`` meanwhile, so the server does not end it as interrupted. A runner that
+        ends first leaves the record to the next start, which repeats the end with the same
+        costs (design note 12 f 2).
+        """
         body = RunFinish(state=RunFinishState(state))
         if kwargs.get("reason") is not None:
             body.reason = kwargs["reason"]
@@ -2878,19 +2892,24 @@ class RunTurn:
             body.costs = list(kwargs["costs"])
         settings = self.cfg.sdk
         client = self.handle.client
-        for attempt in range(max(1, settings.retry_max_attempts - 1)):
+        retries = max(1, settings.retry_max_attempts - 1)
+        attempt = 0
+        self.end_unsent = True  # until stored or refused: a cancellation keeps the record too
+        while not self._adapter_closed():
+            if attempt == retries:
+                _warn("finish_not_stored", **self.ids)
             await client.clock.sleep(
-                min(settings.retry_backoff_cap, settings.retry_backoff_base * 2**attempt)
+                min(settings.retry_backoff_cap, settings.retry_backoff_base * 2 ** min(attempt, 30))
             )
+            attempt += 1
             try:
                 await client.call(finish_run.asyncio_detailed, run_id=self.handle.run_id, body=body)
-                return
             except (ServerError, RateLimitedError, httpx.TransportError):
                 continue
             except ProblemError as err:
                 _log("finish_refused", code=err.code, **self.ids)
-                return
-        _warn("finish_not_stored", **self.ids)
+            self.end_unsent = False
+            return
 
     # ---- the turn record -------------------------------------------------------------------
 

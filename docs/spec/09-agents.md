@@ -4884,8 +4884,11 @@ moves only after the patches of the lines before it went out and never past the 
 evidence (the last `result` read and an API error message before it) until the run is finished;
 a `result` posts at most one answer, whose `client_msg_id` is stored before the reply goes out
 and sent again unchanged when the line is read again; the decided end is stored before the costs
-go into the usage file, and a runner that finds it repeats the finish with the same costs; a
-process keeps its kind, so an adopted compaction is never posted and never completes the run. A stored
+go into the usage file, and a runner that finds it repeats the finish with the same costs (a
+`finishRun` the server does not store after the retries of `sdk.retry_max_attempts` is logged
+with `finish_not_stored` and sent again every `sdk.retry_backoff_cap` while the runner lives,
+the run listed in `active_runs`; the record stays until the server stores or refuses the end,
+issue 1230); a process keeps its kind, so an adopted compaction is never posted and never completes the run. A stored
 PID or group is signalled only when `os.getpgid(pid)` equals the stored group and `ps` gives the
 stored start time and a command that contains the session reference; otherwise the process counts
 as gone. A record is read only as a regular file (no link is followed) with a JSON object whose
