@@ -2,8 +2,10 @@
 /**
  * The HTTP surface of the app (brief M2-49 Design note 4).
  *
- * Routes `POST /github/webhook`, `POST /chat/interactions` and `POST /chat/events`; any other
- * path answers `404`, another method `405`. Per request, in this order: `Content-Type` must be
+ * Routes `POST /github/webhook`, `POST /chat/interactions` and `POST /chat/events`, and the
+ * probe `GET /ready` (also `HEAD`), which answers whatever its handler reports, also while the app
+ * is not ready; any other path answers `404`, another method `405`. Per request to a `POST`
+ * route, in this order: `Content-Type` must be
  * `application/json` (parameters allowed), else `415`; the body is read as bytes up to
  * `github_app.max_body_bytes` (a larger `Content-Length` answers `413` before reading, a stream
  * that grows beyond it is cut and answers `413`); then the route's handler decides. While the
@@ -49,6 +51,9 @@ export interface Reply {
 /** A route: decides the answer of a checked request. */
 export type RouteHandler = (request: RawRequest) => Promise<Reply>;
 
+/** A probe: answers a `GET` or `HEAD` request without a body. */
+export type ProbeHandler = () => Reply;
+
 /** Options of {@link startHttpServer}. */
 export interface HttpOptions {
   /** The host of the listener (empty for every interface). */
@@ -59,6 +64,8 @@ export interface HttpOptions {
   readonly maxBodyBytes: number;
   /** The handler per path; every route takes `POST` only. */
   readonly routes: Readonly<Record<string, RouteHandler>>;
+  /** The probe per path; every probe takes `GET` and `HEAD` only. */
+  readonly probes?: Readonly<Record<string, ProbeHandler>> | undefined;
   /** `false` answers `503` (stopping, or not authenticated at the server). */
   readonly ready: () => boolean;
   /** The app's logger. */
@@ -131,6 +138,17 @@ export async function startHttpServer(
   const server = createServer((request, response) => {
     void (async () => {
       const path = (request.url ?? "").split("?")[0] ?? "";
+      const probes = options.probes ?? {};
+      const probe = Object.hasOwn(probes, path) ? probes[path] : undefined;
+      if (probe !== undefined) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          response.setHeader("Allow", "GET, HEAD");
+          send(response, { status: 405 });
+          return;
+        }
+        send(response, probe());
+        return;
+      }
       const route = Object.hasOwn(options.routes, path)
         ? options.routes[path]
         : undefined;

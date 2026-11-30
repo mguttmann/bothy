@@ -25,7 +25,7 @@ server.
 | `src/app.ts` | `startApp(config, deps)`: checks, store, SDK client, worker, listener |
 | `src/config.ts` | the configuration file and the checks of secret files and the state directory |
 | `src/log.ts` | JSON log lines with an allow list of attributes |
-| `src/http/server.ts` | the three endpoints and their checks |
+| `src/http/server.ts` | the three endpoints, the readiness probe and their checks |
 | `src/github/` | signature check, event parser, the two GitHub REST calls |
 | `src/chat/` | the port to the server, its SDK adapter, the endpoint handlers |
 | `src/domain/` | keys, rendering of foreign text, mirroring and loop rules |
@@ -75,6 +75,15 @@ secret and token by replacing the files; the app token needs a restart.
 | `POST /github/webhook` | GitHub | `202` queued, `204` nothing to do, `401` signature, `400` header or JSON, `413`, `415`, `503` |
 | `POST /chat/interactions` | the server (`delivery.interactions_url`) | `202` for `/issue` and form submissions, `200` with `{"choices": []}` for autocomplete |
 | `POST /chat/events` | the server (`delivery.events_url`, mirroring only) | `202` or `204` |
+| `GET /ready` (also `HEAD`) | an orchestrator or a monitor | `200` ready, `503` not ready; a JSON body either way (below) |
+
+`GET /ready` is the readiness probe. It answers `200` when the app is signed in at the server (no
+`401` since the last successful `getMe`), is not stopping, has its store open and holds fewer
+than `max_queued_jobs` jobs, and `503` otherwise; another method answers `405`. The body names
+each condition and the queue: `ready`, `authenticated`, `accepting`, `store_open`, `queued_jobs`,
+`max_queued_jobs` and `oldest_job_age_seconds` (whole seconds, `null` for an empty queue). A
+growing `oldest_job_age_seconds` points to a stuck job (section "Operation and limits"). Probe it
+on `listen` directly; the proxy does not need to forward it.
 
 The app speaks plain HTTP on `listen` and runs behind the TLS-terminating proxy of the instance.
 `delivery.interactions_url` and `delivery.events_url` of the manifest are `https` addresses of
@@ -145,12 +154,16 @@ Logs are JSON lines on stdout with `time`, `level`, a fixed `msg` code and only 
 `status`, `outcome`, `reason`, `code`, `number`, `thread_id` and `channel_id`; never titles,
 bodies, names, logins, repository names, URLs, header values, tokens or secrets.
 
-`state_dir` holds `state.json` (thread map, drafts, created objects, seen identifiers), one file
-per queued job under `jobs/`, and `lock` with the PID of the running process; a second process on
+`state_dir` holds `state.json` (thread map, drafts, created objects, seen identifiers and the
+schema version `version`), one file per queued job under `jobs/`, and `lock` with the PID of the running process; a second process on
 the same directory does not start, a lock of a process that is gone is taken over. The lock
 compares process IDs of one host: two containers that share the directory on a volume often run
 with the same PID and each takes the other's lock over, so run exactly one instance per
-`state_dir`. Jobs run one at a time in creation order. A failed write of the store (a full disk)
+`state_dir`. At start the app refuses a `state.json` with an unknown schema version or another
+shape, with a message that names the member or the version (a file without `version` is read as
+version 1); a job file that cannot be read as a job is renamed to `<name>.faulty`, logged as
+`store.job.set_aside` (Warn) and not loaded, so the other jobs still run; temporary files of an
+interrupted write are removed. Jobs run one at a time in creation order. A failed write of the store (a full disk)
 keeps the job queued (`job.transient`, reason `store`) and the worker pauses. A write to GitHub is
 attempted at most once: when `/issue` meets a crash during it, the outcome counts as unknown and
 the person is told to check the repository; a mirrored reply that GitHub refused or did not
@@ -168,11 +181,14 @@ confirm is only logged (`mirror.failed`, `mirror.unknown`) and not retried.
 - Back-up: `state_dir` is the only record of which thread belongs to which issue or pull request.
   Back it up while the app is stopped. Without it, the next event of every existing issue or pull
   request opens a new forum post.
-- A job that keeps failing: stop the app, remove its file under `jobs/` and start the app again.
+- A job that keeps failing: `oldest_job_age_seconds` of `GET /ready` keeps growing. Stop the app,
+  remove its file under `jobs/` and start the app again. Files `jobs/*.faulty` were set aside at
+  a start (`store.job.set_aside`): inspect them, then delete them.
 - Credentials: the app is not a GitHub App. It uses repository webhooks and the token of one
   GitHub account (`github_token_file`); when that token expires or is revoked, `/issue` and
-  mirroring are refused with status `401`, visible only in the log lines. An organization that
-  forbids such tokens cannot run the app as it is.
+  mirroring are refused with status `401`, and each such call writes the error line
+  `github.auth_failed` (reason `github_token_rejected`) besides its refusal line: replace the
+  token file. An organization that forbids such tokens cannot run the app as it is.
 - Evidence: the tests use the Fake-GitHub API and payloads of the GitHub documentation; the app
   has not been run against github.com.
 
