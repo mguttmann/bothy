@@ -118,10 +118,11 @@ docs/operations/configuration.md (generated from 09 21). Operator rules:
   with `runtime_version_unsupported` at once and refuses runs until a version probe (before
   every heartbeat) finds a CLI at that version. The raised minimum lives in memory: a restart
   of the runner forgets it, and the next refused turn raises it again.
-- `runner.default_model` and the binding's `runner_config.model` may use the CLI's notation with
-  a selector in square brackets, such as a context window (`<model>[1m]`): the CLI gets the
-  value as it is, `startRun` and `agent_session.report` get the model name without the suffix,
-  because the server's model name (09 2.2) has no `[`.
+- `runner.default_model`, the binding's `runner_config.model` and a hosted agent's
+  `settings.model` (26 4.2) may use the CLI's notation with a selector in square brackets,
+  such as a context window (`<model>[1m]`): the CLI gets the value as it is, `startRun` and
+  `agent_session.report` get the model name without the suffix, because the server's model
+  name (09 2.2) has no `[`.
 - `runner.default_model` and a binding's model must name a model the API serves, such as
   `claude-opus-5-5[1m]`. The runner does not check the name, and Claude Code passes any value
   to the API unchanged. A placeholder such as `model-large` (the value of the example file

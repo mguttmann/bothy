@@ -86,7 +86,7 @@ def _definition(world: HostingWorld, agent_id: Any = None, **changes: Any) -> di
             }
         ],
         "settings": {
-            "model": "model-small",
+            "model": "model-small[1m]",
             "tool_class_wish": "scoped",
             "allowed_tools": ["Edit", "Read"],
         },
@@ -172,7 +172,8 @@ async def test_a_hosted_turn_answers_in_its_folder(world: HostingWorld) -> None:
         str(turn_mcp),
         "--strict-mcp-config",
     ]
-    assert argv[argv.index("--model") + 1] == "model-small"
+    # The CLI notation with a selector reaches --model unchanged as one argument (09 18.2).
+    assert argv[argv.index("--model") + 1] == "model-small[1m]"
     # The turn records of the agent lie in a private folder that is inside none of the folders
     # the turn was given: its working folder, its temporary folder and the added folders.
     records = (world.state / "hosted" / str(backend.agent_id) / "turns").resolve()
