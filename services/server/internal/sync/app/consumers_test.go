@@ -478,7 +478,10 @@ func waitAsked(t *testing.T, a *fakeAfter) {
 	}
 }
 
-// settle gives the runner goroutines time to do what they should not.
+// settle gives the dispatch goroutine time to forward the wakes a test sent. Only
+// TestRunnerWakeSignalsCoalesce uses it: dispatch shows no observable end of a forward, while the
+// other tests check after an observable end (the runner asked for its timer, or Stop returned
+// after every goroutine ended; #1092).
 func settle() { time.Sleep(50 * time.Millisecond) }
 
 func processed(n int, full bool) app.RoundResult {
@@ -492,7 +495,7 @@ func TestRunnerDrainsFullBatches(t *testing.T) {
 	rounds := &fakeRounds{names: []sync.ConsumerName{sync.ConsumerWebhooks},
 		script: []roundStep{{res: processed(3, true)}, {res: processed(3, true)}, {res: processed(1, false)}}}
 	a := newFakeAfter()
-	startRunner(t, rounds, newFakeWaker(), a, nil)
+	r := startRunner(t, rounds, newFakeWaker(), a, nil)
 	waitAsked(t, a)
 	if got := rounds.count(); got != 3 {
 		t.Fatalf("%d rounds before the first wait, want 3", got)
@@ -500,7 +503,11 @@ func TestRunnerDrainsFullBatches(t *testing.T) {
 	if a.calls[0] != time.Second {
 		t.Fatalf("waited %s, want consumer.poll_interval", a.calls[0])
 	}
-	settle()
+	// Stop returns after every goroutine of the runner ended: a round while it waited would
+	// have run by then.
+	if err := r.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if got := rounds.count(); got != 3 {
 		t.Fatalf("%d rounds while waiting, want 3", got)
 	}
@@ -522,8 +529,8 @@ func TestRunnerWaitsAfterShortLockedOrFailedRound(t *testing.T) {
 			a := newFakeAfter()
 			w := newFakeWaker()
 			startRunner(t, rounds, w, a, nil)
+			// The runner asked for its timer: it waits, and no round starts before a fire or wake.
 			waitAsked(t, a)
-			settle()
 			if got := rounds.count(); got != 1 {
 				t.Fatalf("%d rounds before a wake or poll, want 1", got)
 			}
@@ -612,7 +619,7 @@ func TestRunnerStopStartsNoNewRound(t *testing.T) {
 		case <-time.After(testkit.Patience):
 			t.Fatal("Stop did not return after the round ended")
 		}
-		settle()
+		// Stop returned after every goroutine of the runner ended, so no round can follow.
 		if got := rounds.count(); got != 1 {
 			t.Fatalf("%d rounds, want 1: a full batch must not start a round after Stop", got)
 		}
@@ -701,7 +708,12 @@ func TestRunnerWithoutConsumersStartsNothing(t *testing.T) {
 	w := newFakeWaker()
 	rounds := &fakeRounds{}
 	r := startRunner(t, rounds, w, newFakeAfter(), nil)
-	settle()
+	// Start without consumers ends the runner before it returns: no goroutine can start later.
+	select {
+	case <-r.Failed():
+	default:
+		t.Fatal("the runner without consumers has not ended after Start")
+	}
 	select {
 	case <-w.ran:
 		t.Fatal("the waker runs without consumers")

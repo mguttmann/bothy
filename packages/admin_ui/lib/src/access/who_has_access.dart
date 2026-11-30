@@ -50,7 +50,7 @@ class WhoHasAccess extends StatefulWidget {
     super.key,
     required this.repository,
     required this.target,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.onChanged,
     this.onViewAs,

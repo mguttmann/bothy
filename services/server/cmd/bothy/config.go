@@ -31,7 +31,9 @@ check  loads the configuration as the server start does, without starting, and p
        uses env: adds a warning on stderr, because file: is the recommended form
        (16-operations.md 5.2), and so does an empty backup.offsite.target (local backup
        only, 16-operations.md 8.1) and a console.grafana_embed_url on another site
-       than server.public_url (25-visualization.md 9.2).
+       than server.public_url (25-visualization.md 9.2). It fails when the stop step
+       budgets of the role add up to more than shutdown.total_timeout, which bothy serve
+       refuses with exit code 2.
 print  prints the effective value and the source of every key, sorted by name. Secret
        references are shown as references; nothing is resolved. The output is always
        redacted; --redacted only states it, and --redacted=false is a usage error.
@@ -103,6 +105,14 @@ func configCommand(ctx context.Context, args, env []string, schema func() (*conf
 	warnGrafanaCrossSite(s, values, stderr)
 	if o.resolve && !checkSecretRefs(ctx, s, values, env, stdout, stderr) {
 		return exitFailure
+	}
+	// The stop step budgets of the role must fit into shutdown.total_timeout, as bothy serve
+	// checks at its start (srv-wire-12).
+	if hasKey(s, "shutdown.total_timeout") {
+		if err := wire.CheckShutdownBudgets(values); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return exitFailure
+		}
 	}
 	// An object store target of audit.checkpoint_sink is immutable only with a retention lock;
 	// reading the lock needs its keys and a request (M7-22).

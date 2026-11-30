@@ -70,7 +70,14 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
 - Table `agent_consumer_cursors` (migration `00045_agent_consumer_cursors.sql`, retention class
   `security`, `ON DELETE CASCADE` with the agent); queries `TakeConsumer`, `SaveConsumerAck`,
   `RestartConsumer`, `AckConsumer`, `GetConsumer` in `adapters/postgres/queries/consumer_cursors.sql`,
-  run on the pool or the ambient transaction (single-row statements, no event).
+  run on the pool or the ambient transaction (single-row statements, no event). `TakeConsumer`
+  creates a row only while the agent has fewer than `agent.max_consumers` rows; `Take` answers
+  `forbidden` with the reason `consumer_limit_reached` otherwise (04 15.1 item 6, AUD-Q12).
+  `adapters/postgres.ConsumerRetention` is the participant of `retention.security` that deletes
+  the rows not written for `sync.event_retention` whose next event has left the event log (query
+  `DeleteIdleConsumers` with `min(seq)` read through the port `RetainedLog`, which wire fills with
+  the sync repository; `DELETE` granted by migration `00131_agent_consumer_cursors_delete.sql`). A
+  row whose position is still in the log stays, so its consumer catches up from `acked_seq`.
 - `adapters/httpapi/consumers.go`: `getConsumerState`, `pollAgentEvents`, `ackAgentEvents`.
   The poll reads through `ConsumerFeed`, the delivery engine of the gateway, so every
   invocation-bearing event of a page passes `runs.Delivery` there with the same rules as on the
@@ -78,7 +85,7 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   `events` and `next_cursor` covers it. `agents` imports nothing of `runs`, so no source port
   `DeliverySource` is needed (D-M2-08-13).
 - Configuration keys: `agent.ack_timeout`, `agent.ack_persist_interval`,
-  `agent.max_inflight_events` (bound by the gateway engine).
+  `agent.max_inflight_events` (bound by the gateway engine), `agent.max_consumers`.
 - Receive rule for apps (M2-25): the delivery check of `agent.events.consume` in filter mode also
   admits an app for the personal events whose audience it is (an active installation and
   `events:subscribe`; decided in `authz`), so `command.invoked`, `interaction.created` and

@@ -360,4 +360,90 @@ void main() {
     expect(find.byKey(const ValueKey('admin.denied')), findsOneWidget);
     expect(find.byKey(const ValueKey('incoming.create')), findsNothing);
   });
+
+  void seedIncomingApp() {
+    final manifest = Map.of(repoBridgeManifest())
+      ..['slug'] = 'incoming-old12345'
+      ..['name'] = 'Pager';
+    repository.seedApp(manifest);
+    repository.incomingByChannel['campaigns']!.add(
+      IncomingWebhookInfo(
+        id: 'hook-p',
+        appId: 'app-incoming-old12345',
+        channelId: 'campaigns',
+        name: 'Pager',
+        createdAt: DateTime.utc(2026, 10, 2, 7),
+      ),
+    );
+  }
+
+  testWidgets('revoking the last webhook of an incoming app offers to '
+      'uninstall it with one confirmation', (tester) async {
+    seedIncomingApp();
+    await view(tester);
+    await tap(tester, 'incoming.revoke.hook-p');
+    await tap(tester, 'confirm.submit');
+    await tap(tester, 'stepUp.continue');
+
+    expect(find.text('Uninstall the incoming app Pager too?'), findsOneWidget);
+    final submit = find.byKey(const ValueKey('confirm.submit'));
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    await type(tester, 'confirm.reason', 'Rotated');
+    await tap(tester, 'confirm.submit');
+
+    expect(repository.calls, [
+      'revokeIncomingWebhook hook-p',
+      'uninstallApp app-incoming-old12345 Rotated',
+    ]);
+    expect(
+      repository.appsById['app-incoming-old12345']!.state,
+      AppInstallState.uninstalled,
+    );
+    expect(changes, 2);
+  });
+
+  testWidgets('cancelling the offer keeps the incoming app', (tester) async {
+    seedIncomingApp();
+    await view(tester);
+    await tap(tester, 'incoming.revoke.hook-p');
+    await tap(tester, 'confirm.submit');
+    await tap(tester, 'stepUp.continue');
+    await tap(tester, 'confirm.cancel');
+    expect(repository.calls, ['revokeIncomingWebhook hook-p']);
+  });
+
+  testWidgets('revoking the last webhook of an ordinary app offers nothing', (
+    tester,
+  ) async {
+    await view(tester);
+    await tap(tester, 'incoming.revoke.hook-a');
+    await tap(tester, 'confirm.submit');
+    await tap(tester, 'stepUp.continue');
+    expect(find.byKey(const ValueKey('confirm.dialog')), findsNothing);
+  });
+
+  testWidgets('a new webhook in a channel with an incoming app preselects '
+      'that app for the rotation', (tester) async {
+    seedIncomingApp();
+    await view(tester);
+    await tap(tester, 'incoming.create');
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.byKey(const ValueKey('incoming.mode.existing')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<DropdownButton<String>>(
+            find.byKey(const ValueKey('incoming.app')),
+          )
+          .value,
+      'app-incoming-old12345',
+    );
+    await type(tester, 'incoming.name', 'Pager 2');
+    expect(canSubmit(tester), isTrue);
+  });
 }

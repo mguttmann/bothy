@@ -64,7 +64,7 @@ func TestWebhookTablesMatchDataModel(t *testing.T) {
 			"CHECK (((app_installation_id IS NULL) <> (agent_id IS NULL)))",
 			"CHECK ((hmac_enabled OR (hmac_generation = 0)))",
 			"CHECK ((state = ANY (ARRAY['active'::text, 'paused'::text, 'disabled'::text])))",
-			// 00131 (issue 803): the cause of the state and the lost range of a gap.
+			// 00133 (issue 803): the cause of the state and the lost range of a gap.
 			"CHECK ((((state_cause IS NULL) OR (state_cause = ANY (ARRAY['gone'::text, 'max_consecutive_failures'::text, 'retry_max_age'::text, " +
 				"'gap'::text, 'max_pending'::text, 'app_uninstalled'::text]))) AND ((gap_from_seq IS NULL) = (gap_to_seq IS NULL)) AND " +
 				"((gap_from_seq IS NULL) OR (state_cause = 'gap'::text))))",
@@ -126,7 +126,7 @@ func TestWebhookTablesMatchDataModel(t *testing.T) {
 	wantCheckViolation(t, exec(app, ins, sub, inst, nil, false, 1, robin), "generation without hmac")
 	mustExec(t, app, ins, sub, inst, nil, true, 1, robin)
 	wantCheckViolation(t, exec(app, `UPDATE webhook_subscriptions SET state = 'gone' WHERE id = $1`, sub), "unknown state")
-	// 00131 (AUD-PKG-Q11-server-contract-api, issue 803): the system cause of the state, and the
+	// 00133 (AUD-PKG-Q11-server-contract-api, issue 803): the system cause of the state, and the
 	// lost range only with the cause gap.
 	cause := `UPDATE webhook_subscriptions SET state_cause = $2, gap_from_seq = $3, gap_to_seq = $4 WHERE id = $1`
 	wantCheckViolation(t, exec(app, cause, sub, "owner_pause", nil, nil), "unknown cause")

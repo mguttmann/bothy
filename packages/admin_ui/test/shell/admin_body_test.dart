@@ -7,6 +7,7 @@
 import 'package:admin_ui/admin_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l10n/l10n.dart';
 
 import '../admin/support.dart';
 
@@ -185,5 +186,32 @@ void main() {
     expect(viewed, ['sam']);
     expect(find.byType(ViewAsPerson), findsNothing);
     expect(repository.calls, isNot(contains('viewAs sam')));
+  });
+
+  test('every section has a translated name, never its path segment', () async {
+    // Issue #1216: the label switch had a wildcard branch that showed the raw segment.
+    for (final locale in const [Locale('en'), Locale('de')]) {
+      final l = await AppLocalizations.delegate.load(locale);
+      for (final s in AdminSection.values) {
+        expect(adminSectionLabel(l, s), isNot(s.segment), reason: '$s');
+      }
+    }
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    expect(adminSectionLabel(en, AdminSection.dataImport), en.consoleNavImport);
+  });
+
+  test('the desktop lists every section but the web-only import', () {
+    expect(AdminSection.listed, [
+      for (final s in AdminSection.values)
+        if (s != AdminSection.dataImport) s,
+    ]);
+  });
+
+  testWidgets('the people section without an id shows the people list', (
+    tester,
+  ) async {
+    await pump(tester, AdminLocation.start);
+    await tester.pumpAndSettle();
+    expect(find.byType(PeopleList), findsOneWidget);
   });
 }

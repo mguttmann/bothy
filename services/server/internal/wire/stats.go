@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	stdsync "sync"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
@@ -227,9 +226,8 @@ type Measure struct {
 	// Retention is the use case of stats.retention.
 	Retention *statsapp.Retention
 
-	cancel   context.CancelFunc
-	done     chan struct{}
-	stopOnce stdsync.Once
+	// loop is the periodic flush that Start runs.
+	loop *lifecycle.Loop
 }
 
 // NewMeasure builds the own measurement over pool with cfg, the clock (nil means clock.System())
@@ -266,24 +264,15 @@ func NewMeasure(cfg MeasureConfig, pool *pg.Pool, clk clock.Clock, log *slog.Log
 // registered: steps of one phase run in reverse registration order, so the flush runs before the
 // pool closes. Every role calls it.
 func (m *Measure) Start(r *lifecycle.Runner, budget time.Duration) {
-	// The stop step calls cancel (Measure.stop); gosec cannot see that through the struct field.
-	ctx, cancel := context.WithCancel(context.Background()) //nolint:gosec // G118: cancel is called by the stop step stats_flush
-	m.cancel, m.done = cancel, make(chan struct{})
-	go func() {
-		defer close(m.done)
-		m.Flush.Run(ctx)
-	}()
+	m.loop = r.Go("stats_flush", m.Flush.Run)
 	r.OnStop(lifecycle.StopStep{Name: "stats_flush", Phase: lifecycle.PhaseDatabase, Budget: budget, Run: m.stop})
 }
 
 // stop ends the periodic flush and writes the counters once within the budget of ctx; what does
 // not make it is dropped and counted as db_error (statsapp.Flush.Shutdown).
 func (m *Measure) stop(ctx context.Context) error {
-	m.stopOnce.Do(m.cancel)
-	select {
-	case <-m.done:
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := m.loop.Stop(ctx); err != nil {
+		return err
 	}
 	return m.Flush.Shutdown(ctx)
 }
@@ -358,22 +347,8 @@ func NewStatsLive(cfg StatsLiveConfig, d StatsLiveDeps) (*statsapp.Live, error) 
 		Store: statspg.NewRepository(d.Pool), Clock: d.Clock, Metrics: m, Log: d.Log})
 }
 
-// startLiveLoop runs the builder loop of live (Live.Run) for the life of the process and returns
-// its stop step in the HTTP phase.
-func startLiveLoop(live *statsapp.Live) lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		live.Run(ctx)
-	}()
-	return lifecycle.StopStep{Name: "stats_live", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// startLiveLoop runs the builder loop of live (Live.Run) as a background loop of r for the life
+// of the process and registers its stop step in the HTTP phase.
+func startLiveLoop(r *lifecycle.Runner, live *statsapp.Live) {
+	r.Background("stats_live", lifecycle.PhaseHTTP, live.Run)
 }

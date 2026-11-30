@@ -13,6 +13,7 @@ import 'package:l10n/l10n.dart';
 
 import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
+import '../data/self_repository.dart' show SelfActionFailed;
 import '../grants/grant_labels.dart' show lastDayLabel;
 import '../groups/member_editor.dart' show parseDay;
 import '../secrets/once_only_secret.dart';
@@ -21,6 +22,14 @@ import '../self/self_feedback.dart';
 import 'admin_action.dart';
 import 'confirm_change.dart';
 import 'problem_banner.dart';
+
+/// Whether [problem] is the server's refusal of a token without a DPoP thumbprint
+/// (`400 validation_failed`, `required` under `/dpop_jkt`; `auth.dpop_required_for`, 08 12).
+bool dpopThumbprintRequired(ApiProblem? problem) =>
+    problem?.code == 'validation_failed' &&
+    problem!.errors.any(
+      (e) => e.pointer == '/dpop_jkt' && e.code == 'required',
+    );
 
 /// The texts and keys of one kind of token section.
 ///
@@ -36,7 +45,6 @@ final class PrincipalTokensStyle {
     required this.rowKey,
     required this.formKey,
     required this.secretKey,
-    required this.dpopRequired,
     required this.createLabel,
     required this.formTitle,
     required this.formBody,
@@ -61,10 +69,6 @@ final class PrincipalTokensStyle {
 
   /// The key prefix of the secret dialog.
   final String secretKey;
-
-  /// Whether the form requires the DPoP thumbprint (`auth.dpop_required_for` contains `agent`
-  /// by default, never `app`).
-  final bool dpopRequired;
 
   /// The label of the create button and of the form's confirmation.
   final String Function(AppLocalizations l) createLabel;
@@ -186,13 +190,19 @@ class _PrincipalTokensState extends State<PrincipalTokens>
     if (request == null || !mounted) return;
     AgentTokenCreated? created;
     await runChange('create', () async {
-      created = await widget.repository.createToken(
-        widget.principalId,
-        name: request.name,
-        expiresAt: request.expiresAt,
-        dpopJkt: request.dpopJkt,
-        purpose: s.purpose(l, name),
-      );
+      try {
+        created = await widget.repository.createToken(
+          widget.principalId,
+          name: request.name,
+          expiresAt: request.expiresAt,
+          dpopJkt: request.dpopJkt,
+          purpose: s.purpose(l, name),
+        );
+      } on SelfActionFailed catch (e) {
+        // `auth.dpop_required_for` is the server's setting: it names a missing thumbprint.
+        if (!dpopThumbprintRequired(e.problem)) rethrow;
+        return SelfNotice(l.adminTokenDpopRequired, tone: DsTone.danger);
+      }
       return null;
     });
     final shown = created;
@@ -383,8 +393,9 @@ DateTime? tokenExpiry(BuildContext context, String text, String timeZone) {
   }
 }
 
-/// The form "Create token": name, last day (`YYYY-MM-DD`) and the DPoP thumbprint, required
-/// or optional by the style; pops a [_TokenRequest] or null.
+/// The form "Create token": name, last day (`YYYY-MM-DD`) and the DPoP thumbprint, always
+/// optional here: whether a token kind needs one is the server's `auth.dpop_required_for`,
+/// and its refusal is shown after "Create"; pops a [_TokenRequest] or null.
 class _TokenForm extends StatefulWidget {
   const _TokenForm({
     required this.principalName,
@@ -435,10 +446,7 @@ class _TokenFormState extends State<_TokenForm> {
       title: s.formTitle(l, widget.principalName),
       body: s.formBody(l, widget.principalName),
       confirmLabel: s.createLabel(l),
-      canConfirm:
-          name.isNotEmpty &&
-          expiresAt != null &&
-          (!s.dpopRequired || dpop.isNotEmpty),
+      canConfirm: name.isNotEmpty && expiresAt != null,
       onConfirm: (_) =>
           Navigator.of(context)
               .pop(_TokenRequest(name, expiresAt!, dpop.isEmpty ? null : dpop)),

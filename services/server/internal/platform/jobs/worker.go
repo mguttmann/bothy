@@ -185,11 +185,13 @@ func (w *worker[A]) NextRetry(j *river.Job[A]) time.Time {
 	return time.Now().Add(w.o.NextRetry(j.Attempt))
 }
 
-// Timeout returns River's job timeout of the kind from HandlerOptions.Timeout: 0 keeps River's
-// client default, a negative value becomes -1, River's "never time out".
+// Timeout returns River's job timeout of the kind: HandlerOptions.SelfBound plus RescueHorizon
+// for a handler that bounds its own work, else HandlerOptions.Timeout (0 keeps River's client
+// default). It is never River's -1 ("never time out"): River's rescuer skips such a job, so a
+// worker that died during an attempt would leave its row running for good (README rule 7).
 func (w *worker[A]) Timeout(*river.Job[A]) time.Duration {
-	if w.o.Timeout < 0 {
-		return -1
+	if w.o.SelfBound > 0 {
+		return w.o.SelfBound + RescueHorizon
 	}
 	return w.o.Timeout
 }

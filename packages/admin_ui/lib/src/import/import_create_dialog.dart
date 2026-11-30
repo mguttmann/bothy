@@ -11,12 +11,12 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
-import '../apps/manifest_picker.dart' show PickedFile;
 import '../data/admin_repository.dart';
+import '../data/import_repository.dart';
+import '../data/picked_file.dart';
 import '../data/self_repository.dart';
 import 'import_dialogs.dart';
 import 'import_labels.dart';
-import 'import_repository.dart';
 import 'mapping_file.dart';
 
 /// Opens the host's file dialog for a mapping file (`.yaml`, `.yml`) and returns the chosen

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"slices"
 	gosync "sync"
 	"testing"
@@ -393,6 +394,8 @@ func newEnv(t *testing.T, mod func(*app.Config, *app.Deps)) *env {
 		Snapshot: e.snapshot, CatchUp: fakeCatchUp{head: 41}, Epoch: staticEpoch{}, Delivery: fakeDelivery{log: e.log},
 		Decoder: jsonDecoder{}, Alarm: e.alarm, Clock: e.clk,
 		Threads: newFocusWorld(), OpLimiter: &fakeOpLimiter{}, Publisher: nopPublisher{},
+		Credentials: noCredentialLimit{}, Consumers: newTestEngine(t, &hubPos{}, e.clk), AgentLimiter: agentLimiter{},
+		Runs: &fakePatcher{}, Presence: &fakePresence{},
 	}
 	if mod != nil {
 		mod(&e.cfg, &d)
@@ -459,4 +462,25 @@ func wantClosed(t *testing.T, fc *fakeConn, code domain.CloseCode) {
 	if got, reason := fc.closed(); got != code {
 		t.Fatalf("closed with %d %q, want %d", got, reason, code)
 	}
+}
+
+// noCredentialLimit is a CredentialLimiter with a bucket that never empties and nothing to settle.
+type noCredentialLimit struct{}
+
+func (noCredentialLimit) ReserveCredentials(netip.Addr) (bool, int, func(bool)) {
+	return true, 0, func(bool) {}
+}
+
+// newTestEngine returns a consumer engine over in-memory cursors and an empty log that reads up to
+// pos, for the gateways of the tests that do not test the engine itself.
+func newTestEngine(t *testing.T, pos app.Position, clk clock.Clock) *app.ConsumerEngine {
+	t.Helper()
+	e, err := app.NewConsumerEngine(app.ConsumerConfig{MaxInflight: 10, AckTimeout: time.Hour, PersistInterval: time.Hour,
+		IdleWindow: time.Minute, PageSize: 4, CursorEvery: 100, RetryBase: time.Millisecond, RetryCap: 10 * time.Millisecond},
+		app.ConsumerDeps{Consumers: newCursorStore(), CatchUp: &consumerLog{hidden: map[int64]bool{}}, Position: pos, Hook: dropHook{},
+			Epoch: staticEpoch{}, Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
 }

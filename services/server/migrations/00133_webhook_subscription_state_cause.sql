@@ -7,7 +7,7 @@
 -- three, so WebhookSubscription shows the cause instead of a guess of the client.
 --
 -- Expand only (upgrade.md rules M3, M5 and M8): three nullable columns without a default rewrite
--- nothing, and the check is added NOT VALID; 00132 validates it without blocking writes. A server
+-- nothing, and the check is added NOT VALID; 00134 validates it without blocking writes. A server
 -- of the previous release neither reads nor writes the columns; its subscriptions keep NULL.
 
 -- +goose Up

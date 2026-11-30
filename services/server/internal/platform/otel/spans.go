@@ -5,10 +5,10 @@ package otel
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/attr"
@@ -59,7 +59,8 @@ func (p *queueSpanProcessor) Shutdown(ctx context.Context) error {
 // removes url.path, url.query, client.address, network.peer.* and every attribute a library adds
 // later. Server spans also lose server.address and server.port, because otelhttp takes them from
 // the Host header of the client. The pinned SDK has no supported attribute filter for spans, so
-// the exporter rebuilds each span with tracetest.SpanStub.
+// the exporter wraps each span in filteredSpan, which overrides only the filtered fields and
+// passes every other one through, also fields a later SDK adds (#1366).
 type filterSpanExporter struct {
 	next sdktrace.SpanExporter
 }
@@ -78,23 +79,49 @@ func (e filterSpanExporter) Shutdown(ctx context.Context) error {
 	return e.next.Shutdown(ctx)
 }
 
+// filteredSpan is a span with its attributes, events, links, status and trace states filtered;
+// every other method is the one of the embedded span, so no field of the span is lost or copied.
+type filteredSpan struct {
+	sdktrace.ReadOnlySpan
+	attrs       []attribute.KeyValue
+	events      []sdktrace.Event
+	links       []sdktrace.Link
+	spanContext trace.SpanContext
+	parent      trace.SpanContext
+	status      sdktrace.Status
+}
+
+func (s filteredSpan) Attributes() []attribute.KeyValue { return s.attrs }
+func (s filteredSpan) Events() []sdktrace.Event         { return s.events }
+func (s filteredSpan) Links() []sdktrace.Link           { return s.links }
+func (s filteredSpan) SpanContext() trace.SpanContext   { return s.spanContext }
+func (s filteredSpan) Parent() trace.SpanContext        { return s.parent }
+func (s filteredSpan) Status() sdktrace.Status          { return s.status }
+
 func filterSpan(s sdktrace.ReadOnlySpan) sdktrace.ReadOnlySpan {
-	stub := tracetest.SpanStubFromReadOnlySpan(s)
-	server := stub.SpanKind == trace.SpanKindServer
-	stub.Attributes = filterAttributes(stub.Attributes, server)
-	for i := range stub.Events {
-		stub.Events[i].Attributes = filterAttributes(stub.Events[i].Attributes, false)
+	server := s.SpanKind() == trace.SpanKindServer
+	events := slices.Clone(s.Events())
+	for i := range events {
+		events[i].Attributes = filterAttributes(events[i].Attributes, false)
 	}
-	for i := range stub.Links {
-		stub.Links[i].Attributes = filterAttributes(stub.Links[i].Attributes, false)
-		stub.Links[i].SpanContext = stub.Links[i].SpanContext.WithTraceState(trace.TraceState{})
+	links := slices.Clone(s.Links())
+	for i := range links {
+		links[i].Attributes = filterAttributes(links[i].Attributes, false)
+		links[i].SpanContext = links[i].SpanContext.WithTraceState(trace.TraceState{})
 	}
+	status := s.Status()
+	status.Description = ""
 	// The trace state comes from the tracestate header of the client: free text outside the
 	// header allowlist. Propagation to outgoing calls keeps it; only the export drops it.
-	stub.SpanContext = stub.SpanContext.WithTraceState(trace.TraceState{})
-	stub.Parent = stub.Parent.WithTraceState(trace.TraceState{})
-	stub.Status.Description = ""
-	return stub.Snapshot()
+	return filteredSpan{
+		ReadOnlySpan: s,
+		attrs:        filterAttributes(s.Attributes(), server),
+		events:       events,
+		links:        links,
+		spanContext:  s.SpanContext().WithTraceState(trace.TraceState{}),
+		parent:       s.Parent().WithTraceState(trace.TraceState{}),
+		status:       status,
+	}
 }
 
 // filterAttributes returns the attributes with an allowed key and a catalog value. server drops

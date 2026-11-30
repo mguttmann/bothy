@@ -7,15 +7,39 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
+	"github.com/OWNER/bothy/services/server/internal/platform/jobs/internal/fakemodule"
 )
 
-// TestHandlerOptionsTimeout: zero keeps River's client default (0), a positive value is the job
-// timeout of the kind, a negative value means no River timeout (-1).
+// TestHandlerOptionsTimeout: zero keeps River's client default (0), a positive Timeout is the job
+// timeout of the kind, and a SelfBound becomes that bound plus RescueHorizon; no option gives
+// River's -1, which its rescuer skips (#1179).
 func TestHandlerOptionsTimeout(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[time.Duration]time.Duration{0: 0, 3 * time.Minute: 3 * time.Minute, -1: -1, -time.Hour: -1} {
-		if got := jobs.WorkerTimeoutForTest(jobs.HandlerOptions{Timeout: in}); got != want {
-			t.Errorf("Timeout %v gives %v, want %v", in, got, want)
+	for _, c := range []struct {
+		o    jobs.HandlerOptions
+		want time.Duration
+	}{
+		{jobs.HandlerOptions{}, 0},
+		{jobs.HandlerOptions{Timeout: 3 * time.Minute}, 3 * time.Minute},
+		{jobs.HandlerOptions{SelfBound: 2 * time.Minute}, 2*time.Minute + jobs.RescueHorizon},
+	} {
+		if got := jobs.WorkerTimeoutForTest(c.o); got != c.want {
+			t.Errorf("%+v gives %v, want %v", c.o, got, c.want)
+		}
+	}
+}
+
+// TestRegister_RejectsNegativeOrDoubleTimeout: a negative Timeout or SelfBound, or both set, fail
+// Register, so no kind can ask River for "never time out".
+func TestRegister_RejectsNegativeOrDoubleTimeout(t *testing.T) {
+	t.Parallel()
+	for _, o := range []jobs.HandlerOptions{
+		{Timeout: -1},
+		{SelfBound: -time.Second},
+		{Timeout: time.Minute, SelfBound: time.Minute},
+	} {
+		if err := jobs.Register(jobs.NewRegistry(), noop[fakemodule.Echo](), o); err == nil {
+			t.Errorf("Register with %+v succeeded", o)
 		}
 	}
 }

@@ -9,10 +9,13 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
+import '../data/access_repository.dart' show AdminAgent;
 import '../data/admin_repository.dart';
+import '../data/apps_repository.dart' show AppRecord;
+import '../data/audit_repository.dart';
+import '../groups/day_field.dart';
 import '../groups/member_editor.dart' show parseDay;
 import '../people/person_choice.dart';
-import 'audit_repository.dart';
 
 /// The text of the result [result].
 String auditResultText(AppLocalizations l, AuditResult result) =>
@@ -20,13 +23,15 @@ String auditResultText(AppLocalizations l, AuditResult result) =>
       AuditResult.allow => l.auditResultAllow,
       AuditResult.deny => l.auditResultDeny,
       AuditResult.error => l.auditResultError,
+      AuditResult.unknown => l.adminUnknownValue,
     };
 
-/// The filter bar. [actions] are the action IDs of the loaded entries, offered as suggestions
-/// of the action field, which also takes any typed ID (the catalogue is not shipped to the
-/// client as a list of its own); [people] fill the person picker. Days are typed as
-/// `YYYY-MM-DD` and read in [timeZone]: "from" is the start of its day, "to" the start of the
-/// day after (the last day counts).
+/// The filter bar. [actions] are the action IDs offered as suggestions of the action field
+/// (the IDs with a label in `l10n` and those of the loaded entries), which also takes any typed
+/// ID (the catalogue is not shipped to the client as a list of its own); [people], [agents]
+/// and [apps] fill the actor picker. Days are typed as `YYYY-MM-DD` or picked ([DayField]) and
+/// read in [timeZone]: "from" is the start of its day, "to" the start of the day after (the
+/// last day counts); past days are the point of the filter, so none is refused.
 ///
 /// The dropdowns apply at once; the text fields apply on Enter or with "Apply filters".
 /// [onChanged] receives the new filter.
@@ -37,14 +42,22 @@ class AuditFilters extends StatefulWidget {
     required this.actions,
     required this.people,
     required this.onChanged,
-    this.timeZone = 'UTC',
+    required this.timeZone,
+    this.agents = const [],
+    this.apps = const [],
   });
 
   /// The action IDs offered as suggestions.
   final List<String> actions;
 
-  /// The people of the person picker.
+  /// The people of the actor picker.
   final List<AdminPerson> people;
+
+  /// The agents of the actor picker.
+  final List<AdminAgent> agents;
+
+  /// The apps of the actor picker.
+  final List<AppRecord> apps;
 
   /// Receives the filter to load.
   final ValueChanged<AuditFilter> onChanged;
@@ -179,6 +192,18 @@ class _AuditFiltersState extends State<AuditFilters> {
                 value: p.id,
                 child: PersonChoice(person: p),
               ),
+            for (final a in widget.agents)
+              DropdownMenuItem(
+                key: ValueKey('audit.filter.actor.${a.id}'),
+                value: a.id,
+                child: Text('${a.displayName} @${a.handle}'),
+              ),
+            for (final a in widget.apps)
+              DropdownMenuItem(
+                key: ValueKey('audit.filter.actor.${a.id}'),
+                value: a.id,
+                child: Text('${a.displayName} (${a.slug})'),
+              ),
           ],
           onChanged: (id) {
             setState(() => _actor = id);
@@ -192,11 +217,12 @@ class _AuditFiltersState extends State<AuditFilters> {
           items: [
             DropdownMenuItem(child: Text(l.auditResultAll)),
             for (final r in AuditResult.values)
-              DropdownMenuItem(
-                key: ValueKey('audit.filter.result.${r.name}'),
-                value: r,
-                child: Text(auditResultText(l, r)),
-              ),
+              if (r != AuditResult.unknown)
+                DropdownMenuItem(
+                  key: ValueKey('audit.filter.result.${r.name}'),
+                  value: r,
+                  child: Text(auditResultText(l, r)),
+                ),
           ],
           onChanged: (r) {
             setState(() => _result = r);
@@ -205,18 +231,18 @@ class _AuditFiltersState extends State<AuditFilters> {
         ),
         _field('audit.filter.kind', _kind, l.auditFilterResourceKind),
         _field('audit.filter.id', _id, l.auditFilterResourceId, width: 300),
-        _field(
-          'audit.filter.from',
-          _from,
-          l.auditFilterFrom,
-          error: _badFrom ? l.auditFilterInvalidDate : null,
-        ),
-        _field(
-          'audit.filter.to',
-          _to,
-          l.auditFilterTo,
-          error: _badTo ? l.auditFilterInvalidDate : null,
-        ),
+        for (final (key, controller, label, bad) in [
+          ('audit.filter.from', _from, l.auditFilterFrom, _badFrom),
+          ('audit.filter.to', _to, l.auditFilterTo, _badTo),
+        ])
+          DayField(
+            fieldKey: key,
+            controller: controller,
+            label: label,
+            errorText: bad ? l.auditFilterInvalidDate : null,
+            onSubmitted: _apply,
+            fieldWidth: 180,
+          ),
         FilledButton(
           key: const ValueKey('audit.filter.apply'),
           onPressed: _apply,

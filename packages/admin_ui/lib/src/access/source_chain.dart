@@ -24,7 +24,7 @@ class SourceChain extends StatelessWidget {
     super.key,
     required this.sources,
     required this.names,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
     this.trailing,
   });

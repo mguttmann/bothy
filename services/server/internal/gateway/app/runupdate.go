@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"errors"
 
 	"github.com/OWNER/bothy/services/server/internal/gateway/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -52,21 +51,16 @@ func (g *Gateway) runUpdate(ctx context.Context, c *Connection, d any) error {
 	if !ok {
 		return closeWith(domain.CloseDecodeError)
 	}
-	if g.d.Runs == nil {
-		return errNoRuns
-	}
 	_, a := c.current()
 	ctx = actor.WithActor(ctx, a)
-	if g.d.AgentLimiter != nil {
-		allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry), Ref: in.Ref}
-		}
+	allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
+	if err != nil {
+		return err
 	}
-	_, err := g.d.Runs.Patch(ctx, runs.PatchRun{RunID: in.RunID, BaseVersion: in.BaseVersion, Ops: in.Ops})
+	if !allowed {
+		return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry), Ref: in.Ref}
+	}
+	_, err = g.d.Runs.Patch(ctx, runs.PatchRun{RunID: in.RunID, BaseVersion: in.BaseVersion, Ops: in.Ops})
 	if err == nil {
 		return nil
 	}
@@ -79,9 +73,6 @@ func (g *Gateway) runUpdate(ctx context.Context, c *Connection, d any) error {
 	}
 	return err
 }
-
-// errNoRuns ends run.update on a gateway built without the runs module (a wiring fault).
-var errNoRuns = errors.New("gateway: run.update without the runs module")
 
 // runUpdateDetail is the detail of an error frame of run.update: pointer and code of the first
 // field error, otherwise the reason; never a value or a document.

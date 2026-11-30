@@ -3,7 +3,7 @@
 - `WebhookSubscription` names why the server disabled or paused a subscription: `state_cause`
   (`gone`, `max_consecutive_failures`, `retry_max_age`, `gap`, `max_pending`, `app_uninstalled`)
   and, for a gap, the lost range `gap_from_seq` to `gap_to_seq`. The owner's pause or resume
-  clears it. Migrations 00131 and 00132 add the three nullable columns and their check.
+  clears it. Migrations 00133 and 00134 add the three nullable columns and their check.
 - `POST /api/v1/console/session/view-as` (`startViewAs`, action `access.view_as`, step-up and
   audit as before) starts the stored "View as person" of a console session; any other session or
   credential gets `403 forbidden`.

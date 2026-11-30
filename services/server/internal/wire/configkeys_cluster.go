@@ -38,7 +38,7 @@ func clusterConfigKeys() []config.Key {
 		},
 		{
 			Name: keyPresenceTTL, Kind: config.KindDuration, Default: defaultTenSeconds, Min: "1s",
-			Doc:     "Age after which a row of gateway_presence that its node stopped refreshing is ignored and deleted; more than twice cluster.presence_flush_interval.",
+			Doc:     "Age of a node row in gateway_presence_nodes after which the rows of that node in gateway_presence are ignored and deleted; more than twice cluster.presence_flush_interval.",
 			Chapter: chapter02,
 		},
 	}

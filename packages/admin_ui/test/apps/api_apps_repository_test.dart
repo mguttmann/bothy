@@ -606,4 +606,25 @@ requested_grants:
       );
     });
   });
+
+  test(
+    'an unknown granted scope is listed as unknown, never dropped (#1206)',
+    () async {
+      final json = _appJson();
+      adapter.routes['GET /api/v1/apps/$_app'] = (
+        200,
+        {
+          ...json,
+          'installation': {
+            ...(json['installation']! as Map<String, Object?>),
+            'granted_scopes': ['messages:write', 'calendar:read'],
+          },
+        },
+      );
+      expect((await repository.app(_app)).grantedScopes, [
+        'messages:write',
+        appScopeUnknown,
+      ]);
+    },
+  );
 }

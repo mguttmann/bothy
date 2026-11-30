@@ -40,8 +40,9 @@ func TestMaintenanceFrom(t *testing.T) {
 	}
 }
 
-// TestMaintenanceJobs (02 12.2): in maintenance mode the worker fetches from the queues delivery
-// and maintenance and runs exactly the kinds of the queue delivery and runs.cancel_timeout.
+// TestMaintenanceJobs (02 12.2): in maintenance mode the worker fetches from the queues delivery,
+// push and maintenance and runs exactly the kinds of the queues delivery and push and
+// runs.cancel_timeout.
 func TestMaintenanceJobs(t *testing.T) {
 	t.Parallel()
 	reg, err := wire.NewJobRegistry(&wire.JobModules{RetentionInterval: time.Hour, StatusProbeInterval: time.Minute, TerminalSweepInterval: time.Minute, FilesGCInterval: time.Minute, MessagingPurgeInterval: time.Minute, FilesExtractInterval: time.Hour, PartitionInterval: time.Minute, CleanupInterval: time.Hour, ExpiryInterval: time.Minute, KeyRotationInterval: time.Minute, AuthCleanupInterval: time.Hour, ChainVerifyInterval: time.Hour, StallInterval: time.Minute})
@@ -49,12 +50,12 @@ func TestMaintenanceJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := wire.MaintenanceJobs(reg, time.Minute)
-	if !slices.Equal(m.Queues, []string{jobs.QueueDelivery, jobs.QueueMaintenance}) || m.Pause != time.Minute {
+	if !slices.Equal(m.Queues, []string{jobs.QueueDelivery, jobs.QueuePush, jobs.QueueMaintenance}) || m.Pause != time.Minute {
 		t.Fatalf("queues %v, pause %v", m.Queues, m.Pause)
 	}
 	for kind := range reg.ArgTypes() {
 		q, _ := reg.Queue(kind)
-		want := q == jobs.QueueDelivery || kind == runsjobs.KindCancelTimeout
+		want := q == jobs.QueueDelivery || q == jobs.QueuePush || kind == runsjobs.KindCancelTimeout
 		if got := slices.Contains(m.Kinds, kind); got != want {
 			t.Errorf("kind %s (queue %s) runs %v, want %v", kind, q, got, want)
 		}

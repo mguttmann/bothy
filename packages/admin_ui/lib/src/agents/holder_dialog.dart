@@ -47,28 +47,16 @@ class HolderDialog extends StatefulWidget {
 }
 
 class _HolderDialogState extends State<HolderDialog> {
-  final TextEditingController _reason = TextEditingController();
   String? _holder;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final name = widget.agent.displayName;
-    final reason = _reason.text.trim();
     final holder = _holder;
     return ConfirmChange(
+      withReason: true,
+      reasonRequired: true,
       title: l.adminHolderTitle(name),
       body: l.adminHolderBody(name),
       confirmLabel: l.adminAgentHolderChange,
@@ -92,16 +80,10 @@ class _HolderDialogState extends State<HolderDialog> {
             ],
             onChanged: (v) => setState(() => _holder = v),
           ),
-          // The server stores the reason with the change in the audit log, so it is required.
-          TextField(
-            key: const ValueKey('confirm.reason'),
-            controller: _reason,
-            decoration: InputDecoration(labelText: l.adminReasonRequired),
-          ),
         ],
       ),
-      canConfirm: reason.isNotEmpty && holder != null,
-      onConfirm: (_) => Navigator.of(context).pop((holder!, reason)),
+      canConfirm: holder != null,
+      onConfirm: (reason) => Navigator.of(context).pop((holder!, reason)),
     );
   }
 }

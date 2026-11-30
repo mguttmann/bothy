@@ -144,16 +144,14 @@ func (g *Gateway) autocompleteResult(ctx context.Context, c *Connection, d any) 
 	}
 	_, a := c.current()
 	ctx = actor.WithActor(ctx, a)
-	if g.d.AgentLimiter != nil {
-		allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry), Ref: in.Ref}
-		}
+	allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
+	if err != nil {
+		return err
 	}
-	err := g.d.Autocomplete.AnswerAutocomplete(ctx, runs.AutocompleteAnswer{RequestID: in.RequestID, Choices: in.Choices})
+	if !allowed {
+		return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry), Ref: in.Ref}
+	}
+	err = g.d.Autocomplete.AnswerAutocomplete(ctx, runs.AutocompleteAnswer{RequestID: in.RequestID, Choices: in.Choices})
 	if err == nil {
 		return nil
 	}

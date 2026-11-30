@@ -64,7 +64,7 @@ class PersonEmergencyView extends StatefulWidget {
     required this.repository,
     required this.userId,
     required this.owner,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.clock = DateTime.now,
   });
 

@@ -133,9 +133,9 @@ Only active humans are recipients. The facts of all candidates of one event are 
 
 ### Jobs
 
-All job kinds of the module run on the queue `delivery` (02 12.2, 12.3); `notify.gateway_send` is described under "Desktop hints over the gateway":
+`notify.push_send` runs on its own queue `push`, all other job kinds of the module on the queue `delivery` (02 12.2, 12.3; audit finding srv-notify-6: a provider that does not answer holds only the workers of `push`, whose default `jobs.queue.push.max_workers` equals the default of `push.max_concurrent_requests`); `notify.gateway_send` is described under "Desktop hints over the gateway":
 
-- `notify.push_send`: arguments `PushSend` (IDs, the kind as `KindCode` of `domain/codes.go`, quiet, count, t0 as `DueAtUnixMicro`, attempt). Step 1 in a transaction: registration, age, rights and provider are checked and the badge is counted; step 2 outside any transaction under `push.max_concurrent_requests`: `PushProvider.Send` inside the span `push.send`; step 3 in a transaction: `domain.ApplyResult` on the locked row and, for a retry, the same job with the next attempt at `domain.RetryDelay`. A transient failure counts in `failure_count` and never deactivates the registration unless `push.max_consecutive_failures` is above `0`; a row that was deactivated while the request ran stays as it is and the hint is not retried (13 7.3). At least once with one `nid`.
+- `notify.push_send`: arguments `PushSend` (IDs, the kind as `KindCode` of `domain/codes.go`, quiet, count, t0 as `DueAtUnixMicro`, attempt). Step 1 in a transaction: registration, age, rights and provider are checked and the badge is counted; step 2 outside any transaction under `push.max_concurrent_requests`: `PushProvider.Send` inside the span `push.send`; step 3 in a transaction: `domain.ApplyResult` on the locked row and, for a retry, the same job with the next attempt at `domain.RetryDelay`; the class `paused` (a provider paused after a configuration error) is retried at the end of the pause while within `push.max_age` (audit finding srv-notify-4). After the commit an accepted push records `bothy.push.handoff.duration`, t1 minus t0 of 13 section 9 per provider and kind (audit finding srv-notify-3). A transient failure counts in `failure_count` and never deactivates the registration unless `push.max_consecutive_failures` is above `0`; a row that was deactivated while the request ran stays as it is and the hint is not retried (13 7.3). At least once with one `nid`.
 - `notify.coalesce_window`: the marker of an open bundling window of (recipient, thread), scheduled at its end; unique per recipient, thread and end, the open window is the latest pending marker; its handler does nothing.
 - `notify.coalesce_flush`: exists exactly when a `message` hint was collected in the window; arguments recipient, thread and the window end, scheduled at the end; it sends one hint with the unread count, pointing at the newest message, or nothing.
 - `notify.badge_sync`: unique per person and time (`UserID` and `at` tagged `river:"unique"`), one waiting per person (the consumer reads the latest pending one; a due one may already run, so a later falling read gets a follow-up after the interval); it waits for a running hold of an earlier sync, then counts the badge, collects `Cleared`, inserts the hold and one `notify.push_send` of kind `sync` per active `apns` or `fcm` registration of an active `ios` or `android` device.
@@ -160,7 +160,7 @@ Cost of one count (docs/decisions.d/AUD-srv-notify-01.md): one read each of the 
 - M3-20 (`adapters/apns`, see "APNs adapter") and M3-21 (`adapters/fcm`) implement `PushProvider` and map their answers onto the result classes; until a provider is registered, every `notify.push_send` ends with `no_provider`.
 - M3-22 adds the writes of `PushRegistrations` (`registerPush`, `unregisterPush`), the preview token and endpoint (with `BadgeCounter.For`) and the deactivation on logout, device revocation and user disable (built, see "Registration and preview (M3-22)").
 - M3-23 replaces `presence.None` with the gateway's `presence.View` and `FailClosedRoutes` with `notification.created` and the delayed push (built, see "Desktop hints over the gateway"); since M7-17 the roles `all` and `worker` both wire the live routes and a presence view (`wirePresence` in `internal/wire/module_notify.go`).
-- M3-24 added the load test `perf/push_handoff` (t1 minus t0 of 13 section 9 against Fake-APNs); the operational SLI is the provider acceptance (`sli.push_acceptance`).
+- M3-24 added the load test `perf/push_handoff` (t1 minus t0 of 13 section 9 against Fake-APNs); the operational SLO is the provider acceptance (`sli.push_acceptance`). In operation t1 minus t0 is the histogram `bothy.push.handoff.duration` with the alert `BothyPushHandoffSlow`, and the skips `expired` and `no_provider` raise `BothyPushHintsExpired` and `BothyPushNoProvider` (audit finding srv-notify-3); t2 minus t0 and the confirmation rate per platform are not measured in operation.
 
 ### Rulings
 
@@ -172,7 +172,7 @@ D-M3-19-1 to D-M3-19-22 in [docs/decisions.d/M3-19.md](../../../../docs/decision
 
 ### Configuration
 
-APNs is enabled exactly when `push.apns.team_id`, `push.apns.key_id` and `push.apns.topics` are all set; then `push.apns.private_key_ref` is required. The cross-check `push_apns_complete` refuses a partial set, an empty or repeated topic and an enabled APNs without key reference; the loader refuses `push.apns.jwt_refresh_interval` outside 20 to 60 minutes in every role. At start `apns.New` resolves the key once and parses it (one PEM block `PRIVATE KEY`, PKCS #8, ECDSA on P-256); an error stops the start and names `push.apns.private_key_ref`. `bothy config check --secrets` resolves the key only with APNs enabled. Further keys: `push.ttl` (`apns-expiration`), `push.apns.retry_5xx_delay`, `push.apns.time_sensitive_enabled`.
+APNs is enabled exactly when `push.apns.team_id`, `push.apns.key_id` and `push.apns.topics` are all set; then `push.apns.private_key_ref` is required. The cross-check `push_apns_complete` refuses a partial set, an empty or repeated topic and an enabled APNs without key reference; the loader refuses `push.apns.jwt_refresh_interval` outside 20 to 60 minutes in every role. At start `apns.New` resolves the key once and parses it (one PEM block `PRIVATE KEY`, PKCS #8, ECDSA on P-256); an error stops the start and names `push.apns.private_key_ref`. `bothy config check --secrets` resolves the key only with APNs enabled. Further keys: `push.ttl` (`apns-expiration`), `push.apns.config_error_pause` (the pause after a configuration error), `push.apns.retry_5xx_delay`, `push.apns.time_sensitive_enabled`.
 
 ### Endpoints and connection
 
@@ -180,7 +180,7 @@ APNs is enabled exactly when `push.apns.team_id`, `push.apns.key_id` and `push.a
 
 ### JWT cache and pause
 
-Per environment: one ES256 JWT (header `alg`, `kid`; claims `iss`, `iat`), created under the environment's lock by the first send that needs one and reused for `push.apns.jwt_refresh_interval`, so parallel sends create at most one per interval. Each creation resolves and parses the key again, so a rotated key is used from the next JWT on. `403 ExpiredProviderToken` forces one replacement and one retry; a second one within the interval is a configuration error. A configuration error (the other `403` reasons, a key that cannot be resolved or parsed) pauses the environment for one interval: sends return `config_error` without a request or a log record, then one send probes with a new JWT; an answer other than a configuration error ends the pause.
+Per environment: one ES256 JWT (header `alg`, `kid`; claims `iss`, `iat`), created under the environment's lock by the first send that needs one and reused for `push.apns.jwt_refresh_interval`, so parallel sends create at most one per interval. Each creation resolves and parses the key again, so a rotated key is used from the next JWT on. `403 ExpiredProviderToken` forces one replacement and one retry; a second one within the interval is a configuration error. A configuration error (the other `403` reasons, a key that cannot be resolved or parsed) pauses the environment for `push.apns.config_error_pause` (default `5m`, independent of the JWT interval since audit finding srv-notify-4): the answer that starts the pause and every send during it return the class `paused` with `RetryAfter` what is left of the pause, without a request or a log record, so the job retries the hint at its end; then one send probes. The probe creates a new JWT only when the current one is at least 20 minutes old (Apple's lower bound for token updates), otherwise it probes with the current one; a key that could not be used leaves no JWT, so the probe creates one. An answer other than a configuration error ends the pause.
 
 ### Answer table
 
@@ -191,7 +191,7 @@ Per environment: one ES256 JWT (header `alg`, `kid`; claims `iss`, `iat`), creat
 | `400 BadDeviceToken` | `disable` `token_invalid`, one Warn record that names the environment |
 | `400 DeviceTokenNotForTopic` | `disable` `topic_mismatch` |
 | `403 ExpiredProviderToken` | renew the JWT, retry once |
-| any other `403` | `config_error`, pause, one Error record |
+| any other `403` | `paused` (a `config_error` that pauses the environment), one Error record |
 | `429 TooManyProviderTokenUpdates` | `program_error`, Error record |
 | any other `429` | `throttled` |
 | other `4xx` | `program_error`, Error record |
@@ -291,7 +291,7 @@ One egress client per adapter, purpose `push_fcm`, HTTP/1.1 with keep-alive, `Re
 
 ### Pause
 
-A configuration error of the credentials (`401` twice, `403 PERMISSION_DENIED`, `404 NOT_FOUND`, a token request refused with a `4xx`, a failed resolve or parse of the secret) drops the token, writes one Error record and pauses the adapter for `push.retry_cap`. During the pause `Send` returns `config_error` without a request and without a log record. The first send at or after its end probes once with a new token: any other result ends the pause with one Info record, a configuration error starts the next one. `SENDER_ID_MISMATCH` and `THIRD_PARTY_AUTH_ERROR` never pause; a token endpoint answering `429`, `5xx` or not at all gives a transient Go error and no pause. The pause lives in the process.
+A configuration error of the credentials (`401` twice, `403 PERMISSION_DENIED`, `404 NOT_FOUND`, a token request refused with a `4xx`, a failed resolve or parse of the secret) drops the token, writes one Error record and pauses the adapter for `push.retry_cap`. The answer that starts the pause and every `Send` during it return the class `paused` with `RetryAfter` what is left of the pause, without a request and without a log record, so the job retries the hint at its end (audit finding srv-notify-4). The first send at or after its end probes once with a new token: any other result ends the pause with one Info record, a configuration error starts the next one. `SENDER_ID_MISMATCH` and `THIRD_PARTY_AUTH_ERROR` never pause; a token endpoint answering `429`, `5xx` or not at all gives a transient Go error and no pause. The pause lives in the process.
 
 ### Answer table
 
@@ -302,8 +302,8 @@ A configuration error of the credentials (`401` twice, `403 PERMISSION_DENIED`, 
 | `400 INVALID_ARGUMENT` otherwise, any other `400` | `program_error`, Error record |
 | `403 SENDER_ID_MISMATCH` | `disable`, `sender_mismatch`, Error record (configuration alert) |
 | `401 THIRD_PARTY_AUTH_ERROR` | `config_error`, Error record, no pause |
-| `401` otherwise | renew and retry once; a second `401` is `config_error`, pause |
-| `403` otherwise, `404` otherwise | `config_error`, Error record, pause |
+| `401` otherwise | renew and retry once; a second `401` is `config_error`, pause, returned as `paused` |
+| `403` otherwise, `404` otherwise | `config_error`, Error record, pause, returned as `paused` |
 | `429` | `throttled`, `RetryAfter` = `Retry-After`, at least one minute |
 | `5xx` | `retry`, `RetryAfter` = `Retry-After` when present, else zero (`domain.RetryDelay` applies) |
 | any other status | `program_error`, Error record |
@@ -541,7 +541,7 @@ Only this module writes and reads these tables by SQL (03-data-model.md, princip
 
 | Job | Trigger | Queue |
 |---|---|---|
-| `notify.push_send` | consumer `push`, `notify.coalesce_flush`, `notify.badge_sync` | `delivery` |
+| `notify.push_send` | consumer `push`, `notify.coalesce_flush`, `notify.badge_sync` | `push` |
 | `notify.gateway_send` | consumer `push`, `notify.coalesce_flush` (gateway route, M3-23) | `delivery` |
 | `notify.coalesce_window` | consumer `push`, `notify.coalesce_flush` | `delivery` |
 | `notify.coalesce_flush` | consumer `push` | `delivery` |

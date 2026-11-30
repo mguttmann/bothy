@@ -3,6 +3,7 @@
 package wire
 
 import (
+	"context"
 	"time"
 
 	"cmp"
@@ -178,28 +179,14 @@ var errNoAuditHook = errors.New("wire: the txn registry needs the audit hook (Mo
 
 // registerTxn is the only place with SetHook and Subscribe calls (02 "In-Tx events": one
 // list). Hooks and handlers are method values of the module objects in m, never closures here,
-// because the registry derives their owner from the Go package. It sets the tracer of subscriber
-// spans, the rights hooks of phases 1 and 3.1, the sync hook of phase 3.2 and the audit hook of
-// phase 3.3, the subscription messaging.MessagePosted -> sync (drafts with clear_draft, M1-61),
-// chat.ThreadMoved -> messaging, then -> sync (the copies of channel_id, M1-62), then -> files (the
-// copies message_attachments.channel_id, M3-07) and chat.ChannelArchived and chat.SpaceArchived -> notify (preferences, M3-18) and, after the
-// existing subscribers, messaging.MessagePosted -> runs (the acceptance of a triggering message,
-// M2-05), chat.ChannelArchived -> apps (M2-27), authorize.AccessChanged, published by authz, and
-// agents.AgentDisabled -> runs (M2-09, 02 section 4.3), chat.ChannelReadOnlySet -> runs (the
-// cancellation of the active runs of a channel that becomes read-only, M8-03),
-// kernel.AccessChanged, identity.DeviceRevoked and identity.SessionEnded -> terminal (the end of
-// terminal sessions at every revocation, M2-46) messaging.MessageDeleted -> runs (the
-// components of a deleted card, M2-15) and agents.SessionAttached -> runs (M2-12).
+// because the registry derives their owner from the Go package. It checks every required module
+// object of m once, sets the tracer of subscriber spans, the rights hooks of phases 1 and 3.1, the
+// sync hook of phase 3.2 and the audit hook of phase 3.3, then registers the subscriptions of
+// txnSubscriptions in their order.
 func registerTxn(reg *txn.Registry, m *Modules) error {
 	reg.SetTracer(otel.SubscriberSpan)
-	if m == nil || m.Audit == nil {
-		return errNoAuditHook
-	}
-	if m.Sync == nil {
-		return errNoSyncHook
-	}
-	if m.Authz == nil {
-		return errNoAuthzHook
+	if err := requireModules(m); err != nil {
+		return err
 	}
 	if err := reg.SetHook(txn.PhaseRightsBegin, m.Authz.Begin); err != nil {
 		return err
@@ -213,155 +200,108 @@ func registerTxn(reg *txn.Registry, m *Modules) error {
 	if err := reg.SetHook(txn.PhaseAudit, m.Audit.Hook); err != nil {
 		return err
 	}
-	if m.SyncSubscribers == nil {
+	for _, row := range txnSubscriptions(m) {
+		if err := row.subscribe(reg); err != nil {
+			return fmt.Errorf("%w (%s)", err, row.reason)
+		}
+	}
+	return nil
+}
+
+// requireModules returns the error of the first required module object m lacks, in the order of
+// the fields of Modules.
+func requireModules(m *Modules) error {
+	switch {
+	case m == nil || m.Audit == nil:
+		return errNoAuditHook
+	case m.Sync == nil:
+		return errNoSyncHook
+	case m.Authz == nil:
+		return errNoAuthzHook
+	case m.SyncSubscribers == nil:
 		return errNoSyncSubscribers
-	}
-	if m.MessagingSubscribers == nil {
+	case m.MessagingSubscribers == nil:
 		return errNoMessagingSubscribers
-	}
-	if err := txn.Subscribe(reg, m.SyncSubscribers.OnMessagePosted); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.MessagingSubscribers.OnThreadMoved); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.SyncSubscribers.OnThreadMoved); err != nil {
-		return err
-	}
-	if m.FilesSubscribers == nil {
+	case m.FilesSubscribers == nil:
 		return errNoFilesSubscribers
-	}
-	// After messaging and sync, so the move locks thread, messages, the rows of sync, then
-	// message_attachments (03 section 6.3, brief M3-07 note 8).
-	if err := txn.Subscribe(reg, m.FilesSubscribers.OnThreadMoved); err != nil {
-		return err
-	}
-	return registerArchiveAndTerminal(reg, m)
-}
-
-// registerArchiveAndTerminal registers chat.ChannelArchived and chat.SpaceArchived -> notify
-// (M3-18), then kernel.AccessChanged, identity.DeviceRevoked and identity.SessionEnded -> terminal
-// (M2-46), in this order after the subscriptions of registerTxn.
-func registerArchiveAndTerminal(reg *txn.Registry, m *Modules) error {
-	if m.NotifySubscribers == nil {
+	case m.NotifySubscribers == nil:
 		return errNoNotifySubscribers
-	}
-	return subscribeArchivesAndRuns(reg, m)
-}
-
-// subscribeArchivesAndRuns registers chat.ChannelArchived, chat.SpaceArchived and
-// chat.ContentPurged -> notify, then
-// messaging.MessagePosted -> runs after the existing subscribers (M2-05) and -> notify (the
-// automatic following, M3-19), then chat.ChannelArchived -> apps (the incoming webhooks of the
-// channel, M2-27), then authorize.AccessChanged and agents.AgentDisabled -> runs (M2-09), then
-// kernel.AccessChanged, identity.DeviceRevoked and identity.SessionEnded -> terminal (M2-46), then
-// messaging.MessageDeleted -> runs (the open follow-up of a deleted message, M2-11, and the
-// components of a deleted card, M2-15, in one subscriber), then files.FileFinalized -> runs (the
-// release of held agent invocations, M3-07), then agents.SessionAttached -> runs (M2-12), then
-// identity.SessionEnded and identity.DeviceRevoked -> notify (the deactivation of push
-// registrations, M3-22).
-func subscribeArchivesAndRuns(reg *txn.Registry, m *Modules) error {
-	if err := txn.Subscribe(reg, m.NotifySubscribers.OnChannelArchived); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.NotifySubscribers.OnSpaceArchived); err != nil {
-		return err
-	}
-	// The end of a purge removes the notification preferences of the purged item (D-DEL-SRV-10 c).
-	if err := txn.Subscribe(reg, m.NotifySubscribers.OnContentPurged); err != nil {
-		return err
-	}
-	if m.RunsAcceptor == nil {
+	case m.RunsAcceptor == nil:
 		return errNoRunsAcceptor
-	}
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnMessagePosted); err != nil {
-		return err
-	}
-	// The automatic following of notify, after the subscribers of sync and runs (13 3.2, M3-19).
-	if err := txn.Subscribe(reg, m.NotifySubscribers.OnMessagePosted); err != nil {
-		return err
-	}
-	if m.AppsArchive == nil {
+	case m.AppsArchive == nil:
 		return errNoAppsArchive
-	}
-	if err := txn.Subscribe(reg, m.AppsArchive.OnChannelArchived); err != nil {
-		return err
-	}
-	// The revocation and the disabled agent end or stop the affected runs in the same
-	// transaction (R-SY-11, 09 2.1; M2-09).
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnAccessChanged); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnAgentDisabled); err != nil {
-		return err
-	}
-	// A deleted space, channel or thread cancels its active runs in the same transaction (05
-	// space.delete, channel.delete, thread.delete; D-DEL-7).
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnContentDeleted); err != nil {
-		return err
-	}
-	// A channel that becomes read-only cancels its active runs in the same transaction (05
-	// channel.read_only.set, 22 13.4; M8-03).
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnChannelReadOnlySet); err != nil {
-		return err
-	}
-	return subscribeTerminalAndRunEnds(reg, m)
-}
-
-// subscribeTerminalAndRunEnds continues subscribeArchivesAndRuns in the same order:
-// kernel.AccessChanged, identity.DeviceRevoked and identity.SessionEnded -> terminal (M2-46),
-// then messaging.MessageDeleted, files.FileFinalized and agents.SessionAttached -> runs.
-func subscribeTerminalAndRunEnds(reg *txn.Registry, m *Modules) error {
-	if m.TerminalSubscribers == nil {
+	case m.TerminalSubscribers == nil:
 		return errNoTerminalSubscribers
-	}
-	if err := txn.Subscribe(reg, m.TerminalSubscribers.OnAccessChanged); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.TerminalSubscribers.OnDeviceRevoked); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.TerminalSubscribers.OnSessionEnded); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnMessageDeleted); err != nil {
-		return err
-	}
-	return subscribeFinalizedAndPushDeactivation(reg, m)
-}
-
-// subscribeFinalizedAndPushDeactivation subscribes files.FileFinalized -> runs (the transaction
-// that makes the last attachment final writes the held agent.invocation, 04 section 15.3 point 1,
-// D-K-G6), agents.SessionAttached -> runs (a report that creates or replaces the session row of a
-// run attaches it to the run and, on fail open, writes the system line, M2-12), then
-// identity.SessionEnded and identity.DeviceRevoked -> notify: the end of a session and the
-// revocation of a device deactivate their push registrations in the revoking transaction, after
-// the subscribers identity itself needs (13 6.4 and 7.3; M3-22 design note 7), then
-// billing.CostsReconciled -> runs (the reconciled totals of runs and sessions, M2-28), then
-// agents.AgentDisabled -> status (the components of a disabled agent, M7-09).
-func subscribeFinalizedAndPushDeactivation(reg *txn.Registry, m *Modules) error {
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnFileFinalized); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnSessionAttached); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.NotifySubscribers.OnSessionEnded); err != nil {
-		return err
-	}
-	if err := txn.Subscribe(reg, m.NotifySubscribers.OnDeviceRevoked); err != nil {
-		return err
-	}
-	// The job billing.reconcile publishes the reconciled totals; runs sets its cost columns and
-	// hands the session totals to agents (M2-28 design note 7).
-	if err := txn.Subscribe(reg, m.RunsAcceptor.OnCostsReconciled); err != nil {
-		return err
-	}
-	// A disabled agent leaves the status page in the same transaction (M7-09).
-	if m.StatusSubscribers == nil {
+	case m.StatusSubscribers == nil:
 		return errNoStatusSubscribers
 	}
-	return txn.Subscribe(reg, m.StatusSubscribers.OnAgentDisabled)
+	return nil
+}
+
+// txnSubscription is one row of txnSubscriptions: reason says why the subscriber reacts and why
+// at this place, subscribe registers the method value of the subscriber (txn.Subscribe derives
+// the event from its type).
+type txnSubscription struct {
+	reason    string
+	subscribe func(reg *txn.Registry) error
+}
+
+// txnSub returns the row that subscribes handler for reason.
+func txnSub[E any](reason string, handler func(ctx context.Context, ev E) error) txnSubscription {
+	return txnSubscription{reason: reason, subscribe: func(reg *txn.Registry) error { return txn.Subscribe(reg, handler) }}
+}
+
+// txnSubscriptions are the in-transaction subscriptions of m in the order they run for one event:
+// the order is part of the lock order of a unit of work (testdata/txn_registrations.golden holds
+// it). New rows go at the end unless their reason names a place.
+func txnSubscriptions(m *Modules) []txnSubscription {
+	return []txnSubscription{
+		txnSub("messaging.MessagePosted -> sync: drafts with clear_draft (M1-61)", m.SyncSubscribers.OnMessagePosted),
+		txnSub("chat.ThreadMoved -> messaging: the copies of channel_id (M1-62)", m.MessagingSubscribers.OnThreadMoved),
+		txnSub("chat.ThreadMoved -> sync: the copies of channel_id (M1-62)", m.SyncSubscribers.OnThreadMoved),
+		// After messaging and sync, so the move locks thread, messages, the rows of sync, then
+		// message_attachments (03 section 6.3, brief M3-07 note 8).
+		txnSub("chat.ThreadMoved -> files: the copies message_attachments.channel_id (M3-07)", m.FilesSubscribers.OnThreadMoved),
+		txnSub("chat.ChannelArchived -> notify: the preferences of the archived target (M3-18)", m.NotifySubscribers.OnChannelArchived),
+		txnSub("chat.SpaceArchived -> notify: the preferences of the archived target (M3-18)", m.NotifySubscribers.OnSpaceArchived),
+		// The end of a purge removes the notification preferences of the purged item (D-DEL-SRV-10 c, AUD-Q11/25).
+		txnSub("chat.ContentPurged -> notify: the preferences of the purged item (AUD-Q11/25)", m.NotifySubscribers.OnContentPurged),
+		txnSub("messaging.MessagePosted -> runs: the acceptance of a triggering message, after sync (M2-05)", m.RunsAcceptor.OnMessagePosted),
+		// The automatic following of notify, after the subscribers of sync and runs (13 3.2, M3-19).
+		txnSub("messaging.MessagePosted -> notify: the automatic following (M3-19)", m.NotifySubscribers.OnMessagePosted),
+		txnSub("chat.ChannelArchived -> apps: the incoming webhooks of the channel (M2-27)", m.AppsArchive.OnChannelArchived),
+		// The revocation and the disabled agent end or stop the affected runs in the same
+		// transaction (R-SY-11, 09 2.1; M2-09).
+		txnSub("kernel.AccessChanged -> runs: the runs of a revoked principal (M2-09)", m.RunsAcceptor.OnAccessChanged),
+		txnSub("agents.AgentDisabled -> runs: the runs of a disabled agent (M2-09, 02 section 4.3)", m.RunsAcceptor.OnAgentDisabled),
+		// A deleted space, channel or thread cancels its active runs in the same transaction (05
+		// space.delete, channel.delete, thread.delete; D-DEL-7).
+		txnSub("chat.ContentDeleted -> runs: the active runs of deleted content (D-DEL-7)", m.RunsAcceptor.OnContentDeleted),
+		// A channel that becomes read-only cancels its active runs in the same transaction (05
+		// channel.read_only.set, 22 13.4; M8-03).
+		txnSub("chat.ChannelReadOnlySet -> runs: the active runs of a read-only channel (M8-03)", m.RunsAcceptor.OnChannelReadOnlySet),
+		txnSub("kernel.AccessChanged -> terminal: the terminal sessions of a revocation (M2-46)", m.TerminalSubscribers.OnAccessChanged),
+		txnSub("identity.DeviceRevoked -> terminal: the terminal sessions of a revoked device (M2-46)", m.TerminalSubscribers.OnDeviceRevoked),
+		txnSub("identity.SessionEnded -> terminal: the terminal sessions of an ended session (M2-46)", m.TerminalSubscribers.OnSessionEnded),
+		txnSub("messaging.MessageDeleted -> runs: the open follow-up and the components of a deleted card (M2-11, M2-15)",
+			m.RunsAcceptor.OnMessageDeleted),
+		// The transaction that makes the last attachment final writes the held agent.invocation
+		// (04 section 15.3 point 1, D-K-G6).
+		txnSub("files.FileFinalized -> runs: the release of held agent invocations (M3-07)", m.RunsAcceptor.OnFileFinalized),
+		// A report that creates or replaces the session row of a run attaches it to the run and,
+		// on fail open, writes the system line.
+		txnSub("agents.SessionAttached -> runs: the session row of a run (M2-12)", m.RunsAcceptor.OnSessionAttached),
+		// The end of a session and the revocation of a device deactivate their push registrations
+		// in the revoking transaction, after the subscribers identity itself needs (13 6.4 and
+		// 7.3; M3-22 design note 7).
+		txnSub("identity.SessionEnded -> notify: the push registrations of an ended session (M3-22)", m.NotifySubscribers.OnSessionEnded),
+		txnSub("identity.DeviceRevoked -> notify: the push registrations of a revoked device (M3-22)", m.NotifySubscribers.OnDeviceRevoked),
+		// The job billing.reconcile publishes the reconciled totals; runs sets its cost columns
+		// and hands the session totals to agents (M2-28 design note 7).
+		txnSub("billing.CostsReconciled -> runs: the reconciled totals of runs and sessions (M2-28)", m.RunsAcceptor.OnCostsReconciled),
+		// A disabled agent leaves the status page in the same transaction (M7-09).
+		txnSub("agents.AgentDisabled -> status: the components of a disabled agent (M7-09)", m.StatusSubscribers.OnAgentDisabled),
+	}
 }
 
 // errNoAppsArchive reports Modules without the archive subscriber of apps: an archived channel

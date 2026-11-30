@@ -281,4 +281,97 @@ void main() {
     expect(find.byKey(const ValueKey('update.dialog')), findsOneWidget);
     expect(changed, 0);
   });
+
+  void seedEventsSubscription() {
+    repository.subscriptionsByApp['app-repo-bridge'] = [
+      AppSubscription(
+        id: 'sub-events',
+        url: 'https://bridge.example.com/hooks/events',
+        eventTypes: const ['message.created'],
+        state: SubscriptionState.active,
+        consecutiveFailures: 0,
+        signatureSchemes: const ['v1a'],
+        signingKeyKid: 'whk-2026-10',
+        createdAt: DateTime.utc(2026, 10, 18, 9),
+      ),
+    ];
+  }
+
+  Future<void> updateTo(WidgetTester tester, String eventsUrl) async {
+    repository.stepUpFresh = true;
+    files = [_file(repoBridgeManifest(version: '1.2.1', eventsUrl: eventsUrl))];
+    await page(tester);
+    await tap(tester, 'appPage.update');
+    await tap(tester, 'update.pick');
+    await tester.enterText(find.byKey(const ValueKey('update.reason')), 'Move');
+    await tester.pump();
+  }
+
+  testWidgets('a new events_url names the subscription on the old address '
+      'and moves it', (tester) async {
+    seedEventsSubscription();
+    await updateTo(tester, 'https://bridge.example.com/hooks/v2');
+    expect(
+      textOf(tester, 'update.diff'),
+      contains(
+        '1 subscription still delivers to the old address '
+        'https://bridge.example.com/hooks/events',
+      ),
+    );
+    expect(
+      textOf(tester, 'update.diff'),
+      contains('Subscription for message.created'),
+    );
+    expect(box(tester, 'update.moveSubs').value, isTrue);
+    await tap(tester, 'update.submit');
+
+    expect(repository.calls, [
+      'upgradeManifest app-repo-bridge 1.2.1 messages:write,commands:write,'
+          'messages:read message.created Move',
+      'updateSubscription sub-events https://bridge.example.com/hooks/v2   '
+          'rotate=false',
+    ]);
+    expect(find.byKey(const ValueKey('update.dialog')), findsNothing);
+  });
+
+  testWidgets('without "Move them" the subscription keeps its address', (
+    tester,
+  ) async {
+    seedEventsSubscription();
+    await updateTo(tester, 'https://bridge.example.com/hooks/v2');
+    await tap(tester, 'update.moveSubs');
+    await tap(tester, 'update.submit');
+    expect(repository.calls, hasLength(1));
+    expect(repository.calls.single, startsWith('upgradeManifest'));
+  });
+
+  testWidgets('a refused move names the subscription; Update then moves '
+      'without updating again', (tester) async {
+    seedEventsSubscription();
+    await updateTo(tester, 'https://relay.example.com/hooks/events');
+    await tap(tester, 'update.submit');
+    expect(
+      textOf(tester, 'update.failure'),
+      contains(
+        'The update is saved, but the subscription for message.created '
+        'could not be moved',
+      ),
+    );
+    expect(find.byKey(const ValueKey('update.dialog')), findsOneWidget);
+    await tap(tester, 'update.submit');
+    expect(
+      repository.calls.where((c) => c.startsWith('upgradeManifest')),
+      hasLength(1),
+    );
+    expect(
+      repository.calls.where((c) => c.startsWith('updateSubscription')),
+      hasLength(2),
+    );
+  });
+
+  testWidgets('the same events_url offers no move', (tester) async {
+    seedEventsSubscription();
+    await updateTo(tester, 'https://bridge.example.com/hooks/events');
+    expect(find.byKey(const ValueKey('update.moveSubs')), findsNothing);
+  });
 }

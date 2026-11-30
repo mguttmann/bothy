@@ -63,6 +63,7 @@ void main() {
     GrantWizard(
       repository: repository,
       target: repository.hostsById['build']!.target,
+      timeZone: 'UTC',
       clock: testClock,
       debounce: Duration.zero,
     ),

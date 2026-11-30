@@ -110,7 +110,8 @@ the server never reads groups and never changes memberships at a login of that p
   `"groups_claim": "groups"`.
 - **Mapping.** The owner creates one group per claim value with `createGroup`, `source:
   oidc_claim`, the `provider_id` of the provider and the claim value (the Entra object ID) as
-  `external_ref`, and gives that group its grants. Claim values without such a group are ignored;
+  `external_ref`, and gives that group its grants. In the desktop app and the console this is
+  "Create group" under Groups with "From login provider", the provider and the claim value. Claim values without such a group are ignored;
   the server never creates a group by itself. A group belongs to its provider: another provider
   with the same claim value never touches it.
 - **At every login** of the provider the memberships of the person in its claim groups follow the

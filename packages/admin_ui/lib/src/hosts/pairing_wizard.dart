@@ -152,6 +152,7 @@ class _PairingWizardState extends State<PairingWizard>
   bool _fellBack = false;
   int? _attemptsLeft;
   String? _mismatch;
+  String? _prefixFormat;
   ApiProblem? _i6;
   String? _sessionProblem;
   HostLlmLogin? _login;
@@ -337,6 +338,7 @@ class _PairingWizardState extends State<PairingWizard>
     setState(() {
       _i6 = null;
       _sessionProblem = null;
+      _prefixFormat = null;
     });
     AdminHost? confirmed;
     // Exactly the complete rows step 3 shows (brief Design note 1).
@@ -389,6 +391,28 @@ class _PairingWizardState extends State<PairingWizard>
         return null;
       } on SelfActionFailed catch (e) {
         final p = e.problem;
+        // The server judges the prefix length (`terminal.fingerprint_confirm_chars`, 24 3.2).
+        final format = p?.code == 'validation_failed'
+            ? p!.errors
+                  .where(
+                    (x) =>
+                        x.pointer == '/fingerprint_prefix' &&
+                        x.code == 'invalid_format',
+                  )
+                  .firstOrNull
+            : null;
+        if (format != null) {
+          if (mounted) {
+            setState(
+              () => _prefixFormat = [
+                l.hostFingerprintInvalidFormat,
+                // The server's short English detail, unchanged (D-M2-24-3).
+                if (format.detail case final d? when d.isNotEmpty) d,
+              ].join(' '),
+            );
+          }
+          return null;
+        }
         if (p?.code == 'i6_violation') {
           if (mounted) setState(() => _i6 = p);
           return null;
@@ -549,6 +573,7 @@ class _PairingWizardState extends State<PairingWizard>
           controller: _prefix,
           attemptsRemaining: _attemptsLeft,
           mismatchText: _mismatch,
+          formatText: _prefixFormat,
         ),
         const SizedBox(height: DsSpace.s16),
         LlmLoginChoice(

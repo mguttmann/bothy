@@ -13,18 +13,18 @@ import 'dart:typed_data';
 import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 
-import '../apps/manifest_picker.dart' show PickedFile;
-import '../audit/audit_repository.dart';
-import '../import/import_repository.dart';
-import '../stats/stats_source.dart';
-import '../status/status_repository.dart';
 import 'access_repository.dart';
 import 'agents_repository.dart';
 import 'apps_repository.dart';
+import 'audit_repository.dart';
 import 'hosts_repository.dart';
+import 'import_repository.dart';
 import 'instance_repository.dart';
+import 'picked_file.dart';
 import 'request_keys.dart';
 import 'self_repository.dart';
+import 'stats_source.dart';
+import 'status_repository.dart';
 
 /// The state of a person (`UserStatus`).
 enum AdminPersonStatus {
@@ -39,6 +39,10 @@ enum AdminPersonStatus {
 
   /// Deleted.
   deleted,
+
+  /// A state of a newer server this build does not know; shown as unknown, never read as
+  /// another state (06 additive enums, issue #1206).
+  unknown,
 }
 
 /// One person as the administration shows it (`User`).
@@ -330,6 +334,14 @@ abstract interface class AdminRepository
   /// One person (`getUser`).
   Future<AdminPerson> person(String userId);
 
+  /// Changes the display name of another person [userId] to [displayName] (`updateUser`,
+  /// 05 `user.update` with step-up).
+  Future<AdminPerson> updatePerson(
+    String userId, {
+    required String displayName,
+    required String purpose,
+  });
+
   /// Creates a person (`createUser`); with [localAccount] the answer carries the enrollment
   /// code of the first login, shown once.
   Future<PersonCreated> createPerson({
@@ -430,11 +442,15 @@ abstract interface class AdminRepository
   /// One group (`getGroup`).
   Future<AdminGroup> group(String groupId);
 
-  /// Creates a group (`createGroup`).
+  /// Creates a group (`createGroup`). With [providerId] and [externalRef] the group has the
+  /// source `oidc_claim`: the group claim value [externalRef] of the login provider
+  /// [providerId] manages its members (08 3.4); without them it is a local group.
   Future<AdminGroup> createGroup(
     String name, {
     required String description,
     required String purpose,
+    String? providerId,
+    String? externalRef,
   });
 
   /// Renames [groupId] (`updateGroup`).
@@ -1139,6 +1155,16 @@ final class ApiAdminRepository implements AdminRepository {
   Future<int> openSessions(String hostId) => _hosts.openSessions(hostId);
 
   @override
+  Future<List<AdminTerminalSession>> terminalSessions(String hostId) =>
+      _hosts.terminalSessions(hostId);
+
+  @override
+  Future<void> closeTerminalSession(
+    String sessionId, {
+    required String reason,
+  }) => _hosts.closeTerminalSession(sessionId, reason: reason);
+
+  @override
   Future<AdminComputerSession?> liveComputerSession(String hostId) =>
       _hosts.liveComputerSession(hostId);
 
@@ -1227,6 +1253,7 @@ final class ApiAdminRepository implements AdminRepository {
         AdminPersonStatus.active => UserStatus.active,
         AdminPersonStatus.disabled => UserStatus.disabled,
         AdminPersonStatus.deleted => UserStatus.deleted,
+        AdminPersonStatus.unknown => throw ArgumentError.value(status),
       },
     )).data!;
     return AdminPage([
@@ -1237,6 +1264,22 @@ final class ApiAdminRepository implements AdminRepository {
   @override
   Future<AdminPerson> person(String userId) =>
       _call(() async => _person((await _users.getUser(userId: userId)).data!));
+
+  @override
+  Future<AdminPerson> updatePerson(
+    String userId, {
+    required String displayName,
+    required String purpose,
+  }) => _call(
+    () async => _person(
+      (await _users.updateUser(
+        userId: userId,
+        userUpdate: UserUpdate((b) => b..displayName = displayName),
+        idempotencyKey: _newKey(),
+        extra: _purpose(purpose),
+      )).data!,
+    ),
+  );
 
   @override
   Future<PersonCreated> createPerson({
@@ -1520,11 +1563,17 @@ final class ApiAdminRepository implements AdminRepository {
     String name, {
     required String description,
     required String purpose,
+    String? providerId,
+    String? externalRef,
   }) => _call(() async {
+    final fromProvider = providerId != null && externalRef != null;
     final body = GroupCreate(
       (b) => b
         ..name = name
-        ..description = description.isEmpty ? null : description,
+        ..description = description.isEmpty ? null : description
+        ..source_ = fromProvider ? GroupSource.oidcClaim : null
+        ..providerId = fromProvider ? providerId : null
+        ..externalRef = fromProvider ? externalRef : null,
     );
     return _group(
       (await _keys.run(
@@ -1687,7 +1736,8 @@ final class ApiAdminRepository implements AdminRepository {
       UserStatus.pending => AdminPersonStatus.pending,
       UserStatus.disabled => AdminPersonStatus.disabled,
       UserStatus.deleted => AdminPersonStatus.deleted,
-      _ => AdminPersonStatus.active,
+      UserStatus.active => AdminPersonStatus.active,
+      _ => AdminPersonStatus.unknown,
     },
     isOwner: u.isOwner,
     createdAt: u.createdAt,
