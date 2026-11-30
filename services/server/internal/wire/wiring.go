@@ -59,11 +59,10 @@ type part struct {
 type restoreMembership int
 
 const (
-	restoreUnstated restoreMembership = iota
 	// restoreRuns: the part builds a module or a dependency the restored database needs (the
 	// secrets, the pool, the schema and the module steps up to privacy); a role condition (when)
 	// still applies, and roleRestore is neither api nor worker.
-	restoreRuns
+	restoreRuns restoreMembership = iota + 1
 	// restoreSkips: the part belongs to a serving process (telemetry, the listeners, the routes,
 	// the log tail, River, the consumers, readiness).
 	restoreSkips
@@ -162,6 +161,11 @@ func checkParts(parts []modulePart) error {
 		}
 		done[p.step] = true
 	}
+	return checkRestoreStated(parts)
+}
+
+// checkRestoreStated reports the first part that states neither restoreRuns nor restoreSkips.
+func checkRestoreStated(parts []modulePart) error {
 	for _, p := range parts {
 		if p.restore != restoreRuns && p.restore != restoreSkips {
 			return fmt.Errorf("wire: the part of module %q at order %d does not state whether it runs in bothy restore finalize (restore)", p.module, p.order)
