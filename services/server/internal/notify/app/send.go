@@ -37,6 +37,11 @@ type prepared struct {
 //     is above 0, and a row that was deactivated while the request ran stays as it is and is not
 //     retried (docs/decisions.d/AUD-srv-notify-01.md AUD-SN01/1 and AUD-SN01/2).
 //
+// After the commit of step 3 it counts bothy.push.sent and, for an accepted push,
+// bothy.push.handoff.duration: the time from DueAt (t0 of 13 section 9) to the answer (t1), per
+// provider and kind (srv-notify-3). A paused answer is retried at the end of the pause like any
+// retry (srv-notify-4).
+//
 // A skip ends the job without error. A crash between steps 2 and 3 runs the job again, so a push
 // may reach a device twice with the same nid; the app replaces by thread (at least once, one nid
 // per hint).
@@ -60,6 +65,7 @@ func (p *Push) Send(ctx context.Context, job PushJob) error {
 	if err != nil {
 		return err
 	}
+	t1 := p.d.Clock.Now()
 	p.d.Metrics.SendDuration(ctx, pr.reg.Provider, elapsed)
 	var outcome string
 	var expired bool
@@ -72,6 +78,10 @@ func (p *Push) Send(ctx context.Context, job PushJob) error {
 		return err
 	}
 	p.d.Metrics.Sent(ctx, pr.reg.Provider, outcome)
+	if outcome == domain.OutcomeAccepted {
+		// t1 minus t0 of 13 section 9: from the planned send time to the accepted answer.
+		p.d.Metrics.Handoff(ctx, pr.reg.Provider, string(job.Kind), t1.Sub(job.DueAt))
+	}
 	p.measureSent(pr.reg.Provider, outcome)
 	if expired {
 		p.d.Metrics.Skipped(ctx, skipReasonExpired)

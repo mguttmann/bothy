@@ -43,7 +43,13 @@ connections.
   (the only package of the server that imports it), one reader, one writer and one deadline
   goroutine per connection, the frame codec on the generated `Gateway*` types of `api/rest`
   (`TestDecode_EveryPropertyReachesTheFrame` holds that every property of a body schema of an
-  enabled op reaches the frame of `app`), the span `gateway.connect`.
+  enabled op reaches the frame of `app`), the span `gateway.connect` from the upgrade to `ready` or
+  `resumed` (the server span of the upgrade request ends with the upgrade) and a root span
+  `gateway.op <op>` with a link to it for every later op (signals.md 5.2, AUD-Q12). The
+  catch-up runner and the runner of an agent consumer, which identify or resume starts inside
+  `gateway.connect`, leave its span (`app.RunnerSpans.Detach`, implemented by `ws.RunnerSpans`)
+  and read every page in a root span `gateway.catchup` linked to it, so no page read and no
+  database span of the connection's lifetime hangs below `gateway.connect`.
 - `app/metrics.go`, `adapters/otelmetrics/` (M1-68): the outbound port `Metrics` and its
   implementation with the declarations of the metric registry, see "Metrics".
 - `adapters/wstest/`: the gateway test harness, the only WebSocket client of the tests (`Dial`,
@@ -140,16 +146,20 @@ the durable dispatch of the hub, and serves the REST windows of `pollAgentEvents
 source port `agents.ConsumerFeed`, which it implements.
 
 - Identify and resume: the client `cursor` and `sync_epoch` of an agent are ignored. Under a
-  per-process lock per consumer the engine saves the acknowledgement of an older connection of the
+  per-process lock per consumer (it leaves the engine with its last user) the engine saves the acknowledgement of an older connection of the
   consumer in this process, takes the consumer over with `agents.Consumers.Take` (holder = the
-  gateway session; the first connection creates the cursor at `ready.head_seq`), closes the older
+  gateway session; the first connection creates the cursor at `ready.head_seq`; a further name of an
+  agent at `agent.max_consumers` closes with `4018` and the reason `consumer_limit_reached`, 04 15.1
+  item 6), closes the older
   connection with `4015 consumer_replaced` (not resumable, so its `resume` gets `4006`), drops a
   REST window of the consumer and starts the runner. A `resume` keeps the holder and continues from
   the acknowledgement held in the session; its older connection closes with `4015`.
 - Runner: one goroutine per consumer connection reads pages after the window's position up to the
   hub position (`Hub.Position`, the highest seq the log tail passed through `Observe` and
   `Dispatch`), in filter mode with the rights version read once per page, and is woken by the hub
-  after each event, by an `ack` and by the ack deadline. The window (`domain.ConsumerWindow`)
+  after each event whose candidates hold the agent (the indices of delivery; a `channel.created`
+  adds its channel to them, as admission does for people) and after every
+  `sync.cursor_advance_every` events, by an `ack` and by the ack deadline (AUD-Q12). The window (`domain.ConsumerWindow`)
   holds at most `agent.max_inflight_events` unacknowledged dispatches, redelivers from
   `acked_seq + 1` with `redelivered: true` after `agent.ack_timeout`, sends `cursor` after each
   backlog page with skipped numbers, `catchup.complete {head_seq}` once it reaches the head of
@@ -170,7 +180,9 @@ source port `agents.ConsumerFeed`, which it implements.
   `AcceptAck` authorizes and checks the bounds, the window takes it, nothing is written at once;
   errors answer `error` and keep the connection, a revoked credential closes with `4012`.
 - Saving: `ConsumerEngine.Run` saves every held acknowledgement above its saved value each
-  `agent.ack_persist_interval` and drops REST windows idle for `sync.resume_window`; a detach or
+  `agent.ack_persist_interval`, writes a held cursor at least every `sync.resume_window` (so the
+  cleanup of idle cursors in `retention.security` never reaches it) and drops REST windows idle
+  for `sync.resume_window`; a detach or
   close of any kind and step 3 of the shutdown (before `4013`) save at once. A save that finds
   another holder closes with `4015`.
 - `access.changed` revalidates, re-indexes and purges agent sessions as for people; the purge also
@@ -298,8 +310,8 @@ coalescer `app.Coalescer` (`app/runpatches.go`), which `internal/wire` binds wit
 
 ### Op `run.update`
 
-The handler is `app/runupdate.go`, registered when `Deps.Runs` is set (the `runs` use case
-`runs.Runs.Patch`, the same as REST `patchRun`):
+The handler is `app/runupdate.go` over `Deps.Runs` (the `runs` use case `runs.Runs.Patch`, the
+same as REST `patchRun`):
 
 1. `rl.agent_runtime` keyed by the agent before anything else; exhausted answers
    `error {op: "run.update", code: "rate_limited", detail: "retry_after=<seconds>", ref}`.
@@ -372,14 +384,18 @@ docs/spec/02-architecture.md 11.6 and 16, docs/decisions.d/M7-17.md.
   `agents` and closes it with `4015` when the row is gone.
 - Shared presence: `app.PresenceWriter` writes `Hub.PresenceRows` (one row per counted
   connection, the rule of "Presence for the hint decision") into `gateway_presence` every
-  `cluster.presence_flush_interval` (an upsert with a fresh `updated_at`, the delete of ended
-  rows and of every node's rows older than `cluster.presence_ttl`), flushes once more
+  `cluster.presence_flush_interval`: it refreshes the node row in `gateway_presence_nodes`,
+  upserts only the rows new or changed since its last successful flush and deletes the ended
+  ones; all its rows when the node row was missing (first flush, a crash of the database) and
+  every `app.FullFlushEvery` flushes; the node rows older than `cluster.presence_ttl` go with the
+  rows of their nodes (AUD-Q12). It flushes once more
   when a connection ends (`Hub.OnConnectionGone`, at most once per `KickGap`, a quarter of the
   interval; AUD-Q01/4) and deletes the node's rows
   in its stop step; a failed write is logged and counted
   (`bothy.gateway.presence.write_failures`). `adapters/postgres` holds the store, the
   table-backed `presence.View` (`PresenceView`, the newest fresh row per device) and the
-  `pg_notify` sender.
+  `pg_notify` sender. The view joins the node row and counts a row without one (a node of an older
+  version during a rolling update) while its own `updated_at` is fresh.
 - Wiring (`internal/wire/gateway_cluster.go`, `GatewayPlan`): role `all` with `single` runs none
   of it; role `api` always listens and writes presence and sends signals with `multi`; role
   `worker` reads the table and sends hints; role `all` with `multi` does everything.
@@ -406,6 +422,8 @@ adapter.
 | `bothy.gateway.outbound.dropped` | `slow_consumer`: at a 4014 close the live buffer of the hub, the outbound queue of the adapter and the frame that did not fit or missed `gateway.write_timeout`; `patch_replaced_by_snapshot`: each `run.updated` frame of the coalescer that did not fit the outbound queue (M2-10) |
 | `bothy.delivery.duration` | after the successful write of a live dispatch (hub phase `live`, durable and ephemeral), from `occurred_at`; catch-up and its flush are not measured |
 | `bothy.event.fanout.lag` | `Hub.FanoutLag`: the sink of the log tail announces each batch (`Hub.Known`) before `Dispatch`; the lag is now minus the time the oldest batch not fully distributed became known, 0 when everything is distributed |
+| `bothy.gateway.dispatch.duration` | each `Hub.Dispatch` of a durable event, with the candidates, `sync.Admit` of each and the queueing (AUD-Q12) |
+| `bothy.gateway.connections`, `bothy.gateway.outbound.queued`, `bothy.gateway.sessions`, `bothy.gateway.consumer.connections`, `bothy.gateway.consumer.rest_windows`, `bothy.gateway.livebox.runs`, `bothy.gateway.livebox.snapshots_pending` | gauges at each collection (`otelmetrics.RegisterGauges`, AUD-Q12): `Hub.Phases`, `ws.Handler.Queued` (a counter the queues of every connection keep), `Sessions.Len`, `ConsumerEngine.Len`, `Coalescer.Pending` |
 
 ## Ops
 
@@ -506,6 +524,7 @@ resumable for `sync.resume_window`; the sweeper runs every `sync.resume_window`.
 `sync.typing_ttl`, `sync.event_payload_max_bytes`, `ratelimit.rl.read.per_minute`,
 `ratelimit.rl.read.burst`, `ratelimit.rl.typing.per_minute`, `ratelimit.rl.typing.burst`,
 `agent.ack_timeout`, `agent.ack_persist_interval`, `agent.max_inflight_events`,
+`agent.max_consumers` (through `agents.Consumers.Take`, AUD-Q12),
 `ratelimit.rl.agent_runtime.per_minute`, `ratelimit.rl.agent_runtime.burst`,
 `sync.run_patch_coalesce_interval` (M2-10), `cluster.mode`, `cluster.presence_flush_interval`,
 `cluster.presence_ttl` (M7-17); the DPoP windows
@@ -527,9 +546,10 @@ instance row, the threads of chat and the hub, which is also the process's `Ephe
 
 ## Tables
 
-`gateway_presence` (03-data-model.md, section 4.16, R-DM-51; built by M7-17).
+`gateway_presence` (03-data-model.md, section 4.16, R-DM-51; built by M7-17) and
+`gateway_presence_nodes` (03 4.16, AUD-Q12).
 
-Only this module writes and reads this table via SQL (03-data-model.md, principle 12); for everything else it reads through the ports of other modules.
+Only this module writes and reads these tables via SQL (03-data-model.md, principle 12); for everything else it reads through the ports of other modules.
 
 ## Personal data
 

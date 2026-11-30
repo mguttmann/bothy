@@ -461,4 +461,39 @@ void main() {
       expect(created.single.expiresAt, DateTime.utc(2027, 3, 31, 22));
     },
   );
+
+  testWidgets('a last day in the past is refused with a message', (
+    tester,
+  ) async {
+    await samOnCampaigns(tester);
+    await tap(tester, 'level.write');
+    await type(tester, 'wizard.reason', 'Campaign work');
+    final asked = repository.previews.length;
+
+    // testClock is 2026-10-17 09:00 UTC (11:00 in Berlin): the 16th is over.
+    await type(tester, 'wizard.until', '2026-10-16');
+    expect(find.text('Pick today or a later day.'), findsOneWidget);
+    expect(repository.previews, hasLength(asked), reason: 'no request');
+
+    await type(tester, 'wizard.until', '2026-10-17');
+    expect(find.text('Pick today or a later day.'), findsNothing);
+    expect(
+      repository.previews.last.expiresAt,
+      DateTime.utc(2026, 10, 17, 22),
+      reason: 'the grant holds through the 17th in Berlin',
+    );
+
+    await tap(tester, 'wizard.until.pick');
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('31'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('wizard.until')))
+          .controller!
+          .text,
+      '2026-10-31',
+    );
+  });
 }

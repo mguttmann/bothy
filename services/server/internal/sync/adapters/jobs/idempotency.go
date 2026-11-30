@@ -41,8 +41,8 @@ func (h CleanupHandler) Work(ctx context.Context, _ jobs.Job[IdempotencyCleanup]
 }
 
 // RegisterIdempotencyCleanup adds the handler on queue maintenance and the periodic job every
-// interval (sync.idempotency_cleanup_interval, 02 "Job catalogue"); only the roles worker and all
-// run it. The error is the first rejected registration or an interval that is not positive.
+// interval (sync.idempotency_cleanup_interval, 02 "Job catalogue") and at the start of a leader
+// (RunOnStart, platform/jobs README rule 8); only the roles worker and all run it. The error is the first rejected registration or an interval that is not positive.
 func RegisterIdempotencyCleanup(reg *jobs.Registry, c Cleaner, interval time.Duration) error {
 	if interval <= 0 {
 		return errors.New("sync: sync.idempotency_cleanup_interval must be positive")
@@ -50,5 +50,5 @@ func RegisterIdempotencyCleanup(reg *jobs.Registry, c Cleaner, interval time.Dur
 	if err := jobs.Register[IdempotencyCleanup](reg, CleanupHandler{Cleanup: c}, jobs.HandlerOptions{Queue: jobs.QueueMaintenance}); err != nil {
 		return err
 	}
-	return reg.AddPeriodic(jobs.PeriodicJob{Args: IdempotencyCleanup{}, Interval: interval})
+	return reg.AddPeriodic(jobs.PeriodicJob{Args: IdempotencyCleanup{}, Interval: interval, RunOnStart: true})
 }

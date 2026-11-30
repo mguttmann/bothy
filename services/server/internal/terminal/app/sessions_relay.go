@@ -107,3 +107,9 @@ func (s *Service) RelayEnd(ctx context.Context, id ids.ID, reason domain.CloseRe
 func (s *Service) RelayUnpaired(ctx context.Context, side domain.Side) {
 	s.relayMetrics().RelayUnpaired(ctx, side)
 }
+
+// RelayCallbackFailed counts bothy.terminal.relay.callback_failures once with the callback
+// (srv-terminal-4).
+func (s *Service) RelayCallbackFailed(ctx context.Context, callback string) {
+	s.relayMetrics().RelayCallbackFailed(ctx, callback)
+}

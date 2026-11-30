@@ -133,7 +133,7 @@ class FakeRuntime:
         self.stop_event(thread_id).set()
 
     async def resolve_callback(
-        self, card: OpenCard, custom_id: str, values: Mapping[str, Any], operator: UUID
+        self, card: OpenCard, custom_id: str, values: Mapping[str, Any]
     ) -> str | None:
         label = cards.chosen_label(card, custom_id, values)
         self.resolved.append((custom_id, str(label)))
@@ -330,6 +330,8 @@ async def rig(
         stages=stages,
     )
     rt._events = handler
+    # As the platform does before the loop starts: the first determination of the mode.
+    await handler.refresh_detection()
     config = AdapterConfig(
         base_url=server.base_url,
         instance_id=server.instance_id,

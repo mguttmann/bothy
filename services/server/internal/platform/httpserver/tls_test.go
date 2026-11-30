@@ -25,6 +25,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/platform/httpserver"
+	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics/metricstest"
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 )
@@ -396,5 +397,82 @@ func TestTLS_RotationRetriesTimeDependentFailure(t *testing.T) {
 	}
 	if n := strings.Count(logs.String(), `"level":"ERROR"`); n != 1 {
 		t.Fatalf("want one error line, got %d:\n%s", n, logs.String())
+	}
+}
+
+// TestTLS_ExpiringLeafWarnsAndShowsInTheGauge holds #1375: the gauge
+// bothy.tls.certificate.expiry.timestamp carries the NotAfter of the leaf in use and follows a
+// rotation, and a leaf with less than httpserver.CertExpiryWarning left logs one warning per pair
+// of versions, however many handshakes see it, without any PEM content.
+func TestTLS_ExpiringLeafWarnsAndShowsInTheGauge(t *testing.T) {
+	t.Parallel()
+	var logs syncBuffer
+	log := slog.New(slog.NewJSONHandler(&logs, nil))
+	ca := newTestCA(t)
+	start := time.Now()
+	first := start.Add(30 * 24 * time.Hour).Truncate(time.Second)
+	chain, key := ca.leaf(t, leafOpts{serial: 100, host: "127.0.0.1", notAfter: first})
+	f := newTLSFixture(t, chain, key, "https://127.0.0.1:8443", log)
+	f.cfg.Clock = f.clock
+	mp, reader := metricstest.Provider(t)
+	f.cfg.MeterProvider = mp
+	ln := f.listen(t, log)
+	serial := func() int64 {
+		t.Helper()
+		st, err := handshake(t, ln.Addr().String(), &tls.Config{RootCAs: ca.pool})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.PeerCertificates[0].SerialNumber.Int64()
+	}
+	expiry := func() int64 {
+		t.Helper()
+		ps := metricstest.Points(metricstest.Find(t, reader, "bothy.tls.certificate.expiry.timestamp"))
+		if len(ps) != 1 {
+			t.Fatalf("expiry points %+v, want one", ps)
+		}
+		return int64(ps[0].Value)
+	}
+	warnings := func() int { return strings.Count(logs.String(), httpserver.LogCertificateExpiring) }
+
+	serial()
+	if got := expiry(); got != first.Unix() {
+		t.Fatalf("expiry %d, want the NotAfter %d", got, first.Unix())
+	}
+	if n := warnings(); n != 0 {
+		t.Fatalf("a leaf with 30 days left warned:\n%s", logs.String())
+	}
+
+	// Inside the warning distance: one warning, however many handshakes.
+	f.clock.Advance(30*24*time.Hour - httpserver.CertExpiryWarning + time.Hour)
+	for range 3 {
+		if got := serial(); got != 100 {
+			t.Fatalf("serial %d, want 100", got)
+		}
+	}
+	if n := warnings(); n != 1 {
+		t.Fatalf("want one warning, got %d:\n%s", n, logs.String())
+	}
+
+	// A rotated leaf moves the gauge; one that is again close to its end warns again.
+	second := f.clock.Now().Add(5 * 24 * time.Hour).Truncate(time.Second)
+	chain2, key2 := ca.leaf(t, leafOpts{serial: 200, host: "127.0.0.1", notAfter: second})
+	f.write(t, "tls_cert", chain2)
+	f.write(t, "tls_key", key2)
+	f.clock.Advance(2 * time.Minute)
+	for range 2 {
+		if got := serial(); got != 200 {
+			t.Fatalf("after the rotation: serial %d, want 200", got)
+		}
+	}
+	if got := expiry(); got != second.Unix() {
+		t.Fatalf("expiry %d after the rotation, want %d", got, second.Unix())
+	}
+	out := logs.String()
+	if n := warnings(); n != 2 || !strings.Contains(out, `"level":"WARN"`) || !strings.Contains(out, `"error.type":"tls_certificate_expiring"`) {
+		t.Fatalf("want a second warning for the new pair:\n%s", out)
+	}
+	if strings.Contains(out, "BEGIN") {
+		t.Fatalf("the log contains PEM content:\n%s", out)
 	}
 }

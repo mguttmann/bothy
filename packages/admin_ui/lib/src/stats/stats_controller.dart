@@ -11,9 +11,9 @@ import 'package:api_client/api_client.dart' as api;
 import 'package:flutter/foundation.dart';
 
 import '../data/self_repository.dart' show SelfActionFailed;
+import '../data/stats_source.dart';
 import 'stats_range.dart';
 import 'stats_sections.dart' show runTotal;
-import 'stats_source.dart';
 
 /// The answer of one query: its [value], or the [error] the source threw.
 final class StatsPart<T> {

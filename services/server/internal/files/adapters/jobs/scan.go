@@ -9,7 +9,7 @@
 // Example:
 //
 //	q := &jobs.Queue{}
-//	err := jobs.Register(reg, pass) // every role; worker and all run it
+//	err := jobs.Register(reg, pass, scanTimeout) // every role; worker and all run it
 //	q.Bind(rt.Inserter())
 package jobs
 
@@ -94,11 +94,13 @@ func (h Handler) Work(ctx context.Context, job jobs.Job[Scan]) error {
 	return nil
 }
 
-// Register adds files.scan on the queue files to reg (every role builds the same registry), with
-// no River job timeout: the pass bounds itself with file.scan.timeout, and River's default could
-// be shorter and cut the unit of work that follows (docs/DECISIONS.md D-M3-04-2).
-func Register(reg *jobs.Registry, pass Runner) error {
-	return jobs.Register[Scan](reg, Handler{Pass: pass}, jobs.HandlerOptions{Queue: jobs.QueueFiles, Timeout: -1})
+// Register adds files.scan on the queue files to reg (every role builds the same registry). The
+// pass bounds itself with timeout (file.scan.timeout), and River's default could be shorter and
+// cut the unit of work that follows (docs/DECISIONS.md D-M3-04-2), so the kind declares that
+// bound as its HandlerOptions.SelfBound: River's timeout lies one rescue horizon beyond it, and a
+// job whose worker died during a scan runs again (platform/jobs README rule 7).
+func Register(reg *jobs.Registry, pass Runner, timeout time.Duration) error {
+	return jobs.Register[Scan](reg, Handler{Pass: pass}, jobs.HandlerOptions{Queue: jobs.QueueFiles, SelfBound: timeout})
 }
 
 // Queue implements app.ScanQueue over jobs.Inserter.InsertTx. The use cases are built before the

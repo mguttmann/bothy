@@ -35,6 +35,9 @@ type Metrics interface {
 	// live connection, with the durability (durable, ephemeral) and the receiver's kind
 	// (bothy.delivery.duration).
 	Delivered(ctx context.Context, d time.Duration, durability, kind string)
+	// Dispatched records the time d Hub.Dispatch took for one durable event: the candidates, the
+	// admission of each and the queueing (bothy.gateway.dispatch.duration, AUD-Q12).
+	Dispatched(ctx context.Context, d time.Duration)
 }
 
 // The values the gateway records (signals.md 4.1 and 4.2).
@@ -77,6 +80,9 @@ func (NopMetrics) Dropped(context.Context, string, int) {}
 
 // Delivered implements Metrics.
 func (NopMetrics) Delivered(context.Context, time.Duration, string, string) {}
+
+// Dispatched implements Metrics.
+func (NopMetrics) Dispatched(context.Context, time.Duration) {}
 
 // orNop returns m, or NopMetrics when m is nil.
 func orNop(m Metrics) Metrics {

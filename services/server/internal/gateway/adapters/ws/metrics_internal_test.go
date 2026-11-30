@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"go.opentelemetry.io/otel/trace/noop"
-
 	"github.com/OWNER/bothy/services/server/internal/gateway/adapters/wstest"
 	"github.com/OWNER/bothy/services/server/internal/gateway/app"
 	"github.com/OWNER/bothy/services/server/internal/gateway/domain"
@@ -105,16 +103,24 @@ func TestGatewayMetrics_QueueDroppedAt4014(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("the writer did not take the first heartbeat_ack")
 	}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 2; i++ {
 		if err := c.Send("heartbeat", map[string]any{"last_seq": 0}); err != nil {
-			break
+			t.Fatal(err)
 		}
+	}
+	// bothy.gateway.outbound.queued counts the two frames the full queue holds (AUD-Q12).
+	testkit.Until(t, "two queued frames", func() bool { return s.h.Queued() == 2 })
+	if err := c.Send("heartbeat", map[string]any{"last_seq": 0}); err != nil {
+		t.Fatal(err)
 	}
 	if code, _, err := c.ExpectClose(ctx); err != nil || code != int(domain.CloseSlowConsumer) {
 		t.Fatalf("close %d %v", code, err)
 	}
 	if n, _ := m.snapshot(); n != 3 {
 		t.Errorf("dropped %d, want 3 (two queued and the one that did not fit)", n)
+	}
+	if n := s.h.Queued(); n != 0 {
+		t.Errorf("%d frames counted as queued after the close", n)
 	}
 }
 
@@ -170,8 +176,7 @@ func TestConnectionEndLogsOneLine(t *testing.T) {
 	h := &Handler{d: Deps{Log: slog.New(slog.NewJSONHandler(&buf, nil)), Clock: clk}}
 	started := clk.Now()
 	clk.Advance(90 * time.Second)
-	_, span := noop.NewTracerProvider().Tracer("test").Start(context.Background(), SpanName)
-	h.end(context.Background(), span, domain.CloseCode(4013), true, "user", started)
+	h.end(context.Background(), domain.CloseCode(4013), true, "user", started)
 	var line map[string]any
 	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
 		t.Fatalf("log %q: %v", buf.String(), err)

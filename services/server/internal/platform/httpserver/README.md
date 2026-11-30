@@ -210,7 +210,11 @@ and `TestIDT06_RequestsBeforeSetupGet503` in `internal/wire`.
   (cached for `secrets.cache_ttl`); a new pair of versions is validated and used, a broken one
   keeps the previous certificate, logs `TLS certificate rotation failed, keeping the previous
   certificate` once and is tried again at most once per `rotationRetry` (a leaf not yet valid heals
-  without a restart).
+  without a restart). The PEM texts are copied only for a pair of versions that is parsed.
+- Expiry: the gauge `bothy.tls.certificate.expiry.timestamp` carries the NotAfter of the leaf in
+  use and follows each rotation; with less than `CertExpiryWarning` left the server logs `TLS
+  certificate expires soon, rotate it` (Warn, `error.type` `tls_certificate_expiring`) once per
+  pair of versions, and the alert `BothyTLSCertificateExpiring` fires at the same distance (#1375).
 - The internal listener has no peer filter and stays plaintext (R-SE-09); it is never published.
 - Not supported on purpose: PROXY protocol, h2c, Unix socket listeners for the public API.
 - HSTS: `Strict-Transport-Security: max-age=<http.hsts_max_age in seconds>` on every response of
@@ -281,7 +285,7 @@ operation ID must be in it. A handler that sends JSON `null` fails the test unle
 | `problem.go` | `WriteProblem` and the error mapping |
 | `idempotency.go` | `StageIdempotency`: fingerprint, unit of work, replay, buffered response |
 | `setupgate.go` | `SetupGate`, `SetupState`, `SetupStateFunc`, `RouteLookup`, `MuxLookup` (M1-37) |
-| `validate.go` | `Validator` (libopenapi-validator) and the FieldError mapping |
+| `validate.go` | `Validator` (libopenapi-validator) and the FieldError mapping; member names of `required` and `additionalProperties` come from the structured error of the JSON Schema library, a missing parameter from the library's `HowToFixMissingValue` (#1379) |
 | `jsonguard.go`, `sanitize.go` | JSON guard (SEC-IN-2), null and integer scan (ADR 0053) |
 | `maintenance.go` | `NewMaintenanceStage`, the exception table of maintenance mode (M7-08) |
 | `schema.go` | `SchemaValidator`: one named schema of the contract, for gateway and terminal frames |

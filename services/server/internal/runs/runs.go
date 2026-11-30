@@ -31,8 +31,10 @@ func Register(r *authorize.Registry) {
 	r.Event("runs", authorize.EventRunWakeChanged)
 	r.Event("runs", authorize.EventAgentWakeInput)
 	r.Op("runs", authorize.OpCommandAutocompleteResult)
-	// The live-box op of the adapter (M2-10); run.updated is ephemeral and needs no declaration.
+	// The live-box op of the adapter (M2-10) and the ephemeral run.updated the gateway fans out
+	// from it; modules.yaml declares the event, so the start check covers it (srv-wire-3).
 	r.Op("runs", authorize.OpRunUpdate)
+	r.Event("runs", authorize.EventRunUpdated)
 }
 
 // Money is an amount with its currency (schema Money): AmountMicros in millionths of the unit,

@@ -70,6 +70,40 @@ func TestMetrics_RecordsThePushSignals(t *testing.T) {
 	}
 }
 
+// TestMetrics_Handoff (srv-notify-3): bothy.push.handoff.duration records t1 minus t0 in
+// seconds per provider and kind with BucketsSeconds; every kind of domain.Kinds and the badge
+// sync is a value of its closed set; the skip series expired and no_provider start at 0, so their
+// alerts see the first dropped hint as an increase.
+func TestMetrics_Handoff(t *testing.T) {
+	metricstest.Strict(t)
+	mp, reader := metricstest.Provider(t)
+	m, err := otelmetrics.New(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	kinds := append(domain.Kinds(), domain.KindSync)
+	for _, k := range kinds {
+		m.Handoff(ctx, "fcm", string(k), 1500*time.Millisecond)
+	}
+	got := metricstest.Collect(t, reader)
+	ps := metricstest.Points(got["bothy.push.handoff.duration"])
+	if len(ps) != len(kinds) {
+		t.Fatalf("%d handoff series, want one per kind (%d)", len(ps), len(kinds))
+	}
+	for _, p := range ps {
+		if p.Attrs["bothy.push.provider"] != "fcm" || !slices.Contains(kinds, domain.Kind(p.Attrs["bothy.push.kind"])) ||
+			p.Count != 1 || p.Sum != 1.5 || !slices.Equal(p.Bounds, metrics.BucketsSeconds) {
+			t.Errorf("handoff point %+v, want fcm, a known kind, one value of 1.5 s with BucketsSeconds", p)
+		}
+	}
+	for _, reason := range []string{"expired", "no_provider"} {
+		if !slices.ContainsFunc(metricstest.Points(got[skipped]), func(p metricstest.Point) bool { return p.Attrs["bothy.reason"] == reason && p.Value == 0 }) {
+			t.Errorf("skipped %s has no series at 0", reason)
+		}
+	}
+}
+
 // TestMetrics_UnknownValuesRecordAsOther: a value outside a closed set never becomes an open
 // attribute (17 rule 8).
 func TestMetrics_UnknownValuesRecordAsOther(t *testing.T) {

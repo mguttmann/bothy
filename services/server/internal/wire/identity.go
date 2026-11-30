@@ -614,23 +614,12 @@ func (SecretRefSyntax) Valid(ref string) error {
 }
 
 // Start runs the sweeper of the jti store every auth.dpop_proof_max_age (the length of the replay
-// window, docs/DECISIONS.md M1-33) and registers its stop step in the HTTP phase.
+// window, docs/DECISIONS.md M1-33) as a background loop of r (Runner.Background) and registers
+// its stop step in the HTTP phase.
 func (i *Identity) Start(r *lifecycle.Runner) {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
+	r.Background("dpop_replay_sweeper", lifecycle.PhaseHTTP, func(ctx context.Context) {
 		i.Replay.Run(ctx, i.cfg.DPoPProofMaxAge)
-	}()
-	r.OnStop(lifecycle.StopStep{Name: "dpop_replay_sweeper", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}})
+	})
 }
 
 // PersonalData returns the participant of identity in the privacy requests (M7-06): steps 1, 2

@@ -30,6 +30,11 @@ type ConsumerState struct {
 // connection with 4015. It is a kernel/errs error of kind conflict; compare with errors.Is.
 var ErrConsumerReplaced = errs.New(errs.CodeConflict, "another connection took the consumer over")
 
+// ReasonConsumerLimit is the reason of the forbidden error Take returns for a new consumer name of
+// an agent that already has agent.max_consumers consumers (04 section 15.1 item 6): the gateway
+// closes with 4018, pollAgentEvents answers 403.
+const ReasonConsumerLimit = "consumer_limit_reached"
+
 // Consumers is the incoming port of the consumer cursors (docs/spec/04-sync-protocol.md section
 // 15.1 and 15.2), implemented by agents/app; the gateway reaches agent_consumer_cursors only
 // through it. Take and AcceptAck authorize agent.events.consume for the actor of ctx (agent-self);
@@ -39,7 +44,8 @@ type Consumers interface {
 	// Take takes the consumer over for holder (a gateway session or a REST window): a missing row
 	// is created with acked_seq = head (the first connection starts at head_seq, 04 section 15.1
 	// item 2), an existing one keeps acked_seq and gets the new holder. Errors: forbidden for a
-	// caller that is not the agent itself, validation_failed for an invalid consumer name.
+	// caller that is not the agent itself, forbidden with ReasonConsumerLimit for a new name of
+	// an agent with agent.max_consumers consumers, validation_failed for an invalid consumer name.
 	//
 	// Example:
 	//

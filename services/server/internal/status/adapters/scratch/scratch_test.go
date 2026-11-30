@@ -164,7 +164,8 @@ func TestScratchFailures(t *testing.T) {
 				return nil, err
 			}
 			cfg := pg.Config{Host: socket, Port: 5432, Name: "bothy", User: "postgres", PasswordRef: "file:" + filepath.Join(secretDir, "pw"),
-				SSLMode: pg.SSLModeDisable, MaxConns: 1, AcquireTimeout: time.Second}
+				SSLMode: pg.SSLModeDisable, MaxConns: 1, AcquireTimeout: time.Second,
+				MaxConnLifetime: time.Hour, MaxConnIdleTime: time.Hour, HealthCheckPeriod: time.Minute}
 			return pg.Open(ctx, cfg, sp, nil)
 		}
 	})

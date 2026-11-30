@@ -34,6 +34,7 @@ const (
 	topicPhone = "com.example.chat"
 	topicMac   = "com.example.chat.mac"
 	interval   = 40 * time.Minute
+	pause      = 5 * time.Minute
 	retry5xx   = 15 * time.Minute
 	ttl        = 24 * time.Hour
 	cacheTTL   = time.Minute
@@ -162,7 +163,7 @@ func newWorld(t *testing.T, opts ...option) *world {
 		w.egressCfg.AllowedHosts = append(w.egressCfg.AllowedHosts, r)
 	}
 	w.cfg = apns.Config{TeamID: teamID, KeyID: keyID, PrivateKeyRef: "file:" + w.keyFile, Topics: []string{topicPhone, topicMac},
-		JWTRefreshInterval: interval, Retry5xxDelay: retry5xx, TTL: ttl}
+		JWTRefreshInterval: interval, ConfigErrorPause: pause, Retry5xxDelay: retry5xx, TTL: ttl}
 	w.phone = app.Registration{ID: ids.New(), UserID: ids.New(), DeviceID: ids.New(), Provider: "apns", Environment: "production",
 		AppID: topicPhone, Token: newToken(t), CreatedAt: start.Add(-time.Hour)}
 	w.mac = app.Registration{ID: ids.New(), UserID: w.phone.UserID, DeviceID: ids.New(), Provider: "apns", Environment: "sandbox",

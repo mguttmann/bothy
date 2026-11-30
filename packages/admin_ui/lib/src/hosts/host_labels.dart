@@ -30,6 +30,7 @@ String llmLoginLabel(AppLocalizations l, HostLlmLogin login) => switch (login) {
   HostLlmLogin.none => l.hostLlmNone,
   HostLlmLogin.personal => l.hostLlmPersonal,
   HostLlmLogin.organization => l.hostLlmOrganization,
+  HostLlmLogin.unknown => l.adminUnknownValue,
 };
 
 /// [fingerprint] in groups of four separated by spaces (24 4.3: the form `bothy-host pair`
@@ -56,62 +57,11 @@ Future<String?> askHostReason(
   required String body,
   required String confirmLabel,
   bool destructive = false,
-}) => showDialog<String>(
-  context: context,
-  builder: (_) => _ReasonDialog(
-    title: title,
-    body: body,
-    confirmLabel: confirmLabel,
-    destructive: destructive,
-  ),
+}) => ConfirmChange.show(
+  context,
+  title: title,
+  body: body,
+  confirmLabel: confirmLabel,
+  destructive: destructive,
+  reasonRequired: true,
 );
-
-class _ReasonDialog extends StatefulWidget {
-  const _ReasonDialog({
-    required this.title,
-    required this.body,
-    required this.confirmLabel,
-    required this.destructive,
-  });
-
-  final String title;
-  final String body;
-  final String confirmLabel;
-  final bool destructive;
-
-  @override
-  State<_ReasonDialog> createState() => _ReasonDialogState();
-}
-
-class _ReasonDialogState extends State<_ReasonDialog> {
-  final TextEditingController _reason = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ConfirmChange(
-    title: widget.title,
-    body: widget.body,
-    confirmLabel: widget.confirmLabel,
-    destructive: widget.destructive,
-    fields: TextField(
-      key: const ValueKey('confirm.reason'),
-      controller: _reason,
-      decoration: InputDecoration(
-        labelText: AppLocalizations.of(context).adminReasonRequired,
-      ),
-    ),
-    canConfirm: _reason.text.trim().isNotEmpty,
-    onConfirm: (_) => Navigator.of(context).pop(_reason.text.trim()),
-  );
-}

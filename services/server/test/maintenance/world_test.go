@@ -305,7 +305,7 @@ func (w *world) tableState() map[string]string {
 // the worker consumers, which catch up with events from before the restart (ADR 0065
 // "Consequences": deliveries), and the runtime state of the connections (D-M7-08-9).
 var runtimeTables = map[string]bool{
-	"event_consumer_cursors": true, "agent_consumer_cursors": true, "gateway_presence": true,
+	"event_consumer_cursors": true, "agent_consumer_cursors": true, "gateway_presence": true, "gateway_presence_nodes": true,
 }
 
 // skipTable reports the tables a fingerprint leaves out: runtimeTables, and the partitions of

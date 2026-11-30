@@ -16,6 +16,9 @@ func agentsConfigKeys() []config.Key {
 			Doc: "acked_seq of an agent consumer is saved at the latest after this interval."},
 		{Name: "agent.max_inflight_events", Kind: config.KindInt, Default: "100", Min: "1", Max: "2147483647", Chapter: chapter04,
 			Doc: "Most unacknowledged events on the way per agent consumer."},
+		// AUD-Q12 (srv-gateway-sync-10): the bound of the consumer names of one agent, 04 15.1 item 6.
+		{Name: "agent.max_consumers", Kind: config.KindInt, Default: "16", Min: "1", Max: "10000", Chapter: chapter04,
+			Doc: "Most consumer names one agent may have; the first connection or poll of a further name is refused with forbidden."},
 		// The presence of agents (M2-20): 04, 03 and 10 "Configuration values of this chapter".
 		{Name: keyPresenceTimeout, Kind: config.KindDuration, Default: "90s", Min: minDeadline, Chapter: chapter04,
 			Doc: "Without a heartbeat for this long an agent is offline."},

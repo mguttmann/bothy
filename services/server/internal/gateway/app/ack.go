@@ -34,14 +34,12 @@ func (g *Gateway) ack(ctx context.Context, c *Connection, d any) error {
 	}
 	s, a := c.current()
 	ctx = actor.WithActor(ctx, a)
-	if g.d.AgentLimiter != nil {
-		allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry)}
-		}
+	allowed, retry, err := g.d.AgentLimiter.AllowAgent(a)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return &OpError{Code: string(errs.CodeRateLimited), Detail: retryAfter(retry)}
 	}
 	if err := g.d.Consumers.cursors().AcceptAck(ctx, s.Consumer, in.Seq, g.d.Consumers.AckHead(c)); err != nil {
 		e, ok := errs.As(err)

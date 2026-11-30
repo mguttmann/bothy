@@ -54,8 +54,22 @@ func (h *Hub) ForceFocus(c *Connection, thread ids.ID) {
 	}
 }
 
+// SessionOf returns the session of c, or nil before identify or resume.
+func (g *Gateway) SessionOf(c *Connection) *Session {
+	s, _ := c.current()
+	return s
+}
+
 // FocusState returns the stored focus of the session.
 func (s *Session) FocusState() domain.Focus { return s.focusState() }
+
+// KeyLocks returns the number of per-key locks the engine holds, so a test can prove that they go
+// with their last user.
+func (e *ConsumerEngine) KeyLocks() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.locks)
+}
 
 // Sweep runs the REST window sweeper of e at now, for the tests of the engine.
 func (e *ConsumerEngine) Sweep(now time.Time) { e.sweep(now) }
@@ -65,5 +79,40 @@ func (e *ConsumerEngine) Sweep(now time.Time) { e.sweep(now) }
 func (c *Coalescer) LiveBoxState() (runs, sent, marks, focused int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.runs), len(c.sent), len(c.marks), len(c.focused)
+	for _, inner := range c.sent {
+		sent += len(inner)
+	}
+	for _, inner := range c.marks {
+		marks += len(inner)
+	}
+	return len(c.runs), sent, marks, len(c.focused)
+}
+
+// LiveBoxIndexConsistent reports whether the run index of the coalescer holds exactly the
+// connections and runs that have a sent version or a mark, so a test can prove that the index
+// goes with the state it indexes.
+func (c *Coalescer) LiveBoxIndexConsistent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	want := map[sentKey]bool{}
+	for m, inner := range c.sent {
+		for run := range inner {
+			want[sentKey{m: m, run: run}] = true
+		}
+	}
+	for m, inner := range c.marks {
+		for run := range inner {
+			want[sentKey{m: m, run: run}] = true
+		}
+	}
+	n := 0
+	for run, set := range c.byRun {
+		for m := range set {
+			if !want[sentKey{m: m, run: run}] {
+				return false
+			}
+			n++
+		}
+	}
+	return n == len(want)
 }

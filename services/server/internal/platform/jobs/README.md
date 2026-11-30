@@ -53,7 +53,8 @@ delivers an error and `internal/wire` ends the process with exit code 1 (02 "Hea
 | `default` | short domain jobs | `jobs.queue.default.max_workers` |
 | `files` | scan, thumbnails | `jobs.queue.files.max_workers` |
 | `files_text` | transcription, text extraction | `jobs.queue.files_text.max_workers` |
-| `delivery` | push, webhooks | `jobs.queue.delivery.max_workers` |
+| `delivery` | webhooks, desktop hints, the window, flush and badge jobs of push | `jobs.queue.delivery.max_workers` |
+| `push` | the provider sends of push (`notify.push_send`) | `jobs.queue.push.max_workers` |
 | `maintenance` | cleanup, partitions, checks | `jobs.queue.maintenance.max_workers` |
 | `privacy` | export and erasure | `jobs.queue.privacy.max_workers` |
 
@@ -110,17 +111,25 @@ it as before. Tests: `TestMaintenance_WorkerHoldsOtherKinds`, `TestMaintenance_C
    panic value or the arguments) and retried, the process keeps running. The log line
    `job panicked` carries `bothy.job.kind` and `error.type=panic`.
 7. Chapters with their own retry rule set `HandlerOptions.NextRetry` (pause after an attempt) and
-   `MaxAttempts`. `HandlerOptions.Timeout` sets River's job timeout of a kind: zero keeps the
-   default below, a negative value means no River timeout, for a handler that bounds its own work
-   (`files.scan`, M3-04). River's rescuer skips a job of such a kind: when its worker dies without
-   ending the attempt (killed, out of memory, host down), its row stays `running` and nothing runs
-   it again; the rescue after one hour (section "River defaults") holds only for kinds with a
-   finite timeout.
+   `MaxAttempts`. `HandlerOptions.Timeout` sets River's job timeout of a kind; zero keeps the
+   default below. A handler that bounds its own work sets `HandlerOptions.SelfBound` to that bound
+   instead (`files.scan` with `file.scan.timeout`, `files.extract_text` with
+   `search.extract.timeout`, `files.transcribe` with `voice.transcription_timeout`, `status.probe`
+   with `status.check_interval`, `retention.<class>` with `retention.job_interval`): River's
+   timeout of the kind becomes that bound plus `RescueHorizon` (one hour, River's rescue of stuck
+   jobs below), so River never cuts an attempt or the unit of work that records its result. A
+   negative value of either, or both set, fails `Register`: River's "no timeout" makes its rescuer
+   skip the job, and a row whose worker died during an attempt (killed, out of memory, host down)
+   stayed `running` for good (#1179). Now River's rescuer puts such a row back for its next
+   attempt once the attempt is older than the timeout of its kind and at least one hour
+   (`TestSelfBound_RescuedAfterWorkerDeath`).
 8. Periodic jobs (`Registry.AddPeriodic`) need a registered kind and a positive interval; only the
-   leader among the workers inserts them. River keeps the schedule in the memory of the leader:
-   a new leader (every start of a worker that wins the election) counts each interval from its
-   start, so a kind without `RunOnStart` does not run while workers restart more often than its
-   interval.
+   leader among the workers inserts them. River keeps the schedule in the memory of the leader
+   (the durable schedule of a periodic job ID needs River Pro): a new leader (every start of a
+   worker that wins the election) counts each interval from its start, so a kind without
+   `RunOnStart` would not run while workers restart more often than its interval. Every periodic
+   job of the server therefore sets `RunOnStart` (jobs are idempotent, rule 5); a new leader runs
+   each once at its start (`internal/wire` `TestWirePeriodicJobsRunOnStart`, #1371).
 
 ## Spans
 
@@ -137,9 +146,13 @@ tracer is the global provider's unless `New` gets one.
 Every attempt records `bothy.job.duration` with `bothy.job.kind` (the kinds registered at start)
 and `bothy.outcome` (`completed`, `failed`, `cancelled`, `snoozed`, as on the span).
 A runtime that works jobs (roles `worker` and `all`) observes `bothy.job.queue` from `Start` to
-`Stop`: one grouped count over River's job table in the states `available`, `scheduled` and
-`retryable` per collection, bounded by `database.statement_timeout` (`Config.StatementTimeout`),
-0 for a registered kind without waiting jobs. A failed last attempt, after which River discards
+`Stop`: a grouped count over River's job table in the states `available`, `scheduled` and
+`retryable`, 0 for a registered kind without waiting jobs. The callback never queries the
+database (17 rule 4): it observes the last count and starts the next one in the background,
+bounded by `database.statement_timeout` (`Config.StatementTimeout`), so each collection shows the
+count made after the previous one. A failed count writes `job queue count failed` (Warn, with
+`error.type`) and drops the last count, so the next collection observes no point instead of an old
+value (#1367, `TestJobsMetrics_QueueCountNeverBlocksCollection`). A failed last attempt, after which River discards
 the job, also counts `bothy.job.discarded` with `bothy.job.kind`; every series of it starts at 0,
 and the alert `BothyJobFinallyFailed` reads it for `privacy.erase`, `instance.key_rotation` and
 `sync.partition_maintenance` (AUD-PKG-R2-owner-server, `TestJobsMetrics_DiscardedOnLastFailedAttempt`).

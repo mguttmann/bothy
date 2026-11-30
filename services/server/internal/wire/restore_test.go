@@ -269,7 +269,11 @@ func TestStart_RestoreNotFinalized_NotReady(t *testing.T) {
 		p := start(t, role, serveEnv(t, db), wire.Deps{PresenceGauges: gauges})
 		internal := p.waitInternal(t)
 		testkit.Until(t, string(role)+": the start ended not ready", func() bool {
-			return strings.Contains(p.logs.String(), `"msg":"server started, not ready"`)
+			if strings.Contains(p.logs.String(), `"msg":"server started, not ready"`) {
+				return true
+			}
+			p.failIfEnded(t)
+			return false
 		})
 		// The database check may fail for a moment on a loaded host; the lock fails for good.
 		want := `{"status":"unavailable","failed":["restore_not_finalized"]}` + "\n"
