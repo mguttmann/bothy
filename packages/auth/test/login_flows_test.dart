@@ -115,6 +115,28 @@ void main() {
       expect(h.store.values.values, isNot(contains('R1')));
     });
 
+    // AUD-PKG-Q15/A8: a device clock two hours ahead does not end the browser wait at once;
+    // the wait is measured against the `Date` of the begin answer (issue 1532).
+    test('the browser wait runs until expires_at by the server time of the '
+        'begin answer, also with a device clock ahead', () async {
+      h = Harness(start: DateTime.utc(2026, 10, 15, 12));
+      h.server.routes['POST /auth/oidc/begin'] = (_) => const FakeReply(
+        200,
+        {
+          'login_attempt_id': attemptId,
+          'authorization_url': 'https://idp.example.com/authorize?client_id=c',
+          'expires_at': '2026-10-15T10:10:00.000Z',
+        },
+        {'date': 'Thu, 15 Oct 2026 10:00:00 GMT'},
+      );
+      h.server.routes['POST /auth/oidc/complete'] = (_) => tokens();
+      h.redirects.next = Uri.parse(
+        'http://127.0.0.1:49152/callback?login_code=LC-canary&login_attempt_id=$attemptId',
+      );
+      await h.session.login.beginOidc(providerId);
+      expect(h.redirects.timeout, const Duration(minutes: 10));
+    });
+
     // AUD-PKG-Q15/A6: E2 "Cancel" ends a wait that no redirect would ever end (a closed
     // browser tab on the desktop) and lets the receiver release its listener.
     test('cancelOidc ends a running wait at once and releases the '

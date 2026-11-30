@@ -276,8 +276,9 @@ final class LoginService {
     final pkce = PkcePair.generate(_random);
     final redirectUri = await redirects.redirectUri();
     final OidcBeginResponse begun;
+    final String? begunDate;
     try {
-      begun = (await _auth.beginOidcLogin(
+      final answer = await _auth.beginOidcLogin(
         oidcBeginRequest: OidcBeginRequest(
           (b) => b
             ..providerId = providerId
@@ -288,7 +289,9 @@ final class LoginService {
                 : normalizeCode(enrollmentCode),
         ),
         extra: boundedExtra(),
-      )).data!;
+      );
+      begun = answer.data!;
+      begunDate = answer.headers.value('date');
     } on DioException catch (e) {
       return _failed(e);
     }
@@ -297,11 +300,10 @@ final class LoginService {
     if (cancelled.isCompleted) return const LoginFailed(reason: 'cancelled');
     final Uri? redirect;
     try {
-      final left = begun.expiresAt.difference(_core.clock.now());
       redirect = await Future.any<Uri?>([
         redirects.waitForRedirect(
           redirectUri,
-          left.isNegative ? Duration.zero : left,
+          _core.leftUntil(begun.expiresAt, begunDate),
         ),
         cancelled.future.then((_) => null),
       ]);
@@ -363,7 +365,7 @@ final class LoginService {
     final me = _core.api.getMeApi();
     final pkce = PkcePair.generate(_random);
     final redirectUri = await redirects.redirectUri();
-    final begun = (await me.beginIdentityLink(
+    final begunAnswer = await me.beginIdentityLink(
       identityLinkBegin: IdentityLinkBegin(
         (b) => b
           ..providerId = providerId
@@ -371,14 +373,14 @@ final class LoginService {
           ..clientChallenge = pkce.challenge,
       ),
       extra: {stepUpPurposeExtra: purposeText},
-    )).data!;
+    );
+    final begun = begunAnswer.data!;
     await browser.open(Uri.parse(begun.authorizationUrl));
     final Uri redirect;
     try {
-      final left = begun.expiresAt.difference(_core.clock.now());
       redirect = await redirects.waitForRedirect(
         redirectUri,
-        left.isNegative ? Duration.zero : left,
+        _core.leftUntil(begun.expiresAt, begunAnswer.headers.value('date')),
       );
     } on TimeoutException {
       return 'flow_expired';

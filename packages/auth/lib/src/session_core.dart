@@ -91,6 +91,14 @@ final class SessionCore {
     log('server clock offset ${serverClockOffset.inSeconds}s');
   }
 
+  /// How long a flow that ends at [expiresAt] of the server still runs, measured against the
+  /// `Date` header [date] of the answer that began it (else [serverNow]), so a device clock
+  /// that deviates does not end the wait at once or keep it past its end (issue 1532).
+  Duration leftUntil(DateTime expiresAt, String? date) {
+    final left = expiresAt.difference(parseImfFixdate(date) ?? serverNow());
+    return left.isNegative ? Duration.zero : left;
+  }
+
   /// The current tokens.
   final TokenHolder tokens = TokenHolder();
 

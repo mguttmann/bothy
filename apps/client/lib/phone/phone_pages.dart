@@ -32,7 +32,6 @@ import '../sidebar/providers.dart';
 import '../sidebar/sidebar_column.dart';
 import '../status/status_route.dart';
 import '../thread/history_column.dart';
-import '../thread/providers.dart' show threadReadsProvider;
 import '../viz/live_page.dart';
 import 'me/emergency_entry.dart';
 import 'me/logout_confirm.dart';
@@ -144,8 +143,8 @@ class PhoneTargetWaiting extends StatelessWidget {
 
 /// Asks the target check of [path] again when the connection turns live while the check could
 /// not ask the server (15 11: a link waits until its target is loaded; `TargetStatus.unknown`
-/// "waits and tries again later"); [again] runs with it.
-void _askAgainWhenLive(WidgetRef ref, String path, {VoidCallback? again}) {
+/// "waits and tries again later").
+void _askAgainWhenLive(WidgetRef ref, String path) {
   ref.listen(connectionStateProvider, (before, now) {
     if (now.value?.phase != ConnectionPhase.live ||
         before?.value?.phase == ConnectionPhase.live) {
@@ -154,7 +153,6 @@ void _askAgainWhenLive(WidgetRef ref, String path, {VoidCallback? again}) {
     final status = ref.read(targetStatusProvider(path)).value;
     if (status != TargetStatus.unknown) return;
     ref.invalidate(targetStatusProvider(path));
-    again?.call();
   });
 }
 
@@ -217,18 +215,9 @@ class PhoneThreadPage extends ConsumerWidget {
     final thread = parsed.threadId;
     final status = ref.watch(targetStatusProvider(path)).value;
     if (status == TargetStatus.notFound) return const PhoneNotFound();
-    // The history loads a thread it does not hold once (15 11); that read failed with the
-    // check, so it is asked again with it.
-    _askAgainWhenLive(
-      ref,
-      path,
-      again: () => unawaited(
-        ref
-            .read(threadReadsProvider)
-            .loadThread(thread)
-            .then<void>((_) {}, onError: (Object _) {}),
-      ),
-    );
+    // The history reads a thread it does not hold again itself when the connection turns live
+    // after a failed read (AUD-PKG-Q15/B1); here only the target check is asked again.
+    _askAgainWhenLive(ref, path);
     final waiting =
         status == TargetStatus.unknown &&
         ref.watch(storedThreadProvider(thread.value)).value == null;

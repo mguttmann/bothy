@@ -600,7 +600,9 @@ changes (docs/decisions.d/AUD-client-settings-01.md).
   ([08](08-identity.md) section 7.3). The `Date` header of that answer sets the server's time
   for the repeat, for the `iat` of every later proof (DPoP and step-up) and for the expiry check
   of the access token, so a device clock outside `auth.clock_leeway` and
-  `auth.dpop_proof_max_age` still signs in and keeps its session. A `RefreshFailed` carries the
+  `auth.dpop_proof_max_age` still signs in and keeps its session; the browser wait of an OIDC
+  login or an identity link runs until `expires_at` measured against the `Date` of its begin
+  answer. A `RefreshFailed` carries the
   problem code; one with `invalid_dpop_proof` (the repeat with the server's time was rejected
   too: the device key no longer matches the session, or the address is not `server.public_url`)
   turns the offline banner of both shells into "The server does not accept this device's

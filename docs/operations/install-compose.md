@@ -184,7 +184,8 @@ Clocks: the server checks the `iat` of every DPoP proof against its own clock wi
 `auth.clock_leeway` and `auth.dpop_proof_max_age`, so the host keeps its time by NTP. A device
 whose clock deviates further needs no change: after a proof rejected with `invalid_dpop_proof`
 the apps take the server's time from the `Date` header of that answer for the repeat, every later
-proof and the expiry check of their token ([15](../spec/15-client-architecture.md) 8). A proxy in
+proof and the expiry check of their token, and measure the browser wait of an OIDC sign-in by
+the `Date` of its first answer ([15](../spec/15-client-architecture.md) 8). A proxy in
 front of the server must pass `Date` through. When a device still shows "The server does not
 accept this device's proof", its device key no longer matches the session or the app uses
 another address than `server.public_url`: log out on the device and log in again with that
