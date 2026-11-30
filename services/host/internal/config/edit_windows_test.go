@@ -14,7 +14,7 @@ import (
 // through a new file. Without UAC (the built-in administrator, a hosted runner) that file
 // belonged to the account that ran the command, which HD10 does not trust, so the host service
 // refused its restart with helper_untrusted (TM-T21 (d), run 46327890230, #622). The rewritten
-// file keeps the owner and the access list of the file it replaces.
+// file keeps the owner of the file it replaces.
 func TestEditKeepsTheOwnerOnWindows(t *testing.T) {
 	ba, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
 	if err != nil {

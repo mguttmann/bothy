@@ -55,7 +55,8 @@ Platform runs (V1-13), read from run 42556146760 of 2026-11-09 on commit `7c46cb
   screen with the looks of the wait (V1-13/21). `TestPlatform_TMT29l` with `profile_unknown` (run
   46317122223 and an earlier diagnostic run; passed in 46292477665 and 46324787318) has no cause
   read yet. `TestPlatform_TMT21_Sessions` (d) failed on a configuration file that `session-user
-  remove` left owned by the runner account (V1-13/24). `TestPlatform_EntryScanMeasurement` alone took 702 seconds of the hour.
+  remove` left owned by the runner account (V1-13/24), and a pipe had no instance between two
+  connections (V1-13/25). `TestPlatform_EntryScanMeasurement` alone took 702 seconds of the hour.
 - macOS: run 46103059338 ran the whole suite; its causes are V1-13/2 to V1-13/5. The attach part
   of TM-T26 is not provable on the hosted runner, which runs without System Integrity Protection
   (V1-13/7). Decided for the owner on 2026-11-28 (V1-13/10) and built in V1-13/13: `doctor` warns

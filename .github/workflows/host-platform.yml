@@ -68,10 +68,13 @@ jobs:
       - name: Unit tests (Windows, runner user)
         if: runner.os == 'Windows'
         shell: bash
-        run: |
-          cd services/host
-          go test -count=1 ./internal/session/... ./internal/pty/... ./internal/confirm/... ./internal/localchan/...
-          go test -count=1 -run '^TestEditKeepsTheOwnerOnWindows$' ./internal/config/
+        run: cd services/host && go test -count=1 ./internal/session/... ./internal/pty/... ./internal/confirm/... ./internal/localchan/...
+      # The edit of the configuration keeps its owner (V1-13/24); a step of its own, so it runs
+      # also when the step before failed.
+      - name: Owner of the edited configuration (Windows, runner user)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: bash
+        run: cd services/host && go test -count=1 -run '^TestEditKeepsTheOwnerOnWindows$' ./internal/config/
       # The steps install uses to load a service, twice against the real launchd with a scratch job
       # of its own label in the domain of the runner user: the second run meets a running job
       # (AUD-host-01, docs/decisions.d/AUD-host-01.md). The test runs only with -launchd.
