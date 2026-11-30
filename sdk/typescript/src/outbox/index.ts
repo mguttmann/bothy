@@ -17,6 +17,10 @@
  */
 
 export {
+  OUTBOX_EXPIRED,
+  OUTBOX_MAX_AGE_MS,
+  OUTBOX_RETRY_CAP_MS,
+  OUTBOX_RETRY_FIRST_MS,
   Outbox,
   PERMANENT_STATUSES,
   type CallOptions,

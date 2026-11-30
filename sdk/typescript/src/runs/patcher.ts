@@ -43,6 +43,7 @@ import {
 } from "../errors.js";
 import type { components } from "../generated/openapi.js";
 import { uuidv7 } from "../ids.js";
+import { Serial } from "../internal/serial.js";
 
 type JsonPatchOperation = components["schemas"]["JsonPatchOperation"];
 type PatchOp = JsonPatchOperation["op"];
@@ -274,25 +275,6 @@ interface Change {
   readonly value: unknown;
 }
 
-/** A queue that runs one task at a time, like Python's `asyncio.Lock`. */
-class Mutex {
-  private tail: Promise<void> = Promise.resolve();
-
-  async run<T>(fn: () => Promise<T>): Promise<T> {
-    const previous = this.tail;
-    let release!: () => void;
-    this.tail = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await previous;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
-  }
-}
-
 /**
  * Collects live-box changes of one run and sends them throttled.
  *
@@ -320,7 +302,7 @@ export class RunPatcher {
   private readonly onEnded: (() => void) | undefined;
   private readonly pending = new Map<string, Change>();
   private readonly followups = new Map<string, FollowupState>();
-  private readonly lock = new Mutex();
+  private readonly lock = new Serial();
   private lastSent: number | undefined;
   private timer: Promise<void> | undefined;
   private timerAbort: AbortController | undefined;

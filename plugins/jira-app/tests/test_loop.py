@@ -119,6 +119,16 @@ async def test_jira_failure_is_logged_and_not_repeated(world: World) -> None:
     assert failed[0]["status"] == 500
 
 
+async def test_jira_401_writes_the_error_line_auth_failed(world: World) -> None:
+    world.jira.fail("401")
+    assert await send(world, created(world)) == 202
+    auth = world.logs_with("jira.auth_failed")
+    assert [(line["level"], line["status"], line["reason"]) for line in auth] == [
+        ("error", 401, "jira_token_rejected")
+    ]
+    assert len(world.logs_with("mirror.failed")) == 1
+
+
 async def test_other_event_types_are_ignored(world: World) -> None:
     event = envelope("thread.created", {"thread": {}}, channel_id=SUP_FORUM)
     assert await send(world, event) == 204

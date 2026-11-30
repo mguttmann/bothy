@@ -135,6 +135,14 @@ export interface Loaded {
   readonly jobs: JobRecord[];
 }
 
+/** The size of the queue and the age of its oldest job. */
+export interface QueueStats {
+  /** The number of queued jobs. */
+  readonly jobs: number;
+  /** Creation time of the oldest queued job in Unix milliseconds, `undefined` for none. */
+  readonly oldestCreatedAt: number | undefined;
+}
+
 /** The state and queue of the app. */
 export interface Store {
   /**
@@ -173,6 +181,24 @@ export interface Store {
    * @returns Copies of the records.
    */
   jobs(): JobRecord[];
+  /**
+   * Returns the first queued job in creation order, without copying or sorting the queue.
+   *
+   * @returns A copy of the record, `undefined` for an empty queue.
+   */
+  nextJob(): JobRecord | undefined;
+  /**
+   * Returns the size of the queue and the creation time of its oldest job (readiness route).
+   *
+   * @returns The number of queued jobs and the oldest creation time in Unix milliseconds.
+   */
+  queueStats(): QueueStats;
+  /**
+   * Reports whether the store is open: after {@link Store.open} and before {@link Store.close}.
+   *
+   * @returns `true` while the store is open.
+   */
+  isOpen(): boolean;
   /**
    * Persists the progress of a queued job.
    *
@@ -258,9 +284,13 @@ function clone<T>(value: T): T {
 export abstract class StoreBase implements Store {
   /** The current state. */
   protected data: StateData = emptyState();
-  /** The queue, keyed by job ID. */
+  /**
+   * The queue, keyed by job ID, in creation order: `open` inserts the loaded jobs sorted by
+   * `seq` and `admit` appends jobs with a rising `seq`, so the first entry is the next job.
+   */
   protected queue = new Map<string, JobRecord>();
   #mutex: Promise<unknown> = Promise.resolve();
+  #open = false;
 
   /**
    * Creates the base.
@@ -303,18 +333,25 @@ export abstract class StoreBase implements Store {
     const loaded = await this.load();
     this.data = loaded.state ?? emptyState();
     this.queue = new Map();
-    for (const job of loaded.jobs) {
+    for (const job of [...loaded.jobs].sort((a, b) => a.seq - b.seq)) {
       this.queue.set(job.id, job);
       // A crash between the job file and the state file leaves the job without its seen key.
       if (job.seen_key !== undefined && !(job.seen_key in this.data.seen))
         this.data.seen[job.seen_key] = { at: job.created_at, status: 202 };
       if (job.seq >= this.data.next_seq) this.data.next_seq = job.seq + 1;
     }
+    this.#open = true;
   }
 
   /** Releases the store (see `Store.close`). */
   close(): Promise<void> {
+    this.#open = false;
     return Promise.resolve();
+  }
+
+  /** Reports whether the store is open (see `Store.isOpen`). */
+  isOpen(): boolean {
+    return this.#open;
   }
 
   /** Returns the current state (see `Store.state`). */
@@ -403,6 +440,21 @@ export abstract class StoreBase implements Store {
     return [...this.queue.values()]
       .sort((a, b) => a.seq - b.seq)
       .map((j) => clone(j));
+  }
+
+  /** Returns the next job without copying or sorting the queue (see `Store.nextJob`). */
+  nextJob(): JobRecord | undefined {
+    const first = this.queue.values().next();
+    return first.done === true ? undefined : clone(first.value);
+  }
+
+  /** Returns the size and the oldest creation time of the queue (see `Store.queueStats`). */
+  queueStats(): QueueStats {
+    const first = this.queue.values().next();
+    return {
+      jobs: this.queue.size,
+      oldestCreatedAt: first.done === true ? undefined : first.value.created_at,
+    };
   }
 
   /** Persists the progress of a job (see `Store.saveJob`). */

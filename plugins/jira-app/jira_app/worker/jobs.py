@@ -253,6 +253,17 @@ class JobRunner:
         await self._d.store.save_progress(job)
         return value
 
+    def _auth_failed(self, result: JiraResult, fields: dict[str, Any]) -> None:
+        """Write the error line ``jira.auth_failed`` when Jira refused a call with ``401``.
+
+        The API token of ``jira_app.jira_credentials_file`` expired or was revoked, and every
+        later write fails the same way until the operator replaces it.
+        """
+        if result.kind == "refused" and result.status == 401:
+            self._d.log.error(
+                "jira.auth_failed", **fields, status=401, reason="jira_token_rejected"
+            )
+
     async def _set(self, job: JobRecord, **values: Any) -> None:
         job.progress.update(values)
         await self._d.store.save_progress(job)
@@ -529,6 +540,7 @@ class JobRunner:
             await self._created(job, interaction_id, draft, result, fields)
             return
         if result.kind in ("refused", "not_sent"):
+            self._auth_failed(result, fields)
             text = (
                 TEXTS["refused"].format(status=result.status)
                 if result.kind == "refused"
@@ -623,6 +635,7 @@ class JobRunner:
             await d.store.record_created("comment", result.object_id)
             d.log.info("mirror.created", **fields, outcome="created")
             return
+        self._auth_failed(result, fields)
         if result.status:
             d.log.warn("mirror.failed", **fields, outcome=result.kind, status=result.status)
         else:

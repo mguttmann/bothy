@@ -169,7 +169,11 @@ class FakeJira:
                 await runner.cleanup()
 
     def fail(self, *kinds: str) -> None:
-        """Queue faults for the next calls: ``500``, ``400``, ``302``, ``hang``, ``drop``."""
+        """Queue faults for the next calls: ``500``, ``400``, ``401``, ``302``, ``hang``, ``drop``.
+
+        Args:
+            kinds: The faults in the order of the calls.
+        """
         self.faults.extend(kinds)
 
     def issues(self) -> list[Recorded]:
@@ -242,6 +246,8 @@ class FakeJira:
             return web.json_response({"errorMessages": ["internal"]}, status=500)
         if fault == "400":
             return web.json_response({"errorMessages": ["refused"]}, status=400)
+        if fault == "401":
+            return web.Response(status=401)
         if fault == "302":
             return web.Response(status=302, headers={"Location": self.trap_url + request.path})
         if fault == "hang":

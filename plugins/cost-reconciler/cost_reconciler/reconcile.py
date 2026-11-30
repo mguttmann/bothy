@@ -5,8 +5,11 @@ A pass reads both secrets again, fetches the whole cost report of the window (al
 checks it, sums every bucket per workspace and currency, and only then talks to the server: per
 bucket in ascending order it reads the estimates of the mapped agents once, distributes each
 workspace's amount (BR-10) and submits all entries of the bucket in one request. Amounts without
-a matching run are logged as `not_assigned`. The first failure ends the pass; the next pass
-starts again, and the server's no-op rule keeps a repeated submission without a second effect.
+a matching run are logged as `not_assigned`. Each distributed amount logs its ratio to the sum of
+the estimates (`billed_ratio`); above `reconciler.max_billed_ratio` the line `implausible_ratio`
+warns, and the amount is still submitted (owner decision 2026-11-24). The first failure ends the
+pass; the next pass starts again, and the server's no-op rule keeps a repeated submission without
+a second effect.
 """
 
 from __future__ import annotations
@@ -138,9 +141,29 @@ def _bucket_entries(
                 **fields,
             )
             continue
+        _log_ratio(ctx, total, by_workspace.get(workspace, []), fields)
         entries.extend(Entry(run_id, share, currency) for run_id, share in result.shares)
     entries.sort(key=lambda e: e.run_id)
     return entries
+
+
+def _log_ratio(
+    ctx: PassContext, total: int, runs: list[RunEstimate], fields: dict[str, object]
+) -> None:
+    """Log the ratio of a distributed amount to the estimates it was spread over.
+
+    Only runs in the amount's currency carry a share (BR-10); their estimates sum to more than 0,
+    because a distribution with a share exists.
+    """
+    currency = fields["currency"]
+    estimate_sum = sum(r.estimate_micros for r in runs if r.currency == currency)
+    ratio = round(total / estimate_sum, 3)
+    values = {"amount_micros": total, "estimate_micros": estimate_sum, "ratio": ratio, **fields}
+    ctx.log.emit("billed_ratio", level="info", **values)
+    if total > ctx.config.max_billed_ratio * estimate_sum:
+        ctx.log.emit(
+            "implausible_ratio", level="warning", max_ratio=ctx.config.max_billed_ratio, **values
+        )
 
 
 def _fail(ctx: PassContext, stage: str, error: str, **fields: object) -> PassResult:
