@@ -149,7 +149,7 @@ RUN set -eu; \
 FROM postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
 ARG VERSION REVISION
 ARG SOURCE_URL=https://github.com/OWNER/bothy
-# The label licenses names the license of Bothy's own content (bothy-backupd and the scripts), as
+# The label licenses names the license of the project's own content (bothy-backupd and the scripts), as
 # 18 "Server images" rule 6 defines it. The image also redistributes the base image (PostgreSQL
 # under the PostgreSQL License, Debian packages under their own licenses, GPL and LGPL among
 # them), pgBackRest, libssh2 and restic; their license texts stay below /usr/share/doc, and the

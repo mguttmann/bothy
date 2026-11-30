@@ -154,7 +154,7 @@ services:
     # which backup runs its backups (server-ping is an aliveness check without authentication).
     # The entry point starts that server again when it ends; until then the service is unhealthy.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d bothy && pgbackrest server-ping --tls-server-address=127.0.0.1"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d 'bothy' && pgbackrest server-ping --tls-server-address=127.0.0.1"]
       interval: 10s
       timeout: 5s
       retries: 6

@@ -85,7 +85,7 @@ cases:
       - check: runs
         where: {triggering_message_id: $m_answer}
         expect: {count: 0}
-      - note: origin import through the import interface (M8-03, M8-11) - a source whose mapping adopts this space and channel with lead bothy, so the channel stays writable and free-response
+      - note: origin import through the import interface (M8-03, M8-11) - a source whose mapping adopts this space and channel with the lead `bothy`, so the channel stays writable and free-response
         as: owner
         call: createImport
         with:
