@@ -15,7 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/host/internal/platform/testkit"
 )
 
-// The enablement record (decisions.d/FIX-CU-ENABLE-PROOF.md): a switch-on counts only from a click
+// CU-T26: the enablement record (decisions.d/FIX-CU-ENABLE-PROOF.md): a switch-on counts only from a click
 // in the running helper or a request of the administrator, never from the helper's state file,
 // which any process of the console user can write.
 

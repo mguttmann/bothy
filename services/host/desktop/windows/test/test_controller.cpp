@@ -73,7 +73,7 @@ CHECK_TEST(enablement_switch_on_needs_a_saved_state) {
 }
 
 CHECK_TEST(enablement_is_read_at_start_and_reported_in_hello) {
-  // Finding of 30.11. (decisions.d/FIX-CU-ENABLE-PROOF.md): the state file says on, written by any
+  // CU-T26, finding of 30.11. (decisions.d/FIX-CU-ENABLE-PROOF.md): the state file says on, written by any
   // process of the account; the helper still starts off and reports the file as stored_on.
   Rig rig(false);
   rig.store.stored = EnablementState{true, 5};

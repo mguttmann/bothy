@@ -20,7 +20,7 @@ final class EnablementTests: XCTestCase {
             ])
     }
 
-    // Finding of 30.11. (decisions.d/FIX-CU-ENABLE-PROOF.md): any process of the account could
+    // CU-T26, finding of 30.11. (decisions.d/FIX-CU-ENABLE-PROOF.md): any process of the account could
     // write {"enabled": true} into the state file and restart the helper, which then started on.
     func testStartIsOffWhateverTheStateFileSays() throws {
         let rig = Rig(enabled: false, generation: 0, connect: false)
