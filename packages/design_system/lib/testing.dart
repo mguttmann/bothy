@@ -36,6 +36,15 @@ export 'src/testing/semantics_audit.dart';
 /// smallest, while any amount of scattered edge noise passes (design-system-9).
 const int dsCiGoldenRegionLimit = 32;
 
+/// Largest number of pixels of a differing region that is a straight line one pixel wide (its
+/// bounding box is one pixel wide or high) with which a CI golden still passes.
+///
+/// Text drawn as blocks (Ahem) can be one pixel column wider on the Linux runner than on macOS
+/// (FIX-KD/4); at text scale 2 that column is as high as the line, about 52 pixels, which is more
+/// than [dsCiGoldenRegionLimit]. A removed divider or border is longer than this bound and still
+/// fails; a shorter one-pixel line passes.
+const int dsCiGoldenLineLimit = 80;
+
 /// Largest difference of one color channel (0 to 255) at which two pixels at an edge still
 /// count as equal in [DsGoldenFileComparator]; an edge pixel is one whose golden differs from
 /// one of its eight neighbours.
@@ -76,8 +85,11 @@ class DsGoldenFileComparator extends LocalFileComparator {
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
     final goldenBytes = await getGoldenBytes(golden);
     final ci = golden.pathSegments.first == 'ci';
-    if (ci && await _withinTolerance(imageBytes, goldenBytes)) {
-      return true;
+    if (ci) {
+      final worst = await _worstRegion(imageBytes, goldenBytes);
+      if (worst == null) return true;
+      // The runner keeps no image of a failed CI golden; the region says where to look.
+      debugPrint('DsGoldenFileComparator: ${golden.path}: $worst');
     }
     final result = await GoldenFileComparator.compareLists(
       imageBytes,
@@ -90,21 +102,23 @@ class DsGoldenFileComparator extends LocalFileComparator {
     return false;
   }
 
-  static Future<bool> _withinTolerance(Uint8List a, List<int> b) async {
+  /// The first region of differing pixels beyond the bounds, as a description (size, bounding
+  /// box), or null when the CI golden passes; a different size is a region too.
+  static Future<String?> _worstRegion(Uint8List a, List<int> b) async {
     final first = await _decode(a);
     final second = await _decode(Uint8List.fromList(b));
     try {
       if (first.width != second.width || first.height != second.height) {
-        return false;
+        return 'size ${first.width}x${first.height} against '
+            '${second.width}x${second.height}';
       }
       final pa = (await first.toByteData())!.buffer.asUint8List();
       final pb = (await second.toByteData())!.buffer.asUint8List();
-      return _largestRegion(
-            _differing(pa, pb, first.width, first.height),
-            first.width,
-            first.height,
-          ) <=
-          dsCiGoldenRegionLimit;
+      return _failingRegion(
+        _differing(pa, pb, first.width, first.height),
+        first.width,
+        first.height,
+      );
     } finally {
       first.dispose();
       second.dispose();
@@ -156,21 +170,26 @@ class DsGoldenFileComparator extends LocalFileComparator {
     return true;
   }
 
-  /// The pixel count of the largest 8-connected region of [mask]; stops counting once a
-  /// region exceeds [dsCiGoldenRegionLimit].
-  static int _largestRegion(Uint8List mask, int width, int height) {
-    var largest = 0;
+  /// The first 8-connected region of [mask] beyond the bounds, described by its size and
+  /// bounding box, or null: a region passes with at most [dsCiGoldenRegionLimit] pixels, or
+  /// with at most [dsCiGoldenLineLimit] when it is a straight line one pixel wide.
+  static String? _failingRegion(Uint8List mask, int width, int height) {
     final stack = <int>[];
     for (var start = 0; start < mask.length; start++) {
       if (mask[start] != 1) continue;
       mask[start] = 2;
       stack.add(start);
       var size = 0;
+      var x0 = width, y0 = height, x1 = -1, y1 = -1;
       while (stack.isNotEmpty) {
         final p = stack.removeLast();
         size++;
         final x = p % width;
         final y = p ~/ width;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
         for (var dy = -1; dy <= 1; dy++) {
           final ny = y + dy;
           if (ny < 0 || ny >= height) continue;
@@ -185,10 +204,14 @@ class DsGoldenFileComparator extends LocalFileComparator {
           }
         }
       }
-      if (size > largest) largest = size;
-      if (largest > dsCiGoldenRegionLimit) return largest;
+      final line = x0 == x1 || y0 == y1;
+      final limit = line ? dsCiGoldenLineLimit : dsCiGoldenRegionLimit;
+      if (size > limit) {
+        return '${line ? 'line' : 'region'} of $size differing pixels '
+            '(limit $limit) at x $x0 to $x1, y $y0 to $y1';
+      }
     }
-    return largest;
+    return null;
   }
 
   static Future<ui.Image> _decode(Uint8List bytes) async {

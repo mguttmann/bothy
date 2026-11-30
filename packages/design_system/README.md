@@ -22,7 +22,7 @@ Dart workspace at the repository root (`resolution: workspace`, `publish_to: non
 | `DsIconAssets`, `dsSemanticIcons`, `dsIconPackage` | `design_system.dart` | generated asset lookup of the icons and the list of every semantic icon |
 | `dsPumpIcons` | `testing.dart` | `pumpBeforeTest` of a golden with icons: pumps until every icon asset is loaded |
 | `dsGoldenMatrix` | `testing.dart` | one alchemist `GoldenTestGroup` per theme, density, text scale and locale, with the default or a given instance accent; import it from tests only |
-| `DsGoldenFileComparator`, `dsCiGoldenRegionLimit`, `dsCiGoldenChannelTolerance`, `dsCiGoldenFlatTolerance` | `testing.dart` | the golden comparator of the members with design-system goldens and its three bounds; see "Golden tests" |
+| `DsGoldenFileComparator`, `dsCiGoldenRegionLimit`, `dsCiGoldenLineLimit`, `dsCiGoldenChannelTolerance`, `dsCiGoldenFlatTolerance` | `testing.dart` | the golden comparator of the members with design-system goldens and its four bounds; see "Golden tests" |
 | `dsAccessibilityTests`, `dsA11yHost`, `dsA11yWindow` | `testing.dart` | the desktop accessibility tests of a screen (labels, tap targets, contrast) in a host window |
 | `dsPhoneAccessibilityTests`, `dsPhoneA11yHost`, `dsPhoneA11yWindow`, `dsSemanticsSnapshot`, `dsExpectSemanticsSnapshot` | `testing.dart` | the same on a phone, and the semantics snapshot of a screen compared with its stored file |
 | `dsSemanticsProblems`, `DsSemanticsProblem`, `dsExpectAccessible`, `DsDesktopTargetGuideline`, `dsDesktopTargetMin`, `DsTextContrastGuideline`, `dsTextContrastGuideline` | `testing.dart` | the semantics audit of a pumped screen and the guidelines it runs |
@@ -208,7 +208,10 @@ goldens: the roles name the plain font family, which resolves only in this packa
 an edge of the golden (one of its eight neighbours differs) counts as different only when one
 color channel differs by more than `dsCiGoldenChannelTolerance`, a pixel in a flat area already
 when one differs by more than `dsCiGoldenFlatTolerance`, and the image passes while no connected
-region (8-connected) of differing pixels has more than `dsCiGoldenRegionLimit` pixels. The bound
+region (8-connected) of differing pixels has more than `dsCiGoldenRegionLimit` pixels, or more
+than `dsCiGoldenLineLimit` when the region is a straight line one pixel wide (a text block one
+column wider on the Linux runner at text scale 2); a failing CI golden prints the size and the
+place of that region, because the runner keeps no image. The bound
 is absolute, not a share of the image: scattered anti-aliasing noise passes on every sheet, a
 removed status dot or icon fails on the largest one as on the smallest, and a surface that moves
 to a close token fails. A platform golden must match exactly.

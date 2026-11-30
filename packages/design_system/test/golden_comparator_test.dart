@@ -151,6 +151,43 @@ void main() {
     });
   });
 
+  testWidgets('a text block one column wider at text scale 2 passes', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await writeGolden(await _png(null, _sheetWidth, _sheetHeight));
+      // A block of the test font 52 pixels high, one pixel column wider on the Linux runner.
+      final wider = await _png(
+        (rgba, width) {
+          for (var y = 0; y < 52; y++) {
+            _set(rgba, width, 300, 1200 + y, 0);
+          }
+        },
+        _sheetWidth,
+        _sheetHeight,
+      );
+      expect(await compare(wider), isTrue);
+    });
+  });
+
+  testWidgets('a removed one-pixel divider longer than the line bound fails', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await writeGolden(await _png(null, _sheetWidth, _sheetHeight));
+      final divider = await _png(
+        (rgba, width) {
+          for (var x = 0; x <= dsCiGoldenLineLimit; x++) {
+            _set(rgba, width, 100 + x, 2500, 0);
+          }
+        },
+        _sheetWidth,
+        _sheetHeight,
+      );
+      expect(await compare(divider), isFalse);
+    });
+  });
+
   testWidgets('a removed 8 px dot on the largest sheet fails', (tester) async {
     await tester.runAsync(() async {
       await writeGolden(
