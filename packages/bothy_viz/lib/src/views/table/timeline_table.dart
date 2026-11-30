@@ -9,8 +9,9 @@ import '../view_texts.dart';
 import 'delivery_table.dart';
 import 'viz_table.dart';
 
-/// The timeline at the playhead: one row per run bar (chat, run, start, end, state) and the
-/// series with their value at the playhead, the same the legend of the area shows. The chat of a
+/// The timeline at the playhead: one row per run bar (chat, run, start, end, state), the
+/// series with their value at the playhead, the same the legend of the area shows, and the
+/// value of every series per minute up to the playhead. The chat of a
 /// row the server named opens it through [onOpenThread].
 List<VizTableData> timelineTables(
   VizTexts texts,
@@ -58,5 +59,6 @@ List<VizTableData> timelineTables(
       ],
     ),
     seriesTable(texts, l10n.vizChartRates, model.series),
+    seriesBucketTable(texts, l10n.vizChartRates, model.series, timeZone),
   ];
 }

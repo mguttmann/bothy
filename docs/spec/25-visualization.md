@@ -587,7 +587,15 @@ p95 and fails only above the CI budget `viz.perf.frame_build_p95_ci`; `BOTHY_PER
 - Every view has a switch "As table" with the same values and column headers.
 - States carry an icon and text, never only color.
 - Live values are not read out continuously; the screen reader reads changes of the traffic light
-  and the end of a run (polite), not every frame.
+  (polite), not every frame. The end of a run is not announced: a live frame carries only the
+  active runs, so a run that leaves it may have ended, left the visible channels or the scope, or
+  fallen behind `stats.live_max_runs`, and the client cannot tell which (precision of
+  AUD-PKG-Q07-client-ui-packages); the table view lists the active runs.
+- The views that read their data once (executive page, timeline, backend report, run history)
+  show the time of the read under the title ("As of ...") and offer "Refresh", which reads again
+  for the host's range moved up to now and keeps the shown data until the answer arrives, so a
+  changed traffic light is announced. TV mode builds the next view anew at every
+  `viz.tv_rotation_interval`, a single view too.
 - Reduced motion: no animated transitions, the timeline jumps.
 
 ## 8. Level b: Grafana panel plugin

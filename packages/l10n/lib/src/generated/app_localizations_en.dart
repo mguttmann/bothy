@@ -12295,4 +12295,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'The billing source is unknown';
+
+  @override
+  String vizChartPerMinute(String chart) {
+    return '$chart per minute';
+  }
+
+  @override
+  String get vizRefresh => 'Refresh';
 }

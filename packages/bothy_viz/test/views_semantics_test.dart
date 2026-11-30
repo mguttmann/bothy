@@ -145,9 +145,34 @@ void main() {
       for (final s in tester.widgetList<Semantics>(find.byType(Semantics)))
         ?s.properties.label,
     ].join('\n');
+    final history = tester.widget<AreaMark>(find.byType(AreaMark)).series;
     await toTable(tester);
-    for (final text in cells(tester)) {
-      expect(labels, contains(text), reason: text);
+    final texts = VizTexts.of(tester.element(find.byType(VizTables)));
+    final perMinute = texts.l10n.vizChartPerMinute(texts.l10n.vizChartHistory);
+    final tables = [
+      for (final t in tester.widgetList<VizTable>(find.byType(VizTable)))
+        t.data,
+    ];
+    for (final table in tables.where((t) => t.caption != perMinute)) {
+      for (final text in table.texts) {
+        expect(labels, contains(text), reason: text);
+      }
+    }
+    // The minutes of the history are what the area draws between its axis labels.
+    final minutes = tables.singleWhere((t) => t.caption == perMinute);
+    expect(minutes.rows, isNotEmpty);
+    for (final (i, s) in history.indexed) {
+      for (final p in s.points) {
+        expect(
+          minutes.rows.any(
+            (r) =>
+                r.first.sortBy == p.at.millisecondsSinceEpoch &&
+                r[i + 1].text == AreaMark.valueText(texts, p.value),
+          ),
+          isTrue,
+          reason: '${s.metric} ${p.at}',
+        );
+      }
     }
   });
 
