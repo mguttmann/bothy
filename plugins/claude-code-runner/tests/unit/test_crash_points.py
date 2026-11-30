@@ -595,7 +595,13 @@ class World:
         async def precheck(*_: Any) -> None:
             return None
 
-        return SimpleNamespace(config=self.config, claude_bin="claude", precheck=precheck)
+        return SimpleNamespace(
+            config=self.config,
+            claude_bin="claude",
+            precheck=precheck,
+            turn_handover=False,
+            handing_over=False,
+        )
 
     async def life(self, at: int | None, body: Callable[[], Awaitable[None]]) -> Fate:
         """One runner process: it runs ``body`` and dies after its ``at``-th durable effect."""

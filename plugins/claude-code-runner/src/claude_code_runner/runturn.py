@@ -331,7 +331,12 @@ class TurnRuntime(Protocol):
         config: The configuration; for a hosted agent its state folder and loaded class.
         claude_bin: The CLI found in the cleaned ``PATH``.
         transcriber: The transcriber of 09 18.14.
+        turn_handover: ``runner.turn_handover``: turns run under a keeper (18.19).
+        handing_over: The runner hands its turns over now (18.19.3).
     """
+
+    turn_handover: bool
+    handing_over: bool
 
     @property
     def config(self) -> RunnerConfig:
@@ -607,7 +612,7 @@ class RunTurn:
         """The run's ``/cost`` while it works (FIX-cost-display)."""
         self._cost_sent = 0
         # ---- runner.turn_handover (09 18.19.3 to 18.19.7) ----
-        self.handover = bool(getattr(handler, "turn_handover", False))
+        self.handover = handler.turn_handover
         """Every process starts under a keeper through the launch handshake; the record carries
         the run's phase. Off for the runner without the key and for hosted agents."""
         self.accepted = True
@@ -855,7 +860,7 @@ class RunTurn:
         await self._stop_on_cancel()
 
     def _handing_over(self) -> bool:
-        return bool(getattr(self.h, "handing_over", False))
+        return self.h.handing_over
 
     def _adapter_closed(self) -> bool:
         """Whether the adapter that carries this run closed its client: the runner ends."""

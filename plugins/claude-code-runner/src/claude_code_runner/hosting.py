@@ -470,6 +470,10 @@ class HostedRuntime:
         config: The runner's configuration for this agent.
     """
 
+    turn_handover = False
+    """A hosted turn never runs under a keeper and is never handed over (26 3.2 item 5)."""
+    handing_over = False
+
     def __init__(self, runner: RunnerParts, config: RunnerConfig) -> None:
         """Wrap the runner's parts."""
         self._runner = runner
