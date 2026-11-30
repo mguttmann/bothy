@@ -75,4 +75,7 @@ type WebhookSubscription struct {
 	CreatedBy           pgtype.UUID
 	CreatedAt           pgtype.Timestamptz
 	DisabledAt          pgtype.Timestamptz
+	StateCause          pgtype.Text
+	GapFromSeq          pgtype.Int8
+	GapToSeq            pgtype.Int8
 }

@@ -42,6 +42,11 @@ const (
 	EventQuota       SubscriptionEvent = "max_pending"
 )
 
+// CauseAppUninstalled is the stored cause of a subscription that app.uninstall disabled (11
+// section 4.3); it is no SubscriptionEvent, because the uninstall writes no transition entry of
+// its own (AUD-PKG-Q11-server-contract-api, issue 803).
+const CauseAppUninstalled = "app_uninstalled"
+
 // Owner reports an owner event (audited as webhook_out.manage), as opposed to a system event
 // (webhook_out.transition).
 func (e SubscriptionEvent) Owner() bool { return e == EventOwnerPause || e == EventOwnerResume }

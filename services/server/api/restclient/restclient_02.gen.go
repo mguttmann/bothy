@@ -1095,6 +1095,8 @@ type ClientInterface interface {
 
 	// LeaveDm Leave a direct message channel
 	//
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+	//
 	// Corresponds with POST /channels/{channel_id}/leave (the `LeaveDm` operationId).
 	LeaveDm(ctx context.Context, channelId ChannelIdPath, params *LeaveDmParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1640,8 +1642,9 @@ type ClientInterface interface {
 
 	// CreateDmWithBody Open a direct message channel
 	//
-	// Returns the existing channel with 200 when the same participants already have one. 403
-	// `feature_disabled` when `dm.enabled` is off.
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+	// Once served, it returns the existing channel with 200 when the same participants already
+	// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1650,8 +1653,9 @@ type ClientInterface interface {
 
 	// CreateDm Open a direct message channel
 	//
-	// Returns the existing channel with 200 when the same participants already have one. 403
-	// `feature_disabled` when `dm.enabled` is off.
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+	// Once served, it returns the existing channel with 200 when the same participants already
+	// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2657,6 +2661,8 @@ type ClientInterface interface {
 	ApprovePairing(ctx context.Context, params *ApprovePairingParams, body ApprovePairingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMyDms List own direct message channels
+	//
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
 	//
 	// Corresponds with GET /me/dms (the `ListMyDms` operationId).
 	ListMyDms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6725,6 +6731,8 @@ func (c *Client) CreateIncomingWebhook(ctx context.Context, channelId ChannelIdP
 
 // LeaveDm Leave a direct message channel
 //
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+//
 // Corresponds with POST /channels/{channel_id}/leave (the `LeaveDm` operationId).
 func (c *Client) LeaveDm(ctx context.Context, channelId ChannelIdPath, params *LeaveDmParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewLeaveDmRequest(c.Server, channelId, params)
@@ -7940,8 +7948,9 @@ func (c *Client) RevokeDevice(ctx context.Context, deviceId DeviceIdPath, params
 
 // CreateDmWithBody Open a direct message channel
 //
-// Returns the existing channel with 200 when the same participants already have one. 403
-// `feature_disabled` when `dm.enabled` is off.
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+// Once served, it returns the existing channel with 200 when the same participants already
+// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7960,8 +7969,9 @@ func (c *Client) CreateDmWithBody(ctx context.Context, params *CreateDmParams, c
 
 // CreateDm Open a direct message channel
 //
-// Returns the existing channel with 200 when the same participants already have one. 403
-// `feature_disabled` when `dm.enabled` is off.
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+// Once served, it returns the existing channel with 200 when the same participants already
+// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10157,6 +10167,8 @@ func (c *Client) ApprovePairing(ctx context.Context, params *ApprovePairingParam
 }
 
 // ListMyDms List own direct message channels
+//
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
 //
 // Corresponds with GET /me/dms (the `ListMyDms` operationId).
 func (c *Client) ListMyDms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {

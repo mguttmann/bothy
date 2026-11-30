@@ -119,8 +119,8 @@ void main() {
     },
   );
 
-  testWidgets('a disabled subscription shows when and the reason of the '
-      'server: the gap, a 410 and failures in a row', (tester) async {
+  testWidgets('a disabled subscription shows when and the cause the server '
+      'names: the gap, a 410 and failures in a row', (tester) async {
     await section(tester);
 
     expect(
@@ -139,33 +139,84 @@ void main() {
       text(tester, 'subs.reason.sub-failing'),
       'Disabled after 25 failures in a row.',
     );
-    // The newest delivery of each disabled subscription was asked for, nothing else.
-    expect(
-      repository.deliveryRequests,
-      unorderedEquals(['sub-gap', 'sub-gone', 'sub-failing']),
-    );
+    // The cause is a member of the subscription: no delivery is read to guess it.
+    expect(repository.deliveryRequests, isEmpty);
+    expect(find.byKey(const ValueKey('subs.reason.sub-paused')), findsNothing);
   });
 
-  testWidgets('the reason comes from the newest finished delivery, not from '
-      'a later delivery that still waits', (tester) async {
-    // The server lists by sequence, newest first (D-M2-26-20); after a gap or a 410 the
-    // later events still wait behind the delivery that ended the subscription.
-    for (final id in ['sub-gap', 'sub-gone']) {
-      repository.deliveriesBySubscription[id]!.insert(
-        0,
-        hookDelivery('$id-later', seq: 5400, status: DeliveryStatus.pending),
-      );
-    }
+  testWidgets('the cause comes from the subscription, not from its '
+      'deliveries, also where the deliveries would say otherwise', (tester) async {
+    // issue 803: the deliveries of sub-failing end with a 410 and an expired event, the server
+    // names max_consecutive_failures; the old guess from the newest delivery would show the gap.
+    repository.deliveriesBySubscription['sub-failing'] = [
+      hookDelivery(
+        'd-expired',
+        eventType: null,
+        status: DeliveryStatus.dead,
+        lastError: 'event_expired',
+      ),
+    ];
+    repository.subscriptionsByApp[app.id]!.addAll([
+      hookSubscription(
+        'sub-range',
+        state: SubscriptionState.disabled,
+        cause: SubscriptionCause.gap,
+        gapFromSeq: 5200,
+        gapToSeq: 5260,
+      ),
+      hookSubscription(
+        'sub-expired',
+        state: SubscriptionState.disabled,
+        cause: SubscriptionCause.retryMaxAge,
+        failures: 3,
+      ),
+      hookSubscription(
+        'sub-uninstalled',
+        state: SubscriptionState.disabled,
+        cause: SubscriptionCause.appUninstalled,
+      ),
+      hookSubscription(
+        'sub-quota',
+        state: SubscriptionState.paused,
+        cause: SubscriptionCause.maxPending,
+      ),
+      hookSubscription('sub-old', state: SubscriptionState.disabled),
+      hookSubscription(
+        'sub-future',
+        state: SubscriptionState.disabled,
+        cause: SubscriptionCause.unknown,
+      ),
+    ]);
     await section(tester);
 
     expect(
-      text(tester, 'subs.reason.sub-gap'),
-      'A gap: events left the event log before they were delivered.',
+      text(tester, 'subs.reason.sub-failing'),
+      'Disabled after 25 failures in a row.',
     );
     expect(
-      text(tester, 'subs.reason.sub-gone'),
-      'The receiver answered 410 Gone.',
+      text(tester, 'subs.reason.sub-range'),
+      'A gap: the events 5200 to 5260 left the event log before they were '
+      'delivered.',
     );
+    expect(
+      text(tester, 'subs.reason.sub-expired'),
+      'An event could not be delivered within the retry period.',
+    );
+    expect(
+      text(tester, 'subs.reason.sub-uninstalled'),
+      'The app was uninstalled.',
+    );
+    expect(
+      text(tester, 'subs.reason.sub-quota'),
+      'Paused by the server: too many deliveries are waiting.',
+    );
+    // Without a cause (an older server) or with one of a newer server the text stays neutral.
+    expect(text(tester, 'subs.reason.sub-old'), 'The server names no reason.');
+    expect(
+      text(tester, 'subs.reason.sub-future'),
+      'The server names no reason.',
+    );
+    expect(repository.deliveryRequests, isEmpty);
   });
 
   testWidgets('the form cannot be dismissed by a tap outside, so an answer '

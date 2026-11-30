@@ -90,8 +90,9 @@ def sync_detailed(
 ) -> Response[Channel | Problem]:
     """Open a direct message channel
 
-     Returns the existing channel with 200 when the same participants already have one. 403
-    `feature_disabled` when `dm.enabled` is off.
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+    Once served, it returns the existing channel with 200 when the same participants already
+    have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -125,8 +126,9 @@ def sync(
 ) -> Channel | Problem | None:
     """Open a direct message channel
 
-     Returns the existing channel with 200 when the same participants already have one. 403
-    `feature_disabled` when `dm.enabled` is off.
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+    Once served, it returns the existing channel with 200 when the same participants already
+    have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -155,8 +157,9 @@ async def asyncio_detailed(
 ) -> Response[Channel | Problem]:
     """Open a direct message channel
 
-     Returns the existing channel with 200 when the same participants already have one. 403
-    `feature_disabled` when `dm.enabled` is off.
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+    Once served, it returns the existing channel with 200 when the same participants already
+    have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -188,8 +191,9 @@ async def asyncio(
 ) -> Channel | Problem | None:
     """Open a direct message channel
 
-     Returns the existing channel with 200 when the same participants already have one. 403
-    `feature_disabled` when `dm.enabled` is off.
+     Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+    Once served, it returns the existing channel with 200 when the same participants already
+    have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 
     Args:
         idempotency_key (UUID | Unset): UUIDv7 (RFC 9562), lowercase canonical form.

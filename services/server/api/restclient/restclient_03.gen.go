@@ -13045,6 +13045,8 @@ type ClientWithResponsesInterface interface {
 
 	// LeaveDmWithResponse Leave a direct message channel
 	//
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /channels/{channel_id}/leave (the `LeaveDm` operationId).
@@ -13632,8 +13634,9 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDmWithBodyWithResponse Open a direct message channel
 	//
-	// Returns the existing channel with 200 when the same participants already have one. 403
-	// `feature_disabled` when `dm.enabled` is off.
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+	// Once served, it returns the existing channel with 200 when the same participants already
+	// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -13642,8 +13645,9 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDmWithResponse Open a direct message channel
 	//
-	// Returns the existing channel with 200 when the same participants already have one. 403
-	// `feature_disabled` when `dm.enabled` is off.
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+	// Once served, it returns the existing channel with 200 when the same participants already
+	// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -14735,6 +14739,8 @@ type ClientWithResponsesInterface interface {
 	ApprovePairingWithResponse(ctx context.Context, params *ApprovePairingParams, body ApprovePairingJSONRequestBody, reqEditors ...RequestEditorFn) (*ApprovePairingResponse, error)
 
 	// ListMyDmsWithResponse List own direct message channels
+	//
+	// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -23748,27 +23754,4 @@ type HandleOidcCallbackResponse429Headers struct {
 // HandleOidcCallbackResponseDefaultHeaders the declared response headers of an HTTP default response for HandleOidcCallback
 type HandleOidcCallbackResponseDefaultHeaders struct {
 	CorrelationId *CorrelationId
-}
-
-type HandleOidcCallbackResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *BadRequest
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Unauthorized
-	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *TooManyRequests
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-	// Headers302 the parsed response headers for an HTTP 302 response
-	Headers302 *HandleOidcCallbackResponse302Headers
-	// Headers400 the parsed response headers for an HTTP 400 response
-	Headers400 *HandleOidcCallbackResponse400Headers
-	// Headers401 the parsed response headers for an HTTP 401 response
-	Headers401 *HandleOidcCallbackResponse401Headers
-	// Headers429 the parsed response headers for an HTTP 429 response
-	Headers429 *HandleOidcCallbackResponse429Headers
-	// HeadersDefault the parsed response headers for an HTTP default response
-	HeadersDefault *HandleOidcCallbackResponseDefaultHeaders
 }

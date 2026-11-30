@@ -2334,7 +2334,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List own direct message channels */
+        /**
+         * List own direct message channels
+         * @description Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+         */
         get: operations["listMyDms"];
         put?: never;
         post?: never;
@@ -2355,8 +2358,9 @@ export interface paths {
         put?: never;
         /**
          * Open a direct message channel
-         * @description Returns the existing channel with 200 when the same participants already have one. 403
-         *     `feature_disabled` when `dm.enabled` is off.
+         * @description Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+         *     Once served, it returns the existing channel with 200 when the same participants already
+         *     have one and answers 403 `feature_disabled` while `dm.enabled` is off.
          */
         post: operations["createDm"];
         delete?: never;
@@ -2374,7 +2378,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Leave a direct message channel */
+        /**
+         * Leave a direct message channel
+         * @description Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+         */
         post: operations["leaveDm"];
         delete?: never;
         options?: never;
@@ -9889,6 +9896,21 @@ export interface components {
             signing_key_kid: string;
             created_at: components["schemas"]["Timestamp"];
             disabled_at?: components["schemas"]["Timestamp"];
+            /**
+             * @description Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
+             * @enum {string}
+             */
+            state_cause?: "gone" | "max_consecutive_failures" | "retry_max_age" | "gap" | "max_pending" | "app_uninstalled";
+            /**
+             * Format: int64
+             * @description First global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+             */
+            gap_from_seq?: number;
+            /**
+             * Format: int64
+             * @description Last global sequence of the events the subscription lost; present exactly with `state_cause` `gap`.
+             */
+            gap_to_seq?: number;
         };
         WebhookSubscriptionCreate: {
             /**
@@ -13221,8 +13243,16 @@ export interface components {
             profile: string;
             /** @description Required exactly with a `claude` profile: index into `workdirs` of the caller's own entry in `reported_session_users` (ruling T13). A `claude` profile without a valid index, or an index with another profile, gives 403 `terminal_denied` with `reason: profile_unknown`; other profiles omit it. The token carries it as `wdi` (24, 5.3, 11.1). */
             workdir_index?: number;
-            cols: number;
-            rows: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            cols?: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            rows?: number;
             /** @description SHA-256 of the ephemeral X25519 public key the device sends in Noise message 1, base64url without padding; becomes the claim `cek`. */
             client_ephemeral_key_hash: string;
             /**
@@ -13232,8 +13262,16 @@ export interface components {
             pin_changed: boolean;
         };
         TerminalSessionAttach: {
-            cols: number;
-            rows: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            cols?: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            rows?: number;
             client_ephemeral_key_hash: string;
             /**
              * @description Same as in `TerminalSessionOpen`; recorded in the audit entry of `terminal.attach`.

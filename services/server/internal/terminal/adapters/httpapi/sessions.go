@@ -28,7 +28,7 @@ func NewSessions(s terminal.Sessions) *TerminalSessions { return &TerminalSessio
 func (h *TerminalSessions) OpenTerminalSession(ctx context.Context, req rest.OpenTerminalSessionRequestObject) (rest.OpenTerminalSessionResponseObject, error) {
 	cmd := terminal.OpenSession{HostID: ids.ID(req.HostId)}
 	if b := req.Body; b != nil {
-		cmd.Profile, cmd.WorkdirIndex, cmd.Cols, cmd.Rows, cmd.CEK = b.Profile, b.WorkdirIndex, b.Cols, b.Rows, b.ClientEphemeralKeyHash
+		cmd.Profile, cmd.WorkdirIndex, cmd.CEK = b.Profile, b.WorkdirIndex, b.ClientEphemeralKeyHash
 		cmd.PinChanged = b.PinChanged != nil && *b.PinChanged
 	}
 	g, err := h.sessions.Open(ctx, principal(ctx), cmd)
@@ -43,7 +43,7 @@ func (h *TerminalSessions) OpenTerminalSession(ctx context.Context, req rest.Ope
 func (h *TerminalSessions) AttachTerminalSession(ctx context.Context, req rest.AttachTerminalSessionRequestObject) (rest.AttachTerminalSessionResponseObject, error) {
 	cmd := terminal.AttachSession{SessionID: ids.ID(req.SessionId)}
 	if b := req.Body; b != nil {
-		cmd.Cols, cmd.Rows, cmd.CEK = b.Cols, b.Rows, b.ClientEphemeralKeyHash
+		cmd.CEK = b.ClientEphemeralKeyHash
 		cmd.PinChanged = b.PinChanged != nil && *b.PinChanged
 	}
 	g, err := h.sessions.Attach(ctx, principal(ctx), cmd)

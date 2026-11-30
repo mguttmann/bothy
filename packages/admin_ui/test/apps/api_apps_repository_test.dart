@@ -132,6 +132,9 @@ Map<String, Object?> _subJson({String state = 'active'}) => {
   'signing_key_kid': 'whk-2026-10',
   'created_at': _at,
   'disabled_at': ?(state == 'disabled' ? _at : null),
+  'state_cause': ?(state == 'disabled' ? 'gap' : null),
+  'gap_from_seq': ?(state == 'disabled' ? 40 : null),
+  'gap_to_seq': ?(state == 'disabled' ? 41 : null),
 };
 
 Map<String, Object?> _deliveryJson({String status = 'dead'}) => {
@@ -522,6 +525,8 @@ requested_grants:
       expect(subs.single.consecutiveFailures, 3);
       expect(subs.single.signatureSchemes, ['v1a', 'v1']);
       expect(subs.single.disabledAt, DateTime.parse(_at));
+      expect(subs.single.stateCause, SubscriptionCause.gap);
+      expect((subs.single.gapFromSeq, subs.single.gapToSeq), (40, 41));
       final created = await repository.createSubscription(
         _app,
         url: 'https://bridge.example.com/hooks/events',

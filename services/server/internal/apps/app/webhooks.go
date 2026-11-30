@@ -235,7 +235,7 @@ func subscriptionView(r SubscriptionRecord) apps.Subscription {
 	return apps.Subscription{
 		ID: r.ID, AppID: r.AppID, AgentID: r.AgentID, URL: r.URL, EventTypes: nonNil(r.EventTypes), State: string(r.State),
 		ConsecutiveFailures: r.ConsecutiveFailures, SignatureSchemes: schemes, SigningKeyKID: r.SigningKeyKID,
-		CreatedAt: r.CreatedAt, DisabledAt: r.DisabledAt,
+		CreatedAt: r.CreatedAt, DisabledAt: r.DisabledAt, StateCause: r.StateCause, GapFromSeq: r.GapFromSeq, GapToSeq: r.GapToSeq,
 	}
 }
 
@@ -560,7 +560,8 @@ func (w *WebhookService) applyFields(ctx context.Context, rec *SubscriptionRecor
 }
 
 // ownerState applies the owner transition to state on rec (M2-26 design note 5 a): pause, or
-// resume and re-enable with the failures reset, disabled_at cleared, the head due now and a job.
+// resume and re-enable with the failures reset, disabled_at cleared, the head due now and a job;
+// both clear the system cause, because the owner set the state.
 func (w *WebhookService) ownerState(ctx context.Context, rec *SubscriptionRecord, state domain.SubscriptionState) (string, error) {
 	ev, change := domain.EventOwnerPause, changePaused
 	if state == domain.SubscriptionActive {
@@ -571,6 +572,7 @@ func (w *WebhookService) ownerState(ctx context.Context, rec *SubscriptionRecord
 		return "", fieldErr("/state", domain.CodeInvalid, "The subscription cannot change to this state.")
 	}
 	rec.State = next
+	rec.StateCause, rec.GapFromSeq, rec.GapToSeq = "", 0, 0
 	if ev == domain.EventOwnerResume {
 		rec.ConsecutiveFailures, rec.DisabledAt = 0, time.Time{}
 		if err := w.headDue(ctx, rec.ID); err != nil {
@@ -819,6 +821,7 @@ func (w *WebhookService) disableInstallation(ctx context.Context, installationID
 			continue
 		}
 		s.State, s.DisabledAt = domain.SubscriptionDisabled, now
+		s.StateCause, s.GapFromSeq, s.GapToSeq = domain.CauseAppUninstalled, 0, 0
 		if err := w.d.Store.UpdateSubscription(ctx, s); err != nil {
 			return err
 		}

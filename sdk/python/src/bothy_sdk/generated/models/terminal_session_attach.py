@@ -14,24 +14,28 @@ T = TypeVar("T", bound="TerminalSessionAttach")
 class TerminalSessionAttach:
     """
     Attributes:
-        cols (int):
-        rows (int):
         client_ephemeral_key_hash (str):
+        cols (int | Unset): Ignored by the server: the device sends the terminal size in the encrypted `start` frame to
+            the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major
+            version removes it.
+        rows (int | Unset): Ignored by the server: the device sends the terminal size in the encrypted `start` frame to
+            the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major
+            version removes it.
         pin_changed (bool | Unset): Same as in `TerminalSessionOpen`; recorded in the audit entry of `terminal.attach`.
             Default: False.
     """
 
-    cols: int
-    rows: int
     client_ephemeral_key_hash: str
+    cols: int | Unset = UNSET
+    rows: int | Unset = UNSET
     pin_changed: bool | Unset = False
 
     def to_dict(self) -> dict[str, Any]:
+        client_ephemeral_key_hash = self.client_ephemeral_key_hash
+
         cols = self.cols
 
         rows = self.rows
-
-        client_ephemeral_key_hash = self.client_ephemeral_key_hash
 
         pin_changed = self.pin_changed
 
@@ -39,11 +43,13 @@ class TerminalSessionAttach:
 
         field_dict.update(
             {
-                "cols": cols,
-                "rows": rows,
                 "client_ephemeral_key_hash": client_ephemeral_key_hash,
             }
         )
+        if cols is not UNSET:
+            field_dict["cols"] = cols
+        if rows is not UNSET:
+            field_dict["rows"] = rows
         if pin_changed is not UNSET:
             field_dict["pin_changed"] = pin_changed
 
@@ -52,18 +58,18 @@ class TerminalSessionAttach:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         d = dict(src_dict)
-        cols = d.pop("cols")
-
-        rows = d.pop("rows")
-
         client_ephemeral_key_hash = d.pop("client_ephemeral_key_hash")
+
+        cols = d.pop("cols", UNSET)
+
+        rows = d.pop("rows", UNSET)
 
         pin_changed = d.pop("pin_changed", UNSET)
 
         terminal_session_attach = cls(
+            client_ephemeral_key_hash=client_ephemeral_key_hash,
             cols=cols,
             rows=rows,
-            client_ephemeral_key_hash=client_ephemeral_key_hash,
             pin_changed=pin_changed,
         )
 

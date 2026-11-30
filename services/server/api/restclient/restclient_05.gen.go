@@ -9,6 +9,11 @@ import (
 	"net/http"
 )
 
+// GetMySidebarResponseDefaultHeaders the declared response headers of an HTTP default response for GetMySidebar
+type GetMySidebarResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
 type GetMySidebarResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -21340,6 +21345,8 @@ func (c *ClientWithResponses) CreateIncomingWebhookWithResponse(ctx context.Cont
 
 // LeaveDmWithResponse Leave a direct message channel
 //
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /channels/{channel_id}/leave (the `LeaveDm` operationId).
@@ -22329,8 +22336,9 @@ func (c *ClientWithResponses) RevokeDeviceWithResponse(ctx context.Context, devi
 
 // CreateDmWithBodyWithResponse Open a direct message channel
 //
-// Returns the existing channel with 200 when the same participants already have one. 403
-// `feature_disabled` when `dm.enabled` is off.
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+// Once served, it returns the existing channel with 200 when the same participants already
+// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -22345,8 +22353,9 @@ func (c *ClientWithResponses) CreateDmWithBodyWithResponse(ctx context.Context, 
 
 // CreateDmWithResponse Open a direct message channel
 //
-// Returns the existing channel with 200 when the same participants already have one. 403
-// `feature_disabled` when `dm.enabled` is off.
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+// Once served, it returns the existing channel with 200 when the same participants already
+// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23479,21 +23488,6 @@ func (c *ClientWithResponses) GetIdentityProviderWithResponse(ctx context.Contex
 // Corresponds with PATCH /identity-providers/{provider_id} (the `UpdateIdentityProvider` operationId).
 func (c *ClientWithResponses) UpdateIdentityProviderWithBodyWithResponse(ctx context.Context, providerId ProviderIdPath, params *UpdateIdentityProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIdentityProviderResponse, error) {
 	rsp, err := c.UpdateIdentityProviderWithBody(ctx, providerId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateIdentityProviderResponse(rsp)
-}
-
-// UpdateIdentityProviderWithResponse Change an identity provider
-//
-// Changes an identity provider; absent members stay. Setting `enabled` to true on a `trusted_header` provider while the public listener is not bound to a loopback address is refused with `409 conflict`, `reason: trusted_header_requires_loopback` and a `hint` naming `server.listen_addr` (08, 2.4 rule 1). Disabling a provider ends the sessions of its identities (08, 3.3).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /identity-providers/{provider_id} (the `UpdateIdentityProvider` operationId).
-func (c *ClientWithResponses) UpdateIdentityProviderWithResponse(ctx context.Context, providerId ProviderIdPath, params *UpdateIdentityProviderParams, body UpdateIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIdentityProviderResponse, error) {
-	rsp, err := c.UpdateIdentityProvider(ctx, providerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

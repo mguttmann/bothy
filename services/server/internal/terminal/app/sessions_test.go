@@ -298,7 +298,7 @@ func newSWorld(t *testing.T, signErr error, opts ...func(*app.Config)) *sworld {
 
 // open opens shell as Alex.
 func (w *sworld) open() (terminal.Grant, error) {
-	return w.svc.Sessions().Open(context.Background(), w.alex, terminal.OpenSession{HostID: w.r1, Profile: "shell", Cols: 1, Rows: 1, CEK: "cek"})
+	return w.svc.Sessions().Open(context.Background(), w.alex, terminal.OpenSession{HostID: w.r1, Profile: "shell", CEK: "cek"})
 }
 
 // TestSessionToken_Redacted: every rendering of a session token is [redacted]; only Reveal hands
@@ -406,7 +406,7 @@ func TestRecheck_FailedClaudeOpeningKeepsNoNote(t *testing.T) {
 	w := newSWorld(t, nil)
 	w.authz.recheck = authorize.Decision{Outcome: authorize.OutcomeForbidden, Reason: "capability_missing"}
 	wdi := 0
-	_, err := w.svc.Sessions().Open(context.Background(), w.alex, terminal.OpenSession{HostID: w.r1, Profile: "claude", WorkdirIndex: &wdi, Cols: 1, Rows: 1, CEK: "cek"})
+	_, err := w.svc.Sessions().Open(context.Background(), w.alex, terminal.OpenSession{HostID: w.r1, Profile: "claude", WorkdirIndex: &wdi, CEK: "cek"})
 	if err == nil {
 		t.Fatal("the opening passed its recheck")
 	}

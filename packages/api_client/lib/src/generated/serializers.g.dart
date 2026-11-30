@@ -918,6 +918,7 @@ Serializers _$serializers =
           ..add(WebhookSubscriptionCreated.serializer)
           ..add(WebhookSubscriptionList.serializer)
           ..add(WebhookSubscriptionSignatureSchemesEnum.serializer)
+          ..add(WebhookSubscriptionStateCauseEnum.serializer)
           ..add(WebhookSubscriptionStateEnum.serializer)
           ..add(WebhookSubscriptionUpdate.serializer)
           ..add(WebhookSubscriptionUpdateStateEnum.serializer)

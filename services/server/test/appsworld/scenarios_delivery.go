@@ -349,7 +349,8 @@ func ScenarioDelivery410Disables(t *testing.T) {
 	w.Pump(10)
 	d := w.Deliveries(sub)[0]
 	r := w.SubscriptionRow(sub)
-	if d.Status != "failed" || d.Response != http.StatusGone || d.LastError != "gone" || r.State != "disabled" || r.DisabledAt == nil {
+	if d.Status != "failed" || d.Response != http.StatusGone || d.LastError != "gone" || r.State != "disabled" || r.DisabledAt == nil ||
+		r.Cause != "gone" || r.GapFrom != nil {
 		t.Fatalf("row %+v, subscription %+v", d, r)
 	}
 	if got := transitions(w); !slices.Equal(got, []string{"gone"}) {
@@ -454,14 +455,18 @@ func ScenarioDeliveryBackoffAndConsecutiveFailures(t *testing.T) {
 		}
 	}
 	r := w.SubscriptionRow(sub)
-	if r.State != "disabled" || r.Failures != cfg.MaxConsecutiveFailures {
+	if r.State != "disabled" || r.Failures != cfg.MaxConsecutiveFailures || r.Cause != "max_consecutive_failures" {
 		t.Fatalf("subscription %+v", r)
 	}
 	if got := transitions(w); !slices.Equal(got, []string{"max_consecutive_failures"}) {
 		t.Fatalf("transitions %v", got)
 	}
 	w.Hooks().Respond(nil)
-	w.Want(o.StepUp().Call(http.MethodPatch, "/api/v1/webhooks/"+sub.String(), `{"state":"active"}`, Idem()...), http.StatusOK, "")
+	m := w.Want(o.StepUp().Call(http.MethodPatch, "/api/v1/webhooks/"+sub.String(), `{"state":"active"}`, Idem()...), http.StatusOK, "")
+	// The owner's resume clears the cause (issue 803).
+	if _, has := m["subscription"].(map[string]any)["state_cause"]; has || w.SubscriptionRow(sub).Cause != "" {
+		t.Fatalf("cause after the resume: %v, row %+v", m, w.SubscriptionRow(sub))
+	}
 	w.Pump(10)
 	got := w.Hooks().Got()
 	if len(got) != cfg.MaxConsecutiveFailures+2 || got[cfg.MaxConsecutiveFailures].Header.Get("webhook-id") != head.ID.String() {
@@ -484,8 +489,8 @@ func ScenarioDeliveryDeadAfterRetryMaxAge(t *testing.T) {
 	w.Hooks().Respond(Status(http.StatusInternalServerError))
 	w.Pump(1)
 	d := w.Deliveries(sub)[0]
-	if d.Status != "dead" || d.LastError != "http_status" || w.SubscriptionRow(sub).State != "disabled" {
-		t.Fatalf("row %+v, subscription %+v", d, w.SubscriptionRow(sub))
+	if r := w.SubscriptionRow(sub); d.Status != "dead" || d.LastError != "http_status" || r.State != "disabled" || r.Cause != "retry_max_age" {
+		t.Fatalf("row %+v, subscription %+v", d, r)
 	}
 	if got := transitions(w); !slices.Equal(got, []string{"retry_max_age"}) {
 		t.Fatalf("transitions %v", got)
@@ -568,7 +573,7 @@ func ScenarioDeliveryPrivateAddressRefused(t *testing.T) {
 func ScenarioDeliveryGapDisables(t *testing.T) {
 	t.Parallel()
 	w := NewWorld(t)
-	o, _, created := subscribed(t, w, false)
+	o, app, created := subscribed(t, w, false)
 	sub := SubscriptionID(created)
 	e1, e2, e3 := esk(w, "1"), esk(w, "2"), esk(w, "3")
 	w.Round()
@@ -582,8 +587,15 @@ func ScenarioDeliveryGapDisables(t *testing.T) {
 	w.SQL(`DELETE FROM event_log WHERE seq <= $1`, e2.Seq)
 	patch("active")
 	w.Pump(10)
-	if r := w.SubscriptionRow(sub); r.State != "disabled" {
+	if r := w.SubscriptionRow(sub); r.State != "disabled" || r.Cause != "gap" || r.GapFrom == nil || *r.GapFrom != e1.Seq ||
+		r.GapTo == nil || *r.GapTo != e2.Seq {
 		t.Fatalf("subscription %+v", r)
+	}
+	// WebhookSubscription names the cause and the lost range (issue 803).
+	list := w.Want(o.Call(http.MethodGet, "/api/v1/apps/"+app.String()+"/webhooks", ""), http.StatusOK, "")
+	if s := list["items"].([]any)[0].(map[string]any); s["state_cause"] != "gap" || int64(s["gap_from_seq"].(float64)) != e1.Seq ||
+		int64(s["gap_to_seq"].(float64)) != e2.Seq {
+		t.Fatalf("listed subscription %v", s)
 	}
 	rows := w.Deliveries(sub)
 	if rows[0].Status != "dead" || rows[0].LastError != "event_expired" || rows[1].Status != "dead" || rows[2].Status != "pending" {
@@ -708,7 +720,7 @@ func ScenarioDeliveryQuotaPauses(t *testing.T) {
 		msgs = append(msgs, esk(w, strconv.Itoa(i)))
 	}
 	w.Round()
-	if r := w.SubscriptionRow(sub); r.State != "paused" || len(w.Deliveries(sub)) != 4 {
+	if r := w.SubscriptionRow(sub); r.State != "paused" || r.Cause != "max_pending" || len(w.Deliveries(sub)) != 4 {
 		t.Fatalf("subscription %+v, %d rows", r, len(w.Deliveries(sub)))
 	}
 	if got := transitions(w); !slices.Equal(got, []string{"max_pending"}) {
@@ -718,7 +730,7 @@ func ScenarioDeliveryQuotaPauses(t *testing.T) {
 	w.Want(o.StepUp().Call(http.MethodPatch, "/api/v1/webhooks/"+sub.String(), `{"state":"active"}`, Idem()...), http.StatusOK, "")
 	msgs = append(msgs, esk(w, "4"))
 	w.Round()
-	if r := w.SubscriptionRow(sub); r.State != "active" {
+	if r := w.SubscriptionRow(sub); r.State != "active" || r.Cause != "" {
 		t.Fatalf("paused again: %+v", r)
 	}
 	w.Pump(20)
@@ -783,7 +795,7 @@ func ScenarioInstallCreatesManifestSubscription(t *testing.T) {
 }
 
 // ScenarioUninstallDisablesSubscriptions (11 section 4.3): uninstallApp disables every subscription of
-// the installation and ends its pending rows as dead with event_expired, so nothing stays pending
+// the installation with the stored cause app_uninstalled and ends its pending rows as dead with event_expired, so nothing stays pending
 // for an app that never gets it.
 func ScenarioUninstallDisablesSubscriptions(t *testing.T) {
 	t.Parallel()
@@ -794,7 +806,7 @@ func ScenarioUninstallDisablesSubscriptions(t *testing.T) {
 	w.Round()
 	w.Want(o.StepUp().Call(http.MethodPost, "/api/v1/apps/"+app.String()+"/uninstall", `{"reason":"Moving on"}`, Idem()...), http.StatusNoContent, "")
 	for _, sub := range []ids.ID{SubscriptionID(created), second} {
-		if r := w.SubscriptionRow(sub); r.State != "disabled" || r.DisabledAt == nil {
+		if r := w.SubscriptionRow(sub); r.State != "disabled" || r.DisabledAt == nil || r.Cause != "app_uninstalled" {
 			t.Fatalf("subscription %+v", r)
 		}
 		rows := w.Deliveries(sub)

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The texts of outgoing webhook subscriptions and their deliveries (11 6, 7; D-M2-26-6; brief
-/// M6-08 Ruling 4): states, statuses, error codes and why a subscription is disabled.
+/// M6-08 Ruling 4): states, statuses, error codes and why the server disabled or paused a
+/// subscription.
 library;
 
 import 'package:l10n/l10n.dart';
@@ -46,22 +47,26 @@ String deliveryErrorText(AppLocalizations l, String code) => switch (code) {
   _ => code,
 };
 
-/// Why the disabled [subscription] is disabled, read from the server's values (Ruling 4): its
-/// [newest] finished delivery ended with `event_expired` (a gap in the event log), or failed
-/// because the receiver answered `410`; otherwise, with failures in a row, how many. The API
-/// has no cause field, so the client reads the cause from what the server stored; without any
-/// of these the text says the server names none.
-String disabledReasonText(
-  AppLocalizations l,
-  AppSubscription subscription,
-  AppDelivery? newest,
-) {
-  if (newest?.lastError == 'event_expired') return l.adminHookReasonGap;
-  if (newest?.status == DeliveryStatus.failed &&
-      (newest?.responseCode == 410 || newest?.lastError == 'gone')) {
-    return l.adminHookReasonGone;
-  }
-  final failures = subscription.consecutiveFailures;
-  if (failures > 0) return l.adminHookReasonFailures(failures);
-  return l.adminHookReasonNone;
+/// Why the server set the state of [subscription], from its `state_cause` (11 6; brief M6-08
+/// point 14): the receiver's `410`, the failures in a row, the retry period, a gap with its lost
+/// range when the server names it, the delivery quota or the uninstall. Null when the owner set
+/// the state of an active or paused subscription; a disabled one without a cause (an older
+/// server) gets the neutral text that the server names no reason.
+String? stateReasonText(AppLocalizations l, AppSubscription subscription) {
+  final from = subscription.gapFromSeq, to = subscription.gapToSeq;
+  return switch (subscription.stateCause) {
+    SubscriptionCause.gone => l.adminHookReasonGone,
+    SubscriptionCause.maxConsecutiveFailures =>
+      l.adminHookReasonFailures(subscription.consecutiveFailures),
+    SubscriptionCause.retryMaxAge => l.adminHookReasonRetryMaxAge,
+    SubscriptionCause.gap when from != null && to != null =>
+      l.adminHookReasonGapRange(from, to),
+    SubscriptionCause.gap => l.adminHookReasonGap,
+    SubscriptionCause.maxPending => l.adminHookReasonMaxPending,
+    SubscriptionCause.appUninstalled => l.adminHookReasonUninstalled,
+    SubscriptionCause.unknown || null =>
+      subscription.state == SubscriptionState.disabled
+          ? l.adminHookReasonNone
+          : null,
+  };
 }
