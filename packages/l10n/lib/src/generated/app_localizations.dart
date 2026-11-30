@@ -19531,6 +19531,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
+
+  /// Status page, owner: field of the maintenance form with the planned start of the window (issue 792).
+  ///
+  /// In en, this message translates to:
+  /// **'Planned start (optional)'**
+  String get statusPlannedStart;
+
+  /// Status page, owner: hint below the planned start of a maintenance window.
+  ///
+  /// In en, this message translates to:
+  /// **'YYYY-MM-DD HH:MM in {timeZone}; empty starts now.'**
+  String statusPlannedStartHint(String timeZone);
+
+  /// Status page, owner: the planned start is no date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the start as YYYY-MM-DD HH:MM.'**
+  String get statusPlannedStartInvalid;
 }
 
 class _AppLocalizationsDelegate

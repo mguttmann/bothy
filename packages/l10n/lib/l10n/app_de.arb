@@ -3234,5 +3234,8 @@
   "agentDegradedRuntimeVersionUnsupported": "Die Version der Laufzeit wird nicht unterstützt",
   "agentDegradedBackgroundUnavailable": "Hintergrund-Sitzungen sind nicht verfügbar",
   "agentDegradedBusyModeInvalid": "Kein Modus für Nachrichten während eines Laufs eingestellt",
-  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt"
+  "agentDegradedBillingEvidenceUnknown": "Die Abrechnungsquelle ist unbekannt",
+  "statusPlannedStart": "Geplanter Beginn (optional)",
+  "statusPlannedStartHint": "JJJJ-MM-TT HH:MM in {timeZone}; leer beginnt jetzt.",
+  "statusPlannedStartInvalid": "Gib den Beginn als JJJJ-MM-TT HH:MM ein."
 }

@@ -12366,4 +12366,16 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'Die Abrechnungsquelle ist unbekannt';
+
+  @override
+  String get statusPlannedStart => 'Geplanter Beginn (optional)';
+
+  @override
+  String statusPlannedStartHint(String timeZone) {
+    return 'JJJJ-MM-TT HH:MM in $timeZone; leer beginnt jetzt.';
+  }
+
+  @override
+  String get statusPlannedStartInvalid =>
+      'Gib den Beginn als JJJJ-MM-TT HH:MM ein.';
 }

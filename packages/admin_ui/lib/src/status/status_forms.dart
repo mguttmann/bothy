@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/confirm_change.dart';
+import '../groups/member_editor.dart' show parseDay;
 import '../instance/instance_common.dart' show fieldErrorAt, fieldErrorsOf;
 import 'status_labels.dart';
 
@@ -59,15 +60,57 @@ Future<StatusFormOutcome?> showStatusComponentDialog(
 );
 
 /// Shows the form of a new incident or maintenance window over [context]; [clock] gives its
-/// `started_at`. Returns the request body, or null for "Cancel".
+/// `started_at`, a maintenance window may name its planned start in [timeZone] instead.
+/// Returns the request body, or null for "Cancel".
 Future<api.StatusIncidentCreate?> showStatusIncidentDialog(
   BuildContext context, {
   required List<api.StatusComponent> components,
   required DateTime Function() clock,
+  String timeZone = 'UTC',
 }) => showDialog<api.StatusIncidentCreate>(
   context: context,
-  builder: (_) => StatusIncidentForm(components: components, clock: clock),
+  builder: (_) => StatusIncidentForm(
+    components: components,
+    clock: clock,
+    timeZone: timeZone,
+  ),
 );
+
+/// The instant of the typed planned start [text] (`YYYY-MM-DD HH:MM`, the wall clock in
+/// [timeZone]); null for a text that is no date and time. A time zone the time zone database
+/// lacks counts as UTC (`L10nFormat.knownTimeZone`); a time the change to summer time skips
+/// lands one hour later.
+///
+/// Example: `statusPlannedStart('2026-12-01 22:00', 'Europe/Berlin')` is 2026-12-01 21:00 UTC.
+DateTime? statusPlannedStart(String text, String timeZone) {
+  final m = RegExp(r'^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})$')
+      .firstMatch(text.trim());
+  if (m == null) return null;
+  final day = parseDay(m[1]!);
+  final hour = int.parse(m[2]!);
+  final minute = int.parse(m[3]!);
+  if (day == null || hour > 23 || minute > 59) return null;
+  // The German clock is `HH:mm`, so the wall time of an instant can be read back.
+  const format = L10nFormat(Locale('de'));
+  int wall(DateTime at) {
+    final t = RegExp(r'(\d{1,2}):(\d{2})')
+        .firstMatch(format.time(at, timeZone: timeZone))!;
+    return int.parse(t[1]!) * 60 + int.parse(t[2]!);
+  }
+
+  final wanted = hour * 60 + minute;
+  var at = format
+      .dayStart(day.year, day.month, day.day, timeZone: timeZone)
+      .add(Duration(minutes: wanted));
+  // A change of the UTC offset earlier that day shifts the wall clock; correct it once.
+  var diff = (wanted - wall(at)) % (24 * 60);
+  if (diff > 12 * 60) diff -= 24 * 60;
+  if (diff != 0) {
+    final fixed = at.add(Duration(minutes: diff));
+    if (wall(fixed) == wanted) at = fixed;
+  }
+  return at;
+}
 
 /// Shows the form of an update of [incident] over [context]. Returns the request body, or null
 /// for "Cancel".
@@ -299,6 +342,7 @@ class StatusIncidentForm extends StatefulWidget {
     super.key,
     required this.components,
     required this.clock,
+    this.timeZone = 'UTC',
   });
 
   /// The page's components, offered as the affected ones.
@@ -307,6 +351,9 @@ class StatusIncidentForm extends StatefulWidget {
   /// Gives `started_at`.
   final DateTime Function() clock;
 
+  /// The time zone of the signed-in person, for the planned start of a maintenance window.
+  final String timeZone;
+
   @override
   State<StatusIncidentForm> createState() => _StatusIncidentFormState();
 }
@@ -314,6 +361,7 @@ class StatusIncidentForm extends StatefulWidget {
 class _StatusIncidentFormState extends State<StatusIncidentForm> {
   final TextEditingController _title = TextEditingController();
   final TextEditingController _body = TextEditingController();
+  final TextEditingController _start = TextEditingController();
   api.StatusIncidentKind _kind = api.StatusIncidentKind.incident;
   api.StatusIncidentImpact _impact = api.StatusIncidentImpact.minor;
   api.StatusIncidentState _state = api.StatusIncidentState.investigating;
@@ -323,7 +371,28 @@ class _StatusIncidentFormState extends State<StatusIncidentForm> {
   void dispose() {
     _title.dispose();
     _body.dispose();
+    _start.dispose();
     super.dispose();
+  }
+
+  bool get _maintenance => _kind == api.StatusIncidentKind.maintenance;
+
+  /// The typed planned start of a maintenance window, or null for none (it starts now).
+  /// Throws a [FormatException] for a text that is no date and time.
+  DateTime? _plannedStart() {
+    final text = _start.text.trim();
+    if (!_maintenance || text.isEmpty) return null;
+    return statusPlannedStart(text, widget.timeZone) ??
+        (throw const FormatException('no start'));
+  }
+
+  bool get _startValid {
+    try {
+      _plannedStart();
+      return true;
+    } on FormatException {
+      return false;
+    }
   }
 
   void _setKind(api.StatusIncidentKind kind) => setState(() {
@@ -340,7 +409,10 @@ class _StatusIncidentFormState extends State<StatusIncidentForm> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final valid = _title.text.trim().isNotEmpty && _body.text.trim().isNotEmpty;
+    final valid =
+        _title.text.trim().isNotEmpty &&
+        _body.text.trim().isNotEmpty &&
+        _startValid;
     return ConfirmChange(
       title: l.statusNewIncident,
       body: l.statusFormBody,
@@ -353,7 +425,7 @@ class _StatusIncidentFormState extends State<StatusIncidentForm> {
             ..kind = _kind
             ..impact = _impact
             ..state = _state
-            ..startedAt = widget.clock().toUtc()
+            ..startedAt = _plannedStart() ?? widget.clock().toUtc()
             ..componentIds.addAll(_components)
             ..bodyMd = _body.text.trim(),
         ),
@@ -391,6 +463,21 @@ class _StatusIncidentFormState extends State<StatusIncidentForm> {
             decoration: InputDecoration(labelText: l.statusIncidentTitle),
             onChanged: (_) => setState(() {}),
           ),
+          if (_maintenance) ...[
+            const SizedBox(height: DsSpace.s12),
+            TextField(
+              key: const ValueKey('status.form.start'),
+              controller: _start,
+              decoration: InputDecoration(
+                labelText: l.statusPlannedStart,
+                helperText: l.statusPlannedStartHint(
+                  L10nFormat.knownTimeZone(widget.timeZone),
+                ),
+                errorText: _startValid ? null : l.statusPlannedStartInvalid,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
           const SizedBox(height: DsSpace.s12),
           DropdownButtonFormField<api.StatusIncidentImpact>(
             key: ValueKey('status.form.impact.${_kind.name}'),

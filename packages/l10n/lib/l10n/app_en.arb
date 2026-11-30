@@ -18284,5 +18284,23 @@
   "agentDegradedBillingEvidenceUnknown": "The billing source is unknown",
   "@agentDegradedBillingEvidenceUnknown": {
     "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
+  },
+  "statusPlannedStart": "Planned start (optional)",
+  "@statusPlannedStart": {
+    "description": "Status page, owner: field of the maintenance form with the planned start of the window (issue 792)."
+  },
+  "statusPlannedStartHint": "YYYY-MM-DD HH:MM in {timeZone}; empty starts now.",
+  "@statusPlannedStartHint": {
+    "description": "Status page, owner: hint below the planned start of a maintenance window.",
+    "placeholders": {
+      "timeZone": {
+        "type": "String",
+        "example": "Europe/Berlin"
+      }
+    }
+  },
+  "statusPlannedStartInvalid": "Enter the start as YYYY-MM-DD HH:MM.",
+  "@statusPlannedStartInvalid": {
+    "description": "Status page, owner: the planned start is no date and time."
   }
 }

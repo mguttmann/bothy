@@ -184,6 +184,7 @@ class _StatusScreenState extends State<StatusScreen>
       context,
       components: page.components.toList(),
       clock: widget.clock,
+      timeZone: widget.timeZone,
     );
     if (input == null || !mounted) return;
     await _change(

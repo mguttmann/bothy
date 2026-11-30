@@ -412,6 +412,69 @@ void main() {
     expect(input.startedAt, testNow);
   });
 
+  testWidgets('a maintenance window sends its planned start in the time zone', (
+    tester,
+  ) async {
+    final r = _repository();
+    await _pump(tester, r);
+    await _tap(tester, 'status.openIncident');
+    expect(_key('status.form.start'), findsNothing, reason: 'an incident');
+    await _tap(tester, 'status.form.kind.maintenance');
+    await tester.enterText(_key('status.form.title'), 'Database upgrade');
+    await tester.enterText(_key('status.form.body'), 'Sync pauses briefly.');
+    expect(find.textContaining('Europe/Berlin'), findsOneWidget);
+    await tester.enterText(_key('status.form.start'), '2026-12-01 25:00');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the start as YYYY-MM-DD HH:MM.'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(_key('confirm.submit')).onPressed,
+      isNull,
+    );
+    await tester.enterText(_key('status.form.start'), '2026-12-01 22:00');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'confirm.submit');
+    final input = r.statusCalls.single.$2 as StatusIncidentCreate;
+    expect(input.kind, StatusIncidentKind.maintenance);
+    expect(input.startedAt, DateTime.utc(2026, 12, 1, 21));
+  });
+
+  test('the planned start reads the wall clock of the time zone', () {
+    expect(
+      statusPlannedStart('2026-12-01 22:00', 'Europe/Berlin'),
+      DateTime.utc(2026, 12, 1, 21),
+    );
+    // Summer time starts at 02:00 that day: 12:00 is 10:00 UTC.
+    expect(
+      statusPlannedStart('2026-03-29 12:00', 'Europe/Berlin'),
+      DateTime.utc(2026, 3, 29, 10),
+    );
+    // Before the change the offset is still one hour.
+    expect(
+      statusPlannedStart('2026-03-29 01:30', 'Europe/Berlin'),
+      DateTime.utc(2026, 3, 29, 0, 30),
+    );
+    expect(
+      statusPlannedStart('2026-10-25 12:00', 'Europe/Berlin'),
+      DateTime.utc(2026, 10, 25, 11),
+    );
+    expect(
+      statusPlannedStart('2026-07-01 09:15', 'America/New_York'),
+      DateTime.utc(2026, 7, 1, 13, 15),
+    );
+    expect(
+      statusPlannedStart('2026-07-01 09:15', 'Mars/Olympus'),
+      DateTime.utc(2026, 7, 1, 9, 15),
+    );
+    for (final bad in [
+      '2026-02-30 10:00',
+      '2026-12-01',
+      '2026-12-01 24:00',
+      'x',
+    ]) {
+      expect(statusPlannedStart(bad, 'UTC'), isNull, reason: bad);
+    }
+  });
+
   testWidgets('an update sends its state and text', (tester) async {
     final r = _repository();
     await _pump(tester, r);

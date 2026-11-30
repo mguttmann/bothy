@@ -12295,4 +12295,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get agentDegradedBillingEvidenceUnknown =>
       'The billing source is unknown';
+
+  @override
+  String get statusPlannedStart => 'Planned start (optional)';
+
+  @override
+  String statusPlannedStartHint(String timeZone) {
+    return 'YYYY-MM-DD HH:MM in $timeZone; empty starts now.';
+  }
+
+  @override
+  String get statusPlannedStartInvalid =>
+      'Enter the start as YYYY-MM-DD HH:MM.';
 }
