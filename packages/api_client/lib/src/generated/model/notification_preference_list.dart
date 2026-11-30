@@ -10,16 +10,21 @@ import 'package:built_value/serializer.dart';
 
 part 'notification_preference_list.g.dart';
 
-/// NotificationPreferenceList
+/// One page. `next_cursor` is absent on the last page.
 ///
 /// Properties:
 /// * [items]
+/// * [nextCursor] - Opaque pagination cursor. Clients must not parse or build cursors.
 @BuiltValue()
 abstract class NotificationPreferenceList
     implements
         Built<NotificationPreferenceList, NotificationPreferenceListBuilder> {
   @BuiltValueField(wireName: r'items')
   BuiltList<NotificationPreference> get items;
+
+  /// Opaque pagination cursor. Clients must not parse or build cursors.
+  @BuiltValueField(wireName: r'next_cursor')
+  String? get nextCursor;
 
   NotificationPreferenceList._();
 
@@ -58,6 +63,13 @@ class _$NotificationPreferenceListSerializer
         FullType(NotificationPreference),
       ]),
     );
+    if (object.nextCursor != null) {
+      yield r'next_cursor';
+      yield serializers.serialize(
+        object.nextCursor,
+        specifiedType: const FullType(String),
+      );
+    }
   }
 
   @override
@@ -93,6 +105,14 @@ class _$NotificationPreferenceListSerializer
             ]),
           ) as BuiltList<NotificationPreference>;
           result.items.replace(valueDes);
+          break;
+        case r'next_cursor':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.nextCursor = valueDes;
           break;
         default:
           unhandled.add(key);

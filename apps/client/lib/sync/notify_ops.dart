@@ -154,6 +154,25 @@ abstract final class NotifyOps {
       }, lane: (_) => quietHoursLane);
   }
 
+  /// Every level of the person: the pages of `listMyNotificationPreferences` followed by
+  /// `next_cursor` until the last page (06 6).
+  ///
+  /// Throws the `DioException` of a failed request.
+  static Future<List<wire.NotificationPreference>> allPreferences(
+    ApiClient api,
+  ) async {
+    final prefs = api.getPreferencesApi();
+    final out = <wire.NotificationPreference>[];
+    String? cursor;
+    do {
+      final page = (await prefs.listMyNotificationPreferences(cursor: cursor))
+          .data!;
+      out.addAll(page.items);
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    return out;
+  }
+
   /// Runs the request [call]; when the server refuses it for good (the outbox keeps the entry
   /// as failed, 04 13.2 item 5), [restore] first puts the local rows back to the server's
   /// state, so D9 and the menus never show a value the server does not know. A failed
@@ -188,10 +207,7 @@ abstract final class NotifyOps {
     final body = decodePayload(e.payload);
     final kind = _str(body, 'target_kind');
     final id = _str(body, 'target_id');
-    final items =
-        (await api.getPreferencesApi().listMyNotificationPreferences())
-            .data!
-            .items;
+    final items = await allPreferences(api);
     NotificationPreference? server;
     for (final p in items) {
       final json = api.serializers.serializeWith(
@@ -522,7 +538,7 @@ final class NotifyWriter {
   /// Throws the `DioException` of a failed request; the stored rows stay.
   Future<void> refresh(ApiClient api) async {
     final prefs = api.getPreferencesApi();
-    final levels = (await prefs.listMyNotificationPreferences()).data!.items;
+    final levels = await NotifyOps.allPreferences(api);
     final rules = (await prefs.listMyQuietHours()).data!.items;
     final pending = [
       for (final e in await _db.outboxDao.allEntries())

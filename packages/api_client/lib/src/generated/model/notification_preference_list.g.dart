@@ -9,12 +9,15 @@ part of 'notification_preference_list.dart';
 class _$NotificationPreferenceList extends NotificationPreferenceList {
   @override
   final BuiltList<NotificationPreference> items;
+  @override
+  final String? nextCursor;
 
   factory _$NotificationPreferenceList([
     void Function(NotificationPreferenceListBuilder)? updates,
   ]) => (NotificationPreferenceListBuilder()..update(updates))._build();
 
-  _$NotificationPreferenceList._({required this.items}) : super._();
+  _$NotificationPreferenceList._({required this.items, this.nextCursor})
+    : super._();
   @override
   NotificationPreferenceList rebuild(
     void Function(NotificationPreferenceListBuilder) updates,
@@ -27,22 +30,26 @@ class _$NotificationPreferenceList extends NotificationPreferenceList {
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is NotificationPreferenceList && items == other.items;
+    return other is NotificationPreferenceList &&
+        items == other.items &&
+        nextCursor == other.nextCursor;
   }
 
   @override
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, items.hashCode);
+    _$hash = $jc(_$hash, nextCursor.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
 
   @override
   String toString() {
-    return (newBuiltValueToStringHelper(
-      r'NotificationPreferenceList',
-    )..add('items', items)).toString();
+    return (newBuiltValueToStringHelper(r'NotificationPreferenceList')
+          ..add('items', items)
+          ..add('nextCursor', nextCursor))
+        .toString();
   }
 }
 
@@ -57,6 +64,10 @@ class NotificationPreferenceListBuilder
   set items(ListBuilder<NotificationPreference>? items) =>
       _$this._items = items;
 
+  String? _nextCursor;
+  String? get nextCursor => _$this._nextCursor;
+  set nextCursor(String? nextCursor) => _$this._nextCursor = nextCursor;
+
   NotificationPreferenceListBuilder() {
     NotificationPreferenceList._defaults(this);
   }
@@ -65,6 +76,7 @@ class NotificationPreferenceListBuilder
     final $v = _$v;
     if ($v != null) {
       _items = $v.items.toBuilder();
+      _nextCursor = $v.nextCursor;
       _$v = null;
     }
     return this;
@@ -86,7 +98,12 @@ class NotificationPreferenceListBuilder
   _$NotificationPreferenceList _build() {
     _$NotificationPreferenceList _$result;
     try {
-      _$result = _$v ?? _$NotificationPreferenceList._(items: items.build());
+      _$result =
+          _$v ??
+          _$NotificationPreferenceList._(
+            items: items.build(),
+            nextCursor: nextCursor,
+          );
     } catch (_) {
       late String _$failedField;
       try {

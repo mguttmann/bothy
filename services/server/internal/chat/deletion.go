@@ -116,6 +116,20 @@ type ContentDeleted struct {
 	ChannelIDs, ThreadIDs []ids.ID
 }
 
+// ContentPurged is the in-transaction event of the end of a purge (FinishPurge of the job
+// messaging.purge_deleted, D-DEL-1): the undo window of the item passed and its messages are gone,
+// so nothing brings it back. notify removes the notification preferences of the item
+// (AUD-PKG-Q11-server-contract-api, D-DEL-SRV-10 c). Kind, ID, ChannelIDs and ThreadIDs are those
+// of the PurgeTarget.
+type ContentPurged struct {
+	// Kind is space, channel or thread; ID the purged item.
+	Kind string
+	ID   ids.ID
+	// ChannelIDs are the item for a channel and every channel of the item for a space; ThreadIDs
+	// the item for a thread.
+	ChannelIDs, ThreadIDs []ids.ID
+}
+
 // FileCounter is a source port of chat (02 R-AR-04): the number of files attached to the live
 // messages of threads, for DeletionContents.files. files implements it; internal/wire binds it.
 type FileCounter interface {

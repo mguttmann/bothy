@@ -20,21 +20,103 @@ import (
 // note 4 c, docs/DECISIONS.md D-M3-18-2).
 const ReasonTargetArchived = "target_archived"
 
+// prefsList is the list name of the cursors of listMyNotificationPreferences.
+const prefsList = "notification_preferences"
+
+// prefsCursor is the keyset position of a page: the target of its last row.
+type prefsCursor struct {
+	Kind string `json:"kind"`
+	ID   ids.ID `json:"id"`
+}
+
 // List implements notify.Preferences (brief M3-18 note 5 b): settings.read on the caller, then
-// every own row whose target the caller can still read (filter mode, no denial audit). Rows of
-// targets the caller lost stay stored and appear again when the right returns (04 section 14).
-func (s Prefs) List(ctx context.Context) ([]notify.Preference, error) {
+// one page of the own rows whose target the caller can still read (filter mode, no denial audit),
+// ordered by target kind, then target id (AUD-PKG-Q11-server-contract-api). The rows come from
+// the store in batches of the page size plus one until one more than the page size is readable or
+// the rows end, so a page reads its own rows and the rows the caller cannot read before them, not
+// every row of the person. Rows of targets the caller lost stay stored and appear again when the
+// right returns (04 section 14). The cursor is bound to the caller.
+//
+// Errors: unauthenticated, forbidden, cursor_invalid, and those of the store, chat and authorize.
+func (s Prefs) List(ctx context.Context, p notify.Page) (notify.PreferencePage, error) {
 	a := caller(ctx)
 	if err := s.check(ctx, a, authorize.ActionSettingsRead, self(a.ID)); err != nil {
-		return nil, err
+		return notify.PreferencePage{}, err
 	}
-	rows, err := s.d.Store.Preferences(ctx, a.ID)
+	binding := []byte(a.ID.String() + "\x00" + prefsList)
+	after, err := s.prefsAfter(binding, p.Cursor)
 	if err != nil {
-		return nil, err
+		return notify.PreferencePage{}, err
 	}
+	limit := p.Limit
+	if limit < 1 {
+		limit = s.cfg.PageSizeDefault
+	}
+	limit = min(limit, s.cfg.PageSizeMax)
+	visible, err := s.visiblePrefs(ctx, a, after, limit+1)
+	if err != nil {
+		return notify.PreferencePage{}, err
+	}
+	out := notify.PreferencePage{Items: visible[:min(len(visible), limit)]}
+	if len(visible) <= limit {
+		return out, nil
+	}
+	if s.d.Cursors == nil {
+		return notify.PreferencePage{}, errs.New(errs.CodeInternalError, "notify: no cursor codec")
+	}
+	last := out.Items[limit-1].Target
+	if out.NextCursor, err = s.d.Cursors.Encode(prefsList, binding, prefsCursor{Kind: last.Kind, ID: last.ID}); err != nil {
+		return notify.PreferencePage{}, errs.Wrap(errs.CodeInternalError, err, "notify: list cursor")
+	}
+	return out, nil
+}
+
+// prefsAfter decodes the keyset position of cursor; "" is the first page (an empty target).
+// Errors: cursor_invalid.
+func (s Prefs) prefsAfter(binding []byte, cursor string) (notify.Target, error) {
+	if cursor == "" {
+		return notify.Target{}, nil
+	}
+	if s.d.Cursors == nil {
+		return notify.Target{}, errs.New(errs.CodeInternalError, "notify: no cursor codec")
+	}
+	var k prefsCursor
+	if err := s.d.Cursors.Decode(prefsList, binding, cursor, &k); err != nil {
+		return notify.Target{}, err
+	}
+	if !domain.TargetKind(k.Kind).Valid() || k.ID.IsZero() {
+		return notify.Target{}, errs.New(errs.CodeCursorInvalid, "")
+	}
+	return notify.Target{Kind: k.Kind, ID: k.ID}, nil
+}
+
+// visiblePrefs returns up to want own rows of a after the target after whose target a can read,
+// reading the store in batches of want rows.
+func (s Prefs) visiblePrefs(ctx context.Context, a actor.Actor, after notify.Target, want int) ([]notify.Preference, error) {
 	fctx := authorize.Filter(ctx)
-	out := make([]notify.Preference, 0, len(rows))
-	for _, p := range rows {
+	out := make([]notify.Preference, 0, want)
+	for len(out) < want {
+		batch, err := s.d.Store.PreferencesAfter(ctx, a.ID, after, want)
+		if err != nil {
+			return nil, err
+		}
+		if out, err = s.readablePrefs(fctx, a, batch, out, want); err != nil {
+			return nil, err
+		}
+		if len(batch) < want {
+			break
+		}
+		after = batch[len(batch)-1].Target
+	}
+	return out, nil
+}
+
+// readablePrefs appends to out the rows of batch whose target a can read, up to want in total.
+func (s Prefs) readablePrefs(fctx context.Context, a actor.Actor, batch, out []notify.Preference, want int) ([]notify.Preference, error) {
+	for _, p := range batch {
+		if len(out) == want {
+			break
+		}
 		ok, err := s.readable(fctx, a, p.Target)
 		if err != nil {
 			return nil, err

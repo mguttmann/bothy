@@ -1096,7 +1096,7 @@ cookie writer and the handlers of `getConsoleSession`, `endViewAs`, `stepUpWithP
   that hundredth on. The request that finds an idle or expired session and the job
   `identity.auth_cleanup` revoke it with `expired` and write one entry of `session.revoke` (cause
   `idle` or `absolute`).
-- View as person: `viewAsUser` from a console session stores the view through
+- View as person: `startViewAs` from a console session stores the view through
   `ConsoleViews.StartView` (the authz port `ConsoleViews`); the authenticator sets `actor.ViewAs`
   from it, and the first request after `authz.view_as_max_duration` ends it (entry
   `access.view_as.end`, `ended_reason = expired`) and answers `401 step_up_required`. `endViewAs`

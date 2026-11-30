@@ -799,6 +799,7 @@ from .space_updated_event import SpaceUpdatedEvent
 from .space_updated_event_type import SpaceUpdatedEventType
 from .space_view import SpaceView
 from .space_view_list import SpaceViewList
+from .start_view_as_x_console_request import StartViewAsXConsoleRequest
 from .stats_backend_agent import StatsBackendAgent
 from .stats_backend_cost import StatsBackendCost
 from .stats_backend_denials import StatsBackendDenials
@@ -945,6 +946,7 @@ from .user_update import UserUpdate
 from .user_updated_event import UserUpdatedEvent
 from .user_updated_event_type import UserUpdatedEventType
 from .view_as_snapshot import ViewAsSnapshot
+from .view_as_start import ViewAsStart
 from .waiting_run import WaitingRun
 from .waiting_run_reason import WaitingRunReason
 from .web_authn_challenge import WebAuthnChallenge
@@ -1738,6 +1740,7 @@ __all__ = (
     "SpaceUpdatedEventType",
     "SpaceView",
     "SpaceViewList",
+    "StartViewAsXConsoleRequest",
     "StatsBackendAgent",
     "StatsBackendCost",
     "StatsBackendDenials",
@@ -1884,6 +1887,7 @@ __all__ = (
     "UserUpdatedEvent",
     "UserUpdatedEventType",
     "ViewAsSnapshot",
+    "ViewAsStart",
     "WaitingRun",
     "WaitingRunReason",
     "WebAuthnChallenge",

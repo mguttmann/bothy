@@ -738,6 +738,7 @@ export 'package:api_client/src/generated/model/user_status.dart';
 export 'package:api_client/src/generated/model/user_update.dart';
 export 'package:api_client/src/generated/model/user_updated_event.dart';
 export 'package:api_client/src/generated/model/view_as_snapshot.dart';
+export 'package:api_client/src/generated/model/view_as_start.dart';
 export 'package:api_client/src/generated/model/waiting_run.dart';
 export 'package:api_client/src/generated/model/web_authn_challenge.dart';
 export 'package:api_client/src/generated/model/webhook_delivery.dart';

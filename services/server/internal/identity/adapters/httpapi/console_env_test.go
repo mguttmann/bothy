@@ -614,17 +614,23 @@ func TestConsoleStepUp_OIDCWithoutAuthTime(t *testing.T) {
 }
 
 // TestConsoleViewAs (07 section 9.2, D-M6-01-7): the stored view with start, end and expiry,
-// read-only, audited at start and end; logout and a step-up work during a view.
+// read-only, audited at start and end; logout and a step-up work during a view. startViewAs
+// stores it; viewAsUser is a snapshot that stores nothing, also from a console session, and
+// startViewAs from any other session is 403 (AUD-PKG-Q11-server-contract-api).
 func TestConsoleViewAs(t *testing.T) {
 	t.Parallel()
 	w := newConsoleWorld(t)
 	viewAs := "/api/v1/users/" + w.sam.String() + "/view-as"
+	startBody := `{"user_id":"` + w.sam.String() + `"}`
 	start := func(t *testing.T) *consoleClient {
 		t.Helper()
 		c := w.newConsole()
 		c.login()
 		w.want(c.passkeyStepUp(), http.StatusOK, "")
-		w.want(c.do(http.MethodGet, viewAs, ""), http.StatusOK, "")
+		m := w.want(c.do(http.MethodPost, consoleViewAsPath, startBody), http.StatusOK, "")
+		if u, ok := m["user"].(map[string]any); !ok || u["id"] != w.sam.String() {
+			t.Fatalf("startViewAs answer %v", m)
+		}
 		if n := w.count(`SELECT count(*) FROM auth_sessions WHERE id = $1 AND view_as_user_id = $2`, c.sessionID().String(), w.sam.String()); n != 1 {
 			t.Fatal("the view is not stored")
 		}
@@ -641,6 +647,7 @@ func TestConsoleViewAs(t *testing.T) {
 			t.Fatalf("write during the view: %v", p)
 		}
 		// A second view while one is stored is a write too.
+		w.want(c.do(http.MethodPost, consoleViewAsPath, startBody), http.StatusForbidden, "forbidden")
 		w.want(c.do(http.MethodGet, viewAs, ""), http.StatusForbidden, "forbidden")
 		w.want(c.passkeyStepUp(), http.StatusOK, "")
 		w.want(c.do(http.MethodDelete, consoleViewAsPath, ""), http.StatusNoContent, "")
@@ -658,6 +665,45 @@ func TestConsoleViewAs(t *testing.T) {
 		}
 		if start == nil || start.Details["started_at"] == nil || start.Details["target_user_id"] != w.sam.String() {
 			t.Fatalf("start entry %+v", start)
+		}
+	})
+	t.Run("GetStoresNothing", func(t *testing.T) {
+		c := w.newConsole()
+		c.login()
+		w.want(c.passkeyStepUp(), http.StatusOK, "")
+		before := len(w.audits("access.view_as"))
+		m := w.want(c.do(http.MethodGet, viewAs, ""), http.StatusOK, "")
+		if u, ok := m["user"].(map[string]any); !ok || u["id"] != w.sam.String() {
+			t.Fatalf("viewAsUser answer %v", m)
+		}
+		if n := w.count(`SELECT count(*) FROM auth_sessions WHERE id = $1 AND view_as_user_id IS NULL`, c.sessionID().String()); n != 1 {
+			t.Fatal("viewAsUser stored a view on the console session")
+		}
+		s := w.want(c.do(http.MethodGet, consoleSessionPath, ""), http.StatusOK, "")
+		if s["view_as"] != nil {
+			t.Fatalf("view_as after viewAsUser %v", s["view_as"])
+		}
+		entries := w.audits("access.view_as")
+		if len(entries) != before+1 {
+			t.Fatalf("access.view_as entries %d, want %d", len(entries), before+1)
+		}
+		last := entries[len(entries)-1]
+		if last.Decision != "allow" || last.Details["target_user_id"] != w.sam.String() || last.Details["started_at"] != nil {
+			t.Fatalf("snapshot entry %+v", last)
+		}
+		// Writes still work: the session carries no view.
+		w.want(c.do(http.MethodPatch, profilePath, `{"display_name":"Alex"}`), http.StatusOK, "")
+	})
+	t.Run("StartRefusedOutsideConsole", func(t *testing.T) {
+		before := len(w.audits("access.view_as"))
+		w.phone.stepUp()
+		w.want(w.phone.call(http.MethodPost, consoleViewAsPath, startBody), http.StatusForbidden, "forbidden")
+		w.want(w.phone.call(http.MethodGet, viewAs, ""), http.StatusOK, "")
+		if n := w.count(`SELECT count(*) FROM auth_sessions WHERE view_as_user_id IS NOT NULL AND client_component <> 'console'`); n != 0 {
+			t.Fatal("a view is stored on a session that is not a console session")
+		}
+		if n := len(w.audits("access.view_as")); n != before+1 {
+			t.Fatalf("access.view_as entries %d, want only the one of the snapshot (%d)", n, before+1)
 		}
 	})
 	t.Run("LogoutDuringView", func(t *testing.T) {

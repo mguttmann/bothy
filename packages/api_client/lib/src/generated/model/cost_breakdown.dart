@@ -16,7 +16,8 @@ part 'cost_breakdown.g.dart';
 /// Properties:
 /// * [threadId] - UUIDv7 (RFC 9562), lowercase canonical form.
 /// * [totals] - Valid sums per billing mode and currency, never converted; sums of mode `personal` only when `billing.show_personal_estimates` is on.
-/// * [runs] - Runs of the thread with at least one valid cost entry, by `run_id` ascending.
+/// * [runs] - One page of the runs of the thread with at least one valid cost entry, by `run_id` ascending.
+/// * [nextCursor] - Opaque pagination cursor. Clients must not parse or build cursors.
 @BuiltValue()
 abstract class CostBreakdown
     implements Built<CostBreakdown, CostBreakdownBuilder> {
@@ -28,9 +29,13 @@ abstract class CostBreakdown
   @BuiltValueField(wireName: r'totals')
   BuiltList<CostTotal> get totals;
 
-  /// Runs of the thread with at least one valid cost entry, by `run_id` ascending.
+  /// One page of the runs of the thread with at least one valid cost entry, by `run_id` ascending.
   @BuiltValueField(wireName: r'runs')
   BuiltList<RunCost> get runs;
+
+  /// Opaque pagination cursor. Clients must not parse or build cursors.
+  @BuiltValueField(wireName: r'next_cursor')
+  String? get nextCursor;
 
   CostBreakdown._();
 
@@ -72,6 +77,13 @@ class _$CostBreakdownSerializer implements PrimitiveSerializer<CostBreakdown> {
       object.runs,
       specifiedType: const FullType(BuiltList, [FullType(RunCost)]),
     );
+    if (object.nextCursor != null) {
+      yield r'next_cursor';
+      yield serializers.serialize(
+        object.nextCursor,
+        specifiedType: const FullType(String),
+      );
+    }
   }
 
   @override
@@ -119,6 +131,14 @@ class _$CostBreakdownSerializer implements PrimitiveSerializer<CostBreakdown> {
             specifiedType: const FullType(BuiltList, [FullType(RunCost)]),
           ) as BuiltList<RunCost>;
           result.runs.replace(valueDes);
+          break;
+        case r'next_cursor':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.nextCursor = valueDes;
           break;
         default:
           unhandled.add(key);

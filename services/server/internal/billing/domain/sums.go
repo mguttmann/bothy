@@ -104,63 +104,60 @@ type RunCost struct {
 	Unpriced bool
 }
 
-// ThreadBreakdown is the cost breakdown of one thread (schema CostBreakdown).
-type ThreadBreakdown struct {
-	// Totals are the valid sums per billing mode and currency whose amounts the display rule
-	// shows.
-	Totals []Total
-	// Runs are the runs with at least one valid entry, by run id ascending (UUIDv7, the order of
-	// the runs).
-	Runs []RunCost
+// RunSum is the valid sum of one run in one currency, as the repository reads it for a page of
+// the thread breakdown (getThreadCosts).
+type RunSum struct {
+	RunID ids.ID
+	// FirstID is the smallest id of the summed entries; BillingMode is the mode of that entry and
+	// AgentSessionID the session of the first summed entry that has one (zero for none).
+	FirstID, AgentSessionID ids.ID
+	BillingMode             string
+	Currency                string
+	AmountMicros            int64
+	// IsEstimate is true when any summed entry is an estimate; Unpriced when any has source
+	// unpriced.
+	IsEstimate, Unpriced bool
+	Tokens               Tokens
 }
 
-// Breakdown builds the thread breakdown of the entries es (M2-22 design note 8 b to e): valid
-// entries only, grouped per run and per currency; the display rule hides the amounts of personal
-// runs (no costs, no total) unless showPersonal; billing mode and tokens are always present.
-func Breakdown(es []EntryRow, showPersonal bool) ThreadBreakdown {
-	valid := Valid(es)
-	var out ThreadBreakdown
-	for _, t := range Sum(valid) {
-		if ShowAmounts(t.BillingMode, showPersonal) {
-			out.Totals = append(out.Totals, t)
+// addRunSum adds the currency group r to the run rc whose first entry so far is first, and
+// returns the first entry after it: the group with the smaller first entry gives the billing mode
+// and, when it has one, the session.
+func addRunSum(rc *RunCost, first ids.ID, r RunSum) ids.ID {
+	if first.IsZero() || r.FirstID.String() < first.String() {
+		first, rc.BillingMode = r.FirstID, r.BillingMode
+		if !r.AgentSessionID.IsZero() {
+			rc.AgentSessionID = r.AgentSessionID
 		}
 	}
-	byRun := map[ids.ID][]EntryRow{}
-	var runIDs []ids.ID
-	for _, e := range valid {
-		if _, ok := byRun[e.RunID]; !ok {
-			runIDs = append(runIDs, e.RunID)
-		}
-		byRun[e.RunID] = append(byRun[e.RunID], e)
+	if rc.AgentSessionID.IsZero() {
+		rc.AgentSessionID = r.AgentSessionID
 	}
-	slices.SortFunc(runIDs, func(a, b ids.ID) int { return cmp.Compare(a.String(), b.String()) })
-	for _, id := range runIDs {
-		out.Runs = append(out.Runs, runCost(id, byRun[id], showPersonal))
+	rc.Tokens = rc.Tokens.Add(r.Tokens)
+	rc.Unpriced = rc.Unpriced || r.Unpriced
+	rc.Costs = append(rc.Costs, Money{AmountMicros: r.AmountMicros, Currency: r.Currency, IsEstimate: r.IsEstimate})
+	return first
+}
+
+// RunCosts builds the runs of a thread breakdown (M2-22 design note 8 b to e) from the valid sums
+// per run and currency of sums, ordered by run, then currency: one RunCost per run in the order of
+// sums, the billing mode of the run's first entry by id, the session of that entry's currency
+// group (or of another group when it has none), tokens summed over its currencies, one
+// Money per currency; the display rule hides the amounts of personal runs unless showPersonal.
+func RunCosts(sums []RunSum, showPersonal bool) []RunCost {
+	var out []RunCost
+	var first ids.ID
+	for _, r := range sums {
+		if len(out) == 0 || out[len(out)-1].RunID != r.RunID {
+			out = append(out, RunCost{RunID: r.RunID})
+			first = ids.ID{}
+		}
+		first = addRunSum(&out[len(out)-1], first, r)
+	}
+	for i := range out {
+		if !ShowAmounts(out[i].BillingMode, showPersonal) {
+			out[i].Costs = nil
+		}
 	}
 	return out
-}
-
-// runCost sums the valid entries of one run.
-func runCost(id ids.ID, es []EntryRow, showPersonal bool) RunCost {
-	rc := RunCost{RunID: id, BillingMode: es[0].BillingMode}
-	var costs []Money
-	for _, e := range es {
-		rc.Tokens = rc.Tokens.Add(e.Tokens)
-		rc.Unpriced = rc.Unpriced || e.Source == SourceUnpriced
-		if rc.AgentSessionID.IsZero() {
-			rc.AgentSessionID = e.AgentSessionID
-		}
-		i := slices.IndexFunc(costs, func(m Money) bool { return m.Currency == e.Currency })
-		if i < 0 {
-			costs = append(costs, Money{Currency: e.Currency})
-			i = len(costs) - 1
-		}
-		costs[i].AmountMicros += e.AmountMicros
-		costs[i].IsEstimate = costs[i].IsEstimate || e.IsEstimate
-	}
-	slices.SortFunc(costs, func(a, b Money) int { return cmp.Compare(a.Currency, b.Currency) })
-	if ShowAmounts(rc.BillingMode, showPersonal) {
-		rc.Costs = costs
-	}
-	return rc
 }

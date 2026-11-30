@@ -12,6 +12,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import '../action_catalog.dart';
 import '../rest_fake.dart';
@@ -22,11 +23,25 @@ import 'admin_handlers.dart' show requireCatalogStepUp;
 void registerNotifyHandlers(RestFake rest, ActionCatalog catalog) {
   final world = rest.world;
   rest
-    ..handle(
-      'listMyNotificationPreferences',
-      (r) =>
-          FakeResponse(200, {'items': world.notificationPrefsOf(r.person.id)}),
-    )
+    ..handle('listMyNotificationPreferences', (r) {
+      // One page (06 6): an offset as cursor, `limit` from 1 up to `api.page_size_max`
+      // (default `api.page_size_default`), `next_cursor` while more follow.
+      final items = world.notificationPrefsOf(r.person.id);
+      final settings = world.searchSettings;
+      final start = (int.tryParse(r.query('cursor') ?? '') ?? 0).clamp(
+        0,
+        items.length,
+      );
+      final asked = int.tryParse(r.query('limit') ?? '');
+      final limit = asked == null || asked < 1
+          ? settings.listPageSizeDefault
+          : min(asked, settings.listPageSizeMax);
+      final end = min(start + limit, items.length);
+      return FakeResponse(200, {
+        'items': items.sublist(start, end),
+        if (end < items.length) 'next_cursor': '$end',
+      });
+    })
     ..handle(
       'putNotificationPreference',
       (r) => FakeResponse(

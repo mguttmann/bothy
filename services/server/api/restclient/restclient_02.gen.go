@@ -1536,6 +1536,24 @@ type ClientInterface interface {
 	// Corresponds with DELETE /console/session/view-as (the `EndViewAs` operationId).
 	EndViewAs(ctx context.Context, params *EndViewAsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StartViewAsWithBody Start the stored view as person
+	//
+	// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
+	StartViewAsWithBody(ctx context.Context, params *StartViewAsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartViewAs Start the stored view as person
+	//
+	// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
+	StartViewAs(ctx context.Context, params *StartViewAsParams, body StartViewAsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCostEstimates Cost estimates per run for reconciliation
 	//
 	// For the reconciliation app with scope `costs:reconcile` and for owners in a session, without step-up (05, R-AZ-28). One item per run of the given agents with cost entries of mode `organization` whose `occurred_at` lies in the range, sorted by `run_id`; runs whose entries in the range mix currencies are left out. Entries of mode `personal` never appear (03 `cost_entries`). Items name no channel, thread or content; the list is evaluated on the instance and not filtered by visible channels (06, 4 point 2).
@@ -2725,10 +2743,10 @@ type ClientInterface interface {
 
 	// ListMyNotificationPreferences List notification levels
 	//
-	// The caller's own levels, ordered by target kind, then target id. Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns.
+	// One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns. The rows of a deleted space, channel or thread go when its content is purged.
 	//
 	// Corresponds with GET /me/notification-preferences (the `ListMyNotificationPreferences` operationId).
-	ListMyNotificationPreferences(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListMyNotificationPreferences(ctx context.Context, params *ListMyNotificationPreferencesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteNotificationPreference Inherit the notification level again
 	//
@@ -3936,10 +3954,10 @@ type ClientInterface interface {
 
 	// GetThreadCosts Costs of a thread per run
 	//
-	// Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
+	// Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run and summed per billing mode and currency without conversion. `runs` is one page by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last page); `totals` always sum the whole thread and are the same on every page. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
 	//
 	// Corresponds with GET /threads/{thread_id}/costs (the `GetThreadCosts` operationId).
-	GetThreadCosts(ctx context.Context, threadId ThreadIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetThreadCosts(ctx context.Context, threadId ThreadIdPath, params *GetThreadCostsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteThread Delete a thread
 	//
@@ -4283,7 +4301,7 @@ type ClientInterface interface {
 
 	// ViewAsUser See the instance as a person sees it
 	//
-	// Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible (SR6). In M1 the view lives only within this request (07, 9.2).
+	// Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible (SR6). A snapshot: the view lives only within this request and is never stored on a session; the console stores a view with `startViewAs` (07, 9.2).
 	//
 	// Corresponds with GET /users/{user_id}/view-as (the `ViewAsUser` operationId).
 	ViewAsUser(ctx context.Context, userId UserIdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7722,6 +7740,44 @@ func (c *Client) EndViewAs(ctx context.Context, params *EndViewAsParams, reqEdit
 	return c.Client.Do(req)
 }
 
+// StartViewAsWithBody Start the stored view as person
+//
+// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
+func (c *Client) StartViewAsWithBody(ctx context.Context, params *StartViewAsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartViewAsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartViewAs Start the stored view as person
+//
+// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
+func (c *Client) StartViewAs(ctx context.Context, params *StartViewAsParams, body StartViewAsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartViewAsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListCostEstimates Cost estimates per run for reconciliation
 //
 // For the reconciliation app with scope `costs:reconcile` and for owners in a session, without step-up (05, R-AZ-28). One item per run of the given agents with cost entries of mode `organization` whose `occurred_at` lies in the range, sorted by `run_id`; runs whose entries in the range mix currencies are left out. Entries of mode `personal` never appear (03 `cost_entries`). Items name no channel, thread or content; the list is evaluated on the instance and not filtered by visible channels (06, 4 point 2).
@@ -10321,11 +10377,11 @@ func (c *Client) ListMyMentions(ctx context.Context, params *ListMyMentionsParam
 
 // ListMyNotificationPreferences List notification levels
 //
-// The caller's own levels, ordered by target kind, then target id. Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns.
+// One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns. The rows of a deleted space, channel or thread go when its content is purged.
 //
 // Corresponds with GET /me/notification-preferences (the `ListMyNotificationPreferences` operationId).
-func (c *Client) ListMyNotificationPreferences(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListMyNotificationPreferencesRequest(c.Server)
+func (c *Client) ListMyNotificationPreferences(ctx context.Context, params *ListMyNotificationPreferencesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMyNotificationPreferencesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13022,11 +13078,11 @@ func (c *Client) CloseThread(ctx context.Context, threadId ThreadIdPath, params 
 
 // GetThreadCosts Costs of a thread per run
 //
-// Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
+// Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run and summed per billing mode and currency without conversion. `runs` is one page by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last page); `totals` always sum the whole thread and are the same on every page. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
 //
 // Corresponds with GET /threads/{thread_id}/costs (the `GetThreadCosts` operationId).
-func (c *Client) GetThreadCosts(ctx context.Context, threadId ThreadIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetThreadCostsRequest(c.Server, threadId)
+func (c *Client) GetThreadCosts(ctx context.Context, threadId ThreadIdPath, params *GetThreadCostsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetThreadCostsRequest(c.Server, threadId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13829,7 +13885,7 @@ func (c *Client) ListUserSessions(ctx context.Context, userId UserIdPath, params
 
 // ViewAsUser See the instance as a person sees it
 //
-// Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible (SR6). In M1 the view lives only within this request (07, 9.2).
+// Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible (SR6). A snapshot: the view lives only within this request and is never stored on a session; the console stores a view with `startViewAs` (07, 9.2).
 //
 // Corresponds with GET /users/{user_id}/view-as (the `ViewAsUser` operationId).
 func (c *Client) ViewAsUser(ctx context.Context, userId UserIdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -20169,6 +20225,72 @@ func NewEndViewAsRequest(server string, params *EndViewAsParams) (*http.Request,
 	return req, nil
 }
 
+// NewStartViewAsRequest calls the generic StartViewAs builder with application/json body
+func NewStartViewAsRequest(server string, params *StartViewAsParams, body StartViewAsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartViewAsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewStartViewAsRequestWithBody constructs an http.Request for the StartViewAs method, with any body, and a specified content type
+func NewStartViewAsRequestWithBody(server string, params *StartViewAsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/console/session/view-as")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+		if params.XConsoleRequest != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Console-Request", *params.XConsoleRequest, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Console-Request", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListCostEstimatesRequest constructs an http.Request for the ListCostEstimates method
 func NewListCostEstimatesRequest(server string, params *ListCostEstimatesParams) (*http.Request, error) {
 	var err error
@@ -20695,250 +20817,6 @@ func NewListEventsRequest(server string, params *ListEventsParams) (*http.Reques
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewListFeatureFlagsRequest constructs an http.Request for the ListFeatureFlags method
-func NewListFeatureFlagsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/feature-flags")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewPutFeatureFlagRequest calls the generic PutFeatureFlag builder with application/json body
-func NewPutFeatureFlagRequest(server string, key KeyPath, params *PutFeatureFlagParams, body PutFeatureFlagJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewPutFeatureFlagRequestWithBody(server, key, params, "application/json", bodyReader)
-}
-
-// NewPutFeatureFlagRequestWithBody constructs an http.Request for the PutFeatureFlag method, with any body, and a specified content type
-func NewPutFeatureFlagRequestWithBody(server string, key KeyPath, params *PutFeatureFlagParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/feature-flags/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		if params.IfMatch != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("If-Match", headerParam0)
-		}
-
-	}
-
-	return req, nil
-}
-
-// NewDeleteFileRequest constructs an http.Request for the DeleteFile method
-func NewDeleteFileRequest(server string, fileId FileIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "file_id", fileId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/files/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetFileRequest constructs an http.Request for the GetFile method
-func NewGetFileRequest(server string, fileId FileIdPath) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "file_id", fileId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/files/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewDownloadFileRequest constructs an http.Request for the DownloadFile method
-func NewDownloadFileRequest(server string, fileId FileIdPath, params *DownloadFileParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "file_id", fileId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/files/%s/content", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if params.Ticket != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ticket", *params.Ticket, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-
-		if params.Range != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Range", headerParam0)
-		}
-
-		if params.IfRange != nil {
-			var headerParam1 string
-
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Range", *params.IfRange, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("If-Range", headerParam1)
-		}
-
 	}
 
 	return req, nil

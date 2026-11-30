@@ -8,18 +8,30 @@ import httpx
 from ...client import AuthenticatedClient, Client
 from ...models.cost_breakdown import CostBreakdown
 from ...models.problem import Problem
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
     thread_id: UUID,
+    *,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> dict[str, Any]:
+
+    params: dict[str, Any] = {}
+
+    params["cursor"] = cursor
+
+    params["limit"] = limit
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
     _kwargs: dict[str, Any] = {
         "method": "get",
         "url": "/threads/{thread_id}/costs".format(
             thread_id=quote(str(thread_id), safe=""),
         ),
+        "params": params,
     }
 
     return _kwargs
@@ -78,18 +90,25 @@ def sync_detailed(
     thread_id: UUID,
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> Response[CostBreakdown | Problem]:
     """Costs of a thread per run
 
      Valid cost entries of the thread (entries no correction supersedes), whatever channel they were
-    booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency
-    without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs`
-    and their totals) appear only when the server key `billing.show_personal_estimates` is on (10,
-    12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for
-    an unknown thread. A thread without entries answers empty lists.
+    booked in, per run and summed per billing mode and currency without conversion. `runs` is one page
+    by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last
+    page); `totals` always sum the whole thread and are the same on every page. `tokens` are always
+    present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the
+    server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run
+    (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries
+    answers empty lists.
 
     Args:
         thread_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -101,6 +120,8 @@ def sync_detailed(
 
     kwargs = _get_kwargs(
         thread_id=thread_id,
+        cursor=cursor,
+        limit=limit,
     )
 
     response = client.get_httpx_client().request(
@@ -114,18 +135,25 @@ def sync(
     thread_id: UUID,
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> CostBreakdown | Problem | None:
     """Costs of a thread per run
 
      Valid cost entries of the thread (entries no correction supersedes), whatever channel they were
-    booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency
-    without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs`
-    and their totals) appear only when the server key `billing.show_personal_estimates` is on (10,
-    12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for
-    an unknown thread. A thread without entries answers empty lists.
+    booked in, per run and summed per billing mode and currency without conversion. `runs` is one page
+    by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last
+    page); `totals` always sum the whole thread and are the same on every page. `tokens` are always
+    present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the
+    server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run
+    (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries
+    answers empty lists.
 
     Args:
         thread_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -138,6 +166,8 @@ def sync(
     return sync_detailed(
         thread_id=thread_id,
         client=client,
+        cursor=cursor,
+        limit=limit,
     ).parsed
 
 
@@ -145,18 +175,25 @@ async def asyncio_detailed(
     thread_id: UUID,
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> Response[CostBreakdown | Problem]:
     """Costs of a thread per run
 
      Valid cost entries of the thread (entries no correction supersedes), whatever channel they were
-    booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency
-    without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs`
-    and their totals) appear only when the server key `billing.show_personal_estimates` is on (10,
-    12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for
-    an unknown thread. A thread without entries answers empty lists.
+    booked in, per run and summed per billing mode and currency without conversion. `runs` is one page
+    by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last
+    page); `totals` always sum the whole thread and are the same on every page. `tokens` are always
+    present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the
+    server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run
+    (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries
+    answers empty lists.
 
     Args:
         thread_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -168,6 +205,8 @@ async def asyncio_detailed(
 
     kwargs = _get_kwargs(
         thread_id=thread_id,
+        cursor=cursor,
+        limit=limit,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -179,18 +218,25 @@ async def asyncio(
     thread_id: UUID,
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> CostBreakdown | Problem | None:
     """Costs of a thread per run
 
      Valid cost entries of the thread (entries no correction supersedes), whatever channel they were
-    booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency
-    without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs`
-    and their totals) appear only when the server key `billing.show_personal_estimates` is on (10,
-    12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for
-    an unknown thread. A thread without entries answers empty lists.
+    booked in, per run and summed per billing mode and currency without conversion. `runs` is one page
+    by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last
+    page); `totals` always sum the whole thread and are the same on every page. `tokens` are always
+    present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the
+    server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run
+    (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries
+    answers empty lists.
 
     Args:
         thread_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -204,5 +250,7 @@ async def asyncio(
         await asyncio_detailed(
             thread_id=thread_id,
             client=client,
+            cursor=cursor,
+            limit=limit,
         )
     ).parsed

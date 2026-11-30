@@ -809,7 +809,11 @@ func (s *Service) FinishPurge(ctx context.Context, t chat.PurgeTarget) error {
 		return err
 	}
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
-		if err := st.FinishPurge(ctx, t.Kind, t.ID, s.now()); err != nil || t.Kind == chat.TargetThread {
+		if err := st.FinishPurge(ctx, t.Kind, t.ID, s.now()); err != nil {
+			return err
+		}
+		ev := chat.ContentPurged{Kind: t.Kind, ID: t.ID, ChannelIDs: slices.Clone(t.ChannelIDs), ThreadIDs: slices.Clone(t.ThreadIDs)}
+		if err := txn.Publish(ctx, ev); err != nil || t.Kind == chat.TargetThread {
 			return err
 		}
 		_, err := st.ReleaseFinalBindings(ctx, s.now())

@@ -837,8 +837,15 @@ abstract interface class AccessRepository {
   /// `explainChannelAccess`).
   Future<AccessExplanationResult> explain(AdminTarget target);
 
-  /// The read-only snapshot of what [userId] sees (`viewAsUser`, owners only, step-up).
+  /// The read-only snapshot of what [userId] sees (`viewAsUser`, owners only, step-up); the
+  /// server stores nothing on the session.
   Future<ViewAsResult> viewAs(String userId, {required String purpose});
+
+  /// Starts "View as person" for [userId] on the caller's console session and answers the same
+  /// snapshot (`startViewAs`, owners only, step-up, 07 9.2): every later request of the session
+  /// carries the view until `endViewAs` or its end time. Only a console session may call it; any
+  /// other session gets `403`.
+  Future<ViewAsResult> startViewAs(String userId, {required String purpose});
 
   /// One page of "Permission hints" (`listPermissionHints`, 07 9.5; `access.hints.read`, no
   /// step-up): of the space [spaceId], or of the instance without one; [kind] keeps one kind,
@@ -1071,30 +1078,44 @@ final class ApiAccessRepository implements AccessRepository {
           userId: userId,
           extra: _purpose(purpose),
         )).data!;
-        return ViewAsResult(
-          user: _principal(v.user),
-          expiresAt: v.expiresAt,
-          spaces: [
-            for (final s in v.spaces)
-              ViewAsItem(
-                id: s.space.id,
-                name: s.space.name,
-                level: _level(s.level),
-                capabilities: _capabilities(s.capabilities),
-              ),
-          ],
-          channels: [
-            for (final c in v.channels)
-              ViewAsItem(
-                id: c.channel.id,
-                name: c.channel.name,
-                level: _level(c.level),
-                capabilities: _capabilities(c.capabilities),
-                spaceId: c.channel.spaceId,
-              ),
-          ],
-        );
+        return _viewAs(v);
       });
+
+  @override
+  Future<ViewAsResult> startViewAs(String userId, {required String purpose}) =>
+      _call(() async {
+        final v = (await _api.getAuthApi().startViewAs(
+          viewAsStart: ViewAsStart((b) => b..userId = userId),
+          idempotencyKey: _newKey(),
+          extra: _purpose(purpose),
+        )).data!;
+        return _viewAs(v);
+      });
+
+  /// The answer of `viewAsUser` and `startViewAs` as a [ViewAsResult].
+  static ViewAsResult _viewAs(ViewAsSnapshot v) => ViewAsResult(
+    user: _principal(v.user),
+    expiresAt: v.expiresAt,
+    spaces: [
+      for (final s in v.spaces)
+        ViewAsItem(
+          id: s.space.id,
+          name: s.space.name,
+          level: _level(s.level),
+          capabilities: _capabilities(s.capabilities),
+        ),
+    ],
+    channels: [
+      for (final c in v.channels)
+        ViewAsItem(
+          id: c.channel.id,
+          name: c.channel.name,
+          level: _level(c.level),
+          capabilities: _capabilities(c.capabilities),
+          spaceId: c.channel.spaceId,
+        ),
+    ],
+  );
 
   @override
   Future<AccessHintPage> permissionHints({

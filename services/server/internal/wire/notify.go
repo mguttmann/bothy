@@ -71,7 +71,7 @@ func NewNotify(cfg notifyapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az autho
 	}
 	svc, err := notifyapp.New(cfg, notifyapp.Deps{
 		Store: notifypg.NewRepository(pool), UoW: uow, Authorizer: az, Events: events, Paths: d.Chat, Settings: d.Settings, Users: d.Users,
-		Clock: clk, Log: log,
+		Clock: clk, Log: log, Cursors: notifyhttp.Cursors{},
 	})
 	if err != nil {
 		return nil, err
