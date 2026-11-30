@@ -3,7 +3,8 @@
 - Metrics for the rights check: `bothy.authz.authorize.duration` and `bothy.authz.scope.duration`,
   `bothy.authz.snapshot_cache.lookups` (hit, miss) and `bothy.authz.snapshot_cache.evictions`, and
   the reasons `internal` and `dependency_unavailable` in `bothy.authz.errors`. `BothyAuthzError`
-  pages for `internal`, not for an unavailable source.
+  pages for `internal`, not for an unavailable source: a lost database connection, a statement
+  timeout or an ended request inside a rights check now answers 503 `unavailable` instead of 500.
 - After a change of `auth.totp_key_ref`, a successful login or password step-up moves the TOTP
   secret to the new key, so the old key file can be retired (`docs/operations/configuration.md`).
 
