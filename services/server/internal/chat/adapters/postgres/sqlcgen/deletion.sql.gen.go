@@ -417,32 +417,46 @@ func (q *Queries) ScopeChannelsOfSpace(ctx context.Context, spaceID pgtype.UUID)
 	return items, nil
 }
 
-const scopeThreads = `-- name: ScopeThreads :many
-SELECT id, kind, message_count FROM threads WHERE channel_id = ANY ($1::uuid[]) AND deleted_at IS NULL ORDER BY id
+const scopeCounts = `-- name: ScopeCounts :one
+SELECT count(*) FILTER (WHERE kind = 'thread')::bigint AS threads, coalesce(sum(message_count), 0)::bigint AS messages
+FROM threads WHERE channel_id = ANY ($1::uuid[]) AND deleted_at IS NULL
 `
 
-type ScopeThreadsRow struct {
-	ID           pgtype.UUID
-	Kind         string
-	MessageCount int32
+type ScopeCountsRow struct {
+	Threads  int64
+	Messages int64
 }
 
-// The threads of the channels that are not deleted on their own, main threads included, with
-// their kind and message count (03 threads: message_count counts the messages that are not
-// deleted).
-func (q *Queries) ScopeThreads(ctx context.Context, channelIds []pgtype.UUID) ([]ScopeThreadsRow, error) {
-	rows, err := q.db.Query(ctx, scopeThreads, channelIds)
+// The counts of DeletionInfo over the threads of the channels that are not deleted on their own,
+// aggregated in SQL instead of one row per thread (audit srv-chat-9): the threads of kind thread
+// and the sum of message_count of every such thread, main threads included (03 threads:
+// message_count counts the messages that are not deleted).
+func (q *Queries) ScopeCounts(ctx context.Context, channelIds []pgtype.UUID) (ScopeCountsRow, error) {
+	row := q.db.QueryRow(ctx, scopeCounts, channelIds)
+	var i ScopeCountsRow
+	err := row.Scan(&i.Threads, &i.Messages)
+	return i, err
+}
+
+const scopeThreadIDs = `-- name: ScopeThreadIDs :many
+SELECT id FROM threads WHERE channel_id = ANY ($1::uuid[]) AND deleted_at IS NULL ORDER BY id
+`
+
+// The ids of these threads, main threads included, for the file and session counts of files and
+// agents.
+func (q *Queries) ScopeThreadIDs(ctx context.Context, channelIds []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, scopeThreadIDs, channelIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ScopeThreadsRow
+	var items []pgtype.UUID
 	for rows.Next() {
-		var i ScopeThreadsRow
-		if err := rows.Scan(&i.ID, &i.Kind, &i.MessageCount); err != nil {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

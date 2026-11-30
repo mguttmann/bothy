@@ -33,7 +33,9 @@ Spaces, sidebar state, channels with behavior, skills, project binding, DM parti
   `getSpace` and `updateSpace`.
 - `adapters/authzsource/`: `Source`, the space and channel part of `authz.StructureSource`
   (`Space`, `SpaceArchived`, `Spaces`, `SpaceDetails`; since M1-53 `Channel`, `Channels`,
-  `ChannelsOperatedBy`, `ChannelDetails`, with `Archived` set for an archived channel and for every
+  `ChannelsOperatedBy`, `ChannelDetails`; the details read all ids in one statement
+  (`SpacesByID`, `ChannelsByID`) and `ChannelsOperatedBy` filters in SQL, audit srv-chat-14; with
+  `Archived` set for an archived channel and for every
   channel of an archived space; since M1-54 `ServedTargets`, since M1-55 `Thread`); `wire.NewStructureSource`
   joins it with the empty dm part until V3.
 - Migrations `00023_chat_spaces.sql` (`spaces`, `user_space_states` exactly as 03 section 4.5,
@@ -567,9 +569,11 @@ canary class `manage_only` of `test/canary`.
   `getChannel`, `listSpaceChannels`, the snapshot, the view-as snapshot of authz and every channel
   event payload.
 - Readiness: `ApplyProjectReadiness` is the only writer of `ready` besides the resets; it applies
-  only reports of the effective operator for a bound forum that is not archived, locks spaces,
-  channels and bindings in this order and ascending id, and writes no event, no audit entry and no
-  `settings_version`. `SetChannelOperator` and `SetSpaceOperator` reset `ready` of the bound forums
+  only reports of the effective operator for a bound forum that is not archived. It first reads the
+  channels (`ChannelsByID`) and the bindings (`ReportedBindings`) without a lock and returns when
+  no report changes anything, the normal heartbeat (audit srv-chat-8); otherwise it locks spaces,
+  channels and bindings in this order and ascending id and compares again under the locks. It
+  writes no event, no audit entry and no `settings_version`. `SetChannelOperator` and `SetSpaceOperator` reset `ready` of the bound forums
   whose effective operator changed.
 - Who serves a project (F-PROJEKT-BEREIT, 09 18.16): `servesProjects` asks the agent policy source
   for `adapter_kind` `code_runner` (`authz.AdapterKindCodeRunner`). `PutProjectBinding` refuses a
@@ -586,7 +590,7 @@ canary class `manage_only` of `test/canary`.
   forum is not ready.
 - Query exceptions of `tools/lint/sql_visibility.yaml`: `chat.LockProjectBinding`
   (`after_authorize`); the channel and behaviour queries keep their existing entries;
-  `LockReportedBindings` carries `channel_id = ANY`.
+  `LockReportedBindings` and `ReportedBindings` carry `channel_id = ANY`.
 
 | Operation | Action | Event |
 |---|---|---|
@@ -671,7 +675,8 @@ R-DM-57, 07 4.5a, 20 4.2a.
   NULL`; authz answers `not_found` for it except `thread.read`, `thread.delete`,
   `thread.restore` (`authzsource` reports `ThreadFacts.Deleted`).
 - `DeletionInfo` counts in `DeletionScope` (channels and threads not deleted on their own, the
-  sum of `message_count`), files through `FileCounter` and sessions through `SessionCounter`; the
+  sum of `message_count`, one aggregate in SQL, audit srv-chat-9), files through `FileCounter` and
+  sessions through `SessionCounter` over the ids of these threads; the
   folder part only for an owner (identity's owner list, the source of `getMe` `is_owner`).
 - `Purges` (`DuePurges`, `ClaimPurge`, `FinishPurge`, `ReleaseFinalBindings`) serves the job
   `messaging.purge_deleted`. `ClaimPurge` locks the row of a due item `FOR UPDATE` and checks it

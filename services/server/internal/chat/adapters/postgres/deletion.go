@@ -84,17 +84,16 @@ func (r *Repository) DeletionScope(ctx context.Context, kind string, id ids.ID) 
 	if len(channels) == 0 {
 		return out, nil
 	}
-	rows, err := q.ScopeThreads(ctx, uuids(channels))
+	counts, err := q.ScopeCounts(ctx, uuids(channels))
+	if err != nil {
+		return app.Scope{}, mapError(err, "counting the threads of a deletion")
+	}
+	out.Threads, out.Messages = counts.Threads, counts.Messages
+	rows, err := q.ScopeThreadIDs(ctx, uuids(channels))
 	if err != nil {
 		return app.Scope{}, mapError(err, "reading the threads of a deletion")
 	}
-	for _, row := range rows {
-		if row.Kind == string(domain.ThreadKindThread) {
-			out.Threads++
-		}
-		out.Messages += int64(row.MessageCount)
-		out.ThreadIDs = append(out.ThreadIDs, idOf(row.ID))
-	}
+	out.ThreadIDs = idsOf(rows)
 	return out, nil
 }
 

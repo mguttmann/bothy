@@ -11,11 +11,18 @@
 -- not deleted on their own.
 SELECT id FROM channels WHERE space_id = @space_id AND kind <> 'dm' AND deleted_at IS NULL ORDER BY id;
 
--- name: ScopeThreads :many
--- The threads of the channels that are not deleted on their own, main threads included, with
--- their kind and message count (03 threads: message_count counts the messages that are not
--- deleted).
-SELECT id, kind, message_count FROM threads WHERE channel_id = ANY (@channel_ids::uuid[]) AND deleted_at IS NULL ORDER BY id;
+-- name: ScopeCounts :one
+-- The counts of DeletionInfo over the threads of the channels that are not deleted on their own,
+-- aggregated in SQL instead of one row per thread (audit srv-chat-9): the threads of kind thread
+-- and the sum of message_count of every such thread, main threads included (03 threads:
+-- message_count counts the messages that are not deleted).
+SELECT count(*) FILTER (WHERE kind = 'thread')::bigint AS threads, coalesce(sum(message_count), 0)::bigint AS messages
+FROM threads WHERE channel_id = ANY (@channel_ids::uuid[]) AND deleted_at IS NULL;
+
+-- name: ScopeThreadIDs :many
+-- The ids of these threads, main threads included, for the file and session counts of files and
+-- agents.
+SELECT id FROM threads WHERE channel_id = ANY (@channel_ids::uuid[]) AND deleted_at IS NULL ORDER BY id;
 
 -- name: BindingTrash :one
 SELECT workspace_ref, trash_check_ok, trash_check_reason, trash_checked_at, trash_state, trash_reason, trash_agent_id
