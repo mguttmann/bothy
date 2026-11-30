@@ -1,10 +1,11 @@
 # AUD-PKG-Q17-server-identity-authz-audit Identity, authz, audit and privacy findings of the audit of 2026-11-11
 
 Work package of the audit of 2026-11-11 for `internal/identity`, `internal/authz`, `internal/audit`
-and `internal/privacy`. Each of the 23 issues was read again on the current `main`; all still
-applied in some part. Sixteen are fixed here, seven are closed with a plan row in `docs/PLAN.md`
-(V3-98 to V3-104), and three fixed issues keep a planned rest. Two open minors of the area from
-earlier runs are settled as well.
+and `internal/privacy`. Each issue of the package was read again on the current `main`. Closed with
+a plan row in `docs/PLAN.md` (V3-98 to V3-104): #747, #877, #931, #987, #999, #1000 and #1008; for
+#987 and #1000 the cheap, concrete part is fixed here as well (AUD-Q17/13, /16). Every other issue
+is fixed here; #689, #827 and #988 keep a planned rest. Open minors of the area from earlier runs
+are settled in AUD-Q17/4, /7 and /18.
 
 | No | Date | Ruling | Reason |
 |---|---|---|---|
