@@ -1096,7 +1096,7 @@ Purpose: ordered list of skills that the operator loads in this channel. Module:
 |---|---|---|---|---|
 | `channel_id` | `uuid` | no | | |
 | `position` | `integer` | no | | 0, 1, 2 ... |
-| `skill_ref` | `text` | no | | identifier that the adapter understands; the server does not interpret it |
+| `skill_ref` | `text` | no | | identifier that the adapter understands; the server does not interpret it; length up to `channel.skill_ref_max_bytes`, at most `channel.max_skills` rows per channel |
 
 PK: `(channel_id, position)`. FK: `channel_id` -> `channels(id)` ON DELETE CASCADE.
 Unique: `(channel_id, skill_ref)`. Indexes: covered by the PK. Retention: `config`.
@@ -3277,6 +3277,8 @@ The values are defaults. Other chapters refer only to the name.
 | `channel.history_backfill_limit_default` | `20` | default for `history_backfill_limit` |
 | `channel.history_backfill_limit_max` | `200` | upper limit for `history_backfill_limit` |
 | `channel.prompt_max_bytes` | `32768` | size of a channel prompt |
+| `channel.max_skills` | `128` | skill references of a channel (`channel_skill_bindings`) |
+| `channel.skill_ref_max_bytes` | `1024` | size of a skill reference in bytes; at most `2048`, below the B-tree entry limit of the unique index |
 | `thread.title_max_chars` | `200` | length of a thread title |
 | `thread.max_tags` | `5` | forum tags per thread |
 | `sidebar.order_max_items` | `1000` | items of a personal order list of the sidebar (`user_space_states.channel_order`, `user_channel_states.thread_order`) |

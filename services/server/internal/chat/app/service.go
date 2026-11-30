@@ -43,6 +43,12 @@ type Config struct {
 	// PromptMaxBytes is channel.prompt_max_bytes, the longest channel prompt in bytes of UTF-8
 	// (M2-02); the key itself has the minimum 1.
 	PromptMaxBytes int `config:"channel.prompt_max_bytes"`
+	// MaxSkills is channel.max_skills, the most skill references of a channel; zero, a Config
+	// built without the key, means defaultMaxSkills (audit srv-chat-15).
+	MaxSkills int `config:"channel.max_skills"`
+	// SkillRefMaxBytes is channel.skill_ref_max_bytes, the longest skill reference in bytes of
+	// UTF-8; zero, a Config built without the key, means defaultSkillRefMaxBytes.
+	SkillRefMaxBytes int `config:"channel.skill_ref_max_bytes"`
 	// ThreadTitleMaxChars is thread.title_max_chars, the longest thread title (M1-55).
 	ThreadTitleMaxChars int `config:"thread.title_max_chars"`
 	// ThreadMaxTags is thread.max_tags, the most forum tags of one thread.

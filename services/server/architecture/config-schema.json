@@ -1310,6 +1310,18 @@
       "doc": "Upper bound of history_backfill_limit."
     },
     {
+      "name": "channel.max_skills",
+      "env": "BOTHY_CHANNEL__MAX_SKILLS",
+      "kind": "int",
+      "default": "128",
+      "required": false,
+      "enum": [],
+      "min": "1",
+      "max": "1024",
+      "chapter": "03-data-model.md",
+      "doc": "Most skill references of a channel (putChannelBehavior)."
+    },
+    {
       "name": "channel.name_max_chars",
       "env": "BOTHY_CHANNEL__NAME_MAX_CHARS",
       "kind": "int",
@@ -1332,6 +1344,18 @@
       "max": "",
       "chapter": "03-data-model.md",
       "doc": "Longest channel prompt in bytes of UTF-8 (putChannelBehavior, M2-02)."
+    },
+    {
+      "name": "channel.skill_ref_max_bytes",
+      "env": "BOTHY_CHANNEL__SKILL_REF_MAX_BYTES",
+      "kind": "int",
+      "default": "1024",
+      "required": false,
+      "enum": [],
+      "min": "1",
+      "max": "2048",
+      "chapter": "03-data-model.md",
+      "doc": "Longest skill reference of a channel in bytes of UTF-8 (putChannelBehavior)."
     },
     {
       "name": "channel.topic_max_chars",

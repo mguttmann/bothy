@@ -493,9 +493,11 @@ Reason: the operator is an active agent principal, DM participants are people; i
   target of an incoming webhook post, whose webhook actor holds only `messages:write`, so
   `channel.read` and `getChannel` are closed to it (docs/DECISIONS.md D-M2-27-19).
 - Domain (`domain/behavior.go`): `Behavior`, `BehaviorLimits` (`channel.prompt_max_bytes`,
-  `channel.history_backfill_limit_max` at request time), `ValidateBehavior` (all failures at once:
-  `too_small`, `too_large`, `too_long`, `required`, `invalid_characters`, `duplicate`; no detail
-  repeats the input), `ChangedFields` and `ConfigChanged`.
+  `channel.history_backfill_limit_max`, `channel.max_skills` and `channel.skill_ref_max_bytes` at
+  request time, audit srv-chat-15), `ValidateBehavior` (all failures at once: `too_small`,
+  `too_large`, `too_long` (prompt, a skill reference), `limit_reached` on `/skills`, `required`,
+  `invalid_characters`, `duplicate`; no detail repeats the input), `ChangedFields` and
+  `ConfigChanged`.
 - Use cases (`app/behavior.go`) over the outgoing port `app.BehaviorStore`; `settingsChanged` is
   the one function that raises `settings_version` and appends the events (M2-03 calls it for the
   project binding).

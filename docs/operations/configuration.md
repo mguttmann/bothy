@@ -253,6 +253,8 @@ Source: [03-data-model.md](../spec/03-data-model.md), section 9.
 | `channel.history_backfill_limit_default` | `BOTHY_CHANNEL__HISTORY_BACKFILL_LIMIT_DEFAULT` | Server | int | `20` | default for `history_backfill_limit` | active |
 | `channel.history_backfill_limit_max` | `BOTHY_CHANNEL__HISTORY_BACKFILL_LIMIT_MAX` | Server | int | `200` | upper limit for `history_backfill_limit` | active |
 | `channel.prompt_max_bytes` | `BOTHY_CHANNEL__PROMPT_MAX_BYTES` | Server | int | `32768` | size of a channel prompt | active |
+| `channel.max_skills` | `BOTHY_CHANNEL__MAX_SKILLS` | Server | int | `128` | skill references of a channel (`channel_skill_bindings`) | active |
+| `channel.skill_ref_max_bytes` | `BOTHY_CHANNEL__SKILL_REF_MAX_BYTES` | Server | int | `1024` | size of a skill reference in bytes; at most `2048`, below the B-tree entry limit of the unique index | active |
 | `thread.title_max_chars` | `BOTHY_THREAD__TITLE_MAX_CHARS` | Server | int | `200` | length of a thread title | active |
 | `thread.max_tags` | `BOTHY_THREAD__MAX_TAGS` | Server | int | `5` | forum tags per thread | active |
 | `sidebar.order_max_items` | `BOTHY_SIDEBAR__ORDER_MAX_ITEMS` | Server | int | `1000` | items of a personal order list of the sidebar (`user_space_states.channel_order`, `user_channel_states.thread_order`) | active |

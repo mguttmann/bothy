@@ -86,9 +86,27 @@ func (s *Service) behaviors() (BehaviorStore, error) {
 	return s.d.Behaviors, nil
 }
 
+// The defaults of channel.max_skills and channel.skill_ref_max_bytes (wire/configkeys_chat.go),
+// used by a Config built without the keys.
+const (
+	defaultMaxSkills        = 128
+	defaultSkillRefMaxBytes = 1024
+)
+
+// orDefault returns v, or def for zero.
+func orDefault(v, def int) int {
+	if v == 0 {
+		return def
+	}
+	return v
+}
+
 // behaviorLimits returns the limits of a behaviour from the configuration at request time.
 func (s *Service) behaviorLimits() domain.BehaviorLimits {
-	return domain.BehaviorLimits{PromptMaxBytes: s.cfg.PromptMaxBytes, BackfillMax: s.cfg.HistoryBackfillLimitMax}
+	return domain.BehaviorLimits{
+		PromptMaxBytes: s.cfg.PromptMaxBytes, BackfillMax: s.cfg.HistoryBackfillLimitMax,
+		MaxSkills: orDefault(s.cfg.MaxSkills, defaultMaxSkills), SkillRefMaxBytes: orDefault(s.cfg.SkillRefMaxBytes, defaultSkillRefMaxBytes),
+	}
 }
 
 // readBehavior reads the behaviour of the channel id; an unknown channel is not_found.
