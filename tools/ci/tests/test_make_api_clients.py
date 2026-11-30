@@ -268,6 +268,7 @@ def test_g4_file_the_generator_does_not_write_fails(tmp_path: Path, sdk: str) ->
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert f"removed: {_STRAY[sdk]}" in output.splitlines(), output
+    assert (copy / _STRAY[sdk]).exists()  # the check never writes the working tree
     assert _git(REPO, "status", "--porcelain", "--untracked-files=all") == before
 
 
@@ -297,5 +298,25 @@ def test_g4_spec_change_without_regeneration_fails(tmp_path: Path, sdk: str) -> 
     assert "codegen-check: generated code in" in output
     changed = re.findall(r"^\s*changed: (\S+)$", output, re.MULTILINE)
     assert _GENERATED_THREAD[sdk] in changed, output
-    assert "drift_probe_example" in (copy / _GENERATED_THREAD[sdk]).read_text(encoding="utf-8")
+    # The check generates into a temporary directory: the checked-in files stay as they were,
+    # so an abort or a test running at the same time never meets a half-written core.
+    assert "drift_probe_example" not in (copy / _GENERATED_THREAD[sdk]).read_text(encoding="utf-8")
+    assert _git(copy, "status", "--porcelain", "--untracked-files=all") == ""
     assert _git(REPO, "status", "--porcelain", "--untracked-files=all") == before
+
+
+def test_g4_python_spec_with_a_dash_is_refused(tmp_path: Path) -> None:
+    # The dash rewrite of `generate` may only touch the templates' text, never a value of the
+    # spec (finding sdk-python-18).
+    copy = _sdk_copy(tmp_path, "python")
+    spec = _spec_with_new_thread_member(tmp_path / "openapi.yaml")
+    spec.write_text(
+        spec.read_text(encoding="utf-8").replace("drift_probe_example", "drift\u2013probe"),
+        encoding="utf-8",
+    )
+
+    result = make("generate", f"SPEC={spec}", cwd=copy)
+
+    assert result.returncode != 0
+    assert "contains an en or em dash" in result.stderr
+    assert _git(copy, "status", "--porcelain", "--untracked-files=all") == ""

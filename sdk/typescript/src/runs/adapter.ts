@@ -51,18 +51,20 @@ import type { Credentials } from "../auth/types.js";
 import { type ApiClient, createApiClient, unwrap } from "../client.js";
 import { type Clock, systemClock } from "../clock.js";
 import {
+  FileCommandStore,
+  MemoryCommandStore,
   autocompleteRequest,
   guardedAutocomplete,
   reconcileCommands,
   type AutocompleteRequest,
   type CommandSpec,
+  type CommandStore,
 } from "../commands/index.js";
 import { type SdkSettings, resolveSettings } from "../config.js";
 import {
   AgentInvocationDenied,
   AlreadyStarted,
   BillingModeMismatch,
-  GatewayOpError,
   InvocationTokenInvalid,
   ProblemError,
   ToolClassMismatch,
@@ -78,7 +80,6 @@ import {
   SourceReady,
   gatewayUrl,
   type EventSource,
-  type GatewayEvent,
   type GatewaySocketConstructor,
 } from "../gateway/index.js";
 import type { components } from "../generated/openapi.js";
@@ -100,6 +101,8 @@ import {
   type InboxStore,
   type InvocationClaims,
 } from "../invocation/index.js";
+import { Serial } from "../internal/serial.js";
+import { UUID_PATTERN, isRecord } from "../internal/values.js";
 import type { Logger } from "../logger.js";
 import { FileOutboxStore, Outbox, type OutboxStore } from "../outbox/index.js";
 import { RunHandle } from "./handle.js";
@@ -123,7 +126,6 @@ const REFUSAL_REASON: ReadonlyMap<TokenVerdict, string> = new Map([
 const SERVER_ERROR = 500;
 // A refusal answered like this was not stored; the event stays unsettled and comes again.
 const NOT_STORED: ReadonlySet<number> = new Set([401, 429]);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * How often a running adapter prunes its inbox (`InboxStore.prune`): every hour, and once at
@@ -147,10 +149,12 @@ export interface AdapterConfig {
   /** `gateway` (default) or `polling`. */
   readonly transport?: "gateway" | "polling" | undefined;
   /**
-   * The directory of the inbox (`inbox/`) and the outbox (`outbox.json`); absent keeps both in
-   * memory (tests only, not durable). The adapter prunes the inbox at its start and every
-   * hour: an entry leaves it a day after it was closed, a `jti` row when its token cannot pass
-   * anymore. A failed outbox entry stays until the caller deals with it.
+   * The private directory (mode `0700`) of the inbox (`inbox/`), the outbox (`outbox.json`) and
+   * the record of own commands (`commands.json`); absent keeps them in memory (tests only, not
+   * durable). The adapter prunes the inbox at its start and every hour: an entry leaves it a
+   * day after it was closed, a `jti` row when its token cannot pass anymore. A failed outbox
+   * entry stays until the caller removes it with `Outbox.discard`; a pending one fails with
+   * `outbox_expired` after `outboxMaxAgeMs`.
    */
   readonly stateDir?: string | undefined;
   /** `true` to keep the allow list of 17.7 (`getAgentTriggerers`). */
@@ -169,6 +173,11 @@ export interface AdapterConfig {
   readonly commands?: readonly CommandSpec[] | undefined;
   /** Overrides of the SDK settings. */
   readonly settings?: Partial<SdkSettings> | undefined;
+  /**
+   * The age after which a pending outbox entry fails with `outbox_expired` (default
+   * `OUTBOX_MAX_AGE_MS`, 24 hours).
+   */
+  readonly outboxMaxAgeMs?: number | undefined;
 }
 
 /** The test seams and replaceable parts of an {@link Adapter}. */
@@ -219,6 +228,14 @@ export interface Invocation {
   readonly payload: Readonly<Record<string, unknown>>;
   /** The verified claims of the event's token. */
   readonly claims: InvocationClaims;
+}
+
+/** Heartbeat members a handler knows only at run time (09 4.8; {@link AgentHandler.runtimeStatus}). */
+export interface RuntimeStatus {
+  /** `online` (default) or `degraded`. */
+  readonly state?: "online" | "degraded" | undefined;
+  /** The codes of `details.degraded_reasons`, for example `runtime_unreachable`. */
+  readonly degradedReasons?: readonly string[] | undefined;
 }
 
 /** Thrown by a handler when the runtime failed; the run ends `failed` with `runtime_error`. */
@@ -354,6 +371,19 @@ export class AgentHandler {
   }
 
   /**
+   * Returns the heartbeat members that change at run time, or `undefined` for none (the
+   * `runtime_status` of the Python `AgentHandler`, its members `state` and `degraded_reasons`).
+   *
+   * Called before every heartbeat; it must not block. The heartbeat is `degraded` when the
+   * answer says so or names a degraded reason (09 4.8).
+   *
+   * @returns The status; the default `undefined` keeps the heartbeat `online`.
+   */
+  runtimeStatus(): RuntimeStatus | undefined {
+    return undefined;
+  }
+
+  /**
    * Handles an event without an invocation token (for example `agent.config_changed`).
    *
    * The adapter awaits it inside its delivery loop: until it returns, no later event is handled
@@ -372,25 +402,6 @@ export class AgentHandler {
 /** One spawned piece of work of the loop. */
 interface Task {
   done: boolean;
-}
-
-/** Runs one critical section at a time (the `asyncio.Lock` of the Python adapter). */
-class Mutex {
-  private tail: Promise<void> = Promise.resolve();
-
-  async run<T>(fn: () => Promise<T>): Promise<T> {
-    const previous = this.tail;
-    let release: () => void = () => undefined;
-    this.tail = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await previous;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
-  }
 }
 
 /** Wakes every task waiting for the next {@link Notice.notify}. */
@@ -444,8 +455,8 @@ interface RunState {
   readonly handle: RunHandle;
   invocation: Invocation;
   task: Task | undefined;
-  readonly renewing: Mutex;
-  readonly resuming: Mutex;
+  readonly renewing: Serial;
+  readonly resuming: Serial;
   /** Notified when a follow-up or interaction of the run is stored in the inbox. */
   readonly answers: Notice;
   waitingForToken: boolean;
@@ -458,16 +469,12 @@ const CANCELLED: unique symbol = Symbol("cancelled");
 const STOPPED: unique symbol = Symbol("stopped");
 type Interrupted = typeof CANCELLED | typeof STOPPED;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function payloadOf(envelope: Readonly<Record<string, unknown>>): Payload {
   return isRecord(envelope.payload) ? envelope.payload : {};
 }
 
 function uuidOf(value: unknown): string | undefined {
-  return typeof value === "string" && UUID.test(value)
+  return typeof value === "string" && UUID_PATTERN.test(value)
     ? value.toLowerCase()
     : undefined;
 }
@@ -512,6 +519,8 @@ export class Adapter {
   readonly inbox: InboxStore;
   /** The outbox of replies and writes. */
   readonly outbox: Outbox;
+  /** The record of own commands of the last reconciliation (`commands.json` in `stateDir`). */
+  readonly commandStore: CommandStore;
   /** The event source; set it before {@link Adapter.run} to wrap the default one. */
   source: EventSource | undefined;
   /** The token check, created by {@link Adapter.run}. */
@@ -527,7 +536,6 @@ export class Adapter {
   private readonly tasks = new Set<Promise<unknown>>();
   private readonly stopper = new AbortController();
   private stopping = false;
-  private readonly degraded: string[] = [];
 
   /**
    * Creates the adapter; nothing connects before {@link Adapter.run}.
@@ -575,7 +583,12 @@ export class Adapter {
     this.outbox = new Outbox(this.client, {
       store,
       tokenFor: async (runId) => (await this.tokenForRun(runId))?.reveal(),
+      maxAgeMs: config.outboxMaxAgeMs,
     });
+    this.commandStore =
+      state === undefined
+        ? new MemoryCommandStore()
+        : new FileCommandStore(join(state, "commands.json"));
     this.source = options.source;
     this.verifier = undefined;
   }
@@ -625,8 +638,10 @@ export class Adapter {
     const source = this.source;
     await this.recover();
     await this.inbox.prune(this.clock.now());
-    await this.outbox.flush();
     try {
+      // Inside the try: when the first flush fails, close() still stops the deliverer.
+      await this.outbox.start();
+      await this.outbox.flush();
       this.spawn(() => this.pruneInbox());
       for await (const delivery of source) {
         if (delivery instanceof SourceReady) this.spawn(() => this.onReady());
@@ -691,8 +706,11 @@ export class Adapter {
     const capabilities = this.config.capabilities;
     if (capabilities !== undefined && Object.keys(capabilities).length > 0)
       details.capabilities = { ...capabilities };
-    if (this.degraded.length > 0) details.degraded_reasons = [...this.degraded];
-    return buildHeartbeat(this.degraded.length > 0 ? "degraded" : "online", {
+    const status = this.handler.runtimeStatus();
+    const reasons = [...new Set(status?.degradedReasons ?? [])];
+    if (reasons.length > 0) details.degraded_reasons = reasons;
+    const degraded = reasons.length > 0 || status?.state === "degraded";
+    return buildHeartbeat(degraded ? "degraded" : "online", {
       runtimeVersion: this.config.runtimeVersion,
       reportedToolClass: this.handler.actualToolClass(),
       details,
@@ -759,26 +777,14 @@ export class Adapter {
         logger: this.logger,
       },
     );
-    const source = new GatewaySource(gateway);
-    source.onError = (frame) => this.onGatewayError(frame);
-    return source;
-  }
-
-  private onGatewayError(frame: GatewayEvent): void {
-    const ref = frame.data.ref;
-    if (typeof ref !== "string" || !ref.includes(":")) return;
-    const runId = uuidOf(ref.split(":", 1)[0]);
-    const patcher =
-      runId === undefined
-        ? undefined
-        : this.runs.get(runId)?.handle.startedPatcher;
-    const error = frame.model;
-    if (patcher !== undefined && error instanceof GatewayOpError)
-      this.spawn(() => patcher.onGatewayError(error));
+    // The patchers of the adapter's runs send over REST `patchRun` (D-M2-30-7), so no `error`
+    // frame of a `run.update` concerns them.
+    return new GatewaySource(gateway);
   }
 
   private async close(): Promise<void> {
     this.stopper.abort();
+    await this.outbox.stop();
     await Promise.allSettled([...this.tasks]);
     await this.inbox.close();
     await this.outbox.store.close();
@@ -842,7 +848,11 @@ export class Adapter {
         this.client,
         this.config.agentId,
         this.config.commands,
-        { settings: this.settings, logger: this.logger },
+        {
+          settings: this.settings,
+          store: this.commandStore,
+          logger: this.logger,
+        },
       );
     } catch (error) {
       if (!(error instanceof ProblemError)) throw error;
@@ -1145,8 +1155,8 @@ export class Adapter {
         claims,
       ),
       task: undefined,
-      renewing: new Mutex(),
-      resuming: new Mutex(),
+      renewing: new Serial(),
+      resuming: new Serial(),
       answers: new Notice(),
       waitingForToken: false,
       cancelReason: undefined,

@@ -8,8 +8,9 @@ listening address with ``stop()``. A failure of any of these aborts the start. T
 transports, the clock, the logger, the chat port and the store are injectable for tests.
 
 After a ``401 unauthenticated`` the endpoints answer ``503`` until ``getMe`` succeeds again,
-tried once per ``sdk.retry_backoff_cap``. ``stop()`` stops accepting (later requests get
-``503``), lets the running step finish, closes the store and releases the lock.
+tried once per ``sdk.retry_backoff_cap``. ``GET /ready`` reports readiness (`readiness`).
+``stop()`` stops accepting (later requests get ``503``), lets the running step finish, closes the
+store and releases the lock.
 
 Examples:
     >>> ROUTES["jira"]
@@ -43,20 +44,62 @@ from jira_app.config import (
 )
 from jira_app.jira.client import JiraClient
 from jira_app.log import AppLog
-from jira_app.store.base import Store
+from jira_app.store.base import Store, StoreError
 from jira_app.store.sqlite_store import SqliteStore
-from jira_app.web import HttpServer, start_http
+from jira_app.web import HttpServer, Reply, start_http
 from jira_app.worker.jobs import JobDeps, JobRunner
 from jira_app.worker.worker import Worker
 
-__all__ = ["ROUTES", "AppDeps", "RunningApp", "start_app"]
+__all__ = ["ROUTES", "AppDeps", "RunningApp", "readiness", "start_app"]
 
 ROUTES = {
     "jira": "/jira/webhook",
     "interactions": "/chat/interactions",
     "events": "/chat/events",
+    "ready": "/ready",
 }
-"""The paths of the app: Jira deliveries, ``delivery.interactions_url``, ``delivery.events_url``."""
+"""The paths of the app: Jira deliveries, ``delivery.interactions_url``, ``delivery.events_url``
+and the readiness probe of an orchestrator (``GET``)."""
+
+
+async def readiness(
+    *, authenticated: bool, stopping: bool, store: Store, max_jobs: int, now: float
+) -> Reply:
+    """Build the answer of ``GET /ready``.
+
+    ``200`` when the app is signed in at the server, not stopping, its store answers and the
+    queue is below ``jira_app.max_queued_jobs``, else ``503``; the JSON body names each condition,
+    the queue depth and the age of the oldest job either way.
+
+    Args:
+        authenticated: Signed in at the server (no ``401`` since the last successful ``getMe``).
+        stopping: The app is stopping.
+        store: The store; a closed or failing store counts as not open.
+        max_jobs: ``jira_app.max_queued_jobs``.
+        now: Now in Unix seconds.
+
+    Returns:
+        The reply.
+    """
+    try:
+        stats = await store.queue_stats()
+    except StoreError:
+        stats = None
+    jobs = 0 if stats is None else stats.jobs
+    oldest = None if stats is None else stats.oldest_created_at
+    ready = authenticated and not stopping and stats is not None and jobs < max_jobs
+    return Reply(
+        200 if ready else 503,
+        {
+            "ready": ready,
+            "authenticated": authenticated,
+            "accepting": not stopping,
+            "store_open": stats is not None,
+            "queued_jobs": jobs,
+            "max_queued_jobs": max_jobs,
+            "oldest_job_age_seconds": None if oldest is None else max(0, int(now - oldest)),
+        },
+    )
 
 
 @dataclass(frozen=True)
@@ -244,6 +287,15 @@ async def start_app(config: AppConfig, deps: AppDeps | None = None) -> RunningAp
             max_body_bytes=config.max_body_bytes,
             ready=lambda: state.authenticated and not state.stopping,
             log=log,
+            probes={
+                ROUTES["ready"]: lambda: readiness(
+                    authenticated=state.authenticated,
+                    stopping=state.stopping,
+                    store=store,
+                    max_jobs=config.max_queued_jobs,
+                    now=clock.now().timestamp(),
+                )
+            },
         )
     except BaseException:
         if worker is not None:

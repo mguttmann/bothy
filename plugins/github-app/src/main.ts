@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import { startApp, type AppDeps, type RunningApp } from "./app.js";
 import { ConfigError, loadConfig } from "./config.js";
+import { StoreFormatError } from "./store/file-store.js";
 import { StoreLockedError } from "./store/store.js";
 
 /** What {@link main} needs from its process. */
@@ -55,7 +56,11 @@ export function configArgument(argv: readonly string[]): string | undefined {
 }
 
 function describe(err: unknown): string {
-  if (err instanceof ConfigError || err instanceof StoreLockedError)
+  if (
+    err instanceof ConfigError ||
+    err instanceof StoreLockedError ||
+    err instanceof StoreFormatError
+  )
     return err.message;
   // Other errors (the server, the listener) are named by their class only: their messages
   // could carry an address or an answer of the server.

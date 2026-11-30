@@ -106,7 +106,7 @@ from bothy_sdk.invocation import (
     expectation_for,
     stored_claims,
 )
-from bothy_sdk.outbox import Outbox, OutboxStore, SqliteOutboxStore
+from bothy_sdk.outbox import MAX_AGE, Outbox, OutboxStore, SqliteOutboxStore
 from bothy_sdk.runs import RunHandle
 from bothy_sdk.search_assist import (
     AssistQuestion,
@@ -127,6 +127,7 @@ from bothy_sdk.sources import (
 from bothy_sdk.tolerance import UnknownEvent
 
 __all__ = [
+    "CLOSE_DEADLINE",
     "ActualBilling",
     "Adapter",
     "AdapterConfig",
@@ -141,6 +142,9 @@ __all__ = [
 ]
 
 _LOG = logging.getLogger("bothy_sdk")
+
+CLOSE_DEADLINE = 10.0
+"""Seconds the adapter waits at its close for cancelled handler tasks to end."""
 
 _START_EVENT = "agent.invocation"
 _FOLLOWUP = "agent.followup"
@@ -180,6 +184,8 @@ class AdapterConfig:
         capabilities: The heartbeat ``capabilities`` (09 4.8).
         commands: Declared commands; ``None`` leaves commands alone.
         settings: The SDK settings.
+        outbox_max_age: Largest age in seconds of a pending outbox entry; an older one fails
+            with ``outbox_expired`` and the thread goes on (`bothy_sdk.outbox.MAX_AGE`, 24 h).
     """
 
     base_url: str
@@ -197,6 +203,7 @@ class AdapterConfig:
     capabilities: Mapping[str, Any] = field(default_factory=dict)
     commands: Sequence[CommandSpec] | None = None
     settings: SdkSettings = field(default_factory=SdkSettings)
+    outbox_max_age: float = MAX_AGE
 
 
 @dataclass(frozen=True)
@@ -639,7 +646,13 @@ class Adapter:
         store = outbox_store or (
             SqliteOutboxStore(state / "outbox.sqlite3") if state is not None else None
         )
-        self.outbox = Outbox(self.client, store, token_for=self._token_for_run)
+        self.outbox = Outbox(
+            self.client,
+            store,
+            token_for=self._token_for_run,
+            max_age=config.outbox_max_age,
+            clock=self.clock,
+        )
         self._source = source
         self.source: EventSource | None = source
         self.verifier: InvocationVerifier | None = None
@@ -683,6 +696,8 @@ class Adapter:
                 self.source = self._default_source(discovery.gateway.url)
             await self._recover()
             await self.outbox.flush()
+            # The outbox resends what stays pending by itself, also without a `ready`.
+            self.outbox.start()
             async for delivery in self.source:
                 if isinstance(delivery, SourceReady):
                     self._spawn(self._on_ready())
@@ -777,11 +792,26 @@ class Adapter:
             self._spawn(state.handle.started_patcher.on_gateway_error(frame.model))
 
     async def _close(self) -> None:
-        for task in list(self._tasks):
+        await self.outbox.stop()
+        tasks = list(self._tasks)
+        for task in tasks:
             task.cancel()
-        for task in list(self._tasks):
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
+        if tasks:
+            # A handler task that ignores its cancellation must not hold the stop forever.
+            ended = asyncio.ensure_future(asyncio.wait(tasks))
+            guard = asyncio.ensure_future(self.clock.sleep(CLOSE_DEADLINE))
+            try:
+                await asyncio.wait({ended, guard}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                ended.cancel()
+                guard.cancel()
+            late = sum(1 for task in tasks if not task.done())
+            if late:
+                _LOG.warning(
+                    "%d adapter tasks did not end within %.0fs; closing without them",
+                    late,
+                    CLOSE_DEADLINE,
+                )
         await self.inbox.close()
         await self.outbox.store.close()
         await self.client.aclose()

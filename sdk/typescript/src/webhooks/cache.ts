@@ -13,6 +13,7 @@ import { systemClock, type Clock } from "../clock.js";
 import { DEFAULTS, type SdkSettings } from "../config.js";
 import type { components, paths } from "../generated/openapi.js";
 import { parseWebhookPublicKey } from "./keys.js";
+import { maxAgeMs } from "../internal/values.js";
 
 type WebhookKeyState = components["schemas"]["WebhookKey"]["state"];
 
@@ -35,16 +36,6 @@ export interface WebhookKeyCacheOptions {
    * as the shortest age; default {@link DEFAULTS}.
    */
   readonly settings?: SdkSettings;
-}
-
-function maxAgeMs(cacheControl: string | null): number | undefined {
-  for (const directive of (cacheControl ?? "").split(",")) {
-    const [name, value] = directive.trim().split("=", 2);
-    if (name?.toLowerCase() !== "max-age" || value === undefined) continue;
-    const seconds = value.trim().replace(/^"(.*)"$/, "$1");
-    return /^\d+$/.test(seconds) ? Number(seconds) * 1000 : undefined;
-  }
-  return undefined;
 }
 
 /**

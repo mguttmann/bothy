@@ -49,7 +49,7 @@ name is decided (OQ-17).
 | `runs` | The agent loop `Adapter`, the run handle, the run patcher and `renderContext` with trust marks. |
 | `components` | Builders of buttons, selects, forms, approval cards and questions within the component limits. |
 | `commands` | Declared commands reconciled on connect, autocomplete with a guard against late answers. |
-| `outbox` | Messages and writes stored before sending, resent with the same `client_msg_id` or `Idempotency-Key`. |
+| `outbox` | Messages and writes stored before sending, resent with the same `client_msg_id` or `Idempotency-Key` by `flush` and the outbox's own deliverer; a pending entry fails with `outbox_expired` after `maxAgeMs` (default 24 hours), and `discard` removes an entry. |
 | `heartbeat` | The `agent_heartbeat.v1` body, which rejects fields that could carry secrets. |
 | `webhooks` | Verification of outgoing webhooks and `interactions_url` requests (`v1a` and `v1`). |
 | `testing` | FakeServer, `signWebhook`, scenario functions and doubles. |
