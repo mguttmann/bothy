@@ -156,6 +156,24 @@ describe("mirroring and loops", () => {
     ).toHaveLength(1);
   });
 
+  it("writes the error line github.auth_failed when GitHub refuses the comment with 401", async () => {
+    world = await startWorld();
+    const thread = await linkedThread(world);
+    world.github.fail({ status: 401 });
+    const message = world.chat.personWrites(thread, "Hello", ALEX);
+    await world.serverRequest("/chat/events", created(message));
+    await world.app.idle();
+    expect(
+      world.logs.filter(
+        (l) =>
+          l.msg === "github.auth_failed" &&
+          l.level === "error" &&
+          l.status === 401 &&
+          l.reason === "github_token_rejected",
+      ),
+    ).toHaveLength(1);
+  });
+
   it("ignores other event types", async () => {
     world = await startWorld();
     const response = await world.serverRequest(

@@ -43,6 +43,7 @@ def test_defaults_of_chapter_17() -> None:
     assert config.workspace_of(A1) == "wrkspc_1"
     assert config.workspace_of("unknown") is None
     assert config.agent_ids == (A1, A2)
+    assert config.max_billed_ratio == 3.0
 
 
 def test_explicit_values() -> None:
@@ -60,6 +61,8 @@ def test_explicit_values() -> None:
     assert config.lookback_days == 3
     assert config.http_timeout_ms == 60_000
     assert config.server_url == "https://chat.example.com/base"
+    assert parse_config(base(max_billed_ratio=1)).max_billed_ratio == 1.0
+    assert parse_config(base(max_billed_ratio=2.5)).max_billed_ratio == 2.5
 
 
 def test_load_from_file(tmp_path: Path) -> None:
@@ -122,6 +125,11 @@ def test_unreadable_and_invalid_files(tmp_path: Path) -> None:
         (base(lookback="90m"), "reconciler.lookback"),
         (base(http_timeout="0s"), "reconciler.http_timeout"),
         (base(http_timeout="abc"), "reconciler.http_timeout"),
+        (base(max_billed_ratio=MARK), "reconciler.max_billed_ratio"),
+        (base(max_billed_ratio=True), "reconciler.max_billed_ratio"),
+        (base(max_billed_ratio=0.5), "reconciler.max_billed_ratio"),
+        (base(max_billed_ratio=float("inf")), "reconciler.max_billed_ratio"),
+        (base(max_billed_ratio=float("nan")), "reconciler.max_billed_ratio"),
         (base(workspace_map={}), "reconciler.workspace_map"),
         (base(workspace_map=MARK), "reconciler.workspace_map"),
         (base(workspace_map={"w": [A1], "v": [A1]}), "reconciler.workspace_map"),

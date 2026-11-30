@@ -305,6 +305,20 @@ export class JobRunner {
     return "done";
   }
 
+  /**
+   * Writes the error line `github.auth_failed` when GitHub refused a call with `401`: the token
+   * of `github_app.github_token_file` expired or was revoked, and every later write fails the
+   * same way until the operator replaces it.
+   */
+  #authFailed(result: GitHubResult, fields: Record<string, string>): void {
+    if (result.kind === "refused" && result.status === 401)
+      this.#deps.logger.error("github.auth_failed", {
+        ...fields,
+        status: 401,
+        reason: "github_token_rejected",
+      });
+  }
+
   /** Stores a value in the progress before the step that uses it. */
   async #ensure(
     job: JobRecord,
@@ -663,6 +677,7 @@ export class JobRunner {
       }
       case "refused":
       case "not_sent": {
+        this.#authFailed(result, fields);
         await this.#respond(job, data.interaction_id, "respond", {
           state: "failed",
           response: {
@@ -756,6 +771,7 @@ export class JobRunner {
       logger.info("mirror.created", { ...fields, number, outcome: "created" });
       return;
     }
+    this.#authFailed(result, fields);
     logger.warn("mirror.failed", {
       ...fields,
       number,

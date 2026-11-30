@@ -2,7 +2,8 @@
 /**
  * Slash commands of an agent (docs/spec/09-agents.md 10; docs/spec/11-extensions.md 11.2 row
  * `commands`): a declared list of {@link CommandSpec}, its reconciliation
- * {@link reconcileCommands} after every `ready` with a replaceable {@link CommandStore}, and
+ * {@link reconcileCommands} after every `ready` with a replaceable {@link CommandStore}
+ * ({@link MemoryCommandStore}, {@link FileCommandStore}), and
  * autocomplete under the guard {@link guardedAutocomplete}, which never answers after the
  * request expired. A handler never calls a model (R-AG-14).
  *
@@ -37,3 +38,4 @@ export {
   type ReconcileOptions,
   type ReconcileResult,
 } from "./registry.js";
+export { FileCommandStore } from "./file-store.js";

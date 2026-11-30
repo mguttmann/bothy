@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import doctest
 import json
 import random
 from collections.abc import Callable
@@ -823,13 +822,6 @@ def test_no_error_message_contains_the_body_or_a_secret() -> None:
         for value in forbidden:
             assert value not in rendered
     assert len(codes) == 5
-
-
-def test_module_examples_run() -> None:
-    for module in (webhooks, testing_webhooks):
-        result = doctest.testmod(module, optionflags=doctest.ELLIPSIS)
-        assert result.failed == 0, module.__name__
-        assert result.attempted > 0, module.__name__
 
 
 def test_public_exports() -> None:

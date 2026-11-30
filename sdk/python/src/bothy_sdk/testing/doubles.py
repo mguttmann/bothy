@@ -9,6 +9,7 @@ Examples:
     >>> clock = FakeClock()
     >>> async def demo() -> float:
     ...     task = asyncio.create_task(clock.sleep(5))
+    ...     await asyncio.sleep(0)  # the task starts and sleeps on the clock
     ...     await clock.advance(5)
     ...     await task
     ...     return clock.monotonic()

@@ -98,7 +98,7 @@ export class Worker {
     const signal = this.#stopping.signal;
     while (!signal.aborted) {
       this.#pending = false;
-      const job = store.jobs()[0];
+      const job = store.nextJob();
       if (job === undefined) {
         await new Promise<void>((resolve) => {
           this.#wakeUp = resolve;

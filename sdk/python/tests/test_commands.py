@@ -351,6 +351,33 @@ async def test_autocomplete_timeout_sends_nothing() -> None:
     assert sender.sent == []
 
 
+async def test_a_cancelled_autocomplete_guard_cancels_the_handler() -> None:
+    # The adapter's close cancels the guard; neither the handler nor the guard's sleep may
+    # outlive it (finding sdk-python-7).
+    clock = FakeClock()
+    sender = _Sender()
+    cancelled = asyncio.Event()
+
+    async def handler(req: AutocompleteRequest) -> Sequence[CommandChoice]:
+        try:
+            await clock.sleep(10)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        return _choices(1)
+
+    task = asyncio.ensure_future(
+        guarded_autocomplete(handler, _request(clock, expires_in=3), sender, clock=clock)
+    )
+    await _sleeping(clock, 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await eventually(cancelled.is_set, "the handler cancelled")
+    await _sleeping(clock, 0)
+    assert sender.sent == []
+
+
 async def test_autocomplete_already_expired_sends_nothing() -> None:
     clock = FakeClock()
     sender = _Sender()
