@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"go.opentelemetry.io/otel/trace/noop"
-
 	"github.com/OWNER/bothy/services/server/internal/gateway/adapters/wstest"
 	"github.com/OWNER/bothy/services/server/internal/gateway/app"
 	"github.com/OWNER/bothy/services/server/internal/gateway/domain"
@@ -170,8 +168,7 @@ func TestConnectionEndLogsOneLine(t *testing.T) {
 	h := &Handler{d: Deps{Log: slog.New(slog.NewJSONHandler(&buf, nil)), Clock: clk}}
 	started := clk.Now()
 	clk.Advance(90 * time.Second)
-	_, span := noop.NewTracerProvider().Tracer("test").Start(context.Background(), SpanName)
-	h.end(context.Background(), span, domain.CloseCode(4013), true, "user", started)
+	h.end(context.Background(), domain.CloseCode(4013), true, "user", started)
 	var line map[string]any
 	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
 		t.Fatalf("log %q: %v", buf.String(), err)

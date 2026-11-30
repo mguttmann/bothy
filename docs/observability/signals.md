@@ -266,7 +266,8 @@ compares `le` in the SLO files with this table.
 | Span | Kind | Source | Important attributes |
 |---|---|---|---|
 | `<METHOD> <http.route>` | SERVER | otelhttp | HTTP conventions, `bothy.principal.kind`, `bothy.principal.pseudo_id`, `bothy.action`, `bothy.decision` |
-| `gateway.connect` | SERVER | api | `bothy.outcome`, `bothy.close.code`, `bothy.principal.kind` |
+| `gateway.connect` | SERVER | api: the upgrade until `ready` or `resumed`, or until the close of a connection that never got there; the server span of the upgrade request ends with the upgrade | `bothy.outcome`, `bothy.principal.kind`, `bothy.close.code` (only without `ready` or `resumed`) |
+| `gateway.op <op>` | SERVER | api: one client op after `ready` or `resumed`, a root span with a link to `gateway.connect`; the ops before it (`identify`, `resume`) run inside `gateway.connect` | `bothy.principal.kind` |
 | `gateway.catchup` | INTERNAL | api | `bothy.outcome`, `bothy.event.seq` (start) |
 | `event.fanout` | INTERNAL | api, with links to the requests of the events | `bothy.event.seq` (first number), count |
 | `agent.dispatch` | PRODUCER | api | `bothy.run.id`, `bothy.agent.handle`, `bothy.decision` |

@@ -32,7 +32,10 @@ import (
 
 // Names of the span, the log messages and keys of the adapter (docs/observability/signals.md).
 const (
-	SpanName            = "gateway.connect"
+	SpanName = "gateway.connect"
+	// OpSpanPrefix is the start of the name of the span of an op after ready or resumed:
+	// "gateway.op <op>", a root span with a link to gateway.connect (AUD-Q12).
+	OpSpanPrefix        = "gateway.op "
 	instrumentationName = "github.com/OWNER/bothy/services/server/internal/gateway"
 	attrOutcome         = "bothy.outcome"
 	attrCloseCode       = "bothy.close.code"
@@ -182,14 +185,46 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// identify, heartbeats, ops, catch-up pages and live checks read the current rights version
 	// (AZ-P9), each op and page with its own memo.
 	peer, _ := netip.ParseAddrPort(r.RemoteAddr)
+	// A span never lives longer than one operation (signals.md 5.2): the server span of the
+	// upgrade request ends with the upgrade, gateway.connect at ready or resumed, and every later
+	// op has a span of its own.
+	trace.SpanFromContext(r.Context()).End()
 	base := reqmeta.WithTransport(authorize.WithoutRequestScope(context.WithoutCancel(r.Context())),
 		reqmeta.Transport{Peer: peer.Addr().Unmap(), Header: r.Header.Clone(), Action: actionConnect})
-	ctx, span := h.d.Tracer.Tracer(instrumentationName).Start(base, SpanName, trace.WithSpanKind(trace.SpanKindServer))
-	h.run(ctx, ws, span, h.d.Clock.Now())
+	tracer := h.d.Tracer.Tracer(instrumentationName)
+	ctx, span := tracer.Start(base, SpanName, trace.WithSpanKind(trace.SpanKindServer))
+	h.run(ctx, ws, &connTrace{tracer: tracer, base: base, span: span}, h.d.Clock.Now())
 }
 
-// run serves one connection, started at started, and ends the span with its outcome.
-func (h *Handler) run(ctx context.Context, ws *websocket.Conn, span trace.Span, started time.Time) {
+// connTrace holds the spans of one connection: gateway.connect until ready, resumed or the end
+// of the connection, and the context the spans of later ops start from. Only the reader goroutine
+// and run use it, one after the other.
+type connTrace struct {
+	tracer trace.Tracer
+	// base is the context of the connection without a span; the ops after ready start from it.
+	base  context.Context
+	span  trace.Span
+	ended bool
+}
+
+// opContext returns the context op runs in on c and the function that ends its span: before ready
+// or resumed the op is part of the setup and runs in ctx, the context of gateway.connect; after it
+// the op gets its own root span gateway.op <op> with a link to gateway.connect, so no op, catch-up
+// page or database span of a later op hangs below the span of the connection.
+func (t *connTrace) opContext(ctx context.Context, c *app.Connection, op string) (context.Context, func()) {
+	if !t.ended {
+		return ctx, func() {}
+	}
+	_, _, kind := c.Result()
+	octx, span := t.tracer.Start(t.base, OpSpanPrefix+op, trace.WithNewRoot(), trace.WithSpanKind(trace.SpanKindServer),
+		trace.WithLinks(trace.Link{SpanContext: t.span.SpanContext()}),
+		trace.WithAttributes(attribute.String(attrPrincipalKind, string(kind))))
+	return octx, func() { span.End() }
+}
+
+// run serves one connection, started at started, and ends gateway.connect with its outcome at
+// ready or resumed, or else at the end of the connection.
+func (h *Handler) run(ctx context.Context, ws *websocket.Conn, tr *connTrace, started time.Time) {
 	conn := newConn(ws, h.cfg.OutboundQueueMax, h.d.Snapshot, h.d.Log)
 	conn.metrics, conn.clock = h.d.Metrics, h.d.Clock
 	conn.beforeWrite = h.beforeWrite
@@ -205,7 +240,8 @@ func (h *Handler) run(ctx context.Context, ws *websocket.Conn, span trace.Span, 
 		conn.Close(domain.CloseUnknownError, domain.CloseUnknownError.Name())
 		conn.closed.Wait()
 		wg.Wait()
-		h.end(ctx, span, domain.CloseUnknownError, false, "", started)
+		h.endConnect(tr, domain.CloseUnknownError, false, "")
+		h.end(ctx, domain.CloseUnknownError, false, "", started)
 		return
 	}
 	conn.bind(c)
@@ -216,25 +252,42 @@ func (h *Handler) run(ctx context.Context, ws *websocket.Conn, span trace.Span, 
 		defer h.recover(ctx, conn)
 		h.deadlines(ctx, c, conn, poke)
 	}()
-	h.read(ctx, c, conn, poke)
+	h.read(ctx, c, conn, poke, tr)
 	conn.abort()
 	h.d.Gateway.Closed(c)
 	conn.closed.Wait()
 	wg.Wait()
 	code, ready, kind := c.Result()
-	h.end(ctx, span, code, ready, string(kind), started)
+	h.endConnect(tr, code, ready, string(kind))
+	h.end(ctx, code, ready, string(kind), started)
 }
 
-// end sets the attributes of the span gateway.connect, ends it and writes one info line with the
-// close code, the outcome, the principal kind and the duration since started; no frame contents.
-func (h *Handler) end(ctx context.Context, span trace.Span, code domain.CloseCode, ready bool, kind string, started time.Time) {
+// endConnect sets the attributes of the span gateway.connect and ends it, once: at ready or
+// resumed with the outcome ok and no close code, or at the end of a connection that never got
+// there with its close code and outcome.
+func (h *Handler) endConnect(tr *connTrace, code domain.CloseCode, ready bool, kind string) {
+	if tr.ended {
+		return
+	}
+	tr.ended = true
 	if kind == "" {
-		kind = "anonymous"
+		kind = app.KindAnonymous
+	}
+	attrs := []attribute.KeyValue{attribute.String(attrOutcome, domain.Outcome(code, ready)), attribute.String(attrPrincipalKind, kind)}
+	if !ready {
+		attrs = append(attrs, attribute.Int(attrCloseCode, int(code)))
+	}
+	tr.span.SetAttributes(attrs...)
+	tr.span.End()
+}
+
+// end writes one info line with the close code, the outcome, the principal kind and the duration
+// since started; no frame contents.
+func (h *Handler) end(ctx context.Context, code domain.CloseCode, ready bool, kind string, started time.Time) {
+	if kind == "" {
+		kind = app.KindAnonymous
 	}
 	outcome := domain.Outcome(code, ready)
-	span.SetAttributes(attribute.String(attrOutcome, outcome), attribute.Int(attrCloseCode, int(code)),
-		attribute.String(attrPrincipalKind, kind))
-	span.End()
 	h.d.Log.LogAttrs(ctx, slog.LevelInfo, msgConnectionClosed, slog.Int(attrCloseCode, int(code)), slog.String(attrOutcome, outcome),
 		slog.String(attrPrincipalKind, kind), slog.Float64(logKeyDuration, h.d.Clock.Now().Sub(started).Seconds()))
 }
@@ -251,7 +304,7 @@ func (h *Handler) recover(ctx context.Context, conn *wsConn) {
 // read is the reader loop: one frame after the other, in order. A binary frame, a frame above
 // sync.ws_max_frame_bytes and a frame that is not one JSON object {op, d} close with 4002;
 // every other frame goes to the gateway. It returns when the connection ends.
-func (h *Handler) read(ctx context.Context, c *app.Connection, conn *wsConn, poke chan<- struct{}) {
+func (h *Handler) read(ctx context.Context, c *app.Connection, conn *wsConn, poke chan<- struct{}, tr *connTrace) {
 	defer h.recover(ctx, conn)
 	for !c.Closing() {
 		typ, rd, err := conn.ws.Reader(ctx)
@@ -276,7 +329,12 @@ func (h *Handler) read(ctx context.Context, c *app.Connection, conn *wsConn, pok
 			c.Close(domain.CloseDecodeError, "")
 			continue
 		}
-		h.d.Gateway.Handle(ctx, c, op, d)
+		octx, endOp := tr.opContext(ctx, c, op)
+		h.d.Gateway.Handle(octx, c, op, d)
+		endOp()
+		if _, ready, kind := c.Result(); ready {
+			h.endConnect(tr, 0, true, string(kind))
+		}
 		select {
 		case poke <- struct{}{}:
 		default:

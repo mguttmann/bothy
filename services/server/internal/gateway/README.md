@@ -43,7 +43,9 @@ connections.
   (the only package of the server that imports it), one reader, one writer and one deadline
   goroutine per connection, the frame codec on the generated `Gateway*` types of `api/rest`
   (`TestDecode_EveryPropertyReachesTheFrame` holds that every property of a body schema of an
-  enabled op reaches the frame of `app`), the span `gateway.connect`.
+  enabled op reaches the frame of `app`), the span `gateway.connect` from the upgrade to `ready` or
+  `resumed` (the server span of the upgrade request ends with the upgrade) and a root span
+  `gateway.op <op>` with a link to it for every later op (signals.md 5.2, AUD-Q12).
 - `app/metrics.go`, `adapters/otelmetrics/` (M1-68): the outbound port `Metrics` and its
   implementation with the declarations of the metric registry, see "Metrics".
 - `adapters/wstest/`: the gateway test harness, the only WebSocket client of the tests (`Dial`,
