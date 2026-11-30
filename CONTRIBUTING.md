@@ -205,6 +205,10 @@ file name and, with `BOTHY_CODERABBIT=1`, also runs the CodeRabbit CLI.
 - All repository content is English (D-W-94; terms in [docs/glossary.md](docs/glossary.md)).
 - Every public module, class, function and interface has a doc comment; the linters of each
   language enforce it (ruff `D` for Python, see chapter 23 "Documentation in code").
+- A doc comment says what the name does not: the unit, the value range, who sets the value, what
+  happens on failure. Where a linter asks for a comment on a constructor or field whose name says
+  it all (`public_member_api_docs` in Dart), one short line is enough; a comment that only repeats
+  the name is replaced by such a statement when you touch the file, not in a separate pass.
 - No en dashes or em dashes anywhere (the `text-rules` hook rejects them); use a hyphen
   or rephrase.
 - Example credentials in documentation and tests contain the word `EXAMPLE`, so that the
