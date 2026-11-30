@@ -306,6 +306,7 @@ Local only:
 | `search_index` | FTS5 index over cached messages for offline search |
 | `search_rows` | the rows of `search_index` by what they index (kind, target, thread, channel, space) under the same `rowid`, with indexes; FTS5 finds a row without a scan only by a match or its `rowid` (the constraints its query planner uses are listed in the comment above `fts5BestIndexMethod`, https://github.com/sqlite/sqlite/blob/master/ext/fts5/fts5_main.c, retrieved 2026-11-12 [verified]), so every write of the index looks its rows up here (schema version 16) |
 | `share_inbox` | share entries taken over from extensions |
+| `pending_reads` | the REST reads that follow a committed page or snapshot (kind, target, `seq`): the structure of a gained target, a truncated object, `getInstance`, and the read states, drafts, open forum posts and agent names of a snapshot; written in the transaction of the page and its cursor, deleted when the read stored its result or found its target gone, read again when the next session goes live (section 7.3, schema version 19) |
 | `recent_targets` | recently visited spaces, channels and threads of the quick switcher, per device, never synchronized ([01](01-product.md) D6) |
 | `host_key_pins` | pinned Noise keys of the hosts per device (section 23.3); never covered by the cleanup after `client.cache_max_age`, because a lost pin would prevent a warning on a key change |
 | `space_view_states` | whether a space is collapsed in the sidebar, per device, never synchronized ([01](01-product.md) 6.7, R-PR-24; [04](04-sync-protocol.md) section 14, R-SY-29); filled once from `user_space_states.collapsed` by schema version 10 |
@@ -480,6 +481,23 @@ connected as long as the app runs.
    read that passes it fails like a network error and is retried like one. The snapshot of
    item 2 is loaded outside the order of the frames, so the end of the connection is handled
    while a read is on its way (AUD-pkg-sync-engine-01).
+8. The REST reads that belong to a page or a snapshot and run after its commit (the structure
+   of a target in `access.changed` `added` or of an undone deletion, the view of a target in
+   `changed`, a truncated message, thread, channel, space, draft or instance event,
+   `instance.updated`, and the read states, newer drafts, instance information, agent names and
+   open forum posts of a snapshot) are stored in `pending_reads` in the transaction of the page
+   and its cursor. A read deletes its row when it stored its result or the server refused it
+   for good (a `4xx` other than `401`, `408`, `429`: the target is gone or no longer visible);
+   any other failure keeps the row, and every row is read again when the next session goes
+   live, also after a restart of the app. A snapshot that replaces the mirror drops the rows of
+   the old one (AUD-PKG-Q18-client-sync-engine). The guards in memory that keep a read from
+   storing a removed target change with the page and go back when it rolls back; a snapshot
+   that replaces the mirror empties them.
+9. The client holds at most `client.sync.max_page_events` events of one catch-up page and
+   `client.sync.max_held_frames` frames that wait for the snapshot of item 2. Above a bound it
+   applies nothing it held, closes the connection and connects again after a wait of the
+   reconnect backoff of item 1, so the next connection starts from the stored cursor
+   (AUD-PKG-Q18-client-sync-engine).
 
 ### 7.4 Live box
 
@@ -1435,6 +1453,8 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.sync.parse_offload_bytes` | `262144` | from this page size on, decoding happens in the background isolate |
 | `client.sync.connect_timeout` | `30s` | deadline of one connection attempt from its start in `Connecting`, before the socket opens, to `ready` or `resumed`; it also covers a connect that never completes; when it passes, the attempt ends and the backoff applies (7.2) |
 | `client.sync.read_timeout` | `30s` | deadline of one REST read of the sync engine (`Fetcher`): the connect, the sending and each wait for data of the answer may take this long; when it passes, the read fails like a network error and is retried like one (7.3) |
+| `client.sync.max_page_events` | `5000` | most events of one catch-up page (the `dispatch` frames up to the next `cursor` or `catchup.complete`) the client holds in memory; the server ends a page after `sync.catchup_page_size` events; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
+| `client.sync.max_held_frames` | `10000` | most frames the client holds in memory while a resync loads its snapshot; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
 | `client.http_connect_timeout` | `30s` | longest wait of a REST request of the apps (`createApiClient`) for its connection |
 | `client.http_receive_timeout` | `2m` | longest silence of a REST answer to the apps (`createApiClient`): before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no limit (uploads), and the reads of the sync engine keep `client.sync.read_timeout` |
 | `client.outbox_stuck_after` | `2m` | from then on a waiting entry shows "Sending delayed" |

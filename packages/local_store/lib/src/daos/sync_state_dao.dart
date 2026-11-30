@@ -92,8 +92,9 @@ final class SyncStateDao {
   Future<void> markSnapshot(DateTime at) =>
       _write(SyncStateTableCompanion(lastSnapshotAt: Value(toMillis(at))));
 
-  /// Empties every mirror table, `loaded_ranges` and the search index inside [txn] for the
-  /// snapshot that replaces the mirror (the resync of 04 7.3 and a first connection); keeps
+  /// Empties every mirror table, `loaded_ranges`, the pending follow-up reads of the mirror it
+  /// replaces (`pending_reads`) and the search index inside [txn] for the snapshot that
+  /// replaces the mirror (the resync of 04 7.3 and a first connection); keeps
   /// `outbox`, `drafts`, `share_inbox` and `sync_state` (drafts are personal data the snapshot
   /// does not replace).
   ///
@@ -136,6 +137,7 @@ final class SyncStateDao {
       await db.delete(table).go();
     }
     await db.delete(db.loadedRangesTable).go();
+    await db.delete(db.pendingReads).go();
     await clearSearchRows(db);
     return [for (final r in rows) r.read<String>('path')];
   }

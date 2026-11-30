@@ -581,6 +581,11 @@ gets no `access.changed`.
 
 The client gets `access.changed` with `added`. It does not catch up older events of the new targets
 before its cursor; it loads the structure of the new targets via REST and contents when needed.
+The cursor passes the event before that read runs, so the client records the read with the
+page and reads it again on its next connection until it stored the structure or the server
+refused it for good; the same holds for the REST read of a `truncated` payload (2.2 rule 2)
+([15-client-architecture.md](15-client-architecture.md) section 7.3 item 8, addendum of
+2026-11-30).
 
 ### 8.5 Revocation of a session, device or principal
 

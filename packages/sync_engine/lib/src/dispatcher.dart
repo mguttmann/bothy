@@ -27,6 +27,7 @@ import 'appliers/thread_appliers.dart';
 import 'appliers/wake_appliers.dart';
 import 'ephemeral_store.dart';
 import 'fetcher.dart';
+import 'follow_ups.dart';
 import 'gap_filler.dart';
 import 'host_events.dart';
 import 'isolate_decode.dart';
@@ -63,14 +64,35 @@ enum ApplyOutcome {
 }
 
 /// Work that waits for the commit of the page: what must not happen when the transaction rolls
-/// back (notices, file deletion, the echo, counters) and the REST reads that follow an event.
+/// back (notices, file deletion, the echo, counters) and the REST reads that follow an event,
+/// and the undo of the in-memory changes the page made, for a page that rolls back.
 final class AfterCommit {
   /// Steps that run right after the commit, in order.
   final List<FutureOr<void> Function()> steps = [];
 
-  /// REST reads that run in the background after the commit, in order (truncated events, the
-  /// structure of added targets, gap fills).
+  /// REST reads that run in the background after the commit, in order (gap fills, the access
+  /// of a row learned by event, the load of an unknown thread, wake-ups); each can be repeated
+  /// by a later event, a focus or the next connection without a stored record.
   final List<Future<void> Function()> reads = [];
+
+  /// The follow-up reads the page stored in `pending_reads` (truncated events, the structure of
+  /// added targets, the reads of a snapshot); they run in the background after the commit, and
+  /// a stored row runs again when the next session goes live (#1502).
+  final List<PendingRead> followUps = [];
+
+  final List<void Function()> _undo = [];
+
+  /// Records [undo], which reverts an in-memory change the page made inside its transaction.
+  void onRollback(void Function() undo) => _undo.add(undo);
+
+  /// The transaction of the page rolled back: reverts the in-memory changes it made, newest
+  /// first, so the guards of [SyncContext] match the database again (#1633).
+  void rollBack() {
+    for (final undo in _undo.reversed) {
+      undo();
+    }
+    _undo.clear();
+  }
 }
 
 /// What the appliers share beyond one page: the database, the REST reads, the identity of this
@@ -143,14 +165,67 @@ final class SyncContext {
 
   /// IDs of spaces, channels and threads removed in this process (04 8.3); a REST read that
   /// was in flight during the removal must not store their content again (code review of
-  /// M4-14). An `access.changed` with `added` and a snapshot that lists a target take it out.
+  /// M4-14). An `access.changed` with `added` and a snapshot that lists a target take it out,
+  /// and a snapshot that replaces the mirror empties it. Change it inside a page only through
+  /// [markRemoved] and [markVisible], so a page that rolls back leaves it as it was.
   final Set<String> removedTargets = {};
 
   /// The version of the deletion of every space, channel and thread this process removed
   /// because its object carried `deleted_at` (D-DEL-5), by ID. The row is gone, so the version
   /// rule compares with this: only a greater version without `deleted_at` brings the item back
-  /// (the undo), an older one is stale.
+  /// (the undo), an older one is stale. A snapshot that replaces the mirror empties it. Change
+  /// it inside a page only through [setDeletedVersion].
   final Map<String, ResourceVersion> deletedVersions = {};
+
+  /// Adds [ids] to [removedTargets] inside the page of [after]; a rollback takes them out again.
+  void markRemoved(AfterCommit after, Iterable<String> ids) {
+    final added = [
+      for (final id in ids)
+        if (removedTargets.add(id)) id,
+    ];
+    if (added.isNotEmpty) {
+      after.onRollback(() => removedTargets.removeAll(added));
+    }
+  }
+
+  /// Takes [ids] out of [removedTargets] inside the page of [after]; a rollback puts them back.
+  void markVisible(AfterCommit after, Iterable<String> ids) {
+    final gone = [
+      for (final id in ids)
+        if (removedTargets.remove(id)) id,
+    ];
+    if (gone.isNotEmpty) after.onRollback(() => removedTargets.addAll(gone));
+  }
+
+  /// Sets the deletion version of [id] to [version] (null: none) inside the page of [after]; a
+  /// rollback restores the one before.
+  void setDeletedVersion(
+    AfterCommit after,
+    String id,
+    ResourceVersion? version,
+  ) {
+    final before = deletedVersions[id];
+    if (before == version) return;
+    _putDeleted(id, version);
+    after.onRollback(() => _putDeleted(id, before));
+  }
+
+  void _putDeleted(String id, ResourceVersion? version) {
+    if (version == null) {
+      deletedVersions.remove(id);
+    } else {
+      deletedVersions[id] = version;
+    }
+  }
+
+  /// The mirror was replaced by a snapshot (a first connection, a resync): it holds exactly what
+  /// the snapshot lists, after every removal and deletion before its `head_seq`, and the events
+  /// that follow are newer, so the guards of earlier removals and deletions go (#1633). Call it
+  /// after the commit.
+  void mirrorReplaced() {
+    removedTargets.clear();
+    deletedVersions.clear();
+  }
 
   /// The threads whose `getThread` load after a `message.created` is queued or running (04 6.3
   /// item 4, R-SY-28; brief M4-40 Design note 5): a further message of such a thread queues no
@@ -334,7 +409,7 @@ final class Dispatcher {
       return ApplyOutcome.skipped;
     }
     if (event.truncated) {
-      _scheduleReload(c, info.resourceKind);
+      await _scheduleReload(c, info.resourceKind);
       return ApplyOutcome.applied;
     }
     await applier(c);
@@ -373,50 +448,42 @@ final class Dispatcher {
   }
 
   /// `truncated: true` (04 2.2): the object is loaded through REST after the commit and stored
-  /// by the version rule.
-  void _scheduleReload(ApplyContext c, String kind) {
+  /// by the version rule; the read is stored with the page (`pending_reads`), so a read that
+  /// fails or never runs is read again when the next session goes live (#1502). A draft
+  /// reloads the person's drafts and the instance its information; a kind without a read (a
+  /// run summary: the snapshot of every `ready` brings the active ones) is only logged.
+  Future<void> _scheduleReload(ApplyContext c, String kind) async {
     final id = c.resourceId;
-    if (id == null) return;
     final type = c.event.type;
-    final clientMsgId = c.clientMsgId;
-    final seq = c.event.seq;
-    c.after.reads.add(() async {
-      switch (kind) {
-        case 'message':
-          final bundle = await sync.fetcher.message(MessageId.parse(id));
-          await storeFetchedMessage(
-            sync,
-            bundle,
-            created: type == 'message.created',
-            clientMsgId: clientMsgId,
-            seq: seq,
-          );
-        case 'thread':
-          final thread = await sync.fetcher.thread(ThreadId.parse(id));
-          await sync.db.transaction(() async {
-            if (await sync.holdsContent(sync.db, thread.channelId, thread.id)) {
-              await storeThread(sync.db, thread);
-            }
-          });
-        case 'channel':
-          final view = await sync.fetcher.channel(ChannelId.parse(id));
-          await sync.db.transaction(() async {
-            if (await sync.holdsChannel(sync.db, view.channel.id)) {
-              await storeChannelView(sync.db, view);
-            }
-          });
-        case 'space':
-          final view = await sync.fetcher.space(SpaceId.parse(id));
-          await sync.db.transaction(() async {
-            final known = await sync.db.structureDao.spaceById(view.space.id);
-            if (known != null &&
-                !sync.removedTargets.contains(view.space.id.value)) {
-              await storeSpaceView(sync.db, view);
-            }
-          });
-        default:
-          sync.log('truncated $type not reloaded: no read for $kind');
-      }
-    });
+    final read = switch (kind) {
+      'message' =>
+        id == null
+            ? null
+            : PendingRead(
+                kind: type == 'message.created'
+                    ? FollowUpKind.messageCreated
+                    : FollowUpKind.message,
+                targetId: id,
+                seq: c.event.seq ?? 0,
+                args: c.clientMsgId == null
+                    ? null
+                    : {'client_msg_id': c.clientMsgId},
+              ),
+      'thread' || 'channel' || 'space' =>
+        id == null
+            ? null
+            : PendingRead(kind: kind, targetId: id, seq: c.event.seq ?? 0),
+      'draft' => PendingRead(kind: FollowUpKind.drafts, seq: c.event.seq ?? 0),
+      'instance' => PendingRead(
+        kind: FollowUpKind.instance,
+        seq: c.event.seq ?? 0,
+      ),
+      _ => null,
+    };
+    if (read == null) {
+      sync.log('truncated $type not reloaded: no read for $kind');
+      return;
+    }
+    await recordFollowUp(c.db, c.after, read);
   }
 }

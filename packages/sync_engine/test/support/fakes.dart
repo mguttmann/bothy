@@ -594,9 +594,12 @@ ThreadId thread(int n) => ThreadId.parse(
 
 /// A connection with every fake around it.
 class Harness {
-  /// Builds the fakes; [overrides] change `AppConfig` values by key.
+  /// Builds the fakes; [overrides] change `AppConfig` values by key; [database] is the local
+  /// database of an earlier harness (a new process on the same file), which this harness does
+  /// not close.
   Harness({
     Map<String, String> overrides = const {},
+    LocalDatabase? database,
     int seed = 1,
     this.keepConnectedInBackground = false,
     AppActivity activity = AppActivity.foreground,
@@ -608,7 +611,8 @@ class Harness {
        lifecycle = FakeLifecycle(activity),
        config = AppConfig.defaults().withOverrides(overrides) {
     transport = FakeTransport(clock);
-    db = openInMemoryForTests(clock: clock.now);
+    _ownsDb = database == null;
+    db = database ?? openInMemoryForTests(clock: clock.now);
     var counter = 0;
     auth = AuthSession(
       serverUrl: serverUrl,
@@ -697,6 +701,8 @@ class Harness {
 
   /// The local database.
   late final LocalDatabase db;
+
+  late final bool _ownsDb;
 
   /// The auth session.
   late final AuthSession auth;
@@ -799,7 +805,7 @@ class Harness {
   /// Stops the connection and closes the database.
   Future<void> dispose() async {
     await _connection?.dispose();
-    await db.close();
+    if (_ownsDb) await db.close();
     await auth.dispose();
   }
 }

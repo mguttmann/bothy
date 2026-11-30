@@ -30,6 +30,7 @@ import 'connection_state.dart';
 import 'dispatcher.dart';
 import 'ephemeral_store.dart';
 import 'fetcher.dart';
+import 'follow_ups.dart';
 import 'frames.dart';
 import 'gap_filler.dart';
 import 'host_events.dart';
@@ -78,7 +79,9 @@ import 'wire.dart';
 final class CatchUpListener implements SessionListener {
   /// Creates the listener.
   ///
-  /// [config] supplies `client.sync.parse_offload_bytes` and `sync.typing_ttl` (D-W-115);
+  /// [config] supplies `client.sync.parse_offload_bytes`, `sync.typing_ttl` (D-W-115) and the
+  /// bounds of the frames held in memory, `client.sync.max_page_events` and
+  /// `client.sync.max_held_frames`;
   /// [openThreads] names the threads in focus, reloaded after a resync; [random] draws the
   /// jitter of the snapshot retries of a resync and of the reconnects after a failed commit
   /// (`sync.reconnect_backoff_base`, `sync.reconnect_backoff_cap`); [logHook] receives one
@@ -100,6 +103,8 @@ final class CatchUpListener implements SessionListener {
   }) : _db = db,
        _clock = clock,
        _offloadBytes = config.syncParseOffloadBytes,
+       _maxPageEvents = config.syncMaxPageEvents,
+       _maxHeldFrames = config.syncMaxHeldFrames,
        _openThreads = openThreads ?? (() => const <ThreadId>[]),
        _onLive = onLive ?? _noop {
     ephemeral = EphemeralStore(clock: clock, typingTtl: config.typingTtl);
@@ -137,6 +142,8 @@ final class CatchUpListener implements SessionListener {
   final LocalDatabase _db;
   final Clock _clock;
   final int _offloadBytes;
+  final int _maxPageEvents;
+  final int _maxHeldFrames;
   final Iterable<ThreadId> Function() _openThreads;
   final void Function() _onLive;
   final void Function(String line)? _logHook;
@@ -158,6 +165,10 @@ final class CatchUpListener implements SessionListener {
   StreamSubscription<ConnectionState>? _states;
   Future<void> _background = Future<void>.value();
   int _pendingReads = 0;
+
+  /// The follow-up reads queued in this process, by kind and target, with the `seq` each was
+  /// queued for (#1502).
+  final Map<String, int> _queuedFollowUps = {};
   bool _disposed = false;
   bool _live = false;
   bool _halted = false;
@@ -313,18 +324,6 @@ final class CatchUpListener implements SessionListener {
     if (erased.isNotEmpty) await _sync.eraser.erase(erased);
   }
 
-  /// Schedules, after the commit of the full [snapshot], the open posts of each of its forums
-  /// (brief M4-46 Design note 6, D-M4-46-5): `active_threads` carries only the unread, running
-  /// and recently active ones, while the sidebar lists every open post of a forum, so a new
-  /// device or a resync would otherwise show a forum's older open posts only after its post
-  /// list was opened.
-  void _loadOpenPostsAfter(SnapshotData snapshot, AfterCommit after) {
-    for (final v in snapshot.channels) {
-      if (v.channel.kind != ChannelKind.forum) continue;
-      after.reads.add(() => _loadOpenPosts(v.channel.id));
-    }
-  }
-
   /// Loads every page of the open posts of [forum], newest activity first; stops after a wipe
   /// or when the forum is no longer held.
   Future<void> _loadOpenPosts(ChannelId forum) async {
@@ -390,6 +389,7 @@ final class CatchUpListener implements SessionListener {
         );
       }
     } on Object catch (e) {
+      after.rollBack();
       _commitFailed('snapshot of ready failed', e, control, session);
       return;
     }
@@ -399,7 +399,6 @@ final class CatchUpListener implements SessionListener {
       gaps.clear();
       await _markSnapshot();
       control.lastProcessedSeq = head;
-      _loadOpenPostsAfter(snapshot, after);
       await _afterCommit(after);
       // Without a cursor in identify the server sends no catch-up and no catchup.complete:
       // the session is live right after ready (04 6.3 item 4).
@@ -444,6 +443,10 @@ final class CatchUpListener implements SessionListener {
   Future<void> onFrame(GatewayFrame frame, SessionControl control) async {
     if (_wiped || _halted) return;
     if (_resyncing || _drainingSession == _session) {
+      if (_held.length >= _maxHeldFrames) {
+        _bufferFull('held frames', _maxHeldFrames, control);
+        return;
+      }
       _held.add(frame);
       return;
     }
@@ -454,6 +457,10 @@ final class CatchUpListener implements SessionListener {
     switch (frame) {
       case DispatchFrame(:final envelope):
         if (!_live) {
+          if (_page.length >= _maxPageEvents) {
+            _bufferFull('page', _maxPageEvents, control);
+            return;
+          }
           _page.add(envelope);
           return;
         }
@@ -505,7 +512,9 @@ final class CatchUpListener implements SessionListener {
     final wasLive = _live;
     _live = true;
     control.setPhase(ConnectionPhase.live);
-    if (!wasLive) _onLive();
+    if (wasLive) return;
+    _onLive();
+    _replayFollowUps();
   }
 
   /// Applies [envelopes] in one transaction with the cursor [cursorSeq] (never below the
@@ -545,9 +554,11 @@ final class CatchUpListener implements SessionListener {
         syncEpoch: control.syncEpoch,
       );
     } on _Revoked {
+      after.rollBack();
       await _wipe();
       return;
     } on Object catch (e) {
+      after.rollBack();
       _pageFailed(e, stored, control, session);
       return;
     }
@@ -600,6 +611,22 @@ final class CatchUpListener implements SessionListener {
     final wait = _failureBackoff.next();
     _log(
       '$what (${error.runtimeType}), '
+      'reconnect in ${wait.inMilliseconds} ms',
+    );
+    control.reconnect(after: wait);
+  }
+
+  /// The frames held in memory reached their bound [bound] ([what]: the events of a catch-up
+  /// page, `client.sync.max_page_events`, or the frames that wait for a resync snapshot,
+  /// `client.sync.max_held_frames`; #1634): the session ends with what it held, nothing of it
+  /// is applied, and the connection reconnects after the backoff of failed commits, so the
+  /// next session starts again from the stored cursor.
+  void _bufferFull(String what, int bound, SessionControl control) {
+    _endSession();
+    _halted = true;
+    final wait = _failureBackoff.next();
+    _log(
+      '$what above $bound frames, '
       'reconnect in ${wait.inMilliseconds} ms',
     );
     control.reconnect(after: wait);
@@ -684,6 +711,7 @@ final class CatchUpListener implements SessionListener {
         syncEpoch: snapshot.syncEpoch,
       );
     } on Object catch (e) {
+      after.rollBack();
       _commitFailed('resync snapshot not stored', e, control, session);
       return;
     }
@@ -696,7 +724,6 @@ final class CatchUpListener implements SessionListener {
     for (final threadId in _openThreads()) {
       after.reads.add(() => _loadNewestPage(threadId));
     }
-    _loadOpenPostsAfter(snapshot, after);
     await _afterCommit(after);
     if (_wiped || session != _session) return;
     control.lastProcessedSeq = snapshot.headSeq;
@@ -730,6 +757,8 @@ final class CatchUpListener implements SessionListener {
       syncEpoch: syncEpoch,
       replace: true,
     );
+    // First, so the follow-up reads of the snapshot meet the guards of its mirror (#1633).
+    after.steps.insert(0, _sync.mirrorReplaced);
     if (erased.isNotEmpty) after.steps.add(() => _sync.eraser.erase(erased));
   }
 
@@ -860,6 +889,47 @@ final class CatchUpListener implements SessionListener {
     for (final read in after.reads) {
       unawaited(_inBackground(read));
     }
+    after.followUps.forEach(_scheduleFollowUp);
+  }
+
+  /// Runs every stored follow-up read again (#1502): the session went live, so a read that
+  /// failed, or never ran before the process ended, gets its next try; one already queued in
+  /// this process is not queued twice.
+  void _replayFollowUps() {
+    unawaited(
+      _inBackground(() async {
+        (await _db.pendingReadsDao.all()).forEach(_scheduleFollowUp);
+      }),
+    );
+  }
+
+  /// Queues the follow-up [read] behind the other background reads, unless the same read for a
+  /// `seq` not below its own is queued already. A read that stored its result, or whose target
+  /// is gone or no longer visible ([isFinalFollowUpError]), deletes its row up to its `seq`; any
+  /// other failure keeps the row for the next session and is logged without content.
+  void _scheduleFollowUp(PendingRead read) {
+    final key = '${read.kind} ${read.targetId}';
+    final queued = _queuedFollowUps[key];
+    if (queued != null && queued >= read.seq) return;
+    _queuedFollowUps[key] = read.seq;
+    unawaited(
+      _inBackground(() async {
+        try {
+          await runFollowUp(_sync, read, openPosts: _loadOpenPosts);
+        } on Object catch (e) {
+          if (!isFinalFollowUpError(e)) rethrow;
+          _log('follow-up read ${read.kind} dropped: ${e.runtimeType}');
+        } finally {
+          if (_queuedFollowUps[key] == read.seq) _queuedFollowUps.remove(key);
+        }
+        if (_wiped) return;
+        await _db.pendingReadsDao.remove(
+          read.kind,
+          read.targetId,
+          upTo: read.seq,
+        );
+      }),
+    );
   }
 
   /// Runs [read] after every earlier background read; its error is logged, never thrown, so a

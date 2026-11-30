@@ -59,10 +59,10 @@ Future<void> _thread(ApplyContext c) async {
   final deleted = c.sync.deletedVersions[thread.id.value];
   if (deleted != null) {
     if (thread.version <= deleted) return;
-    c.sync.deletedVersions.remove(thread.id.value);
+    c.sync.setDeletedVersion(c.after, thread.id.value, null);
   }
   // A thread that moves into a visible channel is visible again after a `thread.moved_out`.
-  c.sync.removedTargets.remove(thread.id.value);
+  c.sync.markVisible(c.after, [thread.id.value]);
   if (!await storeThread(c.db, thread)) return;
   // The sidebar sums the counters per channel (brief M4-19 Design note 1): a moved thread
   // counts in its new channel.
@@ -98,7 +98,7 @@ Future<void> removeTargetsInPage(
   bool deleted = false,
 }) async {
   final sync = c.sync;
-  sync.removedTargets.addAll([for (final t in targets) t.id]);
+  sync.markRemoved(c.after, [for (final t in targets) t.id]);
   final paths = await c.db.removeTargets(targets, keepOrder: deleted);
   // The status dots and unread marks go with the content (D-DEL-8): the counters of removed
   // threads and of the threads of removed channels, whose rows are gone now.
@@ -138,6 +138,6 @@ Future<void> removeDeletedInPage(
   final seen = c.sync.deletedVersions[target.id];
   if (stored != null && version <= stored) return;
   if (seen != null && version < seen) return;
-  c.sync.deletedVersions[target.id] = version;
+  c.sync.setDeletedVersion(c.after, target.id, version);
   await removeTargetsInPage(c, [target], deleted: true);
 }

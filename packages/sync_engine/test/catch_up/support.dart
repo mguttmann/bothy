@@ -418,14 +418,17 @@ class RecordingEraser implements FileCacheEraser {
 /// The connection, the catch-up listener and the fake REST server.
 class World {
   /// Builds the world; [sessionId] is the `sid` of this device, [random] draws the jitter of
-  /// the listener's waits (the system source when null).
+  /// the listener's waits (the system source when null), [database] is the database of an
+  /// earlier world (the next process of the same device), which this world does not close.
   World({
     Map<String, String> overrides = const {},
+    LocalDatabase? database,
     String? sessionId = 'sid-alex-laptop',
     RandomSource? random,
   }) {
     h = Harness(
       overrides: overrides,
+      database: database,
       listenerFor: (h) => catchUp = CatchUpListener(
         db: h.db,
         fetcher: ApiFetcher(

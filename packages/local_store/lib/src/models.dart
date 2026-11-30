@@ -610,6 +610,44 @@ final class ThreadSeenState {
       'ThreadSeenState(${threadId.value}, ${runId.value}, ${runState.code})';
 }
 
+/// A REST read that follows a committed page or snapshot of the sync engine and has not stored
+/// its result yet (`pending_reads`, version 19). The sync engine names the reads; this package
+/// only keeps them.
+final class PendingRead {
+  /// Creates a [PendingRead].
+  const PendingRead({
+    required this.kind,
+    this.targetId = '',
+    required this.seq,
+    this.args,
+  });
+
+  /// The read, for example `channel.structure` or `message`.
+  final String kind;
+
+  /// The object of the read; empty when the read has none.
+  final String targetId;
+
+  /// The highest global `seq` that asked for the read.
+  final int seq;
+
+  /// Arguments of the read (JSON values), or null.
+  final Map<String, Object?>? args;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PendingRead &&
+      other.kind == kind &&
+      other.targetId == targetId &&
+      other.seq == seq;
+
+  @override
+  int get hashCode => Object.hash(kind, targetId, seq);
+
+  @override
+  String toString() => 'PendingRead($kind, $targetId, $seq)';
+}
+
 /// The pinned key of one host on this device (`host_key_pins`, 15 6.1 and 23.3).
 final class StoredHostKeyPin {
   /// Creates a [StoredHostKeyPin].

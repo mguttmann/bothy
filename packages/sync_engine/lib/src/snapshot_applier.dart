@@ -10,10 +10,10 @@ library;
 import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 
-import 'appliers/principal_appliers.dart';
 import 'appliers/structure_appliers.dart';
 import 'appliers/thread_appliers.dart';
 import 'dispatcher.dart';
+import 'follow_ups.dart';
 import 'wire.dart';
 
 /// Writes a [SnapshotData] into the local database and the in-memory stores.
@@ -36,8 +36,9 @@ final class SnapshotApplier {
   /// cursor and epoch in the same transaction): spaces and channels with access, the active
   /// threads of the held channels, sidebar (with the own channel and thread orders, M4-51), the
   /// person, settings and active runs; after the commit the counters, presence and flags,
-  /// and in the background the drafts newer than the local ones, the read states and the
-  /// instance information, which the snapshot names only by version or not at all.
+  /// and in the background the drafts newer than the local ones, the read states, the
+  /// instance information, the names of its agents and the open posts of its forums, which the
+  /// snapshot names only by version, by reference or not at all (stored follow-up reads).
   Future<void> applyFull(
     LocalTxn txn,
     SnapshotData s,
@@ -45,7 +46,7 @@ final class SnapshotApplier {
   ) async {
     final db = txn.db;
     // What the snapshot lists is visible again.
-    sync.removedTargets.removeAll([
+    sync.markVisible(after, [
       for (final v in s.spaces) v.space.id.value,
       for (final v in s.channels) v.channel.id.value,
       for (final t in s.activeThreads) t.id.value,
@@ -77,42 +78,40 @@ final class SnapshotApplier {
       await db.personalDao.upsertSettingIfNewer(setting);
     }
     await applyNonEvent(txn, s, after);
-    final drafts = await _newerDrafts(db, s.drafts);
-    if (drafts) after.reads.add(_loadDrafts);
-    after.reads
-      ..add(() async {
-        // `listMyReadStates` reads one channel; the channels with unread threads are the ones
-        // whose read position the interface shows (D-M4-14-2).
-        final channels = {for (final u in s.unreadThreads) u.channelId};
-        for (final channel in channels) {
-          final states = await sync.fetcher.myReadStates(channel);
-          await sync.db.transaction(() async {
-            for (final r in states) {
-              if (await sync.holdsChannel(sync.db, r.channelId)) {
-                await sync.db.personalDao.applyReadState(r);
-              }
-            }
-          });
-        }
-      })
-      ..add(() async {
-        final info = await sync.fetcher.instance();
-        await sync.db.instanceDao.put(info.copyWith(features: s.features));
-      });
+    // The reads of what the snapshot names only by version, by reference or not at all are
+    // stored with it (#1502), so a read that fails or never runs is read again when the next
+    // session goes live.
+    final seq = s.headSeq.value;
+    Future<void> read(String kind, [String id = '', Json? args]) =>
+        recordFollowUp(
+          db,
+          after,
+          PendingRead(kind: kind, targetId: id, seq: seq, args: args),
+        );
+    if (await _newerDrafts(db, s.drafts)) await read(FollowUpKind.drafts);
+    // `listMyReadStates` reads one channel; the channels with unread threads are the ones
+    // whose read position the interface shows (D-M4-14-2).
+    for (final channel in {for (final u in s.unreadThreads) u.channelId}) {
+      await read(FollowUpKind.readStates, channel.value);
+    }
+    await read(FollowUpKind.instance, '', {'features': s.features});
     // The snapshot names its agents only by ID, and a new device never received their
     // `agent.updated`: one read per agent this database does not name yet.
-    final agents = {...s.agents.keys, for (final r in s.activeRuns) r.agentId};
-    for (final agent in agents) {
-      after.reads.add(() => _nameAgent(agent));
+    for (final agent in {
+      ...s.agents.keys,
+      for (final r in s.activeRuns) r.agentId,
+    }) {
+      await read(FollowUpKind.agent, agent.value);
     }
-  }
-
-  /// Reads [agent] (`getAgent`) and stores its card and principal row, unless the database
-  /// names it already.
-  Future<void> _nameAgent(PrincipalId agent) async {
-    if (await sync.db.principalsDao.byId(agent) != null) return;
-    final card = await sync.fetcher.agent(agent);
-    await sync.db.transaction(() => storeAgentCard(sync.db, card));
+    // Brief M4-46 Design note 6, D-M4-46-5: `active_threads` carries only the unread, running
+    // and recently active posts, while the sidebar lists every open post of a forum, so a new
+    // device or a resync would otherwise show a forum's older open posts only after its post
+    // list was opened.
+    for (final v in s.channels) {
+      if (v.channel.kind == ChannelKind.forum) {
+        await read(FollowUpKind.openPosts, v.channel.id.value);
+      }
+    }
   }
 
   /// Applies the parts of the snapshot that are not events (Design note 1): the run summaries
@@ -180,23 +179,6 @@ final class SnapshotApplier {
     return refs.any((r) {
       final v = local[r.id];
       return v == null || r.version > v;
-    });
-  }
-
-  /// `listMyDrafts`: drafts by version; a draft being typed here keeps its text (04 14).
-  Future<void> _loadDrafts() async {
-    final drafts = await sync.fetcher.myDrafts();
-    await sync.db.transaction(() async {
-      for (final d in drafts) {
-        if (sync.draftEditing.isEditing(
-          channelId: d.channelId,
-          threadId: d.threadId,
-        )) {
-          continue;
-        }
-        if (!await sync.holdsChannel(sync.db, d.channelId)) continue;
-        await sync.db.personalDao.upsertDraftIfNewer(d);
-      }
     });
   }
 }
