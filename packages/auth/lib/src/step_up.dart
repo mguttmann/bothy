@@ -82,7 +82,7 @@ final class StepUpService {
   final StepUpPrompt _prompt;
   final PasskeyAuthenticator? _passkeys;
 
-  // Bounded like every request of `auth` itself (AUD-PKG-R2-01/A1).
+  // Bounded like every request of `auth` itself (AUD-PKG-Q15/A1).
   static final Map<String, Object?> _internal = boundedExtra({
     internalRequestExtra: true,
   });

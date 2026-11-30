@@ -334,7 +334,7 @@ void main() {
       },
     );
 
-    // AUD-PKG-R2-01/A6: E2 "Cancel" frees the port at once instead of after the attempt.
+    // AUD-PKG-Q15/A6: E2 "Cancel" frees the port at once instead of after the attempt.
     test('cancel ends the wait and closes the listener', () async {
       final receiver = LoopbackRedirectReceiver(doneText: () => 'done');
       final uri = await receiver.redirectUri();

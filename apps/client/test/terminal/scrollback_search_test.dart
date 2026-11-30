@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The search in the scrollback (01 7 "In the terminal"; issue 1250, AUD-PKG-R2-01/A5): the
+// The search in the scrollback (01 7 "In the terminal"; issue 1250, AUD-PKG-Q15/A5): the
 // buffer is read once `client.terminal.search_debounce` after the last change of the query,
 // not on every rebuild, and a matching line jumps the view to its place.
 

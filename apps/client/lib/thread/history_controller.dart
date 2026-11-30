@@ -407,7 +407,7 @@ class HistoryController extends _$HistoryController {
           .atLeast(window.messages.last.threadSeq.value - seq.value + 1);
     } on Object catch (error, stack) {
       // Refused or offline: the message stays out of view and the history shows the newest
-      // messages (ruling AUD-PKG-R2-01/B1); a defect is reported.
+      // messages (ruling AUD-PKG-Q15/B1); a defect is reported.
       if (HistoryLoadFailure.of(error) == null) _failed(error, stack);
     }
   }

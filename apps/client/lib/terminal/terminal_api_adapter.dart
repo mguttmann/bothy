@@ -62,7 +62,7 @@ final class ApiTerminalServerApi implements TerminalHostsApi {
 
   /// The `reason` that `closeTerminalSession` sends (05 audit; never terminal content): a text
   /// in the app's language like every reason the app writes for the person
-  /// (AUD-PKG-R2-01/A7).
+  /// (AUD-PKG-Q15/A7).
   final String Function() closeReason;
 
   @override

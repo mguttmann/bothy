@@ -115,7 +115,7 @@ void main() {
       expect(h.store.values.values, isNot(contains('R1')));
     });
 
-    // AUD-PKG-R2-01/A6: E2 "Cancel" ends a wait that no redirect would ever end (a closed
+    // AUD-PKG-Q15/A6: E2 "Cancel" ends a wait that no redirect would ever end (a closed
     // browser tab on the desktop) and lets the receiver release its listener.
     test('cancelOidc ends a running wait at once and releases the '
         'receiver', () async {
@@ -632,7 +632,7 @@ void main() {
     });
   });
 
-  // AUD-PKG-R2-01/A1: a server that accepts and stays silent ends a login, a pairing or a
+  // AUD-PKG-Q15/A1: a server that accepts and stays silent ends a login, a pairing or a
   // logout within the bound of the refresh, not after `client.http_receive_timeout`; the IO
   // adapter enforces the timeouts each request carries.
   test('every request of the login flows and the logout carries the '

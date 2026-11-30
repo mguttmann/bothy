@@ -888,7 +888,7 @@ class OnboardingController extends _$OnboardingController {
   /// Logs out (E6 "Log out", the shell): the server session ends, every local datum of the
   /// account is deleted and E7 shows. The instance has [AppPorts.serverLogoutLimit] to answer;
   /// after it the local data go anyway. Meanwhile the state is [OnboardingState.busy], so the
-  /// "Log out" entries show that it runs (AUD-PKG-R2-01/A2).
+  /// "Log out" entries show that it runs (AUD-PKG-Q15/A2).
   Future<void> logout() async {
     _flow++;
     final services = _services;

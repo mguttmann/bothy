@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The idle bound of an upload part (`client.http_send_idle_timeout`, AUD-PKG-R2-01/A3): a dead
+// The idle bound of an upload part (`client.http_send_idle_timeout`, AUD-PKG-Q15/A3): a dead
 // connection ends the part and frees the lane `upload:<channel>`, a slow one that keeps moving
 // is never cut, and the object store's client ends a silent answer. Real sockets: the bound
 // rests on the socket taking the body chunk by chunk.

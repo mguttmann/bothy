@@ -170,7 +170,7 @@ void main() {
         ),
       );
       expect(grant.session.id, id);
-      // AUD-PKG-R2-01/A7: the reason is in the app's language when the session ends.
+      // AUD-PKG-Q15/A7: the reason is in the app's language when the session ends.
       reason = de.terminalEndedAuditReason;
       await api.closeSession(id);
       expect(routes.bodies.last, {'reason': 'In der Terminalansicht beendet'});

@@ -45,7 +45,7 @@ void main() {
         },
       );
 
-  // AUD-PKG-R2-01/A1: the step-up's own requests carry the timeouts of the refresh.
+  // AUD-PKG-Q15/A1: the step-up's own requests carry the timeouts of the refresh.
   test('the challenge and the confirmation carry the timeouts of the '
       'refresh', () async {
     await h.session.stepUp.confirm(purposeText: 'Open the terminal');

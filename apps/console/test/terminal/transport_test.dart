@@ -80,7 +80,7 @@ void main() {
           .to('POST', '/api/v1/terminal/sessions/$terminalSessionId/close')
           .single;
       expect(close.headers['idempotency-key'], isNotEmpty);
-      // AUD-PKG-R2-01/A7: the reason the console gives, in its language.
+      // AUD-PKG-Q15/A7: the reason the console gives, in its language.
       expect((close.body! as Map)['reason'], 'Ended in the web console');
     });
 

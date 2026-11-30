@@ -24,7 +24,7 @@ import 'package:web_socket_channel/io.dart';
 /// `ath` of the token, the form asyncapi `TerminalStreamIdentify` names (D-M4-36-1). One
 /// transport serves one tab, so the proof always names the stream the tab opened last.
 /// [connectTimeout] (`client.terminal.connect_timeout`) bounds the connection and the
-/// WebSocket upgrade; at the deadline the socket is aborted (AUD-PKG-R2-01/A4).
+/// WebSocket upgrade; at the deadline the socket is aborted (AUD-PKG-Q15/A4).
 ///
 /// Nothing of the stream is logged; errors carry no content (R-CL-17).
 ///

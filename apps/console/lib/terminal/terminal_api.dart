@@ -33,7 +33,7 @@ import '../admin/step_up.dart' show consoleNoStepUpExtra;
 final class ConsoleTerminalApi implements TerminalServerApi {
   /// Creates the API over [api]; [newIdempotencyKey] returns a fresh UUIDv7 for every close,
   /// [closeReason] the audit reason of a close ("End") in the console's language at that time,
-  /// like every reason the apps write for the person (AUD-PKG-R2-01/A7).
+  /// like every reason the apps write for the person (AUD-PKG-Q15/A7).
   ConsoleTerminalApi(
     this.api, {
     required this.newIdempotencyKey,

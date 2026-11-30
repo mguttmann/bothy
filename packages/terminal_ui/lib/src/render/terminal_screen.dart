@@ -102,7 +102,7 @@ final class TerminalScreen extends ChangeNotifier {
 
   /// Scrolls the view to the buffer line [line] (an index of `terminal.buffer.lines`) and
   /// selects it: the jump of the search in the scrollback (01 7, "In the terminal";
-  /// AUD-PKG-R2-01/A5). Without a view, or for a line the buffer no longer has, nothing
+  /// AUD-PKG-Q15/A5). Without a view, or for a line the buffer no longer has, nothing
   /// happens.
   void revealLine(int line) => onReveal?.call(line);
 

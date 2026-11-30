@@ -559,7 +559,7 @@ final class TerminalController extends ChangeNotifier {
       channel = await connecting.timeout(_connectTimeout);
     } on Object catch (error) {
       if (error is TimeoutException) {
-        // A stream that opens after the deadline is closed unused (AUD-PKG-R2-01/A4).
+        // A stream that opens after the deadline is closed unused (AUD-PKG-Q15/A4).
         unawaited(
           connecting.then((opened) => opened.close(), onError: (Object _) {}),
         );

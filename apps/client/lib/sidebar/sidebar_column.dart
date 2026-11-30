@@ -684,7 +684,7 @@ class SidebarColumn extends ConsumerWidget {
               adminPathOf(const AdminLocation(AdminSection.statistics)),
             ),
       // Asks once like the phone's Me tab, naming the changes that still wait (01 6.7); while
-      // the logout runs (up to AppPorts.serverLogoutLimit) the foot says so (AUD-PKG-R2-01/A2).
+      // the logout runs (up to AppPorts.serverLogoutLimit) the foot says so (AUD-PKG-Q15/A2).
       onLogout: ref.watch(onboardingControllerProvider.select((s) => s.busy))
           ? null
           : () => unawaited(_logOut(context, ref)),

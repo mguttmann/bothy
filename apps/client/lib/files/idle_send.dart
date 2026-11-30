@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The idle bound of an upload part's body (`client.http_send_idle_timeout`,
-/// docs/spec/15-client-architecture.md 22; AUD-PKG-R2-01/A3).
+/// docs/spec/15-client-architecture.md 22; AUD-PKG-Q15/A3).
 library;
 
 import 'dart:async';

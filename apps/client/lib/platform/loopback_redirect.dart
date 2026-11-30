@@ -15,7 +15,7 @@ import 'package:auth/auth.dart';
 /// [waitForRedirect] answers the first request on that path with [doneText] (a plain page the
 /// browser shows) and closes the listener. Any other path gets `404`. Only the loopback
 /// interface is bound, so no other machine can reach it. [cancel] closes the listener at once
-/// and ends a running wait with [RedirectCancelled] (E2 "Cancel", AUD-PKG-R2-01/A6).
+/// and ends a running wait with [RedirectCancelled] (E2 "Cancel", AUD-PKG-Q15/A6).
 ///
 /// Example:
 /// ```dart

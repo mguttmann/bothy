@@ -57,7 +57,7 @@ void main() {
       expect(state.step, OnboardingStep.login);
       expect(state.busy, isFalse);
       expect(state.waitingForBrowser, isFalse);
-      // AUD-PKG-R2-01/A6: the attempt ends, so the receiver releases its listener now.
+      // AUD-PKG-Q15/A6: the attempt ends, so the receiver releases its listener now.
       expect(redirects.cancels, 1);
 
       // The attempt ends later (here it fails at the instance): the screen stays as it is.
@@ -124,7 +124,7 @@ void main() {
     expect(find.byKey(const ValueKey('e2.cancelBrowser')), findsNothing);
     expect(find.text(en.onboardingContinueInBrowser), findsNothing);
     await tester.pumpWidget(screen(waiting: true));
-    // AUD-PKG-R2-01/A6: the screen says what it waits for.
+    // AUD-PKG-Q15/A6: the screen says what it waits for.
     expect(find.text(en.onboardingContinueInBrowser), findsOneWidget);
     final cancel = find.byKey(const ValueKey('e2.cancelBrowser'));
     expect(

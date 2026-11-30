@@ -362,7 +362,7 @@ class PhoneMePage extends ConsumerWidget {
             0,
           ),
           // While the logout runs (up to AppPorts.serverLogoutLimit) the button spins and
-          // takes no second tap (AUD-PKG-R2-01/A2).
+          // takes no second tap (AUD-PKG-Q15/A2).
           child: DsButton(
             key: const ValueKey('shell.logout'),
             label: l.onboardingLogOut,

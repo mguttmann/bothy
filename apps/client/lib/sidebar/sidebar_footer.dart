@@ -13,7 +13,7 @@ import 'package:l10n/l10n.dart';
 /// [name] is the display name of the signed-in person, or null before the first snapshot of
 /// this process (then the avatar shows no initial). [onSettings] opens `/settings`,
 /// [onLogout] logs out (docs/DECISIONS.md D-M4-18-5); null while a logout runs, when the entry
-/// says "Logging out" and takes no tap (AUD-PKG-R2-01/A2).
+/// says "Logging out" and takes no tap (AUD-PKG-Q15/A2).
 class SidebarFooter extends StatelessWidget {
   /// Creates the foot.
   const SidebarFooter({

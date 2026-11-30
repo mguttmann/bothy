@@ -18287,19 +18287,19 @@
   },
   "onboardingLoggingOut": "Logging out",
   "@onboardingLoggingOut": {
-    "description": "The \"Log out\" entry of the desktop sidebar while the logout runs (AUD-PKG-R2-01/A2)."
+    "description": "The \"Log out\" entry of the desktop sidebar while the logout runs (AUD-PKG-Q15/A2)."
   },
   "onboardingContinueInBrowser": "Continue in the browser",
   "@onboardingContinueInBrowser": {
-    "description": "Hint of E2 while an OIDC login waits for the system browser, above \"Cancel\" (AUD-PKG-R2-01/A6)."
+    "description": "Hint of E2 while an OIDC login waits for the system browser, above \"Cancel\" (AUD-PKG-Q15/A6)."
   },
   "terminalEndedAuditReason": "Ended in the terminal view",
   "@terminalEndedAuditReason": {
-    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-R2-01/A7)."
+    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-Q15/A7)."
   },
   "consoleTerminalEndedAuditReason": "Ended in the web console",
   "@consoleTerminalEndedAuditReason": {
-    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-R2-01/A7)."
+    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-Q15/A7)."
   },
   "onboardingDeviceProofRejected": "The server did not accept this device's proof. Check the date and time of the device and that the address is the instance's public address.",
   "@onboardingDeviceProofRejected": {

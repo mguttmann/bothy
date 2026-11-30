@@ -31,7 +31,7 @@ void main() {
     await h.connected();
   });
 
-  // AUD-PKG-R2-01/A4: a server that accepts and never finishes the upgrade does not keep the
+  // AUD-PKG-Q15/A4: a server that accepts and never finishes the upgrade does not keep the
   // tab on "connecting" until the system gives up on the socket.
   test('a connect that does not finish in client.terminal.connect_timeout '
       'detaches the tab, and the late stream is closed', () async {

@@ -272,7 +272,7 @@ const String requestTimeoutExtra = 'auth.request_timeout';
 /// 08 7.3), so a request whose proof was signed before the device slept fails as a network
 /// error instead of reaching the server minutes later with an expired proof, and a server that
 /// accepts and stays silent ends a login, a step-up or a logout instead of keeping its screen
-/// busy until `client.http_receive_timeout` (AUD-PKG-R2-01/A1).
+/// busy until `client.http_receive_timeout` (AUD-PKG-Q15/A1).
 const Duration authRequestTimeout = Duration(seconds: 15);
 
 /// The `extra` of a request `auth` sends itself with [authRequestTimeout], merged over [extra].

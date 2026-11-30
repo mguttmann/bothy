@@ -83,7 +83,7 @@ void main() {
     expect(control.logouts, 0);
   });
 
-  // AUD-PKG-R2-01/A2: the logout may wait up to AppPorts.serverLogoutLimit for the instance.
+  // AUD-PKG-Q15/A2: the logout may wait up to AppPorts.serverLogoutLimit for the instance.
   testWidgets('while a logout runs the button spins and takes no tap', (
     tester,
   ) async {

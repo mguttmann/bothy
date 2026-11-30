@@ -285,7 +285,7 @@ class _Toolbar extends StatelessWidget {
 /// lines and the lines themselves, read from memory and kept nowhere. The scrollback is read
 /// once [debounce] (`client.terminal.search_debounce`) after the last change of the query or
 /// of the output, never on a rebuild; a line jumps the view to its place and selects it
-/// (AUD-PKG-R2-01/A5).
+/// (AUD-PKG-Q15/A5).
 class _SearchPanel extends StatefulWidget {
   const _SearchPanel({
     required this.controller,

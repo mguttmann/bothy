@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The jump of the search in the scrollback (01 7 "In the terminal"; issue 1250,
-// AUD-PKG-R2-01/A5): `TerminalScreen.revealLine` scrolls the view to a buffer line and selects
+// AUD-PKG-Q15/A5): `TerminalScreen.revealLine` scrolls the view to a buffer line and selects
 // it; a line the buffer does not have changes nothing.
 
 import 'dart:convert';

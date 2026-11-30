@@ -247,7 +247,7 @@ abstract final class UploadOps {
   /// The client of the object store for `presigned` sessions: no authentication, the connect
   /// timeout [connectTimeout] and the receive timeout [receiveTimeout] of the REST client
   /// (`client.http_connect_timeout`, `client.http_receive_timeout`) and no send timeout; the
-  /// body of a part has the idle bound of [register] instead (AUD-PKG-R2-01/A3).
+  /// body of a part has the idle bound of [register] instead (AUD-PKG-Q15/A3).
   static Dio objectStoreClient({
     required Duration connectTimeout,
     required Duration receiveTimeout,

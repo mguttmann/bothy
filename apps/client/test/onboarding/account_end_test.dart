@@ -273,7 +273,7 @@ void main() {
     silent = await SilentListener.replace(f.server);
     final watch = Stopwatch()..start();
     final running = control.logout();
-    // AUD-PKG-R2-01/A2: the "Log out" entries show that the logout runs meanwhile.
+    // AUD-PKG-Q15/A2: the "Log out" entries show that the logout runs meanwhile.
     expect(state().busy, isTrue);
     expect(state().step, OnboardingStep.signedIn);
     await running.timeout(

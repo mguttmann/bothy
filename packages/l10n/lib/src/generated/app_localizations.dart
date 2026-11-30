@@ -19532,25 +19532,25 @@ abstract class AppLocalizations {
   /// **'The billing source is unknown'**
   String get agentDegradedBillingEvidenceUnknown;
 
-  /// The "Log out" entry of the desktop sidebar while the logout runs (AUD-PKG-R2-01/A2).
+  /// The "Log out" entry of the desktop sidebar while the logout runs (AUD-PKG-Q15/A2).
   ///
   /// In en, this message translates to:
   /// **'Logging out'**
   String get onboardingLoggingOut;
 
-  /// Hint of E2 while an OIDC login waits for the system browser, above "Cancel" (AUD-PKG-R2-01/A6).
+  /// Hint of E2 while an OIDC login waits for the system browser, above "Cancel" (AUD-PKG-Q15/A6).
   ///
   /// In en, this message translates to:
   /// **'Continue in the browser'**
   String get onboardingContinueInBrowser;
 
-  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-R2-01/A7).
+  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-Q15/A7).
   ///
   /// In en, this message translates to:
   /// **'Ended in the terminal view'**
   String get terminalEndedAuditReason;
 
-  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-R2-01/A7).
+  /// Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-Q15/A7).
   ///
   /// In en, this message translates to:
   /// **'Ended in the web console'**

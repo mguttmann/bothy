@@ -41,7 +41,7 @@ part 'providers.g.dart';
 
 /// The audit reason of `closeTerminalSession` when the person ends a session in the app: a text
 /// in the app's language at the time of the close, like every reason the app writes for the
-/// person (D-M4-43-7, D-A1-08-12; AUD-PKG-R2-01/A7). The server stores it as given (SEC-AUD-5).
+/// person (D-M4-43-7, D-A1-08-12; AUD-PKG-Q15/A7). The server stores it as given (SEC-AUD-5).
 String terminalCloseReason(Ref ref) => lookupAppLocalizations(
   resolveAppLocale(
     // A close after the services changed reads no disposed provider.

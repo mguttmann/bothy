@@ -59,7 +59,7 @@ void main() {
       ? cache.root.listSync(recursive: true).whereType<File>().toList()
       : const [];
 
-  // AUD-PKG-R2-01/A3: a download whose body stops on a dead connection ends at
+  // AUD-PKG-Q15/A3: a download whose body stops on a dead connection ends at
   // `client.http_receive_timeout` (the REST client of the app) and keeps no partial bytes.
   test(
     'a body that stops coming ends the download and keeps nothing',

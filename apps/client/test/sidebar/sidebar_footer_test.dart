@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// "Log out" in the foot of the desktop sidebar while a logout runs (AUD-PKG-R2-01/A2): the
+// "Log out" in the foot of the desktop sidebar while a logout runs (AUD-PKG-Q15/A2): the
 // logout may wait up to AppPorts.serverLogoutLimit for the instance, so the entry says that it
 // runs and takes no second tap.
 
