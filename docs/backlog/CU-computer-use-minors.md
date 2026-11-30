@@ -144,3 +144,17 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - `computer_probe.py`: `result.check("enable", True)` always passes, and `switch_on` drops
       the frames before the state that says on.
     - The Linux test backend ignores the administrator's grants file.
+- FIX-CU-ENABLE-PROOF (red team of 3df32ddf9, 30.11.):
+    - A process of the console user can write a generation of `MaxInt64` into `state.json`; the
+      record takes it as `seen`, `NextGrantGeneration` overflows and `computer enable` writes a
+      negative generation that `ParseGrants` drops, with exit 0. The switch stays off (safe), but
+      the administrator's way is blocked until the record is repaired. Bound the generations of
+      `hello` and refuse a generation below 1 in the command.
+    - `computer enable` before the helper ever connected to the new host service, with an old
+      state file that says on at a higher generation: the helper takes the lower generation of
+      the request; after an earlier remote disable the server keeps the desktop unlisted. Way out:
+      `disable`, then `enable`; not documented.
+    - A request for an account that never connects is not logged anywhere, the command still
+      reports success (typos; Windows account names must match `GetUserNameW` exactly).
+    - T-CU-06 should name a Windows account in the Administrators group with the default UAC as one
+      that can use the administrator's way (UAC is no security boundary).
