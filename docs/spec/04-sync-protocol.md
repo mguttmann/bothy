@@ -1241,7 +1241,7 @@ sequenceDiagram
 | `sync.reauth_lead_time` | Server | `60s` | lead time of `reauth_required` before the token expires |
 | `sync.reconnect_backoff_base` | App | `1s` | base of the backoff when reconnecting |
 | `sync.reconnect_backoff_cap` | App | `60s` | largest interval when reconnecting |
-| `sync.catchup_page_size` | Server | `500` | events per catch-up page |
+| `sync.catchup_page_size` | Server | `500` | events per catch-up page; must stay at or below the clients' `client.sync.max_page_events` ([15](15-client-architecture.md) section 22), or every catch-up of a full page ends in a reconnect |
 | `sync.catchup_max_events` | Server | `50000` | a larger backlog yields `resync_required` |
 | `sync.cursor_advance_every` | Server | `1000` | one `cursor` frame after this many skipped events |
 | `sync.outbound_queue_max` | Server | `10000` | frames in the outbound queue of a connection until `4014` |

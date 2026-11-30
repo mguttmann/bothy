@@ -158,8 +158,10 @@ same limit after the visible ones) and
   behind that rule (`SyncContext.removedTargets`, `deletedVersions`) change inside a page only
   through `markRemoved`, `markVisible` and `setDeletedVersion`, which record their undo in the
   page's `AfterCommit`: a page that rolls back reverts them with its rows. A snapshot that
-  replaces the mirror empties them (`mirrorReplaced`), and the counted threads start again from
-  every snapshot (AUD-PKG-Q18-client-sync-engine, #1633;
+  replaces the mirror drops the deletion versions at once and the removed targets it does not
+  list behind every background read that started before it (`mirrorReplaced`,
+  `dropStaleGuards`), so a read already in flight still cannot store a target removed
+  meanwhile; the counted threads start again from every snapshot (AUD-PKG-Q18-client-sync-engine, #1633;
   `test/catch_up/guard_rollback_test.dart`).
 - Follow-up reads are durable (AUD-PKG-Q18-client-sync-engine, #1502): the REST reads that
   belong to a page or snapshot and run after its commit are stored in `pending_reads` of
@@ -172,8 +174,10 @@ same limit after the visible ones) and
   posts of a snapshot. Each runs after the commit as before, through the read retry of
   `api_client`; it deletes its row when it stored its result or the server refused it for good
   (`isFinalFollowUpError`: a `4xx` other than `401`, `408`, `429`, or an answer that cannot be
-  mapped), and only up to its `seq`, so a read asked for again by a later event stays. Any
-  other failure keeps the row; every row runs again when the next session goes live (after
+  mapped, also a `2xx` whose body the generated client cannot deserialize), and only up to its
+  `seq`, so a read asked for again by a later event stays. Any other failure keeps the row; a
+  local database error (`SqliteException`) counts as passing and keeps it too, so a read that
+  fails on a broken database is tried once per session until the database is wiped or replaced; every row runs again when the next session goes live (after
   `catchup.complete`, a `ready` at the head, a resync), also in a later process. A row is queued
   once per process for its `seq`. A snapshot that replaces the mirror drops the rows of the old
   one and stores its own (`test/catch_up/follow_up_reads_test.dart`). Not stored, because they

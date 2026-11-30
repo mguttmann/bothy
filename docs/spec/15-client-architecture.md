@@ -492,7 +492,7 @@ connected as long as the app runs.
    live, also after a restart of the app. A snapshot that replaces the mirror drops the rows of
    the old one (AUD-PKG-Q18-client-sync-engine). The guards in memory that keep a read from
    storing a removed target change with the page and go back when it rolls back; a snapshot
-   that replaces the mirror empties them.
+   that replaces the mirror empties them once the reads that started before it are done.
 9. The client holds at most `client.sync.max_page_events` events of one catch-up page and
    `client.sync.max_held_frames` frames that wait for the snapshot of item 2. Above a bound it
    applies nothing it held, closes the connection and connects again after a wait of the
@@ -1453,7 +1453,7 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.sync.parse_offload_bytes` | `262144` | from this page size on, decoding happens in the background isolate |
 | `client.sync.connect_timeout` | `30s` | deadline of one connection attempt from its start in `Connecting`, before the socket opens, to `ready` or `resumed`; it also covers a connect that never completes; when it passes, the attempt ends and the backoff applies (7.2) |
 | `client.sync.read_timeout` | `30s` | deadline of one REST read of the sync engine (`Fetcher`): the connect, the sending and each wait for data of the answer may take this long; when it passes, the read fails like a network error and is retried like one (7.3) |
-| `client.sync.max_page_events` | `5000` | most events of one catch-up page (the `dispatch` frames up to the next `cursor` or `catchup.complete`) the client holds in memory; the server ends a page after `sync.catchup_page_size` events; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
+| `client.sync.max_page_events` | `5000` | most events of one catch-up page (the `dispatch` frames up to the next `cursor` or `catchup.complete`) the client holds in memory; the server ends a page after `sync.catchup_page_size` events, which must stay at or below this value; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
 | `client.sync.max_held_frames` | `10000` | most frames the client holds in memory while a resync loads its snapshot; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
 | `client.http_connect_timeout` | `30s` | longest wait of a REST request of the apps (`createApiClient`) for its connection |
 | `client.http_receive_timeout` | `2m` | longest silence of a REST answer to the apps (`createApiClient`): before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no limit (uploads), and the reads of the sync engine keep `client.sync.read_timeout` |

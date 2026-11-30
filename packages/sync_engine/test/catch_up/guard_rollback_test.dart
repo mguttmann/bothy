@@ -5,10 +5,13 @@
 // with its rows; a snapshot that replaces the mirror empties them (and resets the counted
 // threads), so they do not grow for the life of the process.
 
+import 'dart:async';
+
 import 'package:domain/domain.dart';
 import 'package:sync_engine/sync_engine.dart';
 import 'package:test/test.dart';
 
+import 'follow_up_reads_test.dart' show accessAdded;
 import 'support.dart';
 
 /// `thread.created` of thread [n] whose payload fails the mapping of its applier.
@@ -154,4 +157,42 @@ void main() {
       expect(await w.db.threadsDao.byId(t(2)), isNotNull);
     },
   );
+
+  // Review of #1633: a structure read in flight across a removal and a resync must not store
+  // the removed target again when its answer arrives after the snapshot.
+  test('a structure read in flight across a removal and a resync stores '
+      'nothing', () async {
+    await w.connect(cursor: 30);
+    await w.push('catchup.complete', {'head_seq': 30});
+    final held = Completer<void>();
+    w.rest.gates['GET /channels/${channelId(3)}'] = held.future;
+    w.rest.routes['GET /channels/${channelId(3)}'] = (_) =>
+        FakeReply(200, channelView(3));
+    w.rest.routes['GET /channels/${channelId(3)}/threads'] = (_) =>
+        const FakeReply(200, {'items': <Object?>[]});
+    w.rest.routes['GET /sync/snapshot'] = (_) =>
+        FakeReply(200, snapshotJson(headSeq: 90));
+    w.ch
+      ..push('dispatch', accessAdded(31, 3))
+      ..push('dispatch', accessRemoved(32, 3))
+      ..push('resync_required', {
+        'reason': 'retention',
+        'head_seq': 90,
+        'sync_epoch': 'epoch-1',
+      });
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(w.rest.count('/channels/${channelId(3)}'), 1, reason: 'in flight');
+    expect(w.rest.count('/sync/snapshot'), 1);
+
+    held.complete();
+    await w.idle();
+    expect(w.h.phase, ConnectionPhase.live);
+    expect(
+      await w.db.structureDao.channelById(ChannelId.parse(channelId(3))),
+      isNull,
+      reason: 'the removal before the snapshot wins over the late answer',
+    );
+  });
 }

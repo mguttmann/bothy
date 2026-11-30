@@ -179,6 +179,8 @@ final class SyncContext {
 
   /// Adds [ids] to [removedTargets] inside the page of [after]; a rollback takes them out again.
   void markRemoved(AfterCommit after, Iterable<String> ids) {
+    // A target removed again after a snapshot keeps its guard.
+    _staleGuards.removeAll(ids);
     final added = [
       for (final id in ids)
         if (removedTargets.add(id)) id,
@@ -220,12 +222,28 @@ final class SyncContext {
 
   /// The mirror was replaced by a snapshot (a first connection, a resync): it holds exactly what
   /// the snapshot lists, after every removal and deletion before its `head_seq`, and the events
-  /// that follow are newer, so the guards of earlier removals and deletions go (#1633). Call it
-  /// after the commit.
-  void mirrorReplaced() {
-    removedTargets.clear();
+  /// that follow are newer, so the deletion versions go at once (#1633). The removed targets
+  /// the snapshot does not list stay until [dropStaleGuards]: a REST read that started before
+  /// the snapshot may still answer with a target removed meanwhile, and only this guard keeps
+  /// it from storing that target again. Call it after the commit; returns the marked targets.
+  Set<String> mirrorReplaced() {
     deletedVersions.clear();
+    final stale = removedTargets.toSet();
+    _staleGuards.addAll(stale);
+    return stale;
   }
+
+  /// Drops the removed targets [stale] that [mirrorReplaced] returned, except the ones removed
+  /// again since; the caller runs it behind every REST read that started before the snapshot,
+  /// so the guard sets stay bounded by what was removed since the last snapshot that replaced
+  /// the mirror.
+  void dropStaleGuards(Set<String> stale) {
+    final gone = stale.intersection(_staleGuards);
+    removedTargets.removeAll(gone);
+    _staleGuards.removeAll(gone);
+  }
+
+  final Set<String> _staleGuards = {};
 
   /// The threads whose `getThread` load after a `message.created` is queued or running (04 6.3
   /// item 4, R-SY-28; brief M4-40 Design note 5): a further message of such a thread queues no

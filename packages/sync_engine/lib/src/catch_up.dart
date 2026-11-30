@@ -757,8 +757,12 @@ final class CatchUpListener implements SessionListener {
       syncEpoch: syncEpoch,
       replace: true,
     );
-    // First, so the follow-up reads of the snapshot meet the guards of its mirror (#1633).
-    after.steps.insert(0, _sync.mirrorReplaced);
+    // First, so the follow-up reads of the snapshot meet the guards of its mirror (#1633); the
+    // guards of targets it does not list go only behind the reads that started before it.
+    after.steps.insert(0, () {
+      final stale = _sync.mirrorReplaced();
+      unawaited(_inBackground(() async => _sync.dropStaleGuards(stale)));
+    });
     if (erased.isNotEmpty) after.steps.add(() => _sync.eraser.erase(erased));
   }
 

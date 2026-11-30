@@ -180,4 +180,22 @@ void main() {
     expect(await w.db.pendingReadsDao.all(), isEmpty);
     expect(w.rest.count('/channels/${channelId(3)}'), 0);
   });
+
+  // Review: a 2xx whose body the generated client cannot read is final, not replayed.
+  test('a 200 whose body cannot be read leaves no row', () async {
+    final w = World();
+    addTearDown(w.dispose);
+    await w.connect(cursor: 30, headSeq: 30);
+    w.rest.routes['GET /channels/${channelId(3)}'] = (_) =>
+        const FakeReply(200, {'unexpected': true});
+    await w.dispatch([accessAdded(31, 3)]);
+    expect(w.rest.count('/channels/${channelId(3)}'), 1);
+    expect(await w.db.pendingReadsDao.all(), isEmpty);
+    expect(
+      w.log,
+      contains(
+        startsWith('catch-up: follow-up read channel.structure dropped'),
+      ),
+    );
+  });
 }

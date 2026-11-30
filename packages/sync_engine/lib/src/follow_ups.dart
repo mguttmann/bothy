@@ -76,13 +76,17 @@ Future<void> recordFollowUp(
 
 /// Whether [error] of a follow-up read is final: the server refused the read for good (a `4xx`
 /// other than `401`, `408` and `429`: the target is gone or no longer visible), or the answer
-/// cannot be mapped. Such a read is dropped; any other failure (the network, a `5xx`, a
-/// database error) keeps its row for the next session.
+/// cannot be mapped (a mapping error, or a `2xx` whose body the generated client cannot
+/// deserialize, which reaches the caller as a [DioException] with that response). Such a read
+/// is dropped; any other failure (the network, a `5xx`, a database error) keeps its row for the
+/// next session.
 bool isFinalFollowUpError(Object error) {
   if (error is FormatException || error is ArgumentError) return true;
   if (error is! DioException) return false;
   final status = error.response?.statusCode;
-  if (status == null || status < 400 || status >= 500) return false;
+  if (status == null) return false;
+  if (status >= 200 && status < 300) return true;
+  if (status < 400 || status >= 500) return false;
   return status != 401 && status != 408 && status != 429;
 }
 
