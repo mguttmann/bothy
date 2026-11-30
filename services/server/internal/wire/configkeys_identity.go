@@ -153,7 +153,7 @@ func identityConfigKeys() []config.Key {
 			Chapter: chapter08,
 		},
 		{
-			Name: "auth.enrollment_code_ttl", Kind: config.KindDuration, Default: "72h", Min: "1m",
+			Name: "auth.enrollment_code_ttl", Kind: config.KindDuration, Default: defaultThreeDays, Min: "1m",
 			Doc:     "Validity of an enrollment code from its issue.",
 			Chapter: chapter08,
 		},

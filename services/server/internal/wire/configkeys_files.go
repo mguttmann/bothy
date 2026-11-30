@@ -257,7 +257,7 @@ func filesConfigKeys() []config.Key {
 			Chapter: chapter12,
 		},
 		{
-			Name: "file.scan.signatures_max_age", Kind: config.KindDuration, Default: "72h", Min: "1h",
+			Name: "file.scan.signatures_max_age", Kind: config.KindDuration, Default: defaultThreeDays, Min: "1h",
 			Doc:     "Oldest build time of the clamd signatures (VERSION) at which the virus scan status component still passes; older signatures turn it degraded.",
 			Chapter: chapter12,
 		},
