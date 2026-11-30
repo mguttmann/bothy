@@ -237,6 +237,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"agent.heartbeat_persist_interval = 1m  # default\n" +
 		"agent.invocation_token_ttl = 1m  # default\n" +
 		"agent.jwks_max_age = 1h  # default\n" +
+		"agent.max_consumers = 16  # default\n" +
 		"agent.max_inflight_events = 100  # default\n" +
 		"agent.presence_timeout = 90s  # default\n" +
 		"agent.session_ref_max_bytes = 1024  # default\n" +
