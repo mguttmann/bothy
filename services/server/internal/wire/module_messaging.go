@@ -5,7 +5,9 @@ package wire
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/messagingsource"
 )
 
@@ -40,7 +42,13 @@ func messagingWiring() moduleWiring {
 				return errors.New("wire: the jobs step needs the messaging and chat modules")
 			}
 			m.MessagingPurge = ms.Service.Purge(c.Service, m.RetentionConfig.BatchSize)
-			m.MessagingPurgeInterval = s.values.Duration("chat.delete_purge_interval")
+			var k struct {
+				PurgeInterval time.Duration `config:"chat.delete_purge_interval"`
+			}
+			if err := config.Bind(s.values, &k); err != nil {
+				return err
+			}
+			m.MessagingPurgeInterval = k.PurgeInterval
 			if err := m.registerRetention(ms.Service.Retention(), m.RetentionConfig.ContentPeriod()); err != nil {
 				return err
 			}

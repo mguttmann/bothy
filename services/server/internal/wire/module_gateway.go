@@ -120,9 +120,9 @@ func (s *server) mountGateway(mux Mux, chain *httpserver.Chain, limiter *ratelim
 		rn.Service.BindPublisher(gw.Publisher)
 	}
 	gw.Mount(mux, chain)
-	s.runner.OnStop(gw.StartSweeper())
-	s.runner.OnStop(gw.StartConsumerSaver())
-	s.runner.OnStop(gw.StartLiveBox())
+	gw.StartSweeper(s.runner)
+	gw.StartConsumerSaver(s.runner)
+	gw.StartLiveBox(s.runner)
 	s.runner.OnStop(gw.StopConnections())
 	s.mu.Lock()
 	s.gateway, s.cluster = gw, cluster

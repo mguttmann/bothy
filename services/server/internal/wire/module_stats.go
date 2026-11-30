@@ -181,7 +181,7 @@ func (s *server) startLive(st *Stats) error {
 		return err
 	}
 	st.Live, st.LiveHandler = live, statshttp.NewLive(live)
-	s.runner.OnStop(startLiveLoop(live))
+	startLiveLoop(s.runner, live)
 	if s.deps.StatsLive != nil {
 		s.deps.StatsLive(live)
 	}

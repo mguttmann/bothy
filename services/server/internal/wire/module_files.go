@@ -10,6 +10,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/files"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
+	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/platform/lifecycle"
 )
@@ -52,8 +53,15 @@ func filesWiring() moduleWiring {
 			m.FilesImages, m.FilesImageTimeout = f.ImageRunner(), s.imageTimeout()
 			m.FilesPurge, m.FilesCleanup, m.FilesGCInterval = f.PurgeRunner(), f.CleanupRunner(), s.values.Duration(keyFileGCInterval)
 			m.FilesExtractText, m.FilesExtractRefresh = f.ExtractRunners()
-			m.FilesTranscribe, m.FilesTranscribeAttempts = f.TranscribeRunner(), int(s.values.Int("voice.transcription_max_attempts"))
-			m.FilesExtractInterval = s.values.Duration("search.extract.refresh_interval")
+			var k struct {
+				TranscribeAttempts int           `config:"voice.transcription_max_attempts"`
+				ExtractInterval    time.Duration `config:"search.extract.refresh_interval"`
+			}
+			if err := config.Bind(s.values, &k); err != nil {
+				return err
+			}
+			m.FilesTranscribe, m.FilesTranscribeAttempts = f.TranscribeRunner(), k.TranscribeAttempts
+			m.FilesExtractInterval = k.ExtractInterval
 			return nil
 		},
 		bindJobs: func(s *server, ins jobs.Inserter) {
@@ -200,20 +208,6 @@ func (s *server) startScanHealth(context.Context) error {
 	if f == nil || f.Health == nil {
 		return errors.New("wire: the scan health step needs the scan pass of the files step")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		f.Health.Run(ctx)
-	}()
-	s.runner.OnStop(lifecycle.StopStep{Name: "scan_health", Phase: lifecycle.PhaseJobs, Run: func(stop context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stop.Done():
-			return stop.Err()
-		}
-	}})
+	s.runner.Background("scan_health", lifecycle.PhaseJobs, f.Health.Run)
 	return nil
 }

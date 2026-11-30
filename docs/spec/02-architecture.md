@@ -1423,7 +1423,10 @@ Caught per request, per job and per connection: request `500`, job as an error t
 connection closed with `4000`. A panic in the handler of a worker consumer becomes the error of
 its round, which rolls back (11.5 item 7); a panic in the frame of the consumers itself ends the
 process. A panic in the log tail or the hub ends the process with an error
-code, because a process without fan-out would not be ready but would still hold connections. The
+code, because a process without fan-out would not be ready but would still hold connections. A
+panic in a background loop of the process (the sweepers, the flush loops, the health monitor of
+the scanner), or its end before the shutdown, ends the process the same way, through the stop plan
+with exit code `1`. The
 orchestrator restarts, clients resume according to 04.
 
 ## 15. Start and graceful shutdown

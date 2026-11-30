@@ -62,6 +62,23 @@ func TestConfigCheckOK(t *testing.T) {
 	}
 }
 
+// TestConfigCheckRefusesShutdownBudgetsAboveTotal: config check fails when the stop step budgets
+// of the role exceed shutdown.total_timeout, the sum bothy serve refuses at its start with exit
+// code 2; the role decides which budgets count (srv-wire-12).
+func TestConfigCheckRefusesShutdownBudgetsAboveTotal(t *testing.T) {
+	t.Parallel()
+	// api: drain 30s, HTTP 30s, telemetry 5s and twice 2s for the database flushes.
+	env := []string{"BOTHY_SHUTDOWN__DRAIN_DELAY=30s", "BOTHY_SHUTDOWN__HTTP_GRACE=30s", "BOTHY_SHUTDOWN__TOTAL_TIMEOUT=60s", reasonEnv}
+	code, stdout, stderr := runConfig(t, wire.ConfigSchema, env, "check", "--role", "api")
+	if code != 1 || stdout != "" || !strings.Contains(stderr, "role api add up to 1m9s, more than shutdown.total_timeout 1m0s") {
+		t.Fatalf("api: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	// worker: no drain and no HTTP step, so the same values pass.
+	if code, stdout, stderr := runConfig(t, wire.ConfigSchema, env, "check", "--role", "worker"); code != 0 || stdout != "configuration ok\n" {
+		t.Fatalf("worker: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
 // TestConfigCheckWarnsOnEmptyOffsiteTarget: config check warns while backup.offsite.target is
 // empty and stays quiet once a target is set; the warning does not fail the check, and a schema
 // without the key gets none.

@@ -340,26 +340,13 @@ func encodeRun(r runs.Run) (json.RawMessage, error) {
 	return json.Marshal(body)
 }
 
-// StartLiveBox runs the coalescer of run.updated (Coalescer.Run) for the life of the process and
-// returns its stop step in the HTTP phase. Without a coalescer the step does nothing.
-func (g *Gateway) StartLiveBox() lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if g.LiveBox != nil {
-			g.LiveBox.Run(ctx)
-		}
-	}()
-	return lifecycle.StopStep{Name: "gateway_live_box", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// StartLiveBox runs the coalescer of run.updated (Coalescer.Run) as a background loop of r for
+// the life of the process and registers its stop step in the HTTP phase. Without a coalescer
+// nothing starts.
+func (g *Gateway) StartLiveBox(r *lifecycle.Runner) {
+	if g.LiveBox != nil {
+		r.Background("gateway_live_box", lifecycle.PhaseHTTP, g.LiveBox.Run)
+	}
 }
 
 // clusterPublisher returns the publisher of the process and the cluster signals of the gateway:
@@ -411,27 +398,13 @@ func newConsumerEngine(cfg GatewayConfig, d GatewayDeps, hub *gatewayapp.Hub, si
 }
 
 // StartConsumerSaver starts the save ticker and REST window sweeper of the agent consumers
-// (ConsumerEngine.Run) and returns its stop step in the HTTP phase; the shutdown of the gateway
-// flushes every held acknowledgement before the connections close (StopConnections). Without an
-// engine the step does nothing.
-func (g *Gateway) StartConsumerSaver() lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background()) // NOSONAR: the stop step calls cancel; see D-M2-07-17.
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if g.Engine != nil {
-			g.Engine.Run(ctx)
-		}
-	}()
-	return lifecycle.StopStep{Name: "gateway_consumers", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// (ConsumerEngine.Run) as a background loop of r and registers its stop step in the HTTP phase;
+// the shutdown of the gateway flushes every held acknowledgement before the connections close
+// (StopConnections). Without an engine nothing starts.
+func (g *Gateway) StartConsumerSaver(r *lifecycle.Runner) {
+	if g.Engine != nil {
+		r.Background("gateway_consumers", lifecycle.PhaseHTTP, g.Engine.Run)
+	}
 }
 
 // newMeasuredHub sets the gateway metrics of d (adapters/otelmetrics on the global meter
@@ -480,24 +453,10 @@ func (g *Gateway) Mount(mux Mux, chain *httpserver.Chain) {
 	mux.Handle(gatewayPattern, chain.Wrap(GatewayOperation(), g.Handler))
 }
 
-// StartSweeper starts the sweeper of the gateway sessions and returns its stop step, which ends
-// it in the HTTP phase.
-func (g *Gateway) StartSweeper() lifecycle.StopStep {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		g.App.Sessions().Run(ctx)
-	}()
-	return lifecycle.StopStep{Name: "gateway_sessions", Phase: lifecycle.PhaseHTTP, Run: func(stopCtx context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stopCtx.Done():
-			return stopCtx.Err()
-		}
-	}}
+// StartSweeper starts the sweeper of the gateway sessions as a background loop of r and
+// registers its stop step, which ends it in the HTTP phase.
+func (g *Gateway) StartSweeper(r *lifecycle.Runner) {
+	r.Background("gateway_sessions", lifecycle.PhaseHTTP, g.App.Sessions().Run)
 }
 
 // frameValidator compiles the schemas of the enabled gateway ops once per process, like the
