@@ -192,3 +192,8 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       the server refuses a session at that generation.
     - Account names that differ only in case share one record entry; on Linux they would be two
       accounts (only the test backend runs there).
+- FIX-CU-ENABLE-PROOF (delta red team of 693a6efa1, 30.11.):
+    - Two spellings with the same generation (only from a hand-edited grants file) are chosen
+      arbitrarily by all three readers.
+    - The case-insensitive comparison differs: C++ folds ASCII only, Go and Swift fold Unicode
+      differently (a mismatch leaves the helper off).
