@@ -45,7 +45,9 @@ Both Bothy images are produced in the release chain from [18-release.md](18-rele
 As built (M7-01, [image README](../../services/server/images/bothy-postgres/README.md)): the image
 runs both roles as the user `postgres` of the base image (uid and gid `999`); its entry point
 writes the pgBackRest configuration of the role. Besides PostgreSQL, the container `postgres` runs
-a pgBackRest TLS server through which the repository host `backup` runs its backups; `backup`
+a pgBackRest TLS server through which the repository host `backup` runs its backups; the entry
+point supervises it (starts it again after a short pause whenever it ends, logging each restart),
+and the healthcheck of `postgres` pings it (`pgbackrest server-ping`) next to `pg_isready`. `backup`
 runs `bothy-backupd`, which supervises the TLS server of the repository and creates the stanza
 `bothy` on its first start.
 

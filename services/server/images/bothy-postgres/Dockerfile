@@ -84,7 +84,15 @@ RUN set -eu; \
     # image, so a package file below them would be lost; /etc holds only a sample configuration.
     extra=$(find /rootfs -mindepth 1 -maxdepth 1 ! -name usr ! -name etc ! -name var); \
     [ -z "$extra" ] || { echo "unexpected top-level paths in the packages: $extra" >&2; exit 1; }; \
+    # The copyright file of each package is its license notice, which a binary distribution must
+    # carry (MIT for pgBackRest, BSD-3-Clause for libssh2): it stays, the rest of the
+    # documentation goes.
+    for pkg in pgbackrest libssh2-1t64; do \
+      [ -s "/rootfs/usr/share/doc/$pkg/copyright" ] || { echo "the package $pkg ships no copyright file" >&2; exit 1; }; \
+      install -D -m 0644 "/rootfs/usr/share/doc/$pkg/copyright" "/keep/doc/$pkg/copyright"; \
+    done; \
     rm -rf /rootfs/usr/share/doc /rootfs/usr/share/man /rootfs/usr/share/lintian; \
+    mv /keep/doc /rootfs/usr/share/doc; \
     # Directories of pgBackRest owned by the user postgres of the base image (uid and gid 999): the
     # repository and the log. A named volume mounted on /var/lib/pgbackrest takes owner and mode
     # from here on first use. The configuration the entry point writes lives in /tmp, and
@@ -99,7 +107,10 @@ RUN set -eu; \
 # brief M7-02): the release binary of the target architecture, checked against the SHA-256 of
 # that architecture pinned here (from the release's SHA256SUMS), so a changed download fails the
 # build; a transient error of the release host is retried (docs/DECISIONS.md PL/33). A version
-# update changes RESTIC_VERSION and both checksums together. The binary gets the
+# update changes RESTIC_VERSION and both checksums together; Renovate raises only the version, so
+# the build fails until a maintainer raises the checksums in the same pull request. The license
+# text (BSD-2-Clause) comes from the same release tag and is checked against its own SHA-256,
+# which changes only when restic changes its license file. The binary gets the
 # file capability cap_dac_read_search (restic's documented way to back up as a user that does not
 # own the files): the volume files belongs to the server's user 65532 with mode 0700, and the
 # service backup runs as 999 with cap_add DAC_READ_SEARCH (infra/compose/compose.yaml); without
@@ -107,9 +118,11 @@ RUN set -eu; \
 # D-M7-02-10).
 FROM --platform=$BUILDPLATFORM postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 AS restic
 ARG TARGETARCH
+# renovate: datasource=github-releases depName=restic/restic
 ARG RESTIC_VERSION=0.19.1
 ARG RESTIC_SHA256_AMD64=f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c
 ARG RESTIC_SHA256_ARM64=a5f64aaab53d51e311fa3829124c5b703f2d14cf187d8640b6be3b2b49376465
+ARG RESTIC_LICENSE_SHA256=6f08a01a9fab5b24e139a09f15cc24a73087c7bc09e3bacf099fdf2d767bf897
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Only the downloader and bzip2 of the build platform are installed; this stage never ends in a
 # final image layer.
@@ -124,6 +137,10 @@ RUN set -eu; \
     curl -fsSL --proto '=https' --retry 5 --retry-all-errors -o /tmp/restic.bz2 \
       "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_${TARGETARCH}.bz2"; \
     echo "$want  /tmp/restic.bz2" | sha256sum -c -; \
+    curl -fsSL --proto '=https' --retry 5 --retry-all-errors -o /tmp/LICENSE \
+      "https://raw.githubusercontent.com/restic/restic/v${RESTIC_VERSION}/LICENSE"; \
+    echo "$RESTIC_LICENSE_SHA256  /tmp/LICENSE" | sha256sum -c -; \
+    install -D -m 0444 /tmp/LICENSE /out/doc/restic/LICENSE; \
     bunzip2 /tmp/restic.bz2; \
     install -D -m 0555 /tmp/restic /out/restic; \
     setcap cap_dac_read_search=+ep /out/restic; \
@@ -132,6 +149,11 @@ RUN set -eu; \
 FROM postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
 ARG VERSION REVISION
 ARG SOURCE_URL=https://github.com/OWNER/bothy
+# The label licenses names the license of Bothy's own content (bothy-backupd and the scripts), as
+# 18 "Server images" rule 6 defines it. The image also redistributes the base image (PostgreSQL
+# under the PostgreSQL License, Debian packages under their own licenses, GPL and LGPL among
+# them), pgBackRest, libssh2 and restic; their license texts stay below /usr/share/doc, and the
+# README names where the sources of the base image are.
 LABEL org.opencontainers.image.title="bothy-postgres" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.version="${VERSION}" \
@@ -146,6 +168,7 @@ COPY --from=packages /link/etc/ /etc/
 COPY --from=packages --chown=999:999 --chmod=0700 /owned/var/lib/bothy-backup /var/lib/bothy-backup
 COPY --from=build --chown=0:0 --chmod=0555 /out/bothy-backupd /usr/local/bin/bothy-backupd
 COPY --from=restic --chown=0:0 --chmod=0555 /out/restic /usr/local/bin/restic
+COPY --from=restic --chown=0:0 /out/doc/ /usr/share/doc/
 COPY --chown=0:0 --chmod=0555 services/server/images/bothy-postgres/check-pgbackrest-version.sh /usr/local/bin/check-pgbackrest-version.sh
 COPY --chown=0:0 --chmod=0555 services/server/images/bothy-postgres/entrypoint.sh /usr/local/bin/bothy-postgres-entrypoint
 # Numeric, so runtimes that enforce "run as non-root" can verify it: the user postgres of the base
