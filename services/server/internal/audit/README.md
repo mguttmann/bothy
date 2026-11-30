@@ -13,7 +13,7 @@ Audit log with hash chain, signed checkpoints, keys of the IP pseudonyms, query,
 |---|---|
 | `internal/audit` | port root package: `Log` (`List`, `Export`, `Verify`) with `Query`, `Page`, `Event`, `EventWriter`, `VerifyRequest`, `VerifyResult`, `WarningSinkNotConfigured` (M1-50); `RowsVerifier` with `RowsInput`, `CheckpointRow`, `VerificationKey`, `PurposeAuditCheckpoint` (M7-03) |
 | `internal/kernel/auditing` | the cross-cutting port: `Recorder`, `Entry`, `Decision`, `Reason` with `KnownReasons` (the closed list of 07 "4.1"), the typed values `ID`, `Code`, `Int`, `Bool`, `Time`, `List`, `ReasonText`, `Violations` |
-| `domain/` | `Row`, `CanonicalRow`, `EventJSON`, `ChainHash`, `ZeroHash`, `DetailsV1` with `Validate`, `IPHMAC`, `KeyPeriod`, `SealIPKey` and `OpenIPKey` (AES-256-GCM), `DecodeKEK`, the aggregation `Aggregation` with `AggregateKey` and `Bucket` (time always passed in); the chain walk `Walk` with `Failure`, `FailureReason` and `FirstFailure` (`verify.go`), the checkpoint payload `Checkpoint` with `NewCheckpoint`, `Canonical`, `ParseCheckpoint`, `CheckpointDigest` and the check of the sink chain `CheckCheckpoints` (`checkpoint.go`), `ParseSink` with `Sink`, `SinkKind` and `ValidBucket` (`sink.go`) |
+| `domain/` | `Row`, `CanonicalRow`, `EventJSON`, `StoredEventJSON`, `ChainHash`, `ZeroHash`, `DetailsV1` with `Validate`, `IPHMAC`, `KeyPeriod`, `SealIPKey` and `OpenIPKey` (AES-256-GCM), `DecodeKEK`, the aggregation `Aggregation` with `AggregateKey` and `Bucket` (time always passed in); the chain walk `Walk` with `Failure`, `FailureReason` and `FirstFailure` (`verify.go`), the checkpoint payload `Checkpoint` with `NewCheckpoint`, `Canonical`, `ParseCheckpoint`, `CheckpointDigest` and the check of the sink chain `CheckCheckpoints` (`checkpoint.go`), `ParseSink` with `Sink`, `SinkKind` and `ValidBucket` (`sink.go`) |
 | `app/` | `Recorder` (implements `auditing.Recorder`), `Chain` (audit phase hook), `Aggregator` (`Run`, `FlushDue`, `Flush`), `Keyring`; `Log` (implements `audit.Log`: `query.go`, `export.go`, `verify.go`, and `RunCheckpoint`, the job, in `checkpoint_job.go`), `RowsVerifier` and `VerifyRows` (implement `audit.RowsVerifier`, `verifyrows.go`, M7-03: the walk of `audit.verify` over rows the caller supplies, with the checkpoints of `audit_checkpoints` checked against the supplied public keys; it shares the verdict with `Log.Verify`), `NoSink`; outgoing ports `Store`, `KEKSource`, `Reporter`, `CheckpointSink`, `Cursors`, `Metrics` |
 | `adapters/postgres/` | `Repository` over `platform/pg`, `PersonalData` (privacy participant, M7-06), sqlc queries in `queries/audit.sql`, generated code in `sqlcgen/` (entry in `services/server/sqlc.yaml`) |
 | `adapters/logs/` | `Reporter` over the server logger: constant messages, catalogue keys only |
@@ -118,7 +118,11 @@ an older key that covers the aligned start (after the period grew); on a cache m
 keyring reads the row covering now or creates one in an own short transaction (`domain.IPKeyBytes` random bytes,
 AES-256-GCM under the key behind `privacy.audit_ip_kek_ref` with the row id as additional data,
 `ON CONFLICT (valid_from) DO NOTHING`, then read again) and caches the decrypted key until
-`valid_until`. A destroyed key (`key_ciphertext` NULL) is never used. `bothy serve` resolves the
+`valid_until`. Concurrent misses share one load that runs outside the callers' units of work and
+cancellation; the lock of the cache is never held across a database or secret access, and a
+caller whose context ends stops waiting. A failed load answers callers at most `keyFailureTTL`
+later with its error, without a new load (#1010, `TestKeyring_MissSharesOneLoadAndHonoursTheContext`,
+`TestKeyring_FailedLoadAnswersBriefly`). A destroyed key (`key_ciphertext` NULL) is never used. `bothy serve` resolves the
 key-encryption key at start, so a missing or malformed secret ends the start.
 
 ### Limits
@@ -126,8 +130,9 @@ key-encryption key at start, so a missing or malformed secret ends the start.
 - Aggregation is per process: several processes may each write one row per key and window. A
   hard crash loses the open buckets of at most one window (residual risk of SEC-AUD-6 and
   threat model T-AZ-04).
-- The keyring creates a key in its own transaction; on the first entry of a new period this needs
-  a second pool connection while the caller holds one.
+- The keyring reads and creates a key in its own transactions; on the first entry of a new period
+  this needs a second pool connection while the callers hold theirs. The key is not loaded ahead of
+  the period boundary.
 - Logs of the module carry action, reason and `error.type`; the count of dropped denials and the
   number of a missing row are not logged, because the attribute catalogue has no key for them.
 - Not proven here: end-to-end AZ-P13 through `authorize` (M1-28, M1-29). SEC-T16 is complete
@@ -194,6 +199,11 @@ the run, River retries, nothing is signed twice. Last it sets
 All three authorize on the instance (owner with fresh step-up, `rl.admin`) and record their own
 allow entry (20: every read of the log is audited).
 
+- A row outside the canonical form (only a change outside the server leaves one, for example
+  details that are no object) appears in `listAuditEvents` and `exportAuditEvents` as its stored
+  columns (`StoredEventJSON`: `occurred_at` with every fractional digit, details that are no object
+  as `{}`); its hash does not recompute, and `verifyAuditChain` reports it (#1006,
+  `TestNonCanonicalRowsStayReadable`).
 - `listAuditEvents`: every item is the stored row as `EventJSON`, newest first by `seq`, keyset cursor bound to the caller and every filter
   (`actor_id`, `action`, `decision`, `resource_kind`, `resource_id`, `from` inclusive, `to`
   exclusive); `limit` per `api.page_size_default` and `api.page_size_max`; `action` and
