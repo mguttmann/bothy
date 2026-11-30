@@ -14,12 +14,11 @@
 /// and the idempotency key each already has, so no folder gets a second forum.
 library;
 
-import 'dart:async';
-
 import 'package:domain/domain.dart';
 import 'package:flutter/foundation.dart';
 
 import 'new_project_flow.dart';
+import 'project_steps.dart';
 
 /// The folders of a runner without a binding (schema `ProjectFolderList`).
 @immutable
@@ -66,7 +65,7 @@ enum ProjectSyncRowState {
 
 /// One folder of the list with its progress.
 final class ProjectSyncRow {
-  ProjectSyncRow._(this.name);
+  ProjectSyncRow._(this.name, this._project);
 
   /// The folder name, also the forum's name and the binding's `workspace_ref`.
   final String name;
@@ -88,14 +87,10 @@ final class ProjectSyncRow {
   NewProjectFailure? _failure;
 
   /// The created forum, or null before.
-  ChannelId? get forum => _forum;
-  ChannelId? _forum;
+  ChannelId? get forum => _project.forum;
 
-  String? _key;
-  String? _grantKey;
-  bool _assigned = false;
-  bool _bound = false;
-  bool _granted = false;
+  final ProjectSteps _project;
+  final Set<NewProjectStep> _done = {};
 
   bool get _open =>
       _checked &&
@@ -129,7 +124,7 @@ final class ProjectSyncFlow extends ChangeNotifier {
     required this._now,
     required this._newKey,
     Future<void> Function(Duration)? sleep,
-  }) : _givenSleep = sleep,
+  }) : _sleep = StepSleep(sleep),
        _runner = spaceRunner;
 
   final NewProjectPort _port;
@@ -138,9 +133,7 @@ final class ProjectSyncFlow extends ChangeNotifier {
   final Duration _wait;
   final DateTime Function() _now;
   final String Function() _newKey;
-  final Future<void> Function(Duration)? _givenSleep;
-  Timer? _timer;
-  Completer<void>? _wake;
+  final StepSleep _sleep;
 
   /// The space.
   final SpaceId space;
@@ -236,7 +229,13 @@ final class ProjectSyncFlow extends ChangeNotifier {
     try {
       final list = await _source.folders(runner);
       if (_closed || load != _loads || runner != _runner) return;
-      _rows = [for (final n in list.names) ProjectSyncRow._(n)];
+      _rows = [
+        for (final n in list.names)
+          ProjectSyncRow._(
+            n,
+            ProjectSteps(port: _port, space: space, newKey: _newKey),
+          ),
+      ];
       _reported = list.reported;
       _loaded = true;
     } on NewProjectFailure catch (e) {
@@ -276,39 +275,26 @@ final class ProjectSyncFlow extends ChangeNotifier {
 
   bool get _needsRunner => _runner != null && _runner != spaceRunner;
 
-  /// Creates, assigns and binds one folder; a failure marks only this row.
+  /// Runs the server steps of a new project in mode "Existing folder" for one folder (the
+  /// steps before [NewProjectStep.prepareFolder]); a failure marks only this row.
   Future<void> _steps(ProjectSyncRow r) async {
     var step = NewProjectStep.createForum;
     _set(r, ProjectSyncRowState.running);
     try {
-      if (r._forum == null) {
-        r._key ??= _newKey();
-        r._forum = await _port.createForum(
-          space,
-          r.name,
-          idempotencyKey: r._key!,
+      for (step in ProjectSteps.sequence(
+        assignRunner: _needsRunner,
+        idea: false,
+      )) {
+        if (step == NewProjectStep.prepareFolder) break;
+        if (r._done.contains(step)) continue;
+        await r._project.perform(
+          step,
+          name: r.name,
+          runner: _runner,
+          workspaceRef: r.name,
+          provision: 'none',
         );
-      }
-      if (_needsRunner && !r._assigned) {
-        step = NewProjectStep.assignRunner;
-        await _port.assignRunner(r._forum!, _runner!);
-        r._assigned = true;
-      }
-      if (!r._bound) {
-        step = NewProjectStep.bindProject;
-        await _port.bind(r._forum!, workspaceRef: r.name, provision: 'none');
-        r._bound = true;
-      }
-      if (!r._granted) {
-        // The runner's upload right on the forum, as in the dialog "New project"
-        // (F-PROJEKT-BEREIT); one key per row, so a repeat creates it once.
-        step = NewProjectStep.grantUpload;
-        await _port.grantUpload(
-          r._forum!,
-          _runner!,
-          idempotencyKey: r._grantKey ??= _newKey(),
-        );
-        r._granted = true;
+        r._done.add(step);
       }
       _set(r, ProjectSyncRowState.waitingForRunner);
     } on Object catch (e) {
@@ -328,18 +314,9 @@ final class ProjectSyncFlow extends ChangeNotifier {
       if (pending.isEmpty) return;
       for (final r in pending) {
         try {
-          final b = await _port.readiness(r._forum!);
+          final ready = await r._project.ready();
           if (_closed) return;
-          final reason = b?.reason;
-          if (b != null && b.ready) {
-            _set(r, ProjectSyncRowState.ready);
-          } else if (reason != null && reason != 'provisioning') {
-            _fail(
-              r,
-              NewProjectStep.prepareFolder,
-              NewProjectFailure.notReady(reason),
-            );
-          }
+          if (ready) _set(r, ProjectSyncRowState.ready);
         } on Object catch (e) {
           if (_closed) return;
           _fail(r, NewProjectStep.prepareFolder, e);
@@ -356,7 +333,7 @@ final class ProjectSyncFlow extends ChangeNotifier {
         }
         return;
       }
-      await (_givenSleep ?? _sleep)(_pollInterval);
+      await _sleep.sleep(_pollInterval);
     }
   }
 
@@ -375,21 +352,10 @@ final class ProjectSyncFlow extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  /// Waits [d] on a timer that [dispose] cancels.
-  Future<void> _sleep(Duration d) {
-    final wake = _wake = Completer<void>();
-    _timer = Timer(d, () {
-      if (!wake.isCompleted) wake.complete();
-    });
-    return wake.future;
-  }
-
   @override
   void dispose() {
     _closed = true;
-    _timer?.cancel();
-    final wake = _wake;
-    if (wake != null && !wake.isCompleted) wake.complete();
+    _sleep.close();
     super.dispose();
   }
 }
