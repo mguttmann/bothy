@@ -51,9 +51,14 @@ void main() {
     );
     // A taller window: the Me tab lists more entries than one screen holds.
     phoneWindow(tester, size: const Size(390, 1400));
-    await tester.pumpAndSettle();
+    // A running logout spins its button, which never settles.
+    Future<void> settle() => busy
+        ? tester.pump(const Duration(milliseconds: 500))
+        : tester.pumpAndSettle();
+    await settle();
     await tester.tap(find.byKey(const ValueKey('phone.tab.me')));
-    await tester.pumpAndSettle();
+    await settle();
+    await settle();
     return control;
   }
 
@@ -85,8 +90,8 @@ void main() {
     final control = await me(tester, busy: true);
     final button = find.byKey(const ValueKey('shell.logout'));
     expect(tester.widget<DsButton>(button).loading, isTrue);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 500));
     expect(dialog, findsNothing);
     expect(control.logouts, 0);
   });
