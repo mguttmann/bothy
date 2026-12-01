@@ -429,6 +429,10 @@ protocol PushAppleHostApi {
   /// Returns the taps that arrived before the app listened; afterwards taps go to
   /// [PushAppleFlutterApi.onTap].
   func takePendingTaps() throws -> [PushTap]
+  /// The app showed the gateway hint [nid] (an in-app banner or a local notification): a push
+  /// of the same `nid`, the fallback push of 13 4.7, is not presented while the app is in
+  /// front.
+  func hintShown(nid: String) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -624,6 +628,24 @@ class PushAppleHostApiSetup {
       }
     } else {
       takePendingTapsChannel.setMessageHandler(nil)
+    }
+    /// The app showed the gateway hint [nid] (an in-app banner or a local notification): a push
+    /// of the same `nid`, the fallback push of 13 4.7, is not presented while the app is in
+    /// front.
+    let hintShownChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.client.PushAppleHostApi.hintShown\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      hintShownChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let nidArg = args[0] as! String
+        do {
+          try api.hintShown(nid: nidArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      hintShownChannel.setMessageHandler(nil)
     }
   }
 }

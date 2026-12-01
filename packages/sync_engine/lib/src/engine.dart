@@ -92,9 +92,13 @@ final class SyncEngine {
     required this.runs,
     required this.focus,
     required this._resyncs,
+    required this._acks,
   });
 
   final StreamSubscription<SyncNotice> _resyncs;
+
+  /// Acknowledges every hint with `ack_requested` on receipt (13 4.7).
+  final StreamSubscription<NotificationCreated> _acks;
 
   /// Builds the engine on the signed-in [auth] session.
   ///
@@ -237,6 +241,11 @@ final class SyncEngine {
         _inBackground(focus._dropEndedRuns(store), 'run cleanup', logHook);
       }
     });
+    // 13 4.7: a hint with ack_requested is acknowledged on receipt, before the app shows it,
+    // while the app can show it (GatewayConnection.acknowledgeHint); otherwise its push follows.
+    final acks = catchUp.notifications.listen((n) {
+      if (n.ackRequested) connection.acknowledgeHint(n.nid);
+    });
     return SyncEngine._(
       api: api,
       connection: connection,
@@ -245,6 +254,7 @@ final class SyncEngine {
       runs: runs,
       focus: focus,
       resyncs: resyncs,
+      acks: acks,
     );
   }
 
@@ -307,7 +317,10 @@ final class SyncEngine {
 
   /// The hints the server sends over the gateway instead of a push (`notification.created`,
   /// 13 5.3 and 6.3). The server decides who is notified, with which kind and preview
-  /// (R-PN-01); the app only shows them, for example as a desktop notification. Nothing is
+  /// (R-PN-01); the app only shows them, for example as a desktop notification. A hint with
+  /// `ack_requested` is acknowledged before it reaches this stream, while the app can show it
+  /// (desktop always, phone in the foreground), so the server sends no push of it (13 4.7).
+  /// Nothing is
   /// stored; a malformed hint is logged without content and skipped.
   ///
   /// Example:
@@ -348,6 +361,7 @@ final class SyncEngine {
   /// Stops the connection and closes every part; the stored outbox entries stay.
   Future<void> dispose() async {
     await _resyncs.cancel();
+    await _acks.cancel();
     await connection.dispose();
     await outbox.close();
     await catchUp.dispose();

@@ -19,6 +19,7 @@ import '../app/providers/session.dart';
 import '../settings/settings_providers.dart';
 import 'in_app_banner.dart';
 import 'notification_router.dart';
+import 'push_provider.dart';
 
 part 'providers.g.dart';
 
@@ -83,6 +84,10 @@ DesktopNotifications desktopNotifications(Ref ref) {
     },
     // 15 16.1: the notable steps go to the local diagnostic log, without content.
     log: ports.diagnostics.sink('notifications'),
+    // 13 4.7: the fallback push of a hint the app showed itself shows no second notification.
+    onShown: (n) => unawaited(
+      ref.read(pushPlatformProvider)?.hintShown(n.nid) ?? Future<void>.value(),
+    ),
   );
   final clicks = router.listen();
   StreamSubscription<NotificationCreated>? events;

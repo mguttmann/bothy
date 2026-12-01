@@ -375,6 +375,7 @@ final class GatewayFake implements GatewayFaultTarget {
       'focus',
       'typing.start',
       'typing.stop',
+      'notification.ack',
       'ack',
       'run.update',
       'command.autocomplete_result',
@@ -410,6 +411,12 @@ final class GatewayFake implements GatewayFaultTarget {
         _typing(c, d['thread_id']! as String);
       case 'typing.stop':
         break;
+      case 'notification.ack':
+        // 13 4.7: no reply; the fake records it for the tests.
+        world.hintAcks.add((
+          userId: world.devices[c.session!.deviceId]!.userId,
+          nid: d['nid']! as String,
+        ));
       case 'stats.subscribe':
         _statsSubscribe(c, d);
       case 'stats.unsubscribe':

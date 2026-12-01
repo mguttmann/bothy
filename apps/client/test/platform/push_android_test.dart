@@ -163,4 +163,17 @@ void main() {
     expect(host.settings, isEmpty);
     expect(host.permissionRequests, 0);
   });
+
+  test(
+    'a hint the app showed goes to the runner, not without push (13 4.7)',
+    () async {
+      await push.hintShown('n-1');
+      expect(host.shownHints, ['n-1']);
+      host.available = false;
+      await push.hintShown('n-2');
+      expect(host.shownHints, [
+        'n-1',
+      ], reason: 'a build without a Firebase configuration');
+    },
+  );
 }

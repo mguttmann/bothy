@@ -454,6 +454,7 @@ final class GatewayConnection {
           FocusFrame() ||
           TypingStartFrame() ||
           TypingStopFrame() ||
+          NotificationAckFrame() ||
           StatsSubscribeFrame() ||
           StatsUnsubscribeFrame():
         // Client ops never come from the server; ignored like an unknown op.
@@ -822,6 +823,17 @@ final class GatewayConnection {
     } on Object catch (e) {
       _log('send failed: ${e.runtimeType}');
     }
+  }
+
+  /// Acknowledges the hint [nid] with `notification.ack` (13 4.7) when the app can show it: a
+  /// desktop always (`keepConnectedInBackground`), a phone only in the foreground, because in
+  /// the background it shows no banner and the hint must become a push. Returns whether the
+  /// frame was sent; nothing is sent without an identified connection.
+  bool acknowledgeHint(String nid) {
+    if (!_keepConnectedInBackground && !_foreground) return false;
+    return _sendIfIdentified(
+      NotificationAckFrame(GatewayNotificationAck((b) => b..nid = nid)),
+    );
   }
 
   bool _sendIfIdentified(GatewayFrame frame) {

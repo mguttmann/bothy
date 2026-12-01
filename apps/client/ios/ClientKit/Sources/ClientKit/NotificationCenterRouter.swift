@@ -26,12 +26,30 @@ public final class NotificationCenterRouter: NSObject, UNUserNotificationCenterD
     /// The delegate the router replaced, which receives every notification that is no push.
     public private(set) var previous: UNUserNotificationCenterDelegate?
     private let onTap: (PushPayload) -> Void
+    private let shown: ShownHints
 
     /// Creates the router.
     ///
-    /// - Parameter onTap: receives the payload of a push the person opened.
-    public init(onTap: @escaping (PushPayload) -> Void) {
+    /// - Parameters:
+    ///   - shown: the hints the app showed itself (`ShownHints.shared` in the app).
+    ///   - onTap: receives the payload of a push the person opened.
+    public init(shown: ShownHints = .shared, onTap: @escaping (PushPayload) -> Void) {
+        self.shown = shown
         self.onTap = onTap
+    }
+
+    /// How a notification with `userInfo` shows while the app is in front: nil for one that is
+    /// no push (the previous delegate decides), nothing for a push whose `nid` the app already
+    /// showed as its own hint (the fallback push of 13 4.7 after a lost acknowledgement), and
+    /// otherwise as in the background (the server sends none for the thread the person is
+    /// active in, 13 4.4).
+    ///
+    /// - Parameter userInfo: the notification's `userInfo`.
+    /// - Returns: the presentation options, or nil.
+    public func presentation(of userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions? {
+        guard let payload = Self.push(userInfo) else { return nil }
+        if shown.contains(payload.nid) { return [] }
+        return [.banner, .list, .sound, .badge]
     }
 
     /// Becomes the delegate of `center`, keeping the one it replaces; calling it again after
@@ -80,13 +98,13 @@ public final class NotificationCenterRouter: NSObject, UNUserNotificationCenterD
         completionHandler()
     }
 
-    /// A push while the app is in front shows as in the background (the server sends none for
-    /// the thread the person is active in, 13 4.4); anything else is the previous delegate's.
+    /// A push while the app is in front shows as `presentation(of:)` says; anything else is the
+    /// previous delegate's.
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        guard Self.push(notification.request.content.userInfo) != nil else {
+        guard let options = presentation(of: notification.request.content.userInfo) else {
             let selector = #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))
             if let previous, previous.responds(to: selector) {
                 previous.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler)
@@ -95,6 +113,6 @@ public final class NotificationCenterRouter: NSObject, UNUserNotificationCenterD
             }
             return
         }
-        completionHandler([.banner, .list, .sound, .badge])
+        completionHandler(options)
     }
 }

@@ -80,6 +80,9 @@ final class _Push implements PushPlatform {
   Future<void> logout() async {}
 
   @override
+  Future<void> hintShown(String nid) async {}
+
+  @override
   Future<void> forget(String instanceId) async {}
 
   @override
