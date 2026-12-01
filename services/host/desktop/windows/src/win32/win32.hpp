@@ -288,6 +288,9 @@ class FileEnablementStore final : public EnablementStore {
  public:
   EnablementState load() override;
   bool save(const EnablementState& state) override;
+  /// Reads `%ProgramFiles%\bothy-host\computer-enable.json`, the administrator's grants file next to
+  /// the host service's configuration file (decisions.d/FIX-CU-ENABLE-PROOF.md).
+  std::optional<std::int64_t> admin_grant(const std::string& account) override;
 
  private:
   std::wstring folder();

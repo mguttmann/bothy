@@ -9,8 +9,11 @@ and the XTEST extension. The Compose end-to-end test of CU-06 runs it next to th
 
 Behaviour that stands in for the native helpers:
 
-* ``hello`` on connect with the enablement given on the command line (``--generation``,
-  ``--disabled``); permissions are ``granted``, the signature ``development``.
+* ``hello`` on connect, off like every helper after its start (decisions.d/FIX-CU-ENABLE-PROOF.md),
+  with ``stored_on: false``; without ``--disabled`` a ``state`` with ``enabled: true`` and the
+  generation of ``--generation`` follows, the person's click on the switch, which the host service
+  records. ``enable`` is obeyed after such a click (the stored switch says on), ``disable`` switches
+  off. Permissions are ``granted``, the signature ``development``.
 * ``capture`` takes an image of the root window (or a region) in memory, scales it so the long
   edge is at most ``max_edge`` and encodes JPEG or PNG with Pillow; nothing touches the disk.
 * ``do`` injects pointer and keyboard input with XTEST; the lock state is checked right before
@@ -180,7 +183,10 @@ class Backend:
         self.reader = SockReader(sock)
         self.max_bytes = max_bytes
         self.generation = generation
-        self.enabled = enabled
+        # The person's click at the machine, simulated right after hello (27 4 item 1).
+        self.click_on = enabled
+        self.enabled = False
+        self.stored_on = False
         self.locked = False
         self.session = ""
         self.chosen = False  # the agent chose the screen with capture monitor 1
@@ -199,19 +205,24 @@ class Backend:
         self.sock.sendall(encode_msg(obj, self.max_bytes))
 
     def hello(self) -> None:
-        """Send hello, the first frame of the connection."""
+        """Send hello, the first frame of the connection, and the simulated click, if any."""
+        click = self.click_on and not self.enabled
         self.send(
             {
                 "op": "hello",
                 "enabled": self.enabled,
-                "generation": self.generation,
+                "generation": max(self.generation - 1, 0) if click else self.generation,
                 "os_account": getpass.getuser(),
                 "permissions": {"capture": "granted", "input": "granted"},
                 "helper_version": HELPER_VERSION,
                 "signature": "development",
                 "locked": self.locked,
+                "stored_on": self.stored_on,
             }
         )
+        if click:
+            self.enabled = self.stored_on = True
+            self.send({"op": "state", "enabled": True, "generation": self.generation})
 
     def screen(self) -> dict[str, Any]:
         """Return the geometry of the screen; X has scale 1."""
@@ -327,9 +338,16 @@ class Backend:
         elif op == "release":
             self.release()
         elif op == "disable":
-            self.enabled = False
+            self.enabled = self.stored_on = self.click_on = False
             self.release()
             self.send({"op": "state", "enabled": False})
+        elif op == "enable":
+            # Obeyed only when the stored switch says on, as the helpers do without an
+            # administrator's grants file (decisions.d/FIX-CU-ENABLE-PROOF.md).
+            if self.stored_on and not self.enabled:
+                self.enabled = True
+                self.generation = m["generation"]
+                self.send({"op": "state", "enabled": True, "generation": self.generation})
         elif op == "capture":
             monitor = m.get("monitor")
             if monitor is not None and monitor not in (0, 1):

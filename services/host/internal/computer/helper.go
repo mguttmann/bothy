@@ -84,6 +84,9 @@ type HelperOptions struct {
 	MaxBytes int
 	// OnEvent receives every change; it must not block.
 	OnEvent func(Event)
+	// Enablement is the host service's record of the switch (FIX-CU-ENABLE-PROOF); nil keeps an
+	// empty record in memory, so a hello's switch-on from a state file never counts by itself.
+	Enablement *Enablement
 	// Log receives codes only; nil discards.
 	Log *slog.Logger
 }
@@ -110,6 +113,9 @@ type Helper struct {
 	o   HelperOptions
 	log *slog.Logger
 
+	// enMu orders every decision of the enablement record with the message it sends, so a
+	// remote disable and the enable of a hello never cross on the channel (FIX-CU-ENABLE-PROOF).
+	enMu    sync.Mutex
 	mu      sync.Mutex
 	conn    *helperConn
 	peer    confirm.Peer
@@ -129,6 +135,8 @@ type helperConn struct {
 	// views is set once a done carried the member view: the helper knows the monitors and the
 	// op screens (decisions.d/FIX-CU-MONITOR.md D-FIX-CU-MONITOR-8).
 	views atomic.Bool
+	// account is the operating system account of the hello of this connection.
+	account string
 }
 
 // closeProc releases the binding of a peer process, if any.
@@ -143,6 +151,9 @@ func NewHelper(o HelperOptions) *Helper {
 	log := o.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
+	}
+	if o.Enablement == nil {
+		o.Enablement = NewEnablement(EnablementOptions{Log: log})
 	}
 	return &Helper{o: o, log: log, pending: map[int64]chan Reply{}}
 }
@@ -230,6 +241,8 @@ func (h *Helper) accept(ctx context.Context, c net.Conn, accepted time.Time) {
 	h.mu.Lock()
 	old := h.conn
 	h.conn, h.peer = hc, peer
+	// Until its hello is decided the new helper is not admitted on the replaced one's state.
+	h.state = HelperState{}
 	var pend map[int64]chan Reply
 	if old != nil {
 		pend = h.pending
@@ -245,11 +258,37 @@ func (h *Helper) accept(ctx context.Context, c net.Conn, accepted time.Time) {
 		}
 		h.emit(Event{Kind: EventGone})
 	}
+	if h.mirrorHello(hc, hello) {
+		h.read(hc)
+	}
+}
+
+// mirrorHello takes the hello into the mirror and sends what the enablement record decided. The
+// switch counts only as the record confirms it (FIX-CU-ENABLE-PROOF): decided before the mirror
+// says enabled, so no session is admitted on a switch-on from a state file. False when the
+// connection broke.
+func (h *Helper) mirrorHello(hc *helperConn, hello *Hello) bool {
+	h.enMu.Lock()
+	defer h.enMu.Unlock()
+	hc.account = hello.OSAccount
+	h.mu.Lock()
+	replaced := h.conn != hc
+	h.mu.Unlock()
+	if replaced {
+		// A newer helper took the channel; its own hello decides.
+		h.gone(hc)
+		return false
+	}
+	d := h.o.Enablement.Hello(*hello)
 	h.update(func(s *HelperState) {
-		*s = HelperState{Connected: true, Enabled: hello.Enabled, Generation: hello.Generation, OSAccount: hello.OSAccount,
+		*s = HelperState{Connected: true, Enabled: d.Enabled, Generation: hello.Generation, OSAccount: hello.OSAccount,
 			Permissions: hello.Permissions, HelperVersion: hello.HelperVersion, Locked: hello.Locked}
 	})
-	h.read(hc)
+	if d.Send != nil && h.writeBounded(hc, d.Send) != nil {
+		h.gone(hc)
+		return false
+	}
+	return true
 }
 
 // refused closes a connection whose peer the rule refused, logs computer_peer_refused with the
@@ -278,7 +317,7 @@ func (h *Helper) read(hc *helperConn) {
 		}
 		switch m := msg.(type) {
 		case *StateMsg:
-			h.update(func(s *HelperState) { merge(s, m) })
+			h.takeState(hc, m)
 		case *Stop:
 			h.emit(Event{Kind: EventStop, Stop: *m})
 		case *Done:
@@ -389,6 +428,65 @@ func (h *Helper) emit(e Event) {
 		h.o.OnEvent(e)
 	}
 }
+
+// takeState merges a state frame of hc into the mirror and takes a reported switch into the
+// record, both under the lock of DisableSwitch, so a switch-on reported before a remote disable is
+// never recorded after it.
+func (h *Helper) takeState(hc *helperConn, m *StateMsg) {
+	h.enMu.Lock()
+	defer h.enMu.Unlock()
+	h.update(func(s *HelperState) { merge(s, m) })
+	if m.Enabled != nil {
+		h.recordState(hc, *m.Enabled)
+	}
+}
+
+// recordState takes a switch the helper of hc reported into the record, with the generation the
+// mirror holds after the report; a connection that a newer helper replaced records nothing. The
+// caller holds enMu.
+func (h *Helper) recordState(hc *helperConn, enabled bool) {
+	h.mu.Lock()
+	current, gen := h.conn == hc, h.state.Generation
+	h.mu.Unlock()
+	if current {
+		h.o.Enablement.State(hc.account, enabled, gen)
+	}
+}
+
+// DisableSwitch takes a remote disable (27 4 item 4): the record goes off first, so a helper that
+// misses the op is not switched on again at its next start, then the helper gets disable. It runs
+// under the same lock as the decision of a hello, so an enable decided before it is on the channel
+// before the disable, and none is decided after it from a record that was still on.
+func (h *Helper) DisableSwitch(gen int64) error {
+	h.enMu.Lock()
+	defer h.enMu.Unlock()
+	h.o.Enablement.Disable(gen)
+	h.mu.Lock()
+	hc := h.conn
+	h.mu.Unlock()
+	if hc == nil {
+		return ErrHelperAbsent
+	}
+	return h.writeBounded(hc, Disable{Op: OpDisable, Generation: gen})
+}
+
+// enableWriteWait bounds a write of enable or disable under enMu: a helper that stops reading
+// must not hold back a remote disable or the hello of another helper.
+const enableWriteWait = 5 * time.Second
+
+// writeBounded writes m within enableWriteWait and closes the connection when it cannot.
+func (h *Helper) writeBounded(hc *helperConn, m any) error {
+	_ = hc.c.SetWriteDeadline(time.Now().Add(enableWriteWait))
+	err := h.write(hc, m)
+	_ = hc.c.SetWriteDeadline(time.Time{})
+	if err != nil {
+		_ = hc.c.Close()
+	}
+	return err
+}
+
+// Enablement returns the enablement record of the channel.
+func (h *Helper) Enablement() *Enablement { return h.o.Enablement }
 
 // State returns the current mirror.
 func (h *Helper) State() HelperState {
