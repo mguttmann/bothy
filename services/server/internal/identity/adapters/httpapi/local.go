@@ -7,7 +7,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/identity"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/idempotency"
 	"github.com/OWNER/bothy/services/server/internal/kernel/reqmeta"
 )
@@ -27,8 +26,8 @@ func NewLocal(l identity.LocalCredentials) *Local { return &Local{local: l} }
 // name, password and TOTP code with the device registration and the DPoP proof of the request. A
 // proof with the previous nonce gets the current one in DPoP-Nonce.
 func (h *Local) LoginWithPassword(ctx context.Context, req rest.LoginWithPasswordRequestObject) (rest.LoginWithPasswordResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	console := consoleForm(req.Body.Client)
 	reg, err := loginDevice(console, req.Body.Device)
@@ -59,8 +58,8 @@ func (h *Local) LoginWithPassword(ctx context.Context, req rest.LoginWithPasswor
 // response with totp_secret_uri is a one-time secret: an Idempotency-Key stage keeps no response
 // that holds it (06 "Idempotenz", R-API-26).
 func (h *Local) SetMyLocalCredential(ctx context.Context, req rest.SetMyLocalCredentialRequestObject) (rest.SetMyLocalCredentialResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	out, err := h.local.SetLocalCredential(ctx, principal(ctx), identity.SetLocalCredential{
 		Password: req.Body.Password, TOTPEnroll: req.Body.TotpEnroll, TOTPCode: req.Body.TotpCode,

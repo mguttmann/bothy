@@ -1187,6 +1187,17 @@ and runs `secrets init` again, then restarts `postgres` and `backup`. Compose ru
 with `--owner postgres=999:999 --owner backup=999:999`, because pgBackRest reads keys only with
 mode `0600` or stricter.
 
+Rotating `totp_key`: store the new key (32 random bytes as hex) under a new reference, for example
+`file:<secrets.dir>/totp_key_2`, set `auth.totp_key_ref` to it and restart the server; keep the old
+file readable at its old reference. Always replace an old key by a new reference, never the
+content of an existing reference in place: the server keeps an older key it has resolved until it
+restarts. New TOTP enrollments use the new key; every row of
+`local_credentials` names its key in `totp_key_ref`, and a successful password and TOTP login of a
+row with an older reference seals its secret again with the current key. The old key file may go
+once no row names it any more:
+`SELECT count(*) FROM local_credentials WHERE totp_key_ref <> '<new reference>'` returns 0.
+Until then a login of such a row fails when its old key is missing.
+
 Rotating a database password (for example `db_app_password` of `bothy_app`): set the new
 password on the role (`ALTER ROLE bothy_app PASSWORD '...'` as `bothy_owner` or the superuser),
 then write the new value into the secret file the processes read (`database.password_ref`). Open

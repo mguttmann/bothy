@@ -23,22 +23,13 @@ type AdminScope struct {
 	ManageSpaces, ManageChannels []ids.ID
 }
 
-// AdminScoper gives the list use cases of the Admin port the AdminScope of a caller. The
-// Authorizer implements it; it is not part of the kernel port, because only authz lists grants
-// and groups.
-type AdminScoper interface {
-	// AdminScope returns the scope of p for the list action act (group.read or grant.read). It
-	// runs the liveness and pending checks of Authorize and records one check of act in the
-	// request check log; a caller who fails them gets the error of the decision.
-	AdminScope(ctx context.Context, p authorize.Principal, act authorize.Action) (AdminScope, error)
-}
-
-// Compile-time check: the Authorizer serves the list use cases.
-var _ AdminScoper = (*Authorizer)(nil)
-
-// AdminScope implements AdminScoper with the snapshot of Authorize (07 section 7.2), built per
-// request from the current structure, so a new space or channel counts at once. Allowed means
-// only that the caller passed the liveness checks; what the caller sees is the scope itself.
+// AdminScope gives the list use cases of the Admin port the scope of p for the list action act
+// (group.read or grant.read); it is not part of the kernel port, because only authz lists grants
+// and groups. It uses the snapshot of Authorize (07 section 7.2), built per request from the
+// current structure, so a new space or channel counts at once. It runs the liveness and pending
+// checks of Authorize and records one check of act in the request check log; a caller who fails
+// them gets the error of the decision. Allowed means only that the caller passed the liveness
+// checks; what the caller sees is the scope itself.
 func (a *Authorizer) AdminScope(ctx context.Context, p authorize.Principal, act authorize.Action) (AdminScope, error) {
 	sc, d, err := a.adminScope(ctx, p, act)
 	allowed := err == nil && d.Outcome == domain.OutcomeAllow

@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/identity/domain"
@@ -30,12 +29,6 @@ const (
 	resultPairingUnknown = "pairing_code_unknown"
 	fieldPairingCode     = "/pairing_code"
 )
-
-// pendingExpired reports a pending device whose window auth.device_pending_ttl has passed at now:
-// it counts as revoked everywhere, also before the job revokes it (08 section 5.2).
-func pendingExpired(d identity.Device, now time.Time, ttl time.Duration) bool {
-	return d.State == identity.DeviceStatePending && !now.Before(d.CreatedAt.Add(ttl))
-}
 
 // verificationCode returns the code d shows while it is pending, "" otherwise (08 section 5.2).
 // Callers set it only on answers to the device itself.

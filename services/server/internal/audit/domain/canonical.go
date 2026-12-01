@@ -3,6 +3,7 @@
 package domain
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -144,6 +145,29 @@ func EventJSON(r Row) ([]byte, error) {
 	obj := canonicalObject(r, r.OccurredAt.UTC())
 	obj["hash"] = hex.EncodeToString(r.Hash[:])
 	return AppendCanonical(nil, obj)
+}
+
+// StoredEventJSON returns the AuditEvent of a row outside the canonical form, so that
+// listAuditEvents and exportAuditEvents keep showing a row changed outside the server and its
+// neighbours (#1006): the stored columns as they are, occurred_at with every fractional digit it
+// holds, details that are no JSON object as an empty object, serialised with sorted keys and
+// without HTML escaping. Its hash does not recompute, so verifyAuditChain and an offline check
+// still report the row.
+func StoredEventJSON(r Row) ([]byte, error) {
+	at := r.OccurredAt.UTC()
+	obj := canonicalObject(r, at)
+	obj["occurred_at"] = at.Format(time.RFC3339Nano)
+	if r.Details == nil {
+		obj["details"] = map[string]any{}
+	}
+	obj["hash"] = hex.EncodeToString(r.Hash[:])
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(obj); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // canonicalObject is the object of CanonicalRow: the columns except hash, NULL columns omitted.

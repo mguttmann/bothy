@@ -184,7 +184,7 @@ func newPGWorld(t *testing.T) *pgWorld {
 	w.az = w.newAuthorizer(t)
 	w.adminDeps = app.AdminDeps{
 		UoW: w.uow, Authorizer: w.az, Store: w.store, Principals: w.principals, Structure: w.structure, Rights: hook,
-		Audit: w.rec, Clock: w.clk, Events: w.appender, Scopes: w.az, Cursors: authzhttp.Cursors{},
+		Audit: w.rec, Clock: w.clk, Events: w.appender, Cursors: authzhttp.Cursors{},
 		Config: app.AdminConfig{GroupNameMaxChars: 100, GroupDescriptionMaxChars: 500, PageSizeDefault: 2, PageSizeMax: 3,
 			ExpiryReminderLead: reminderLead, ReasonMaxChars: reasonMaxChars},
 		Agents: w.policies, Tokens: w.tokenExp,

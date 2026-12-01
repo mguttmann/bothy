@@ -84,7 +84,7 @@ func (s *AdminService) ListGroups(ctx context.Context, caller actor.Actor, q aut
 	if err != nil {
 		return authz.GroupPage{}, err
 	}
-	sc, err := s.d.Scopes.AdminScope(ctx, caller, authorize.ActionGroupRead)
+	sc, err := s.d.Authorizer.AdminScope(ctx, caller, authorize.ActionGroupRead)
 	if err != nil {
 		return authz.GroupPage{}, err
 	}
@@ -282,7 +282,7 @@ func (s *AdminService) ListGrants(ctx context.Context, caller actor.Actor, q aut
 			return authz.GrantPage{}, err
 		}
 	}
-	sc, err := s.d.Scopes.AdminScope(ctx, caller, authorize.ActionGrantRead)
+	sc, err := s.d.Authorizer.AdminScope(ctx, caller, authorize.ActionGrantRead)
 	if err != nil {
 		return authz.GrantPage{}, err
 	}

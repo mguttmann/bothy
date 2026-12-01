@@ -84,7 +84,7 @@ type Repository interface {
 }
 
 // Principals is the consumer port of identity for the app principal (identity.Directory and
-// identity.PrincipalWrites).
+// identity.PrincipalWriter).
 type Principals interface {
 	// Principal returns the principal id. Errors: not_found.
 	Principal(ctx context.Context, id ids.ID) (PrincipalFacts, error)

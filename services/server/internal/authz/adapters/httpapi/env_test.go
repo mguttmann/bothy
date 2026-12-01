@@ -167,7 +167,7 @@ func newWorld(t *testing.T) *world {
 	must(t, err)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: w.uow, Authorizer: w.az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: w.structure, Rights: hook,
-		Audit: w.rec, Clock: w.clk, Events: appender, Scopes: w.az, Cursors: authzhttp.Cursors{},
+		Audit: w.rec, Clock: w.clk, Events: appender, Cursors: authzhttp.Cursors{},
 		Config: authzapp.AdminConfig{GroupNameMaxChars: 20, GroupDescriptionMaxChars: 40, PageSizeDefault: 2, PageSizeMax: 3,
 			ExpiryReminderLead: reminderLead},
 		Agents: w.policies, Tokens: tokenExpiry,

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/identity/app"
@@ -66,7 +65,7 @@ func (r *Repository) UpdatePairing(ctx context.Context, rec app.PairingRecord) e
 	}
 	err = q.UpdatePairing(ctx, sqlcgen.UpdatePairingParams{
 		ID: uuid(rec.ID), Status: string(rec.Status), UserID: optionalUUID(rec.UserID), ApprovedByDeviceID: optionalUUID(rec.ApprovedByDeviceID),
-		DeviceID: optionalUUID(rec.DeviceID), ExpiresAt: ts(rec.ExpiresAt), CompletedAt: optionalTS(rec.CompletedAt),
+		DeviceID: optionalUUID(rec.DeviceID), ExpiresAt: ts(rec.ExpiresAt), CompletedAt: optionalTime(rec.CompletedAt),
 	})
 	return mapError(err, "updating a pairing")
 }
@@ -88,11 +87,6 @@ func (r *Repository) DuePairings(ctx context.Context, now time.Time, limit int) 
 		out = append(out, rec)
 	}
 	return out, nil
-}
-
-// optionalTS is a timestamp that is NULL for the zero time.
-func optionalTS(t time.Time) pgtype.Timestamptz {
-	return pgtype.Timestamptz{Time: t, Valid: !t.IsZero()}
 }
 
 // toPairing converts a row of device_pairings; found is false for no row.

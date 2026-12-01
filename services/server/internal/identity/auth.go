@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -77,13 +78,14 @@ const (
 )
 
 // Valid reports whether r is one of the nine reasons.
-func (r SessionRevokeReason) Valid() bool {
-	switch r {
-	case RevokeLogout, RevokeAdmin, RevokeDeviceRevoked, RevokeRefreshReuse, RevokeUserDisabled, RevokeExpired,
-		RevokeInactive, RevokeStepUpFailed, RevokeTrustedHeaderMismatch:
-		return true
+func (r SessionRevokeReason) Valid() bool { return slices.Contains(SessionRevokeReasons(), r) }
+
+// SessionRevokeReasons returns every value of auth_sessions.revoke_reason.
+func SessionRevokeReasons() []SessionRevokeReason {
+	return []SessionRevokeReason{
+		RevokeLogout, RevokeAdmin, RevokeDeviceRevoked, RevokeRefreshReuse, RevokeUserDisabled, RevokeExpired,
+		RevokeInactive, RevokeStepUpFailed, RevokeTrustedHeaderMismatch,
 	}
-	return false
 }
 
 // redacted is the only rendering of a Token.

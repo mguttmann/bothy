@@ -6,7 +6,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
@@ -31,7 +30,7 @@ func (s *Sessions) SessionActor(ctx context.Context, userID, sessionID ids.ID) (
 	out.DeviceID, out.SessionActive = sess.DeviceID, sess.Active(now)
 	out.AuthMethod, out.ClientComponent = string(sess.AuthMethod), string(sess.Component)
 	out.DeviceState = string(st.DeviceState)
-	if st.DeviceState == identity.DeviceStatePending && !now.Before(st.DeviceCreatedAt.Add(s.cfg.DevicePendingTTL)) {
+	if pendingPast(st.DeviceState, st.DeviceCreatedAt, now, s.cfg.DevicePendingTTL) {
 		out.DeviceState = actor.DeviceRevoked
 	}
 	f, found, err := s.d.Store.ActiveFamily(ctx, sessionID)
@@ -53,8 +52,5 @@ func (s *Sessions) SessionActor(ctx context.Context, userID, sessionID ids.ID) (
 // Authenticator.inactive does, so a ticket of an inactive device is refused like a request of it
 // before identity.auth_cleanup revokes the device (M1-45). Zero switches the check off.
 func (s *Sessions) inactive(st AuthState, now time.Time) bool {
-	if s.cfg.DeviceInactiveRevokeAfter <= 0 || st.DeviceState != identity.DeviceStateActive {
-		return false
-	}
-	return inactiveSince(st.DeviceLastSeenAt, st.DeviceApprovedAt, time.Time{}, now.Add(-s.cfg.DeviceInactiveRevokeAfter))
+	return activeInactive(st.DeviceState, st.DeviceLastSeenAt, st.DeviceApprovedAt, now, s.cfg.DeviceInactiveRevokeAfter)
 }

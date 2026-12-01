@@ -5,12 +5,8 @@ package app
 import (
 	"context"
 	"errors"
-	"strings"
-	"time"
-	"unicode/utf8"
 
 	"github.com/OWNER/bothy/services/server/internal/identity"
-	"github.com/OWNER/bothy/services/server/internal/identity/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -77,7 +73,7 @@ type IdentitiesDeps struct {
 	Identities IdentityStore
 	// People reads the person of a credential overview or an unlink.
 	People Store
-	// UoW runs every write; Resolve, Link and MarkLogin join the caller's unit.
+	// UoW runs every unlink.
 	UoW txn.UnitOfWork
 	// Authorizer decides identity.read and identity.unlink.
 	Authorizer authorize.Authorizer
@@ -88,7 +84,7 @@ type IdentitiesDeps struct {
 	// Sources are the extra sign-in method sources of later tickets; the sources of identities
 	// and devices are always present.
 	Sources []LoginMethodSource
-	// Clock is the time of links, unlinks and session checks; nil means clock.System().
+	// Clock is the time of unlinks and session checks; nil means clock.System().
 	Clock clock.Clock
 }
 
@@ -119,89 +115,6 @@ const (
 	attrProviderKind    = "provider_kind"
 	attrSessionsRevoked = "sessions_revoked"
 )
-
-// unmatched is the outcome without a person.
-var unmatched = identity.Resolution{Outcome: identity.ResolutionUnmatched}
-
-// Resolve implements identity.Identities (08 section 3.1 steps 1 and 4). The provider must exist
-// and be enabled; the identity is looked up by (provider_id, subject) among the active rows, and
-// for oidc the issuer must equal the stored one (a multi-tenant provider has one issuer per
-// tenant). EmailHint and DisplayName are never read (R-ID-02, ID-T04). The status of the person is
-// not decided here: authorize and the login tickets do.
-func (s *Identities) Resolve(ctx context.Context, ext identity.ExternalIdentity) (identity.Resolution, error) {
-	if ext.Subject == "" {
-		return unmatched, nil
-	}
-	p, found, err := s.d.Providers.EnabledProvider(ctx, ext.ProviderID)
-	if err != nil || !found {
-		return unmatched, err
-	}
-	rec, found, err := s.d.Identities.ActiveIdentityBySubject(ctx, p.ID, ext.Subject)
-	if err != nil || !found {
-		return unmatched, err
-	}
-	if p.Kind == identity.ProviderOIDC && rec.Issuer != ext.Issuer {
-		return unmatched, nil
-	}
-	return identity.Resolution{Outcome: identity.ResolutionMatched, UserID: rec.UserID, IdentityID: rec.ID}, nil
-}
-
-// Link implements identity.Identities. The provider must be enabled (otherwise not_found); the
-// row gets the issuer only for oidc (required there), email_at_link only when EmailHint is one
-// plain address (it is a display snapshot, schema Identity format email), linked_at = now. An
-// active row with the same subject is conflict; a subject unlinked before may be linked again.
-func (s *Identities) Link(ctx context.Context, userID ids.ID, ext identity.ExternalIdentity) (identity.Identity, error) {
-	if err := checkSubject(ext.Subject); err != nil {
-		return identity.Identity{}, err
-	}
-	var out identity.Identity
-	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
-		p, found, err := s.d.Providers.EnabledProvider(ctx, ext.ProviderID)
-		if err != nil {
-			return err
-		}
-		if !found {
-			return invisible()
-		}
-		rec := identity.Identity{
-			ID: ids.New(), UserID: userID, ProviderID: p.ID, ProviderKind: p.Kind, Subject: ext.Subject, LinkedAt: s.d.Clock.Now(),
-		}
-		if p.Kind == identity.ProviderOIDC {
-			if ext.Issuer == "" {
-				return errs.New(errs.CodeValidationFailed, "").
-					WithFields(errs.FieldError{Pointer: "/issuer", Code: domain.FieldRequired, Detail: "An OIDC identity needs its issuer."})
-			}
-			rec.Issuer = ext.Issuer
-		}
-		if ext.EmailHint != "" && domain.CheckEmail(ext.EmailHint) == nil {
-			rec.EmailAtLink = ext.EmailHint
-		}
-		out, err = s.d.Identities.InsertIdentity(ctx, rec)
-		return err
-	})
-	return out, err
-}
-
-// checkSubject refuses an empty subject and one that is not valid UTF-8 or holds NUL, which
-// PostgreSQL text cannot store.
-func checkSubject(subject string) error {
-	if subject == "" || !utf8.ValidString(subject) || strings.IndexByte(subject, 0) >= 0 {
-		return errs.New(errs.CodeValidationFailed, "").
-			WithFields(errs.FieldError{Pointer: "/subject", Code: domain.FieldInvalid, Detail: "The subject must be a non-empty text."})
-	}
-	return nil
-}
-
-// MarkLogin implements identity.Identities; an unknown id is not_found.
-func (s *Identities) MarkLogin(ctx context.Context, identityID ids.ID, at time.Time) error {
-	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
-		found, err := s.d.Identities.MarkIdentityLogin(ctx, identityID, at)
-		if err == nil && !found {
-			return invisible()
-		}
-		return err
-	})
-}
 
 // person authorizes act on the person userID and then answers a missing person with not_found,
 // so a refused caller sees the same answer for existing and unknown ids (checkThenFound); the

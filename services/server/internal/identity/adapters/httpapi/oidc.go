@@ -7,7 +7,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/identity"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/reqmeta"
 )
@@ -26,8 +25,8 @@ func NewOIDC(o identity.OIDCLogin) *OIDC { return &OIDC{oidc: o} }
 
 // BeginOidcLogin implements rest.StrictServerInterface (POST /auth/oidc/begin).
 func (h *OIDC) BeginOidcLogin(ctx context.Context, req rest.BeginOidcLoginRequestObject) (rest.BeginOidcLoginResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	in := identity.OIDCBegin{
 		ProviderID: ids.ID(req.Body.ProviderId), AppRedirectURI: req.Body.AppRedirectUri, ClientChallenge: req.Body.ClientChallenge,
@@ -65,8 +64,8 @@ func (h *OIDC) HandleOidcCallback(ctx context.Context, req rest.HandleOidcCallba
 // login_code with the client_verifier, the device registration and the DPoP proof of the
 // request. A proof with the previous nonce gets the current one in DPoP-Nonce.
 func (h *OIDC) CompleteOidcLogin(ctx context.Context, req rest.CompleteOidcLoginRequestObject) (rest.CompleteOidcLoginResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	console := consoleForm(req.Body.Client)
 	reg, err := loginDevice(console, req.Body.Device)
@@ -95,8 +94,8 @@ func (h *OIDC) CompleteOidcLogin(ctx context.Context, req rest.CompleteOidcLogin
 
 // BeginIdentityLink implements rest.StrictServerInterface (POST /me/identities/begin).
 func (h *OIDC) BeginIdentityLink(ctx context.Context, req rest.BeginIdentityLinkRequestObject) (rest.BeginIdentityLinkResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	out, err := h.oidc.BeginIdentityLink(ctx, principal(ctx), identity.OIDCBegin{
 		ProviderID: ids.ID(req.Body.ProviderId), AppRedirectURI: req.Body.AppRedirectUri, ClientChallenge: req.Body.ClientChallenge,
@@ -109,8 +108,8 @@ func (h *OIDC) BeginIdentityLink(ctx context.Context, req rest.BeginIdentityLink
 
 // CompleteIdentityLink implements rest.StrictServerInterface (POST /me/identities/complete).
 func (h *OIDC) CompleteIdentityLink(ctx context.Context, req rest.CompleteIdentityLinkRequestObject) (rest.CompleteIdentityLinkResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	out, err := h.oidc.CompleteIdentityLink(ctx, principal(ctx), req.Body.LoginCode, req.Body.ClientVerifier)
 	if err != nil {

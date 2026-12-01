@@ -32,15 +32,33 @@ const passwordURL = loginURL + "/api/v1/auth/password/login"
 // localKeyRef is the TOTP key reference of the use case test; localKeys resolves it.
 const localKeyRef = "file:<secrets.dir>/totp_key"
 
-// localKeys resolves localKeyRef to a fixed test key (32 bytes as hex, never a secret).
+// rotatedKeyRef is the reference of the key after a rotation of auth.totp_key_ref.
+const rotatedKeyRef = "file:<secrets.dir>/totp_key_2"
+
+// localKeys resolves localKeyRef and rotatedKeyRef to fixed test keys (32 bytes as hex, never a
+// secret).
 type localKeys struct{}
 
 // Resolve implements secretbox.Resolver.
 func (localKeys) Resolve(_ context.Context, ref string) ([]byte, error) {
-	if ref != localKeyRef {
+	switch ref {
+	case localKeyRef:
+		return []byte(strings.Repeat("6e", 32)), nil
+	case rotatedKeyRef:
+		return []byte(strings.Repeat("7f", 32)), nil
+	}
+	return nil, errors.New("unknown reference")
+}
+
+// onlyRotated resolves rotatedKeyRef only: the old key file is gone.
+type onlyRotated struct{}
+
+// Resolve implements secretbox.Resolver.
+func (onlyRotated) Resolve(ctx context.Context, ref string) ([]byte, error) {
+	if ref != rotatedKeyRef {
 		return nil, errors.New("unknown reference")
 	}
-	return []byte(strings.Repeat("6e", 32)), nil
+	return localKeys{}.Resolve(ctx, ref)
 }
 
 // bindLocal binds the local accounts of id with the TOTP box of localKeys and an Argon2id hasher
@@ -154,5 +172,31 @@ func TestLocalCredentials_UseCases(t *testing.T) {
 	o, err := id.Identities.Credentials(ctx, alex, res.OwnerID)
 	if err != nil || !o.LocalPasswordSet || !o.TOTPEnrolled {
 		t.Fatalf("overview %+v, %v", o, err)
+	}
+
+	// After a rotation of auth.totp_key_ref the next successful login seals the secret again with
+	// the new key, and a later login works when only the new key is left (#1002).
+	h, err := passwordhash.New(passwordhash.Params{MemoryKiB: 19456, Iterations: 2, Parallelism: 1}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range []secretbox.Resolver{localKeys{}, onlyRotated{}} {
+		box, err := secretbox.New(ctx, src, rotatedKeyRef)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := id.BindLocal(box, h); err != nil {
+			t.Fatal(err)
+		}
+		w.clk.Advance(domain.TOTPPeriod)
+		code = domain.TOTPCode(secret, domain.TOTPStep(w.clk.Now()), domain.TOTPDigits)
+		d, proof := w.passwordDevice(id)
+		if _, err := id.Local.LoginWithPassword(ctx, identity.PasswordLogin{LoginName: "alex", Password: pw, TOTPCode: code, Device: d, Proof: proof}); err != nil {
+			t.Fatalf("login after the rotation: %v", err)
+		}
+		var ref string
+		if err := w.owner.QueryRow(ctx, `SELECT totp_key_ref FROM local_credentials`).Scan(&ref); err != nil || ref != rotatedKeyRef {
+			t.Fatalf("totp_key_ref %q, %v", ref, err)
+		}
 	}
 }

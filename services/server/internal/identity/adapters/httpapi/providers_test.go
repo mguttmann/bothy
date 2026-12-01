@@ -67,15 +67,14 @@ func (c *stepClient) createProvider(kind, name, config string) string {
 	return m["id"].(string)
 }
 
-// link links subject at provider to user through the port, the way the login tickets will.
+// link inserts an active identity of user at provider with subject (and issuer, empty for NULL)
+// the way the login paths do, with subject@example.com as the e-mail at link, and returns it with
+// its id.
 func (w *sworld) link(user ids.ID, provider, issuer, subject string) identity.Identity {
 	w.t.Helper()
-	i, err := w.id.Identities.Link(context.Background(), user, identity.ExternalIdentity{
-		ProviderID: ids.MustParse(provider), Issuer: issuer, Subject: subject, EmailHint: subject + "@example.com",
-	})
-	if err != nil {
-		w.t.Fatal(err)
-	}
+	i := identity.Identity{ID: ids.New(), UserID: user, ProviderID: ids.MustParse(provider), Subject: subject, Issuer: issuer}
+	w.sql(`INSERT INTO user_identities (id, user_id, provider_id, subject, issuer, email_at_link)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $4 || '@example.com')`, i.ID.String(), user.String(), provider, subject, issuer)
 	return i
 }
 
@@ -289,67 +288,6 @@ func TestProviders_AuditNoConfigValues(t *testing.T) {
 	}
 }
 
-func TestResolve_MatchedAndIssuer(t *testing.T) {
-	t.Parallel()
-	w := newSessionWorld(t)
-	c := w.admin()
-	prov := c.createProvider("oidc", "Company SSO", oidcConfig)
-	i := w.link(c.user, prov, "https://login.example.com/tenant-a/v2.0", "sub-alex")
-	ctx := context.Background()
-	resolve := func(issuer, subject string) identity.Resolution {
-		t.Helper()
-		r, err := w.id.Identities.Resolve(ctx, identity.ExternalIdentity{ProviderID: ids.MustParse(prov), Issuer: issuer, Subject: subject})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return r
-	}
-	if r := resolve("https://login.example.com/tenant-a/v2.0", "sub-alex"); r.Outcome != identity.ResolutionMatched || r.UserID != c.user || r.IdentityID != i.ID {
-		t.Fatalf("matched: %+v", r)
-	}
-	if r := resolve("https://login.example.com/tenant-b/v2.0", "sub-alex"); r.Outcome != identity.ResolutionUnmatched {
-		t.Errorf("other issuer: %+v", r)
-	}
-	w.sql(`UPDATE identity_providers SET enabled = false WHERE id = $1`, prov)
-	if r := resolve("https://login.example.com/tenant-a/v2.0", "sub-alex"); r.Outcome != identity.ResolutionUnmatched {
-		t.Errorf("disabled provider: %+v", r)
-	}
-	w.sql(`UPDATE identity_providers SET enabled = true WHERE id = $1`, prov)
-	w.sql(`UPDATE user_identities SET unlinked_at = now() WHERE id = $1`, i.ID.String())
-	if r := resolve("https://login.example.com/tenant-a/v2.0", "sub-alex"); r.Outcome != identity.ResolutionUnmatched {
-		t.Errorf("unlinked identity: %+v", r)
-	}
-	if err := w.id.Identities.MarkLogin(ctx, ids.New(), w.clk.Now()); errs.KindOf(err) != errs.KindNotFound {
-		t.Errorf("MarkLogin of an unknown identity: %v", err)
-	}
-}
-
-func TestLink_Conflicts(t *testing.T) {
-	t.Parallel()
-	w := newSessionWorld(t)
-	c := w.admin()
-	sam := w.person("sam", false)
-	prov := c.createProvider("trusted_header", "Proxy", headerConfig)
-	ext := identity.ExternalIdentity{ProviderID: ids.MustParse(prov), Issuer: "ignored", Subject: "alex@example.com", EmailHint: "not an address"}
-	first, err := w.id.Identities.Link(context.Background(), c.user, ext)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.Issuer != "" || first.EmailAtLink != "" {
-		t.Errorf("trusted_header identity %+v, want no issuer and no e-mail", first)
-	}
-	if _, err := w.id.Identities.Link(context.Background(), sam, ext); errs.KindOf(err) != errs.KindConflict {
-		t.Fatalf("active subject twice: %v, want conflict", err)
-	}
-	w.sql(`UPDATE user_identities SET unlinked_at = now() WHERE id = $1`, first.ID.String())
-	if _, err := w.id.Identities.Link(context.Background(), sam, ext); err != nil {
-		t.Fatalf("relink after unlink: %v", err)
-	}
-	if _, err := w.id.Identities.Link(context.Background(), sam, identity.ExternalIdentity{ProviderID: ids.New(), Subject: "x"}); errs.KindOf(err) != errs.KindNotFound {
-		t.Errorf("unknown provider: %v", err)
-	}
-}
-
 func TestCredentials_SelfOwnerOther(t *testing.T) {
 	t.Parallel()
 	w := newSessionWorld(t)
@@ -529,32 +467,8 @@ func TestDisableProvider_EndsSessions(t *testing.T) {
 	if n := len(w.revokedEvents()); n != 2 {
 		t.Errorf("%d session.revoked, want 2", n)
 	}
-	if _, err := w.id.Providers.Enabled(context.Background(), ids.MustParse(prov)); errs.KindOf(err) != errs.KindNotFound {
-		t.Errorf("Enabled of a disabled provider: %v", err)
-	}
-	r, err := w.id.Identities.Resolve(context.Background(), identity.ExternalIdentity{ProviderID: ids.MustParse(prov), Issuer: "https://login.example.com", Subject: "sub-sam"})
-	if err != nil || r.Outcome != identity.ResolutionUnmatched {
-		t.Errorf("sign-in through a disabled provider: %+v, %v", r, err)
-	}
 	w.want(owner.call(http.MethodPatch, providerPath(prov), `{"enabled":true}`), http.StatusOK, "")
 	if got := w.sessionState(viaSam.session); got != "admin" {
 		t.Errorf("re-enabling restored a session: %q", got)
-	}
-}
-
-func TestListForDiscovery(t *testing.T) {
-	t.Parallel()
-	w := newSessionWorld(t)
-	owner := w.admin()
-	owner.createProvider("oidc", "b Partner SSO", oidcConfig)
-	off := owner.createProvider("local", "Local", `{}`)
-	first := owner.createProvider("oidc", "A Company SSO", oidcConfig)
-	w.want(owner.call(http.MethodPatch, providerPath(off), `{"enabled":false}`), http.StatusOK, "")
-	list, err := w.id.Providers.ListForDiscovery(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(list) != 2 || list[0].ID.String() != first || list[0].Name != "A Company SSO" || list[0].Kind != identity.ProviderOIDC || list[1].Name != "b Partner SSO" {
-		t.Fatalf("discovery %+v", list)
 	}
 }

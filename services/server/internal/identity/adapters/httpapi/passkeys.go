@@ -50,8 +50,8 @@ func (h *Passkeys) BeginPasskeyLogin(ctx context.Context, req rest.BeginPasskeyL
 // assertion with the device registration and the DPoP proof of the request. A proof with the
 // previous nonce gets the current one in DPoP-Nonce.
 func (h *Passkeys) CompletePasskeyLogin(ctx context.Context, req rest.CompletePasskeyLoginRequestObject) (rest.CompletePasskeyLoginResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	cred, err := jsonObject(req.Body.Credential)
 	if err != nil {
@@ -82,8 +82,8 @@ func (h *Passkeys) CompletePasskeyLogin(ctx context.Context, req rest.CompletePa
 
 // BeginEnrollment implements rest.StrictServerInterface (POST /auth/enroll/begin).
 func (h *Passkeys) BeginEnrollment(ctx context.Context, req rest.BeginEnrollmentRequestObject) (rest.BeginEnrollmentResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	c, err := h.passkeys.BeginEnrollment(ctx, req.Body.EnrollmentCode)
 	if err != nil {
@@ -99,8 +99,8 @@ func (h *Passkeys) BeginEnrollment(ctx context.Context, req rest.BeginEnrollment
 // CompleteEnrollment implements rest.StrictServerInterface (POST /auth/enroll/complete): the
 // creation response with the passkey name, the device registration and the DPoP proof.
 func (h *Passkeys) CompleteEnrollment(ctx context.Context, req rest.CompleteEnrollmentRequestObject) (rest.CompleteEnrollmentResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	cred, err := jsonObject(req.Body.Credential)
 	if err != nil {
@@ -142,8 +142,8 @@ func (h *Passkeys) BeginPasskeyRegistration(ctx context.Context, _ rest.BeginPas
 
 // CompletePasskeyRegistration implements rest.StrictServerInterface (POST /me/passkeys/complete).
 func (h *Passkeys) CompletePasskeyRegistration(ctx context.Context, req rest.CompletePasskeyRegistrationRequestObject) (rest.CompletePasskeyRegistrationResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	cred, err := jsonObject(req.Body.Credential)
 	if err != nil {
