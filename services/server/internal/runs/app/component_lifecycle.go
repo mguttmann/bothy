@@ -16,7 +16,6 @@ import (
 // id, each disabled with version + 1, then one message.updated through messaging. The run row is
 // already locked by the caller (Transition), so the lock order of the README holds. It runs at
 // every end of a run (endRun) and, from M2-11, when a follow-up answers a waiting run (09 11.6).
-// A service without components does nothing.
 //
 // Errors: internal outside a unit of work; the errors of the database and of messaging.
 func (s *cards) DisableRunComponents(ctx context.Context, runID ids.ID) error {

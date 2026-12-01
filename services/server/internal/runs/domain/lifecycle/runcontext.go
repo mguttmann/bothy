@@ -8,8 +8,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
-// The pure rules of the run context run_context.v1 (09 section 4.6, ADR 0054; M2-13
-// to 8). The use case ReadRunContext of runs/app collects the facts through ports and calls these
+// The pure rules of the run context run_context.v1 (09 section 4.6, ADR 0054; M2-13).
+// The use case ReadRunContext of runs/app collects the facts through ports and calls these
 // functions; nothing here reads a database or a right.
 
 // Trust is the trust marker of one element of the run context (09 4.6, schema RunContextMessage

@@ -46,7 +46,7 @@ var ErrInvocationExpired = errors.New("runs: invocation token expired")
 
 // InvocationGrant is what the server decided for one delivery to an agent; Issue turns it into
 // the claims. Zero IDs are absent. Which of RunID, MessageID, InteractionID and CommandID must be
-// set follows the table of M2-06 (05 section 5):
+// set follows the table of trigger kinds of 05 section 5:
 //
 //	message, followup: RunID and MessageID
 //	interaction:       RunID and InteractionID
@@ -116,7 +116,7 @@ type InvocationExpectation struct {
 // whole seconds and valid for ttl (agent.invocation_token_ttl, truncated to whole seconds). The
 // issuer is not part of the grant, because it is the instance and not a decision about the
 // delivery: the app layer sets it with WithIssuer, and Payload refuses claims without one. Errors:
-// ErrInvocationInvalid (wrapped) for a grant that breaks the table of M2-06, a zero jti or a ttl
+// ErrInvocationInvalid (wrapped) for a grant that breaks the table of trigger kinds, a zero jti or a ttl
 // below one second; a programming error of the caller, so the issuer signs nothing (fail closed).
 //
 // Example:

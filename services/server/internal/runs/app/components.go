@@ -61,10 +61,10 @@ func (s *cards) componentsReady() error {
 	return nil
 }
 
-// CheckCard checks the components of a card request without database access (M2-15
-// and 5): component.v1 and the server fields through components.CheckCard. It is the Check of the
+// CheckCard checks the components of a card request without database access (M2-15):
+// component.v1 and the server fields through components.CheckCard. It is the Check of the
 // source port messaging.ComponentWriter (adapters/messagingsource). Errors: 400 validation_failed
-// with one errors[] entry per finding; internal for a service without components.
+// with one errors[] entry per finding.
 func (s *cards) CheckCard(_ context.Context, in messaging.CardInput) (messaging.CheckedCard, error) {
 	if err := s.componentsReady(); err != nil {
 		return messaging.CheckedCard{}, err
@@ -209,8 +209,8 @@ func (s *cards) afterComponentsInserted(ctx context.Context, messageID ids.ID, e
 	return s.measureRequested(ctx, in, rows)
 }
 
-// scheduleComponentExpiry inserts runs.component_expiry for the card at at; without a scheduler
-// nothing is inserted (authorize still refuses a passed expires_at).
+// scheduleComponentExpiry inserts runs.component_expiry for the card at at (authorize also refuses
+// a passed expires_at when the job is late).
 func (s *cards) scheduleComponentExpiry(ctx context.Context, messageID ids.ID, at time.Time) error {
 	if at.IsZero() {
 		return nil
@@ -220,7 +220,7 @@ func (s *cards) scheduleComponentExpiry(ctx context.Context, messageID ids.ID, a
 
 // ForMessages returns the components of the given card messages ordered by position (M2-15), in one
 // statement and in the ambient transaction when there is one. It is the messaging.ComponentReader
-// of the source port. A service without components returns none.
+// of the source port.
 func (s *cards) ForMessages(ctx context.Context, messageIDs []ids.ID) (map[ids.ID][]messaging.Component, error) {
 	out := map[ids.ID][]messaging.Component{}
 	if len(messageIDs) == 0 {

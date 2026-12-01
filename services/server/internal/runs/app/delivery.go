@@ -40,8 +40,7 @@ type AuditRecorder interface {
 }
 
 // DeliveryTelemetry is the outgoing port of the delivery signals (signals.md): the counter
-// bothy.agent.invocation.denied and the span agent.dispatch. adapters/otelmetrics implements it;
-// nil records nothing.
+// bothy.agent.invocation.denied and the span agent.dispatch. adapters/otelmetrics implements it.
 type DeliveryTelemetry interface {
 	// Denied counts one denial before a delivery with the agent handle and the mapped reason.
 	Denied(ctx context.Context, agentHandle, reason string)
@@ -665,8 +664,8 @@ func (s *delivery) ExpireQueued(ctx context.Context, runID ids.ID) error {
 }
 
 // scheduleExpiry inserts runs.queued_expiry for run at queued_at + run.queued_max_age in the unit
-// of work of ctx; without a scheduler nothing is inserted and the next Prepare fails the run when
-// it is too old.
+// of work of ctx; should the job be lost, the next Prepare or the stall check still fails the run
+// when it is too old.
 func (s *delivery) scheduleExpiry(ctx context.Context, run RunRow) error {
 	return s.d.Expiry.ScheduleQueuedExpiry(ctx, run.ID, run.QueuedAt.Add(s.cfg.QueuedMaxAge))
 }

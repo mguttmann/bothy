@@ -43,8 +43,8 @@ type ContextMessages interface {
 	ContextMessage(ctx context.Context, messageID ids.ID) (messaging.Message, bool, error)
 }
 
-// ContextRepository is the outgoing port of the run-context reads of runs (M2-13
-// and 9); adapters/postgres implements it next to Repository. Each read names one run, thread or
+// ContextRepository is the outgoing port of the run-context reads of runs (M2-13);
+// adapters/postgres implements it next to Repository. Each read names one run, thread or
 // session row of the run whose run.context.read the use case authorized first (07 section 7.4
 // rule 1). Neither returns content.
 type ContextRepository interface {
