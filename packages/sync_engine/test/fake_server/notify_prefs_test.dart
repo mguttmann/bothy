@@ -101,6 +101,36 @@ void main() {
       expect(h.server.violations, isEmpty);
     });
 
+    test('the list comes in pages with next_cursor (06 6)', () async {
+      final alex = h.device();
+      await signedIn(h, alex);
+      final prefs = alex.api.getPreferencesApi();
+      world.searchSettings.listPageSizeDefault = 1;
+      for (final (kind, id) in [
+        ('space', h.seed.space),
+        ('channel', h.seed.general),
+      ]) {
+        await prefs.putNotificationPreference(
+          targetKind: kind,
+          targetId: id,
+          notificationPreferencePut: put(api.NotificationLevel.mute),
+        );
+      }
+      final first = (await prefs.listMyNotificationPreferences()).data!;
+      expect(first.items, hasLength(1));
+      expect(first.nextCursor, isNotNull);
+      final last = (await prefs.listMyNotificationPreferences(
+        cursor: first.nextCursor,
+      )).data!;
+      expect(last.items, hasLength(1));
+      expect(last.nextCursor, isNull);
+      expect(
+        {first.items.single.targetKind.name, last.items.single.targetKind.name},
+        {'space', 'channel'},
+      );
+      expect(h.server.violations, isEmpty);
+    });
+
     test('an unreadable target is 404, an archived one 409', () async {
       final alex = h.device();
       await signedIn(h, alex);

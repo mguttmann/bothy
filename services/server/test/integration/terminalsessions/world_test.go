@@ -256,7 +256,8 @@ func (w *world) opened(c *harness.Client, host ids.ID, body map[string]any) gran
 	return g
 }
 
-// attach sends attachTerminalSession as c, with a fresh step-up when stepUp.
+// attach sends attachTerminalSession as c, with a fresh step-up when stepUp; the body leaves out
+// the deprecated cols and rows, which the server ignores (issue 1120).
 func (w *world) attach(c *harness.Client, session string, stepUp bool) harness.Response {
 	w.t.Helper()
 	if stepUp {
@@ -265,7 +266,7 @@ func (w *world) attach(c *harness.Client, session string, stepUp bool) harness.R
 		}
 	}
 	return c.Do(w.t.Context(), harness.Request{Method: http.MethodPost, Path: "/terminal/sessions/" + session + "/attach",
-		Body: map[string]any{"cols": 120, "rows": 40, "client_ephemeral_key_hash": cek}})
+		Body: map[string]any{"client_ephemeral_key_hash": cek}})
 }
 
 // problem returns code and reason of a problem body.

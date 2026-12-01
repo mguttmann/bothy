@@ -14,6 +14,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -92,15 +93,19 @@ func (r *Repository) InsertEntries(ctx context.Context, es []app.NewEntry) error
 	return nil
 }
 
-// ThreadEntries implements app.Repository.
-func (r *Repository) ThreadEntries(ctx context.Context, threadID ids.ID) ([]domain.EntryRow, error) {
-	rows, err := r.read(ctx).ThreadEntries(ctx, uuid(threadID))
+// ThreadRunSums implements app.Repository.
+func (r *Repository) ThreadRunSums(ctx context.Context, threadID, after ids.ID, limit int) ([]domain.RunSum, error) {
+	rows, err := r.read(ctx).ThreadRunCosts(ctx, sqlcgen.ThreadRunCostsParams{ThreadID: uuid(threadID), AfterRun: optionalUUID(after),
+		RunLimit: int32(min(limit, math.MaxInt32))}) //nolint:gosec // G115: bounded by MaxInt32 above
 	if err != nil {
-		return nil, mapError(err, "reading the cost entries of a thread")
+		return nil, mapError(err, "summing the cost entries of a thread")
 	}
-	out := make([]domain.EntryRow, len(rows))
+	out := make([]domain.RunSum, len(rows))
 	for i, e := range rows {
-		out[i] = toEntry(e)
+		out[i] = domain.RunSum{RunID: idOf(e.RunID), FirstID: idOf(e.FirstID), AgentSessionID: idOf(e.AgentSessionID),
+			BillingMode: e.BillingMode, Currency: e.Currency, AmountMicros: e.AmountMicros, IsEstimate: e.IsEstimate,
+			Unpriced: e.Unpriced, Tokens: domain.Tokens{In: e.TokensIn, Out: e.TokensOut, CacheRead: e.TokensCacheRead,
+				CacheWrite: e.TokensCacheWrite, CacheWrite1h: e.TokensCacheWrite1h}}
 	}
 	return out, nil
 }
@@ -211,14 +216,6 @@ func toPrice(p sqlcgen.PriceTable) domain.PriceRow {
 	return domain.PriceRow{ID: idOf(p.ID), Provider: p.Provider, Model: p.Model, Unit: domain.Unit(p.Unit), PriceMicros: p.PriceMicros,
 		Currency: p.Currency, ValidFrom: timeOf(p.ValidFrom), ValidTo: timeOf(p.ValidTo), SourceURL: p.SourceUrl,
 		RetrievedAt: timeOf(p.RetrievedAt)}
-}
-
-// toEntry converts a row of cost_entries.
-func toEntry(e sqlcgen.CostEntry) domain.EntryRow {
-	return domain.EntryRow{ID: idOf(e.ID), RunID: idOf(e.RunID), AgentSessionID: idOf(e.AgentSessionID), BillingMode: e.BillingMode,
-		Provider: e.Provider, Model: e.Model, Tokens: domain.Tokens{In: e.TokensIn, Out: e.TokensOut, CacheRead: e.TokensCacheRead,
-			CacheWrite: e.TokensCacheWrite, CacheWrite1h: e.TokensCacheWrite1h}, AmountMicros: e.AmountMicros, Currency: e.Currency,
-		IsEstimate: e.IsEstimate, Source: e.Source, OccurredAt: timeOf(e.OccurredAt), SupersedesID: idOf(e.SupersedesID)}
 }
 
 // mapError wraps a database error as internal; errs errors pass unchanged. The wrapped error

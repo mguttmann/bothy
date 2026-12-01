@@ -277,7 +277,7 @@ but without `messages:read` can post without reading along.
 | Own process | outside the server, any language, any location |
 | Own token | only the hash is stored; optionally DPoP-bound ([08-identity.md](08-identity.md)) |
 | Rate limits | classes from 05 per principal; incoming webhooks per webhook (`rl.webhook_in`) |
-| Delivery quota | at most `webhook.max_pending_per_subscription` open (`pending`) deliveries per subscription; the round whose insert reaches the quota sets an `active` subscription `paused` and audits `webhook_out.transition` with cause `max_pending`; rows keep being created while paused, so no event is lost; the owner learns it from the audit entry and the state in `listWebhookSubscriptions` ([DECISIONS.md](../DECISIONS.md) D-M2-26-2) |
+| Delivery quota | at most `webhook.max_pending_per_subscription` open (`pending`) deliveries per subscription; the round whose insert reaches the quota sets an `active` subscription `paused` and audits `webhook_out.transition` with cause `max_pending`; rows keep being created while paused, so no event is lost; the owner learns it from the audit entry and from the state and its cause `state_cause` in `listWebhookSubscriptions` ([DECISIONS.md](../DECISIONS.md) D-M2-26-2) |
 | Timeouts | `webhook.delivery_timeout` per delivery, `app.interaction_timeout` per synchronous request |
 | Suspension | `app.suspend`, `app.uninstall`; automatically `disabled` after `webhook.max_consecutive_failures` |
 | Never allowed | triggering agents (`origin = app`), step-up actions (R-AZ-03), DM channels, channel prompts, `manage`, `trigger` |
@@ -296,7 +296,10 @@ subscription only gets those rows ended. The rows of retained events stay `pendi
 catch-up of a paused subscription is unchanged (D-M2-26-2). The counters `bothy.webhook.delivery`
 and `bothy.webhook.transition` ([signals.md](../observability/signals.md) 4.2) and the alert
 `BothyWebhookSubscriptionStopped` ([alerting.md](../observability/alerting.md) 3.2) report the
-outcomes and every stop by the system to the operator.
+outcomes and every stop by the system to the operator. The subscription itself keeps the cause of
+every change by the system (`state_cause`, with the lost range of a gap; also `app_uninstalled`
+after `app.uninstall`), and `WebhookSubscription` shows it to the owner until the owner pauses or
+resumes ([../api/webhooks.md](../api/webhooks.md), section 5 point 6).
 
 ## 7. Outgoing webhooks
 

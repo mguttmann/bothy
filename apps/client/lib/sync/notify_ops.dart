@@ -173,6 +173,25 @@ abstract final class NotifyOps {
       }, lane: (_) => quietHoursLane);
   }
 
+  /// Every level of the person: the pages of `listMyNotificationPreferences` followed by
+  /// `next_cursor` until the last page (06 6).
+  ///
+  /// Throws the `DioException` of a failed request.
+  static Future<List<wire.NotificationPreference>> allPreferences(
+    ApiClient api,
+  ) async {
+    final prefs = api.getPreferencesApi();
+    final out = <wire.NotificationPreference>[];
+    String? cursor;
+    do {
+      final page = (await prefs.listMyNotificationPreferences(cursor: cursor))
+          .data!;
+      out.addAll(page.items);
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    return out;
+  }
+
   /// Puts the local level of [target] of the refused [e] back to the server's, unless a later
   /// write of the target waits (its answer decides).
   static Future<void> _restorePreference(
@@ -189,10 +208,7 @@ abstract final class NotifyOps {
     )) {
       return;
     }
-    final items =
-        (await api.getPreferencesApi().listMyNotificationPreferences())
-            .data!
-            .items;
+    final items = await allPreferences(api);
     NotificationPreference? server;
     for (final pref in _preferences(api, items)) {
       if (pref.targetKind == target.kind && pref.targetId == target.id) {
@@ -694,7 +710,7 @@ final class NotifyWriter {
   /// Throws the `DioException` of a failed request; the stored rows stay.
   Future<void> refresh(ApiClient api) async {
     final prefs = api.getPreferencesApi();
-    final levels = (await prefs.listMyNotificationPreferences()).data!.items;
+    final levels = await NotifyOps.allPreferences(api);
     final rules = (await prefs.listMyQuietHours()).data!.items;
     final pending = [
       for (final e in await _db.outboxDao.allEntries())

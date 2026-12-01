@@ -6179,6 +6179,22 @@ class AppLocalizationsDe extends AppLocalizations {
   String get adminHookReasonNone => 'Der Server nennt keinen Grund.';
 
   @override
+  String adminHookReasonGapRange(int from, int to) {
+    return 'Eine Lücke: die Ereignisse $from bis $to haben das Ereignisprotokoll verlassen, bevor sie zugestellt wurden.';
+  }
+
+  @override
+  String get adminHookReasonRetryMaxAge =>
+      'Ein Ereignis konnte innerhalb der Wiederholungsfrist nicht zugestellt werden.';
+
+  @override
+  String get adminHookReasonMaxPending =>
+      'Vom Server pausiert: zu viele Zustellungen warten.';
+
+  @override
+  String get adminHookReasonUninstalled => 'Die App wurde deinstalliert.';
+
+  @override
   String get adminHookPause => 'Pausieren';
 
   @override

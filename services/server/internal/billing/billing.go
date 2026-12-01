@@ -51,9 +51,10 @@ type Costs interface {
 	// the integer bound of 06.
 	BookRun(ctx context.Context, cmd BookRun) (Booking, error)
 	// ThreadCosts returns the costs of a thread for the principal of ctx (getThreadCosts,
-	// cost.read.thread): per run and per billing mode and currency, with the display rule of 10
-	// section 12.2 applied. Errors: not_found for an unknown or invisible thread, forbidden.
-	ThreadCosts(ctx context.Context, threadID ids.ID) (ThreadCosts, error)
+	// cost.read.thread): one page of the runs and the sums of the whole thread per billing mode
+	// and currency, with the display rule of 10 section 12.2 applied. Errors: not_found for an
+	// unknown or invisible thread, forbidden, cursor_invalid.
+	ThreadCosts(ctx context.Context, q ThreadCostsQuery) (ThreadCosts, error)
 	// Totals returns the valid sums of one level per billing mode and currency (design note 7),
 	// ordered by billing mode, then currency.
 	//
@@ -282,13 +283,25 @@ type RunCost struct {
 	Unpriced bool
 }
 
+// ThreadCostsQuery is the input of Costs.ThreadCosts: the thread and the page of its runs.
+type ThreadCostsQuery struct {
+	ThreadID ids.ID
+	// Cursor is the opaque position ("" for the first page); Limit the page size (0 is
+	// api.page_size_default, larger values are capped at api.page_size_max).
+	Cursor string
+	Limit  int
+}
+
 // ThreadCosts is the result of Costs.ThreadCosts (schema CostBreakdown).
 type ThreadCosts struct {
 	ThreadID ids.ID
-	// Totals are the sums per billing mode and currency with the display rule applied.
+	// Totals are the sums of the whole thread per billing mode and currency with the display
+	// rule applied.
 	Totals []CostTotal
-	// Runs are the runs with at least one valid entry, by run id ascending.
+	// Runs are one page of the runs with at least one valid entry, by run id ascending.
 	Runs []RunCost
+	// NextCursor continues after Runs; empty on the last page.
+	NextCursor string
 }
 
 // Level is the grouping of a TotalsQuery.

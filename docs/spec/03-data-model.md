@@ -2394,12 +2394,16 @@ section 4.2). Module: `apps`.
 | `created_by` | `uuid` | no | | |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `disabled_at` | `timestamptz` | yes | | |
+| `state_cause` | `text` | yes | | why the server set the current `state`: `gone`, `max_consecutive_failures`, `retry_max_age`, `gap`, `app_uninstalled` (to `disabled`) or `max_pending` (to `paused`); NULL after the owner's pause or resume ([../api/webhooks.md](../api/webhooks.md), section 5 point 6) |
+| `gap_from_seq` | `bigint` | yes | | first lost global sequence of the cause `gap` |
+| `gap_to_seq` | `bigint` | yes | | last lost global sequence of the cause `gap` |
 
 PK: `id`. FK: `app_installation_id` -> `app_installations(id)` ON DELETE CASCADE; `agent_id` ->
 `agents(principal_id)` ON DELETE CASCADE; `signing_key_kid` -> `server_signing_keys(kid)` ON
 DELETE RESTRICT; `created_by` -> `principals(id)` ON DELETE RESTRICT.
 Checks: exactly one of `app_installation_id` and `agent_id` is set; `hmac_enabled OR
-hmac_generation = 0`. Indexes: `(state)` for the delivery worker; `(agent_id) WHERE agent_id IS NOT
+hmac_generation = 0`; `state_cause` NULL or one of its values, `gap_from_seq` and `gap_to_seq`
+set together and only with `state_cause = 'gap'`. Indexes: `(state)` for the delivery worker; `(agent_id) WHERE agent_id IS NOT
 NULL`. Retention: `config`.
 
 #### `webhook_deliveries`

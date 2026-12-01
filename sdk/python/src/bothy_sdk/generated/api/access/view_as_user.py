@@ -83,7 +83,8 @@ def sync_detailed(
 
      Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and
     the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible
-    (SR6). In M1 the view lives only within this request (07, 9.2).
+    (SR6). A snapshot: the view lives only within this request and is never stored on a session; the
+    console stores a view with `startViewAs` (07, 9.2).
 
     Args:
         user_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -116,7 +117,8 @@ def sync(
 
      Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and
     the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible
-    (SR6). In M1 the view lives only within this request (07, 9.2).
+    (SR6). A snapshot: the view lives only within this request and is never stored on a session; the
+    console stores a view with `startViewAs` (07, 9.2).
 
     Args:
         user_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -144,7 +146,8 @@ async def asyncio_detailed(
 
      Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and
     the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible
-    (SR6). In M1 the view lives only within this request (07, 9.2).
+    (SR6). A snapshot: the view lives only within this request and is never stored on a session; the
+    console stores a view with `startViewAs` (07, 9.2).
 
     Args:
         user_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.
@@ -175,7 +178,8 @@ async def asyncio(
 
      Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and
     the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible
-    (SR6). In M1 the view lives only within this request (07, 9.2).
+    (SR6). A snapshot: the view lives only within this request and is never stored on a session; the
+    console stores a view with `startViewAs` (07, 9.2).
 
     Args:
         user_id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

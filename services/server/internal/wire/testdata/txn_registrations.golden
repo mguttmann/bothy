@@ -9,6 +9,7 @@ subscribe chat.ThreadMoved -> sync github.com/OWNER/bothy/services/server/intern
 subscribe chat.ThreadMoved -> files github.com/OWNER/bothy/services/server/internal/files/app.(*Subscribers).OnThreadMoved-fm
 subscribe chat.ChannelArchived -> notify github.com/OWNER/bothy/services/server/internal/notify/app.(*Subscribers).OnChannelArchived-fm
 subscribe chat.SpaceArchived -> notify github.com/OWNER/bothy/services/server/internal/notify/app.(*Subscribers).OnSpaceArchived-fm
+subscribe chat.ContentPurged -> notify github.com/OWNER/bothy/services/server/internal/notify/app.(*Subscribers).OnContentPurged-fm
 subscribe messaging.MessagePosted -> runs github.com/OWNER/bothy/services/server/internal/runs/app.(*Acceptor).OnMessagePosted-fm
 subscribe messaging.MessagePosted -> notify github.com/OWNER/bothy/services/server/internal/notify/app.(*Subscribers).OnMessagePosted-fm
 subscribe chat.ChannelArchived -> apps github.com/OWNER/bothy/services/server/internal/apps/app.(*ArchiveSubscriber).OnChannelArchived-fm

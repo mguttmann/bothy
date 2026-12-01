@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/notify/adapters/fakepush"
 	notifyjobs "github.com/OWNER/bothy/services/server/internal/notify/adapters/jobs"
@@ -248,4 +249,41 @@ func TestBadgeSync(t *testing.T) {
 	w.consume()
 	w.badgeSyncsDue()
 	w.wantSyncCall(w.fcm, w.sam, w.samPhone.Registration, 0, 0, own)
+}
+
+// TestPurgedThreadDropsFollowRows (D-DEL-SRV-10 c, AUD-PKG-Q11-server-contract-api): the row the
+// automatic following wrote for Alex's thread stays while it is only marked deleted and goes,
+// with notification_pref.updated deleted, when the purge of the thread finishes.
+func TestPurgedThreadDropsFollowRows(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	th, _ := w.createThread("alex", w.allgemein, "Release notes")
+	rows := func() int64 {
+		return w.count(`SELECT count(*) FROM notification_preferences WHERE target_kind = 'thread' AND target_id = $1`, th.String())
+	}
+	if n := rows(); n != 1 {
+		t.Fatalf("%d follow rows after the first message, want 1", n)
+	}
+	// The deletion as thread.delete stores it (this world binds no file and session counters for
+	// the REST answer); the purge job then finds the thread due.
+	w.sql(`UPDATE threads SET deleted_at = $3, deleted_by = $2 WHERE id = $1`, th.String(), w.alex.String(), w.clk.Now())
+	if n := rows(); n != 1 {
+		t.Fatalf("%d follow rows while the deletion can be undone, want 1", n)
+	}
+	w.clk.Advance(time.Hour)
+	due, err := w.chat.DuePurges(context.Background(), 10)
+	must(t, err)
+	if !slices.ContainsFunc(due, func(p chat.PurgeTarget) bool { return p.ID == th }) {
+		t.Fatalf("the thread is not due: %+v", due)
+	}
+	for _, p := range due {
+		must(t, w.chat.FinishPurge(context.Background(), p))
+	}
+	if n := rows(); n != 0 {
+		t.Fatalf("%d follow rows after the purge, want 0", n)
+	}
+	if n := w.count(`SELECT count(*) FROM event_log WHERE type = 'notification_pref.updated' AND payload->>'deleted' = 'true'
+		AND payload->'preference'->>'target_id' = $1`, th.String()); n != 1 {
+		t.Fatalf("%d deleted events, want 1", n)
+	}
 }

@@ -339,6 +339,18 @@ mixin FakeAccess {
     ]);
   }
 
+  /// The stored view of [userId] (`startViewAs`): the snapshot, recorded as `startViewAs`.
+  Future<ViewAsResult> startViewAs(
+    String userId, {
+    required String purpose,
+  }) async {
+    await change('startViewAs', userId, purpose);
+    return snapshots[userId] ??
+        (throw const SelfActionFailed(
+          ApiProblem(status: 404, code: 'not_found'),
+        ));
+  }
+
   /// The snapshot of [userId].
   Future<ViewAsResult> viewAs(String userId, {required String purpose}) async {
     await change('viewAs', userId, purpose);

@@ -291,7 +291,8 @@ func (sc *Scenario) console(method, path string, body []byte) harness.Response {
 	return resp
 }
 
-// consoleSteps drives the console operations of the owner: the session, view-as and its end,
+// consoleSteps drives the console operations of the owner: the session, the view-as snapshot,
+// the stored view and its end,
 // a step-up with the password and one through the fake provider (the owner's identity was linked
 // in oidc), and the logout.
 func (sc *Scenario) consoleSteps(p *IDP, prov string) {
@@ -318,6 +319,8 @@ func (sc *Scenario) consoleSteps(p *IDP, prov string) {
 	b, _ := json.Marshal(map[string]any{"challenge_id": challenge(), "password": sc.owner.password, "totp_code": sc.code(sc.owner)})
 	want(sc.console(http.MethodPost, "/auth/step-up/password", b), http.StatusOK, "stepUpWithPassword")
 	want(sc.console(http.MethodGet, "/users/"+sc.W.People["Alex"].PrincipalID+"/view-as", nil), http.StatusOK, "viewAsUser")
+	view, _ := json.Marshal(map[string]any{"user_id": sc.W.People["Alex"].PrincipalID})
+	want(sc.console(http.MethodPost, "/console/session/view-as", view), http.StatusOK, "startViewAs")
 	want(sc.console(http.MethodDelete, "/console/session/view-as", nil), http.StatusNoContent, "endViewAs")
 	t, _ := sc.T.(*testing.T)
 	if t != nil && prov != "" {

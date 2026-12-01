@@ -1559,6 +1559,69 @@ paths:
           $ref: '#/components/responses/Error'
 
   /console/session/view-as:
+    post:
+      operationId: startViewAs
+      summary: Start the stored view as person
+      tags: [Auth]
+      description: 'Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).'
+      x-authz-action: access.view_as
+      x-rate-limit-class: rl.admin
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/ConsoleRequest'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ViewAsStart'
+            examples:
+              default:
+                summary: Request
+                value:
+                  user_id: 0192f4a0-7b1c-7f89-8d6b-6960453241bc
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Correlation-Id:
+              $ref: '#/components/headers/Correlation-Id'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewAsSnapshot'
+              examples:
+                default:
+                  summary: Response
+                  value:
+                    user:
+                      id: 0192f4a0-7b1c-7f89-8d6b-6960453241bc
+                      kind: user
+                      handle: alex
+                      display_name: Alex
+                    expires_at: '2026-10-10T09:45:00.000Z'
+                    spaces: []
+                    channels: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
     delete:
       operationId: endViewAs
       summary: End the stored view as person
@@ -2957,7 +3020,7 @@ paths:
       operationId: viewAsUser
       summary: See the instance as a person sees it
       tags: [Access]
-      description: 'Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person''s direct messages stay invisible (SR6). In M1 the view lives only within this request (07, 9.2).'
+      description: 'Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person''s direct messages stay invisible (SR6). A snapshot: the view lives only within this request and is never stored on a session; the console stores a view with `startViewAs` (07, 9.2).'
       x-authz-action: access.view_as
       x-rate-limit-class: rl.admin
       parameters:
@@ -8120,6 +8183,8 @@ paths:
       operationId: listMyDms
       summary: List own direct message channels
       tags: [Channels]
+      description: 'Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.'
+      x-availability: later
       x-authz-action: channel.read
       x-rate-limit-class: rl.read
       responses:
@@ -8171,8 +8236,10 @@ paths:
       summary: Open a direct message channel
       tags: [Channels]
       description: |-
-        Returns the existing channel with 200 when the same participants already have one. 403
-        `feature_disabled` when `dm.enabled` is off.
+        Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+        Once served, it returns the existing channel with 200 when the same participants already
+        have one and answers 403 `feature_disabled` while `dm.enabled` is off.
+      x-availability: later
       x-authz-action: dm.create
       x-rate-limit-class: rl.write
       parameters:
@@ -8236,6 +8303,8 @@ paths:
       operationId: leaveDm
       summary: Leave a direct message channel
       tags: [Channels]
+      description: 'Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.'
+      x-availability: later
       x-authz-action: dm.leave
       x-rate-limit-class: rl.write
       parameters:
@@ -9701,12 +9770,14 @@ paths:
     get:
       operationId: getThreadCosts
       summary: Costs of a thread per run
-      description: 'Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.'
+      description: 'Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run and summed per billing mode and currency without conversion. `runs` is one page by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last page); `totals` always sum the whole thread and are the same on every page. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.'
       tags: [Stats]
       x-authz-action: cost.read.thread
       x-rate-limit-class: rl.read
       parameters:
       - $ref: '#/components/parameters/ThreadIdPath'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: OK.
@@ -12865,11 +12936,16 @@ paths:
       operationId: listMyNotificationPreferences
       summary: List notification levels
       description: >-
-        The caller's own levels, ordered by target kind, then target id. Only targets the caller can still
-        read are listed; rows on targets the caller lost stay stored and appear again when the right returns.
+        One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as
+        every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller lost
+        stay stored and appear again when the right returns. The rows of a deleted space, channel or thread
+        go when its content is purged.
       tags: [Preferences]
       x-authz-action: settings.read
       x-rate-limit-class: rl.read
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: OK.
@@ -12893,6 +12969,8 @@ paths:
                       target_id: 0192f4a0-7b1c-7fd5-831e-d4370e087874
                       level: all
                       version: 3
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -28747,12 +28825,15 @@ components:
           $ref: '#/components/schemas/Timestamp'
     NotificationPreferenceList:
       type: object
+      description: One page. `next_cursor` is absent on the last page.
       required: [items]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/NotificationPreference'
+        next_cursor:
+          $ref: '#/components/schemas/Cursor'
     QuietHoursRule:
       type: object
       required: [id, weekdays, start_local, end_local, enabled, version]
@@ -29917,9 +29998,11 @@ components:
             $ref: '#/components/schemas/CostTotal'
         runs:
           type: array
-          description: Runs of the thread with at least one valid cost entry, by `run_id` ascending.
+          description: One page of the runs of the thread with at least one valid cost entry, by `run_id` ascending.
           items:
             $ref: '#/components/schemas/RunCost'
+        next_cursor:
+          $ref: '#/components/schemas/Cursor'
     CostTotal:
       type: object
       required: [billing_mode, amount_micros, currency, is_estimate]
@@ -30589,6 +30672,18 @@ components:
           $ref: '#/components/schemas/Timestamp'
         disabled_at:
           $ref: '#/components/schemas/Timestamp'
+        state_cause:
+          type: string
+          enum: [gone, max_consecutive_failures, retry_max_age, gap, max_pending, app_uninstalled]
+          description: 'Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.'
+        gap_from_seq:
+          type: integer
+          format: int64
+          description: First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
+        gap_to_seq:
+          type: integer
+          format: int64
+          description: Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
     WebhookSubscriptionCreate:
       type: object
       additionalProperties: false
@@ -31504,6 +31599,14 @@ components:
           type: integer
           enum: [1, 2]
           description: Extends `due_at` once by one or two calendar months (Art. 12(3) GDPR). Accepted only before the original `due_at`; a second extension or one after the deadline is `409 conflict` with reason `extension_not_allowed`.
+    ViewAsStart:
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      description: The person whose view `startViewAs` stores on the console session.
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Uuid'
     ViewAsSnapshot:
       type: object
       description: Read-only view of what a person can see, for owners (07, 9.2). Direct messages never appear.
@@ -35972,7 +36075,7 @@ components:
     TerminalSessionOpen:
       type: object
       additionalProperties: false
-      required: [profile, cols, rows, client_ephemeral_key_hash]
+      required: [profile, client_ephemeral_key_hash]
       properties:
         profile:
           type: string
@@ -35985,10 +36088,20 @@ components:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         rows:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         client_ephemeral_key_hash:
           type: string
           pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'
@@ -36000,16 +36113,26 @@ components:
     TerminalSessionAttach:
       type: object
       additionalProperties: false
-      required: [cols, rows, client_ephemeral_key_hash]
+      required: [client_ephemeral_key_hash]
       properties:
         cols:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         rows:
           type: integer
           minimum: 1
           maximum: 65535
+          deprecated: true
+          x-deprecated-since: 0.2.0
+          x-deprecated-at: '2026-11-30'
+          x-sunset: '2027-06-01'
+          description: 'Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.'
         client_ephemeral_key_hash:
           type: string
           pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'

@@ -191,6 +191,37 @@ func ScenarioUpdateWebhookSubscription(t *testing.T) {
 	w.Want(o.Call(http.MethodPatch, path(ids.New()), `{"state":"paused"}`, Idem()...), http.StatusNotFound, "not_found")
 }
 
+// ScenarioListWebhookSubscriptionsBound (06 section 6 item 6, AUD-PKG-Q11-server-contract-api):
+// the unpaginated lists of the subscriptions of an app and of an agent answer at most
+// api.page_size_max (3 in this world) rows, the oldest first.
+func ScenarioListWebhookSubscriptionsBound(t *testing.T) {
+	t.Parallel()
+	w := NewWorld(t)
+	o, app := w.InstallTracker()
+	agent := w.Agent("lotse")
+	var appSubs, agentSubs []string
+	for range 4 {
+		appSubs = append(appSubs, SubscriptionID(w.Subscribe(o, app, false)).String())
+		w.Clk.Advance(time.Second)
+		agentSubs = append(agentSubs, SubscriptionID(w.SubscribeAgent(o, agent, "message.created")).String())
+		w.Clk.Advance(time.Second)
+	}
+	for _, c := range []struct {
+		path string
+		want []string
+	}{{webhooksPath(app), appSubs[:3]}, {agentWebhooksPath(agent), agentSubs[:3]}} {
+		m := w.Want(o.Call(http.MethodGet, c.path, ""), http.StatusOK, "")
+		items, _ := m["items"].([]any)
+		got := make([]string, 0, len(items))
+		for _, it := range items {
+			got = append(got, it.(map[string]any)["id"].(string))
+		}
+		if !slices.Equal(got, c.want) {
+			t.Fatalf("%s: %v, want the oldest three %v", c.path, got, c.want)
+		}
+	}
+}
+
 // ScenarioDeleteWebhookSubscription (M2-26 design note 2 c): 204, the deliveries go, a second delete
 // is 404, one audit entry.
 func ScenarioDeleteWebhookSubscription(t *testing.T) {

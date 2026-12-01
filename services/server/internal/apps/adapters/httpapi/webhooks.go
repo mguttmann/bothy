@@ -179,6 +179,14 @@ func subscriptionREST(s apps.Subscription) rest.WebhookSubscription {
 		at := millis(s.DisabledAt)
 		out.DisabledAt = &at
 	}
+	if s.StateCause != "" {
+		cause := rest.WebhookSubscriptionStateCause(s.StateCause)
+		out.StateCause = &cause
+	}
+	if s.GapFromSeq != 0 && s.GapToSeq != 0 {
+		from, to := s.GapFromSeq, s.GapToSeq
+		out.GapFromSeq, out.GapToSeq = &from, &to
+	}
 	return out
 }
 

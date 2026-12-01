@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -118,6 +119,34 @@ func (r *Repository) Preferences(ctx context.Context, user ids.ID) ([]notify.Pre
 	rows, err := r.read(ctx).ListPreferences(ctx, uuid(user))
 	if err != nil {
 		return nil, failed(err, "listing notification preferences")
+	}
+	out := make([]notify.Preference, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, preference(row))
+	}
+	return out, nil
+}
+
+// PreferencesAfter implements app.Store.
+func (r *Repository) PreferencesAfter(ctx context.Context, user ids.ID, after notify.Target, limit int) ([]notify.Preference, error) {
+	rows, err := r.read(ctx).ListPreferencesAfter(ctx, sqlcgen.ListPreferencesAfterParams{UserID: uuid(user), AfterKind: after.Kind,
+		AfterID: pgtype.UUID{Bytes: after.ID, Valid: true}, RowLimit: int32(min(limit, math.MaxInt32))}) //nolint:gosec // G115: bounded by MaxInt32 above
+	if err != nil {
+		return nil, failed(err, "listing notification preferences")
+	}
+	out := make([]notify.Preference, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, preference(row))
+	}
+	return out, nil
+}
+
+// PreferencesOfTargets implements app.Store.
+func (r *Repository) PreferencesOfTargets(ctx context.Context, user ids.ID, threads, channels, spaces []ids.ID) ([]notify.Preference, error) {
+	rows, err := r.read(ctx).PreferencesOfTargets(ctx, sqlcgen.PreferencesOfTargetsParams{UserID: uuid(user), ThreadIds: uuids(threads),
+		ChannelIds: uuids(channels), SpaceIds: uuids(spaces)})
+	if err != nil {
+		return nil, failed(err, "reading notification preferences of targets")
 	}
 	out := make([]notify.Preference, 0, len(rows))
 	for _, row := range rows {

@@ -9,6 +9,521 @@ import (
 	"net/http"
 )
 
+type CreateExtensionSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TokenResponse
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateExtensionSessionResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CreateExtensionSessionResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *CreateExtensionSessionResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *CreateExtensionSessionResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *CreateExtensionSessionResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *CreateExtensionSessionResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *CreateExtensionSessionResponseDefaultHeaders
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateExtensionSessionResponse) GetJSON201() *TokenResponse {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateExtensionSessionResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateExtensionSessionResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateExtensionSessionResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateExtensionSessionResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CreateExtensionSessionResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateExtensionSessionResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateExtensionSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateExtensionSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateExtensionSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateExtensionSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListMySettingsResponse200Headers the declared response headers of an HTTP 200 response for ListMySettings
+type ListMySettingsResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// ListMySettingsResponse401Headers the declared response headers of an HTTP 401 response for ListMySettings
+type ListMySettingsResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// ListMySettingsResponse403Headers the declared response headers of an HTTP 403 response for ListMySettings
+type ListMySettingsResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// ListMySettingsResponse429Headers the declared response headers of an HTTP 429 response for ListMySettings
+type ListMySettingsResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// ListMySettingsResponseDefaultHeaders the declared response headers of an HTTP default response for ListMySettings
+type ListMySettingsResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type ListMySettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserSettingList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListMySettingsResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListMySettingsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListMySettingsResponse403Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListMySettingsResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListMySettingsResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMySettingsResponse) GetJSON200() *UserSettingList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMySettingsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMySettingsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListMySettingsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMySettingsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMySettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMySettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMySettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMySettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteMySettingResponse204Headers the declared response headers of an HTTP 204 response for DeleteMySetting
+type DeleteMySettingResponse204Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// DeleteMySettingResponse400Headers the declared response headers of an HTTP 400 response for DeleteMySetting
+type DeleteMySettingResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteMySettingResponse401Headers the declared response headers of an HTTP 401 response for DeleteMySetting
+type DeleteMySettingResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// DeleteMySettingResponse403Headers the declared response headers of an HTTP 403 response for DeleteMySetting
+type DeleteMySettingResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteMySettingResponse404Headers the declared response headers of an HTTP 404 response for DeleteMySetting
+type DeleteMySettingResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// DeleteMySettingResponse429Headers the declared response headers of an HTTP 429 response for DeleteMySetting
+type DeleteMySettingResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// DeleteMySettingResponseDefaultHeaders the declared response headers of an HTTP default response for DeleteMySetting
+type DeleteMySettingResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type DeleteMySettingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *DeleteMySettingResponse204Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteMySettingResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *DeleteMySettingResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *DeleteMySettingResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteMySettingResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *DeleteMySettingResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *DeleteMySettingResponseDefaultHeaders
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteMySettingResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteMySettingResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteMySettingResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteMySettingResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r DeleteMySettingResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteMySettingResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteMySettingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteMySettingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteMySettingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteMySettingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// PutMySettingResponse200Headers the declared response headers of an HTTP 200 response for PutMySetting
+type PutMySettingResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// PutMySettingResponse400Headers the declared response headers of an HTTP 400 response for PutMySetting
+type PutMySettingResponse400Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutMySettingResponse401Headers the declared response headers of an HTTP 401 response for PutMySetting
+type PutMySettingResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// PutMySettingResponse403Headers the declared response headers of an HTTP 403 response for PutMySetting
+type PutMySettingResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutMySettingResponse404Headers the declared response headers of an HTTP 404 response for PutMySetting
+type PutMySettingResponse404Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// PutMySettingResponse429Headers the declared response headers of an HTTP 429 response for PutMySetting
+type PutMySettingResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// PutMySettingResponseDefaultHeaders the declared response headers of an HTTP default response for PutMySetting
+type PutMySettingResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
+type PutMySettingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserSetting
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *PutMySettingResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *PutMySettingResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *PutMySettingResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *PutMySettingResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *PutMySettingResponse404Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *PutMySettingResponse429Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *PutMySettingResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutMySettingResponse) GetJSON200() *UserSetting {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutMySettingResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PutMySettingResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutMySettingResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutMySettingResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r PutMySettingResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutMySettingResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutMySettingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutMySettingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutMySettingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutMySettingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetMySidebarResponse200Headers the declared response headers of an HTTP 200 response for GetMySidebar
+type GetMySidebarResponse200Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+}
+
+// GetMySidebarResponse401Headers the declared response headers of an HTTP 401 response for GetMySidebar
+type GetMySidebarResponse401Headers struct {
+	CorrelationId   *CorrelationId
+	DPoPNonce       *string
+	SetCookie       *string
+	WWWAuthenticate *string
+}
+
+// GetMySidebarResponse403Headers the declared response headers of an HTTP 403 response for GetMySidebar
+type GetMySidebarResponse403Headers struct {
+	CorrelationId *CorrelationId
+}
+
+// GetMySidebarResponse429Headers the declared response headers of an HTTP 429 response for GetMySidebar
+type GetMySidebarResponse429Headers struct {
+	CorrelationId   *CorrelationId
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
+}
+
+// GetMySidebarResponseDefaultHeaders the declared response headers of an HTTP default response for GetMySidebar
+type GetMySidebarResponseDefaultHeaders struct {
+	CorrelationId *CorrelationId
+}
+
 type GetMySidebarResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -21340,6 +21855,8 @@ func (c *ClientWithResponses) CreateIncomingWebhookWithResponse(ctx context.Cont
 
 // LeaveDmWithResponse Leave a direct message channel
 //
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /channels/{channel_id}/leave (the `LeaveDm` operationId).
@@ -22147,6 +22664,36 @@ func (c *ClientWithResponses) EndViewAsWithResponse(ctx context.Context, params 
 	return ParseEndViewAsResponse(rsp)
 }
 
+// StartViewAsWithBodyWithResponse Start the stored view as person
+//
+// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
+func (c *ClientWithResponses) StartViewAsWithBodyWithResponse(ctx context.Context, params *StartViewAsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartViewAsResponse, error) {
+	rsp, err := c.StartViewAsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartViewAsResponse(rsp)
+}
+
+// StartViewAsWithResponse Start the stored view as person
+//
+// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /console/session/view-as (the `StartViewAs` operationId).
+func (c *ClientWithResponses) StartViewAsWithResponse(ctx context.Context, params *StartViewAsParams, body StartViewAsJSONRequestBody, reqEditors ...RequestEditorFn) (*StartViewAsResponse, error) {
+	rsp, err := c.StartViewAs(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartViewAsResponse(rsp)
+}
+
 // ListCostEstimatesWithResponse Cost estimates per run for reconciliation
 //
 // For the reconciliation app with scope `costs:reconcile` and for owners in a session, without step-up (05, R-AZ-28). One item per run of the given agents with cost entries of mode `organization` whose `occurred_at` lies in the range, sorted by `run_id`; runs whose entries in the range mix currencies are left out. Entries of mode `personal` never appear (03 `cost_entries`). Items name no channel, thread or content; the list is evaluated on the instance and not filtered by visible channels (06, 4 point 2).
@@ -22329,8 +22876,9 @@ func (c *ClientWithResponses) RevokeDeviceWithResponse(ctx context.Context, devi
 
 // CreateDmWithBodyWithResponse Open a direct message channel
 //
-// Returns the existing channel with 200 when the same participants already have one. 403
-// `feature_disabled` when `dm.enabled` is off.
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+// Once served, it returns the existing channel with 200 when the same participants already
+// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -22345,8 +22893,9 @@ func (c *ClientWithResponses) CreateDmWithBodyWithResponse(ctx context.Context, 
 
 // CreateDmWithResponse Open a direct message channel
 //
-// Returns the existing channel with 200 when the same participants already have one. 403
-// `feature_disabled` when `dm.enabled` is off.
+// Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+// Once served, it returns the existing channel with 200 when the same participants already
+// have one and answers 403 `feature_disabled` while `dm.enabled` is off.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23217,285 +23766,4 @@ func (c *ClientWithResponses) UpdateHostWithBodyWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseUpdateHostResponse(rsp)
-}
-
-// UpdateHostWithResponse Change name or assignee of a host
-//
-// A new `assigned_user_id` ends the sessions of people who no longer qualify under SR10 (`access_revoked`). `add_session_users` assigns own session users (ruling T12; a taken name gives `409 conflict` with `reason: session_user_taken`, a name the host does not report in `reported_session_users` gives `400 validation_failed` with `errors[].code` `session_user_not_on_host`; the owner account of the host needs `owner_account: true` and only an active owner may assign it, only to himself, otherwise `403 forbidden` with `reason: owner_account_owner_only`, ADR 0073); `revoke_session_users` ends the assignment of the listed people, ends their sessions on the host (`access_revoked`) and keeps the name taken (24 section 2.2). Needs step-up.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /hosts/{host_id} (the `UpdateHost` operationId).
-func (c *ClientWithResponses) UpdateHostWithResponse(ctx context.Context, hostId HostIdPath, params *UpdateHostParams, body UpdateHostJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHostResponse, error) {
-	rsp, err := c.UpdateHost(ctx, hostId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateHostResponse(rsp)
-}
-
-// DisableComputerDeviceWithResponse Switch the computer enablement of a host off
-//
-// Any active owner in a session switches the enablement of a host off, from any device, without step-up (docs/spec/27-computer-use.md 4 item 4). The server stores the reported generation as the disabled generation, ends the host's computer session with `device_disabled` in the same transaction and sends `computer.disable` over the control connection; the host stays unlisted until a new local switch-on raises the generation. A host without a reported helper answers unchanged. Switching on is no operation of the API. Audited.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/computer/disable (the `DisableComputerDevice` operationId).
-func (c *ClientWithResponses) DisableComputerDeviceWithResponse(ctx context.Context, hostId HostIdPath, params *DisableComputerDeviceParams, reqEditors ...RequestEditorFn) (*DisableComputerDeviceResponse, error) {
-	rsp, err := c.DisableComputerDevice(ctx, hostId, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDisableComputerDeviceResponse(rsp)
-}
-
-// ConfirmHostWithBodyWithResponse Confirm the fingerprint and declare the LLM login
-//
-// The owner types the first `terminal.fingerprint_confirm_chars` characters shown by `bothy-host pair`, without separators, case-insensitive; a prefix of another length or with a character outside the Crockford alphabet (also `I`, `L`, `O`, `U`) gives `400 validation_failed` with `errors[].code` `invalid_format` and does not count. A mismatch gives `409 fingerprint_mismatch` with `attempts_remaining`; the failure counter is not part of `Host`, so `version` and the `If-Match` stay. After `terminal.fingerprint_max_attempts` failures the host falls back to `pairing` without keys (`attempts_remaining` `0`), and a new pairing code is needed. A failed attempt counts also under an `Idempotency-Key`; its replay returns the stored `409`. I6 is checked in the same transaction (`409 i6_violation`). `session_users` assigns each person their own session user on this host (ruling T12, 24 section 2.2); a name that belongs or belonged to another person on this host, or a second valid assignment of one person, gives `409 conflict` with `reason: session_user_taken`; a name the host did not report (`reported_session_users`) gives `400 validation_failed` with `errors[].code` `session_user_not_on_host`, and nothing is stored. The owner account of the host (`owner_account` in `reported_session_users`, ADR 0073) needs `owner_account: true` and only an active owner may assign it, only to himself (`403 forbidden` with `reason: owner_account_owner_only`). Without an assignment a person gets no terminal there (SR12). Needs step-up.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/confirm (the `ConfirmHost` operationId).
-func (c *ClientWithResponses) ConfirmHostWithBodyWithResponse(ctx context.Context, hostId HostIdPath, params *ConfirmHostParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmHostResponse, error) {
-	rsp, err := c.ConfirmHostWithBody(ctx, hostId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseConfirmHostResponse(rsp)
-}
-
-// ConfirmHostWithResponse Confirm the fingerprint and declare the LLM login
-//
-// The owner types the first `terminal.fingerprint_confirm_chars` characters shown by `bothy-host pair`, without separators, case-insensitive; a prefix of another length or with a character outside the Crockford alphabet (also `I`, `L`, `O`, `U`) gives `400 validation_failed` with `errors[].code` `invalid_format` and does not count. A mismatch gives `409 fingerprint_mismatch` with `attempts_remaining`; the failure counter is not part of `Host`, so `version` and the `If-Match` stay. After `terminal.fingerprint_max_attempts` failures the host falls back to `pairing` without keys (`attempts_remaining` `0`), and a new pairing code is needed. A failed attempt counts also under an `Idempotency-Key`; its replay returns the stored `409`. I6 is checked in the same transaction (`409 i6_violation`). `session_users` assigns each person their own session user on this host (ruling T12, 24 section 2.2); a name that belongs or belonged to another person on this host, or a second valid assignment of one person, gives `409 conflict` with `reason: session_user_taken`; a name the host did not report (`reported_session_users`) gives `400 validation_failed` with `errors[].code` `session_user_not_on_host`, and nothing is stored. The owner account of the host (`owner_account` in `reported_session_users`, ADR 0073) needs `owner_account: true` and only an active owner may assign it, only to himself (`403 forbidden` with `reason: owner_account_owner_only`). Without an assignment a person gets no terminal there (SR12). Needs step-up.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/confirm (the `ConfirmHost` operationId).
-func (c *ClientWithResponses) ConfirmHostWithResponse(ctx context.Context, hostId HostIdPath, params *ConfirmHostParams, body ConfirmHostJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmHostResponse, error) {
-	rsp, err := c.ConfirmHost(ctx, hostId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseConfirmHostResponse(rsp)
-}
-
-// SetHostLlmCredentialsWithBodyWithResponse Declare the LLM login of a host
-//
-// `personal` needs `credential_holder_id`, a person that is not deleted; `none` and `organization` take none. Fails with `409 i6_violation` (member `conflicts`, one entry per host) if any valid grant on the host names another subject than the holder or a group; switching to `personal` or changing the holder ends the sessions of other people in the same transaction (`close_reason` `i6_violation`, 24, 7.3). A `retired` host answers `409 conflict`. The declaration the host already has answers `200` with the current host, without a new version, an event or a new rights version (audited with `no_change`). Needs step-up and the mandatory `reason`.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /hosts/{host_id}/llm-credentials (the `SetHostLlmCredentials` operationId).
-func (c *ClientWithResponses) SetHostLlmCredentialsWithBodyWithResponse(ctx context.Context, hostId HostIdPath, params *SetHostLlmCredentialsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostLlmCredentialsResponse, error) {
-	rsp, err := c.SetHostLlmCredentialsWithBody(ctx, hostId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetHostLlmCredentialsResponse(rsp)
-}
-
-// SetHostLlmCredentialsWithResponse Declare the LLM login of a host
-//
-// `personal` needs `credential_holder_id`, a person that is not deleted; `none` and `organization` take none. Fails with `409 i6_violation` (member `conflicts`, one entry per host) if any valid grant on the host names another subject than the holder or a group; switching to `personal` or changing the holder ends the sessions of other people in the same transaction (`close_reason` `i6_violation`, 24, 7.3). A `retired` host answers `409 conflict`. The declaration the host already has answers `200` with the current host, without a new version, an event or a new rights version (audited with `no_change`). Needs step-up and the mandatory `reason`.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /hosts/{host_id}/llm-credentials (the `SetHostLlmCredentials` operationId).
-func (c *ClientWithResponses) SetHostLlmCredentialsWithResponse(ctx context.Context, hostId HostIdPath, params *SetHostLlmCredentialsParams, body SetHostLlmCredentialsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostLlmCredentialsResponse, error) {
-	rsp, err := c.SetHostLlmCredentials(ctx, hostId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetHostLlmCredentialsResponse(rsp)
-}
-
-// IssueHostPairingCodeWithBodyWithResponse Issue a new pairing code (re-pairing)
-//
-// Sets the host to `pairing` from `pairing`, `confirming`, `active` or `disabled` (also `duplicate_connection`, whose reason is cleared); `retired` gives `409 invalid_state_transition`. From `confirming`, `active` and `disabled` it drops the stored keys at once; from `active` it ends the sessions (`host_rekeyed`) and closes the connections. Every owner gets `host.updated`, with `key_changed` exactly when stored keys were dropped (24, 3.3); `key_generation` rises at the next `pairHost`. A repeated call issues another code and invalidates the previous one. Needs step-up. The code is a one-time secret: a replay with the same `Idempotency-Key` answers `409 conflict` with `reason` `one_time_secret` instead of repeating it (06, 7).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/pairing-code (the `IssueHostPairingCode` operationId).
-func (c *ClientWithResponses) IssueHostPairingCodeWithBodyWithResponse(ctx context.Context, hostId HostIdPath, params *IssueHostPairingCodeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IssueHostPairingCodeResponse, error) {
-	rsp, err := c.IssueHostPairingCodeWithBody(ctx, hostId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseIssueHostPairingCodeResponse(rsp)
-}
-
-// IssueHostPairingCodeWithResponse Issue a new pairing code (re-pairing)
-//
-// Sets the host to `pairing` from `pairing`, `confirming`, `active` or `disabled` (also `duplicate_connection`, whose reason is cleared); `retired` gives `409 invalid_state_transition`. From `confirming`, `active` and `disabled` it drops the stored keys at once; from `active` it ends the sessions (`host_rekeyed`) and closes the connections. Every owner gets `host.updated`, with `key_changed` exactly when stored keys were dropped (24, 3.3); `key_generation` rises at the next `pairHost`. A repeated call issues another code and invalidates the previous one. Needs step-up. The code is a one-time secret: a replay with the same `Idempotency-Key` answers `409 conflict` with `reason` `one_time_secret` instead of repeating it (06, 7).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/pairing-code (the `IssueHostPairingCode` operationId).
-func (c *ClientWithResponses) IssueHostPairingCodeWithResponse(ctx context.Context, hostId HostIdPath, params *IssueHostPairingCodeParams, body IssueHostPairingCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*IssueHostPairingCodeResponse, error) {
-	rsp, err := c.IssueHostPairingCode(ctx, hostId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseIssueHostPairingCodeResponse(rsp)
-}
-
-// SetHostStateWithBodyWithResponse Disable, enable or retire a host
-//
-// `disabled` and `retired` end all sessions (`host_disabled`, `host_retired`) and close the connections of the host service. `retired` is final. Needs step-up.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/state (the `SetHostState` operationId).
-func (c *ClientWithResponses) SetHostStateWithBodyWithResponse(ctx context.Context, hostId HostIdPath, params *SetHostStateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetHostStateResponse, error) {
-	rsp, err := c.SetHostStateWithBody(ctx, hostId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetHostStateResponse(rsp)
-}
-
-// SetHostStateWithResponse Disable, enable or retire a host
-//
-// `disabled` and `retired` end all sessions (`host_disabled`, `host_retired`) and close the connections of the host service. `retired` is final. Needs step-up.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/state (the `SetHostState` operationId).
-func (c *ClientWithResponses) SetHostStateWithResponse(ctx context.Context, hostId HostIdPath, params *SetHostStateParams, body SetHostStateJSONRequestBody, reqEditors ...RequestEditorFn) (*SetHostStateResponse, error) {
-	rsp, err := c.SetHostState(ctx, hostId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSetHostStateResponse(rsp)
-}
-
-// OpenTerminalSessionWithBodyWithResponse Open a terminal session
-//
-// Needs a fresh, unused step-up (passkey or step-up device key; in the console only a passkey with `userVerification = required`), the `terminal` capability, SR10, SR11 (I6) and SR12 (an own session user on the host whose name the host reports, otherwise 403 `terminal_denied` with `reason: no_session_user`). With a `claude` profile `workdir_index` must point into the caller's own working directories (ruling T13). Consumes the step-up and returns a one-time session token for the Noise handshake (24, 5 and 6.1). The device then connects to `stream_path`.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/terminal/sessions (the `OpenTerminalSession` operationId).
-func (c *ClientWithResponses) OpenTerminalSessionWithBodyWithResponse(ctx context.Context, hostId HostIdPath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenTerminalSessionResponse, error) {
-	rsp, err := c.OpenTerminalSessionWithBody(ctx, hostId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenTerminalSessionResponse(rsp)
-}
-
-// OpenTerminalSessionWithResponse Open a terminal session
-//
-// Needs a fresh, unused step-up (passkey or step-up device key; in the console only a passkey with `userVerification = required`), the `terminal` capability, SR10, SR11 (I6) and SR12 (an own session user on the host whose name the host reports, otherwise 403 `terminal_denied` with `reason: no_session_user`). With a `claude` profile `workdir_index` must point into the caller's own working directories (ruling T13). Consumes the step-up and returns a one-time session token for the Noise handshake (24, 5 and 6.1). The device then connects to `stream_path`.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /hosts/{host_id}/terminal/sessions (the `OpenTerminalSession` operationId).
-func (c *ClientWithResponses) OpenTerminalSessionWithResponse(ctx context.Context, hostId HostIdPath, body OpenTerminalSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenTerminalSessionResponse, error) {
-	rsp, err := c.OpenTerminalSession(ctx, hostId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenTerminalSessionResponse(rsp)
-}
-
-// ListIdentityProvidersWithResponse List identity providers
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /identity-providers (the `ListIdentityProviders` operationId).
-func (c *ClientWithResponses) ListIdentityProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListIdentityProvidersResponse, error) {
-	rsp, err := c.ListIdentityProviders(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListIdentityProvidersResponse(rsp)
-}
-
-// CreateIdentityProviderWithBodyWithResponse Add an identity provider
-//
-// Adds an identity provider (08, 2.6). A `trusted_header` provider that would be enabled (the default) while the public listener is not bound to a loopback address is refused with `409 conflict`, `reason: trusted_header_requires_loopback` and a `hint` naming `server.listen_addr` (08, 2.4 rule 1).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /identity-providers (the `CreateIdentityProvider` operationId).
-func (c *ClientWithResponses) CreateIdentityProviderWithBodyWithResponse(ctx context.Context, params *CreateIdentityProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIdentityProviderResponse, error) {
-	rsp, err := c.CreateIdentityProviderWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateIdentityProviderResponse(rsp)
-}
-
-// CreateIdentityProviderWithResponse Add an identity provider
-//
-// Adds an identity provider (08, 2.6). A `trusted_header` provider that would be enabled (the default) while the public listener is not bound to a loopback address is refused with `409 conflict`, `reason: trusted_header_requires_loopback` and a `hint` naming `server.listen_addr` (08, 2.4 rule 1).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /identity-providers (the `CreateIdentityProvider` operationId).
-func (c *ClientWithResponses) CreateIdentityProviderWithResponse(ctx context.Context, params *CreateIdentityProviderParams, body CreateIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIdentityProviderResponse, error) {
-	rsp, err := c.CreateIdentityProvider(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateIdentityProviderResponse(rsp)
-}
-
-// DeleteIdentityProviderWithResponse Remove an identity provider
-//
-// Fails with `conflict` while identities are linked; disable it instead.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /identity-providers/{provider_id} (the `DeleteIdentityProvider` operationId).
-func (c *ClientWithResponses) DeleteIdentityProviderWithResponse(ctx context.Context, providerId ProviderIdPath, reqEditors ...RequestEditorFn) (*DeleteIdentityProviderResponse, error) {
-	rsp, err := c.DeleteIdentityProvider(ctx, providerId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteIdentityProviderResponse(rsp)
-}
-
-// GetIdentityProviderWithResponse Read an identity provider
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /identity-providers/{provider_id} (the `GetIdentityProvider` operationId).
-func (c *ClientWithResponses) GetIdentityProviderWithResponse(ctx context.Context, providerId ProviderIdPath, reqEditors ...RequestEditorFn) (*GetIdentityProviderResponse, error) {
-	rsp, err := c.GetIdentityProvider(ctx, providerId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetIdentityProviderResponse(rsp)
-}
-
-// UpdateIdentityProviderWithBodyWithResponse Change an identity provider
-//
-// Changes an identity provider; absent members stay. Setting `enabled` to true on a `trusted_header` provider while the public listener is not bound to a loopback address is refused with `409 conflict`, `reason: trusted_header_requires_loopback` and a `hint` naming `server.listen_addr` (08, 2.4 rule 1). Disabling a provider ends the sessions of its identities (08, 3.3).
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /identity-providers/{provider_id} (the `UpdateIdentityProvider` operationId).
-func (c *ClientWithResponses) UpdateIdentityProviderWithBodyWithResponse(ctx context.Context, providerId ProviderIdPath, params *UpdateIdentityProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIdentityProviderResponse, error) {
-	rsp, err := c.UpdateIdentityProviderWithBody(ctx, providerId, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateIdentityProviderResponse(rsp)
-}
-
-// UpdateIdentityProviderWithResponse Change an identity provider
-//
-// Changes an identity provider; absent members stay. Setting `enabled` to true on a `trusted_header` provider while the public listener is not bound to a loopback address is refused with `409 conflict`, `reason: trusted_header_requires_loopback` and a `hint` naming `server.listen_addr` (08, 2.4 rule 1). Disabling a provider ends the sessions of its identities (08, 3.3).
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /identity-providers/{provider_id} (the `UpdateIdentityProvider` operationId).
-func (c *ClientWithResponses) UpdateIdentityProviderWithResponse(ctx context.Context, providerId ProviderIdPath, params *UpdateIdentityProviderParams, body UpdateIdentityProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIdentityProviderResponse, error) {
-	rsp, err := c.UpdateIdentityProvider(ctx, providerId, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateIdentityProviderResponse(rsp)
 }

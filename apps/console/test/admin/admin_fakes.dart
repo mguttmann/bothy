@@ -88,7 +88,7 @@ Map<String, Object?> adminSession({DateTime? viewAsEnds}) => {
 };
 
 /// Registers the read operations of the people list, the owner flag, the spaces of the owner
-/// and the snapshot of `viewAsUser` for Sam on [server].
+/// and the snapshot of `startViewAs` for Sam on [server].
 void adminRoutes(FakeServer server) {
   server.routes['GET /api/v1/users'] = (_) => Answer(200, {
     'items': [
@@ -126,7 +126,7 @@ void adminRoutes(FakeServer server) {
       Answer(200, {
         'items': [_channel(buildsId, engineeringId, 'builds', 'owner')],
       });
-  server.routes['GET /api/v1/users/$samId/view-as'] = (_) => Answer(200, {
+  server.routes['POST /api/v1/console/session/view-as'] = (_) => Answer(200, {
     'user': {
       'id': samId,
       'kind': 'user',

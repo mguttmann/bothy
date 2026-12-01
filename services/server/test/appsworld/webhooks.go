@@ -547,6 +547,9 @@ type SubscriptionRow struct {
 	Generation    int
 	DisabledAt    *time.Time
 	SigningKeyKID string
+	// Cause is state_cause, "" for NULL; GapFrom and GapTo are the lost range, nil for NULL.
+	Cause          string
+	GapFrom, GapTo *int64
 }
 
 // SubscriptionRow returns the row of subscription.
@@ -554,8 +557,8 @@ func (w *World) SubscriptionRow(subscription ids.ID) SubscriptionRow {
 	w.t.Helper()
 	var r SubscriptionRow
 	Must(w.t, w.owner.QueryRow(context.Background(), `SELECT state, consecutive_failures, last_delivered_seq, hmac_generation, disabled_at,
-		signing_key_kid FROM webhook_subscriptions WHERE id = $1`, subscription.String()).Scan(&r.State, &r.Failures, &r.LastSeq, &r.Generation,
-		&r.DisabledAt, &r.SigningKeyKID))
+		signing_key_kid, coalesce(state_cause, ''), gap_from_seq, gap_to_seq FROM webhook_subscriptions WHERE id = $1`, subscription.String()).Scan(
+		&r.State, &r.Failures, &r.LastSeq, &r.Generation, &r.DisabledAt, &r.SigningKeyKID, &r.Cause, &r.GapFrom, &r.GapTo))
 	return r
 }
 

@@ -204,7 +204,7 @@ const (
 )
 
 // applyTransition applies the system event ev to rec in memory (disabled_at on a change to
-// disabled), writes the audit entry of webhook_out.transition in the unit of ctx (R-AZ-27: no
+// disabled; the cause and, for a gap, the lost range as state_cause), writes the audit entry of webhook_out.transition in the unit of ctx (R-AZ-27: no
 // actor, resource the app or the agent) and the warn line; the caller writes rec. A change the rules refuse
 // is no error and changes nothing.
 func (w *WebhookService) applyTransition(ctx context.Context, rec *SubscriptionRecord, ev domain.SubscriptionEvent, fromSeq, toSeq int64) error {
@@ -216,6 +216,10 @@ func (w *WebhookService) applyTransition(ctx context.Context, rec *SubscriptionR
 	rec.State = to
 	if to == domain.SubscriptionDisabled {
 		rec.DisabledAt = w.now()
+	}
+	rec.StateCause, rec.GapFromSeq, rec.GapToSeq = ev.Cause(), 0, 0
+	if ev == domain.EventGap {
+		rec.GapFromSeq, rec.GapToSeq = fromSeq, toSeq
 	}
 	attrs := auditing.Attrs{
 		attrSubscriptionID: auditing.ID(rec.ID), attrFromState: auditing.Code(string(from)), attrToState: auditing.Code(string(to)),

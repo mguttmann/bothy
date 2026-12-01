@@ -117,43 +117,85 @@ func (q *Queries) PriceInUse(ctx context.Context, arg PriceInUseParams) (bool, e
 	return in_use, err
 }
 
-const threadEntries = `-- name: ThreadEntries :many
-SELECT id, run_id, agent_id, thread_id, channel_id, space_id, agent_session_id, billing_mode, provider, model, tokens_in, tokens_out, tokens_cache_read, tokens_cache_write, tokens_cache_write_1h, amount_micros, currency, is_estimate, source, occurred_at, reconciled_at, supersedes_id FROM cost_entries WHERE thread_id = $1 ORDER BY id
+const threadRunCosts = `-- name: ThreadRunCosts :many
+WITH valid AS (
+    SELECT e.id, e.run_id, e.agent_id, e.thread_id, e.channel_id, e.space_id, e.agent_session_id, e.billing_mode, e.provider, e.model, e.tokens_in, e.tokens_out, e.tokens_cache_read, e.tokens_cache_write, e.tokens_cache_write_1h, e.amount_micros, e.currency, e.is_estimate, e.source, e.occurred_at, e.reconciled_at, e.supersedes_id FROM cost_entries e
+    WHERE e.thread_id = $1
+      AND NOT EXISTS (SELECT 1 FROM cost_entries s WHERE s.supersedes_id = e.id)
+), page AS (
+    SELECT DISTINCT v.run_id FROM valid v
+    WHERE $2::uuid IS NULL OR v.run_id > $2::uuid
+    ORDER BY v.run_id
+    LIMIT $3
+)
+SELECT v.run_id, v.currency,
+    (array_agg(v.id ORDER BY v.id))[1]::uuid AS first_id,
+    (array_agg(v.billing_mode ORDER BY v.id))[1]::text AS billing_mode,
+    (array_agg(v.agent_session_id ORDER BY v.id) FILTER (WHERE v.agent_session_id IS NOT NULL))[1]::uuid AS agent_session_id,
+    sum(v.amount_micros)::bigint AS amount_micros,
+    bool_or(v.is_estimate)::boolean AS is_estimate,
+    bool_or(v.source = 'unpriced')::boolean AS unpriced,
+    sum(v.tokens_in)::bigint AS tokens_in,
+    sum(v.tokens_out)::bigint AS tokens_out,
+    sum(v.tokens_cache_read)::bigint AS tokens_cache_read,
+    sum(v.tokens_cache_write)::bigint AS tokens_cache_write,
+    sum(v.tokens_cache_write_1h)::bigint AS tokens_cache_write_1h
+FROM valid v
+JOIN page p ON p.run_id = v.run_id
+GROUP BY v.run_id, v.currency
+ORDER BY v.run_id, v.currency
 `
 
-// Every entry of one thread, superseded ones included, over the index (thread_id).
-func (q *Queries) ThreadEntries(ctx context.Context, threadID pgtype.UUID) ([]CostEntry, error) {
-	rows, err := q.db.Query(ctx, threadEntries, threadID)
+type ThreadRunCostsParams struct {
+	ThreadID pgtype.UUID
+	AfterRun pgtype.UUID
+	RunLimit int32
+}
+
+type ThreadRunCostsRow struct {
+	RunID              pgtype.UUID
+	Currency           string
+	FirstID            pgtype.UUID
+	BillingMode        string
+	AgentSessionID     pgtype.UUID
+	AmountMicros       int64
+	IsEstimate         bool
+	Unpriced           bool
+	TokensIn           int64
+	TokensOut          int64
+	TokensCacheRead    int64
+	TokensCacheWrite   int64
+	TokensCacheWrite1h int64
+}
+
+// One page of the runs of one thread for getThreadCosts (AUD-PKG-Q11-server-contract-api): the
+// valid entries (no other entry supersedes them) summed per run and currency, for at most
+// run_limit runs after after_run (NULL: from the first) by run_id ascending, over the index
+// (thread_id). first_id, billing_mode and agent_session_id are those of the group's first entry by
+// id (the session: of its first entry that has one); unpriced reports an entry of source unpriced.
+func (q *Queries) ThreadRunCosts(ctx context.Context, arg ThreadRunCostsParams) ([]ThreadRunCostsRow, error) {
+	rows, err := q.db.Query(ctx, threadRunCosts, arg.ThreadID, arg.AfterRun, arg.RunLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CostEntry
+	var items []ThreadRunCostsRow
 	for rows.Next() {
-		var i CostEntry
+		var i ThreadRunCostsRow
 		if err := rows.Scan(
-			&i.ID,
 			&i.RunID,
-			&i.AgentID,
-			&i.ThreadID,
-			&i.ChannelID,
-			&i.SpaceID,
-			&i.AgentSessionID,
+			&i.Currency,
+			&i.FirstID,
 			&i.BillingMode,
-			&i.Provider,
-			&i.Model,
+			&i.AgentSessionID,
+			&i.AmountMicros,
+			&i.IsEstimate,
+			&i.Unpriced,
 			&i.TokensIn,
 			&i.TokensOut,
 			&i.TokensCacheRead,
 			&i.TokensCacheWrite,
 			&i.TokensCacheWrite1h,
-			&i.AmountMicros,
-			&i.Currency,
-			&i.IsEstimate,
-			&i.Source,
-			&i.OccurredAt,
-			&i.ReconciledAt,
-			&i.SupersedesID,
 		); err != nil {
 			return nil, err
 		}

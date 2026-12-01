@@ -1305,7 +1305,9 @@ An unknown type ends the session (close code `4104`). Text frames are forbidden 
 connections (`4002`).
 
 Encoding (docs/DECISIONS.md D-M2-38-10): all numbers are big-endian. `start` and `resize`
-carry exactly 4 bytes, first columns, then rows, each 1 to 65535 (as in `TerminalSessionOpen`).
+carry exactly 4 bytes, first columns, then rows, each 1 to 65535. This frame is the only way the
+size reaches the host: the members `cols` and `rows` of `TerminalSessionOpen` and
+`TerminalSessionAttach` are deprecated, optional and ignored by the server.
 `data` carries 1 to 65518 bytes; an empty `data` would count as input without input (6.3). `close`,
 `replay_begin` and `replay_end` carry no content. `exit` carries exactly 4 bytes, a signed 32-bit
 number in two's complement. A frame is at most 65519 bytes long, the largest plaintext of a

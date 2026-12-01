@@ -25,9 +25,9 @@ METHODS = ("get", "put", "post", "patch", "delete", "head", "options")
 
 # Ceilings measured on 2026-11-23; lower them when a change fills gaps, never raise them.
 CEILINGS = {
-    "operations": 159,
-    "schemas": 388,
-    "properties": 979,
+    "operations": 157,
+    "schemas": 387,
+    "properties": 975,
 }
 
 

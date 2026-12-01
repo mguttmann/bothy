@@ -11,18 +11,22 @@ part 'terminal_session_attach.g.dart';
 /// TerminalSessionAttach
 ///
 /// Properties:
-/// * [cols]
-/// * [rows]
+/// * [cols] - Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+/// * [rows] - Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
 /// * [clientEphemeralKeyHash]
 /// * [pinChanged] - Same as in `TerminalSessionOpen`; recorded in the audit entry of `terminal.attach`.
 @BuiltValue()
 abstract class TerminalSessionAttach
     implements Built<TerminalSessionAttach, TerminalSessionAttachBuilder> {
+  /// Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+  @Deprecated('cols has been deprecated')
   @BuiltValueField(wireName: r'cols')
-  int get cols;
+  int? get cols;
 
+  /// Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+  @Deprecated('rows has been deprecated')
   @BuiltValueField(wireName: r'rows')
-  int get rows;
+  int? get rows;
 
   @BuiltValueField(wireName: r'client_ephemeral_key_hash')
   String get clientEphemeralKeyHash;
@@ -62,16 +66,20 @@ class _$TerminalSessionAttachSerializer
     TerminalSessionAttach object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
-    yield r'cols';
-    yield serializers.serialize(
-      object.cols,
-      specifiedType: const FullType(int),
-    );
-    yield r'rows';
-    yield serializers.serialize(
-      object.rows,
-      specifiedType: const FullType(int),
-    );
+    if (object.cols != null) {
+      yield r'cols';
+      yield serializers.serialize(
+        object.cols,
+        specifiedType: const FullType(int),
+      );
+    }
+    if (object.rows != null) {
+      yield r'rows';
+      yield serializers.serialize(
+        object.rows,
+        specifiedType: const FullType(int),
+      );
+    }
     yield r'client_ephemeral_key_hash';
     yield serializers.serialize(
       object.clientEphemeralKeyHash,
@@ -114,15 +122,17 @@ class _$TerminalSessionAttachSerializer
         case r'cols':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(int),
-          ) as int;
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
           result.cols = valueDes;
           break;
         case r'rows':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(int),
-          ) as int;
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
           result.rows = valueDes;
           break;
         case r'client_ephemeral_key_hash':

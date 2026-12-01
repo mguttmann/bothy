@@ -710,6 +710,7 @@ import 'package:api_client/src/generated/model/user_status.dart';
 import 'package:api_client/src/generated/model/user_update.dart';
 import 'package:api_client/src/generated/model/user_updated_event.dart';
 import 'package:api_client/src/generated/model/view_as_snapshot.dart';
+import 'package:api_client/src/generated/model/view_as_start.dart';
 import 'package:api_client/src/generated/model/waiting_run.dart';
 import 'package:api_client/src/generated/model/web_authn_challenge.dart';
 import 'package:api_client/src/generated/model/webhook_delivery.dart';
@@ -1424,6 +1425,7 @@ part 'serializers.g.dart';
   UserUpdate,
   UserUpdatedEvent,
   ViewAsSnapshot,
+  ViewAsStart,
   WaitingRun,
   WebAuthnChallenge,
   WebhookDelivery,

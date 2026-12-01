@@ -13,6 +13,8 @@ class _$CostBreakdown extends CostBreakdown {
   final BuiltList<CostTotal> totals;
   @override
   final BuiltList<RunCost> runs;
+  @override
+  final String? nextCursor;
 
   factory _$CostBreakdown([void Function(CostBreakdownBuilder)? updates]) =>
       (CostBreakdownBuilder()..update(updates))._build();
@@ -21,6 +23,7 @@ class _$CostBreakdown extends CostBreakdown {
     required this.threadId,
     required this.totals,
     required this.runs,
+    this.nextCursor,
   }) : super._();
   @override
   CostBreakdown rebuild(void Function(CostBreakdownBuilder) updates) =>
@@ -35,7 +38,8 @@ class _$CostBreakdown extends CostBreakdown {
     return other is CostBreakdown &&
         threadId == other.threadId &&
         totals == other.totals &&
-        runs == other.runs;
+        runs == other.runs &&
+        nextCursor == other.nextCursor;
   }
 
   @override
@@ -44,6 +48,7 @@ class _$CostBreakdown extends CostBreakdown {
     _$hash = $jc(_$hash, threadId.hashCode);
     _$hash = $jc(_$hash, totals.hashCode);
     _$hash = $jc(_$hash, runs.hashCode);
+    _$hash = $jc(_$hash, nextCursor.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -53,7 +58,8 @@ class _$CostBreakdown extends CostBreakdown {
     return (newBuiltValueToStringHelper(r'CostBreakdown')
           ..add('threadId', threadId)
           ..add('totals', totals)
-          ..add('runs', runs))
+          ..add('runs', runs)
+          ..add('nextCursor', nextCursor))
         .toString();
   }
 }
@@ -75,6 +81,10 @@ class CostBreakdownBuilder
   ListBuilder<RunCost> get runs => _$this._runs ??= ListBuilder<RunCost>();
   set runs(ListBuilder<RunCost>? runs) => _$this._runs = runs;
 
+  String? _nextCursor;
+  String? get nextCursor => _$this._nextCursor;
+  set nextCursor(String? nextCursor) => _$this._nextCursor = nextCursor;
+
   CostBreakdownBuilder() {
     CostBreakdown._defaults(this);
   }
@@ -85,6 +95,7 @@ class CostBreakdownBuilder
       _threadId = $v.threadId;
       _totals = $v.totals.toBuilder();
       _runs = $v.runs.toBuilder();
+      _nextCursor = $v.nextCursor;
       _$v = null;
     }
     return this;
@@ -116,6 +127,7 @@ class CostBreakdownBuilder
             ),
             totals: totals.build(),
             runs: runs.build(),
+            nextCursor: nextCursor,
           );
     } catch (_) {
       late String _$failedField;

@@ -27,22 +27,29 @@ FOR UPDATE OF s;
 UPDATE webhook_subscriptions SET url = @url, event_types = @event_types, signing_key_kid = @signing_key_kid,
     hmac_generation = @hmac_generation, hmac_rotated_at = sqlc.narg(hmac_rotated_at), state = @state,
     consecutive_failures = @consecutive_failures, last_delivered_seq = @last_delivered_seq,
-    disabled_at = sqlc.narg(disabled_at)
+    disabled_at = sqlc.narg(disabled_at), state_cause = sqlc.narg(state_cause), gap_from_seq = sqlc.narg(gap_from_seq),
+    gap_to_seq = sqlc.narg(gap_to_seq)
 WHERE id = @id;
 
 -- name: DeleteSubscription :execrows
 DELETE FROM webhook_subscriptions WHERE id = @id;
 
 -- name: ListAppSubscriptions :many
+-- listWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+-- (AUD-PKG-Q11-server-contract-api).
 SELECT sqlc.embed(s), i.app_id FROM webhook_subscriptions s
 JOIN app_installations i ON i.id = s.app_installation_id
 WHERE i.app_id = @app_id
-ORDER BY s.created_at, s.id;
+ORDER BY s.created_at, s.id
+LIMIT @row_limit;
 
 -- name: ListAgentSubscriptions :many
+-- listAgentWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+-- (AUD-PKG-Q11-server-contract-api).
 SELECT * FROM webhook_subscriptions
 WHERE agent_id = @agent_id
-ORDER BY created_at, id;
+ORDER BY created_at, id
+LIMIT @row_limit;
 
 -- name: LockInstallationSubscriptions :many
 -- uninstallApp and resumeApp change every subscription of an installation in their unit.

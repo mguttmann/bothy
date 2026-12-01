@@ -1131,11 +1131,31 @@ def _self_only_inside_a_word(d: dict[str, Any]) -> None:
     _entry(d, "events", "type", "access.changed")["receive_text"] = "selfish"
 
 
+def _event_also_action_not_in_text(d: dict[str, Any]) -> None:
+    _entry(d, "events", "type", "agent.invocation")["also_actions"] = ["agent.heartbeat"]
+
+
+def _event_also_action_without_text(d: dict[str, Any]) -> None:
+    event = _entry(d, "events", "type", "message.created")
+    event["also_actions"] = ["agent.heartbeat"]
+    event.pop("receive_text", None)
+
+
+def _event_also_action_unknown(d: dict[str, Any]) -> None:
+    _entry(d, "events", "type", "agent.invocation")["also_actions"] = ["agent.pulse"]
+
+
 @pytest.mark.parametrize(
     ("change", "needle"),
     [
         (_receive_text_without_backticks, "agent.invocation: receive_text does not name"),
         (_self_only_inside_a_word, "access.changed: receive_text does not name self"),
+        (
+            _event_also_action_not_in_text,
+            "agent.invocation: receive_text does not name 'agent.heartbeat'",
+        ),
+        (_event_also_action_without_text, "message.created: also_actions need receive_text"),
+        (_event_also_action_unknown, "agent.invocation: unknown action 'agent.pulse'"),
     ],
 )
 def test_receive_text_must_name_the_action_exactly(

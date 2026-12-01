@@ -130,6 +130,8 @@ mixin FakeApps {
     String? url,
     List<String>? eventTypes,
     DateTime? disabledAt,
+    SubscriptionCause? cause,
+    bool ownerState = false,
   }) => AppSubscription(
     id: s.id,
     url: url ?? s.url,
@@ -140,6 +142,10 @@ mixin FakeApps {
     signingKeyKid: s.signingKeyKid,
     createdAt: s.createdAt,
     disabledAt: disabledAt ?? s.disabledAt,
+    // The owner's pause or resume clears the cause of the server, like the server does.
+    stateCause: ownerState ? null : cause ?? s.stateCause,
+    gapFromSeq: ownerState || cause != null ? null : s.gapFromSeq,
+    gapToSeq: ownerState || cause != null ? null : s.gapToSeq,
   );
 
   /// Installs an app without the dialogs (the setup of a test).
@@ -330,10 +336,12 @@ mixin FakeApps {
     );
     final subs = subscriptionsByApp[appId] ?? [];
     for (final (i, s) in subs.indexed) {
+      if (s.state == SubscriptionState.disabled) continue;
       subs[i] = _sub(
         s,
         state: SubscriptionState.disabled,
         disabledAt: DateTime.utc(2026, 10, 18, 10),
+        cause: SubscriptionCause.appUninstalled,
       );
     }
     for (final list in incomingByChannel.values) {
@@ -433,7 +441,13 @@ mixin FakeApps {
       for (final (i, s) in subs.indexed) {
         if (s.id != subscriptionId) continue;
         _checkSubscription(appId, url ?? s.url, eventTypes ?? s.eventTypes);
-        subs[i] = _sub(s, state: state, url: url, eventTypes: eventTypes);
+        subs[i] = _sub(
+          s,
+          state: state,
+          url: url,
+          eventTypes: eventTypes,
+          ownerState: state != null,
+        );
         // `rotate_hmac_secret` answers the new secret once (webhooks.md 2.1 point 3).
         final secret = rotateHmacSecret
             ? 'whsec_ROTATED${subscriptionId}SecretShownOnce'

@@ -31,11 +31,13 @@ type fakeStore struct {
 	app.Store
 	mu         sync.Mutex
 	levelCalls int
-	levelArgs  struct{ thread, channel, space ids.ID }
-	levelRows  []app.PreferenceRow
-	rules      map[ids.ID][]notify.QuietHoursRule
-	deleted    []app.PreferenceRow
-	delArgs    struct {
+	// targetCalls counts PreferencesOfTargets, allCalls Preferences (every row of a person).
+	targetCalls, allCalls int
+	levelArgs             struct{ thread, channel, space ids.ID }
+	levelRows             []app.PreferenceRow
+	rules                 map[ids.ID][]notify.QuietHoursRule
+	deleted               []app.PreferenceRow
+	delArgs               struct {
 		space            ids.ID
 		channels, thread []ids.ID
 	}
@@ -56,9 +58,26 @@ func (s *fakeStore) LevelRows(_ context.Context, users []ids.ID, thread, channel
 }
 
 func (s *fakeStore) Preferences(_ context.Context, user ids.ID) ([]notify.Preference, error) {
+	s.mu.Lock()
+	s.allCalls++
+	s.mu.Unlock()
 	var out []notify.Preference
 	for _, r := range s.levelRows {
 		if r.UserID == user {
+			out = append(out, r.Preference)
+		}
+	}
+	return out, nil
+}
+
+func (s *fakeStore) PreferencesOfTargets(_ context.Context, user ids.ID, threads, channels, spaces []ids.ID) ([]notify.Preference, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.targetCalls++
+	var out []notify.Preference
+	for _, r := range s.levelRows {
+		in := map[string][]ids.ID{"thread": threads, "channel": channels, "space": spaces}[r.Target.Kind]
+		if r.UserID == user && slices.Contains(in, r.Target.ID) {
 			out = append(out, r.Preference)
 		}
 	}
@@ -180,7 +199,7 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{store: &fakeStore{rules: map[ids.ID][]notify.QuietHoursRule{}}, paths: &fakePaths{}, settings: &fakeSettings{},
 		users: &fakeUsers{m: map[ids.ID]identity.UserView{}}, log: &bytes.Buffer{}}
-	svc, err := app.New(app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "mentions"}, app.Deps{
+	svc, err := app.New(app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "mentions", PageSizeDefault: 50, PageSizeMax: 200}, app.Deps{
 		Store: w.store, UoW: noUoW{}, Authorizer: noAuthz{}, Events: &appender{}, Paths: w.paths, Settings: w.settings, Users: w.users,
 		Log: slog.New(slog.NewTextHandler(w.log, nil)),
 	})
@@ -261,7 +280,7 @@ func TestLevelFacts_OneQueryForAllCandidates(t *testing.T) {
 
 // TestLevelFactsOfUser_OnePathReadPerChannel (findings srv-notify-2 and performance-7,
 // docs/decisions.d/AUD-srv-notify-01.md AUD-SN01/4): the level facts of one person for 3000 unread
-// threads in three channels cost one path read per channel, one read of the person's rows and one
+// threads in three channels cost one path read per channel, one read of the person's rows on those targets only and one
 // settings read, and no read of a thread path. The facts are those of the thread's place: the
 // channel default and the DM flag of its channel, the person's own row of the thread, of its
 // channel and of its space. The threads of a channel that no longer exists are left out.
@@ -289,6 +308,8 @@ func TestLevelFactsOfUser_OnePathReadPerChannel(t *testing.T) {
 		{UserID: alex, Preference: notify.Preference{Target: notify.Target{Kind: "channel", ID: muted}, Level: "mentions"}},
 		{UserID: alex, Preference: notify.Preference{Target: notify.Target{Kind: "space", ID: space}, Level: "all"}},
 		{UserID: ids.New(), Preference: notify.Preference{Target: notify.Target{Kind: "channel", ID: text}, Level: "mute"}},
+		// A row the automatic following wrote on a thread outside the badge.
+		{UserID: alex, Preference: notify.Preference{Target: notify.Target{Kind: "thread", ID: ids.New()}, Level: "all"}},
 	}
 	w.settings.vals = map[ids.ID]map[string]json.RawMessage{alex: {"notify.default_level": json.RawMessage(`"all"`)}}
 	facts, err := w.svc.Facts().LevelFactsOfUser(context.Background(), alex, threads)
@@ -298,6 +319,10 @@ func TestLevelFactsOfUser_OnePathReadPerChannel(t *testing.T) {
 	if w.paths.calls != 4 || w.paths.threadCalls != 0 || w.settings.calls != 1 {
 		t.Fatalf("calls: path %d (of a thread %d), settings %d; want one path read per channel (4), none of a thread, one settings read",
 			w.paths.calls, w.paths.threadCalls, w.settings.calls)
+	}
+	if w.store.targetCalls != 1 || w.store.allCalls != 0 {
+		t.Fatalf("row reads: %d of the targets, %d of every row; want only one of the targets (AUD-PKG-Q11-server-contract-api)",
+			w.store.targetCalls, w.store.allCalls)
 	}
 	if len(facts) != 3000 {
 		t.Fatalf("%d facts, want 3000: the threads of the missing channel are left out", len(facts))
@@ -419,6 +444,41 @@ func TestOnSpaceArchived_CollectsChannelsAndThreads(t *testing.T) {
 		t.Fatalf("targets %+v", a)
 	}
 	checkCleanupEvents(t, ev.events, store.deleted, ids.ID{})
+}
+
+// TestOnContentPurged_RemovesRowsOfThePurgedItem (D-DEL-SRV-10 c, AUD-PKG-Q11-server-contract-api):
+// a purged thread removes the rows on the thread; a purged channel the rows on it and its threads;
+// a purged space the rows on it, its channels and their threads; one event per removed row.
+func TestOnContentPurged_RemovesRowsOfThePurgedItem(t *testing.T) {
+	t.Parallel()
+	sp, c1, c2, t1, t2, alex := ids.New(), ids.New(), ids.New(), ids.New(), ids.New(), ids.New()
+	cases := map[string]struct {
+		ev                chat.ContentPurged
+		space             ids.ID
+		channels, threads []ids.ID
+	}{
+		"thread":  {chat.ContentPurged{Kind: chat.TargetThread, ID: t1, ThreadIDs: []ids.ID{t1}}, ids.ID{}, nil, []ids.ID{t1}},
+		"channel": {chat.ContentPurged{Kind: chat.TargetChannel, ID: c1, ChannelIDs: []ids.ID{c1}}, ids.ID{}, []ids.ID{c1}, []ids.ID{t1}},
+		"space": {chat.ContentPurged{Kind: chat.TargetSpace, ID: sp, ChannelIDs: []ids.ID{c1, c2}}, sp, []ids.ID{c1, c2},
+			[]ids.ID{t1, t2}},
+	}
+	for name, c := range cases {
+		store, paths := &fakeStore{}, &fakePaths{channels: map[ids.ID][]ids.ID{}, threads: map[ids.ID][]ids.ID{}}
+		paths.threads[c1], paths.threads[c2] = []ids.ID{t1}, []ids.ID{t2}
+		store.deleted = []app.PreferenceRow{{UserID: alex, Preference: notify.Preference{Target: notify.Target{Kind: "thread", ID: t1},
+			Level: "mute", Version: 1}}}
+		subs, ev := app.NewSubscribers(store), &appender{}
+		if err := subs.Bind(ev, paths); err != nil {
+			t.Fatal(err)
+		}
+		if err := subs.OnContentPurged(context.Background(), c.ev); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if a := store.delArgs; a.space != c.space || !slices.Equal(a.channels, c.channels) || !slices.Equal(a.thread, c.threads) {
+			t.Fatalf("%s: targets %+v", name, a)
+		}
+		checkCleanupEvents(t, ev.events, store.deleted, ids.ID{})
+	}
 }
 
 // checkCleanupEvents checks one notification_pref.updated per row in order.

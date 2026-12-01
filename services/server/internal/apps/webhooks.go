@@ -71,6 +71,11 @@ type Subscription struct {
 	CreatedAt     time.Time
 	// DisabledAt is zero while the subscription was never disabled.
 	DisabledAt time.Time
+	// StateCause names why the server set the current state (state_cause, 03 section 4.11):
+	// gone, max_consecutive_failures, retry_max_age, gap, max_pending or app_uninstalled; "" when
+	// the owner set it. GapFromSeq and GapToSeq are the lost range of the cause gap, zero otherwise.
+	StateCause           string
+	GapFromSeq, GapToSeq int64
 }
 
 // SubscriptionCreated is the answer of createWebhookSubscription and updateWebhookSubscription
