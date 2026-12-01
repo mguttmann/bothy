@@ -382,3 +382,58 @@ async def test_session_title_and_bind_check_read_the_pinned_store(world: HermesW
     assert result["known"] == {"titled": True, "untitled": True, "missing": False}
     if result["storage_interface"]:
         assert result["hermes_state_loaded"] is False
+
+
+_OLD_MODULE_NAMES = """
+import json, sys, types
+
+# A Hermes before the module moves of main 68a579f098e5: the new modules are missing, the old
+# ones carry the names. The process registry of the pinned Hermes imports the new delegation
+# module itself, so it is loaded first; a None entry in sys.modules then fails the import.
+import tools.process_registry
+for name in ("agent.subagents.background", "speech.transcription.transcriber"):
+    sys.modules[name] = None
+delegation = types.ModuleType("tools.async_delegation")
+transcription = types.ModuleType("tools.transcription_tools")
+for name in ("get_durable_delegation", "interrupt_for_session", "list_async_delegations"):
+    setattr(delegation, name, lambda *args, _name=name, **kwargs: _name)
+for name in ("_get_provider", "_load_stt_config", "is_stt_enabled"):
+    setattr(transcription, name, lambda *args, _name=name, **kwargs: _name)
+sys.modules["tools.async_delegation"] = delegation
+sys.modules["tools.transcription_tools"] = transcription
+import bothy_hermes_adapter.platform as module
+print(json.dumps({
+    "delegation": module.list_async_delegations is delegation.list_async_delegations
+    and module.get_durable_delegation is delegation.get_durable_delegation
+    and module.interrupt_for_session is delegation.interrupt_for_session,
+    "transcription": module.is_stt_enabled is transcription.is_stt_enabled
+    and module._get_provider is transcription._get_provider
+    and module._load_stt_config is transcription._load_stt_config,
+}))
+"""
+
+
+async def test_platform_binds_the_old_module_names_of_an_older_hermes(world: HermesWorld) -> None:
+    """The platform imports the delegation units and speech-to-text under their old names
+    (``tools.async_delegation``, ``tools.transcription_tools``) on a Hermes before the module
+    moves of main 68a579f098e5, which has no ``agent.subagents.background`` and no
+    ``speech.transcription.transcriber``."""
+    import asyncio
+    import json
+    import subprocess
+
+    async with hermes_rig(world, [], start=False) as rig:
+        done = await asyncio.to_thread(
+            subprocess.run,
+            [str(world.python), "-c", _OLD_MODULE_NAMES],
+            env=rig.env,
+            cwd=rig.homes.work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout.strip().splitlines()[-1]) == {
+        "delegation": True,
+        "transcription": True,
+    }
