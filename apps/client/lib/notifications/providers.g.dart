@@ -129,4 +129,4 @@ final class DesktopNotificationsProvider
 }
 
 String _$desktopNotificationsHash() =>
-    r'ddf51e0fe9e99ac7e26b98a5b13cc6ca2af29257';
+    r'3f4065aa236c4733ef62483ec6bac22814d1f8ee';
