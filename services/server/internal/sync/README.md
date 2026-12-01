@@ -197,8 +197,9 @@ dropped; `min(seq)` is `min_retained_seq` for M1-63 (`Repository.MinRetainedSeq`
 
 ### Job `sync.partition_maintenance`
 
-`PartitionMaintenance.Run` reads the head and runs `ensure(sync.event_log_partition_size,
-sync.event_log_partitions_ahead, head)` in one unit of work, then `drop_expired(now -
+`PartitionMaintenance.Run` reads the head and the upper bound of the last partition
+(`Partitions.Upper`, query `PartitionUpper` on the catalog) and runs
+`ensure(sync.event_log_partition_size, sync.event_log_partitions_ahead, head)` in one unit of work, then `drop_expired(now -
 sync.event_retention, head, database.lock_timeout)` in a second one; neither appends an event, and
 the time comes from `kernel/clock`. A DETACH that cannot get its lock (a long reader such as a
 backup) therefore never rolls back the partitions ahead: the run returns `ErrDropDeferred` for a
@@ -206,8 +207,10 @@ lock timeout (any other drop error unchanged), the job is retried later, and `bo
 treats a deferred drop as success. The job runs on queue `maintenance` every `sync.partition_maintenance_interval`
 with `RunOnStart` (02 "Job catalogue"), and `bothy migrate up` runs the same use case once after
 River, goose and the instance row (upgrade.md rule M10), so a fresh or upgraded database has
-partitions before `serve`. Test databases of `pgtest` have no partitions; tests create them with
-the use case and their own size.
+partitions before `serve`. The result carries the free numbers the run found above the head
+(`Headroom`, also when `ensure` failed); the job of `wire` records them as the gauge
+`bothy.event.partition.headroom` in partitions, alert `BothyEventLogHeadroomLow` (#748). Test
+databases of `pgtest` have no partitions; tests create them with the use case and their own size.
 
 ### Idempotency keys (M1-20)
 

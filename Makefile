@@ -31,6 +31,11 @@ AREAS ?= all
 LINT_FROM_REF ?=
 LINT_TO_REF ?=
 LINT_SCOPE = $(if $(and $(LINT_FROM_REF),$(LINT_TO_REF)),--from-ref $(LINT_FROM_REF) --to-ref $(LINT_TO_REF),--all-files)
+# Shell step that sets `base` to the remote main the branch builds on: its upstream, else
+# origin/main, else empty. fragments-check, commitlint and denylist take the range `$base..HEAD`
+# from it unless COMMIT_RANGE or DENYLIST_RANGE names one.
+git_base = base=""; if git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then base='@{upstream}'; \
+  elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main; fi
 COVERAGE_GO_MIN ?= 80
 COVERAGE_DART_MIN ?= 80
 # Time limit of `make perf` per Go module (named value quality.perf.timeout).
@@ -181,7 +186,7 @@ TOOLS_SOURCE_TESTS := ci/tests/test_product_name_places.py docs/tests/test_confi
         runners-check release-pins install-options tofu-check tofu-vm-test templates-check commitlint fragments-check changelog-preview \
         review labels-check labels-sync tools-lock release-build release-prep release-trial scancode install-test clean \
         codegen-check arch register-check migrations-lint migrations-lock sql-visibility flag-check perf bench-search ops-check signal-check \
-        image image-test postgres-image postgres-image-test apps-platform runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
+        print-image image image-test postgres-image postgres-image-test apps-platform runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
         e2e-desktop-terminal perf-desktop-terminal terminal-stack demo demo-e2e showcase
 
 help: ## Show the targets
@@ -239,10 +244,10 @@ gates: commitlint fragments-check fmt-check codegen-check lint typecheck arch re
 fmt: ## Format all code in place
 	$(UVRUN) ruff format tools tests/portability
 	$(UVRUN) ruff check --fix tools tests/portability
-	@if [ -n "$(GO_ON)" ]; then for m in $(GO_MODS); do (cd $$m && gofmt -w .); done; fi
+	@if [ -n "$(GO_ON)" ]; then for m in $(GO_MODS); do (cd $$m && gofmt -w .) || exit 1; done; fi
 	@if [ -n "$(DART_ON)" ]; then $(dart_files); [ -z "$$files" ] || dart format $$files || exit 1; fi
-	@if [ -n "$(PY_ON)" ]; then for p in $(PY_PROJECTS); do $(UV) run --project $$p --locked ruff format $$p; done; fi
-	@if [ -n "$(TS_ON)" ]; then for p in $(TS_PROJECTS); do npm --prefix $$p run format; done; fi
+	@if [ -n "$(PY_ON)" ]; then for p in $(PY_PROJECTS); do $(UV) run --project $$p --locked ruff format $$p || exit 1; done; fi
+	@if [ -n "$(TS_ON)" ]; then for p in $(TS_PROJECTS); do npm --prefix $$p run format || exit 1; done; fi
 
 fmt-check: ## Formatting is clean (no changes)
 	@if [ -z "$(TOOLS_ON)" ]; then $(call tools_skip,tools-format); else $(UVRUN) ruff format --check tools tests/portability; fi
@@ -251,9 +256,9 @@ fmt-check: ## Formatting is clean (no changes)
 	@if [ -z "$(DART_ON)" ]; then $(call skip,dart-format,no Dart package selected under apps/ or packages/); \
 	else $(dart_files); [ -z "$$files" ] || dart format --output=none --set-exit-if-changed $$files || exit 1; fi
 	@if [ -z "$(PY_ON)" ]; then $(call skip,py-format,no Python project selected under sdk/ or plugins/); \
-	else for p in $(PY_PROJECTS); do $(UV) run --project $$p --locked ruff format --check $$p; done; fi
+	else for p in $(PY_PROJECTS); do $(UV) run --project $$p --locked ruff format --check $$p || exit 1; done; fi
 	@if [ -z "$(TS_ON)" ]; then $(call skip,ts-format,no TypeScript project selected); \
-	else for p in $(TS_PROJECTS); do npm --prefix $$p run format:check; done; fi
+	else for p in $(TS_PROJECTS); do npm --prefix $$p run format:check || exit 1; done; fi
 
 lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint, zizmor, component linters
 	SKIP=ruff-format,ruff-check,gitleaks-staged $(UVRUN) pre-commit run $(LINT_SCOPE) --hook-stage pre-commit
@@ -294,7 +299,7 @@ lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint,
 	else for p in $(PY_PROJECTS); do $(UV) run --project $$p --locked ruff check $$p && \
 	  $(UVRUN) bandit -q -r $$p -x "$$p/tests,$$p/.venv,*/generated/*,*/examples/*/tests/*" || exit 1; done; fi
 	@if [ -z "$(TS_ON)" ]; then $(call skip,ts-lint,no TypeScript project selected); \
-	else for p in $(TS_PROJECTS); do npm --prefix $$p run lint; done; fi
+	else for p in $(TS_PROJECTS); do npm --prefix $$p run lint || exit 1; done; fi
 
 typecheck: ## Type checks: mypy (strict), go build, flutter analyze, tsc
 	@if [ -z "$(TOOLS_ON)" ]; then $(call tools_skip,tools-types); else cd tools && uv run --locked --quiet mypy; fi
@@ -308,7 +313,7 @@ typecheck: ## Type checks: mypy (strict), go build, flutter analyze, tsc
 	@if [ -z "$(PY_ON)" ]; then $(call skip,py-types,no Python project selected); \
 	else for p in $(PY_PROJECTS); do (cd $$p && $(UV) run --locked --quiet mypy) || exit 1; done; fi
 	@if [ -z "$(TS_ON)" ]; then $(call skip,ts-types,no TypeScript project selected); \
-	else for p in $(TS_PROJECTS); do npm --prefix $$p run typecheck; done; fi
+	else for p in $(TS_PROJECTS); do npm --prefix $$p run typecheck || exit 1; done; fi
 
 test: ## All tests with coverage data
 	@mkdir -p .cache/coverage
@@ -354,9 +359,9 @@ test: ## All tests with coverage data
 	@if [ -z "$(DART_ON)" ]; then $(call skip,runner-test,no Dart package selected); \
 	else $(MAKE) --no-print-directory runner-test || exit 1; fi
 	@if [ -z "$(PY_ON)" ]; then $(call skip,py-test,no Python project selected); \
-	else for p in $(PY_PROJECTS); do (cd $$p && $(UV) run --locked pytest --cov --cov-report=xml:coverage.xml); done; fi
+	else for p in $(PY_PROJECTS); do (cd $$p && $(UV) run --locked pytest --cov --cov-report=xml:coverage.xml) || exit 1; done; fi
 	@if [ -z "$(TS_ON)" ]; then $(call skip,ts-test,no TypeScript project selected); \
-	else for p in $(TS_PROJECTS); do npm --prefix $$p test; done; fi
+	else for p in $(TS_PROJECTS); do npm --prefix $$p test || exit 1; done; fi
 	@# The setup wizard infra/compose/install.sh with stubs, in a pinned container (docs/quality/gates.md),
 	@# with the area tools only: in CI once in test (tools), not in every test job (ci-gates-17).
 	@if [ -z "$(TOOLS_ON)" ]; then $(call tools_skip,install-test); \
@@ -403,9 +408,7 @@ coverage: test ## Coverage thresholds (named values quality.coverage.*)
 
 fragments-check: ## Changelog and ruling fragments are well formed; a pull request adds no entry to a CHANGELOG.md or DECISIONS.md directly (PL/24); every release section of every CHANGELOG.md starts with a summary for users (M7-28)
 	@# The same range as commitlint: COMMIT_RANGE in CI, else the commits not yet on the remote main.
-	@base=""; \
-	if git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then base='@{upstream}'; \
-	elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main; fi; \
+	@$(git_base); \
 	range="$${COMMIT_RANGE:-$${base:+$$base..HEAD}}"; \
 	$(UVRUN) python tools/ci/fragments.py check $${range:+--range "$$range"}
 	@# Every release section starts with a "Summary: " line for users (brief M7-28 requirement 15).
@@ -416,9 +419,7 @@ changelog-preview: ## The CHANGELOG.md of a component with its fragments assembl
 	@$(UVRUN) python tools/ci/fragments.py assemble --component "$$COMPONENT" --print
 
 commitlint: ## Conventional Commits and DCO sign-off for commits not yet on the remote main
-	@base=""; \
-	if git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then base='@{upstream}'; \
-	elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main; fi; \
+	@$(git_base); \
 	range="$${COMMIT_RANGE:-$${base:+$$base..HEAD}}"; \
 	if [ -z "$$range" ]; then $(call skip,commitlint,no remote main yet; the commit-msg hook checks each commit); \
 	else $(UVRUN) python tools/hooks/commit_msg.py --range "$$range" --require-signoff \
@@ -796,9 +797,7 @@ gitleaks-staged: ## Secret scan of the staged changes (pre-commit hook)
 	$(call tool,gitleaks) git --pre-commit --staged --config .gitleaks.toml --redact --no-banner .
 
 denylist: ## White-label scan with the private deny list (fails without the list); also PR_TITLE, PR_BODY, PR_BODY_FILE
-	@base=""; \
-	if git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then base='@{upstream}'; \
-	elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main; fi; \
+	@$(git_base); \
 	range="$${DENYLIST_RANGE:-$${base:+$$base..HEAD}}"; \
 	$(UVRUN) python tools/denylist/denylist_scan.py $${range:+--range "$$range"} $(DENYLIST_FLAGS)
 
@@ -999,6 +998,9 @@ IMAGE_BUILDER ?=
 image_build = docker buildx build $(if $(IMAGE_BUILDER),--builder '$(IMAGE_BUILDER)') --file services/server/Dockerfile \
   --build-arg VERSION='$(SERVER_VERSION)' --build-arg REVISION="$$rev"
 
+print-image: ## Print the reference `make image` loads, IMAGE_NAME:IMAGE_TAG (read by infra/compose/lib.sh)
+	@echo '$(IMAGE_NAME):$(IMAGE_TAG)'
+
 image: ## Build bothy-server for IMAGE_PLATFORMS into IMAGE_OCI and load the host platform as IMAGE_NAME:IMAGE_TAG
 	@docker buildx version >/dev/null 2>&1 || { echo "image: docker buildx is required (Docker with the buildx plugin, CONTRIBUTING.md)" >&2; exit 1; }
 	@[ -n "$(SERVER_VERSION)" ] || { echo "image: services/server/VERSION is empty" >&2; exit 1; }
@@ -1058,6 +1060,7 @@ postgres-image-test: ## Two-container test of bothy-postgres: archive-push, full
 # and sudo (infra/compose/test/install/README.md). They run in the pinned Debian container, so the
 # shell is dash as on most Linux hosts; INSTALL_TEST_NATIVE=1 runs them on this host instead
 # (macOS /bin/sh). The repository is mounted read-only; the tests write only to their own temp dir.
+# renovate: datasource=docker depName=debian
 INSTALL_TEST_IMAGE := debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 install-test: ## Tests of infra/compose/install.sh with stubs (container; INSTALL_TEST_NATIVE=1 on the host)
 	@if [ "$${INSTALL_TEST_NATIVE:-0}" = 1 ]; then sh infra/compose/test/install/run.sh; \

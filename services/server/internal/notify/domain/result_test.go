@@ -75,6 +75,7 @@ func TestApplyResult(t *testing.T) {
 		{"retry at the limit deactivates", domain.RegistrationState{CreatedAt: created, FailureCount: maxFailures - 1}, domain.SendResult{Class: domain.ResultRetry},
 			domain.RegistrationState{CreatedAt: created, FailureCount: maxFailures, DisabledAt: now, DisabledReason: domain.DisableRepeatedFailures}, true, false, domain.OutcomeProviderError},
 		{"throttled keeps the count", base, domain.SendResult{Class: domain.ResultThrottled}, base, false, true, domain.OutcomeThrottled},
+		{"paused keeps the row and retries", base, domain.SendResult{Class: domain.ResultPaused, RetryAfter: time.Minute}, base, false, true, domain.OutcomeRejectedOther},
 		{"config_error", base, domain.SendResult{Class: domain.ResultConfigError}, base, false, false, domain.OutcomeRejectedOther},
 		{"program_error", base, domain.SendResult{Class: domain.ResultProgramError}, base, false, false, domain.OutcomeRejectedOther},
 		{"unknown class", base, domain.SendResult{Class: "boom"}, base, false, false, domain.OutcomeRejectedOther},
@@ -134,6 +135,7 @@ func TestApplyResult_DisabledRowStays(t *testing.T) {
 			{domain.SendResult{Class: domain.ResultDisable, DisableReason: domain.DisableSenderMismatch}, domain.OutcomeRejectedToken},
 			{domain.SendResult{Class: domain.ResultRetry}, domain.OutcomeProviderError},
 			{domain.SendResult{Class: domain.ResultThrottled, RetryAfter: time.Minute}, domain.OutcomeThrottled},
+			{domain.SendResult{Class: domain.ResultPaused, RetryAfter: time.Minute}, domain.OutcomeRejectedOther},
 			{domain.SendResult{Class: domain.ResultConfigError}, domain.OutcomeRejectedOther},
 			{domain.SendResult{Class: domain.ResultProgramError}, domain.OutcomeRejectedOther},
 		} {

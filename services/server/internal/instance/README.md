@@ -1,6 +1,23 @@
 # Module `instance`
 
-Status: built in part (M1-15): the instance row, the sequence counters with the port `Counters`, the port `State` and the start check of `instance.min_server_version`. M1-28 adds the lock-free read of the permission version (`Versions.PermissionVersion`, `app.NewVersions`) for the permission cache of authz. M1-32 adds the server signing keys (`Keys`) with JWKS, rotation and the job `instance.key_rotation`. M1-46 adds the instance settings, the branding, discovery, the instance view and the problem types (`Settings`, `Admin`, `LoginOptionsSource`). M1-47 adds the feature flags (`Flags`, `FlagAdmin`, `FlagGroupSource`, `FlagUserSource`, the registry and `tools/flagcheck`). M1-63 adds `Versions.EventSeq`, the lock-free read of `event_seq`, the head of catch-up and snapshot. M3-10 adds the logo operations (`Logos`) over the source port `LogoFiles`. M5-08 adds the app lock policy of `getInstance`. M6-06 adds the telemetry link of `getInstance` for owners, M6-17 the Grafana embed URL of the console (`grafana_embed_url`) with the same owner filter. M7-04 adds the database identity of the instance row (R-DM-50), `State.CheckIdentity` for the start lock and the port `Restore` of `bothy restore finalize`. M7-07 adds the deletion journal to `bothy restore finalize` (`DeletionJournal`, `JournalApplied`).
+Status: built in part. By topic, with the tickets that built each part:
+
+- Instance row and start: the instance row with the port `State`, the start check of
+  `instance.min_server_version` (M1-15) and the database identity with `State.CheckIdentity` for
+  the start lock (R-DM-50, M7-04).
+- Sequence counters: the port `Counters` (M1-15); lock-free reads `Versions.PermissionVersion` for
+  the permission cache of authz (M1-28) and `Versions.EventSeq`, the head of catch-up and snapshot
+  (M1-63).
+- Server signing keys: `Keys` with JWKS, rotation and the job `instance.key_rotation` (M1-32).
+- Settings, branding and discovery: `Settings`, `Admin`, `LoginOptionsSource`, the instance view
+  and the problem types (M1-46); the app lock policy (M5-08), the telemetry link (M6-06) and the
+  Grafana embed URL `grafana_embed_url` (M6-17) of `getInstance`, the last two for owners only.
+- Logo: the logo operations `Logos` over the source port `LogoFiles` (M3-10).
+- Feature flags: `Flags`, `FlagAdmin`, `FlagGroupSource`, `FlagUserSource`, the registry and
+  `tools/flagcheck` (M1-47).
+- Restore: the port `Restore` of `bothy restore finalize` (M7-04) with the deletion journal
+  (`DeletionJournal`, `JournalApplied`, M7-07).
+
 The normative source is [docs/spec/02-architecture.md](../../../../docs/spec/02-architecture.md); if this file differs, the chapter applies.
 
 ## Purpose

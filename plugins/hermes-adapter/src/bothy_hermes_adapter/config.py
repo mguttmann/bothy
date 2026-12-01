@@ -39,11 +39,16 @@ from bothy_hermes_adapter.defaults import (
     DEFAULT_BACKGROUND_PROGRESS_INTERVAL,
     DEFAULT_BACKGROUND_SETTLE,
     DEFAULT_FOLLOWUP_FILE_WAIT,
+    DEFAULT_INBOUND_FILE_MAX_BYTES,
     DEFAULT_MAX_MESSAGE_BYTES,
+    DEFAULT_MODE_CHECK_TIMEOUT,
+    DEFAULT_READY_TIMEOUT,
+    DEFAULT_TURN_CHECK_INTERVAL,
 )
 
 __all__ = [
     "DEFAULT_ATTACHMENT_TEXT_MAX_BYTES",
+    "DEFAULT_INBOUND_FILE_MAX_BYTES",
     "DEFAULT_MAX_MESSAGE_BYTES",
     "KNOWN_KEYS",
     "AdapterSettings",
@@ -71,12 +76,17 @@ _OWN_KEYS: Final = (
     "hermes_adapter.dpop_key_file",
     "hermes_adapter.max_message_bytes",
     "hermes_adapter.attachment_text_max_bytes",
+    "hermes_adapter.inbound_file_max_bytes",
     "hermes_adapter.background_poll_interval",
     "hermes_adapter.background_settle",
     "hermes_adapter.background_progress_interval",
     "hermes_adapter.followup_file_wait",
+    "hermes_adapter.ready_timeout",
+    "hermes_adapter.turn_check_interval",
+    "hermes_adapter.mode_check_timeout",
     "hermes_adapter.mirror_channel",
     "hermes_adapter.mirror_platforms",
+    "hermes_adapter.cron_channel",
 )
 KNOWN_KEYS: Final = frozenset((*_OWN_KEYS, *_SDK_KEYS))
 """Every dotted key the adapter reads from ``PlatformConfig.extra``."""
@@ -109,15 +119,24 @@ class AdapterSettings:
             and the longest text attachment of the trigger inlined into the turn.
         attachment_text_max_bytes: ``hermes_adapter.attachment_text_max_bytes``, the longest
             attachment text inlined into the context.
+        inbound_file_max_bytes: ``hermes_adapter.inbound_file_max_bytes``, the largest
+            attachment (audio too) the adapter loads into memory; a larger one becomes a note.
         background_poll_interval: ``hermes_adapter.background_poll_interval`` in seconds.
         background_settle: ``hermes_adapter.background_settle`` in seconds.
         background_progress_interval: ``hermes_adapter.background_progress_interval`` in
             seconds.
         followup_file_wait: ``hermes_adapter.followup_file_wait`` in seconds.
+        ready_timeout: ``hermes_adapter.ready_timeout`` in seconds.
+        turn_check_interval: ``hermes_adapter.turn_check_interval`` in seconds.
+        mode_check_timeout: ``hermes_adapter.mode_check_timeout`` in seconds.
         mirror_channel: ``hermes_adapter.mirror_channel``, the forum of the session mirror
             (09 17.13), ``None`` without a mirror.
         mirror_platforms: ``hermes_adapter.mirror_platforms``, the foreign platform keys whose
             sessions are mirrored; empty without a mirror.
+        cron_collect: ``False`` when ``hermes_adapter.cron_channel`` is ``off``: a cron job's
+            delivery goes where Hermes names, one new forum post per run (09 17.9).
+        cron_channel: ``hermes_adapter.cron_channel``, the channel that collects every cron
+            delivery; ``None`` looks for the channel named ``Cronjobs`` (09 17.9).
         sdk: The SDK settings of ``adapter.*`` and ``sdk.*``.
     """
 
@@ -129,12 +148,18 @@ class AdapterSettings:
     dpop_key_file: Path | None = None
     max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES
     attachment_text_max_bytes: int = DEFAULT_ATTACHMENT_TEXT_MAX_BYTES
+    inbound_file_max_bytes: int = DEFAULT_INBOUND_FILE_MAX_BYTES
     background_poll_interval: float = DEFAULT_BACKGROUND_POLL_INTERVAL
     background_settle: float = DEFAULT_BACKGROUND_SETTLE
     background_progress_interval: float = DEFAULT_BACKGROUND_PROGRESS_INTERVAL
     followup_file_wait: float = DEFAULT_FOLLOWUP_FILE_WAIT
+    ready_timeout: float = DEFAULT_READY_TIMEOUT
+    turn_check_interval: float = DEFAULT_TURN_CHECK_INTERVAL
+    mode_check_timeout: float = DEFAULT_MODE_CHECK_TIMEOUT
     mirror_channel: UUID | None = None
     mirror_platforms: frozenset[str] = frozenset()
+    cron_collect: bool = True
+    cron_channel: UUID | None = None
     sdk: SdkSettings = field(default_factory=SdkSettings)
 
 
@@ -202,6 +227,22 @@ def _mirror(extra: Mapping[str, Any], platform_key: str) -> tuple[UUID | None, f
     return channel, platforms
 
 
+def _cron(extra: Mapping[str, Any]) -> tuple[bool, UUID | None]:
+    """``hermes_adapter.cron_channel`` (09 17.9): unset, a channel ID, or ``off``."""
+    key = "hermes_adapter.cron_channel"
+    raw = extra.get(key)
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return True, None
+    # Hermes reads its YAML as 1.1: an unquoted `off` arrives as False.
+    text = str(raw).strip()
+    if raw is False or text.lower() in ("off", "false"):
+        return False, None
+    try:
+        return True, UUID(text)
+    except ValueError:
+        raise ConfigError(f"{key}: must be a UUID or off") from None
+
+
 def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
     """Validate the adapter's keys of ``PlatformConfig.extra``.
 
@@ -239,6 +280,7 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         name = next((k for k in sdk_values if k in str(exc)), "sdk")
         raise ConfigError(f"{name}: invalid value") from None
     mirror_channel, mirror_platforms = _mirror(extra, platform_key)
+    cron_collect, cron_channel = _cron(extra)
     return AdapterSettings(
         platform_key=platform_key,
         consumer=consumer,
@@ -251,6 +293,9 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         ),
         attachment_text_max_bytes=_positive(
             extra, "hermes_adapter.attachment_text_max_bytes", DEFAULT_ATTACHMENT_TEXT_MAX_BYTES
+        ),
+        inbound_file_max_bytes=_positive(
+            extra, "hermes_adapter.inbound_file_max_bytes", DEFAULT_INBOUND_FILE_MAX_BYTES
         ),
         background_poll_interval=_duration(
             extra, "hermes_adapter.background_poll_interval", DEFAULT_BACKGROUND_POLL_INTERVAL
@@ -266,8 +311,17 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         followup_file_wait=_duration(
             extra, "hermes_adapter.followup_file_wait", DEFAULT_FOLLOWUP_FILE_WAIT
         ),
+        ready_timeout=_duration(extra, "hermes_adapter.ready_timeout", DEFAULT_READY_TIMEOUT),
+        turn_check_interval=_duration(
+            extra, "hermes_adapter.turn_check_interval", DEFAULT_TURN_CHECK_INTERVAL
+        ),
+        mode_check_timeout=_duration(
+            extra, "hermes_adapter.mode_check_timeout", DEFAULT_MODE_CHECK_TIMEOUT
+        ),
         mirror_channel=mirror_channel,
         mirror_platforms=mirror_platforms,
+        cron_collect=cron_collect,
+        cron_channel=cron_channel,
         sdk=sdk,
     )
 

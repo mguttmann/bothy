@@ -428,14 +428,29 @@ func TestRegisterBeforeSnapshot(t *testing.T) {
 	}
 }
 
-// TestNewRejectsBadConfig: a missing collaborator or a non-positive window is an error.
+// TestNewRejectsBadConfig: a missing collaborator or a non-positive window is an error; the
+// collaborators the wiring of a process always passes are required (AUD-Q12,
+// srv-gateway-sync-17).
 func TestNewRejectsBadConfig(t *testing.T) {
 	t.Parallel()
 	if _, err := app.New(app.Config{}, app.Deps{}); err == nil {
 		t.Fatal("empty config accepted")
 	}
+	for name, drop := range map[string]func(*app.Deps){
+		"Credentials": func(d *app.Deps) { d.Credentials = nil }, "Consumers": func(d *app.Deps) { d.Consumers = nil },
+		"AgentLimiter": func(d *app.Deps) { d.AgentLimiter = nil }, "Runs": func(d *app.Deps) { d.Runs = nil },
+		"Presence": func(d *app.Deps) { d.Presence = nil },
+	} {
+		var cfg app.Config
+		var deps app.Deps
+		newEnv(t, func(c *app.Config, d *app.Deps) { cfg, deps = *c, *d })
+		drop(&deps)
+		if _, err := app.New(cfg, deps); err == nil {
+			t.Errorf("a gateway without %s accepted", name)
+		}
+	}
 	e := newEnv(t, nil)
-	if err := e.gw.Register("ack", authorize.ActionGatewayConnect); err == nil {
+	if err := e.gw.Register("command.autocomplete_result", authorize.ActionCommandAutocompleteRespond); err == nil {
 		t.Error("an op without a handler of the gateway was registered")
 	}
 	if err := e.gw.Register("identify", authorize.ActionGatewayConnect); err == nil {

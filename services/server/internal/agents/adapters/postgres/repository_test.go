@@ -26,6 +26,8 @@ type env struct {
 	repo  *postgres.Repository
 	uow   *pg.UnitOfWork
 	owner *pg.Pool
+	// pool is the pool of the role bothy_app.
+	pool *pg.Pool
 }
 
 func newEnv(t *testing.T) env {
@@ -35,7 +37,7 @@ func newEnv(t *testing.T) env {
 	reg := txn.NewRegistry()
 	reg.Seal()
 	uow := pg.NewUnitOfWork(pool, pg.UnitConfig{StatementTimeout: 30 * time.Second, LockTimeout: 10 * time.Second, IdleInTxTimeout: 60 * time.Second}, reg)
-	return env{repo: postgres.NewRepository(pool), uow: uow, owner: db.Pool(t, pg.RoleOwner)}
+	return env{repo: postgres.NewRepository(pool), uow: uow, owner: db.Pool(t, pg.RoleOwner), pool: pool}
 }
 
 // principal inserts a principal of kind as a fixture.

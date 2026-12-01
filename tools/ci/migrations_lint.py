@@ -15,9 +15,19 @@ until the change is undone, unless its line is edited or removed by hand as well
 named in docs/quality/gates.md, "What the gates do not cover"). By hand, a branch removes
 only its own line, not yet merged, when it renumbers (docs/quality/gates.md "Migrations").
 
+The up part of every migration after DDL_RULES_AFTER (the migrations before it were reviewed
+by hand) is also held to the expand rules of docs/operations/upgrade.md that a statement shows
+on its own, for a table the file does not create itself: M1 (no `DROP TABLE`, `DROP COLUMN` or
+`ALTER COLUMN ... TYPE`), M2 (no `RENAME`), M3 (no new `NOT NULL` column without a default), M4
+(an index only `CONCURRENTLY`, one such index per file) and M5 (a new `FOREIGN KEY` or `CHECK`
+constraint `NOT VALID`, no `SET NOT NULL`). A contract step that a later release may take
+names its rule and a reason in a line `-- migrations-lint: allow <rule>: <reason>` of the file.
+
 Rule ids (Finding.rule): layout, name, timestamp-version, version-format,
-duplicate-version, version-gap, goose-up, generated-not-stored, no-transaction, and the
-sum-file rules sum-format, unlocked-migration, changed-migration, missing-migration.
+duplicate-version, version-gap, goose-up, generated-not-stored, no-transaction, the expand
+rules drop, column-type, rename, not-null-column, set-not-null, index-not-concurrent,
+index-per-file, constraint-not-valid and allow-marker, and the sum-file rules sum-format,
+unlocked-migration, changed-migration, missing-migration.
 
 Usage:
   migrations_lint.py check --dir <migrations dir> --sum <sum file>
@@ -40,6 +50,22 @@ SEQUENTIAL_DIGITS = 5
 TIMESTAMP_DIGITS = 14
 GOOSE_UP = "-- +goose Up"
 GOOSE_NO_TRANSACTION = "-- +goose NO TRANSACTION"
+GOOSE_DOWN = "-- +goose Down"
+# The expand rules hold for migrations with a higher version (audit finding data-layer-8).
+DDL_RULES_AFTER = 130
+ALLOW_MARKER = re.compile(
+    r"^--\s*migrations-lint:\s*allow\s+(?P<rule>[a-z-]+)\s*:?\s*(?P<reason>.*)$"
+)
+DDL_RULES = (
+    "drop",
+    "column-type",
+    "rename",
+    "not-null-column",
+    "set-not-null",
+    "index-not-concurrent",
+    "index-per-file",
+    "constraint-not-valid",
+)
 
 _SUM_LINE = re.compile(r"(?P<digest>[0-9a-f]{64})  (?P<name>[^/\s]+)")
 # Words follow PostgreSQL's lexer: letters, digits, `_`, `$` and every non-ASCII character
@@ -226,6 +252,204 @@ def _sql_rules(path: Path, text: str) -> list[Finding]:
     return findings
 
 
+_TABLE_NAME = rf"(?:{_IDENT}+\s*\.\s*)?(?P<table>{_IDENT}+)"
+_CREATE_TABLE = re.compile(
+    rf"^\s*CREATE\s+(?:(?:GLOBAL\s+|LOCAL\s+)?(?:TEMP|TEMPORARY|UNLOGGED)\s+)?TABLE\s+"
+    rf"(?:IF\s+NOT\s+EXISTS\s+)?{_TABLE_NAME}",
+    _WORDS,
+)
+_ALTER_TABLE = re.compile(
+    rf"^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{_TABLE_NAME}", _WORDS
+)
+_DROP_TABLE = re.compile(rf"^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?{_TABLE_NAME}", _WORDS)
+_CREATE_INDEX = re.compile(
+    rf"^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?P<concurrently>CONCURRENTLY\s+)?"
+    rf"(?:IF\s+NOT\s+EXISTS\s+)?(?:{_IDENT}+\s+)?ON\s+(?:ONLY\s+)?{_TABLE_NAME}",
+    _WORDS,
+)
+
+
+def _word(*words: str) -> re.Pattern[str]:
+    """A pattern of the words, separated by white space, not inside an identifier."""
+    return re.compile(rf"(?<!{_IDENT})" + r"\s+".join(words) + rf"(?!{_IDENT})", _WORDS)
+
+
+_DROP_COLUMN = _word("DROP", "COLUMN")
+_DROP_IMPLICIT_COLUMN = re.compile(
+    rf"(?:^|,)\s*DROP\s+(?!(?:CONSTRAINT|COLUMN|DEFAULT|NOT|EXPRESSION|IDENTITY)(?!{_IDENT}))(?:IF\s+EXISTS\s+)?"
+    rf"{_IDENT}+\s*(?:CASCADE|RESTRICT)?\s*(?:,|$)",
+    _WORDS,
+)
+_COLUMN_TYPE = re.compile(
+    rf"(?<!{_IDENT})ALTER\s+(?:COLUMN\s+)?{_IDENT}+\s+(?:SET\s+DATA\s+)?TYPE(?!{_IDENT})",
+    _WORDS,
+)
+_RENAME = re.compile(rf"(?<!{_IDENT})RENAME(?!\s+CONSTRAINT(?!{_IDENT}))(?!{_IDENT})", _WORDS)
+_ADD_COLUMN = re.compile(
+    rf"(?:^|,)\s*ADD\s+(?!(?:CONSTRAINT|PRIMARY|UNIQUE|FOREIGN|CHECK|EXCLUDE)(?!{_IDENT}))(?:COLUMN\s+)?"
+    rf"(?:IF\s+NOT\s+EXISTS\s+)?{_IDENT}+[^,]*",
+    _WORDS,
+)
+_NOT_NULL = _word("NOT", "NULL")
+_DEFAULT = _word("DEFAULT")
+_SET_NOT_NULL = _word("SET", "NOT", "NULL")
+_ADD_CONSTRAINT = re.compile(
+    rf"(?:^|,)\s*ADD\s+(?:CONSTRAINT\s+{_IDENT}+\s+)?(?P<kind>FOREIGN\s+KEY|CHECK)(?!{_IDENT})"
+    rf"[^;]*",
+    _WORDS,
+)
+_NOT_VALID = _word("NOT", "VALID")
+
+
+def _split_statements(code: str) -> list[tuple[int, str]]:
+    """The statements of blanked SQL as (offset, text), split at `;` outside parentheses."""
+    out: list[tuple[int, str]] = []
+    depth, start = 0, 0
+    for i, char in enumerate(code):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(depth - 1, 0)
+        elif char == ";" and depth == 0:
+            out.append((start, code[start:i]))
+            start = i + 1
+    if code[start:].strip():
+        out.append((start, code[start:]))
+    return out
+
+
+def _top_level_items(text: str) -> list[str]:
+    """The comma-separated items of an ALTER TABLE action list, outside parentheses."""
+    items: list[str] = []
+    depth, start = 0, 0
+    for i, char in enumerate(text):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(depth - 1, 0)
+        elif char == "," and depth == 0:
+            items.append(text[start:i])
+            start = i + 1
+    items.append(text[start:])
+    return items
+
+
+def _allowed(path: Path, raw_lines: list[str]) -> tuple[set[str], list[Finding]]:
+    """The rules a file allows by marker line, and a finding per malformed marker."""
+    allowed: set[str] = set()
+    findings: list[Finding] = []
+    for no, line in enumerate(raw_lines, 1):
+        match = ALLOW_MARKER.match(line.strip())
+        if match is None:
+            continue
+        rule, reason = match.group("rule"), match.group("reason").strip()
+        if rule not in DDL_RULES or not reason:
+            findings.append(
+                Finding(
+                    str(path),
+                    no,
+                    "allow-marker",
+                    f"expected `-- migrations-lint: allow <rule>: <reason>` with a rule of "
+                    f"{', '.join(DDL_RULES)} and a reason",
+                )
+            )
+            continue
+        allowed.add(rule)
+    return allowed, findings
+
+
+def _statement_rules(statement: str, created: set[str]) -> list[tuple[str, str]]:
+    """(rule, message) for every expand rule one statement breaks."""
+    out: list[tuple[str, str]] = []
+    if (drop := _DROP_TABLE.match(statement)) and drop.group("table").lower() not in created:
+        out.append(("drop", "DROP TABLE of an existing table is a contract step (upgrade.md M1)"))
+    index = _CREATE_INDEX.match(statement)
+    if index and index.group("table").lower() not in created and not index.group("concurrently"):
+        out.append(
+            (
+                "index-not-concurrent",
+                "an index on an existing table is built CONCURRENTLY in a file with "
+                f"`{GOOSE_NO_TRANSACTION}` (upgrade.md M4)",
+            )
+        )
+    alter = _ALTER_TABLE.match(statement)
+    if alter is None or alter.group("table").lower() in created:
+        return out
+    actions = statement[alter.end() :]
+    if _RENAME.search(actions):
+        out.append(
+            ("rename", "never rename directly; expand, write both, then drop (upgrade.md M2)")
+        )
+    for item in _top_level_items(actions):
+        if _DROP_COLUMN.search(item) or _DROP_IMPLICIT_COLUMN.match(item):
+            out.append(("drop", "DROP COLUMN is a contract step (upgrade.md M1)"))
+        if _COLUMN_TYPE.search(item):
+            out.append(
+                ("column-type", "a type change rewrites the table and breaks N-1 (upgrade.md M1)")
+            )
+        if _SET_NOT_NULL.search(item):
+            out.append(
+                (
+                    "set-not-null",
+                    "SET NOT NULL scans the table under a write lock; validate a NOT VALID CHECK "
+                    "first (upgrade.md M5)",
+                )
+            )
+        column = _ADD_COLUMN.match(item)
+        if column and _NOT_NULL.search(item) and not _DEFAULT.search(item):
+            out.append(
+                (
+                    "not-null-column",
+                    "a new column allows NULL or has a default (upgrade.md M3)",
+                )
+            )
+        constraint = _ADD_CONSTRAINT.match(item)
+        if constraint and not _NOT_VALID.search(item):
+            out.append(
+                (
+                    "constraint-not-valid",
+                    "a new FOREIGN KEY or CHECK constraint is added NOT VALID and validated in a "
+                    "later migration (upgrade.md M5)",
+                )
+            )
+    return out
+
+
+def _ddl_rules(path: Path, text: str) -> list[Finding]:
+    """The expand rules of docs/operations/upgrade.md for the up part of one migration."""
+    raw_lines = [line.rstrip() for line in text.split("\n")]
+    allowed, findings = _allowed(path, raw_lines)
+    down = next((no for no, line in enumerate(raw_lines) if line == GOOSE_DOWN), len(raw_lines))
+    code = blank_sql("\n".join(raw_lines[:down]))
+    statements = _split_statements(code)
+    created = {
+        match.group("table").lower()
+        for _, statement in statements
+        if (match := _CREATE_TABLE.match(statement))
+    }
+    concurrent = 0
+    for offset, statement in statements:
+        lead = len(statement) - len(statement.lstrip())
+        line = _line_of(code, offset + lead)
+        index = _CREATE_INDEX.match(statement)
+        if index and index.group("concurrently"):
+            concurrent += 1
+            if concurrent == 2 and "index-per-file" not in allowed:
+                findings.append(
+                    Finding(
+                        str(path),
+                        line,
+                        "index-per-file",
+                        "one CONCURRENTLY index per migration file, so a repeated run never "
+                        "rebuilds a finished one (upgrade.md M4)",
+                    )
+                )
+        for rule, message in _statement_rules(statement, created):
+            if rule not in allowed:
+                findings.append(Finding(str(path), line, rule, f"{message}; or allow it by marker"))
+    return findings
+
+
 def _scan_dir(migrations_dir: Path) -> tuple[list[Path], list[Finding]]:
     """The `.sql` files directly in the directory, and a `layout` finding per subdirectory."""
     files: list[Path] = []
@@ -311,7 +535,12 @@ def _migration_rules(migrations_dir: Path) -> tuple[list[Path], list[Finding]]:
     files, findings = _scan_dir(migrations_dir)
     findings.extend(_version_rules(files))
     for path in files:
-        findings.extend(_sql_rules(path, path.read_bytes().decode("utf-8", errors="replace")))
+        text = path.read_bytes().decode("utf-8", errors="replace")
+        findings.extend(_sql_rules(path, text))
+        match = NAME.fullmatch(path.name)
+        version = match.group("version") if match else ""
+        if len(version) == SEQUENTIAL_DIGITS and int(version) > DDL_RULES_AFTER:
+            findings.extend(_ddl_rules(path, text))
     return files, findings
 
 

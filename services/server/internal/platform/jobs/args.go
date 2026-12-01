@@ -89,10 +89,20 @@ type HandlerOptions struct {
 	// item 4).
 	NextRetry func(attempt int) time.Duration
 	// Timeout is River's job timeout for the kind: zero means River's default (README "River
-	// defaults"), a negative value no River timeout at all, for a handler that bounds its own work
-	// (files.scan, docs/DECISIONS.md D-M3-04-2).
+	// defaults"); it must not be negative.
 	Timeout time.Duration
+	// SelfBound is set instead of Timeout by a handler that bounds its own work (files.scan,
+	// docs/DECISIONS.md D-M3-04-2): the longest an attempt runs before the unit of work that
+	// records its result. River's job timeout of the kind becomes SelfBound plus RescueHorizon, so
+	// River never cuts such an attempt or the unit that follows it, and River's rescuer runs the
+	// job again when a worker died during an attempt (README rule 7). Zero means no own bound.
+	SelfBound time.Duration
 }
+
+// RescueHorizon is River's rescue of stuck jobs (README "River defaults", JobRescuerRescueAfterDefault
+// of the pinned version): the margin a kind with HandlerOptions.SelfBound gets on top of its own
+// bound, so its River timeout outlasts every attempt that is still alive.
+const RescueHorizon = time.Hour
 
 // The queues of docs/spec/02-architecture.md "Queues".
 const (
@@ -103,8 +113,13 @@ const (
 	// QueueFilesText holds transcription and text extraction, the long runs of the files module,
 	// so they never hold the workers of the scans (srv-files-adapters-12).
 	QueueFilesText = "files_text"
-	// QueueDelivery holds push and webhook delivery (network).
+	// QueueDelivery holds webhook delivery, the desktop hints and the window, flush and badge
+	// jobs of push (network and short reads).
 	QueueDelivery = "delivery"
+	// QueuePush holds the provider sends of push (notify.push_send), so a provider that does not
+	// answer holds only these workers and never those of webhooks and desktop hints
+	// (srv-notify-6).
+	QueuePush = "push"
 	// QueueMaintenance holds cleanup, partitions and checks.
 	QueueMaintenance = "maintenance"
 	// QueuePrivacy holds export and erasure.
@@ -113,13 +128,13 @@ const (
 
 // Queues returns the queue names in the order of 02 "Queues".
 func Queues() []string {
-	return []string{QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueueMaintenance, QueuePrivacy}
+	return []string{QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueuePush, QueueMaintenance, QueuePrivacy}
 }
 
 // knownQueue reports whether q is one of the queues of Queues.
 func knownQueue(q string) bool {
 	switch q {
-	case QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueueMaintenance, QueuePrivacy:
+	case QueueDefault, QueueFiles, QueueFilesText, QueueDelivery, QueuePush, QueueMaintenance, QueuePrivacy:
 		return true
 	default:
 		return false

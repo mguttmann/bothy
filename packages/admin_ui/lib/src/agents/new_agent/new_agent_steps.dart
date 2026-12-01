@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:l10n/l10n.dart';
 
+import '../agent_select_keys.dart';
 import 'new_agent_flow.dart';
 import 'new_agent_texts.dart';
 
@@ -52,12 +53,7 @@ class _NewAgentStepsState extends State<NewAgentSteps> {
     super.dispose();
   }
 
-  static String _stateWord(NewAgentStepState s) => switch (s) {
-    NewAgentStepState.waiting => 'waiting',
-    NewAgentStepState.running => 'running',
-    NewAgentStepState.done => 'finished',
-    NewAgentStepState.failed => 'failed',
-  };
+  static String _stateWord(NewAgentStepState s) => stepStateKey(s);
 
   void _observe(String summary) {
     final view = View.of(context);

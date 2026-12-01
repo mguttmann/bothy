@@ -10,8 +10,6 @@ import (
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
 	"github.com/OWNER/bothy/services/server/internal/files"
 	filesapp "github.com/OWNER/bothy/services/server/internal/files/app"
-	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
-	identityapp "github.com/OWNER/bothy/services/server/internal/identity/app"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/search"
 	statspg "github.com/OWNER/bothy/services/server/internal/stats/adapters/postgres"
@@ -38,7 +36,7 @@ const moduleStatus = "status"
 func statusWiring() moduleWiring {
 	return moduleWiring{
 		module:   moduleStatus,
-		parts:    []part{{order: 1660, step: moduleStatus, start: (*server).startStatus}},
+		parts:    []part{{order: 1660, restore: restoreRuns, step: moduleStatus, start: (*server).startStatus}},
 		handlers: func(s *server, h *Handlers) { s.status.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {
 			s.mu.Lock()
@@ -95,9 +93,12 @@ func (s *server) statusSources(cfg StatusConfig, f *Files, sr search.Probe) (sta
 		return statusapp.Sources{}, err
 	}
 	s.mu.Lock()
-	pool := s.pool
+	pool, id := s.pool, s.identity
 	s.mu.Unlock()
-	agentsSrc, err := agentsapp.NewStatusSource(agentspg.NewRepository(pool), identityapp.NewDirectory(identitypg.NewRepository(pool)),
+	if id == nil {
+		return statusapp.Sources{}, errors.New("wire: status needs the identity step")
+	}
+	agentsSrc, err := agentsapp.NewStatusSource(agentspg.NewRepository(pool), id.Directory,
 		presence, s.deps.Clock)
 	if err != nil {
 		return statusapp.Sources{}, err

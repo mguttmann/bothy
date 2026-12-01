@@ -19,10 +19,10 @@ import '../common/problem_banner.dart';
 import '../data/access_repository.dart';
 import '../data/admin_repository.dart';
 import '../data/agents_repository.dart';
+import '../data/import_repository.dart';
 import '../data/self_repository.dart';
 import '../grants/grant_labels.dart' show AccessNames;
 import 'import_controller.dart';
-import 'import_repository.dart';
 
 /// A state step of an import source (M8-03 note 3).
 enum ImportStateAction {

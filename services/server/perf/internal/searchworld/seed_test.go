@@ -211,7 +211,7 @@ func TestSmallCorpus_SearchFindsLoadedRows(t *testing.T) {
 	gen = searchbench.NewQueries(s.corpus, k, false)
 	for range 40 {
 		q := gen.Next()
-		if _, err := searchbench.CheckSearch("small", q, search(ctx, s, k, searchworld.SearchPath(q.Text)), s.world.Visible(k)); err != nil {
+		if _, err := searchbench.CheckSearch("small", q, search(ctx, s, k, searchworld.QueryPath(q)), s.world.Visible(k)); err != nil {
 			t.Fatal(err)
 		}
 	}

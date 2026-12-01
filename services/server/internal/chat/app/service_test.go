@@ -53,11 +53,11 @@ func newEnv(t *testing.T) *env {
 	}
 	reg.Seal()
 	e.uow = &uow{reg: reg}
-	svc, err := app.New(testConfig(12), app.Deps{
+	svc, err := app.New(testConfig(12), withSides(app.Deps{
 		Store: e.store, UoW: e.uow, Authorizer: e.az, Rights: rightsPort{e.rights}, Audit: e.rec, Events: e.events,
 		Policies: storePolicies{e.store}, Cursors: cursors{}, Clock: clock.NewFake(time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)),
 		RightsChanges: e.affected, Directory: e.dir,
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,9 +119,32 @@ func TestNew(t *testing.T) {
 		Policies: policies{}, Cursors: cursors{}}); err == nil {
 		t.Fatal("missing operator collaborators accepted")
 	}
-	if _, err := app.New(testConfig(1), app.Deps{Store: e.store, UoW: e.uow, Authorizer: e.az, Rights: e.rights, Audit: e.rec, Events: e.events,
-		Policies: policies{}, Cursors: cursors{}, RightsChanges: e.affected, Directory: e.dir}); err != nil {
+	if _, err := app.New(testConfig(1), withSides(app.Deps{Store: e.store, UoW: e.uow, Authorizer: e.az, Rights: e.rights, Audit: e.rec, Events: e.events,
+		Policies: policies{}, Cursors: cursors{}, RightsChanges: e.affected, Directory: e.dir})); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestNew_RequiresSideStores (audit srv-chat-5): a store that lacks one of the side stores and no
+// explicit one in Deps is a wiring error of New, not an internal error of the first request.
+func TestNew_RequiresSideStores(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	full := withSides(app.Deps{Store: e.store, UoW: e.uow, Authorizer: e.az, Rights: e.rights, Audit: e.rec, Events: e.events,
+		Policies: policies{}, Cursors: cursors{}, RightsChanges: e.affected, Directory: e.dir})
+	for name, drop := range map[string]func(*app.Deps){
+		"behaviors":      func(d *app.Deps) { d.Behaviors = nil },
+		"bindings":       func(d *app.Deps) { d.Bindings = nil },
+		"unread":         func(d *app.Deps) { d.Unread = nil },
+		"deletions":      func(d *app.Deps) { d.Deletions = nil },
+		"import threads": func(d *app.Deps) { d.ImportThreads = nil },
+		"search":         func(d *app.Deps) { d.Search = nil },
+	} {
+		d := full
+		drop(&d)
+		if _, err := app.New(testConfig(1), d); err == nil {
+			t.Errorf("New accepted a Deps without the %s store", name)
+		}
 	}
 }
 

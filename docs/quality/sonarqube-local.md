@@ -177,34 +177,35 @@ Build by its name, and it has no built-in profile "Sonar way": there the profile
 SonarQube Cloud makes a custom quality gate or quality profile the organization default only
 on plans that include it; otherwise `api/qualitygates/set_as_default` answers HTTP 403 and
 `api/qualityprofiles/set_default` HTTP 400 ("Organization ... is not allowed to perform this
-action"). In cloud mode `quality_sync.py` therefore never makes the profiles the organization
-default. It assigns each profile to the project (`api/qualityprofiles/add_project`) and the
-gate as well (`api/qualitygates/select`); the project key comes from `--project` or
-`SONAR_PROJECT_KEY` (the workflow takes the repository variable of that name), and cloud mode
-stops without it. It still tries to make the gate the organization default.
+action"). In cloud mode `quality_sync.py` therefore makes neither the gate nor the profiles
+the organization default and does not call either endpoint. It assigns each profile to the
+project (`api/qualityprofiles/add_project`) and the gate as well (`api/qualitygates/select`); the
+project key comes from `--project` or `SONAR_PROJECT_KEY` (the workflow takes the repository
+variable of that name), and cloud mode stops without it.
 
-A call the plan refuses (HTTP 400 or 403 with "Organization ... is not allowed to ...", such as
-"... to perform this action" or "... to modify Quality gates") is a named gap, not a failure:
-`apply` prints it with the server's reason and continues with the next language; it selects
-the gate after the profiles. Any other refusal, such as HTTP 403
-"Insufficient privileges" for a token without the permission, still stops `apply`. Examples:
-`quality_sync: gap: profile go: not assigned to project: plan does not allow it (...)`,
-`quality_sync: gap: gate not assigned to project: plan does not allow it (...)` and
-`quality_sync: gap: gate not default: plan does not allow it`. `check` reads what the project
-uses (`api/qualityprofiles/search?project=...`, `api/qualitygates/get_by_project`): a
-built-in profile or gate there is reported as the same gap, any other profile or gate fails
-the check. The gate "Bothy way", its conditions and the profiles are still compared; every
-other difference (a condition, a parent, an activated rule) still fails the check, and the
-exit code is 0 when only gaps remain. On the Community Build nothing is assigned to a project:
-the gate and the profiles become the defaults, a refused `set_as_default` stops `apply`, and a
-gate that is not the default fails `check`.
+A call the plan refuses (HTTP 400 or 403 with "Organization ... is not allowed to ...", such as "...
+to perform this action" or "... to modify Quality gates") is a named gap, not a failure: `apply`
+prints it with the server's reason and continues with the next language; it selects the gate after
+the profiles. Any other refusal, such as HTTP 403 "Insufficient privileges" for a token without the
+permission, still stops `apply`. Examples: `quality_sync: gap: profile go: not assigned to project:
+plan does not allow it (...)`, `quality_sync: gap: gate not assigned to project: plan does not allow
+it (...)`. `check` reads what the project uses (`api/qualityprofiles/search?project=...`,
+`api/qualitygates/get_by_project`): a built-in profile or gate there is reported as the same gap,
+any other profile or gate fails the check. The gate "Bothy way", its conditions and the profiles are
+still compared; every other difference (a condition, a parent, an activated rule) still fails the
+check, and the exit code is 0 when only gaps remain; in a GitHub Actions run both commands also list
+the gaps in the job summary, so a green `sonar-config` run still shows them. On the Community Build
+nothing is assigned to a project: the gate and the profiles become the defaults, a refused
+`set_as_default` stops `apply`, and a gate that is not the default fails `check`.
 
-Both checks (local and cloud) pass against the same files, so the same rules
-apply. What is compared is the addition on top of the parent profile and every gate condition. The
-built-in parent profile itself can differ between the Community Build (monthly releases)
-and the cloud (continuous); that is the known residual deviation. When to check:
-after every update of the local image, after every change under `quality/sonar/` and
-monthly.
+Both checks (local and cloud) pass against the same files, but only where no gap remains does
+SonarQube enforce them. The run of `sonar-config` on 2026-10-20 reported every assignment as a gap:
+the project on SonarQube Cloud uses the built-in gate "Sonar way" and the built-in profiles "Sonar
+way comprehensive", so the analysis inside `ci-ok` applies those, not `quality/sonar/`. What is
+compared is the addition on top of the parent profile and every gate condition. The built-in parent
+profile itself can differ between the Community Build (monthly releases) and the cloud (continuous);
+that is the known residual deviation. When to check: after every update of the local image, after
+every change under `quality/sonar/` and monthly.
 
 ## Add a rule
 

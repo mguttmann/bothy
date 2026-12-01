@@ -34,7 +34,7 @@ installation.
 | `src/bothy_hermes_adapter/entry.py` | the plugin entry (`make_register`); imports neither Hermes nor the SDK, so loading the plugin is fast and never races the gateway's own imports |
 | `src/bothy_hermes_adapter/platform.py` | the platform plugin (`ServerPlatform`); one of the two modules that import Hermes, imported when Hermes builds the adapter |
 | `src/bothy_hermes_adapter/hermes_config.py` | Hermes' own YAML reader and writer, the credential resolution, the enabled toolsets; the other module that imports Hermes |
-| `src/bothy_hermes_adapter/runtime.py` | the protocol between the logic and Hermes (`Runtime`, `RuntimeEvents`) |
+| `src/bothy_hermes_adapter/runtime.py` | the protocol between the logic and Hermes (`Runtime`) |
 | `src/bothy_hermes_adapter/handler.py` | the runtime side of the SDK loop: start, turn, end, follow-ups, interactions |
 | `src/bothy_hermes_adapter/actual_mode.py`, `tool_class.py` | the actual billing mode (17.8) and the tool class (17.11) |
 | `src/bothy_hermes_adapter/media.py` | files of the answer (check, upload session, message kind), the audio attachments to transcribe and the other attachments for Hermes' media cache with the note for one not passed on (17.3, 17.6) |
@@ -42,9 +42,9 @@ installation.
 | `src/bothy_hermes_adapter/team.py` | team runs: the member `team` of the invocation, who wrote an input (owner or member), the team lines of the user side and the member label (17.14) |
 | `src/bothy_hermes_adapter/hermes_commands.py` | the command table of the pinned version, the control and skill commands the adapter declares (17.3) |
 | `src/bothy_hermes_adapter/mirror.py` | the mirror of sessions of other platforms into a forum (17.13), imported at the first such hook |
-| `src/bothy_hermes_adapter/reports.py` | reports without a run: targets, a new forum post or the main thread, the standalone sender (17.9) |
+| `src/bothy_hermes_adapter/reports.py` | reports without a run: targets, a new forum post or the main thread, cron deliveries into the collect channel, the standalone sender (17.9) |
 | `src/bothy_hermes_adapter/jobs.py`, `stages.py` | external jobs and stage files a tool call registers (17.12 points 8 and 9); standard library only |
-| `src/bothy_hermes_adapter/live_box.py`, `cards.py`, `store.py`, `heartbeat.py` | live box, cards, resolved callbacks and open cards, heartbeat |
+| `src/bothy_hermes_adapter/live_box.py`, `cards.py`, `store.py`, `heartbeat.py` | live box, cards, resolved callbacks and thread sessions, heartbeat |
 | `src/bothy_hermes_adapter/config.py`, `defaults.py` | the configuration from `PlatformConfig.extra` and its defaults |
 | `src/bothy_hermes_adapter/installer.py`, `__main__.py` | the installer |
 | `typings/` | type stubs of exactly the Hermes symbols the two Hermes modules use |
@@ -89,8 +89,8 @@ python -m bothy_hermes_adapter install \
 
 `--dpop-key-file <file>` (with `--create-dpop-key` to create one) binds the token to a DPoP key.
 `--report-channel <channel ID>` (optionally with `--report-thread <thread ID>`) makes that channel
-the platform's home channel, the target of `deliver=<platform key>` cron jobs and of `hermes send
---to <platform key>`.
+the platform's home channel, the target of `deliver=<platform key>` cron jobs (which the adapter
+collects, see "Reports without a run") and of `hermes send --to <platform key>`.
 `install` places the plugin in `<home>/plugins/<platform key>` as a self-contained directory,
 the place Hermes itself discovers directory plugins: `packages.json` names the directory of each
 package the plugin needs (the source trees by their path, so the checkout must stay where it
@@ -107,16 +107,32 @@ platform key: every thread would lose its Hermes session. It switches the platfo
 (`gateway.platforms.<platform key>.enabled: true`) only in a section without that key, a first
 install: a profile parked with `enabled: false` stays off through every later `install`, and the
 summary says `platform enabled: no (kept off; install --enable switches it on)`. Pass
-`--enable` to switch a parked profile on. Restart the gateway of the profile afterwards.
+`--enable` to switch a parked profile on. `install` builds the plugin directory complete in a
+staging directory next to it (`<home>/plugins/.install-<platform key>-*`, which Hermes'
+discovery skips), switches it in with a rename and writes `config.yaml` last. An error while the
+staging directory is built changes nothing; an error of the configuration write or of its
+read-back puts the old plugin directory back, while `config.yaml` keeps what Hermes' writer left
+(after a failed read-back the new configuration). The command then prints `failed: ...` (or
+`refused: ...`) and exits with `2`. `plugin.yaml` carries the adapter's version. Restart the
+gateway of the profile afterwards: a running gateway keeps the modules it loaded, but may import a
+module it had not loaded yet (the session mirror, at its first hook) from the new directory.
+`install` refuses an `http` server URL off the loopback host, as the SDK's client does.
 
 ## Checking an install
 
 `python -m bothy_hermes_adapter check --profile-home <home>`, with the same Python and
 `PYTHONPATH` as `install`, is the doctor of the install: besides the billing state it prints
-`adapter: loadable`, or `adapter: not loadable: <reasons>` and exits with `1`. The reasons: the
+`adapter: loadable`, or `adapter: not loadable: <reasons>`. The reasons: the
 plugin is not listed in `plugins.enabled`, a file of the plugin entry or a package it names is
 missing, or a dependency Hermes ships (`cryptography`, `httpx`, `jwt`, `websockets`) is gone from
-its environment. The output names no path or other value.
+its environment. Then it makes the reads the platform's `connect` makes, without a network call,
+and prints one line `problem: <reason>` per deviation: the platform section does not validate (an
+unknown or invalid `hermes_adapter.*` key), the server URL is `http` off the loopback host, the
+token file is missing, empty or open to group or others, the DPoP key does not load, a dependency
+Hermes ships lies outside the SDK's version range, or Hermes' `thread_sessions_per_user` is on
+(the adapter needs one Hermes session per thread, 09 17.4). Run it as the user of the gateway,
+whose rights decide the file checks. With any reason it exits with `1`. The output names no path
+or other value.
 
 ## Commands
 
@@ -142,13 +158,30 @@ answers with a notice instead of ending silently.
 
 Cron jobs and `hermes send` deliver to the platform (09 14, 17.9): `<platform key>` (the home
 channel), `<platform key>:<channel ID>` or `<platform key>:<channel ID>:<thread ID>`. A forum gets
-a new post per report, titled by the report's first line; a text channel gets the report in its
+a new post per report (a cron job's delivery: see below), titled by the report's first line; a text channel gets the report in its
 main thread; a thread target gets it in that thread. The server checks every report with the
 agent's own rights (`write` on the channel); a refusal reaches Hermes as a failure with the problem
 code. In the gateway process the report goes out with the adapter's client, in a process without
 the gateway with a client of its own from the platform section (`User-Agent`
 `hermes-adapter-standalone`). Reports with attachments are refused (a report carries text only;
 files go with a turn's answer).
+
+Cron jobs are collected (FIX-cron-reports-collect): a delivery that carries Hermes' `job_id` or
+starts with its `Cronjob Response:` header goes to the collect channel instead of the target, so
+the forums people work in stay free of them. The collect channel is the one of
+`hermes_adapter.cron_channel`, or else the channel named `Cronjobs` the agent may write in the
+same space. In a forum each job keeps one post titled with its name, and every run is a new
+message there. Without a collect channel all runs share one post `Cronjobs` in the target forum.
+The adapter cannot create the channel (an agent holds at most `write`): create a forum `Cronjobs`
+once, give the agent `write` on it, and the next run goes there.
+
+```yaml
+gateway:
+  platforms:
+    bothy:
+      extra:
+        hermes_adapter.cron_channel: "<ID of the collect channel>"   # or "off": a post per run
+```
 
 ## Channel skills and prompts
 
@@ -356,10 +389,15 @@ In `gateway.platforms.<platform key>.extra`, written by the installer (09 21):
 `hermes_adapter.dpop_key_file`, `hermes_adapter.max_message_bytes` (change it together with the
 server's `message.max_content_bytes`; a longer answer goes out as one message with its rest as
 one attachment `answer.txt`, and Hermes never splits an answer, M4-47), `hermes_adapter.attachment_text_max_bytes`,
+`hermes_adapter.inbound_file_max_bytes` (`104857600`, the largest attachment loaded into memory),
 `hermes_adapter.background_poll_interval` (`2s`), `hermes_adapter.background_settle` (`15s`),
 `hermes_adapter.background_progress_interval` (`2m`, below the server's `run.stall_after`),
 `hermes_adapter.followup_file_wait` (`2m`, the wait for the check of a follow-up's files),
-`hermes_adapter.mirror_channel` and `hermes_adapter.mirror_platforms` (the session mirror, off
+`hermes_adapter.ready_timeout` (`5m`, the wait for Hermes' startup restore before the adapter
+connects), `hermes_adapter.turn_check_interval` (`30s`, how often a wait for the end of a turn
+looks whether Hermes still processes the session; idle twice in a row fails the turn),
+`hermes_adapter.mode_check_timeout` (`30s`, the longest determination of the mode, after which
+it counts as unknown), `hermes_adapter.mirror_channel` and `hermes_adapter.mirror_platforms` (the session mirror, off
 by default, set by hand), and the SDK keys
 `adapter.invocation_token_leeway`, `adapter.jwks_refresh_min_interval`, `sdk.http_timeout`,
 `sdk.retry_max_attempts`, `sdk.retry_backoff_base`, `sdk.retry_backoff_cap`. The adapter never
@@ -374,12 +412,16 @@ file of another tool in the profile's home; `personal` empties the API key and w
 allow list with exactly the credential holder and the adapter's control sender (without it Hermes
 refuses the adapter's `/stop`; a profile switched before 2026-11-23 needs `switch-mode personal`
 again). `check` shows the state. Every command prints the
-mode Hermes would now resolve and never a value; none restarts a process. Restart the gateway of
+mode Hermes would now resolve and never a value; none restarts a process. To resolve the mode
+Hermes may read the macOS keychain and, in mode `personal`, renew an expired Claude Code login
+and write it back to the login file and the keychain; this holds for `check` too (10 10.1). Restart the gateway of
 the profile yourself, and note that a gateway serving several profiles restarts all of them.
 
-The adapter determines the actual mode from the kind of credential Hermes resolves, before every
-start and in every heartbeat; an undeterminable mode fails every run with `billing_mode_mismatch`
-and the heartbeat reports `degraded`.
+The adapter determines the actual mode from the kind of credential Hermes resolves before every
+intake and every start, off the gateway's event loop and within
+`hermes_adapter.mode_check_timeout`; the heartbeat reports the last determination and starts the
+next one. An undeterminable mode (also one past the timeout) fails every run with
+`billing_mode_mismatch` and the heartbeat reports `degraded`.
 
 ## Files and voice
 
@@ -414,7 +456,9 @@ read it; a longer one gets a note that its content was too large. A message of
 attachments only reaches Hermes as `(The user sent a message with no text content)` with the
 files, never as an empty message. An attachment that cannot be passed on reaches the turn as a
 note with its name, type and reason: the virus scan has not finished, the scan blocked it, it is
-larger than Hermes' `gateway.max_inbound_media_bytes`, Hermes refused the bytes, or the server
+larger than Hermes' `gateway.max_inbound_media_bytes` or the adapter's own
+`hermes_adapter.inbound_file_max_bytes` (`104857600`; it also keeps a voice message that large from
+being loaded and transcribed), Hermes refused the bytes, or the server
 did not hand it out. Attachments of earlier messages stay lines of the context. A follow-up
 with files sent while a run is open reaches the running turn at once: the adapter waits for the
 server's check of its files (at most `hermes_adapter.followup_file_wait`, `2m`), loads them into
@@ -430,11 +474,19 @@ releases the card and is left to the follow-on run.
 ## Inbox, state and restart
 
 The state directory `<home>/<platform key>` (mode `0700`) holds the SDK's inbox and outbox and the
-adapter's file of resolved callbacks, open cards and the Hermes session of each thread; none holds
-a content or a key value. After a
+adapter's file of resolved callbacks, the Hermes session of each thread and answer digests; none
+holds a content or a key value. A resolved callback is kept for `RESOLVED_RETENTION_SECONDS` and a
+thread's session for `SESSION_RETENTION_SECONDS` after its last turn (`store.py`); a thread idle
+for longer counts as one without a session. In memory the adapter keeps a run's context only
+until its first turn took it, and a bounded number of recent threads. After a
 restart, runs that were accepted but not started start again (an expired token is renewed);
 runs whose turn was running are not resumed (the server ends them `interrupted`). The adapter
-connects only after Hermes finished its startup restore.
+connects only after Hermes finished its startup restore, at most `hermes_adapter.ready_timeout`
+(then it fails like below and Hermes retries). Until the server's event source is ready Hermes
+shows the platform `retrying` with its notice "connected but not yet confirmed active" (its log
+line reads `connected (degraded)`); it shows it connected once the source is ready. At connect the adapter checks the Hermes internals it uses beyond
+the stubbed functions; a missing one is named in a warning in the gateway log, and the heartbeat
+reports `degraded` with `runtime_version_untested`.
 
 Run the gateway under a supervisor (a service manager that restarts it) and look for the
 adapter's connection in the gateway log after each start: under load Hermes' own start can stop

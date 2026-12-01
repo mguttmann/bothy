@@ -9,8 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../common/problem_banner.dart';
+import '../data/audit_repository.dart';
 import '../self/self_feedback.dart';
-import 'audit_repository.dart';
 
 /// The text of the failure reason [code] of a chain check.
 String auditChainReasonText(AppLocalizations l, String? code) => switch (code) {

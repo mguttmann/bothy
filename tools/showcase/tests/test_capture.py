@@ -58,7 +58,10 @@ def test_demo_sh_prints_the_lines_the_parser_reads() -> None:
     assert 'say "  address        $public_url"' in script
     assert 'say "  CA certificate $tmp/ca/ca.pem (trust it' in script
     assert 'say "  sign in as Alex with the enrollment code: $code"' in script
-    assert "say() { printf 'demo: %s\\n'" in script
+    # The prefix "demo: " comes from the shared helper say of infra/compose/lib.sh.
+    assert "\nlib_name=demo\n" in script
+    lib = (REPO / capture.DEMO_SH).with_name("lib.sh").read_text(encoding="utf-8")
+    assert """say() { printf '%s: %s\\n' "$lib_name" "$*" >&2; }""" in lib
 
 
 def test_android_package_from_the_cache_path() -> None:

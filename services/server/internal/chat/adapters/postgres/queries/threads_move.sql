@@ -1,10 +1,10 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Queries of thread.move (chat module, M1-62; docs/spec/03-data-model.md threads, "I1 check" and
--- "Lock order"). The thread row is locked FOR UPDATE by LockThread of threads.sql first; then the
--- target channel and, when it inherits its operator, the target's space are held FOR SHARE
--- (ShareChannel of channels.sql and ShareSpace of spaces.sql, shared with notify), so
+-- "Lock order"). The target's space and then the target channel are held FOR SHARE first
+-- (ShareSpace of spaces.sql and ShareChannel of channels.sql, shared with notify), so
 -- channel.operator.set and space.operator.set, which update these rows, are serialized with the
--- operator check of the move. The copies in messages, read_states and drafts are changed by the
+-- operator check of the move; then the thread row is locked FOR UPDATE by LockThread of
+-- threads.sql (parent before child, 03 section 6.3). The copies in messages, read_states and drafts are changed by the
 -- subscribers of messaging and sync in the same transaction.
 
 -- name: MoveThread :one

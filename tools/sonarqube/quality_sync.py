@@ -46,8 +46,9 @@ and listed; the Cloud check covers them.
 
 SonarQube Cloud refuses a custom default gate (HTTP 403 on set_as_default) and a custom
 default profile (HTTP 400 on set_default) on plans that do not include them. In cloud mode
-the profiles are therefore never made the organization default: apply assigns each profile
-and the gate to the project (--project, SONAR_PROJECT_KEY) instead. A call the plan refuses
+neither the gate nor the profiles are therefore made the organization default: apply assigns
+each profile and the gate to the project (--project, SONAR_PROJECT_KEY) instead, and check
+reads what the project uses. A call the plan refuses
 is a reported gap, not a failure, and apply continues with the next language; check reports
 a project still on a built-in profile or gate as a gap while every other difference fails.
 """
@@ -79,7 +80,6 @@ NEW_CODE_DAYS = 30
 _NEW_CODE_KEYS = ("sonar.leak.period", "sonar.leak.period.type")
 _MAX_ERROR_CHARS = 300
 _MAX_ERROR_BODY_BYTES = 65536
-GATE_NOT_DEFAULT = "gate not default: plan does not allow it"
 GATE_NOT_ON_PROJECT = "gate not assigned to project: plan does not allow it"
 PROFILE_NOT_ON_PROJECT = "not assigned to project: plan does not allow it"
 
@@ -346,15 +346,11 @@ def _apply_gate(client: Client, config: Config, report: Report) -> str:
                 op=want.op,
                 error=want.error,
             )
-    try:
+    if not client.is_cloud:
         client.post(
             "api/qualitygates/set_as_default",
             **_gate_ref(client, "id", gate_id, "name", config.gate_name),
         )
-    except SonarError as exc:
-        if not (client.is_cloud and exc.status == 403):
-            raise
-        report.gaps.append(GATE_NOT_DEFAULT)
     return gate_id
 
 
@@ -502,13 +498,10 @@ def check(client: Client, config: Config) -> Report:
                     f"{cond['error']} differs (want {want.op} {want.error})"
                 )
         report.problems += [f"gate '{config.gate_name}': extra condition {m}" for m in sorted(have)]
-        if not _gate_is_default(client, config.gate_name):
-            if client.is_cloud:
-                report.gaps.append(GATE_NOT_DEFAULT)
-            else:
-                report.problems.append(f"gate '{config.gate_name}' is not the default gate")
         if client.is_cloud:
             _check_project_gate(client, config.gate_name, project, report)
+        elif not _gate_is_default(client, config.gate_name):
+            report.problems.append(f"gate '{config.gate_name}' is not the default gate")
 
     used: dict[str, dict[str, Any]] = {}
     if client.is_cloud:
@@ -631,12 +624,35 @@ def main(argv: list[str] | None = None) -> int:
         print(f"quality_sync: not available on this server: {', '.join(report.skipped_languages)}")
     for gap in report.gaps:
         print(f"quality_sync: gap: {gap}")
+    _write_summary(args.command, report)
     for problem in report.problems:
         print(f"quality_sync: {problem}")
     if report.problems:
         return 1
     print(f"quality_sync: {args.command} ok for {args.url}")
     return 0
+
+
+def _write_summary(command: str, report: Report) -> None:
+    """List the gaps in the job summary of a GitHub Actions run (GITHUB_STEP_SUMMARY), if any.
+
+    A gap ends with exit code 0, so the job turns green; the summary keeps it in sight of the
+    person who started the run.
+    """
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path or not report.gaps:
+        return
+    lines = [
+        f"### quality_sync {command}: {len(report.gaps)} gap(s)",
+        "",
+        "SonarQube does not enforce these parts of quality/sonar/ "
+        "(docs/quality/sonarqube-local.md, section 6):",
+        "",
+        *(f"- {gap}" for gap in report.gaps),
+        "",
+    ]
+    with Path(path).open("a", encoding="utf-8") as summary:
+        summary.write("\n".join(lines))
 
 
 def ce_task_id(report_task: Path) -> str | None:

@@ -8,7 +8,8 @@ import "github.com/OWNER/bothy/services/server/internal/platform/config"
 const (
 	// dpopProofMaxAgeDefault is the standard of auth.dpop_proof_max_age.
 	dpopProofMaxAgeDefault = "60s"
-	// thirtySeconds is the standard of auth.clock_leeway and auth.refresh_reuse_grace.
+	// thirtySeconds is the standard of auth.clock_leeway, auth.refresh_reuse_grace and
+	// terminal.relay_ping_interval.
 	thirtySeconds = "30s"
 	// sessionMaxAgeDefault is the standard of auth.session_max_age.
 	sessionMaxAgeDefault = "30d"
@@ -153,7 +154,7 @@ func identityConfigKeys() []config.Key {
 			Chapter: chapter08,
 		},
 		{
-			Name: "auth.enrollment_code_ttl", Kind: config.KindDuration, Default: "72h", Min: "1m",
+			Name: "auth.enrollment_code_ttl", Kind: config.KindDuration, Default: defaultThreeDays, Min: "1m",
 			Doc:     "Validity of an enrollment code from its issue.",
 			Chapter: chapter08,
 		},

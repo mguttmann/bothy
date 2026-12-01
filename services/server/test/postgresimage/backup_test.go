@@ -43,7 +43,9 @@ import (
 // the collector is the version infra/compose/compose.yaml runs, pinned by the digest of its
 // multi-architecture index.
 const (
-	seaweedImage   = "chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d"
+	// renovate: datasource=docker depName=chrislusf/seaweedfs
+	seaweedImage = "chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d"
+	// renovate: datasource=docker depName=otel/opentelemetry-collector-contrib
 	collectorImage = "otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"
 )
 

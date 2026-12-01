@@ -7,12 +7,13 @@ import (
 	"errors"
 
 	gatewayapp "github.com/OWNER/bothy/services/server/internal/gateway/app"
-	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
-	identityapp "github.com/OWNER/bothy/services/server/internal/identity/app"
 	instancepg "github.com/OWNER/bothy/services/server/internal/instance/adapters/postgres"
 	instanceapp "github.com/OWNER/bothy/services/server/internal/instance/app"
+	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 	"github.com/OWNER/bothy/services/server/internal/sync"
+	syncjobs "github.com/OWNER/bothy/services/server/internal/sync/adapters/jobs"
 	"github.com/OWNER/bothy/services/server/internal/sync/adapters/otelmetrics"
+	syncapp "github.com/OWNER/bothy/services/server/internal/sync/app"
 )
 
 // syncState is the part of the server state the sync module fills.
@@ -37,12 +38,12 @@ func syncWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleSync,
 		parts: []part{
-			{order: 800, step: moduleSync, start: (*server).startSync},
-			{order: 1330, step: moduleChat, start: (*server).startPersonal},
-			{order: 1350, step: moduleChat, start: (*server).startSyncReads},
-			{order: 2100, step: "log_tail", when: (*server).api, start: whileFinalized((*server).startLogTail)},
+			{order: 800, restore: restoreRuns, step: moduleSync, start: (*server).startSync},
+			{order: 1330, restore: restoreRuns, step: moduleChat, start: (*server).startPersonal},
+			{order: 1350, restore: restoreRuns, step: moduleChat, start: (*server).startSyncReads},
+			{order: 2100, restore: restoreSkips, step: "log_tail", when: (*server).api, start: whileFinalized((*server).startLogTail)},
 			// 02 "Start" step 8: the worker consumers start after River (M2-01).
-			{order: 2400, step: "event_consumers", when: (*server).worker, start: whileFinalized((*server).startEventConsumers)},
+			{order: 2400, restore: restoreSkips, step: "event_consumers", when: (*server).worker, start: whileFinalized((*server).startEventConsumers)},
 		},
 		handlers: func(s *server, h *Handlers) {
 			s.personal.fillHandlers(h)
@@ -52,7 +53,15 @@ func syncWiring() moduleWiring {
 			s.mu.Lock()
 			sy := s.sync
 			s.mu.Unlock()
-			m.Partitions, m.PartitionInterval = sy.Maintenance(), s.syncCfg.MaintenanceInterval
+			gauge, err := metrics.NewGauge(nil, metrics.EventPartitionHeadroom, nil)
+			if err != nil {
+				return err
+			}
+			partitions, err := newHeadroomRecorder(sy.Maintenance(), s.syncCfg.Partitions.Size, gauge)
+			if err != nil {
+				return err
+			}
+			m.Partitions, m.PartitionInterval = partitions, s.syncCfg.MaintenanceInterval
 			m.Cleanup, m.CleanupInterval = sy.IdempotencyCleanup(), s.syncCfg.Cleanup.Interval
 			return nil
 		},
@@ -160,17 +169,17 @@ func (s *server) startSyncReads(context.Context) error {
 		return err
 	}
 	s.mu.Lock()
-	pool, a, az, c, m, p, rn, ag, st := s.pool, s.audit, s.authorizer, s.chat, s.messaging, s.personal, s.runs, s.agents, s.settings
+	pool, a, az, c, m, p, rn, ag, st, id := s.pool, s.audit, s.authorizer, s.chat, s.messaging, s.personal, s.runs, s.agents, s.settings, s.identity
 	s.mu.Unlock()
-	if ag == nil || st == nil {
-		return errors.New("wire: catch-up and snapshot need the agents and settings steps")
+	if ag == nil || st == nil || id == nil {
+		return errors.New("wire: catch-up and snapshot need the agents, settings and identity steps")
 	}
 	if a == nil || c == nil || m == nil || p == nil || rn == nil {
 		return errors.New("wire: catch-up and snapshot need audit, chat, messaging, the personal data and runs")
 	}
 	r, err := NewSyncReads(cfg, SyncReadDeps{Pool: pool, UoW: a.UoW(), Authorizer: az, Chat: c.Service, Messaging: m.Service, Personal: p.Service,
 		Runs: rn.Service, Snapshot: snap,
-		Agents: ag.Service, Directory: identityapp.NewDirectory(identitypg.NewRepository(pool)), Flags: st.Admin})
+		Agents: ag.Service, Directory: id.Directory, Flags: st.Admin})
 	if err != nil {
 		return err
 	}
@@ -178,4 +187,35 @@ func (s *server) startSyncReads(context.Context) error {
 	s.syncReads = r
 	s.mu.Unlock()
 	return nil
+}
+
+// headroomRecorder is the partition maintenance of the job sync.partition_maintenance with the
+// gauge bothy.event.partition.headroom (#748): after every run that read the head and the upper
+// bound of the last partition, also one that then failed, it records the free sequence numbers
+// in partitions of sync.event_log_partition_size, so the alert BothyEventLogHeadroomLow has one
+// threshold for every configured size. bothy migrate up runs the maintenance without it; its
+// short-lived process exports no metrics.
+type headroomRecorder struct {
+	m     syncjobs.Maintainer
+	size  float64
+	gauge *metrics.Gauge
+}
+
+// newHeadroomRecorder wraps m with gauge, the instrument metrics.EventPartitionHeadroom; size is
+// sync.event_log_partition_size. The error reports a size below 1.
+func newHeadroomRecorder(m syncjobs.Maintainer, size int64, gauge *metrics.Gauge) (*headroomRecorder, error) {
+	if size < 1 {
+		return nil, errors.New("wire: sync.event_log_partition_size must be at least 1")
+	}
+	return &headroomRecorder{m: m, size: float64(size), gauge: gauge}, nil
+}
+
+// Run runs the maintenance and records the headroom it found; result and error are those of the
+// maintenance.
+func (h *headroomRecorder) Run(ctx context.Context) (syncapp.MaintenanceResult, error) {
+	res, err := h.m.Run(ctx)
+	if res.HeadroomRead {
+		h.gauge.Record(ctx, float64(res.Headroom)/h.size)
+	}
+	return res, err
 }

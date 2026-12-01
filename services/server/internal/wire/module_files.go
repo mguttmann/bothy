@@ -10,6 +10,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/files"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
+	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/platform/lifecycle"
 )
@@ -17,31 +18,25 @@ import (
 // filesState is the part of the server state the files module fills.
 type filesState struct {
 	// files is the files module (M3-03): the upload sessions over the object store, built in the
-	// files step after chat.
+	// chat step right after chat.
 	files *Files
-	// attachments is the port files.Attachments that messaging and runs receive in the chat step
-	// and the files step binds to the files module (M3-07).
-	attachments LazyAttachments
-	// transcripts is the port files.Transcripts that runs receives in the chat step and the
-	// files step binds to the files module (M3-09).
-	transcripts LazyTranscripts
 }
 
-// moduleFiles is the name of the module in architecture/modules.yaml and of its start step, where it has one.
+// moduleFiles is the name of the module in architecture/modules.yaml.
 const moduleFiles = "files"
 
-// filesWiring wires the files module: its start step (6f'), the health monitor of the virus
-// scanner (worker, all; M3-04), the jobs files.scan and files.thumbnail, files.purge_objects
-// and the periodic files.cleanup_pending (M3-08), files.extract_text and the periodic
-// files.extract_text_refresh (M3-15), and files.transcribe (M3-09); the start step binds the
-// ports files.Attachments (M3-07) and files.Transcripts (M3-09) that messaging and runs received
-// earlier.
+// filesWiring wires the files module: its part of the start step chat right after chat (6f'),
+// before messaging, runs and the importer, which take its ports files.Attachments (M3-07),
+// files.Transcripts (M3-09) and files.ImportFiles (M8-11) as built (srv-wire-5); the health
+// monitor of the virus scanner (worker, all; M3-04), the jobs files.scan and files.thumbnail,
+// files.purge_objects and the periodic files.cleanup_pending (M3-08), files.extract_text and the
+// periodic files.extract_text_refresh (M3-15), and files.transcribe (M3-09).
 func filesWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleFiles,
 		parts: []part{
-			{order: 1400, step: moduleFiles, start: (*server).startFiles},
-			{order: 2500, step: "scan_health", when: (*server).worker, start: (*server).startScanHealth},
+			{order: 1305, restore: restoreRuns, step: moduleChat, start: (*server).startFiles},
+			{order: 2500, restore: restoreSkips, step: "scan_health", when: (*server).worker, start: (*server).startScanHealth},
 		},
 		handlers: func(s *server, h *Handlers) { s.files.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {
@@ -52,8 +47,20 @@ func filesWiring() moduleWiring {
 			m.FilesImages, m.FilesImageTimeout = f.ImageRunner(), s.imageTimeout()
 			m.FilesPurge, m.FilesCleanup, m.FilesGCInterval = f.PurgeRunner(), f.CleanupRunner(), s.values.Duration(keyFileGCInterval)
 			m.FilesExtractText, m.FilesExtractRefresh = f.ExtractRunners()
-			m.FilesTranscribe, m.FilesTranscribeAttempts = f.TranscribeRunner(), int(s.values.Int("voice.transcription_max_attempts"))
-			m.FilesExtractInterval = s.values.Duration("search.extract.refresh_interval")
+			var k struct {
+				TranscribeAttempts int           `config:"voice.transcription_max_attempts"`
+				ExtractInterval    time.Duration `config:"search.extract.refresh_interval"`
+				ScanTimeout        time.Duration `config:"file.scan.timeout"`
+				ExtractTimeout     time.Duration `config:"search.extract.timeout"`
+				TranscribeTimeout  time.Duration `config:"voice.transcription_timeout"`
+			}
+			if err := config.Bind(s.values, &k); err != nil {
+				return err
+			}
+			m.FilesTranscribe, m.FilesTranscribeAttempts = f.TranscribeRunner(), k.TranscribeAttempts
+			m.FilesExtractInterval = k.ExtractInterval
+			// The own bounds of the self-bounded kinds (platform/jobs README rule 7).
+			m.FilesScanTimeout, m.FilesExtractTimeout, m.FilesTranscribeTimeout = k.ScanTimeout, k.ExtractTimeout, k.TranscribeTimeout
 			return nil
 		},
 		bindJobs: func(s *server, ins jobs.Inserter) {
@@ -78,7 +85,7 @@ func (s *server) startFiles(ctx context.Context) error {
 	pool, a, az, sy, c := s.pool, s.audit, s.authorizer, s.sync, s.chat
 	s.mu.Unlock()
 	if a == nil || az == nil || sy == nil || c == nil {
-		return errors.New("wire: the files step needs audit, the Authorizer, sync and chat")
+		return errors.New("wire: the files part needs audit, the Authorizer, sync and chat")
 	}
 	store, err := FilesObjectStore(ctx, s.values, FilesDeps{Secrets: s.sp, Egress: s.egressDeps()})
 	if err != nil {
@@ -96,9 +103,6 @@ func (s *server) startFiles(ctx context.Context) error {
 		_ = f.Close()
 		return err
 	}
-	s.attachments.Bind(f.Service)
-	s.transcripts.Bind(f.Service)
-	s.importFiles.Bind(f.Service.ImportFiles())
 	s.mu.Lock()
 	s.files = f
 	id, st := s.identity, s.settings
@@ -198,22 +202,8 @@ func (s *server) startScanHealth(context.Context) error {
 	f := s.files
 	s.mu.Unlock()
 	if f == nil || f.Health == nil {
-		return errors.New("wire: the scan health step needs the scan pass of the files step")
+		return errors.New("wire: the scan health step needs the scan pass of the files part")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		f.Health.Run(ctx)
-	}()
-	s.runner.OnStop(lifecycle.StopStep{Name: "scan_health", Phase: lifecycle.PhaseJobs, Run: func(stop context.Context) error {
-		cancel()
-		select {
-		case <-done:
-			return nil
-		case <-stop.Done():
-			return stop.Err()
-		}
-	}})
+	s.runner.Background("scan_health", lifecycle.PhaseJobs, f.Health.Run)
 	return nil
 }

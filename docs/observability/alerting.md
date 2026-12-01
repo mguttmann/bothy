@@ -98,8 +98,13 @@ alerts of `bothy-alerts.yaml`.
 | `BothyBillingModeMismatch` | page | reported mode differs from the configured mode, according to the heartbeat for longer than the threshold or at a run (I3) | `billing.mismatch_alert_after` |
 | `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`) | |
 | `BothySecretRefreshFailing` | ticket | re-reading a secret fails | |
+| `BothyTLSCertificateExpiring` | ticket | the leaf the server serves in TLS mode expires within the warning distance of its log line (`httpserver.CertExpiryWarning`) | |
 | `BothyMalwareScanFailing` | ticket | only errors, no result | |
 | `BothyJobFinallyFailed` | ticket | a job of the kinds `privacy.erase`, `instance.key_rotation` or `sync.partition_maintenance` failed its last attempt in the last 24 hours, per kind | |
+| `BothyEventLogHeadroomLow` | page | the run of `sync.partition_maintenance` found less than one partition (`sync.event_log_partition_size` numbers) of free sequence numbers of `event_log` above the head (`bothy.event.partition.headroom` below 1) | |
+| `BothyPushHintsExpired` | ticket | a push hint was dropped as `expired` in the last hour (`bothy.push.skipped`): no provider accepted it within `push.max_age` | |
+| `BothyPushNoProvider` | ticket | a push hint was dropped as `no_provider` in the last hour: its registration names a provider this instance has not configured | |
+| `BothyPushHandoffSlow` | ticket | for 30 minutes more than 5 % of the accepted pushes took longer than 2.5 s from their planned send time (`bothy.push.handoff.duration`, t1 minus t0 of [13-push-notifications.md](../spec/13-push-notifications.md) 9; the badge sync does not count) | |
 | `BothyBackupStale` | page | no backup for 26 h | `backup.max_age` |
 | `BothyBackupRunFailed` | ticket | a backup run failed in the last 24 hours, per kind of `backup_runs` (`pg_full`, `pg_diff`, `logical`, `objects`) | |
 | `BothyWalArchiveStale` | page | no WAL segment for 15 minutes | above `backup.pg.archive_timeout` |
@@ -198,6 +203,15 @@ profile `tailscale` the service is `api-tailscale`); the log
 line names only the error code. Check the file in the secret provider: present, mode `0400`
 or `0600`, owned by the service user (SEC-SEC-1). Until this is fixed, a rotation has no effect.
 
+### bothytlscertificateexpiring
+Only in TLS mode (`server.tls_cert_ref`, `server.tls_key_ref`); behind an edge the edge owns its
+certificate. The server logs `TLS certificate expires soon, rotate it` once per pair of versions
+at the same distance. Write the renewed chain and key to the files of both references: the
+server picks them up within `secrets.cache_ttl` without a restart, and the metric
+`bothy.tls.certificate.expiry.timestamp` moves to the new NotAfter. If it does not move, the
+rotation failed (log line `TLS certificate rotation failed, keeping the previous certificate`):
+`docker compose exec api bothy config check --secrets` names the reference that fails.
+
 ### bothymalwarescanfailing
 `docker compose logs clamav`; signatures loaded? Enough memory? Scan limits exceeded? A scan
 that ends with `error` blocks its file as "Check failed" ([12-files.md](../spec/12-files.md) 5.2); it is not served. The
@@ -213,6 +227,16 @@ worker log has the line `job attempt failed` at level `ERROR` with `bothy.job.ki
 `sync.partition_maintenance` are periodic jobs and run again at their next interval;
 `privacy.erase` is inserted only by the approval of its erasure request, so check that request
 ([20-privacy.md](../spec/20-privacy.md)).
+
+### bothyeventlogheadroomlow
+`event_log` has no default partition ([03-data-model.md](../spec/03-data-model.md) event_log),
+so a write fails with `unavailable` ("event_log has no partition for seq ...") once the head
+reaches the upper bound of the last partition. The gauge is what the last run of
+`sync.partition_maintenance` found before it created partitions. Check the worker log for
+`job attempt failed` with `bothy.job.kind` `sync.partition_maintenance` and fix that cause; when the
+job runs but one interval uses up the partitions ahead (a burst of writes or an import), raise
+`sync.event_log_partitions_ahead` or shorten `sync.partition_maintenance_interval` and restart the
+worker, whose start runs the job at once. `bothy migrate up` also creates the partitions ahead.
 
 ### bothybackupstale
 The newest rows of `backup_runs` and `docker compose logs backup`
@@ -305,6 +329,33 @@ Which volume? `files`: retention, quotas; `pgdata`: event log partitions, bloat;
 
 ### bothydatabasedeadlocks
 Search the logs for `deadlock detected`; check the queries involved against the lock order.
+
+### bothypushhintsexpired
+A push hint reached no device because no provider accepted it within `push.max_age` (default 1
+hour) after its planned send time. Push dashboard: the outcome per provider (`provider_error`,
+`throttled`, `rejected_other`) shows why the attempts failed; a configuration error of APNs or
+FCM pauses the provider (`push.apns.config_error_pause`, `push.retry_cap`) and the worker log has
+the line `apns configuration error` or `fcm configuration error` with `error.type`. A long queue
+of the job `notify.push_send` (`bothy.job.queue` of that kind; it runs on the queue `push`) also
+lets hints expire: raise
+`jobs.queue.push.max_workers` and `push.max_concurrent_requests` together. The unread counters
+in the apps are not affected ([13-push-notifications.md](../spec/13-push-notifications.md) 7.3).
+
+### bothypushnoprovider
+A device registered for a push provider that this instance has not configured (for example an
+Android app with FCM while `push.fcm.project_id` is empty), so its hints are dropped. Configure the
+provider ([13-push-notifications.md](../spec/13-push-notifications.md) 11 and 17), or accept that
+these devices get no push; `bothy.push.registrations.active` shows the registrations per
+provider.
+
+### bothypushhandoffslow
+Pushes reach the provider late after their planned send time (t1 minus t0 of
+[13-push-notifications.md](../spec/13-push-notifications.md) 9). Push dashboard: the duration of
+the provider requests (`bothy.push.send.duration`) separates a slow provider from a backlog in
+the worker; `bothy.job.queue` for `notify.push_send` and the lag of the consumer `push`
+(`BothyEventConsumerLag`) show a backlog; retries after `provider_error` or `throttled` and a
+pause after a configuration error also delay hints. Raise `jobs.queue.push.max_workers` and
+`push.max_concurrent_requests` together when the queue grows.
 
 ## 5. Check
 

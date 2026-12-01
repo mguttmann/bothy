@@ -19,6 +19,9 @@ configuration.
 ## Open
 
 - A merge with the button on the pull request page still takes GitHub's default text; nothing in
-  the repository can stop it, `denylist-main.yml` reports it afterwards.
+  the repository can stop it. Since the repository setting `squash_merge_commit_message=BLANK`
+  (2026-11-28) that text is the title with an empty body: no trailers of branch commits, but no
+  sign-off either, and no check on `main` reports that (push-discipline.md "What this does not
+  cover").
 - The squash of a merge queue (inactive) composes its text on GitHub's side; it is not checked
   by `land_pr.py`.

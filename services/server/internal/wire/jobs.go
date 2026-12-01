@@ -38,6 +38,7 @@ type jobsKeys struct {
 	Files           int           `config:"jobs.queue.files.max_workers"`
 	FilesText       int           `config:"jobs.queue.files_text.max_workers"`
 	Delivery        int           `config:"jobs.queue.delivery.max_workers"`
+	Push            int           `config:"jobs.queue.push.max_workers"`
 	Maintenance     int           `config:"jobs.queue.maintenance.max_workers"`
 	Privacy         int           `config:"jobs.queue.privacy.max_workers"`
 	SoftStopTimeout time.Duration `config:"shutdown.jobs_soft_timeout"`
@@ -58,7 +59,7 @@ func JobsConfig(v *config.Values) (jobs.Config, error) {
 		Schema: k.Schema,
 		MaxWorkers: map[string]int{
 			jobs.QueueDefault: k.Default, jobs.QueueFiles: k.Files, jobs.QueueFilesText: k.FilesText, jobs.QueueDelivery: k.Delivery,
-			jobs.QueueMaintenance: k.Maintenance, jobs.QueuePrivacy: k.Privacy,
+			jobs.QueuePush: k.Push, jobs.QueueMaintenance: k.Maintenance, jobs.QueuePrivacy: k.Privacy,
 		},
 		SoftStopTimeout:  k.SoftStopTimeout,
 		StatementTimeout: k.StatementTimeout,
@@ -122,8 +123,10 @@ type JobModules struct {
 	DeliveriesTimeout time.Duration
 	// Reconciliation is the use case of billing.reconcile (M2-28); never periodic.
 	Reconciliation billingjobs.Applier
-	// FilesScan is the scan pass of files.scan (M3-04); nil in the role api.
-	FilesScan filesjobs.Runner
+	// FilesScan is the scan pass of files.scan (M3-04); nil in the role api. FilesScanTimeout is
+	// file.scan.timeout, the own bound of the kind (HandlerOptions.SelfBound).
+	FilesScan        filesjobs.Runner
+	FilesScanTimeout time.Duration
 	// QueuedExpiry is the use case of runs.queued_expiry (M2-08); nil only where no job runs.
 	QueuedExpiry runsjobs.Expirer
 	// FilesImages is the use case of files.thumbnail (M3-06); nil in the role api.
@@ -146,11 +149,17 @@ type JobModules struct {
 	FilesExtractText     filesjobs.TextRunner
 	FilesExtractRefresh  filesjobs.RefreshRunner
 	FilesExtractInterval time.Duration
+	// FilesExtractTimeout is search.extract.timeout, the own bound of files.extract_text
+	// (HandlerOptions.SelfBound).
+	FilesExtractTimeout time.Duration
 	// FilesTranscribe is the use case of files.transcribe (M3-09); nil in the role api.
 	// FilesTranscribeAttempts is voice.transcription_max_attempts, its River attempt limit, set in
 	// every role.
 	FilesTranscribe         filesjobs.TranscribeRunner
 	FilesTranscribeAttempts int
+	// FilesTranscribeTimeout is voice.transcription_timeout, the own bound of files.transcribe
+	// (HandlerOptions.SelfBound).
+	FilesTranscribeTimeout time.Duration
 	// RunsLifecycle is the use case of runs.cancel_timeout and runs.stall_check (M2-09); nil only
 	// where no job runs. StallInterval is agent.presence_timeout, the interval of
 	// runs.stall_check.
@@ -218,15 +227,15 @@ func TerminalSweepConfigFrom(v *config.Values) (TerminalSweepConfig, error) {
 // authz.expiry_reminder (M1-30), instance.key_rotation (M1-32), identity.auth_cleanup (M1-35) and
 // audit.chain_verify (M1-50), apps.webhook_deliver on the queue delivery (M2-26), billing.reconcile
 // on the queue default, never periodic (M2-28), files.scan
-// on the queue files without a River job timeout (M3-04), files.thumbnail on the queue files with
+// on the queue files bounded by file.scan.timeout (M3-04), files.thumbnail on the queue files with
 // the timeout file.image.processing_timeout (M3-06), files.purge_objects and the periodic
 // files.cleanup_pending on the queue maintenance (M3-08), files.extract_text on the queue files_text
-// without a River job timeout and the periodic files.extract_text_refresh on the queue maintenance
+// bounded by search.extract.timeout and the periodic files.extract_text_refresh on the queue maintenance
 // (M3-15), runs.queued_expiry on the queue default
 // (M2-08), runs.cancel_timeout and the periodic runs.stall_check on the queue maintenance (M2-09),
 // runs.component_expiry, scheduled per card, on the queue maintenance (M2-15), terminal.sweep on
 // the queue maintenance, periodic with terminal.sweep_interval and once at the start (M2-46), the
-// six jobs of notify on the queue delivery (M3-19, notify.gateway_send M3-23),
+// six jobs of notify on the queues delivery and push (M3-19, notify.gateway_send M3-23),
 // runs.invocation_hold_timeout (M3-07) and runs.app_dispatch (M2-25) on the queue default,
 // stats.retention on the queue maintenance, hourly and once at the start (M6-13), the periodic
 // status.probe on the queue maintenance every status.check_interval and once at the start
@@ -289,7 +298,7 @@ func NewJobRegistry(m *JobModules) (*jobs.Registry, error) {
 // the cleanup jobs (M3-08), the extraction jobs (M3-15) and files.transcribe (M3-09); the error is
 // the first rejected registration.
 func registerFilesJobs(reg *jobs.Registry, m *JobModules) error {
-	if err := filesjobs.Register(reg, m.FilesScan); err != nil {
+	if err := filesjobs.Register(reg, m.FilesScan, m.FilesScanTimeout); err != nil {
 		return err
 	}
 	if err := filesjobs.RegisterThumbnail(reg, m.FilesImages, m.FilesImageTimeout); err != nil {
@@ -298,10 +307,10 @@ func registerFilesJobs(reg *jobs.Registry, m *JobModules) error {
 	if err := filesjobs.RegisterCleanup(reg, m.FilesPurge, m.FilesCleanup, m.FilesGCInterval); err != nil {
 		return err
 	}
-	if err := filesjobs.RegisterExtract(reg, m.FilesExtractText, m.FilesExtractRefresh, m.FilesExtractInterval); err != nil {
+	if err := filesjobs.RegisterExtract(reg, m.FilesExtractText, m.FilesExtractRefresh, m.FilesExtractInterval, m.FilesExtractTimeout); err != nil {
 		return err
 	}
-	return filesjobs.RegisterTranscribe(reg, m.FilesTranscribe, m.FilesTranscribeAttempts)
+	return filesjobs.RegisterTranscribe(reg, m.FilesTranscribe, m.FilesTranscribeAttempts, m.FilesTranscribeTimeout)
 }
 
 // registerLateJobs registers terminal.sweep (M2-46), the jobs of notify (M3-19), the jobs of

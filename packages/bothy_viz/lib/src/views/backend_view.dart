@@ -55,12 +55,26 @@ class _BackendViewState extends State<BackendView> with VizLiveSubscription {
   api.StatsBackendReport? _report;
   String? _queryError;
   int _generation = 0;
+  DateTime? _loadedAt;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_load(widget.options.range));
     startLive(widget.live, widget.options.scope);
+  }
+
+  /// Reads the report again for the host's range moved up to now; the shown report stays
+  /// until the answer arrives. The live part follows the stream anyway.
+  void _refresh() {
+    _generation++;
+    final now = widget.options.clock.now();
+    // A failed report or a failed stream shows the error; reading again starts the stream
+    // again, so Refresh also recovers from an error of the stream.
+    if (_queryError != null || liveError != null) {
+      restartLive(widget.live, widget.options.scope);
+    }
+    unawaited(_load(vizRangeAt(widget.options.range, now)));
   }
 
   @override
@@ -79,13 +93,13 @@ class _BackendViewState extends State<BackendView> with VizLiveSubscription {
     _generation++;
     _report = null;
     _queryError = null;
-    unawaited(_load());
+    _loadedAt = null;
+    unawaited(_load(widget.options.range));
     restartLive(widget.live, widget.options.scope);
   }
 
-  Future<void> _load() async {
+  Future<void> _load(VizRange range) async {
     final generation = _generation;
-    final range = widget.options.range;
     try {
       final report = await widget.queries.backends(
         from: range.from,
@@ -93,7 +107,11 @@ class _BackendViewState extends State<BackendView> with VizLiveSubscription {
         spaceId: widget.options.scope.spaceId,
       );
       if (mounted && generation == _generation) {
-        setState(() => _report = report);
+        setState(() {
+          _report = report;
+          _queryError = null;
+          _loadedAt = widget.options.clock.now();
+        });
       }
     } on Object catch (error, stack) {
       if (!mounted || generation != _generation) return;
@@ -124,6 +142,8 @@ class _BackendViewState extends State<BackendView> with VizLiveSubscription {
           ? const VizLoading()
           : const VizReady(),
       notes: vizLiveNotes(l10n, stale: liveStale),
+      loadedAt: _loadedAt,
+      onRefresh: _refresh,
       tables: (texts) => backendTables(
         texts,
         model!,

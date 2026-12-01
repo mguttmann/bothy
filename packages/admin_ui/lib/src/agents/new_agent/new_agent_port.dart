@@ -26,6 +26,8 @@ import 'package:auth/auth.dart'
 import 'package:built_collection/built_collection.dart';
 import 'package:dio/dio.dart';
 
+import '../../data/agents_repository.dart'
+    show AgentBillingMode, agentBillingModeOf;
 import 'new_agent_draft.dart';
 
 /// The `adapter_kind` of a built-in agent (26 3.1).
@@ -38,7 +40,7 @@ final class HostingRunner {
     required this.id,
     required this.name,
     required this.ceiling,
-    this.billingMode = 'organization',
+    this.billingMode = AgentBillingMode.organization,
     this.holderId,
     this.modesSupported = const [],
   });
@@ -52,14 +54,14 @@ final class HostingRunner {
   /// The highest tool class it loads for a hosted agent (26 3.1 item 3).
   final AgentToolClass ceiling;
 
-  /// Its own billing mode, `personal` or `organization`.
-  final String billingMode;
+  /// Its own billing mode; [AgentBillingMode.unknown] for a value this build does not know.
+  final AgentBillingMode billingMode;
 
   /// Its credential holder with `personal`, else null.
   final String? holderId;
 
   /// The modes it reports in `billing_modes_supported`.
-  final List<String> modesSupported;
+  final List<AgentBillingMode> modesSupported;
 }
 
 /// A template of `listAgentTemplates` (26 7.3).
@@ -153,7 +155,7 @@ final class NewAgentState {
     required this.id,
     required this.version,
     required this.toolClass,
-    this.billingMode = 'organization',
+    this.billingMode = AgentBillingMode.organization,
     this.holderId,
     this.name = '',
     this.handle = '',
@@ -186,8 +188,9 @@ final class NewAgentState {
   /// The agent's tool class.
   final AgentToolClass toolClass;
 
-  /// The configured billing mode.
-  final String billingMode;
+  /// The configured billing mode; [AgentBillingMode.unknown] for a value this build does not
+  /// know (never read as `organization`).
+  final AgentBillingMode billingMode;
 
   /// The credential holder with `personal`.
   final String? holderId;
@@ -476,7 +479,7 @@ abstract interface class NewAgentPort {
   /// Sets the billing mode (`setAgentBillingMode`, step-up); [holderId] for `personal`.
   Future<NewAgentState> setBilling(
     NewAgentState agent,
-    String mode, {
+    AgentBillingMode mode, {
     String? holderId,
     required String name,
     AgentChangeKind change = AgentChangeKind.create,
@@ -554,15 +557,13 @@ final class ApiNewAgentPort implements NewAgentPort {
               id: a.id,
               name: a.displayName,
               ceiling: AgentToolClass.of(_toolClassWire(ceiling)),
-              billingMode: a.billingMode == BillingMode.personal
-                  ? 'personal'
-                  : 'organization',
+              billingMode: agentBillingModeOf(a.billingMode),
               holderId: a.credentialHolderId,
               modesSupported: [
                 for (final m
                     in a.presence.billingModesSupported ??
                         BuiltList<BillingMode>())
-                  m == BillingMode.personal ? 'personal' : 'organization',
+                  agentBillingModeOf(m),
               ],
             ),
           );
@@ -832,7 +833,7 @@ final class ApiNewAgentPort implements NewAgentPort {
   @override
   Future<NewAgentState> setBilling(
     NewAgentState agent,
-    String mode, {
+    AgentBillingMode mode, {
     String? holderId,
     required String name,
     AgentChangeKind change = AgentChangeKind.create,
@@ -843,10 +844,19 @@ final class ApiNewAgentPort implements NewAgentPort {
         ifMatch: '"${agent.version}"',
         billingModeSet: BillingModeSet(
           (b) => b
-            ..billingMode = mode == 'personal'
-                ? BillingMode.personal
-                : BillingMode.organization
-            ..credentialHolderId = mode == 'personal' ? holderId : null
+            ..billingMode = switch (mode) {
+              AgentBillingMode.personal => BillingMode.personal,
+              AgentBillingMode.organization => BillingMode.organization,
+              // An unknown mode is never sent back as a concrete one.
+              AgentBillingMode.unknown => throw ArgumentError.value(
+                mode,
+                'mode',
+                'an unknown billing mode is never sent',
+              ),
+            }
+            ..credentialHolderId = mode == AgentBillingMode.personal
+                ? holderId
+                : null
             ..reason = _reason(name, change),
         ),
         extra: _extra(name, change),
@@ -915,9 +925,7 @@ final class ApiNewAgentPort implements NewAgentPort {
     id: a.id,
     version: a.version,
     toolClass: AgentToolClass.of(_toolClassWire(a.toolClass)),
-    billingMode: a.billingMode == BillingMode.personal
-        ? 'personal'
-        : 'organization',
+    billingMode: agentBillingModeOf(a.billingMode),
     holderId: a.credentialHolderId,
     name: a.displayName,
     handle: a.handle,

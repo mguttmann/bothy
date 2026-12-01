@@ -5,7 +5,9 @@ package wire
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/messagingsource"
 )
 
@@ -25,7 +27,7 @@ const moduleMessaging = "messaging"
 func messagingWiring() moduleWiring {
 	return moduleWiring{
 		module:   moduleMessaging,
-		parts:    []part{{order: 1310, step: moduleChat, start: (*server).startMessaging}},
+		parts:    []part{{order: 1310, restore: restoreRuns, step: moduleChat, start: (*server).startMessaging}},
 		handlers: func(s *server, h *Handlers) { s.messaging.fillHandlers(h) },
 		// The job retention.content deletes expired messages through the deletion path (M7-05);
 		// retention.content = none (period zero) registers it without a run. The job
@@ -40,7 +42,13 @@ func messagingWiring() moduleWiring {
 				return errors.New("wire: the jobs step needs the messaging and chat modules")
 			}
 			m.MessagingPurge = ms.Service.Purge(c.Service, m.RetentionConfig.BatchSize)
-			m.MessagingPurgeInterval = s.values.Duration("chat.delete_purge_interval")
+			var k struct {
+				PurgeInterval time.Duration `config:"chat.delete_purge_interval"`
+			}
+			if err := config.Bind(s.values, &k); err != nil {
+				return err
+			}
+			m.MessagingPurgeInterval = k.PurgeInterval
 			if err := m.registerRetention(ms.Service.Retention(), m.RetentionConfig.ContentPeriod()); err != nil {
 				return err
 			}
@@ -59,14 +67,14 @@ func (s *server) startMessaging(context.Context) error {
 		return err
 	}
 	s.mu.Lock()
-	pool, a, az, sy, id, c := s.pool, s.audit, s.authorizer, s.sync, s.identity, s.chat
+	pool, a, az, sy, id, c, f := s.pool, s.audit, s.authorizer, s.sync, s.identity, s.chat, s.files
 	s.mu.Unlock()
-	if a == nil || sy == nil || id == nil || c == nil {
-		return errors.New("wire: messaging needs audit, sync, identity and chat")
+	if a == nil || sy == nil || id == nil || c == nil || f == nil {
+		return errors.New("wire: messaging needs audit, sync, identity, chat and files")
 	}
 	components := messagingsource.New()
 	m, err := NewMessaging(mcfg, pool, a.UoW(), az, MessagingWrites{Events: sy.Appender(), Redactor: sy.Redactor(), Audit: a.Recorder(),
-		Credentials: lazyCredentials(s.authenticator), Components: components, Files: &s.attachments, ImportThreads: c.Service.ImportThreads(),
+		Credentials: lazyCredentials(s.authenticator), Components: components, Files: f.Service, ImportThreads: c.Service.ImportThreads(),
 		Measure: s.measureRecorder()}, c.Service, id.Directory,
 		s.deps.Clock, s.logger())
 	if err != nil {

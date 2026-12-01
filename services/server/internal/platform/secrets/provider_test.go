@@ -274,3 +274,36 @@ func TestProviderHonoursCanceledContext(t *testing.T) {
 		}
 	})
 }
+
+// TestProviderInvalidateReadsAgain (#1360): Invalidate drops the cached value of a reference, so
+// the next Resolve reads the driver again within the cache TTL; an invalid reference does nothing.
+func TestProviderInvalidateReadsAgain(t *testing.T) {
+	t.Parallel()
+	value := "first-EXAMPLE"
+	fake := &fakeDriver{scheme: "file", get: func(context.Context, int32, secrets.Ref) (secrets.Value, secrets.Version, error) {
+		return secrets.NewValue([]byte(value)), "v", nil
+	}}
+	p, err := secrets.NewProvider(secrets.Options{
+		Dir: "/run/bothy/secrets", CacheTTL: ttl, Clock: clock.NewFake(start), Logger: discardLogger(),
+		Drivers: []secrets.Driver{fake},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const raw = "file:/run/bothy/secrets/db_app_password"
+	if v, _, err := p.Resolve(context.Background(), raw); err != nil || string(v.Bytes()) != "first-EXAMPLE" {
+		t.Fatalf("first Resolve = %q, %v", v.Bytes(), err)
+	}
+	value = "second-EXAMPLE"
+	if v, _, _ := p.Resolve(context.Background(), raw); string(v.Bytes()) != "first-EXAMPLE" {
+		t.Fatalf("Resolve within the TTL = %q, want the cached value", v.Bytes())
+	}
+	p.Invalidate("not a reference")
+	p.Invalidate(raw)
+	if v, _, err := p.Resolve(context.Background(), raw); err != nil || string(v.Bytes()) != "second-EXAMPLE" {
+		t.Fatalf("Resolve after Invalidate = %q, %v; want the new value", v.Bytes(), err)
+	}
+	if n := fake.calls.Load(); n != 2 {
+		t.Fatalf("driver called %d times, want 2", n)
+	}
+}

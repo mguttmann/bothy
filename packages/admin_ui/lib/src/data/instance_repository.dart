@@ -19,8 +19,9 @@ import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 import 'package:dio/dio.dart';
 
-import '../apps/manifest_picker.dart' show PickedFile;
 import 'access_repository.dart' show adminCall;
+import 'picked_file.dart';
+import 'raw_json.dart';
 import 'self_repository.dart';
 
 /// One instance setting (`InstanceSetting`, configuration reference 6): its [key], its JSON
@@ -468,45 +469,28 @@ final class ApiInstanceRepository implements InstanceRepository {
 
   static String _ifMatch(int version) => '"$version"';
 
-  /// The security requirement of the admin operations as the generated client sends it, so the
-  /// auth interceptors sign the requests sent with a JSON text too.
-  static const Map<String, Object?> _secure = {
-    'secure': <Map<String, String>>[
-      {
-        'type': 'apiKey',
-        'name': 'consoleSession',
-        'keyName': '__Host-console_session',
-        'where': '',
-      },
-      {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
-      {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
-    ],
-  };
-
-  /// Sends [body] as JSON with [method] to [path] and returns the decoded answer. The free-form
+  /// Sends [body] as JSON on [route] and returns the decoded answer. The free-form
   /// members (`value` of a setting, `config` of a provider) travel as the plain JSON the screen
   /// built, so the server's closed schema sees exactly that (08 2.6: unknown fields, duplicate
   /// keys and `null` are refused).
   Future<Map<String, Object?>> _sendJson(
-    String method,
-    String path,
+    RawJsonRoute route,
     Map<String, Object?> body, {
+    Map<String, String> params = const {},
     required String purpose,
     String? ifMatch,
     bool idempotent = false,
   }) async {
-    final response = await _api.dio.request<Object>(
-      path,
+    final response = await sendRawJson(
+      _api,
+      route,
+      params: params,
       data: jsonEncode(body),
-      options: Options(
-        method: method,
-        contentType: 'application/json',
-        headers: {
-          'If-Match': ?ifMatch,
-          if (idempotent) 'Idempotency-Key': _newKey(),
-        },
-        extra: {..._secure, ..._purpose(purpose)},
-      ),
+      headers: {
+        'If-Match': ?ifMatch,
+        if (idempotent) 'Idempotency-Key': _newKey(),
+      },
+      extra: _purpose(purpose),
     );
     final data = response.data;
     final json = data is String ? jsonDecode(data) : data;
@@ -615,9 +599,9 @@ final class ApiInstanceRepository implements InstanceRepository {
     () => adminCall(
       () async => instanceSettingOfJson(
         await _sendJson(
-          'PUT',
-          '/instance/settings/${Uri.encodeComponent(key)}',
+          RawJsonRoute.putInstanceSetting,
           {'value': value},
+          params: {'key': key},
           ifMatch: _ifMatch(version),
           purpose: purpose,
         ),
@@ -757,8 +741,7 @@ final class ApiInstanceRepository implements InstanceRepository {
     return adminCall(
       () async => _providerOfJson(
         await _sendJson(
-          'POST',
-          '/identity-providers',
+          RawJsonRoute.createIdentityProvider,
           {
             'kind': draft.kind.wire,
             'name': draft.name,
@@ -781,14 +764,14 @@ final class ApiInstanceRepository implements InstanceRepository {
   }) => adminCall(
     () async => _providerOfJson(
       await _sendJson(
-        'PATCH',
-        '/identity-providers/${Uri.encodeComponent(id)}',
+        RawJsonRoute.updateIdentityProvider,
         {
           'name': ?change.name,
           'config': ?change.config,
           'enabled': ?change.enabled,
           'allow_provisioning': ?change.allowProvisioning,
         },
+        params: {'provider_id': id},
         idempotent: true,
         purpose: purpose,
       ),

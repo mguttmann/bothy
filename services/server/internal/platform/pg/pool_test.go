@@ -217,6 +217,8 @@ func TestPoolAcquireTimeout(t *testing.T) {
 	}
 }
 
+// TestPoolPasswordRotation (#1360): after ALTER ROLE and the new secret, the next connection is
+// refused with the cached password, the pool drops it and logs in with the new one at once.
 func TestPoolPasswordRotation(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -261,14 +263,17 @@ func TestPoolPasswordRotation(t *testing.T) {
 	}
 	writeSecret(t, file, "second-EXAMPLE-rotation")
 	dropConnection(t, pool)
-	// Within the cache TTL a new connection still uses the cached, now wrong password.
-	if err := pool.Ping(ctx); err == nil {
-		t.Fatal("a new connection logged in with the old password after the rotation")
-	}
-	fake.Advance(time.Minute)
+	// Within the cache TTL (the fake clock stands still) the cached password is refused with
+	// 28P01; the pool drops it, reads the secret again and logs in, so no call fails (#1360).
 	if err := pool.Ping(ctx); err != nil {
-		t.Fatalf("after secrets.cache_ttl the rotated password does not work: %v", err)
+		t.Fatalf("the first connection after the rotation failed: %v", err)
 	}
+	dropConnection(t, pool)
+	c, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("a later connection after the rotation failed: %v", err)
+	}
+	c.Release()
 }
 
 // writeSecret writes a secret file with the mode the file driver requires.
@@ -310,6 +315,7 @@ func TestWaitReadyGivesUp(t *testing.T) {
 	pool, err := pg.Open(context.Background(), pg.Config{
 		Host: "127.0.0.1", Port: port, Name: "bothy", User: "bothy_app", PasswordRef: "file:" + filepath.Join(dir, "password"),
 		SSLMode: pg.SSLModeDisable, MaxConns: 2, AcquireTimeout: 200 * time.Millisecond,
+		MaxConnLifetime: time.Hour, MaxConnIdleTime: time.Hour, HealthCheckPeriod: time.Minute,
 	}, sp, slog.New(slog.NewTextHandler(&logs, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +361,8 @@ func TestOpenRejectsInvalidConfig(t *testing.T) {
 // pgtestConfig is a valid configuration that is never connected.
 func pgtestConfig() pg.Config {
 	return pg.Config{Host: "127.0.0.1", Port: 5432, Name: "bothy", User: "bothy_app", PasswordRef: "file:/run/secrets/x",
-		SSLMode: pg.SSLModeDisable, MaxConns: 1, AcquireTimeout: time.Second}
+		SSLMode: pg.SSLModeDisable, MaxConns: 1, AcquireTimeout: time.Second,
+		MaxConnLifetime: time.Hour, MaxConnIdleTime: time.Hour, HealthCheckPeriod: time.Minute}
 }
 
 // TestDBSpansHaveNoParameters is not parallel: it swaps the tracer provider of new pools.

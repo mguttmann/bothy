@@ -27,7 +27,11 @@ enum AccessLevel {
   write('write'),
 
   /// Read, write and trigger agents.
-  trigger('trigger');
+  trigger('trigger'),
+
+  /// A level of a newer server this build does not know; shown as unknown, never read as
+  /// `none` (issue #1206), and never sent.
+  unknown('unknown');
 
   const AccessLevel(this.wire);
 
@@ -51,7 +55,11 @@ enum AccessCapability {
   manage('manage'),
 
   /// Open a terminal on a host.
-  terminal('terminal');
+  terminal('terminal'),
+
+  /// A capability of a newer server this build does not know; shown as unknown, never
+  /// dropped (issue #1206), and never sent.
+  unknown('unknown');
 
   const AccessCapability(this.wire);
 
@@ -72,6 +80,10 @@ enum AdminSubjectKind {
 
   /// An app.
   app,
+
+  /// A subject kind of a newer server this build does not know; shown as unknown, never read
+  /// as a person (issue #1206).
+  unknown,
 }
 
 /// Where a grant applies (`TargetKind`).
@@ -136,7 +148,7 @@ final class AccessPrincipal {
   /// The principal ID.
   final String id;
 
-  /// `user`, `agent` or `app`.
+  /// `user`, `agent` or `app`; `unknown` for a kind of a newer server (issue #1206).
   final String kind;
 
   /// The handle.
@@ -1204,10 +1216,13 @@ final class ApiAccessRepository implements AccessRepository {
                   AccessLevel.read || AccessLevel.none => Level.read,
                   AccessLevel.write => Level.write,
                   AccessLevel.trigger => Level.trigger,
+                  // Never sent as another level (issue #1206).
+                  AccessLevel.unknown => throw ArgumentError.value(r.level),
                 }
           ..capabilities.replace([
             for (final c in AccessCapability.values)
-              if (r.capabilities.contains(c)) _wireCapability(c),
+              if (c != AccessCapability.unknown && r.capabilities.contains(c))
+                _wireCapability(c),
           ])
           ..expiresAt = r.expiresAt?.toUtc()
           ..reason = r.reason,
@@ -1218,6 +1233,8 @@ final class ApiAccessRepository implements AccessRepository {
     AdminSubjectKind.group => GrantSubjectKind.group,
     AdminSubjectKind.agent => GrantSubjectKind.agent,
     AdminSubjectKind.app => GrantSubjectKind.app,
+    // Never sent as another kind (issue #1206).
+    AdminSubjectKind.unknown => throw ArgumentError.value(kind, 'kind'),
   };
 
   static TargetKind _wireTarget(AdminTargetKind kind) => switch (kind) {
@@ -1241,17 +1258,18 @@ final class ApiAccessRepository implements AccessRepository {
     AccessCapability.export => Capability.export_,
     AccessCapability.manage => Capability.manage,
     AccessCapability.terminal => Capability.terminal,
+    AccessCapability.unknown => throw ArgumentError.value(c, 'capability'),
   };
 
   static List<AccessCapability> _capabilities(Iterable<Capability> list) => [
     for (final c in list)
-      ?switch (c) {
+      switch (c) {
         Capability.approveActions => AccessCapability.approveActions,
         Capability.upload => AccessCapability.upload,
         Capability.export_ => AccessCapability.export,
         Capability.manage => AccessCapability.manage,
         Capability.terminal => AccessCapability.terminal,
-        _ => null,
+        _ => AccessCapability.unknown,
       },
   ];
 
@@ -1259,14 +1277,16 @@ final class ApiAccessRepository implements AccessRepository {
     Level.read => AccessLevel.read,
     Level.write => AccessLevel.write,
     Level.trigger => AccessLevel.trigger,
-    _ => AccessLevel.none,
+    null => AccessLevel.none,
+    _ => AccessLevel.unknown,
   };
 
   static AccessLevel _levelOrNone(LevelOrNone level) => switch (level) {
     LevelOrNone.read => AccessLevel.read,
     LevelOrNone.write => AccessLevel.write,
     LevelOrNone.trigger => AccessLevel.trigger,
-    _ => AccessLevel.none,
+    LevelOrNone.none => AccessLevel.none,
+    _ => AccessLevel.unknown,
   };
 
   static AccessPrincipal _principal(PrincipalRef p) => AccessPrincipal(
@@ -1274,7 +1294,9 @@ final class ApiAccessRepository implements AccessRepository {
     kind: switch (p.kind) {
       PrincipalKind.agent => 'agent',
       PrincipalKind.app => 'app',
-      _ => 'user',
+      PrincipalKind.user => 'user',
+      // Never read as a person (issue #1206).
+      _ => 'unknown',
     },
     handle: p.handle,
     displayName: p.displayName,
@@ -1286,7 +1308,8 @@ final class ApiAccessRepository implements AccessRepository {
       GrantSubjectKind.group => AdminSubjectKind.group,
       GrantSubjectKind.agent => AdminSubjectKind.agent,
       GrantSubjectKind.app => AdminSubjectKind.app,
-      _ => AdminSubjectKind.user,
+      GrantSubjectKind.user => AdminSubjectKind.user,
+      _ => AdminSubjectKind.unknown,
     },
     subjectId: g.subjectId,
     targetKind: _targetKind(g.targetKind),

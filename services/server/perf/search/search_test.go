@@ -262,7 +262,7 @@ func runPhase(t *testing.T, w *searchworld.World, name string, searchers []int, 
 // to the fully read body (harness Client.Do reads it whole).
 func send(ctx context.Context, w *searchworld.World, phase string, q searchbench.Query, due time.Time,
 	check func(searchbench.Query, searchbench.Answer) (bool, error)) searchbench.Sample {
-	path := searchworld.SearchPath(q.Text)
+	path := searchworld.QueryPath(q)
 	if q.Class == searchbench.ClassPrefix {
 		path = searchworld.PrefixPath(q.Text)
 	}

@@ -161,6 +161,21 @@ EOF
 	esac
 }
 
+# supervise_server runs the pgBackRest TLS server of the database host and starts it again
+# whenever it ends, after a pause of server_restart_pause seconds, logging each restart to stderr.
+# It runs in the background next to PostgreSQL, so a crashed server comes back without a restart
+# of the database; the healthcheck of the service postgres pings it (pgbackrest server-ping).
+supervise_server() {
+	local status
+	while :; do
+		status=0
+		pgbackrest server || status=$?
+		echo "bothy-postgres: pgbackrest server ended with status $status; starting it again in ${server_restart_pause}s" >&2
+		sleep "$server_restart_pause"
+	done
+}
+readonly server_restart_pause=5
+
 [[ "$(id -u)" != 0 ]] || die "runs as the user postgres of the image, not as root"
 check-pgbackrest-version.sh >/dev/null
 
@@ -174,8 +189,9 @@ if [[ "${1:-}" = postgres ]]; then
 	require BOTHY_PG_ARCHIVE_TIMEOUT
 	[[ $BOTHY_PG_ARCHIVE_TIMEOUT =~ ^[0-9]+(ms|s|min|h)?$ ]] || die "BOTHY_PG_ARCHIVE_TIMEOUT is not a PostgreSQL duration"
 	# The pgBackRest server lets the repository host run backups against this database. It runs
-	# next to PostgreSQL; when it stops, backups fail and their alerts fire, WAL archiving goes on.
-	pgbackrest server &
+	# next to PostgreSQL under supervise_server; while it is down, backups fail and their alerts
+	# fire, the service turns unhealthy, and WAL archiving goes on.
+	supervise_server &
 	shift
 	# Settings of 16 7.2 first, so that later -c arguments of the command line still win.
 	set -- postgres \

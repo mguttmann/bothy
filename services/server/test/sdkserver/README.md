@@ -27,7 +27,9 @@ the binary exits with code 1 before it reads a line.
 
 - The real `internal/wire` graph with role `all` through `harness.Start` with `Options.Config`,
   on a disposable PostgreSQL of `pgtest`, listeners on `127.0.0.1` port 0, every rate-limit class
-  raised (`harness.RaisedRateLimits`), outgoing requests refused (`EgressDenyAll`).
+  raised (`harness.RaisedRateLimits`), `agent.max_consumers` raised to its largest value (the
+  suites give every test a consumer name of its own on Lotse), outgoing requests refused
+  (`EgressDenyAll`).
 - A TCP forwarder on `127.0.0.1` port 0 in front of the public listener. Its origin is
   `server.public_url` of every server generation, so discovery, the gateway URL and the DPoP
   `htu` of the SDK stay valid across `restart`, and the SDK reconnects to the same address without
@@ -49,7 +51,7 @@ is redacted against the tokens the program handled.
 
 | Request | Answer | Effect |
 |---|---|---|
-| `start {config, agent_jkt, dir, app_front}` | `ready {origin, instance_id, agent_id, other_agent_id, token_file, config, world, front_port}` | Starts the server with `config` (a map of dotted keys of `docs/operations/configuration.md` to string values, merged over the raised rate limits; an unknown key fails the start), builds the world, writes Lotse's API token bound to `agent_jkt` to `token_file` in `dir` (an absolute, existing directory). `origin` is the forwarder origin (`http://127.0.0.1:<port>`, API base `origin + /api/v1`); `agent_id` is Lotse, `other_agent_id` Texter; `config` echoes the effective value of every key of the request; `world` names `space_id` (Support), `channel_id` (Support/Allgemein), its `main_thread_id`, `alex_id` and `owner_id`. Once only. |
+| `start {config, agent_jkt, dir, app_front}` | `ready {origin, instance_id, agent_id, other_agent_id, token_file, config, world, front_port}` | Starts the server with `config` (a map of dotted keys of `docs/operations/configuration.md` to string values, merged over the raised rate limits and the raised `agent.max_consumers`; an unknown key fails the start), builds the world, writes Lotse's API token bound to `agent_jkt` to `token_file` in `dir` (an absolute, existing directory). `origin` is the forwarder origin (`http://127.0.0.1:<port>`, API base `origin + /api/v1`); `agent_id` is Lotse, `other_agent_id` Texter; `config` echoes the effective value of every key of the request; `world` names `space_id` (Support), `channel_id` (Support/Allgemein), its `main_thread_id`, `alex_id` and `owner_id`. Once only. |
 | `trigger {text}` | `trigger {run_id, thread_id, message_id}` | Alex posts a message without mention into the main thread of Support/Allgemein and opens a thread on it whose first message is `text` (`createMessage`, `createThread`). Lotse operates the channel, so the trigger decision (M2-04) creates the run and the delivery (M2-08) sends `agent.invocation` with a fresh token to every connected consumer of Lotse. `message_id` is the triggering message. |
 | `forge_token {run_id, variant}` | `forge_token {token_file}` | Writes a forged invocation token for the run to a new file in `dir`. The base is a token of the issuer of M2-06 (`runsapp.InvocationTokens.Issue`) over the server's active signing key of purpose `invocation` and the grant of a delivery of the run now (`domain.DeliveryGrant`), so only the variant is wrong: `bad_signature` keeps header and payload and signs with a foreign Ed25519 key under the real `kid`; `alg_hs256` sets `alg` `HS256` with an HMAC keyed by the raw public key (algorithm confusion); `typ_access` sets `typ` `at+jwt`, signed with the real key; `aud_other_agent` is a real token whose `aud` is Texter. The issued tokens are never the run's current token. |
 | `run {run_id}` | `run {state, state_reason, version, starts}` | Reads the run: `state`, `state_reason` (`null` when none), `version`, and `starts`, the number of changes into `running`. |

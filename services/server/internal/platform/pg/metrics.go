@@ -4,6 +4,7 @@ package pg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"regexp"
@@ -23,14 +24,20 @@ import (
 var createTable = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?`)
 
 // tableNames returns the tables the embedded migrations create: the tables of the module register
-// (register-check holds both equal), the closed set of db.collection.name.
-var tableNames = sync.OnceValue(func() []string {
+// (register-check holds both equal), the closed set of db.collection.name. Its error (the
+// migrations cannot be read, or name no table) fails Open and Connect, so the set is never
+// silently empty with every query counted as other (#1369).
+var tableNames = sync.OnceValues(func() ([]string, error) { return tableNamesFrom(migrations.FS) })
+
+// tableNamesFrom returns the tables the migrations in fsys create, sorted and without
+// duplicates; the error reports a read error or a set without tables.
+func tableNamesFrom(fsys fs.FS) ([]string, error) {
 	var out []string
-	_ = fs.WalkDir(migrations.FS, ".", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".sql") {
 			return err
 		}
-		b, err := fs.ReadFile(migrations.FS, path)
+		b, err := fs.ReadFile(fsys, path)
 		if err != nil {
 			return err
 		}
@@ -39,9 +46,15 @@ var tableNames = sync.OnceValue(func() []string {
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, fmt.Errorf("pg: the tables of db.collection.name: %w", err)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("pg: the tables of db.collection.name: the migrations create no table")
+	}
 	slices.Sort(out)
-	return slices.Compact(out)
-})
+	return slices.Compact(out), nil
+}
 
 // knownOperations is the closed set of db.operation.name.
 var knownOperations = sync.OnceValue(func() map[string]bool {
@@ -55,7 +68,8 @@ var knownOperations = sync.OnceValue(func() map[string]bool {
 // knownTables is the closed set of db.collection.name.
 var knownTables = sync.OnceValue(func() map[string]bool {
 	out := map[string]bool{}
-	for _, v := range tableNames() {
+	names, _ := tableNames() // the error failed Open and Connect before (checkTableNames)
+	for _, v := range names {
 		out[v] = true
 	}
 	return out
@@ -84,7 +98,8 @@ type queryMetric struct {
 // newQueryMetric creates the histogram on mp; an error leaves the metric out (nil), because a pool
 // must open without telemetry (17 rule 4) and the error handler of platform/otel reports it.
 func newQueryMetric(mp metric.MeterProvider) *queryMetric {
-	h, err := metrics.NewHistogram(mp, metrics.DBClientOperationDuration, metrics.Values{metrics.SourceTables: tableNames()})
+	names, _ := tableNames() // the error failed Open and Connect before (checkTableNames)
+	h, err := metrics.NewHistogram(mp, metrics.DBClientOperationDuration, metrics.Values{metrics.SourceTables: names})
 	if err != nil {
 		return nil
 	}
@@ -100,13 +115,18 @@ type queryStart struct {
 	op, table string
 }
 
-// start returns ctx with the start of the query sql.
-func (m *queryMetric) start(ctx context.Context, sql string) context.Context {
+// start returns ctx with the start of a query of the closed operation op and table table.
+func (m *queryMetric) start(ctx context.Context, op, table string) context.Context {
 	if m == nil {
 		return ctx
 	}
-	op, table := closedValues(operationOf(sql))
 	return context.WithValue(ctx, queryStartKey{}, queryStart{at: time.Now(), op: op, table: table})
+}
+
+// checkTableNames returns the error of tableNames, so a broken table set stops the start.
+func checkTableNames() error {
+	_, err := tableNames()
+	return err
 }
 
 // end records the query started in ctx, error or not.

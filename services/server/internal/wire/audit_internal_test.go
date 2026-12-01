@@ -15,6 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/platform/lifecycle"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg/pgtest"
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
@@ -44,8 +45,11 @@ func TestAuditStop_BudgetEndsDuringWriteReportsOpenBuckets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The aggregator is still inside a write: its goroutine has not ended.
-	a.cancel, a.done = func() {}, make(chan struct{})
+	// The aggregator is still inside a write: its goroutine does not end with its context.
+	inWrite := make(chan struct{})
+	t.Cleanup(func() { close(inWrite) })
+	r := lifecycle.New(lifecycle.Options{TotalTimeout: time.Minute, Logger: slog.New(slog.DiscardHandler)})
+	a.loop = r.Go("audit_denials", func(context.Context) { <-inWrite })
 	ctx := actor.WithActor(context.Background(), actor.Actor{ID: ids.New(), Kind: actor.KindUser, SessionID: ids.New(), DeviceID: ids.New()})
 	if err := a.recorder.RecordDenial(ctx, auditing.Entry{Action: "grant.create", Decision: auditing.DecisionDeny, Reason: auditing.ReasonI1Violation}); err != nil {
 		t.Fatal(err)

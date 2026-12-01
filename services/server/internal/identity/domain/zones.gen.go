@@ -4,6 +4,9 @@
 
 package domain
 
+// ZoneDataVersion is the tzdata release of the Go toolchain the list comes from (tools/zonegen).
+const ZoneDataVersion = "2026c"
+
 // zoneNames are the IANA zone names users.time_zone accepts.
 var zoneNames = map[string]bool{
 	"Africa/Abidjan":                   true,

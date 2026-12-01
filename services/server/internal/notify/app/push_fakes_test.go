@@ -116,6 +116,7 @@ type pushWorld struct {
 	routes    []domain.Route
 	skips     []string
 	sent      []string
+	handoffs  []handoff
 	metricsMu stdsync.Mutex // the send jobs of the semaphore test record in parallel
 	store     *fakeRegStore
 	providers []app.PushProvider
@@ -620,6 +621,18 @@ func (m pushMetrics) Sent(_ context.Context, provider, outcome string) {
 }
 
 func (pushMetrics) SendDuration(context.Context, string, time.Duration) {}
+
+func (m pushMetrics) Handoff(_ context.Context, provider, kind string, d time.Duration) {
+	m.w.metricsMu.Lock()
+	defer m.w.metricsMu.Unlock()
+	m.w.handoffs = append(m.w.handoffs, handoff{provider: provider, kind: kind, d: d})
+}
+
+// handoff is one recorded bothy.push.handoff.duration.
+type handoff struct {
+	provider, kind string
+	d              time.Duration
+}
 
 func (m pushMetrics) Skipped(_ context.Context, reason string) {
 	m.w.metricsMu.Lock()

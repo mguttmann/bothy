@@ -5,9 +5,11 @@
 inbox, ``ack``, allow list, renewal, the start and resume answers, cancel and restart are the
 SDK's (M2-29); this module decides what Hermes does:
 
-* `actual_billing` determines the mode from the kind of credential Hermes resolves, at intake and
-  again right before every ``startRun`` and ``resumeRun``; `actual_tool_class` reports the class
-  of the enabled toolsets.
+* `actual_billing` reports the mode from the kind of credential Hermes resolves, determined off
+  the event loop (`refresh_detection`, within ``hermes_adapter.mode_check_timeout``) before
+  every intake and in `prepare`, so again right before every ``startRun``; `actual_tool_class`
+  reports the class of the enabled toolsets. The heartbeat reads the last determination and
+  starts the next one.
 * `prepare` reads the run context (and the channel configuration when ``settings_version`` is
   newer) and builds the turn's texts; a model command (``trigger_kind = command``) of a Hermes
   skill becomes Hermes' skill invocation with the command's ``input``. It refuses an
@@ -34,7 +36,7 @@ SDK's (M2-29); this module decides what Hermes does:
   `bothy_hermes_adapter.hermes_commands` in the thread's Hermes session and posts Hermes' reply
   as the agent's message without a run (09 10.4); `on_report` posts a message Hermes sends
   without an invocation (a cron job's report) through `bothy_hermes_adapter.reports` (09 14).
-* The `bothy_hermes_adapter.runtime.RuntimeEvents` methods take what Hermes reports during a
+* The event methods (``on_status`` to ``on_turn_ended``) take what Hermes reports during a
   turn: live box, answer, edits, cards, usage and the files it sends with its answer (each one
   uploaded and sent as a message with that file attached, 09 17.3).
 * Before the turn, the audio attachments of the triggering message without a transcript are
@@ -59,7 +61,7 @@ import logging
 import time
 import traceback
 import unicodedata
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -109,7 +111,7 @@ from bothy_sdk.runs import RunHandle
 from bothy_sdk.sources import Envelope
 
 from bothy_hermes_adapter import cards
-from bothy_hermes_adapter.actual_mode import ActualMode, determine
+from bothy_hermes_adapter.actual_mode import UNKNOWN, ActualMode, determine
 from bothy_hermes_adapter.config import AdapterSettings
 from bothy_hermes_adapter.context_format import (
     BuiltContext,
@@ -152,6 +154,7 @@ from bothy_hermes_adapter.media import (
 from bothy_hermes_adapter.mirror import MIRROR_READ_ONLY, MirrorMap
 from bothy_hermes_adapter.reports import (
     ReportError,
+    cron_job,
     direct_send,
     parse_target,
     post_report,
@@ -342,12 +345,14 @@ class HermesHandler(AgentHandler):
     Args:
         runtime: The Hermes runtime (``platform.py``, or a fake in tests).
         settings: The adapter configuration.
-        store: Resolved callbacks and open cards.
+        store: Resolved callbacks, thread sessions and answer digests.
         busy_mode: Hermes's configured ``busy_input_mode`` (read at connect).
         now: The wall time (for step end times).
         jobs: The registry of external jobs (09 17.12 point 8), ``None`` without one.
         mirror: The store of the session mirror (09 17.13): its posts are read-only here.
         stages: The registry of stage files (09 17.12 point 9), ``None`` without one.
+        on_ready: Called when the SDK's event source is ready (the platform reports itself
+            connected only then, 09 17.3).
     """
 
     def __init__(  # noqa: PLR0913 - every part of the handler is explicit
@@ -361,9 +366,11 @@ class HermesHandler(AgentHandler):
         jobs: JobRegistry | None = None,
         mirror: MirrorMap | None = None,
         stages: StageRegistry | None = None,
+        on_ready: Callable[[], None] | None = None,
     ) -> None:
         """Create the handler; the tool class is read from Hermes at once."""
         self.runtime = runtime
+        self._on_ready = on_ready
         self._jobs = jobs
         self._stages = stages
         self._mirror = mirror
@@ -395,8 +402,17 @@ class HermesHandler(AgentHandler):
         self._posted_jobs: set[str] = set()
         self._tool_class = self._read_tool_class()
         self._voice_input = self._read_voice_input()
+        # The last determination of the mode (undeterminable until the first one, fail closed)
+        # and the running one, shared by every caller (09 17.8).
+        self._actual: ActualMode = UNKNOWN
+        self._detecting: asyncio.Future[tuple[ActualMode, str, bool]] | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self._client: Client | None = None
+
+    async def on_ready(self) -> None:
+        """The SDK's event source is ready: tell the platform (09 17.3)."""
+        if self._on_ready is not None:
+            self._on_ready()
 
     def attach(self, client: Client) -> None:
         """Take the adapter loop's client for the agent's own writes without a run.
@@ -423,12 +439,67 @@ class HermesHandler(AgentHandler):
             return False
 
     def actual_mode(self) -> ActualMode:
-        """Determine the actual billing mode now (09 17.8).
+        """The actual billing mode of the last determination (09 17.8).
 
         Returns:
-            The mode with its evidence.
+            The mode with its evidence; `UNKNOWN` before the first determination.
         """
-        return determine(self.runtime.resolved_credential)
+        return self._actual
+
+    def _detect(self) -> tuple[ActualMode, str, bool]:
+        """Mode, tool class and speech to text from Hermes, in a worker thread.
+
+        Hermes may read the keychain or renew a login here (10 10.1).
+        """
+        return (
+            determine(self.runtime.resolved_credential),
+            self._read_tool_class(),
+            self._read_voice_input(),
+        )
+
+    async def refresh_detection(self) -> ActualMode:
+        """Determine mode, tool class and speech to text again, off the event loop (09 17.8).
+
+        One determination runs at a time; a caller while one runs waits for it. Past
+        ``hermes_adapter.mode_check_timeout`` the mode counts as not determinable and the tool
+        class as ``host`` (fail closed, logged); a late result still replaces that. A changed
+        mode ends every running turn whose mode differs (`_apply_detection`).
+
+        Returns:
+            The mode now in force.
+        """
+        running = self._detecting
+        if running is None or running.done():
+            running = asyncio.ensure_future(asyncio.to_thread(self._detect))
+            running.add_done_callback(self._detected)
+            self._detecting = running
+        try:
+            await asyncio.wait_for(asyncio.shield(running), self.settings.mode_check_timeout)
+        except TimeoutError:
+            _LOG.warning("mode not determined within hermes_adapter.mode_check_timeout")
+            self._apply_detection(UNKNOWN, "host", voice_input=False)
+        return self._actual
+
+    def _detected(self, running: asyncio.Future[tuple[ActualMode, str, bool]]) -> None:
+        if running.cancelled() or running.exception() is not None:
+            self._apply_detection(UNKNOWN, "host", voice_input=False)
+            return
+        actual, tool_class, voice = running.result()
+        self._apply_detection(actual, tool_class, voice_input=voice)
+
+    def _apply_detection(self, actual: ActualMode, tool_class: str, *, voice_input: bool) -> None:
+        """Take a determination; a mode change aborts the running turns of another mode."""
+        self._actual = actual
+        self._tool_class = tool_class
+        self._voice_input = voice_input
+        for turn in list(self._by_run.values()):
+            if not turn.ended and actual.sdk_mode != turn.mode_used and turn.abort_reason is None:
+                _LOG.warning("run %s: actual mode changed during the turn", turn.run_id)
+                turn.abort_reason = "billing_mode_mismatch"
+                turn.wake.set()  # ends a wait for a busy session (`_session_free`)
+                if not turn.waiting:
+                    # A waiting run has no Hermes turn; the busy one is not the run's.
+                    self._spawn(self._interrupt(turn))
 
     def actual_billing(self, inv: Invocation) -> ActualBilling:
         """The SDK's question at intake, before ``startRun`` and before ``resumeRun``.
@@ -466,23 +537,17 @@ class HermesHandler(AgentHandler):
         return caps
 
     def heartbeat_report(self) -> tuple[ActualMode, str, dict[str, Any]]:
-        """Determine mode and class again for a heartbeat; a mode change aborts running turns.
+        """The last determination for a heartbeat; the next one starts off the event loop.
+
+        Nothing of Hermes runs here (09 17.8): a mode change the started determination finds
+        aborts the running turns when it ends (`refresh_detection`).
 
         Returns:
             The actual mode, the tool class and the capabilities.
         """
-        actual = self.actual_mode()
-        self._tool_class = self._read_tool_class()
-        self._voice_input = self._read_voice_input()
-        for turn in list(self._by_run.values()):
-            if not turn.ended and actual.sdk_mode != turn.mode_used and turn.abort_reason is None:
-                _LOG.warning("run %s: actual mode changed during the turn", turn.run_id)
-                turn.abort_reason = "billing_mode_mismatch"
-                turn.wake.set()  # ends a wait for a busy session (`_session_free`)
-                if not turn.waiting:
-                    # A waiting run has no Hermes turn; the busy one is not the run's.
-                    self._spawn(self._interrupt(turn))
-        return actual, self._tool_class, self.capabilities()
+        actual, tool_class, capabilities = self._actual, self._tool_class, self.capabilities()
+        self._spawn(self.refresh_detection())
+        return actual, tool_class, capabilities
 
     # ---- run start ---------------------------------------------------------------------------
 
@@ -502,6 +567,8 @@ class HermesHandler(AgentHandler):
                 adapter does not know, which it does not serve.
         """
         payload = inv.payload
+        # The SDK compares this determination with the token right after `prepare` (09 17.8).
+        await self.refresh_detection()
         if self._mirror is not None and await self._in_mirror_post(run.thread_id):
             self._mirror_runs.add(run.run_id)
             actual = self.actual_mode()
@@ -750,7 +817,8 @@ class HermesHandler(AgentHandler):
         own speech to text; a transcript stands in the person's text with the trust of the
         message and is delivered with ``submitTranscript``; without one Hermes's note (the same
         as on its other platforms) goes before the person's text. A file the server refuses
-        (``409 file_not_ready``, ``409 file_blocked``) is left as the context lists it.
+        (``409 file_not_ready``, ``409 file_blocked``) is left as the context lists it. Audio
+        above ``hermes_adapter.inbound_file_max_bytes`` is not loaded; Hermes gets a note.
 
         Returns:
             The new texts, or ``None`` when nothing changed.
@@ -758,6 +826,11 @@ class HermesHandler(AgentHandler):
         transcripts: dict[UUID, str] = {}
         notes: list[str] = []
         for item in audio_to_transcribe(ctx):
+            if int(item.size_bytes) > self.settings.inbound_file_max_bytes:
+                # Not loaded: a note instead, as for a file over Hermes' limit (#1310).
+                _LOG.info("run %s: audio not loaded code=too_large", run.run_id)
+                notes.append(undelivered_note(item, "too_large"))
+                continue
             data = await self._download(run, item.file_id)
             if data is None:
                 continue
@@ -793,12 +866,13 @@ class HermesHandler(AgentHandler):
         The trigger's attachments, and in a team run those of the context messages the session
         has not seen (`files_for_hermes`, FIX-TEAM-CHANNEL-ATTACHMENTS).
 
-        An attachment the server does not serve, one over Hermes's limit, one the server refuses
-        to hand out and one Hermes refuses to cache become a note; nothing is loaded for the
-        first two. A cached text attachment within ``hermes_adapter.max_message_bytes``
-        also stands in the turn's text as data of the user; a longer one gets a note that its
-        content is not included (docs/decisions.d/FIX-hermes-text-attachment-inline.md). Logs
-        carry codes only (SEC-LOG-2).
+        An attachment the server does not serve, one over Hermes's limit or over
+        ``hermes_adapter.inbound_file_max_bytes``, one the server refuses to hand out and one
+        Hermes refuses to cache become a note; nothing is loaded for the first two. A cached
+        text attachment within ``hermes_adapter.max_message_bytes`` also stands in the turn's
+        text as data of the user; a longer one gets a note that its content is not included
+        (docs/decisions.d/FIX-hermes-text-attachment-inline.md). Logs carry codes only
+        (SEC-LOG-2).
         """
         media: list[InboundMedia] = []
         notes: list[str] = []
@@ -821,7 +895,8 @@ class HermesHandler(AgentHandler):
         """Load attachments into Hermes's media cache, in order, with the reason of each refusal.
 
         The one path for the files of the trigger and of a follow-up (D-FMS-2): the server's
-        scan state, Hermes's limit (nothing is loaded over it), the server's answer and Hermes's
+        scan state, Hermes's limit and ``hermes_adapter.inbound_file_max_bytes`` (nothing is
+        loaded over either), the server's answer and Hermes's
         cache decide; a text within ``hermes_adapter.max_message_bytes`` is inlined.
         """
         try:
@@ -835,6 +910,8 @@ class HermesHandler(AgentHandler):
             reason = scan_refusal(item)
             if reason is None and limit > 0 and int(item.size_bytes) > limit:
                 reason = "too_large"
+            if reason is None and int(item.size_bytes) > self.settings.inbound_file_max_bytes:
+                reason = "too_large"  # the adapter's own limit, also when Hermes has none
             if reason is None:
                 cached, reason, data = await self._cache(run, item)
                 if cached is not None:
@@ -943,7 +1020,7 @@ class HermesHandler(AgentHandler):
         else:
             outcome = await self.runtime.start_turn(request)
             await self._never_silent(turn, outcome)
-        await self._end_turn(turn, outcome, switched)
+        await self._end_turn(turn, outcome)
 
     async def _session_command(self, turn: _Turn, request: TurnRequest, line: str) -> TurnOutcome:
         """Send an owner's session command and post Hermes' reply as the run's answer (17.3).
@@ -1040,9 +1117,7 @@ class HermesHandler(AgentHandler):
             return None
         return await self.runtime.switch_session(request, "bind", turn.session_ref)
 
-    async def _end_turn(
-        self, turn: _Turn, outcome: TurnOutcome, switched: SessionSwitch | None
-    ) -> None:
+    async def _end_turn(self, turn: _Turn, outcome: TurnOutcome) -> None:
         handle = turn.handle
         if turn.dropped or handle.finished:
             return
@@ -1051,7 +1126,7 @@ class HermesHandler(AgentHandler):
         if turn.live is not None:
             turn.live.end(failed=outcome is not TurnOutcome.COMPLETED)
         await self._flush_edits(turn, completed=outcome is TurnOutcome.COMPLETED)
-        await self._report_session(turn, switched)
+        await self._report_session(turn)
         if outcome is TurnOutcome.COMPLETED and turn.abort_reason is None:
             self._absorb(turn)
             # The run covers the work its turn left running (09 17.12, R-AG-44).
@@ -1555,34 +1630,29 @@ class HermesHandler(AgentHandler):
     def _usage(self, turn: _Turn) -> tuple[RunMetrics | None, list[CostReport]]:
         if not turn.usage:
             return None, []
-        per_model: dict[tuple[str, str, str], dict[str, int]] = {}
-        estimates: dict[tuple[str, str, str], int | None] = {}
+        # Hermes' usage report carries token counts only (`platform._usage`); the server prices
+        # them, so a cost report states no amount.
+        per_model: dict[tuple[str, str], dict[str, int]] = {}
         for item in turn.usage:
-            key = (item.provider, item.model, item.currency or DEFAULT_CURRENCY)
-            sums = per_model.setdefault(key, {"in": 0, "out": 0, "read": 0, "write": 0})
+            sums = per_model.setdefault(
+                (item.provider, item.model), {"in": 0, "out": 0, "read": 0, "write": 0}
+            )
             sums["in"] += item.tokens_in
             sums["out"] += item.tokens_out
             sums["read"] += item.tokens_cache_read
             sums["write"] += item.tokens_cache_write
-            if item.amount_micros is None:
-                estimates[key] = None
-            elif key not in estimates or estimates[key] is not None:
-                estimates[key] = (estimates.get(key) or 0) + item.amount_micros
-        costs = []
-        for (provider, model, currency), sums in per_model.items():
-            cost = CostReport(
+        costs = [
+            CostReport(
                 provider=provider,
                 model=model,
-                currency=currency,
+                currency=DEFAULT_CURRENCY,
                 tokens_in=sums["in"],
                 tokens_out=sums["out"],
                 tokens_cache_read=sums["read"],
                 tokens_cache_write=sums["write"],
             )
-            estimate = estimates.get((provider, model, currency))
-            if estimate is not None:
-                cost.amount_micros = estimate
-            costs.append(cost)
+            for (provider, model), sums in per_model.items()
+        ]
         metrics = RunMetrics(
             tokens_in=sum(u.tokens_in for u in turn.usage),
             tokens_out=sum(u.tokens_out for u in turn.usage),
@@ -1591,7 +1661,7 @@ class HermesHandler(AgentHandler):
         )
         return metrics, costs
 
-    async def _report_session(self, turn: _Turn, switched: SessionSwitch | None) -> None:
+    async def _report_session(self, turn: _Turn) -> None:
         """``reportAgentSession`` for operator runs (09 9.1, 9.5; R-AG-04)."""
         if turn.session_mode is None:
             return  # a guest run has no session
@@ -1606,7 +1676,7 @@ class HermesHandler(AgentHandler):
             # Hermes took the session over when the turn ran on it or on the living end of its
             # compression chain; otherwise it kept the new session of the switch (fail open).
             taken = turn.session_ref in (current, self.runtime.session_parent(turn.thread_id))
-            if not taken or switched is SessionSwitch.MISSING:
+            if not taken:
                 body.bind_failed = AgentSessionReportBindFailed.SESSION_MISSING
                 body.started = True
         elif current == turn.session_ref:
@@ -1697,7 +1767,6 @@ class HermesHandler(AgentHandler):
         self._inbound.pop(turn.run_id, None)
         self._teams.pop(turn.run_id, None)
         self._notices.discard(turn.run_id)
-        self._spawn(self.store.drop_card(turn.run_id))
 
     def _spawn(self, coro: Any) -> None:
         task = asyncio.ensure_future(coro)
@@ -1987,7 +2056,6 @@ class HermesHandler(AgentHandler):
         turn.card = None
         if card is None:
             return
-        await self.store.drop_card(turn.run_id)
         versions, turn.card_versions = turn.card_versions, {}
         for component_id, version in versions.items():
             try:
@@ -2027,10 +2095,7 @@ class HermesHandler(AgentHandler):
                 await run.await_input(cards.status_line(card.request))
             return
         turn.card = None
-        await self.store.drop_card(turn.run_id)
-        resolved = await self.runtime.resolve_callback(
-            card, custom_id, _values(interaction), interaction.principal_id
-        )
+        resolved = await self.runtime.resolve_callback(card, custom_id, _values(interaction))
         if resolved is None:
             _LOG.info("run %s: nothing waited for the callback", run.run_id)
         if resolved is None and card.request.kind is CardKind.CLARIFY:
@@ -2122,7 +2187,7 @@ class HermesHandler(AgentHandler):
             channel_id=payload.channel_id,
             user_id=inv.claims.sub,
             user_name=str(getattr(person, "display_name", "") or ""),
-            text=command_text(name, option_values(getattr(payload, "options", None))),
+            text=command_text(name),
         )
         try:
             texts = await self.runtime.run_command(request)
@@ -2160,13 +2225,18 @@ class HermesHandler(AgentHandler):
             _LOG.info("thread %s: message refused code=%s", thread_id, exc.code)
             raise ReportError(f"refused by the server: {exc.code}") from None
 
-    async def on_report(self, chat_id: str, thread_id: str | None, text: str) -> UUID | None:
+    async def on_report(
+        self, chat_id: str, thread_id: str | None, text: str, job_id: str | None = None
+    ) -> UUID | None:
         """A message Hermes sends without an invocation: a report of the agent (09 14, 17.9).
+
+        A cron job's delivery goes to the collect channel (`bothy_hermes_adapter.reports`).
 
         Args:
             chat_id: Hermes' ``chat_id`` (the channel).
             thread_id: Hermes' ``thread_id`` (a fixed thread), if any.
             text: The report.
+            job_id: The ``job_id`` of the send's metadata (a cron job of Hermes' scheduler).
 
         Returns:
             The message or the new forum post.
@@ -2184,6 +2254,8 @@ class HermesHandler(AgentHandler):
             text,
             max_bytes=self.settings.max_message_bytes,
             send=self._post_own,
+            cron=cron_job(text, job_id) if self.settings.cron_collect else None,
+            cron_channel=self.settings.cron_channel,
         )
 
     async def on_event(self, envelope: Envelope) -> None:
@@ -2195,7 +2267,7 @@ class HermesHandler(AgentHandler):
         if envelope.type == "agent.config_changed":
             self._channels.clear()
 
-    # ---- what Hermes reports during a turn (RuntimeEvents) -----------------------------------
+    # ---- what Hermes reports during a turn ---------------------------------------------------
 
     def _active(self, thread_id: UUID) -> _Turn | None:
         turn = self._turns.get(thread_id)
@@ -2562,16 +2634,6 @@ class HermesHandler(AgentHandler):
             }
             versions = {str(c.custom_id): int(c.version) for c in entry.created.components}
             card = OpenCard(turn.run_id, request, entry.created.id, ids)
-            await self.store.put_card(
-                turn.run_id,
-                {
-                    "kind": str(request.kind),
-                    "hermes_id": request.hermes_id,
-                    "session_key": request.session_key,
-                    "message_id": str(entry.created.id),
-                    "components": {k: [str(v), versions.get(k, 1)] for k, v in ids.items()},
-                },
-            )
             turn.card = card
             turn.card_versions = {ids[k]: versions.get(k, 1) for k in ids}
             await turn.handle.await_input(cards.status_line(request))

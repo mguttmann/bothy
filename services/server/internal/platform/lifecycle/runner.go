@@ -217,8 +217,9 @@ func (r *Runner) log() *slog.Logger {
 // Run starts the components, waits for the end and shuts down; it returns the exit code:
 // ExitOK after a graceful end (a signal, or the end of ctx, also during the start), ExitFailure
 // after a failed start, a Fail or a shutdown over the total, ExitUsage when the budgets of the
-// steps registered before Run exceed the total (nothing starts then), and ExitForced on a second
-// signal. Run panics when called twice.
+// steps registered before Run and the reserve exceed the total (nothing starts then) or when the
+// budgets of all steps exceed it after a complete start (the stop plan runs then), and ExitForced
+// on a second signal. Run panics when called twice.
 func (r *Runner) Run(ctx context.Context) int {
 	if !r.ran.CompareAndSwap(false, true) {
 		panic("lifecycle: Run called twice")
@@ -226,9 +227,7 @@ func (r *Runner) Run(ctx context.Context) int {
 	sigs, stop := r.signals()
 	defer stop()
 	if err := r.checkBudgets(); err != nil {
-		r.setErr(err)
-		r.log().ErrorContext(ctx, msgBudgetTooLarge, slog.String(attr.ErrorType, errTypeBudget))
-		return ExitUsage
+		return r.budgetTooLarge(ctx, err)
 	}
 	startCtx, cancelStart := context.WithCancel(ctx)
 	defer cancelStart()
@@ -244,6 +243,12 @@ func (r *Runner) Run(ctx context.Context) int {
 		requested = r.opts.Clock.Now()
 		switch {
 		case err == nil:
+			// Steps that components registered during the start count now; their sum replaces
+			// the reserve that stood in for them before the start.
+			if budgetErr := r.checkStepBudgets(); budgetErr != nil {
+				code = r.budgetTooLarge(ctx, budgetErr)
+				break
+			}
 			code = r.awaitEnd(ctx, sigs)
 			requested = r.opts.Clock.Now()
 		case ctx.Err() == nil:
@@ -320,12 +325,35 @@ func (r *Runner) signals() (<-chan os.Signal, func()) {
 	return ch, func() { signal.Stop(ch) }
 }
 
+// budgetTooLarge records and logs step budgets above the total and returns ExitUsage.
+func (r *Runner) budgetTooLarge(ctx context.Context, err error) int {
+	r.setErr(err)
+	r.log().ErrorContext(ctx, msgBudgetTooLarge, slog.String(attr.ErrorType, errTypeBudget))
+	return ExitUsage
+}
+
 // checkBudgets compares the sum of the registered step budgets and the reserve (Reserve) with the
-// total (02 "Shutdown").
+// total before the start (02 "Shutdown").
 func (r *Runner) checkBudgets() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	sum := r.reserved
+	return r.compareBudgets(r.reserved)
+}
+
+// checkStepBudgets compares the sum of the step budgets with the total after a complete start,
+// when every component has registered its steps: a step registered during the start without a
+// matching Reserve is caught here instead of at the first shutdown. The reserve no longer counts,
+// because the steps it stood for are registered now.
+func (r *Runner) checkStepBudgets() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.compareBudgets(0)
+}
+
+// compareBudgets returns the error of budgets above the total for the registered steps plus
+// extra; the caller holds r.mu.
+func (r *Runner) compareBudgets(extra time.Duration) error {
+	sum := extra
 	for _, s := range r.steps {
 		sum += s.Budget
 	}
@@ -412,7 +440,11 @@ func (r *Runner) overBudget(ctx context.Context, p Phase) int {
 }
 
 // runStep runs s with budget and reports true when a signal arrived meanwhile; slack is what
-// the total leaves after budget, the most a Wait step may overrun it without a timeout.
+// the total leaves after budget, the most a Wait step may overrun it without a timeout. The step
+// deadline and the grace of a Wait step run on the real clock (context.WithTimeout, time.After),
+// not on Options.Clock: clock.Clock only reads the time and has no timers. A test with a fake
+// clock therefore bounds a step by real time, while the total (shutdown) is measured on
+// Options.Clock; the budget given to the step comes from that clock.
 func (r *Runner) runStep(ctx context.Context, s StopStep, budget, slack time.Duration, sigs <-chan os.Signal) bool {
 	sctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()

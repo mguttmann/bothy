@@ -132,11 +132,15 @@ HOST_COMPONENT_DIR = "services/host"
 # 1), pinned by digest of the multi-architecture index: two distributions per package format.
 PACKAGE_TEST_IMAGES = {
     "deb": (
+        # renovate: datasource=docker depName=debian
         "debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f",
+        # renovate: datasource=docker depName=ubuntu
         "ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac",
     ),
     "rpm": (
+        # renovate: datasource=docker depName=fedora
         "fedora:43@sha256:a651ddf48ea28a06ed4e1e6519f51c9f47e7a5a138722ade87369b8fbb7e5b42",
+        # renovate: datasource=docker depName=almalinux
         "almalinux:10-minimal@sha256:7127d3a958a0ba8bb673d7b4cd378c11052404ce1897940c32f1dd944448f7ab",
     ),
 }

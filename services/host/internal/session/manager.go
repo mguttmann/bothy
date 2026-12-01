@@ -81,9 +81,11 @@ type Manager struct {
 	conns    map[string]*dataConn
 	links    map[string]*helperLink
 	pending  []control.SessionEnded // ends not reported yet
-	// reported holds the sessions whose end this process reported or the server closed; an
-	// attach for one of them closes with 1000 and reports nothing new.
-	reported map[string]struct{}
+	// reported holds the sessions whose end this process reported or the server closed, with the
+	// time of that mark; an attach for one of them closes with 1000 and reports nothing new. An
+	// entry goes after reportedKeep (markReportedLocked), so the map does not grow with every
+	// session of a service that runs for months (#1317).
+	reported map[string]time.Time
 	notifier control.Notifier
 	closed   bool
 	ctx      context.Context
@@ -106,7 +108,7 @@ func New(d Deps) *Manager {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{d: d, verifier: &Verifier{JTI: NewJTIMemory(), Bindings: NewBindings(d.Bindings)}, sessions: map[string]*session{},
-		conns: map[string]*dataConn{}, links: map[string]*helperLink{}, reported: map[string]struct{}{}, ctx: ctx, cancel: cancel}
+		conns: map[string]*dataConn{}, links: map[string]*helperLink{}, reported: map[string]time.Time{}, ctx: ctx, cancel: cancel}
 	if d.Gate != nil {
 		d.Gate.SetEnforce(m.Enforce)
 	}
@@ -182,7 +184,7 @@ func (m *Manager) Open(_ context.Context, o control.SessionOpen, n control.Notif
 func (m *Manager) Close(_ context.Context, c control.SessionClose) {
 	m.mu.Lock()
 	// An opening that is still in the gate or the confirmation must not start its PTY afterwards.
-	m.reported[c.SessionID] = struct{}{}
+	m.markReportedLocked(c.SessionID)
 	s := m.sessions[c.SessionID]
 	dc := m.conns[c.SessionID]
 	delete(m.conns, c.SessionID)
@@ -203,7 +205,7 @@ func (m *Manager) EndAll(context.Context) {
 	m.mu.Lock()
 	var dcs []*dataConn
 	for id, dc := range m.conns {
-		m.reported[id] = struct{}{}
+		m.markReportedLocked(id)
 		dcs = append(dcs, dc)
 		delete(m.conns, id)
 	}

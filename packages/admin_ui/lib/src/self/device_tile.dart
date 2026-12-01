@@ -121,7 +121,7 @@ class DeviceTile extends StatelessWidget {
                       DsBadge(
                         key: const ValueKey('device.thisDevice'),
                         text: l.devicesThisDevice,
-                        background: colors.accentSubtle,
+                        background: context.dsAccent.accentSubtle,
                         foreground: colors.textPrimary,
                       ),
                     if (state != null)

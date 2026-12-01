@@ -238,5 +238,14 @@ func firstText(p *searchbench.Plan) int {
 // 8); PrefixPath that of GET /search/thread-titles (design note 9).
 func SearchPath(q string) string { return "/search?q=" + url.QueryEscape(q) }
 
+// QueryPath returns the path of GET /search for a query of phase messages: SearchPath with the
+// limit of the query when it has one (class assist).
+func QueryPath(q searchbench.Query) string {
+	if q.Limit > 0 {
+		return SearchPath(q.Text) + "&limit=" + strconv.Itoa(q.Limit)
+	}
+	return SearchPath(q.Text)
+}
+
 // PrefixPath returns the path of the prefix search for q.
 func PrefixPath(q string) string { return "/search/thread-titles?q=" + url.QueryEscape(q) }

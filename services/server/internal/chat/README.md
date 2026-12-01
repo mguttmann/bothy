@@ -33,7 +33,9 @@ Spaces, sidebar state, channels with behavior, skills, project binding, DM parti
   `getSpace` and `updateSpace`.
 - `adapters/authzsource/`: `Source`, the space and channel part of `authz.StructureSource`
   (`Space`, `SpaceArchived`, `Spaces`, `SpaceDetails`; since M1-53 `Channel`, `Channels`,
-  `ChannelsOperatedBy`, `ChannelDetails`, with `Archived` set for an archived channel and for every
+  `ChannelsOperatedBy`, `ChannelDetails`; the details read all ids in one statement
+  (`SpacesByID`, `ChannelsByID`) and `ChannelsOperatedBy` filters in SQL, audit srv-chat-14; with
+  `Archived` set for an archived channel and for every
   channel of an archived space; since M1-54 `ServedTargets`, since M1-55 `Thread`); `wire.NewStructureSource`
   joins it with the empty dm part until V3.
 - Migrations `00023_chat_spaces.sql` (`spaces`, `user_space_states` exactly as 03 section 4.5,
@@ -252,7 +254,7 @@ checks under the lock (archive state, If-Match, no-op) and before the operator c
   channels of the recipient's `authz` Scope for `push.deliver` and confirms every thread that counts
   with `push.deliver` (13 section 8). The store is the port `app.UnreadStore` beside `Store`
   (`Deps.Unread`, which falls back to `Store` when it implements the port, like `Behaviors`);
-  without one the method answers internal.
+  `app.New` fails without one (audit srv-chat-5), as for every side store of `Deps`.
 - Port `chat.ActiveThreads` (`threads.go`, M2-52, 04 6.3 item 4, R-SY-28): `ActiveThreads(ctx, a,
   ActiveThreadsQuery{ChannelIDs, PinnedIDs, Window, PerChannel})` returns the active threads of
   the snapshot of sync in one statement (query `ActiveThreads`, `Store.ActiveThreads`): the open
@@ -361,8 +363,8 @@ an agent or app), in the unit of work of the insert ([14-search.md](../../../../
 `search` owns no tables and reads thread titles, thread facts and names only through the port
 `chat.SearchReads` ([14-search.md](../../../../docs/spec/14-search.md) section 10, R-SU-09).
 `*app.Service` implements it; the reads come from the port `app.SearchReadStore` beside `Store`
-(`Deps.Search`, which falls back to `Store` when it implements the port, like `Unread`), and a
-service without one answers `internal`, never an empty page. None of the reads authorizes: each
+(`Deps.Search`, which falls back to `Store` when it implements the port, like `Unread`), and
+`app.New` fails without one, so a search never gets an empty page. None of the reads authorizes: each
 statement carries the visible set the coordinator passes from `Authorizer.Scope`
 (`t.channel_id = ANY(@channel_ids::uuid[])`, `c.space_id = ANY(...)`; 07 7.4 rule 1, the form the
 AZ-P12 lint of `tools/lint/sql_visibility.py` checks), and the coordinator checks every delivered
@@ -408,7 +410,7 @@ limit below one) answers an empty result without a statement.
 
 ## Notification paths (M3-18)
 
-- Port: `Structure` adds `NotificationPath` and `LockNotificationPath` (the path of a notification preference target as `chat.NotificationPath`: kind, space, channel, thread, channel kind, `default_notification_level`, archived; the lock form takes `FOR SHARE` on thread, then channel, then space), `ChannelIDsOfSpace` (archived channels included) and `ThreadIDsOfChannels`, all ascending. None of them authorizes: `notify` authorizes the target with the returned path, and the two id lists run inside an archive that `space.archive` or `channel.archive` allowed. An id of another kind than the requested one is `not_found`.
+- Port: `Structure` adds `NotificationPath` and `LockNotificationPath` (the path of a notification preference target as `chat.NotificationPath`: kind, space, channel, thread, channel kind, `default_notification_level`, archived; the lock form takes `FOR SHARE` on space, then channel, then thread, 03 section 6.3), `ChannelIDsOfSpace` (archived channels included) and `ThreadIDsOfChannels`, all ascending. None of them authorizes: `notify` authorizes the target with the returned path, and the two id lists run inside an archive that `space.archive` or `channel.archive` allowed. An id of another kind than the requested one is `not_found`.
 - Code: `chat/notification.go`, `app/notification.go`, `adapters/postgres/notification.go`; queries `ShareSpace`, `ShareChannel`, `ChannelIDsOfSpace`, `ThreadIDsOfChannels`.
 - `Structure.PreviewNames(ctx, threadID)` (M3-22) returns `PreviewNames` (`SpaceName`, `ChannelName`, `ThreadTitle`) for the preview of a push hint (13 6.4): the title of the thread, and unless its channel is a DM channel the channel name and the name of its space; "" where the place has no such name. It never authorizes (the caller checked `push.deliver` or `message.read` on the thread first) and reads in the ambient transaction of ctx when there is one; an unknown thread is `not_found`. Code: `chat.go`, `app/notification.go`; test `app/notification_test.go`.
 
@@ -443,11 +445,16 @@ limit below one) answers an empty result without a statement.
   transaction (no version, no event). `Register` adds `thread.moved` and `thread.moved_out`.
 - Order in one unit of work: read the thread and authorize `thread.move` with the descriptor
   `{kind: thread, id, TargetChannelID}` (manage on source and target; an invisible or unknown
-  target is the same `404` as an unknown thread); lock the thread `FOR UPDATE` (a concurrent move
-  committed in between makes it authorize again on the new place); hold the target channel and,
-  when it inherits, its space `FOR SHARE` (`ShareChannel` and `ShareSpace`, shared with notify) and compute the effective
-  operator after these locks, so `channel.operator.set` and `space.operator.set` are serialized
-  with the check and I1 holds (03 "I1 check"); `domain.CanMove` (`domain/move.go`): main thread
+  target is the same `404` as an unknown thread); hold the space of the target channel and then
+  the target channel `FOR SHARE` (`ShareSpace` and `ShareChannel`, shared with notify) and compute
+  the effective operator after these locks, so `channel.operator.set` and `space.operator.set` are
+  serialized with the check and I1 holds (03 "I1 check"); then lock the thread `FOR UPDATE` (a
+  concurrent move committed in between makes it authorize again on the new place). Space, channel,
+  thread is the lock order of 03 section 6.3 (audit srv-chat-7), which `createThread`
+  (`Threads.Create`, also 409 for a channel archived under the lock) and `LockNotificationPath`
+  take as well; `AppendToThread` locks only the thread, deliberately (audit srv-chat-18: the
+  operator was fixed at creation, and a message committed beside an archive or a deletion is
+  ordered before it and purged with the channel); `domain.CanMove` (`domain/move.go`): main thread
   `409 conflict`, same channel `400` on `/target_channel_id` (`same_channel`), archived target
   `409 conflict`, a dm channel `409 conflict`, another effective operator `409
   operator_mismatch` (a thread without operator moves only into a channel without one); the
@@ -488,9 +495,11 @@ Reason: the operator is an active agent principal, DM participants are people; i
   target of an incoming webhook post, whose webhook actor holds only `messages:write`, so
   `channel.read` and `getChannel` are closed to it (docs/DECISIONS.md D-M2-27-19).
 - Domain (`domain/behavior.go`): `Behavior`, `BehaviorLimits` (`channel.prompt_max_bytes`,
-  `channel.history_backfill_limit_max` at request time), `ValidateBehavior` (all failures at once:
-  `too_small`, `too_large`, `too_long`, `required`, `invalid_characters`, `duplicate`; no detail
-  repeats the input), `ChangedFields` and `ConfigChanged`.
+  `channel.history_backfill_limit_max`, `channel.max_skills` and `channel.skill_ref_max_bytes` at
+  request time, audit srv-chat-15), `ValidateBehavior` (all failures at once: `too_small`,
+  `too_large`, `too_long` (prompt, a skill reference), `limit_reached` on `/skills`, `required`,
+  `invalid_characters`, `duplicate`; no detail repeats the input), `ChangedFields` and
+  `ConfigChanged`.
 - Use cases (`app/behavior.go`) over the outgoing port `app.BehaviorStore`; `settingsChanged` is
   the one function that raises `settings_version` and appends the events (M2-03 calls it for the
   project binding).
@@ -560,9 +569,11 @@ canary class `manage_only` of `test/canary`.
   `getChannel`, `listSpaceChannels`, the snapshot, the view-as snapshot of authz and every channel
   event payload.
 - Readiness: `ApplyProjectReadiness` is the only writer of `ready` besides the resets; it applies
-  only reports of the effective operator for a bound forum that is not archived, locks spaces,
-  channels and bindings in this order and ascending id, and writes no event, no audit entry and no
-  `settings_version`. `SetChannelOperator` and `SetSpaceOperator` reset `ready` of the bound forums
+  only reports of the effective operator for a bound forum that is not archived. It first reads the
+  channels (`ChannelsByID`) and the bindings (`ReportedBindings`) without a lock and returns when
+  no report changes anything, the normal heartbeat (audit srv-chat-8); otherwise it locks spaces,
+  channels and bindings in this order and ascending id and compares again under the locks. It
+  writes no event, no audit entry and no `settings_version`. `SetChannelOperator` and `SetSpaceOperator` reset `ready` of the bound forums
   whose effective operator changed.
 - Who serves a project (F-PROJEKT-BEREIT, 09 18.16): `servesProjects` asks the agent policy source
   for `adapter_kind` `code_runner` (`authz.AdapterKindCodeRunner`). `PutProjectBinding` refuses a
@@ -579,7 +590,7 @@ canary class `manage_only` of `test/canary`.
   forum is not ready.
 - Query exceptions of `tools/lint/sql_visibility.yaml`: `chat.LockProjectBinding`
   (`after_authorize`); the channel and behaviour queries keep their existing entries;
-  `LockReportedBindings` carries `channel_id = ANY`.
+  `LockReportedBindings` and `ReportedBindings` carry `channel_id = ANY`.
 
 | Operation | Action | Event |
 |---|---|---|
@@ -664,10 +675,16 @@ R-DM-57, 07 4.5a, 20 4.2a.
   NULL`; authz answers `not_found` for it except `thread.read`, `thread.delete`,
   `thread.restore` (`authzsource` reports `ThreadFacts.Deleted`).
 - `DeletionInfo` counts in `DeletionScope` (channels and threads not deleted on their own, the
-  sum of `message_count`), files through `FileCounter` and sessions through `SessionCounter`; the
+  sum of `message_count`, one aggregate in SQL, audit srv-chat-9), files through `FileCounter` and
+  sessions through `SessionCounter` over the ids of these threads; the
   folder part only for an owner (identity's owner list, the source of `getMe` `is_owner`).
-- `Purges` (`DuePurges`, `FinishPurge`, `ReleaseFinalBindings`) serves the job
-  `messaging.purge_deleted`; `ProjectTrash` serves the heartbeat: requests of a purged forum for
+- `Purges` (`DuePurges`, `ClaimPurge`, `FinishPurge`, `ReleaseFinalBindings`) serves the job
+  `messaging.purge_deleted`. `ClaimPurge` locks the row of a due item `FOR UPDATE` and checks it
+  again (still deleted, not purged, deleted before now minus `chat.delete_undo_window`) before its
+  first message goes; a restore takes the same row lock and reads its clock after it, so a restore
+  at the end of the undo window either wins or answers `409 conflict` with `reason` `undo_window_passed`, never `200` over
+  an emptied item (D-DEL-SRV-10 a). A clock skew between api and worker hosts larger than the
+  time since the window ended stays uncovered. `ProjectTrash` serves the heartbeat: requests of a purged forum for
   its runner, outcomes stored once with the audit entry `channel.project.trash` (actor the
   runner). `ApplyProjectReadiness` stores a given `trash_check` that differs, without a binding
   version; a binding or operator change clears it.

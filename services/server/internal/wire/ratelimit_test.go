@@ -4,6 +4,7 @@ package wire
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -123,8 +124,9 @@ func TestInstallRateLimits_ChainLimitsFixtureRoutes(t *testing.T) {
 	}
 }
 
-// TestSweeper_StopsWithItsStopStep: the sweeper runs in its own goroutine from the start and the
-// stop step of PhaseHTTP ends it and waits for it.
+// TestSweeper_StopsWithItsStopStep: the sweeper runs as a background loop of the runner from the
+// start, and the stop plan ends it and waits for it; a second plan (a repeated shutdown) returns
+// at once.
 func TestSweeper_StopsWithItsStopStep(t *testing.T) {
 	t.Parallel()
 	cfg, err := RateLimitConfig(loadValues(t, "BOTHY_RATELIMIT__SWEEP_INTERVAL=1s"))
@@ -135,17 +137,13 @@ func TestSweeper_StopsWithItsStopStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop := startSweeper(l)
-	if stop.Phase != lifecycle.PhaseHTTP || stop.Name != "ratelimit_sweeper" {
-		t.Fatalf("stop step %+v", stop)
+	r := lifecycle.New(lifecycle.Options{TotalTimeout: testkit.Patience, Logger: slog.New(slog.DiscardHandler)})
+	startSweeper(r, l)
+	ctx := context.Background()
+	if code := r.Shutdown(ctx); code != lifecycle.ExitOK || r.Err() != nil {
+		t.Fatalf("stop plan = %d, %v", code, r.Err())
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), testkit.Patience)
-	defer cancel()
-	if err := stop.Run(ctx); err != nil {
-		t.Fatalf("stop: %v", err)
-	}
-	// A second stop (a repeated shutdown plan) returns at once.
-	if err := stop.Run(ctx); err != nil {
-		t.Fatalf("second stop: %v", err)
+	if code := r.Shutdown(ctx); code != lifecycle.ExitOK || r.Err() != nil {
+		t.Fatalf("second stop plan = %d, %v", code, r.Err())
 	}
 }

@@ -22,7 +22,7 @@ Rules (comments and string literals never count):
 
 | Rule id | Finding |
 |---|---|
-| `missing-predicate` | a read (first keyword `SELECT` or `WITH`, no `INSERT`, `UPDATE` or `DELETE` at the top level; `FOR UPDATE` is a row lock of a read) names a content table after `FROM` or `JOIN` and has no predicate `(alias.)?(channel_id\|space_id) = ANY(<param>)`; `<param>` is `$n`, `@name`, `sqlc.arg(name)` or `sqlc.narg(name)` with an optional cast, never a subquery; on `spaces` and `channels` their key `id` counts as the column (`id = ANY(@visible)`) |
+| `missing-predicate` | a read (first keyword `SELECT` or `WITH`, no `INSERT`, `UPDATE` or `DELETE` at the top level; `FOR UPDATE` is a row lock of a read) names a content table after `FROM` or `JOIN` and has no predicate `(alias.)?(channel_id\|space_id) = ANY(<param>)`; `<param>` is `$n`, `@name`, `sqlc.arg(name)` or `sqlc.narg(name)` with an optional cast, never a subquery; on `spaces` and `channels` their key `id` counts as the column (`id = ANY(@visible)`). Each branch of a top-level `UNION`, `INTERSECT` or `EXCEPT` that names a content table needs its own predicate, and a predicate with an alias counts only when the alias names a content table of that branch or a table joined to one by an equality on the same column (`st.space_id = sp.id`) |
 | `stale-exception` | an exception names a query that no longer exists |
 | `unknown-category` | the category is not one of `authorize_resolution` (resolves a resource path for `authorize`), `after_authorize` (loads a single resource, or the rows of one resource, after `authorize` allowed it), `system_job` (job without principal), `log_tail` (the log tail reads every event; delivery checks `authorize` per receiver), `thread_scope` (a list over a thread-scoped table without `channel_id`, such as `runs`: reads the active runs, resolves their threads through the `chat` port, keeps only threads whose channel is in `Scope.ChannelIDs` and authorizes each row), `system_aggregate` (a statistics query that returns only counts, sums or durations over a set the stats use case built from `Scope`, or over the instance after `stats.read` on it) |
 | `duplicate-exception` | a query stands twice on the list |
@@ -50,6 +50,9 @@ cases the list holds (docs/DECISIONS.md M1-70).
 ### Limits
 
 The lint checks presence, not meaning: a predicate on a parameter that is not the visible set of
-`Scope` passes. `authorize` per element (07 7.4 rule 3) and the leak tests of
+`Scope` passes, and so does a predicate that an `OR` beside it switches off (`... = ANY($1) OR
+true`; a real query uses that form for a reader of the whole instance, `@all_spaces::boolean OR
+...`). Writes are not checked, also when they return rows with `RETURNING`. `authorize` per
+element (07 7.4 rule 3) and the leak tests of
 [`services/server/test/leak`](../../services/server/test/leak/README.md) (AZ-P4, AZ-P5) hold the
-meaning.
+meaning; a write relies on `authorize` alone.

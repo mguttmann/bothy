@@ -200,7 +200,8 @@ func (st *Sessions) Sweep(now time.Time) int {
 	return n
 }
 
-// Len returns the number of sessions in the store, ready and detached.
+// Len returns the number of sessions in the store, ready and detached, for the gauge
+// bothy.gateway.sessions (AUD-Q12).
 func (st *Sessions) Len() int {
 	st.mu.Lock()
 	defer st.mu.Unlock()

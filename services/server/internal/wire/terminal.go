@@ -13,8 +13,6 @@ import (
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/identity"
-	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
-	identityapp "github.com/OWNER/bothy/services/server/internal/identity/app"
 	"github.com/OWNER/bothy/services/server/internal/instance"
 	instancepg "github.com/OWNER/bothy/services/server/internal/instance/adapters/postgres"
 	instanceapp "github.com/OWNER/bothy/services/server/internal/instance/app"
@@ -159,7 +157,7 @@ func NewTerminal(cfg terminalapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az a
 	svc, err := terminalapp.New(cfg, terminalapp.Deps{
 		Store: terminalpg.NewRepository(pool), PairingCodes: pairingCodes{tokens: id.Tokens},
 		Instance: instanceIdentity{state: instanceapp.NewState(instancepg.NewRepository(pool), uow)},
-		People:   people{dir: identityapp.NewDirectory(identitypg.NewRepository(pool))}, Presence: terminalapp.NoConnections{},
+		People:   people{dir: id.Directory}, Presence: terminalapp.NoConnections{},
 		UoW: uow, Authorizer: az, Audit: w.Audit, Events: w.Events, Cursors: terminalhttp.Cursors{}, Clock: clk, Computer: terminalpg.NewRepository(pool),
 		StepUps: lateStepUps{id: id}, AuthSessions: lateAuthSessions{id: id}, BeforeOpenCommit: beforeOpenCommit,
 	})
@@ -278,9 +276,10 @@ var hostSchemas = stdsync.OnceValues(func() (*httpserver.SchemaValidator, error)
 // NewHostControl builds the control connection over the terminal module t: the registry publishes
 // the presence through publisher (the gateway hub, M1-66), the use cases read the keys of purpose
 // terminal from keys, and the module closes and updates the links after its commits
-// (Service.BindControl). Errors: an invalid configuration value.
+// (Service.BindControl). timers run the login and heartbeat deadlines of the connections (nil:
+// the real timers). Errors: an invalid configuration value.
 func NewHostControl(cfg HostControlConfig, t *Terminal, publisher eventlog.EphemeralPublisher, keys terminalapp.TerminalKeys,
-	clk clock.Clock, log *slog.Logger, limiter wsrelay.Limiter) (*HostControl, error) {
+	clk clock.Clock, timers terminalapp.Timers, log *slog.Logger, limiter wsrelay.Limiter) (*HostControl, error) {
 	if t == nil || t.Service == nil {
 		return nil, errors.New("wire: the control connection needs the terminal module")
 	}
@@ -294,7 +293,7 @@ func NewHostControl(cfg HostControlConfig, t *Terminal, publisher eventlog.Ephem
 		ClockLeeway: cfg.ClockLeeway, IdleTimeout: cfg.IdleTimeout, DetachGrace: cfg.DetachGrace,
 		DuplicateProbeTimeout: cfg.DuplicateProbeTimeout, MaxFrameBytes: cfg.MaxFrameBytes, MaxJSONDepth: cfg.MaxJSONDepth,
 		OutboundQueueMax: cfg.OutboundQueueMax, WriteTimeout: cfg.WriteTimeout,
-	}, wsrelay.Deps{UseCases: t.Service, Links: links, Schemas: schemas, Clock: clk, Log: log, Limiter: limiter})
+	}, wsrelay.Deps{UseCases: t.Service, Links: links, Schemas: schemas, Clock: clk, Timers: timers, Log: log, Limiter: limiter})
 	if err != nil {
 		return nil, err
 	}
