@@ -244,7 +244,7 @@ func NewEmpty(t *testing.T) *World {
 	must(t, err)
 	admin, err := authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: w.uow, Authorizer: az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: structure, Hosts: hosts,
-		Rights: hook, Audit: w.Rec, Clock: w.Clk, Events: appender, Scopes: az, Cursors: authzhttp.Cursors{},
+		Rights: hook, Audit: w.Rec, Clock: w.Clk, Events: appender, Cursors: authzhttp.Cursors{},
 		Config: authzapp.AdminConfig{GroupNameMaxChars: 100, GroupDescriptionMaxChars: 500, PageSizeDefault: 2, PageSizeMax: 3},
 	})
 	must(t, err)

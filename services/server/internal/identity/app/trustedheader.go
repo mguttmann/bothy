@@ -41,6 +41,18 @@ type SessionBinding interface {
 	Bound(ctx context.Context, sess SessionRecord) (bool, error)
 }
 
+// NoSessionBinding is the SessionBinding of a composition without the header login: every
+// session stays bound. The Authenticator, the refresh and the console require a binding, so
+// checking nothing is a stated choice, never the result of a missing collaborator
+// (AUD-PKG-Q17-server-identity-authz-audit); a deployment passes the TrustedHeaderDriver.
+type NoSessionBinding struct{}
+
+// Bound implements SessionBinding: always bound.
+func (NoSessionBinding) Bound(context.Context, SessionRecord) (bool, error) { return true, nil }
+
+// errNoBinding is the constructor error of a missing session binding.
+var errNoBinding = errors.New("identity: a session binding is required (NoSessionBinding for a composition without the header login)")
+
 // TrustedHeaderDriver holds the state and the shared rules of the driver trusted_header (brief
 // M1-43): whether the bound public listener is loopback, whether the driver is active, the
 // evaluation of the login header from a trusted TCP peer, the per-request binding and the

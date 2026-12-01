@@ -4,6 +4,7 @@ package app
 
 import (
 	"container/list"
+	"context"
 	"sync"
 	"time"
 
@@ -34,20 +35,29 @@ type entry struct {
 
 // snapshotCache is the LRU of snapshots, bounded by authz.snapshot_cache_max_entries. A hit needs
 // the current rights version (part of the key) and t < ValidUntil, so an expiry takes effect
-// without a job (07 section 2.5, AZ-P10). It is safe for concurrent use.
+// without a job (07 section 2.5, AZ-P10). Every lookup and every eviction above the bound is
+// counted in metrics. It is safe for concurrent use.
 type snapshotCache struct {
-	mu    sync.Mutex
-	max   int
-	order *list.List
-	items map[cacheKey]*list.Element
+	mu      sync.Mutex
+	max     int
+	order   *list.List
+	items   map[cacheKey]*list.Element
+	metrics Metrics
 }
 
-func newSnapshotCache(maxEntries int) *snapshotCache {
-	return &snapshotCache{max: maxEntries, order: list.New(), items: map[cacheKey]*list.Element{}}
+func newSnapshotCache(maxEntries int, m Metrics) *snapshotCache {
+	return &snapshotCache{max: maxEntries, order: list.New(), items: map[cacheKey]*list.Element{}, metrics: m}
 }
 
 // get returns the entry of k when it is valid at t; an expired entry is dropped.
-func (c *snapshotCache) get(k cacheKey, t time.Time) (entry, bool) {
+func (c *snapshotCache) get(ctx context.Context, k cacheKey, t time.Time) (entry, bool) {
+	e, ok := c.lookup(k, t)
+	c.metrics.CacheLookup(ctx, ok)
+	return e, ok
+}
+
+// lookup is get without the count.
+func (c *snapshotCache) lookup(k cacheKey, t time.Time) (entry, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	el, ok := c.items[k]
@@ -65,21 +75,31 @@ func (c *snapshotCache) get(k cacheKey, t time.Time) (entry, bool) {
 }
 
 // put stores e as the most recent entry and evicts the least recent ones above the bound.
-func (c *snapshotCache) put(e entry) {
+func (c *snapshotCache) put(ctx context.Context, e entry) {
+	if n := c.store(e); n > 0 {
+		c.metrics.CacheEvicted(ctx, EvictSnapshot, n)
+	}
+}
+
+// store is put without the count; it returns the number of evicted entries.
+func (c *snapshotCache) store(e entry) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if el, ok := c.items[e.key]; ok {
 		el.Value = e
 		c.order.MoveToFront(el)
-		return
+		return 0
 	}
 	c.items[e.key] = c.order.PushFront(e)
+	n := 0
 	for c.order.Len() > c.max {
 		last := c.order.Back()
 		old, _ := last.Value.(entry)
 		c.order.Remove(last)
 		delete(c.items, old.key)
+		n++
 	}
+	return n
 }
 
 // len returns the number of entries.

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"container/list"
 	"context"
 	"sync"
 	"time"
@@ -41,18 +42,29 @@ type builtAt struct {
 // shown and its generation is current. The key is the process-wide version, not a floor per
 // principal, because a rights change without a difference of visible targets writes no
 // access.changed (04 section 8.2), for example the revocation of an API token; every later event
-// carries the new version (docs/DECISIONS.md M1-65). It is safe for concurrent use.
+// carries the new version (docs/DECISIONS.md M1-65). The credentials are kept in least recently
+// used order: above authz.snapshot_cache_max_entries the least recently used one is forgotten,
+// which costs it one rebuild, and counted. It is safe for concurrent use.
 type deliveryState struct {
-	mu    sync.Mutex
+	mu sync.Mutex
+	// max bounds order; order holds the credRefs, the most recently used at the front.
 	max   int
-	n     int
-	built map[ids.ID]map[credRef]builtAt
-	gen   uint64
-	seen  int64
+	order *list.List
+	// built indexes the elements of order by principal, so access.changed forgets an audience.
+	built   map[ids.ID]map[credRef]*list.Element
+	gen     uint64
+	seen    int64
+	metrics Metrics
 }
 
-func newDeliveryState(maxEntries int) *deliveryState {
-	return &deliveryState{max: maxEntries, built: map[ids.ID]map[credRef]builtAt{}}
+// deliveryEntry is one element of deliveryState.order.
+type deliveryEntry struct {
+	ref credRef
+	at  builtAt
+}
+
+func newDeliveryState(maxEntries int, m Metrics) *deliveryState {
+	return &deliveryState{max: maxEntries, order: list.New(), built: map[ids.ID]map[credRef]*list.Element{}, metrics: m}
 }
 
 // observe applies one event: its rights version raises the highest version seen, so every older
@@ -64,7 +76,9 @@ func (s *deliveryState) observe(ev authorize.LogEvent) {
 	s.seen = max(s.seen, ev.PermissionVersion)
 	switch {
 	case ev.Type == eventAccessChanged && !ev.Audience.IsZero():
-		s.n -= len(s.built[ev.Audience])
+		for _, el := range s.built[ev.Audience] {
+			s.order.Remove(el)
+		}
 		delete(s.built, ev.Audience)
 	case structureEvents[ev.Type]:
 		s.gen++
@@ -75,10 +89,16 @@ func (s *deliveryState) observe(ev authorize.LogEvent) {
 func (s *deliveryState) lookup(r credRef) (int64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	b, ok := s.built[r.principal][r]
-	if !ok || b.version < s.seen || b.gen != s.gen {
+	el, ok := s.built[r.principal][r]
+	if !ok {
 		return 0, false
 	}
+	e, _ := el.Value.(deliveryEntry)
+	b := e.at
+	if b.version < s.seen || b.gen != s.gen {
+		return 0, false
+	}
+	s.order.MoveToFront(el)
 	return b.version, true
 }
 
@@ -90,22 +110,42 @@ func (s *deliveryState) generation() uint64 {
 }
 
 // record notes that the snapshot of r was built at version v and generation gen. Above the bound
-// of authz.snapshot_cache_max_entries the state is forgotten, which only costs rebuilds.
-func (s *deliveryState) record(r credRef, v int64, gen uint64) {
+// of authz.snapshot_cache_max_entries the least recently used credentials are forgotten, which
+// only costs their next delivery check a rebuild, and counted as EvictDelivery.
+func (s *deliveryState) record(ctx context.Context, r credRef, v int64, gen uint64) {
+	if n := s.put(r, builtAt{version: v, gen: gen}); n > 0 {
+		s.metrics.CacheEvicted(ctx, EvictDelivery, n)
+	}
+}
+
+// put is record without the count; it returns the number of forgotten credentials.
+func (s *deliveryState) put(r credRef, b builtAt) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.built[r.principal]
 	if m == nil {
-		m = map[credRef]builtAt{}
+		m = map[credRef]*list.Element{}
 		s.built[r.principal] = m
 	}
-	if _, ok := m[r]; !ok {
-		s.n++
+	if el, ok := m[r]; ok {
+		el.Value = deliveryEntry{ref: r, at: b}
+		s.order.MoveToFront(el)
+		return 0
 	}
-	m[r] = builtAt{version: v, gen: gen}
-	if s.n > s.max {
-		s.built, s.n = map[ids.ID]map[credRef]builtAt{}, 0
+	m[r] = s.order.PushFront(deliveryEntry{ref: r, at: b})
+	n := 0
+	for s.order.Len() > s.max {
+		last := s.order.Back()
+		e, _ := last.Value.(deliveryEntry)
+		old := e.ref
+		s.order.Remove(last)
+		delete(s.built[old.principal], old)
+		if len(s.built[old.principal]) == 0 {
+			delete(s.built, old.principal)
+		}
+		n++
 	}
+	return n
 }
 
 // observed returns the highest rights version Observe has seen; 0 before the first event.
@@ -136,7 +176,7 @@ func (a *Authorizer) loadDelivery(ctx context.Context, ref authz.CredentialRef, 
 	key := cacheKey{principal: ref.PrincipalID, session: ref.SessionID, device: ref.DeviceID, token: ref.TokenID}
 	if v, ok := a.delivery.lookup(r); ok {
 		key.version = v
-		if e, ok := a.cache.get(key, t); ok {
+		if e, ok := a.cache.get(ctx, key, t); ok {
 			return e, nil
 		}
 	}
@@ -153,7 +193,7 @@ func (a *Authorizer) loadDelivery(ctx context.Context, ref authz.CredentialRef, 
 	if err != nil {
 		return entry{}, err
 	}
-	a.cache.put(e)
-	a.delivery.record(r, v, gen)
+	a.cache.put(ctx, e)
+	a.delivery.record(ctx, r, v, gen)
 	return e, nil
 }

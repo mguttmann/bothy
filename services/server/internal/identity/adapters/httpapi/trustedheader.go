@@ -7,7 +7,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/identity"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/reqmeta"
 )
 
@@ -28,8 +27,8 @@ func NewTrustedHeader(l identity.TrustedHeaderLogins) *TrustedHeader {
 // the request and the transport facts of the chain (peer and header). A proof with the previous
 // nonce gets the current one in DPoP-Nonce.
 func (h *TrustedHeader) LoginWithTrustedHeader(ctx context.Context, req rest.LoginWithTrustedHeaderRequestObject) (rest.LoginWithTrustedHeaderResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	console := consoleForm(req.Body.Client)
 	reg, err := loginDevice(console, req.Body.Device)

@@ -278,6 +278,10 @@ func TestRedeemOnKnownPendingDeviceKeepsTheCode(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM enrollment_codes WHERE id = $1 AND used_at IS NULL`, res.Code.ID.String()); n != 1 {
 		t.Fatal("the refused code was consumed")
 	}
+	// The holder used the right code, so the refusal is no failed attempt of it.
+	if n := w.attempts(res.Code.ID); n != 0 {
+		t.Fatalf("attempts %d, want 0", n)
+	}
 	// The code still enrolls a new device.
 	w.want(w.redeem(w.phoneKeys(), res.Code.Code, nil), http.StatusCreated, "")
 }

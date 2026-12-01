@@ -36,7 +36,8 @@ func newLifeWorld(t *testing.T) *lifeWorld {
 	cfg.DPoPRequiredFor, cfg.DeviceInactiveRevokeAfter = []string{app.DPoPForAgent}, 180*24*time.Hour
 	cfg.DevicePendingTTL = 24 * time.Hour // required by the sessions since M1-38 (INT-W14/9)
 	sessions, err := app.NewSessions(cfg, tokenPepper, app.SessionsDeps{
-		Store: w.repo, Devices: w.repo, People: w.repo, Tokens: &app.AccessTokens{}, DPoP: noDPoP{}, UoW: w.uow,
+		Binding: app.NoSessionBinding{},
+		Store:   w.repo, Devices: w.repo, People: w.repo, Tokens: &app.AccessTokens{}, DPoP: noDPoP{}, UoW: w.uow,
 		Authorizer: w.az, Audit: w.rec, Events: w.appender, Cursors: httpapi.Cursors{}, Clock: w.clk,
 	})
 	if err != nil {

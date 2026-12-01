@@ -156,6 +156,29 @@ func TestPreviewHintToolClassHost(t *testing.T) {
 	}
 }
 
+// TestPreviewAZM15_SR3OperatorNotTriggerable (#827, AZ-M15): Runner, here of tool class scoped,
+// operates the project-bound forum Engineering/Projekt-A. Alex without a ready own dev
+// environment would be refused every trigger there (dev_environment_not_ready), so the preview
+// does not name Runner as triggerable; with a ready environment it does.
+func TestPreviewAZM15_SR3OperatorNotTriggerable(t *testing.T) {
+	t.Parallel()
+	w := newPGWorld(t)
+	w.name(t, w.runner, "Runner")
+	w.policies.Put(w.runner, authz.AgentPolicy{BillingMode: domain.BillingOrganization, ToolClass: domain.ToolScoped})
+	pa, _, err := w.structure.Channel(t.Context(), w.projektA)
+	mustOK(t, err)
+	pa.ProjectBound, pa.ProjectReady = true, true
+	w.structure.PutChannel(pa)
+	cmd := authz.CreateGrantCmd{SubjectKind: "user", SubjectID: w.alex, TargetKind: "channel", TargetID: w.projektA, Level: "trigger"}
+	if line := strings.Split(w.preview(t, w.user(w.owner), cmd).Text, "\n")[1]; strings.Contains(line, "Runner") {
+		t.Fatalf("SR3 blocks Alex, but the abilities line names Runner: %s", line)
+	}
+	w.policies.SetDevReady(w.alex, w.projektA, true)
+	if line := strings.Split(w.preview(t, w.user(w.owner), cmd).Text, "\n")[1]; !strings.Contains(line, "Runner") {
+		t.Fatalf("with a ready dev environment the abilities line lacks Runner: %s", line)
+	}
+}
+
 // TestPreviewHintGroupReach: a group with three valid and one expired membership reaches three.
 func TestPreviewHintGroupReach(t *testing.T) {
 	t.Parallel()

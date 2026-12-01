@@ -115,16 +115,14 @@ func (s *Sessions) rotate(ctx context.Context, hash []byte, token string, proof 
 	if due {
 		return identity.TokenSet{}, errs.New(errs.CodeUnauthenticated, ""), s.expireForRecheck(ctx, st)
 	}
-	if s.d.Binding != nil {
-		ok, err := s.d.Binding.Bound(ctx, st.sess)
-		if err != nil {
-			return identity.TokenSet{}, nil, err
-		}
-		if !ok {
-			// Like a reuse, the revocation commits and the refresh answers session_revoked
-			// (08 section 2.4 rule 5).
-			return identity.TokenSet{}, errs.New(errs.CodeSessionRevoked, ""), s.unbound(ctx, st)
-		}
+	bound, err := s.d.Binding.Bound(ctx, st.sess)
+	if err != nil {
+		return identity.TokenSet{}, nil, err
+	}
+	if !bound {
+		// Like a reuse, the revocation commits and the refresh answers session_revoked
+		// (08 section 2.4 rule 5).
+		return identity.TokenSet{}, errs.New(errs.CodeSessionRevoked, ""), s.unbound(ctx, st)
 	}
 	outcome := session.Decide(session.Family{CurrentGeneration: st.fam.CurrentGeneration, RotatedAt: st.fam.RotatedAt},
 		session.Token{Generation: st.tok.Generation, UsedAt: st.tok.UsedAt, ExpiresAt: st.tok.ExpiresAt}, now, s.cfg.RefreshReuseGrace)
@@ -154,7 +152,7 @@ func (s *Sessions) settle(ctx context.Context, st refreshState, token string, ou
 		return set, nil, err
 	case session.OutcomeReuse:
 		return identity.TokenSet{}, errs.New(errs.CodeSessionRevoked, ""), s.reuse(ctx, st, now)
-	case session.OutcomeExpired, session.OutcomeFamilyRevoked:
+	case session.OutcomeExpired:
 	}
 	return identity.TokenSet{}, nil, deny(errs.New(errs.CodeUnauthenticated, ""), auditing.ReasonUnauthenticated, causeRefreshExpired, st.sess.ID)
 }
@@ -295,8 +293,7 @@ func (s *Sessions) alive(ctx context.Context, sess SessionRecord, fam FamilyReco
 	}
 	// An active device without contact for auth.device_inactive_revoke_after refreshes no more
 	// (08 section 5.4, M1-45), like the Authenticator refuses its access tokens.
-	if after := s.cfg.DeviceInactiveRevokeAfter; after > 0 && dev.State == identity.DeviceStateActive &&
-		inactiveSince(dev.LastSeenAt, dev.ApprovedAt, time.Time{}, s.d.Clock.Now().Add(-after)) {
+	if activeInactive(dev.State, dev.LastSeenAt, dev.ApprovedAt, s.d.Clock.Now(), s.cfg.DeviceInactiveRevokeAfter) {
 		return false, nil
 	}
 	p, found, err := s.d.People.Principal(ctx, sess.UserID)

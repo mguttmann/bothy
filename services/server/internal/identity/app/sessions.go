@@ -45,7 +45,7 @@ type SessionsDeps struct {
 	// Clock is the time of every session, token and revocation; nil means clock.System().
 	Clock clock.Clock
 	// Binding checks a refresh beyond token and proof (M1-43: the header login of trusted_header
-	// sessions); nil checks nothing.
+	// sessions); required, NoSessionBinding checks nothing.
 	Binding SessionBinding
 }
 
@@ -67,6 +67,9 @@ func NewSessions(cfg Config, pepper []byte, d SessionsDeps) (*Sessions, error) {
 	if d.Store == nil || d.Devices == nil || d.People == nil || d.Tokens == nil || d.DPoP == nil || d.UoW == nil ||
 		d.Authorizer == nil || d.Audit == nil || d.Events == nil || d.Cursors == nil {
 		return nil, errors.New("identity: NewSessions needs every collaborator")
+	}
+	if d.Binding == nil {
+		return nil, errNoBinding
 	}
 	if len(pepper) == 0 || cfg.RefreshTokenTTL <= 0 || cfg.SessionMaxAge <= 0 || cfg.RefreshReuseGrace < 0 || cfg.DevicePendingTTL <= 0 {
 		return nil, errors.New("identity: sessions need the token pepper, auth.refresh_token_ttl, auth.session_max_age and auth.device_pending_ttl above 0 and auth.refresh_reuse_grace not negative")

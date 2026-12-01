@@ -13,6 +13,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -56,6 +57,19 @@ func (h *Log) ListAuditEvents(ctx context.Context, req rest.ListAuditEventsReque
 	return listResponse{page: page}, nil
 }
 
+// eventJSON returns the item or line of e: the canonical form plus hash (domain.EventJSON), or
+// for a row outside the canonical form, which only a change outside the server can leave, its
+// stored columns (domain.StoredEventJSON), so one such row neither fails the page nor ends the
+// export (#1006).
+func eventJSON(e audit.Event) ([]byte, error) {
+	row := app.RowOf(e)
+	line, err := domain.EventJSON(row)
+	if errors.Is(err, domain.ErrOutOfDomain) {
+		return domain.StoredEventJSON(row)
+	}
+	return line, err
+}
+
 // listResponse writes a page with every item in exactly the canonical form of the stored row plus
 // hash (EventJSON), so each item verifies offline like an export line; a generic JSON encoder
 // would write occurred_at without the trailing zeros of its milliseconds (19 SEC-AUD-4).
@@ -67,7 +81,7 @@ type listResponse struct {
 func (r listResponse) VisitListAuditEventsResponse(w http.ResponseWriter) error {
 	buf := []byte(`{"items":[`)
 	for i, e := range r.page.Items {
-		line, err := domain.EventJSON(app.RowOf(e))
+		line, err := eventJSON(e)
 		if err != nil {
 			return err
 		}
@@ -140,7 +154,7 @@ func (s *streamWriter) start() {
 func (s *streamWriter) WriteEvents(_ context.Context, events []audit.Event) error {
 	var buf []byte
 	for _, e := range events {
-		line, err := domain.EventJSON(app.RowOf(e))
+		line, err := eventJSON(e)
 		if err != nil {
 			s.start()
 			return err
