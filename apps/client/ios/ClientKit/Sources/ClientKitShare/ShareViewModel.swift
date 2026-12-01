@@ -86,13 +86,13 @@ public struct ShareSheetDependencies {
 
     /// The extension's wait: a sleep that ends early when its task is cancelled (a newer
     /// keystroke).
-    public static let liveWait: (ShareViewModel.Wait) async -> Void = { kind in
+    public static let liveWait: @Sendable (ShareViewModel.Wait) async -> Void = { kind in
         let nanoseconds = kind == .searchDebounce ? searchDebounceNanoseconds : queuedNoticeNanoseconds
         try? await Task.sleep(nanoseconds: nanoseconds)
     }
 
     /// The extension's thumbnail: ImageIO's subsampled decode, off the main thread.
-    public static let liveThumbnail: (ShareItem) async -> CGImage? = { item in
+    public static let liveThumbnail: @Sendable (ShareItem) async -> CGImage? = { item in
         await Task.detached(priority: .userInitiated) { ShareThumbnail.make(item.fileURL, maxPixelSize: thumbnailPixels) }.value
     }
 }

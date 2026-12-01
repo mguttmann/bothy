@@ -62,15 +62,19 @@ import '../sync/thread_ops.dart';
 import '../sync/wake_ops.dart';
 import '../telemetry/client_metrics.dart';
 import '../telemetry/crash_reports.dart';
+import '../telemetry/diagnostic_log.dart';
 import '../telemetry/measurements.dart';
 import '../voice/transcript_view.dart';
 import 'account_wiper.dart';
+import 'app_platform.dart';
 import 'branding.dart';
 import 'deep_links.dart';
 import 'discovery.dart';
 import 'form_factor.dart';
 import 'update/update_path.dart';
 import 'update/version_watch.dart';
+
+export 'app_platform.dart';
 
 /// Opens the local database of an instance; the production value is `openLocalStore`.
 typedef DatabaseOpener = Future<LocalDatabase> Function(
@@ -127,7 +131,9 @@ final class AppPorts {
     this.appleShare,
     this.androidShare,
     this.updateLauncher = const NoUpdateLauncher(),
-  }) : terminalGuard = terminalGuard ?? NoTerminalGuard(),
+    DiagnosticLog? diagnostics,
+  }) : diagnostics = diagnostics ?? MemoryDiagnosticLog(),
+       terminalGuard = terminalGuard ?? NoTerminalGuard(),
        config = config ?? AppConfig.defaults(),
        files = files ?? FilePorts(),
        navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>(),
@@ -143,8 +149,8 @@ final class AppPorts {
   /// The build branding.
   final BuildBranding branding;
 
-  /// `macos`, `windows`, `ios` or `android`, the `DevicePlatform` of this build.
-  final String platform;
+  /// The platform of this build; its name is the `DevicePlatform` of the registration.
+  final AppPlatform platform;
 
   /// The layout of this build: the columns of the desktop or the navigation stack of the
   /// phone, decided by [platform] (docs/decisions.d/M5-02.md D-M5-02-3).
@@ -218,7 +224,7 @@ final class AppPorts {
     final domain = passkeyDomain;
     if (domain == null) return passkeys;
     final host = instance.address.host;
-    final serves = platform == 'android'
+    final serves = platform == AppPlatform.android
         ? appLinksHostServes(domain, host)
         : passkeyDomainServes(domain, host);
     return serves ? passkeys : null;
@@ -253,6 +259,9 @@ final class AppPorts {
 
   /// The crash path; starts only when [BuildBranding.crashDsn] names a target (15 16).
   final CrashReports crashReports;
+
+  /// The local, content-free diagnostic log (15 16.1); in memory unless a build gives the file.
+  final DiagnosticLog diagnostics;
 
   /// The file picker, clipboard, opener, microphone and media players (brief M4-22).
   final FilePorts files;
@@ -344,7 +353,9 @@ AppPorts productionPorts({
   AndroidRunnerInfo? android,
   String? iosDeviceName,
   bool windowsHello = false,
+  DiagnosticLog? diagnostics,
 }) {
+  final log = diagnostics ?? MemoryDiagnosticLog();
   final lifecycle = FlutterAppLifecycle();
   AppLocalizations texts() => lookupAppLocalizations(
     resolveAppLocale(
@@ -352,12 +363,12 @@ AppPorts productionPorts({
     ),
   );
   final platform = Platform.isIOS
-      ? 'ios'
+      ? AppPlatform.ios
       : Platform.isAndroid
-      ? 'android'
+      ? AppPlatform.android
       : Platform.isWindows
-      ? 'windows'
-      : 'macos';
+      ? AppPlatform.windows
+      : AppPlatform.macos;
   final ios = Platform.isIOS ? IosPlatformApi() : null;
   final androidApi = Platform.isAndroid ? AndroidPlatformApi() : null;
   final phone = ios != null || androidApi != null;
@@ -388,12 +399,14 @@ AppPorts productionPorts({
     appId: Platform.isAndroid ? branding.applicationId : branding.bundleId,
     localInstances: () async =>
         InstanceServices.localInstances(await getApplicationSupportDirectory()),
+    log: log.sink('secure_store'),
   );
   return AppPorts(
+    diagnostics: log,
     measurements: measurements,
-    push: _platformPush(measurements.metrics),
+    push: _platformPush(measurements.metrics, log.sink('push')),
     appleShare: Platform.isIOS || Platform.isMacOS
-        ? AppleShare(host: ShareAppleHostApi())
+        ? AppleShare(host: ShareAppleHostApi(), log: log.sink('share'))
         : null,
     androidShare: androidApi != null
         ? AndroidShare(host: ShareAndroidHostApi())
@@ -422,8 +435,9 @@ AppPorts productionPorts({
       ),
     ),
     discovery: ApiDiscoveryClient(
-      platform: platform,
+      platform: platform.name,
       appVersion: branding.appVersion,
+      log: log.sink('discovery'),
     ),
     dataRoot: getApplicationSupportDirectory,
     browser: webAuth ?? SystemBrowserLauncher(),
@@ -453,6 +467,7 @@ AppPorts productionPorts({
             appName: branding.appName,
             appUserModelId: branding.bundleId,
             guid: LocalNotificationPresenter.guidFor(branding.bundleId),
+            log: log.sink('notifications'),
           ),
     window: phone ? const NoDesktopWindow() : WindowManagerWindow(),
     // macOS: the menu bar icon only while a computer session is live (D-CU-07-4).
@@ -482,17 +497,17 @@ AppPorts productionPorts({
 String registrationDeviceName({
   required String? runner,
   required String hostName,
-  required String platform,
+  required AppPlatform platform,
 }) {
   final reported = runner?.trim() ?? '';
   if (reported.isNotEmpty) return reported;
   final host = hostName.trim();
   if (host.isNotEmpty && host.toLowerCase() != 'localhost') return host;
   return switch (platform) {
-    'ios' => 'iPhone or iPad',
-    'android' => 'Android device',
-    'windows' => 'Windows PC',
-    _ => 'Mac',
+    AppPlatform.ios => 'iPhone or iPad',
+    AppPlatform.android => 'Android device',
+    AppPlatform.windows => 'Windows PC',
+    AppPlatform.macos => 'Mac',
   };
 }
 
@@ -633,6 +648,7 @@ final class InstanceServices {
     final databaseKey = SecureDatabaseKeySource(
       secrets,
       database: io.File(dbPath),
+      log: ports.diagnostics.sink('database_key'),
     );
     LocalDatabase database;
     try {
@@ -648,11 +664,11 @@ final class InstanceServices {
       // (docs/decisions.d/AUD-client-onboarding-01.md, AUD-CO1/4, which also names the limit:
       // app identities that share the data root but not their secrets).
       final session = await _sessionStored(secrets, instance);
-      developer.log(
-        'local_db.key_error: ${error.reason.code}, '
-        '${session ? 'session stored, reset offered' : 'no session, created anew'}',
-        name: 'bootstrap',
-      );
+      final line =
+          'local_db.key_error: ${error.reason.code}, '
+          '${session ? 'session stored, reset offered' : 'no session, created anew'}';
+      developer.log(line, name: 'bootstrap');
+      ports.diagnostics.record('bootstrap', line);
       if (session) rethrow;
       await discardLocalData(ports, instance);
       await folder.create(recursive: true);
@@ -692,7 +708,7 @@ final class InstanceServices {
       config: ports.config,
       device: DeviceDescription(
         name: ports.deviceName,
-        platform: ports.platform,
+        platform: ports.platform.name,
         appVersion: ports.branding.appVersion,
       ),
       stepUpPrompt: ports.stepUpPrompt,
@@ -700,7 +716,7 @@ final class InstanceServices {
       browser: ports.browser,
       redirects: ports.redirects(),
       passkeys: ports.passkeysFor(instance),
-    );
+    )..logHook = ports.diagnostics.sink('auth');
     // The terminal runs its own step-up after the warning of 24 8.4 and retries an attach once
     // (D-M4-35-8): its REST client has the DPoP and refresh interceptors of the session, but
     // not the one that answers `401 step_up_required` by itself (brief M4-36).
@@ -736,11 +752,12 @@ final class InstanceServices {
       config: ports.config,
       client: GatewayClientInfo(
         (b) => b
-          ..platform = DevicePlatform.valueOf(ports.platform)
+          ..platform = DevicePlatform.valueOf(ports.platform.name)
           ..version = ports.branding.appVersion,
       ),
       clock: ports.clock,
       ids: ids,
+      logHook: ports.diagnostics.sink('sync'),
       // 15 7.2: the desktop stays connected; a phone closes with `1000` in the background
       // (`Suspended`) and resumes in the foreground (D-M5-02-6).
       keepConnectedInBackground: !ports.formFactor.isPhone,
@@ -937,12 +954,15 @@ final class InstanceServices {
 
 /// The push of the platform the app runs on: APNs on iOS and macOS, FCM on Android, none on
 /// Windows.
-PushPlatform? _platformPush(ClientMetrics metrics) {
+PushPlatform? _platformPush(
+  ClientMetrics metrics,
+  void Function(String line) log,
+) {
   if (Platform.isIOS || Platform.isMacOS) {
-    return ApplePush(host: PushAppleHostApi(), metrics: metrics);
+    return ApplePush(host: PushAppleHostApi(), metrics: metrics, log: log);
   }
   if (Platform.isAndroid) {
-    return AndroidPush(host: PushAndroidHostApi(), metrics: metrics);
+    return AndroidPush(host: PushAndroidHostApi(), metrics: metrics, log: log);
   }
   return null;
 }

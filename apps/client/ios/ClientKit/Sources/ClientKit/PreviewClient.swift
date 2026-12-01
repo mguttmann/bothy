@@ -100,7 +100,7 @@ public enum PreviewResult: Equatable {
 }
 
 /// One HTTP exchange; `URLSession` in the extension, a stub in the tests.
-public protocol HTTPTransport {
+public protocol HTTPTransport: Sendable {
     /// Sends `request` and returns the answer.
     ///
     /// - Parameter request: the request, with its timeout set.
@@ -114,8 +114,9 @@ public protocol HTTPTransport {
 ///
 /// A session keeps its delegate until it is invalidated, so a transport lives as long as the
 /// process: the extensions use the one `shared` transport, which also reuses its connections
-/// across the pushes a reused extension process handles.
-public final class URLSessionTransport: NSObject, HTTPTransport, URLSessionTaskDelegate {
+/// across the pushes a reused extension process handles. `session` is written once in `init`,
+/// before the transport can be shared, and `URLSession` is thread-safe.
+public final class URLSessionTransport: NSObject, HTTPTransport, URLSessionTaskDelegate, @unchecked Sendable {
     /// The transport of the running extension, one per process.
     public static let shared = URLSessionTransport()
 
@@ -169,7 +170,10 @@ public final class PreviewClient {
     private let nonces: NonceCache
     private let transport: HTTPTransport
     private let timeout: TimeInterval
-    private let now: () -> Date
+    private let now: @Sendable () -> Date
+
+    /// Why the last `fetch` answered `.failed`, without content; nil after any other answer.
+    public private(set) var lastFailure: PreviewFailure?
 
     /// Creates the client.
     ///
@@ -182,7 +186,7 @@ public final class PreviewClient {
     ///   - now: the clock of `iat`.
     public init(
         credentials: PushCredentials, signer: ProofSigner, nonces: NonceCache,
-        transport: HTTPTransport, timeout: TimeInterval, now: @escaping () -> Date = Date.init
+        transport: HTTPTransport, timeout: TimeInterval, now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.credentials = credentials
         self.signer = signer
@@ -223,20 +227,22 @@ public final class PreviewClient {
     ///   - nid: `b.nid` of the payload.
     ///   - messageID: `b.m` of the payload.
     ///   - kind: `b.k` of the payload.
-    /// - Returns: the outcome; never throws, every failure is `.failed`.
+    /// - Returns: the outcome; never throws, every failure is `.failed` with its class in
+    ///   `lastFailure`.
     public func fetch(nid: String, messageID: String, kind: String) async -> PreviewResult {
+        lastFailure = nil
         guard let url = Self.previewURL(server: credentials.serverURL, nid: nid, messageID: messageID, kind: kind) else {
-            return .failed
+            return failed(.insecureAddress)
         }
         var nonce = nonces.nonce(for: url)
         for attempt in 0..<2 {
-            guard let request = makeRequest(url: url, nonce: nonce) else { return .failed }
+            guard let request = makeRequest(url: url, nonce: nonce) else { return failed(.proof) }
             let data: Data
             let response: HTTPURLResponse
             do {
                 (data, response) = try await transport.send(request)
             } catch {
-                return .failed
+                return failed(.network((error as? URLError)?.code.rawValue ?? 0))
             }
             let newNonce = response.value(forHTTPHeaderField: "DPoP-Nonce").flatMap { $0.isEmpty ? nil : $0 }
             if let newNonce {
@@ -244,16 +250,21 @@ public final class PreviewClient {
             }
             switch response.statusCode {
             case 200:
-                return PushPreview.decode(data).map(PreviewResult.content) ?? .failed
+                return PushPreview.decode(data).map(PreviewResult.content) ?? failed(.decode)
             case 404:
                 return .notAvailable
             case 401 where attempt == 0 && Self.asksForNonce(response: response, body: data):
-                guard let newNonce, newNonce != nonce else { return .failed }
+                guard let newNonce, newNonce != nonce else { return failed(.nonce) }
                 nonce = newNonce
             default:
-                return .failed
+                return failed(.status(response.statusCode))
             }
         }
+        return failed(.nonce)
+    }
+
+    private func failed(_ failure: PreviewFailure) -> PreviewResult {
+        lastFailure = failure
         return .failed
     }
 

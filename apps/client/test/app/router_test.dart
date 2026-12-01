@@ -26,16 +26,19 @@ void main() {
       expect(t.threadId.value, thread);
       expect(t.messageId?.value, message);
       expect((parse('/t/$thread') as ThreadLocation).messageId, isNull);
-      expect((parse('/running') as ViewLocation).view, 'running');
-      expect((parse('/mentions') as ViewLocation).view, 'mentions');
-      expect((parse('/live') as ViewLocation).view, 'live');
+      expect((parse('/running') as ViewLocation).view, AppView.running);
+      expect((parse('/mentions') as ViewLocation).view, AppView.mentions);
+      expect((parse('/live') as ViewLocation).view, AppView.live);
       expect(parse('/live/x'), isA<UnknownLocation>());
       final search = parse('/search?q=deploy') as ViewLocation;
-      expect((search.view, search.query), ('search', 'deploy'));
+      expect((search.view, search.query), (AppView.search, 'deploy'));
       final admin = parse('/admin/people/x') as SectionLocation;
-      expect(admin.area, 'admin');
+      expect(admin.area, SectionArea.admin);
       expect(admin.segments, ['people', 'x']);
-      expect((parse('/settings') as SectionLocation).area, 'settings');
+      expect(
+        (parse('/settings') as SectionLocation).area,
+        SectionArea.settings,
+      );
       // M4-36: the terminal view of a host, and the hint without one.
       expect((parse('/hosts/$space') as HostLocation).hostId?.value, space);
       expect((parse('/hosts') as HostLocation).hostId, isNull);

@@ -239,12 +239,15 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
     _ request: ASAuthorizationRequest,
     _ continuation: CheckedContinuation<String, Error>
   ) {
-    let ceremony = PasskeyCeremony { [weak self] result in
-      self?.ceremony = nil
+    // A new request ends a running ceremony with `cancelled` first; replaced, its continuation
+    // would never resume (finding client-native-13).
+    ceremony?.cancel()
+    let controller = ASAuthorizationController(authorizationRequests: [request])
+    let ceremony = PasskeyCeremony(controller: controller) { [weak self] ended, result in
+      if self?.ceremony === ended { self?.ceremony = nil }
       continuation.resume(with: result)
     }
     self.ceremony = ceremony
-    let controller = ASAuthorizationController(authorizationRequests: [request])
     controller.delegate = ceremony
     controller.presentationContextProvider = ceremony
     controller.performRequests()
@@ -316,14 +319,33 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
 }
 
 /// One passkey ceremony of `ASAuthorizationController`: turns the platform credential into the
-/// `PublicKeyCredential` JSON of WebAuthn Level 3 with base64url fields.
+/// `PublicKeyCredential` JSON of WebAuthn Level 3 with base64url fields. It ends exactly once,
+/// with the controller's answer or with `cancel()`; everything runs on the main queue.
 private final class PasskeyCeremony: NSObject, ASAuthorizationControllerDelegate,
   ASAuthorizationControllerPresentationContextProviding
 {
-  private let done: (Result<String, Error>) -> Void
+  private let controller: ASAuthorizationController
+  private let done: (PasskeyCeremony, Result<String, Error>) -> Void
+  private var ended = false
 
-  init(done: @escaping (Result<String, Error>) -> Void) {
+  init(
+    controller: ASAuthorizationController,
+    done: @escaping (PasskeyCeremony, Result<String, Error>) -> Void
+  ) {
+    self.controller = controller
     self.done = done
+  }
+
+  /// Ends the ceremony with `cancelled` and closes the system sheet where the system can.
+  func cancel() {
+    finish(.failure(failure("cancelled")))
+    if #available(iOS 16.0, *) { controller.cancel() }
+  }
+
+  private func finish(_ result: Result<String, Error>) {
+    guard !ended else { return }
+    ended = true
+    done(self, result)
   }
 
   func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
@@ -362,17 +384,17 @@ private final class PasskeyCeremony: NSObject, ASAuthorizationControllerDelegate
       let data = try? JSONSerialization.data(withJSONObject: credential),
       let text = String(data: data, encoding: .utf8)
     else {
-      done(.failure(failure("failed")))
+      finish(.failure(failure("failed")))
       return
     }
-    done(.success(text))
+    finish(.success(text))
   }
 
   func authorizationController(
     controller: ASAuthorizationController, didCompleteWithError error: Error
   ) {
     let cancelled = (error as? ASAuthorizationError)?.code == .canceled
-    done(.failure(failure(cancelled ? "cancelled" : "failed")))
+    finish(.failure(failure(cancelled ? "cancelled" : "failed")))
   }
 
   private func publicKeyCredential(id: Data, response: [String: Any]) -> [String: Any] {

@@ -677,3 +677,26 @@ def test_update_runs_again_while_the_earlier_installer_runs(tmp_path: Path) -> N
     trial = apple.Trial(run=run, harness=tmp_path / "update_harness", install=tmp_path)
     assert trial.update(tmp_path / "A.app", ["beta"]) == apple.HARNESS_UPDATED
     assert len(run.calls) == 3
+
+
+def test_download_fetches_through_the_signed_link_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The release address redirects to a signed link that GitHub can hand out already expired
+    # (HTTP 618 jwt:expired); fetch_tools.download fetches it again with a fresh signature.
+    seen: list[str] = []
+
+    def fake_download(url: str, **_: Any) -> bytes:
+        seen.append(url)
+        return b"asset"
+
+    monkeypatch.setattr(apple.fetch_tools, "download", fake_download)
+    url = "https://github.com/sparkle-project/Sparkle/releases/download/2.7.0/Sparkle-2.7.0.tar.xz"
+    apple._download(url, tmp_path / "asset")
+    assert seen == [url]
+    assert (tmp_path / "asset").read_bytes() == b"asset"
+
+
+def test_download_still_refuses_other_addresses(tmp_path: Path) -> None:
+    with pytest.raises(apple.StepError, match="refusing a download"):
+        apple._download("https://example.com/asset", tmp_path / "asset")

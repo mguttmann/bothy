@@ -7,6 +7,8 @@ library;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../app_platform.dart';
+
 /// How this build is updated, from its build configuration (`distribution.yaml` values the
 /// release steps compile in as `BRANDING_UPDATE_URL`).
 ///
@@ -16,20 +18,23 @@ import 'package:url_launcher/url_launcher.dart';
 /// Sparkle. A build without an address and without Sparkle has no path ([available] is
 /// false); the app then only names the required version.
 ///
-/// Example: `UpdatePath.of(platform: 'ios', updateUrl: 'https://apps.example.com/chat')`.
+/// Example: `UpdatePath.of(platform: AppPlatform.ios, updateUrl: 'https://apps.example.com/chat')`.
 final class UpdatePath {
   /// Creates the path.
   const UpdatePath({this.url, this.inApp = false});
 
-  /// The path of a build of [platform] (`ios`, `android`, `macos`, `windows`) with the update
-  /// address [updateUrl] ("" for none). Anything but an `https` address counts as none.
-  factory UpdatePath.of({required String platform, required String updateUrl}) {
+  /// The path of a build of [platform] with the update address [updateUrl] ("" for none).
+  /// Anything but an `https` address counts as none.
+  factory UpdatePath.of({
+    required AppPlatform platform,
+    required String updateUrl,
+  }) {
     final parsed = Uri.tryParse(updateUrl);
     final url =
         parsed != null && parsed.scheme == 'https' && parsed.host.isNotEmpty
         ? parsed
         : null;
-    return UpdatePath(url: url, inApp: platform == 'macos');
+    return UpdatePath(url: url, inApp: platform == AppPlatform.macos);
   }
 
   /// No path.

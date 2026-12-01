@@ -358,3 +358,19 @@ private func millis(_ uuid: String) -> Int64? {
     #expect(entry.files.first?.completedFileID != nil)
     #expect(inbox.entries().isEmpty)
 }
+
+/// client-native-4: a refusal and a queued send leave one line with the class only.
+@Test func testFailuresLeaveContentFreeLines() async throws {
+    let world = ShareWorld()
+    world.chat.override = { request in request.url?.path.hasSuffix("/uploads") == true ? problem(403, "forbidden") : nil }
+    let staged = try world.stage("photo.jpg", bytes: pattern(300), mime: "image/jpeg")
+    _ = await world.sender().send(ShareDraft(target: threadTarget, comment: "Hi Sam", title: nil, items: [staged]))
+    #expect(world.diagnostics.lines == ["share: refused: status 403 forbidden"])
+
+    let offline = ShareWorld()
+    let item = try offline.stage("photo.jpg", bytes: pattern(300), mime: "image/jpeg")
+    _ = await offline.sender(withSession: false).send(ShareDraft(target: threadTarget, comment: "Hi Sam", title: nil, items: [item]))
+    #expect(offline.diagnostics.lines == ["share: queued: no session"])
+    #expect(ShareSender.problemCode("Hi Sam") == "other")
+    #expect(diagnosticClass(of: SecretStoreError(status: -25300)) == "keychain status -25300")
+}

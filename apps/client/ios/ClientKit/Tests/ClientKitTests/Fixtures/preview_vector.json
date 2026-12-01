@@ -1,0 +1,18 @@
+{
+  "description": "Title and body rules of a notification with preview fields (docs/spec/01-product.md 10.2; D-M5-04-4), hand-kept in three languages: PreviewRenderer.swift (ClientKit), PreviewRenderer.kt (Android) and toast_content.dart (desktop toast). PreviewRendererVectorTests.swift, PreviewRendererTest.kt and test/notifications/preview_vector_test.dart render every case with the English texts (title format '<a> · <b>', body format '<a>: <b>'), placeholder_title as the placeholder title and placeholder_body as the placeholder body of the kind message, and must equal title and body. A null member is absent from the preview.",
+  "placeholder_title": "ExampleChat",
+  "placeholder_body": "New message",
+  "cases": [
+    {"name": "full", "channel": "general", "thread": "Release notes", "sender": "Sam", "excerpt": "Build is green", "title": "general · Release notes", "body": "Sam: Build is green"},
+    {"name": "names without excerpt", "channel": "general", "thread": "Release notes", "sender": "Sam", "excerpt": null, "title": "general · Release notes", "body": "Sam: New message"},
+    {"name": "channel without thread title", "channel": "general", "thread": null, "sender": "Alex", "excerpt": "Hi", "title": "general", "body": "Alex: Hi"},
+    {"name": "blank thread title", "channel": "general", "thread": "  ", "sender": "Alex", "excerpt": "Hi", "title": "general", "body": "Alex: Hi"},
+    {"name": "thread title without channel", "channel": null, "thread": "Release notes", "sender": "Robin", "excerpt": "Ok", "title": "ExampleChat", "body": "Robin: Ok"},
+    {"name": "blank channel", "channel": " ", "thread": "Release notes", "sender": "Robin", "excerpt": "Ok", "title": "ExampleChat", "body": "Robin: Ok"},
+    {"name": "excerpt without sender", "channel": "general", "thread": "Release notes", "sender": null, "excerpt": "Build is green", "title": "general · Release notes", "body": "New message"},
+    {"name": "blank sender", "channel": "general", "thread": null, "sender": "   ", "excerpt": "Build is green", "title": "general", "body": "New message"},
+    {"name": "blank excerpt", "channel": "general", "thread": null, "sender": "Sam", "excerpt": " ", "title": "general", "body": "Sam: New message"},
+    {"name": "mode none", "channel": null, "thread": null, "sender": null, "excerpt": null, "title": "ExampleChat", "body": "New message"},
+    {"name": "format characters stay literal", "channel": "100%", "thread": "%1$@ %2$s %%", "sender": "Sam %1$s", "excerpt": "50%2$@ off", "title": "100% · %1$@ %2$s %%", "body": "Sam %1$s: 50%2$@ off"}
+  ]
+}

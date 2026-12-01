@@ -61,6 +61,7 @@ def make_app(
         },
     )
     (app / "Runner").write_bytes(b"macho")
+    _privacy(app)
     for fw in ("Flutter", "App"):
         (app / "Frameworks" / f"{fw}.framework").mkdir(parents=True)
     (app / ios.DART_CODE).write_bytes(code or b"macho " + version.encode("ascii") + b"\x00")
@@ -76,9 +77,24 @@ def make_app(
             },
         )
         (ext / name).write_bytes(b"macho")
+        _privacy(ext)
     (app / "PlugIns" / "ShareExtension.appex" / "Frameworks" / "libx.dylib").parent.mkdir()
     (app / "PlugIns" / "ShareExtension.appex" / "Frameworks" / "libx.dylib").write_bytes(b"m")
     return app
+
+
+def _privacy(bundle: Path, reasons: dict[str, str] | None = None) -> None:
+    """The privacy manifest the Xcode project copies into each bundle."""
+    _plist(
+        bundle / "PrivacyInfo.xcprivacy",
+        {
+            "NSPrivacyTracking": False,
+            "NSPrivacyAccessedAPITypes": [
+                {"NSPrivacyAccessedAPIType": k, "NSPrivacyAccessedAPITypeReasons": [v]}
+                for k, v in (ios.PRIVACY_REASONS if reasons is None else reasons).items()
+            ],
+        },
+    )
 
 
 def built_entitlements(team: str = TEAM, bundle: str = BUNDLE) -> dict[str, dict[str, Any]]:
@@ -134,7 +150,7 @@ def test_distribution_entitlements(cfg: dict[str, Any]) -> None:
 def test_check_archive_passes_a_correct_build(tmp_path: Path, cfg: dict[str, Any]) -> None:
     archive = ios.Archive(app=make_app(tmp_path), entitlements=built_entitlements())
     checks = ios.check_archive(archive, cfg, appdist.app_version("1.2.3"))
-    assert checks[0] == f"{BUNDLE}: identifier, version 1.2.3, build 1002003"
+    assert checks[0] == f"{BUNDLE}: identifier, version 1.2.3, build 1002003, privacy manifest"
     assert checks[-1] == "the Dart code of the app reports the version 1.2.3"
     assert len(checks) == 7
 
@@ -158,6 +174,21 @@ def test_check_archive_passes_a_correct_build(tmp_path: Path, cfg: dict[str, Any
             "PlugIns/ShareExtension.appex names",
         ),
         (lambda app, ent: (app / "Runner").unlink(), "has no executable"),
+        # App Store Connect refuses a bundle without its required reasons (client-native-11).
+        (
+            lambda app, ent: (
+                app / "PlugIns" / "ShareExtension.appex" / "PrivacyInfo.xcprivacy"
+            ).unlink(),
+            "PlugIns/ShareExtension.appex has no PrivacyInfo.xcprivacy",
+        ),
+        (
+            lambda app, ent: _privacy(
+                app / "PlugIns" / "NotificationService.appex",
+                {"NSPrivacyAccessedAPICategoryUserDefaults": "CA92.1"},
+            ),
+            "NotificationService.appex: PrivacyInfo.xcprivacy does not declare "
+            "NSPrivacyAccessedAPICategoryUserDefaults 1C8F.1",
+        ),
         (
             lambda app, ent: __import__("shutil").rmtree(
                 app / "PlugIns" / "NotificationService.appex"
@@ -193,6 +224,15 @@ def test_check_archive_refuses(
         ios.check_archive(
             ios.Archive(app=app, entitlements=entitlements), cfg, appdist.app_version("1.2.3")
         )
+
+
+def test_every_bundle_of_the_project_copies_its_privacy_manifest() -> None:
+    # The sources of the manifests the archive check expects, in the Resources of each target.
+    ios_dir = common.CLIENT / "ios"
+    for folder in ("Runner", *ios.EXTENSIONS):
+        ios.check_privacy_manifest(ios_dir / folder, folder)
+    project = (ios_dir / "Runner.xcodeproj" / "project.pbxproj").read_text(encoding="utf-8")
+    assert project.count("/* PrivacyInfo.xcprivacy in Resources */,") == 1 + len(ios.EXTENSIONS)
 
 
 @pytest.fixture

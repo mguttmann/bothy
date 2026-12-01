@@ -8,6 +8,7 @@
 import 'package:client/platform/push_apple.dart';
 import 'package:client/platform/secure_store.dart';
 import 'package:client/telemetry/client_metrics.dart';
+import 'package:client/telemetry/diagnostic_log.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -216,8 +217,8 @@ void main() {
     final logged = ApplePush(host: broken, metrics: metrics, log: lines.add);
     await logged.signedIn(account(), previewMode: 'full');
     expect(lines, [
-      'push: settings failed (PlatformException)',
-      'push: registration failed (PlatformException)',
+      'push: settings failed (PlatformException(unavailable))',
+      'push: registration failed (PlatformException(unavailable))',
     ]);
     expect(registrations.calls, isEmpty, reason: 'no token, no registration');
     for (final line in lines) {
@@ -230,7 +231,7 @@ void main() {
     registrations.failure = StateError('bothy_pvw_EXAMPLE');
     await logged.signedIn(account(), previewMode: 'names');
     expect(lines, [
-      'push: settings failed (PlatformException)',
+      'push: settings failed (PlatformException(unavailable))',
       'push: registration failed (StateError)',
     ]);
     expect(lines.join(), isNot(contains('bothy_pvw_EXAMPLE')));
@@ -248,4 +249,59 @@ void main() {
     expect(host.settings, isEmpty);
     expect(host.permissionRequests, 0);
   });
+
+  test('status reports the permission, the registration and the last swallowed '
+      'failure (D9, client-phone-background-3)', () async {
+    expect(
+      (await push.status()).registered,
+      isFalse,
+      reason: 'no account signed in',
+    );
+    host.authorized = true;
+    await push.signedIn(account(), previewMode: 'full');
+    var status = await push.status();
+    expect(status.permitted, isTrue);
+    expect(status.registered, isTrue);
+    expect(status.lastError, isNull);
+
+    final broken = _BrokenHost()..authorized = true;
+    final failing = ApplePush(host: broken, metrics: metrics, log: (_) {});
+    await failing.signedIn(account(), previewMode: 'full');
+    status = await failing.status();
+    expect(status.registered, isFalse);
+    expect(
+      status.lastError,
+      'registration failed (PlatformException(unavailable))',
+    );
+
+    broken.available = false;
+    status = await failing.status();
+    expect(status.permitted, isNull, reason: 'no push in this build');
+  });
+
+  test(
+    'the swallowed failures reach the diagnostic log without content',
+    () async {
+      final log = MemoryDiagnosticLog();
+      final broken = _BrokenHost()..authorized = true;
+      final logged = ApplePush(
+        host: broken,
+        metrics: metrics,
+        log: log.sink('push'),
+      );
+      await logged.signedIn(account(), previewMode: 'full');
+      final entries = await log.entries();
+      expect(
+        [for (final e in entries) e.code],
+        [
+          'push: settings failed (PlatformException(unavailable))',
+          'push: registration failed (PlatformException(unavailable))',
+        ],
+      );
+      expect(entries.map((e) => e.category).toSet(), {'push'});
+      final text = await log.export();
+      expect(text, isNot(contains('keychain says no')));
+      expect(text, isNot(contains(instance)));
+    },
+  );
 }

@@ -109,10 +109,11 @@ page and `ViewAsStructure` instead of channel content, because it has no content
 0028). The desktop passes no hook and keeps the dialog with `ViewAsPerson`. Every screen also works on its own with a repository
 in its constructor. Every changing action asks once (`ConfirmChange`) and then sends the call;
 the step-up dialog appears when the server answers `401 step_up_required` (05 2.4: every
-administration action here has step-up except `session.revoke` and `terminal.close`). Reading, checking and
-exporting the audit log have step-up too (`audit.read`, `audit.verify`). The desktop app passes
-no `saveTarget` yet, so it shows the audit log without the export buttons until a host wires a
-save dialog ([D-M4-29-3](../../docs/decisions.d/M4-29.md)).
+administration action here has step-up except `session.revoke` and `terminal.close`). Reading,
+checking and exporting the audit log have step-up too (`audit.read`, `audit.verify`). Both hosts
+pass a `saveTarget`, so the audit log shows "Export" and "Export as CSV": the desktop app the save
+dialog of its channel export (`apps/client/lib/admin/audit_save_target.dart`), the console a
+browser download ([D-M4-29-3](../../docs/decisions.d/M4-29.md)).
 
 ## New agent (A1-08)
 

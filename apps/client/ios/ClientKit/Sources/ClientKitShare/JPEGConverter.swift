@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 /// Turns an image file into a JPEG file; `JPEGConverter` in the extension, a failing one in the
 /// tests of the loader's fallback.
-public protocol ImageConverting {
+public protocol ImageConverting: Sendable {
     /// Writes `source` as a JPEG to `destination`.
     ///
     /// - Parameters:

@@ -56,6 +56,7 @@ def cfg() -> dict[str, Any]:
     doc["publisher"]["name"] = "Acme Chat"
     doc["bundle_id"] = doc["apple"]["apns_topic"] = "org.acme.chat"
     doc["apple"]["team_id"] = "AB12CD34EF"
+    doc["apple"]["download_page"] = "https://www.acme.test/download/"
     doc["apple"]["sparkle"]["feed_url"] = "https://updates.acme.test/appcast.xml"
     doc["apple"]["sparkle"]["download_url"] = "https://updates.acme.test/macos/"
     doc["apple"]["sparkle"]["public_ed_key"] = base64.b64encode(bytes(range(32))).decode()
@@ -632,3 +633,26 @@ def test_main_runs_the_trial(
     )
     assert android.main(["trial", "--out", str(tmp_path)], run=FakeRun()) == 0
     assert "trial-android: com.example.chat 0.1.0 (1000)" in capsys.readouterr().out
+
+
+def test_download_fetches_through_the_signed_link_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The release address redirects to a signed link that GitHub can hand out already expired
+    # (HTTP 618 jwt:expired); fetch_tools.download fetches it again with a fresh signature.
+    seen: list[str] = []
+
+    def fake_download(url: str, **_: Any) -> bytes:
+        seen.append(url)
+        return b"asset"
+
+    monkeypatch.setattr(android.fetch_tools, "download", fake_download)
+    url = "https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar"
+    android._download(url, tmp_path / "asset")
+    assert seen == [url]
+    assert (tmp_path / "asset").read_bytes() == b"asset"
+
+
+def test_download_still_refuses_other_addresses(tmp_path: Path) -> None:
+    with pytest.raises(android.StepError, match="refusing a download"):
+        android._download("https://example.com/asset", tmp_path / "asset")

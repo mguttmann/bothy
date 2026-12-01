@@ -63,7 +63,7 @@ public enum ShareEnvironment {
     /// - Returns: the pieces, or nil without share settings.
     static func assemble(
         state: SharedState, root: URL, secrets: SecretStore, signer: (String) -> ProofSigner?,
-        transport: HTTPTransport, now: @escaping () -> Date
+        transport: HTTPTransport, now: @escaping @Sendable () -> Date
     ) -> Live? {
         guard let settings = state.shareSettings else { return nil }
         let instance = settings.instanceID

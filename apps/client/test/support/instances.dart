@@ -17,12 +17,12 @@ final InstanceInfo oidcOnly = InstanceInfo(
   providers: const [
     LoginProvider(
       id: '0193f2a7-0000-7000-8000-0000000000b1',
-      kind: 'oidc',
+      kind: LoginProviderKind.oidc,
       name: 'Company SSO',
     ),
     LoginProvider(
       id: '0193f2a7-0000-7000-8000-0000000000b2',
-      kind: 'trusted_header',
+      kind: LoginProviderKind.trustedHeader,
       name: 'Office proxy',
     ),
   ],

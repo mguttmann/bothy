@@ -6,6 +6,7 @@
 
 import 'package:client/app/app.dart';
 import 'package:client/app/router.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -63,4 +64,56 @@ void main() {
       );
     });
   }
+
+  // client-shell-7: the desktop shows every content path in one shell page, so a change from
+  // a channel to a thread keeps the shell's state (focus, scroll positions, shortcut registry).
+  testWidgets('a route change on the desktop keeps the same shell state', (
+    tester,
+  ) async {
+    final router = GoRouter(
+      initialLocation: '/c/$_id',
+      routes: appRoutes(
+        phone: false,
+        desktopShell: (location) => _ShellProbe(location: location),
+      ),
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    final first = tester.state<_ShellProbeState>(find.byType(_ShellProbe));
+    for (final path in [
+      '/t/$_id?m=$_other',
+      '/s/$_id',
+      '/live',
+      '/hosts/$_id',
+      '/',
+    ]) {
+      router.go(path);
+      await tester.pump();
+      expect(find.text(path), findsOneWidget, reason: path);
+      expect(
+        identical(
+          tester.state<_ShellProbeState>(find.byType(_ShellProbe)),
+          first,
+        ),
+        isTrue,
+        reason: path,
+      );
+    }
+  });
+}
+
+class _ShellProbe extends StatefulWidget {
+  const _ShellProbe({required this.location});
+
+  final Uri location;
+
+  @override
+  State<_ShellProbe> createState() => _ShellProbeState();
+}
+
+class _ShellProbeState extends State<_ShellProbe> {
+  @override
+  Widget build(BuildContext context) =>
+      Text(widget.location.toString(), textDirection: TextDirection.ltr);
 }

@@ -27,19 +27,27 @@ void main() {
     tester,
   ) async {
     final ran = <ShortcutAction>[];
+    KeyboardWindow? window;
     await tester.pumpWidget(
       hostScreen(
-        AppShortcuts(
-          handlers: {
-            for (final a in ShortcutAction.values)
-              if (a != ShortcutAction.shortcutList)
-                a: KeyboardHandler(() => ran.add(a)),
-          },
-          child: const SizedBox(),
+        KeyboardWindowScope(
+          child: AppShortcuts(
+            handlers: {
+              for (final a in ShortcutAction.values)
+                if (a != ShortcutAction.shortcutList)
+                  a: KeyboardHandler(() => ran.add(a)),
+            },
+            child: Builder(
+              builder: (context) {
+                window = KeyboardWindowScope.maybeOf(context);
+                return const SizedBox();
+              },
+            ),
+          ),
         ),
       ),
     );
-    final menus = appMenus(en, () => KeyboardRegistry.current, 'Example');
+    final menus = appMenus(en, () => window?.current, 'Example');
     final items = flatten(menus).toList();
     final provided = items.whereType<PlatformProvidedMenuItem>().map(
       (i) => i.type,
@@ -98,4 +106,70 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     expect(calls.map((c) => c.method), contains('Menu.setMenus'));
   });
+
+  // client-shell-17: the registry of a shell is provided above the router, not kept in a
+  // static list; two windows (or two tests) never see each other's shells.
+  testWidgets(
+    'each window scope runs its own shell and forgets it when it goes',
+    (tester) async {
+      final ran = <String>[];
+      final windows = <String, KeyboardWindow?>{};
+      Widget window(String name) => SizedBox(
+        width: 400,
+        height: 300,
+        child: KeyboardWindowScope(
+          child: AppShortcuts(
+            handlers: {
+              ShortcutAction.search: KeyboardHandler(() => ran.add(name)),
+            },
+            child: Builder(
+              builder: (context) {
+                windows[name] = KeyboardWindowScope.maybeOf(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        hostScreen(Column(children: [window('one'), window('two')])),
+      );
+      final one = windows['one']!;
+      final two = windows['two']!;
+      expect(identical(one, two), isFalse);
+      expect(identical(one.current, two.current), isFalse);
+      expect(one.current!.invoke(ShortcutAction.search), isTrue);
+      expect(two.current!.invoke(ShortcutAction.search), isTrue);
+      expect(ran, ['one', 'two']);
+
+      // A shell that goes leaves its window; the other window keeps its shell.
+      await tester.pumpWidget(
+        hostScreen(
+          Column(
+            children: [
+              KeyboardWindowScope(
+                child: const SizedBox(width: 400, height: 300),
+              ),
+              window('two'),
+            ],
+          ),
+        ),
+      );
+      expect(one.current, isNull);
+      expect(windows['two']!.current, isNotNull);
+      // A shell outside any window scope still works through its own scope.
+      await tester.pumpWidget(
+        hostScreen(
+          AppShortcuts(
+            handlers: {
+              ShortcutAction.search: KeyboardHandler(() => ran.add('alone')),
+            },
+            child: const SizedBox(),
+          ),
+        ),
+      );
+      expect(one.current, isNull);
+      expect(two.current, isNull);
+    },
+  );
 }

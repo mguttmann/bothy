@@ -104,7 +104,9 @@ public enum ShareInboxError: Error, Equatable {
 ///     try inbox.write(clientMsgID: id, instanceID: instance, target: target, comment: text,
 ///                     title: nil, createdAt: now, files: items)
 ///     for entry in inbox.entries() { ... try inbox.delete(clientMsgID: entry.clientMsgID) }
-public final class ShareInbox {
+///
+/// Sendable: the members are constants, and `FileManager` is thread-safe without a delegate.
+public final class ShareInbox: @unchecked Sendable {
     /// The version of the manifest format.
     public static let manifestVersion = 1
     /// How old a staging folder or a half-written entry must be before `removeStale(before:)`

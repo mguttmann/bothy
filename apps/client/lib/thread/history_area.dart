@@ -115,17 +115,17 @@ class _HistoryAreaState extends ConsumerState<HistoryArea> {
         }
         final main = _main;
         return main == null ? const SizedBox.expand() : history(main);
-      case ViewLocation(view: 'search', :final query):
+      case ViewLocation(view: AppView.search, :final query):
         // A new query is a new view: the route `/search?q=` runs it on open.
         return SearchView(
           key: ValueKey('searchView.$query'),
           initialQuery: query ?? '',
         );
-      case ViewLocation(view: 'mentions'):
+      case ViewLocation(view: AppView.mentions):
         return const MentionsView();
-      case ViewLocation(view: 'running'):
+      case ViewLocation(view: AppView.running):
         return const RunningNowView();
-      case ViewLocation(view: 'live'):
+      case ViewLocation(view: AppView.live):
         // D12: the views of `bothy_viz` with TV mode (brief M6-16).
         return const LivePage();
       case final RunGraphLocation location:

@@ -171,3 +171,28 @@ def test_main_reports_an_error(
         == 1
     )
     assert "tofu_providers: " in capsys.readouterr().err
+
+
+def test_fetch_uses_the_signed_link_retry_with_the_registry_user_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[str, dict[str, str], float]] = []
+
+    def fake_download(url: str, headers: dict[str, str], timeout: float) -> bytes:
+        seen.append((url, headers, timeout))
+        return b"zip"
+
+    monkeypatch.setattr(tofu_providers.fetch_tools, "download", fake_download)
+    assert tofu_providers._fetch("https://github.com/o/p/releases/download/v1/p.zip") == b"zip"
+    assert seen == [
+        (
+            "https://github.com/o/p/releases/download/v1/p.zip",
+            {"User-Agent": tofu_providers._USER_AGENT},
+            tofu_providers._TIMEOUT_S,
+        )
+    ]
+
+
+def test_fetch_refuses_plain_http() -> None:
+    with pytest.raises(tofu_providers.fetch_tools.FetchError, match="non-https"):
+        tofu_providers._fetch("http://registry.example/v1/providers")

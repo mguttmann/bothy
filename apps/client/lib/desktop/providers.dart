@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:l10n/l10n.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../app/app_platform.dart';
 import '../app/providers/ports.dart';
 import '../computer/computer_tray.dart';
 import '../onboarding/onboarding_controller.dart';
@@ -28,7 +29,7 @@ WindowBehavior windowBehavior(Ref ref) {
   final ports = ref.watch(appPortsProvider);
   final behavior = WindowBehavior(
     window: ports.window,
-    hideOnClose: ports.platform == 'windows',
+    hideOnClose: ports.platform == AppPlatform.windows,
     shutdown: () async =>
         ref.read(onboardingControllerProvider).services?.close(),
   );
@@ -42,8 +43,8 @@ WindowBehavior windowBehavior(Ref ref) {
 @Riverpod(keepAlive: true)
 DesktopTray? desktopTray(Ref ref) {
   final ports = ref.watch(appPortsProvider);
-  final windows = ports.platform == 'windows';
-  if (!windows && ports.platform != 'macos') return null;
+  final windows = ports.platform == AppPlatform.windows;
+  if (!windows && ports.platform != AppPlatform.macos) return null;
   final tray = DesktopTray(
     port: ports.tray,
     behavior: ref.watch(windowBehaviorProvider),

@@ -12715,4 +12715,38 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get newProjectRetryWait =>
       'Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter.';
+
+  @override
+  String get notifySettingsPushState => 'Push auf diesem Gerät';
+
+  @override
+  String get notifySettingsPushPermitted => 'Benachrichtigungen erlaubt';
+
+  @override
+  String get notifySettingsPushNotPermitted =>
+      'Benachrichtigungen nicht erlaubt';
+
+  @override
+  String get notifySettingsPushRegistered => 'Beim Server registriert';
+
+  @override
+  String get notifySettingsPushNotRegistered => 'Nicht beim Server registriert';
+
+  @override
+  String notifySettingsPushLastError(String code) {
+    return 'Letzter Fehler: $code';
+  }
+
+  @override
+  String get settingsAboutDiagnostics => 'Diagnose';
+
+  @override
+  String get settingsAboutDiagnosticsHint =>
+      'Eine Aufzeichnung der Fehler auf diesem Gerät, ohne Nachrichtentexte, Namen oder Adressen. Nichts wird gesendet.';
+
+  @override
+  String get settingsAboutCopyDiagnostics => 'Diagnose kopieren';
+
+  @override
+  String get settingsAboutDiagnosticsCopied => 'Diagnose kopiert';
 }

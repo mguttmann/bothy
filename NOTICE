@@ -30,3 +30,16 @@ in packages/design_system/assets/icons/LICENSE:
 Phosphor Icons
 Copyright (c) 2023 Phosphor Icons
 (https://github.com/phosphor-icons/core)
+
+The apps bundle the following native code; its license texts ship in
+apps/client/assets/licenses/ and the license page of the app shows them:
+
+SQLite3MultipleCiphers 2.6.1 (all app platforms), licensed under the MIT License, with the
+SQLite library it contains, which is in the public domain
+Copyright (c) 2019-2026 Ulrich Telle
+(https://github.com/utelle/SQLite3MultipleCiphers)
+
+Sparkle 2.10.1 (the macOS app), licensed under the MIT License, with the licenses of the code
+it includes in the same file
+Copyright (c) 2006-2013 Andy Matuschak and the other authors named in its license
+(https://github.com/sparkle-project/Sparkle)

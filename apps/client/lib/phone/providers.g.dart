@@ -92,4 +92,4 @@ final class LostPhotosDiscardedProvider
 }
 
 String _$lostPhotosDiscardedHash() =>
-    r'3c2f98b8bde5e134fb995f6d6f49ed9f221b2070';
+    r'1761e4a1f3f9834c8507bd6622139b2ce70564d9';

@@ -68,7 +68,7 @@ public struct ShareTarget: Codable, Equatable, Hashable, Sendable {
 ///     let store = TargetStore(state: state)
 ///     store.recordUse(target)
 ///     let shown = store.recent()
-public final class TargetStore {
+public final class TargetStore: Sendable {
     private let state: SharedState
     private let lock = NSLock()
 

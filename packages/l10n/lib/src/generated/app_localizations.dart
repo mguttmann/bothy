@@ -19987,6 +19987,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.'**
   String get newProjectRetryWait;
+
+  /// Label of the D9 row with the push state of this device: permission, registration, last error (15 16.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Push on this device'**
+  String get notifySettingsPushState;
+
+  /// D9 push state: the person allowed notifications for the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications allowed'**
+  String get notifySettingsPushPermitted;
+
+  /// D9 push state: the person has not allowed notifications (or was not asked yet).
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications not allowed'**
+  String get notifySettingsPushNotPermitted;
+
+  /// D9 push state: the signed-in account has a push registration on this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Registered with the server'**
+  String get notifySettingsPushRegistered;
+
+  /// D9 push state: the signed-in account has no push registration on this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Not registered with the server'**
+  String get notifySettingsPushNotRegistered;
+
+  /// D9 push state: the last swallowed push failure, a step and an error code without content, for example 'registration failed (PlatformException(unavailable))'.
+  ///
+  /// In en, this message translates to:
+  /// **'Last error: {code}'**
+  String notifySettingsPushLastError(String code);
+
+  /// Label of the About row that copies the local diagnostic log (15 16.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get settingsAboutDiagnostics;
+
+  /// Hint of the diagnostics row.
+  ///
+  /// In en, this message translates to:
+  /// **'A record of errors on this device, without message texts, names or addresses. Nothing is sent.'**
+  String get settingsAboutDiagnosticsHint;
+
+  /// Button that copies the diagnostic log to the clipboard, for example for a support request.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy diagnostics'**
+  String get settingsAboutCopyDiagnostics;
+
+  /// Confirmation after the diagnostic log was copied to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics copied'**
+  String get settingsAboutDiagnosticsCopied;
 }
 
 class _AppLocalizationsDelegate

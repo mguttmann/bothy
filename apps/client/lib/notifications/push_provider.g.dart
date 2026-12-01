@@ -49,6 +49,53 @@ final class PushAvailableProvider
 
 String _$pushAvailableHash() => r'bfbce18387bfdb81b38045d7f69ba1ea4e7c0613';
 
+/// What D9 shows about push on this device (permission, registration, last failure), read
+/// when D9 opens; null where the build has no push platform (Windows, tests).
+
+@ProviderFor(pushStatus)
+final pushStatusProvider = PushStatusProvider._();
+
+/// What D9 shows about push on this device (permission, registration, last failure), read
+/// when D9 opens; null where the build has no push platform (Windows, tests).
+
+final class PushStatusProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<PushStatus?>,
+          PushStatus?,
+          FutureOr<PushStatus?>
+        >
+    with $FutureModifier<PushStatus?>, $FutureProvider<PushStatus?> {
+  /// What D9 shows about push on this device (permission, registration, last failure), read
+  /// when D9 opens; null where the build has no push platform (Windows, tests).
+  PushStatusProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'pushStatusProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$pushStatusHash();
+
+  @$internal
+  @override
+  $FutureProviderElement<PushStatus?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<PushStatus?> create(Ref ref) {
+    return pushStatus(ref);
+  }
+}
+
+String _$pushStatusHash() => r'31d0c50177e8dfa35fff4f2990e2720bd5339ff2';
+
 /// The [PushPlatform] of the build kept in step with the signed-in account, or null where the
 /// build has none (Windows, tests).
 ///

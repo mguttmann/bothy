@@ -21,6 +21,7 @@ import 'package:l10n/l10n.dart';
 import 'package:local_store/local_store.dart' show OutboxState;
 import 'package:sync_engine/sync_engine.dart';
 
+import '../app/app_platform.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../app/router.dart' show NewChatLocation;
@@ -353,7 +354,7 @@ class NewChatComposeState extends ConsumerState<NewChatCompose> {
     final photo = photoNoticeText(
       l,
       _photo,
-      android: ref.read(appPortsProvider).platform == 'android',
+      android: ref.read(appPortsProvider).platform == AppPlatform.android,
     );
     return [
       if (composer.error case ContentTooLong(:final limit))

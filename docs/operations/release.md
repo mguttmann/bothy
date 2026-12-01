@@ -216,12 +216,15 @@ then step 2 is a plan, and a tag of these components does not produce a release.
 ## 4. Apps
 
 The publisher builds the apps with their `distribution.yaml` ([18-release.md](../spec/18-release.md) 8).
+A `distribution.yaml` from before 2026-11-30 lacks `apple.download_page` (the publisher's download
+page of the macOS app); every release job refuses it until the key is added
+([apps/distribution](../../apps/distribution/README.md), AUD-PKG-Q09/15).
 
 | Platform | Steps |
 |---|---|
-| iOS | job `build-apple` (`make -C apps/client release-ios`): the archive with the publisher's identity, its checks, the Apple Distribution signature with the App Store profiles, the IPA uploaded with `xcrun altool` and added to the TestFlight group beta once processed; once proven, the same build into the group stable (`tools/distribution/ios.py promote --build <n>`), later the App Store submission (owner) |
+| iOS | job `build-apple` (`make -C apps/client release-ios`): the archive with the publisher's identity, its checks (among them the privacy manifest `PrivacyInfo.xcprivacy` of the app and each extension, which App Store Connect requires), the Apple Distribution signature with the App Store profiles, the IPA uploaded with `xcrun altool` and added to the TestFlight group beta once processed; once proven, the same build into the group stable (`tools/distribution/ios.py promote --build <n>`), later the App Store submission (owner) |
 | macOS | job `build-apple` (`make -C apps/client release-apple`): build, signature with Developer ID, `xcrun notarytool submit --wait`, `xcrun stapler staple`, `spctl --assess`, the archive signed with `sign_update` (EdDSA), `appcast.xml` with the entry in `sparkle:channel` beta; merge it into the published appcast (`appdist.py appcast-merge`); once proven, remove the element (`appdist.py promote-appcast`) |
-| Windows | job `build-windows` (`tools/distribution/windows.py release`): build and sign the MSIX with a PFX (section 4.1 for certificates whose key stays in a key service), `signtool verify /pa`, `beta.appinstaller` to the new version; once proven, `stable.appinstaller` (`appdist.py promote-appinstaller`) |
+| Windows | job `build-windows` (`tools/distribution/windows.py release`): build and sign the MSIX with a PFX (section 4.1 for certificates whose key stays in a key service), `signtool verify /pa`, `beta.appinstaller` to the new version, and `stable.appinstaller` for the same MSIX as long as `windows.update_url` publishes none (the first release; the app opens that file as its update path); once proven, `stable.appinstaller` (`appdist.py promote-appinstaller`) |
 | Android | job `build-android` (`make -C apps/client release-android`): the App Bundle signed with the upload key, its checks (jarsigner, bundletool, apksigner), the internal test track of Google Play; once proven, the same build on `android.stable_track` (`tools/distribution/android.py promote --version-code <n>`) |
 | Web console | with the server release (proposal, ADR 0028) |
 

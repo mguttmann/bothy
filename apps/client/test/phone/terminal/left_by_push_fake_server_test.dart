@@ -81,6 +81,10 @@ final class _Push implements PushPlatform {
 
   @override
   Future<void> forget(String instanceId) async {}
+
+  @override
+  Future<PushStatus> status() async =>
+      const PushStatus(permitted: true, registered: true);
 }
 
 /// Lets real IO run and advances the fake clock of the test zone a little each round, until
