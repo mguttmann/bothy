@@ -156,7 +156,7 @@ func TestReportNamesRule(t *testing.T) {
 
 const (
 	canaryPath    = "/srv/CANARY-PATH-7f3e"
-	canaryToken   = "CANARY-TOKEN-91ab" //nolint:gosec // a canary value, not a credential
+	canaryToken   = "CANARY-TOKEN-91ab"
 	canaryContent = "CANARY-CONTENT-55cd"
 )
 

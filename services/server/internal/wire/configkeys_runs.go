@@ -5,7 +5,7 @@ package wire
 import "github.com/OWNER/bothy/services/server/internal/platform/config"
 
 // runsConfigKeys returns the keys of the runs module from docs/spec/03-data-model.md
-// "Konfigurationswerte dieses Kapitels" (M2-05): the largest encoded run_steps.detail, to which the
+// "Configuration values of this chapter" (M2-05): the largest encoded run_steps.detail, to which the
 // detail of the adapter_reason step is cut (D-M2-05-8); and from 09 section 21 the largest age of
 // a queued run (M2-08) and the window of a run without heartbeat (M2-09); the limits of the
 // components of cards from 03 and 09 section 21 (M2-15); the length of last_text_excerpt and the

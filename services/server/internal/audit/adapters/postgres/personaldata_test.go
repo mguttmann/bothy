@@ -104,7 +104,7 @@ func auditSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
 	_, file, _, _ := runtime.Caller(0)
 	path := filepath.Join(filepath.Dir(file), "../../../../../../docs/api/gdpr-export/v1/lines/audit.schema.json")
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: a fixed path of the repository's schema files.
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -64,8 +64,7 @@ final class SharedContent {
 /// ```
 final class AndroidShare implements ShareAndroidFlutterApi {
   /// Creates the receiver over [host].
-  AndroidShare({required ShareAndroidHostApi host})
-    : _host = host; // ignore: prefer_initializing_formals
+  AndroidShare({required this._host});
 
   final ShareAndroidHostApi _host;
   final StreamController<SharedContent> _shares =

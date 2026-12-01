@@ -73,7 +73,7 @@ func TestChildHelpers(t *testing.T) {
 	w := hostostest.New("linux")
 	w.AddUser(alex, me, "/home/"+alex, true)
 	kids := &ChildHelpers{GOOS: "linux", Dir: filepath.Join(dir, "run"), Command: func(ctx context.Context, user string) *exec.Cmd {
-		return exec.CommandContext(ctx, os.Args[0], "-test.run=^TestChildHelperProcess$", "--", childArg, user) //nolint:gosec // the test binary
+		return exec.CommandContext(ctx, os.Args[0], "-test.run=^TestChildHelperProcess$", "--", childArg, user)
 	}}
 	defer kids.Close()
 	h := ChannelHelpers{GOOS: "linux", Users: w.Users(), Services: kids, Endpoint: kids.Endpoint}

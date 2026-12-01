@@ -40,7 +40,7 @@ const (
 	callsFile   = workDir + "/computer.jsonl"
 	captureFile = workDir + "/capture.jsonl"
 	// apiKey is the key of the organization billing the turn receives; Fake-Claude calls no API.
-	apiKey = "sk-ant-cu-t24-0123456789" //nolint:gosec // G101: a fake key; Fake-Claude calls no API
+	apiKey = "sk-ant-cu-t24-0123456789"
 )
 
 // runnerMachine is the container of the runner.
@@ -325,7 +325,7 @@ func runnerSite(t *testing.T, root, work, arch, python string) string {
 			"--only-binary", ":all:", "--require-hashes", "--requirement", reqs},
 	}
 	for _, args := range steps {
-		cmd := exec.CommandContext(t.Context(), args[0], args[1:]...) //nolint:gosec // G204: fixed programs, paths of the test's temp dir
+		cmd := exec.CommandContext(t.Context(), args[0], args[1:]...)
 		cmd.Dir = filepath.Join(root, "plugins", "claude-code-runner")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%s: %v\n%s", strings.Join(args[:2], " "), err, out)
@@ -338,7 +338,7 @@ func runnerSite(t *testing.T, root, work, arch, python string) string {
 func buildMCP(t *testing.T, root, work, arch string) string {
 	t.Helper()
 	bin := filepath.Join(work, "bothy-computer-mcp")
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", bin, "./cmd/bothy-computer-mcp") //nolint:gosec // G204: fixed program, a path of the test's temp dir
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", bin, "./cmd/bothy-computer-mcp")
 	cmd.Dir = filepath.Join(root, "services", "host")
 	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0", "GOTOOLCHAIN=local") //nolint:forbidigo // go needs PATH, HOME and the caches of the machine
 	if out, err := cmd.CombinedOutput(); err != nil {

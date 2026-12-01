@@ -94,7 +94,7 @@ func TestPersonalStartCommand(t *testing.T) {
 
 func runShell(t *testing.T, sh, script string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), sh, "-c", script) //nolint:gosec // a fixed system shell of the test
+	cmd := exec.CommandContext(t.Context(), sh, "-c", script)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "CLAUDE_CONFIG_DIR=/stale"}
 	cmd.Dir = t.TempDir()
 	out, err := cmd.Output()

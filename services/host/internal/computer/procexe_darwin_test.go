@@ -60,7 +60,7 @@ func TestDefaultBindExecAfterConnect(t *testing.T) {
 	}
 	defer func() { _ = l.Close() }()
 	self, _ := os.Executable()
-	cmd := exec.CommandContext(context.Background(), self, childMarker, sock) //nolint:gosec // the test binary itself
+	cmd := exec.CommandContext(context.Background(), self, childMarker, sock)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

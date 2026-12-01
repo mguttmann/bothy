@@ -123,7 +123,7 @@ func TestPerf_FanoutLocalP99(t *testing.T) {
 			return err
 		}
 		recv[i] = &receiver{g: g}
-		go recv[i].collect() //nolint:gosec // G118: a receiver reads until its connection ends, not until a request ends
+		go recv[i].collect()
 		return nil
 	})
 	for _, r := range recv {

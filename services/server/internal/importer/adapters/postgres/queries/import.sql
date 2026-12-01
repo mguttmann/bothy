@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Queries of the importer (M8-03): import_sources and import_items, read and written only here
--- (03 Grundsatz 12).
+-- (03 principle 12).
 
 -- name: InsertSource :one
 -- A new source is a draft (03 import_sources.state).

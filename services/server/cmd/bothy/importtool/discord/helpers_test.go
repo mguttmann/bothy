@@ -15,7 +15,7 @@ import (
 )
 
 // testToken is an invented bot token; no real token exists in the repository.
-const testToken = "MTMwMDAwMDAwMDAwMDAwMDAwMg.invented.token-for-tests-only" //nolint:gosec // G101: an invented test value, no real token
+const testToken = "MTMwMDAwMDAwMDAwMDAwMDAwMg.invented.token-for-tests-only"
 
 // IDs of the basic fixture.
 const (

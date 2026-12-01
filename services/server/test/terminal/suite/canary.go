@@ -124,7 +124,7 @@ func (w *instance) checkCanary(exp Expect) []string {
 		return []string{err.Error()}
 	}
 	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: the copied export in the test's temp dir
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			return []string{err.Error()}
 		}

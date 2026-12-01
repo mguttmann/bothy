@@ -122,7 +122,7 @@ func NormalizeEnrollmentCode(in string) (string, bool) {
 }
 
 // EnrollmentCodeHash returns enrollment_codes.code_hash of a canonical code:
-// HMAC-SHA-256(key = pepper, msg = "enrollment-code/v1" || 0x00 || canonical) (03 Grundsatz 9).
+// HMAC-SHA-256(key = pepper, msg = "enrollment-code/v1" || 0x00 || canonical) (03 principle 9).
 func EnrollmentCodeHash(pepper []byte, canonical string) []byte {
 	m := hmac.New(sha256.New, pepper)
 	m.Write([]byte(enrollmentHashContext))

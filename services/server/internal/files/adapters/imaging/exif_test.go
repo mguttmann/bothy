@@ -28,12 +28,12 @@ func exifTestBlock(order testByteOrder, ifdOffset uint32, entries ...[4]uint32) 
 	for len(b) < int(ifdOffset) {
 		b = append(b, 0)
 	}
-	b = order.AppendUint16(b, uint16(len(entries))) //nolint:gosec // G115: a handful of entries
+	b = order.AppendUint16(b, uint16(len(entries)))
 	for _, e := range entries {
-		b = order.AppendUint16(b, uint16(e[0])) //nolint:gosec // G115: test tags fit 16 bits
-		b = order.AppendUint16(b, uint16(e[1])) //nolint:gosec // G115: test types fit 16 bits
+		b = order.AppendUint16(b, uint16(e[0]))
+		b = order.AppendUint16(b, uint16(e[1]))
 		b = order.AppendUint32(b, e[2])
-		v := order.AppendUint16(nil, uint16(e[3])) //nolint:gosec // G115: test values fit 16 bits
+		v := order.AppendUint16(nil, uint16(e[3]))
 		b = append(append(b, v...), 0, 0)
 	}
 	return order.AppendUint32(b, 0)

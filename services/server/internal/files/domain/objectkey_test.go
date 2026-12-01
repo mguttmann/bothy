@@ -111,7 +111,7 @@ func TestParseOriginalKey(t *testing.T) {
 	t.Parallel()
 	seed := time.Now().UnixNano()
 	t.Logf("seed %d", seed)
-	r := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: reproducible test data from a logged seed, not security
+	r := rand.New(rand.NewSource(seed))
 	for range 500 {
 		id := randomID(r)
 		rev := 1 + r.Intn(1_000_000)
@@ -264,7 +264,7 @@ func TestObjectKeysCarryNoContext(t *testing.T) {
 		}
 		return true
 	}
-	cfg := &quick.Config{MaxCount: 2000, Rand: rand.New(rand.NewSource(seed))} //nolint:gosec // G404: reproducible test data from a logged seed
+	cfg := &quick.Config{MaxCount: 2000, Rand: rand.New(rand.NewSource(seed))}
 	if err := quick.Check(prop, cfg); err != nil {
 		t.Fatal(err)
 	}

@@ -747,6 +747,7 @@ def fetch_wix(cache: Path = WIX_CACHE, download: Any = None) -> Path:
 def _download(url: str, target: Path) -> None:  # pragma: no cover - network
     if not url.startswith("https://api.nuget.org/"):
         raise StepError(f"refusing to download {url}")
+    # Only api.nuget.org, checked above.
     with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310  # nosec B310
         target.write_bytes(resp.read())
 

@@ -72,7 +72,7 @@ var (
 //
 // Errors: the first decode error, or every structural problem joined.
 func LoadCatalogue(path string, planIDs []string) (*Catalogue, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the catalogue of the suite
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

@@ -451,7 +451,7 @@ func TestNoNetworkListener(t *testing.T) {
 			strings.HasSuffix(filepath.Base(filepath.Dir(p)), "test") {
 			return err
 		}
-		b, err := os.ReadFile(p) //nolint:gosec // the file of this test
+		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}

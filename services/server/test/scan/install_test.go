@@ -182,7 +182,6 @@ func runWizard(t *testing.T, scan string) string {
 		}
 	}
 	target := filepath.Join(dir, "bothy")
-	//nolint:gosec // G204: the repository's own script with fixed arguments; running it is the test.
 	cmd := exec.CommandContext(testkit.Context(t), "sh", scriptPath, "--bundle", bundlePath, "--dir", target, "--yes",
 		"--public-url", "https://chat.example.com", "--scan", scan, "--owner-handle", "alex", "--owner-name", "Alex")
 	cmd.Dir = dir

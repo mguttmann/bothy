@@ -451,7 +451,7 @@ def test_usage_frame_with_overage_or_unknown_status_sets_no_mark() -> None:
 
 def test_nudge_mark_and_autonomous_count_follow_the_echoes() -> None:
     state = ProcessState(has_stdin=True, nudges={"u-nudge"}, autonomous={"u-wake"})
-    echo: Callable[[str], dict[str, Any]] = lambda u: {  # noqa: E731
+    echo: Callable[[str], dict[str, Any]] = lambda u: {  # noqa: E731 - a one-line fake of the echo
         "type": "user",
         "isReplay": True,
         "uuid": u,

@@ -108,7 +108,7 @@ func TestHub_CandidatesSupersetOfAllowed(t *testing.T) {
 		seed := uint64(round)*7919 + 17
 		t.Run("", func(t *testing.T) {
 			t.Parallel()
-			r := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)) //nolint:gosec // G404: a seeded, printed generator makes a failing world reproducible.
+			r := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 			defer func() {
 				if t.Failed() {
 					t.Logf("seed %d", seed)

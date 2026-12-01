@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Component targets of plugins/hermes-adapter (component contract: docs/spec/23-qualitaet.md,
+# Component targets of plugins/hermes-adapter (component contract: docs/spec/23-quality.md,
 # section 3). The root gates (`make fmt-check lint typecheck test coverage licenses`) run this
 # project's ruff, mypy and pytest through PY_PROJECTS; `record` writes the fixtures of the live
 # recording against the pinned Hermes Agent version (tests/hermes_pin.toml). It needs network for

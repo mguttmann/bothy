@@ -124,7 +124,7 @@ func newFakeSidecar(t *testing.T, f *fakeSidecar) *Sidecar {
 // and a server whose certificate the test CA did not sign fails the TLS check.
 func TestDialerMapsInstanceOrigin(t *testing.T) {
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, r.Host) //nolint:gosec // G705: a test server echoes the Host of the test client
+		_, _ = io.WriteString(w, r.Host)
 	}))
 	srv.Config.ErrorLog = nil
 	srv.StartTLS()

@@ -112,7 +112,7 @@ func ReachedRemoveBy(version, removeBy string) (bool, error) {
 }
 
 // Evaluate returns the value of a flag: the global value, inverted when the subject is in the
-// rollout (16 6.2 "Auswertung").
+// rollout (16 6.2 "Evaluation").
 func Evaluate(global, inRollout bool) bool { return global != inRollout }
 
 // Rollout is the stored rollout of a flag (schema feature_flag_rollout.v1): the people and groups

@@ -195,7 +195,7 @@ func seed(t *testing.T) uint64 {
 // M1-28 give trigger on a served channel, its space, a served space or the instance.
 func TestTriggerSet_MatchesAuthorizeReference(t *testing.T) {
 	t.Parallel()
-	r := rand.New(rand.NewPCG(seed(t), 29)) //nolint:gosec // G404: a test world, no secret
+	r := rand.New(rand.NewPCG(seed(t), 29))
 	for range 300 {
 		w, agent, people := randomWorld(r)
 		var want []ids.ID

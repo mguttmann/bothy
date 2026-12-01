@@ -72,6 +72,7 @@ def test_serve_on_loopback(tmp_path: Path) -> None:
     with common.serve(tmp_path) as base:
         assert base.startswith("http://127.0.0.1:")
         assert base.endswith("/")
+        # The test server on 127.0.0.1.
         with urllib.request.urlopen(base + "beta.appinstaller", timeout=30) as resp:  # noqa: S310
             assert resp.headers["Content-Type"] == "application/appinstaller"
             assert resp.read() == b"<AppInstaller/>"
@@ -274,7 +275,7 @@ def test_serve_answers_byte_ranges(
 ) -> None:
     (tmp_path / "a.msix").write_bytes(b"0123456789")
     with common.serve(tmp_path) as base:
-        request = urllib.request.Request(  # noqa: S310
+        request = urllib.request.Request(  # noqa: S310 - the test server on 127.0.0.1
             base + "a.msix", headers={"Range": header} if header else {}
         )
         with urllib.request.urlopen(request, timeout=30) as resp:  # noqa: S310  # nosec B310
@@ -288,6 +289,7 @@ def test_serve_answers_byte_ranges(
 def test_serve_refuses_a_range_past_the_end(tmp_path: Path) -> None:
     (tmp_path / "a.msix").write_bytes(b"0123456789")
     with common.serve(tmp_path) as base:
+        # The test server on 127.0.0.1.
         request = urllib.request.Request(base + "a.msix", headers={"Range": "bytes=10-"})  # noqa: S310
         with pytest.raises(urllib.error.HTTPError, match="416") as err:
             urllib.request.urlopen(request, timeout=30)  # noqa: S310

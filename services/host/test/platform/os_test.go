@@ -200,7 +200,7 @@ func uninstall(t *testing.T, users []string) {
 
 // lastLines returns the last n lines of the file p that are not empty (none when it is missing).
 func lastLines(p string, n int) []string {
-	b, err := os.ReadFile(p) //nolint:gosec // the log of the host service under test
+	b, err := os.ReadFile(p)
 	if err != nil {
 		return nil
 	}

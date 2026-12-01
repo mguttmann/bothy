@@ -200,6 +200,7 @@ def _fetch(req: urllib.request.Request) -> tuple[bytes, str]:
     """One request to the trial registry (127.0.0.1 only); return body and content type."""
     if not req.full_url.startswith("http://127.0.0.1:"):
         raise CaseError(f"refusing a request outside 127.0.0.1: {req.full_url}")
+    # 127.0.0.1 only, checked above.
     with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310  # nosec B310
         return resp.read(), resp.headers.get("Content-Type", "")
 
@@ -215,11 +216,13 @@ def unsigned_copy(
     """
     base = f"http://{registry}/v2/{name}/manifests/"
     accept = {"Accept": release_trial._MANIFEST_TYPES}
+    # Sent through the fetch that refuses other hosts.
     index, _ = fetch(urllib.request.Request(base + index_digest, headers=accept))  # noqa: S310
     manifests = json.loads(index).get("manifests") or []
     if not manifests:
         raise CaseError(f"{name}@{index_digest} is no index with a platform manifest")
     child = str(manifests[0]["digest"])
+    # Sent through the fetch that refuses other hosts.
     body, ctype = fetch(urllib.request.Request(base + child, headers=accept))  # noqa: S310
     put = urllib.request.Request(  # noqa: S310 - _fetch allows 127.0.0.1 only
         base + tag, data=body, method="PUT", headers={"Content-Type": ctype}

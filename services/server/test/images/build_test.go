@@ -68,8 +68,8 @@ var (
 
 // u16 and u32 convert the lengths and offsets of test structures, which are a few kilobytes at
 // most.
-func u16(n int) uint16 { return uint16(n) } //nolint:gosec // G115: test segments are far below 64 KiB.
-func u32(n int) uint32 { return uint32(n) } //nolint:gosec // G115: test structures are far below 4 GiB.
+func u16(n int) uint16 { return uint16(n) }
+func u32(n int) uint32 { return uint32(n) }
 
 // cat joins byte slices.
 func cat(parts ...[]byte) []byte { return bytes.Join(parts, nil) }

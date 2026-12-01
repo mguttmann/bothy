@@ -42,8 +42,8 @@ func buildHost(t *testing.T) string {
 	}
 	module := filepath.Join(filepath.Dir(file), "..", "..", "..", "host")
 	bin := filepath.Join(t.TempDir(), "bothy-host")
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./cmd/bothy-host") //nolint:gosec // the test builds the host service
-	cmd.Dir = module                                                                      // the environment of the test (GOTOOLCHAIN, GOCACHE) carries over
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./cmd/bothy-host")
+	cmd.Dir = module // the environment of the test (GOTOOLCHAIN, GOCACHE) carries over
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build bothy-host: %v\n%s", err, out)
 	}
@@ -117,7 +117,7 @@ func TestHostPairAgainstServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	pair := func() (string, string, int) {
-		cmd := exec.CommandContext(t.Context(), bin, "pair", "--server", front.URL, "--code", code.PairingCode, "--ca-file", caFile, "--config", cfg) //nolint:gosec // the built binary
+		cmd := exec.CommandContext(t.Context(), bin, "pair", "--server", front.URL, "--code", code.PairingCode, "--ca-file", caFile, "--config", cfg)
 		cmd.Env = []string{"GOTOOLCHAIN=local"}
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -164,7 +164,7 @@ func TestHostPairAgainstServer(t *testing.T) {
 	if err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("key file: %v %v", fi, err)
 	}
-	keys, err := os.ReadFile(keyFile) //nolint:gosec // the state directory of this test
+	keys, err := os.ReadFile(keyFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestHostPairAgainstServer(t *testing.T) {
 	if exit != 1 || !strings.Contains(stderr, "pair: server refused: unauthenticated") || !strings.Contains(stderr, "ask an owner for a new pairing code") {
 		t.Errorf("second pair: exit %d\n%s\n%s", exit, stdout, stderr)
 	}
-	again, _ := os.ReadFile(keyFile) //nolint:gosec // the state directory of this test
+	again, _ := os.ReadFile(keyFile)
 	if !bytes.Equal(again, keys) {
 		t.Error("the keys of the first pairing changed")
 	}

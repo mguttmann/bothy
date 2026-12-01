@@ -158,7 +158,7 @@ func helperSupervisor() int {
 
 // alive reports whether a process with pid still runs.
 func alive(pid int) bool {
-	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid)) //nolint:gosec // a PID from the process table
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
 	if err != nil {
 		return false
 	}
@@ -274,7 +274,7 @@ func TestHelperChannelBreakEndsPTYs(t *testing.T) {
 }
 
 func TestJobObjectKillOnClose(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), testBinary(t), helperMarker, "supervisor") //nolint:gosec // the test binary itself
+	cmd := exec.CommandContext(t.Context(), testBinary(t), helperMarker, "supervisor")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatalf("pipe: %v", err)

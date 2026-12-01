@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from claude_code_runner.adoption import read_identity, read_turn_record, record_paths
+from claude_code_runner.statedir import ensure_private_dir, write_private
 
 if TYPE_CHECKING:
     from bothy_sdk.adapter import Adapter
@@ -71,8 +72,6 @@ def write_pid_file(state_dir: Path) -> None:
     Args:
         state_dir: ``runner.state_dir``.
     """
-    from claude_code_runner.statedir import ensure_private_dir, write_private  # noqa: PLC0415
-
     ensure_private_dir(state_dir)
     write_private(state_dir / _PID_FILE, json.dumps({"pid": os.getpid()}), atomic=True)
 
@@ -198,8 +197,6 @@ def stop_turns(config: RunnerConfig) -> int:
     marker = state_dir / _STOP_MARKER
     pid = _runner_pid(state_dir, config.cli_probe_timeout)
     if pid is not None:
-        from claude_code_runner.statedir import ensure_private_dir, write_private  # noqa: PLC0415
-
         ensure_private_dir(state_dir)
         write_private(marker, json.dumps({"pid": os.getpid()}), atomic=True)
         with contextlib.suppress(ProcessLookupError):

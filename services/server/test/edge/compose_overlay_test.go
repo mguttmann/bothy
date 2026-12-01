@@ -32,7 +32,6 @@ func composeConfig(t *testing.T, profile string) map[string]service {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), composeTimeout)
 	defer cancel()
-	//nolint:gosec // G204: fixed arguments; running the Docker CLI is the test.
 	cmd := exec.CommandContext(ctx, "docker", "compose",
 		"--project-directory", "infra/compose",
 		"-f", "infra/compose/compose.yaml", "-f", overlayFile,

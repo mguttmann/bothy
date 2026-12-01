@@ -125,7 +125,7 @@ func (p *faultProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The upstream is the server of the case on 127.0.0.1, set by the conductor.
-	out, err := http.NewRequestWithContext(r.Context(), r.Method, up.Scheme+"://"+up.Host+r.URL.RequestURI(), bytes.NewReader(body)) //nolint:gosec // G704: loopback upstream of the test
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, up.Scheme+"://"+up.Host+r.URL.RequestURI(), bytes.NewReader(body))
 	if err != nil {
 		http.Error(w, "proxy: request", http.StatusBadGateway)
 		return
@@ -133,7 +133,7 @@ func (p *faultProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	out.Header = r.Header.Clone()
 	out.Host = r.Host
 	out.ContentLength = int64(len(body))
-	resp, err := p.client.Do(out) //nolint:gosec // G704: the loopback client of egress, upstream of the test
+	resp, err := p.client.Do(out)
 	if err != nil {
 		http.Error(w, "proxy: upstream", http.StatusBadGateway)
 		return

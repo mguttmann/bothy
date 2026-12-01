@@ -36,7 +36,7 @@ func consoleBuildDir(t *testing.T) string {
 		script, filepath.Join(repoRoot, "docs/api/openapi.yaml"),
 		filepath.Join(repoRoot, "services/server/VERSION"), filepath.Join(dir, "version.json"),
 	}
-	cmd := exec.CommandContext(t.Context(), "sh", args...) //nolint:gosec // G204: no input from outside the test
+	cmd := exec.CommandContext(t.Context(), "sh", args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("version_json.sh: %v: %s", err, out)
 	}

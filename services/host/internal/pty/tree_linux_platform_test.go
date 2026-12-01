@@ -93,7 +93,7 @@ func TestSessionCgroup(t *testing.T) {
 // cgroupPIDs reads cgroup.procs of dir.
 func cgroupPIDs(t *testing.T, dir string) []int {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(dir, "cgroup.procs")) //nolint:gosec // a cgroup of this test
+	raw, err := os.ReadFile(filepath.Join(dir, "cgroup.procs"))
 	if err != nil {
 		t.Fatalf("read cgroup.procs: %v", err)
 	}
@@ -116,7 +116,6 @@ func runInDelegatedScope(t *testing.T) {
 		t.Fatal("no delegated cgroup: the own cgroup is not writable and systemd-run is missing; " +
 			"run the tests inside a cgroup delegated to the test user or on a host with a systemd user manager")
 	}
-	//nolint:gosec // systemd-run with the test binary itself
 	cmd := exec.CommandContext(t.Context(), run, "--user", "--scope", "-p", "Delegate=yes", "--quiet",
 		testBinary(t), "-test.run=^TestSessionCgroup$", "-test.count=1", "-test.v", inScopeMarker)
 	var out bytes.Buffer

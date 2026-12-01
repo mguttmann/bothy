@@ -473,6 +473,7 @@ def _credential_type() -> dict[str, Any]:
         "agent.anthropic_credentials.anthropic_route_is_oauth(base_url, credential, *, provider)"
     )
     try:
+        # Missing in other Hermes versions, reported below.
         from agent.anthropic_credentials import anthropic_route_is_oauth  # noqa: PLC0415
         from hermes_cli.runtime_provider import resolve_runtime_provider  # noqa: PLC0415
     except ImportError:

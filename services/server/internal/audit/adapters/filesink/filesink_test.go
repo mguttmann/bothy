@@ -50,7 +50,7 @@ func TestSinkWriteOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(root, inst.String(), fmt.Sprintf("%020d.jws", 42))
-	got, err := os.ReadFile(file) //nolint:gosec // G304: a file below t.TempDir
+	got, err := os.ReadFile(file)
 	if err != nil || string(got) != "aaa.bbb.ccc" {
 		t.Fatalf("file %q, %v", got, err)
 	}
@@ -66,7 +66,7 @@ func TestSinkWriteOnce(t *testing.T) {
 	if err := s.Put(ctx, app.SignedCheckpoint{Seq: 42, JWS: []byte("xxx.yyy.zzz")}); err == nil {
 		t.Error("other content for a stored seq was accepted")
 	}
-	if got, _ := os.ReadFile(file); string(got) != "aaa.bbb.ccc" { //nolint:gosec // G304: a file below t.TempDir
+	if got, _ := os.ReadFile(file); string(got) != "aaa.bbb.ccc" {
 		t.Errorf("the stored file changed to %q", got)
 	}
 	if err := s.Put(ctx, app.SignedCheckpoint{Seq: 7, JWS: []byte("d.e.f")}); err != nil {
@@ -104,11 +104,11 @@ func TestSinkConcurrentPut(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = s.Put(ctx, app.SignedCheckpoint{Seq: 1, JWS: []byte{'a' + byte(i)}}) //nolint:gosec // G115: i is below 8
+			errs[i] = s.Put(ctx, app.SignedCheckpoint{Seq: 1, JWS: []byte{'a' + byte(i)}})
 		}()
 	}
 	wg.Wait()
-	got, err := os.ReadFile(filepath.Join(root, inst.String(), fmt.Sprintf("%020d.jws", 1))) //nolint:gosec // G304: a file below t.TempDir
+	got, err := os.ReadFile(filepath.Join(root, inst.String(), fmt.Sprintf("%020d.jws", 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestSinkRefusesLinksAndWideModes(t *testing.T) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(dir, 0o777); err != nil { //nolint:gosec // G302: the test widens the mode on purpose
+	if err := os.Chmod(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Put(ctx, app.SignedCheckpoint{Seq: 1, JWS: []byte("a")}); err != nil {

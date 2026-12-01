@@ -85,7 +85,7 @@ func TestCorpus(t *testing.T) {
 			name := kind + "/" + filepath.Base(path)
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				raw, err := os.ReadFile(path) //nolint:gosec // a fixture path from the Glob of the corpus folder
+				raw, err := os.ReadFile(path)
 				if err != nil {
 					t.Fatal(err)
 				}

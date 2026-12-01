@@ -21,7 +21,7 @@ func fakeVersion(t *testing.T, out string, code int) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "pgbackrest")
 	script := "#!/bin/sh\n[ \"$1\" = version ] || exit 99\nprintf '%s\\n' '" + out + "'\nexit " + strconv.Itoa(code) + "\n"
-	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable.
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return bin
@@ -50,7 +50,7 @@ func TestVersionGuard(t *testing.T) {
 		{"reported below", []string{"--reported", "pgBackRest 2.59.1"}, false},
 		{"reported empty", []string{"--reported", ""}, false},
 	} {
-		out, err := exec.CommandContext(t.Context(), guard, tc.args...).CombinedOutput() //nolint:gosec // G204: test inputs.
+		out, err := exec.CommandContext(t.Context(), guard, tc.args...).CombinedOutput()
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: err %v, want ok %v; output %s", tc.name, err, tc.ok, out)
 		}

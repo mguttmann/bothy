@@ -100,7 +100,7 @@ func dropNull(v any) any {
 func TestNoNull_PropertyRandomValues(t *testing.T) {
 	t.Parallel()
 	prop := func(seed int64) bool {
-		r := rand.New(rand.NewSource(seed)) //nolint:gosec // test data, not security
+		r := rand.New(rand.NewSource(seed))
 		in := map[string]any{"root": randomValue(r, 0), "other": randomValue(r, 0)}
 		body, err := json.Marshal(in)
 		if err != nil {

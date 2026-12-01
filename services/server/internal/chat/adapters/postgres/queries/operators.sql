@@ -15,7 +15,7 @@ WHERE id = @id;
 
 -- name: TouchChannel :exec
 -- An inheriting channel whose effective operator changed with the default of its space: only the
--- version (04 "Zustellgarantie" point 3).
+-- version (04 "Delivery guarantee" point 3).
 UPDATE channels SET version = @version WHERE id = @id;
 
 -- name: LockInheritingChannels :many

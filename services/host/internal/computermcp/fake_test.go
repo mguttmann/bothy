@@ -264,7 +264,7 @@ func testImage(n int, seed byte) []byte {
 // okImage answers a with code ok and an image of n bytes in format.
 func okImage(a frame.Action, n int, format string) []frame.Frame {
 	return imageFrames(frame.Result{Seq: a.Seq, Code: "ok", Image: true, Width: 1280, Height: 800, ScaleID: 4,
-		App: frame.App{ID: "com.example.editor", Name: "Editor"}}, testImage(n, byte(a.Seq)), format) //nolint:gosec // G115: small test sequence numbers
+		App: frame.App{ID: "com.example.editor", Name: "Editor"}}, testImage(n, byte(a.Seq)), format)
 }
 
 // imageFrames returns cu_result, cu_image_begin, the chunks and cu_image_end.
@@ -305,7 +305,7 @@ type fakeRunner struct {
 func newFakeRunner(ctx context.Context, t *testing.T, host *fakeHost) *fakeRunner {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: the request folder of 27 10.2 is 0700
+	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	r := &fakeRunner{t: t, dir: dir, host: host, keys: map[string]noise.KeyPair{}, gens: map[string]int64{}}
@@ -345,7 +345,7 @@ func (r *fakeRunner) loop(ctx context.Context) {
 			if _, err := os.Stat(answer); err == nil {
 				continue
 			}
-			b, err := os.ReadFile(filepath.Join(r.dir, name)) //nolint:gosec // G304: a request file of the test folder
+			b, err := os.ReadFile(filepath.Join(r.dir, name))
 			if err != nil {
 				continue
 			}

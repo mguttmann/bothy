@@ -419,7 +419,7 @@ func (s *Service) record(ctx context.Context, id ids.ID, attrs auditing.Attrs) e
 	})
 }
 
-// noChange records a call without effect (06 section 2 "Ohne Wirkung") of operation op.
+// noChange records a call without effect (06 section 2 "No effect") of operation op.
 func (s *Service) noChange(ctx context.Context, id ids.ID, op, reason string) error {
 	return s.record(ctx, id, auditing.Attrs{
 		attrOperation: auditing.Code(op), attrReason: auditing.ReasonText(reason), attrNoChange: auditing.Bool(true),

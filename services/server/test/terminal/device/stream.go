@@ -128,7 +128,7 @@ func Dial(ctx context.Context, p DialParams) (*Stream, error) {
 		return nil, err
 	}
 	s.Hello = env.D
-	go s.read(validate) //nolint:gosec // G118: the reader lives as long as the stream, not as the dial context
+	go s.read(validate)
 	access, _ := p.Prover.Tokens()
 	htu := strings.TrimSuffix(p.Origin, "/") + p.StreamPath
 	frame, err := json.Marshal(map[string]any{"op": "identify", "d": map[string]any{

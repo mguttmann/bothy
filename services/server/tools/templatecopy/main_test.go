@@ -35,7 +35,7 @@ func TestCopyReplacesTheOutputWithTheTemplateFolders(t *testing.T) {
 	if code := run([]string{"-src", src, "-out", out}, &stderr); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
-	got, err := os.ReadFile(filepath.Join(out, "notes", "skills", "short", "SKILL.md")) //nolint:gosec // a file the test wrote
+	got, err := os.ReadFile(filepath.Join(out, "notes", "skills", "short", "SKILL.md"))
 	if err != nil || string(got) != "---\nname: short\n---\n" {
 		t.Fatalf("copy: %q, %v", got, err)
 	}
@@ -97,7 +97,7 @@ func TestCopyKeepsTheOutputOnAnError(t *testing.T) {
 	if err := Copy(src, out); err == nil {
 		t.Fatal("Copy = nil, want the link refused")
 	}
-	got, err := os.ReadFile(filepath.Join(out, "notes", "template.yaml")) //nolint:gosec // a file the test wrote
+	got, err := os.ReadFile(filepath.Join(out, "notes", "template.yaml"))
 	if err != nil || string(got) != "kept\n" {
 		t.Fatalf("output after the error: %q, %v", got, err)
 	}

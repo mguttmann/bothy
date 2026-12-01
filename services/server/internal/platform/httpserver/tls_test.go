@@ -202,7 +202,7 @@ func TestSECT17_TLS12And13(t *testing.T) {
 	chain, key := ca.leaf(t, leafOpts{serial: 2, host: "127.0.0.1"})
 	f := newTLSFixture(t, chain, key, "https://127.0.0.1:8443", slog.New(slog.DiscardHandler))
 	ln := f.listen(t, slog.New(slog.DiscardHandler))
-	st, err := handshake(t, ln.Addr().String(), &tls.Config{RootCAs: ca.pool, MaxVersion: tls.VersionTLS12}) //nolint:gosec // G402: SEC-T17 limits the client to TLS 1.2 on purpose.
+	st, err := handshake(t, ln.Addr().String(), &tls.Config{RootCAs: ca.pool, MaxVersion: tls.VersionTLS12})
 	if err != nil || st.Version != tls.VersionTLS12 {
 		t.Fatalf("TLS 1.2 client: version %x, error %v", st.Version, err)
 	}

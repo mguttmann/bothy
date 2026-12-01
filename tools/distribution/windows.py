@@ -128,6 +128,7 @@ def http_status(url: str) -> int:
     if not url.startswith("https://"):
         raise StepError(f"refusing a request to {url}")
     try:
+        # Only https addresses, checked above.
         with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310  # nosec B310
             return int(resp.status)
     except urllib.error.HTTPError as err:

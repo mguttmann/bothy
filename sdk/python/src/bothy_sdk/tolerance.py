@@ -19,7 +19,7 @@ What `install` establishes:
   as the first model whose payload happens to fit.
 * JSON ``null``: ``from_dict`` of every generated model drops members whose value is ``None``
   before the generated code runs, so a received ``null`` counts as an absent member
-  (docs/spec/06-api.md 2 "Kein null", ADR 0053).
+  (docs/spec/06-api.md 2 "No `null`", ADR 0053).
 * Unknown event type: ``EventPage.from_dict`` drops every item of ``events`` whose ``type`` is
   not in `KNOWN_EVENT_TYPES` before the generated code runs; the caller still advances with
   ``next_cursor`` (docs/spec/04-sync-protocol.md 7.4).

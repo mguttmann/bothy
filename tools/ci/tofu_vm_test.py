@@ -285,6 +285,7 @@ def cloud_image(arch: str, cache: Path = CACHE) -> Path:
     cache.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")
     print(f"tofu-vm-test: downloading {IMAGE_BASE}{name}")
+    # IMAGE_BASE is a fixed https URL.
     with urllib.request.urlopen(IMAGE_BASE + name, timeout=120) as resp, part.open("wb") as fh:  # noqa: S310  # nosec B310
         shutil.copyfileobj(resp, fh, 1 << 20)
     got = sha256_file(part)

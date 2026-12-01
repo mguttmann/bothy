@@ -191,7 +191,7 @@ func dial(t *testing.T, ctx context.Context, srv *httptest.Server, path string) 
 		t.Fatal(err)
 	}
 	codes := make(chan int, 1)
-	go func() { //nolint:gosec // G118: the reader lives as long as the connection, not as ctx
+	go func() {
 		for {
 			if _, _, err := ws.Read(context.Background()); err != nil {
 				var ce websocket.CloseError

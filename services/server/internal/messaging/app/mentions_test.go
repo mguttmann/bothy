@@ -317,7 +317,7 @@ func TestAZP5_CountUnreadRandomWorlds(t *testing.T) {
 	for _, seedValue := range []uint64{1, 7, 42} {
 		t.Run(strconv.FormatUint(seedValue, 10), func(t *testing.T) {
 			t.Parallel()
-			r := rand.New(rand.NewPCG(seedValue, seedValue^0x9e3779b97f4a7c15)) //nolint:gosec // G404: a seeded, repeatable test world, no secret
+			r := rand.New(rand.NewPCG(seedValue, seedValue^0x9e3779b97f4a7c15))
 			w := mw.New(t, subscribe)
 			people := []string{"alex", "sam", "robin"}
 			pid := map[string]ids.ID{}

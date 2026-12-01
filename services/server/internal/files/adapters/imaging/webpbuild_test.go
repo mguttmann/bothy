@@ -42,7 +42,7 @@ func (w *webpBitWriter) write(v uint32, bits uint) {
 
 // webpTestU32 converts a test size or index to uint32.
 func webpTestU32(n int) uint32 {
-	return uint32(n) //nolint:gosec // G115: test images and chunks are far below 4 GiB.
+	return uint32(n)
 }
 
 // webpSimpleCode is a VP8L "simple" prefix code of one or two 8-bit symbols, sorted ascending

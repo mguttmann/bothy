@@ -65,11 +65,11 @@ func ServerImage(ctx context.Context, d *Docker, root, tmp string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	version, err := os.ReadFile(filepath.Join(root, "services", "server", "VERSION")) //nolint:gosec // G304: a fixed file of the repository
+	version, err := os.ReadFile(filepath.Join(root, "services", "server", "VERSION"))
 	if err != nil {
 		return "", err
 	}
-	head, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "HEAD").Output() //nolint:gosec // G204: fixed program, the root of the repository
+	head, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "HEAD").Output()
 	if err != nil {
 		return "", fmt.Errorf("stack: git rev-parse HEAD: %w", err)
 	}
@@ -83,7 +83,7 @@ func ServerImage(ctx context.Context, d *Docker, root, tmp string) (string, erro
 		"--iidfile", iid, "."); err != nil {
 		return "", err
 	}
-	raw, err := os.ReadFile(iid) //nolint:gosec // G304: the iidfile of the build in the temp dir
+	raw, err := os.ReadFile(iid)
 	if err != nil {
 		return "", err
 	}
@@ -124,7 +124,7 @@ func HostImage(ctx context.Context, d *Docker, root string, warn io.Writer) (str
 // Errors: those of HostImage.
 func HostImageWith(ctx context.Context, d *Docker, root string, warn io.Writer, pkgs []string) (string, error) {
 	file := filepath.Join(root, HostDockerfile)
-	raw, err := os.ReadFile(file) //nolint:gosec // G304: a fixed file of the repository
+	raw, err := os.ReadFile(file)
 	if err != nil {
 		return "", err
 	}
@@ -211,7 +211,7 @@ func aptErrors(log []byte) string {
 
 // fileSHA256 returns the lowercase hex SHA-256 of the file at path.
 func fileSHA256(path string) (string, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: files of the repository or the temp dir
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}

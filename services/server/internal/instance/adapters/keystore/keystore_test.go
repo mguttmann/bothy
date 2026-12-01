@@ -84,7 +84,7 @@ func TestKeyStore_GenerateLoadRemove(t *testing.T) {
 	if fi.Mode().Perm() != 0o600 {
 		t.Errorf("key file mode %04o, want 0600", fi.Mode().Perm())
 	}
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own temp file.
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

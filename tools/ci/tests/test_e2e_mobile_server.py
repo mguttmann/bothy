@@ -181,6 +181,7 @@ ComposeLoader.add_constructor("!override", _plain)
 
 
 def _overlay() -> dict[str, Any]:
+    # ComposeLoader is a SafeLoader.
     data = yaml.load(OVERLAY.read_text(), Loader=ComposeLoader)  # noqa: S506
     assert isinstance(data, dict)
     return data

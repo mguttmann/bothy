@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Facts and verdicts of the six points of docs/spec/09-agenten.md 17.10.
+"""Facts and verdicts of the six points of docs/spec/09-agents.md 17.10.
 
 :func:`observe` computes, from the raw recordings of the scenarios, the facts of each point
 and whether its claim holds, so no verdict is written by hand. Facts hold only booleans,

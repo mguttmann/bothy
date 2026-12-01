@@ -16,10 +16,8 @@ import 'package:api_client/api_client.dart';
 String previewExample() {
   var dir = io.Directory.current.absolute;
   while (true) {
-    for (final name in ['07-permissions.md', '07-rechte.md']) {
-      final file = io.File('${dir.path}/docs/spec/$name');
-      if (file.existsSync()) return exampleOf(file.readAsStringSync());
-    }
+    final file = io.File('${dir.path}/docs/spec/07-permissions.md');
+    if (file.existsSync()) return exampleOf(file.readAsStringSync());
     if (dir.parent.path == dir.path) {
       throw StateError('no docs/spec/07 above the working directory');
     }

@@ -96,7 +96,7 @@ func TestClassify_ForeignMembersModel(t *testing.T) {
 	checkClassify(t, append(incoming.AlertmanagerMembers(), "routeLabels", "notification_reason"))
 	checkClassify(t, []string{"content_md", "colour"})
 	all := slices.Concat(incoming.NativeMembers(), incoming.AlertmanagerMembers(), foreignMembers)
-	r := rand.New(rand.NewPCG(20, 10)) //nolint:gosec // G404: reproducible test data from a fixed seed, not security
+	r := rand.New(rand.NewPCG(20, 10))
 	for range 5000 {
 		var present []string
 		for _, m := range all {

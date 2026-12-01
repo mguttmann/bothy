@@ -164,7 +164,7 @@ func ClientDataChallenge(credentialJSON []byte) (challenge string, ok bool) {
 }
 
 // ChallengeMatches reports whether the base64url challenge value hashes to stored under pepper
-// (HMAC-SHA-256 compared in constant time, 03 Grundsatz 9). The value is normalised to base64url
+// (HMAC-SHA-256 compared in constant time, 03 principle 9). The value is normalised to base64url
 // without padding first, because a client may add padding.
 func ChallengeMatches(pepper, stored []byte, challenge string) bool {
 	raw, err := decodeBase64URL(challenge)

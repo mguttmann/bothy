@@ -52,13 +52,11 @@ final class ShareSheetController extends ChangeNotifier {
   ShareSheetController({
     required this.files,
     required Future<List<ShareTarget>> Function() recent,
-    required Future<List<ShareTarget>> Function(String query) search,
+    required this._search,
     this.text = '',
-    InstanceLimits? limits,
+    this._limits,
     this.searchDelay = Duration.zero,
-  }) : _limits = limits, // ignore: prefer_initializing_formals
-       _loadRecent = recent,
-       _search = search; // ignore: prefer_initializing_formals
+  }) : _loadRecent = recent;
 
   /// The shared files in their order.
   final List<ShareFile> files;

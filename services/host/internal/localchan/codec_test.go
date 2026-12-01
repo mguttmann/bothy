@@ -15,7 +15,7 @@ import (
 )
 
 func raw(kind byte, body []byte) []byte {
-	b := binary.BigEndian.AppendUint32(nil, uint32(len(body)+1)) //nolint:gosec // small test values
+	b := binary.BigEndian.AppendUint32(nil, uint32(len(body)+1))
 	return append(append(b, kind), body...)
 }
 

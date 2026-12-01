@@ -105,7 +105,7 @@ func jpegExtraSegments(tb testing.TB, x jpegExtras) [][]byte {
 // testSegment returns one complete marker segment with its big-endian length.
 func testSegment(marker byte, payload []byte) []byte {
 	seg := []byte{0xFF, marker}
-	seg = binary.BigEndian.AppendUint16(seg, uint16(len(payload)+2)) //nolint:gosec // G115: test payloads are far below 64 KiB
+	seg = binary.BigEndian.AppendUint16(seg, uint16(len(payload)+2))
 	return append(seg, payload...)
 }
 
@@ -193,12 +193,12 @@ func layoutTIFF(ifd0, gps []tiffEntry, thumb []byte) []byte {
 		if len(e.value) <= 4 {
 			return append(out, append(e.value, make([]byte, 4-len(e.value))...)...)
 		}
-		out = le.AppendUint32(out, uint32(dataOff+len(data))) //nolint:gosec // G115: test offsets are tiny
+		out = le.AppendUint32(out, uint32(dataOff+len(data)))
 		data = append(data, e.value...)
 		return out
 	}
 	b := []byte("II\x2a\x00\x08\x00\x00\x00")
-	b = le.AppendUint16(b, uint16(n0)) //nolint:gosec // G115: a handful of entries
+	b = le.AppendUint16(b, uint16(n0))
 	for _, e := range ifd0 {
 		b = append(b, place(e)...)
 	}
@@ -206,9 +206,9 @@ func layoutTIFF(ifd0, gps []tiffEntry, thumb []byte) []byte {
 		b = le.AppendUint32(b, 0)
 		return append(b, data...)
 	}
-	b = append(b, place(tiffEntry{tag: 0x8825, typ: 4, count: 1, value: le.AppendUint32(nil, uint32(gpsOff))})...) //nolint:gosec // G115: tiny offset
-	b = le.AppendUint32(b, uint32(ifd1Off))                                                                        //nolint:gosec // G115: tiny offset
-	b = le.AppendUint16(b, uint16(len(gps)))                                                                       //nolint:gosec // G115: tiny count
+	b = append(b, place(tiffEntry{tag: 0x8825, typ: 4, count: 1, value: le.AppendUint32(nil, uint32(gpsOff))})...)
+	b = le.AppendUint32(b, uint32(ifd1Off))
+	b = le.AppendUint16(b, uint16(len(gps)))
 	for _, e := range gps {
 		b = append(b, place(e)...)
 	}
@@ -216,8 +216,8 @@ func layoutTIFF(ifd0, gps []tiffEntry, thumb []byte) []byte {
 	// Every out-of-line value is placed now; the thumbnail follows them.
 	thumbOff := dataOff + len(data)
 	b = le.AppendUint16(b, 2)
-	b = append(b, place(tiffEntry{tag: 0x0201, typ: 4, count: 1, value: le.AppendUint32(nil, uint32(thumbOff))})...)   //nolint:gosec // G115: tiny offset
-	b = append(b, place(tiffEntry{tag: 0x0202, typ: 4, count: 1, value: le.AppendUint32(nil, uint32(len(thumb)))})...) //nolint:gosec // G115: tiny thumbnail
+	b = append(b, place(tiffEntry{tag: 0x0201, typ: 4, count: 1, value: le.AppendUint32(nil, uint32(thumbOff))})...)
+	b = append(b, place(tiffEntry{tag: 0x0202, typ: 4, count: 1, value: le.AppendUint32(nil, uint32(len(thumb)))})...)
 	b = le.AppendUint32(b, 0)
 	b = append(b, data...)
 	return append(b, thumb...)
@@ -317,7 +317,7 @@ func syntheticICC(colourSpace string, size int) []byte {
 		p[i] = filler
 		filler += 7
 	}
-	binary.BigEndian.PutUint32(p[0:], uint32(size)) //nolint:gosec // G115: test sizes are far below 4 GiB
+	binary.BigEndian.PutUint32(p[0:], uint32(size))
 	copy(p[4:8], "none")
 	binary.BigEndian.PutUint32(p[8:], 0x04300000)
 	copy(p[12:16], "mntr")

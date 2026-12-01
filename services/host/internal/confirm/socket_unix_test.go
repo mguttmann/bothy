@@ -76,10 +76,10 @@ func TestListenStaleSocketNotRemovable(t *testing.T) {
 	}
 	stale.(*net.UnixListener).SetUnlinkOnClose(false)
 	_ = stale.Close()
-	if err := os.Chmod(dir, 0o500); err != nil { //nolint:gosec // a read-only test folder, so the stale socket cannot be removed
+	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // the test folder writable again for its removal
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	if l, err := Listen(path); err == nil {
 		_ = l.Close()
 		t.Fatal("Listen succeeded although the stale socket could not be removed")

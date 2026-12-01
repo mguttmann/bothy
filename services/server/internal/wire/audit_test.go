@@ -124,8 +124,8 @@ func TestAuditChain_ConcurrentWritersGapless(t *testing.T) {
 			defer wg.Done()
 			ctx := reqmeta.WithCorrelationID(person(), fmt.Sprintf("4bf92f35-77b3-4da6-a3ce-%012d", w))
 			for range unitsEach {
-				k := 1 + rand.IntN(3)         //nolint:gosec // test spread
-				rollback := rand.IntN(3) == 0 //nolint:gosec // test spread
+				k := 1 + rand.IntN(3)
+				rollback := rand.IntN(3) == 0
 				err := e.audit.UoW().Do(ctx, func(ctx context.Context) error {
 					for i := range k {
 						if err := e.audit.Recorder().Record(ctx, auditing.Entry{

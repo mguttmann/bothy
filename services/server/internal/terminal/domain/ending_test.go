@@ -118,7 +118,7 @@ func migrationReasons(t *testing.T) []string {
 	}
 	quoted := regexp.MustCompile(`'([a-z0-9_]+)'`)
 	for _, f := range files {
-		b, err := os.ReadFile(f) //nolint:gosec // G304: a migration file of the repository found by the glob above
+		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}

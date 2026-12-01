@@ -411,13 +411,12 @@ func buildServerBinary(t *testing.T) string {
 	}
 	dir := t.TempDir()
 	// The build ends with the test; no own time limit (a slow runner may need longer than Patience).
-	//nolint:gosec // G204: the Go toolchain of this test run builds this repository's command.
 	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", filepath.Join(dir, "bothy"), "../../cmd/bothy")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+goarch) //nolint:forbidigo // the toolchain's environment
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build ./cmd/bothy: %v\n%s", err, out)
 	}
-	if err := os.Chmod(dir, 0o755); err != nil { //nolint:gosec // G302: the container user 999 reads the binary.
+	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -426,10 +425,10 @@ func buildServerBinary(t *testing.T) string {
 // writeFile writes content to path with mode 0644, creating the parent directories.
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: test input read by containers.
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil { //nolint:gosec // G306: test input read by containers.
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

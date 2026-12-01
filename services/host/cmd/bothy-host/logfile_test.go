@@ -26,7 +26,7 @@ func TestRunKeepsItsLogOnMacOSAndWindows(t *testing.T) {
 			t.Fatalf("%s: run: %d %q", goos, code, stderr)
 		}
 		p := filepath.Join(f.state, state.LogFile)
-		b, err := os.ReadFile(p) //nolint:gosec // the log file of the fake in the test folder
+		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatalf("%s: %v", goos, err)
 		}
@@ -86,7 +86,7 @@ func TestLogFileStartsAnewAtItsBound(t *testing.T) {
 		}
 	}
 	read := func(p string) string {
-		b, err := os.ReadFile(p) //nolint:gosec // a file of the test folder
+		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}

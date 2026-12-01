@@ -214,7 +214,7 @@ func TestOpenChecksRoot(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(loose, ".tmp"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(loose, ".tmp"), 0o777); err != nil { //nolint:gosec // G302: the case under test is a too open .tmp
+	if err := os.Chmod(filepath.Join(loose, ".tmp"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	check(".tmp mode 0777", loose)
@@ -233,7 +233,7 @@ func TestKeyMapsToPathBelowRoot(t *testing.T) {
 	id := ids.MustParse("0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b")
 	key := origKey(t, id)
 	putBytes(t, s, key, []byte("hello"))
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(key))) //nolint:gosec // G304: a path below the test's own TempDir
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(key)))
 	if err != nil || string(data) != "hello" {
 		t.Fatalf("file at <root>/<key> = %q, %v", data, err)
 	}
@@ -296,7 +296,7 @@ func TestTraversalKeysTouchNothing(t *testing.T) {
 				}
 			}
 		}
-		data, err := os.ReadFile(canary) //nolint:gosec // G304: the canary in the test's own TempDir
+		data, err := os.ReadFile(canary)
 		info, err2 := os.Stat(canary)
 		if err != nil || err2 != nil || string(data) != "canary" || !info.ModTime().Equal(old) {
 			t.Errorf("%s: canary changed: %q %v %v", phase, data, err, err2)
@@ -394,7 +394,7 @@ func TestNoSymbolicLinkFollowed(t *testing.T) {
 				t.Errorf("%s: %s err = %v, want a storage failure", name, op, err)
 			}
 		}
-		data, err := os.ReadFile(canary) //nolint:gosec // G304: the canary in the test's own TempDir
+		data, err := os.ReadFile(canary)
 		if err != nil || string(data) != "canary" {
 			t.Errorf("%s: canary = %q, %v", name, data, err)
 			writeCanary()

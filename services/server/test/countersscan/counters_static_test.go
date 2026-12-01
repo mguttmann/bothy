@@ -225,7 +225,7 @@ func exportImporter(t *testing.T, fset *token.FileSet, flags, paths []string) ty
 		if file == "" {
 			return nil, fmt.Errorf("no export data for import %q", path)
 		}
-		return os.Open(file) //nolint:gosec // G304: the path is an export file go list reported for this build
+		return os.Open(file)
 	})
 }
 

@@ -3,7 +3,7 @@
 // Package terminalworld is the HTTP test world of the host records of M2-39: PostgreSQL 18 through
 // pgtest with the real identity, authz, audit, sync, instance and terminal modules behind the HTTP
 // chain with response validation, a fake clock and the people, group, hosts and grants of the
-// brief. Only tests import it; it lives under services/server/test (test code, 02 "Code-Layout").
+// brief. Only tests import it; it lives under services/server/test (test code, 02 "Code layout").
 package terminalworld
 
 import (

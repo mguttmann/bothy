@@ -23,7 +23,7 @@ func TestHD6WithFakeClaude(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin", "claude")
 	logFile := filepath.Join(dir, "starts.log")
-	build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", "-X main.startLog="+logFile, "-o", bin, "./testdata/fakeclaude") //nolint:gosec // the test builds its fake
+	build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", "-X main.startLog="+logFile, "-o", bin, "./testdata/fakeclaude")
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build fakeclaude: %v\n%s", err, out)
@@ -68,7 +68,7 @@ func TestHD6WithFakeClaude(t *testing.T) {
 	if got := checkLLM(context.Background(), env, req); !got.Unknown {
 		t.Errorf("hang: %+v", got)
 	}
-	b, _ := os.ReadFile(logFile) //nolint:gosec // the log of this test
+	b, _ := os.ReadFile(logFile)
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		if line != bin {
 			t.Errorf("started %q", line)

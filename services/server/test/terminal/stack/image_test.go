@@ -39,7 +39,7 @@ esac
 exit 0
 `
 	bin = filepath.Join(dir, "docker")
-	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return bin, log
@@ -63,15 +63,15 @@ func TestServerImageBuildArgs(t *testing.T) {
 	if tag != "termsuite-server:0123456789ab" {
 		t.Errorf("tag = %q, want termsuite-server:0123456789ab", tag)
 	}
-	version, err := os.ReadFile(filepath.Join(root, "services/server/VERSION")) //nolint:gosec // G304: a fixed file of the repository
+	version, err := os.ReadFile(filepath.Join(root, "services/server/VERSION"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	head, err := exec.CommandContext(t.Context(), "git", "-C", root, "rev-parse", "HEAD").Output() //nolint:gosec // G204: fixed program, the repository root
+	head, err := exec.CommandContext(t.Context(), "git", "-C", root, "rev-parse", "HEAD").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	calls, err := os.ReadFile(log) //nolint:gosec // G304: the log of the fake in a temp dir
+	calls, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestHostImageTag(t *testing.T) {
 	if tag != "termsuite-host:"+sum[:12] {
 		t.Errorf("tag = %q, want termsuite-host:%s", tag, sum[:12])
 	}
-	calls, err := os.ReadFile(log) //nolint:gosec // G304: the log of the fake in a temp dir
+	calls, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func hostImageCase(t *testing.T, files ...string) (calls, warn string) {
 	if _, err := HostImage(t.Context(), &Docker{Bin: bin, Env: []string{"PATH=/usr/bin:/bin"}}, root, &w); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(log) //nolint:gosec // G304: the log of the fake in a temp dir
+	raw, _ := os.ReadFile(log)
 	return string(raw), w.String()
 }
 
@@ -196,7 +196,7 @@ esac
 exit 0
 `
 	bin := filepath.Join(dir, "docker")
-	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	_, err = HostImage(t.Context(), &Docker{Bin: bin, Env: []string{"PATH=/usr/bin:/bin"}}, root, io.Discard)
@@ -245,7 +245,7 @@ func TestHostImageWithPackages(t *testing.T) {
 	if err != nil || again != tag {
 		t.Errorf("the tag is not stable: %q then %q (%v)", tag, again, err)
 	}
-	calls, err := os.ReadFile(log) //nolint:gosec // G304: the log of the fake in a temp dir
+	calls, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}

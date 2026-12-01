@@ -237,7 +237,7 @@ func startAs(t *testing.T, user string, args ...string) func() {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(f.Name()) })
-	cmd := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command", script) //nolint:gosec // commands of the suite
+	cmd := exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command", script)
 	cmd.Stdout, cmd.Stderr = f, f
 	runErr := cmd.Run()
 	_ = f.Close()
@@ -273,7 +273,7 @@ func serviceLog() (string, bool) { return "", false }
 // openForAll creates p, if missing, and lets the group Users modify it: the start log, which
 // every session user's fake claude appends to.
 func openForAll(p string) error {
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o666) //nolint:gosec // G302, G304: the start log every session user appends to
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o666)
 	if err != nil {
 		return err
 	}

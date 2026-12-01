@@ -238,11 +238,11 @@ func TestAlertStub_RecordsAndServesMetric(t *testing.T) {
 	if s := post("/other", `{}`); s != http.StatusNotFound {
 		t.Fatalf("other %d", s)
 	}
-	b, err := os.ReadFile(filepath.Join(out, "oncall.jsonl")) //nolint:gosec // G304: a fixed name in t.TempDir()
+	b, err := os.ReadFile(filepath.Join(out, "oncall.jsonl"))
 	if err != nil || string(b) != "{\"status\":\"firing\"}\n" {
 		t.Fatalf("oncall.jsonl %q %v", b, err)
 	}
-	hb, _ := os.ReadFile(filepath.Join(out, "heartbeat.jsonl")) //nolint:gosec // G304: a fixed name in t.TempDir()
+	hb, _ := os.ReadFile(filepath.Join(out, "heartbeat.jsonl"))
 	if string(hb) != "{\"a\":1}\n" {
 		t.Fatalf("heartbeat.jsonl %q", hb)
 	}

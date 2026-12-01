@@ -81,7 +81,7 @@ func newEnv(t *testing.T, opts oidctest.Options, conf map[string]any, sec secret
 
 // basicConf is a client_secret_basic configuration with the test's secret reference.
 func basicConf() map[string]any {
-	return map[string]any{"client_id": "chat", "client_auth": "client_secret_basic", "client_secret_ref": "env:BOTHY_IDP_S"} //nolint:gosec // G101: a reference, no secret
+	return map[string]any{"client_id": "chat", "client_auth": "client_secret_basic", "client_secret_ref": "env:BOTHY_IDP_S"}
 }
 
 // withTenants adds allowed_tenant_ids to conf.
@@ -114,7 +114,7 @@ const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 func TestOIDCClientAuth_SecretBasic(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, oidctest.Options{ClientID: "chat", Secret: "EXAMPLE secret:1"},
-		map[string]any{"client_id": "chat", "client_auth": "client_secret_basic", "client_secret_ref": "env:BOTHY_IDP_SECRET"}, //nolint:gosec // G101: a reference, no secret
+		map[string]any{"client_id": "chat", "client_auth": "client_secret_basic", "client_secret_ref": "env:BOTHY_IDP_SECRET"},
 		secrets{"env:BOTHY_IDP_SECRET": []byte("EXAMPLE secret:1\n")}, true)
 	e.idp.NextLogin(oidctest.Login{Subject: "alex-sub"})
 	claims, err := e.client.ExchangeCode(context.Background(), e.id, e.code(t, "n1"), verifier, callback)

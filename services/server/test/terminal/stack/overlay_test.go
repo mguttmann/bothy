@@ -141,7 +141,7 @@ func renderConfig(t *testing.T, root string, p Profile) composeConfig {
 // checkOverlayKeys fails when an overlay sets a key of an installation service outside allowed.
 func checkOverlayKeys(t *testing.T, path string, allowed map[string][]string) {
 	t.Helper()
-	b, err := os.ReadFile(path) //nolint:gosec // G304: an overlay of the repository
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

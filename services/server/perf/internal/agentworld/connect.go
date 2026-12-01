@@ -102,7 +102,7 @@ func (w *World) ConnectViewers(tb testing.TB) ([]*Watcher, error) {
 			return fmt.Errorf("viewer %d: %w", i+1, err)
 		}
 		v := &Watcher{g: g, done: make(chan struct{}), changed: make(chan struct{})}
-		go v.read() //nolint:gosec // G118: the reader lives as long as the connection
+		go v.read()
 		tb.Cleanup(v.Stop)
 		out[i] = v
 		return nil

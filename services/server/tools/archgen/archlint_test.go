@@ -79,7 +79,6 @@ func lintEdited(t *testing.T, dir string, edit func(config string) string) (code
 		t.Fatal(err)
 	}
 
-	//nolint:gosec // G204: the binary is the pinned go-arch-lint that make test names in GO_ARCH_LINT; running it is the test.
 	cmd := exec.CommandContext(t.Context(), bin, "check", "--project-path", dir,
 		"--arch-file", ".go-arch-lint.yml", "--output-color=false")
 	cmd.Dir = dir

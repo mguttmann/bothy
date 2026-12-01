@@ -288,7 +288,7 @@ class UnixEndpoint(Endpoint):
         self._server.listen(1)
         self._conn: socket.socket | None = None
 
-    def accept(self, wait: float) -> None:  # noqa: D102
+    def accept(self, wait: float) -> None:  # noqa: D102 - documented on Endpoint
         self._server.settimeout(wait)
         try:
             self._conn, _ = self._server.accept()
@@ -296,7 +296,7 @@ class UnixEndpoint(Endpoint):
             raise ProbeError("the helper did not connect") from err
         self._conn.settimeout(ANSWER_WAIT)
 
-    def read(self, n: int) -> bytes:  # noqa: D102
+    def read(self, n: int) -> bytes:  # noqa: D102 - documented on Endpoint
         if self._conn is None:
             raise ProbeError("not connected")
         try:
@@ -304,12 +304,12 @@ class UnixEndpoint(Endpoint):
         except TimeoutError as err:
             raise ProbeError("no answer from the helper") from err
 
-    def write(self, data: bytes) -> None:  # noqa: D102
+    def write(self, data: bytes) -> None:  # noqa: D102 - documented on Endpoint
         if self._conn is None:
             raise ProbeError("not connected")
         self._conn.sendall(data)
 
-    def close(self) -> None:  # noqa: D102
+    def close(self) -> None:  # noqa: D102 - documented on Endpoint
         if self._conn is not None:
             self._conn.close()
         self._server.close()
@@ -370,14 +370,14 @@ class PipeEndpoint(Endpoint):
             raise ProbeError(f"{what}: {value}")
         return value
 
-    def accept(self, wait: float) -> None:  # noqa: D102
+    def accept(self, wait: float) -> None:  # noqa: D102 - documented on Endpoint
         self._timed(
             lambda: self._w.ConnectNamedPipe(self._handle, False),
             wait,
             "the helper did not connect",
         )
 
-    def read(self, n: int) -> bytes:  # noqa: D102
+    def read(self, n: int) -> bytes:  # noqa: D102 - documented on Endpoint
         try:
             data, _ = self._timed(
                 lambda: self._w.ReadFile(self._handle, n, False), ANSWER_WAIT, "no answer"
@@ -388,10 +388,10 @@ class PipeEndpoint(Endpoint):
             raise
         return bytes(data)
 
-    def write(self, data: bytes) -> None:  # noqa: D102
+    def write(self, data: bytes) -> None:  # noqa: D102 - documented on Endpoint
         self._w.WriteFile(self._handle, data, False)
 
-    def close(self) -> None:  # noqa: D102
+    def close(self) -> None:  # noqa: D102 - documented on Endpoint
         with contextlib.suppress(OSError):
             self._w.CloseHandle(self._handle)
 
@@ -688,7 +688,7 @@ def run_checks(helper: Path, result: Result, work: Path) -> None:
         s.switch_on(1)
         result.check("enable", True)
         pid = helper_pid(helper, proc)
-        windows = lambda: visible_windows(pid)  # noqa: E731
+        windows = lambda: visible_windows(pid)  # noqa: E731 - a callable the wait polls
         time.sleep(SETTLE * 2)
         window_check(result, "idle_shows_nothing", windows, want_any=False)
         session_id = str(uuid.uuid4())

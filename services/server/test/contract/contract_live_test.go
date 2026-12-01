@@ -66,7 +66,7 @@ func TestG7_SchemathesisAllEnabledOperations(t *testing.T) {
 	if extra := os.Getenv("CONTRACT_PYTEST_K"); extra != "" { //nolint:forbidigo // test input of a narrowed reproduction
 		args = append(args, "-k", extra)
 	}
-	cmd := exec.CommandContext(context.Background(), "uv", args...) //nolint:gosec // G702: fixed program, arguments from the test
+	cmd := exec.CommandContext(context.Background(), "uv", args...)
 	cmd.Dir = root
 	// uv needs PATH and HOME of the caller; the server itself reads nothing from it.
 	cmd.Env = append(os.Environ(), //nolint:forbidigo // environment of the uv subprocess, not server configuration

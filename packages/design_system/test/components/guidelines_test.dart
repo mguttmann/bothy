@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The Flutter accessibility guidelines for every core component in light and dark
-// (docs/spec/15-client-architektur.md 20): text contrast, the Android and iOS tap targets with
+// (docs/spec/15-client-architecture.md 20): text contrast, the Android and iOS tap targets with
 // the touch density and labeled tap targets.
 
 import 'dart:io';

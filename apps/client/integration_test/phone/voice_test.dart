@@ -56,6 +56,7 @@ Future<(VoiceRecorder Function(), bool)> _recorder({
       ? 'this platform has no phone recorder'
       : await _cannotRecord();
   if (why == null) return (RecordVoiceRecorder.new, true);
+  // The skip reason goes to the output of the test run.
   // ignore: avoid_print
   print('SKIP client voice-device: $why; the fake recorder stands in');
   return (fake, false);

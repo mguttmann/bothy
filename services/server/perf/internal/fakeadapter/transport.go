@@ -93,7 +93,7 @@ func DialGateway(ctx context.Context, tb testing.TB, c *harness.Client, publicUR
 		return nil, err
 	}
 	w := &wsConn{ws: ws, frames: make(chan Frame, frameBuffer)}
-	go w.read() //nolint:gosec // G118: the reader lives as long as the connection, not as ctx
+	go w.read()
 	return w, nil
 }
 

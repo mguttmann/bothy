@@ -57,7 +57,7 @@ func TestAZP5_PushOnlyReadableChannels(t *testing.T) {
 // azp5World runs one random world of TestAZP5_PushOnlyReadableChannels.
 func azp5World(t *testing.T, seed uint64) {
 	w := newWorld(t)
-	rnd := rand.New(rand.NewPCG(seed, seed^0x5eed)) //nolint:gosec // G404: a seeded generator keeps a failing world reproducible; no secret
+	rnd := rand.New(rand.NewPCG(seed, seed^0x5eed))
 	channels := []ids.ID{w.allgemein, w.eskalation, w.kampagnen, w.werkzeuge, w.notizen}
 	spaceOf := map[ids.ID]ids.ID{w.allgemein: w.support, w.eskalation: w.support, w.kampagnen: w.marketing, w.werkzeuge: w.engineering,
 		w.notizen: w.research}

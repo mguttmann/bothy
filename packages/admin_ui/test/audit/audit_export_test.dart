@@ -147,6 +147,7 @@ void main() {
       expect(rows, hasLength(5));
       expect(rows[3], contains('owner.add'));
       expect(target.closed, isTrue);
+      // The size of the fixture export goes to the output of the test run.
       // ignore: avoid_print
       print('CSV fixture export: ${target.bytes.length} bytes');
     });

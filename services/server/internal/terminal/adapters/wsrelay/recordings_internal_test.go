@@ -102,7 +102,7 @@ func TestServerFramesRecordingCurrent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := os.ReadFile(serverFrames) //nolint:gosec // G304: a fixed path of the repository's test data
+	got, err := os.ReadFile(serverFrames)
 	if err != nil {
 		t.Fatalf("%v (run with -update)", err)
 	}
@@ -125,7 +125,7 @@ type hostRecording struct {
 // CheckHostProof.
 func TestHostClientFramesValid(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(hostFrames) //nolint:gosec // G304: a fixed path of the repository's test data
+	raw, err := os.ReadFile(hostFrames)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -81,7 +81,7 @@ esac
 func writeExecutable(t *testing.T, path, script string) {
 	t.Helper()
 	syscall.ForkLock.Lock()
-	err := os.WriteFile(path, []byte(script), 0o700) //nolint:gosec // G306: the fake must be executable.
+	err := os.WriteFile(path, []byte(script), 0o700)
 	syscall.ForkLock.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func waitFile(t *testing.T, path string) string {
 	t.Helper()
 	var content string
 	testkit.Until(t, path+" with content", func() bool {
-		b, err := os.ReadFile(path) //nolint:gosec // G304: path from t.TempDir.
+		b, err := os.ReadFile(path)
 		content = strings.TrimSpace(string(b))
 		return err == nil && content != ""
 	})
@@ -200,7 +200,7 @@ func tlsMaterial(t *testing.T) string {
 	t.Cleanup(func() {
 		_ = filepath.WalkDir(target, func(path string, d os.DirEntry, err error) error {
 			if err == nil && d.IsDir() {
-				_ = os.Chmod(path, 0o700) //nolint:gosec // G302: the directory must be removable.
+				_ = os.Chmod(path, 0o700)
 			}
 			return nil
 		})
@@ -217,7 +217,7 @@ func tlsServer(t *testing.T, dir, caDir, host string) string {
 		t.Fatal(err)
 	}
 	pool := x509.NewCertPool()
-	pem, err := os.ReadFile(filepath.Join(caDir, "ca.crt")) //nolint:gosec // G304: path from t.TempDir.
+	pem, err := os.ReadFile(filepath.Join(caDir, "ca.crt"))
 	if err != nil || !pool.AppendCertsFromPEM(pem) {
 		t.Fatalf("CA: %v", err)
 	}

@@ -25,7 +25,7 @@ func TestEditKeepsTheOldFileWhenTheOwnerFails(t *testing.T) {
 	if err := RemoveSessionUser(p, "bothy-s-alex"); !errors.Is(err, want) {
 		t.Fatalf("edit: %v, want %v", err, want)
 	}
-	if got, err := os.ReadFile(p); err != nil || string(got) != string(body) { //nolint:gosec // G304: the file of the test
+	if got, err := os.ReadFile(p); err != nil || string(got) != string(body) {
 		t.Errorf("configuration after the failed edit: %q, %v", got, err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".config-*.tmp")); len(left) != 0 {

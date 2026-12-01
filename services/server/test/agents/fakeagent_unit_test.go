@@ -12,7 +12,7 @@ import (
 )
 
 // canaryCredential stands for an API token in the process tests.
-const canaryCredential = "bothy_agt_canarycanarycanarycanary0000" //nolint:gosec // G101: a canary that must never leak, no credential
+const canaryCredential = "bothy_agt_canarycanarycanarycanary0000"
 
 // TestFakeAgentProcess_CredentialsOnlyOnStdin: the credentials reach the process in hello over
 // stdin; its argv and environment hold none (brief Design note 6).

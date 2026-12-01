@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The golden matrix of the core components (docs/spec/15-client-architektur.md 20, brief
+// The golden matrix of the core components (docs/spec/15-client-architecture.md 20, brief
 // M4-07 Design note 8): one sheet per component with every state of its table, in light and
 // dark, in comfortable, compact and touch, at text scale 1 and 2, in German and English. One
 // file per sheet, density and theme keeps each file below repo.max_file_kb while no dimension

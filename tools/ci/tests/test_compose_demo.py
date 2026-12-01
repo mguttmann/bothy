@@ -58,6 +58,7 @@ def untag(value: Any) -> Any:
 
 def services() -> dict[str, Any]:
     text = DEMO_YAML.read_text(encoding="utf-8")
+    # ComposeLoader is a SafeLoader.
     data = yaml.load(text, Loader=ComposeLoader)["services"]  # noqa: S506
     assert isinstance(data, dict)
     return data

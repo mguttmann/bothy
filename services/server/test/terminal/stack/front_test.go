@@ -27,7 +27,7 @@ func TestFrontConfigRendering(t *testing.T) {
 	if err := RenderFront(root, dir, ModeSingle, timeouts); err != nil {
 		t.Fatal(err)
 	}
-	conf, err := os.ReadFile(filepath.Join(dir, "nginx.conf")) //nolint:gosec // G304: the rendered file in the temp dir
+	conf, err := os.ReadFile(filepath.Join(dir, "nginx.conf"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestFrontConfigRendering(t *testing.T) {
 // termsuite_rest of a routing file.
 func upstreams(t *testing.T, path string) [3]string {
 	t.Helper()
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the rendered file in the temp dir
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

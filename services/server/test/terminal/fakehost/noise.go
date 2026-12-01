@@ -122,8 +122,8 @@ func Prologue(session, host ids.ID) []byte {
 // sizeFrame encodes a frame of typ with columns and rows (big-endian, 2 bytes each).
 func sizeFrame(typ byte, cols, rows int) []byte {
 	b := []byte{typ, 0, 0, 0, 0}
-	binary.BigEndian.PutUint16(b[1:3], uint16(cols)) //nolint:gosec // G115: test sizes of 1 to 65535
-	binary.BigEndian.PutUint16(b[3:5], uint16(rows)) //nolint:gosec // G115: test sizes of 1 to 65535
+	binary.BigEndian.PutUint16(b[1:3], uint16(cols))
+	binary.BigEndian.PutUint16(b[3:5], uint16(rows))
 	return b
 }
 

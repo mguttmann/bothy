@@ -306,7 +306,7 @@ func openTree(t *testing.T, root string) {
 	t.Cleanup(func() {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err == nil && d.IsDir() {
-				_ = os.Chmod(path, 0o700) //nolint:gosec // G302: a directory needs the x bit to be emptied.
+				_ = os.Chmod(path, 0o700)
 			}
 			return nil
 		})
@@ -503,7 +503,7 @@ func TestSecretsExportCommand(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("bundle file: %v, %v; want mode 0600", info, err)
 	}
-	bundle, err := os.ReadFile(out) //nolint:gosec // G304: the path is the test's own temp file.
+	bundle, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +545,7 @@ func TestSecretsExportCommand(t *testing.T) {
 
 	// An existing output file is exit 1 and stays as it was.
 	code, stdout, stderr = runBothy(t, nil, "secrets", "export", "--from", from, "--age-recipient", recipient, "--output", out, "--signing-key-dir", keys)
-	after, readErr := os.ReadFile(out) //nolint:gosec // G304: the path is the test's own temp file.
+	after, readErr := os.ReadFile(out)
 	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "bothy secrets export: ") || strings.Count(stderr, "\n") != 1 ||
 		readErr != nil || !bytes.Equal(after, bundle) {
 		t.Errorf("existing output: exit %d, stdout %q, stderr %q, file unchanged %v", code, stdout, stderr, bytes.Equal(after, bundle))

@@ -388,7 +388,7 @@ func (s Step) WaitKeys() ([]string, error) {
 //
 // Errors: a decode error naming the field, or ErrScenario.
 func LoadScenario(path string) (*Scenario, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: a scenario file of the suite
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

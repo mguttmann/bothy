@@ -149,7 +149,7 @@ func (c *creds) Credentials(ctx context.Context, ref authz.CredentialRef) (authz
 // (Authorizer, rights hook with I1, Admin), agents, chat (structure source with served targets),
 // audit and sync modules behind the full HTTP chain with response validation against
 // openapi.yaml. No source is a fake; only the login is replaced by the test authenticator. The
-// structure is the world of 07 section 10 and 11.1 ("Beispiele", "Testmatrix"), built through
+// structure is the world of 07 section 10 and 11.1 ("Examples", "Test matrix"), built through
 // the API.
 type world struct {
 	t      *testing.T

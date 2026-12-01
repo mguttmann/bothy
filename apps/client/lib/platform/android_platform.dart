@@ -23,11 +23,8 @@ export '../src/generated/android_platform_api.g.dart' show AndroidPlatformApi;
 /// ```
 final class AndroidCustomTabsLogin extends BrowserSessionLogin {
   /// Creates the adapter over [api] for the build with [applicationId].
-  AndroidCustomTabsLogin({
-    required AndroidPlatformApi api,
-    required String applicationId,
-  }) : _api = api, // ignore: prefer_initializing_formals
-       super(appId: applicationId);
+  AndroidCustomTabsLogin({required this._api, required String applicationId})
+    : super(appId: applicationId);
 
   final AndroidPlatformApi _api;
 
@@ -43,11 +40,8 @@ final class AndroidCustomTabsLogin extends BrowserSessionLogin {
 /// `auth.webauthn_origins` (08 18), and the host serves the Digital Asset Links of the app.
 final class AndroidPasskeys extends DomainPasskeys {
   /// Creates the authenticator over [api] for [appLinksHost].
-  AndroidPasskeys({
-    required AndroidPlatformApi api,
-    required String appLinksHost,
-  }) : _api = api, // ignore: prefer_initializing_formals
-       super(domain: appLinksHost);
+  AndroidPasskeys({required this._api, required String appLinksHost})
+    : super(domain: appLinksHost);
 
   final AndroidPlatformApi _api;
 
