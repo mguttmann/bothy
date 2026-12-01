@@ -12,7 +12,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
-	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/authz"
@@ -101,9 +100,9 @@ type Deps struct {
 	Cursors Cursors
 	// Clock gives the time of a policy switch; nil means clock.System().
 	Clock clock.Clock
-	// Presence is the presence tracker of the process (M2-20): getAgent and listAgents show its
-	// presence, and the changes of the configured values notify it after the commit. nil shows the
-	// stored columns and notifies nothing.
+	// Presence is the presence tracker of the process (M2-20, package presence): getAgent and
+	// listAgents show its presence, and the changes of the configured values notify it after the
+	// commit.
 	Presence PresenceView
 	// Log receives the errors that do not fail a committed change; nil means slog.Default().
 	Log *slog.Logger
@@ -139,7 +138,7 @@ var _ agents.Agents = (*Service)(nil)
 // audit.reason_max_chars below 1 or a negative agents.hosted_token_ttl.
 func New(cfg Config, d Deps) (*Service, error) {
 	if d.Store == nil || d.Definitions == nil || d.Principals == nil || d.Directory == nil || d.Tokens == nil || d.Hosted == nil || d.Rights == nil || d.UoW == nil ||
-		d.Authorizer == nil || d.Audit == nil || d.Events == nil || d.Cursors == nil {
+		d.Authorizer == nil || d.Audit == nil || d.Events == nil || d.Cursors == nil || d.Presence == nil {
 		return nil, errors.New("agents: New needs every collaborator")
 	}
 	if cfg.PageSizeDefault < 1 || cfg.PageSizeMax < cfg.PageSizeDefault {
@@ -242,13 +241,9 @@ func (s *Service) view(ctx context.Context, rec domain.Agent) (agents.Agent, err
 	return s.agentView(rec, p), nil
 }
 
-// presence returns the presence of rec: from the tracker when one is bound (M2-20 ends the
-// placeholder of M1-63/3), otherwise from the stored columns.
+// presence returns the presence of rec from the tracker (M2-20 ends the placeholder of M1-63/3).
 func (s *Service) presence(rec domain.Agent) agents.PresenceStatus {
-	if s.d.Presence != nil {
-		return s.d.Presence.RecordStatus(rec)
-	}
-	return presence.RecordPresence(rec, s.d.Clock.Now(), 0, 0)
+	return s.d.Presence.RecordStatus(rec)
 }
 
 // agentView converts a record and its principal.
@@ -420,9 +415,6 @@ func agentRef(id ids.ID) txn.Ref { return txn.Ref{Kind: resourceAgent, ID: id} }
 // status of the agent out (M2-20 note 13) and shows the reassessed presence in out. A failure
 // only logs: the change is committed, and the next heartbeat reads the values again.
 func (s *Service) presenceChanged(ctx context.Context, out *agents.Agent) {
-	if s.d.Presence == nil {
-		return
-	}
 	s.notifyPresence(ctx, []ids.ID{out.ID})
 	if st, ok := s.d.Presence.Current(out.ID, out.Presence.LastHeartbeatAt, s.d.Clock.Now()); ok {
 		out.Presence = st
@@ -431,18 +423,13 @@ func (s *Service) presenceChanged(ctx context.Context, out *agents.Agent) {
 
 // notifyPresence tells the tracker about the committed change of the agents list.
 func (s *Service) notifyPresence(ctx context.Context, list []ids.ID) {
-	if s.d.Presence == nil || len(list) == 0 {
+	if len(list) == 0 {
 		return
 	}
 	if err := s.d.Presence.Changed(ctx, list); err != nil {
 		s.d.Log.LogAttrs(ctx, slog.LevelError, "agent presence not reassessed", slog.String(kit.LogKeyErrorType, errs.Type(err)))
 	}
 }
-
-// BindPresence binds the presence tracker of the process (internal/wire, before the routes serve):
-// from then on getAgent and listAgents show its presence and the changes of the configured values
-// notify it.
-func (s *Service) BindPresence(t PresenceView) { s.d.Presence = t }
 
 // Load reads the record id and authorizes act on it before it answers a missing agent (builtin.Records).
 func (s *Service) Load(ctx context.Context, a actor.Actor, act authorize.Action, id ids.ID) (domain.Agent, error) {

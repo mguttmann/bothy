@@ -6,7 +6,6 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/api/rest"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -15,9 +14,6 @@ import (
 // from agents.ProjectFolderList, which authorizes agent.project_folders.read. Errors pass to the problem
 // writer.
 func (h *Agents) ListAgentProjectFolders(ctx context.Context, req rest.ListAgentProjectFoldersRequestObject) (rest.ListAgentProjectFoldersResponseObject, error) {
-	if h.folders == nil {
-		return nil, errs.New(errs.CodeInternalError, "agents: no project folders bound")
-	}
 	f, err := h.folders.ProjectFolders(ctx, principal(ctx), ids.ID(req.AgentId))
 	if err != nil {
 		return nil, err

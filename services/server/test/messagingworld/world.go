@@ -24,7 +24,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
-	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -416,7 +415,12 @@ func (w *World) syncReads(so SyncOptions, pool *pg.Pool, uow *pg.UnitOfWork, az 
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	ag, err := wire.NewAgents(agentsrecords.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200, MaxConsumers: 16}, pool, uow, az, hook, writes, id, w.Clock, log)
+	agentsCfg := wire.DefaultAgentsConfigs()
+	agentsCfg.Agents.PageSizeDefault = 20
+	agentsCfg.Agents.PageSizeMax = 50
+	agentsCfg.Agents.ReasonMaxChars = 200
+	agentsCfg.Agents.MaxConsumers = 16
+	ag, err := wire.NewAgents(agentsCfg, pool, wire.AgentsDeps{UoW: uow, Authorizer: az, Rights: hook, Writes: writes, Identity: id, Clock: w.Clock, Log: log})
 	if err != nil {
 		w.t.Fatal(err)
 	}

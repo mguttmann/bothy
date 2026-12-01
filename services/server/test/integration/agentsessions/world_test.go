@@ -288,7 +288,9 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 	writes := wire.IdentityWrites{Audit: w.rec, Events: appender, Settings: settings.Admin, Flags: settings.Admin, Search: search}
 	w.id, err = wire.NewIdentity(identityConfig(t), pool, uow, w.az, writes, pepper, w.clk, log)
 	must(t, err)
-	ag, err := wire.NewAgents(withDefaults(t, wire.AgentsConfig, agentsrecords.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200}), pool, uow, w.az, hook, writes, w.id, w.clk, log)
+	agentsCfg := wire.DefaultAgentsConfigs()
+	agentsCfg.Agents = withDefaults(t, wire.AgentsConfig, agentsrecords.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200})
+	ag, err := wire.NewAgents(agentsCfg, pool, wire.AgentsDeps{UoW: uow, Authorizer: w.az, Rights: hook, Writes: writes, Identity: w.id, Clock: w.clk, Log: log})
 	must(t, err)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: uow, Authorizer: w.az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: structure, Hosts: hosts,

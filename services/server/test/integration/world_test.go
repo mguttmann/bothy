@@ -20,7 +20,6 @@ import (
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
 	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
-	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -279,11 +278,18 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		Measure: w.measure}
 	w.id, err = wire.NewIdentity(idConfig, pool, uow, w.az, writes, pepper, w.clk, log)
 	must(t, err)
-	ag, err := wire.NewAgents(agentsrecords.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: reasonMaxChars, MaxConsumers: 16, HostedTokenTTL: time.Hour}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
+	agentsCfg := wire.DefaultAgentsConfigs()
+	agentsCfg.Agents.PageSizeDefault = 20
+	agentsCfg.Agents.PageSizeMax = 50
+	agentsCfg.Agents.ReasonMaxChars = reasonMaxChars
+	agentsCfg.Agents.MaxConsumers = 16
+	agentsCfg.Agents.HostedTokenTTL = time.Hour
+	agentsCfg.Presence = presenceConfig
+	w.timers, w.pub = &fakeTimers{clk: w.clk}, &recPublisher{}
+	ag, err := wire.NewAgents(agentsCfg, pool, wire.AgentsDeps{UoW: uow, Authorizer: w.az, Rights: hook, Writes: writes, Identity: w.id, Clock: w.clk,
+		Timers: w.timers, Log: log})
 	must(t, err)
 	w.resolver.BindSwitch(ag.Switch)
-	w.timers, w.pub = &fakeTimers{clk: w.clk}, &recPublisher{}
-	must(t, ag.BindPresence(presenceConfig, pool, wire.PresenceDeps{UoW: uow, Authorizer: w.az, Audit: w.rec, Clock: w.clk, Timers: w.timers, Log: log}))
 	w.presence = ag.Presence
 	w.presence.BindPublisher(w.pub)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{

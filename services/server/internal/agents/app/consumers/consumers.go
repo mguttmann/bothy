@@ -5,10 +5,10 @@ package consumers
 import (
 	"context"
 	"errors"
-	gosync "sync"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/late"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -27,8 +27,8 @@ type Service struct {
 	// maxConsumers is agent.max_consumers.
 	maxConsumers int
 
-	mu   gosync.RWMutex
-	feed agents.ConsumerFeed
+	// feed is the source port of the REST operations (the gateway engine), bound by BindFeed.
+	feed *late.Port[agents.ConsumerFeed]
 }
 
 // Compile-time checks: the incoming ports.
@@ -38,7 +38,7 @@ var (
 )
 
 // New returns the consumer use cases over store and az. The feed of the REST operations
-// is set later with SetFeed, because the delivery engine of the gateway that implements it needs
+// is bound later with BindFeed, because the delivery engine of the gateway that implements it needs
 // these use cases first. maxConsumers is agent.max_consumers. Errors: a missing collaborator or a
 // maxConsumers below 1.
 func New(store Store, az authorize.Authorizer, maxConsumers int) (*Service, error) {
@@ -48,24 +48,23 @@ func New(store Store, az authorize.Authorizer, maxConsumers int) (*Service, erro
 	if maxConsumers < 1 {
 		return nil, errors.New("agents: agent.max_consumers must be positive")
 	}
-	return &Service{store: store, az: az, maxConsumers: maxConsumers}, nil
+	return &Service{store: store, az: az, maxConsumers: maxConsumers, feed: late.New[agents.ConsumerFeed]("agents consumer feed (gateway)")}, nil
 }
 
-// SetFeed binds the source port of the REST operations (the gateway engine, internal/wire).
-func (s *Service) SetFeed(f agents.ConsumerFeed) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.feed = f
-}
+// BindFeed binds the source port of the REST operations (the gateway engine, internal/wire).
+func (s *Service) BindFeed(f agents.ConsumerFeed) { s.feed.Bind(f) }
 
-// source returns the bound feed. Errors: internal before SetFeed.
+// CheckBound returns an error naming the feed while internal/wire has not bound it; the start of
+// the roles api and all fails with it (V3-74).
+func (s *Service) CheckBound() error { return late.Check(s.feed) }
+
+// source returns the bound feed. Errors: internal before BindFeed.
 func (s *Service) source() (agents.ConsumerFeed, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.feed == nil {
+	feed, ok := s.feed.Get()
+	if !ok {
 		return nil, errs.New(errs.CodeInternalError, "agents: no consumer feed bound")
 	}
-	return s.feed, nil
+	return feed, nil
 }
 
 // authorizeConsume authorizes agent.events.consume for the actor of ctx on itself and returns the

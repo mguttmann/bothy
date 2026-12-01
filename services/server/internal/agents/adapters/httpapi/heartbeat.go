@@ -5,28 +5,17 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 )
 
-// WithPresence binds the presence port, the project folders of the runners (M4-44) and
-// sync.heartbeat_interval, the interval_ms of HeartbeatAck (M2-20), and returns h.
-func (h *Agents) WithPresence(p agents.Presence, f agents.ProjectFolderList, interval time.Duration) *Agents {
-	h.presence, h.folders, h.interval = p, f, interval
-	return h
-}
-
 // SendHeartbeat implements rest.StrictServerInterface (POST /agents/me/heartbeat). The chain has
 // checked the body against the schema Heartbeat; the generated object is encoded again and handed
 // to agents.Presence, whose decoder is the only mapping of the wire form, so the gateway member
 // agent and this body take the same path (brief M2-20 note 1). Errors pass to the problem writer.
 func (h *Agents) SendHeartbeat(ctx context.Context, req rest.SendHeartbeatRequestObject) (rest.SendHeartbeatResponseObject, error) {
-	if h.presence == nil {
-		return nil, errs.New(errs.CodeInternalError, "agents: no presence bound")
-	}
 	if req.Body == nil {
 		return nil, errs.New(errs.CodeValidationFailed, "a body is required")
 	}

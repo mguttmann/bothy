@@ -14,7 +14,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/authzsource"
 	agentshttp "github.com/OWNER/bothy/services/server/internal/agents/adapters/httpapi"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
+	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -161,6 +163,7 @@ func newWorld(t *testing.T) *world {
 		Store: agentspg.NewRepository(pool), Definitions: agentspg.NewRepository(pool), Principals: w.id.Principals, Directory: identityapp.NewDirectory(repo), Tokens: w.id.Tokens,
 		Hosted: w.id.Tokens,
 		Rights: hook, UoW: uow, Authorizer: az, Audit: rec, Events: appender, Cursors: agentshttp.Cursors{}, Clock: clk,
+		Presence: storedPresence{clk: clk},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +174,20 @@ func newWorld(t *testing.T) *world {
 	w.id.Tokens.BindHostedAgents(w.facts)
 	return w
 }
+
+// storedPresence is the presence of a process that tracks no agent: every record shows its stored
+// columns as stored, and a change notifies nothing (the presence tests are in package presence).
+type storedPresence struct{ clk clock.Clock }
+
+func (p storedPresence) RecordStatus(rec domain.Agent) agents.PresenceStatus {
+	return presence.RecordPresence(rec, p.clk.Now(), 0, 0)
+}
+
+func (storedPresence) Current(ids.ID, time.Time, time.Time) (agents.PresenceStatus, bool) {
+	return agents.PresenceStatus{}, false
+}
+
+func (storedPresence) Changed(context.Context, []ids.ID) error { return nil }
 
 // testConfig is the configuration of the use cases: small pages and the definition limits of
 // docs/spec/26-builtin-agents.md 14 with a small instructions limit, so the tests reach it.

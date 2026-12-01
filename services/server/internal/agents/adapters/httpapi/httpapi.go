@@ -7,12 +7,13 @@
 //
 // Example:
 //
-//	h := httpapi.New(svc, consumers)
+//	h, err := httpapi.New(httpapi.Ports{Agents: svc, Hosting: svc, Consumers: consumers, ...})
 //	built, err := routes.Build(wire.Handlers{Agents: h}, wire.RouteOptions(), cat)
 package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -31,23 +32,57 @@ import (
 // getAgentDefinition, listAgentDefinitionVersions and putAgentDefinition (A1-02), and the template
 // catalogue listAgentTemplates (A1-06).
 type Agents struct {
-	agents    agents.Agents
-	consumers agents.ConsumerAPI
-	// presence and interval serve sendHeartbeat (M2-20, WithPresence).
+	agents     agents.Agents
+	hosting    agents.Hosting
+	triggerers agents.Triggerers
+	consumers  agents.ConsumerAPI
+	// presence and interval serve sendHeartbeat (M2-20), folders listAgentProjectFolders (M4-44).
 	presence agents.Presence
 	interval time.Duration
-	// folders serves listAgentProjectFolders (M4-44, WithPresence).
-	folders agents.ProjectFolderList
-	// definitions serves the definitions of built-in agents (A1-02, WithDefinitions).
+	folders  agents.ProjectFolderList
+	// definitions serves the definitions of built-in agents (A1-02).
 	definitions agents.Definitions
-	// templates serves listAgentTemplates (A1-06, WithTemplates).
+	// templates serves listAgentTemplates (A1-06).
 	templates agents.Templates
-	// triggerers serves getAgentTriggerers (WithTriggerers).
-	triggerers agents.Triggerers
 }
 
-// New returns the handlers over the use cases of the records a and of the consumers c.
-func New(a agents.Agents, c agents.ConsumerAPI) *Agents { return &Agents{agents: a, consumers: c} }
+// Ports are the use cases the handlers of Agents serve; every one is required, so a missing
+// binding fails the start instead of answering internal_error (V3-74).
+type Ports struct {
+	// Agents are the records (agents.Agents) and Hosting their hosting operations (A1-03).
+	Agents  agents.Agents
+	Hosting agents.Hosting
+	// Triggerers answers getAgentTriggerers.
+	Triggerers agents.Triggerers
+	// Consumers serves the consumer operations (M2-07).
+	Consumers agents.ConsumerAPI
+	// Presence serves sendHeartbeat and HeartbeatInterval is sync.heartbeat_interval, the
+	// interval_ms of HeartbeatAck (M2-20).
+	Presence          agents.Presence
+	HeartbeatInterval time.Duration
+	// ProjectFolders serves listAgentProjectFolders (M4-44).
+	ProjectFolders agents.ProjectFolderList
+	// Definitions serves the definitions of built-in agents (A1-02).
+	Definitions agents.Definitions
+	// Templates serves listAgentTemplates (A1-06).
+	Templates agents.Templates
+}
+
+// New returns the handlers over p. Errors: a missing port or a heartbeat interval that is not
+// positive.
+func New(p Ports) (*Agents, error) {
+	if p.Agents == nil || p.Hosting == nil || p.Triggerers == nil || p.Consumers == nil || p.Presence == nil ||
+		p.ProjectFolders == nil || p.Definitions == nil || p.Templates == nil {
+		return nil, errors.New("agents: the REST handlers need every port")
+	}
+	if p.HeartbeatInterval <= 0 {
+		return nil, errors.New("agents: the REST handlers need sync.heartbeat_interval")
+	}
+	return &Agents{
+		agents: p.Agents, hosting: p.Hosting, triggerers: p.Triggerers, consumers: p.Consumers, presence: p.Presence,
+		interval: p.HeartbeatInterval, folders: p.ProjectFolders, definitions: p.Definitions, templates: p.Templates,
+	}, nil
+}
 
 // Cursors is the codec of the list cursors (platform/httpserver), the outgoing port records.Cursors.
 type Cursors struct{}

@@ -8,11 +8,11 @@ import (
 	"errors"
 	"log/slog"
 	gosync "sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/late"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/interview"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -104,7 +104,7 @@ type Interviewer struct {
 	cfg     InterviewConfig
 	d       InterviewDeps
 	builder ids.ID
-	box     atomic.Pointer[interviewBox]
+	box     *late.Port[*interviewBox]
 
 	mu   gosync.Mutex
 	open map[ids.ID]*openInterview
@@ -128,7 +128,7 @@ func NewInterviewer(cfg InterviewConfig, d InterviewDeps) (*Interviewer, error) 
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
-	iv := &Interviewer{cfg: cfg, d: d, open: map[ids.ID]*openInterview{}}
+	iv := &Interviewer{cfg: cfg, d: d, open: map[ids.ID]*openInterview{}, box: late.New[*interviewBox]("agents interview relay (gateway)")}
 	if cfg.BuilderAgentID != "" {
 		id, err := ids.Parse(cfg.BuilderAgentID)
 		if err != nil {
@@ -152,9 +152,13 @@ func (iv *Interviewer) BindRelay(relay agents.InterviewRelay, after func(d time.
 			return t.C, func() { t.Stop() }
 		}
 	}
-	iv.box.Store(&interviewBox{relay: relay, after: after})
+	iv.box.Bind(&interviewBox{relay: relay, after: after})
 	return nil
 }
+
+// CheckBound returns an error naming the relay while internal/wire has not bound it; the start of
+// the roles api and all fails with it (V3-74).
+func (iv *Interviewer) CheckBound() error { return late.Check(iv.box) }
 
 // outcome is what one request ends with, for the answer, the audit entry and the log line.
 type outcome struct {
@@ -232,8 +236,8 @@ func (iv *Interviewer) ask(ctx context.Context, turns []interview.Turn, wantDraf
 	if err != nil {
 		return outcome{}, errs.Wrap(errs.CodeInternalError, err, "agents: the payload of agent.interview_requested")
 	}
-	box := iv.box.Load()
-	if box == nil {
+	box, ok := iv.box.Get()
+	if !ok {
 		return fallback(agents.FallbackBuilderOffline), nil
 	}
 	iv.sweep()

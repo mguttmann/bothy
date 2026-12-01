@@ -164,7 +164,7 @@ func newConsumerEnv(t *testing.T) consumerEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc.SetFeed(feed)
+	svc.BindFeed(feed)
 	id := ids.New()
 	return consumerEnv{svc: svc, store: store, az: az, feed: feed, id: id,
 		agent: actor.WithActor(context.Background(), actor.Actor{ID: id, Kind: actor.KindAgent}),

@@ -8,7 +8,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/idempotency"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
@@ -16,24 +15,10 @@ import (
 // The operations of the hosted agents (A1-03, docs/spec/26-builtin-agents.md 9): setAgentHost,
 // listHostedAgents and issueHostedAgentToken, over agents.Hosting of the use cases.
 
-// hosting returns the hosting port of the use cases; a use case set without it answers
-// internal_error.
-func (h *Agents) hosting() (agents.Hosting, error) {
-	x, ok := h.agents.(agents.Hosting)
-	if !ok {
-		return nil, errs.New(errs.CodeInternalError, "agents: no hosting bound")
-	}
-	return x, nil
-}
-
 // SetAgentHost implements rest.StrictServerInterface (PUT /agents/{agent_id}/host).
 func (h *Agents) SetAgentHost(ctx context.Context, req rest.SetAgentHostRequestObject) (rest.SetAgentHostResponseObject, error) {
-	x, err := h.hosting()
-	if err != nil {
-		return nil, err
-	}
 	b := req.Body
-	a, err := x.SetHost(ctx, principal(ctx), ids.ID(req.AgentId), agents.HostCmd{
+	a, err := h.hosting.SetHost(ctx, principal(ctx), ids.ID(req.AgentId), agents.HostCmd{
 		HostedBy: ids.ID(b.HostedBy), Reason: b.Reason, IfMatch: precondition(req.Params.IfMatch),
 	})
 	if err != nil {
@@ -44,10 +29,6 @@ func (h *Agents) SetAgentHost(ctx context.Context, req rest.SetAgentHostRequestO
 
 // ListHostedAgents implements rest.StrictServerInterface (GET /agents/me/hosted).
 func (h *Agents) ListHostedAgents(ctx context.Context, req rest.ListHostedAgentsRequestObject) (rest.ListHostedAgentsResponseObject, error) {
-	x, err := h.hosting()
-	if err != nil {
-		return nil, err
-	}
 	var p agents.Page
 	if req.Params.Cursor != nil {
 		p.Cursor = *req.Params.Cursor
@@ -55,7 +36,7 @@ func (h *Agents) ListHostedAgents(ctx context.Context, req rest.ListHostedAgents
 	if req.Params.Limit != nil {
 		p.Limit = *req.Params.Limit
 	}
-	page, err := x.ListHosted(ctx, principal(ctx), p)
+	page, err := h.hosting.ListHosted(ctx, principal(ctx), p)
 	if err != nil {
 		return nil, err
 	}
@@ -74,11 +55,7 @@ func (h *Agents) ListHostedAgents(ctx context.Context, req rest.ListHostedAgents
 // stage stores no part of it and a replay answers 409 one_time_secret (06 section 7, R-API-26).
 func (h *Agents) IssueHostedAgentToken(ctx context.Context, req rest.IssueHostedAgentTokenRequestObject) (rest.IssueHostedAgentTokenResponseObject, error) {
 	idempotency.MarkOneTimeSecret(ctx)
-	x, err := h.hosting()
-	if err != nil {
-		return nil, err
-	}
-	issued, err := x.IssueHostedToken(ctx, principal(ctx), ids.ID(req.AgentId))
+	issued, err := h.hosting.IssueHostedToken(ctx, principal(ctx), ids.ID(req.AgentId))
 	if err != nil {
 		return nil, err
 	}

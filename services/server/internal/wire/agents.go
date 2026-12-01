@@ -5,6 +5,7 @@ package wire
 import (
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/authzsource"
 	agentshttp "github.com/OWNER/bothy/services/server/internal/agents/adapters/httpapi"
@@ -55,9 +56,14 @@ func newAgentDirectory(pool *pg.Pool) authz.AgentDirectory {
 	return authzsource.New(agentspg.NewRepository(pool), identityapp.NewDirectory(identitypg.NewRepository(pool)))
 }
 
-// Agents is the agents module of the process (M1-51): the use cases of agents.Agents and the REST
-// handlers of the ten agent operations, and the consumer cursors with the three consumer operations
-// (M2-07).
+// Agents is the agents module of the process (V3-74: one package per subject area under
+// internal/agents/app): the records with their facts, trigger set and REST handlers, the
+// definitions, templates and interview of built-in agents, the presence tracker with the reports
+// of the runners, the consumer cursors and the command register. NewAgents builds everything but
+// the command register, whose chat facts exist only in the chat step (BindCommands). The ports
+// that exist only after the agents step are bound late (the readiness port of chat and the wait
+// reasons of runs into Reports, the publisher, the consumer feed and the interview relay of the
+// gateway); CheckBound fails the start while one is missing.
 type Agents struct {
 	// Service implements agents.Agents and agents.Hosting.
 	Service *agentsrecords.Service
@@ -71,11 +77,12 @@ type Agents struct {
 	Consumers *agentsconsumers.Service
 	// Handlers are the REST handlers.
 	Handlers *agentshttp.Agents
-	// Presence is the presence tracker of the process (M2-20, BindPresence); nil until bound.
+	// Presence is the presence tracker of the process (M2-20); the gateway binds its publisher
+	// (mountGateway).
 	Presence *agentspresence.Tracker
 	// Reports applies the reports of the runners in every heartbeat and answers
-	// listAgentProjectFolders (V3-74, BindPresence); nil until bound. The chat step binds the
-	// readiness port of chat and the wait reasons of runs into it (bindAgentReadiness).
+	// listAgentProjectFolders (V3-74). The chat step binds the readiness port of chat and the wait
+	// reasons of runs into it (bindAgentReadiness).
 	Reports *agentsreports.Service
 	// Switch implements authz.AgentPolicySwitch over Service (M2-21); the start steps bind it into
 	// the resolver of authz (AuthzAdmin.BindAgentPolicySwitch).
@@ -84,16 +91,55 @@ type Agents struct {
 	// BindCommands, which the chat step calls once chat exists.
 	Commands        *agentscommands.Service
 	CommandHandlers *agentshttp.Commands
-	// Interviewer is the interview of "New agent" (A1-07) and InterviewHandlers its REST handlers;
-	// nil until BindInterview. The gateway step binds its relay (bindInterviewRelay).
+	// Interviewer is the interview of "New agent" (A1-07) and InterviewHandlers its REST handlers.
+	// The gateway step binds its relay (bindInterviewRelay).
 	Interviewer       *agentsbuiltin.Interviewer
 	InterviewHandlers *agentshttp.Interview
-	// Templates is the template catalogue (A1-06); nil until BindTemplates.
+	// Templates is the template catalogue (A1-06).
 	Templates *agentsbuiltin.TemplateService
+}
 
-	// directory is the principal directory of the identity module (Identity.Directory), which
-	// BindPresence passes on.
-	directory *identityapp.Directory
+// AgentsConfigs are the configurations of the agents module: the records and the shared agents
+// keys (AgentsConfig), the presence (PresenceConfigFrom) and the interview (InterviewConfigFrom).
+type AgentsConfigs struct {
+	Agents    agentsrecords.Config
+	Presence  agentspresence.Config
+	Interview agentsbuiltin.InterviewConfig
+}
+
+// AgentsConfigsFrom binds the three configurations of the agents module. The error names the key
+// whose binding failed, never a value.
+func AgentsConfigsFrom(v *config.Values) (AgentsConfigs, error) {
+	var c AgentsConfigs
+	var err error
+	if c.Agents, err = AgentsConfig(v); err != nil {
+		return AgentsConfigs{}, err
+	}
+	if c.Presence, err = PresenceConfigFrom(v); err != nil {
+		return AgentsConfigs{}, err
+	}
+	if c.Interview, err = InterviewConfigFrom(v); err != nil {
+		return AgentsConfigs{}, err
+	}
+	return c, nil
+}
+
+// DefaultAgentsConfigs returns AgentsConfigs of the schema defaults, for tests that build the
+// module by hand instead of loading a configuration; TestAgentsConfigs_Defaults holds it equal to
+// the schema.
+func DefaultAgentsConfigs() AgentsConfigs {
+	return AgentsConfigs{
+		Agents: agentsrecords.Config{
+			PageSizeDefault: 50, PageSizeMax: 200, ReasonMaxChars: 500,
+			DefinitionInstructionsMaxBytes: 65536, DefinitionMaxSkills: 32, DefinitionSkillDescriptionMaxChars: 300,
+			DefinitionSkillBodyMaxBytes: 65536, DefinitionMaxSkillFiles: 8, DefinitionMaxMCPServers: 16, DefinitionMaxAllowedTools: 64,
+			DefinitionMaxCostUSDPerRun: 50, MCPStdioRunners: []string{"npx", "uvx"}, HostedTokenTTL: 24 * time.Hour, MaxConsumers: 16,
+		},
+		Presence: agentspresence.Config{
+			PresenceTimeout: 90 * time.Second, PersistInterval: 60 * time.Second, MismatchAlertAfter: 5 * time.Minute, HeartbeatInterval: 30 * time.Second,
+		},
+		Interview: agentsbuiltin.InterviewConfig{Timeout: 90 * time.Second, MaxTurns: 12, AnswerMaxChars: 4000, PayloadMax: 65536},
+	}
 }
 
 // InterviewConfigFrom binds the keys of the interview (agents.builder_agent_id,
@@ -105,51 +151,6 @@ func InterviewConfigFrom(v *config.Values) (agentsbuiltin.InterviewConfig, error
 		return agentsbuiltin.InterviewConfig{}, err
 	}
 	return c, nil
-}
-
-// InterviewDeps are the collaborators of the interview from the other steps of the start.
-type InterviewDeps struct {
-	UoW        txn.UnitOfWork
-	Authorizer authorize.Authorizer
-	Audit      auditing.Recorder
-	Clock      clock.Clock
-	Log        *slog.Logger
-	// Catalogue is the template catalogue of 26 7.4: the start passes the templates of
-	// BindTemplates (A1-06); nil sends an empty catalogue, so every drafted MCP server is refused.
-	Catalogue agentsbuiltin.CatalogueSource
-}
-
-// BindInterview builds the interview of the agents module (A1-07) with the definition limits of
-// the agents configuration and its REST handlers. Without agents.builder_agent_id every request
-// falls back with builder_not_configured. Errors: a missing collaborator, a builder id that is no
-// UUID or a limit below 1.
-func (ag *Agents) BindInterview(cfg agentsbuiltin.InterviewConfig, limits agentsrecords.Config, d InterviewDeps) error {
-	iv, err := agentsbuiltin.NewInterviewer(cfg, agentsbuiltin.InterviewDeps{
-		Authorizer: d.Authorizer, UoW: d.UoW, Audit: d.Audit, Clock: d.Clock, Log: d.Log, Limits: limits.DefinitionLimits(), Catalogue: d.Catalogue,
-	})
-	if err != nil {
-		return err
-	}
-	ag.Interviewer, ag.InterviewHandlers = iv, agentshttp.NewInterview(iv)
-	return nil
-}
-
-// BindTemplates reads the shipped templates and the private ones of agents.templates_dir once
-// (docs/spec/26-builtin-agents.md 7.2) and binds listAgentTemplates, authorized by az. A private
-// template with a taken slug or one that fails is skipped and logged on log. Errors: a shipped
-// template that fails and an agents.templates_dir that is no readable folder (the start stops).
-func (ag *Agents) BindTemplates(cfg agentsrecords.Config, az authorize.Authorizer, log *slog.Logger) error {
-	items, err := templatefs.Load(templates.FS(), cfg.TemplatesDir, cfg.DefinitionLimits(), log)
-	if err != nil {
-		return err
-	}
-	t, err := agentsbuiltin.NewTemplates(az, items)
-	if err != nil {
-		return err
-	}
-	ag.Templates = t
-	ag.Handlers.WithTemplates(t)
-	return nil
 }
 
 // CommandsConfig binds the keys of the command register (command.max_per_principal,
@@ -190,51 +191,148 @@ func (ag *Agents) BindCommands(cfg agentscommands.Config, pool *pg.Pool, d Comma
 	return nil
 }
 
-// NewAgents builds the agents module over pool with the unit of work uow, the Authorizer az, the
-// rights hook rights (it names agents as affected), the recorder and appender of w, the identity
-// module id (principal writer, directory, token revocation and the tokens of built-in agents,
-// whose createToken it answers which agents are built in), the clock (nil means
-// clock.System()) and log. It opens no connection. az must also answer the trigger set of an
-// agent (authorize.AgentTriggerers, getAgentTriggerers). Errors: a missing collaborator, an az
-// without that port or a page size the use cases refuse.
-func NewAgents(cfg agentsrecords.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize.Authorizer, rights authz.RightsChanges,
-	w IdentityWrites, id *Identity, clk clock.Clock, _ *slog.Logger) (*Agents, error) {
-	if id == nil || id.Principals == nil || id.Tokens == nil {
+// AgentsDeps are the collaborators of the agents module from the earlier steps of the start.
+type AgentsDeps struct {
+	// UoW runs every write; Authorizer decides every call and answers the trigger set of an agent
+	// (authorize.AgentTriggerers, getAgentTriggerers).
+	UoW        txn.UnitOfWork
+	Authorizer authorize.Authorizer
+	// Rights names agents as affected inside a rights change (the rights hook of authz).
+	Rights authz.RightsChanges
+	// Writes are the recorder, the appender and the measurement.
+	Writes IdentityWrites
+	// Identity is the identity module (principal writer, directory, token revocation and the
+	// tokens of built-in agents, whose createToken asks the facts which agents are built in).
+	Identity *Identity
+	// Clock nil means clock.System(); Timers nil means agentspresence.RealTimers; Log nil discards.
+	Clock  clock.Clock
+	Timers agentspresence.Timers
+	Log    *slog.Logger
+}
+
+// NewAgents builds the agents module over pool with cfg and d: the presence tracker and the
+// reports of the runners first, so the records take the presence at construction, then the
+// records, facts and trigger set, the definitions, the templates (the shipped ones and those of
+// agents.templates_dir, read once, docs/spec/26-builtin-agents.md 7.2; a private template with a
+// taken slug or one that fails is skipped and logged), the interview, the consumer cursors and the
+// REST handlers. It opens no connection. Errors: a missing collaborator, an Authorizer without the
+// trigger set, a value a use case refuses, a shipped template that fails and an
+// agents.templates_dir that is no readable folder.
+func NewAgents(cfg AgentsConfigs, pool *pg.Pool, d AgentsDeps) (*Agents, error) {
+	id, w, az := d.Identity, d.Writes, d.Authorizer
+	if id == nil || id.Principals == nil || id.Tokens == nil || id.Directory == nil {
 		return nil, errors.New("wire: the agents module needs the identity module")
 	}
-	tr, ok := az.(authorize.AgentTriggerers)
+	if d.UoW == nil || az == nil || w.Audit == nil {
+		return nil, errors.New("wire: the agents module needs the unit of work, the Authorizer and the recorder")
+	}
+	set, ok := az.(authorize.AgentTriggerers)
 	if !ok {
 		return nil, errors.New("wire: the Authorizer of agents does not answer the trigger set of an agent")
 	}
+	log := orDiscard(d.Log)
 	repo := agentspg.NewRepository(pool)
-	svc, err := agentsrecords.New(cfg, agentsrecords.Deps{
+	ag := &Agents{}
+	if err := ag.buildPresence(cfg.Presence, repo, d, log); err != nil {
+		return nil, err
+	}
+	svc, err := agentsrecords.New(cfg.Agents, agentsrecords.Deps{
 		Store: repo, Definitions: repo, Principals: id.Principals, Directory: id.Directory,
-		Tokens: id.Tokens, Hosted: id.Tokens, Rights: rights, UoW: uow, Authorizer: az, Audit: w.Audit, Events: w.Events,
-		Cursors: agentshttp.Cursors{}, Clock: clk, Measure: w.Measure,
+		Tokens: id.Tokens, Hosted: id.Tokens, Rights: d.Rights, UoW: d.UoW, Authorizer: az, Audit: w.Audit, Events: w.Events,
+		Cursors: agentshttp.Cursors{}, Clock: d.Clock, Measure: w.Measure, Presence: ag.Presence, Log: log,
 	})
 	if err != nil {
 		return nil, err
 	}
-	defs, err := agentsbuiltin.NewDefinitions(agentsbuiltin.DefinitionsConfig{PageSizeDefault: cfg.PageSizeDefault, PageSizeMax: cfg.PageSizeMax,
-		Limits: cfg.DefinitionLimits()}, agentsbuiltin.DefinitionsDeps{Records: svc, Store: repo, UoW: uow, Events: w.Events,
-		Cursors: agentshttp.Cursors{}, Clock: clk})
+	ag.Service, ag.Switch = svc, authzsource.NewSwitch(svc)
+	if ag.Facts, err = agentsrecords.NewFacts(repo, id.Directory); err != nil {
+		return nil, err
+	}
+	triggerers, err := agentsrecords.NewTriggerSet(az, set)
 	if err != nil {
 		return nil, err
 	}
-	facts, err := agentsrecords.NewFacts(repo, id.Directory)
-	if err != nil {
+	if err := ag.buildBuiltin(cfg, repo, d, log); err != nil {
 		return nil, err
 	}
-	triggerers, err := agentsrecords.NewTriggerSet(az, tr)
-	if err != nil {
+	if ag.Consumers, err = agentsconsumers.New(repo, az, cfg.Agents.MaxConsumers); err != nil {
 		return nil, err
 	}
-	cons, err := agentsconsumers.New(agentspg.NewRepository(pool), az, cfg.MaxConsumers)
-	if err != nil {
+	if ag.Handlers, err = agentshttp.New(agentshttp.Ports{
+		Agents: svc, Hosting: svc, Triggerers: triggerers, Consumers: ag.Consumers, Presence: ag.Presence,
+		HeartbeatInterval: cfg.Presence.HeartbeatInterval, ProjectFolders: ag.Reports, Definitions: ag.Definitions, Templates: ag.Templates,
+	}); err != nil {
 		return nil, err
 	}
 	// createToken asks the agents module whether an agent is built in (A1-03, 26 3.3 item 3).
-	id.Tokens.BindHostedAgents(facts)
-	return &Agents{Service: svc, Definitions: defs, Facts: facts, Consumers: cons, Handlers: agentshttp.New(svc, cons).WithDefinitions(defs).WithTriggerers(triggerers),
-		Switch: authzsource.NewSwitch(svc), directory: id.Directory}, nil
+	id.Tokens.BindHostedAgents(ag.Facts)
+	return ag, nil
+}
+
+// buildPresence builds the reports of the runners and the presence tracker (M2-20,
+// docs/DECISIONS.md D-M2-20-1). The stored presence and the reported project folders keep being
+// written in maintenance mode (M7-08, D-M7-08-9): they are runtime state of the connections, which
+// the next heartbeat replaces on a target, like the fencing column of ADR 0065 item 4.
+func (ag *Agents) buildPresence(cfg agentspresence.Config, repo *agentspg.Repository, d AgentsDeps, log *slog.Logger) error {
+	uow := txn.ExemptInMaintenance(d.UoW)
+	rp, err := agentsreports.New(agentsreports.Config{PersistInterval: cfg.PersistInterval},
+		agentsreports.Deps{Store: repo, UoW: uow, Authorizer: d.Authorizer})
+	if err != nil {
+		return err
+	}
+	tr, err := agentspresence.New(cfg, agentspresence.Deps{
+		Store: repo, Principals: d.Identity.Directory, UoW: uow, Authorizer: d.Authorizer, Audit: d.Writes.Audit, Reports: rp,
+		Clock: d.Clock, Timers: d.Timers, Log: log,
+	})
+	if err != nil {
+		return err
+	}
+	ag.Presence, ag.Reports = tr, rp
+	return nil
+}
+
+// buildBuiltin builds the definitions, the templates and the interview of built-in agents over the
+// records of ag (A1-02, A1-06, A1-07). Without agents.builder_agent_id every interview falls back
+// with builder_not_configured.
+func (ag *Agents) buildBuiltin(cfg AgentsConfigs, repo *agentspg.Repository, d AgentsDeps, log *slog.Logger) error {
+	limits := cfg.Agents.DefinitionLimits()
+	var err error
+	if ag.Definitions, err = agentsbuiltin.NewDefinitions(agentsbuiltin.DefinitionsConfig{PageSizeDefault: cfg.Agents.PageSizeDefault,
+		PageSizeMax: cfg.Agents.PageSizeMax, Limits: limits}, agentsbuiltin.DefinitionsDeps{Records: ag.Service, Store: repo, UoW: d.UoW,
+		Events: d.Writes.Events, Cursors: agentshttp.Cursors{}, Clock: d.Clock}); err != nil {
+		return err
+	}
+	items, err := templatefs.Load(templates.FS(), cfg.Agents.TemplatesDir, limits, log)
+	if err != nil {
+		return err
+	}
+	if ag.Templates, err = agentsbuiltin.NewTemplates(d.Authorizer, items); err != nil {
+		return err
+	}
+	if ag.Interviewer, err = agentsbuiltin.NewInterviewer(cfg.Interview, agentsbuiltin.InterviewDeps{
+		Authorizer: d.Authorizer, UoW: d.UoW, Audit: d.Writes.Audit, Clock: d.Clock, Log: log, Limits: limits, Catalogue: ag.Templates,
+	}); err != nil {
+		return err
+	}
+	ag.InterviewHandlers = agentshttp.NewInterview(ag.Interviewer)
+	return nil
+}
+
+// CheckBound fails the start while a port of the agents module that the later steps bind is
+// missing (V3-74), so a missing binding is a start error instead of an internal_error of a
+// request: in every role the readiness port of chat, the wait reasons of runs and the command
+// register; with serving (the roles api and all) also the publisher of the presence, the consumer
+// feed and the interview relay of the gateway.
+func (ag *Agents) CheckBound(serving bool) error {
+	if ag == nil || ag.Reports == nil || ag.Presence == nil || ag.Consumers == nil || ag.Interviewer == nil {
+		return errors.New("wire: the agents module is not built")
+	}
+	errs := []error{ag.Reports.CheckBound()}
+	if ag.Commands == nil || ag.CommandHandlers == nil {
+		errs = append(errs, errors.New("agents: not bound at start: the command register (chat step)"))
+	}
+	if serving {
+		errs = append(errs, ag.Presence.CheckBound(), ag.Consumers.CheckBound(), ag.Interviewer.CheckBound())
+	}
+	return errors.Join(errs...)
 }
