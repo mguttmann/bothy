@@ -1,4 +1,4 @@
-# AUD-PLAN-ROWS-1130 Plan rows of the audit packages of 2026-11-28
+# AUD-PLAN-ROWS-1130 Plan rows of the audit fix packages
 
 | No | Date | Ruling | Reason |
 |---|---|---|---|
