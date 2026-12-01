@@ -96,7 +96,7 @@ def test_old_report_with_a_later_no_fails(repo: Path) -> None:
     "text",
     [
         "Urteil: JA\n\nFindings: none.\n\nUrteil: NEIN missing test\n",
-        "Urteil: JA\n\nNachtrag: urteil: nein after the fix\n",
+        "Urteil: JA\n\nAddendum: urteil: nein after the fix\n",
         "# Review\n\nUrteil: NEIN first round\n\nUrteil: JA\n",
         "Urteil: JA\n\n**Urteil**: NEIN gap\n",
         "Urteil: JA\n\nUrteil (Runde 2): NEIN\n",
