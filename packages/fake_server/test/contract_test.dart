@@ -616,6 +616,10 @@ void main() {
       await access.explainChannelAccess(channelId: w.general);
       await access.explainSpaceAccess(spaceId: w.space);
       await access.viewAsUser(userId: w.sam.id);
+      await api.getAuthApi().startViewAs(
+        viewAsStart: ViewAsStart((b) => b..userId = w.sam.id),
+        xConsoleRequest: '1',
+      );
       await access.revokeGrant(grantId: grant.id, reasonBody: why);
 
       // Permission hints and expiring access (M6-07): a personal agent of Alex and a grant that

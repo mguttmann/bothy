@@ -22,24 +22,38 @@ const (
 	consoleComponent = "console"
 )
 
-// ViewAs implements authz.Admin (access.view_as, 07 section 9.2, brief M1-49). authorize decides
-// access.view_as on the person (owner in a session, step-up; Authorize audits every denial); an
-// unknown id or a principal that is not a person is 404. The view starts at the request time:
-// the caller gets actor.ViewAs, and Scope and the rights of authorize with that context give the
-// visible spaces and channels, so the rights are the intersection of owner and person (07 section
-// 4.2 step 4). Direct messages (SR6) and archived structure never appear. The allow entry with
-// target_user_id and expires_at is written in a unit of work. Called from a console session, the
-// view is also stored on the session with its start in that unit of work (R-DM-49, M6-01), so
-// every later request of the session carries it; from any other session it lives only in this
-// request.
+// ViewAs implements authz.Admin (viewAsUser, access.view_as, 07 section 9.2, brief M1-49): the
+// snapshot of what the person sees, which lives only in this request and is never stored on a
+// session, also when the caller is a console session (AUD-PKG-Q11-server-contract-api). It
+// authorizes, reads and audits as StartViewAs, without started_at.
 func (s *AdminService) ViewAs(ctx context.Context, caller actor.Actor, userID ids.ID) (authz.ViewAsSnapshot, error) {
+	return s.viewAs(ctx, caller, userID, false)
+}
+
+// StartViewAs implements authz.Admin (startViewAs, access.view_as, 07 section 9.2, R-DM-49,
+// R-AZ-32): the snapshot of ViewAs, and the view is stored with its start on the caller's console
+// session in the unit of work of the audit entry, so every later request of the session carries
+// it. A caller that is not a console session gets 403 forbidden after authorize, as the other
+// console operations (endViewAs).
+func (s *AdminService) StartViewAs(ctx context.Context, caller actor.Actor, userID ids.ID) (authz.ViewAsSnapshot, error) {
+	return s.viewAs(ctx, caller, userID, true)
+}
+
+// viewAs is ViewAs and StartViewAs. authorize decides access.view_as on the person (owner in a
+// session, step-up; Authorize audits every denial); an unknown id or a principal that is not a
+// person is 404. The view starts at the request time: the caller gets actor.ViewAs, and Scope and
+// the rights of authorize with that context give the visible spaces and channels, so the rights
+// are the intersection of owner and person (07 section 4.2 step 4). Direct messages (SR6) and
+// archived structure never appear. The allow entry with target_user_id and expires_at is written
+// in a unit of work; with store the view is also stored on the console session in that unit, and
+// the entry carries started_at (R-DM-49, M6-01).
+func (s *AdminService) viewAs(ctx context.Context, caller actor.Actor, userID ids.ID, store bool) (authz.ViewAsSnapshot, error) {
 	ctx, err := withCaller(ctx, caller)
 	if err != nil {
 		return authz.ViewAsSnapshot{}, err
 	}
 	eng := s.d.Authorizer
-	res := authorize.Resource{Kind: authorize.ResourceUser, ID: userID, OwnerID: userID}
-	if err := s.check(ctx, caller, authorize.ActionAccessViewAs, res); err != nil {
+	if err := s.viewAsGate(ctx, caller, userID, store); err != nil {
 		return authz.ViewAsSnapshot{}, err
 	}
 	profiles, err := eng.principal.Profiles(ctx, []ids.ID{userID})
@@ -58,13 +72,9 @@ func (s *AdminService) ViewAs(ctx context.Context, caller actor.Actor, userID id
 	if out.Spaces, out.Channels, err = viewOfPerson(ctx, eng, as); err != nil {
 		return authz.ViewAsSnapshot{}, err
 	}
-	console := caller.ClientComponent == consoleComponent
-	if console && s.d.Views == nil {
-		return authz.ViewAsSnapshot{}, errs.New(errs.CodeInternalError, "authz: a console view without the console view store")
-	}
 	err = s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		attrs := auditing.Attrs{attrTargetUserID: auditing.ID(userID), attrExpiresAt: auditing.Time(out.ExpiresAt)}
-		if console {
+		if store {
 			if err := s.d.Views.StartView(ctx, caller.SessionID, userID, start); err != nil {
 				return err
 			}
@@ -76,6 +86,25 @@ func (s *AdminService) ViewAs(ctx context.Context, caller actor.Actor, userID id
 		return authz.ViewAsSnapshot{}, err
 	}
 	return out, nil
+}
+
+// viewAsGate authorizes access.view_as on the person and, for a stored view, refuses a caller
+// that is not a console session with 403 forbidden.
+func (s *AdminService) viewAsGate(ctx context.Context, caller actor.Actor, userID ids.ID, store bool) error {
+	res := authorize.Resource{Kind: authorize.ResourceUser, ID: userID, OwnerID: userID}
+	if err := s.check(ctx, caller, authorize.ActionAccessViewAs, res); err != nil {
+		return err
+	}
+	if !store {
+		return nil
+	}
+	if caller.ClientComponent != consoleComponent {
+		return errs.New(errs.CodeForbidden, "")
+	}
+	if s.d.Views == nil {
+		return errs.New(errs.CodeInternalError, "authz: a console view without the console view store")
+	}
+	return nil
 }
 
 // viewOfPerson returns the spaces and channels as sees them (as carries actor.ViewAs): the sets of

@@ -245,7 +245,7 @@ func (q *Queries) GetInstallation(ctx context.Context, id pgtype.UUID) (GetInsta
 }
 
 const getSubscription = `-- name: GetSubscription :one
-SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, i.app_id FROM webhook_subscriptions s
+SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, s.state_cause, s.gap_from_seq, s.gap_to_seq, i.app_id FROM webhook_subscriptions s
 LEFT JOIN app_installations i ON i.id = s.app_installation_id
 WHERE s.id = $1
 `
@@ -275,6 +275,9 @@ func (q *Queries) GetSubscription(ctx context.Context, id pgtype.UUID) (GetSubsc
 		&i.WebhookSubscription.CreatedBy,
 		&i.WebhookSubscription.CreatedAt,
 		&i.WebhookSubscription.DisabledAt,
+		&i.WebhookSubscription.StateCause,
+		&i.WebhookSubscription.GapFromSeq,
+		&i.WebhookSubscription.GapToSeq,
 		&i.AppID,
 	)
 	return i, err
@@ -341,7 +344,7 @@ INSERT INTO webhook_subscriptions (id, app_installation_id, agent_id, url, event
     hmac_generation, state, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, 0,
     'active', $8)
-RETURNING id, app_installation_id, agent_id, url, event_types, signing_key_kid, hmac_enabled, hmac_generation, hmac_rotated_at, state, consecutive_failures, last_delivered_seq, created_by, created_at, disabled_at
+RETURNING id, app_installation_id, agent_id, url, event_types, signing_key_kid, hmac_enabled, hmac_generation, hmac_rotated_at, state, consecutive_failures, last_delivered_seq, created_by, created_at, disabled_at, state_cause, gap_from_seq, gap_to_seq
 `
 
 type InsertSubscriptionParams struct {
@@ -388,18 +391,29 @@ func (q *Queries) InsertSubscription(ctx context.Context, arg InsertSubscription
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.DisabledAt,
+		&i.StateCause,
+		&i.GapFromSeq,
+		&i.GapToSeq,
 	)
 	return i, err
 }
 
 const listAgentSubscriptions = `-- name: ListAgentSubscriptions :many
-SELECT id, app_installation_id, agent_id, url, event_types, signing_key_kid, hmac_enabled, hmac_generation, hmac_rotated_at, state, consecutive_failures, last_delivered_seq, created_by, created_at, disabled_at FROM webhook_subscriptions
+SELECT id, app_installation_id, agent_id, url, event_types, signing_key_kid, hmac_enabled, hmac_generation, hmac_rotated_at, state, consecutive_failures, last_delivered_seq, created_by, created_at, disabled_at, state_cause, gap_from_seq, gap_to_seq FROM webhook_subscriptions
 WHERE agent_id = $1
 ORDER BY created_at, id
+LIMIT $2
 `
 
-func (q *Queries) ListAgentSubscriptions(ctx context.Context, agentID pgtype.UUID) ([]WebhookSubscription, error) {
-	rows, err := q.db.Query(ctx, listAgentSubscriptions, agentID)
+type ListAgentSubscriptionsParams struct {
+	AgentID  pgtype.UUID
+	RowLimit int32
+}
+
+// listAgentWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+// (AUD-PKG-Q11-server-contract-api).
+func (q *Queries) ListAgentSubscriptions(ctx context.Context, arg ListAgentSubscriptionsParams) ([]WebhookSubscription, error) {
+	rows, err := q.db.Query(ctx, listAgentSubscriptions, arg.AgentID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -423,6 +437,9 @@ func (q *Queries) ListAgentSubscriptions(ctx context.Context, agentID pgtype.UUI
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.DisabledAt,
+			&i.StateCause,
+			&i.GapFromSeq,
+			&i.GapToSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -435,19 +452,27 @@ func (q *Queries) ListAgentSubscriptions(ctx context.Context, agentID pgtype.UUI
 }
 
 const listAppSubscriptions = `-- name: ListAppSubscriptions :many
-SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, i.app_id FROM webhook_subscriptions s
+SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, s.state_cause, s.gap_from_seq, s.gap_to_seq, i.app_id FROM webhook_subscriptions s
 JOIN app_installations i ON i.id = s.app_installation_id
 WHERE i.app_id = $1
 ORDER BY s.created_at, s.id
+LIMIT $2
 `
+
+type ListAppSubscriptionsParams struct {
+	AppID    pgtype.UUID
+	RowLimit int32
+}
 
 type ListAppSubscriptionsRow struct {
 	WebhookSubscription WebhookSubscription
 	AppID               pgtype.UUID
 }
 
-func (q *Queries) ListAppSubscriptions(ctx context.Context, appID pgtype.UUID) ([]ListAppSubscriptionsRow, error) {
-	rows, err := q.db.Query(ctx, listAppSubscriptions, appID)
+// listWebhookSubscriptions: at most row_limit (api.page_size_max) rows, oldest first
+// (AUD-PKG-Q11-server-contract-api).
+func (q *Queries) ListAppSubscriptions(ctx context.Context, arg ListAppSubscriptionsParams) ([]ListAppSubscriptionsRow, error) {
+	rows, err := q.db.Query(ctx, listAppSubscriptions, arg.AppID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -471,6 +496,9 @@ func (q *Queries) ListAppSubscriptions(ctx context.Context, appID pgtype.UUID) (
 			&i.WebhookSubscription.CreatedBy,
 			&i.WebhookSubscription.CreatedAt,
 			&i.WebhookSubscription.DisabledAt,
+			&i.WebhookSubscription.StateCause,
+			&i.WebhookSubscription.GapFromSeq,
+			&i.WebhookSubscription.GapToSeq,
 			&i.AppID,
 		); err != nil {
 			return nil, err
@@ -542,7 +570,7 @@ func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) 
 }
 
 const lockInstallationSubscriptions = `-- name: LockInstallationSubscriptions :many
-SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, i.app_id FROM webhook_subscriptions s
+SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, s.state_cause, s.gap_from_seq, s.gap_to_seq, i.app_id FROM webhook_subscriptions s
 JOIN app_installations i ON i.id = s.app_installation_id
 WHERE s.app_installation_id = $1
 ORDER BY s.id
@@ -580,6 +608,9 @@ func (q *Queries) LockInstallationSubscriptions(ctx context.Context, installatio
 			&i.WebhookSubscription.CreatedBy,
 			&i.WebhookSubscription.CreatedAt,
 			&i.WebhookSubscription.DisabledAt,
+			&i.WebhookSubscription.StateCause,
+			&i.WebhookSubscription.GapFromSeq,
+			&i.WebhookSubscription.GapToSeq,
 			&i.AppID,
 		); err != nil {
 			return nil, err
@@ -593,7 +624,7 @@ func (q *Queries) LockInstallationSubscriptions(ctx context.Context, installatio
 }
 
 const lockLiveSubscriptions = `-- name: LockLiveSubscriptions :many
-SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, i.app_id FROM webhook_subscriptions s
+SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, s.state_cause, s.gap_from_seq, s.gap_to_seq, i.app_id FROM webhook_subscriptions s
 LEFT JOIN app_installations i ON i.id = s.app_installation_id
 WHERE s.state IN ('active', 'paused') AND (s.agent_id IS NOT NULL OR i.state IN ('active', 'suspended'))
 ORDER BY s.id
@@ -632,6 +663,9 @@ func (q *Queries) LockLiveSubscriptions(ctx context.Context) ([]LockLiveSubscrip
 			&i.WebhookSubscription.CreatedBy,
 			&i.WebhookSubscription.CreatedAt,
 			&i.WebhookSubscription.DisabledAt,
+			&i.WebhookSubscription.StateCause,
+			&i.WebhookSubscription.GapFromSeq,
+			&i.WebhookSubscription.GapToSeq,
 			&i.AppID,
 		); err != nil {
 			return nil, err
@@ -645,7 +679,7 @@ func (q *Queries) LockLiveSubscriptions(ctx context.Context) ([]LockLiveSubscrip
 }
 
 const lockSubscription = `-- name: LockSubscription :one
-SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, i.app_id FROM webhook_subscriptions s
+SELECT s.id, s.app_installation_id, s.agent_id, s.url, s.event_types, s.signing_key_kid, s.hmac_enabled, s.hmac_generation, s.hmac_rotated_at, s.state, s.consecutive_failures, s.last_delivered_seq, s.created_by, s.created_at, s.disabled_at, s.state_cause, s.gap_from_seq, s.gap_to_seq, i.app_id FROM webhook_subscriptions s
 LEFT JOIN app_installations i ON i.id = s.app_installation_id
 WHERE s.id = $1
 FOR UPDATE OF s
@@ -675,6 +709,9 @@ func (q *Queries) LockSubscription(ctx context.Context, id pgtype.UUID) (LockSub
 		&i.WebhookSubscription.CreatedBy,
 		&i.WebhookSubscription.CreatedAt,
 		&i.WebhookSubscription.DisabledAt,
+		&i.WebhookSubscription.StateCause,
+		&i.WebhookSubscription.GapFromSeq,
+		&i.WebhookSubscription.GapToSeq,
 		&i.AppID,
 	)
 	return i, err
@@ -796,8 +833,9 @@ const updateSubscription = `-- name: UpdateSubscription :execrows
 UPDATE webhook_subscriptions SET url = $1, event_types = $2, signing_key_kid = $3,
     hmac_generation = $4, hmac_rotated_at = $5, state = $6,
     consecutive_failures = $7, last_delivered_seq = $8,
-    disabled_at = $9
-WHERE id = $10
+    disabled_at = $9, state_cause = $10, gap_from_seq = $11,
+    gap_to_seq = $12
+WHERE id = $13
 `
 
 type UpdateSubscriptionParams struct {
@@ -810,6 +848,9 @@ type UpdateSubscriptionParams struct {
 	ConsecutiveFailures int32
 	LastDeliveredSeq    int64
 	DisabledAt          pgtype.Timestamptz
+	StateCause          pgtype.Text
+	GapFromSeq          pgtype.Int8
+	GapToSeq            pgtype.Int8
 	ID                  pgtype.UUID
 }
 
@@ -824,6 +865,9 @@ func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscription
 		arg.ConsecutiveFailures,
 		arg.LastDeliveredSeq,
 		arg.DisabledAt,
+		arg.StateCause,
+		arg.GapFromSeq,
+		arg.GapToSeq,
 		arg.ID,
 	)
 	if err != nil {

@@ -514,7 +514,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Start the stored view as person
+         * @description Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as `viewAsUser`: stores the view of `user_id` with its start on the own console session, so every later request of the session carries it until `endViewAs` or until `authz.view_as_max_duration` has passed, and answers the same snapshot as `viewAsUser`. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+         */
+        post: operations["startViewAs"];
         /** End the stored view as person */
         delete: operations["endViewAs"];
         options?: never;
@@ -927,7 +931,7 @@ export interface paths {
         };
         /**
          * See the instance as a person sees it
-         * @description Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible (SR6). In M1 the view lives only within this request (07, 9.2).
+         * @description Owner only, with step-up and audit. Returns the spaces and channels the person sees, with level and the end of the view (`authz.view_as_max_duration`). The person's direct messages stay invisible (SR6). A snapshot: the view lives only within this request and is never stored on a session; the console stores a view with `startViewAs` (07, 9.2).
          */
         get: operations["viewAsUser"];
         put?: never;
@@ -2334,7 +2338,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List own direct message channels */
+        /**
+         * List own direct message channels
+         * @description Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+         */
         get: operations["listMyDms"];
         put?: never;
         post?: never;
@@ -2355,8 +2362,9 @@ export interface paths {
         put?: never;
         /**
          * Open a direct message channel
-         * @description Returns the existing channel with 200 when the same participants already have one. 403
-         *     `feature_disabled` when `dm.enabled` is off.
+         * @description Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+         *     Once served, it returns the existing channel with 200 when the same participants already
+         *     have one and answers 403 `feature_disabled` while `dm.enabled` is off.
          */
         post: operations["createDm"];
         delete?: never;
@@ -2374,7 +2382,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Leave a direct message channel */
+        /**
+         * Leave a direct message channel
+         * @description Not served yet: planned for V3 (V3-01); the server answers 404 `not_found` until then.
+         */
         post: operations["leaveDm"];
         delete?: never;
         options?: never;
@@ -2807,7 +2818,7 @@ export interface paths {
         };
         /**
          * Costs of a thread per run
-         * @description Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run (by `run_id` ascending, unpaginated) and summed per billing mode and currency without conversion. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
+         * @description Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run and summed per billing mode and currency without conversion. `runs` is one page by `run_id` ascending (`cursor` and `limit` as every list, 06 6; `next_cursor` is absent on the last page); `totals` always sum the whole thread and are the same on every page. `tokens` are always present; amounts of runs in mode `personal` (their `costs` and their totals) appear only when the server key `billing.show_personal_estimates` is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
          */
         get: operations["getThreadCosts"];
         put?: never;
@@ -3559,7 +3570,7 @@ export interface paths {
         };
         /**
          * List notification levels
-         * @description The caller's own levels, ordered by target kind, then target id. Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns.
+         * @description One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller lost stay stored and appear again when the right returns. The rows of a deleted space, channel or thread go when its content is purged.
          */
         get: operations["listMyNotificationPreferences"];
         put?: never;
@@ -8883,8 +8894,10 @@ export interface components {
             level: components["schemas"]["NotificationLevel"];
             muted_until?: components["schemas"]["Timestamp"];
         };
+        /** @description One page. `next_cursor` is absent on the last page. */
         NotificationPreferenceList: {
             items: components["schemas"]["NotificationPreference"][];
+            next_cursor?: components["schemas"]["Cursor"];
         };
         QuietHoursRule: {
             id: components["schemas"]["Uuid"];
@@ -9557,8 +9570,9 @@ export interface components {
             thread_id: components["schemas"]["Uuid"];
             /** @description Valid sums per billing mode and currency, never converted; sums of mode `personal` only when `billing.show_personal_estimates` is on. */
             totals: components["schemas"]["CostTotal"][];
-            /** @description Runs of the thread with at least one valid cost entry, by `run_id` ascending. */
+            /** @description One page of the runs of the thread with at least one valid cost entry, by `run_id` ascending. */
             runs: components["schemas"]["RunCost"][];
+            next_cursor?: components["schemas"]["Cursor"];
         };
         CostTotal: {
             billing_mode: components["schemas"]["BillingMode"];
@@ -9889,6 +9903,21 @@ export interface components {
             signing_key_kid: string;
             created_at: components["schemas"]["Timestamp"];
             disabled_at?: components["schemas"]["Timestamp"];
+            /**
+             * @description Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
+             * @enum {string}
+             */
+            state_cause?: "gone" | "max_consecutive_failures" | "retry_max_age" | "gap" | "max_pending" | "app_uninstalled";
+            /**
+             * Format: int64
+             * @description First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
+             */
+            gap_from_seq?: number;
+            /**
+             * Format: int64
+             * @description Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
+             */
+            gap_to_seq?: number;
         };
         WebhookSubscriptionCreate: {
             /**
@@ -10406,6 +10435,10 @@ export interface components {
              * @enum {integer}
              */
             extend_months?: 1 | 2;
+        };
+        /** @description The person whose view `startViewAs` stores on the console session. */
+        ViewAsStart: {
+            user_id: components["schemas"]["Uuid"];
         };
         /** @description Read-only view of what a person can see, for owners (07, 9.2). Direct messages never appear. */
         ViewAsSnapshot: {
@@ -13221,8 +13254,16 @@ export interface components {
             profile: string;
             /** @description Required exactly with a `claude` profile: index into `workdirs` of the caller's own entry in `reported_session_users` (ruling T13). A `claude` profile without a valid index, or an index with another profile, gives 403 `terminal_denied` with `reason: profile_unknown`; other profiles omit it. The token carries it as `wdi` (24, 5.3, 11.1). */
             workdir_index?: number;
-            cols: number;
-            rows: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            cols?: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            rows?: number;
             /** @description SHA-256 of the ephemeral X25519 public key the device sends in Noise message 1, base64url without padding; becomes the claim `cek`. */
             client_ephemeral_key_hash: string;
             /**
@@ -13232,8 +13273,16 @@ export interface components {
             pin_changed: boolean;
         };
         TerminalSessionAttach: {
-            cols: number;
-            rows: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            cols?: number;
+            /**
+             * @deprecated
+             * @description Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+             */
+            rows?: number;
             client_ephemeral_key_hash: string;
             /**
              * @description Same as in `TerminalSessionOpen`; recorded in the audit entry of `terminal.attach`.
@@ -14890,6 +14939,46 @@ export interface operations {
             200: components["responses"]["ConsoleLogin"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Error"];
+        };
+    };
+    startViewAs: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description CSRF header of the console (SEC-CORS-4). */
+                "X-Console-Request"?: components["parameters"]["ConsoleRequest"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewAsStart"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    "Correlation-Id": components["headers"]["Correlation-Id"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimit-Policy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewAsSnapshot"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
     };
@@ -20013,7 +20102,11 @@ export interface operations {
     };
     getThreadCosts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 thread_id: components["parameters"]["ThreadIdPath"];
@@ -21777,7 +21870,11 @@ export interface operations {
     };
     listMyNotificationPreferences: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -21796,6 +21893,7 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationPreferenceList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];

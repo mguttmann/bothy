@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	stdsync "sync"
 
 	"github.com/OWNER/bothy/services/server/internal/chat"
@@ -16,7 +17,8 @@ import (
 
 // Subscribers holds the in-transaction subscribers of notify (02 section 4.3): OnChannelArchived
 // and OnSpaceArchived remove the notification preferences of an archived target and of
-// everything below it (R-DM-16, docs/DECISIONS.md D-M3-18-5), OnMessagePosted is the
+// everything below it (R-DM-16, docs/DECISIONS.md D-M3-18-5), OnContentPurged those of a purged
+// deleted target (D-DEL-SRV-10 c), OnMessagePosted is the
 // automatic following (M3-19), and OnSessionEnded and OnDeviceRevoked deactivate push
 // registrations in the revoking transaction (M3-22, deactivate.go). internal/wire builds it with the
 // module objects of the txn registry, before chat and the appender exist, so it opens no
@@ -101,6 +103,31 @@ func (s *Subscribers) OnSpaceArchived(ctx context.Context, ev chat.SpaceArchived
 		return err
 	}
 	return s.clean(ctx, events, ev.SpaceID, channels, threads)
+}
+
+// OnContentPurged runs in the transaction that finishes the purge of a deleted space, channel or
+// thread (AUD-PKG-Q11-server-contract-api, D-DEL-SRV-10 c): it deletes every preference on the
+// item and on everything below it, of every person, with one notification_pref.updated with
+// deleted per removed row as OnChannelArchived. A deletion that can still be undone keeps the rows
+// (D-DEL-SRV-2); only the purge removes them.
+func (s *Subscribers) OnContentPurged(ctx context.Context, ev chat.ContentPurged) error {
+	events, paths, err := s.bound()
+	if err != nil {
+		return err
+	}
+	var space ids.ID
+	if ev.Kind == chat.TargetSpace {
+		space = ev.ID
+	}
+	threads := slices.Clone(ev.ThreadIDs)
+	if len(ev.ChannelIDs) > 0 {
+		below, err := paths.ThreadIDsOfChannels(ctx, ev.ChannelIDs)
+		if err != nil {
+			return err
+		}
+		threads = append(threads, below...)
+	}
+	return s.clean(ctx, events, space, ev.ChannelIDs, threads)
 }
 
 // clean deletes the rows and appends their events in the order the store returned them

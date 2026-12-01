@@ -13,8 +13,8 @@ part 'terminal_session_open.g.dart';
 /// Properties:
 /// * [profile]
 /// * [workdirIndex] - Required exactly with a `claude` profile: index into `workdirs` of the caller's own entry in `reported_session_users` (ruling T13). A `claude` profile without a valid index, or an index with another profile, gives 403 `terminal_denied` with `reason: profile_unknown`; other profiles omit it. The token carries it as `wdi` (24, 5.3, 11.1).
-/// * [cols]
-/// * [rows]
+/// * [cols] - Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+/// * [rows] - Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
 /// * [clientEphemeralKeyHash] - SHA-256 of the ephemeral X25519 public key the device sends in Noise message 1, base64url without padding; becomes the claim `cek`.
 /// * [pinChanged] - `true` when the person confirmed a host key that differs from the key this device pinned earlier (docs/spec/24-terminal.md section 5.5, docs/spec/15-client-architecture.md section 23.3); recorded in the audit entry of `terminal.open`.
 @BuiltValue()
@@ -27,11 +27,15 @@ abstract class TerminalSessionOpen
   @BuiltValueField(wireName: r'workdir_index')
   int? get workdirIndex;
 
+  /// Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+  @Deprecated('cols has been deprecated')
   @BuiltValueField(wireName: r'cols')
-  int get cols;
+  int? get cols;
 
+  /// Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+  @Deprecated('rows has been deprecated')
   @BuiltValueField(wireName: r'rows')
-  int get rows;
+  int? get rows;
 
   /// SHA-256 of the ephemeral X25519 public key the device sends in Noise message 1, base64url without padding; becomes the claim `cek`.
   @BuiltValueField(wireName: r'client_ephemeral_key_hash')
@@ -82,16 +86,20 @@ class _$TerminalSessionOpenSerializer
         specifiedType: const FullType(int),
       );
     }
-    yield r'cols';
-    yield serializers.serialize(
-      object.cols,
-      specifiedType: const FullType(int),
-    );
-    yield r'rows';
-    yield serializers.serialize(
-      object.rows,
-      specifiedType: const FullType(int),
-    );
+    if (object.cols != null) {
+      yield r'cols';
+      yield serializers.serialize(
+        object.cols,
+        specifiedType: const FullType(int),
+      );
+    }
+    if (object.rows != null) {
+      yield r'rows';
+      yield serializers.serialize(
+        object.rows,
+        specifiedType: const FullType(int),
+      );
+    }
     yield r'client_ephemeral_key_hash';
     yield serializers.serialize(
       object.clientEphemeralKeyHash,
@@ -149,15 +157,17 @@ class _$TerminalSessionOpenSerializer
         case r'cols':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(int),
-          ) as int;
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
           result.cols = valueDes;
           break;
         case r'rows':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(int),
-          ) as int;
+            specifiedType: const FullType.nullable(int),
+          ) as int?;
+          if (valueDes == null) continue;
           result.rows = valueDes;
           break;
         case r'client_ephemeral_key_hash':

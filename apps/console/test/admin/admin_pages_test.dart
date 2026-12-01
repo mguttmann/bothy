@@ -329,8 +329,8 @@ void main() {
         b.server.routes['GET /api/v1/console/session'] = (r) => started
             ? const Answer(503, {'code': 'unavailable', 'status': 503})
             : session(r);
-        final viewAs = b.server.routes['GET /api/v1/users/$samId/view-as']!;
-        b.server.routes['GET /api/v1/users/$samId/view-as'] = (r) {
+        final viewAs = b.server.routes['POST /api/v1/console/session/view-as']!;
+        b.server.routes['POST /api/v1/console/session/view-as'] = (r) {
           started = true;
           return viewAs(r);
         };
@@ -364,8 +364,8 @@ void main() {
                 : null,
           ),
         );
-        final viewAs = b.server.routes['GET /api/v1/users/$samId/view-as']!;
-        b.server.routes['GET /api/v1/users/$samId/view-as'] = (r) {
+        final viewAs = b.server.routes['POST /api/v1/console/session/view-as']!;
+        b.server.routes['POST /api/v1/console/session/view-as'] = (r) {
           stored = true;
           return viewAs(r);
         };
@@ -396,7 +396,7 @@ void main() {
         final order = [
           for (final r in b.server.seen)
             if (r.path == '/api/v1/spaces' ||
-                r.path == '/api/v1/users/$samId/view-as')
+                r.path == '/api/v1/console/session/view-as')
               r.path,
         ];
         expect(order.first, '/api/v1/spaces');
@@ -431,8 +431,8 @@ void main() {
         stored = false;
         return const Answer(204);
       };
-      final viewAs = b.server.routes['GET /api/v1/users/$samId/view-as']!;
-      b.server.routes['GET /api/v1/users/$samId/view-as'] = (r) {
+      final viewAs = b.server.routes['POST /api/v1/console/session/view-as']!;
+      b.server.routes['POST /api/v1/console/session/view-as'] = (r) {
         stored = true;
         return viewAs(r);
       };
@@ -454,7 +454,7 @@ void main() {
       ];
       expect(order, [
         'DELETE /api/v1/console/session/view-as',
-        'GET /api/v1/users/$samId/view-as',
+        'POST /api/v1/console/session/view-as',
       ]);
       expect(
         b.server.to('DELETE', '/api/v1/console/session/view-as'),
@@ -488,8 +488,8 @@ void main() {
                 : null,
           ),
         );
-        final viewAs = b.server.routes['GET /api/v1/users/$samId/view-as']!;
-        b.server.routes['GET /api/v1/users/$samId/view-as'] = (r) {
+        final viewAs = b.server.routes['POST /api/v1/console/session/view-as']!;
+        b.server.routes['POST /api/v1/console/session/view-as'] = (r) {
           stored = true;
           return viewAs(r);
         };
@@ -551,10 +551,12 @@ void main() {
       tester,
     ) async {
       final b = signedIn();
-      b.server.routes['GET /api/v1/users/$samId/view-as'] = (_) => const Answer(
-        403,
-        {'code': 'forbidden', 'status': 403, 'reason': 'owner_only'},
-      );
+      b.server.routes['POST /api/v1/console/session/view-as'] = (_) =>
+          const Answer(403, {
+            'code': 'forbidden',
+            'status': 403,
+            'reason': 'owner_only',
+          });
       await pumpConsole(tester, b, location: '/people');
       final admin = ConsoleApp.adminOf(
         tester.element(find.byType(Navigator).first),

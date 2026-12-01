@@ -32,7 +32,11 @@ void main() {
     expect(h.host.frames.first, const StartFrame(80, 24));
     final open = h.api.opens.single;
     expect(open.profile, 'shell');
+    // The server ignores both since AUD-Q11/2, but a server before it requires them, so the
+    // client keeps sending them until the next major version of the contract removes them.
+    // ignore: deprecated_member_use
     expect(open.cols, 80);
+    // ignore: deprecated_member_use
     expect(open.rows, 24);
     expect(open.pinChanged, isNull);
     expect(open.clientEphemeralKeyHash, hasLength(43));

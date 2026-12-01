@@ -25,7 +25,7 @@ import 'console_route.dart';
 /// the cookie and the CSRF header and passes the action step-up adapter; nothing here decides
 /// a permission (15 1 principle 1).
 ///
-/// "View as person" (07 9.2): [startViewAs] calls `viewAsUser` from the console session, which
+/// "View as person" (07 9.2): [startViewAs] calls `startViewAs` from the console session, which
 /// stores the view on the session on the server; the answer gives the visible spaces and
 /// channels, which the console keeps in memory only for the structure page ([snapshot]). The
 /// banner reads the stored view from `getConsoleSession` ([ConsoleSession.viewAs]), so it stays
@@ -121,7 +121,7 @@ class ConsoleAdmin extends ChangeNotifier {
   Uri? _grafanaEmbedUrl;
   String? _user;
 
-  /// The answer of the last `viewAsUser` of this page load, or null (none yet, or a reload
+  /// The answer of the last `startViewAs` of this page load, or null (none yet, or a reload
   /// during a stored view).
   ViewAsResult? get snapshot => _snapshot;
 
@@ -179,7 +179,10 @@ class ConsoleAdmin extends ChangeNotifier {
         // Without the owner's list the structure still shows; only "Not visible" is missing.
         targets = const [];
       }
-      final snapshot = await repository.viewAs(person.id, purpose: purpose);
+      final snapshot = await repository.startViewAs(
+        person.id,
+        purpose: purpose,
+      );
       _snapshot = snapshot;
       _notVisible = notVisibleSpaces(targets, snapshot);
       await controller.refreshSession();

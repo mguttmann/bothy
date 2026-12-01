@@ -34,6 +34,8 @@ import 'package:api_client/src/generated/model/step_up_result.dart';
 import 'package:api_client/src/generated/model/token_refresh_request.dart';
 import 'package:api_client/src/generated/model/token_response.dart';
 import 'package:api_client/src/generated/model/trusted_header_login_request.dart';
+import 'package:api_client/src/generated/model/view_as_snapshot.dart';
+import 'package:api_client/src/generated/model/view_as_start.dart';
 import 'package:api_client/src/generated/model/web_authn_challenge.dart';
 
 class AuthApi {
@@ -1934,6 +1936,113 @@ class AuthApi {
     }
 
     return Response<TokenResponse>(
+      data: _responseData,
+      headers: _response.headers,
+      isRedirect: _response.isRedirect,
+      requestOptions: _response.requestOptions,
+      redirects: _response.redirects,
+      statusCode: _response.statusCode,
+      statusMessage: _response.statusMessage,
+      extra: _response.extra,
+    );
+  }
+
+  /// Start the stored view as person
+  /// Console session only (any other session or credential gets 403). Owner only, with step-up and audit, as &#x60;viewAsUser&#x60;: stores the view of &#x60;user_id&#x60; with its start on the own console session, so every later request of the session carries it until &#x60;endViewAs&#x60; or until &#x60;authz.view_as_max_duration&#x60; has passed, and answers the same snapshot as &#x60;viewAsUser&#x60;. Starting a view while one is stored is denied; end it first (07, 9.2; R-AZ-32).
+  ///
+  /// Parameters:
+  /// * [viewAsStart]
+  /// * [idempotencyKey] - UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+  /// * [xConsoleRequest] - CSRF header of the console (SEC-CORS-4).
+  /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
+  /// * [headers] - Can be used to add additional headers to the request
+  /// * [extras] - Can be used to add flags to the request
+  /// * [validateStatus] - A [ValidateStatus] callback that can be used to determine request success based on the HTTP status of the response
+  /// * [onSendProgress] - A [ProgressCallback] that can be used to get the send progress
+  /// * [onReceiveProgress] - A [ProgressCallback] that can be used to get the receive progress
+  ///
+  /// Returns a [Future] containing a [Response] with a [ViewAsSnapshot] as data
+  /// Throws [DioException] if API call or serialization fails
+  Future<Response<ViewAsSnapshot>> startViewAs({
+    required ViewAsStart viewAsStart,
+    String? idempotencyKey,
+    String? xConsoleRequest,
+    CancelToken? cancelToken,
+    Map<String, dynamic>? headers,
+    Map<String, dynamic>? extra,
+    ValidateStatus? validateStatus,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final _path = r'/console/session/view-as';
+    final _options = Options(
+      method: r'POST',
+      headers: <String, dynamic>{
+        if (idempotencyKey != null) r'Idempotency-Key': idempotencyKey,
+        if (xConsoleRequest != null) r'X-Console-Request': xConsoleRequest,
+        ...?headers,
+      },
+      extra: <String, dynamic>{
+        'secure': <Map<String, String>>[
+          {
+            'type': 'apiKey',
+            'name': 'consoleSession',
+            'keyName': '__Host-console_session',
+            'where': '',
+          },
+          {'type': 'http', 'scheme': 'DPoP', 'name': 'dpopAuth'},
+          {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+        ],
+        ...?extra,
+      },
+      contentType: 'application/json',
+      validateStatus: validateStatus,
+    );
+
+    dynamic _bodyData;
+
+    try {
+      const _type = FullType(ViewAsStart);
+      _bodyData = _serializers.serialize(viewAsStart, specifiedType: _type);
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _options.compose(_dio.options, _path),
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final _response = await _dio.request<Object>(
+      _path,
+      data: _bodyData,
+      options: _options,
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    ViewAsSnapshot? _responseData;
+
+    try {
+      final rawResponse = _response.data;
+      _responseData = rawResponse == null
+          ? null
+          : _serializers.deserialize(
+              rawResponse,
+              specifiedType: const FullType(ViewAsSnapshot),
+            ) as ViewAsSnapshot;
+    } catch (error, stackTrace) {
+      throw DioException(
+        requestOptions: _response.requestOptions,
+        response: _response,
+        type: DioExceptionType.unknown,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    return Response<ViewAsSnapshot>(
       data: _responseData,
       headers: _response.headers,
       isRedirect: _response.isRedirect,

@@ -14,21 +14,21 @@ import (
 )
 
 // OpenSession is the body of openTerminalSession (schema TerminalSessionOpen) with its host:
-// WorkdirIndex nil when absent; CEK is client_ephemeral_key_hash as sent.
+// WorkdirIndex nil when absent; CEK is client_ephemeral_key_hash as sent. The deprecated members
+// cols and rows are not carried: the size reaches the host only in the encrypted start frame
+// (docs/spec/24-terminal.md section 5.4).
 type OpenSession struct {
 	HostID       ids.ID
 	Profile      string
 	WorkdirIndex *int
-	Cols, Rows   int
 	CEK          string
 	PinChanged   bool
 }
 
 // AttachSession is the body of attachTerminalSession (schema TerminalSessionAttach) with its
-// session.
+// session; like OpenSession without the deprecated cols and rows.
 type AttachSession struct {
 	SessionID  ids.ID
-	Cols, Rows int
 	CEK        string
 	PinChanged bool
 }

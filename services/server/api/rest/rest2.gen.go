@@ -371,6 +371,9 @@ type StrictServerInterface interface {
 	// EndViewAs End the stored view as person
 	// (DELETE /console/session/view-as)
 	EndViewAs(ctx context.Context, request EndViewAsRequestObject) (EndViewAsResponseObject, error)
+	// StartViewAs Start the stored view as person
+	// (POST /console/session/view-as)
+	StartViewAs(ctx context.Context, request StartViewAsRequestObject) (StartViewAsResponseObject, error)
 	// ListCostEstimates Cost estimates per run for reconciliation
 	// (GET /costs/estimates)
 	ListCostEstimates(ctx context.Context, request ListCostEstimatesRequestObject) (ListCostEstimatesResponseObject, error)
@@ -4680,6 +4683,39 @@ func (sh *strictHandler) EndViewAs(w http.ResponseWriter, r *http.Request, param
 	}
 }
 
+// StartViewAs operation middleware
+func (sh *strictHandler) StartViewAs(w http.ResponseWriter, r *http.Request, params StartViewAsParams) {
+	var request StartViewAsRequestObject
+
+	request.Params = params
+
+	var body StartViewAsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartViewAs(ctx, request.(StartViewAsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartViewAs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartViewAsResponseObject); ok {
+		if err := validResponse.VisitStartViewAsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCostEstimates operation middleware
 func (sh *strictHandler) ListCostEstimates(w http.ResponseWriter, r *http.Request, params ListCostEstimatesParams) {
 	var request ListCostEstimatesRequestObject
@@ -7447,8 +7483,10 @@ func (sh *strictHandler) ListMyMentions(w http.ResponseWriter, r *http.Request, 
 }
 
 // ListMyNotificationPreferences operation middleware
-func (sh *strictHandler) ListMyNotificationPreferences(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListMyNotificationPreferences(w http.ResponseWriter, r *http.Request, params ListMyNotificationPreferencesParams) {
 	var request ListMyNotificationPreferencesRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ListMyNotificationPreferences(ctx, request.(ListMyNotificationPreferencesRequestObject))
@@ -10504,10 +10542,11 @@ func (sh *strictHandler) CloseThread(w http.ResponseWriter, r *http.Request, thr
 }
 
 // GetThreadCosts operation middleware
-func (sh *strictHandler) GetThreadCosts(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath) {
+func (sh *strictHandler) GetThreadCosts(w http.ResponseWriter, r *http.Request, threadId ThreadIdPath, params GetThreadCostsParams) {
 	var request GetThreadCostsRequestObject
 
 	request.ThreadId = threadId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetThreadCosts(ctx, request.(GetThreadCostsRequestObject))

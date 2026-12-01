@@ -1271,16 +1271,18 @@ would give. The view needs `owner` or `manage` (05).
   every decision ends with `step_up_required`.
 - The console shows a banner with name and remaining time throughout.
 - Purpose: check what a person sees and can trigger, without knowing their credentials.
-- Stored view (M6-01, R-DM-49, R-AZ-32): `viewAsUser` called from a console session stores the
-  target person and the start on the session (`auth_sessions.view_as_user_id`,
+- Stored view (M6-01, R-DM-49, R-AZ-32): `startViewAs` (`POST /api/v1/console/session/view-as`,
+  action `access.view_as`, step-up and audit as `viewAsUser`) called from a console session stores
+  the target person and the start on the session (`auth_sessions.view_as_user_id`,
   `view_as_started_at`) in the transaction of its audit entry (`target_user_id`, `started_at`,
   `expires_at`). Every later request of that session carries `view_as` until `endViewAs`
   (`access.view_as.end`, audit `ended_reason = ended`) or until `authz.view_as_max_duration` has
   passed; the first request after that ends the view (audit `ended_reason = expired`) and answers
   `401 step_up_required`. Starting a new view while one is stored is a write and is denied; the
-  console ends the current view first. Called from any other session, `viewAsUser` stays a
-  snapshot that lives only in that request. `getConsoleSession` shows the stored view with its
-  end.
+  console ends the current view first. `startViewAs` from any other session or credential is
+  `403 forbidden`. `viewAsUser` (`GET`) is always a snapshot that lives only in that request and
+  is never stored, also from a console session (AUD-PKG-Q11-server-contract-api).
+  `getConsoleSession` shows the stored view with its end.
 
 ### 9.3 Plain-text preview
 

@@ -511,7 +511,7 @@ class ChannelsApi {
   }
 
   /// Open a direct message channel
-  /// Returns the existing channel with 200 when the same participants already have one. 403 &#x60;feature_disabled&#x60; when &#x60;dm.enabled&#x60; is off.
+  /// Not served yet: planned for V3 (V3-01); the server answers 404 &#x60;not_found&#x60; until then. Once served, it returns the existing channel with 200 when the same participants already have one and answers 403 &#x60;feature_disabled&#x60; while &#x60;dm.enabled&#x60; is off.
   ///
   /// Parameters:
   /// * [dmCreate]
@@ -1572,7 +1572,7 @@ class ChannelsApi {
   }
 
   /// Leave a direct message channel
-  ///
+  /// Not served yet: planned for V3 (V3-01); the server answers 404 &#x60;not_found&#x60; until then.
   ///
   /// Parameters:
   /// * [channelId]
@@ -1732,7 +1732,7 @@ class ChannelsApi {
   }
 
   /// List own direct message channels
-  ///
+  /// Not served yet: planned for V3 (V3-01); the server answers 404 &#x60;not_found&#x60; until then.
   ///
   /// Parameters:
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation

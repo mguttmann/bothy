@@ -182,10 +182,16 @@ final class ApiActor {
 
   /// This person's stored notification level of the [kind] [id], or null.
   Future<String?> levelOf(String kind, String id) => _network.direct(() async {
-    final r = await api.getPreferencesApi().listMyNotificationPreferences();
-    for (final p in r.data!.items) {
-      if (p.targetKind.name == kind && p.targetId == id) return p.level.name;
-    }
+    String? cursor;
+    do {
+      final page = (await api.getPreferencesApi().listMyNotificationPreferences(
+        cursor: cursor,
+      )).data!;
+      for (final p in page.items) {
+        if (p.targetKind.name == kind && p.targetId == id) return p.level.name;
+      }
+      cursor = page.nextCursor;
+    } while (cursor != null);
     return null;
   });
 

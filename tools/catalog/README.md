@@ -49,7 +49,7 @@ docstrings of the data classes `RateLimitClass`, `Action`, `Event`, `WsOp` and `
 |---|---|---|
 | `rate_limit_classes` | `id` (`rl.<name>`), `key`, `purpose` | |
 | `actions` | `id`, `section`, `description`, `resource`, `right`, `owner` (`true`, `false`, `as_target`), `step_up` (`true`, `false`, `conditional`, `fresh`), `audit` (`always`, `denials`, `never`, `conditional`), `rights_change`, `rl_class` (class or `none`), `effect` (`read`, `write`) | `audit_text` (exactly with `conditional`), `delivery_check`, `app_scope` |
-| `events` | `type`, `kind` (`durable`, `ephemeral`), `resource`, `resource_version` | `receive_action` (action or `self`), `audience` (`self`), `receivers` (`principal` as default, `agent`, `agent_or_app`), `receive_text`, `note` |
+| `events` | `type`, `kind` (`durable`, `ephemeral`), `resource`, `resource_version` | `receive_action` (action or `self`), `audience` (`self`), `receivers` (`principal` as default, `agent`, `agent_or_app`), `receive_text`, `also_actions`, `note` |
 | `ws_ops` | `op`, `direction` | `action`, `also_actions`, `action_text`, `row_group`, `per_event_receive_action` |
 | `channel_ops` | `channel`, `ops`, `direction` | `channel_text` (exactly in the first row of a channel), `action`, `action_text` |
 
@@ -81,7 +81,7 @@ Every finding has the form `<file>: <rule>: <detail>`.
 | `section` | every action in a listed section, every section with an action, actions in the order of the sections |
 | `rate-limit-class` | class known; `none` exactly for system actions and internal delivery checks; every class used |
 | `rate-limit-config` | per class exactly one row `ratelimit.<class>.per_minute` / `.burst` in the configuration values of 05, no unknown class; the section holds exactly one table with the header row `Name \| Default \| Meaning` and a delimiter row with the same number of columns |
-| `event` | receive action present, known, not a system action; `self` only with `audience: self`; `receivers` only with `audience: self`; `receive_text` names the action; the cell starts with `self` exactly when `audience: self`; durable types before ephemeral types |
+| `event` | receive action present, known, not a system action; `self` only with `audience: self`; `receivers` only with `audience: self`; `receive_text` names the action; `also_actions` known, not system actions, only with `receive_text`, which names them; the cell starts with `self` exactly when `audience: self`; durable types before ephemeral types |
 | `op` | action present, known, not a system action (also `also_actions`); groups contiguous and equal in direction, action, `action_text`, `also_actions` and `per_event_receive_action`; `action_text` names the actions; `also_actions` and `per_event_receive_action` only with `action_text`; `per_event_receive_action` only for `dispatch` |
 | `channel-op` | like `op`; rows of a channel contiguous; op name unique per channel and direction |
 | `app-scope` | `app_scope` equal to the table "Scopes for apps" (05, 2.6); the table names only known actions, each at most once; the section holds exactly one table with the header row `Actions \| Scope` and a delimiter row with the same number of columns |

@@ -759,7 +759,7 @@ the rights hook (M1-29). Calls without effect append nothing.
 ## Who has access, preview and view as (M1-49)
 
 `adapters/httpapi` implements `explainSpaceAccess`, `explainChannelAccess` (`access.explain`),
-`previewGrant` (`access.preview`) and `viewAsUser` (`access.view_as`) over `authz.Admin`. The use
+`previewGrant` (`access.preview`), `viewAsUser` and `startViewAs` (`access.view_as`) over `authz.Admin`. The use
 cases compute with the Authorizer and the rights hook of authz (`AdminDeps.Authorizer` and
 `Rights`, each taken once and required by `NewAdminService`, #939), so an explanation, a preview and a view cannot disagree with a real decision. Rulings:
 docs/DECISIONS.md M1-49.
@@ -801,14 +801,17 @@ docs/DECISIONS.md M1-49.
 
 ### Stored view of the console (M6-01)
 
-`viewAsUser` called from a console session (`actor.Actor.ClientComponent = console`) also stores
-the view on the session through the port `authz.ConsoleViews` (identity implements it, R-DM-49), in
+`startViewAs` (`POST /console/session/view-as`) called from a console session
+(`actor.Actor.ClientComponent = console`) stores the view on the session through the port
+`authz.ConsoleViews` (identity implements it, R-DM-49), in
 the unit of work of its allow entry, which then carries `started_at`. The authenticator of identity
 sets `actor.ViewAs` from the stored view on every later request of that session, so `authorize`
 applies the intersection, `view_as_read_only` and SR6 exactly as for the snapshot. The rule
 `domain.ViewAsExempt` (R-AZ-32) makes `authorize` decide `access.view_as.end`, `auth.logout` and
 `auth.step_up` on the caller's own session and `self.read` on the caller without the view, so an
-owner can always leave the view, log out and confirm a step-up.
+owner can always leave the view, log out and confirm a step-up. `startViewAs` from any other
+session or credential is `403 forbidden` after authorize, and `viewAsUser` (`GET`) never stores a
+view, also from a console session (AUD-PKG-Q11-server-contract-api).
 
 ## Permission hints and expiring access (M6-07)
 

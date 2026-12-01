@@ -6150,6 +6150,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminHookReasonNone => 'The server names no reason.';
 
   @override
+  String adminHookReasonGapRange(int from, int to) {
+    return 'A gap: the events $from to $to left the event log before they were delivered.';
+  }
+
+  @override
+  String get adminHookReasonRetryMaxAge =>
+      'An event could not be delivered within the retry period.';
+
+  @override
+  String get adminHookReasonMaxPending =>
+      'Paused by the server: too many deliveries are waiting.';
+
+  @override
+  String get adminHookReasonUninstalled => 'The app was uninstalled.';
+
+  @override
   String get adminHookPause => 'Pause';
 
   @override

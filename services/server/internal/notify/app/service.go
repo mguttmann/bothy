@@ -34,6 +34,19 @@ type Config struct {
 	EventPayloadMaxBytes int `config:"sync.event_payload_max_bytes"`
 	// UserDefaultLevel is notify.user_default_level, the last step of 13 section 3.1.
 	UserDefaultLevel string `config:"notify.user_default_level"`
+	// PageSizeDefault and PageSizeMax are api.page_size_default and api.page_size_max, the page
+	// of listMyNotificationPreferences.
+	PageSizeDefault int `config:"api.page_size_default"`
+	PageSizeMax     int `config:"api.page_size_max"`
+}
+
+// Cursors encodes and decodes the opaque page cursors of 06 "Pagination"; adapters/httpapi
+// implements it with the codec of the HTTP layer.
+type Cursors interface {
+	// Encode returns the cursor of key for list and binding.
+	Encode(list string, binding []byte, key any) (string, error)
+	// Decode checks s against list and binding and fills key. Errors: cursor_invalid.
+	Decode(list string, binding []byte, s string, key any) error
 }
 
 // PreferenceRow is one row of notification_preferences with its person.
@@ -61,6 +74,12 @@ type Store interface {
 	DeletePreference(ctx context.Context, user ids.ID, target notify.Target) (p notify.Preference, found bool, err error)
 	// Preferences returns every row of user ordered by target kind, then target id.
 	Preferences(ctx context.Context, user ids.ID) ([]notify.Preference, error)
+	// PreferencesAfter returns at most limit rows of user after the target after (zero Kind: from
+	// the first) ordered by target kind, then target id.
+	PreferencesAfter(ctx context.Context, user ids.ID, after notify.Target, limit int) ([]notify.Preference, error)
+	// PreferencesOfTargets returns the rows of user on the threads, channels and spaces, ordered
+	// by target kind, then target id.
+	PreferencesOfTargets(ctx context.Context, user ids.ID, threads, channels, spaces []ids.ID) ([]notify.Preference, error)
 	// DeletePreferencesOfTargets deletes every row of every person on the space (zero: none), the
 	// channels and the threads and returns them in ascending (user, target kind, target id).
 	DeletePreferencesOfTargets(ctx context.Context, space ids.ID, channels, threads []ids.ID) ([]PreferenceRow, error)
@@ -122,6 +141,9 @@ type Deps struct {
 	Clock clock.Clock
 	// Log takes the Warn lines of LevelFacts and QuietRules; nil means slog.Default().
 	Log *slog.Logger
+	// Cursors encodes the cursors of listMyNotificationPreferences; nil refuses a request with a
+	// cursor or a further page with an internal error.
+	Cursors Cursors
 }
 
 // Service implements notify.Preferences (through Service.Preferences) and notify.QuietHours
@@ -155,6 +177,9 @@ func New(cfg Config, d Deps) (*Service, error) {
 	}
 	if cfg.EventPayloadMaxBytes < 1 {
 		return nil, errors.New("notify: sync.event_payload_max_bytes must be at least 1")
+	}
+	if cfg.PageSizeDefault < 1 || cfg.PageSizeMax < cfg.PageSizeDefault {
+		return nil, errors.New("notify: api.page_size_default must be at least 1 and not above api.page_size_max")
 	}
 	if !domain.Level(cfg.UserDefaultLevel).Valid() {
 		return nil, errors.New("notify: notify.user_default_level must be all, mentions or mute")

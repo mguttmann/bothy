@@ -157,7 +157,9 @@ sections 6 and 7, ADR 0016 and 0051. Rulings: `docs/DECISIONS.md` D-M2-26-1 to D
 
 - **Subscriptions** (`webhook_subscriptions`, retention class `config`): created, changed, paused,
   resumed, rotated and deleted by an owner with step-up (`webhook_out.manage`, audited with the
-  host only); lists and deliveries need `webhook_out.read`; `redeliverWebhook` needs
+  host only); lists and deliveries need `webhook_out.read`; the unpaginated lists of the
+  subscriptions of an app or an agent answer at most `api.page_size_max`, oldest first
+  (AUD-PKG-Q11-server-contract-api); `redeliverWebhook` needs
   `webhook_out.redeliver`. The address is `https`, its host and port an entry `host[:port]` of
   `webhook.allowed_hosts` (`domain.ValidateTarget`, the same rule for manifest addresses and the
   egress policy). `event_types` are subscribable by apps and granted to the installation. A
@@ -169,7 +171,10 @@ sections 6 and 7, ADR 0016 and 0051. Rulings: `docs/DECISIONS.md` D-M2-26-1 to D
   `webhook.max_consecutive_failures` counted failures (`max_consecutive_failures`; the head stays
   pending), after `webhook.retry_max_age` (`retry_max_age`) and on a gap (`gap`), and pauses at the
   delivery quota `webhook.max_pending_per_subscription` (`max_pending`); each system change is one
-  entry of `webhook_out.transition` without an actor.
+  entry of `webhook_out.transition` without an actor. The subscription stores the cause in
+  `state_cause` (with `gap_from_seq` and `gap_to_seq` for a gap; `app_uninstalled`, which is no
+  transition event, for the uninstall), `WebhookSubscription` returns it, and the owner's pause or
+  resume clears it (AUD-PKG-Q11-server-contract-api, issue 803).
 - **Consumer** `webhooks`: in the round's transaction one `pending` row per matching `active` or
   `paused` subscription of an `active` or `suspended` installation or of an agent (a personal
   event only for its audience), the quota on the crossing, one job per active subscription; a range lost to

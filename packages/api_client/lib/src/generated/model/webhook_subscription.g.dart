@@ -77,12 +77,74 @@ _$webhookSubscriptionSignatureSchemesEnumValues =
       ],
     );
 
+const WebhookSubscriptionStateCauseEnum
+_$webhookSubscriptionStateCauseEnum_gone =
+    const WebhookSubscriptionStateCauseEnum._('gone');
+const WebhookSubscriptionStateCauseEnum
+_$webhookSubscriptionStateCauseEnum_maxConsecutiveFailures =
+    const WebhookSubscriptionStateCauseEnum._('maxConsecutiveFailures');
+const WebhookSubscriptionStateCauseEnum
+_$webhookSubscriptionStateCauseEnum_retryMaxAge =
+    const WebhookSubscriptionStateCauseEnum._('retryMaxAge');
+const WebhookSubscriptionStateCauseEnum
+_$webhookSubscriptionStateCauseEnum_gap =
+    const WebhookSubscriptionStateCauseEnum._('gap');
+const WebhookSubscriptionStateCauseEnum
+_$webhookSubscriptionStateCauseEnum_maxPending =
+    const WebhookSubscriptionStateCauseEnum._('maxPending');
+const WebhookSubscriptionStateCauseEnum
+_$webhookSubscriptionStateCauseEnum_appUninstalled =
+    const WebhookSubscriptionStateCauseEnum._('appUninstalled');
+const WebhookSubscriptionStateCauseEnum
+_$webhookSubscriptionStateCauseEnum_unknownDefaultOpenApi =
+    const WebhookSubscriptionStateCauseEnum._('unknownDefaultOpenApi');
+
+WebhookSubscriptionStateCauseEnum _$webhookSubscriptionStateCauseEnumValueOf(
+  String name,
+) {
+  switch (name) {
+    case 'gone':
+      return _$webhookSubscriptionStateCauseEnum_gone;
+    case 'maxConsecutiveFailures':
+      return _$webhookSubscriptionStateCauseEnum_maxConsecutiveFailures;
+    case 'retryMaxAge':
+      return _$webhookSubscriptionStateCauseEnum_retryMaxAge;
+    case 'gap':
+      return _$webhookSubscriptionStateCauseEnum_gap;
+    case 'maxPending':
+      return _$webhookSubscriptionStateCauseEnum_maxPending;
+    case 'appUninstalled':
+      return _$webhookSubscriptionStateCauseEnum_appUninstalled;
+    case 'unknownDefaultOpenApi':
+      return _$webhookSubscriptionStateCauseEnum_unknownDefaultOpenApi;
+    default:
+      return _$webhookSubscriptionStateCauseEnum_unknownDefaultOpenApi;
+  }
+}
+
+final BuiltSet<WebhookSubscriptionStateCauseEnum>
+_$webhookSubscriptionStateCauseEnumValues =
+    BuiltSet<WebhookSubscriptionStateCauseEnum>(
+      const <WebhookSubscriptionStateCauseEnum>[
+        _$webhookSubscriptionStateCauseEnum_gone,
+        _$webhookSubscriptionStateCauseEnum_maxConsecutiveFailures,
+        _$webhookSubscriptionStateCauseEnum_retryMaxAge,
+        _$webhookSubscriptionStateCauseEnum_gap,
+        _$webhookSubscriptionStateCauseEnum_maxPending,
+        _$webhookSubscriptionStateCauseEnum_appUninstalled,
+        _$webhookSubscriptionStateCauseEnum_unknownDefaultOpenApi,
+      ],
+    );
+
 Serializer<WebhookSubscriptionStateEnum>
 _$webhookSubscriptionStateEnumSerializer =
     _$WebhookSubscriptionStateEnumSerializer();
 Serializer<WebhookSubscriptionSignatureSchemesEnum>
 _$webhookSubscriptionSignatureSchemesEnumSerializer =
     _$WebhookSubscriptionSignatureSchemesEnumSerializer();
+Serializer<WebhookSubscriptionStateCauseEnum>
+_$webhookSubscriptionStateCauseEnumSerializer =
+    _$WebhookSubscriptionStateCauseEnumSerializer();
 
 class _$WebhookSubscriptionStateEnumSerializer
     implements PrimitiveSerializer<WebhookSubscriptionStateEnum> {
@@ -158,6 +220,49 @@ class _$WebhookSubscriptionSignatureSchemesEnumSerializer
   );
 }
 
+class _$WebhookSubscriptionStateCauseEnumSerializer
+    implements PrimitiveSerializer<WebhookSubscriptionStateCauseEnum> {
+  static const Map<String, Object> _toWire = const <String, Object>{
+    'gone': 'gone',
+    'maxConsecutiveFailures': 'max_consecutive_failures',
+    'retryMaxAge': 'retry_max_age',
+    'gap': 'gap',
+    'maxPending': 'max_pending',
+    'appUninstalled': 'app_uninstalled',
+    'unknownDefaultOpenApi': 'unknown_default_open_api',
+  };
+  static const Map<Object, String> _fromWire = const <Object, String>{
+    'gone': 'gone',
+    'max_consecutive_failures': 'maxConsecutiveFailures',
+    'retry_max_age': 'retryMaxAge',
+    'gap': 'gap',
+    'max_pending': 'maxPending',
+    'app_uninstalled': 'appUninstalled',
+    'unknown_default_open_api': 'unknownDefaultOpenApi',
+  };
+
+  @override
+  final Iterable<Type> types = const <Type>[WebhookSubscriptionStateCauseEnum];
+  @override
+  final String wireName = 'WebhookSubscriptionStateCauseEnum';
+
+  @override
+  Object serialize(
+    Serializers serializers,
+    WebhookSubscriptionStateCauseEnum object, {
+    FullType specifiedType = FullType.unspecified,
+  }) => _toWire[object.name] ?? object.name;
+
+  @override
+  WebhookSubscriptionStateCauseEnum deserialize(
+    Serializers serializers,
+    Object serialized, {
+    FullType specifiedType = FullType.unspecified,
+  }) => WebhookSubscriptionStateCauseEnum.valueOf(
+    _fromWire[serialized] ?? (serialized is String ? serialized : ''),
+  );
+}
+
 class _$WebhookSubscription extends WebhookSubscription {
   @override
   final String id;
@@ -181,6 +286,12 @@ class _$WebhookSubscription extends WebhookSubscription {
   final DateTime createdAt;
   @override
   final DateTime? disabledAt;
+  @override
+  final WebhookSubscriptionStateCauseEnum? stateCause;
+  @override
+  final int? gapFromSeq;
+  @override
+  final int? gapToSeq;
 
   factory _$WebhookSubscription([
     void Function(WebhookSubscriptionBuilder)? updates,
@@ -198,6 +309,9 @@ class _$WebhookSubscription extends WebhookSubscription {
     required this.signingKeyKid,
     required this.createdAt,
     this.disabledAt,
+    this.stateCause,
+    this.gapFromSeq,
+    this.gapToSeq,
   }) : super._();
   @override
   WebhookSubscription rebuild(
@@ -222,7 +336,10 @@ class _$WebhookSubscription extends WebhookSubscription {
         signatureSchemes == other.signatureSchemes &&
         signingKeyKid == other.signingKeyKid &&
         createdAt == other.createdAt &&
-        disabledAt == other.disabledAt;
+        disabledAt == other.disabledAt &&
+        stateCause == other.stateCause &&
+        gapFromSeq == other.gapFromSeq &&
+        gapToSeq == other.gapToSeq;
   }
 
   @override
@@ -239,6 +356,9 @@ class _$WebhookSubscription extends WebhookSubscription {
     _$hash = $jc(_$hash, signingKeyKid.hashCode);
     _$hash = $jc(_$hash, createdAt.hashCode);
     _$hash = $jc(_$hash, disabledAt.hashCode);
+    _$hash = $jc(_$hash, stateCause.hashCode);
+    _$hash = $jc(_$hash, gapFromSeq.hashCode);
+    _$hash = $jc(_$hash, gapToSeq.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -256,7 +376,10 @@ class _$WebhookSubscription extends WebhookSubscription {
           ..add('signatureSchemes', signatureSchemes)
           ..add('signingKeyKid', signingKeyKid)
           ..add('createdAt', createdAt)
-          ..add('disabledAt', disabledAt))
+          ..add('disabledAt', disabledAt)
+          ..add('stateCause', stateCause)
+          ..add('gapFromSeq', gapFromSeq)
+          ..add('gapToSeq', gapToSeq))
         .toString();
   }
 }
@@ -317,6 +440,19 @@ class WebhookSubscriptionBuilder
   DateTime? get disabledAt => _$this._disabledAt;
   set disabledAt(DateTime? disabledAt) => _$this._disabledAt = disabledAt;
 
+  WebhookSubscriptionStateCauseEnum? _stateCause;
+  WebhookSubscriptionStateCauseEnum? get stateCause => _$this._stateCause;
+  set stateCause(WebhookSubscriptionStateCauseEnum? stateCause) =>
+      _$this._stateCause = stateCause;
+
+  int? _gapFromSeq;
+  int? get gapFromSeq => _$this._gapFromSeq;
+  set gapFromSeq(int? gapFromSeq) => _$this._gapFromSeq = gapFromSeq;
+
+  int? _gapToSeq;
+  int? get gapToSeq => _$this._gapToSeq;
+  set gapToSeq(int? gapToSeq) => _$this._gapToSeq = gapToSeq;
+
   WebhookSubscriptionBuilder() {
     WebhookSubscription._defaults(this);
   }
@@ -335,6 +471,9 @@ class WebhookSubscriptionBuilder
       _signingKeyKid = $v.signingKeyKid;
       _createdAt = $v.createdAt;
       _disabledAt = $v.disabledAt;
+      _stateCause = $v.stateCause;
+      _gapFromSeq = $v.gapFromSeq;
+      _gapToSeq = $v.gapToSeq;
       _$v = null;
     }
     return this;
@@ -394,6 +533,9 @@ class WebhookSubscriptionBuilder
               'createdAt',
             ),
             disabledAt: disabledAt,
+            stateCause: stateCause,
+            gapFromSeq: gapFromSeq,
+            gapToSeq: gapToSeq,
           );
     } catch (_) {
       late String _$failedField;

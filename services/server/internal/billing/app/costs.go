@@ -76,25 +76,44 @@ func (s *Service) BookRun(ctx context.Context, cmd billing.BookRun) (billing.Boo
 	return out, nil
 }
 
+// threadCostsList is the list name of the cursors of getThreadCosts.
+const threadCostsList = "thread_costs"
+
 // ThreadCosts implements billing.Costs (getThreadCosts, cost.read.thread; M2-22 design note 8):
 // authorize first, so an invisible and an unknown thread give the same not_found (AZ-P4); then
-// the valid entries of the thread, whatever channel they were booked in, per run and per currency
-// with the display rule of 10 section 12.2. A thread without entries gives empty lists.
-func (s *Service) ThreadCosts(ctx context.Context, threadID ids.ID) (billing.ThreadCosts, error) {
-	if err := s.check(ctx, authorize.ActionCostReadThread, authorize.Resource{Kind: authorize.ResourceThread, ID: threadID}); err != nil {
+// the valid sums of the whole thread per billing mode and currency (computed in SQL) and one page
+// of its runs by run id ascending, each summed in SQL over its valid entries, whatever channel
+// they were booked in, with the display rule of 10 section 12.2 (AUD-PKG-Q11-server-contract-api).
+// The cursor is bound to the principal and the thread. A thread without entries gives empty lists.
+//
+// Errors: not_found, forbidden, cursor_invalid, and those of the repository.
+func (s *Service) ThreadCosts(ctx context.Context, q billing.ThreadCostsQuery) (billing.ThreadCosts, error) {
+	if err := s.check(ctx, authorize.ActionCostReadThread, authorize.Resource{Kind: authorize.ResourceThread, ID: q.ThreadID}); err != nil {
 		return billing.ThreadCosts{}, err
 	}
-	es, err := s.d.Repo.ThreadEntries(ctx, threadID)
+	binding := []byte(caller(ctx).ID.String() + "\x00" + q.ThreadID.String())
+	after, err := s.runsAfter(binding, q.Cursor)
 	if err != nil {
 		return billing.ThreadCosts{}, err
 	}
-	b := domain.Breakdown(es, s.cfg.ShowPersonalEstimates)
-	out := billing.ThreadCosts{ThreadID: threadID, Totals: []billing.CostTotal{}, Runs: []billing.RunCost{}}
-	for _, t := range b.Totals {
-		out.Totals = append(out.Totals, billing.CostTotal{BillingMode: t.BillingMode,
-			Money: billing.Money{AmountMicros: t.AmountMicros, Currency: t.Currency, IsEstimate: t.IsEstimate}})
+	totals, err := s.d.Repo.Totals(ctx, TotalsFilter{Level: billing.LevelThread, ID: q.ThreadID, AllChannels: true})
+	if err != nil {
+		return billing.ThreadCosts{}, err
 	}
-	for _, r := range b.Runs {
+	limit := s.pageSize(q.Limit)
+	sums, err := s.d.Repo.ThreadRunSums(ctx, q.ThreadID, after, limit+1)
+	if err != nil {
+		return billing.ThreadCosts{}, err
+	}
+	runs := domain.RunCosts(sums, s.cfg.ShowPersonalEstimates)
+	out := billing.ThreadCosts{ThreadID: q.ThreadID, Totals: s.displayTotals(totals), Runs: []billing.RunCost{}}
+	if len(runs) > limit {
+		runs = runs[:limit]
+		if out.NextCursor, err = s.encodeAfter(threadCostsList, binding, runs[limit-1].RunID); err != nil {
+			return billing.ThreadCosts{}, err
+		}
+	}
+	for _, r := range runs {
 		rc := billing.RunCost{RunID: r.RunID, AgentSessionID: r.AgentSessionID, BillingMode: r.BillingMode,
 			Tokens: toTokenCounts(r.Tokens), Unpriced: r.Unpriced}
 		for _, m := range r.Costs {
@@ -103,6 +122,51 @@ func (s *Service) ThreadCosts(ctx context.Context, threadID ids.ID) (billing.Thr
 		out.Runs = append(out.Runs, rc)
 	}
 	return out, nil
+}
+
+// runsAfter decodes the keyset position of a getThreadCosts cursor: the last run of the previous
+// page; "" is the first page (zero). Errors: cursor_invalid, internal without a cursor codec.
+func (s *Service) runsAfter(binding []byte, cursor string) (ids.ID, error) {
+	if cursor == "" {
+		return ids.ID{}, nil
+	}
+	if s.d.Cursors == nil {
+		return ids.ID{}, errs.New(errs.CodeInternalError, "billing: no cursor codec")
+	}
+	var k estimatesKey
+	if err := s.d.Cursors.Decode(threadCostsList, binding, cursor, &k); err != nil {
+		return ids.ID{}, err
+	}
+	id, err := ids.Parse(k.After)
+	if err != nil {
+		return ids.ID{}, errs.New(errs.CodeCursorInvalid, "")
+	}
+	return id, nil
+}
+
+// encodeAfter returns the cursor of list after the run last. Errors: internal without a cursor
+// codec or when the codec fails.
+func (s *Service) encodeAfter(list string, binding []byte, last ids.ID) (string, error) {
+	if s.d.Cursors == nil {
+		return "", errs.New(errs.CodeInternalError, "billing: no cursor codec")
+	}
+	next, err := s.d.Cursors.Encode(list, binding, estimatesKey{After: last.String()})
+	if err != nil {
+		return "", errs.Wrap(errs.CodeInternalError, err, "billing: encoding a cursor")
+	}
+	return next, nil
+}
+
+// displayTotals are the sums of ts whose amounts the display rule of 10 section 12.2 shows.
+func (s *Service) displayTotals(ts []domain.Total) []billing.CostTotal {
+	out := []billing.CostTotal{}
+	for _, t := range ts {
+		if domain.ShowAmounts(t.BillingMode, s.cfg.ShowPersonalEstimates) {
+			out = append(out, billing.CostTotal{BillingMode: t.BillingMode,
+				Money: billing.Money{AmountMicros: t.AmountMicros, Currency: t.Currency, IsEstimate: t.IsEstimate}})
+		}
+	}
+	return out
 }
 
 // Totals implements billing.Costs (M2-22 design note 7): the valid sums of one level per billing

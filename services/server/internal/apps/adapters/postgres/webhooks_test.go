@@ -66,3 +66,8 @@ func TestAgentWebhookSubscriptions(t *testing.T) { appsworld.ScenarioAgentWebhoo
 
 // TestAgentWebhookDelivery runs appsworld.ScenarioAgentWebhookDelivery (V1-01).
 func TestAgentWebhookDelivery(t *testing.T) { appsworld.ScenarioAgentWebhookDelivery(t) }
+
+// TestListWebhookSubscriptionsBound runs appsworld.ScenarioListWebhookSubscriptionsBound.
+func TestListWebhookSubscriptionsBound(t *testing.T) {
+	appsworld.ScenarioListWebhookSubscriptionsBound(t)
+}

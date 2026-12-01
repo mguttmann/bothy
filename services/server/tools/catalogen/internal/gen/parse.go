@@ -104,6 +104,7 @@ const (
 	keyDirection     = "direction"
 	keyAlsoActions   = "also_actions"
 	keyActionText    = "action_text"
+	keyReceiveText   = "receive_text"
 	keyChannel       = "channel"
 	msgNoAction      = "%q is no catalogue action"
 )
@@ -396,26 +397,31 @@ func splitTopLevel(s string) ([]string, bool) {
 	return append(parts, strings.TrimSpace(s[start:])), true
 }
 
-// mentioned returns the catalogue action ids among the words of text (backticks removed), plus
-// extra, sorted and without duplicates.
-func mentioned(text string, known map[string]bool, extra ...string) []string {
-	set := map[string]bool{}
-	for _, w := range tokenSplit.Split(strings.ReplaceAll(text, "`", ""), -1) {
-		if w = strings.Trim(w, "."); known[w] {
-			set[w] = true
+// machineActions returns the catalogue actions among the machine fields actions (the action or
+// receive action and also_actions), sorted and without duplicates. It is the value of
+// MentionedActions, which authorization reads (authz/domain AppEventScope); the 05 text never
+// adds to it (audit finding api-contract-codegen-6).
+func machineActions(known map[string]bool, actions ...string) []string {
+	var out []string
+	for _, a := range actions {
+		if known[a] && !slices.Contains(out, a) {
+			out = append(out, a)
 		}
-	}
-	for _, x := range extra {
-		if known[x] {
-			set[x] = true
-		}
-	}
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
 	}
 	slices.Sort(out)
 	return out
+}
+
+// checkTextNames fails field when text, the 05 text of a cell, names a catalogue action (a word
+// of the text without backticks) that machine, the actions of the machine fields, lacks: the text
+// and the machine fields cannot drift apart, and an editorial edit of the text cannot change
+// authorization data.
+func (e *entry) checkTextNames(field, text string, known map[string]bool, machine []string) {
+	for _, w := range tokenSplit.Split(strings.ReplaceAll(text, "`", ""), -1) {
+		if w = strings.Trim(w, "."); known[w] && !slices.Contains(machine, w) {
+			e.fail(field, "names the action %q, which the machine fields (action and also_actions) lack", w)
+		}
+	}
 }
 
 // Parse decodes and normalises a catalogue in the format of docs/spec/actions.yaml. It reports
@@ -577,7 +583,7 @@ func (e *entry) rateLimitClass(classes map[string]bool) string {
 
 var (
 	eventRequired = []string{"type", "kind", keyResource, keyReceiveAction, "resource_version"}
-	eventOptional = []string{"audience", "receivers", "receive_text", "note"}
+	eventOptional = []string{"audience", "receivers", keyReceiveText, keyAlsoActions, "note"}
 )
 
 func parseEvents(n *yaml.Node, known map[string]bool, p *problems) []Event {
@@ -605,14 +611,20 @@ func parseEvents(n *yaml.Node, known map[string]bool, p *problems) []Event {
 		case action != receiveSelf && !known[action]:
 			e.fail(keyReceiveAction, "%q is no catalogue action and not self", action)
 		}
-		if text, ok := e.scalar("receive_text"); ok {
+		also := e.knownNames(keyAlsoActions, known)
+		ev.MentionedActions = machineActions(known, append([]string{action}, also...)...)
+		text, hasText := e.scalar(keyReceiveText)
+		switch {
+		case hasText:
 			ev.ReceiveAction = text
-		} else if action == receiveSelf {
+			e.checkTextNames(keyReceiveText, text, known, ev.MentionedActions)
+		case len(also) > 0:
+			e.fail(keyAlsoActions, "needs receive_text")
+		case action == receiveSelf:
 			ev.ReceiveAction = receiveSelf
-		} else {
+		default:
 			ev.ReceiveAction = "`" + action + "`"
 		}
-		ev.MentionedActions = mentioned(ev.ReceiveAction, known, action)
 		out = append(out, ev)
 	}
 	slices.SortStableFunc(out, func(x, y Event) int { return cmp.Compare(x.Type, y.Type) })
@@ -661,19 +673,28 @@ func (e *entry) opRow(known map[string]bool) Op {
 	if !known[action] {
 		e.fail(fieldAction, msgNoAction, action)
 	}
-	also := e.names(keyAlsoActions, idPattern)
-	for _, a := range also {
-		if !known[a] {
-			e.fail(keyAlsoActions, msgNoAction, a)
-		}
-	}
+	also := e.knownNames(keyAlsoActions, known)
+	machine := machineActions(known, append([]string{action}, also...)...)
 	text, hasText := e.scalar(keyActionText)
-	if !hasText {
+	if hasText {
+		e.checkTextNames(keyActionText, text, known, machine)
+	} else {
 		text = "`" + action + "`"
 	}
 	_, _ = e.scalar("row_group")
-	return Op{Direction: dir, ActionsText: text, MentionedActions: mentioned(text, known, append([]string{action}, also...)...),
+	return Op{Direction: dir, ActionsText: text, MentionedActions: machine,
 		PerEventReceiveAction: e.flag("per_event_receive_action")}
+}
+
+// knownNames reads the list field of action IDs and fails every item that is no catalogue action.
+func (e *entry) knownNames(field string, known map[string]bool) []string {
+	names := e.names(field, idPattern)
+	for _, a := range names {
+		if !known[a] {
+			e.fail(field, msgNoAction, a)
+		}
+	}
+	return names
 }
 
 var (

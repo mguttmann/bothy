@@ -223,6 +223,10 @@ func TestParse_MoreFailures(t *testing.T) {
 		{"op direction", "direction: agent_or_app_to_server", "direction: sideways", "direction"},
 		{"op also action", "  - passkey.add\n", "  - passkey.remove\n", "also_actions"},
 		{"op duplicate", "op: hello", "op: heartbeat", "duplicate"},
+		{"op text names an action outside the machine fields", "for agents also `passkey.add`'", "for agents also `passkey.add` and `terminal.open`'", "action_text: names the action \"terminal.open\""},
+		{"event text names an action outside the machine fields", "otherwise `push.deliver`.", "otherwise `push.deliver` or `terminal.open`.", "receive_text: names the action \"terminal.open\""},
+		{"event also action unknown", "  - push.deliver\n  receive_text", "  - push.later\n  receive_text", "also_actions"},
+		{"event also action without text", "  - push.deliver\n  receive_text: self and `message.read`, otherwise `push.deliver`.\n", "  - push.deliver\n", "also_actions: needs receive_text"},
 		{"op missing action", "  action: message.read\n  action_text: none of its own", "  action_text: none of its own", "action: missing"},
 		{"channel op unknown action", "action: terminal.open\n  action_text", "action: terminal.close\n  action_text", "action"},
 		{"channel duplicate", "  - hello\n  direction: server_to_host", "  - session.open\n  direction: server_to_host", "duplicate"},
@@ -332,6 +336,36 @@ func TestParse_BooleanSpelling(t *testing.T) {
 	for _, a := range c.Actions {
 		if a.ID == "agent.billing_mode.set_all" && !a.Owner {
 			t.Fatal("owner True not read as true")
+		}
+	}
+}
+
+// TestParse_TextDoesNotChangeMentionedActions (audit finding api-contract-codegen-6): MentionedActions,
+// which authorization reads for the app scope of an event type, come from the machine fields only;
+// an editorial edit of the 05 text that drops an action leaves them as they are.
+func TestParse_TextDoesNotChangeMentionedActions(t *testing.T) {
+	base := string(readFile(t, "valid.yaml"))
+	edited := strings.Replace(base, "receive_text: self and `message.read`, otherwise `push.deliver`.",
+		"receive_text: self and `message.read`, otherwise a push.", 1)
+	edited = strings.Replace(edited, "action_text: '`message.read`; for agents also `passkey.add`'",
+		"action_text: '`message.read`; for agents one more check'", 1)
+	if edited == base {
+		t.Fatal("the edit did not apply")
+	}
+	for name, src := range map[string]string{"base": base, "edited": edited} {
+		c, err := gen.Parse([]byte(src))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for _, e := range c.Events {
+			if e.Type == "typing.started" && !slices.Equal(e.MentionedActions, []string{"message.read", "push.deliver"}) {
+				t.Errorf("%s: typing.started mentions %v", name, e.MentionedActions)
+			}
+		}
+		for _, o := range c.Ops {
+			if o.Op == "heartbeat" && !slices.Equal(o.MentionedActions, []string{"message.read", "passkey.add"}) {
+				t.Errorf("%s: heartbeat mentions %v", name, o.MentionedActions)
+			}
 		}
 	}
 }
