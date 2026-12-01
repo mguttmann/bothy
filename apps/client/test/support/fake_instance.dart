@@ -145,6 +145,7 @@ class FakeInstance {
     final DiscoveryClient real = ApiDiscoveryClient(
       platform: platform,
       appVersion: branding.appVersion,
+      userAgent: branding.userAgent(platform),
       allowPlainHttp: true,
     );
     final ports = testPorts(

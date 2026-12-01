@@ -17,6 +17,10 @@ import 'package:dio/dio.dart';
 /// response error carries an [ApiProblem] (`ApiProblem.of`). The generated auth interceptors
 /// of openapi-generator are not installed.
 ///
+/// [userAgent] is the `User-Agent` of every request (06 section 2 "Client identifier",
+/// `<app>/<version> (<platform>)`; the apps pass it, V3-88); without it the platform's default
+/// stays.
+///
 /// [adapter] replaces the network (tests and the fake server of M4-17). [connectTimeout] and
 /// [receiveTimeout] come from the caller's configuration (the apps pass
 /// `client.http_connect_timeout` and `client.http_receive_timeout`, 15 22); without them the
@@ -44,6 +48,7 @@ ApiClient createApiClient({
   HttpClientAdapter? adapter,
   Duration? connectTimeout,
   Duration? receiveTimeout,
+  String? userAgent,
 }) {
   if (!baseUrl.isAbsolute ||
       !(baseUrl.isScheme('https') || baseUrl.isScheme('http'))) {
@@ -60,6 +65,7 @@ ApiClient createApiClient({
       responseType: ResponseType.json,
       connectTimeout: connectTimeout,
       receiveTimeout: receiveTimeout,
+      headers: {'user-agent': ?userAgent},
     ),
   );
   if (adapter != null) dio.httpClientAdapter = adapter;

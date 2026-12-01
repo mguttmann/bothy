@@ -6,13 +6,15 @@
 /// Usage, from `apps/client`:
 ///
 /// ```sh
-/// dart run tool/branding_defines.dart [--input branding.yaml] [--check | --defaults]
+/// dart run tool/branding_defines.dart [--input branding.yaml] [--commit <sha>] [--check | --defaults]
 /// flutter build macos --dart-define-from-file=build/branding/dart_defines.json
 /// ```
 ///
-/// The defines carry no app version: the app reports the build name Flutter compiles into it
-/// (`--build-name` of a release build, else `version:` of the pubspec), the same name the
-/// system gets (docs/decisions.d/AUD-client-misc-01.md, ruling AUD-CM01/1).
+/// The defines carry the commit the build is made from (`BRANDING_BUILD_COMMIT`: `--commit`, else
+/// `git rev-parse HEAD` of the checkout, else empty; V3-88), which the app shows in About, in its
+/// device entry and in its `User-Agent`. They carry no app version: the app reports the build
+/// name Flutter compiles into it (`--build-name` of a release build, else `version:` of the
+/// pubspec), the same name the system gets (docs/decisions.d/AUD-client-misc-01.md, ruling AUD-CM01/1).
 ///
 /// It writes everything into `build/branding/` (ignored by git), so a build with the branding of
 /// an instance leaves the tracked tree as it is (V3-87, #1272): `dart_defines.json` (read by
@@ -205,17 +207,20 @@ final class Branding {
   final String crashDsn;
 
   /// The JSON of `--dart-define-from-file`; `CRASH_DSN` only when the branding names a target,
-  /// so a build without one can still pass `--dart-define=CRASH_DSN=<dsn>`.
-  String dartDefines() => const JsonEncoder.withIndent('  ').convert({
-    'BRANDING_APP_NAME': appName,
-    'BRANDING_URL_SCHEME': urlScheme,
-    'BRANDING_BUNDLE_ID': bundleId,
-    'BRANDING_DEFAULT_SERVER': defaultServer,
-    'BRANDING_ASSOCIATED_DOMAIN': associatedDomain,
-    'BRANDING_APPLICATION_ID': applicationId,
-    'BRANDING_UPDATE_URL': updateUrl,
-    if (crashDsn.isNotEmpty) 'CRASH_DSN': crashDsn,
-  });
+  /// so a build without one can still pass `--dart-define=CRASH_DSN=<dsn>`. [commit] is the
+  /// commit the build is made from (`BRANDING_BUILD_COMMIT`, V3-88), "" when unknown.
+  String dartDefines({String commit = ''}) =>
+      const JsonEncoder.withIndent('  ').convert({
+        'BRANDING_APP_NAME': appName,
+        'BRANDING_URL_SCHEME': urlScheme,
+        'BRANDING_BUNDLE_ID': bundleId,
+        'BRANDING_DEFAULT_SERVER': defaultServer,
+        'BRANDING_ASSOCIATED_DOMAIN': associatedDomain,
+        'BRANDING_APPLICATION_ID': applicationId,
+        'BRANDING_UPDATE_URL': updateUrl,
+        'BRANDING_BUILD_COMMIT': commit,
+        if (crashDsn.isNotEmpty) 'CRASH_DSN': crashDsn,
+      });
 
   /// The second line of every written file: generated into `build/branding/`, or the neutral
   /// default that stays tracked.
@@ -422,15 +427,19 @@ int run(
 }) {
   var input = exampleBranding;
   var mode = '';
+  String? commit;
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--check' || '--defaults' when mode.isEmpty:
         mode = args[i];
       case '--input' when i + 1 < args.length:
         input = args[++i];
+      case '--commit' when i + 1 < args.length:
+        commit = args[++i];
       default:
         out.writeln(
-          'usage: branding_defines.dart [--input <file>] [--check | --defaults]',
+          'usage: branding_defines.dart [--input <file>] [--commit <sha>] '
+          '[--check | --defaults]',
         );
         return 2;
     }
@@ -462,13 +471,19 @@ int run(
     }
     return ok ? 0 : 1;
   }
+  commit ??= _headCommit(appDir);
+  if (commit.isNotEmpty && !RegExp(r'^[0-9a-f]{7,40}$').hasMatch(commit)) {
+    out.writeln('branding_defines: --commit: not a commit ID');
+    return 1;
+  }
   final files = mode == '--defaults'
       ? branding.trackedFiles()
       : {
           for (final MapEntry(key: path, value: text)
               in branding.generatedFiles().entries)
             'build/branding/$path': text,
-          'build/branding/dart_defines.json': '${branding.dartDefines()}\n',
+          'build/branding/dart_defines.json':
+              '${branding.dartDefines(commit: commit)}\n',
         };
   for (final MapEntry(key: path, value: text) in files.entries) {
     File('${appDir.path}/$path')
@@ -477,6 +492,20 @@ int run(
     out.writeln('wrote $path');
   }
   return 0;
+}
+
+/// The commit checked out in [appDir] (`git rev-parse HEAD`), or "" outside a git checkout (a
+/// source export) or without git.
+String _headCommit(Directory appDir) {
+  try {
+    final r = Process.runSync('git', [
+      'rev-parse',
+      'HEAD',
+    ], workingDirectory: appDir.path);
+    return r.exitCode == 0 ? (r.stdout as String).trim() : '';
+  } on ProcessException {
+    return '';
+  }
 }
 
 void main(List<String> args) {

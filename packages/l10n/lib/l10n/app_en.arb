@@ -18920,5 +18920,9 @@
   "settingsAboutDiagnosticsCopied": "Diagnostics copied",
   "@settingsAboutDiagnosticsCopied": {
     "description": "Confirmation after the diagnostic log was copied to the clipboard."
+  },
+  "settingsAboutBuildCommit": "Build commit",
+  "@settingsAboutBuildCommit": {
+    "description": "Label of the commit this build was made from (shown only when the build carries one)."
   }
 }

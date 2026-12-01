@@ -63,7 +63,14 @@ void main() {
       'default_server: https://team.example.com\n',
     );
     final out = StringBuffer();
-    expect(tool.run(['--input', 'b.yaml'], appDir: dir, out: out), 0);
+    expect(
+      tool.run(
+        ['--input', 'b.yaml', '--commit', '0123456789abcdef0123'],
+        appDir: dir,
+        out: out,
+      ),
+      0,
+    );
     final defines = jsonDecode(
       File('${dir.path}/build/branding/dart_defines.json').readAsStringSync(),
     ) as Map<String, Object?>;
@@ -75,7 +82,18 @@ void main() {
       'BRANDING_ASSOCIATED_DOMAIN': '',
       'BRANDING_APPLICATION_ID': 'com.example.team',
       'BRANDING_UPDATE_URL': '',
+      // V3-88: the commit of the build.
+      'BRANDING_BUILD_COMMIT': '0123456789abcdef0123',
     });
+    expect(
+      tool.run(
+        ['--input', 'b.yaml', '--commit', 'main'],
+        appDir: dir,
+        out: out,
+      ),
+      1,
+      reason: 'a branch name is no commit ID',
+    );
     expect(
       File('${dir.path}/build/branding/macos/Branding.xcconfig')
           .readAsStringSync(),
@@ -434,6 +452,14 @@ void main() {
         reason: '$out',
       );
       expect(git(['status', '--porcelain', '--untracked-files=all']), isEmpty);
+      // V3-88: without --commit the defines carry the commit checked out.
+      expect(
+        (jsonDecode(
+          File('${copy.path}/build/branding/dart_defines.json')
+              .readAsStringSync(),
+        ) as Map)['BRANDING_BUILD_COMMIT'],
+        git(['rev-parse', 'HEAD']).trim(),
+      );
       expect(
         File('${copy.path}/build/branding/ios/Branding.xcconfig')
             .readAsStringSync(),

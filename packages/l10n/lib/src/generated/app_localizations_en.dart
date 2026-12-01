@@ -12694,4 +12694,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAboutDiagnosticsCopied => 'Diagnostics copied';
+
+  @override
+  String get settingsAboutBuildCommit => 'Build commit';
 }
