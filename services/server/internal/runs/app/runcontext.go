@@ -61,7 +61,7 @@ type ContextRepository interface {
 	SessionFeeders(ctx context.Context, row RunRow, sessionID ids.ID) ([]ids.ID, error)
 }
 
-// Context implements runs.Runs (getRunContext, run.context.read; M2-13 design note 1). Order: the
+// Context implements runs.Lifecycle (getRunContext, run.context.read; M2-13 design note 1). Order: the
 // run; authorize with the run's agent as owner (agent-self); an inactive run, a run whose
 // triggering message is gone and a triggering message the agent may not read give the not_found of
 // an unknown run; a trigger that is neither a message nor a team input answers 409 conflict with

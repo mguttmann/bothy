@@ -31,7 +31,7 @@ type renewResult struct {
 	channel, agent ids.ID
 }
 
-// RenewToken implements runs.Runs (renewInvocationToken, run.token.renew; 09 4.5.1, M2-09 design
+// RenewToken implements runs.Lifecycle (renewInvocationToken, run.token.renew; 09 4.5.1, M2-09 design
 // note 4) in one unit of work with the run row locked: step 1 verifies the token without its
 // expiry, RenewVerdict runs steps 2 and 3, authorize decides run.token.renew on the verdict, step 4
 // repeats the checks before a delivery for the starter with current permissions (a refusal fails

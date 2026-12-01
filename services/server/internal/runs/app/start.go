@@ -24,13 +24,13 @@ type startResult struct {
 	handle    string
 }
 
-// Start implements runs.Runs (startRun, run.start): queued -> running with the current invocation
+// Start implements runs.Lifecycle (startRun, run.start): queued -> running with the current invocation
 // token (M2-09 design note 3).
 func (s *Service) Start(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
 	return s.start(ctx, cmd, token.StartOpStart)
 }
 
-// Resume implements runs.Runs (resumeRun, run.start): waiting_input -> running with the token of
+// Resume implements runs.Lifecycle (resumeRun, run.start): waiting_input -> running with the token of
 // the answer (M2-09 design note 3).
 func (s *Service) Resume(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
 	return s.start(ctx, cmd, token.StartOpResume)

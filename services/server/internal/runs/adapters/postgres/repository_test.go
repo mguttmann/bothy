@@ -20,9 +20,27 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
-// env is one test database with the repository, a unit of work and the owner pool for fixtures.
+// stores are the store types of one pool, one per port; the tests call each operation on it.
+type stores struct {
+	*postgres.Runs
+	*postgres.Bindings
+	*postgres.Followups
+	*postgres.Components
+	*postgres.Contexts
+	*postgres.Stats
+	*postgres.Wakes
+	*postgres.Teams
+}
+
+// newStores returns every store type over pool.
+func newStores(pool *pg.Pool) stores {
+	return stores{postgres.NewRuns(pool), postgres.NewBindings(pool), postgres.NewFollowups(pool), postgres.NewComponents(pool),
+		postgres.NewContexts(pool), postgres.NewStats(pool), postgres.NewWakes(pool), postgres.NewTeams(pool)}
+}
+
+// env is one test database with the stores, a unit of work and the owner pool for fixtures.
 type env struct {
-	repo  *postgres.Repository
+	repo  stores
 	uow   *pg.UnitOfWork
 	owner *pg.Pool
 }
@@ -34,7 +52,7 @@ func newEnv(t *testing.T) env {
 	reg := txn.NewRegistry()
 	reg.Seal()
 	uow := pg.NewUnitOfWork(pool, pg.UnitConfig{StatementTimeout: 30 * time.Second, LockTimeout: 10 * time.Second, IdleInTxTimeout: 60 * time.Second}, reg)
-	return env{repo: postgres.NewRepository(pool), uow: uow, owner: db.Pool(t, pg.RoleOwner)}
+	return env{repo: newStores(pool), uow: uow, owner: db.Pool(t, pg.RoleOwner)}
 }
 
 // exec runs a fixture statement as bothy_owner.

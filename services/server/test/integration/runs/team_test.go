@@ -74,7 +74,7 @@ func newTeamWorld(t *testing.T) *teamWorld {
 	w := runsWorld(t)
 	tw := &teamWorld{world: w, jobs: &teamJobs{}, tokens: map[string]string{}}
 	must(t, w.runs.BindTeams(runsapp.TeamConfig{TurnBudget: 200, PingpongMax: 40, MaxMembers: 20, HandleMaxChars: 32},
-		runsapp.TeamDeps{Repo: runspg.NewRepository(w.pool), Messages: w.msgs, Readers: w.az, Owners: w.az, Schedule: tw.jobs}))
+		runsapp.TeamDeps{Repo: runspg.NewTeams(w.pool), Messages: w.msgs, Readers: w.az, Owners: w.az, Schedule: tw.jobs}))
 	w.rn.Handlers.BindTeams(w.runs.Teams())
 	tw.labs = w.space("Labs")
 	tw.team, tw.labA, tw.labB = w.channel(tw.labs, "text", "Team"), w.channel(tw.labs, "text", "Lab-A"), w.channel(tw.labs, "text", "Lab-B")

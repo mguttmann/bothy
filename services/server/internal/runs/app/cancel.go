@@ -34,7 +34,7 @@ type cancelRequestedJSON struct {
 	RequestedBy string `json:"requested_by,omitempty"`
 }
 
-// Cancel implements runs.Runs (cancelRun, run.cancel; M2-09 design note 7): the optional reason
+// Cancel implements runs.PersonActions (cancelRun, run.cancel; M2-09 design note 7): the optional reason
 // is checked and stored nowhere (ruling D-M2-09-11); the run is locked, run.cancel decided with the
 // starter as owner; a queued run ends at once with user_cancelled, a running or waiting run gets a
 // cancel request with the job runs.cancel_timeout, a cancelled run answers without change, and a

@@ -17,7 +17,7 @@ import (
 
 // PatchSteps implements app.Repository: every step of the run by ordinal, the detail only for the
 // summary step. Errors: internal outside a unit of work (the caller holds the run row lock).
-func (r *Repository) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRow, error) {
+func (r *Runs) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (r *Repository) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRo
 // then the deleted, updated and inserted steps (03 "Lock order": the runs row, then run_steps).
 // Deletes come before the updates and inserts, because the summary step takes the ordinal of a
 // removed step. Errors: not_found for an unknown run, internal outside a unit of work.
-func (r *Repository) WritePatch(ctx context.Context, w app.PatchWrite) (app.RunRow, error) {
+func (r *Runs) WritePatch(ctx context.Context, w app.PatchWrite) (app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, err
@@ -135,7 +135,7 @@ func detailOf(d []byte) []byte {
 }
 
 // ActiveRunsOfThreads implements app.Repository.
-func (r *Repository) ActiveRunsOfThreads(ctx context.Context, threadIDs []ids.ID) ([]app.RunRow, error) {
+func (r *Runs) ActiveRunsOfThreads(ctx context.Context, threadIDs []ids.ID) ([]app.RunRow, error) {
 	in := pg.UUIDs(threadIDs)
 	rows, err := r.read(ctx).ActiveRunsOfThreads(ctx, in)
 	return runs(rows, err, "reading the active runs of threads")

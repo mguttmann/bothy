@@ -287,14 +287,22 @@ type RetryRun struct {
 	RunID ids.ID
 }
 
-// Runs is the port of the runs module for handlers and other modules (M2-05): the reads (Get, the
-// lists, ActiveForActor, Context), the adapter operations of a run (Start, Resume, RenewToken,
-// AwaitInput, Patch, Finish) and Cancel and Retry. The caller is
-// the principal of ctx (kernel/actor). Errors are kernel/errs errors; an unknown and an invisible
-// run or thread give the same 404 not_found (02 section 9.2), and a foreign cursor 400
-// cursor_invalid. Apart from the adapter operations and cancelRun of M2-09, which the REST handlers
-// call, state changes go through runs/app (Open, Transition): no other module changes run states.
+// Runs is the port of the runs module for handlers and other modules (M2-05): the union of the
+// reads (Reads), the operations of a run's own agent (Lifecycle) and the actions of a person on a
+// run (PersonActions). A consumer takes the narrowest of the three. The caller is the principal of
+// ctx (kernel/actor). Errors are kernel/errs errors; an unknown and an invisible run or thread give
+// the same 404 not_found (02 section 9.2), and a foreign cursor 400 cursor_invalid. Apart from these
+// operations, state changes go through runs/app (Open, Transition): no other module changes run
+// states.
 type Runs interface {
+	Reads
+	Lifecycle
+	PersonActions
+}
+
+// Reads are the reads of runs: the run document, the lists, the history and the active runs of the
+// snapshot. None changes a run.
+type Reads interface {
 	// Get returns the run document for the actor in ctx (getRun, run.read); an unknown or invisible
 	// run gives the same not_found error.
 	//
@@ -320,6 +328,12 @@ type Runs interface {
 	// ActiveForActor lists all active runs the actor may read, for the snapshot (04 section 6.3
 	// step 4); the snapshot checked sync.snapshot.read, so run.overview.read is not checked here.
 	ActiveForActor(ctx context.Context) ([]RunSummary, error)
+}
+
+// Lifecycle are the operations of a run's own agent through its adapter: start and resume with the
+// invocation token, the renewal of the token, the wait for input, the end, the live-box patch and
+// the run context.
+type Lifecycle interface {
 	// Start moves a delivered run queued -> running with its current invocation token (startRun,
 	// run.start, M2-09). Errors: 404 for an unknown or invisible run, 403 forbidden, 403
 	// invocation_token_invalid with reason expired, superseded or invalid, 409 already_started,
@@ -359,17 +373,6 @@ type Runs interface {
 	//	res, err := rs.Patch(ctx, runs.PatchRun{RunID: id, BaseVersion: 7, Ops: []runs.PatchOp{
 	//		{Op: "replace", Path: "/status_line", Value: json.RawMessage(`"Reading export.log"`)}}})
 	Patch(ctx context.Context, in PatchRun) (PatchResult, error)
-	// Cancel stops a run for a person (cancelRun, run.cancel): a queued run ends at once, an active
-	// one gets run.cancel_requested and the job runs.cancel_timeout. Errors: 404, 403, 400
-	// validation_failed for the reason, 409 invalid_state_transition for completed or failed.
-	Cancel(ctx context.Context, cmd CancelRun) (RunSummary, error)
-	// Retry starts a new run of the same agent for the triggering message of a failed or
-	// cancelled run (retryRun, rights of agent.invoke; 09 5.7, addendum of 2026-10-30). Only the
-	// newest run of its thread with trigger_kind message qualifies; a second retry of the same run
-	// answers the first retry and writes nothing. Errors: 404 for an unknown or invisible run,
-	// 409 invalid_state_transition, 403 agent_invocation_denied with the reason of agent.invoke or
-	// operator_not_in_channel.
-	Retry(ctx context.Context, cmd RetryRun) (RunSummary, error)
 	// Context returns run_context.v1 of an own active run for its agent (getRunContext,
 	// run.context.read; 09 section 4.6, M2-13): the triggering message whole, the earlier messages
 	// of the thread above the floor of the session and, on the first run of a session in a thread
@@ -384,6 +387,21 @@ type Runs interface {
 	//
 	//	rc, err := rs.Context(ctx, runID)
 	Context(ctx context.Context, runID ids.ID) (RunContext, error)
+}
+
+// PersonActions are the actions of a person on a run: cancel and retry.
+type PersonActions interface {
+	// Cancel stops a run for a person (cancelRun, run.cancel): a queued run ends at once, an active
+	// one gets run.cancel_requested and the job runs.cancel_timeout. Errors: 404, 403, 400
+	// validation_failed for the reason, 409 invalid_state_transition for completed or failed.
+	Cancel(ctx context.Context, cmd CancelRun) (RunSummary, error)
+	// Retry starts a new run of the same agent for the triggering message of a failed or
+	// cancelled run (retryRun, rights of agent.invoke; 09 5.7, addendum of 2026-10-30). Only the
+	// newest run of its thread with trigger_kind message qualifies; a second retry of the same run
+	// answers the first retry and writes nothing. Errors: 404 for an unknown or invisible run,
+	// 409 invalid_state_transition, 403 agent_invocation_denied with the reason of agent.invoke or
+	// operator_not_in_channel.
+	Retry(ctx context.Context, cmd RetryRun) (RunSummary, error)
 }
 
 // RunContext is run_context.v1 (schema RunContext, 09 4.6). ChannelContext is nil when the part

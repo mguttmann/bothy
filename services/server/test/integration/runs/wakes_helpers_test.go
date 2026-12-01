@@ -95,7 +95,7 @@ func newWakeWorld(t *testing.T, cfg runsapp.WakeConfig) *wakeWorld {
 	t.Helper()
 	w := runsWorld(t)
 	ww := &wakeWorld{world: w, jobs: &wakeJobs{}, counts: &wakeCounts{}}
-	must(t, w.runs.BindWakes(cfg, runsapp.WakeDeps{Repo: runspg.NewRepository(w.pool), Schedule: ww.jobs, Notes: w.msgs, Owners: w.az, Metrics: ww.counts}))
+	must(t, w.runs.BindWakes(cfg, runsapp.WakeDeps{Repo: runspg.NewWakes(w.pool), Schedule: ww.jobs, Notes: w.msgs, Owners: w.az, Metrics: ww.counts}))
 	w.rn.Handlers.BindWakes(w.runs.Wakes())
 	return ww
 }

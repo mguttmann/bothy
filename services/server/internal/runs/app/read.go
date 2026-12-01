@@ -85,7 +85,7 @@ func (s *Service) readRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow
 	return row, nil
 }
 
-// Get implements runs.Runs (getRun, brief note 8): run.read on the run, then the document with
+// Get implements runs.Reads (getRun, brief note 8): run.read on the run, then the document with
 // all steps and the channel of its thread now.
 func (s *Service) Get(ctx context.Context, runID ids.ID) (runs.Run, error) {
 	row, err := s.readRun(ctx, caller(ctx), runID)
@@ -95,7 +95,7 @@ func (s *Service) Get(ctx context.Context, runID ids.ID) (runs.Run, error) {
 	return s.documentOf(ctx, row)
 }
 
-// ListSteps implements runs.Runs (listRunSteps): the checks of Get, then a keyset page by ordinal
+// ListSteps implements runs.Reads (listRunSteps): the checks of Get, then a keyset page by ordinal
 // with a cursor bound to the run and the principal.
 func (s *Service) ListSteps(ctx context.Context, q runs.RunStepsQuery) (runs.RunStepPage, error) {
 	a := caller(ctx)
@@ -131,7 +131,7 @@ func (s *Service) ListSteps(ctx context.Context, q runs.RunStepsQuery) (runs.Run
 	return out, nil
 }
 
-// ListByThread implements runs.Runs (listThreadRuns, brief note 8): Scope(run.read) proves the
+// ListByThread implements runs.Reads (listThreadRuns, brief note 8): Scope(run.read) proves the
 // route action (02 section 9.3); a thread whose channel is not visible gives the same not_found as
 // an unknown one; then the runs of the thread newest first, each checked with run.read in filter
 // mode.
@@ -178,7 +178,7 @@ func (s *Service) ListByThread(ctx context.Context, q runs.ThreadRunsQuery) (run
 	return out, nil
 }
 
-// ListActive implements runs.Runs (listActiveRuns, brief note 8, D-M2-05-11): run.overview.read on
+// ListActive implements runs.Reads (listActiveRuns, brief note 8, D-M2-05-11): run.overview.read on
 // the instance, Scope(run.read), then batches of active runs in keyset order whose threads are
 // resolved through chat, kept when the channel is visible and run.read allows each in filter mode,
 // until the page is full. next_cursor is the last examined row when the page is full and another
@@ -224,7 +224,7 @@ func (s *Service) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.
 	return out, nil
 }
 
-// ActiveForActor implements runs.Runs: the pipeline of ListActive without paging and without
+// ActiveForActor implements runs.Reads: the pipeline of ListActive without paging and without
 // run.overview.read (the snapshot checked sync.snapshot.read, brief note 9).
 func (s *Service) ActiveForActor(ctx context.Context) ([]runs.RunSummary, error) {
 	a := caller(ctx)

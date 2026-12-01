@@ -7,7 +7,7 @@
 //
 // Example:
 //
-//	uc, err := app.NewActingFor(invocationTokens, postgres.NewRepository(pool))
+//	uc, err := app.NewActingFor(invocationTokens, postgres.NewBindings(pool))
 //	src := actingfor.NewSource(uc) // bound as identity.ActingForSource in internal/wire
 package actingfor
 

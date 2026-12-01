@@ -52,7 +52,7 @@ type patchOutcome struct {
 	capReached bool
 }
 
-// Patch implements runs.Runs (patchRun and the gateway op run.update, action run.update; M2-10
+// Patch implements runs.Lifecycle (patchRun and the gateway op run.update, action run.update; M2-10
 // design note 1). The order of the checks: the run is loaded without a lock and run.update is
 // authorized on it (agent-self; authz audits the denials, an allowed patch writes no audit
 // entry); the ops pass the static checks of patch.ParseOps; then, in one unit of work, the row
@@ -64,7 +64,7 @@ type patchOutcome struct {
 // written. Only after the unit of work returned without error, run.updated is published and
 // bothy.run.steps counted.
 //
-// Errors: see runs.Runs.Patch.
+// Errors: see runs.Lifecycle.Patch.
 func (s *Service) Patch(ctx context.Context, in runs.PatchRun) (runs.PatchResult, error) {
 	a := caller(ctx)
 	row, found, err := s.d.Repo.Run(ctx, in.RunID)

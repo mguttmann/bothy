@@ -36,7 +36,7 @@ const (
 	attrToolClass           = "tool_class"
 )
 
-// AwaitInput implements runs.Runs (awaitRunInput, run.finish; M2-09 design note 6 a): running ->
+// AwaitInput implements runs.Lifecycle (awaitRunInput, run.finish; M2-09 design note 6 a): running ->
 // waiting_input with the status line, cut to run.status_line_max_chars; waiting_input again
 // answers the run without change (06 section 2 "No effect"); every other state gives 409
 // invalid_state_transition.
@@ -80,7 +80,7 @@ func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run
 	return doc, nil
 }
 
-// Finish implements runs.Runs (finishRun, run.finish; M2-09 design note 6 b to e, M2-22 design
+// Finish implements runs.Lifecycle (finishRun, run.finish; M2-09 design note 6 b to e, M2-22 design
 // note 5): the reason rules of FinishDecision and the cost reports are checked before the run is
 // read (billing.Costs.ValidateReports, pointers under /costs) and the summary is cut to
 // run.summary_max_chars, so no summary keeps a run from ending; the same end state again answers

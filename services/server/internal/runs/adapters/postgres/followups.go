@@ -18,8 +18,15 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
-// Compile-time check: Repository is the outgoing port of the follow-up rows as well (M2-11).
-var _ app.FollowupRepository = (*Repository)(nil)
+// Followups implements app.FollowupRepository: the rows of run_followups (M2-11). It is safe for
+// concurrent use.
+type Followups struct{ store }
+
+// NewFollowups returns the follow-up store over pool, a pool of bothy_app.
+func NewFollowups(pool *pg.Pool) *Followups { return &Followups{store{pool: pool}} }
+
+// Compile-time check: Followups is the outgoing port of the follow-up rows.
+var _ app.FollowupRepository = (*Followups)(nil)
 
 // followupRow is the shape every follow-up query returns.
 type followupRow struct {
@@ -33,7 +40,7 @@ func toFollowup(r followupRow) app.FollowupRow {
 }
 
 // InsertFollowup implements app.FollowupRepository. Errors: internal outside a unit of work.
-func (r *Repository) InsertFollowup(ctx context.Context, runID, messageID ids.ID) error {
+func (r *Followups) InsertFollowup(ctx context.Context, runID, messageID ids.ID) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
@@ -43,7 +50,7 @@ func (r *Repository) InsertFollowup(ctx context.Context, runID, messageID ids.ID
 }
 
 // LockOpenFollowups implements app.FollowupRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockOpenFollowups(ctx context.Context, runID ids.ID) ([]app.FollowupRow, error) {
+func (r *Followups) LockOpenFollowups(ctx context.Context, runID ids.ID) ([]app.FollowupRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -60,7 +67,7 @@ func (r *Repository) LockOpenFollowups(ctx context.Context, runID ids.ID) ([]app
 }
 
 // RunFollowups implements app.FollowupRepository.
-func (r *Repository) RunFollowups(ctx context.Context, runID ids.ID) ([]app.FollowupRow, error) {
+func (r *Followups) RunFollowups(ctx context.Context, runID ids.ID) ([]app.FollowupRow, error) {
 	rows, err := r.read(ctx).RunFollowups(ctx, pg.UUID(runID))
 	if err != nil {
 		return nil, mapError(err, "reading the follow-ups of a run")
@@ -73,7 +80,7 @@ func (r *Repository) RunFollowups(ctx context.Context, runID ids.ID) ([]app.Foll
 }
 
 // FollowupStatesOf implements app.FollowupRepository; an empty list reads nothing.
-func (r *Repository) FollowupStatesOf(ctx context.Context, runID ids.ID, messageIDs []ids.ID) ([]app.FollowupRow, error) {
+func (r *Followups) FollowupStatesOf(ctx context.Context, runID ids.ID, messageIDs []ids.ID) ([]app.FollowupRow, error) {
 	if len(messageIDs) == 0 {
 		return nil, nil
 	}
@@ -89,7 +96,7 @@ func (r *Repository) FollowupStatesOf(ctx context.Context, runID ids.ID, message
 }
 
 // LockFollowup implements app.FollowupRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockFollowup(ctx context.Context, runID, messageID ids.ID) (app.FollowupRow, bool, error) {
+func (r *Followups) LockFollowup(ctx context.Context, runID, messageID ids.ID) (app.FollowupRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.FollowupRow{}, false, err
@@ -106,7 +113,7 @@ func (r *Repository) LockFollowup(ctx context.Context, runID, messageID ids.ID) 
 
 // SetFollowupStates implements app.FollowupRepository; an empty list writes nothing. Errors:
 // internal outside a unit of work.
-func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state lifecycle.FollowupState, at time.Time) error {
+func (r *Followups) SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state lifecycle.FollowupState, at time.Time) error {
 	if len(messageIDs) == 0 {
 		return nil
 	}
@@ -120,7 +127,7 @@ func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messag
 
 // MoveFollowups implements app.FollowupRepository; an empty list writes nothing. Errors: internal
 // outside a unit of work.
-func (r *Repository) MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID, at time.Time) error {
+func (r *Followups) MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID, at time.Time) error {
 	if len(messageIDs) == 0 {
 		return nil
 	}
@@ -133,7 +140,7 @@ func (r *Repository) MoveFollowups(ctx context.Context, fromRunID, toRunID ids.I
 }
 
 // FollowupOfMessage implements app.FollowupRepository.
-func (r *Repository) FollowupOfMessage(ctx context.Context, messageID ids.ID) (app.FollowupRow, bool, error) {
+func (r *Followups) FollowupOfMessage(ctx context.Context, messageID ids.ID) (app.FollowupRow, bool, error) {
 	row, err := r.read(ctx).FollowupOfMessage(ctx, pg.UUID(messageID))
 	if isNoRows(err) {
 		return app.FollowupRow{}, false, nil
@@ -146,7 +153,7 @@ func (r *Repository) FollowupOfMessage(ctx context.Context, messageID ids.ID) (a
 
 // RaiseRunVersion implements app.Repository: version + 1 of the run. Errors: not_found for an
 // unknown run, internal outside a unit of work.
-func (r *Repository) RaiseRunVersion(ctx context.Context, id ids.ID) (int64, error) {
+func (r *Runs) RaiseRunVersion(ctx context.Context, id ids.ID) (int64, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return 0, err
@@ -159,7 +166,7 @@ func (r *Repository) RaiseRunVersion(ctx context.Context, id ids.ID) (int64, err
 }
 
 // LockActiveRunOfThread implements app.Repository. Errors: internal outside a unit of work.
-func (r *Repository) LockActiveRunOfThread(ctx context.Context, threadID ids.ID) (app.RunRow, bool, error) {
+func (r *Runs) LockActiveRunOfThread(ctx context.Context, threadID ids.ID) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err
@@ -169,7 +176,7 @@ func (r *Repository) LockActiveRunOfThread(ctx context.Context, threadID ids.ID)
 }
 
 // LockActiveRunsOfMessage implements app.Repository. Errors: internal outside a unit of work.
-func (r *Repository) LockActiveRunsOfMessage(ctx context.Context, messageID ids.ID) ([]app.RunRow, error) {
+func (r *Runs) LockActiveRunsOfMessage(ctx context.Context, messageID ids.ID) ([]app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err

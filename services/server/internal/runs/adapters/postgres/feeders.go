@@ -17,7 +17,7 @@ import (
 
 // RecordFeeders implements app.Repository: one row of run_feeders per principal, NULL for a zero
 // principal; a row already stored changes nothing.
-func (r *Repository) RecordFeeders(ctx context.Context, runID ids.ID, source string, principals []ids.ID) error {
+func (r *Runs) RecordFeeders(ctx context.Context, runID ids.ID, source string, principals []ids.ID) error {
 	if len(principals) == 0 {
 		return nil
 	}
@@ -36,7 +36,7 @@ func (r *Repository) RecordFeeders(ctx context.Context, runID ids.ID, source str
 }
 
 // Feeders implements app.Repository.
-func (r *Repository) Feeders(ctx context.Context, runID ids.ID) ([]app.Feeder, error) {
+func (r *Runs) Feeders(ctx context.Context, runID ids.ID) ([]app.Feeder, error) {
 	rows, err := r.read(ctx).RunFeeders(ctx, pg.UUID(runID))
 	if err != nil {
 		return nil, mapError(err, "reading the feeders of a run")
@@ -52,7 +52,7 @@ func (r *Repository) Feeders(ctx context.Context, runID ids.ID) ([]app.Feeder, e
 }
 
 // RecordAnswer implements app.Repository.
-func (r *Repository) RecordAnswer(ctx context.Context, messageID, runID ids.ID) error {
+func (r *Runs) RecordAnswer(ctx context.Context, messageID, runID ids.ID) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
@@ -64,7 +64,7 @@ func (r *Repository) RecordAnswer(ctx context.Context, messageID, runID ids.ID) 
 }
 
 // AnswerRun implements app.Repository.
-func (r *Repository) AnswerRun(ctx context.Context, messageID ids.ID) (ids.ID, bool, error) {
+func (r *Runs) AnswerRun(ctx context.Context, messageID ids.ID) (ids.ID, bool, error) {
 	run, err := r.read(ctx).RunAnswer(ctx, pg.UUID(messageID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ids.ID{}, false, nil

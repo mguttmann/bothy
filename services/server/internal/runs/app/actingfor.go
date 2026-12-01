@@ -22,11 +22,11 @@ type ActingFor struct {
 }
 
 // NewActingFor builds the use case over the invocation token verifier (InvocationTokens) and the
-// binding read of the runs (adapters/postgres.Repository). Errors: a missing collaborator.
+// binding read of the runs (adapters/postgres.Bindings). Errors: a missing collaborator.
 //
 // Example:
 //
-//	uc, err := app.NewActingFor(invocationTokens, postgres.NewRepository(pool))
+//	uc, err := app.NewActingFor(invocationTokens, postgres.NewBindings(pool))
 //	res, err := uc.ResolveActingFor(ctx, agentID, headerValue)
 func NewActingFor(tokens TokenVerifier, runs RunBindings) (*ActingFor, error) {
 	if tokens == nil || runs == nil {

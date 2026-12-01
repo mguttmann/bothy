@@ -42,7 +42,7 @@ type historyKey struct {
 // endStates are the states of the history filter (schema parameter state of listRunHistory).
 var endStates = []string{"completed", "failed", "cancelled"}
 
-// ListHistory implements runs.Runs (listRunHistory, docs/spec/25-visualization.md 6.7): the
+// ListHistory implements runs.Reads (listRunHistory, docs/spec/25-visualization.md 6.7): the
 // pipeline of ListActive over the finished runs. run.overview.read on the instance and
 // Scope(run.read) come first; the visible channels, narrowed to the channels of q.SpaceID, are
 // resolved to their threads through chat, the repository reads the finished runs of those threads

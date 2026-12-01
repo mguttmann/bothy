@@ -57,7 +57,7 @@ type SyncReadDeps struct {
 	Directory  syncapp.PrincipalDirectory
 	Flags      instance.Flags
 	// Runs gives the running runs of the snapshot (M2-05); required.
-	Runs runs.Runs
+	Runs runs.Reads
 	// Snapshot are the bounds of the active threads of the snapshot (M2-52); both above zero.
 	Snapshot syncapp.SnapshotConfig
 }

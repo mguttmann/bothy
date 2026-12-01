@@ -15,7 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
-// Retry implements runs.Runs (retryRun, 09 5.7, addendum of 2026-10-30) in one unit of work: the
+// Retry implements runs.PersonActions (retryRun, 09 5.7, addendum of 2026-10-30) in one unit of work: the
 // run must be visible (run.read in filter mode, else 404), the newest run of its thread, of
 // trigger kind message and failed or cancelled (409 invalid_state_transition otherwise); a
 // second retry of the same run finds the first retry as the newest run of the thread for the same

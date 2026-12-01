@@ -89,7 +89,7 @@ type Runs struct {
 	// inserter (BindJobs). nil until BindWakes.
 	Wakes *runsjobs.WakeScheduler
 	// wakeRepo is the repository of the wake-ups, the source of bothy.run.wake.pending.
-	wakeRepo *runspg.Repository
+	wakeRepo *runspg.Wakes
 	// Teams schedules runs.team_input (FEAT-TEAM-CHANNEL-SERVER); BindTeams creates it and the jobs
 	// step binds its inserter (BindJobs). nil until BindTeams.
 	Teams *runsjobs.TeamScheduler
@@ -126,7 +126,7 @@ func (r *Runs) BindWakes(cfg runsapp.WakeConfig, pool *pg.Pool, d WakeDeps) erro
 		return err
 	}
 	sched := &runsjobs.WakeScheduler{}
-	repo := runspg.NewRepository(pool)
+	repo := runspg.NewWakes(pool)
 	if err := r.Service.BindWakes(cfg, runsapp.WakeDeps{Repo: repo, Schedule: sched, Notes: d.Notes, Owners: d.Owners, Metrics: m}); err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ type TeamDeps struct {
 func (r *Runs) BindTeams(cfg runsapp.TeamConfig, pool *pg.Pool, d TeamDeps) error {
 	sched := &runsjobs.TeamScheduler{}
 	if err := r.Service.BindTeams(cfg, runsapp.TeamDeps{
-		Repo: runspg.NewRepository(pool), Messages: d.Messages, Readers: d.Readers, Owners: d.Owners, Schedule: sched,
+		Repo: runspg.NewTeams(pool), Messages: d.Messages, Readers: d.Readers, Owners: d.Owners, Schedule: sched,
 	}); err != nil {
 		return err
 	}
@@ -283,7 +283,6 @@ func NewRuns(cfg runsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize
 	if err != nil {
 		return nil, err
 	}
-	repo := runspg.NewRepository(pool)
 	// The chat names of the run history (F-LAUFHISTORIE): the statistics reader of chat names the
 	// channel and thread of each run the use case already authorized.
 	chats, err := chatapp.NewStats(chatpg.NewRepository(pool))
@@ -291,15 +290,15 @@ func NewRuns(cfg runsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize
 		return nil, err
 	}
 	deps := runsapp.Deps{
-		Repo: repo, UoW: uow, Authorizer: az, Events: d.Events, Messages: d.Messages, Threads: d.Threads,
+		Repo: runspg.NewRuns(pool), UoW: uow, Authorizer: az, Events: d.Events, Messages: d.Messages, Threads: d.Threads,
 		Channels: d.Channels, Agents: d.Agents, Cursors: runshttp.Cursors{}, Errors: counter, Log: log, Clock: clk, Metrics: d.Metrics,
 		Versions: d.Versions, Audit: d.Audit, Telemetry: telemetry, Expiry: d.Expiry, CancelTimeouts: d.CancelTimeouts,
-		Heartbeats: d.Heartbeats, Mismatches: mismatches, FollowupRows: repo, Steps: stepMetrics(d.Metrics), Sessions: d.Sessions, Costs: d.Costs,
-		ContextRows: repo,
+		Heartbeats: d.Heartbeats, Mismatches: mismatches, FollowupRows: runspg.NewFollowups(pool), Steps: stepMetrics(d.Metrics), Sessions: d.Sessions, Costs: d.Costs,
+		ContextRows: runspg.NewContexts(pool),
 		Files:       d.Files, Holds: d.Holds, Uncorrelated: synctelemetry.Uncorrelated, Measure: d.Measure, Transcripts: d.Transcripts,
 		AppDispatches: d.AppDispatches, Chats: chats,
 	}
-	svc, components, err := newRunsService(cfg, deps, d, repo)
+	svc, components, err := newRunsService(cfg, deps, d, runspg.NewComponents(pool))
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +343,7 @@ func defaultSchedulers(d *RunsDeps) runsSchedulers {
 // (componentDeps) and the run-context collaborators (withContext, M2-13) and binds the component
 // source of messaging to them (M2-15). It returns the scheduler of runs.component_expiry that
 // BindJobs binds (nil when there is none to bind).
-func newRunsService(cfg runsapp.Config, deps runsapp.Deps, d RunsDeps, repo *runspg.Repository) (*runsapp.Service,
+func newRunsService(cfg runsapp.Config, deps runsapp.Deps, d RunsDeps, repo *runspg.Components) (*runsapp.Service,
 	*runsjobs.ComponentScheduler, error) {
 	if err := withContext(&deps, deps.Authorizer, d); err != nil {
 		return nil, nil, err
@@ -369,7 +368,7 @@ func newRunsService(cfg runsapp.Config, deps runsapp.Deps, d RunsDeps, repo *run
 // messaging (M2-15) and returns the scheduler of runs.component_expiry that BindJobs binds (nil
 // when d brings its own or the components are off). Errors: the source without the card port of
 // messaging or the thread lock of chat.
-func componentDeps(deps *runsapp.Deps, d RunsDeps, repo *runspg.Repository) (*runsjobs.ComponentScheduler, error) {
+func componentDeps(deps *runsapp.Deps, d RunsDeps, repo *runspg.Components) (*runsjobs.ComponentScheduler, error) {
 	if d.Components == nil {
 		return nil, nil
 	}
@@ -504,7 +503,7 @@ func (r *Runs) ActingForSource(pool *pg.Pool) (*runsactingfor.Source, error) {
 	if r.Invocations == nil {
 		return nil, errors.New("wire: the acting-for source needs the invocation tokens (BindInvocationTokens)")
 	}
-	uc, err := runsapp.NewActingFor(r.Invocations, runspg.NewRepository(pool))
+	uc, err := runsapp.NewActingFor(r.Invocations, runspg.NewBindings(pool))
 	if err != nil {
 		return nil, err
 	}

@@ -130,7 +130,7 @@ func NewStatistics(cfg statsapp.Config, billingCfg billingapp.Config, pool *pg.P
 	if err != nil {
 		return nil, err
 	}
-	rs, err := runsapp.NewStats(runspg.NewRepository(pool))
+	rs, err := runsapp.NewStats(runspg.NewStats(pool))
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,7 @@ func NewStatsViews(cfg statsapp.ViewsConfig, d StatsViewsDeps) (*statsapp.Views,
 	if d.Pool == nil {
 		return nil, errors.New("wire: the views need the pool")
 	}
-	rs, err := runsapp.NewStats(runspg.NewRepository(d.Pool))
+	rs, err := runsapp.NewStats(runspg.NewStats(d.Pool))
 	if err != nil {
 		return nil, err
 	}
