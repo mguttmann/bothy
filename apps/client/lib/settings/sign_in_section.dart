@@ -13,6 +13,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 
+import '../app/discovery.dart' show LoginProviderKind;
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import 'settings_providers.dart';
@@ -52,7 +53,8 @@ class SignInSection extends ConsumerWidget {
             noPasskeyHint: l.signInPasskeyUnavailable,
             providers: [
               for (final p in services.instance.providers)
-                if (p.kind == 'oidc') SignInProvider(id: p.id, name: p.name),
+                if (p.kind == LoginProviderKind.oidc)
+                  SignInProvider(id: p.id, name: p.name),
             ],
             linkIdentity: appIdentityLinker(
               services.auth.login.linkIdentity,

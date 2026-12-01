@@ -88,7 +88,9 @@ type EventSpec struct {
 	Resources []string
 	// ReceiveAction is the column "Receive action" verbatim (05 text).
 	ReceiveAction string
-	// MentionedActions are the catalogue actions named in ReceiveAction, sorted.
+	// MentionedActions are the catalogue actions of the machine fields receive_action and
+	// also_actions of actions.yaml, sorted; the text ReceiveAction never adds to them, and
+	// catalogen refuses a text that names an action they lack.
 	MentionedActions []string
 	// AudienceSelf is true when only the subject itself receives the event.
 	AudienceSelf bool
@@ -110,7 +112,8 @@ type OpSpec struct {
 	Direction string
 	// ActionsText is the column "Action" verbatim (05 text).
 	ActionsText string
-	// MentionedActions are the catalogue actions the op checks, sorted.
+	// MentionedActions are the catalogue actions the op checks (the machine fields action and
+	// also_actions of actions.yaml), sorted.
 	MentionedActions []string
 	// PerEventReceiveAction is true for dispatch, which checks the receive action of each event.
 	PerEventReceiveAction bool

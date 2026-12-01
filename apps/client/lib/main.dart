@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
@@ -16,6 +17,8 @@ import 'platform/android_platform.dart';
 import 'platform/ios_platform.dart' show IosPlatformApi;
 import 'platform/notification_channels.dart';
 import 'platform/windows_passkeys.dart' show WindowsPasskeys;
+import 'telemetry/diagnostic_log.dart';
+import 'telemetry/global_errors.dart';
 import 'telemetry/measurements.dart';
 
 /// Starts the app on macOS, Windows, iOS and Android with the ports of the platform
@@ -28,9 +31,14 @@ import 'telemetry/measurements.dart';
 /// notification channels in the device language, so they are in the system settings before
 /// the first push (brief M5-03 Design note 4). On iOS it reads the device's name from the runner
 /// as well, because the host name there is `localhost`.
+///
+/// Before anything else it opens the local diagnostic log in the app support folder and sets
+/// the global error handlers, so every later failure leaves a content-free entry (15 16.1).
 Future<void> main() async {
   appStartWatch.elapsed;
   WidgetsFlutterBinding.ensureInitialized();
+  final diagnostics = await _openDiagnostics();
+  installGlobalErrorHandlers(diagnostics);
   AndroidRunnerInfo? android;
   if (Platform.isAndroid) {
     final api = AndroidPlatformApi();
@@ -44,7 +52,11 @@ Future<void> main() async {
             systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
           ),
         ),
-      ).then<void>((_) {}, onError: (Object _) {}),
+      ).then<void>(
+        (_) {},
+        onError: (Object e, StackTrace s) =>
+            diagnostics.error('notifications', e, s, 'channel registration'),
+      ),
     );
   }
   String? iosDeviceName;
@@ -52,7 +64,8 @@ Future<void> main() async {
     // The model of the device (08 5.1); without an answer the registration names the platform.
     try {
       iosDeviceName = await IosPlatformApi().deviceName();
-    } on Object {
+    } on Object catch (e, s) {
+      diagnostics.error('app', e, s, 'device name');
       iosDeviceName = null;
     }
   }
@@ -62,6 +75,7 @@ Future<void> main() async {
     android: android,
     iosDeviceName: iosDeviceName,
     windowsHello: windowsHello,
+    diagnostics: diagnostics,
   );
   ports.measurements.attachFrameTimings(SchedulerBinding.instance);
   runApp(
@@ -71,4 +85,16 @@ Future<void> main() async {
       child: const ClientApp(),
     ),
   );
+}
+
+/// The diagnostic log in `<app support>/diagnostics`; in memory when the folder is not known.
+Future<DiagnosticLog> _openDiagnostics() async {
+  try {
+    final root = await getApplicationSupportDirectory();
+    return FileDiagnosticLog(
+      Directory('${root.path}${Platform.pathSeparator}diagnostics'),
+    );
+  } on Object {
+    return MemoryDiagnosticLog();
+  }
 }

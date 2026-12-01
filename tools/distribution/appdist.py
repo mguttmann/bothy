@@ -73,6 +73,7 @@ PLACEHOLDERS: tuple[tuple[str, Any], ...] = (
     ("bundle_id", lambda v: v.startswith("com.example.")),
     ("apple.team_id", lambda v: v == "EXAMPLE000"),
     ("apple.apns_topic", lambda v: v.startswith("com.example.")),
+    ("apple.download_page", lambda v: bool(_EXAMPLE_HOST.match(v))),
     ("apple.sparkle.feed_url", lambda v: bool(_EXAMPLE_HOST.match(v))),
     ("apple.sparkle.download_url", lambda v: bool(_EXAMPLE_HOST.match(v))),
     ("apple.sparkle.public_ed_key", lambda v: base64.b64decode(v) == bytes(32)),

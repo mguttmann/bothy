@@ -4,7 +4,7 @@ import Foundation
 
 /// A small key-value store: the `UserDefaults` suite of the App Group in the app and its
 /// extensions, a dictionary in the tests.
-public protocol KeyValueStore: AnyObject {
+public protocol KeyValueStore: AnyObject, Sendable {
     /// The value of `key`, or nil.
     ///
     /// - Parameter key: the key.
@@ -22,8 +22,9 @@ public protocol KeyValueStore: AnyObject {
     var keys: [String] { get }
 }
 
-/// `UserDefaults` as a `KeyValueStore`.
-public final class DefaultsStore: KeyValueStore {
+/// `UserDefaults` as a `KeyValueStore`; `UserDefaults` is thread-safe, so the store is shared
+/// across tasks.
+public final class DefaultsStore: KeyValueStore, @unchecked Sendable {
     private let defaults: UserDefaults
 
     /// Creates the store over `defaults`.
@@ -53,8 +54,8 @@ public final class DefaultsStore: KeyValueStore {
     }
 }
 
-/// A `KeyValueStore` in memory, for tests.
-public final class MemoryStore: KeyValueStore {
+/// A `KeyValueStore` in memory, for tests; `lock` guards the values.
+public final class MemoryStore: KeyValueStore, @unchecked Sendable {
     /// The values by key.
     public private(set) var values: [String: Any] = [:]
     private let lock = NSLock()
@@ -108,7 +109,7 @@ public enum PreviewMode: String, CaseIterable, Sendable {
 /// sheet must show them without the app (15 12; brief M5-06 Design note 7); every end of the
 /// account removes them. The app writes every value except the counters and the nonce, which
 /// the extensions write, and the recent targets, which both write.
-public final class SharedState {
+public final class SharedState: Sendable {
     /// The prefix of every key, so `DefaultsStore.keys` finds them.
     public static let prefix = "clientkit."
     static let previewModeKey = "clientkit.preview_mode"

@@ -873,8 +873,9 @@ Operations and rules of the console session (M6-01, docs/DECISIONS.md D-M6-01-1 
   person (R-VZ-09); the session on such a screen reads what the person may read (threat T-VZ-04),
   and every administration still needs a fresh step-up.
 - "View as person" from the console is stored on the session ([07-permissions.md](07-permissions.md),
-  section 9.2); `getConsoleSession` (`GET /api/v1/console/session`) shows it with its end, and
-  `endViewAs` (`DELETE /api/v1/console/session/view-as`) ends it.
+  section 9.2): `startViewAs` (`POST /api/v1/console/session/view-as`) starts it,
+  `getConsoleSession` (`GET /api/v1/console/session`) shows it with its end, and `endViewAs`
+  (`DELETE /api/v1/console/session/view-as`) ends it.
 
 ## 8. Session duration
 

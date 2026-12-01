@@ -264,6 +264,8 @@ func txnSubscriptions(m *Modules) []txnSubscription {
 		txnSub("chat.ThreadMoved -> files: the copies message_attachments.channel_id (M3-07)", m.FilesSubscribers.OnThreadMoved),
 		txnSub("chat.ChannelArchived -> notify: the preferences of the archived target (M3-18)", m.NotifySubscribers.OnChannelArchived),
 		txnSub("chat.SpaceArchived -> notify: the preferences of the archived target (M3-18)", m.NotifySubscribers.OnSpaceArchived),
+		// The end of a purge removes the notification preferences of the purged item (D-DEL-SRV-10 c, AUD-Q11/25).
+		txnSub("chat.ContentPurged -> notify: the preferences of the purged item (AUD-Q11/25)", m.NotifySubscribers.OnContentPurged),
 		txnSub("messaging.MessagePosted -> runs: the acceptance of a triggering message, after sync (M2-05)", m.RunsAcceptor.OnMessagePosted),
 		// The automatic following of notify, after the subscribers of sync and runs (13 3.2, M3-19).
 		txnSub("messaging.MessagePosted -> notify: the automatic following (M3-19)", m.NotifySubscribers.OnMessagePosted),

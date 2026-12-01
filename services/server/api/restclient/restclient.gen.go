@@ -6661,6 +6661,36 @@ func (e WebhookSubscriptionState) Valid() bool {
 	}
 }
 
+// Defines values for WebhookSubscriptionStateCause.
+const (
+	WebhookSubscriptionStateCauseAppUninstalled         WebhookSubscriptionStateCause = "app_uninstalled"
+	WebhookSubscriptionStateCauseGap                    WebhookSubscriptionStateCause = "gap"
+	WebhookSubscriptionStateCauseGone                   WebhookSubscriptionStateCause = "gone"
+	WebhookSubscriptionStateCauseMaxConsecutiveFailures WebhookSubscriptionStateCause = "max_consecutive_failures"
+	WebhookSubscriptionStateCauseMaxPending             WebhookSubscriptionStateCause = "max_pending"
+	WebhookSubscriptionStateCauseRetryMaxAge            WebhookSubscriptionStateCause = "retry_max_age"
+)
+
+// Valid indicates whether the value is a known member of the WebhookSubscriptionStateCause enum.
+func (e WebhookSubscriptionStateCause) Valid() bool {
+	switch e {
+	case WebhookSubscriptionStateCauseAppUninstalled:
+		return true
+	case WebhookSubscriptionStateCauseGap:
+		return true
+	case WebhookSubscriptionStateCauseGone:
+		return true
+	case WebhookSubscriptionStateCauseMaxConsecutiveFailures:
+		return true
+	case WebhookSubscriptionStateCauseMaxPending:
+		return true
+	case WebhookSubscriptionStateCauseRetryMaxAge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WebhookSubscriptionUpdateState.
 const (
 	WebhookSubscriptionUpdateStateActive WebhookSubscriptionUpdateState = "active"
@@ -6838,6 +6868,21 @@ const (
 func (e EndViewAsParamsXConsoleRequest) Valid() bool {
 	switch e {
 	case EndViewAsParamsXConsoleRequestN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StartViewAsParamsXConsoleRequest.
+const (
+	StartViewAsParamsXConsoleRequestN1 StartViewAsParamsXConsoleRequest = "1"
+)
+
+// Valid indicates whether the value is a known member of the StartViewAsParamsXConsoleRequest enum.
+func (e StartViewAsParamsXConsoleRequest) Valid() bool {
+	switch e {
+	case StartViewAsParamsXConsoleRequestN1:
 		return true
 	default:
 		return false
@@ -10361,7 +10406,12 @@ type CorrelationId = openapi_types.UUID
 
 // CostBreakdown defines model for CostBreakdown.
 type CostBreakdown struct {
-	// Runs Runs of the thread with at least one valid cost entry, by `run_id` ascending.
+	// NextCursor Opaque pagination cursor. Clients must not parse or build cursors.
+	//
+	// Examples: eyJrIjoiMDE5MmY0YTAtN2IxYy03MDAwLThhMDAtMDAwMDAwMDAwMDAxIn0
+	NextCursor *Cursor `json:"next_cursor,omitempty"`
+
+	// Runs One page of the runs of the thread with at least one valid cost entry, by `run_id` ascending.
 	Runs []RunCost `json:"runs"`
 
 	// ThreadId UUIDv7 (RFC 9562), lowercase canonical form.
@@ -14749,9 +14799,14 @@ type NotificationPreference struct {
 // NotificationPreferenceTargetKind defines model for NotificationPreference.TargetKind.
 type NotificationPreferenceTargetKind string
 
-// NotificationPreferenceList defines model for NotificationPreferenceList.
+// NotificationPreferenceList One page. `next_cursor` is absent on the last page.
 type NotificationPreferenceList struct {
 	Items []NotificationPreference `json:"items"`
+
+	// NextCursor Opaque pagination cursor. Clients must not parse or build cursors.
+	//
+	// Examples: eyJrIjoiMDE5MmY0YTAtN2IxYy03MDAwLThhMDAtMDAwMDAwMDAwMDAxIn0
+	NextCursor *Cursor `json:"next_cursor,omitempty"`
 }
 
 // NotificationPreferencePut defines model for NotificationPreferencePut.
@@ -18891,11 +18946,17 @@ type TerminalSession struct {
 // TerminalSessionAttach defines model for TerminalSessionAttach.
 type TerminalSessionAttach struct {
 	ClientEphemeralKeyHash string `json:"client_ephemeral_key_hash"`
-	Cols                   int    `json:"cols"`
+
+	// Cols Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Cols *int `json:"cols,omitempty"`
 
 	// PinChanged Same as in `TerminalSessionOpen`; recorded in the audit entry of `terminal.attach`.
 	PinChanged *bool `json:"pin_changed,omitempty"`
-	Rows       int   `json:"rows"`
+
+	// Rows Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Rows *int `json:"rows,omitempty"`
 }
 
 // TerminalSessionChangedEvent Durable personal event `terminal_session.changed` to the person of the session.
@@ -18990,14 +19051,20 @@ type TerminalSessionGrantPrologueVersion string
 type TerminalSessionOpen struct {
 	// ClientEphemeralKeyHash SHA-256 of the ephemeral X25519 public key the device sends in Noise message 1, base64url without padding; becomes the claim `cek`.
 	ClientEphemeralKeyHash string `json:"client_ephemeral_key_hash"`
-	Cols                   int    `json:"cols"`
+
+	// Cols Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Cols *int `json:"cols,omitempty"`
 
 	// PinChanged `true` when the person confirmed a host key that differs from the key this device pinned earlier (docs/spec/24-terminal.md section 5.5, docs/spec/15-client-architecture.md section 23.3); recorded in the audit entry of `terminal.open`.
 	PinChanged *bool `json:"pin_changed,omitempty"`
 
 	// Profile Examples: shell
 	Profile string `json:"profile"`
-	Rows    int    `json:"rows"`
+
+	// Rows Ignored by the server: the device sends the terminal size in the encrypted `start` frame to the host (docs/spec/24-terminal.md section 5.4). Optional; clients may keep sending it until the next major version removes it.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Rows *int `json:"rows,omitempty"`
 
 	// WorkdirIndex Required exactly with a `claude` profile: index into `workdirs` of the caller's own entry in `reported_session_users` (ruling T13). A `claude` profile without a valid index, or an index with another profile, gives 403 `terminal_denied` with `reason: profile_unknown`; other profiles omit it. The token carries it as `wdi` (24, 5.3, 11.1).
 	WorkdirIndex *int `json:"workdir_index,omitempty"`
@@ -20012,6 +20079,12 @@ type ViewAsSnapshot struct {
 	User PrincipalRef `json:"user"`
 }
 
+// ViewAsStart The person whose view `startViewAs` stores on the console session.
+type ViewAsStart struct {
+	// UserId UUIDv7 (RFC 9562), lowercase canonical form.
+	UserId Uuid `json:"user_id"`
+}
+
 // WaitingRun One run an adapter accepted that waits before its start (09 5.2.1).
 type WaitingRun struct {
 	// Reason `slots_full`: every slot of `runner.max_parallel_runs` is in use; `thread_busy`: the thread or session lock is held by another turn.
@@ -20122,6 +20195,12 @@ type WebhookSubscription struct {
 	DisabledAt *Timestamp `json:"disabled_at,omitempty"`
 	EventTypes []string   `json:"event_types"`
 
+	// GapFromSeq First global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
+	GapFromSeq *int64 `json:"gap_from_seq,omitempty"`
+
+	// GapToSeq Last global sequence of the events the subscription lost; present only with `state_cause` `gap`, and absent when the server knows no range.
+	GapToSeq *int64 `json:"gap_to_seq,omitempty"`
+
 	// Id UUIDv7 (RFC 9562), lowercase canonical form.
 	Id               Uuid                                  `json:"id"`
 	SignatureSchemes []WebhookSubscriptionSignatureSchemes `json:"signature_schemes"`
@@ -20129,6 +20208,9 @@ type WebhookSubscription struct {
 	// SigningKeyKid Examples: whk-2026-10
 	SigningKeyKid string                   `json:"signing_key_kid"`
 	State         WebhookSubscriptionState `json:"state"`
+
+	// StateCause Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
+	StateCause *WebhookSubscriptionStateCause `json:"state_cause,omitempty"`
 
 	// Url Examples: https://hooks.example.com/chat
 	Url string `json:"url"`
@@ -20139,6 +20221,9 @@ type WebhookSubscriptionSignatureSchemes string
 
 // WebhookSubscriptionState defines model for WebhookSubscription.State.
 type WebhookSubscriptionState string
+
+// WebhookSubscriptionStateCause Why the server set the current `state` (docs/api/webhooks.md section 5): `disabled` after `410` (`gone`), after `webhook.max_consecutive_failures` failures in a row, after `webhook.retry_max_age`, after a `gap` in the event log or by `app.uninstall` (`app_uninstalled`); `paused` by the quota `webhook.max_pending_per_subscription` (`max_pending`). Absent when the owner set the state, and on a subscription the server last changed before it stored causes.
+type WebhookSubscriptionStateCause string
 
 // WebhookSubscriptionCreate defines model for WebhookSubscriptionCreate.
 type WebhookSubscriptionCreate struct {
@@ -20956,6 +21041,18 @@ type EndViewAsParams struct {
 // EndViewAsParamsXConsoleRequest defines parameters for EndViewAs.
 type EndViewAsParamsXConsoleRequest string
 
+// StartViewAsParams defines parameters for StartViewAs.
+type StartViewAsParams struct {
+	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// XConsoleRequest CSRF header of the console (SEC-CORS-4).
+	XConsoleRequest *StartViewAsParamsXConsoleRequest `json:"X-Console-Request,omitempty"`
+}
+
+// StartViewAsParamsXConsoleRequest defines parameters for StartViewAs.
+type StartViewAsParamsXConsoleRequest string
+
 // ListCostEstimatesParams defines parameters for ListCostEstimates.
 type ListCostEstimatesParams struct {
 	// Cursor Cursor from `next_cursor` of the previous page.
@@ -21331,6 +21428,13 @@ type ApprovePairingParams struct {
 
 // ListMyMentionsParams defines parameters for ListMyMentions.
 type ListMyMentionsParams struct {
+	// Cursor Cursor from `next_cursor` of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListMyNotificationPreferencesParams defines parameters for ListMyNotificationPreferences.
+type ListMyNotificationPreferencesParams struct {
 	// Cursor Cursor from `next_cursor` of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -21835,6 +21939,13 @@ type ResetAgentSessionParams struct {
 type CloseThreadParams struct {
 	// IdempotencyKey UUIDv7 chosen by the client per logical operation. A repeat with the same request returns the stored response; a different request gives 422 `idempotency_key_reuse`; a repeat while the first is running gives 409 `request_in_progress`. Kept for `sync.idempotency_key_ttl`.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetThreadCostsParams defines parameters for GetThreadCosts.
+type GetThreadCostsParams struct {
+	// Cursor Cursor from `next_cursor` of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // DeleteThreadParams defines parameters for DeleteThread.
@@ -22622,6 +22733,9 @@ type CreateInteractionJSONRequestBody = InteractionCreate
 
 // OpenComputerSessionJSONRequestBody defines body for OpenComputerSession for application/json ContentType.
 type OpenComputerSessionJSONRequestBody = ComputerSessionOpen
+
+// StartViewAsJSONRequestBody defines body for StartViewAs for application/json ContentType.
+type StartViewAsJSONRequestBody = ViewAsStart
 
 // ReconcileCostsJSONRequestBody defines body for ReconcileCosts for application/json ContentType.
 type ReconcileCostsJSONRequestBody = CostReconcile

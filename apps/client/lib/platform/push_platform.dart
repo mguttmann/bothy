@@ -148,6 +148,28 @@ final class ApiPushRegistrations implements PushRegistrations {
   }
 }
 
+/// What D9 shows about push on this device (15 16.1; issue client-phone-background-3): whether
+/// notifications are allowed, whether the signed-in account has a registration on this device
+/// and the last swallowed failure, a step and an error code, never content.
+final class PushStatus {
+  /// Creates the value.
+  const PushStatus({
+    required this.permitted,
+    required this.registered,
+    this.lastError,
+  });
+
+  /// Whether the person allowed notifications; null when the runner did not answer.
+  final bool? permitted;
+
+  /// Whether the runner keeps a registration of the signed-in account.
+  final bool registered;
+
+  /// The last swallowed failure of this run, for example
+  /// `registration failed (PlatformException(unavailable))`, or null.
+  final String? lastError;
+}
+
 /// The signed-in account as push needs it.
 final class PushAccount {
   /// Creates the account.
@@ -211,6 +233,9 @@ abstract interface class PushPlatform {
 
   /// Every end of the account of [instanceId]: deletes what the platform keeps for it.
   Future<void> forget(String instanceId);
+
+  /// The state D9 shows, read from the runner now; never asks the person and never throws.
+  Future<PushStatus> status();
 }
 
 /// The app path of a tapped notification (15 11): `/t/<thread>?m=<message>`, or `/t/<thread>`
@@ -268,12 +293,20 @@ abstract base class NativePush implements PushPlatform {
   /// Creates the flow; [metrics] receives the display counters; [log] receives one line per
   /// swallowed failure, never content, and is the developer log of the app unless given.
   NativePush(this.metrics, {void Function(String line)? log})
-    : _log = log ?? _developerLog;
+    : _sink = log ?? _developerLog;
 
   /// The collector of the client metrics.
   final telemetry.ClientMetrics metrics;
 
-  final void Function(String line) _log;
+  final void Function(String line) _sink;
+  String? _lastError;
+
+  /// Writes [line] to the log and keeps it, without the area, as the last failure of
+  /// [status].
+  void _log(String line) {
+    _lastError = line.startsWith('push: ') ? line.substring(6) : line;
+    _sink(line);
+  }
 
   static void _developerLog(String line) => developer.log(line, name: 'push');
 
@@ -427,6 +460,29 @@ abstract base class NativePush implements PushPlatform {
     await _guard(
       'registration removal',
       () => hostDeleteRegistration(instanceId),
+    );
+  }
+
+  @override
+  Future<PushStatus> status() async {
+    final account = _account;
+    Future<T?> quiet<T>(Future<T> Function() read) async {
+      try {
+        return await read();
+      } on Object {
+        return null;
+      }
+    }
+
+    final available = await quiet(hostAvailable) ?? false;
+    final permitted = available ? await quiet(hostAuthorized) : null;
+    final id = available && account != null
+        ? await quiet(() => hostRegistrationId(account.instanceId))
+        : null;
+    return PushStatus(
+      permitted: permitted,
+      registered: id != null,
+      lastError: _lastError,
     );
   }
 

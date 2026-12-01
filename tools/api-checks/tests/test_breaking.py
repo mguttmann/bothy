@@ -396,7 +396,10 @@ def test_check_tag_without_document_fails(tmp_path: Path) -> None:
 
 
 def test_main_runs_against_the_repository() -> None:
-    assert breaking.main(["check", "--root", str(REPO)]) == 0
+    # The tool runs on this tree; whether a break is released is the gate's decision with the
+    # label of the pull request (`make api-breaking` in CI), so a labelled break of the branch
+    # must not fail this test too (AUD-Q11/61).
+    assert breaking.main(["check", "--root", str(REPO), "--allow-break"]) == 0
 
 
 # ---- wiring into make check (requirement 15) ----------------------------------------------
@@ -419,6 +422,8 @@ def test_make_gates_run_api_breaking_after_api_checks() -> None:
 
 def _make_api_breaking(components: str) -> str:
     env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MAKELEVEL", "MFLAGS")}
+    # The wiring is under test, not the decision: the label releases a break of the branch.
+    env["PR_LABELS"] = breaking.BREAK_LABEL
     done = subprocess.run(
         ["make", "-C", str(REPO), "api-breaking", f"COMPONENTS={components}"],
         capture_output=True,

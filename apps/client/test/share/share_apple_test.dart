@@ -216,7 +216,7 @@ void main() {
         message: 'child-refresh-1',
       );
       await logged.signedIn(account(), afterLogin: true);
-      expect(lines, ['share: session failed (PlatformException)']);
+      expect(lines, ['share: session failed (PlatformException(network))']);
       expect(lines.single, isNot(contains('child-refresh-1')));
       expect(host.settings, isNotNull, reason: 'the other steps still run');
 
@@ -227,7 +227,9 @@ void main() {
       for (final line in lines) {
         expect(
           line,
-          matches(RegExp(r'^share: [a-z ]+ failed \(PlatformException\)$')),
+          matches(
+            RegExp(r'^share: [a-z ]+ failed \(PlatformException\([a-z_]+\)\)$'),
+          ),
         );
       }
     },

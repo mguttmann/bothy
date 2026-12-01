@@ -60,19 +60,64 @@ abstract interface class _HandlerSource {
   bool holdsFocus(FocusNode? focus);
 }
 
+/// The shells of one window and their registries, provided above the router by
+/// [KeyboardWindowScope].
+///
+/// The menu bar of macOS sits above the router and runs its items in [current], the registry
+/// of the newest shell that is built (during a route change the new shell is newest). Each
+/// window, and each test, has its own instance, so no state is shared between them.
+final class KeyboardWindow {
+  final List<KeyboardRegistry> _shown = [];
+
+  /// The registry of the newest shell that is built in this window, or null.
+  KeyboardRegistry? get current => _shown.isEmpty ? null : _shown.last;
+}
+
+/// Provides a [KeyboardWindow] to the shells below it (above the router, next to the menu
+/// bar).
+///
+/// Example: `KeyboardWindowScope(child: AppMenuBar(appName: name, child: page))`.
+class KeyboardWindowScope extends StatefulWidget {
+  /// Creates the scope.
+  const KeyboardWindowScope({super.key, required this.child});
+
+  /// The app below the scope.
+  final Widget child;
+
+  /// The window of the nearest scope, or null outside one (a shell in a test host). The
+  /// window object stays for the life of the scope.
+  static KeyboardWindow? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_KeyboardWindowInherited>()
+      ?.window;
+
+  @override
+  State<KeyboardWindowScope> createState() => _KeyboardWindowScopeState();
+}
+
+class _KeyboardWindowScopeState extends State<KeyboardWindowScope> {
+  final KeyboardWindow _window = KeyboardWindow();
+
+  @override
+  Widget build(BuildContext context) =>
+      _KeyboardWindowInherited(window: _window, child: widget.child);
+}
+
+class _KeyboardWindowInherited extends InheritedWidget {
+  const _KeyboardWindowInherited({required this.window, required super.child});
+
+  final KeyboardWindow window;
+
+  @override
+  bool updateShouldNotify(_KeyboardWindowInherited old) =>
+      !identical(window, old.window);
+}
+
 /// The handlers of the shell and its views, and the choice between them.
 ///
 /// For an action the enabled handlers compete: a handler of the view that holds the focus
 /// wins, then the higher priority (an open thread over the main history beside it), then the
 /// one registered last.
 final class KeyboardRegistry {
-  /// The registries of the shells that are built, the newest last.
-  static final List<KeyboardRegistry> _shown = [];
-
-  /// The registry of the newest shell that is built, or null (the menu bar of macOS sits above
-  /// the router and runs its items here; during a route change the new shell is newest).
-  static KeyboardRegistry? get current => _shown.isEmpty ? null : _shown.last;
-
   final List<_HandlerSource> _sources = [];
   int _serial = 0;
 
@@ -339,9 +384,11 @@ class _AppShortcutsState extends State<AppShortcuts> {
   final ColumnFocusRegistry _columns = ColumnFocusRegistry();
   late final _ShellSource _shell = _ShellSource(_shellHandlers());
   late final Map<Type, Action<Intent>> _actions = {
-    for (final action in ShortcutAction.values)
-      intentOf(action).runtimeType: _RegistryAction(_registry),
+    AppIntent: _RegistryAction(_registry),
   };
+  KeyboardWindow? _window;
+  late ShortcutPlatform _activatorPlatform = _platform;
+  late Map<ShortcutActivator, Intent> _activators = appActivators(_platform);
 
   /// The focus scope of the shell: when a focused item goes (an editor closes, a route
   /// changes), the focus falls back to this scope, which lies below the layer, instead of
@@ -367,18 +414,31 @@ class _AppShortcutsState extends State<AppShortcuts> {
   void initState() {
     super.initState();
     _registry._add(_shell);
-    KeyboardRegistry._shown.add(_registry);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final window = KeyboardWindowScope.maybeOf(context);
+    if (!identical(window, _window)) {
+      _window?._shown.remove(_registry);
+      _window = window?.._shown.add(_registry);
+    }
   }
 
   @override
   void didUpdateWidget(AppShortcuts old) {
     super.didUpdateWidget(old);
     _shell.handlers = _shellHandlers();
+    if (_platform != _activatorPlatform) {
+      _activatorPlatform = _platform;
+      _activators = appActivators(_platform);
+    }
   }
 
   @override
   void dispose() {
-    KeyboardRegistry._shown.remove(_registry);
+    _window?._shown.remove(_registry);
     _root.dispose();
     super.dispose();
   }
@@ -389,7 +449,7 @@ class _AppShortcutsState extends State<AppShortcuts> {
     columns: _columns,
     platform: _platform,
     child: Shortcuts(
-      shortcuts: appActivators(_platform),
+      shortcuts: _activators,
       child: Actions(
         actions: _actions,
         child: FocusScope(node: _root, autofocus: true, child: widget.child),

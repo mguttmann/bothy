@@ -91,7 +91,7 @@ data class PushHint(
 
     companion object {
         /** The kinds that point at a message (13 6.4 check 1). */
-        val PREVIEW_KINDS = setOf("message", "mention", "dm", "run_done", "run_failed", "input_needed")
+        val PREVIEW_KINDS = setOf("message", "mention", "dm", "run_done", "run_failed", "input_needed", "wake_ended")
     }
 }
 

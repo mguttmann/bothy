@@ -5,6 +5,7 @@ library;
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../app/app_platform.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../files/providers.dart';
@@ -25,7 +26,7 @@ Stream<int> outboxWaiting(Ref ref) {
 /// when it first shows. Every other build completes without asking.
 @Riverpod(keepAlive: true)
 Future<void> lostPhotosDiscarded(Ref ref) async {
-  if (ref.watch(appPortsProvider).platform != 'android') return;
+  if (ref.watch(appPortsProvider).platform != AppPlatform.android) return;
   final files = ref.watch(filePortsProvider);
   await MediaPicker(
     port: files.media(),

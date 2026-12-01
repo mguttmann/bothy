@@ -90,7 +90,7 @@ MetricsSender? metricsSender(Ref ref) {
     enabled: () => on,
     attributes: () {
       return MetricsAttributes(
-        platform: ports.platform,
+        platform: ports.platform.name,
         appVersion: ports.branding.appVersion,
         density: settings.density,
         theme: switch (settings.theme) {
@@ -102,6 +102,8 @@ MetricsSender? metricsSender(Ref ref) {
         },
       );
     },
+    // 15 16.1: a failed send leaves a content-free entry in the local diagnostic log.
+    log: ports.diagnostics.sink('telemetry'),
   )..start();
   ref.onDispose(() => unawaited(sender.stop()));
   return sender;

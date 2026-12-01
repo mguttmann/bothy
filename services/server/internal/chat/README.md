@@ -661,7 +661,9 @@ R-DM-57, 07 4.5a, 20 4.2a.
 
 - `app/deletion.go`: a space or channel delete runs like an archive in two units, the second
   declared as the rights change; it archives the item unless it is archived (same time stamp),
-  marks it deleted and publishes `ContentDeleted` (runs end). A deleted item answers its deletion
+  marks it deleted and publishes `ContentDeleted` (runs end); `FinishPurge` publishes
+  `ContentPurged` in its unit (notify removes the notification preferences of the item,
+  AUD-PKG-Q11-server-contract-api). A deleted item answers its deletion
   without effect; a restore of a live item answers without effect. A restore is allowed strictly
   before `deleted_at` plus `chat.delete_undo_window` and before the purge, and it clears the
   archive only when the delete set it. A restore takes the order lock first (the space order for a
@@ -698,7 +700,7 @@ R-DM-57, 07 4.5a, 20 4.2a.
 ## Port (root package `internal/chat`)
 
 - Inbound: `Structure` (spaces, channels, read-only), `ImportStructure` and `ReadOnlySwitch` (M8-03), `ImportThreads` (M8-11), `Threads` (create for `messaging`, `AppendToThread`, message count on deletion, close, open, move, info, locate, `UnreadCandidates`), `ThreadsByParent` (M2-27), `AgentConfig`, `TriggerFacts`, `ProjectBindings`, `SearchReads` (M3-14), `Deletions`, `Purges` and `ProjectTrash` (FEAT-delete-spaces-chats).
-- Emits in-tx events: `ThreadMoved`, `ChannelArchived`, `ChannelReadOnlySet`, `SpaceArchived`, `ContentDeleted` (FEAT-delete-spaces-chats).
+- Emits in-tx events: `ThreadMoved`, `ChannelArchived`, `ChannelReadOnlySet`, `SpaceArchived`, `ContentDeleted` (FEAT-delete-spaces-chats), `ContentPurged` (the end of a purge, AUD-PKG-Q11-server-contract-api).
 - Subscribes to in-tx events: none.
 - Implements source ports and cross-cutting ports: `authz.StructureSource`, kernel `personaldata.Participant`; declares `ReadOnlyGuard` (implemented by `importer`, M8-03), `FileCounter` (implemented by `files`) and `SessionCounter` (implemented by `agents`), all bound by `internal/wire`.
 

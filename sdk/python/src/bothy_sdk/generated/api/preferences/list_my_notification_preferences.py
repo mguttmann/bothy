@@ -6,14 +6,27 @@ import httpx
 from ...client import AuthenticatedClient, Client
 from ...models.notification_preference_list import NotificationPreferenceList
 from ...models.problem import Problem
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
-def _get_kwargs() -> dict[str, Any]:
+def _get_kwargs(
+    *,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
+) -> dict[str, Any]:
+
+    params: dict[str, Any] = {}
+
+    params["cursor"] = cursor
+
+    params["limit"] = limit
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
     _kwargs: dict[str, Any] = {
         "method": "get",
         "url": "/me/notification-preferences",
+        "params": params,
     }
 
     return _kwargs
@@ -26,6 +39,11 @@ def _parse_response(
         response_200 = NotificationPreferenceList.from_dict(response.json())
 
         return response_200
+
+    if response.status_code == 400:
+        response_400 = Problem.from_dict(response.json())
+
+        return response_400
 
     if response.status_code == 401:
         response_401 = Problem.from_dict(response.json())
@@ -61,12 +79,20 @@ def _build_response(
 def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> Response[NotificationPreferenceList | Problem]:
     """List notification levels
 
-     The caller's own levels, ordered by target kind, then target id. Only targets the caller can still
-    read are listed; rows on targets the caller lost stay stored and appear again when the right
-    returns.
+     One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as
+    every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller
+    lost stay stored and appear again when the right returns. The rows of a deleted space, channel or
+    thread go when its content is purged.
+
+    Args:
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -76,7 +102,10 @@ def sync_detailed(
         Response[NotificationPreferenceList | Problem]
     """
 
-    kwargs = _get_kwargs()
+    kwargs = _get_kwargs(
+        cursor=cursor,
+        limit=limit,
+    )
 
     response = client.get_httpx_client().request(
         **kwargs,
@@ -88,12 +117,20 @@ def sync_detailed(
 def sync(
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> NotificationPreferenceList | Problem | None:
     """List notification levels
 
-     The caller's own levels, ordered by target kind, then target id. Only targets the caller can still
-    read are listed; rows on targets the caller lost stay stored and appear again when the right
-    returns.
+     One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as
+    every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller
+    lost stay stored and appear again when the right returns. The rows of a deleted space, channel or
+    thread go when its content is purged.
+
+    Args:
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -105,18 +142,28 @@ def sync(
 
     return sync_detailed(
         client=client,
+        cursor=cursor,
+        limit=limit,
     ).parsed
 
 
 async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> Response[NotificationPreferenceList | Problem]:
     """List notification levels
 
-     The caller's own levels, ordered by target kind, then target id. Only targets the caller can still
-    read are listed; rows on targets the caller lost stay stored and appear again when the right
-    returns.
+     One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as
+    every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller
+    lost stay stored and appear again when the right returns. The rows of a deleted space, channel or
+    thread go when its content is purged.
+
+    Args:
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -126,7 +173,10 @@ async def asyncio_detailed(
         Response[NotificationPreferenceList | Problem]
     """
 
-    kwargs = _get_kwargs()
+    kwargs = _get_kwargs(
+        cursor=cursor,
+        limit=limit,
+    )
 
     response = await client.get_async_httpx_client().request(**kwargs)
 
@@ -136,12 +186,20 @@ async def asyncio_detailed(
 async def asyncio(
     *,
     client: AuthenticatedClient | Client,
+    cursor: str | Unset = UNSET,
+    limit: int | Unset = UNSET,
 ) -> NotificationPreferenceList | Problem | None:
     """List notification levels
 
-     The caller's own levels, ordered by target kind, then target id. Only targets the caller can still
-    read are listed; rows on targets the caller lost stay stored and appear again when the right
-    returns.
+     One page of the caller's own levels, ordered by target kind, then target id (`cursor` and `limit` as
+    every list, 06 6). Only targets the caller can still read are listed; rows on targets the caller
+    lost stay stored and appear again when the right returns. The rows of a deleted space, channel or
+    thread go when its content is purged.
+
+    Args:
+        cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
+        limit (int | Unset): Page size. Default `api.page_size_default`; larger values than
+            `api.page_size_max` are capped.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -154,5 +212,7 @@ async def asyncio(
     return (
         await asyncio_detailed(
             client=client,
+            cursor=cursor,
+            limit=limit,
         )
     ).parsed

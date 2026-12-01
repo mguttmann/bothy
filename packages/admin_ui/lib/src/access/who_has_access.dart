@@ -24,7 +24,7 @@ import 'view_as_person.dart';
 /// Starts "View as person" for [person] in the host (brief M6-04 Design note 3).
 ///
 /// The console passes one to [WhoHasAccess], `PersonDetail` and `AdminBody`: it calls
-/// `viewAsUser` itself and keeps the stored view with its banner on every page, so the screens
+/// `startViewAs` itself and keeps the stored view with its banner on every page, so the screens
 /// only hand over the chosen person and never load the snapshot. The desktop passes none and
 /// keeps the dialog with [ViewAsPerson].
 ///

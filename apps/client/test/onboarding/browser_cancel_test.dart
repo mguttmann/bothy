@@ -36,7 +36,11 @@ class _HeldRedirects implements RedirectReceiver {
 }
 
 void main() {
-  const provider = LoginProvider(id: 'sso', kind: 'oidc', name: 'Company SSO');
+  const provider = LoginProvider(
+    id: 'sso',
+    kind: LoginProviderKind.oidc,
+    name: 'Company SSO',
+  );
 
   test('"Cancel" ends the wait for the browser; the cancelled attempt '
       'changes nothing', () async {

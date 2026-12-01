@@ -418,12 +418,57 @@ void main() {
   });
 
   test('LoginProvider compares by value', () {
-    const a = LoginProvider(id: '1', kind: 'oidc', name: 'A');
-    expect(a, const LoginProvider(id: '1', kind: 'oidc', name: 'A'));
+    const a = LoginProvider(id: '1', kind: LoginProviderKind.oidc, name: 'A');
+    expect(
+      a,
+      const LoginProvider(id: '1', kind: LoginProviderKind.oidc, name: 'A'),
+    );
     expect(
       a.hashCode,
-      const LoginProvider(id: '1', kind: 'oidc', name: 'A').hashCode,
+      const LoginProvider(
+        id: '1',
+        kind: LoginProviderKind.oidc,
+        name: 'A',
+      ).hashCode,
     );
-    expect(a == const LoginProvider(id: '2', kind: 'oidc', name: 'A'), isFalse);
+    expect(
+      a ==
+          const LoginProvider(id: '2', kind: LoginProviderKind.oidc, name: 'A'),
+      isFalse,
+    );
+  });
+
+  // client-shell-18: the kind is an enum; the stored description keeps the wire codes, and a
+  // code this app does not know drops that provider.
+  test('the stored description keeps the login provider kinds', () {
+    final info = InstanceInfo(
+      address: Uri.parse('https://chat.example.com'),
+      instanceId: '0193f2a7-0000-7000-8000-0000000000a1',
+      productName: 'Team Chat',
+      providers: const [
+        LoginProvider(id: 'a', kind: LoginProviderKind.oidc, name: 'SSO'),
+        LoginProvider(
+          id: 'b',
+          kind: LoginProviderKind.trustedHeader,
+          name: 'Proxy',
+        ),
+      ],
+    );
+    final json = info.toJson();
+    expect((json['providers']! as List).map((p) => (p as Map)['kind']), [
+      'oidc',
+      'trusted_header',
+    ]);
+    final back = InstanceInfo.fromJson(json)!;
+    expect(back.providers, info.providers);
+    expect(back.providers.last.isProxy, isTrue);
+    final unknown = InstanceInfo.fromJson({
+      ...json,
+      'providers': [
+        {'id': 'c', 'kind': 'saml', 'name': 'Other'},
+        {'id': 'a', 'kind': 'oidc', 'name': 'SSO'},
+      ],
+    })!;
+    expect(unknown.providers.map((p) => p.id), ['a']);
   });
 }

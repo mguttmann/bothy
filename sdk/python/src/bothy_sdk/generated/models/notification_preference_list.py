@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, Any, Self, TypeVar
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
 if TYPE_CHECKING:
     from ..models.notification_preference import NotificationPreference
 
@@ -15,12 +17,15 @@ T = TypeVar("T", bound="NotificationPreferenceList")
 
 @_attrs_define
 class NotificationPreferenceList:
-    """
+    """One page. `next_cursor` is absent on the last page.
+
     Attributes:
         items (list[NotificationPreference]):
+        next_cursor (str | Unset): Opaque pagination cursor. Clients must not parse or build cursors.
     """
 
     items: list[NotificationPreference]
+    next_cursor: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -29,6 +34,8 @@ class NotificationPreferenceList:
             items_item = items_item_data.to_dict()
             items.append(items_item)
 
+        next_cursor = self.next_cursor
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -36,6 +43,8 @@ class NotificationPreferenceList:
                 "items": items,
             }
         )
+        if next_cursor is not UNSET:
+            field_dict["next_cursor"] = next_cursor
 
         return field_dict
 
@@ -51,8 +60,11 @@ class NotificationPreferenceList:
 
             items.append(items_item)
 
+        next_cursor = d.pop("next_cursor", UNSET)
+
         notification_preference_list = cls(
             items=items,
+            next_cursor=next_cursor,
         )
 
         notification_preference_list.additional_properties = d

@@ -315,23 +315,45 @@ func TestDisplayRule(t *testing.T) {
 	if r2.String() < r1.String() {
 		r1, r2 = r2, r1
 	}
-	org := entry(r1, "organization", "USD", domain.SourceComputed, 100, true)
-	pers := entry(r2, "personal", "USD", domain.SourceUnpriced, 0, true)
-	off := domain.Breakdown([]domain.EntryRow{pers, org}, false)
-	if len(off.Runs) != 2 || off.Runs[0].RunID != r1 || off.Runs[1].RunID != r2 {
-		t.Fatalf("runs by run id: %+v", off.Runs)
+	sums := []domain.RunSum{
+		{RunID: r1, FirstID: ids.New(), BillingMode: "organization", Currency: "USD", AmountMicros: 100, IsEstimate: true,
+			Tokens: domain.Tokens{In: 10}},
+		{RunID: r2, FirstID: ids.New(), BillingMode: "personal", Currency: "USD", IsEstimate: true, Unpriced: true,
+			Tokens: domain.Tokens{In: 10}},
 	}
-	if off.Runs[0].Costs == nil || off.Runs[1].Costs != nil || off.Runs[1].Tokens.In != 10 || !off.Runs[1].Unpriced || off.Runs[0].Unpriced {
-		t.Fatalf("personal without the switch: %+v", off.Runs)
+	off := domain.RunCosts(sums, false)
+	if len(off) != 2 || off[0].RunID != r1 || off[1].RunID != r2 {
+		t.Fatalf("runs by run id: %+v", off)
 	}
-	if len(off.Totals) != 1 || off.Totals[0].BillingMode != "organization" {
-		t.Fatalf("no personal total without the switch: %+v", off.Totals)
+	if off[0].Costs == nil || off[1].Costs != nil || off[1].Tokens.In != 10 || !off[1].Unpriced || off[0].Unpriced {
+		t.Fatalf("personal without the switch: %+v", off)
 	}
-	on := domain.Breakdown([]domain.EntryRow{pers, org}, true)
-	if on.Runs[1].Costs == nil || len(on.Totals) != 2 {
+	on := domain.RunCosts(sums, true)
+	if on[1].Costs == nil {
 		t.Fatalf("with the switch: %+v", on)
 	}
 	if !domain.ShowAmounts("organization", false) || domain.ShowAmounts("personal", false) || !domain.ShowAmounts("personal", true) {
 		t.Fatal("ShowAmounts")
+	}
+}
+
+// TestRunCostsMergesCurrencies: the currency groups of one run become one run with one Money per
+// currency, summed tokens, and the billing mode and session of the group with the first entry.
+func TestRunCostsMergesCurrencies(t *testing.T) {
+	run, sess := ids.New(), ids.New()
+	a, b := ids.New(), ids.New()
+	if b.String() < a.String() {
+		a, b = b, a
+	}
+	got := domain.RunCosts([]domain.RunSum{
+		{RunID: run, FirstID: b, BillingMode: "personal", Currency: "EUR", AmountMicros: 5, Tokens: domain.Tokens{In: 1}},
+		{RunID: run, FirstID: a, BillingMode: "organization", AgentSessionID: sess, Currency: "USD", AmountMicros: 7,
+			IsEstimate: true, Tokens: domain.Tokens{In: 2}},
+	}, false)
+	if len(got) != 1 || got[0].BillingMode != "organization" || got[0].AgentSessionID != sess || got[0].Tokens.In != 3 {
+		t.Fatalf("merged run %+v", got)
+	}
+	if len(got[0].Costs) != 2 || got[0].Costs[0].Currency != "EUR" || got[0].Costs[1].AmountMicros != 7 {
+		t.Fatalf("costs %+v", got[0].Costs)
 	}
 }

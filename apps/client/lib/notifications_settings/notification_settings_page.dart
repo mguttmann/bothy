@@ -2,7 +2,8 @@
 
 /// D9 Notification settings (01 5.1 D9; 13 3; brief M4-33 Scope): the personal default level,
 /// the explanation of the runs the person triggered (01 10.1), whether the build receives no
-/// push (M5-05), the content of notifications,
+/// push (M5-05), the push state of this device (permission, registration, last error; 15
+/// 16.1), the content of notifications,
 /// the quiet hours, the switch that lets questions break quiet hours, the administration
 /// reminders for owners and the tree of levels per space, channel and thread.
 ///
@@ -44,6 +45,9 @@ class NotificationSettingsPage extends ConsumerWidget {
     final owner = ref.watch(isOwnerProvider).value ?? false;
     // A phone or Mac build without push says so (15 10.1, 10.2; brief M5-05 Design note 4).
     final pushUnavailable = ref.watch(pushAvailableProvider).value == false;
+    final pushStatus = pushUnavailable
+        ? null
+        : ref.watch(pushStatusProvider).value;
     // Loads the levels and quiet hours of the server once per session (04 6.3).
     ref.watch(notifyRefreshProvider);
     void set(String key, Object value) {
@@ -95,6 +99,29 @@ class NotificationSettingsPage extends ConsumerWidget {
               child: Text(
                 l.notifySettingsPushUnavailable,
                 key: const ValueKey('notify.pushUnavailable'),
+                style: dsTextStyle(DsType.body)
+                    .copyWith(color: colors.textSecondary),
+              ),
+            ),
+          ),
+        if (pushStatus != null)
+          SettingRow(
+            label: l.notifySettingsPushState,
+            control: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(
+                [
+                  if (pushStatus.permitted case final permitted?)
+                    permitted
+                        ? l.notifySettingsPushPermitted
+                        : l.notifySettingsPushNotPermitted,
+                  pushStatus.registered
+                      ? l.notifySettingsPushRegistered
+                      : l.notifySettingsPushNotRegistered,
+                  if (pushStatus.lastError case final error?)
+                    l.notifySettingsPushLastError(error),
+                ].join('\n'),
+                key: const ValueKey('notify.pushState'),
                 style: dsTextStyle(DsType.body)
                     .copyWith(color: colors.textSecondary),
               ),

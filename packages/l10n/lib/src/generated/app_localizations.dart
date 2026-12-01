@@ -9845,7 +9845,7 @@ abstract class AppLocalizations {
   /// **'Disabled {when}'**
   String adminHookDisabledAt(String when);
 
-  /// Why a subscription is disabled: its newest delivery ended with event_expired (11 6).
+  /// Why a subscription is disabled: the server names the cause gap (11 6) without the lost range.
   ///
   /// In en, this message translates to:
   /// **'A gap: events left the event log before they were delivered.'**
@@ -9863,11 +9863,35 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Disabled after 1 failure in a row.} other{Disabled after {count} failures in a row.}}'**
   String adminHookReasonFailures(int count);
 
-  /// A disabled subscription whose newest delivery explains nothing (for example after the app was uninstalled).
+  /// A disabled subscription without a cause from the server (an older server, or a subscription last changed before the server stored causes).
   ///
   /// In en, this message translates to:
   /// **'The server names no reason.'**
   String get adminHookReasonNone;
+
+  /// Why a subscription is disabled: the cause gap with the lost range of global sequence numbers (state_cause gap, 11 6).
+  ///
+  /// In en, this message translates to:
+  /// **'A gap: the events {from} to {to} left the event log before they were delivered.'**
+  String adminHookReasonGapRange(int from, int to);
+
+  /// Why a subscription is disabled: a delivery still failed after webhook.retry_max_age (state_cause retry_max_age).
+  ///
+  /// In en, this message translates to:
+  /// **'An event could not be delivered within the retry period.'**
+  String get adminHookReasonRetryMaxAge;
+
+  /// Why a subscription is paused: the delivery quota webhook.max_pending_per_subscription (state_cause max_pending).
+  ///
+  /// In en, this message translates to:
+  /// **'Paused by the server: too many deliveries are waiting.'**
+  String get adminHookReasonMaxPending;
+
+  /// Why a subscription is disabled: app.uninstall disabled it (state_cause app_uninstalled).
+  ///
+  /// In en, this message translates to:
+  /// **'The app was uninstalled.'**
+  String get adminHookReasonUninstalled;
 
   /// Button that pauses a subscription.
   ///
@@ -19987,6 +20011,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.'**
   String get newProjectRetryWait;
+
+  /// Label of the D9 row with the push state of this device: permission, registration, last error (15 16.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Push on this device'**
+  String get notifySettingsPushState;
+
+  /// D9 push state: the person allowed notifications for the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications allowed'**
+  String get notifySettingsPushPermitted;
+
+  /// D9 push state: the person has not allowed notifications (or was not asked yet).
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications not allowed'**
+  String get notifySettingsPushNotPermitted;
+
+  /// D9 push state: the signed-in account has a push registration on this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Registered with the server'**
+  String get notifySettingsPushRegistered;
+
+  /// D9 push state: the signed-in account has no push registration on this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Not registered with the server'**
+  String get notifySettingsPushNotRegistered;
+
+  /// D9 push state: the last swallowed push failure, a step and an error code without content, for example 'registration failed (PlatformException(unavailable))'.
+  ///
+  /// In en, this message translates to:
+  /// **'Last error: {code}'**
+  String notifySettingsPushLastError(String code);
+
+  /// Label of the About row that copies the local diagnostic log (15 16.1).
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get settingsAboutDiagnostics;
+
+  /// Hint of the diagnostics row.
+  ///
+  /// In en, this message translates to:
+  /// **'A record of errors on this device, without message texts, names or addresses. Nothing is sent.'**
+  String get settingsAboutDiagnosticsHint;
+
+  /// Button that copies the diagnostic log to the clipboard, for example for a support request.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy diagnostics'**
+  String get settingsAboutCopyDiagnostics;
+
+  /// Confirmation after the diagnostic log was copied to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics copied'**
+  String get settingsAboutDiagnosticsCopied;
 }
 
 class _AppLocalizationsDelegate

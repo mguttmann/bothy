@@ -289,7 +289,7 @@ type ChannelView struct {
 	Capabilities []string
 }
 
-// ConsoleViews stores "View as person" on a console session (R-DM-49, M6-01): viewAsUser from the
+// ConsoleViews stores "View as person" on a console session (R-DM-49, M6-01): startViewAs from the
 // console keeps the view on the session, so every later request of that session carries it until
 // access.view_as.end or authz.view_as_max_duration. identity implements it, because the state lives
 // on auth_sessions.
@@ -470,9 +470,14 @@ type Admin interface {
 	// writes no audit entry; a delegation limit gives Allowed false with DenialReason.
 	PreviewGrant(ctx context.Context, caller actor.Actor, cmd CreateGrantCmd) (GrantPreview, error)
 	// ViewAs returns what the person userID sees, as the owner caller sees it with "view as"
-	// (access.view_as, 07 section 9.2, M1-49): owner, step-up, audit of allow and deny. An unknown
-	// id or a principal that is not a person is 404.
+	// (viewAsUser, access.view_as, 07 section 9.2, M1-49): owner, step-up, audit of allow and
+	// deny. A snapshot: nothing is stored on a session. An unknown id or a principal that is not a
+	// person is 404.
 	ViewAs(ctx context.Context, caller actor.Actor, userID ids.ID) (ViewAsSnapshot, error)
+	// StartViewAs is ViewAs that also stores the view on the caller's console session (startViewAs,
+	// R-DM-49, R-AZ-32), so every later request of that session carries it. A caller that is not
+	// a console session gets 403 forbidden.
+	StartViewAs(ctx context.Context, caller actor.Actor, userID ids.ID) (ViewAsSnapshot, error)
 	// ListPermissionHints lists "Permission hints" (access.hints.read, 07 section 9.5, M6-07):
 	// H1, grants to disabled principals, trigger grants SR2 or SR3 block, agents in mode personal
 	// with their trigger set, computed with the snapshot code of authorize and ordered by kind and

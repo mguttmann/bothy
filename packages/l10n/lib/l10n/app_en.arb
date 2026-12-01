@@ -9311,7 +9311,7 @@
   },
   "adminHookReasonGap": "A gap: events left the event log before they were delivered.",
   "@adminHookReasonGap": {
-    "description": "Why a subscription is disabled: its newest delivery ended with event_expired (11 6)."
+    "description": "Why a subscription is disabled: the server names the cause gap (11 6) without the lost range."
   },
   "adminHookReasonGone": "The receiver answered 410 Gone.",
   "@adminHookReasonGone": {
@@ -9329,7 +9329,33 @@
   },
   "adminHookReasonNone": "The server names no reason.",
   "@adminHookReasonNone": {
-    "description": "A disabled subscription whose newest delivery explains nothing (for example after the app was uninstalled)."
+    "description": "A disabled subscription without a cause from the server (an older server, or a subscription last changed before the server stored causes)."
+  },
+  "adminHookReasonGapRange": "A gap: the events {from} to {to} left the event log before they were delivered.",
+  "@adminHookReasonGapRange": {
+    "description": "Why a subscription is disabled: the cause gap with the lost range of global sequence numbers (state_cause gap, 11 6).",
+    "placeholders": {
+      "from": {
+        "type": "int",
+        "example": "120"
+      },
+      "to": {
+        "type": "int",
+        "example": "180"
+      }
+    }
+  },
+  "adminHookReasonRetryMaxAge": "An event could not be delivered within the retry period.",
+  "@adminHookReasonRetryMaxAge": {
+    "description": "Why a subscription is disabled: a delivery still failed after webhook.retry_max_age (state_cause retry_max_age)."
+  },
+  "adminHookReasonMaxPending": "Paused by the server: too many deliveries are waiting.",
+  "@adminHookReasonMaxPending": {
+    "description": "Why a subscription is paused: the delivery quota webhook.max_pending_per_subscription (state_cause max_pending)."
+  },
+  "adminHookReasonUninstalled": "The app was uninstalled.",
+  "@adminHookReasonUninstalled": {
+    "description": "Why a subscription is disabled: app.uninstall disabled it (state_cause app_uninstalled)."
   },
   "adminHookPause": "Pause",
   "@adminHookPause": {
@@ -18848,5 +18874,51 @@
   "newProjectRetryWait": "The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.",
   "@newProjectRetryWait": {
     "description": "Notice of the new project dialog after Try again for a failed folder creation while the runner still reports the old reason (runner.provision_retry_after, 09 section 18.12 item 6)."
+  },
+  "notifySettingsPushState": "Push on this device",
+  "@notifySettingsPushState": {
+    "description": "Label of the D9 row with the push state of this device: permission, registration, last error (15 16.1)."
+  },
+  "notifySettingsPushPermitted": "Notifications allowed",
+  "@notifySettingsPushPermitted": {
+    "description": "D9 push state: the person allowed notifications for the app."
+  },
+  "notifySettingsPushNotPermitted": "Notifications not allowed",
+  "@notifySettingsPushNotPermitted": {
+    "description": "D9 push state: the person has not allowed notifications (or was not asked yet)."
+  },
+  "notifySettingsPushRegistered": "Registered with the server",
+  "@notifySettingsPushRegistered": {
+    "description": "D9 push state: the signed-in account has a push registration on this device."
+  },
+  "notifySettingsPushNotRegistered": "Not registered with the server",
+  "@notifySettingsPushNotRegistered": {
+    "description": "D9 push state: the signed-in account has no push registration on this device."
+  },
+  "notifySettingsPushLastError": "Last error: {code}",
+  "@notifySettingsPushLastError": {
+    "description": "D9 push state: the last swallowed push failure, a step and an error code without content, for example 'registration failed (PlatformException(unavailable))'.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "registration failed (PlatformException(unavailable))"
+      }
+    }
+  },
+  "settingsAboutDiagnostics": "Diagnostics",
+  "@settingsAboutDiagnostics": {
+    "description": "Label of the About row that copies the local diagnostic log (15 16.1)."
+  },
+  "settingsAboutDiagnosticsHint": "A record of errors on this device, without message texts, names or addresses. Nothing is sent.",
+  "@settingsAboutDiagnosticsHint": {
+    "description": "Hint of the diagnostics row."
+  },
+  "settingsAboutCopyDiagnostics": "Copy diagnostics",
+  "@settingsAboutCopyDiagnostics": {
+    "description": "Button that copies the diagnostic log to the clipboard, for example for a support request."
+  },
+  "settingsAboutDiagnosticsCopied": "Diagnostics copied",
+  "@settingsAboutDiagnosticsCopied": {
+    "description": "Confirmation after the diagnostic log was copied to the clipboard."
   }
 }

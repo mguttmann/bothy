@@ -8,9 +8,9 @@ part of 'terminal_session_attach.dart';
 
 class _$TerminalSessionAttach extends TerminalSessionAttach {
   @override
-  final int cols;
+  final int? cols;
   @override
-  final int rows;
+  final int? rows;
   @override
   final String clientEphemeralKeyHash;
   @override
@@ -21,8 +21,8 @@ class _$TerminalSessionAttach extends TerminalSessionAttach {
   ]) => (TerminalSessionAttachBuilder()..update(updates))._build();
 
   _$TerminalSessionAttach._({
-    required this.cols,
-    required this.rows,
+    this.cols,
+    this.rows,
     required this.clientEphemeralKeyHash,
     this.pinChanged,
   }) : super._();
@@ -121,16 +121,8 @@ class TerminalSessionAttachBuilder
     final _$result =
         _$v ??
         _$TerminalSessionAttach._(
-          cols: BuiltValueNullFieldError.checkNotNull(
-            cols,
-            r'TerminalSessionAttach',
-            'cols',
-          ),
-          rows: BuiltValueNullFieldError.checkNotNull(
-            rows,
-            r'TerminalSessionAttach',
-            'rows',
-          ),
+          cols: cols,
+          rows: rows,
           clientEphemeralKeyHash: BuiltValueNullFieldError.checkNotNull(
             clientEphemeralKeyHash,
             r'TerminalSessionAttach',

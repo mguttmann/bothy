@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.0
 // SPDX-License-Identifier: Apache-2.0
 //
 // ClientKit: what the native extensions of the app share (docs/adr/0056, brief M5-04 Design
@@ -12,6 +12,12 @@
 // 2): SwiftUI, ImageIO, UniformTypeIdentifiers and UIKit on iOS or AppKit on macOS, over
 // ClientKit. Only the Share Extensions link it, so the runners and the Notification Service
 // Extensions stay free of SwiftUI.
+//
+// The library targets build with complete strict concurrency checking (finding client-native-13):
+// their types are Sendable where they cross tasks, and a data race the compiler can see is a
+// warning. They stay in the Swift 5 language mode because the Swift 6.0 compiler of Xcode 16 (the
+// CI images) and later compilers judge the same code differently in the Swift 6 mode; the Swift 6
+// mode follows the pinned Xcode of plan row V3-86.
 
 import PackageDescription
 
@@ -28,27 +34,33 @@ let package = Package(
     targets: [
         .target(
             name: "ClientKit",
-            dependencies: [.product(name: "DeviceKeyCore", package: "DeviceKeyCore")]
+            dependencies: [.product(name: "DeviceKeyCore", package: "DeviceKeyCore")],
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
         ),
         .target(
             name: "ClientKitShare",
-            dependencies: ["ClientKit"]
+            dependencies: ["ClientKit"],
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
         ),
         .testTarget(
             name: "ClientKitTests",
             dependencies: ["ClientKit"],
-            exclude: ["Fixtures"]
+            exclude: ["Fixtures"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // Loads one shared file through ClientKitShare in a process of its own and prints its
         // memory figures, so the memory tests measure nothing but that load.
         .executableTarget(
             name: "ShareMemoryProbe",
             dependencies: ["ClientKitShare"],
-            path: "Tests/ShareMemoryProbe"
+            path: "Tests/ShareMemoryProbe",
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
             name: "ClientKitShareTests",
-            dependencies: ["ClientKitShare", "ClientKit", "ShareMemoryProbe"]
+            dependencies: ["ClientKitShare", "ClientKit", "ShareMemoryProbe"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )

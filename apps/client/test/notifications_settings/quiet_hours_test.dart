@@ -64,7 +64,11 @@ class RouteAdapter implements HttpClientAdapter {
   ) async {
     final key = '${options.method} ${options.uri.path}';
     seen.add(key);
-    final (status, body) = routes[key] ?? (404, null);
+    // A route with the query string wins over the route of the path alone.
+    final withQuery = options.uri.query.isEmpty
+        ? null
+        : routes['$key?${options.uri.query}'];
+    final (status, body) = withQuery ?? routes[key] ?? (404, null);
     return ResponseBody.fromString(
       body == null ? '' : jsonEncode(body),
       status,
@@ -583,7 +587,7 @@ void main() {
       await host.dispose(tester);
     });
 
-    testWidgets('refresh stores the lists and drops what the server lost', (
+    testWidgets('refresh stores every page and drops what the server lost', (
       tester,
     ) async {
       host = await ColumnHost.open(tester);
@@ -591,6 +595,7 @@ void main() {
       const listed = '0192f4a0-7b1c-72d4-8bae-7661d2b2f203';
       const lost = '0192f4a0-7b1c-72d4-8bae-7661d2b2f204';
       const busy = '0192f4a0-7b1c-72d4-8bae-7661d2b2f205';
+      const second = '0192f4a0-7b1c-72d4-8bae-7661d2b2f206';
       const ruleId = '0192f4a0-7b1c-7c3e-88ef-5d4efd8f4f99';
       NotificationPreference pref(String id, NotificationLevel level) =>
           NotificationPreference(
@@ -625,6 +630,21 @@ void main() {
                 'version': 4,
               },
             ],
+            'next_cursor': 'page2',
+          },
+        ),
+        // The second and last page (06 6): refresh follows next_cursor, so its row is listed.
+        'GET /me/notification-preferences?cursor=page2': (
+          200,
+          {
+            'items': [
+              {
+                'target_kind': 'thread',
+                'target_id': second,
+                'level': 'mute',
+                'version': 2,
+              },
+            ],
           },
         ),
         'GET /me/quiet-hours': (
@@ -649,7 +669,11 @@ void main() {
       ))!;
       expect(
         {for (final p in prefs) p.targetId: p.level},
-        {listed: NotificationLevel.mentions, busy: NotificationLevel.all},
+        {
+          listed: NotificationLevel.mentions,
+          second: NotificationLevel.mute,
+          busy: NotificationLevel.all,
+        },
       );
       final rules = (await tester.runAsync(host.db.personalDao.quietHours))!;
       expect(rules.single.id.value, ruleId);

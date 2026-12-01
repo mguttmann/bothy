@@ -152,11 +152,18 @@ Checks and metadata come from the document that the loader of oapi-codegen
 Every new operation under `paths` gets an entry under `later` in the same commit, with the
 milestone (and the ticket that builds it), the reason and the feature of 01; otherwise the
 generator fails in `make codegen-check`. The gate check above admits it only for a feature that 01
-lists as `later`; an operation of a core feature is built and enabled in the same change.
+lists as `later`; an operation of a core feature is built and enabled in the same change. The
+operation also gets `x-availability: later` and a description that starts with `Not served yet:
+planned for <milestone> (<ticket>);` and names the answer of the server, `404 not_found` for a
+route that is not registered (AUD-PKG-Q11-server-contract-api, issue 1096).
+`TestAvailabilityMarksEqualLater` in `routes/gen` holds the marked operations equal to `later`,
+so the reference, the SDK comments and the generated clients never show an unserved operation as
+served.
 
 ## Enable an operation (handler ticket)
 
-1. Move the operationId from `later` to `enabled` (sorted) and run `go generate ./api/...`.
+1. Move the operationId from `later` to `enabled` (sorted), remove `x-availability: later` and the
+   sentence "Not served yet" of the operation in `openapi.yaml`, and run `go generate ./api/...`.
    `rest.gen.go` gets the method in the `StrictServerInterface`, `routes.gen.go` the row of the
    table; from the first operation on, `routes.Server` is `rest.StrictServerInterface`.
 2. In the module, implement the method of the interface in `internal/<module>/adapters/httpapi`
@@ -164,8 +171,11 @@ lists as `later`; an operation of a core feature is built and enabled in the sam
    If a method is missing or two modules implement the same one, the package does not build. The
    compiler checks only the methods: the start (`wire.Serve`, M1-11) builds every module handler
    with its dependencies and passes the filled composite to `wire.MountRoutes`.
-3. Change the tests that hold the number of operations (`TestRealTable_Enabled` in `api/routes`)
-   along with it; `make codegen-check` and `make arch` green.
+3. If the operation is public (`security: []`), add it to `publicOperations` in
+   `api/routes/real_test.go` knowingly: `TestRealTable_PublicOperations` pins that set. No other
+   hand entry is needed: the stub of the routes tests embeds `routes.Server`, and pattern, action
+   and class come from the generated table, which `Build` and `Verify` check;
+   `make codegen-check` and `make arch` green.
 
 ## Start check
 

@@ -42,13 +42,13 @@ enum ServerStatus {
   noInstance,
 
   /// The device keys or the keychain of this device refused the app (for example a macOS
-  /// build without the keychain entitlements whose login keychain is locked); the cause goes
-  /// to the developer log, which a release build does not keep.
+  /// build without the keychain entitlements whose login keychain is locked); the type of the
+  /// cause goes to the local diagnostic log (15 16.1), its text only to the developer log.
   keychainUnavailable,
 
   /// The local data of the instance could not be opened on this device
-  /// (folder or database); the cause goes to the developer log, which a release build does
-  /// not keep.
+  /// (folder or database); the type of the cause goes to the local diagnostic log (15 16.1),
+  /// its text only to the developer log.
   openFailed,
 
   /// The stored key does not open the local database of a stored session

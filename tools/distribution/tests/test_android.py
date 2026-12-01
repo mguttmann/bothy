@@ -56,6 +56,7 @@ def cfg() -> dict[str, Any]:
     doc["publisher"]["name"] = "Acme Chat"
     doc["bundle_id"] = doc["apple"]["apns_topic"] = "org.acme.chat"
     doc["apple"]["team_id"] = "AB12CD34EF"
+    doc["apple"]["download_page"] = "https://www.acme.test/download/"
     doc["apple"]["sparkle"]["feed_url"] = "https://updates.acme.test/appcast.xml"
     doc["apple"]["sparkle"]["download_url"] = "https://updates.acme.test/macos/"
     doc["apple"]["sparkle"]["public_ed_key"] = base64.b64encode(bytes(range(32))).decode()

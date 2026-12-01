@@ -76,6 +76,9 @@ flutter:
   # asset path; docs/DECISIONS.md D-M4-30-6).
   assets:
     - windows/runner/resources/app_icon.ico
+    # The license texts of bundled native code for the license page (lib/settings/
+    # bundled_licenses.dart).
+    - assets/licenses/
 
 # The patrol device tests (brief M5-06): the share tests live in integration_test/share, the
 # ID-T16 stack test in e2e_test/share; `patrol test --target <file>` writes its bundle to

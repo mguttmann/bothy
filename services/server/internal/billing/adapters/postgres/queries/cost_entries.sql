@@ -14,9 +14,38 @@ VALUES (sqlc.arg(id), sqlc.arg(run_id), sqlc.arg(agent_id), sqlc.arg(thread_id),
     sqlc.arg(tokens_out), sqlc.arg(tokens_cache_read), sqlc.arg(tokens_cache_write), sqlc.arg(tokens_cache_write_1h),
     sqlc.arg(amount_micros), sqlc.arg(currency), true, sqlc.arg(source), sqlc.arg(occurred_at));
 
--- name: ThreadEntries :many
--- Every entry of one thread, superseded ones included, over the index (thread_id).
-SELECT * FROM cost_entries WHERE thread_id = sqlc.arg(thread_id) ORDER BY id;
+-- name: ThreadRunCosts :many
+-- One page of the runs of one thread for getThreadCosts (AUD-PKG-Q11-server-contract-api): the
+-- valid entries (no other entry supersedes them) summed per run and currency, for at most
+-- run_limit runs after after_run (NULL: from the first) by run_id ascending, over the index
+-- (thread_id). first_id, billing_mode and agent_session_id are those of the group's first entry by
+-- id (the session: of its first entry that has one); unpriced reports an entry of source unpriced.
+WITH valid AS (
+    SELECT e.* FROM cost_entries e
+    WHERE e.thread_id = sqlc.arg(thread_id)
+      AND NOT EXISTS (SELECT 1 FROM cost_entries s WHERE s.supersedes_id = e.id)
+), page AS (
+    SELECT DISTINCT v.run_id FROM valid v
+    WHERE sqlc.narg(after_run)::uuid IS NULL OR v.run_id > sqlc.narg(after_run)::uuid
+    ORDER BY v.run_id
+    LIMIT sqlc.arg(run_limit)
+)
+SELECT v.run_id, v.currency,
+    (array_agg(v.id ORDER BY v.id))[1]::uuid AS first_id,
+    (array_agg(v.billing_mode ORDER BY v.id))[1]::text AS billing_mode,
+    (array_agg(v.agent_session_id ORDER BY v.id) FILTER (WHERE v.agent_session_id IS NOT NULL))[1]::uuid AS agent_session_id,
+    sum(v.amount_micros)::bigint AS amount_micros,
+    bool_or(v.is_estimate)::boolean AS is_estimate,
+    bool_or(v.source = 'unpriced')::boolean AS unpriced,
+    sum(v.tokens_in)::bigint AS tokens_in,
+    sum(v.tokens_out)::bigint AS tokens_out,
+    sum(v.tokens_cache_read)::bigint AS tokens_cache_read,
+    sum(v.tokens_cache_write)::bigint AS tokens_cache_write,
+    sum(v.tokens_cache_write_1h)::bigint AS tokens_cache_write_1h
+FROM valid v
+JOIN page p ON p.run_id = v.run_id
+GROUP BY v.run_id, v.currency
+ORDER BY v.run_id, v.currency;
 
 -- name: Totals :many
 -- The valid sums of one level per billing mode and currency (M2-22 design note 7): entries no

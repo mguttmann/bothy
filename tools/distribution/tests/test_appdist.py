@@ -50,6 +50,7 @@ def test_template_validates_against_the_schema(template: dict[str, Any]) -> None
         "publisher.name",
         "apple.team_id",
         "apple.apns_topic",
+        "apple.download_page",
         "apple.sparkle.feed_url",
         "apple.sparkle.download_url",
         "apple.sparkle.public_ed_key",
@@ -84,6 +85,8 @@ def test_a_missing_value_fails_and_names_its_key(template: dict[str, Any], key: 
         ("apple.team_id", "abc"),
         ("apple.sparkle.feed_url", "http://updates.example.com/appcast.xml"),
         ("apple.sparkle.download_url", "https://updates.example.com/macos"),
+        # The macOS update path is a page (finding fn-distribution-release-8).
+        ("apple.download_page", "http://www.acme.test/download/"),
         ("apple.sparkle.public_ed_key", "not a key"),
         ("windows.publisher", "Example Publisher"),
         ("windows.package_name", "a"),
@@ -163,6 +166,7 @@ def test_publisher_values_pass(template: dict[str, Any], ed: Ed25519PrivateKey) 
     real["publisher"]["name"] = "Acme Chat"
     real["bundle_id"] = real["apple"]["apns_topic"] = "org.acme.chat"
     real["apple"]["team_id"] = "AB12CD34EF"
+    real["apple"]["download_page"] = "https://www.acme.test/download/"
     real["apple"]["sparkle"]["feed_url"] = "https://updates.acme.test/appcast.xml"
     real["apple"]["sparkle"]["download_url"] = "https://updates.acme.test/macos/"
     real["apple"]["sparkle"]["public_ed_key"] = dist.public_key_text(ed)

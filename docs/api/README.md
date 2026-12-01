@@ -66,7 +66,11 @@ fails `make docs` when a built page loads a script, stylesheet or font from anot
    05-actions.md and the lists in redocly.yaml from it. In the same commit the operation gets an
    entry under `later` in `services/server/api/operations.yaml` (enable list, PLAN P-04); it moves
    to `enabled` with the ticket that implements its handler, because only enabled operations are
-   generated and registered.
+   generated and registered. While it stands under `later` the operation carries
+   `x-availability: later` and a description that starts with `Not served yet: planned for
+   <milestone> (<ticket>);` and names the answer of the server (`404 not_found`), so the reference
+   and the SDK comments show it; the handler ticket removes both. `TestAvailabilityMarksEqualLater`
+   in `services/server/api/routes/gen` holds the marked operations equal to `later`.
 3. New event: type and receive action first in [docs/spec/actions.yaml](../spec/actions.yaml),
    then `make catalog`; payload schema `<Name>Payload`,
    event schema `<Name>Event` as `allOf` from `EventEnvelope`, an entry in `Event` (durable),

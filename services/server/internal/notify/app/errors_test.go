@@ -23,7 +23,7 @@ func TestNew_RejectsAnIncompleteSetup(t *testing.T) {
 	t.Parallel()
 	full := app.Deps{Store: &fakeStore{}, UoW: noUoW{}, Authorizer: noAuthz{}, Events: &appender{}, Paths: &fakePaths{},
 		Settings: &fakeSettings{}, Users: &fakeUsers{}}
-	ok := app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "mentions"}
+	ok := app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "mentions", PageSizeDefault: 50, PageSizeMax: 200}
 	noStore := full
 	noStore.Store = nil
 	cases := map[string]struct {
@@ -31,9 +31,10 @@ func TestNew_RejectsAnIncompleteSetup(t *testing.T) {
 		d   app.Deps
 	}{
 		"missing store":     {ok, noStore},
-		"payload limit 0":   {app.Config{EventPayloadMaxBytes: 0, UserDefaultLevel: "mentions"}, full},
+		"payload limit 0":   {app.Config{EventPayloadMaxBytes: 0, UserDefaultLevel: "mentions", PageSizeDefault: 50, PageSizeMax: 200}, full},
 		"unknown level":     {app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "loud"}, full},
-		"empty level value": {app.Config{EventPayloadMaxBytes: 4096}, full},
+		"empty level value": {app.Config{EventPayloadMaxBytes: 4096, PageSizeDefault: 50, PageSizeMax: 200}, full},
+		"page size 0":       {app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "mentions", PageSizeMax: 200}, full},
 	}
 	for name, c := range cases {
 		if _, err := app.New(c.cfg, c.d); err == nil {
@@ -66,7 +67,7 @@ type listStore struct {
 	err  error
 }
 
-func (s *listStore) Preferences(context.Context, ids.ID) ([]notify.Preference, error) {
+func (s *listStore) PreferencesAfter(context.Context, ids.ID, notify.Target, int) ([]notify.Preference, error) {
 	return s.rows, s.err
 }
 
@@ -95,13 +96,13 @@ func TestList_PassesErrorsOn(t *testing.T) {
 		"row check fails":     {&listStore{rows: []notify.Preference{row}}, okPaths, &stepAuthz{failAt: 2}},
 	}
 	for name, c := range cases {
-		svc, err := app.New(app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "mentions"}, app.Deps{
+		svc, err := app.New(app.Config{EventPayloadMaxBytes: 4096, UserDefaultLevel: "mentions", PageSizeDefault: 50, PageSizeMax: 200}, app.Deps{
 			Store: c.store, UoW: noUoW{}, Authorizer: c.authz, Events: &appender{}, Paths: c.paths, Settings: &fakeSettings{}, Users: &fakeUsers{},
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.Preferences().List(context.Background()); !errors.Is(err, errBoom) {
+		if _, err := svc.Preferences().List(context.Background(), notify.Page{}); !errors.Is(err, errBoom) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

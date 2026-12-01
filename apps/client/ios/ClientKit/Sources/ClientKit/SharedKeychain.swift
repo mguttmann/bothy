@@ -6,7 +6,7 @@ import Security
 
 /// Storage of small secrets by service and account; the keychain in the app and its extensions,
 /// memory in the tests.
-public protocol SecretStore: AnyObject {
+public protocol SecretStore: AnyObject, Sendable {
     /// Stores `value`, replacing an item of the same service and account.
     ///
     /// - Parameters:
@@ -132,8 +132,8 @@ public final class KeychainSecretStore: SecretStore {
     }
 }
 
-/// A `SecretStore` in memory, for tests.
-public final class MemorySecretStore: SecretStore {
+/// A `SecretStore` in memory, for tests; `lock` guards the items.
+public final class MemorySecretStore: SecretStore, @unchecked Sendable {
     /// The items by `service` and `account`.
     public private(set) var items: [String: Data] = [:]
     private let lock = NSLock()
@@ -207,7 +207,7 @@ public struct PushCredentials: Equatable, CustomStringConvertible, CustomDebugSt
 ///     let keychain = SharedKeychain(store: KeychainSecretStore(accessGroup: config.keychainGroup))
 ///     try keychain.save(credentials, instanceID: instance)
 ///     let stored = try keychain.load(instanceID: instance)
-public final class SharedKeychain {
+public final class SharedKeychain: Sendable {
     /// The service of every item.
     public static let service = "clientkit"
     static let names = ["preview_token", "registration_id", "server_url"]

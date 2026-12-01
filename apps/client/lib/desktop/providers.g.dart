@@ -58,7 +58,7 @@ final class WindowBehaviorProvider
   }
 }
 
-String _$windowBehaviorHash() => r'433d3bdc5bfa7a7b25e2a6d9adbc30bf98353452';
+String _$windowBehaviorHash() => r'f15b71fb37a8e1e85b0e8b076f3efb129e503a64';
 
 /// The tray of the desktop app, or null where the app has none: on Windows the icon with Open
 /// and Quit stays (15 10.3); on macOS the icon shows only while a computer session of the owner
@@ -110,7 +110,7 @@ final class DesktopTrayProvider
   }
 }
 
-String _$desktopTrayHash() => r'f829886b1424e63085a16225a04557e60e578326';
+String _$desktopTrayHash() => r'9b9b1866028fd90e3d4b7d308c489e728eafd2a7';
 
 /// Starts the window behavior and the tray: on Windows the tray icon with Open and Quit, on
 /// macOS the texts of the icon that shows during computer use; the app widget watches it once.

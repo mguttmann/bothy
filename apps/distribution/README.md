@@ -34,6 +34,7 @@ uv run --project tools --locked python tools/distribution/appdist.py validate --
 | `bundle_id` | the bundle identifier on Apple platforms; the release build writes it into the build branding, so the App Group, the keychain groups and the Windows toast activator (D-M4-30-2) follow it |
 | `apple.team_id` | the team of the Developer ID certificate; the release checks the signature against it |
 | `apple.apns_topic` | the APNs topic of the instance's push (R-Push), as a rule the bundle identifier |
+| `apple.download_page` | the publisher's download page of the macOS app (a page, not the directory of the archives); a build without Sparkle opens it as its update path |
 | `apple.sparkle.feed_url` | the appcast the macOS app checks (`SUFeedURL`), one for both channels |
 | `apple.sparkle.download_url` | the address below which the archives of the appcast are published (ends with `/`) |
 | `apple.sparkle.public_ed_key` | the public EdDSA key of archives and appcast (`SUPublicEDKey`) |
@@ -54,8 +55,10 @@ Secrets never go into this file. The release jobs read the file from the environ
 `DISTRIBUTION_YAML`, the build branding of the instance from `BRANDING_YAML`, and the signing material from the secrets of the environments
 `release-apple`, `release-windows` and `release-android` ([release.md](../../docs/operations/release.md) 4).
 The update path of each build (`update_url` of the build branding) comes from this file: iOS
-`ios.update_url`, Android `android.update_url`, macOS `apple.sparkle.download_url` (after
-Sparkle's own check), Windows `windows.update_url` with `stable.appinstaller`.
+`ios.update_url`, Android `android.update_url`, macOS `apple.download_page` (after
+Sparkle's own check), Windows `windows.update_url` with `stable.appinstaller`. A Windows release
+also writes `stable.appinstaller` as long as `windows.update_url` publishes none yet (the first
+release), so the path of its build points at a file before the first promotion.
 
 ## Keys
 

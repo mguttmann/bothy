@@ -824,8 +824,8 @@ func (s *Service) ClaimPurge(ctx context.Context, t chat.PurgeTarget) (bool, err
 }
 
 // FinishPurge implements chat.Purges in its own unit of work without an actor: the thread titles
-// (title_source stays) and channel topics of the item go and purged_at is set; no event and no
-// audit entry (D-DEL-9). The purge of a channel or space also releases the project bindings it
+// (title_source stays) and channel topics of the item go and purged_at is set; no audit entry
+// (D-DEL-9), and the event chat.ContentPurged lets notify drop the levels of the item (AUD-Q11/25). The purge of a channel or space also releases the project bindings it
 // made final (D-DEL-REL-1).
 func (s *Service) FinishPurge(ctx context.Context, t chat.PurgeTarget) error {
 	st, err := s.deletions()
@@ -833,7 +833,11 @@ func (s *Service) FinishPurge(ctx context.Context, t chat.PurgeTarget) error {
 		return err
 	}
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
-		if err := st.FinishPurge(ctx, t.Kind, t.ID, s.now()); err != nil || t.Kind == chat.TargetThread {
+		if err := st.FinishPurge(ctx, t.Kind, t.ID, s.now()); err != nil {
+			return err
+		}
+		ev := chat.ContentPurged{Kind: t.Kind, ID: t.ID, ChannelIDs: slices.Clone(t.ChannelIDs), ThreadIDs: slices.Clone(t.ThreadIDs)}
+		if err := txn.Publish(ctx, ev); err != nil || t.Kind == chat.TargetThread {
 			return err
 		}
 		_, err := st.ReleaseFinalBindings(ctx, s.now())

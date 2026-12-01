@@ -12,9 +12,9 @@ class _$TerminalSessionOpen extends TerminalSessionOpen {
   @override
   final int? workdirIndex;
   @override
-  final int cols;
+  final int? cols;
   @override
-  final int rows;
+  final int? rows;
   @override
   final String clientEphemeralKeyHash;
   @override
@@ -27,8 +27,8 @@ class _$TerminalSessionOpen extends TerminalSessionOpen {
   _$TerminalSessionOpen._({
     required this.profile,
     this.workdirIndex,
-    required this.cols,
-    required this.rows,
+    this.cols,
+    this.rows,
     required this.clientEphemeralKeyHash,
     this.pinChanged,
   }) : super._();
@@ -149,16 +149,8 @@ class TerminalSessionOpenBuilder
             'profile',
           ),
           workdirIndex: workdirIndex,
-          cols: BuiltValueNullFieldError.checkNotNull(
-            cols,
-            r'TerminalSessionOpen',
-            'cols',
-          ),
-          rows: BuiltValueNullFieldError.checkNotNull(
-            rows,
-            r'TerminalSessionOpen',
-            'rows',
-          ),
+          cols: cols,
+          rows: rows,
           clientEphemeralKeyHash: BuiltValueNullFieldError.checkNotNull(
             clientEphemeralKeyHash,
             r'TerminalSessionOpen',

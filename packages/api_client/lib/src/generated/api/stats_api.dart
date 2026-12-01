@@ -1010,10 +1010,12 @@ class StatsApi {
   }
 
   /// Costs of a thread per run
-  /// Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run (by &#x60;run_id&#x60; ascending, unpaginated) and summed per billing mode and currency without conversion. &#x60;tokens&#x60; are always present; amounts of runs in mode &#x60;personal&#x60; (their &#x60;costs&#x60; and their totals) appear only when the server key &#x60;billing.show_personal_estimates&#x60; is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
+  /// Valid cost entries of the thread (entries no correction supersedes), whatever channel they were booked in, per run and summed per billing mode and currency without conversion. &#x60;runs&#x60; is one page by &#x60;run_id&#x60; ascending (&#x60;cursor&#x60; and &#x60;limit&#x60; as every list, 06 6; &#x60;next_cursor&#x60; is absent on the last page); &#x60;totals&#x60; always sum the whole thread and are the same on every page. &#x60;tokens&#x60; are always present; amounts of runs in mode &#x60;personal&#x60; (their &#x60;costs&#x60; and their totals) appear only when the server key &#x60;billing.show_personal_estimates&#x60; is on (10, 12.2). Never a person: costs stand per run (20, 9). Without read on the thread the same 404 as for an unknown thread. A thread without entries answers empty lists.
   ///
   /// Parameters:
   /// * [threadId]
+  /// * [cursor] - Cursor from `next_cursor` of the previous page.
+  /// * [limit]
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -1025,6 +1027,8 @@ class StatsApi {
   /// Throws [DioException] if API call or serialization fails
   Future<Response<CostBreakdown>> getThreadCosts({
     required String threadId,
+    String? cursor,
+    int? limit,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -1061,9 +1065,25 @@ class StatsApi {
       validateStatus: validateStatus,
     );
 
+    final _queryParameters = <String, dynamic>{
+      if (cursor != null)
+        r'cursor': encodeQueryParameter(
+          _serializers,
+          cursor,
+          const FullType(String),
+        ),
+      if (limit != null)
+        r'limit': encodeQueryParameter(
+          _serializers,
+          limit,
+          const FullType(int),
+        ),
+    };
+
     final _response = await _dio.request<Object>(
       _path,
       options: _options,
+      queryParameters: _queryParameters,
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
       onReceiveProgress: onReceiveProgress,

@@ -461,6 +461,30 @@ enum SubscriptionState {
   unknown,
 }
 
+/// Why the server set the state of a subscription (`WebhookSubscription.state_cause`, 11 6).
+enum SubscriptionCause {
+  /// The receiver answered `410`.
+  gone,
+
+  /// `webhook.max_consecutive_failures` failures in a row.
+  maxConsecutiveFailures,
+
+  /// A delivery still failed after `webhook.retry_max_age`.
+  retryMaxAge,
+
+  /// Events left the event log before they were delivered.
+  gap,
+
+  /// Paused by the quota `webhook.max_pending_per_subscription`.
+  maxPending,
+
+  /// `app.uninstall` disabled it.
+  appUninstalled,
+
+  /// A value of a newer server.
+  unknown,
+}
+
 /// An outgoing webhook subscription of an app (`WebhookSubscription`).
 final class AppSubscription {
   /// Creates the subscription.
@@ -474,6 +498,9 @@ final class AppSubscription {
     required this.signingKeyKid,
     required this.createdAt,
     this.disabledAt,
+    this.stateCause,
+    this.gapFromSeq,
+    this.gapToSeq,
   });
 
   /// The subscription ID.
@@ -502,6 +529,15 @@ final class AppSubscription {
 
   /// When it was disabled, or null.
   final DateTime? disabledAt;
+
+  /// Why the server set the state, or null when the owner set it or the server names no cause.
+  final SubscriptionCause? stateCause;
+
+  /// The first lost global sequence of a [SubscriptionCause.gap], or null.
+  final int? gapFromSeq;
+
+  /// The last lost global sequence of a [SubscriptionCause.gap], or null.
+  final int? gapToSeq;
 }
 
 /// A created or changed subscription with the HMAC secret that is shown once, if any.
@@ -1205,6 +1241,22 @@ final class ApiAppsRepository implements AppsRepository {
         signingKeyKid: s.signingKeyKid,
         createdAt: s.createdAt,
         disabledAt: s.disabledAt,
+        stateCause: switch (s.stateCause) {
+          null => null,
+          WebhookSubscriptionStateCauseEnum.gone => SubscriptionCause.gone,
+          WebhookSubscriptionStateCauseEnum.maxConsecutiveFailures =>
+            SubscriptionCause.maxConsecutiveFailures,
+          WebhookSubscriptionStateCauseEnum.retryMaxAge =>
+            SubscriptionCause.retryMaxAge,
+          WebhookSubscriptionStateCauseEnum.gap => SubscriptionCause.gap,
+          WebhookSubscriptionStateCauseEnum.maxPending =>
+            SubscriptionCause.maxPending,
+          WebhookSubscriptionStateCauseEnum.appUninstalled =>
+            SubscriptionCause.appUninstalled,
+          _ => SubscriptionCause.unknown,
+        },
+        gapFromSeq: s.gapFromSeq,
+        gapToSeq: s.gapToSeq,
       );
 
   static AppDelivery _delivery(WebhookDelivery d) => AppDelivery(

@@ -12,7 +12,7 @@ void main() {
       registrationDeviceName(
         runner: 'iPhone (iPhone15,2)',
         hostName: 'localhost',
-        platform: 'ios',
+        platform: AppPlatform.ios,
       ),
       'iPhone (iPhone15,2)',
     );
@@ -20,7 +20,7 @@ void main() {
       registrationDeviceName(
         runner: 'Google Pixel 7',
         hostName: 'localhost',
-        platform: 'android',
+        platform: AppPlatform.android,
       ),
       'Google Pixel 7',
     );
@@ -31,7 +31,7 @@ void main() {
       registrationDeviceName(
         runner: null,
         hostName: 'alex-laptop',
-        platform: 'macos',
+        platform: AppPlatform.macos,
       ),
       'alex-laptop',
     );
@@ -42,12 +42,16 @@ void main() {
       registrationDeviceName(
         runner: null,
         hostName: 'localhost',
-        platform: 'ios',
+        platform: AppPlatform.ios,
       ),
       'iPhone or iPad',
     );
     expect(
-      registrationDeviceName(runner: ' ', hostName: '', platform: 'ios'),
+      registrationDeviceName(
+        runner: ' ',
+        hostName: '',
+        platform: AppPlatform.ios,
+      ),
       'iPhone or iPad',
     );
   });

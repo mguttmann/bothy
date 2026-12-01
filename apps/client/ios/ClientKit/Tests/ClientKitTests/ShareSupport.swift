@@ -388,11 +388,13 @@ final class ShareWorld {
         UploadClient(api: session(), transport: chat, reader: reader, hashChunkBytes: hashChunkBytes, idempotencyKey: { UUIDv7.make() })
     }
 
+    let diagnostics = RecordingDiagnostics()
+
     func sender(withSession: Bool = true) -> ShareSender {
         let clock = self.clock
         return ShareSender(
             instanceID: instanceID, api: withSession ? session() : nil, transport: chat,
-            inbox: inbox, targets: targets, reader: reader, now: { clock.now() })
+            inbox: inbox, targets: targets, reader: reader, now: { clock.now() }, diagnostics: diagnostics)
     }
 
     /// Writes `bytes` as a staged copy of a shared item.

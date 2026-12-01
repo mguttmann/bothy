@@ -375,13 +375,13 @@ all texts of the YAML files (R-API-15); every response component names its statu
    | `searchThreadTitles` | `limit`, at most `search.page_size_max`; one page only |
    | `listMyReadStates` | none named; one row per thread of the channel, grows |
    | `listMyDrafts` | none named; one per thread or channel with a draft, grows |
-   | `listMyNotificationPreferences`, `listMyQuietHours` | none named; the person's own rules |
+   | `listMyQuietHours` | none named; the person's own rules |
    | `listAgentTemplates` | the templates the server ships |
    | `listAgentProjectFolders`, `listServedChannels` | none named; the folders and channels of one agent |
-   | `listAgentWebhookSubscriptions`, `listWebhookSubscriptions` | none named; the subscriptions of one agent or app |
+   | `listAgentWebhookSubscriptions`, `listWebhookSubscriptions` | `api.page_size_max`; the oldest subscriptions of one agent or app by `created_at`, then `id` |
    | `listPendingRunWakes` | `run.wake_max_pending` per thread, none over all threads of the agent |
    | `getStatsSlo`, `getStatsBackends` | reports: one row per objective or per backend |
-   | `listPrices` | the price table with closed rows, ordered by `provider`, `model`, `unit`, `valid_from`, then `id` |
+   | `listPrices` | `retention.cost`: the open rows and the rows closed within it (older closed rows are pruned, [20-privacy.md](20-privacy.md) 2); ordered by `provider`, `model`, `unit`, `valid_from`, then `id` |
    | `listComputerDesktops` | none named; the desktops of the run's owner (27 4 item 3) |
    | `listComputerSessions` | `api.page_size_max`; the newest computer sessions of the caller (27 12.2, D-CU-04-13) |
 7. Three page forms are built. A generic page iterator of the SDKs (section 14 item 2) follows
@@ -727,7 +727,9 @@ request per subscription. Delivery, retry, verification at the receiver and inco
    and the warning of the Python and TypeScript SDKs on the headers. Not built: the server sends
    none of the three headers, because nothing on the route path reads `x-deprecated-at` or
    `x-sunset`; no operation is deprecated today. Plan row V3-20 builds the headers before
-   the first operation is marked.
+   the first operation is marked. Deprecated members: `cols` and `rows` of `TerminalSessionOpen`
+   and `TerminalSessionAttach`, optional request members the server ignores
+   (AUD-PKG-Q11-server-contract-api, issue 1120; the size travels in the `start` frame, 24 5.4).
 5. **Major versions overlap.** Server releases that offer `v2` keep serving `v1` for
    at least `api.major_version_overlap` from the first release with `v2`. Reason: apps from the
    stores and self-hosted servers are not updated at the same time.
@@ -865,6 +867,7 @@ Generated from openapi.yaml.
 | POST | `/api/v1/auth/step-up/oidc` | `beginStepUpOidcReauth` | `auth.step_up` | Start a console step-up with OIDC |
 | POST | `/api/v1/auth/step-up/oidc/complete` | `completeStepUpOidcReauth` | `auth.step_up` | Finish a console step-up with OIDC |
 | GET | `/api/v1/console/session` | `getConsoleSession` | `self.read` | Read the console session |
+| POST | `/api/v1/console/session/view-as` | `startViewAs` | `access.view_as` | Start the stored view as person |
 | DELETE | `/api/v1/console/session/view-as` | `endViewAs` | `access.view_as.end` | End the stored view as person |
 
 #### Me

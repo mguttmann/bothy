@@ -182,6 +182,7 @@ struct World {
     let signer = TestSigner()
     let clock = TestClock()
     let sleeper = ManualSleeper()
+    let diagnostics = RecordingDiagnostics()
     let transport: StubTransport
 
     init(mode: PreviewMode? = .full, credentials: Bool = true, handler: @escaping (URLRequest) throws -> StubTransport.Reply?) {
@@ -203,7 +204,25 @@ struct World {
             state: state, keychain: SharedKeychain(store: secrets),
             counters: DisplayCounters(store: state.store), nonces: NonceCache(store: state.store),
             transport: transport, signer: { $0 == instanceID ? signer : nil }, strings: testStrings,
-            now: clock.now, sleeper: sleeper)
+            now: clock.now, sleeper: sleeper, diagnostics: diagnostics)
+    }
+}
+
+/// A `DiagnosticSink` that keeps the lines.
+final class RecordingDiagnostics: DiagnosticSink {
+    private let lock = NSLock()
+    private var recorded: [String] = []
+
+    func record(_ category: DiagnosticCategory, _ event: String) {
+        lock.lock()
+        recorded.append("\(category.rawValue): \(event)")
+        lock.unlock()
+    }
+
+    var lines: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
     }
 }
 

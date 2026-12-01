@@ -76,13 +76,14 @@ func (f Facts) LevelFacts(ctx context.Context, threadID ids.ID, userIDs []ids.ID
 }
 
 // LevelFactsOfUser gathers the facts of 13 section 3.1 of one person for many threads (the badge
-// of 13 8, brief M3-19 design note 16 a): one read of the person's own rows, one read of the
-// stored notify.default_level and one path read per channel of the threads, never one per thread
-// (docs/decisions.d/AUD-srv-notify-01.md AUD-SN01/4). The caller names every thread with the
-// channel it lies in (ThreadID and ChannelID of threads; nothing else is read), as
-// chat.Threads.UnreadCandidates and Info return it. The threads of a channel that no longer
-// exists are absent from the result. Like LevelFacts it never resolves the level and does not
-// authorize.
+// of 13 8, brief M3-19 design note 16 a): one path read per channel of the threads, never one per
+// thread (docs/decisions.d/AUD-srv-notify-01.md AUD-SN01/4), then one read of the person's own
+// rows on those threads, their channels and their spaces only, so the read is bounded by the
+// threads and not by every row the automatic following wrote (AUD-PKG-Q11-server-contract-api),
+// and one read of the stored notify.default_level. The caller names every thread with the channel
+// it lies in (ThreadID and ChannelID of threads; nothing else is read), as
+// chat.Threads.UnreadCandidates and Info return it. The threads of a channel that no longer exists
+// are absent from the result. Like LevelFacts it never resolves the level and does not authorize.
 //
 // Errors: the errors of the reads other than not_found of a channel.
 func (f Facts) LevelFactsOfUser(ctx context.Context, userID ids.ID, threads []chat.ThreadPosition) (map[ids.ID]domain.LevelFacts, error) {
@@ -90,7 +91,20 @@ func (f Facts) LevelFactsOfUser(ctx context.Context, userID ids.ID, threads []ch
 	if len(threads) == 0 {
 		return out, nil
 	}
-	rows, err := f.d.Store.Preferences(ctx, userID)
+	channels, channelIDs, spaceIDs, err := f.channelPaths(ctx, threads)
+	if err != nil {
+		return nil, err
+	}
+	var threadIDs []ids.ID
+	for _, t := range threads {
+		if channels[t.ChannelID].found {
+			threadIDs = append(threadIDs, t.ThreadID)
+		}
+	}
+	if len(threadIDs) == 0 {
+		return out, nil
+	}
+	rows, err := f.d.Store.PreferencesOfTargets(ctx, userID, threadIDs, channelIDs, spaceIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -102,24 +116,8 @@ func (f Facts) LevelFactsOfUser(ctx context.Context, userID ids.ID, threads []ch
 	if !ok {
 		f.d.Log.WarnContext(ctx, "notify: a stored notify.default_level is not a level and counts as unset")
 	}
-	// channels holds every channel read so far; found is false for one that no longer exists.
-	type channelPath struct {
-		path  chat.NotificationPath
-		found bool
-	}
-	channels := map[ids.ID]channelPath{}
 	for _, t := range threads {
-		c, read := channels[t.ChannelID]
-		if !read {
-			path, err := f.d.Paths.NotificationPath(ctx, chat.TargetChannel, t.ChannelID)
-			switch {
-			case err == nil:
-				c = channelPath{path: path, found: true}
-			case errs.KindOf(err) != errs.KindNotFound:
-				return nil, err
-			}
-			channels[t.ChannelID] = c
-		}
+		c := channels[t.ChannelID]
 		if !c.found {
 			continue
 		}
@@ -135,6 +133,40 @@ func (f Facts) LevelFactsOfUser(ctx context.Context, userID ids.ID, threads []ch
 		out[t.ThreadID] = lf
 	}
 	return out, nil
+}
+
+// channelPath is the path of a channel read by channelPaths; found is false for a channel that no
+// longer exists.
+type channelPath struct {
+	path  chat.NotificationPath
+	found bool
+}
+
+// channelPaths reads the path of every channel of threads once and returns them with the channels
+// that exist and their spaces, each once in the order of threads. Errors: the path reads' other
+// than not_found.
+func (f Facts) channelPaths(ctx context.Context, threads []chat.ThreadPosition) (map[ids.ID]channelPath, []ids.ID, []ids.ID, error) {
+	channels := map[ids.ID]channelPath{}
+	var channelIDs, spaceIDs []ids.ID
+	for _, t := range threads {
+		if _, read := channels[t.ChannelID]; read {
+			continue
+		}
+		var c channelPath
+		path, err := f.d.Paths.NotificationPath(ctx, chat.TargetChannel, t.ChannelID)
+		switch {
+		case err == nil:
+			c = channelPath{path: path, found: true}
+			channelIDs = append(channelIDs, t.ChannelID)
+			if !path.SpaceID.IsZero() && !slices.Contains(spaceIDs, path.SpaceID) {
+				spaceIDs = append(spaceIDs, path.SpaceID)
+			}
+		case errs.KindOf(err) != errs.KindNotFound:
+			return nil, nil, nil, err
+		}
+		channels[t.ChannelID] = c
+	}
+	return channels, channelIDs, spaceIDs, nil
 }
 
 // withRow puts the own row r into the slot of lf its target names on path.
