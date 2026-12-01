@@ -6,14 +6,15 @@
 // form bothy secrets init writes), a 12-byte random nonce and the additional data
 // "totp/v1" || 0x00 || identity_id (16 bytes), so a ciphertext copied to another identity does not
 // open. The stored layout is 0x01 || nonce || ciphertext and tag. Seal uses the current key and
-// returns its reference for the row's totp_key_ref; Open resolves the reference of the row, so a
-// new key applies to new rows while old rows stay readable.
+// returns its reference for the row's totp_key_ref; Open resolves the reference of the row once per
+// process with the request's context and keeps the key, so a new key applies to new rows while old
+// rows stay readable, and reports an older reference as stale so the caller seals the secret again.
 //
 // Example:
 //
 //	box, err := secretbox.New(ctx, resolver, cfg.TOTPKeyRef) // a wrong key length stops the start
-//	ct, ref, err := box.Seal(identityID, secret)
-//	secret, err := box.Open(identityID, ct, ref)
+//	ct, ref, err := box.Seal(ctx, identityID, secret)
+//	secret, stale, err := box.Open(ctx, identityID, ct, ref)
 package secretbox
 
 import (
@@ -25,7 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
@@ -60,9 +61,6 @@ const (
 	nonceBytes = 12
 	// aadContext starts the additional data, separating this use of the key from any other.
 	aadContext = "totp/v1"
-	// resolveTimeout bounds the resolution of an older key reference in Open, whose port has no
-	// context.
-	resolveTimeout = 5 * time.Second
 )
 
 // Box implements app.SecretSealer. It is safe for concurrent use.
@@ -70,6 +68,9 @@ type Box struct {
 	src     Resolver
 	ref     string
 	current cipher.AEAD
+
+	mu    sync.Mutex
+	older map[string]cipher.AEAD
 }
 
 // errKey reports a key that is not 32 bytes as hex; it never repeats the value.
@@ -82,7 +83,7 @@ func New(ctx context.Context, src Resolver, ref string) (*Box, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Box{src: src, ref: ref, current: aead}, nil
+	return &Box{src: src, ref: ref, current: aead, older: map[string]cipher.AEAD{}}, nil
 }
 
 // resolve returns the AEAD of the key behind ref.
@@ -111,7 +112,7 @@ func aad(identityID ids.ID) []byte {
 }
 
 // Seal implements app.SecretSealer. Errors: a failing random source.
-func (b *Box) Seal(identityID ids.ID, plaintext []byte) ([]byte, string, error) {
+func (b *Box) Seal(_ context.Context, identityID ids.ID, plaintext []byte) ([]byte, string, error) {
 	nonce := make([]byte, nonceBytes)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, "", fmt.Errorf("secretbox: random nonce: %w", err)
@@ -125,23 +126,41 @@ func (b *Box) Seal(identityID ids.ID, plaintext []byte) ([]byte, string, error) 
 // errOpen is every failure to open: wrong identity, version, length, key or a tampered text.
 var errOpen = errors.New("secretbox: the TOTP secret cannot be opened")
 
-// Open implements app.SecretSealer.
-func (b *Box) Open(identityID ids.ID, ciphertext []byte, keyRef string) ([]byte, error) {
+// Open implements app.SecretSealer: stale reports a keyRef other than the current one.
+func (b *Box) Open(ctx context.Context, identityID ids.ID, ciphertext []byte, keyRef string) ([]byte, bool, error) {
 	if len(ciphertext) < 1+nonceBytes+b.current.Overhead() || ciphertext[0] != version {
-		return nil, errOpen
+		return nil, false, errOpen
 	}
+	stale := keyRef != b.ref
 	aead := b.current
-	if keyRef != b.ref {
-		ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
-		defer cancel()
+	if stale {
 		var err error
-		if aead, err = resolve(ctx, b.src, keyRef); err != nil {
-			return nil, err
+		if aead, err = b.olderKey(ctx, keyRef); err != nil {
+			return nil, false, err
 		}
 	}
 	plain, err := aead.Open(nil, ciphertext[1:1+nonceBytes], ciphertext[1+nonceBytes:], aad(identityID))
 	if err != nil {
-		return nil, errOpen
+		return nil, false, errOpen
 	}
-	return plain, nil
+	return plain, stale, nil
+}
+
+// olderKey returns the AEAD of the older reference ref, resolved once with ctx and kept; a failed
+// resolution is not kept, so a key file put back later is read on the next login.
+func (b *Box) olderKey(ctx context.Context, ref string) (cipher.AEAD, error) {
+	b.mu.Lock()
+	aead, ok := b.older[ref]
+	b.mu.Unlock()
+	if ok {
+		return aead, nil
+	}
+	aead, err := resolve(ctx, b.src, ref)
+	if err != nil {
+		return nil, err
+	}
+	b.mu.Lock()
+	b.older[ref] = aead
+	b.mu.Unlock()
+	return aead, nil
 }

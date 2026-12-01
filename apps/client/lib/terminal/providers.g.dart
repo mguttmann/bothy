@@ -58,7 +58,7 @@ final class TerminalServicesProvider
   }
 }
 
-String _$terminalServicesHash() => r'edcd6e5913f6b417a67720510671357c368c5de5';
+String _$terminalServicesHash() => r'94a7ee477ebc92e4d3632c0755b10b22349cfb97';
 
 /// Attaches the dropped streams of every host's tabs again when the app is online again or in
 /// front (FIX-terminal-session-lifecycle, D-TSL-5), never while the app lock holds the content;

@@ -45,6 +45,22 @@ void main() {
         },
       );
 
+  // AUD-PKG-Q15/A1: the step-up's own requests carry the timeouts of the refresh.
+  test('the challenge and the confirmation carry the timeouts of the '
+      'refresh', () async {
+    await h.session.stepUp.confirm(purposeText: 'Open the terminal');
+    final own = [
+      ...h.server.to('/auth/step-up/challenge'),
+      ...h.server.to('/auth/step-up/device-key'),
+    ];
+    expect(own, hasLength(2));
+    for (final r in own) {
+      expect(r.connectTimeout, const Duration(seconds: 15), reason: r.path);
+      expect(r.sendTimeout, const Duration(seconds: 15), reason: r.path);
+      expect(r.receiveTimeout, const Duration(seconds: 15), reason: r.path);
+    }
+  });
+
   test(
     'step_up_required runs challenge, signature, confirmation and one repeat',
     () async {

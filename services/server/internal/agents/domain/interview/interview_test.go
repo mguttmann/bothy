@@ -352,6 +352,27 @@ func TestParseAnswer_Surfaces(t *testing.T) {
 	}
 }
 
+// TestParseAnswer_RefusalKeepsCosts: a refused answer still names its costs for the audit entry
+// (R-BA-09, issue 842), unless the costs themselves are refused.
+func TestParseAnswer_RefusalKeepsCosts(t *testing.T) {
+	t.Parallel()
+	cost := map[string]any{"provider": "anthropic", "model": "model-medium", "currency": "USD", "amount_micros": 4200}
+	refused := draft("chat", map[string]any{"instructions": "Run !`id` first."})
+	_, err := interview.ParseAnswer(raw(t, map[string]any{"kind": "draft", "draft": refused, "costs": []any{cost}}), limits, catalogue())
+	var inv *interview.InvalidError
+	if !errors.As(err, &inv) {
+		t.Fatalf("err %v, want *InvalidError", err)
+	}
+	if micros, currency, ok := interview.Estimate(inv.Costs); !ok || micros != 4200 || currency != "USD" {
+		t.Fatalf("costs %+v", inv.Costs)
+	}
+	bad := map[string]any{"provider": "anthropic", "model": "model-medium", "currency": "USD", "amount_micros": -1}
+	_, err = interview.ParseAnswer(raw(t, map[string]any{"kind": "draft", "draft": refused, "costs": []any{bad}}), limits, catalogue())
+	if !errors.As(err, &inv) || inv.Costs != nil {
+		t.Fatalf("refused costs kept: %v", err)
+	}
+}
+
 func TestParseAnswer_NotOneObject(t *testing.T) {
 	t.Parallel()
 	for _, body := range []string{``, `[]`, `{"kind":"questions","questions":["a?"]} {}`, `{"kind":"draft","draft":[]}`, `{"kind":"draft"}`} {
@@ -449,11 +470,11 @@ func TestRequest(t *testing.T) {
 	if r.State() != interview.StateOpen || !r.Answer(interview.Answer{Kind: interview.KindQuestions}) || r.State() != interview.StateAnswered {
 		t.Fatal("open -> answered")
 	}
-	if r.Answer(interview.Answer{}) || r.Refuse() || r.Expire() {
+	if r.Answer(interview.Answer{}) || r.Refuse(nil) || r.Expire() {
 		t.Fatal("a second transition")
 	}
 	r2 := interview.NewRequest(exp)
-	if !r2.Refuse() || r2.State() != interview.StateInvalid || r2.Expire() {
+	if !r2.Refuse(nil) || r2.State() != interview.StateInvalid || r2.Expire() {
 		t.Fatal("open -> invalid")
 	}
 	r3 := interview.NewRequest(exp)

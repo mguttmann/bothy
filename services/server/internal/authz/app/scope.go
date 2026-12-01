@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/authz/domain"
@@ -29,12 +30,18 @@ type scopeMemoKey struct {
 // from the snapshot and the current structure and memoised only in the request scope, so a channel
 // or space created without a new rights version appears at once. It records (a, allow) in the
 // check log; a principal that fails the liveness or pending checks gets the error of its decision,
-// which is audited like a denial of Authorize.
+// which is audited like a denial of Authorize. Like Authorize it records its duration and
+// counts an error in bothy.authz.errors.
 func (a *Authorizer) Scope(ctx context.Context, p authorize.Principal, act authorize.Action) (authorize.Scope, error) {
 	if a.onScope != nil {
 		a.onScope(ctx, act)
 	}
+	start := time.Now()
 	sc, d, err := a.scope(ctx, p, act)
+	a.metrics.CheckDuration(ctx, CheckScope, time.Since(start))
+	if err != nil {
+		a.countError(ctx, err)
+	}
 	allowed := err == nil && d.Outcome == domain.OutcomeAllow
 	authorize.RecordCheck(ctx, authorize.Check{Action: string(act), Kind: authorize.CheckScope, Allowed: allowed})
 	a.audit(ctx, p, act, "", ids.ID{}, nil, outcome(d), err)

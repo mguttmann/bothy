@@ -874,11 +874,14 @@ on the forum, one `Idempotency-Key` per flow), then `getChannelBehavior` every
 ready, sends it through the outbox with `clear_draft` and an empty title. The dialog lists the
 steps with their states, names a failed step with one sentence (a problem of the server, a
 cancelled step-up, no answer, or the runner's reason of 09 18.12), and "Try again" resumes there
-with the fields of the steps not done; after `ui.new_project_wait` without readiness it says that
-the runner has not finished. When every step is done it opens the forum, for an idea the new
-chat. The phone has no entry (D-M4-43-12). The dialogs of this section take their buttons,
-icons and widths from the design system (`DsButton`, `DsIcons`, `DsLayout.overlayWidth`); the
-mode chips and the folder boxes stay Material `ChoiceChip` and `Checkbox`, which the design
+with the fields of the steps not done; after "Try again" for a failed creation the old reason
+does not fail the step at once, because the runner tries the same binding again only after
+`runner.provision_retry_after`: the dialog says that the runner retries later and fails with
+that reason only past `ui.new_project_wait`. After `ui.new_project_wait` without readiness it
+says that the runner has not finished. When every step is done it opens the forum, for an idea
+the new chat. The phone has no entry (D-M4-43-12). The dialogs of this section take their
+buttons, icons and widths from the design system (`DsButton`, `DsIcons`, `DsLayout.overlayWidth`);
+the mode chips and the folder boxes stay Material `ChoiceChip` and `Checkbox`, which the design
 system does not offer yet; `test/a11y/design_system_buttons_test.dart` holds this for the folders
 `new_project`, `agents`, `forum`, `sidebar`, `switcher` and `delete`. Rulings:
 docs/decisions.d/M4-43.md.
@@ -1006,7 +1009,10 @@ database and puts the outbox entries of the thread after the last confirmed mess
 loading row until the engine filled it (04 4), scrolling to the top loads older pages, and
 `/t/<thread>?m=<message>` loads the range down to the message and highlights it. The visible
 threads form the gateway focus, and the newest message in view marks the thread read through
-the outbox. The composer (`lib/composer/`) sends with the limit of the instance, writes the draft
+the outbox. Loading, paging, the jump, the read position and the removal live in
+`HistoryController` (`lib/thread/history_controller.dart`, one per shown thread), which also
+keeps a failed read with its reason and "Try again"; the window goes back to one page when the
+person returns to the newest message or leaves the thread (issues 1153, 1154, 1253). The composer (`lib/composer/`) sends with the limit of the instance, writes the draft
 as one coalesced outbox entry, takes another device's draft only while the person does not type
 (04 14) and offers mention suggestions from the stored people and agents and the templates. A
 paste over `ui.composer_paste_file_chars` characters or `ui.composer_paste_file_lines` lines

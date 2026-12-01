@@ -5,9 +5,13 @@
 // `ui.message_collapse_lines`, tombstones, system lines, origin badges, the gap row until the
 // range is loaded, paging up that keeps the anchor and the jump to a message.
 
+import 'package:client/thread/history_column.dart';
+import 'package:client/thread/message_list.dart';
+import 'package:client/thread/providers.dart';
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/column_host.dart';
@@ -180,6 +184,57 @@ void main() {
       ),
       findsOneWidget,
     );
+    await host.dispose(tester);
+  });
+
+  testWidgets('scrolled far back: back at the newest message the window is one '
+      'page again and the list keeps no keys of rows it dropped (issue 1253)', (
+    tester,
+  ) async {
+    final host = await ColumnHost.open(tester);
+    final all = [for (var s = 1; s <= 160; s++) msg(s, minutes: s)];
+    // Every message is stored and loaded: paging up shows more without a read.
+    await host.run(
+      tester,
+      () => seedThread(
+        host.db,
+        messages: all,
+        th: thread(1, title: 'Printer jam', lastSeq: 160),
+      ),
+    );
+    final reads = FakeThreadReads(host.db, archive: all);
+    await pumpThread(tester, host, reads);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HistoryColumn)),
+    );
+    final id = threadId(1).value;
+    final list = find.byKey(const ValueKey('history.list'));
+    for (
+      var i = 0;
+      i < 200 && messageKey(messageId(20)).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(list, const Offset(0, 600));
+      await host.settle(tester);
+    }
+    expect(messageKey(messageId(20)), findsOneWidget);
+    expect(container.read(historyLimitProvider(id)), greaterThan(100));
+    expect(reads.calls.where((c) => c.startsWith('older')), isEmpty);
+
+    for (
+      var i = 0;
+      i < 200 && messageKey(messageId(160)).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(list, const Offset(0, -600));
+      await host.settle(tester);
+    }
+    await tester.drag(list, const Offset(0, -600));
+    await host.settle(tester);
+    expect(messageKey(messageId(160)), findsOneWidget);
+    expect(container.read(historyLimitProvider(id)), historyPageSize);
+    final state = tester.state<MessageListState>(find.byType(MessageList));
+    expect(state.retainedKeys, lessThanOrEqualTo(historyPageSize + 2));
     await host.dispose(tester);
   });
 }

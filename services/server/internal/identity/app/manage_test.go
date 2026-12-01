@@ -150,36 +150,31 @@ func TestIdentities_CredentialsAndUnlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	const iss = "https://login.example.com"
-	one, err := s.Link(ctx, alex.ID, identity.ExternalIdentity{ProviderID: p1, Issuer: iss, Subject: "sub-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	one := link(f, alex.ID, p1, iss, "sub-1")
 
 	if _, err := s.Credentials(ctx, a, ids.New()); errCode(err) != errs.CodeNotFound {
 		t.Fatalf("Credentials of an unknown person: %v", err)
 	}
 	over, err := s.Credentials(ctx, a, alex.ID)
-	if err != nil || len(over.Identities) != 1 || over.Identities[0].ID != one.ID || over.Passkeys == nil {
+	if err != nil || len(over.Identities) != 1 || over.Identities[0].ID != one || over.Passkeys == nil {
 		t.Fatalf("Credentials = %+v, %v", over, err)
 	}
 
-	err = s.Unlink(ctx, a, alex.ID, one.ID)
+	err = s.Unlink(ctx, a, alex.ID, one)
 	if e, ok := errs.As(err); !ok || e.Code != errs.CodeConflict || e.Reason != "no_login_method_left" {
 		t.Fatalf("Unlink of the last method: %v", err)
 	}
 	if err := s.Unlink(ctx, a, alex.ID, ids.New()); errCode(err) != errs.CodeNotFound {
 		t.Fatalf("Unlink of an unknown identity: %v", err)
 	}
-	if _, err := s.Link(ctx, alex.ID, identity.ExternalIdentity{ProviderID: p2, Subject: "alex"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Unlink(ctx, a, alex.ID, one.ID); err != nil {
+	link(f, alex.ID, p2, "", "alex")
+	if err := s.Unlink(ctx, a, alex.ID, one); err != nil {
 		t.Fatalf("Unlink: %v", err)
 	}
 	if e := audit.last(t); e.Action != string(authorize.ActionIdentityUnlink) || e.ResourceID != alex.ID {
 		t.Fatalf("audit of Unlink = %+v", e)
 	}
-	if err := s.Unlink(ctx, a, alex.ID, one.ID); err != nil {
+	if err := s.Unlink(ctx, a, alex.ID, one); err != nil {
 		t.Fatalf("repeated Unlink: %v", err)
 	}
 	if _, ok := audit.last(t).Attrs["no_change"]; !ok {

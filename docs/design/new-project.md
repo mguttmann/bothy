@@ -118,7 +118,9 @@ in one sentence (a server problem code or the readiness reason) and offers "Try 
 resumes at the failed step with the IDs and idempotency keys it already has, and "Close", which
 keeps what exists. On success it opens the forum, for mode 4 the new post. If readiness does not
 arrive within `ui.new_project_wait`, the dialog says that the runner has not finished yet and the
-person may close it; the runner goes on and the forum becomes ready by itself. Reason: every step
+person may close it; the runner goes on and the forum becomes ready by itself. After "Try again"
+for a failed creation the old reason stays until the runner's next attempt (D-M4-43-6), so the
+dialog says that the runner retries later and fails with it only past `ui.new_project_wait`. Reason: every step
 can fail for its own reason (name taken, folder taken, step-up refused, runner offline, clone
 refused), and the person must know what is left.
 

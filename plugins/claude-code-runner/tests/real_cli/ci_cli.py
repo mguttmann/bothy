@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run the background part of the real-CLI suite in CI (make runner-real-cli).
+"""Run level one of the real-CLI suite in CI (make runner-real-cli).
 
 The tests of ``tests/real_cli`` that start background sessions (``claude --bg``) must not run on
 a machine where a runner of the operator runs: the supervisor of the CLI is shared by the host
@@ -7,7 +7,11 @@ user's sessions. A GitHub-hosted runner is such a fresh machine, so this program
 (``GITHUB_ACTIONS=true``). It downloads the Linux x64 package of `VERSION` from the npm registry,
 checks it against the `INTEGRITY` recorded here, unpacks the program and runs `TESTS` with the
 switch of the suite. Free like the rest of level one: the CLI talks only to the local stand-in
-for the API, with no login and no model call (FIX-RUNNER-BG-NO-PROMPT).
+for the API, with no login and no model call (FIX-RUNNER-BG-NO-PROMPT). Besides the background
+sessions `TESTS` holds the contract checks of level one that need no session of their own: the
+version against the pin, the flags of ``--help``, the error texts, stream fields and
+``check-config`` of `test_pinned_cli.py`, and the named pipe against the stand-in (issue #1657).
+Level two (``CLAUDE_CODE_RUNNER_REAL_TURN``) never runs here.
 
 `VERSION` is the CLI the runner is run with; while it differs from the pin
 (`PINNED_CLAUDE_CODE_VERSION`) the tests take it as the tested version
@@ -40,8 +44,10 @@ TARBALL = (
     f"claude-code-linux-x64-{VERSION}.tgz"
 )
 TESTS = (
-    "tests/real_cli/test_pinned_cli.py::test_pinned_cli_knows_error_texts_and_events",
-    "tests/real_cli/test_pinned_cli.py::test_pinned_cli_knows_the_names_of_background_mode",
+    "tests/real_cli/test_pinned_cli.py",
+    "tests/real_cli/test_real_cli.py::test_installed_version_equals_pin",
+    "tests/real_cli/test_real_cli.py::test_help_lists_contract_flags",
+    "tests/real_cli/test_named_pipe.py",
     "tests/real_cli/test_background.py::test_launch_list_stop_and_remove",
     "tests/real_cli/test_background.py::"
     "test_a_call_that_would_wait_for_a_person_is_refused_and_the_turn_goes_on",

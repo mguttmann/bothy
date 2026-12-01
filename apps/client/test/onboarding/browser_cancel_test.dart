@@ -27,6 +27,12 @@ class _HeldRedirects implements RedirectReceiver {
   @override
   Future<Uri> waitForRedirect(Uri expectedPrefix, Duration timeout) =>
       Completer<Uri>().future.timeout(timeout);
+
+  /// How often the attempt was cancelled (the loopback listener closes there).
+  int cancels = 0;
+
+  @override
+  void cancel() => cancels++;
 }
 
 void main() {
@@ -51,6 +57,8 @@ void main() {
       expect(state.step, OnboardingStep.login);
       expect(state.busy, isFalse);
       expect(state.waitingForBrowser, isFalse);
+      // AUD-PKG-Q15/A6: the attempt ends, so the receiver releases its listener now.
+      expect(redirects.cancels, 1);
 
       // The attempt ends later (here it fails at the instance): the screen stays as it is.
       redirects.address.complete(Uri.parse('http://127.0.0.1:1/callback'));
@@ -85,9 +93,8 @@ void main() {
     }
   });
 
-  testWidgets('E2 shows "Cancel" only while the browser is awaited', (
-    tester,
-  ) async {
+  testWidgets('E2 shows "Continue in the browser" and "Cancel" only while the '
+      'browser is awaited', (tester) async {
     desktopWindow(tester);
     final instance = InstanceInfo(
       instanceId: '0193f2a7-0000-7000-8000-000000000001',
@@ -115,7 +122,10 @@ void main() {
     );
     await tester.pumpWidget(screen(waiting: false));
     expect(find.byKey(const ValueKey('e2.cancelBrowser')), findsNothing);
+    expect(find.text(en.onboardingContinueInBrowser), findsNothing);
     await tester.pumpWidget(screen(waiting: true));
+    // AUD-PKG-Q15/A6: the screen says what it waits for.
+    expect(find.text(en.onboardingContinueInBrowser), findsOneWidget);
     final cancel = find.byKey(const ValueKey('e2.cancelBrowser'));
     expect(
       find.descendant(of: cancel, matching: find.text(en.onboardingCancel)),

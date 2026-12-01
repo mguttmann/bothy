@@ -43,8 +43,6 @@ const (
 	OutcomeReuse Outcome = "reuse"
 	// OutcomeExpired: the token's expires_at has passed; nothing changes.
 	OutcomeExpired Outcome = "expired"
-	// OutcomeFamilyRevoked: the family is revoked; nothing changes.
-	OutcomeFamilyRevoked Outcome = "family_revoked"
 )
 
 // Family is the state of a refresh_token_families row that the decision reads.
@@ -53,8 +51,6 @@ type Family struct {
 	CurrentGeneration int
 	// RotatedAt is the time of the last rotation; zero when the family never rotated.
 	RotatedAt time.Time
-	// Revoked reports revoked_at IS NOT NULL.
-	Revoked bool
 }
 
 // Token is the state of a refresh_tokens row that the decision reads.
@@ -67,13 +63,12 @@ type Token struct {
 	ExpiresAt time.Time
 }
 
-// Decide returns what a refresh with token t of family f at now does, with grace the length of
-// auth.refresh_reuse_grace. A revoked family wins, then expiry, then items 1 to 3 of 03. The grace
-// holds strictly below grace: a rotation exactly grace ago is reuse.
+// Decide returns what a refresh with token t of the live family f at now does, with grace the
+// length of auth.refresh_reuse_grace; the caller refuses a revoked family before. Expiry wins,
+// then items 1 to 3 of 03. The grace holds strictly below grace: a rotation exactly grace ago is
+// reuse.
 func Decide(f Family, t Token, now time.Time, grace time.Duration) Outcome {
 	switch {
-	case f.Revoked:
-		return OutcomeFamilyRevoked
 	case !now.Before(t.ExpiresAt):
 		return OutcomeExpired
 	case t.Generation == f.CurrentGeneration && t.UsedAt.IsZero():

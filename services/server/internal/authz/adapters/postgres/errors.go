@@ -3,6 +3,7 @@
 package postgres
 
 import (
+	"context"
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -16,6 +17,7 @@ const (
 	sqlstateCheckViolation      = "23514"
 	sqlstateForeignKeyViolation = "23503"
 	sqlstateNotNullViolation    = "23502"
+	sqlstateQueryCanceled       = "57014"
 )
 
 // Field error codes of a mapped violation.
@@ -74,13 +76,26 @@ var constraintFields = map[string]string{
 // foreign key or not null violation becomes validation_failed with the field of the constraint
 // or column. The text never contains SQL, constraint names or values; the driver error stays
 // wrapped for the log only. An error that already is a kernel/errs error (for example the
-// unavailable error of an exhausted pool) passes unchanged; anything else is internal.
+// unavailable error of an exhausted pool) passes unchanged; an ended context or a statement
+// that PostgreSQL canceled (SQLSTATE 57014) is unavailable with cause deadline_exceeded, any other
+// database trouble that errs.DependencyUnavailable names (a lost or refused connection, SQLSTATE
+// classes 08 and 57, a closed connection, a network error) is unavailable with cause
+// dependency_unavailable (503, not counted as an internal error of the permission check);
+// anything else is internal.
 func mapError(err error, what string) error {
 	if _, ok := errs.As(err); ok {
 		return err
 	}
 	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) {
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), pgconn.Timeout(err),
+		errors.As(err, &pgErr) && pgErr.Code == sqlstateQueryCanceled:
+		return errs.Wrap(errs.CodeUnavailable, err, "the request deadline ended while waiting for the database").
+			WithCause(errs.CauseDeadlineExceeded)
+	case errs.DependencyUnavailable(err):
+		return errs.Wrap(errs.CodeUnavailable, err, "the database is not reachable").
+			WithCause(errs.CauseDependencyUnavailable)
+	case pgErr == nil:
 		return errs.Wrap(errs.CodeInternalError, err, "authz: "+what+" failed")
 	}
 	switch pgErr.Code {

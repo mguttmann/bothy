@@ -2,6 +2,7 @@
 
 #include "bothy/helper/settings.hpp"
 
+#include <cctype>
 #include <charconv>
 
 #include "bothy/helper/codec.hpp"
@@ -19,6 +20,35 @@ EnablementState parse_enablement(std::string_view text) {
   if (enabled == nullptr || !enabled->is_bool()) return {};
   if (generation == nullptr || !generation->is_integer() || generation->as_integer() < 0) return {};
   return EnablementState{enabled->as_bool(), generation->as_integer()};
+}
+
+std::optional<std::int64_t> admin_grant_from(std::string_view text, const std::string& account) {
+  std::optional<json::Value> v = json::parse(text);
+  if (!v || !v->is_object()) return std::nullopt;
+  const json::Value* version = v->find("v");
+  if (version == nullptr || !version->is_integer() || version->as_integer() != 1) return std::nullopt;
+  const json::Value* accounts = v->find("accounts");
+  if (accounts == nullptr || !accounts->is_object()) return std::nullopt;
+  // Account names match without regard to case, as Windows and the host service treat them; of
+  // several spellings the highest generation counts.
+  auto lower = [](std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+  };
+  auto generation_of = [](const json::Value& v) -> std::int64_t {
+    const json::Value* g = v.is_object() ? v.find("generation") : nullptr;
+    return g != nullptr && g->is_integer() ? g->as_integer() : 0;
+  };
+  const json::Value* entry = nullptr;
+  for (const json::Value::Member& m : accounts->as_object())
+    if (lower(m.first) == lower(account) && (entry == nullptr || generation_of(m.second) > generation_of(*entry)))
+      entry = &m.second;
+  if (entry == nullptr || !entry->is_object()) return std::nullopt;
+  const json::Value* enabled = entry->find("enabled");
+  const json::Value* generation = entry->find("generation");
+  if (enabled == nullptr || !enabled->is_bool() || !enabled->as_bool()) return std::nullopt;
+  if (generation == nullptr || !generation->is_integer() || generation->as_integer() < 1) return std::nullopt;
+  return generation->as_integer();
 }
 
 std::string serialize_enablement(const EnablementState& state) {

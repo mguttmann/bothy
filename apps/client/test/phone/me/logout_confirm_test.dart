@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:client/phone/providers.dart';
+import 'package:design_system/design_system.dart' show DsButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -16,9 +17,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/widgets.dart' show en;
 import '../support/phone_app.dart';
 
-/// A signed-in controller that counts its logouts.
+/// A signed-in controller that counts its logouts; [busy] is a logout that runs.
 class _Counting extends ScriptedOnboarding {
-  _Counting() : super(const OnboardingState(step: OnboardingStep.signedIn));
+  _Counting({bool busy = false})
+    : super(OnboardingState(step: OnboardingStep.signedIn, busy: busy));
 
   int logouts = 0;
 
@@ -32,8 +34,12 @@ void main() {
   tearDown(() => root.deleteSync(recursive: true));
 
   /// The Me tab with [waiting] outbox entries; returns the controller.
-  Future<_Counting> me(WidgetTester tester, {int? waiting}) async {
-    final control = _Counting();
+  Future<_Counting> me(
+    WidgetTester tester, {
+    int? waiting,
+    bool busy = false,
+  }) async {
+    final control = _Counting(busy: busy);
     await PhoneApp.start(
       tester,
       root: root,
@@ -45,9 +51,14 @@ void main() {
     );
     // A taller window: the Me tab lists more entries than one screen holds.
     phoneWindow(tester, size: const Size(390, 1400));
-    await tester.pumpAndSettle();
+    // A running logout spins its button, which never settles.
+    Future<void> settle() => busy
+        ? tester.pump(const Duration(milliseconds: 500))
+        : tester.pumpAndSettle();
+    await settle();
     await tester.tap(find.byKey(const ValueKey('phone.tab.me')));
-    await tester.pumpAndSettle();
+    await settle();
+    await settle();
     return control;
   }
 
@@ -69,6 +80,19 @@ void main() {
     );
     // Without waiting changes the dialog names none.
     expect(find.byKey(const ValueKey('logout.waiting')), findsNothing);
+    expect(control.logouts, 0);
+  });
+
+  // AUD-PKG-Q15/A2: the logout may wait up to AppPorts.serverLogoutLimit for the instance.
+  testWidgets('while a logout runs the button spins and takes no tap', (
+    tester,
+  ) async {
+    final control = await me(tester, busy: true);
+    final button = find.byKey(const ValueKey('shell.logout'));
+    expect(tester.widget<DsButton>(button).loading, isTrue);
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(dialog, findsNothing);
     expect(control.logouts, 0);
   });
 

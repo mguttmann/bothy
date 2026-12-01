@@ -66,6 +66,7 @@ func TestAuthenticator_InvocationHeader(t *testing.T) {
 	alex, run, thread := ids.New(), ids.New(), ids.New()
 	src := &fakeActingFor{result: actor.ActingFor{Status: actor.ActingForBound, UserID: alex, RunID: run, ThreadID: thread, JTI: "jti-1"}}
 	a, err := app.NewAuthenticator(app.Config{LastActiveGranularity: 5 * time.Minute, DevicePendingTTL: 24 * time.Hour}, app.AuthenticatorDeps{
+		Binding:      app.NoSessionBinding{},
 		AccessTokens: e.at, DPoP: d.v, Sessions: unknownSessions{}, APITokens: store, Pepper: tokenPepper, Clock: e.clk,
 		Log: slog.New(slog.DiscardHandler), ActingFor: src,
 	})

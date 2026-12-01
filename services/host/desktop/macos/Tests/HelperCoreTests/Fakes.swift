@@ -270,12 +270,15 @@ final class MemoryStore: EnablementStore {
     init(_ state: EnablementState = EnablementState(enabled: false, generation: 0)) {
         self.state = state
     }
+    /// The administrator's requests to switch on: account to generation.
+    var grants: [String: Int] = [:]
     func load() -> EnablementState { state }
     func save(_ state: EnablementState) throws {
         if failSave { throw FakeError.refused }
         self.state = state
         saves.append(state)
     }
+    func adminGrant(account: String) -> Int? { grants[account] }
 }
 
 /// Fake host side: records every frame the helper sends and plays scripted input.
@@ -349,6 +352,10 @@ final class Rig {
         indicator.interrupt = controller.interrupt
         controller.start()
         if connect { controller.channelOpened(channel) }
+        // The helper starts off; a switched-on state file is confirmed by the host service's
+        // enable, as after every start (decisions.d/FIX-CU-ENABLE-PROOF.md).
+        if enabled { controller.handle(.message(["op": "enable", "generation": .int(Int64(generation))])) }
+        store.saves.removeAll()
     }
 
     /// Sends one host message to the controller as the channel would deliver it.

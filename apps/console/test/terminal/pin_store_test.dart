@@ -24,7 +24,7 @@ Future<(ConsoleController, TestBrowser)> _signedIn(FakePinDatabase db) async {
       Answer(200, consoleSession(stepUp: true));
   final c = ConsoleController(
     b.environment,
-    terminalPins: IndexedDbHostKeyPinStore(db),
+    onSessionEnd: IndexedDbHostKeyPinStore(db).clear,
   );
   await c.start(Uri.parse('/live'));
   expect(c.state, isA<ConsoleSignedIn>());
@@ -112,7 +112,7 @@ void main() {
         final b = TestBrowser();
         final c = ConsoleController(
           b.environment,
-          terminalPins: IndexedDbHostKeyPinStore(db),
+          onSessionEnd: IndexedDbHostKeyPinStore(db).clear,
         );
         await c.start(Uri.parse('/live'));
         expect(c.state, isA<ConsoleSignedOut>());
@@ -141,7 +141,7 @@ void main() {
       b.server.routes['POST /api/v1/auth/logout'] = (_) => const Answer(204);
       final c = ConsoleController(
         b.environment,
-        terminalPins: IndexedDbHostKeyPinStore(db),
+        onSessionEnd: IndexedDbHostKeyPinStore(db).clear,
       );
       await c.start(Uri.parse('/live'));
       await c.logout();

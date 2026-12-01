@@ -3103,6 +3103,40 @@ Every write transaction takes its locks in this order; otherwise deadlocks can o
 Permission changes are therefore fully serialized among each other. This makes the I1 check
 (6.4) correct without `SERIALIZABLE`.
 
+Advisory locks are domain locks of step 2: a write transaction takes one before the row locks it
+guards and before steps 3 and 4; several keys of one namespace in ascending `id`, and
+`billing.reconcile:` before `billing.session:`. The locks of the bootstrap and of `bothy migrate`
+lie outside the write transactions of the server. PostgreSQL has one key space for the single
+`bigint` keys and a separate one for the form with two `integer` keys.
+
+#### Advisory lock register
+
+Every advisory lock of the server is listed here with its key exactly as the code passes it
+(#1103); `TestAdvisoryLockRegister` (`internal/platform/pg`) finds every call site in
+`services/server` and fails for a key or a file that is not listed, and for two fixed keys that are
+equal. Keys that hash a namespace and an `id` cannot collide with each other for different texts
+except by a hash collision (64 bits); the namespaces differ. An existing key is never changed: during
+a rolling update an old and a new process would then take different locks for the same purpose
+and no longer exclude each other. A new lock uses `hashtextextended('<module>.<name>:' || id, 0)`
+or a fixed `int64` constant and gets a row here.
+
+| Key | Scheme | Holder | Scope and order |
+|---|---|---|---|
+| `hashtext('bothy.audit_checkpoints')` | one key, 32-bit `hashtext` | `internal/audit/adapters/postgres/queries/audit.sql` | transaction; before the insert of a checkpoint and the trim, before `audit_seq` |
+| `hashtext('bothy.instance_settings')` | one key, 32-bit `hashtext` | `internal/instance/adapters/postgres/queries/settings.sql` | transaction; before the row locks of `instance_settings` |
+| `hashtext('bothy.server_signing_keys'), hashtext(sqlc.arg(purpose)::text)` | two `integer` keys | `internal/instance/adapters/postgres/queries/keys.sql` | transaction; per purpose, before the rows of `server_signing_keys` |
+| `hashtextextended('bothy.files.uploads:' \|\| sqlc.arg(principal)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id` | `internal/files/adapters/postgres/queries/files.sql` | transaction; per principal, before the rows of `files` |
+| `hashtextextended('billing.reconcile:' \|\| sqlc.arg(run_id)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id`; exclusive and shared | `internal/billing/adapters/postgres/queries/reconcile.sql` | transaction; runs in ascending `id`, before `billing.session:` |
+| `hashtextextended('billing.session:' \|\| sqlc.arg(session_id)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id`; exclusive and shared | `internal/billing/adapters/postgres/queries/reconcile.sql` | transaction; sessions in ascending `id`, after `billing.reconcile:` |
+| `hashtextextended('notify.quiet_hours:' \|\| sqlc.arg(user_id)::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id` | `internal/notify/adapters/postgres/queries/quiet_hours.sql` | transaction; per person, before the rows of `quiet_hours` |
+| `hashtextextended('terminal.open:' \|\| sqlc.arg(user_id)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id` | `internal/terminal/adapters/postgres/queries/ending.sql` | transaction; per person, first in the unit of `terminal.open` |
+| `orderLockKey` | one key, fixed `int64` constant | `internal/chat/adapters/postgres/repository.go` | transaction; before the row locks of the spaces |
+| `key` | one key, `int64` of the first eight bytes of SHA-256 over a namespace, the scope and its `id` (`messaging/domain.ScopeLockKey`) | `internal/messaging/adapters/postgres/templates.go` | transaction; per template scope, before the rows of `message_templates` |
+| `bootstrapLockID` | one key, fixed `int64` constant | `internal/platform/pg/roles.go` | transaction of the bootstrap; outside the write transactions |
+| `migrateLockID` | one key, fixed `int64` constant | `internal/platform/jobs/migrate.go` | session of `bothy migrate`; outside the write transactions |
+| `lock.DefaultLockID` | one key, fixed `int64` constant of goose | library `github.com/pressly/goose/v3/lock` (`internal/platform/pg/migrator.go`) | session of `bothy migrate`; outside the write transactions |
+| River | one key, 64-bit hashes of River without `AdvisoryLockPrefix` | library `github.com/riverqueue/river` | transaction; only on River's fallback path of unique inserts |
+
 ### 6.4 I1 check
 
 In every transaction that increments the permission version, `authz` computes, after the change

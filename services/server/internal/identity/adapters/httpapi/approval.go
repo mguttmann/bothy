@@ -8,7 +8,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/identity"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/reqmeta"
 )
@@ -33,8 +32,8 @@ func NewApproval(a identity.DeviceApproval, dpop identity.DPoP) *Approval {
 // ApproveDevice implements rest.StrictServerInterface (POST /devices/{device_id}/approve). A wrong
 // code answers 200 with the device in state revoked (08 section 5.2).
 func (h *Approval) ApproveDevice(ctx context.Context, req rest.ApproveDeviceRequestObject) (rest.ApproveDeviceResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	d, err := h.approval.ApproveDevice(ctx, ids.ID(req.DeviceId), req.Body.VerificationCode)
 	if err != nil {
@@ -51,8 +50,8 @@ func (h *Approval) ApproveDevice(ctx context.Context, req rest.ApproveDeviceRequ
 // of the new device under a DPoP proof of its dpop key. The pairing code leaves the server only in
 // this answer.
 func (h *Approval) BeginPairing(ctx context.Context, req rest.BeginPairingRequestObject) (rest.BeginPairingResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	reg, err := registration(req.Body.Device)
 	if err != nil {
@@ -73,8 +72,8 @@ func (h *Approval) BeginPairing(ctx context.Context, req rest.BeginPairingReques
 
 // ApprovePairing implements rest.StrictServerInterface (POST /me/devices/pairings).
 func (h *Approval) ApprovePairing(ctx context.Context, req rest.ApprovePairingRequestObject) (rest.ApprovePairingResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	d, err := h.approval.ApprovePairing(ctx, req.Body.PairingCode)
 	if err != nil {
@@ -90,8 +89,8 @@ func (h *Approval) ApprovePairing(ctx context.Context, req rest.ApprovePairingRe
 // CompletePairing implements rest.StrictServerInterface (POST /auth/pairing/complete): 202 with
 // the status while the pairing waits, 201 with the tokens once it is approved.
 func (h *Approval) CompletePairing(ctx context.Context, req rest.CompletePairingRequestObject) (rest.CompletePairingResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	jkt, err := h.proof(ctx, req.Params.DPoP)
 	if err != nil {

@@ -12603,4 +12603,61 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vizRefresh => 'Refresh';
+
+  @override
+  String get onboardingLoggingOut => 'Logging out';
+
+  @override
+  String get onboardingContinueInBrowser => 'Continue in the browser';
+
+  @override
+  String get terminalEndedAuditReason => 'Ended in the terminal view';
+
+  @override
+  String get consoleTerminalEndedAuditReason => 'Ended in the web console';
+
+  @override
+  String get onboardingDeviceProofRejected =>
+      'The server did not accept this device\'s proof. Check the date and time of the device and that the address is the instance\'s public address.';
+
+  @override
+  String get connectionDeviceProofRejected =>
+      'The server does not accept this device\'s proof. If the device key or the server address changed, log out and log in again.';
+
+  @override
+  String threadLoadFailed(String reason) {
+    return 'This chat could not be loaded: $reason';
+  }
+
+  @override
+  String threadOlderFailed(String reason) {
+    return 'Earlier messages could not be loaded: $reason';
+  }
+
+  @override
+  String get threadLoadNoConnection => 'no connection';
+
+  @override
+  String get threadLoadTryAgain => 'Try again';
+
+  @override
+  String get mentionsUnread => 'Unread';
+
+  @override
+  String get commandNewSessionSent =>
+      'New session requested: the next run starts without the earlier session.';
+
+  @override
+  String commandResumeSent(String session) {
+    return 'The next run continues the session $session.';
+  }
+
+  @override
+  String sessionAgentEarlierPeriod(String from, String to) {
+    return '$from to $to';
+  }
+
+  @override
+  String get newProjectRetryWait =>
+      'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.';
 }

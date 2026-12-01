@@ -15,6 +15,7 @@ from uuid import UUID
 import pytest
 from bothy_sdk.adapter import unexpected_error_summary
 from bothy_sdk.testing._patience import PATIENCE
+from bothy_sdk.testing.faults import Fault, HoldGate
 
 from claude_code_runner.heartbeat import (
     MIN_CLAUDE_CODE_VERSION,
@@ -344,3 +345,67 @@ async def test_an_unexpected_error_stops_the_turn_before_the_run_fails(
     world.scenario(fixture="plain")
     again = await world.fake.trigger("Again", thread_id=run.thread_id)
     assert await world.ended(again.run_id) == "completed"
+
+
+# A server outage at the end of a turn that outlasts the retries of the finish (issue 1230):
+# more failed calls than `_finish` makes before it logs finish_not_stored.
+_LONG_OUTAGE = 60
+
+
+def _logged(logs: LogLines, event: str) -> bool:
+    return f'"event": "{event}"' in logs.text
+
+
+async def test_a_finish_not_stored_keeps_the_record_until_the_server_stores_it(
+    world: World, logs: LogLines
+) -> None:
+    world.scenario(fixture="happy")
+    world.fake.inject("finishRun", Fault.proxy_error(503), times=_LONG_OUTAGE)
+    await world.start()
+    run = await world.fake.trigger("Fix it", channel_id=world.forum_a)
+    record = world.state / "turns" / f"{run.run_id}.json"
+    await world.until(lambda: _logged(logs, "finish_not_stored"))
+    # The decided end stays in the record while the server has not stored it.
+    assert json.loads(record.read_text())["finishing"]["state"] == "completed"
+    assert await world.ended(run.run_id) == "completed"
+    sent = finishes(world, run.run_id)
+    assert len(sent) > _LONG_OUTAGE
+    assert sent[0]["costs"]
+    assert all(f["costs"] == sent[0]["costs"] for f in sent)
+    await world.until(lambda: not record.exists())
+
+
+async def test_a_finish_not_stored_is_repeated_by_the_next_runner(
+    world: World, logs: LogLines
+) -> None:
+    world.scenario(fixture="happy")
+    world.fake.inject("finishRun", Fault.proxy_error(503), times=100 * _LONG_OUTAGE)
+    runner = await world.start()
+    run = await world.fake.trigger("Fix it", channel_id=world.forum_a)
+    record = world.state / "turns" / f"{run.run_id}.json"
+    await world.until(lambda: _logged(logs, "finish_not_stored"))
+    await world.stop(runner)
+    assert json.loads(record.read_text())["finishing"]["state"] == "completed"
+    assert world.state_of(run.run_id) == "running"
+    world.fake._faults["finishRun"].clear()  # the server works again
+    await world.start()
+    assert await world.ended(run.run_id) == "completed"
+    sent = finishes(world, run.run_id)
+    assert sent[0]["costs"]
+    assert sent[-1]["costs"] == sent[0]["costs"]
+    await world.until(lambda: not record.exists())
+
+
+async def test_a_stop_during_the_first_finish_keeps_the_record(world: World) -> None:
+    # The stop cancels the first finishRun before any answer: the end is not stored, so the
+    # record with the decided end stays for the next start (issue 1230).
+    world.scenario(fixture="happy")
+    gate = HoldGate()
+    world.fake.inject("finishRun", Fault.hold(gate))
+    runner = await world.start()
+    run = await world.fake.trigger("Fix it", channel_id=world.forum_a)
+    record = world.state / "turns" / f"{run.run_id}.json"
+    await gate.reached.wait()
+    await world.stop(runner)
+    gate.open()
+    assert json.loads(record.read_text())["finishing"]["state"] == "completed"

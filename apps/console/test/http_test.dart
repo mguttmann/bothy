@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:api_client/api_client.dart';
 import 'package:console/console.dart';
 import 'package:dio/dio.dart';
+import 'package:domain/domain.dart' show AppConfig;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -106,4 +108,61 @@ void main() {
     expect(find.text('You are logged out.'), findsOneWidget);
     expect(find.text('Reason: Please sign in'), findsOneWidget);
   });
+
+  // Issue 1546: a request whose server never answers ends; the streamed audit export keeps no
+  // deadline, because the browser adds both timeouts to one cap on the whole request.
+  test('every request carries the timeouts but a streamed answer', () async {
+    final seen = <RequestOptions>[];
+    final timed = createConsoleApiClient(
+      origin: Uri.parse('https://chat.example.com'),
+      adapter: _OptionsAdapter(seen, server),
+      onUnauthorized: unauthorized.add,
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(minutes: 2),
+    );
+    await timed.getDiscoveryApi().getDiscovery();
+    await timed.dio.get<ResponseBody>(
+      '/instance/discovery',
+      options: Options(responseType: ResponseType.stream),
+    );
+    expect(seen[0].connectTimeout, const Duration(seconds: 30));
+    expect(seen[0].receiveTimeout, const Duration(minutes: 2));
+    expect(seen[1].connectTimeout, isNull);
+    expect(seen[1].receiveTimeout, isNull);
+  });
+
+  test('the console passes client.http_connect_timeout and '
+      'client.http_receive_timeout', () {
+    final c = ConsoleController(
+      TestBrowser().environment,
+      config: AppConfig.defaults().withOverrides(const {
+        'client.http_connect_timeout': '5s',
+        'client.http_receive_timeout': '7s',
+      }),
+    );
+    addTearDown(c.dispose);
+    expect(c.api.dio.options.connectTimeout, const Duration(seconds: 5));
+    expect(c.api.dio.options.receiveTimeout, const Duration(seconds: 7));
+  });
+}
+
+/// Records the options of every request and answers through [server].
+class _OptionsAdapter implements HttpClientAdapter {
+  _OptionsAdapter(this.seen, this.server);
+
+  final List<RequestOptions> seen;
+  final FakeServer server;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    seen.add(options);
+    return server.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

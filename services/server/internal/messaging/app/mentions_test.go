@@ -422,3 +422,58 @@ func reference(t *testing.T, w *mw.World, a actor.Actor, read map[ids.ID]int64) 
 	}
 	return out
 }
+
+// memoAuthz allows everything and records the structure memo of every message.read check.
+type memoAuthz struct {
+	denyOne
+	mu    sync.Mutex
+	memos []*authorize.RequestMemo
+}
+
+func (m *memoAuthz) Authorize(ctx context.Context, p authorize.Principal, a authorize.Action, r authorize.Resource) (authorize.Decision, error) {
+	if a == authorize.ActionMessageRead {
+		memo, _ := authorize.StructureMemoFrom(ctx)
+		m.mu.Lock()
+		m.memos = append(m.memos, memo)
+		m.mu.Unlock()
+	}
+	return m.denyOne.Authorize(ctx, p, a, r)
+}
+
+// TestListMyMentions_OneStructureScope (#689): the item checks of a mention page share one
+// structure scope, so the Authorizer reads the thread and channel of mentions in the same thread
+// once instead of once per item.
+func TestListMyMentions_OneStructureScope(t *testing.T) {
+	t.Parallel()
+	alex, channel, thread := ids.New(), ids.New(), ids.New()
+	at := time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)
+	var rows []app.MentionRow
+	for i := range 3 {
+		m := domain.Message{ID: ids.New(), ThreadID: thread, ChannelID: channel, ThreadSeq: int64(i + 1), AuthorID: ids.New(),
+			Origin: domain.OriginHuman, Kind: domain.KindText, ContentMD: "@alex " + strconv.Itoa(i), ContentFormat: 1, Version: 1}
+		rows = append(rows, app.MentionRow{Message: m, MentionedAt: at.Add(-time.Duration(i) * time.Second)})
+	}
+	az := &memoAuthz{denyOne: denyOne{channel: channel}}
+	svc, err := app.New(app.Config{MaxContentBytes: 100, MaxMentions: 4, EventPayloadMaxBytes: 1000, TemplateNameMaxChars: 10,
+		TemplateMaxPerScope: 5, ListContentMaxBytes: 100, PageSizeDefault: 3, PageSizeMax: 3, EmojiMaxBytes: 64, MaxDistinctReactions: 20, HandleMaxChars: 32, DisplayNameMaxChars: 64, MaxPinsPerThread: 50}, app.Deps{
+		Store: fakeMentionStore{rows: rows}, UoW: struct{ txn.UnitOfWork }{}, Authorizer: az,
+		Events: struct{ eventlog.Appender }{}, Threads: oneThread{}, Directory: fakeDirectory{},
+		Cursors: plainCursors{}, Errors: &counter{}, Log: slog.New(&httpservertest.LogCapture{}),
+		Redactor: struct{ eventlog.Redactor }{}, Audit: struct{ auditing.Recorder }{}, Symbols: anySymbol{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := actor.WithActor(context.Background(), actor.Actor{ID: alex, Kind: actor.KindUser})
+	if _, err := svc.Mentions().ListMine(ctx, messaging.MentionListQuery{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(az.memos) < 3 || az.memos[0] == nil {
+		t.Fatalf("%d checks, first memo %v: want every check in a structure scope", len(az.memos), az.memos)
+	}
+	for _, m := range az.memos {
+		if m != az.memos[0] {
+			t.Fatal("the checks of one page ran in different structure scopes")
+		}
+	}
+}

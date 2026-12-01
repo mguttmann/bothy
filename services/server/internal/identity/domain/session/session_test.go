@@ -46,10 +46,6 @@ func TestSessionDecide(t *testing.T) {
 		{"never rotated, previous generation", session.Family{CurrentGeneration: 1},
 			session.Token{Generation: 0, UsedAt: now, ExpiresAt: valid}, session.OutcomeReuse},
 		{"expired", session.Family{CurrentGeneration: 3}, session.Token{Generation: 3, ExpiresAt: now}, session.OutcomeExpired},
-		{"family revoked", session.Family{CurrentGeneration: 3, Revoked: true},
-			session.Token{Generation: 3, ExpiresAt: valid}, session.OutcomeFamilyRevoked},
-		{"family revoked wins over expiry", session.Family{Revoked: true},
-			session.Token{ExpiresAt: now.Add(-time.Hour)}, session.OutcomeFamilyRevoked},
 	}
 	for _, c := range cases {
 		if got := session.Decide(c.f, c.tok, now, grace); got != c.want {

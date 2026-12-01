@@ -30,6 +30,8 @@ from unittest import mock
 import pytest
 from bothy_sdk.testing._patience import PATIENCE
 
+from claude_code_runner.keeper import STATE_FORMAT, format_known
+
 SRC = Path(__file__).resolve().parents[2] / "src"
 
 FAKE_CLI = r"""
@@ -124,6 +126,7 @@ def start(
     compaction: bool = False,
     lock_fds: tuple[int, ...] = (),
     fifo: bool = True,
+    spec_format: int | None = None,
 ) -> Launch:
     """Start a keeper the way the runner does (18.19.5 steps 1 and 2)."""
     prefix = tmp_path / "turns" / f"run.1.{len(launches) + 1}"
@@ -142,6 +145,8 @@ def start(
         "stderr": str(tmp_path / "stderr.log"),
         "lock_fds": list(lock_fds),
     }
+    if spec_format is not None:
+        spec["format"] = spec_format
     spec_path = Path(f"{prefix}.spec")
     spec_path.write_text(json.dumps(spec))
     spec_path.chmod(0o600)
@@ -193,7 +198,11 @@ def test_keeper_leads_its_session_and_names_the_cli_before_it_runs(
     assert first["named"] is True  # the CLI ran only once <launch>.cli named it
     assert first["pgid"] == launch.keeper.pid  # in the keeper's group
     assert first["pid"] != launch.keeper.pid
-    assert launch.read("cli") == {"pid": first["pid"], "pgid": launch.keeper.pid}
+    assert launch.read("cli") == {
+        "pid": first["pid"],
+        "pgid": launch.keeper.pid,
+        "format": STATE_FORMAT,
+    }
     # The default handlers restored (an interpreter installs its own for SIGINT unless the
     # signal was ignored when it started).
     assert first["sigint"] != "SIG_IGN"
@@ -265,6 +274,15 @@ def test_keeper_without_its_named_pipe_does_not_start(
     launch = start(tmp_path, launches, fifo=False)
     launch.keeper.wait(PATIENCE)
     assert launch.read("exit")["label"] == "not_started"
+    assert not launch.file("keeper").exists()
+
+
+def test_a_spec_of_an_unknown_format_starts_no_cli(tmp_path: Path, launches: list[Launch]) -> None:
+    # Issue 1238: a spec of another format is not guessed at; the keeper writes its own files
+    # with the format of this code.
+    launch = start(tmp_path, launches, spec_format=STATE_FORMAT + 1)
+    launch.keeper.wait(PATIENCE)
+    assert launch.read("exit") == {"label": "not_started", "format": STATE_FORMAT}
     assert not launch.file("keeper").exists()
 
 
@@ -373,3 +391,17 @@ def test_keeper_holds_no_lock_descriptor_and_the_locks_free_after_the_cli(
         fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)  # free once the CLI exited
     finally:
         os.close(probe)
+
+
+@pytest.mark.parametrize(
+    ("doc", "known"),
+    [
+        ({}, True),
+        ({"format": STATE_FORMAT}, True),
+        ({"format": STATE_FORMAT + 1}, False),
+        ({"format": "1"}, False),
+        ({"format": True}, False),
+    ],
+)
+def test_a_file_without_a_format_is_of_the_current_one(doc: dict[str, Any], known: bool) -> None:
+    assert format_known(doc) is known

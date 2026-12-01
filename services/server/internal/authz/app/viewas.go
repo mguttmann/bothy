@@ -52,10 +52,7 @@ func (s *AdminService) viewAs(ctx context.Context, caller actor.Actor, userID id
 	if err != nil {
 		return authz.ViewAsSnapshot{}, err
 	}
-	eng, err := s.engine()
-	if err != nil {
-		return authz.ViewAsSnapshot{}, err
-	}
+	eng := s.d.Authorizer
 	if err := s.viewAsGate(ctx, caller, userID, store); err != nil {
 		return authz.ViewAsSnapshot{}, err
 	}

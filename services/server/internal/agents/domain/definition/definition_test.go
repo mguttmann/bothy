@@ -322,7 +322,11 @@ func TestSettings(t *testing.T) {
 	check(t, []tcase{
 		{"model pattern", set(map[string]any{"model": "vendor/model-1.5:fast@2"}), "", nil},
 		{"model with space", set(map[string]any{"model": "a b"}), "", []string{"/settings/model invalid"}},
-		{"model with selector", set(map[string]any{"model": "opus[1m]"}), "", []string{"/settings/model invalid"}},
+		{"model with selector", set(map[string]any{"model": "claude-opus-5-5[1m]"}), "", nil},
+		{"model with an empty selector", set(map[string]any{"model": "opus[]"}), "", []string{"/settings/model invalid"}},
+		{"model with a space in the selector", set(map[string]any{"model": "opus[1 m]"}), "", []string{"/settings/model invalid"}},
+		{"model with two selectors", set(map[string]any{"model": "opus[1m][x]"}), "", []string{"/settings/model invalid"}},
+		{"model with a selector only", set(map[string]any{"model": "[1m]"}), "", []string{"/settings/model invalid"}},
 		{"model empty", set(map[string]any{"model": ""}), "", []string{"/settings/model invalid"}},
 		{"tools of a listed server", set(map[string]any{"allowed_tools": []any{"mcp__a__b-c", "mcp__a"}}, http("a", "https://example.com")), "", nil},
 		{"tools of the CLI", set(map[string]any{"allowed_tools": []any{"WebFetch", "Bash(npm test:*)"}}), "", nil},

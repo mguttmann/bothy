@@ -131,7 +131,9 @@ func (s Pins) List(ctx context.Context, threadID ids.ID) ([]messaging.PinView, e
 	if err != nil {
 		return nil, err
 	}
-	fctx := authorize.Filter(ctx)
+	// All pins lie in one thread: the structure scope reads its thread and channel once for every
+	// check (#689).
+	fctx := authorize.Filter(authorize.WithStructureScope(ctx))
 	for _, p := range rows {
 		r := authorize.Resource{Kind: authorize.ResourceMessage, ID: p.MessageID, ThreadID: p.ThreadID, ChannelID: p.ChannelID, OwnerID: p.AuthorID}
 		ok, err := s.allowed(fctx, a, authorize.ActionMessageRead, r)

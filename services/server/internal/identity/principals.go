@@ -26,7 +26,8 @@ type CreatePrincipalCmd struct {
 }
 
 // PrincipalWriter is the writing port of identity for the modules that own principals other than
-// people: agents (M1-51) and later apps (M2-24). It authorizes nothing, because the calling use
+// people: agents (M1-51) and apps (M2-24), the only principal write port since
+// AUD-PKG-Q17-server-identity-authz-audit. It authorizes nothing, because the calling use
 // case did, and it writes nothing outside the ambient unit of work of ctx: every method fails with
 // kind internal outside one. People are refused (kind internal), because their lifecycle belongs
 // to the use cases of People. Errors are kernel/errs errors without SQL text or values.
@@ -37,8 +38,9 @@ type PrincipalWriter interface {
 	CreatePrincipal(ctx context.Context, cmd CreatePrincipalCmd) (PrincipalView, error)
 	// SetPrincipalStatus moves the principal id to status active or disabled; disabled sets
 	// disabled_at, active clears it. changed is false when the principal already has the status.
-	// The caller declares the rights change (agent.disable, agent.enable). Errors: not_found for an
-	// unknown id; invalid_state_transition for a deleted principal or another target status.
+	// The caller declares the rights change (agent.disable, agent.enable, the app lifecycle).
+	// Errors: not_found for an unknown id; invalid_state_transition for a deleted principal or
+	// another target status.
 	SetPrincipalStatus(ctx context.Context, id ids.ID, status Status) (p PrincipalView, changed bool, err error)
 	// SetDisplayName changes the display name of the principal id; changed is false when the
 	// validated name equals the current one. Errors: not_found, validation_failed on

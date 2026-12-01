@@ -448,7 +448,7 @@ services/server/
 services/host/                host service bothy-host (own Go module, own version; 24-terminal.md)
   cmd/bothy-host/             main: subcommands install, pair, doctor, run, restart, session-user,
                               pty-helper (24 section 2.2, 16 section 4.4; M2-42), confirm-agent (M2-45),
-                              version (M7-23)
+                              version (M7-23), computer (27 section 4 item 1; FIX-CU-ENABLE-PROOF)
   cmd/bothy-computer-mcp/     main of the stdio MCP server of computer use (27-computer-use.md C1, CU-05)
   internal/                   noise, frame, fingerprint (M2-38); buildinfo, clock (+ clocktest), config, state,
                               hostos (+ hostostest: the fake operating system), doctor (HD1 to HD11), localchan

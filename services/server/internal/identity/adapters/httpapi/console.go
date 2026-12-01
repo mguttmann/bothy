@@ -131,8 +131,8 @@ func (h *Console) EndViewAs(ctx context.Context, _ rest.EndViewAsRequestObject) 
 
 // StepUpWithPassword implements rest.StrictServerInterface (POST /auth/step-up/password).
 func (h *Console) StepUpWithPassword(ctx context.Context, req rest.StepUpWithPasswordRequestObject) (rest.StepUpWithPasswordResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	r, err := h.console.StepUpWithPassword(ctx, principal(ctx), ids.ID(req.Body.ChallengeId), req.Body.Password, req.Body.TotpCode)
 	if err != nil {
@@ -143,8 +143,8 @@ func (h *Console) StepUpWithPassword(ctx context.Context, req rest.StepUpWithPas
 
 // BeginStepUpOidcReauth implements rest.StrictServerInterface (POST /auth/step-up/oidc).
 func (h *Console) BeginStepUpOidcReauth(ctx context.Context, req rest.BeginStepUpOidcReauthRequestObject) (rest.BeginStepUpOidcReauthResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	out, err := h.console.BeginStepUpOIDC(ctx, principal(ctx), identity.StepUpOIDCBegin{
 		ChallengeID: ids.ID(req.Body.ChallengeId), ProviderID: ids.ID(req.Body.ProviderId), AppRedirectURI: req.Body.AppRedirectUri,
@@ -159,8 +159,8 @@ func (h *Console) BeginStepUpOidcReauth(ctx context.Context, req rest.BeginStepU
 // CompleteStepUpOidcReauth implements rest.StrictServerInterface (POST
 // /auth/step-up/oidc/complete).
 func (h *Console) CompleteStepUpOidcReauth(ctx context.Context, req rest.CompleteStepUpOidcReauthRequestObject) (rest.CompleteStepUpOidcReauthResponseObject, error) {
-	if req.Body == nil {
-		return nil, errs.New(errs.CodeValidationFailed, "")
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
 	}
 	r, err := h.console.CompleteStepUpOIDC(ctx, principal(ctx), req.Body.LoginCode, req.Body.ClientVerifier)
 	if err != nil {

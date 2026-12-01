@@ -19,6 +19,8 @@ import '../agents/agent_reads.dart';
 import '../agents/followups.dart';
 import '../agents/providers.dart';
 import '../agents/run_mapping.dart';
+import '../app/providers/ports.dart';
+import '../settings/settings_providers.dart' show personTimeZoneProvider;
 import '../sidebar/providers.dart';
 import '../thread/providers.dart';
 
@@ -80,6 +82,13 @@ class AgentSection extends ConsumerWidget {
         .value;
     final costs = ref.watch(threadCostsProvider(threadId.value)).value;
     final count = ref.watch(threadRunCountProvider(threadId.value)).value;
+    final l = AppLocalizations.of(context);
+    final format = L10nFormat(Localizations.localeOf(context));
+    final zone = ref.watch(personTimeZoneProvider);
+    final now = ref.watch(appPortsProvider).clock.now();
+    String at(DateTime t) =>
+        '${format.relativeDay(t, now: now, timeZone: zone)} '
+        '${format.time(t, timeZone: zone)}';
     return AgentSectionView(
       data: (
         name: name,
@@ -97,7 +106,23 @@ class AgentSection extends ConsumerWidget {
         contextPercent: context_,
         costs: costs,
         runs: count,
-        earlier: [for (final s in earlier) s.externalSessionRef ?? s.id],
+        // 09 9.3: reference, model, cost and time span of each earlier session; the cost is
+        // booked under the agent's backend policy (the end reason is not in the client model).
+        earlier: [
+          for (final s in earlier)
+            (
+              reference: s.externalSessionRef ?? s.id,
+              model: s.model,
+              cost: costOf(s.cost, info?.billingMode ?? BillingMode.unknown),
+              period: switch (s.endedAt) {
+                final end? => l.sessionAgentEarlierPeriod(
+                  at(s.createdAt),
+                  at(end),
+                ),
+                null => at(s.createdAt),
+              },
+            ),
+        ],
       ),
     );
   }
@@ -116,7 +141,15 @@ typedef AgentSectionData = ({
   double? contextPercent,
   List<ThreadCost>? costs,
   ({int count, bool more})? runs,
-  List<String> earlier,
+  List<EarlierSession> earlier,
+});
+
+/// An earlier agent session of the thread as the agent part shows it (09 9.3).
+typedef EarlierSession = ({
+  String reference,
+  String? model,
+  DsCost cost,
+  String period,
 });
 
 /// The agent part drawn from [data] (no provider; the goldens use it directly).
@@ -256,10 +289,30 @@ class AgentSectionView extends StatelessWidget {
                   .copyWith(color: colors.textPrimary),
             ),
           ),
-          for (final s in earlier)
+          for (final (i, s) in earlier.indexed)
             Padding(
+              key: ValueKey('session.agent.earlier.$i'),
               padding: const EdgeInsets.symmetric(vertical: DsSpace.s2),
-              child: Text(s, style: caption, overflow: TextOverflow.ellipsis),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.reference,
+                    style: caption,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Wrap(
+                    spacing: DsSpace.s8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (s.model case final model?)
+                        Text(model, style: caption),
+                      DsCostText(s.cost),
+                      Text(s.period, style: caption),
+                    ],
+                  ),
+                ],
+              ),
             ),
         ],
       ],

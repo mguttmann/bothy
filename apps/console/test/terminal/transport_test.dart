@@ -25,6 +25,7 @@ ConsoleTerminalApi _api(TestBrowser b) {
   return ConsoleTerminalApi(
     c.api,
     newIdempotencyKey: () => '0192f4a0-7b1c-7000-8000-00000000000${n++}',
+    closeReason: () => 'Ended in the web console',
   );
 }
 
@@ -79,7 +80,8 @@ void main() {
           .to('POST', '/api/v1/terminal/sessions/$terminalSessionId/close')
           .single;
       expect(close.headers['idempotency-key'], isNotEmpty);
-      expect((close.body! as Map)['reason'], isNotEmpty);
+      // AUD-PKG-Q15/A7: the reason the console gives, in its language.
+      expect((close.body! as Map)['reason'], 'Ended in the web console');
     });
 
     test('reads a session for its stored exit code (brief M4-38)', () async {

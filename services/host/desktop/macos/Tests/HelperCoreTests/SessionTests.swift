@@ -16,7 +16,140 @@ final class EnablementTests: XCTestCase {
                 "op": "hello", "enabled": false, "generation": 0, "os_account": "alex",
                 "permissions": ["capture": "granted", "input": "denied"],
                 "helper_version": "1.2.3", "signature": "development", "locked": false,
+                "stored_on": false,
             ])
+    }
+
+    // CU-T26, finding of 30.11. (decisions.d/FIX-CU-ENABLE-PROOF.md): any process of the account could
+    // write {"enabled": true} into the state file and restart the helper, which then started on.
+    func testStartIsOffWhateverTheStateFileSays() throws {
+        let rig = Rig(enabled: false, generation: 0, connect: false)
+        rig.store.state = EnablementState(enabled: true, generation: 5)
+        rig.controller.start()
+        rig.controller.channelOpened(rig.channel)
+        XCTAssertFalse(rig.controller.status.enabled)
+        XCTAssertEqual(rig.controller.status.generation, 5)
+        let hello = try XCTUnwrap(rig.channel.messages.first)
+        XCTAssertEqual(hello["enabled"], false)
+        XCTAssertEqual(hello["generation"], 5)
+        XCTAssertEqual(hello["stored_on"], true)
+        rig.show()
+        XCTAssertNil(rig.indicator.shownAgent, "nothing shows before the host service confirms")
+        XCTAssertEqual(rig.last, ["op": "state", "enabled": false])
+    }
+
+    func testHostEnableConfirmsAStoredSwitchOn() {
+        let rig = Rig(enabled: false, generation: 0, connect: false)
+        rig.store.state = EnablementState(enabled: true, generation: 5)
+        rig.controller.start()
+        rig.controller.channelOpened(rig.channel)
+        XCTAssertTrue(rig.host(["op": "enable", "generation": 5]))
+        XCTAssertTrue(rig.controller.status.enabled)
+        XCTAssertEqual(rig.last, ["op": "state", "enabled": true])
+        rig.show()
+        XCTAssertEqual(rig.indicator.shownAgent, "Builder")
+    }
+
+    func testADisableBeforeTheEnableWins() {
+        // A remote disable that overtakes the host service's enable after hello: the stored
+        // switch-on loses its proof, the enable is refused.
+        let rig = Rig(enabled: false, generation: 0, connect: false)
+        rig.store.state = EnablementState(enabled: true, generation: 5)
+        rig.controller.start()
+        rig.controller.channelOpened(rig.channel)
+        rig.host(["op": "disable", "generation": 5])
+        XCTAssertEqual(rig.store.state, EnablementState(enabled: false, generation: 5))
+        rig.host(["op": "enable", "generation": 5])
+        XCTAssertFalse(rig.controller.status.enabled)
+    }
+
+    func testADisableHoldsWhenTheFileCannotBeWritten() {
+        let rig = Rig(enabled: false, generation: 0, connect: false)
+        rig.store.state = EnablementState(enabled: true, generation: 5)
+        rig.controller.start()
+        rig.controller.channelOpened(rig.channel)
+        rig.store.failSave = true
+        rig.host(["op": "disable", "generation": 5])
+        rig.store.failSave = false
+        rig.host(["op": "enable", "generation": 5])
+        XCTAssertFalse(rig.controller.status.enabled)
+    }
+
+    func testARestoreNeverLowersTheGeneration() {
+        let rig = Rig(enabled: false, generation: 0, connect: false)
+        rig.store.state = EnablementState(enabled: true, generation: 5)
+        rig.controller.start()
+        rig.host(["op": "enable", "generation": 4])
+        XCTAssertFalse(rig.controller.status.enabled)
+        rig.host(["op": "enable", "generation": 6])
+        XCTAssertEqual(rig.store.state, EnablementState(enabled: true, generation: 6))
+    }
+
+    func testAClickAtTheLargestGenerationStaysOff() {
+        let rig = Rig(enabled: false, generation: Int.max)
+        rig.controller.toggleEnablementByClick()
+        XCTAssertFalse(rig.controller.status.enabled)
+    }
+
+    func testHostEnableAloneSwitchesNothingOn() {
+        // The state file says off (the person switched off): an enable of the host service, for
+        // example of a host service that was taken over, is refused.
+        let rig = Rig(enabled: false, generation: 2)
+        let count = rig.channel.messages.count
+        XCTAssertTrue(rig.host(["op": "enable", "generation": 3]))
+        XCTAssertFalse(rig.controller.status.enabled)
+        XCTAssertEqual(rig.store.saves, [])
+        XCTAssertEqual(rig.channel.messages.count, count)
+    }
+
+    func testAdministratorRequestSwitchesOn() {
+        let rig = Rig(enabled: false, generation: 2)
+        rig.store.grants = ["alex": 3, "sam": 9]
+        XCTAssertTrue(rig.host(["op": "enable", "generation": 9]), "another account's request")
+        XCTAssertFalse(rig.controller.status.enabled)
+        XCTAssertTrue(rig.host(["op": "enable", "generation": 3]))
+        XCTAssertTrue(rig.controller.status.enabled)
+        XCTAssertEqual(rig.store.saves, [EnablementState(enabled: true, generation: 3)])
+        XCTAssertEqual(rig.last, ["op": "state", "enabled": true, "generation": 3])
+    }
+
+    func testAdministratorRequestNotAboveTheStoredGenerationIsRefused() {
+        // Switched off at the machine after the request: the same request does not switch on again.
+        let rig = Rig(enabled: false, generation: 3)
+        rig.store.grants = ["alex": 3]
+        XCTAssertTrue(rig.host(["op": "enable", "generation": 3]))
+        XCTAssertFalse(rig.controller.status.enabled)
+    }
+
+    func testEnableWithoutGenerationIsAProtocolFault() {
+        let rig = Rig(enabled: false, generation: 0)
+        XCTAssertFalse(rig.host(["op": "enable"]))
+        XCTAssertFalse(rig.host(["op": "enable", "generation": -1]))
+    }
+
+    func testFileStoreReadsTheAdministratorsGrants() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("helper-grants-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let grants = base.appendingPathComponent("computer-enable.json")
+        let store = FileEnablementStore(folder: base.appendingPathComponent("state"), grantsPath: grants.path)
+        XCTAssertNil(store.adminGrant(account: "alex"), "no file")
+        try Data(
+            #"{"v":1,"accounts":{"alex":{"enabled":true,"generation":4},"sam":{"enabled":false,"generation":5},"kim":{"enabled":true,"generation":0}}}"#
+                .utf8
+        ).write(to: grants)
+        XCTAssertEqual(store.adminGrant(account: "alex"), 4)
+        XCTAssertNil(store.adminGrant(account: "sam"), "a request to switch off")
+        XCTAssertNil(store.adminGrant(account: "kim"), "generation 0")
+        XCTAssertNil(store.adminGrant(account: "robin"), "another account")
+        XCTAssertEqual(store.adminGrant(account: "ALEX"), 4, "names match without case")
+        try Data(
+            #"{"v":1,"accounts":{"Alex":{"enabled":true,"generation":1},"alex":{"enabled":false,"generation":2}}}"#.utf8
+        ).write(to: grants)
+        XCTAssertNil(store.adminGrant(account: "Alex"), "the later request of another spelling wins")
+        try Data(#"{"v":2,"accounts":{"alex":{"enabled":true,"generation":4}}}"#.utf8).write(to: grants)
+        XCTAssertNil(store.adminGrant(account: "alex"), "an unknown version")
     }
 
     func testSwitchOnByClickRaisesTheGenerationAndPersists() {
@@ -50,7 +183,8 @@ final class EnablementTests: XCTestCase {
         XCTAssertFalse(rig.tap.running)
         XCTAssertFalse(rig.waker.awake)
         XCTAssertEqual(rig.last, ["op": "state", "enabled": false])
-        // Only a click switches on again; the host has no op for it.
+        // Only a click switches on again; an enable of the host finds the file off.
+        rig.host(["op": "enable", "generation": 3])
         rig.show()
         XCTAssertNil(rig.indicator.shownAgent)
     }

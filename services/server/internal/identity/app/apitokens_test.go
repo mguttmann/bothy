@@ -59,6 +59,7 @@ func tokenAuth(t *testing.T, store *countingTokens) (*app.Authenticator, *tokenE
 	e := newTokenEnv(t)
 	d := newDPoPEnv(t, "pepper")
 	a, err := app.NewAuthenticator(app.Config{LastActiveGranularity: 5 * time.Minute, DevicePendingTTL: 24 * time.Hour}, app.AuthenticatorDeps{
+		Binding:      app.NoSessionBinding{},
 		AccessTokens: e.at, DPoP: d.v, Sessions: noSessions{}, APITokens: store, Pepper: tokenPepper, Clock: e.clk,
 		Log: slog.New(slog.DiscardHandler),
 	})
@@ -66,6 +67,21 @@ func tokenAuth(t *testing.T, store *countingTokens) (*app.Authenticator, *tokenE
 		t.Fatal(err)
 	}
 	return a, e
+}
+
+// TestNewAuthenticator_RequiresBinding: without a session binding the Authenticator refuses to
+// start (as NewSessions and NewConsole do), so no composition checks nothing by omission
+// (AUD-PKG-Q17-server-identity-authz-audit, #987); NoSessionBinding states it.
+func TestNewAuthenticator_RequiresBinding(t *testing.T) {
+	t.Parallel()
+	e := newTokenEnv(t)
+	d := newDPoPEnv(t, "pepper")
+	_, err := app.NewAuthenticator(app.Config{LastActiveGranularity: 5 * time.Minute, DevicePendingTTL: 24 * time.Hour}, app.AuthenticatorDeps{
+		AccessTokens: e.at, DPoP: d.v, Sessions: noSessions{}, APITokens: &countingTokens{}, Pepper: tokenPepper, Clock: e.clk,
+	})
+	if err == nil {
+		t.Error("NewAuthenticator without a binding")
+	}
 }
 
 // store puts a token of principal kind kind into c and returns its secret and record.

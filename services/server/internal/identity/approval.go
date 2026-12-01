@@ -5,6 +5,7 @@ package identity
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
@@ -13,8 +14,9 @@ import (
 // DeviceRevokeReason is devices.revoke_reason (docs/spec/03-data-model.md, 08 section 5.4).
 type DeviceRevokeReason string
 
-// The revocation reasons of an unconfirmed device (M1-38); M1-45 adds the reasons of active
-// devices.
+// The revocation reasons of devices.revoke_reason: those of an unconfirmed device (M1-38) and
+// those of the lifecycle use cases (M1-45, mirrored by domain.DeviceRevokeReason). The port holds
+// the full value set, so other modules name every reason of DeviceRevoked by its constant.
 const (
 	// DeviceRevokeVerificationFailed: the approving person typed a wrong verification code.
 	DeviceRevokeVerificationFailed DeviceRevokeReason = "verification_failed"
@@ -22,7 +24,26 @@ const (
 	DeviceRevokePendingExpired DeviceRevokeReason = "pending_expired"
 	// DeviceRevokePairingExpired: the paired device never collected its tokens.
 	DeviceRevokePairingExpired DeviceRevokeReason = "pairing_expired"
+	// DeviceRevokedBySelf: the person of the device revoked it.
+	DeviceRevokedBySelf DeviceRevokeReason = "revoked_by_self"
+	// DeviceRevokedByOwner: an owner revoked the device of another person.
+	DeviceRevokedByOwner DeviceRevokeReason = "revoked_by_owner"
+	// DeviceRevokeUserDisabled: the person of the device was disabled.
+	DeviceRevokeUserDisabled DeviceRevokeReason = "user_disabled"
+	// DeviceRevokeInactive: the device had no contact for auth.device_inactive_revoke_after.
+	DeviceRevokeInactive DeviceRevokeReason = "inactive"
 )
+
+// DeviceRevokeReasons returns every value of devices.revoke_reason.
+func DeviceRevokeReasons() []DeviceRevokeReason {
+	return []DeviceRevokeReason{
+		DeviceRevokeVerificationFailed, DeviceRevokePendingExpired, DeviceRevokePairingExpired, DeviceRevokedBySelf,
+		DeviceRevokedByOwner, DeviceRevokeUserDisabled, DeviceRevokeInactive,
+	}
+}
+
+// Valid reports whether r is one of DeviceRevokeReasons.
+func (r DeviceRevokeReason) Valid() bool { return slices.Contains(DeviceRevokeReasons(), r) }
 
 // DeviceRevoked is the in-transaction event of every revoked device (docs/spec/02-architecture.md
 // section 4.3): one per device, published in the unit of work that revokes it (device.approve

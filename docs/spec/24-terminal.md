@@ -2358,7 +2358,7 @@ check of rule 3a, the cursor report fix, the marks painter and the mouse selecti
 Web console (M6-18, ADR 0070): the console runs the same view with its own ports (15-client-architecture.md
 section 23.1): the browser WebSocket on the same origin, authenticated by the cookie of the upgrade
 with an `identify` without token; pinned host keys in IndexedDB of the origin (database
-`bothy.terminal.pins`), deleted at logout and on the clearing cookie; the step-up only by passkey
+`bothy.terminal.pins`), deleted at logout and when a `401` ends the session; the step-up only by passkey
 with `userVerification = required`, without a passkey a notice; no `HostEvents` (reload through
 REST). The view says that pinning in the browser does not protect against the server itself
 (section 5.1). Measured on 2026-10-21 by phase 3 of `make console-e2e` in headless Chromium 156
@@ -2385,11 +2385,13 @@ Every client shows: session list per host with state, reattach, fingerprint of t
 host, badge of the LLM login ("Personal", "Organization", "None"), remaining time until the
 maximum duration.
 
-Build state: the web console shows only the session its tab opened (detach, reattach and end
-while the tab lives); it has no session list and no remaining time yet. A session that a reload
-or a closed tab leaves behind runs on detached until it ends on the host: at the logout of the
-console, when the console session ends, or after `terminal.detach_grace`; the apps list and end
-it in the meantime.
+Web console: the page of a host lists the person's own sessions there that are not closed
+(`listTerminalSessions` when the page opens, no live update), also those a reload, a closed tab or
+another device left running, with start, "connected" or "detached since" and "Reattach"; a tap
+shows one detached with "Reattach" and "End", and its view shows the remaining time until the
+maximum duration. A session the console leaves detached runs on until it is reattached or ended,
+or ends on the host: at the logout of the console, when the console session ends, or after
+`terminal.detach_grace`.
 
 Tab life cycle in the apps (desktop on macOS and Windows, phone screen M8; FIX-terminal-session-lifecycle,
 `D-TSL-4` to `D-TSL-6`): "Sessions" lists the person's sessions on the host that are not closed

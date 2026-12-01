@@ -83,7 +83,10 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
 2. For each hosted agent the runner holds its own gateway connection with the hosted agent's
    token and the consumer `default`, its own cursor, channel cache, heartbeat and session state.
    State lives under `<runner.state_dir>/hosted/<agent_id>/` (mode `0700`): cursor, channel cache,
-   turn records and session records, never a token (3.3). Each hosted agent sends its own heartbeat
+   turn records and session records, never a token (3.3). Its recordings follow the retention of
+   09 18.2 "Recording": swept at start, once a day and after each of its turns, also after the
+   agent is no longer hosted; what is state (`usage.json`, the inbox) stays, because an agent
+   hosted again resumes its sessions (issue 1232). Each hosted agent sends its own heartbeat
    with its own `reported_tool_class` (3.1 item 3), the runner's `billing_modes_supported` and the
    capabilities of the runner except `hosts_agents`.
 3. Slots are shared: `runner.max_parallel_runs` bounds the turns of the runner's own agent and of
@@ -102,7 +105,10 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
    its record is removed when the thread and session locks are free, and stays for the next start
    while one is held (log code `adoption_lock_busy`). The server ends such a run as 09 5.5 says
    (`interrupted`, or `stale` while nothing serves the agent), so the next message in the thread
-   starts a new run. At an orderly stop the runner stops the connections of all hosted agents
+   starts a new run. This holds also for a record that keeps a decided end the server had not
+   stored when the runner ended (the resend of 09 18.9, issue 1230): the start does not repeat
+   that end for a hosted run, and the server ends the run as above
+   (`docs/decisions.d/AUD-PKG-Q19-runner.md`, AUD-Q19/1). At an orderly stop the runner stops the connections of all hosted agents
    together; each stops its turns as in 09 18.6, so the wait does not grow with the number of
    agents. This holds with `runner.turn_handover` too: a hosted turn is never handed over at a
    restart (09 18.19.3, D-AR-03-9), so an update of the runner ends the live answers of its
@@ -143,6 +149,11 @@ that this chapter names enter `docs/spec/actions.yaml`, `docs/api/openapi.yaml` 
    the audit details, decisions.d/A1-03.md D-A1-03-9) and returns the token once.
 2. **Keep.** The runner keeps the token in memory only, never in a file, a log, the turn record or
    the environment of a turn, and fetches a new one before `expires_at` and after its own restart.
+   It fetches the next one when a quarter of the token's lifetime is left; since the issue
+   closes the old token's connection (item 1) and with it the agent's running turns, a turn of
+   the agent that runs then postpones the fetch until no turn runs, at most until an eighth of
+   the lifetime is left (issue 1467); during each call that fetches the next token a new run
+   of the agent waits before it is admitted, and a failed call holds no run.
    Because the token is bound to the runner's DPoP key, a copy of it without that key connects to
    nothing.
 3. **Revoke.** All tokens of a hosted agent are revoked, and its connections closed with `4012`,
@@ -189,7 +200,7 @@ All limits are configuration values (section 14).
 | `mcp_servers[]` | `name`, `transport`, then per transport | at most `agents.definition.max_mcp_servers`; `name` matches `^[a-z0-9][a-z0-9-]{0,63}$`, unique |
 | `mcp_servers[]` with `transport = http` | `url`, optional `headers[]` | `url` is `https` with a host, without user information, fragment or `${`; `headers[]` each `name` and either `value` or `secret_ref` |
 | `mcp_servers[]` with `transport = stdio` | `command`, `package`, optional `args[]`, optional `env[]` | `command` is one of `agents.mcp_stdio_runners`; `package` is pinned as `name@version` with an exact version (no range, no tag); `args[]` strings, none starting with `-` before the package and none holding `${`; `env[]` each `name` matching `^[A-Z_][A-Z0-9_]*$`, not one of the names of 4.3 item 5, and either `value` or `secret_ref` |
-| `settings` | `model`, `tool_class_wish`, `allowed_tools[]`, `max_cost_usd_per_run` | `model` the pattern of `default_model` (09 2.2); `tool_class_wish` one of `chat`, `scoped`, `host`; `allowed_tools[]` tool names (built-in names or `mcp__<server>__<tool>` of a listed server), distinct, none starting with `-`, at most `agents.definition.max_allowed_tools`; `max_cost_usd_per_run` a decimal above zero and at most `agents.definition.max_cost_usd_per_run` |
+| `settings` | `model`, `tool_class_wish`, `allowed_tools[]`, `max_cost_usd_per_run` | `model` the pattern of `default_model` (09 2.2), optionally followed by the CLI's selector in square brackets of the same characters (such as `claude-opus-5-5[1m]`, which `runner.default_model` may use too, 09 18.2 and D-RUNNER-CLI-PIN-3; the runner passes the value to `--model` unchanged and reports the model name without the selector); `tool_class_wish` one of `chat`, `scoped`, `host`; `allowed_tools[]` tool names (built-in names or `mcp__<server>__<tool>` of a listed server), distinct, none starting with `-`, at most `agents.definition.max_allowed_tools`; `max_cost_usd_per_run` a decimal above zero and at most `agents.definition.max_cost_usd_per_run` |
 | `origin` | `kind`, optional `template_slug`, `template_version` | `kind` one of `template`, `interview`, `manual`; display only |
 
 A `secret_ref` names a key in the secret provider of the hosting runner (16, the `secret_ref`
@@ -523,7 +534,8 @@ byte-equal to the fixtures, also for a channel with bindings of both forms (BA-T
    answer that reaches a surface of 5.5 (a frontmatter, an inline shell form or an `@` import
    outside the folder), carries a text that is no display text or pairs `kind` with a missing or
    the other member is refused as a whole with `400` to the builder and the fallback
-   `builder_invalid` for the person. A member outside the answer schema, the remaining surface of
+   `builder_invalid` for the person; its costs, when they pass their own checks, still go into
+   the audit entry of item 5 (issue 842). A member outside the answer schema, the remaining surface of
    5.5, never gets that far: the request validation of the API refuses it with `400`, and the
    request stays open until `expires_at`. It stores nothing of the interview;
    the answer shows the cost as an estimate like the search assistant (D-IS-8) and books no cost
@@ -558,9 +570,12 @@ it is the agent of `agents.builder_agent_id`:
    the answer schema has no member for settings files, hooks, permission rules, commands,
    subagents or plugin parts (4.3 item 1). The history and the catalogue follow as a data block
    marked as untrusted content.
-3. The runner parses the last JSON object of the reply, checks it against the answer schema and
-   the rules of 4.3 with its own copy, and sends nothing for an answer that fails; the request then
-   falls back on the server.
+3. The runner parses the last JSON object of the reply and checks it against the answer schema and
+   the rules of 4.3 with its own copy. It sends nothing for an answer that fails the answer schema
+   (the request then falls back on the server with `builder_timeout`); an answer that fits the
+   schema and breaks only the rules is sent with its costs, so the server decides at once by
+   item 3 of 6.1: the draft with its field errors for the person, or `builder_invalid`
+   (issue 842).
 4. The builder writes no file and holds no tool (D-A1-13).
 
 ### 6.3 Questions

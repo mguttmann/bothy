@@ -3,19 +3,28 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import contextlib
 import hashlib
+import itertools
 import json
 import os
+import time
 from pathlib import Path
+from types import SimpleNamespace
+from uuid import UUID, uuid4
 
+import pytest
 from bothy_sdk.uploads import content_digest
 
+from claude_code_runner import reply_upload
 from claude_code_runner.reply_attachments import (
     DEFAULT_DENIED_PATTERNS,
     ROOT_NAMES,
     Candidate,
     DeniedPatterns,
+    Limits,
     Outcome,
     Rejection,
     allowed_roots,
@@ -203,3 +212,62 @@ def test_record_roundtrip(tmp_path: Path) -> None:
     assert AttachmentSetRecord.load(tmp_path / "missing.json") is None
     (tmp_path / "broken.json").write_text("{")
     assert AttachmentSetRecord.load(tmp_path / "broken.json") is None
+
+
+@pytest.mark.anyio
+async def test_staging_a_large_attachment_never_blocks_the_event_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Issue 1231: the copy and the hash of a reply attachment (up to file.max_upload_bytes) ran
+    # on the event loop, so the streams and heartbeats of every other run stood still. A ticker
+    # like the heartbeat keeps ticking while a large file is staged; the copy is slowed down so
+    # it takes long on every machine.
+    data = os.urandom(8 * 1024 * 1024)
+    _candidate(tmp_path, "big.bin", data)
+    real_copy = reply_upload._copy
+
+    def slow_copy(c: Candidate, target: Path, max_bytes: int) -> tuple[int, str] | None:
+        time.sleep(0.4)
+        return real_copy(c, target, max_bytes)
+
+    async def limits(_ctx: object) -> Limits:
+        return Limits(10, 1 << 30)
+
+    monkeypatch.setattr(reply_upload, "_copy", slow_copy)
+    monkeypatch.setattr(reply_upload, "_limits", limits)
+    config = SimpleNamespace(
+        state_dir=tmp_path / "state",
+        projects_root=tmp_path / "projects",
+        attach_allowed_roots=ROOT_NAMES,
+        attach_denied_patterns=DEFAULT_DENIED_PATTERNS,
+    )
+    ctx = SimpleNamespace(
+        config=config,
+        run_id=UUID(RUN),
+        thread_id=uuid4(),
+        session_ref="0192d3a0-0000-7000-8000-00000000c001",
+        cwd=tmp_path / "projects" / "website",
+        ids={},
+    )
+    ticks: list[float] = []
+
+    async def ticker() -> None:
+        while True:
+            ticks.append(time.monotonic())
+            await asyncio.sleep(0.01)
+
+    task = asyncio.ensure_future(ticker())
+    await asyncio.sleep(0.02)
+    start = time.monotonic()
+    record = await reply_upload._prepare(ctx, ["big.bin"], 1, uuid4())  # type: ignore[arg-type]
+    took = time.monotonic() - start
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    assert [f.size for f in record.files] == [len(data)]
+    assert record.files[0].sha256 == hashlib.sha256(data).hexdigest()
+    during = [t for t in ticks if t >= start]
+    gaps = [b - a for a, b in itertools.pairwise([start, *during])]
+    assert took >= 0.4
+    assert len(during) >= 5, "the loop stood still while the file was staged"
+    assert max(gaps) < 0.3

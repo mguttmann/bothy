@@ -59,8 +59,10 @@ type Cursors interface {
 type AdminDeps struct {
 	// UoW runs every use case; its registry holds the rights hooks.
 	UoW txn.UnitOfWork
-	// Authorizer decides every call before any write.
-	Authorizer authorize.Authorizer
+	// Authorizer decides every call before any write; it also gives the list use cases the
+	// owner role and the manage scope of the caller (AdminScope) and is the engine that
+	// access.explain, access.preview, access.view_as and the hint lists compute with (M1-49).
+	Authorizer *Authorizer
 	// Store reads and writes groups, memberships and grants.
 	Store Store
 	// Principals and Structure check subjects and targets.
@@ -68,25 +70,19 @@ type AdminDeps struct {
 	Structure  authz.StructureSource
 	// Hosts checks host targets (M2-39); nil means a world without hosts.
 	Hosts authz.HostSource
-	// Rights names the members of a group as affected (RightsHook).
-	Rights authz.RightsChanges
+	// Rights is the rights hook of authz: it names the members of a group as affected and
+	// computes the views of access.preview.
+	Rights *RightsHook
 	// Audit writes the allow entries inside the transaction.
 	Audit auditing.Recorder
 	// Clock gives the time of the writes.
 	Clock clock.Clock
 	// Events appends grant.changed and group.changed in the unit of work (M1-48).
 	Events eventlog.Appender
-	// Scopes gives the list use cases the owner role and the manage scope of the caller.
-	Scopes AdminScoper
 	// Cursors encodes the cursors of the lists.
 	Cursors Cursors
 	// Config holds the group limits and the page sizes.
 	Config AdminConfig
-	// Engine and Hook are the Authorizer and the rights hook of authz that access.explain,
-	// access.preview and access.view_as compute with (M1-49); nil takes Authorizer and Rights
-	// when they are these types. Without them those three use cases fail with kind internal.
-	Engine *Authorizer
-	Hook   *RightsHook
 	// Views stores the view of startViewAs called from a console session (M6-01, AUD-Q11/26); nil
 	// refuses that call with kind internal, so a started console view is never only a snapshot.
 	Views authz.ConsoleViews
@@ -109,11 +105,11 @@ type AdminService struct {
 // Compile-time check: AdminService is the incoming port.
 var _ authz.Admin = (*AdminService)(nil)
 
-// NewAdminService returns the service. Errors: a nil dependency, a page size default below 1 or
-// above the maximum.
+// NewAdminService returns the service. Errors: a nil dependency (Hosts, Views, Resolver, Agents
+// and Tokens may be nil), a page size default below 1 or above the maximum.
 func NewAdminService(d AdminDeps) (*AdminService, error) {
 	if d.UoW == nil || d.Authorizer == nil || d.Store == nil || d.Principals == nil || d.Structure == nil ||
-		d.Rights == nil || d.Audit == nil || d.Clock == nil || d.Events == nil || d.Scopes == nil || d.Cursors == nil {
+		d.Rights == nil || d.Audit == nil || d.Clock == nil || d.Events == nil || d.Cursors == nil {
 		return nil, errors.New("authz: NewAdminService needs every dependency")
 	}
 	if d.Config.PageSizeDefault < 1 || d.Config.PageSizeMax < d.Config.PageSizeDefault {
