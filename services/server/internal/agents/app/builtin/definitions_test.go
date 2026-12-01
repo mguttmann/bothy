@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package records_test
+package builtin_test
 
 import (
 	"context"
@@ -104,26 +104,26 @@ func TestPutDefinition_Versions(t *testing.T) {
 	owner := w.person("owner", true)
 	a := w.builtin(owner, "writer")
 
-	v1, err := w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "First "+canary)})
+	v1, err := w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "First "+canary)})
 	if err != nil || v1.Version != 1 || v1.OriginKind != "manual" || v1.CreatedBy != owner.ID || !strings.Contains(string(v1.Definition), "First") {
 		t.Fatalf("first put %+v, %v", v1, err)
 	}
 	if got := w.text(`SELECT version::text FROM agents WHERE principal_id = $1`, a.ID.String()); got != "2" {
 		t.Fatalf("agents.version after the first put %s, want 2", got)
 	}
-	_, err = w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Second")})
+	_, err = w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Second")})
 	wantCode(t, err, errs.CodePreconditionRequired)
 
-	v2, err := w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Second"), IfMatch: match(1)})
+	v2, err := w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Second"), IfMatch: match(1)})
 	if err != nil || v2.Version != 2 {
 		t.Fatalf("second put %+v, %v", v2, err)
 	}
-	_, err = w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Third"), IfMatch: match(1)})
+	_, err = w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Third"), IfMatch: match(1)})
 	wantCode(t, err, errs.CodeVersionConflict)
 	if e, _ := errs.As(err); e.Current == nil || !strings.Contains(mustMarshal(t, e.Current), `"version":2`) {
 		t.Fatalf("412 current %v", mustMarshal(t, e.Current))
 	}
-	same, err := w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Second"), IfMatch: match(2)})
+	same, err := w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "Second"), IfMatch: match(2)})
 	if err != nil || same.Version != 2 {
 		t.Fatalf("equal put %+v, %v", same, err)
 	}
@@ -189,7 +189,7 @@ func TestPutDefinition_Refusals(t *testing.T) {
 		"mcp_servers": []any{stdioServer}, "settings": map[string]any{"tool_class_wish": "chat", "hooks": map[string]any{}},
 		"origin": map[string]any{"kind": "manual"},
 	})
-	_, err := w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: bad})
+	_, err := w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: bad})
 	wantCode(t, err, errs.CodeValidationFailed)
 	e, _ := errs.As(err)
 	var got []string
@@ -212,19 +212,19 @@ func TestPutDefinition_Refusals(t *testing.T) {
 	}
 
 	other := w.create(owner, "other")
-	_, err = w.svc.PutDefinition(ctx, owner, other.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
+	_, err = w.defs.PutDefinition(ctx, owner, other.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
 	wantReason(t, err, errs.CodeConflict, "not_a_builtin_agent")
 
-	_, err = w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x"), IfMatch: match(1)})
+	_, err = w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x"), IfMatch: match(1)})
 	wantCode(t, err, errs.CodeVersionConflict)
 
 	// Alex cannot read the agent, so the refusal answers like an unknown agent (R-AZ-01).
-	_, err = w.svc.PutDefinition(ctx, alex, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
+	_, err = w.defs.PutDefinition(ctx, alex, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
 	wantCode(t, err, errs.CodeNotFound)
 	if d := w.denials("agent.update", a.ID); len(d) != 1 || d[0] == "" {
 		t.Fatalf("deny entries %v", d)
 	}
-	_, err = w.svc.PutDefinition(ctx, owner, ids.New(), agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
+	_, err = w.defs.PutDefinition(ctx, owner, ids.New(), agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
 	wantCode(t, err, errs.CodeNotFound)
 	if n := w.count(`SELECT count(*) FROM agent_definitions`); n != 0 {
 		t.Fatalf("%d rows stored after the refusals", n)
@@ -239,7 +239,7 @@ func TestPutDefinition_StaleStepUp(t *testing.T) {
 	a := w.builtin(owner, "writer")
 	stale := owner
 	stale.StepUpAt = start.Add(-time.Hour)
-	_, err := w.svc.PutDefinition(context.Background(), stale, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
+	_, err := w.defs.PutDefinition(context.Background(), stale, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x")})
 	wantCode(t, err, errs.CodeStepUpRequired)
 }
 
@@ -260,56 +260,56 @@ func TestGetDefinition(t *testing.T) {
 		if i > 0 {
 			cmd.IfMatch = match(int64(i))
 		}
-		if _, err := w.svc.PutDefinition(ctx, owner, a.ID, cmd); err != nil {
+		if _, err := w.defs.PutDefinition(ctx, owner, a.ID, cmd); err != nil {
 			t.Fatal(err)
 		}
 	}
-	cur, err := w.svc.GetDefinition(ctx, owner, a.ID, 0)
+	cur, err := w.defs.GetDefinition(ctx, owner, a.ID, 0)
 	if err != nil || cur.Version != 3 || !strings.Contains(string(cur.Definition), `"three"`) {
 		t.Fatalf("current %+v, %v", cur, err)
 	}
-	old, err := w.svc.GetDefinition(ctx, owner, a.ID, 1)
+	old, err := w.defs.GetDefinition(ctx, owner, a.ID, 1)
 	if err != nil || old.Version != 1 || !strings.Contains(string(old.Definition), `"one"`) {
 		t.Fatalf("version 1 %+v, %v", old, err)
 	}
-	_, err = w.svc.GetDefinition(ctx, owner, a.ID, 9)
+	_, err = w.defs.GetDefinition(ctx, owner, a.ID, 9)
 	wantCode(t, err, errs.CodeNotFound)
 
 	self := w.agentActor(a.ID)
-	mine, err := w.svc.GetDefinition(ctx, self, a.ID, 0)
+	mine, err := w.defs.GetDefinition(ctx, self, a.ID, 0)
 	if err != nil || mine.Version != 3 {
 		t.Fatalf("agent-self %+v, %v", mine, err)
 	}
-	_, err = w.svc.GetDefinition(ctx, self, a.ID, 1)
+	_, err = w.defs.GetDefinition(ctx, self, a.ID, 1)
 	wantCode(t, err, errs.CodeNotFound)
-	_, err = w.svc.GetDefinition(ctx, w.agentActor(empty.ID), a.ID, 0)
+	_, err = w.defs.GetDefinition(ctx, w.agentActor(empty.ID), a.ID, 0)
 	wantCode(t, err, errs.CodeNotFound)
-	_, err = w.svc.GetDefinition(ctx, alex, a.ID, 0)
+	_, err = w.defs.GetDefinition(ctx, alex, a.ID, 0)
 	if e, ok := errs.As(err); !ok || (e.PublicCode() != errs.CodeNotFound && e.PublicCode() != errs.CodeForbidden) {
 		t.Fatalf("a person who is no owner: %v", err)
 	}
 	for _, id := range []ids.ID{empty.ID, plain.ID} {
-		_, err = w.svc.GetDefinition(ctx, owner, id, 0)
+		_, err = w.defs.GetDefinition(ctx, owner, id, 0)
 		wantCode(t, err, errs.CodeNotFound)
 	}
 
-	page, err := w.svc.ListDefinitionVersions(ctx, owner, a.ID, agents.Page{})
+	page, err := w.defs.ListDefinitionVersions(ctx, owner, a.ID, agents.Page{})
 	if err != nil || len(page.Items) != 2 || page.Items[0].Version != 3 || page.Items[1].Version != 2 || page.NextCursor == "" ||
 		page.Items[0].Definition != nil {
 		t.Fatalf("first page %+v, %v", page, err)
 	}
-	next, err := w.svc.ListDefinitionVersions(ctx, owner, a.ID, agents.Page{Cursor: page.NextCursor})
+	next, err := w.defs.ListDefinitionVersions(ctx, owner, a.ID, agents.Page{Cursor: page.NextCursor})
 	if err != nil || len(next.Items) != 1 || next.Items[0].Version != 1 || next.NextCursor != "" {
 		t.Fatalf("second page %+v, %v", next, err)
 	}
-	_, err = w.svc.ListDefinitionVersions(ctx, alex, a.ID, agents.Page{Cursor: page.NextCursor})
+	_, err = w.defs.ListDefinitionVersions(ctx, alex, a.ID, agents.Page{Cursor: page.NextCursor})
 	if err == nil {
 		t.Fatal("a person who is no owner lists the versions")
 	}
-	if none, err := w.svc.ListDefinitionVersions(ctx, owner, empty.ID, agents.Page{}); err != nil || len(none.Items) != 0 {
+	if none, err := w.defs.ListDefinitionVersions(ctx, owner, empty.ID, agents.Page{}); err != nil || len(none.Items) != 0 {
 		t.Fatalf("empty list %+v, %v", none, err)
 	}
-	_, err = w.svc.ListDefinitionVersions(ctx, owner, plain.ID, agents.Page{})
+	_, err = w.defs.ListDefinitionVersions(ctx, owner, plain.ID, agents.Page{})
 	wantCode(t, err, errs.CodeNotFound)
 }
 
@@ -326,7 +326,7 @@ func TestSetToolClass_DefinitionNeedsHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x", stdioServer)}); err != nil {
+	if _, err := w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x", stdioServer)}); err != nil {
 		t.Fatal(err)
 	}
 	version := got.Version + 1
@@ -340,7 +340,7 @@ func TestSetToolClass_DefinitionNeedsHost(t *testing.T) {
 	if c := w.text(`SELECT tool_class FROM agents WHERE principal_id = $1`, a.ID.String()); c != "host" {
 		t.Fatalf("class %s after the refusal", c)
 	}
-	if _, err := w.svc.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x"), IfMatch: match(1)}); err != nil {
+	if _, err := w.defs.PutDefinition(ctx, owner, a.ID, agents.PutDefinitionCmd{Definition: defJSON(t, "x"), IfMatch: match(1)}); err != nil {
 		t.Fatal(err)
 	}
 	lowered, err := w.svc.SetToolClass(ctx, owner, a.ID, agents.ToolClassCmd{ToolClass: agents.ToolScoped, Reason: "Lower", IfMatch: match(version + 1)})

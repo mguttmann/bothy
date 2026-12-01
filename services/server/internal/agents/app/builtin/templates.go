@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package records
+package builtin
 
 import (
 	"context"
@@ -46,7 +46,7 @@ func (s *TemplateService) ListTemplates(ctx context.Context, a actor.Actor) ([]a
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.az.Authorize(ctx, a, authorize.ActionAgentTemplatesRead, instanceResource)
+	d, err := s.az.Authorize(ctx, a, authorize.ActionAgentTemplatesRead, kit.InstanceResource)
 	if err != nil {
 		return nil, err
 	}

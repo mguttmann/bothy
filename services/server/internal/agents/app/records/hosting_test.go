@@ -25,6 +25,16 @@ const (
 	otherJKT = "OTHERotherOTHERotherOTHERotherOTHERotherOT1"
 )
 
+// count runs a counting query as the database owner.
+func (w *world) count(query string, args ...any) int {
+	w.t.Helper()
+	var n int
+	if err := w.owner.QueryRow(context.Background(), query, args...).Scan(&n); err != nil {
+		w.t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
 // runner creates a Claude Code runner as o; a ceiling other than "" is stored as the capability
 // hosts_agents of its last heartbeat, with both billing modes supported.
 func (w *world) runner(o actor.Actor, handle, ceiling string) agents.Agent {

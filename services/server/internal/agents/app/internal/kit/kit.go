@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
+	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
@@ -89,3 +90,20 @@ const LogKeyErrorType = "error.type"
 
 // ResourceAgent is the resource kind of an agent in audit entries and events (05 section 4.10).
 const ResourceAgent = "agent"
+
+// ResourceInstance is the resource kind of the instance in audit entries (agent.create, the
+// interview).
+const ResourceInstance = "instance"
+
+// InstanceResource is the resource of the instance-wide actions (agent.create,
+// agent.billing_mode.set_all, agent.templates.read).
+var InstanceResource = authorize.Resource{Kind: authorize.ResourceInstance}
+
+// Codes converts field names into audit codes.
+func Codes(names []string) auditing.Value {
+	vs := make([]auditing.Value, 0, len(names))
+	for _, n := range names {
+		vs = append(vs, auditing.Code(n))
+	}
+	return auditing.List(vs...)
+}

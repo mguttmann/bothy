@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package records_test
+package builtin_test
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/builtin"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/interview"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -74,7 +74,7 @@ func (c catalogueOf) InterviewCatalogue(context.Context) ([]interview.CatalogueE
 // interviewWorld is a world with an interviewer, its builder agent, an owner and the log.
 type interviewWorld struct {
 	*world
-	iv      *records.Interviewer
+	iv      *builtin.Interviewer
 	relay   *builderRelay
 	timer   *interviewTimer
 	builder agents.Agent
@@ -95,11 +95,11 @@ func newInterviewWorld(t *testing.T, noBuilder bool, payloadMax int) *interviewW
 	w := &interviewWorld{world: newWorld(t), relay: &builderRelay{}, timer: &interviewTimer{fire: make(chan time.Time, 1)}, log: &bytes.Buffer{}}
 	w.alex = w.person("alex", true)
 	w.builder = w.create(w.alex, "builder")
-	cfg := records.InterviewConfig{Timeout: 90 * time.Second, MaxTurns: 4, AnswerMaxChars: 40, PayloadMax: payloadMax}
+	cfg := builtin.InterviewConfig{Timeout: 90 * time.Second, MaxTurns: 4, AnswerMaxChars: 40, PayloadMax: payloadMax}
 	if !noBuilder {
 		cfg.BuilderAgentID = w.builder.ID.String()
 	}
-	iv, err := records.NewInterviewer(cfg, records.InterviewDeps{
+	iv, err := builtin.NewInterviewer(cfg, builtin.InterviewDeps{
 		Authorizer: w.az, UoW: w.uow, Audit: w.rec, Clock: w.clk, Log: slog.New(slog.NewJSONHandler(w.log, nil)),
 		Limits: testConfig().DefinitionLimits(), Catalogue: filesCatalogue,
 	})

@@ -11,6 +11,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
+	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
@@ -520,4 +521,34 @@ func uniqueSorted(list []ids.ID) []ids.ID {
 	out := slices.Clone(list)
 	slices.SortFunc(out, func(a, b ids.ID) int { return bytes.Compare(a[:], b[:]) })
 	return slices.Compact(out)
+}
+
+// reasonNeedsHost is the reason of the refusal of needsHost.
+const reasonNeedsHost = "definition_needs_host"
+
+// needsHost is the check of agent.tool_class.set (26 4.4 item 5, R-BA-06): a class below host
+// while the current definition of rec has a stdio MCP server is refused with 409 conflict, reason
+// definition_needs_host, and an audit deny that survives the rollback.
+func (s *Service) needsHost(ctx context.Context, rec domain.Agent, target domain.ToolClass) error {
+	if !definition.ToolClass(target).Below(definition.Host) || rec.AdapterKind != agents.AdapterKindBuiltin {
+		return nil
+	}
+	row, found, err := s.d.Definitions.CurrentDefinition(ctx, rec.ID)
+	if err != nil || !found {
+		return err
+	}
+	def, err := definition.Decode(row.Definition)
+	if err != nil {
+		return errs.Wrap(errs.CodeInternalError, err, "agents: a stored definition outside its schema")
+	}
+	if !def.NeedsHost() {
+		return nil
+	}
+	if err := s.d.Audit.RecordDenial(ctx, auditing.Entry{
+		Action: string(authorize.ActionAgentToolClassSet), Decision: auditing.DecisionDeny, Reason: auditing.ReasonDefinitionNeedsHost,
+		ResourceKind: resourceAgent, ResourceID: rec.ID, Attrs: auditing.Attrs{attrToToolClass: auditing.Code(string(target))},
+	}); err != nil {
+		return err
+	}
+	return errs.New(errs.CodeConflict, "the definition has a stdio MCP server, which needs the tool class host").WithReason(reasonNeedsHost)
 }

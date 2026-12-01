@@ -16,7 +16,7 @@ import (
 )
 
 // instanceResource is the resource of agent.create and agent.billing_mode.set_all.
-var instanceResource = authorize.Resource{Kind: authorize.ResourceInstance}
+var instanceResource = kit.InstanceResource
 
 // Create implements agents.Agents. A first unit authorizes agent.create once (owner, step-up)
 // and validates the body, a built-in agent's hosting runner included (26 3.1 item 2), so a
@@ -157,7 +157,7 @@ func (s *Service) update(ctx context.Context, a actor.Actor, id ids.ID, cmd agen
 	if rec.Version == version {
 		rec.Bump()
 	}
-	return s.changedAndEmit(ctx, authorize.ActionAgentUpdate, rec, auditing.Attrs{attrChangedFields: codes(changed)})
+	return s.changedAndEmit(ctx, authorize.ActionAgentUpdate, rec, auditing.Attrs{attrChangedFields: kit.Codes(changed)})
 }
 
 // rename changes the display name through identity when name is given and returns

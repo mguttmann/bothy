@@ -77,6 +77,14 @@ type DefinitionStore interface {
 	DefinitionVersions(ctx context.Context, agentID ids.ID, before int64, limit int) ([]DefinitionRow, error)
 }
 
+// DefinitionReader is the part of DefinitionStore the records read: the check of
+// agent.tool_class.set reads the current definition of a built-in agent (R-BA-06).
+type DefinitionReader interface {
+	// CurrentDefinition returns the row with the highest version of agentID; found is false when
+	// the agent has none.
+	CurrentDefinition(ctx context.Context, agentID ids.ID) (row DefinitionRow, found bool, err error)
+}
+
 // Cursors is the outgoing port that encodes and checks the opaque cursors of listAgents
 // (implemented by adapters/httpapi with platform/httpserver).
 type Cursors interface {

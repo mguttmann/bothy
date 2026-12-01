@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package records
+package builtin
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/interview"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -241,7 +242,7 @@ func (iv *Interviewer) ask(ctx context.Context, turns []interview.Turn, wantDraf
 	iv.open[reqID] = e
 	iv.mu.Unlock()
 	ev := eventlog.EphemeralEvent{
-		Type: string(authorize.EventAgentInterviewRequested), SchemaVersion: 1, Resource: eventlog.ResourceRef{Kind: resourceAgent, ID: iv.builder},
+		Type: string(authorize.EventAgentInterviewRequested), SchemaVersion: 1, Resource: eventlog.ResourceRef{Kind: kit.ResourceAgent, ID: iv.builder},
 		Audience: iv.builder, OccurredAt: now, Payload: json.RawMessage(payload),
 	}
 	sent, err := box.relay.AskBuilder(ctx, iv.builder, ev)
@@ -324,7 +325,7 @@ func (iv *Interviewer) record(ctx context.Context, p actor.Actor, out outcome, t
 	ctx = actor.WithActor(ctx, p)
 	if err := iv.d.UoW.Do(ctx, func(ctx context.Context) error {
 		return iv.d.Audit.Record(ctx, auditing.Entry{
-			Action: string(authorize.ActionAgentInterview), Decision: auditing.DecisionAllow, ResourceKind: resourceInstance, Attrs: attrs,
+			Action: string(authorize.ActionAgentInterview), Decision: auditing.DecisionAllow, ResourceKind: kit.ResourceInstance, Attrs: attrs,
 		})
 	}); err != nil {
 		return err

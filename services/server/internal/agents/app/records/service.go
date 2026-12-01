@@ -76,8 +76,9 @@ func (c Config) DefinitionLimits() definition.Limits {
 type Deps struct {
 	// Store reads and writes the agents records.
 	Store Store
-	// Definitions reads and inserts the versions of the definitions of built-in agents (A1-02).
-	Definitions DefinitionStore
+	// Definitions reads the current definition of a built-in agent for the check of
+	// agent.tool_class.set (A1-02, R-BA-06).
+	Definitions DefinitionReader
 	// Principals creates the agent principal and changes its status and display name.
 	Principals identity.PrincipalWriter
 	// Directory reads principals and checks credential holders.
@@ -163,7 +164,7 @@ func New(cfg Config, d Deps) (*Service, error) {
 // Values of the audit entries and of agent.updated (05 sections 4.10 and 6, 10 section 14).
 const (
 	resourceAgent    = kit.ResourceAgent
-	resourceInstance = "instance"
+	resourceInstance = kit.ResourceInstance
 	eventUpdated     = "agent.updated"
 	receiveRead      = "agent.read"
 
@@ -415,15 +416,6 @@ func rightsChange(act authorize.Action, res txn.Ref, list ...ids.ID) txn.Option 
 // agentRef is the deny resource of a change of one agent.
 func agentRef(id ids.ID) txn.Ref { return txn.Ref{Kind: resourceAgent, ID: id} }
 
-// codes converts field names into audit codes.
-func codes(names []string) auditing.Value {
-	vs := make([]auditing.Value, 0, len(names))
-	for _, n := range names {
-		vs = append(vs, auditing.Code(n))
-	}
-	return auditing.List(vs...)
-}
-
 // presenceChanged tells the tracker after a committed change of the configured values or the
 // status of the agent out (M2-20 note 13) and shows the reassessed presence in out. A failure
 // only logs: the change is committed, and the next heartbeat reads the values again.
@@ -451,3 +443,22 @@ func (s *Service) notifyPresence(ctx context.Context, list []ids.ID) {
 // from then on getAgent and listAgents show its presence and the changes of the configured values
 // notify it.
 func (s *Service) BindPresence(t PresenceView) { s.d.Presence = t }
+
+// Load reads the record id and authorizes act on it before it answers a missing agent (builtin.Records).
+func (s *Service) Load(ctx context.Context, a actor.Actor, act authorize.Action, id ids.ID) (domain.Agent, error) {
+	return s.load(ctx, a, act, id)
+}
+
+// Lock locks the record id inside the unit of work of ctx (builtin.Records).
+func (s *Service) Lock(ctx context.Context, id ids.ID) (domain.Agent, error) { return s.lock(ctx, id) }
+
+// NoChange records a call of act without effect on id (builtin.Records).
+func (s *Service) NoChange(ctx context.Context, act authorize.Action, id ids.ID, reason string) error {
+	return s.noChange(ctx, act, id, reason)
+}
+
+// SaveAndAnnounce stores rec, records the allow entry of act with attrs and appends agent.updated
+// inside the unit of work of ctx (builtin.Records).
+func (s *Service) SaveAndAnnounce(ctx context.Context, act authorize.Action, rec domain.Agent, attrs auditing.Attrs) (agents.Agent, error) {
+	return s.changedAndEmit(ctx, act, rec, attrs)
+}
