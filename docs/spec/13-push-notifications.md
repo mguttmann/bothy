@@ -656,8 +656,8 @@ same rule with the thread and the message of its own arguments.
 A failed read of the preview fields on that node cannot be run again, because a signal is at most
 once: the hint goes out with its IDs, and one log record names the failure without a name or a
 text. That holds for the preview fields only: when the node cannot read the place of the thread
-for the scope of the event, the hint is lost as before, with the log record
-`gateway signal not applied`.
+for the scope of the event, the hint is lost with the log record `gateway signal not applied`;
+a hint of a kind with a fallback push then comes as its push (4.7).
 
 ### 6.4 Preview endpoint and preview token
 

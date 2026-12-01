@@ -32,6 +32,12 @@ final class DesktopNotifications {
   final Stream<String> targets;
 }
 
+/// Whether the app reports a hint it showed to the push runner (13 4.7): only while the sync
+/// engine acknowledged it too, so the desktop always and a phone only in the foreground. A phone
+/// in the background did not acknowledge the hint, and its fallback push must still show.
+bool reportsShownHints({required bool phone, required AppActivity activity}) =>
+    !phone || activity == AppActivity.foreground;
+
 /// The banners of the phone app, or null on the desktop: a phone is connected only while it is
 /// in front, so it shows the hints of the gateway inside the app instead of as notifications
 /// of the system (13 4.6 item 1; docs/decisions.d/AUD-client-app-01.md). The app widget lays
@@ -85,9 +91,20 @@ DesktopNotifications desktopNotifications(Ref ref) {
     // 15 16.1: the notable steps go to the local diagnostic log, without content.
     log: ports.diagnostics.sink('notifications'),
     // 13 4.7: the fallback push of a hint the app showed itself shows no second notification.
-    onShown: (n) => unawaited(
-      ref.read(pushPlatformProvider)?.hintShown(n.nid) ?? Future<void>.value(),
-    ),
+    // Only while the engine acknowledges too (desktop always, phone in front): a phone in the
+    // background did not acknowledge, so its push must still show.
+    onShown: (n) {
+      if (!reportsShownHints(
+        phone: ports.formFactor.isPhone,
+        activity: ports.lifecycle.current,
+      )) {
+        return;
+      }
+      unawaited(
+        ref.read(pushPlatformProvider)?.hintShown(n.nid) ??
+            Future<void>.value(),
+      );
+    },
   );
   final clicks = router.listen();
   StreamSubscription<NotificationCreated>? events;

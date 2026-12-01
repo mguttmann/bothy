@@ -62,8 +62,8 @@ host container; `MOBILE_E2E_SUITES` picks suites, `terminal` among them.
   not in the tree (docs/decisions.d/AUD-misc-testing-01.md).
 - **Waits.** Every wait ends at its condition and fails only after the repository's patience. In
   the background, where the app draws no frames, the waits poll without pumping. The push suite has
-  Sam write again when no notification came within a while, because the server may still route a
-  message right after the app went to the background to the closed connection (13 4.6).
+  Sam write once: the message mentions Alex, so a hint the server still routed to the closed
+  connection comes as a fallback push (13 4.7, V3-NOTIFY-FALLBACK).
 - **Clean-up.** Every suite removes the app and its data, its push registration and platform key,
   and revokes the devices it created except Alex's other device, which later suites of the stack
   use; the stack itself is removed by `infra/compose/e2e.sh`. The suites print no message
