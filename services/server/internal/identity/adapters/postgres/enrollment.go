@@ -99,17 +99,9 @@ func (r *Repository) MarkEnrollmentCodeUsed(ctx context.Context, id, deviceID id
 // toEnrollmentCode converts a row of enrollment_codes.
 func toEnrollmentCode(row sqlcgen.EnrollmentCode) app.EnrollmentCodeRecord {
 	rec := app.EnrollmentCodeRecord{
-		ID: ids.ID(row.ID.Bytes), UserID: ids.ID(row.UserID.Bytes), Purpose: domain.EnrollmentPurpose(row.Purpose),
-		Hash: row.CodeHash, ExpiresAt: row.ExpiresAt.Time.UTC(), Attempts: int(row.Attempts), CreatedAt: row.CreatedAt.Time.UTC(),
-	}
-	if row.CreatedBy.Valid {
-		rec.CreatedBy = ids.ID(row.CreatedBy.Bytes)
-	}
-	if row.UsedAt.Valid {
-		rec.UsedAt = row.UsedAt.Time.UTC()
-	}
-	if row.UsedByDeviceID.Valid {
-		rec.UsedByDeviceID = ids.ID(row.UsedByDeviceID.Bytes)
+		ID: idOf(row.ID), UserID: idOf(row.UserID), Purpose: domain.EnrollmentPurpose(row.Purpose),
+		Hash: row.CodeHash, ExpiresAt: timeOf(row.ExpiresAt), Attempts: int(row.Attempts), CreatedAt: timeOf(row.CreatedAt),
+		CreatedBy: idOf(row.CreatedBy), UsedAt: timeOf(row.UsedAt), UsedByDeviceID: idOf(row.UsedByDeviceID),
 	}
 	return rec
 }

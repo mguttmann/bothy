@@ -115,6 +115,7 @@ from claude_code_runner.computer import sweep_computer
 from claude_code_runner.config import RunnerConfig, own_credential_files
 from claude_code_runner.definition import Definition, Limits, intersect, parse
 from claude_code_runner.heartbeat import WAIT_SLOTS_FULL, WAIT_THREAD_BUSY, Probe, runtime_status
+from claude_code_runner.keeper import format_known
 from claude_code_runner.locks import LockTimeout, SlotPool, acquire, release
 from claude_code_runner.materialize import (
     AgentFolders,
@@ -171,6 +172,15 @@ and ``expires_at``. A quarter leaves room for many attempts with the SDK's retry
 server is briefly unreachable, while each token still serves most of its lifetime, so the server
 issues few tokens."""
 
+TOKEN_RENEW_LATEST_FRACTION = 0.125
+"""How much of a hosted token's lifetime is left at the latest renewal (issue 1467).
+
+The next token revokes the old one and closes its connection (26 3.3 item 1), which cancels the
+agent's running turns, so the renewal waits from its point (`TOKEN_REFRESH_FRACTION`) until no
+turn of the agent runs, but no longer than until an eighth of the lifetime is left (three hours
+of the default ``agents.hosted_token_ttl`` of 24h). The other half of the renewal window stays
+for the attempts of an issue while the server is briefly unreachable."""
+
 _REVOKED = 4012
 """The close code of a revoked token (04 6): the agent waits for the next list."""
 
@@ -190,6 +200,19 @@ def _refuse(code: str, reason: str, ids: Mapping[str, Any]) -> NoReturn:
 
 def _warn(event: str, **ids: object) -> None:
     _LOG.warning(json.dumps({"event": event, **{k: str(v) for k, v in ids.items()}}))
+
+
+def renew_latest(created_at: datetime, expires_at: datetime) -> datetime:
+    """Return the latest renewal: `TOKEN_RENEW_LATEST_FRACTION` before expiry (issue 1467).
+
+    Args:
+        created_at: The token's ``created_at``.
+        expires_at: The token's ``expires_at``.
+
+    Returns:
+        The point in time, after `refresh_at` and before the expiry.
+    """
+    return expires_at - (expires_at - created_at) * TOKEN_RENEW_LATEST_FRACTION
 
 
 def refresh_at(created_at: datetime, expires_at: datetime) -> datetime:
@@ -320,6 +343,10 @@ async def _stop_leftover(
     if agent_id is None or record is None:
         _warn("turn_record_unreadable", record=path.stem)
         return
+    if not format_known(record):
+        # Left like an unreadable record (issue 1238).
+        _warn("turn_record_format_unknown", record=path.stem, format=record.get("format"))
+        return
     thread_id = UUID(record["thread_id"])
     ids = {"agent_id": agent_id, "run_id": UUID(record["run_id"]), "thread_id": thread_id}
     group = _LeftoverTurn(record, timeout, agent_id)
@@ -344,6 +371,14 @@ async def _stop_leftover(
             release(fd)
 
 
+def _sweep_after_turn(state_dir: Path, retention: float | None, active: set[str]) -> None:
+    """The sweep of a hosted agent's state after its turn, run in a worker thread."""
+    with contextlib.suppress(OSError):
+        if retention is not None:
+            sweep(state_dir, retention, active=active)
+        sweep_computer(state_dir, active | recorded_runs(state_dir))
+
+
 @dataclass(frozen=True)
 class HostedToken:
     """A hosted agent's API token, in memory only (26 3.3 item 2).
@@ -355,11 +390,14 @@ class HostedToken:
         secret: The token.
         expires_at: Its ``expires_at``; ``None`` when the server named none.
         refresh_at: When the next one is fetched (`refresh_at`); ``None`` without an expiry.
+        renew_latest: Until when a running turn of the agent postpones that (`renew_latest`);
+            ``None`` without an expiry.
     """
 
     secret: Secret = field(repr=False)
     expires_at: datetime | None
     refresh_at: datetime | None
+    renew_latest: datetime | None = None
 
 
 async def issue_token(client: Client, agent_id: UUID) -> HostedToken:
@@ -390,6 +428,7 @@ async def issue_token(client: Client, agent_id: UUID) -> HostedToken:
         Secret(created.secret),
         expires_at=expires,
         refresh_at=None if expires is None else refresh_at(meta.created_at, expires),
+        renew_latest=None if expires is None else renew_latest(meta.created_at, expires),
     )
 
 
@@ -438,6 +477,10 @@ class HostedRuntime:
         runner: The runner's own handler.
         config: The runner's configuration for this agent.
     """
+
+    turn_handover = False
+    """A hosted turn never runs under a keeper and is never handed over (26 3.2 item 5)."""
+    handing_over = False
 
     def __init__(self, runner: RunnerParts, config: RunnerConfig) -> None:
         """Wrap the runner's parts."""
@@ -529,6 +572,7 @@ class HostingContext:
         http_transport: An ``httpx`` transport for the SDK clients (tests).
         runner: The runner's own handler: configuration, CLI, transcriber and pre-check.
         root: ``runner.hosted_agents_root``.
+        adapter_version: ``details.adapter.version`` with the runner's revision (issue 1676).
     """
 
     client: Client
@@ -551,6 +595,7 @@ class HostingContext:
     http_transport: httpx.AsyncBaseTransport | None = None
     runner: RunnerParts | None = None
     root: Path | None = None
+    adapter_version: str = __version__
 
 
 class HostedHandler(AgentHandler):
@@ -579,12 +624,20 @@ class HostedHandler(AgentHandler):
         self.adapter: Adapter | None = None
         self.channels: ChannelCache | None = None
         self._runs: dict[UUID, RunState] = {}
+        self.renewing = False
+        """The agent fetches its next token: a new run waits before it is admitted (issue 1467)."""
         self._waiting: dict[UUID, str] = {}
         self._beats: set[asyncio.Task[None]] = set()
         self._state_dir = hosted_dir(context.state_dir, agent_id)
         self._locks = self._state_dir / "locks"
         self._folders = AgentFolders(context.root, agent_id) if context.root else None
         self._servers: dict[UUID, Materialized] = {}
+        self._writing = asyncio.Lock()
+
+    @property
+    def run_ids(self) -> list[UUID]:
+        """The runs of this agent in prepare or in a turn now."""
+        return list(self._runs)
 
     def actual_tool_class(self) -> ToolClass:
         """The loaded class: the lower of the agent's class and ``runner.hosted_max_tool_class``."""
@@ -731,17 +784,24 @@ class HostedHandler(AgentHandler):
             raise _Refused([f.code for f in found])
         return _Loaded(definition, version)
 
-    def _write(self, loaded: _Loaded) -> Materialized:
-        """Rebuild the agent's folders for the loaded class (26 5.6 items 2 and 3)."""
-        if self._folders is None:  # pragma: no cover - load_config requires the root
+    async def _write(self, loaded: _Loaded) -> Materialized:
+        """Rebuild the agent's folders for the loaded class (26 5.6 items 2 and 3).
+
+        In a worker thread, because the rebuild walks the folders twice (issue 1231); one
+        rebuild at a time, so a turn's own rebuild never runs into that of an event.
+        """
+        folders = self._folders
+        if folders is None:  # pragma: no cover - load_config requires the root
             raise MaterializeError("not_a_folder")
-        done = materialize(
-            self._folders,
-            loaded.definition,
-            loaded.version,
-            self._tool_class(),
-            active_runs=set(self._runs),
-        )
+        async with self._writing:
+            done = await asyncio.to_thread(
+                materialize,
+                folders,
+                loaded.definition,
+                loaded.version,
+                self._tool_class(),
+                active_runs=set(self._runs),
+            )
         _log("hosted_definition_written", agent_id=self.agent_id, version=loaded.version)
         return done
 
@@ -758,7 +818,7 @@ class HostedHandler(AgentHandler):
             return
         try:
             loaded = await self._fetch(self._tool_class())
-            self._write(loaded)
+            await self._write(loaded)
         except NotFoundError:
             _log("definition_missing", agent_id=self.agent_id, cause=reason)
         except _Refused as refused:
@@ -804,6 +864,10 @@ class HostedHandler(AgentHandler):
                 that fails the check, ``adapter_error`` with ``definition_missing`` and the
                 other causes of the runner, or the reasons of the pre-check.
         """
+        # While the next token is fetched the run is not admitted: the next token closes this
+        # connection, and a turn started now would be cancelled with it (issue 1467).
+        while self.renewing:
+            await self._ctx.clock.sleep(self._ctx.poll_interval)
         payload = inv.payload
         state = RunState(run.run_id, payload.thread_id, payload.channel_id)
         self._runs[run.run_id] = state
@@ -826,7 +890,7 @@ class HostedHandler(AgentHandler):
             _refuse("runtime_unavailable", "runtime_error", ids)
         loaded = await self._definition_for(inv, ids)
         try:
-            done = self._write(loaded)
+            done = await self._write(loaded)
         except (MaterializeError, OSError) as err:
             code = getattr(err, "code", type(err).__name__)
             _warn("hosted_definition_unwritable", code=code, **ids)
@@ -948,6 +1012,10 @@ class HostedHandler(AgentHandler):
             state.close()
             remove_run_files(self._state_dir, state.run_id)
 
+    def busy(self) -> bool:
+        """Whether a run of the agent is being prepared or runs a turn on this runner."""
+        return bool(self._runs)
+
     def _resolver(self) -> Callable[[str], str]:
         """The resolver of this agent's ``secret_ref`` values (26 5.1 item 3)."""
         runner = self._ctx.runner
@@ -990,13 +1058,11 @@ class HostedHandler(AgentHandler):
             self._runs.pop(run.run_id, None)
             self._servers.pop(run.run_id, None)
             state.close()
-            with contextlib.suppress(OSError):
-                active = {str(r) for r in self._runs}
-                runner = self._ctx.runner
-                retention = runner.config.stream_log_retention if runner else 0.0
-                if runner is not None:
-                    sweep(self._state_dir, retention, active=active)
-                sweep_computer(self._state_dir, active | recorded_runs(self._state_dir))
+            active = {str(r) for r in self._runs}
+            runner = self._ctx.runner
+            retention = runner.config.stream_log_retention if runner else None
+            # Off the event loop: the sweep walks every recording (issue 1231).
+            await asyncio.to_thread(_sweep_after_turn, self._state_dir, retention, active)
 
     async def on_followup(self, inv: Invocation, run: RunHandle) -> None:
         """A follow-up of a hosted run: held until its turn starts, or offered (09 18.5).
@@ -1207,13 +1273,25 @@ class HostedConnection:
             return token
         return await self._issue()
 
-    async def _issue(self) -> HostedToken | None:
-        """Fetch a token, retrying with the SDK's backoff until it works or the agent stops."""
+    async def _issue(self, renewal: HostedToken | None = None) -> HostedToken | None:
+        """Fetch a token, retrying with the SDK's backoff until it works or the agent stops.
+
+        Args:
+            renewal: The current token when this fetch renews it (issue 1467): before every
+                attempt the fetch waits for the agent's running turns (`_postpone`), and only
+                during the call itself a new run waits before it is admitted
+                (`HostedHandler.renewing`); a failed attempt revokes nothing, so the agent
+                takes runs again during the backoff.
+        """
         attempt = 0
         while not self._stopping:
+            if renewal is not None:
+                await self._postpone(renewal)
+                self.handler.renewing = True  # no await since the busy check: no run slips in
             try:
                 token = await issue_token(self._ctx.client, self.agent_id)
             except (ProblemError, httpx.TransportError) as err:
+                self.handler.renewing = False
                 _warn(
                     "hosted_token_issue_failed",
                     agent_id=self.agent_id,
@@ -1228,7 +1306,12 @@ class HostedConnection:
         return None
 
     async def _renew(self, adapter: Adapter, token: HostedToken) -> None:
-        """At the token's renewal point fetch the next one, then reconnect with it."""
+        """At the token's renewal point fetch the next one, then reconnect with it.
+
+        The next token closes the connection of this one, which cancels the agent's running
+        turns, so from the renewal point on the renewal waits until no turn of the agent runs,
+        at most until the token's latest renewal (`TOKEN_RENEW_LATEST_FRACTION`, issue 1467).
+        """
         if token.refresh_at is None:
             return
         clock = self._ctx.clock
@@ -1236,11 +1319,23 @@ class HostedConnection:
             await clock.sleep((token.refresh_at - clock.now()).total_seconds())
         self._issuing = True
         try:
-            new = await self._issue()
+            new = await self._issue(renewal=token)
         finally:
             self._issuing = False
+            self.handler.renewing = False
         if new is not None:
             await adapter.stop()
+
+    async def _postpone(self, token: HostedToken) -> None:
+        """Wait while a turn of the agent runs, at most until the token's latest renewal."""
+        clock = self._ctx.clock
+        latest = token.renew_latest
+        if self.handler.busy() and latest is not None and clock.now() < latest:
+            _log("hosted_token_renewal_postponed", agent_id=self.agent_id)
+            while self.handler.busy() and clock.now() < latest:
+                await clock.sleep(
+                    min(self._ctx.poll_interval, (latest - clock.now()).total_seconds())
+                )
 
     def _build(self, token: HostedToken) -> Adapter:
         ctx = self._ctx
@@ -1252,7 +1347,7 @@ class HostedConnection:
             consumer=HOSTED_CONSUMER,
             state_dir=hosted_dir(ctx.state_dir, self.agent_id),
             adapter_name=ADAPTER_NAME,
-            adapter_version=__version__,
+            adapter_version=ctx.adapter_version,
             runtime_name=RUNTIME_NAME,
             capabilities=ctx.capabilities,
             settings=ctx.settings,
@@ -1279,6 +1374,10 @@ class HostedAgents:
     def agent_ids(self) -> list[UUID]:
         """The agents served now."""
         return sorted(self._connections, key=str)
+
+    def active_runs(self) -> set[str]:
+        """The runs every hosted agent works on now (the periodic sweep keeps their files)."""
+        return {str(r) for c in self._connections.values() for r in c.handler.run_ids}
 
     async def start(self) -> None:
         """List the set and start the timer (once; later calls list again)."""

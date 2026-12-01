@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from pathlib import Path
@@ -16,9 +17,12 @@ from .conftest import API_KEY, LogLines, World, assert_private, live_files
 pytestmark = pytest.mark.anyio
 
 
-async def test_project_readiness_in_heartbeat(world: World) -> None:
+async def test_project_readiness_in_heartbeat(world: World, logs: LogLines) -> None:
     fake = world.fake
     await world.start()
+    started = [json.loads(m) for m in logs.text.splitlines() if '"runner_started"' in m]
+    assert len(started) == 1
+    assert started[0]["version"] == "0.0.0"
     beat = fake.heartbeats[-1]
     readiness = {r["channel_id"]: r["ready"] for r in beat["project_readiness"]}
     assert readiness == {str(world.forum_a): True, str(world.forum_b): False}
@@ -36,7 +40,10 @@ async def test_project_readiness_in_heartbeat(world: World) -> None:
         "voice_input": False,
         "files_out": True,
     }
-    assert details["adapter"] == {"name": "claude-code-runner", "version": "0.0.0"}
+    # The version carries the revision of the package as build metadata (issue 1676).
+    assert details["adapter"]["name"] == "claude-code-runner"
+    revision = started[0].get("revision")
+    assert details["adapter"]["version"] == ("0.0.0+" + revision if revision else "0.0.0")
     assert details["runtime"] == {"name": "claude-code"}
     assert details["protocol_version"] == 1
     count = len(fake.heartbeats)

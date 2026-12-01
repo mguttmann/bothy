@@ -359,6 +359,35 @@ void main() {
     expect(find.byType(NewProjectDialog), findsNothing);
   });
 
+  testWidgets(
+    'try again after a failed creation says that the runner retries later',
+    (tester) async {
+      const failed = BindingReadiness(ready: false, reason: 'init_failed');
+      final port = ScriptedPort()..answers.add(failed);
+      final l = await open(tester, port);
+      await tester.enterText(
+        find.byKey(const ValueKey('newProject.name')),
+        'website',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('newProject.create')));
+      await tester.pumpAndSettle();
+      expect(find.text(l.newProjectErrInitFailed), findsOneWidget);
+      expect(find.text(l.newProjectRetryWait), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('newProject.retry')));
+      await tester.pump();
+      expect(find.text(l.newProjectRetryWait), findsOneWidget);
+      expect(find.text(l.newProjectErrInitFailed), findsNothing);
+      port.answers
+        ..clear()
+        ..add(const BindingReadiness(ready: true));
+      fakeNow = fakeNow.add(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text(l.newProjectRetryWait), findsNothing);
+    },
+  );
+
   test('every readiness reason of 09 18.12 has its own sentence', () async {
     final l = await AppLocalizations.delegate.load(const Locale('en'));
     final texts = {

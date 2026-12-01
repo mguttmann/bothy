@@ -52,6 +52,9 @@ func (h *People) ListUsers(ctx context.Context, req rest.ListUsersRequestObject)
 
 // CreateUser implements rest.StrictServerInterface (POST /users).
 func (h *People) CreateUser(ctx context.Context, req rest.CreateUserRequestObject) (rest.CreateUserResponseObject, error) {
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
+	}
 	b := req.Body
 	cmd := identity.CreateUserCmd{Handle: b.Handle, DisplayName: b.DisplayName, Locale: b.Locale, TimeZone: b.TimeZone}
 	if b.Email != nil {
@@ -87,6 +90,9 @@ func (h *People) GetUser(ctx context.Context, req rest.GetUserRequestObject) (re
 
 // UpdateUser implements rest.StrictServerInterface (PATCH /users/{user_id}).
 func (h *People) UpdateUser(ctx context.Context, req rest.UpdateUserRequestObject) (rest.UpdateUserResponseObject, error) {
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
+	}
 	b := req.Body
 	cmd := identity.UpdateUserCmd{DisplayName: b.DisplayName, Locale: b.Locale, TimeZone: b.TimeZone}
 	if b.Email != nil {
@@ -102,6 +108,9 @@ func (h *People) UpdateUser(ctx context.Context, req rest.UpdateUserRequestObjec
 
 // EnableUser implements rest.StrictServerInterface (POST /users/{user_id}/enable).
 func (h *People) EnableUser(ctx context.Context, req rest.EnableUserRequestObject) (rest.EnableUserResponseObject, error) {
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
+	}
 	u, err := h.people.EnableUser(ctx, principal(ctx), ids.ID(req.UserId), req.Body.Reason)
 	if err != nil {
 		return nil, err
@@ -124,6 +133,9 @@ func (h *People) ListOwners(ctx context.Context, _ rest.ListOwnersRequestObject)
 
 // AddOwner implements rest.StrictServerInterface (POST /owners).
 func (h *People) AddOwner(ctx context.Context, req rest.AddOwnerRequestObject) (rest.AddOwnerResponseObject, error) {
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
+	}
 	o, err := h.owners.AddOwner(ctx, principal(ctx), ids.ID(req.Body.UserId), req.Body.Reason, ownerResolve(req.Body.ResolveI1))
 	if err != nil {
 		return nil, err
@@ -133,6 +145,9 @@ func (h *People) AddOwner(ctx context.Context, req rest.AddOwnerRequestObject) (
 
 // RevokeOwner implements rest.StrictServerInterface (POST /owners/{user_id}/revoke).
 func (h *People) RevokeOwner(ctx context.Context, req rest.RevokeOwnerRequestObject) (rest.RevokeOwnerResponseObject, error) {
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
+	}
 	if err := h.owners.RevokeOwner(ctx, principal(ctx), ids.ID(req.UserId), req.Body.Reason); err != nil {
 		return nil, err
 	}
@@ -158,6 +173,9 @@ func (h *People) GetMe(ctx context.Context, _ rest.GetMeRequestObject) (rest.Get
 
 // UpdateMyProfile implements rest.StrictServerInterface (PATCH /me/profile).
 func (h *People) UpdateMyProfile(ctx context.Context, req rest.UpdateMyProfileRequestObject) (rest.UpdateMyProfileResponseObject, error) {
+	if err := requireBody(req.Body); err != nil {
+		return nil, err
+	}
 	b := req.Body
 	u, err := h.people.UpdateMyProfile(ctx, principal(ctx), identity.ProfileCmd{DisplayName: b.DisplayName, Locale: b.Locale, TimeZone: b.TimeZone})
 	if err != nil {

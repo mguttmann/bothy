@@ -37,10 +37,7 @@ func (s *AdminService) ViewAs(ctx context.Context, caller actor.Actor, userID id
 	if err != nil {
 		return authz.ViewAsSnapshot{}, err
 	}
-	eng, err := s.engine()
-	if err != nil {
-		return authz.ViewAsSnapshot{}, err
-	}
+	eng := s.d.Authorizer
 	res := authorize.Resource{Kind: authorize.ResourceUser, ID: userID, OwnerID: userID}
 	if err := s.check(ctx, caller, authorize.ActionAccessViewAs, res); err != nil {
 		return authz.ViewAsSnapshot{}, err

@@ -44,10 +44,7 @@ func (s *AdminService) ListPermissionHints(ctx context.Context, caller actor.Act
 	if err != nil {
 		return authz.HintPage{}, err
 	}
-	eng, err := s.engine()
-	if err != nil {
-		return authz.HintPage{}, err
-	}
+	eng := s.d.Authorizer
 	if s.d.Agents == nil {
 		return authz.HintPage{}, internal("the permission hints need the agent directory")
 	}

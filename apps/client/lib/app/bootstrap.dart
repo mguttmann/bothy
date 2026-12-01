@@ -789,7 +789,17 @@ final class InstanceServices {
           api,
           AppOpsStore.of(() => engine, database),
         );
-        UploadOps.register(executors, api, uploads, baseUrl: instance.address);
+        UploadOps.register(
+          executors,
+          api,
+          uploads,
+          baseUrl: instance.address,
+          sendIdle: ports.config.httpSendIdleTimeout,
+          objectStore: UploadOps.objectStoreClient(
+            connectTimeout: ports.config.httpConnectTimeout,
+            receiveTimeout: ports.config.httpReceiveTimeout,
+          ),
+        );
         AttachmentMessageOps.wrap(executors, uploads);
         AgentOps.register(executors, api);
         // AR-08: the cancel of a wake-up and the channel switch of autonomous runs.

@@ -171,7 +171,7 @@ final class _Device {
         for (final i in auth.interceptors)
           if (i is! StepUpInterceptor) i,
       ]),
-      closeReason: 'Stack test',
+      closeReason: () => 'Stack test',
       newIdempotencyKey: ids.next,
     );
   }
@@ -225,7 +225,11 @@ void main() {
       addTearDown(db.close);
       final controller = TerminalController(
         api: alex.terminalApi,
-        transport: IoTerminalTransport(origin: conn.origin, auth: alex.auth),
+        transport: IoTerminalTransport(
+          origin: conn.origin,
+          auth: alex.auth,
+          connectTimeout: AppConfig.defaults().terminalConnectTimeout,
+        ),
         pins: LocalHostKeyPinStore(db.hostKeyPinsDao),
         stepUp: alex.auth.stepUp.confirm,
         links: _Links(),

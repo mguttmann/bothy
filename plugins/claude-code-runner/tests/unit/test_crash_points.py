@@ -595,7 +595,13 @@ class World:
         async def precheck(*_: Any) -> None:
             return None
 
-        return SimpleNamespace(config=self.config, claude_bin="claude", precheck=precheck)
+        return SimpleNamespace(
+            config=self.config,
+            claude_bin="claude",
+            precheck=precheck,
+            turn_handover=False,
+            handing_over=False,
+        )
 
     async def life(self, at: int | None, body: Callable[[], Awaitable[None]]) -> Fate:
         """One runner process: it runs ``body`` and dies after its ``at``-th durable effect."""
@@ -723,7 +729,15 @@ def harness(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runturn, "render_context", lambda context, file_texts: None)
     monkeypatch.setattr(runturn, "context_items", lambda rendered: ["Fix the form"])
     monkeypatch.setattr(RunTurn, "monotonic", lambda self: world().now)
-    monkeypatch.setattr(streamreader, "asyncio", SimpleNamespace(sleep=lambda s: world().tick(s)))
+
+    async def inline(function: Callable[..., Any], *args: Any) -> Any:
+        return function(*args)  # the fake time stays deterministic: no worker thread
+
+    monkeypatch.setattr(
+        streamreader,
+        "asyncio",
+        SimpleNamespace(sleep=lambda s: world().tick(s), to_thread=inline),
+    )
     World.current = worlds  # type: ignore[attr-defined]
 
 

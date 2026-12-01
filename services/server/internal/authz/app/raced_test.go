@@ -46,7 +46,7 @@ func TestRevokeGrant_RacedRevocationIsWithoutEffect(t *testing.T) {
 	}}
 	admin, err := app.NewAdminService(app.AdminDeps{
 		UoW: w.uow, Authorizer: w.az, Store: store, Principals: w.principals, Structure: w.structure, Rights: w.hook,
-		Audit: w.rec, Clock: w.clk, Events: w.appender, Scopes: w.az, Cursors: authzhttp.Cursors{},
+		Audit: w.rec, Clock: w.clk, Events: w.appender, Cursors: authzhttp.Cursors{},
 		Config: app.AdminConfig{GroupNameMaxChars: 100, PageSizeDefault: 2, PageSizeMax: 3},
 	})
 	mustOK(t, err)
@@ -92,7 +92,7 @@ func (w *pgWorld) racedAdmin(t *testing.T, store app.Store) *app.AdminService {
 	t.Helper()
 	admin, err := app.NewAdminService(app.AdminDeps{
 		UoW: w.uow, Authorizer: w.az, Store: store, Principals: w.principals, Structure: w.structure, Rights: w.hook,
-		Audit: w.rec, Clock: w.clk, Events: w.appender, Scopes: w.az, Cursors: authzhttp.Cursors{},
+		Audit: w.rec, Clock: w.clk, Events: w.appender, Cursors: authzhttp.Cursors{},
 		Config: app.AdminConfig{GroupNameMaxChars: 100, PageSizeDefault: 2, PageSizeMax: 3},
 	})
 	mustOK(t, err)
@@ -138,5 +138,23 @@ func TestDeleteGroupAndRemoveMember_RacedCallsAreWithoutEffect(t *testing.T) {
 				t.Fatalf("audit %+v", rows)
 			}
 		})
+	}
+}
+
+// TestNewAdminService_RequiresEngineParts (#939): AdminDeps takes the Authorizer and the rights
+// hook of authz once each, typed, and the constructor refuses either one missing, so access.explain,
+// access.preview, access.view_as and the hint lists can no longer fail at run time for want of them.
+func TestNewAdminService_RequiresEngineParts(t *testing.T) {
+	t.Parallel()
+	w := newPGWorld(t)
+	noAuthorizer, noHook := w.adminDeps, w.adminDeps
+	noAuthorizer.Authorizer, noHook.Rights = nil, nil
+	for name, d := range map[string]app.AdminDeps{"no Authorizer": noAuthorizer, "no rights hook": noHook} {
+		if _, err := app.NewAdminService(d); err == nil {
+			t.Errorf("%s: NewAdminService accepted it", name)
+		}
+	}
+	if _, err := app.NewAdminService(w.adminDeps); err != nil {
+		t.Fatalf("complete deps: %v", err)
 	}
 }

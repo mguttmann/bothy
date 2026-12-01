@@ -126,6 +126,18 @@ List<Override> overrides({RunningForm form = RunningForm.list}) => [
   ),
   profileControllerProvider.overrideWith(_Profile.new),
   mentionsControllerProvider.overrideWith(_Mentions.new),
+  // Read up to the older mention: the newer one shows "Unread" (issue 785).
+  allReadStatesProvider.overrideWith(
+    (ref) => Stream.value([
+      ReadState(
+        threadId: threadId(1),
+        channelId: channelId(1),
+        lastReadSeq: const ThreadSeq(1),
+        mentionCount: 1,
+        version: const ResourceVersion(1),
+      ),
+    ]),
+  ),
   runningRefreshProvider.overrideWith((ref) async => true),
   runningRowsProvider.overrideWith((ref) => Stream.value(rows)),
   runningClockProvider.overrideWith((ref) => Stream.value(now)),

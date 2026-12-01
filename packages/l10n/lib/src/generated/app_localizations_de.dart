@@ -12660,6 +12660,63 @@ class AppLocalizationsDe extends AppLocalizations {
   String get vizRefresh => 'Aktualisieren';
 
   @override
+  String get onboardingLoggingOut => 'Wird abgemeldet';
+
+  @override
+  String get onboardingContinueInBrowser => 'Im Browser fortfahren';
+
+  @override
+  String get terminalEndedAuditReason => 'In der Terminalansicht beendet';
+
+  @override
+  String get consoleTerminalEndedAuditReason => 'In der Web-Konsole beendet';
+
+  @override
+  String get onboardingDeviceProofRejected =>
+      'Der Server hat den Nachweis dieses Geräts nicht angenommen. Prüfe Datum und Uhrzeit des Geräts und ob die Adresse die öffentliche Adresse der Instanz ist.';
+
+  @override
+  String get connectionDeviceProofRejected =>
+      'Der Server nimmt den Nachweis dieses Geräts nicht an. Wenn sich der Geräteschlüssel oder die Serveradresse geändert hat, melde dich ab und wieder an.';
+
+  @override
+  String threadLoadFailed(String reason) {
+    return 'Dieser Chat konnte nicht geladen werden: $reason';
+  }
+
+  @override
+  String threadOlderFailed(String reason) {
+    return 'Frühere Nachrichten konnten nicht geladen werden: $reason';
+  }
+
+  @override
+  String get threadLoadNoConnection => 'keine Verbindung';
+
+  @override
+  String get threadLoadTryAgain => 'Noch einmal versuchen';
+
+  @override
+  String get mentionsUnread => 'Ungelesen';
+
+  @override
+  String get commandNewSessionSent =>
+      'Neue Sitzung angefordert: Der nächste Lauf beginnt ohne die frühere Sitzung.';
+
+  @override
+  String commandResumeSent(String session) {
+    return 'Der nächste Lauf setzt die Sitzung $session fort.';
+  }
+
+  @override
+  String sessionAgentEarlierPeriod(String from, String to) {
+    return '$from bis $to';
+  }
+
+  @override
+  String get newProjectRetryWait =>
+      'Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter.';
+
+  @override
   String get notifySettingsPushState => 'Push auf diesem Gerät';
 
   @override

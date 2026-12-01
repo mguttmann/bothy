@@ -30,7 +30,9 @@ import (
 //  5. the failure with the smallest seq wins; record the allow entry {from_seq, to_seq, ok}.
 //
 // from_seq defaults to the smallest retained seq and is raised to it; to_seq defaults to the head
-// and is capped at it; from above to is 400 validation_failed.
+// and is capped at it; from above to is 400 validation_failed. A failed pass whose first retained
+// row moved meanwhile (a concurrent trim of retention.audit) is repeated, at most verifyAttempts
+// passes in all.
 func (l *Log) Verify(ctx context.Context, req audit.VerifyRequest) (audit.VerifyResult, error) {
 	if err := l.check(ctx, authorize.ActionAuditVerify); err != nil {
 		return audit.VerifyResult{}, err
@@ -38,7 +40,7 @@ func (l *Log) Verify(ctx context.Context, req audit.VerifyRequest) (audit.Verify
 	if err := checkRange(req); err != nil {
 		return audit.VerifyResult{}, err
 	}
-	res := audit.VerifyResult{Warnings: []string{}}
+	warnings := []string{}
 	chain := domain.CheckpointChain{}
 	if l.d.Sink.Configured() {
 		var err error
@@ -46,27 +48,67 @@ func (l *Log) Verify(ctx context.Context, req audit.VerifyRequest) (audit.Verify
 			return audit.VerifyResult{}, err
 		}
 	} else {
-		res.Warnings = append(res.Warnings, audit.WarningSinkNotConfigured)
+		warnings = append(warnings, audit.WarningSinkNotConfigured)
 	}
-	res.LastCheckpointSeq = chain.Last
-	first, head, nonEmpty, err := l.d.Store.Bounds(ctx)
+	res, err := l.passes(ctx, req, chain)
 	if err != nil {
 		return audit.VerifyResult{}, err
+	}
+	res.Warnings, res.LastCheckpointSeq = warnings, chain.Last
+	if err := l.record(ctx, authorize.ActionAuditVerify, auditing.Attrs{
+		attrFromSeq: auditing.Int(res.CheckedFromSeq), attrToSeq: auditing.Int(res.CheckedToSeq), attrOK: auditing.Bool(res.OK),
+	}); err != nil {
+		// A log that cannot take a new row (a missing newest row breaks the audit hook) must still
+		// show its owner the result; the failed entry is reported (docs/DECISIONS.md M1-50).
+		l.d.Reporter.RecordFailed(ctx, err)
+	}
+	return res, nil
+}
+
+// verifyAttempts bounds the passes of Verify when a concurrent trim moves the first retained row.
+const verifyAttempts = 3
+
+// passes runs verifyPass until it is ok, its first retained row did not move or verifyAttempts
+// passes ran, and returns the last verdict.
+func (l *Log) passes(ctx context.Context, req audit.VerifyRequest, chain domain.CheckpointChain) (audit.VerifyResult, error) {
+	for attempt := 1; ; attempt++ {
+		res, first, err := l.verifyPass(ctx, req, chain)
+		if err != nil || res.OK || attempt == verifyAttempts {
+			return res, err
+		}
+		// The bounds, the anchor and the rows are separate reads. A retention trim that ran
+		// between them removed rows the pass expected and reads as a break; when the first
+		// retained row moved since the pass began, the pass is repeated over the new bounds.
+		moved, err := l.firstMoved(ctx, first)
+		if err != nil || !moved {
+			return res, err
+		}
+	}
+}
+
+// verifyPass reads the bounds, the anchor and the rows of the range of req once and returns the
+// verdict of that pass (without warnings and LastCheckpointSeq) and the first retained row it
+// started from. chain is a copy: the pass sets aside the checkpoints a trim removed.
+func (l *Log) verifyPass(ctx context.Context, req audit.VerifyRequest, chain domain.CheckpointChain) (audit.VerifyResult, int64, error) {
+	var res audit.VerifyResult
+	first, head, nonEmpty, err := l.d.Store.Bounds(ctx)
+	if err != nil {
+		return res, 0, err
 	}
 	from, to, err := rangeOf(req, first, head, nonEmpty)
 	if err != nil {
-		return audit.VerifyResult{}, err
+		return res, 0, err
 	}
 	start, anchorFailure, anchorFailed, err := l.start(ctx, first, nonEmpty, &chain)
 	if err != nil {
-		return audit.VerifyResult{}, err
+		return res, 0, err
 	}
 	var rowFailure domain.Failure
 	var rowFailed bool
 	if nonEmpty {
 		walk, err := l.walk(ctx, from, to, first, start, chain.Hashes)
 		if err != nil {
-			return audit.VerifyResult{}, err
+			return res, 0, err
 		}
 		rowFailure, rowFailed = walk.Failure()
 		res.CheckpointsCompared = walk.Compared()
@@ -77,14 +119,13 @@ func (l *Log) Verify(ctx context.Context, req audit.VerifyRequest) (audit.Verify
 	if failed {
 		res.FirstBrokenSeq, res.FailureReason = failure.Seq, string(failure.Reason)
 	}
-	if err := l.record(ctx, authorize.ActionAuditVerify, auditing.Attrs{
-		attrFromSeq: auditing.Int(from), attrToSeq: auditing.Int(to), attrOK: auditing.Bool(res.OK),
-	}); err != nil {
-		// A log that cannot take a new row (a missing newest row breaks the audit hook) must still
-		// show its owner the result; the failed entry is reported (docs/DECISIONS.md M1-50).
-		l.d.Reporter.RecordFailed(ctx, err)
-	}
-	return res, nil
+	return res, first, nil
+}
+
+// firstMoved reports whether the first retained row now lies above first.
+func (l *Log) firstMoved(ctx context.Context, first int64) (bool, error) {
+	now, _, nonEmpty, err := l.d.Store.Bounds(ctx)
+	return err == nil && nonEmpty && now > first, err
 }
 
 // rangeOf returns the range of req over the log first .. head: from raised to the first retained

@@ -121,19 +121,11 @@ func (r *Repository) DeleteExpiredLoginFlows(ctx context.Context, now time.Time)
 // schema is an internal error.
 func toLoginFlow(row sqlcgen.AuthLoginFlow) (app.LoginFlowRecord, error) {
 	rec := app.LoginFlowRecord{
-		ID: ids.ID(row.ID.Bytes), ProviderID: ids.ID(row.ProviderID.Bytes), Mode: oidcflow.Mode(row.Mode),
+		ID: idOf(row.ID), ProviderID: idOf(row.ProviderID), Mode: oidcflow.Mode(row.Mode),
 		StateHash: row.OidcStateHash, NonceHash: row.OidcNonceHash, ClientChallenge: row.ClientChallenge,
 		AppRedirectURI: row.AppRedirectUri, LoginCodeHash: row.LoginCodeHash, Status: oidcflow.Status(row.Status),
-		Error: row.Error.String, CreatedAt: row.CreatedAt.Time.UTC(), ExpiresAt: row.ExpiresAt.Time.UTC(),
-	}
-	if row.UserID.Valid {
-		rec.UserID = ids.ID(row.UserID.Bytes)
-	}
-	if row.EnrollmentCodeID.Valid {
-		rec.EnrollmentCodeID = ids.ID(row.EnrollmentCodeID.Bytes)
-	}
-	if row.LoginCodeExpiresAt.Valid {
-		rec.LoginCodeExpiresAt = row.LoginCodeExpiresAt.Time.UTC()
+		Error: row.Error.String, CreatedAt: timeOf(row.CreatedAt), ExpiresAt: timeOf(row.ExpiresAt),
+		UserID: idOf(row.UserID), EnrollmentCodeID: idOf(row.EnrollmentCodeID), LoginCodeExpiresAt: timeOf(row.LoginCodeExpiresAt),
 	}
 	if row.ExternalIdentity != nil {
 		ext, err := oidcflow.ParseExternalIdentity(row.ExternalIdentity)

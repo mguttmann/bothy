@@ -32,6 +32,7 @@ from bothy_sdk.testing._patience import PATIENCE
 from hosting_world import HostedBackend, HostingWorld, hosting_world
 
 from claude_code_runner.causes import cause, definition_refused
+from claude_code_runner.hosting import TOKEN_REFRESH_FRACTION, TOKEN_RENEW_LATEST_FRACTION
 from claude_code_runner.materialize import SETTINGS
 from scenarios import conftest as scenarios
 from scenarios.conftest import LogLines
@@ -85,7 +86,7 @@ def _definition(world: HostingWorld, agent_id: Any = None, **changes: Any) -> di
             }
         ],
         "settings": {
-            "model": "model-small",
+            "model": "model-small[1m]",
             "tool_class_wish": "scoped",
             "allowed_tools": ["Edit", "Read"],
         },
@@ -171,7 +172,8 @@ async def test_a_hosted_turn_answers_in_its_folder(world: HostingWorld) -> None:
         str(turn_mcp),
         "--strict-mcp-config",
     ]
-    assert argv[argv.index("--model") + 1] == "model-small"
+    # The CLI notation with a selector reaches --model unchanged as one argument (09 18.2).
+    assert argv[argv.index("--model") + 1] == "model-small[1m]"
     # The turn records of the agent lie in a private folder that is inside none of the folders
     # the turn was given: its working folder, its temporary folder and the added folders.
     records = (world.state / "hosted" / str(backend.agent_id) / "turns").resolve()
@@ -189,6 +191,86 @@ async def test_a_hosted_turn_answers_in_its_folder(world: HostingWorld) -> None:
     assert (agent / "CLAUDE.md").read_text() == "You help Alex write release notes.\n"
     assert json.loads((control / "settings.json").read_text()) == SETTINGS
     assert backend.fake.run_state(run.run_id).starts == 1
+
+
+async def _gated_turn_at_the_renewal_point(world: HostingWorld) -> tuple[HostedBackend, Any, Path]:
+    """A hosted turn that waits on its gate when the token's renewal point passes."""
+    world.server.ttl = 100.0
+    backend = await _hosted(world, "scoped", None)
+    backend.fake.set_definition(_definition(world, backend.agent_id), announce=False)
+    gate = world.gate("turn_gate")
+    world.scenario(fixture="plain", turn_gate=str(gate))
+    await world.start()
+    await world.until(lambda: bool(_beats(backend)))
+    run = await backend.fake.trigger("Hello")
+    await world.until(lambda: len(world.calls("gate_wait")) == 1)
+    await backend.fake.pass_time(100 * (1 - TOKEN_REFRESH_FRACTION) + 1)
+    return backend, run, gate
+
+
+async def test_the_renewal_waits_for_a_running_turn(world: HostingWorld) -> None:
+    # Issue 1467: the next token revokes the old one and closes its connection, which once
+    # cancelled the agent's running turn. The renewal now waits until no turn runs.
+    backend, run, gate = await _gated_turn_at_the_renewal_point(world)
+    await backend.fake.pass_time(1)
+    assert len(backend.tokens) == 1
+    assert backend.fake.run_state(run.run_id).state == "running"
+    world.release(gate)
+    assert await _ended(world, backend, run.run_id) == "completed"
+    await world.until(lambda: len(backend.tokens) == 2)
+    assert [c.get("signal") for c in world.calls("turn_end")] == [None]
+    count = len(_beats(backend))
+    await world.until(lambda: len(_beats(backend)) > count)  # connected with the new one
+
+
+async def test_the_renewal_waits_no_longer_than_its_latest_point(world: HostingWorld) -> None:
+    backend, _, gate = await _gated_turn_at_the_renewal_point(world)
+    latest = 100 * (1 - TOKEN_RENEW_LATEST_FRACTION)
+    await backend.fake.pass_time(latest - 100 * (1 - TOKEN_REFRESH_FRACTION))
+    await world.until(lambda: len(backend.tokens) == 2)
+    world.release(gate)
+
+
+async def test_a_run_waits_while_the_next_token_is_fetched(world: HostingWorld) -> None:
+    # Issue 1467: a run admitted while the next token is fetched would start on the connection
+    # that token closes. It now waits until the fetch is over.
+    world.server.ttl = 100.0
+    backend = await _hosted(world, "scoped", None)
+    backend.fake.set_definition(_definition(world, backend.agent_id), announce=False)
+    world.scenario(fixture="plain")
+    await world.start()
+    await world.until(lambda: bool(_beats(backend)))
+    hold = world.server.issue_hold = asyncio.Event()
+    await backend.fake.pass_time(100 * (1 - TOKEN_REFRESH_FRACTION) + 1)
+    await world.until(lambda: len(world.server.issue_calls) == 2)  # the renewal waits on its answer
+    run = await backend.fake.trigger("Hello")
+    await asyncio.sleep(2)  # real time in which an admitted turn of the fixture would end
+    assert world.calls("turn_end") == []  # no turn started during the fetch
+    assert backend.fake.run_state(run.run_id).starts == 0
+    hold.set()
+    await world.until(lambda: len(backend.tokens) == 2)
+    # Delivered again on the new connection, the run then starts once.
+    assert await _ended(world, backend, run.run_id) == "completed"
+    assert backend.fake.run_state(run.run_id).starts == 1
+
+
+async def test_a_failed_fetch_of_the_next_token_does_not_hold_runs(world: HostingWorld) -> None:
+    # A failed fetch revokes nothing: the agent's connection lives on, and a run during the
+    # backoff starts at once (red team of b305e985f).
+    world.server.ttl = 100.0
+    backend = await _hosted(world, "scoped", None)
+    backend.fake.set_definition(_definition(world, backend.agent_id), announce=False)
+    world.scenario(fixture="plain")
+    await world.start()
+    await world.until(lambda: bool(_beats(backend)))
+    world.server.issue_problem[backend.agent_id] = "forbidden"
+    await backend.fake.pass_time(100 * (1 - TOKEN_REFRESH_FRACTION) + 1)
+    await world.until(lambda: len(world.server.issue_calls) >= 2)  # the renewal failed
+    run = await backend.fake.trigger("Hello")
+    # Within a short real time, long before the fetch could succeed or the token expire.
+    await asyncio.wait_for(world.until(lambda: backend.fake.run_state(run.run_id).starts == 1), 15)
+    assert await _ended(world, backend, run.run_id) == "completed"
+    assert len(backend.tokens) == 1
 
 
 async def test_the_per_turn_mcp_file_holds_the_secret_during_the_turn(

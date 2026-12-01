@@ -161,7 +161,8 @@ class Controller {
 
   /// The person clicked "Allow computer control" (brief item 15): switches on with the generation
   /// raised by one, or off (ending a shown session first), persists the state and reports `state`.
-  /// This is the only way to switch on; nothing the host sends can do it.
+  /// Besides the host service's `enable` under the checks of handle_enable, this is the only way to
+  /// switch on (decisions.d/FIX-CU-ENABLE-PROOF.md).
   /// @param injected the click came from input the helper sent for the agent (its marker): it may
   ///        switch off, never on (R-CU-03, decisions.d/FIX-CU-HELPER-NO-ICON.md).
   void on_switch_clicked(bool injected = false);
@@ -205,6 +206,7 @@ class Controller {
   bool handle_show(const json::Value& object);
   bool handle_hide(const json::Value& object);
   bool handle_disable(const json::Value& object);
+  bool handle_enable(const json::Value& object);
   bool handle_capture(const json::Value& object);
   bool handle_do(const json::Value& object);
   bool handle_position(const json::Value& object);
@@ -216,6 +218,9 @@ class Controller {
   HelperInfo info_;
   Interrupt* interrupt_;
   EnablementState enablement_;
+  /// What the state file says now: read at start, kept with every save; it never switches on by
+  /// itself (decisions.d/FIX-CU-ENABLE-PROOF.md) and goes into hello as stored_on.
+  EnablementState stored_;
   std::optional<Session> session_;
   LockState lock_;
   bool connected_ = false;

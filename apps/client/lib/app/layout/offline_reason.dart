@@ -22,7 +22,9 @@ String? offlineReasonText(AppLocalizations l, ConnectionReason? reason) =>
     };
 
 /// The banner while the engine has no connection: [text] ("Offline"), or with a reason of
-/// [offlineReasonText] that reason and "Reconnect", which calls [onReconnect].
+/// [offlineReasonText] that reason and "Reconnect", which calls [onReconnect]. With
+/// [proofRejected] (the server rejects this device's proof for good, issue 856) it names that
+/// cause and the way out instead.
 class OfflineBanner extends StatelessWidget {
   /// Creates the banner.
   const OfflineBanner({
@@ -30,7 +32,11 @@ class OfflineBanner extends StatelessWidget {
     required this.text,
     required this.reason,
     required this.onReconnect,
+    this.proofRejected = false,
   });
+
+  /// Whether the server rejects the proof of this device (`deviceProofRejectedProvider`).
+  final bool proofRejected;
 
   /// The text without a reason that waits for the person.
   final String text;
@@ -44,6 +50,14 @@ class OfflineBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    if (proofRejected) {
+      return DsBanner(
+        key: const ValueKey('shell.proofRejected'),
+        tone: DsTone.warning,
+        text: l.connectionDeviceProofRejected,
+        liveRegion: true,
+      );
+    }
     final why = offlineReasonText(l, reason);
     return DsBanner(
       key: const ValueKey('shell.offline'),

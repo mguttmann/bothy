@@ -418,6 +418,17 @@ tests:
         alertname: BothyAuthzError
         exp_alerts: []
 
+  - name: BothyAuthzError stays quiet for an unavailable source
+    interval: 1m
+    input_series:
+      - series: 'bothy_authz_errors_total{job="bothy/bothy-server", bothy_reason="dependency_unavailable"}'
+        values: '0 1 2'
+    alert_rule_test:
+      # A database outage fails checks with dependency_unavailable; it has its own alerts.
+      - eval_time: 2m
+        alertname: BothyAuthzError
+        exp_alerts: []
+
   - name: BothySecretRefreshFailing fires at once
     interval: 1m
     input_series:

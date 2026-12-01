@@ -257,8 +257,10 @@ struct EnablementState {
 ///         settings window by itself at start, so the person finds the switch after installing.
 inline bool needs_setup(const EnablementState& state) { return !state.enabled && state.generation == 0; }
 
-/// Persists the enablement in the helper's own state file (D-CU-02-4). The helper reads it at
-/// start only and never treats a change of the file as an order.
+/// Persists the enablement in the helper's own state file (D-CU-02-4) and reads the
+/// administrator's grants file (decisions.d/FIX-CU-ENABLE-PROOF.md). The helper reads the state
+/// file at start only, never treats a change of it as an order, and never switches on from it by
+/// itself: any process of the account can write it.
 class EnablementStore {
  public:
   virtual ~EnablementStore() = default;
@@ -268,6 +270,11 @@ class EnablementStore {
   /// @param state the state.
   /// @return false when it could not be written.
   virtual bool save(const EnablementState& state) = 0;
+  /// @param account the operating system account of the helper.
+  /// @return the generation of the administrator's request to switch on for `account`
+  ///         (`bothy-host computer enable`); nullopt without one, for a request to switch off and
+  ///         for a missing or malformed file.
+  virtual std::optional<std::int64_t> admin_grant(const std::string& account) = 0;
 };
 
 /// The helper's side of the channel to the host service. The transport encodes frames, checks the

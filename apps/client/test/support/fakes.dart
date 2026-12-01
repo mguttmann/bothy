@@ -230,6 +230,9 @@ class SilentRedirects implements RedirectReceiver {
   @override
   Future<Uri> waitForRedirect(Uri expectedPrefix, Duration timeout) =>
       Completer<Uri>().future.timeout(timeout);
+
+  @override
+  void cancel() {}
 }
 
 /// Short client values, so polling and reconnects take milliseconds.

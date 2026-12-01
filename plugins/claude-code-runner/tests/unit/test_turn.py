@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from bothy_sdk.testing._patience import PATIENCE
 
+from claude_code_runner.keeper import STATE_FORMAT
 from claude_code_runner.turn import (
     Turn,
     remove_turn_record,
@@ -109,7 +110,8 @@ async def test_terminate_after_exit_is_harmless(tmp_path: Path) -> None:
 def test_turn_record(tmp_path: Path) -> None:
     path = tmp_path / "turns" / "r.json"
     write_turn_record(path, {"run_id": RUN, "pid": 1})
-    assert json.loads(path.read_text()) == {"run_id": RUN, "pid": 1}
+    # The record carries its format (issue 1238).
+    assert json.loads(path.read_text()) == {"run_id": RUN, "pid": 1, "format": STATE_FORMAT}
     assert path.stat().st_mode & 0o777 == 0o600
     remove_turn_record(path)
     remove_turn_record(path)

@@ -94,10 +94,6 @@ async def test_without_the_key_the_runner_does_not_answer(world: World) -> None:
             json.dumps({"kind": "draft", "draft": {**DRAFT, "hooks": {"PreToolUse": []}}}),
             "definition_rules",
         ),
-        (
-            json.dumps({"kind": "draft", "draft": {**DRAFT, "instructions": "Run !`id` first."}}),
-            "definition_rules",
-        ),
         (json.dumps({"kind": "questions", "questions": ["a?", "b?", "c?"]}), "question_count"),
     ],
 )
@@ -125,6 +121,31 @@ async def test_an_answer_that_fails_the_check_is_not_sent(
         want["rule"] = rule
     assert failed == [want]
     assert "ANSWER-CANARY" not in caplog.text
+
+
+async def test_an_answer_that_breaks_only_the_rules_goes_to_the_server(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Issue 842: the server checks the rules of 26 4.3 itself and decides at once (field errors
+    # or builder_invalid) instead of waiting for builder_timeout; the costs go with the answer.
+    caplog.set_level(logging.INFO)
+    fake = world.fake
+    draft = {**DRAFT, "instructions": "Run !`id` first."}
+    world.scenario(builder_reply=json.dumps({"kind": "draft", "draft": draft}))
+    await world.start(world.config(agent_builder=True))
+    request_id = await fake.request_agent_interview(TURNS, want_draft=True)
+    await world.until(lambda: fake.agent_interview_answer(request_id) is not None)
+    answer = fake.agent_interview_answer(request_id)
+    assert answer is not None
+    assert answer["draft"]["instructions"] == "Run !`id` first."
+    (cost,) = answer["costs"]
+    assert cost["model"] == "model-medium"
+    broken = [
+        json.loads(r.getMessage())
+        for r in caplog.records
+        if "agent_builder_rule_broken" in r.getMessage()
+    ]
+    assert broken == [{"event": "agent_builder_rule_broken", "rule": "definition_rules"}]
 
 
 async def test_the_time_limit_ends_the_call(world: World, caplog: pytest.LogCaptureFixture) -> None:

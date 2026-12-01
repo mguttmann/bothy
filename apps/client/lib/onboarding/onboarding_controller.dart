@@ -8,7 +8,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
-import 'package:api_client/api_client.dart' show Device, DeviceStateEnum;
+import 'package:api_client/api_client.dart'
+    show ApiProblem, Device, DeviceStateEnum;
 import 'package:auth/auth.dart';
 import 'package:dio/dio.dart';
 import 'package:domain/domain.dart'
@@ -49,6 +50,11 @@ enum LoginNotice {
 
   /// The OIDC attempt expired.
   browserExpired,
+
+  /// The server rejected the proof of this device (`invalid_dpop_proof`) also on the repeat
+  /// with the server's time: not the person's details but the device key or the address
+  /// (issue 856).
+  deviceProofRejected,
 }
 
 /// A method of E3 for the enrollment code.
@@ -187,6 +193,26 @@ final class OnboardingState {
     restored: restored,
     starting: starting,
     wipeIncomplete: wipeIncomplete ?? this.wipeIncomplete,
+    waitingForBrowser: waitingForBrowser,
+  );
+
+  /// The same state with [busy] set: a logout that runs keeps every field of the screen.
+  OnboardingState asBusy() => OnboardingState(
+    step: step,
+    instance: instance,
+    services: services,
+    address: address,
+    serverStatus: serverStatus,
+    minVersion: minVersion,
+    notice: notice,
+    busy: true,
+    code: code,
+    deadline: deadline,
+    pairingExpired: pairingExpired,
+    cause: cause,
+    restored: restored,
+    starting: starting,
+    wipeIncomplete: wipeIncomplete,
     waitingForBrowser: waitingForBrowser,
   );
 
@@ -747,12 +773,13 @@ class OnboardingController extends _$OnboardingController {
   );
 
   /// E2 "Cancel" while an OIDC login waits for the browser (a closed tab reports nothing on the
-  /// desktop): the screen takes the next attempt at once. A redirect that still arrives for the
-  /// cancelled attempt is not completed; the loopback receiver stays bound until the next
-  /// attempt replaces it or the attempt expires.
+  /// desktop): the screen takes the next attempt at once. The attempt ends
+  /// (`LoginService.cancelOidc`): the loopback receiver closes its listener, and a redirect
+  /// that still arrives for it is not completed.
   void cancelBrowserLogin() {
     if (!state.waitingForBrowser) return;
     _flow++;
+    _services?.auth.login.cancelOidc();
     state = state.next(step: state.step);
   }
 
@@ -821,7 +848,7 @@ class OnboardingController extends _$OnboardingController {
         step: OnboardingStep.pair,
         notice: e.response == null
             ? LoginNotice.unreachable
-            : LoginNotice.failed,
+            : _noticeOf(ApiProblem.of(e)?.code ?? ''),
       );
       return;
     } on Object {
@@ -865,11 +892,13 @@ class OnboardingController extends _$OnboardingController {
 
   /// Logs out (E6 "Log out", the shell): the server session ends, every local datum of the
   /// account is deleted and E7 shows. The instance has [AppPorts.serverLogoutLimit] to answer;
-  /// after it the local data go anyway.
+  /// after it the local data go anyway. Meanwhile the state is [OnboardingState.busy], so the
+  /// "Log out" entries show that it runs (AUD-PKG-Q15/A2).
   Future<void> logout() async {
     _flow++;
     final services = _services;
     if (services == null) return;
+    if (!_ending) state = state.asBusy();
     await _endAccount(
       SignOutCause.loggedOut,
       before: () => _serverLogout(services),
@@ -969,6 +998,7 @@ class OnboardingController extends _$OnboardingController {
     'network' => LoginNotice.unreachable,
     'access_denied' || 'cancelled' => LoginNotice.browserCancelled,
     'flow_expired' => LoginNotice.browserExpired,
+    'invalid_dpop_proof' => LoginNotice.deviceProofRejected,
     _ => LoginNotice.failed,
   };
 

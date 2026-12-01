@@ -219,32 +219,6 @@ func (r *Repository) InsertPrincipalIfAbsent(ctx context.Context, p *domain.Prin
 	return true, nil
 }
 
-// SetBotPrincipalStatus implements app.Store.
-func (r *Repository) SetBotPrincipalStatus(ctx context.Context, id ids.ID, status domain.Status, disabledAt time.Time) (bool, error) {
-	q, err := r.write(ctx)
-	if err != nil {
-		return false, err
-	}
-	n, err := q.SetBotPrincipalStatus(ctx, sqlcgen.SetBotPrincipalStatusParams{ID: uuid(id), Status: string(status), DisabledAt: optionalTime(disabledAt)})
-	if err != nil {
-		return false, mapError(err, "setting the status of a principal")
-	}
-	return n == 1, nil
-}
-
-// UpdateBotDisplayName implements app.Store.
-func (r *Repository) UpdateBotDisplayName(ctx context.Context, id ids.ID, name domain.DisplayName) (bool, error) {
-	q, err := r.write(ctx)
-	if err != nil {
-		return false, err
-	}
-	n, err := q.UpdateBotDisplayName(ctx, sqlcgen.UpdateBotDisplayNameParams{ID: uuid(id), DisplayName: name.String()})
-	if err != nil {
-		return false, mapError(err, "renaming a principal")
-	}
-	return n == 1, nil
-}
-
 // InsertUser implements app.Store.
 func (r *Repository) InsertUser(ctx context.Context, u domain.User) error {
 	q, err := r.write(ctx)

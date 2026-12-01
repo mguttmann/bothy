@@ -272,11 +272,16 @@ void main() {
     final control = await signedIn();
     silent = await SilentListener.replace(f.server);
     final watch = Stopwatch()..start();
-    await control.logout().timeout(
+    final running = control.logout();
+    // AUD-PKG-Q15/A2: the "Log out" entries show that the logout runs meanwhile.
+    expect(state().busy, isTrue);
+    expect(state().step, OnboardingStep.signedIn);
+    await running.timeout(
       const Duration(seconds: 30),
       onTimeout: () => fail('the logout waits for the instance'),
     );
     expect(watch.elapsed, greaterThanOrEqualTo(f.ports.serverLogoutLimit));
+    expect(state().busy, isFalse);
     expect(state().step, OnboardingStep.signedOut);
     expect(state().cause, SignOutCause.loggedOut);
     expect(state().wipeIncomplete, isFalse);

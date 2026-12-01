@@ -304,10 +304,15 @@ final class FakeTerminalTransport implements TerminalTransport {
   /// When set, [connect] throws it (a network error).
   Object? connectError;
 
+  /// When set, [connect] opens the stream only once it completes (a server that accepts the
+  /// connection and answers the upgrade late or never).
+  Completer<void>? connectGate;
+
   @override
   Future<TerminalChannel> connect(String streamPath) async {
     final error = connectError;
     if (error != null) throw error;
+    await connectGate?.future;
     connected.add(streamPath);
     return host._connect(streamPath);
   }

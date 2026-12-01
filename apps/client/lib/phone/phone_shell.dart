@@ -21,6 +21,7 @@ import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../app/router.dart';
 import '../app/update/update_notice.dart';
+import '../onboarding/device_proof.dart';
 import '../running/providers.dart' show activeRunCountProvider;
 import '../settings/settings_shell.dart' show SettingsSection;
 import '../sidebar/providers.dart';
@@ -458,6 +459,7 @@ class PhoneConnectionBanner extends ConsumerWidget {
     return PhoneBanner(
       phase: connection?.phase,
       reason: connection?.reason,
+      proofRejected: ref.watch(deviceProofRejectedProvider).value ?? false,
       waiting: ref.watch(outboxWaitingProvider).value ?? 0,
       onReconnect: () =>
           unawaited(ref.read(syncEngineProvider)?.connection.connectNow()),
@@ -477,7 +479,11 @@ class PhoneBanner extends StatelessWidget {
     required this.waiting,
     this.reason,
     this.onReconnect,
+    this.proofRejected = false,
   });
+
+  /// Whether the server rejects the proof of this device (issue 856).
+  final bool proofRejected;
 
   /// The connection phase, or null before the engine reports one.
   final ConnectionPhase? phase;
@@ -501,6 +507,7 @@ class PhoneBanner extends StatelessWidget {
       ConnectionPhase.suspended => OfflineBanner(
         text: l.phoneOfflineWaiting(waiting),
         reason: reason,
+        proofRejected: proofRejected,
         onReconnect: onReconnect,
       ),
       _ => const SizedBox.shrink(),

@@ -17,7 +17,13 @@ import pytest
 from bothy_sdk.agent_interview import InterviewLimits, InterviewRequest, InterviewTurn
 from bothy_sdk.testing import FakeClock
 
-from claude_code_runner.builder import AgentBuilder, check_answer, data_block, parse_reply
+from claude_code_runner.builder import (
+    AgentBuilder,
+    check_answer,
+    data_block,
+    parse_reply,
+    schema_problem,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -199,6 +205,66 @@ def test_an_invalid_answer_fails(answer: dict[str, Any]) -> None:
     assert check_answer(answer, LIMITS) is not None
 
 
+STDIO_DRAFT = _draft(
+    mcp_servers=[
+        {
+            "name": "files",
+            "transport": "stdio",
+            "command": "npx",
+            "package": "@example/mcp-files@1.4.2",
+        }
+    ]
+)
+"""A draft that fits the schema and breaks a rule of 26 4.3 (``stdio`` below ``host``)."""
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"kind": "questions", "questions": []},
+        {"kind": "questions", "questions": ["a?", "b?", "c?"]},
+        {"kind": "questions", "questions": [""]},
+        {"kind": "questions", "questions": ["a?"], "hooks": {}},
+        {"kind": "questions", "questions": ["a?"], "draft": DRAFT},
+        {"kind": "plan"},
+        {"kind": "draft"},
+        {"kind": "draft", "draft": _draft(hooks={"PreToolUse": []})},
+        {
+            "kind": "draft",
+            "draft": _draft(
+                settings={"tool_class_wish": "chat", "permissions": {"allow": ["Bash"]}}
+            ),
+        },
+        {"kind": "draft", "draft": _draft(channel_suggestion={"space_name": "T"})},
+        {"kind": "draft", "draft": {k: v for k, v in DRAFT.items() if k != "name"}},
+    ],
+)
+def test_an_answer_outside_the_schema_is_a_schema_problem(answer: dict[str, Any]) -> None:
+    assert schema_problem(answer, LIMITS) is not None
+    assert check_answer(answer, LIMITS) is not None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"kind": "questions", "questions": ["x" * 201]},
+        {"kind": "questions", "questions": ["a\u202eb"]},
+        {"kind": "draft", "draft": _draft(instructions="Run !`id` first.")},
+        {"kind": "draft", "draft": _draft(instructions="See @~/.ssh/config")},
+        {
+            "kind": "draft",
+            "draft": _draft(skills=[{"name": "n", "description": "d", "body": "---\nhooks: {}"}]),
+        },
+        {"kind": "draft", "draft": STDIO_DRAFT},
+        {"kind": "draft", "draft": _draft(handle=" ")},
+    ],
+)
+def test_an_answer_that_breaks_only_the_rules_fits_the_schema(answer: dict[str, Any]) -> None:
+    # Issue 842: the server checks these rules itself and decides at once.
+    assert schema_problem(answer, LIMITS) is None
+    assert check_answer(answer, LIMITS) is not None
+
+
 async def test_one_call_without_tools_answers_and_cleans_up(tmp_path: Path) -> None:
     clock = FakeClock()
     cli, capture = fake_cli(tmp_path, {"kind": "questions", "questions": ["Which tone?"]})
@@ -251,8 +317,32 @@ async def test_a_draft_is_sent(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "reply",
     [
-        "no json",
+        {"kind": "draft", "draft": STDIO_DRAFT},
         {"kind": "draft", "draft": _draft(instructions="Run !`id` first.")},
+        {"kind": "questions", "questions": ["x" * 201]},
+    ],
+)
+async def test_a_reply_that_breaks_only_the_rules_is_sent_with_its_costs(
+    tmp_path: Path, reply: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    # Issue 842: the server answers field errors or builder_invalid at once instead of the
+    # person waiting for builder_timeout, and its audit entry carries the costs.
+    clock = FakeClock()
+    cli, _ = fake_cli(tmp_path, reply)
+    caplog.set_level("INFO")
+    sent = await builder(tmp_path, cli, clock).answer(request(clock))
+    assert sent is not None
+    assert sent.kind == reply["kind"]
+    (cost,) = sent.costs
+    assert (cost.model, cost.tokens_in) == ("model-medium", 900)
+    assert "agent_builder_rule_broken" in caplog.text
+    assert "agent_builder_failed" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "no json",
         {"kind": "draft", "draft": _draft(hooks={})},
     ],
 )

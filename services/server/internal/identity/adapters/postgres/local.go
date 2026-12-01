@@ -55,8 +55,8 @@ func (r *Repository) SaveLocalCredential(ctx context.Context, rec app.LocalCrede
 	p := sqlcgen.SaveLocalCredentialParams{
 		IdentityID: uuid(rec.IdentityID), PasswordHash: rec.PasswordHash, PasswordChangedAt: ts(rec.PasswordChangedAt),
 		TotpSecretCiphertext: rec.TOTPCiphertext, TotpKeyRef: optionalText(rec.TOTPKeyRef),
-		TotpEnabledAt: optionalTS(rec.TOTPEnabledAt), FailedCount: int32(rec.Lockout.FailedCount), //nolint:gosec // G115: bounded by auth.login_fail_limit.
-		FailWindowStartedAt: optionalTS(rec.Lockout.WindowStartedAt), LockedUntil: optionalTS(rec.Lockout.LockedUntil),
+		TotpEnabledAt: optionalTime(rec.TOTPEnabledAt), FailedCount: int32(rec.Lockout.FailedCount), //nolint:gosec // G115: bounded by auth.login_fail_limit.
+		FailWindowStartedAt: optionalTime(rec.Lockout.WindowStartedAt), LockedUntil: optionalTime(rec.Lockout.LockedUntil),
 	}
 	if rec.TOTPLastStep != nil {
 		p.TotpLastStep = pgtype.Int8{Int64: *rec.TOTPLastStep, Valid: true}

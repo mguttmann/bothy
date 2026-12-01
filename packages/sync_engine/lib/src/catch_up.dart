@@ -195,6 +195,11 @@ final class CatchUpListener implements SessionListener {
   /// page; never stored.
   Stream<StatusUpdated> get statusUpdates => _sync.status.events;
 
+  /// The threads whose agent sessions changed (`agent_session.changed` after the commit of
+  /// its page, 09 9.2 and 9.4; issue 775): the session column reads the sessions, costs and
+  /// run count of such a thread again; never stored.
+  Stream<ThreadId> get agentSessionChanges => _sync.agentSessionChanges.stream;
+
   /// Unread messages and mentions of [threadId] between two server values (04 14).
   ThreadCounts countsOf(ThreadId threadId) => _sync.counter.countsOf(threadId);
 
@@ -925,6 +930,7 @@ final class CatchUpListener implements SessionListener {
     unawaited(_hints.close());
     unawaited(_sync.hosts.close());
     unawaited(_sync.status.close());
+    unawaited(_sync.agentSessionChanges.close());
   }
 }
 

@@ -208,7 +208,8 @@ const fieldCodeTaken = "taken"
 // auth.login.complete is recorded with the person as actor. It is the only place that creates
 // devices, sessions and tokens for logins. Errors: unauthenticated for a person that is not
 // active, validation_failed for the registration, invalid_dpop_proof for another key, conflict,
-// and the store errors.
+// and the store errors. The login paths call completeLogin inside their own unit; this entry
+// serves tests that start from a checked login.
 func (s *Service) CompleteLogin(ctx context.Context, in LoginCompletion) (LoginResult, error) {
 	var out LoginResult
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
@@ -364,8 +365,13 @@ func (s *Service) loginDevice(ctx context.Context, in LoginCompletion) (identity
 }
 
 // countsAsAttempt reports whether the error of a login completion with a matching code is a
-// rejection of the request (a failed attempt of the code), not a failure of the server.
+// rejection of the request (a failed attempt of the code), not a failure of the server. The 409
+// device_pending of a known pending device is none: the code was right and stays unused (08
+// section 3.2).
 func countsAsAttempt(err error) bool {
+	if e, ok := errs.As(err); ok && e.Code == errs.CodeConflict && e.Reason == reasonDevicePending {
+		return false
+	}
 	return slices.Contains([]errs.Kind{errs.KindBadRequest, errs.KindUnauthenticated, errs.KindConflict, errs.KindUnprocessable}, errs.KindOf(err))
 }
 

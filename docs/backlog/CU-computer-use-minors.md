@@ -128,3 +128,84 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - Windows `do`: the `view` of the answer is read before the input runs and the app after it,
       so a click that brings a window on another monitor to the front names the new app with the
       old monitor; the view should be read after the input.
+- FIX-CU-ENABLE-PROOF (review of 1c22d9921, 30.11.):
+    - A switch-off at the machine while the host service is unreachable, then a rewritten
+      `state.json` and a restart of the helper before it reconnects: the host's stale record
+      sends `enable` and the helper obeys its file. Needs both conditions at once; written down in
+      FIX-CU-ENABLE-PROOF/2 and T-CU-06.
+    - Version skew: a new helper cannot connect to an older host (strict `hello` decoding of
+      `stored_on`); host and helper ship in one package.
+    - `computer enable` leaves the grants file written when the restart fails (exit 1); the
+      request then applies at the next start of the host service.
+    - Windows: the helper opens the grants file with `FILE_SHARE_READ` only, so the command's
+      rename can fail for a moment with a sharing violation.
+    - `computer_probe.py`: `result.check("enable", True)` always passes, and `switch_on` drops
+      the frames before the state that says on.
+    - The Linux test backend ignores the administrator's grants file.
+- FIX-CU-ENABLE-PROOF (red team of 3df32ddf9, 30.11.):
+    - A process of the console user can write a generation of `MaxInt64` into `state.json`; since
+      the CodeRabbit round `computer enable` then fails with exit 1 instead of writing a wrong
+      request, but the administrator's way stays blocked until the record is repaired. Bound the
+      generations of `hello`.
+    - `computer enable` before the helper ever connected to the new host service, with an old
+      state file that says on at a higher generation: the helper takes the lower generation of
+      the request; after an earlier remote disable the server keeps the desktop unlisted. Way out:
+      `disable`, then `enable`; not documented.
+    - A request for an account that never connects is not logged anywhere, the command still
+      reports success (typos).
+    - T-CU-06 should name a Windows account in the Administrators group with the default UAC as one
+      that can use the administrator's way (UAC is no security boundary).
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 6084003d0, 30.11.):
+    - Two overlapping `bothy-host computer` runs read the same grants file and the later write
+      wins; a lock across processes around read and write is missing (administrator only).
+    - An administrator's request for a helper that is already on in its process keeps the
+      helper's lower generation instead of the request's.
+    - An older helper (without `stored_on`) gets no `enable`, so the doctor's administrator hint
+      does not help it; host and helper ship in one package.
+- FIX-CU-ENABLE-PROOF (delta red team of 9c8453b9a, 30.11.):
+    - No test in the repository holds the order of a hello decision against `DisableSwitch`
+      under the enablement lock, nor `recordState` of a replaced connection.
+    - Spec 27 section 4 item 1 does not say that a remote disable counts pending administrator
+      requests as applied (ruling /2 does).
+    - `mirrorHello` and `DisableSwitch` write under the enablement lock without a write deadline.
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 86926bb97, 30.11.):
+    - An administrator's request counts as applied when the hello decides it; if the `enable`
+      cannot be written, the helper reconnects with its file off and the request is lost until a
+      new `computer enable`.
+- FIX-CU-ENABLE-PROOF (delta red team of 614edf6bd, 30.11.):
+    - `takeState` holds the enablement lock while ending a session (drain and report), so a
+      remote disable or a new hello waits that long.
+    - Comments and the host README still say "next to the configuration file" where the grants
+      file is at the fixed folder of the default configuration file.
+    - `computer_probe.py` checks its deadline only between frames (at most about twice
+      `ANSWER_WAIT`).
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 2b5ccdae0, 30.11.):
+    - A failed save of the record is retried only at the next use of the record; a restart of the
+      host service before that loses the change (a remote disable then still holds on the
+      server and in the helper, which received it).
+- FIX-CU-ENABLE-PROOF (delta red team of fe6fde246, 30.11.):
+    - Changes taken while the record file cannot be read (a remote disable, a click, applied
+      requests) live in memory only; when the file reads again, `load` replaces them with the file.
+    - An administrator's request for a helper already on at a remotely disabled generation records
+      "on by admin" at that generation; the next reconnect gets `disable` (fails safe).
+    - `takeState` takes a switch-on into the mirror that the record refused because of `disabled`;
+      the server refuses a session at that generation.
+    - Account names that differ only in case share one record entry; on Linux they would be two
+      accounts (only the test backend runs there).
+- FIX-CU-ENABLE-PROOF (delta red team of 693a6efa1, 30.11.):
+    - Two spellings with the same generation (only from a hand-edited grants file) are chosen
+      arbitrarily by all three readers.
+    - The case-insensitive comparison differs: C++ folds ASCII only, Go and Swift fold Unicode
+      differently (a mismatch leaves the helper off).
+- FIX-CU-ENABLE-PROOF (CodeRabbit on 17c8d1e1e, 1.12.):
+    - The C++ helper folds only ASCII when it matches account names of requests; a non-ASCII name
+      that differs only in case finds no request there although the host service matches it
+      (the helper stays off).
+    - A pending remote disable (record or grants file unreadable) lives in memory only; a restart of
+      the host service before it is applied loses it on the host (the server keeps its disabled
+      generation).
+    - While a remote disable is pending (record or grants file unreadable) no click switches on;
+      it applies once both files read again (needs a broken permission of an admin folder).
+    - While a remote disable is pending, a click reported by a connected helper still sets the
+      mirror on (not the record); the next hello switches it off again. `Snapshot` does not apply
+      a pending disable.

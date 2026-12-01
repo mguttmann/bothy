@@ -110,7 +110,7 @@ type Input struct {
 	ExpiresAt time.Time
 	Caps      domain.Caps
 	// TriggerAgents are the names of the operator agents the subject could trigger (without I1
-	// violations and SR2); ignored for agent and app subjects and below level trigger.
+	// violations, SR2 and SR3); ignored for agent and app subjects and below level trigger.
 	TriggerAgents []string
 	// Denial is the delegation reason of a refused preview; empty when the limits hold.
 	Denial domain.Reason

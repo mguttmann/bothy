@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Protocol
 
+from claude_code_runner.keeper import STATE_FORMAT
 from claude_code_runner.statedir import ensure_private_dir, write_private
 from claude_code_runner.stop import StoppableGroup, stop_group
 
@@ -282,12 +283,15 @@ async def terminate(
 def write_turn_record(path: Path, record: Mapping[str, Any]) -> None:
     """Write the turn record M2-35 reads after a restart (atomic, mode ``0600``).
 
+    The record carries its ``format`` (`STATE_FORMAT`, issue 1238).
+
     Args:
         path: ``turns/<run>.json``.
         record: Run, thread, channel, session reference, pid, group, start time and paths.
     """
     ensure_private_dir(path.parent)
-    write_private(path, json.dumps(dict(record), sort_keys=True), atomic=True)
+    doc = {**record, "format": STATE_FORMAT}
+    write_private(path, json.dumps(doc, sort_keys=True), atomic=True)
 
 
 def remove_turn_record(path: Path) -> None:

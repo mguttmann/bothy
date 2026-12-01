@@ -59,7 +59,9 @@ final class TerminalController extends ChangeNotifier {
   ///
   /// [selfUserId] is the person's own user ID, compared with `Host.assigned_user_id` for the
   /// warning of 24 8.4 (the server decides every right; the client only warns).
-  /// [config] gives `client.terminal.scrollback_lines`. [scheduleTick] defaults to the end of
+  /// [config] gives `client.terminal.scrollback_lines` and `client.terminal.connect_timeout`,
+  /// the deadline of opening the stream ([TerminalTransport.connect]); a connect that does not
+  /// finish in it detaches the tab like a lost connection. [scheduleTick] defaults to the end of
   /// the next Flutter frame; [newEphemeralKey] to `generateEphemeralKeyPair`.
   TerminalController({
     required this._api,
@@ -75,7 +77,8 @@ final class TerminalController extends ChangeNotifier {
     FrameTickScheduler? scheduleTick,
     EphemeralKeyFactory? newEphemeralKey,
   }) : _scheduleTick = scheduleTick ?? _endOfFrame,
-       _newEphemeralKey = newEphemeralKey ?? generateEphemeralKeyPair {
+       _newEphemeralKey = newEphemeralKey ?? generateEphemeralKeyPair,
+       _connectTimeout = config.terminalConnectTimeout {
     _screen = TerminalScreen(
       scrollbackLines: config.terminalScrollbackLines,
       onInput: _onRendererOutput,
@@ -93,6 +96,7 @@ final class TerminalController extends ChangeNotifier {
   final HostEvents? _events;
   final FrameTickScheduler _scheduleTick;
   final EphemeralKeyFactory _newEphemeralKey;
+  final Duration _connectTimeout;
   late final TerminalScreen _screen;
 
   TerminalTabState _state = TerminalTabState.initial;
@@ -550,9 +554,16 @@ final class TerminalController extends ChangeNotifier {
   }) async {
     _check(epoch);
     final TerminalChannel channel;
+    final connecting = _transport.connect(grant.streamPath);
     try {
-      channel = await _transport.connect(grant.streamPath);
-    } on Object {
+      channel = await connecting.timeout(_connectTimeout);
+    } on Object catch (error) {
+      if (error is TimeoutException) {
+        // A stream that opens after the deadline is closed unused (AUD-PKG-Q15/A4).
+        unawaited(
+          connecting.then((opened) => opened.close(), onError: (Object _) {}),
+        );
+      }
       // A connect that fails after End or a revocation changes nothing (red team N2).
       if (!_owns(epoch)) return;
       _dropKey();
@@ -684,9 +695,12 @@ final class TerminalController extends ChangeNotifier {
               ),
             );
             if (checked.writePin) {
-              try {
-                await _owned(
-                  generation,
+              // Not awaited: the frames of the stream keep flowing while the store writes
+              // (a blocked or slow IndexedDB in the console, issue 1546). A failed write
+              // leaves the checked session alone; without a stored pin the next opening is a
+              // first contact again (D-M4-35-21).
+              unawaited(
+                Future<void>.sync(
                   () => _pins.write(
                     HostKeyPin(
                       hostId: host.id,
@@ -696,13 +710,8 @@ final class TerminalController extends ChangeNotifier {
                       firstSeen: _clock.now(),
                     ),
                   ),
-                );
-              } on _Superseded {
-                rethrow;
-              } on Object {
-                // The local store failed: the session is checked and stays; without a stored
-                // pin the next opening is a first contact again (D-M4-35-21).
-              }
+                ).catchError((Object _) {}),
+              );
             }
           case _Stage.frames:
             if (message is! Uint8List) {

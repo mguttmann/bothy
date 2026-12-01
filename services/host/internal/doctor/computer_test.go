@@ -32,7 +32,7 @@ func TestComputerSection(t *testing.T) {
 		"computer helper: refused\n", "computer test peer: set (test setting)\n",
 		// The helper shows nothing outside a session, so the line says where the switch is
 		// (decisions.d/FIX-CU-HELPER-NO-ICON.md).
-		"computer switched on: no (switch it on at this computer: open Computer Helper)\n"} {
+		"computer switched on: no (switch it on at this computer: open Computer Helper, or as an administrator bothy-host computer enable --account <name>)\n"} {
 		if !strings.Contains(dev, line) {
 			t.Errorf("development section lacks %q:\n%s", line, dev)
 		}

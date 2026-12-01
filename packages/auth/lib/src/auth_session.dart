@@ -82,7 +82,8 @@ final class AuthSession {
          ids: ids,
          config: config,
        ) {
-    proofs = DpopProofFactory(keys.dpop, _core.nonces, clock, ids);
+    // The proofs carry the server's time once a rejected proof named it (issue 1532).
+    proofs = DpopProofFactory(keys.dpop, _core.nonces, _core.serverClock, ids);
     refresh = RefreshCoordinator(_core, deadline: refreshDeadline);
     stepUp = StepUpService(_core, stepUpPrompt, passkeys);
     login = LoginService(

@@ -16,7 +16,6 @@ const Set<String> skippedDurable = {
   'agent.hosting_changed',
   'agent.invocation',
   'agent.wake_input',
-  'agent_session.changed',
   'channel.settings_changed',
   'command.invoked',
   'device.pending',

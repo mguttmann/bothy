@@ -45,3 +45,19 @@ func TestStructureScopeReadsThreadAndChannelOnce(t *testing.T) {
 		t.Fatalf("in one scope: %d thread and %d channel reads, want 1 each", threads2-threads1, channels2-channels1)
 	}
 }
+
+// TestReadsOperatedChannelStopsAtFirstAnswer (#689): deciding agent.read on Lotse, who operates two
+// channels Alex reads, reads one channel: the check ends at the first channel that answers for the
+// final and the base rights. The decision is unchanged.
+func TestReadsOperatedChannelStopsAtFirstAnswer(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	r := authorize.Resource{Kind: authorize.ResourceAgent, ID: w.lotse}
+	_, before := w.structure.Calls()
+	if d := w.decide(t, context.Background(), w.user(w.alex), authorize.ActionAgentRead, r); !d.Allowed() {
+		t.Fatalf("agent.read on Lotse: %+v", d)
+	}
+	if _, after := w.structure.Calls(); after-before != 1 {
+		t.Fatalf("%d channel reads, want 1", after-before)
+	}
+}

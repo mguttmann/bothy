@@ -60,6 +60,7 @@ __all__ = [
     "Moved",
     "TrashPlaces",
     "check_folder",
+    "git_state",
     "move_to_trash",
 ]
 
@@ -86,6 +87,10 @@ _RECORD = "trash.json"
 _UNUSABLE = frozenset({errno.EXDEV, errno.EACCES, errno.EPERM})
 """Rename errors that make the host trash unusable: another file system or no right to it."""
 _SUFFIX_MAX = 10_000
+_RECHECK_EVERY = 10
+"""A folder whose Git state did not change keeps its check for at most this many intervals."""
+_GIT_FILES = ("HEAD", "index", "packed-refs", "logs/refs/stash")
+"""The files below ``.git`` whose change starts the check of a folder again (issue 1236)."""
 _LOG = logging.getLogger("claude_code_runner")
 
 
@@ -309,6 +314,43 @@ def _git_above(path: Path) -> bool:
     return any(os.path.lexists(p / ".git") for p in (path, *path.parents))
 
 
+def _stat_key(path: Path) -> tuple[int, int, int] | None:
+    """Inode, modification time and size of ``path`` (no link followed), ``None`` when absent."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return None
+    return (info.st_ino, info.st_mtime_ns, info.st_size)
+
+
+def git_state(folder: Path) -> tuple[object, ...]:
+    """What the Git rules of a folder depend on, read with ``lstat`` only (issue 1236).
+
+    The folder itself and its ``.git``; for a ``.git`` folder also ``HEAD``, the index, the
+    packed refs, the stash log and every folder and file below ``refs`` (Git writes a ref by
+    renaming a new file into place). A commit, a push, a fetch, a stash, ``git add`` or a new
+    file directly in the folder changes it; an edit of a tracked file or a new file deeper down
+    does not, and shows at the latest after `_RECHECK_EVERY` intervals.
+
+    Args:
+        folder: The bound folder.
+
+    Returns:
+        A value that differs when one of these entries changed.
+    """
+    dot_git = folder / ".git"
+    parts: list[object] = [_stat_key(folder), _stat_key(dot_git)]
+    if not dot_git.is_dir() or dot_git.is_symlink():
+        return tuple(parts)
+    parts += [_stat_key(dot_git / name) for name in _GIT_FILES]
+    for top, dirs, files in os.walk(dot_git / "refs", followlinks=False):
+        dirs.sort()
+        here = Path(top)
+        parts.append((top, _stat_key(here)))
+        parts += [(top, name, _stat_key(here / name)) for name in sorted(files)]
+    return tuple(parts)
+
+
 # ---- the move -------------------------------------------------------------------------------
 
 
@@ -524,6 +566,16 @@ class _Check:
     reason: str | None
 
 
+@dataclass
+class _Cached:
+    """The last computed check of a folder and what it depended on."""
+
+    key: tuple[str, tuple[str, ...]]
+    state: tuple[object, ...]
+    reason: str | None
+    at: float
+
+
 class FolderTrash:
     """The folder checks of the bound forums and the folder moves the server asks for.
 
@@ -567,6 +619,7 @@ class FolderTrash:
         self._on_done = on_done
         self._mover = mover
         self._checks: dict[UUID, _Check] = {}
+        self._cached: dict[UUID, _Cached] = {}
         self._checked_at: float | None = None
         self._record = self._load()
         self._queue: dict[UUID, ProjectTrashRequest] = {}
@@ -578,6 +631,11 @@ class FolderTrash:
     async def refresh(self) -> bool:
         """Check every bound forum again, at most every ``interval``.
 
+        A folder whose binding, other bound folders and Git state (`git_state`) are unchanged
+        keeps its last outcome without starting ``git``, for at most `_RECHECK_EVERY`
+        intervals (issue 1236); ``check_failed`` is always computed again. The move itself
+        always checks again (09 18.15 item 3).
+
         Returns:
             True when a check was computed and an outcome differs from the last one.
         """
@@ -588,17 +646,38 @@ class FolderTrash:
         bound = dict(self._bound())
         checks: dict[UUID, _Check] = {}
         for channel_id, ref in bound.items():
-            reason = await self._check(channel_id, ref, bound)
+            reason = await self._check(channel_id, ref, bound, now)
             checks[channel_id] = _Check(ref, reason)
+        self._cached = {c: v for c, v in self._cached.items() if c in bound}
         changed = checks != self._checks
         self._checks = checks
         return changed
 
-    async def _check(self, channel_id: UUID, ref: str, bound: Mapping[UUID, str]) -> str | None:
+    async def _check(
+        self, channel_id: UUID, ref: str, bound: Mapping[UUID, str], now: float
+    ) -> str | None:
         others = [r for c, r in bound.items() if c != channel_id]
-        return await check_folder(
+        key = (ref, tuple(sorted(others)))
+        try:
+            # Off the loop: the walk over `.git/refs` grows with the refs (issue 1231).
+            state = await asyncio.to_thread(git_state, resolve(self._root, ref))
+        except WorkspaceError:
+            state = ()
+        cached = self._cached.get(channel_id)
+        if (
+            cached is not None
+            and (cached.key, cached.state) == (key, state)
+            and now - cached.at < self._interval * _RECHECK_EVERY
+        ):
+            return cached.reason
+        reason = await check_folder(
             self._root, ref, others=others, state_dir=self._state_dir, git=self._git
         )
+        if reason == "check_failed":
+            self._cached.pop(channel_id, None)
+        else:
+            self._cached[channel_id] = _Cached(key, state, reason, now)
+        return reason
 
     def annotate(self, entries: Iterable[ProjectReadiness]) -> None:
         """Add the last check to each readiness entry whose binding it was computed for.
@@ -746,6 +825,29 @@ class FolderTrash:
                 result.reason = str(entry["reason"])
             out.append(result)
         return out
+
+    def settled(self, asked: Iterable[UUID]) -> None:
+        """Forget the results the server stored: sent before and no longer asked for (issue 1232).
+
+        Called with every answer of ``sendHeartbeat``, before `reported` marks what that
+        heartbeat carried; the server asks for a folder until an accepted heartbeat carried its
+        result (09 18.15 items 2 and 4), so an entry an earlier heartbeat carried and this
+        answer does not name is done for good and leaves ``trash.json``.
+
+        Args:
+            asked: The channels of ``HeartbeatAck.project_trash`` of the answer (none when it
+                is absent).
+        """
+        names = {str(c) for c in asked}
+        gone = [
+            key
+            for key, entry in self._record.items()
+            if entry.get("state") == "done" and entry.get("sent") and key not in names
+        ]
+        for key in gone:
+            del self._record[key]
+        if gone:
+            self._save()
 
     def reported(self, channel_ids: Iterable[UUID]) -> None:
         """Mark the results of these channels as sent: an accepted heartbeat carried them.

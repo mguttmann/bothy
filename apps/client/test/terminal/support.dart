@@ -25,6 +25,7 @@ import 'package:api_client/api_client.dart'
 import 'package:api_client/api_client.dart' as api show TerminalSessionState;
 import 'package:auth/auth.dart' show Clock, SystemClock;
 import 'package:built_collection/built_collection.dart';
+import 'package:client/app/providers/ports.dart' show appConfigProvider;
 import 'package:client/keyboard/app_shortcuts.dart';
 import 'package:client/keyboard/bindings.dart';
 import 'package:client/terminal/host_terminal_page.dart';
@@ -314,6 +315,8 @@ final class TerminalWorld {
     final container = ProviderContainer(
       overrides: [
         terminalServicesProvider.overrideWithValue(services()),
+        // The search of the scrollback reads `client.terminal.search_debounce`.
+        appConfigProvider.overrideWithValue(AppConfig.defaults()),
         terminalSelfUserIdProvider.overrideWithValue(alexId),
         hostsListProvider.overrideWith(hosts ?? () => FixedHosts(overview)),
       ],
