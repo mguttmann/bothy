@@ -1272,7 +1272,7 @@ A server key that is not set through one of them goes into `compose.override.yam
 | `BOTHY_GRAFANA_PUBLISH_PORT` | `3300` | host port on 127.0.0.1 for Grafana |
 | `TS_HOSTNAME` | `bothy` | device name in the tailnet; appears in the public certificate log, so choose a neutral name |
 | `TS_AUTHKEY` | empty | one-time key for the first Tailscale login; clear it afterwards |
-| `BOTHY_TAILSCALE_VERSION` | `v1.102.5` | image version of the Tailscale sidecar |
+| `BOTHY_TAILSCALE_VERSION` | `v1.104.7` | image version of the Tailscale sidecar |
 | `BOTHY_STORAGE_DRIVER` | `fs` | sets `file.storage.driver`: fs or s3 (chapter 12) |
 | `BOTHY_S3_ENDPOINT` | `http://seaweedfs:8333` | sets `file.s3.endpoint` with driver s3 |
 | `BOTHY_S3_BUCKET` | `bothy-files` | sets `file.s3.bucket` with driver s3 |
@@ -1306,15 +1306,15 @@ A server key that is not set through one of them goes into `compose.override.yam
 | `BOTHY_PROMETHEUS_RETENTION` | `30d` | retention in Prometheus |
 | `BOTHY_LOKI_RETENTION` | `14d` | retention in Loki |
 | `BOTHY_TEMPO_RETENTION` | `168h` | retention in Tempo |
-| `BOTHY_OTELCOL_VERSION` | `0.162.0` | image version of the collector (contrib) |
-| `BOTHY_CLAMAV_VERSION` | `1.5.4` | image version of ClamAV (clamav-debian, also arm64) |
-| `BOTHY_SEAWEEDFS_VERSION` | `4.48` | image version of SeaweedFS |
-| `BOTHY_PROMETHEUS_VERSION` | `v3.15.0` | image version of Prometheus |
-| `BOTHY_ALERTMANAGER_VERSION` | `v0.34.1` | image version of Alertmanager |
-| `BOTHY_LOKI_VERSION` | `3.7.8` | image version of Loki |
-| `BOTHY_TEMPO_VERSION` | `3.1.0` | image version of Tempo |
-| `BOTHY_GRAFANA_VERSION` | `13.2.3` | image version of Grafana |
-| `BOTHY_NGINX_VERSION` | `1.30.6-alpine` | image version of the example edge (nginx-unprivileged) of the overlay `compose.multi-node.yaml` ([install-compose.md](install-compose.md) 5.3) |
+| `BOTHY_OTELCOL_VERSION` | `0.166.0` | image version of the collector (contrib) |
+| `BOTHY_CLAMAV_VERSION` | `1.5.5` | image version of ClamAV (clamav-debian, also arm64) |
+| `BOTHY_SEAWEEDFS_VERSION` | `4.56` | image version of SeaweedFS |
+| `BOTHY_PROMETHEUS_VERSION` | `v3.15.1` | image version of Prometheus |
+| `BOTHY_ALERTMANAGER_VERSION` | `v0.34.2` | image version of Alertmanager |
+| `BOTHY_LOKI_VERSION` | `3.7.11` | image version of Loki |
+| `BOTHY_TEMPO_VERSION` | `3.1.1` | image version of Tempo |
+| `BOTHY_GRAFANA_VERSION` | `13.2.7` | image version of Grafana |
+| `BOTHY_NGINX_VERSION` | `1.30.8-alpine` | image version of the example edge (nginx-unprivileged) of the overlay `compose.multi-node.yaml` ([install-compose.md](install-compose.md) 5.3) |
 | `BOTHY_CLAMAV_MEMORY_LIMIT` | `4g` | memory limit of the ClamAV container |
 | `BOTHY_OTELCOL_MEMORY_LIMIT` | `1g` | memory limit of the collector container |
 | `BOTHY_LOG_MAX_SIZE` | `20m` | size of a container log file until rotation |

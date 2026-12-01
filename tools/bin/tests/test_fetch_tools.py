@@ -604,12 +604,12 @@ class _SignedRedirectServer:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 outer.paths.append(self.path)
-                if self.path == "/asset":
+                if self.path.split("?")[0] == "/asset":
                     if outer.asset_status != 302:
                         self.send_response(outer.asset_status, "Forbidden")
                         self.end_headers()
                         return
-                    sig = sum(1 for p in outer.paths if p == "/asset")
+                    sig = sum(1 for p in outer.paths if p.split("?")[0] == "/asset")
                     self.send_response(302)
                     self.send_header("Location", f"/signed?sig={sig}")
                     self.end_headers()
@@ -663,6 +663,20 @@ def test_expired_signed_link_is_fetched_again_with_a_fresh_signature(
     err = capsys.readouterr().err
     assert f"HTTP {status}" in err
     assert "sig=" not in err  # the signature itself is never logged
+
+
+def test_retry_log_names_only_the_hosts(
+    pauses: list[float], capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Should a source URL ever carry a signed query, neither it nor the path reaches stderr (#1844).
+    with _SignedRedirectServer([618]) as srv:
+        data = fetch_tools._get_with_fresh_signature(f"{srv.url}?token=secret-value", {}, 5)
+    assert data == srv.payload
+    err = capsys.readouterr().err
+    assert "HTTP 618 from 127.0.0.1" in err
+    assert "secret-value" not in err
+    assert "/asset" not in err
+    assert "sig=" not in err
 
 
 def test_expired_signed_link_gives_up_after_the_bounded_attempts(pauses: list[float]) -> None:

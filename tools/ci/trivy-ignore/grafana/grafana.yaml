@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Accepted findings of grafana/grafana without a fixed release (docs/quality/gates.md
+# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+# No Grafana release up to 13.3.2 (checked 2026-12-01) has a fix for any of them: they are in
+# the Grafana binary and in its bundled data source plugins (Go modules and the Go standard
+# library they were built with). Grafana publishes its port on 127.0.0.1 only, without
+# anonymous access or sign-up.
+vulnerabilities:
+  - id: CVE-2026-78661
+    statement: >-
+      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0.
+    expired_at: 2026-12-15
+  - id: CVE-2026-78667
+    statement: >-
+      Denial of service in net/http of the Go standard library through a crafted HTTP request;
+      fixed in Go 1.26.9 and 1.27.2. Bundled data source plugins are built with an older Go.
+    expired_at: 2026-12-15
+  - id: CVE-2026-78669
+    statement: >-
+      Denial of service in the HTTP/2 implementation of Go (net/http and x/net/http2); fixed in
+      x/net 0.60.0 and the matching Go releases. Bundled data source plugins carry older ones.
+    expired_at: 2026-12-15
+  - id: CVE-2026-97031
+    statement: >-
+      Denial of service in crypto/tls of the Go standard library. Bundled data source plugins
+      are built with a Go release without the fix.
+    expired_at: 2026-12-15
+  - id: CVE-2026-111943
+    statement: >-
+      crypto/x509 of the Go standard library (man in the middle); fixed in Go 1.26.10 and
+      1.27.3. A bundled data source plugin is built with Go 1.26.7; the stack provisions only
+      the Prometheus, Loki, Tempo and Alertmanager data sources on its internal network.
+    expired_at: 2026-12-15
+  - id: CVE-2026-137181
+    statement: >-
+      OpenFGA embedded in Grafana may grant access when a request times out; fixed in OpenFGA
+      1.23.0. Grafana is the operator's dashboard on 127.0.0.1 without anonymous access.
+    expired_at: 2026-12-15
+  - id: CVE-2026-21728
+    statement: >-
+      Unbounded memory use of a Tempo query limit in the Tempo module that the bundled Tempo
+      data source compiles in; fixed in Tempo 2.8.4 and later.
+    expired_at: 2026-12-15
+  - id: CVE-2026-28377
+    statement: >-
+      Information disclosure of S3 settings in the Tempo module that the bundled Tempo data
+      source compiles in; fixed in Tempo 2.10.3.
+    expired_at: 2026-12-15

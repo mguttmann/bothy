@@ -19,6 +19,6 @@ describe('module', () => {
   it('is the panel bothy-live-panel for the pinned Grafana', () => {
     expect(pluginJson.id).toBe('bothy-live-panel');
     expect(pluginJson.type).toBe('panel');
-    expect(pluginJson.dependencies.grafanaDependency).toBe('>=13.2.3');
+    expect(pluginJson.dependencies.grafanaDependency).toBe('>=13.2.7');
   });
 });

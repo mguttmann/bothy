@@ -92,6 +92,33 @@ def test_runs_commands_for_host_system(
     assert "SKIP apps-platform packages/device_key windows: other host" in out
 
 
+def test_the_sqlite3_libraries_of_the_system_are_fetched_before_the_commands(
+    tmp_path: Path, fake_flutter: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # RED-RUNS-2026-12-01/7: the build hook of sqlite3 would download them unchecked.
+    root = tmp_path / "repo"
+    _member(root, "packages/device_key", {"macos": [["flutter", "test", "test"]]})
+    (root / "pubspec.lock").write_text("packages:\n  sqlite3:\n    version: x\n")
+    asked: list[tuple[Path, list[str]]] = []
+    monkeypatch.setattr(
+        apps_platform.native_assets, "ensure", lambda r, s: asked.append((r, s)) or 0
+    )
+    assert apps_platform.main(["--root", str(root), "--system", "macos"]) == 0
+    assert asked == [(root, ["macos"])]
+    assert len(_calls(fake_flutter)) == 1
+
+
+def test_a_failed_fetch_of_the_sqlite3_libraries_runs_no_command(
+    tmp_path: Path, fake_flutter: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _member(root, "packages/device_key", {"macos": [["flutter", "test", "test"]]})
+    (root / "pubspec.lock").write_text("packages:\n  sqlite3:\n    version: x\n")
+    monkeypatch.setattr(apps_platform.native_assets, "ensure", lambda r, s: 1)
+    assert apps_platform.main(["--root", str(root), "--system", "macos"]) == 1
+    assert _calls(fake_flutter) == []
+
+
 def test_finds_a_nested_harness_member(
     tmp_path: Path, fake_flutter: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

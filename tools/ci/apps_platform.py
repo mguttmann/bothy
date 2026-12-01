@@ -22,6 +22,9 @@ error, never a skip), so the emulator jobs cannot pass without a test. The syste
 `apps-windows` (windows-2025) and `apps-android` (ubuntu-24.04 with an emulator) call it; it is not
 part of `make gates`, because it needs a desktop session or a device.
 
+Before the first command, the SQLite libraries of the system that the build hook of `sqlite3` would
+download without a check go into the hook's cache (tools/ci/native_assets.py,
+RED-RUNS-2026-12-01/7); a failed fetch fails the run before any command.
 A command whose output reports a failed native assets build (a build hook of a package such as
 `sqlite3` or `sodium`, which download their libraries) failed before any test ran: the script
 prints the logs of the hook runs and runs that command once more (PL/41). A command whose output
@@ -65,6 +68,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import native_assets
 
 SYSTEMS = ("macos", "windows", "android", "ios")
 # Systems that are a host; `android` runs on any host with one attached device, `ios` on macOS.
@@ -490,6 +495,11 @@ def main(argv: list[str] | None = None) -> int:
         except (PlatformTestsError, json.JSONDecodeError) as exc:
             print(f"apps-platform: {rel}: {exc}", file=sys.stderr)
             return 2
+    # The libraries the sqlite3 build hook would download unchecked (RED-RUNS-2026-12-01/7).
+    if native_assets.locked(args.root):
+        target = system if system in native_assets.SYSTEMS else native_assets.host_system()
+        if native_assets.ensure(args.root, [target]) != 0:
+            return 1
     devices: int | None = None
     android_ran = False
     for name, folder, tests in plans:

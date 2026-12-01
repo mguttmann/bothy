@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Accepted image findings are time-limited, named and bound to one third-party image.
+
+`make trivy-image` passes `tools/ci/trivy-ignore/<repository>.yaml` to Trivy when the scanned
+image's repository has such a file (docs/quality/gates.md "Advisories", ruling
+RED-RUNS-2026-12-01/3). Trivy skips an entry after its `expired_at`, so the scan fails again
+and forces a new check. The test holds every entry to one advisory id, a statement and an
+expiry date, every file to a third-party image of the Compose stack or to the scan image
+bothy-postgres of images.yml, and the recipe to pass the file of the scanned repository only,
+so the registry references of the release scan get none.
+"""
+
+from __future__ import annotations
+
+import datetime
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import compose_images
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[3]
+IGNORES = REPO / "tools" / "ci" / "trivy-ignore"
+ADVISORY_ID = re.compile(
+    r"^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|CVE-\d{4}-\d{4,}|GO-\d{4}-\d{4,})$"
+)
+
+
+def ignore_files() -> list[Path]:
+    return sorted(IGNORES.rglob("*.yaml"))
+
+
+# The local name images.yml gives the scanned bothy-postgres (its base image packages only).
+SCAN_IMAGES = {"bothy-postgres"}
+
+
+def third_party_repositories() -> set[str]:
+    listed: set[str] = set()
+    for name in compose_images.COMPOSE_FILES:
+        listed.update(compose_images.images((REPO / name).read_text(encoding="utf-8"), name))
+    return {image.rsplit(":", 1)[0] for image in listed}
+
+
+def entries() -> list[tuple[str, dict]]:
+    found = []
+    for path in ignore_files():
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for entry in data.get("vulnerabilities", []):
+            found.append((f"{path.relative_to(IGNORES)}:{entry.get('id', '?')}", entry))
+    return found
+
+
+def test_every_file_belongs_to_a_third_party_image_or_the_postgres_scan_image() -> None:
+    files = ignore_files()
+    assert files, "no accepted image finding is left: remove this test with the directory"
+    repositories = third_party_repositories() | SCAN_IMAGES
+    for path in files:
+        repository = path.relative_to(IGNORES).with_suffix("").as_posix()
+        assert repository in repositories, f"{repository} is no third-party image of the stack"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert set(data) == {"vulnerabilities"}, f"{path.name}: only vulnerabilities are accepted"
+        assert data["vulnerabilities"], f"{path.name}: empty"
+
+
+@pytest.mark.parametrize(("where", "entry"), entries(), ids=[w for w, _ in entries()])
+def test_entry_is_one_advisory_with_statement_and_expiry(where: str, entry: dict) -> None:
+    assert set(entry) == {"id", "statement", "expired_at"}, f"{where}: keys {sorted(entry)}"
+    assert ADVISORY_ID.match(str(entry["id"])), f"{where}: id must be one advisory id"
+    assert isinstance(entry["expired_at"], datetime.date), f"{where}: expired_at must be a date"
+    statement = entry["statement"]
+    assert isinstance(statement, str), f"{where}: statement must be text"
+    assert statement.strip(), f"{where}: statement is missing"
+
+
+def _recipe_arguments(tmp_path: Path, image: str) -> list[str]:
+    """The arguments the recipe of `make trivy-image` passes to Trivy (a fake through FETCH)."""
+    log = tmp_path / "args"
+    trivy = tmp_path / "trivy"
+    trivy.write_text(f'#!/bin/sh\nfor a in "$@"; do echo "$a"; done > {log}\n', encoding="utf-8")
+    fetch = tmp_path / "fetch"
+    fetch.write_text(f"#!/bin/sh\necho {trivy}\n", encoding="utf-8")
+    for exe in (trivy, fetch):
+        exe.chmod(0o755)
+    subprocess.run(
+        ["make", "-s", "-C", str(REPO), "trivy-image", f"IMAGE={image}", f"FETCH={fetch}"],
+        env=dict(os.environ),
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    return log.read_text(encoding="utf-8").splitlines()
+
+
+def test_the_recipe_passes_the_file_of_the_scanned_repository(tmp_path: Path) -> None:
+    args = _recipe_arguments(tmp_path, "prom/prometheus:v3.15.1@sha256:" + "0" * 64)
+    assert args[args.index("--ignorefile") + 1] == "tools/ci/trivy-ignore/prom/prometheus.yaml"
+    assert args[-1] == "prom/prometheus:v3.15.1@sha256:" + "0" * 64
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "bothy-server:scan",
+        "ghcr.io/example/bothy-postgres:pg18-1.2.3@sha256:" + "0" * 64,
+        "ghcr.io/example/bothy-server@sha256:" + "0" * 64,
+    ],
+)
+def test_the_server_image_and_the_release_references_get_no_ignore_file(
+    tmp_path: Path, image: str
+) -> None:
+    args = _recipe_arguments(tmp_path, image)
+    assert "--ignorefile" not in args
+    assert args[-1] == image
