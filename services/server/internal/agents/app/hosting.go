@@ -67,7 +67,7 @@ func (s *Service) emitHostingChanged(ctx context.Context, agent ids.ID, hosts ..
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "agents: agent.hosting_changed payload")
 	}
-	kind, by := eventActor(ctx)
+	kind, by := kit.EventActor(ctx)
 	var done []ids.ID
 	for _, h := range hosts {
 		if h.IsZero() || containsID(done, h) {

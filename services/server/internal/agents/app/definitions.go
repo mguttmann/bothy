@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -158,7 +159,7 @@ func (s *Service) emitDefinitionChanged(ctx context.Context, id ids.ID, version 
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "agents: agent.definition_changed payload")
 	}
-	kind, by := eventActor(ctx)
+	kind, by := kit.EventActor(ctx)
 	return s.d.Events.Append(ctx, eventlog.Event{
 		Type: string(authorize.EventAgentDefinitionChanged), SchemaVersion: 1, ActorKind: kind, ActorPrincipalID: by,
 		ResourceKind: resourceAgent, ResourceID: id, ReceiveAction: receiveDefinitionRead, AudiencePrincipalID: id, Payload: payload,
@@ -267,7 +268,7 @@ type versionJSON struct {
 // versionBody converts the DTO into the JSON form of AgentDefinitionVersion.
 func versionBody(v agents.DefinitionVersion) versionJSON {
 	return versionJSON{
-		AgentID: v.AgentID.String(), Version: v.Version, OriginKind: v.OriginKind, CreatedAt: stamp(v.CreatedAt),
+		AgentID: v.AgentID.String(), Version: v.Version, OriginKind: v.OriginKind, CreatedAt: kit.Stamp(v.CreatedAt),
 		CreatedBy: v.CreatedBy.String(), Definition: v.Definition,
 	}
 }

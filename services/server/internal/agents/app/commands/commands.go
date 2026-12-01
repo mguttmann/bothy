@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package commands
 
 import (
 	"cmp"
@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -23,9 +24,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 )
 
-// CommandConfig holds the configuration of the command register, bound in internal/wire
+// Config holds the configuration of the command register, bound in internal/wire
 // (wire.CommandsConfig).
-type CommandConfig struct {
+type Config struct {
 	// MaxPerPrincipal is command.max_per_principal: the most live commands of one agent or app.
 	MaxPerPrincipal int `config:"command.max_per_principal"`
 	// DescriptionMaxChars is command.description_max_chars, in Unicode characters.
@@ -37,7 +38,7 @@ type CommandConfig struct {
 	EventPayloadMaxBytes int `config:"sync.event_payload_max_bytes"`
 }
 
-// CoveringQuery is the input of CommandStore.CoveringCommands: the live commands whose scope
+// CoveringQuery is the input of Store.CoveringCommands: the live commands whose scope
 // covers ChannelID (in SpaceID; zero for a channel without a space), optionally of one owner and
 // lower-case name.
 type CoveringQuery struct {
@@ -50,10 +51,10 @@ type CoveringQuery struct {
 // commands: the owner has a live command of that name on that scope target.
 var ErrCommandTaken = errors.New("agents: the command name is taken on this scope")
 
-// CommandStore is the outgoing port over commands (implemented by adapters/postgres). Reads join
+// Store is the outgoing port over commands (implemented by adapters/postgres). Reads join
 // the ambient transaction of ctx; writes and the count need a unit of work. Errors are kernel/errs
 // errors without SQL text or values, except ErrCommandTaken.
-type CommandStore interface {
+type Store interface {
 	// Command reads one command, removed or not; found is false for an unknown id.
 	Command(ctx context.Context, id ids.ID) (c domain.Command, found bool, err error)
 	// CountLiveCommands counts the live commands of owner; the caller holds the owner's principal
@@ -79,9 +80,9 @@ type PrincipalLocker interface {
 	LockPrincipal(ctx context.Context, principalID ids.ID) error
 }
 
-// CommandDeps are the collaborators of the command register.
-type CommandDeps struct {
-	Store CommandStore
+// Deps are the collaborators of the command register.
+type Deps struct {
+	Store Store
 	// UoW runs every use case in one unit of work.
 	UoW txn.UnitOfWork
 	// Authorizer decides command.read, command.register and command.remove.
@@ -95,25 +96,25 @@ type CommandDeps struct {
 	Channels chat.TriggerFacts
 }
 
-// CommandService implements agents.Commands (docs/spec/09-agents.md section 10.2 and 10.3,
+// Service implements agents.Commands (docs/spec/09-agents.md section 10.2 and 10.3,
 // M2-16). It is safe for concurrent use.
-type CommandService struct {
-	cfg CommandConfig
-	d   CommandDeps
+type Service struct {
+	cfg Config
+	d   Deps
 }
 
 // Compile-time check: the incoming port.
-var _ agents.Commands = (*CommandService)(nil)
+var _ agents.Commands = (*Service)(nil)
 
-// NewCommands returns the command register. Errors: a missing collaborator or a limit below 1.
-func NewCommands(cfg CommandConfig, d CommandDeps) (*CommandService, error) {
+// New returns the command register. Errors: a missing collaborator or a limit below 1.
+func New(cfg Config, d Deps) (*Service, error) {
 	if d.Store == nil || d.UoW == nil || d.Authorizer == nil || d.Audit == nil || d.Events == nil || d.Principals == nil || d.Channels == nil {
-		return nil, errors.New("agents: NewCommands needs every collaborator")
+		return nil, errors.New("agents: New needs every collaborator")
 	}
 	if cfg.MaxPerPrincipal < 1 || cfg.DescriptionMaxChars < 1 || cfg.MaxChoices < 1 || cfg.EventPayloadMaxBytes < 1 {
 		return nil, errors.New("agents: the command limits must be at least 1")
 	}
-	return &CommandService{cfg: cfg, d: d}, nil
+	return &Service{cfg: cfg, d: d}, nil
 }
 
 // The values of the audit entries and of command.changed (05 sections 4.10 and 6).
@@ -146,14 +147,14 @@ func caller(ctx context.Context) actor.Actor {
 }
 
 // limits returns the definition limits.
-func (s *CommandService) limits() domain.CommandLimits {
+func (s *Service) limits() domain.CommandLimits {
 	return domain.CommandLimits{DescriptionMaxChars: s.cfg.DescriptionMaxChars, MaxChoices: s.cfg.MaxChoices}
 }
 
 // validate checks a submitted definition (design note 3) including the size rule: the
 // command.changed of the definition must be smaller than sync.event_payload_max_bytes (the rule of
 // the appender) with the longest version, so the rule reads no stored state.
-func (s *CommandService) validate(in agents.RegisterCommand) (domain.CommandDefinition, error) {
+func (s *Service) validate(in agents.RegisterCommand) (domain.CommandDefinition, error) {
 	def, err := domain.ValidateCommand(inputOf(in), s.limits())
 	if err != nil {
 		return domain.CommandDefinition{}, err
@@ -212,7 +213,7 @@ func resource(id, owner ids.ID, ownerKind string, def domain.CommandDefinition) 
 }
 
 // check authorizes act on r and returns the decision as an error (nil for allow).
-func (s *CommandService) check(ctx context.Context, act authorize.Action, r authorize.Resource) error {
+func (s *Service) check(ctx context.Context, act authorize.Action, r authorize.Resource) error {
 	d, err := s.d.Authorizer.Authorize(ctx, caller(ctx), act, r)
 	if err != nil {
 		return err
@@ -239,7 +240,7 @@ func taken() error {
 func ownerKindOf(a actor.Actor) string { return string(a.Kind) }
 
 // Register implements agents.Commands (design note 4).
-func (s *CommandService) Register(ctx context.Context, cmd agents.RegisterCommand) (agents.Command, error) {
+func (s *Service) Register(ctx context.Context, cmd agents.RegisterCommand) (agents.Command, error) {
 	def, err := s.validate(cmd)
 	if err != nil {
 		return agents.Command{}, err
@@ -277,7 +278,7 @@ func (s *CommandService) Register(ctx context.Context, cmd agents.RegisterComman
 }
 
 // Update implements agents.Commands (design note 5).
-func (s *CommandService) Update(ctx context.Context, cmd agents.UpdateCommand) (agents.Command, error) {
+func (s *Service) Update(ctx context.Context, cmd agents.UpdateCommand) (agents.Command, error) {
 	def, err := s.validate(cmd.Definition)
 	if err != nil {
 		return agents.Command{}, err
@@ -322,7 +323,7 @@ func updatable(p agents.Precondition, c domain.Command, def domain.CommandDefini
 
 // replace writes the new definition of c with a compare-and-swap on its version and announces
 // it; a taken name is 409, a lost race 412 or 404.
-func (s *CommandService) replace(ctx context.Context, c domain.Command, def domain.CommandDefinition) (domain.Command, error) {
+func (s *Service) replace(ctx context.Context, c domain.Command, def domain.CommandDefinition) (domain.Command, error) {
 	v, changed, err := s.d.Store.UpdateCommand(ctx, c.ID, c.Version, def)
 	if errors.Is(err, ErrCommandTaken) {
 		return c, taken()
@@ -339,7 +340,7 @@ func (s *CommandService) replace(ctx context.Context, c domain.Command, def doma
 
 // lostRace answers a compare-and-swap that found the row changed: 412 version_conflict with the
 // command now, or 404 when it was removed meanwhile.
-func (s *CommandService) lostRace(ctx context.Context, id ids.ID) error {
+func (s *Service) lostRace(ctx context.Context, id ids.ID) error {
 	now, found, err := s.d.Store.Command(ctx, id)
 	if err != nil {
 		return err
@@ -356,7 +357,7 @@ func versionConflict(c domain.Command) error {
 }
 
 // Remove implements agents.Commands (design note 6).
-func (s *CommandService) Remove(ctx context.Context, commandID ids.ID) error {
+func (s *Service) Remove(ctx context.Context, commandID ids.ID) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		c, found, err := s.d.Store.Command(ctx, commandID)
 		if err != nil {
@@ -376,7 +377,7 @@ func (s *CommandService) Remove(ctx context.Context, commandID ids.ID) error {
 }
 
 // remove sets removed_at of c with a compare-and-swap on its version and announces it.
-func (s *CommandService) remove(ctx context.Context, c domain.Command) error {
+func (s *Service) remove(ctx context.Context, c domain.Command) error {
 	v, changed, err := s.d.Store.RemoveCommand(ctx, c.ID, c.Version)
 	if err != nil {
 		return err
@@ -394,7 +395,7 @@ func (s *CommandService) remove(ctx context.Context, c domain.Command) error {
 }
 
 // Get implements agents.Commands (design note 7).
-func (s *CommandService) Get(ctx context.Context, commandID ids.ID) (agents.Command, error) {
+func (s *Service) Get(ctx context.Context, commandID ids.ID) (agents.Command, error) {
 	var out agents.Command
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		c, err := s.loadVisible(ctx, commandID)
@@ -409,7 +410,7 @@ func (s *CommandService) Get(ctx context.Context, commandID ids.ID) (agents.Comm
 
 // loadVisible reads the live command id and authorizes command.read on it; unknown, removed and
 // invisible give the same not_found.
-func (s *CommandService) loadVisible(ctx context.Context, id ids.ID) (domain.Command, error) {
+func (s *Service) loadVisible(ctx context.Context, id ids.ID) (domain.Command, error) {
 	c, found, err := s.d.Store.Command(ctx, id)
 	if err != nil {
 		return domain.Command{}, err
@@ -424,7 +425,7 @@ func (s *CommandService) loadVisible(ctx context.Context, id ids.ID) (domain.Com
 }
 
 // ListForChannel implements agents.Commands (design note 9).
-func (s *CommandService) ListForChannel(ctx context.Context, channelID ids.ID) ([]agents.Command, error) {
+func (s *Service) ListForChannel(ctx context.Context, channelID ids.ID) ([]agents.Command, error) {
 	var out []agents.Command
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		if err := s.check(ctx, authorize.ActionCommandRead, authorize.Resource{Kind: authorize.ResourceChannel, ID: channelID}); err != nil {
@@ -465,7 +466,7 @@ func covering(list []domain.Command, place domain.ChannelPlace) []domain.Command
 // offered keeps the commands command.read allows as items of the list of channel, in filter mode;
 // the result depends only on the owner and the channel, so it is decided once per owner (design
 // note 9 d). A not_found is the normal outcome of the list rule, not a filter mismatch.
-func (s *CommandService) offered(ctx context.Context, list []domain.Command, channel ids.ID) ([]domain.Command, error) {
+func (s *Service) offered(ctx context.Context, list []domain.Command, channel ids.ID) ([]domain.Command, error) {
 	fctx := authorize.Filter(ctx)
 	memo := map[ids.ID]bool{}
 	var out []domain.Command
@@ -514,7 +515,7 @@ func placeOf(ch chat.TriggerChannel) domain.ChannelPlace {
 const channelKindDM = "dm"
 
 // Resolve implements agents.Commands: the live command usable in the channel, or not_found.
-func (s *CommandService) Resolve(ctx context.Context, commandID, channelID ids.ID) (agents.Command, error) {
+func (s *Service) Resolve(ctx context.Context, commandID, channelID ids.ID) (agents.Command, error) {
 	c, found, err := s.d.Store.Command(ctx, commandID)
 	if err != nil {
 		return agents.Command{}, err
@@ -549,7 +550,7 @@ func (s *CommandService) Resolve(ctx context.Context, commandID, channelID ids.I
 // 15): scope equal to the scope target, resource command with its new version, receive action
 // command.read, no audience, the actor of the request; the audit details carry no name,
 // description, option or choice (SEC-AUD-5).
-func (s *CommandService) announce(ctx context.Context, act authorize.Action, c domain.Command, change string) error {
+func (s *Service) announce(ctx context.Context, act authorize.Action, c domain.Command, change string) error {
 	p, err := changedPayload(c, change)
 	if err != nil {
 		return err
@@ -558,7 +559,7 @@ func (s *CommandService) announce(ctx context.Context, act authorize.Action, c d
 		Type: eventCommandChange, SchemaVersion: 1, ResourceKind: resourceCommand, ResourceID: c.ID, ResourceVersion: c.Version,
 		ReceiveAction: receiveCommandRead, Payload: p,
 	}
-	ev.ActorKind, ev.ActorPrincipalID = eventActor(ctx)
+	ev.ActorKind, ev.ActorPrincipalID = kit.EventActor(ctx)
 	attrs := auditing.Attrs{
 		attrChange: auditing.Code(change), attrScopeKind: auditing.Code(c.Def.ScopeKind), attrControl: auditing.Bool(c.Def.Control),
 		attrRequiredLevel: auditing.Code(c.Def.RequiredLevel), attrVersion: auditing.Int(c.Version),
@@ -618,7 +619,7 @@ type commandChoiceJSON struct {
 // command and the member current of 412).
 func commandBody(c agents.Command) commandJSON {
 	out := commandJSON{ID: c.ID.String(), OwnerPrincipalID: c.OwnerPrincipalID.String(), Name: c.Name, Description: c.Description,
-		ScopeKind: c.ScopeKind, ScopeID: optionalID(c.ScopeID), Options: []commandOptionJSON{}, RequiredLevel: c.RequiredLevel,
+		ScopeKind: c.ScopeKind, ScopeID: kit.OptionalID(c.ScopeID), Options: []commandOptionJSON{}, RequiredLevel: c.RequiredLevel,
 		Control: c.Control, Version: c.Version}
 	for _, o := range c.Options {
 		j := commandOptionJSON{Name: o.Name, Description: o.Description, Type: o.Type, Required: o.Required, Autocomplete: o.Autocomplete}

@@ -12,6 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/templatefs"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/templates"
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentscommands "github.com/OWNER/bothy/services/server/internal/agents/app/commands"
 	agentsconsumers "github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/chat"
@@ -69,7 +70,7 @@ type Agents struct {
 	Switch *authzsource.Switch
 	// Commands is the command register (M2-16) and CommandHandlers its REST handlers; nil until
 	// BindCommands, which the chat step calls once chat exists.
-	Commands        *agentsapp.CommandService
+	Commands        *agentscommands.Service
 	CommandHandlers *agentshttp.Commands
 	// Interviewer is the interview of "New agent" (A1-07) and InterviewHandlers its REST handlers;
 	// nil until BindInterview. The gateway step binds its relay (bindInterviewRelay).
@@ -142,10 +143,10 @@ func (ag *Agents) BindTemplates(cfg agentsapp.Config, az authorize.Authorizer, l
 // CommandsConfig binds the keys of the command register (command.max_per_principal,
 // command.description_max_chars, command.autocomplete_max_choices, sync.event_payload_max_bytes).
 // The error names the key whose binding failed, never a value.
-func CommandsConfig(v *config.Values) (agentsapp.CommandConfig, error) {
-	var c agentsapp.CommandConfig
+func CommandsConfig(v *config.Values) (agentscommands.Config, error) {
+	var c agentscommands.Config
 	if err := config.Bind(v, &c); err != nil {
-		return agentsapp.CommandConfig{}, err
+		return agentscommands.Config{}, err
 	}
 	return c, nil
 }
@@ -157,7 +158,7 @@ type CommandDeps struct {
 	Audit      auditing.Recorder
 	Events     eventlog.Appender
 	// Principals locks the owner's principal row (identity).
-	Principals agentsapp.PrincipalLocker
+	Principals agentscommands.PrincipalLocker
 	// Channels gives the channel facts of a list and a resolve (chat).
 	Channels chat.TriggerFacts
 }
@@ -165,8 +166,8 @@ type CommandDeps struct {
 // BindCommands builds the command register of the agents module (M2-16) over pool and its REST
 // handlers. The chat step calls it, because the register reads channels through chat. Errors: a
 // missing collaborator or a limit below 1.
-func (ag *Agents) BindCommands(cfg agentsapp.CommandConfig, pool *pg.Pool, d CommandDeps) error {
-	c, err := agentsapp.NewCommands(cfg, agentsapp.CommandDeps{
+func (ag *Agents) BindCommands(cfg agentscommands.Config, pool *pg.Pool, d CommandDeps) error {
+	c, err := agentscommands.New(cfg, agentscommands.Deps{
 		Store: agentspg.NewRepository(pool), UoW: d.UoW, Authorizer: d.Authorizer, Audit: d.Audit, Events: d.Events,
 		Principals: d.Principals, Channels: d.Channels,
 	})

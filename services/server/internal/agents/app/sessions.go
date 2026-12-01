@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -943,7 +944,7 @@ func (s *SessionService) emitChanged(ctx context.Context, info chat.ThreadInfo, 
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "agents: agent_session.changed payload")
 	}
-	kind, id := eventActor(ctx)
+	kind, id := kit.EventActor(ctx)
 	return s.d.Events.Append(ctx, eventlog.Event{
 		Type: eventSessionChanged, SchemaVersion: 1, ActorKind: kind, ActorPrincipalID: id,
 		SpaceID: info.SpaceID, ChannelID: info.ChannelID, ThreadID: info.ID,

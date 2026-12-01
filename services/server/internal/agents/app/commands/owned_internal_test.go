@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package commands
 
 import (
 	"context"
@@ -22,10 +22,10 @@ import (
 
 var errStore = errors.New("store fault")
 
-// ownedStore is an in-memory CommandStore of one owner; fail names the method that fails, stale
+// ownedStore is an in-memory Store of one owner; fail names the method that fails, stale
 // makes every compare-and-swap miss.
 type ownedStore struct {
-	CommandStore
+	Store
 	rows  map[ids.ID]domain.Command
 	fail  string
 	stale bool
@@ -137,10 +137,10 @@ func (l ownedLocker) LockPrincipal(context.Context, ids.ID) error {
 	return nil
 }
 
-func ownedService(t *testing.T, st *ownedStore, ev *ownedEvents, lock ownedLocker) *CommandService {
+func ownedService(t *testing.T, st *ownedStore, ev *ownedEvents, lock ownedLocker) *Service {
 	t.Helper()
-	return &CommandService{cfg: CommandConfig{MaxPerPrincipal: 2, DescriptionMaxChars: 100, MaxChoices: 25, EventPayloadMaxBytes: 65536},
-		d: CommandDeps{Store: st, Events: ev, Principals: lock}}
+	return &Service{cfg: Config{MaxPerPrincipal: 2, DescriptionMaxChars: 100, MaxChoices: 25, EventPayloadMaxBytes: 65536},
+		d: Deps{Store: st, Events: ev, Principals: lock}}
 }
 
 // inUnit returns a context inside a unit of work in the work phase.
@@ -218,7 +218,7 @@ func TestOwnedCommands_Rules(t *testing.T) {
 func TestOwnedCommands_StoreFaults(t *testing.T) {
 	t.Parallel()
 	app := ids.New()
-	seed := func(t *testing.T) (*ownedStore, *CommandService, context.Context) {
+	seed := func(t *testing.T) (*ownedStore, *Service, context.Context) {
 		t.Helper()
 		st := newOwnedStore()
 		s := ownedService(t, st, &ownedEvents{}, ownedLocker{})

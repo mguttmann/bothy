@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package commands
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 )
 
 // Compile-time check: the owned-command port of apps (M2-25).
-var _ agents.OwnedCommands = (*CommandService)(nil)
+var _ agents.OwnedCommands = (*Service)(nil)
 
 // ownerKindApp is the owner kind of the commands written through OwnedCommands: only the module
 // apps calls it, for the commands of an app.
@@ -31,7 +31,7 @@ func needCommandUnit(ctx context.Context) error {
 }
 
 // ownedByName returns the live instance-wide command of owner named name (case-insensitive).
-func (s *CommandService) ownedByName(ctx context.Context, owner ids.ID, name string) (domain.Command, bool, error) {
+func (s *Service) ownedByName(ctx context.Context, owner ids.ID, name string) (domain.Command, bool, error) {
 	list, err := s.d.Store.CoveringCommands(ctx, CoveringQuery{OwnerID: owner, Name: name})
 	if err != nil {
 		return domain.Command{}, false, err
@@ -47,7 +47,7 @@ func (s *CommandService) ownedByName(ctx context.Context, owner ids.ID, name str
 // UpsertOwned implements agents.OwnedCommands (M2-25 design note 2 d): the rules of
 // registerCommand (definition, reserved names, command.max_per_principal) without authorize and
 // without an audit entry; version + 1 and command.changed only on a real change.
-func (s *CommandService) UpsertOwned(ctx context.Context, ownerID ids.ID, def agents.RegisterCommand) (agents.Command, bool, error) {
+func (s *Service) UpsertOwned(ctx context.Context, ownerID ids.ID, def agents.RegisterCommand) (agents.Command, bool, error) {
 	if err := needCommandUnit(ctx); err != nil {
 		return agents.Command{}, false, err
 	}
@@ -94,7 +94,7 @@ func (s *CommandService) UpsertOwned(ctx context.Context, ownerID ids.ID, def ag
 
 // replaceOwned writes def over the owned command c with the compare-and-swap of its version and
 // appends command.changed without an audit entry.
-func (s *CommandService) replaceOwned(ctx context.Context, c domain.Command, def domain.CommandDefinition) (domain.Command, error) {
+func (s *Service) replaceOwned(ctx context.Context, c domain.Command, def domain.CommandDefinition) (domain.Command, error) {
 	v, changed, err := s.d.Store.UpdateCommand(ctx, c.ID, c.Version, def)
 	if errors.Is(err, ErrCommandTaken) {
 		return c, taken()
@@ -110,7 +110,7 @@ func (s *CommandService) replaceOwned(ctx context.Context, c domain.Command, def
 }
 
 // RemoveOwned implements agents.OwnedCommands (M2-25 design note 2 d).
-func (s *CommandService) RemoveOwned(ctx context.Context, ownerID ids.ID, names []string) ([]ids.ID, error) {
+func (s *Service) RemoveOwned(ctx context.Context, ownerID ids.ID, names []string) ([]ids.ID, error) {
 	if err := needCommandUnit(ctx); err != nil {
 		return nil, err
 	}
@@ -132,7 +132,7 @@ func (s *CommandService) RemoveOwned(ctx context.Context, ownerID ids.ID, names 
 }
 
 // RemoveAllOwned implements agents.OwnedCommands (M2-25 design note 2 d).
-func (s *CommandService) RemoveAllOwned(ctx context.Context, ownerID ids.ID) ([]ids.ID, error) {
+func (s *Service) RemoveAllOwned(ctx context.Context, ownerID ids.ID) ([]ids.ID, error) {
 	if err := needCommandUnit(ctx); err != nil {
 		return nil, err
 	}
@@ -152,7 +152,7 @@ func (s *CommandService) RemoveAllOwned(ctx context.Context, ownerID ids.ID) ([]
 
 // removeOwned sets removed_at of c with the compare-and-swap of its version and appends
 // command.changed without an audit entry.
-func (s *CommandService) removeOwned(ctx context.Context, c domain.Command) error {
+func (s *Service) removeOwned(ctx context.Context, c domain.Command) error {
 	v, changed, err := s.d.Store.RemoveCommand(ctx, c.ID, c.Version)
 	if err != nil {
 		return err

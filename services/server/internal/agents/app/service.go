@@ -319,7 +319,7 @@ type evidenceJSON struct {
 func presenceBody(p agents.PresenceStatus) presenceJSON {
 	out := presenceJSON{
 		State: p.State, ReportedBillingMode: p.ReportedBillingMode, RuntimeVersion: p.RuntimeVersion,
-		LastHeartbeatAt: stamp(p.LastHeartbeatAt), BillingModesSupported: p.BillingModesSupported,
+		LastHeartbeatAt: kit.Stamp(p.LastHeartbeatAt), BillingModesSupported: p.BillingModesSupported,
 		ReportedToolClass: p.ReportedToolClass, BillingModeMatches: p.BillingModeMatches, Warnings: p.Warnings,
 		DegradedReasons: p.DegradedReasons,
 	}
@@ -349,25 +349,6 @@ type agentJSON struct {
 	Version              int64          `json:"version"`
 }
 
-// timestampLayout is the form of every API time (06 section 2): UTC, milliseconds, suffix Z.
-const timestampLayout = "2006-01-02T15:04:05.000Z"
-
-// stamp formats t; the zero time is absent.
-func stamp(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.UTC().Truncate(time.Millisecond).Format(timestampLayout)
-}
-
-// optionalID formats id; the zero ID is absent.
-func optionalID(id ids.ID) string {
-	if id.IsZero() {
-		return ""
-	}
-	return id.String()
-}
-
 // agentBody converts the DTO into the JSON form of the schema Agent.
 func agentBody(v agents.Agent) agentJSON {
 	config := v.OperatorConfig
@@ -375,11 +356,11 @@ func agentBody(v agents.Agent) agentJSON {
 		config = map[string]any{}
 	}
 	return agentJSON{
-		ID: v.ID.String(), Handle: v.Handle, DisplayName: v.DisplayName, AvatarFileID: optionalID(v.AvatarFileID), Status: v.Status,
+		ID: v.ID.String(), Handle: v.Handle, DisplayName: v.DisplayName, AvatarFileID: kit.OptionalID(v.AvatarFileID), Status: v.Status,
 		AdapterKind: v.AdapterKind, Description: v.Description, BillingMode: v.BillingMode,
-		CredentialHolderID: optionalID(v.CredentialHolderID), BillingModeChangedAt: stamp(v.BillingModeChangedAt), ToolClass: v.ToolClass,
+		CredentialHolderID: kit.OptionalID(v.CredentialHolderID), BillingModeChangedAt: kit.Stamp(v.BillingModeChangedAt), ToolClass: v.ToolClass,
 		Presence:       presenceBody(v.Presence),
-		OperatorConfig: config, HostedBy: optionalID(v.HostedBy), Version: v.Version,
+		OperatorConfig: config, HostedBy: kit.OptionalID(v.HostedBy), Version: v.Version,
 	}
 }
 
@@ -393,29 +374,11 @@ func (s *Service) emitUpdated(ctx context.Context, v agents.Agent) error {
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "agents: agent.updated payload")
 	}
-	kind, id := eventActor(ctx)
+	kind, id := kit.EventActor(ctx)
 	return s.d.Events.Append(ctx, eventlog.Event{
 		Type: eventUpdated, SchemaVersion: 1, ActorKind: kind, ActorPrincipalID: id,
 		ResourceKind: resourceAgent, ResourceID: v.ID, ResourceVersion: v.Version, ReceiveAction: receiveRead, Payload: payload,
 	})
-}
-
-// eventActor returns the actor of the request in ctx; none outside a request.
-func eventActor(ctx context.Context) (eventlog.ActorKind, ids.ID) {
-	a, ok := actor.FromContext(ctx)
-	if !ok || a.ID.IsZero() {
-		return "", ids.ID{}
-	}
-	switch a.Kind {
-	case actor.KindUser:
-		return eventlog.ActorUser, a.ID
-	case actor.KindAgent:
-		return eventlog.ActorAgent, a.ID
-	case actor.KindApp:
-		return eventlog.ActorApp, a.ID
-	case actor.KindHost, actor.KindAnonymous:
-	}
-	return "", ids.ID{}
 }
 
 // changedAndEmit stores rec, records the allow entry of act with attrs and appends agent.updated.
