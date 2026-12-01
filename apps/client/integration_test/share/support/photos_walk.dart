@@ -66,20 +66,21 @@ PhotosView readPhotosView(PhotosElement root, {bool answeredPrompt = false}) {
     }
   }
 
-  // A tip of Photos (`TipView`, for example "Sort by Recents") lies in a popover over the
-  // library, and while it shows, the tree holds nothing else (main run 46681351342).
+  // A tip of Photos (`TipView`, for example "Sort by Recents") covers the library, next to a
+  // `PopoverDismissRegion`, and while it shows, the tree holds nothing else (main run
+  // 46681351342). Its close button is a button "Close" within the frame of the tip; the tree
+  // dump does not show whether it is a child of the tip or of an unnamed container beside it.
+  final tipFrames = [
+    for (final e in all)
+      if (e.identifier == 'TipView') e.frame,
+  ];
   Offset? tipClose;
-  void tips(PhotosElement e, bool inTip) {
-    final tip = inTip || e.identifier == 'TipView';
-    if (tip && e.type == 'button' && e.label == 'Close') {
-      tipClose ??= _centerOnScreen(e.frame, screen);
-    }
-    for (final c in e.children) {
-      tips(c, tip);
-    }
+  for (final e in all) {
+    if (e.type != 'button' || e.label != 'Close') continue;
+    if (!tipFrames.any((t) => _contains(t, e.frame))) continue;
+    tipClose = _centerOnScreen(e.frame, screen);
+    if (tipClose != null) break;
   }
-
-  tips(root, false);
 
   return PhotosView(
     answeredPrompt: answeredPrompt,
@@ -97,6 +98,13 @@ PhotosView readPhotosView(PhotosElement root, {bool answeredPrompt = false}) {
     libraryAbove: has('all_photos_grid'),
   );
 }
+
+/// Whether [inner] lies wholly within [outer].
+bool _contains(Rect outer, Rect inner) =>
+    inner.left >= outer.left &&
+    inner.top >= outer.top &&
+    inner.right <= outer.right &&
+    inner.bottom <= outer.bottom;
 
 /// The center of [frame] as fractions of [screen] when it lies wholly on screen, else null.
 Offset? _centerOnScreen(Rect frame, Rect screen) {
@@ -137,8 +145,8 @@ class PhotosView {
   /// The Share button of the photo viewer, when it lies wholly on screen.
   final Offset? share;
 
-  /// The close button of a tip of Photos (a button "Close" inside a `TipView`), when it lies
-  /// wholly on screen.
+  /// The close button of a tip of Photos (a button "Close" within the frame of a `TipView`),
+  /// when it lies wholly on screen.
   final Offset? tipClose;
 
   /// Whether Photos shows its viewer of one photo ([photosViewer]). Its Share button is on
@@ -262,7 +270,8 @@ class PhotosWalk {
     _seen = null;
     if (view.newestExists) return _take([PhotosStep.swipeUp]);
     final out = [
-      if (steps.isEmpty && view.headerClose) PhotosStep.closeHeader,
+      if (steps.keys.every((s) => s == 'tip') && view.headerClose)
+        PhotosStep.closeHeader,
       if (view.libraryTab) PhotosStep.libraryTab,
       if (view.libraryAbove) PhotosStep.swipeDown,
     ];

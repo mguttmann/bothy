@@ -33,7 +33,7 @@ the named area reads and takes them along.
   two callers, and the downloads of uv in other places of the repository, which read only the
   package index today.
 - `apps (Android API 26)` of run 46692560227 failed once in `share_android_mime_test` with "A
-  SemanticsHandle was active at the end of the test" after every step had passed
+  SemanticsHandle was active at the end of the test" after its last step
   (RED-RUNS-2026-12-01B/3); the next main run passed. Should it come again, record the binding's
   semantics state (`SemanticsBinding.instance.semanticsEnabled`) at the start and end of the share
   tests to show whether the platform's accessibility state changed during the native steps.
