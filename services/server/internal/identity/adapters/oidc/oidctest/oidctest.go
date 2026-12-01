@@ -109,6 +109,11 @@ type IDP struct {
 	seenMethod []string
 	assertions []Assertion
 	basic      int
+	// held are the endpoints whose requests wait for the channel to close; down answer 503.
+	held map[string]chan struct{}
+	down map[string]bool
+	// jwksURI replaces Options.JWKSURI after SetJWKSURI.
+	jwksURI string
 }
 
 // New starts the provider for the life of t.
@@ -122,12 +127,59 @@ func New(t *testing.T, opts Options) *IDP {
 	}
 	p := &IDP{
 		t: t, opts: opts, oldKeys: map[string]any{}, grants: map[string]*grant{}, jtis: map[string]bool{}, counts: map[string]int{},
-		header: map[string]any{}, claims: map[string]any{},
+		header: map[string]any{}, claims: map[string]any{}, held: map[string]chan struct{}{}, down: map[string]bool{},
 	}
 	p.key, p.kid = newKey(t, opts.Alg), "k1"
 	p.srv = httptest.NewTLSServer(http.HandlerFunc(p.serve))
 	t.Cleanup(p.srv.Close)
 	return p
+}
+
+// Hold makes every request of endpoint ("discovery", "jwks") wait, after it is counted, until
+// release runs or the request ends; release may run more than once.
+func (p *IDP) Hold(endpoint string) (release func()) {
+	ch := make(chan struct{})
+	p.mu.Lock()
+	p.held[endpoint] = ch
+	p.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			p.mu.Lock()
+			delete(p.held, endpoint)
+			p.mu.Unlock()
+			close(ch)
+		})
+	}
+}
+
+// SetJWKSURI makes the next discovery documents name uri as jwks_uri.
+func (p *IDP) SetJWKSURI(uri string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.jwksURI = uri
+}
+
+// Down makes endpoint ("discovery", "jwks") answer 503 after it is counted, until called again
+// with false.
+func (p *IDP) Down(endpoint string, down bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.down[endpoint] = down
+}
+
+// gate waits while endpoint is held and reports whether it is down.
+func (p *IDP) gate(r *http.Request, endpoint string) bool {
+	p.mu.Lock()
+	ch, down := p.held[endpoint], p.down[endpoint]
+	p.mu.Unlock()
+	if ch != nil {
+		select {
+		case <-ch:
+		case <-r.Context().Done():
+		}
+	}
+	return down
 }
 
 // serve dispatches the four endpoints of the fake provider (the project router is for the
@@ -341,9 +393,18 @@ func (p *IDP) count(endpoint string) {
 	p.counts[endpoint]++
 }
 
-func (p *IDP) discovery(w http.ResponseWriter, _ *http.Request) {
+func (p *IDP) discovery(w http.ResponseWriter, r *http.Request) {
 	p.count("discovery")
-	jwksURI := p.opts.JWKSURI
+	if p.gate(r, "discovery") {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	p.mu.Lock()
+	jwksURI := p.jwksURI
+	p.mu.Unlock()
+	if jwksURI == "" {
+		jwksURI = p.opts.JWKSURI
+	}
 	if jwksURI == "" {
 		jwksURI = p.srv.URL + "/jwks"
 	}
@@ -512,8 +573,12 @@ func (p *IDP) idToken(g *grant) string {
 	return input + "." + seg(sig)
 }
 
-func (p *IDP) jwks(w http.ResponseWriter, _ *http.Request) {
+func (p *IDP) jwks(w http.ResponseWriter, r *http.Request) {
 	p.count("jwks")
+	if p.gate(r, "jwks") {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	p.mu.Lock()
 	keys := []map[string]any{publicJWK(p.t, p.key, p.kid)}
 	for kid, k := range p.oldKeys {

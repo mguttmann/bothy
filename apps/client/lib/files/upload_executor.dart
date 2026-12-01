@@ -29,6 +29,7 @@ import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
 
 import '../sync/thread_ops.dart';
+import 'idle_send.dart';
 import 'upload_planner.dart';
 
 /// The progress of the uploads of this app run, by attachment key: the bytes the server
@@ -111,7 +112,8 @@ final class UploadProgress extends ChangeNotifier {
 /// the upload is confirmed and the outbox fills it (D-M4-15-6). [AttachmentMessageOps]
 /// turns them into `attachment_file_ids`.
 ///
-/// Example: `UploadOps.register(executors, api, progress, baseUrl: instance.address);`
+/// Example: `UploadOps.register(executors, api, progress, baseUrl: instance.address,
+/// sendIdle: config.httpSendIdleTimeout);`
 abstract final class UploadOps {
   /// The kind of an upload entry.
   static const String upload = 'upload';
@@ -186,19 +188,23 @@ abstract final class UploadOps {
   /// Registers `upload` on [registry] with the REST client [api]; [progress] receives the
   /// confirmed bytes. Parts of a `presigned` session go to their URLs (resolved against
   /// [baseUrl]) through [objectStore], a client without the authentication of [api], because
-  /// the object store must never see the token (12 3.3).
+  /// the object store must never see the token (12 3.3); the app passes one from
+  /// [objectStoreClient]. The body of every part ends when it did not move for [sendIdle]
+  /// (`client.http_send_idle_timeout`, [IdleBoundedSend]), so a dead connection frees the
+  /// lane instead of holding it until the system gives up on the socket.
   static void register(
     OutboxExecutors registry,
     ApiClient api,
     UploadProgress progress, {
     required Uri baseUrl,
+    required Duration sendIdle,
     Dio? objectStore,
   }) {
     final store = objectStore ?? Dio();
     registry
       ..register(
         upload,
-        (e, ctx) => _send(api, store, baseUrl, progress, e, ctx),
+        (e, ctx) => _send(api, store, baseUrl, progress, sendIdle, e, ctx),
         lane: laneOf,
       )
       ..register(
@@ -238,11 +244,23 @@ abstract final class UploadOps {
     }
   }
 
+  /// The client of the object store for `presigned` sessions: no authentication, the connect
+  /// timeout [connectTimeout] and the receive timeout [receiveTimeout] of the REST client
+  /// (`client.http_connect_timeout`, `client.http_receive_timeout`) and no send timeout; the
+  /// body of a part has the idle bound of [register] instead (AUD-PKG-Q15/A3).
+  static Dio objectStoreClient({
+    required Duration connectTimeout,
+    required Duration receiveTimeout,
+  }) => Dio(
+    BaseOptions(connectTimeout: connectTimeout, receiveTimeout: receiveTimeout),
+  );
+
   static Future<OutboxResponse> _send(
     ApiClient api,
     Dio store,
     Uri baseUrl,
     UploadProgress progress,
+    Duration sendIdle,
     OutboxEntry e,
     ApiCallContext ctx,
   ) async {
@@ -356,20 +374,25 @@ abstract final class UploadOps {
             throw _unreadable;
           }
           final digest = contentDigestOf(bytes);
+          final send = IdleBoundedSend(bytes, idle: sendIdle);
           etags[part.number] = presigned
               ? await _putPresigned(
                   store,
                   baseUrl,
                   targets[part.number]!,
-                  bytes,
+                  bytes.length,
+                  send,
                 )
-              : (await files.uploadPart(
-                  fileId: fileId,
-                  partNumber: part.number,
-                  contentDigest: digest,
-                  body: MultipartFile.fromBytes(bytes),
-                  headers: {Headers.contentLengthHeader: bytes.length},
-                )).data!.etag;
+              : await send.run(
+                  (body, cancel) async => (await files.uploadPart(
+                    fileId: fileId,
+                    partNumber: part.number,
+                    contentDigest: digest,
+                    body: MultipartFile.fromStream(() => body, bytes.length),
+                    headers: {Headers.contentLengthHeader: bytes.length},
+                    cancelToken: cancel,
+                  )).data!.etag,
+                );
           progress._add(key, part.length);
         }
       }
@@ -433,16 +456,20 @@ abstract final class UploadOps {
     Dio store,
     Uri baseUrl,
     UploadPart target,
-    List<int> bytes,
+    int length,
+    IdleBoundedSend send,
   ) async {
-    final response = await store.putUri<void>(
-      baseUrl.resolve(target.url),
-      data: Stream<List<int>>.value(bytes),
-      options: Options(
-        headers: {
-          for (final h in target.headers) h.name: h.value,
-          Headers.contentLengthHeader: bytes.length,
-        },
+    final response = await send.run(
+      (body, cancel) => store.putUri<void>(
+        baseUrl.resolve(target.url),
+        data: body,
+        cancelToken: cancel,
+        options: Options(
+          headers: {
+            for (final h in target.headers) h.name: h.value,
+            Headers.contentLengthHeader: length,
+          },
+        ),
       ),
     );
     final etag = response.headers.value('etag');

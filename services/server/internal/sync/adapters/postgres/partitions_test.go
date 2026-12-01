@@ -94,6 +94,13 @@ func TestPartitions_CreatedAhead(t *testing.T) {
 	if res.Head != 12 || res.Created != 2 || res.Dropped != 0 {
 		t.Fatalf("result = %+v, want head 12 and two partitions created, so three stand above [11, 21)", res)
 	}
+	// The run found 13 to 30 free below the bound 31 of [21, 31), read as bothy_app (#748).
+	if res.Headroom != 18 || !res.HeadroomRead {
+		t.Fatalf("headroom = %d (read %v), want 18 free numbers up to the bound 31", res.Headroom, res.HeadroomRead)
+	}
+	if upper, err := e.repo.Upper(context.Background()); err != nil || upper != 51 {
+		t.Fatalf("Upper = %d, %v; want 51 after the run", upper, err)
+	}
 	if got, want := partitionNames(t, e), names(1, 11, 21, 31, 41); !equal(got, want) {
 		t.Fatalf("partitions = %v, want %v", got, want)
 	}

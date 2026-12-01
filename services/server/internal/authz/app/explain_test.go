@@ -167,6 +167,28 @@ func TestExplainGuardBlockedSR3(t *testing.T) {
 	}
 }
 
+// TestExplainGuardBlockedSR3WithoutPolicy (minor of P07): the operator of a project-bound
+// channel has no agent policy yet; SR3 still names guard_blocked with rule sr3 for a person with
+// trigger there, and SR2 does not apply without a tool class.
+func TestExplainGuardBlockedSR3WithoutPolicy(t *testing.T) {
+	t.Parallel()
+	w := newPGWorld(t)
+	bare := w.bot(t, "agent", "bare")
+	bound := ids.New()
+	w.structure.PutChannel(authz.ChannelFacts{ID: bound, SpaceID: w.support, Kind: authz.ChannelText, EffectiveOperatorID: bare, ProjectBound: true, ProjectReady: true})
+	w.grantRow(t, domain.Subject{Kind: domain.SubjectUser, PrincipalID: w.sam}, domain.Target{Kind: domain.TargetChannel, ChannelID: bound}, domain.LevelTrigger, time.Time{})
+	sam := w.explain(t, "channel", bound)[w.sam]
+	var rules []string
+	for _, s := range sam.Sources {
+		if s.Kind == "guard_blocked" && s.AgentID == bare {
+			rules = append(rules, s.Rule)
+		}
+	}
+	if !slices.Equal(rules, []string{"sr3"}) {
+		t.Fatalf("guard_blocked rules %v, want [sr3]: %+v", rules, sam)
+	}
+}
+
 // TestExplainInactivePrincipalMarked: a disabled Robin with G-3 appears with inactive and the level
 // G-3 would give (07 section 9.1, SR7).
 func TestExplainInactivePrincipalMarked(t *testing.T) {

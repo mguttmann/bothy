@@ -341,7 +341,7 @@ func (l *LocalCredentials) stepUpPasswordLocked(ctx context.Context, v verified,
 	case rec.Lockout.Locked(now):
 		return causeLocked, nil
 	}
-	cause, err := l.check(&rec, v.ok, totpCode, now)
+	cause, err := l.check(ctx, &rec, v.ok, totpCode, now)
 	if err != nil {
 		return "", err
 	}

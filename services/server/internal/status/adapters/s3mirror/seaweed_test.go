@@ -25,6 +25,7 @@ import (
 
 // seaweedImage is the SeaweedFS image of the files driver tests
 // (internal/files/adapters/s3/seaweed_test.go, which holds the pin against the Compose stack).
+// renovate: datasource=docker depName=chrislusf/seaweedfs
 const seaweedImage = "chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d"
 
 // The label of the test container; `docker ps --filter label=org.bothy.test=seaweedfs-mirror`

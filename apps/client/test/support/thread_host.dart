@@ -3,11 +3,13 @@
 // Hosts the history column of thread 1 over an in-memory database with fake REST reads (no
 // network), Alex as the signed-in person.
 
+import 'package:api_client/api_client.dart' show ApiProblem;
 import 'package:client/sidebar/providers.dart';
 import 'package:client/thread/history_column.dart';
 import 'package:client/thread/providers.dart';
 import 'package:client/thread/thread_reads.dart';
 import 'package:design_system/design_system.dart';
+import 'package:dio/dio.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -41,9 +43,13 @@ class FakeThreadReads implements ThreadReads {
   /// The calls, for assertions.
   final List<String> calls = [];
 
+  /// What the next [loadOlder] throws instead of loading, or null.
+  Object? olderError;
+
   @override
   Future<bool> loadOlder(ThreadId thread, ThreadSeq before) async {
     calls.add('older ${before.value}');
+    if (olderError case final error?) throw error;
     final page = [
       for (final m in archive)
         if (m.threadId == thread && m.threadSeq < before) m,
@@ -91,11 +97,16 @@ class FakeThreadReads implements ThreadReads {
   /// The threads the "server" has; [loadThread] stores them.
   final Map<ThreadId, Thread> threads = {};
 
+  /// What [loadThread] throws instead of loading, or null; an unknown thread answers
+  /// `404 not_found` as the server does.
+  Object? threadError;
+
   @override
   Future<void> loadThread(ThreadId thread) async {
     calls.add('thread');
+    if (threadError case final error?) throw error;
     final t = threads[thread];
-    if (t == null) throw StateError('not found');
+    if (t == null) throw readProblem(404, 'not_found');
     await db.threadsDao.upsertIfNewer(t);
   }
 
@@ -122,6 +133,23 @@ class FakeThreadReads implements ThreadReads {
   }
 }
 
+/// A refused read as the API client throws it: a [DioException] carrying the [ApiProblem].
+DioException readProblem(int status, String code) {
+  final options = RequestOptions(path: '/read');
+  return DioException(
+    requestOptions: options,
+    type: DioExceptionType.badResponse,
+    response: Response<Object?>(requestOptions: options, statusCode: status),
+    error: ApiProblem(status: status, code: code),
+  );
+}
+
+/// A read that found no connection, as the API client throws it.
+DioException readOffline() => DioException(
+  requestOptions: RequestOptions(path: '/read'),
+  type: DioExceptionType.connectionError,
+);
+
 /// The overrides of the thread tests: Alex signed in, the [reads].
 List<Override> threadOverrides(FakeThreadReads reads) => [
   ownPrincipalProvider.overrideWith(
@@ -140,12 +168,13 @@ Future<void> pumpThread(
   Locale locale = const Locale('en'),
   String platform = 'macos',
   DsDensityMode density = DsDensityMode.comfortable,
+  List<Override> overrides = const [],
 }) => host.pump(
   tester,
   HistoryColumn(threadId: threadId(n), jumpTo: jumpTo),
   location: '/t/${threadId(n).value}',
   locale: locale,
-  overrides: threadOverrides(reads),
+  overrides: [...threadOverrides(reads), ...overrides],
   platform: platform,
   density: density,
 );

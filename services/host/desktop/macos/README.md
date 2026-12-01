@@ -15,14 +15,19 @@ in its prefix forms (docs/spec/02-architecture.md "6. Code layout").
 
 What it does:
 
-- **Enablement.** Off after installation. Only a click on "Allow computer control" in the
-  settings window switches it on; every switch-on raises the generation by one. The window opens
+- **Enablement.** Off after installation and after every start. A click on "Allow computer
+  control" in the settings window switches it on; every switch-on raises the generation by one. The window opens
   when the person opens the app again (Finder or Spotlight, "Computer Helper" or
   "bothy-computer-helper"; the running helper gets a reopen event) and by itself at start while
   the switch was never switched on (generation 0). Switch and generation live
   in `~/Library/Application Support/bothy-computer-helper/state.json` (mode `0600`, folder
-  `0700`, D-CU-02-4). The file is read at start only; changing it is no order. The host service
-  can switch off (`disable`), never on.
+  `0700`, D-CU-02-4). The file is read at start only and never switches on by itself, because any
+  process of the account can write it: `hello` reports it as `stored_on`, and the helper obeys the
+  host service's `enable` (sent from the host service's own record) only when the file says on or
+  the administrator's grants file `/Library/Application Support/bothy-host/computer-enable.json`
+  (`bothy-host computer enable`) names the account with that generation above the stored one
+  ([FIX-CU-ENABLE-PROOF](../../../../docs/decisions.d/FIX-CU-ENABLE-PROOF.md)). The host service
+  switches off with `disable`.
 - **Session.** `show` draws a border in `#FF6A00` around every screen (D-CU-02-9) with a stop
   button and the pointer mark (a glowing ring in the same color that follows the pointer, and a
   pulse at every click the helper sends), adds the menu bar item "Agent active" with the text

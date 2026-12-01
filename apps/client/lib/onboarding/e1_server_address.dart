@@ -61,8 +61,11 @@ class _ServerAddressScreenState extends State<ServerAddressScreen> {
   @override
   void didUpdateWidget(ServerAddressScreen old) {
     super.didUpdateWidget(old);
-    // The suggested or remembered address arrives after the first frame.
-    if (old.address != widget.address) _address.text = widget.address;
+    // The suggested or remembered address arrives after the first frame; it never replaces
+    // what the person typed meanwhile (issue 1295).
+    if (old.address != widget.address && _address.text == old.address) {
+      _address.text = widget.address;
+    }
   }
 
   @override

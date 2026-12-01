@@ -454,6 +454,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"file.scan.max_concurrent = 2  # default\n" +
 		"file.scan.mode = required  # default\n" +
 		"file.scan.retry_backoff_cap = 5m  # default\n" +
+		"file.scan.signatures_max_age = 3d  # default\n" +
 		"file.scan.timeout = 2m  # default\n" +
 		"file.sniff_bytes = 1048576  # default\n" +
 		"file.storage.driver = fs  # default\n" +

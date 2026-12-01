@@ -242,7 +242,7 @@ func (m *mirror) round(ctx context.Context) error {
 func (m *mirror) source(ctx context.Context) (bool, error) {
 	if m.src == nil {
 		// A dry mirror without a source: the leads of the file, nothing copied yet.
-		m.leads, m.cur = map[string]string{}, decodeCursor(nil)
+		m.leads, m.cur = map[string]string{}, freshCursor()
 		for _, c := range m.wk.m.Channels {
 			m.leads[c.Channel] = c.Lead
 		}
@@ -254,8 +254,8 @@ func (m *mirror) source(ctx context.Context) (bool, error) {
 	}
 	m.leads = LeadsOf(map[string]any(src.Config))
 	if !m.o.apply {
-		m.cur = decodeCursor(src.Cursor)
-		return true, nil
+		m.cur, err = decodeCursor(src.Cursor)
+		return err == nil, err
 	}
 	switch src.State {
 	case restclient.ImportSourceStateRunning:

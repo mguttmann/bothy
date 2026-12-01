@@ -74,19 +74,24 @@ class ConsoleApp extends StatefulWidget {
   State<ConsoleApp> createState() => _ConsoleAppState();
 }
 
-class _ConsoleAppState extends State<ConsoleApp> {
+class _ConsoleAppState extends State<ConsoleApp> with WidgetsBindingObserver {
   late final ConsoleTerminalPorts _ports =
       widget.terminalPorts ?? ConsoleTerminalPorts.browser();
   // The pins of the terminal live in IndexedDB of the origin; the controller deletes them before
-  // E7 (brief M6-18 Design note 3).
+  // E7 through its end of the session (brief M6-18 Design note 3), so the session layer does not
+  // know the terminal (issue 1680).
+  late final IndexedDbHostKeyPinStore _pins = IndexedDbHostKeyPinStore(
+    _ports.pins,
+  );
   late final ConsoleController _controller = ConsoleController(
     widget.environment,
-    terminalPins: IndexedDbHostKeyPinStore(_ports.pins),
+    onSessionEnd: _pins.clear,
   );
   late final ConsoleAdmin _admin = ConsoleAdmin(_controller);
   late final ConsoleTerminals _terminals = ConsoleTerminals(
     console: _controller,
     ports: _ports,
+    pins: _pins,
     prompts: (me) => ConsoleTerminalPrompts(_navigatorContext, selfUserId: me),
     stepUp: PasskeyStepUpPrompt(
       api: () => _controller.api,
@@ -95,6 +100,13 @@ class _ConsoleAppState extends State<ConsoleApp> {
       prompt: () => _controller.stepUpPrompt,
       showSetupNotice: DialogPasskeySetupNotice(_navigatorContext).show,
     ),
+    closeReason: () {
+      final context = _navigatorContext();
+      final l = context == null
+          ? lookupAppLocalizations(const Locale('en'))
+          : AppLocalizations.of(context);
+      return l.consoleTerminalEndedAuditReason;
+    },
   );
   late final _ConsoleRouterDelegate _delegate = _ConsoleRouterDelegate(
     _controller,
@@ -112,6 +124,13 @@ class _ConsoleAppState extends State<ConsoleApp> {
           ),
         );
 
+  /// The branding the app's themes and title were built for; the app rebuilds only when it
+  /// changes, not on every notification of the controller (issue 1680).
+  ({String? accent, String? product}) _branding = (accent: null, product: null);
+
+  /// The language the document was last given.
+  String? _documentLanguage;
+
   @override
   void initState() {
     super.initState();
@@ -119,10 +138,45 @@ class _ConsoleAppState extends State<ConsoleApp> {
     _controller.stepUpPrompt = DialogStepUpPrompt(
       () => _delegate.navigatorKey.currentContext,
     );
+    _controller.addListener(_onController);
+    WidgetsBinding.instance.addObserver(this);
+    _setDocumentLanguage();
+  }
+
+  @override
+  void didUpdateWidget(ConsoleApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _setDocumentLanguage();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => _setDocumentLanguage();
+
+  void _onController() {
+    final b = _controller.discovery?.branding;
+    final next = (accent: b?.accentColor, product: b?.productName);
+    if (next != _branding) setState(() => _branding = next);
+  }
+
+  Locale get _locale =>
+      widget.locale ??
+      resolveAppLocale(
+        systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
+      );
+
+  /// The language of the document follows the app language, so screen readers read the
+  /// semantics tree in it (brief M6-02 Design note 3); set when it changes, never in `build`.
+  void _setDocumentLanguage() {
+    final tag = _locale.toLanguageTag();
+    if (tag == _documentLanguage) return;
+    _documentLanguage = tag;
+    widget.environment.navigation.setDocumentLanguage(tag);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_onController);
     _delegate.dispose();
     _provider?.dispose();
     _terminals.dispose();
@@ -133,51 +187,30 @@ class _ConsoleAppState extends State<ConsoleApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        final branding = _controller.discovery?.branding;
-        final platform = MediaQuery.platformBrightnessOf(context);
-        DsContext dsFor(Brightness brightness) => resolveDsContext(
-          appearanceTheme: null,
-          appearanceDensity: null,
-          appearanceReduceMotion: null,
-          platformBrightness: brightness,
-          platformReduceMotion: MediaQuery.disableAnimationsOf(context),
-          isTouchPlatform: false,
-          accentKey: branding?.accentColor,
-        );
-        final locale =
-            widget.locale ??
-            resolveAppLocale(
-              systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
-            );
-        return MaterialApp.router(
-          debugShowCheckedModeBanner: false,
-          onGenerateTitle: (context) =>
-              AppLocalizations.of(context)
-                  .consoleTitle(branding?.productName ?? ''),
-          locale: locale,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: buildDsTheme(dsFor(Brightness.light)),
-          darkTheme: buildDsTheme(dsFor(Brightness.dark)),
-          themeMode: platform == Brightness.dark
-              ? ThemeMode.dark
-              : ThemeMode.light,
-          routerDelegate: _delegate,
-          routeInformationParser: const _ConsoleRouteParser(),
-          routeInformationProvider: _provider,
-          builder: (context, child) {
-            // The language of the document follows the app language, so screen readers read
-            // the semantics tree in it (brief M6-02 Design note 3).
-            widget.environment.navigation.setDocumentLanguage(
-              locale.toLanguageTag(),
-            );
-            return child ?? const SizedBox.shrink();
-          },
-        );
-      },
+    final branding = _branding;
+    final platform = MediaQuery.platformBrightnessOf(context);
+    DsContext dsFor(Brightness brightness) => resolveDsContext(
+      appearanceTheme: null,
+      appearanceDensity: null,
+      appearanceReduceMotion: null,
+      platformBrightness: brightness,
+      platformReduceMotion: MediaQuery.disableAnimationsOf(context),
+      isTouchPlatform: false,
+      accentKey: branding.accent,
+    );
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      onGenerateTitle: (context) =>
+          AppLocalizations.of(context).consoleTitle(branding.product ?? ''),
+      locale: _locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: buildDsTheme(dsFor(Brightness.light)),
+      darkTheme: buildDsTheme(dsFor(Brightness.dark)),
+      themeMode: platform == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+      routerDelegate: _delegate,
+      routeInformationParser: const _ConsoleRouteParser(),
+      routeInformationProvider: _provider,
     );
   }
 }

@@ -660,6 +660,7 @@ Source: [12-files.md](../spec/12-files.md), section 18.
 | `file.scan.max_concurrent` | `BOTHY_FILE__SCAN__MAX_CONCURRENT` | Server | int | `2` | scans per worker process; the workers of the queue `files` bound it too | active |
 | `file.scan.retry_backoff_cap` | `BOTHY_FILE__SCAN__RETRY_BACKOFF_CAP` | Server | duration | `5m` | largest interval between scan attempts | active |
 | `file.scan.health_interval` | `BOTHY_FILE__SCAN__HEALTH_INTERVAL` | Server | duration | `30s` | `PING` interval | active |
+| `file.scan.signatures_max_age` | `BOTHY_FILE__SCAN__SIGNATURES_MAX_AGE` | Server | duration | `72h` | oldest build time of the clamd signatures before the component "Virus scan" turns `degraded` | active |
 | `file.scan.pending_alert_after` | `BOTHY_FILE__SCAN__PENDING_ALERT_AFTER` | Server |  | `10m` | age of the oldest `pending` file before the alert (not built: V3-31) | planned (V3) |
 | `file.scan.clamd_stream_max_bytes` | `BOTHY_FILE__SCAN__CLAMD_STREAM_MAX_BYTES` | Server | int | `104857600` | mirror of clamd `StreamMaxLength` | active |
 | `file.invocation_hold_max` | `BOTHY_FILE__INVOCATION_HOLD_MAX` | Server | duration | `120s` | longest wait of the agent invocation for attachments | active |
@@ -770,8 +771,9 @@ Source: [15-client-architecture.md](../spec/15-client-architecture.md), section 
 | `client.sync.parse_offload_bytes` |  | App |  | `262144` | from this page size on, decoding happens in the background isolate |  |
 | `client.sync.connect_timeout` |  | App |  | `30s` | deadline of one connection attempt from its start in `Connecting`, before the socket opens, to `ready` or `resumed`; it also covers a connect that never completes; when it passes, the attempt ends and the backoff applies (7.2) |  |
 | `client.sync.read_timeout` |  | App |  | `30s` | deadline of one REST read of the sync engine (`Fetcher`): the connect, the sending and each wait for data of the answer may take this long; when it passes, the read fails like a network error and is retried like one (7.3) |  |
-| `client.http_connect_timeout` |  | App |  | `30s` | longest wait of a REST request of the apps (`createApiClient`) for its connection |  |
-| `client.http_receive_timeout` |  | App |  | `2m` | longest silence of a REST answer to the apps (`createApiClient`): before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no limit (uploads), and the reads of the sync engine keep `client.sync.read_timeout` |  |
+| `client.http_connect_timeout` |  | App |  | `30s` | longest wait of a REST request of the apps (`createApiClient`) and of the web console for its connection; in the browser it adds to `client.http_receive_timeout` as one deadline of the whole request, which a streamed answer of the console (the audit export) does not get |  |
+| `client.http_receive_timeout` |  | App |  | `2m` | longest silence of a REST answer to the apps (`createApiClient`), to the web console (in the browser part of one deadline of the whole request, see `client.http_connect_timeout`) and of the object store to an upload part: before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no overall limit (uploads, `client.http_send_idle_timeout`), and the reads of the sync engine keep `client.sync.read_timeout` |  |
+| `client.http_send_idle_timeout` |  | App |  | `2m` | longest time the body of one upload part (to the server or to the object store) does not move; then the part fails like a lost connection and the outbox retries the entry from the confirmed parts; a part that keeps moving, however slowly, is never cut |  |
 | `client.outbox_stuck_after` |  | App |  | `2m` | from then on a waiting entry shows "Sending delayed" |  |
 | `client.push.fetch_timeout` |  | App |  | `20s` | time that the NSE or the Android service uses to fetch the text |  |
 | `client.voice.bitrate` |  | App |  | `64kbps` | bitrate of the AAC recording |  |
@@ -788,6 +790,8 @@ Source: [15-client-architecture.md](../spec/15-client-architecture.md), section 
 | `client.perf.memory_desktop_max` |  | App |  | `500MiB` | memory on desktop |  |
 | `client.perf.terminal_frame_to_paint_p95` |  | App |  | `16ms` | target for terminal frame until drawn |  |
 | `client.perf.terminal_throughput_min` |  | App |  | `1MiB/s` | minimum rate of the terminal view during continuous output |  |
+| `client.terminal.connect_timeout` |  | App |  | `30s` | deadline of opening one terminal stream (the connection and the WebSocket upgrade) in the apps and the web console; when it passes, the attempt ends and the tab is detached with a lost connection, offering "Reattach" |  |
+| `client.terminal.search_debounce` |  | App |  | `150ms` | wait after the last change of the query or of the output before the search in the scrollback reads the buffer again (01 7, "In the terminal") |  |
 | `client.terminal.scrollback_lines` |  | App |  | `10000` | lines in the scrollback of the renderer in memory; the buffer for reattaching is in the host service (`host_service.scrollback_bytes`) |  |
 | `client.terminal.font_size_default` |  | App |  | `14` | font size of the terminal view in logical pixels until the person changes it |  |
 
@@ -973,7 +977,9 @@ Source: [22-import-migration.md](../spec/22-import-migration.md), section 19.
 | `import.discord.preflight_sample` |  | Tool `bothy import` |  | `20` | messages for the intent probe |  |
 | `import.discord.closed_tags` |  | Tool `bothy import` |  | empty | forum tags that additionally mark a thread as done |  |
 | `import.attachment_max_bytes` |  | Tool `bothy import` |  | same as `file.max_upload_bytes` | largest imported attachment |  |
-| `import.http_timeout` |  | Tool `bothy import` |  | `60s` | time limit per call to Discord and the CDN; also the time limit of each call of the tool to Bothy |  |
+| `import.http_timeout` |  | Tool `bothy import` |  | `60s` | time limit per call to Discord; also the time limit of each call of the tool to Bothy |  |
+| `import.attachment_timeout` |  | Tool `bothy import` |  | `10m` | time limit of one attachment download from the CDN, the body included (section 6.5) |  |
+| `import.max_response_bytes` |  | Tool `bothy import` |  | `1048576` | largest answer of Discord and of Bothy to the tool, in bytes; a larger answer ends the run with exit `1` |  |
 | `import.login_poll_interval` |  | Tool `bothy import` |  | `5s` | interval between polls of `completePairing` during `bothy import login`; the server limits public auth calls by `ratelimit.rl.public_auth.*` |  |
 | `import.batch_max_items` |  | Tool `bothy import` |  | `100` | items per batch sent to the server |  |
 | `import.reply_quote_max_chars` |  | Tool `bothy import` |  | `100` | length of the quote line for replies across threads |  |
@@ -1180,6 +1186,17 @@ run, so no service can issue further certificates; a rotation removes the direct
 and runs `secrets init` again, then restarts `postgres` and `backup`. Compose runs `secrets-init`
 with `--owner postgres=999:999 --owner backup=999:999`, because pgBackRest reads keys only with
 mode `0600` or stricter.
+
+Rotating `totp_key`: store the new key (32 random bytes as hex) under a new reference, for example
+`file:<secrets.dir>/totp_key_2`, set `auth.totp_key_ref` to it and restart the server; keep the old
+file readable at its old reference. Always replace an old key by a new reference, never the
+content of an existing reference in place: the server keeps an older key it has resolved until it
+restarts. New TOTP enrollments use the new key; every row of
+`local_credentials` names its key in `totp_key_ref`, and a successful password and TOTP login of a
+row with an older reference seals its secret again with the current key. The old key file may go
+once no row names it any more:
+`SELECT count(*) FROM local_credentials WHERE totp_key_ref <> '<new reference>'` returns 0.
+Until then a login of such a row fails when its old key is missing.
 
 Rotating a database password (for example `db_app_password` of `bothy_app`): set the new
 password on the role (`ALTER ROLE bothy_app PASSWORD '...'` as `bothy_owner` or the superuser),

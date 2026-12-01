@@ -11,7 +11,7 @@ CU-06 runs it in Xvfb next to `fixture_app.py`. Rulings: `docs/decisions.d/CU-03
 
 | File | Content |
 |---|---|
-| `backend.py` | the backend: `hello`, `state`, `stop`; `capture` (root window or region, scaled to `max_edge`, JPEG or PNG with Pillow, only in memory), `do` (pointer, buttons, scroll, keys and Unicode text with XTEST), `position`, `release`, `hide`, `disable` |
+| `backend.py` | the backend: `hello` (off after the start, then a simulated click of the person as `state` unless `--disabled`), `state`, `stop`; `capture` (root window or region, scaled to `max_edge`, JPEG or PNG with Pillow, only in memory), `do` (pointer, buttons, scroll, keys and Unicode text with XTEST), `position`, `release`, `hide`, `disable`, `enable` |
 | `fixture_app.py` | a Tk window with known controls (buttons `Alpha` and `Beta`, a text field, a red square) that writes every click and text change as a JSON line |
 | `tests/test_codec.py` | the codec against `services/host/testdata/computer/channel-vectors.json` |
 | `tests/test_xvfb.py` | the backend drives the fixture app in Xvfb through the channel; the test plays the host service |

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/internal/sleep"
 	"github.com/OWNER/bothy/services/server/internal/platform/egress"
 )
 
@@ -29,7 +30,8 @@ type CDNConfig struct {
 	Hosts []string
 	// MaxBytes is import.attachment_max_bytes: the largest attachment. Positive.
 	MaxBytes int64
-	// Timeout is import.http_timeout: the time limit of one CDN request. Positive.
+	// Timeout is import.attachment_timeout: the time limit of one CDN request, its body included.
+	// Positive.
 	Timeout time.Duration
 	// MaxRetries is import.discord.max_429_retries: retries after a 429 of the CDN, 0 or more.
 	MaxRetries int
@@ -113,7 +115,7 @@ func NewFetcher(cfg CDNConfig, reader MessageReader, deps Deps) (*Fetcher, error
 	case cfg.MaxBytes <= 0 || cfg.MaxBytes == math.MaxInt64:
 		return nil, errors.New("discord: CDNConfig.MaxBytes (import.attachment_max_bytes) must be positive")
 	case cfg.Timeout <= 0:
-		return nil, errors.New("discord: CDNConfig.Timeout (import.http_timeout) must be positive")
+		return nil, errors.New("discord: CDNConfig.Timeout (import.attachment_timeout) must be positive")
 	case cfg.MaxRetries < 0:
 		return nil, errors.New("discord: CDNConfig.MaxRetries (import.discord.max_429_retries) must not be negative")
 	case cfg.MaxRateWait <= 0:
@@ -148,7 +150,7 @@ func NewFetcher(cfg CDNConfig, reader MessageReader, deps Deps) (*Fetcher, error
 		f.logger = slog.New(slog.DiscardHandler)
 	}
 	if f.sleep == nil {
-		f.sleep = sleepContext
+		f.sleep = sleep.Context
 	}
 	return f, nil
 }

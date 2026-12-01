@@ -282,7 +282,8 @@ func newTestConsole(t *testing.T) (*Console, *consoleFakes) {
 		pepper: consolesession.StaticPepper("console pepper"),
 		origin: "https://bothy.example.com",
 		d: ConsoleDeps{
-			Store: f.store, Sessions: &Sessions{d: SessionsDeps{Store: f.sessions, Clock: clk}}, Devices: f.devices,
+			Binding: NoSessionBinding{},
+			Store:   f.store, Sessions: &Sessions{d: SessionsDeps{Store: f.sessions, Clock: clk}}, Devices: f.devices,
 			People: f.people, Identities: f.identities, UoW: runUoW{}, Authorizer: allowAll, Audit: f.audit,
 			Clock: clk, Random: rand.Reader, Log: slog.New(slog.NewTextHandler(f.log, nil)),
 		},
@@ -330,7 +331,8 @@ func wantClearingCookie(t *testing.T, e *errs.Error) {
 // validConsoleDeps are collaborators that pass the checks of NewConsole.
 func validConsoleDeps() ConsoleDeps {
 	return ConsoleDeps{
-		Store: &fakeConsoleStore{}, Sessions: &Sessions{}, Devices: &fakeDeviceStore{}, People: &fakePeople{},
+		Binding: NoSessionBinding{},
+		Store:   &fakeConsoleStore{}, Sessions: &Sessions{}, Devices: &fakeDeviceStore{}, People: &fakePeople{},
 		Identities: &fakeIdentities{}, UoW: runUoW{}, Authorizer: allowAll, Audit: &fakeAudit{},
 	}
 }
@@ -350,6 +352,7 @@ func TestNewConsoleRefusesInvalidInput(t *testing.T) {
 	cases := map[string]func(*Config, *ConsoleDeps, *[]byte){
 		"no store":         func(_ *Config, d *ConsoleDeps, _ *[]byte) { d.Store = nil },
 		"no audit":         func(_ *Config, d *ConsoleDeps, _ *[]byte) { d.Audit = nil },
+		"no binding":       func(_ *Config, d *ConsoleDeps, _ *[]byte) { d.Binding = nil },
 		"empty pepper":     func(_ *Config, _ *ConsoleDeps, p *[]byte) { *p = nil },
 		"no max age":       func(c *Config, _ *ConsoleDeps, _ *[]byte) { c.ConsoleSessionMaxAge = 0 },
 		"no view duration": func(c *Config, _ *ConsoleDeps, _ *[]byte) { c.ViewAsMaxDuration = 0 },
@@ -489,6 +492,24 @@ func TestConsoleAuthenticateErrors(t *testing.T) {
 		f.store.authErr = errStoreDown
 		_, err := c.Authenticate(context.Background(), consoleCreds())
 		wantStoreDown(t, err)
+	})
+	// Issue 1545: an unknown value may be the one before a step-up rotated it; its refusal must
+	// not remove the new value from the browser.
+	t.Run("unknown value keeps the cookie", func(t *testing.T) {
+		t.Parallel()
+		c, _ := newTestConsole(t)
+		_, err := c.Authenticate(context.Background(), consoleCreds())
+		if got := problemOf(t, err, errs.CodeUnauthenticated).Headers.Get(headerSetCookie); got != "" {
+			t.Fatalf("Set-Cookie = %q, want none", got)
+		}
+	})
+	t.Run("session of an app", func(t *testing.T) {
+		t.Parallel()
+		c, f := newTestConsole(t)
+		f.store.st, f.store.found = openConsoleState(), true
+		f.store.st.Session.Component = identity.ComponentApp
+		_, err := c.Authenticate(context.Background(), consoleCreds())
+		wantClearingCookie(t, problemOf(t, err, errs.CodeUnauthenticated))
 	})
 	t.Run("inactive device", func(t *testing.T) {
 		t.Parallel()

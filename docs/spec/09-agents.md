@@ -2881,8 +2881,10 @@ The suite lives in `services/server/test/agents` (`TestConformance`, M2-31): one
 test ID under `scenarios/`, run by a Go conductor against the server in the test process with a
 fake clock, with the fake agent on the other side. A part of a scenario that needs a later ticket
 stands in the file's `deferred` list with that ticket and in `testdata/deferred.golden`; the
-ticket adds the part and removes the line. Open part: the origin `import` of AG-01 (M8-03); the
-attachment and the transcript of AG-20 and AG-25 run in the suite since M3-09.
+ticket adds the part and removes the line. No part is open: the attachment and the transcript of
+AG-20 and AG-25 run in the suite since M3-09, and the origin `import` of AG-01 since
+AUD-PKG-Q08-server-build-db-infra, with a message the import interface writes into the
+free-response channel (a source whose mapping adopts the channel with lead `bothy`).
 
 ## 17. Reference adapter: Hermes Agent
 

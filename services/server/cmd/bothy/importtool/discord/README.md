@@ -82,7 +82,8 @@ closes (M8-04 uploads it). Rules:
 - No redirect is followed: a `3xx` is `ErrCDNRedirect`, the `Location` is never read.
 - Size: an attachment whose declared `size` is above `import.attachment_max_bytes` is not
   requested; a larger `Content-Length` is closed unread; the body returns `ErrTooLarge` once the
-  byte after the limit arrives. Each request is bounded by `import.http_timeout`.
+  byte after the limit arrives. Each request, its body included, is bounded by
+  `import.attachment_timeout`.
 - Expired link: on `403` or `404` the message is read once more (`MessagesAround` with limit 1),
   the attachment with the same ID gives the fresh link, and the fetch is tried exactly once
   more; a missing message or attachment or a second `403` or `404` is `ErrCDNGone`.

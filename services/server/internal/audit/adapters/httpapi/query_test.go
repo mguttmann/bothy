@@ -336,3 +336,77 @@ func TestListToFilter(t *testing.T) {
 		t.Errorf("to in the future: %d %s", status, body)
 	}
 }
+
+// TestNonCanonicalRowsStayReadable (#1006): rows changed outside the server so that they leave
+// the canonical form (details that are no object, a float in details, a time with microseconds)
+// neither fail listAuditEvents nor end exportAuditEvents: every row is an AuditEvent of its
+// stored columns, and only the changed rows fail to recompute offline.
+func TestNonCanonicalRowsStayReadable(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	e.owner("owner")
+	e.write(5, e.owner("alex"), "grant.create", "grant", ids.New())
+	const trig = "audit_events_no_update_delete"
+	e.attack("audit_events", trig, `UPDATE audit_events SET details = '[1]' WHERE seq = 2`)
+	e.attack("audit_events", trig, `UPDATE audit_events SET details = '{"x": 1.5}' WHERE seq = 3`)
+	e.attack("audit_events", trig, `UPDATE audit_events SET occurred_at = occurred_at + interval '7 microseconds' WHERE seq = 4`)
+	changed := map[int64]bool{2: true, 3: true, 4: true}
+	check := func(op string, raw []byte) int64 {
+		t.Helper()
+		var ev rest.AuditEvent
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&ev); err != nil {
+			t.Fatalf("%s: %s is no AuditEvent: %v", op, raw, err)
+		}
+		if recomputes(t, raw) == changed[ev.Seq] {
+			t.Errorf("%s: seq %d recomputes %v: %s", op, ev.Seq, !changed[ev.Seq], raw)
+		}
+		return ev.Seq
+	}
+
+	var items []json.RawMessage
+	for cursor := ""; ; {
+		resp := e.get("owner", "/api/v1/audit/events?limit=4"+cursor)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("list: %d %s", resp.StatusCode, resp.Body)
+		}
+		var page struct {
+			Items      []json.RawMessage `json:"items"`
+			NextCursor *string           `json:"next_cursor"`
+		}
+		if err := json.Unmarshal(resp.Body, &page); err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, page.Items...)
+		if page.NextCursor == nil {
+			break
+		}
+		cursor = "&cursor=" + url.QueryEscape(*page.NextCursor)
+	}
+	listed := map[int64]bool{}
+	for _, it := range items {
+		listed[check("list", it)] = true
+	}
+	for seq := range changed {
+		if !listed[seq] {
+			t.Errorf("list: seq %d missing", seq)
+		}
+	}
+
+	now := e.clk.Now()
+	from := url.QueryEscape(now.Add(-time.Hour).Format("2006-01-02T15:04:05.000Z"))
+	to := url.QueryEscape(now.Add(time.Hour).Format("2006-01-02T15:04:05.000Z"))
+	resp := e.get("owner", "/api/v1/audit/export?from="+from+"&to="+to)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("export: %d %s", resp.StatusCode, resp.Body)
+	}
+	sc := bufio.NewScanner(bytes.NewReader(resp.Body))
+	var seqs []int64
+	for sc.Scan() {
+		seqs = append(seqs, check("export", sc.Bytes()))
+	}
+	if int64(len(seqs)) != e.head() || seqs[0] != 1 || seqs[len(seqs)-1] != e.head() {
+		t.Fatalf("export lines %v, want 1 .. %d", seqs, e.head())
+	}
+}

@@ -6,7 +6,8 @@
 // ADR 0058 "Confirmation"): archive-push over pgBackRest TLS from postgres to the repository
 // host backup, a full backup, a point-in-time restore into a fresh volume and pgbackrest verify;
 // a client certificate of another CA is rejected; the database container has exactly one
-// network, the internal one, and no egress; the image carries its labels and no tag latest.
+// network, the internal one, and no egress; the image carries its labels, the license texts of
+// its parts and no tag latest; the entry point starts a killed pgBackRest server again.
 //
 // The tests need a Docker CLI with a reachable daemon and two inputs from the environment, set
 // by `make postgres-image-test` after `make postgres-image`:
@@ -489,6 +490,63 @@ func TestImageLabelsTagsAndVersion(t *testing.T) {
 	}
 	if out, _, _ := docker(t, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", "bothy-backupd", image, "version"); strings.TrimSpace(out) != want {
 		t.Errorf("bothy-backupd version = %q, want %q", strings.TrimSpace(out), want)
+	}
+}
+
+// TestImageLicenseTexts checks that the image carries the license texts of the parts it adds to
+// the base image (18 "Server images" rule 6): the copyright files of pgBackRest and libssh2,
+// which the package stage keeps, and the license of restic.
+func TestImageLicenseTexts(t *testing.T) {
+	image := env(t, "BOTHY_TEST_IMAGE")
+	for path, want := range map[string]string{
+		"/usr/share/doc/pgbackrest/copyright":   "License: MIT",
+		"/usr/share/doc/libssh2-1t64/copyright": "License: BSD3",
+		"/usr/share/doc/restic/LICENSE":         "BSD 2-Clause License",
+	} {
+		out, errOut, code := docker(t, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", "cat", image, path)
+		if code != 0 {
+			t.Errorf("%s is missing in the image: %s", path, errOut)
+			continue
+		}
+		if !strings.Contains(strings.ToLower(out), strings.ToLower(want)) {
+			t.Errorf("%s does not name %s:\n%s", path, want, out)
+		}
+	}
+}
+
+// TestPgbackrestServerRestarts kills the pgBackRest TLS server of a database container and checks
+// that the entry point starts it again without a restart of PostgreSQL, logs the restart, and that
+// the probe of the Compose healthcheck answers again.
+func TestPgbackrestServerRestarts(t *testing.T) {
+	w := newWorld(t)
+	vol := secrets(t)
+	db := w.start("postgres", append(databaseArgs(w.secretVolume("sec-postgres", filepath.Join(vol, "postgres")), w.volume("pgdata")), w.image)...)
+	waitDatabase(t, db, true)
+	ping := func() bool {
+		_, _, code := docker(t, "exec", db, "pgbackrest", "server-ping", "--tls-server-address=127.0.0.1")
+		return code == 0
+	}
+	eventually(t, "the pgBackRest server", ping, func() string { return logs(t, db) })
+	serverPID := func() string {
+		// The oldest one: the server forks a child of the same command line per connection.
+		out, _, _ := docker(t, "exec", db, "pgrep", "-o", "-x", "-f", "pgbackrest server")
+		return strings.TrimSpace(out)
+	}
+	before := serverPID()
+	if before == "" {
+		t.Fatalf("no pgbackrest server process:\n%s", logs(t, db))
+	}
+	postmaster := psql(t, db, "select pg_postmaster_start_time()")
+	mustDocker(t, "exec", db, "bash", "-c", "kill -KILL "+before)
+	eventually(t, "the restart of the pgBackRest server", func() bool {
+		after := serverPID()
+		return after != "" && after != before && ping()
+	}, func() string { return logs(t, db) })
+	if !strings.Contains(logs(t, db), "pgbackrest server ended with status") {
+		t.Errorf("the restart is not logged:\n%s", logs(t, db))
+	}
+	if got := psql(t, db, "select pg_postmaster_start_time()"); got != postmaster {
+		t.Errorf("PostgreSQL restarted (%s, before %s)", got, postmaster)
 	}
 }
 

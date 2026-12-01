@@ -143,14 +143,14 @@ func TestLifecycle_StoreRoundTrip(t *testing.T) {
 		if !slices.Equal(sessionIDs(onDevice), []ids.ID{s1, s1c}) || onDevice[1].ParentID != s1 {
 			t.Errorf("live sessions of d1 %+v", onDevice)
 		}
-		revoked, err := e.repo.RevokeDevices(ctx, []ids.ID{d3, d2, d1}, sam, domain.DeviceRevokeUserDisabled, at)
+		revoked, err := e.repo.RevokeDevices(ctx, []ids.ID{d3, d2, d1}, sam, identity.DeviceRevokeUserDisabled, at)
 		if err != nil {
 			return err
 		}
 		if !slices.Equal(revoked, []ids.ID{d1, d2}) {
 			t.Errorf("revoked %v", revoked)
 		}
-		if again, err := e.repo.RevokeDevices(ctx, []ids.ID{d1}, sam, domain.DeviceRevokeUserDisabled, at); err != nil || len(again) != 0 {
+		if again, err := e.repo.RevokeDevices(ctx, []ids.ID{d1}, sam, identity.DeviceRevokeUserDisabled, at); err != nil || len(again) != 0 {
 			t.Errorf("second revoke %v, %v", again, err)
 		}
 		n, err := e.repo.RevokeKeysOfDevices(ctx, revoked, at)
@@ -182,7 +182,7 @@ func TestLifecycle_StoreRoundTrip(t *testing.T) {
 		t.Fatalf("first page of one %+v, %v", list, err)
 	}
 	if err := e.write(t, func(ctx context.Context) error {
-		_, err := e.repo.RevokeDevices(ctx, []ids.ID{recent}, ids.ID{}, domain.DeviceRevokeInactive, at)
+		_, err := e.repo.RevokeDevices(ctx, []ids.ID{recent}, ids.ID{}, identity.DeviceRevokeInactive, at)
 		return err
 	}); err != nil {
 		t.Fatal(err)

@@ -78,8 +78,10 @@ Stream<InstanceLimits?> instanceLimits(Ref ref) {
 }
 
 /// How many messages the history of [threadId] shows: one page, more after paging up or a
-/// jump; it lasts while the app runs, so coming back keeps the loaded range in view.
-@Riverpod(keepAlive: true)
+/// jump. It lives only while the thread shows (15 4) and goes back to one page when the person
+/// returns to the newest message, so a window read far back does not stay the cost of every
+/// later change (issue 1253); the loaded messages stay stored and show again without a read.
+@riverpod
 class HistoryLimit extends _$HistoryLimit {
   @override
   int build(String threadId) => historyPageSize;
@@ -87,6 +89,11 @@ class HistoryLimit extends _$HistoryLimit {
   /// Shows at least [count] messages.
   void atLeast(int count) {
     if (count > state) state = count;
+  }
+
+  /// Shows one page again.
+  void reset() {
+    if (state != historyPageSize) state = historyPageSize;
   }
 }
 

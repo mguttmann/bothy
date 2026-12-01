@@ -141,11 +141,42 @@ var (
 			{Key: "bothy.decision", Values: []string{"allow", "not_found", "forbidden", "step_up_required", "invariant_violation", "unauthenticated"}},
 		},
 	}
-	// AuthzErrors is bothy.authz.errors (4.1): programming errors of the rights check.
+	// AuthzErrors is bothy.authz.errors (4.1): programming errors of the rights check, and
+	// checks that failed because a source was unavailable (dependency_unavailable) or for any
+	// other reason (internal, #938).
 	AuthzErrors = Spec{
 		Name: "bothy.authz.errors", Kind: KindCounter, Unit: "{check}",
-		Description: "Programming errors of the rights check.",
-		Attrs:       []Attr{{Key: keyReason, Values: []string{"unknown_action", "authz_not_checked", "filter_mismatch", "trigger_decision_mismatch", "command_decision_mismatch"}}},
+		Description: "Programming errors and failed calls of the rights check.",
+		Attrs: []Attr{{Key: keyReason, Values: []string{"unknown_action", "authz_not_checked", "filter_mismatch", "trigger_decision_mismatch",
+			"command_decision_mismatch", "internal", "dependency_unavailable"}}},
+	}
+	// AuthzAuthorizeDuration is bothy.authz.authorize.duration (4.1, #938): one Authorize call
+	// in any mode.
+	AuthzAuthorizeDuration = Spec{
+		Name: "bothy.authz.authorize.duration", Kind: KindHistogram, Unit: "s",
+		Description: "Duration of one rights check (Authorize).",
+		Buckets:     BucketsSeconds,
+	}
+	// AuthzScopeDuration is bothy.authz.scope.duration (4.1, #938): one Scope call of a list.
+	AuthzScopeDuration = Spec{
+		Name: "bothy.authz.scope.duration", Kind: KindHistogram, Unit: "s",
+		Description: "Duration of one visible-set computation of a list (Scope).",
+		Buckets:     BucketsSeconds,
+	}
+	// AuthzSnapshotCacheLookups is bothy.authz.snapshot_cache.lookups (4.1, #938): lookups of
+	// the snapshot LRU.
+	AuthzSnapshotCacheLookups = Spec{
+		Name: "bothy.authz.snapshot_cache.lookups", Kind: KindCounter, Unit: "{lookup}",
+		Description: "Lookups of the rights snapshot cache.",
+		Attrs:       []Attr{{Key: keyOutcome, Values: []string{"hit", "miss"}}},
+	}
+	// AuthzSnapshotCacheEvictions is bothy.authz.snapshot_cache.evictions (4.1, #938, #1113):
+	// entries dropped above authz.snapshot_cache_max_entries from the snapshot LRU
+	// (snapshot_bound) or the delivery state (delivery_bound).
+	AuthzSnapshotCacheEvictions = Spec{
+		Name: "bothy.authz.snapshot_cache.evictions", Kind: KindCounter, Unit: "{entry}",
+		Description: "Entries dropped from the rights snapshot cache because it was full.",
+		Attrs:       []Attr{{Key: keyReason, Values: []string{"snapshot_bound", "delivery_bound"}}},
 	}
 	// RateLimitRejected is bothy.ratelimit.rejected (4.1).
 	RateLimitRejected = Spec{
@@ -306,6 +337,14 @@ var (
 		Name: "bothy.event.consumer.lag", Kind: KindGauge, Unit: "{event}",
 		Description: "Events in the log after the cursor of a worker consumer.",
 		Attrs:       []Attr{{Key: "bothy.consumer.name", Values: []string{"push", "webhooks", "privacy.journal"}}},
+	}
+	// EventPartitionHeadroom is bothy.event.partition.headroom (4.2, #748): the free sequence
+	// numbers of event_log from the head up to the upper bound of its last partition, in partitions
+	// of sync.event_log_partition_size, as each run of the job sync.partition_maintenance finds them
+	// before it creates partitions; before the first run of a worker it reports nothing.
+	EventPartitionHeadroom = Spec{
+		Name: "bothy.event.partition.headroom", Kind: KindGauge, Unit: "{partition}", Float: true,
+		Description: "Free sequence numbers of event_log above the head, in partitions, found by the last partition maintenance run.",
 	}
 	// EventConsumerPendingAge is bothy.event.consumer.pending_age (4.2, M2-01).
 	EventConsumerPendingAge = Spec{
@@ -797,13 +836,14 @@ var (
 // fresh slice per call.
 func All() []Spec {
 	return append([]Spec{
-		HTTPServerRequestDuration, AuthzDecisions, AuthzErrors, RateLimitRejected, MaintenanceRejected, ConsoleCSPViolations,
+		HTTPServerRequestDuration, AuthzDecisions, AuthzErrors, AuthzAuthorizeDuration, AuthzScopeDuration,
+		AuthzSnapshotCacheLookups, AuthzSnapshotCacheEvictions, RateLimitRejected, MaintenanceRejected, ConsoleCSPViolations,
 		GatewayConnectionsActive, GatewayConnectDuration, GatewayCatchupDuration, GatewayResync,
 		GatewayClose, GatewayOutboundDropped, GatewayPresenceWriteFailures, GatewayDispatchDuration, GatewayConnections,
 		GatewayOutboundQueued, GatewaySessions, GatewayConsumerConnections, GatewayConsumerRESTWindows, GatewayLiveBoxRuns,
 		GatewayLiveBoxPending,
 		MessageCreated, EventAppended, EventSeqLockWait, EventFanoutLag, EventConsumerLag,
-		EventConsumerPendingAge, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
+		EventConsumerPendingAge, EventPartitionHeadroom, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
 		JobDuration, JobQueue, JobDiscarded, EgressBlocked, FileUploadSize, FileScan, FileScanDuration, FileScanQueue, FilePurgeBacklog, RetentionDeleted,
 		PushSent, PushSendDuration, PushHandoffDuration, PushSkipped, PushRegistrationsActive, PushFetch, SearchDuration,
 		RunActive, RunStartLatency, RunDuration, RunFinished, RunSteps, RunCost, AgentInvocationDenied, AgentBillingModeMismatch,

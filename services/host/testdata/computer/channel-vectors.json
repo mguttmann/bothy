@@ -175,6 +175,34 @@
       "frame_hex": "00000020017b226f70223a2264697361626c65222c2267656e65726174696f6e223a337d"
     },
     {
+      "name": "hello after a start",
+      "type": 1,
+      "object": {
+        "op": "hello",
+        "enabled": false,
+        "generation": 3,
+        "os_account": "alex",
+        "permissions": {
+          "capture": "granted",
+          "input": "granted"
+        },
+        "helper_version": "1.0.0",
+        "signature": "verified",
+        "locked": false,
+        "stored_on": true
+      },
+      "frame_hex": "000000c8017b226f70223a2268656c6c6f222c22656e61626c6564223a66616c73652c2267656e65726174696f6e223a332c226f735f6163636f756e74223a22616c6578222c227065726d697373696f6e73223a7b2263617074757265223a226772616e746564222c22696e707574223a226772616e746564227d2c2268656c7065725f76657273696f6e223a22312e302e30222c227369676e6174757265223a227665726966696564222c226c6f636b6564223a66616c73652c2273746f7265645f6f6e223a747275657d"
+    },
+    {
+      "name": "enable",
+      "type": 1,
+      "object": {
+        "op": "enable",
+        "generation": 3
+      },
+      "frame_hex": "0000001f017b226f70223a22656e61626c65222c2267656e65726174696f6e223a337d"
+    },
+    {
       "name": "done capture",
       "type": 1,
       "object": {

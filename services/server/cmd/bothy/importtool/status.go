@@ -143,7 +143,9 @@ func (st channelState) line() string {
 func writeStatus(w io.Writer, src *restclient.ImportSource, rows []channelState) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Source: %s\nState: %s\n", src.Id, src.State)
-	if c := decodeCursor(src.Cursor); c.Run != nil {
+	if c, err := decodeCursor(src.Cursor); err != nil {
+		fmt.Fprintf(&b, "Cursor: %v\n", err)
+	} else if c.Run != nil {
 		fmt.Fprintf(&b, "Run lease: renewed at %s\n", c.Run.RenewedAt)
 	}
 	b.WriteString("Ownership list (Discord channel: lead, server channel, read-only state, operator against the planned one):\n")

@@ -115,28 +115,6 @@ func (s *Providers) Get(ctx context.Context, a actor.Actor, id ids.ID) (identity
 	return p, err
 }
 
-// Enabled implements identity.Providers: the login drivers call it, so it authorizes nothing.
-func (s *Providers) Enabled(ctx context.Context, id ids.ID) (identity.Provider, error) {
-	p, found, err := s.d.Store.EnabledProvider(ctx, id)
-	if err == nil && !found {
-		err = invisible()
-	}
-	return p, err
-}
-
-// ListForDiscovery implements identity.Providers: id, kind and name of the enabled providers.
-func (s *Providers) ListForDiscovery(ctx context.Context) ([]identity.ProviderInfo, error) {
-	list, err := s.d.Store.Providers(ctx, true)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]identity.ProviderInfo, 0, len(list))
-	for _, p := range list {
-		out = append(out, identity.ProviderInfo{ID: p.ID, Kind: p.Kind, Name: p.Name})
-	}
-	return out, nil
-}
-
 // validate returns the normalized configuration of raw for kind; a missing configuration is
 // required at /config.
 func (s *Providers) validate(kind identity.ProviderKind, raw json.RawMessage) (json.RawMessage, error) {

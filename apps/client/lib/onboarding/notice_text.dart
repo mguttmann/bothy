@@ -15,6 +15,7 @@ String noticeText(AppLocalizations l, LoginNotice notice) => switch (notice) {
   LoginNotice.unreachable => l.onboardingUnreachable,
   LoginNotice.browserCancelled => l.onboardingBrowserCancelled,
   LoginNotice.browserExpired => l.onboardingBrowserExpired,
+  LoginNotice.deviceProofRejected => l.onboardingDeviceProofRejected,
 };
 
 /// The banner of [notice], a polite live region.

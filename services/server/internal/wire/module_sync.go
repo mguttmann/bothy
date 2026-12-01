@@ -9,8 +9,11 @@ import (
 	gatewayapp "github.com/OWNER/bothy/services/server/internal/gateway/app"
 	instancepg "github.com/OWNER/bothy/services/server/internal/instance/adapters/postgres"
 	instanceapp "github.com/OWNER/bothy/services/server/internal/instance/app"
+	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 	"github.com/OWNER/bothy/services/server/internal/sync"
+	syncjobs "github.com/OWNER/bothy/services/server/internal/sync/adapters/jobs"
 	"github.com/OWNER/bothy/services/server/internal/sync/adapters/otelmetrics"
+	syncapp "github.com/OWNER/bothy/services/server/internal/sync/app"
 )
 
 // syncState is the part of the server state the sync module fills.
@@ -50,7 +53,15 @@ func syncWiring() moduleWiring {
 			s.mu.Lock()
 			sy := s.sync
 			s.mu.Unlock()
-			m.Partitions, m.PartitionInterval = sy.Maintenance(), s.syncCfg.MaintenanceInterval
+			gauge, err := metrics.NewGauge(nil, metrics.EventPartitionHeadroom, nil)
+			if err != nil {
+				return err
+			}
+			partitions, err := newHeadroomRecorder(sy.Maintenance(), s.syncCfg.Partitions.Size, gauge)
+			if err != nil {
+				return err
+			}
+			m.Partitions, m.PartitionInterval = partitions, s.syncCfg.MaintenanceInterval
 			m.Cleanup, m.CleanupInterval = sy.IdempotencyCleanup(), s.syncCfg.Cleanup.Interval
 			return nil
 		},
@@ -176,4 +187,35 @@ func (s *server) startSyncReads(context.Context) error {
 	s.syncReads = r
 	s.mu.Unlock()
 	return nil
+}
+
+// headroomRecorder is the partition maintenance of the job sync.partition_maintenance with the
+// gauge bothy.event.partition.headroom (#748): after every run that read the head and the upper
+// bound of the last partition, also one that then failed, it records the free sequence numbers
+// in partitions of sync.event_log_partition_size, so the alert BothyEventLogHeadroomLow has one
+// threshold for every configured size. bothy migrate up runs the maintenance without it; its
+// short-lived process exports no metrics.
+type headroomRecorder struct {
+	m     syncjobs.Maintainer
+	size  float64
+	gauge *metrics.Gauge
+}
+
+// newHeadroomRecorder wraps m with gauge, the instrument metrics.EventPartitionHeadroom; size is
+// sync.event_log_partition_size. The error reports a size below 1.
+func newHeadroomRecorder(m syncjobs.Maintainer, size int64, gauge *metrics.Gauge) (*headroomRecorder, error) {
+	if size < 1 {
+		return nil, errors.New("wire: sync.event_log_partition_size must be at least 1")
+	}
+	return &headroomRecorder{m: m, size: float64(size), gauge: gauge}, nil
+}
+
+// Run runs the maintenance and records the headroom it found; result and error are those of the
+// maintenance.
+func (h *headroomRecorder) Run(ctx context.Context) (syncapp.MaintenanceResult, error) {
+	res, err := h.m.Run(ctx)
+	if res.HeadroomRead {
+		h.gauge.Record(ctx, float64(res.Headroom)/h.size)
+	}
+	return res, err
 }

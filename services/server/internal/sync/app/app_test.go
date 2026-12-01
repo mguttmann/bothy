@@ -250,7 +250,8 @@ func (u *fakeUoW) Do(ctx context.Context, fn func(context.Context) error, _ ...t
 
 // fakePartitions records the calls of the maintenance use case.
 type fakePartitions struct {
-	head          int64
+	head, upper   int64
+	ensureErr     error
 	dropErr       error
 	calls         []string
 	size          int64
@@ -267,10 +268,15 @@ func (p *fakePartitions) Head(context.Context) (int64, error) {
 	return p.head, nil
 }
 
+func (p *fakePartitions) Upper(context.Context) (int64, error) {
+	p.calls = append(p.calls, "upper")
+	return p.upper, nil
+}
+
 func (p *fakePartitions) Ensure(_ context.Context, size int64, ahead int, head int64) (int, error) {
 	p.calls = append(p.calls, "ensure")
 	p.size, p.ahead, p.ensureHead = size, ahead, head
-	return p.created, nil
+	return p.created, p.ensureErr
 }
 
 func (p *fakePartitions) DropExpired(_ context.Context, cutoff time.Time, head int64, lockTimeout time.Duration) (int, error) {
@@ -283,7 +289,7 @@ func TestPartitionMaintenance_UsesConfigAndClock(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
 	cfg := app.PartitionConfig{Size: 100, Ahead: 3, Retention: 30 * 24 * time.Hour, LockTimeout: 2 * time.Second}
-	parts := &fakePartitions{head: 250, created: 2, drop: 1}
+	parts := &fakePartitions{head: 250, upper: 301, created: 2, drop: 1}
 	uow := &fakeUoW{}
 	m, err := app.NewPartitionMaintenance(cfg, uow, parts, clock.NewFake(now))
 	if err != nil {
@@ -293,10 +299,10 @@ func TestPartitionMaintenance_UsesConfigAndClock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res != (app.MaintenanceResult{Head: 250, Created: 2, Dropped: 1}) || uow.runs != 2 {
+	if res != (app.MaintenanceResult{Head: 250, Headroom: 50, HeadroomRead: true, Created: 2, Dropped: 1}) || uow.runs != 2 {
 		t.Errorf("result = %+v, runs %d", res, uow.runs)
 	}
-	if !slices.Equal(parts.calls, []string{"head", "ensure", "drop"}) || parts.size != 100 || parts.ahead != 3 ||
+	if !slices.Equal(parts.calls, []string{"head", "upper", "ensure", "drop"}) || parts.size != 100 || parts.ahead != 3 ||
 		parts.ensureHead != 250 || parts.dropHead != 250 || !parts.cutoff.Equal(now.Add(-cfg.Retention)) ||
 		parts.lockTimeout != 2*time.Second {
 		t.Errorf("partitions = %+v", parts)
@@ -356,5 +362,29 @@ func TestPartitionMaintenance_OtherDropErrorsAreNotDeferred(t *testing.T) {
 	res, err := m.Run(context.Background())
 	if !errors.Is(err, boom) || errors.Is(err, app.ErrDropDeferred) || res.Created != 1 {
 		t.Fatalf("Run = %+v, %v; want the error itself, not deferred", res, err)
+	}
+}
+
+// TestPartitionMaintenance_HeadroomSurvivesAFailedEnsure: the headroom the run found is part of the
+// result also when creating partitions fails, so the job records the shrinking reserve while the
+// maintenance cannot keep up (#748); without a partition there is no headroom.
+func TestPartitionMaintenance_HeadroomSurvivesAFailedEnsure(t *testing.T) {
+	t.Parallel()
+	cfg := app.PartitionConfig{Size: 10, Ahead: 3, Retention: time.Hour, LockTimeout: time.Second}
+	boom := errors.New("out of disk")
+	m, err := app.NewPartitionMaintenance(cfg, &fakeUoW{}, &fakePartitions{head: 25, upper: 31, ensureErr: boom}, clock.System())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := m.Run(context.Background())
+	if !errors.Is(err, boom) || res != (app.MaintenanceResult{Head: 25, Headroom: 5, HeadroomRead: true}) {
+		t.Fatalf("Run = %+v, %v; want the headroom with the error", res, err)
+	}
+	m, err = app.NewPartitionMaintenance(cfg, &fakeUoW{}, &fakePartitions{head: 0, upper: 1, created: 4}, clock.System())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := m.Run(context.Background()); err != nil || res.Headroom != 0 || !res.HeadroomRead {
+		t.Fatalf("Run on a log without partitions = %+v, %v; want headroom 0", res, err)
 	}
 }

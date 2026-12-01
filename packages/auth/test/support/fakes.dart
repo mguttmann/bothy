@@ -283,14 +283,30 @@ class FakeRedirects implements RedirectReceiver {
   @override
   Future<Uri> redirectUri() async => uri;
 
+  /// Whether a wait never ends by itself (a closed browser tab on the desktop).
+  bool hold = false;
+
+  /// Whether a wait of [hold] runs.
+  bool waiting = false;
+
   @override
   Future<Uri> waitForRedirect(Uri expectedPrefix, Duration timeout) async {
     this.expectedPrefix = expectedPrefix;
     this.timeout = timeout;
+    if (hold) {
+      waiting = true;
+      return Completer<Uri>().future;
+    }
     final n = next;
     if (n == null) throw TimeoutException('no redirect', timeout);
     return n;
   }
+
+  /// How often [cancel] was called.
+  int cancels = 0;
+
+  @override
+  void cancel() => cancels++;
 }
 
 /// A prompt that answers with [answer] and records the texts.

@@ -10,7 +10,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/identity/app"
-	"github.com/OWNER/bothy/services/server/internal/identity/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
@@ -58,7 +57,7 @@ func (s failingLifecycleStore) LockLiveSessionsOfDevice(ctx context.Context, dev
 	return s.LifecycleStore.LockLiveSessionsOfDevice(ctx, deviceID)
 }
 
-func (s failingLifecycleStore) RevokeDevices(ctx context.Context, list []ids.ID, by ids.ID, reason domain.DeviceRevokeReason, at time.Time) ([]ids.ID, error) {
+func (s failingLifecycleStore) RevokeDevices(ctx context.Context, list []ids.ID, by ids.ID, reason identity.DeviceRevokeReason, at time.Time) ([]ids.ID, error) {
 	if s.fail == "RevokeDevices" {
 		return nil, errStore
 	}

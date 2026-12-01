@@ -96,11 +96,12 @@ alerts of `bothy-alerts.yaml`.
 | `BothyAgentConsumerLag` | ticket | consumer backlog of over 1000 events | |
 | `BothyAgentOffline` | ticket | no heartbeat for 5 minutes | above `agent.presence_timeout` |
 | `BothyBillingModeMismatch` | page | reported mode differs from the configured mode, according to the heartbeat for longer than the threshold or at a run (I3) | `billing.mismatch_alert_after` |
-| `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`) | |
+| `BothyAuthzError` | page | permission check reports a programming error (`authz_not_checked`, `unknown_action`, `internal`) or a difference between the SQL filter and `authorize` (`filter_mismatch`) or between the trigger decision of `runs` and `authorize` (`trigger_decision_mismatch`, `command_decision_mismatch`); `dependency_unavailable` does not page, an unreachable database has its own alerts | |
 | `BothySecretRefreshFailing` | ticket | re-reading a secret fails | |
 | `BothyTLSCertificateExpiring` | ticket | the leaf the server serves in TLS mode expires within the warning distance of its log line (`httpserver.CertExpiryWarning`) | |
 | `BothyMalwareScanFailing` | ticket | only errors, no result | |
 | `BothyJobFinallyFailed` | ticket | a job of the kinds `privacy.erase`, `instance.key_rotation` or `sync.partition_maintenance` failed its last attempt in the last 24 hours, per kind | |
+| `BothyEventLogHeadroomLow` | page | the run of `sync.partition_maintenance` found less than one partition (`sync.event_log_partition_size` numbers) of free sequence numbers of `event_log` above the head (`bothy.event.partition.headroom` below 1) | |
 | `BothyPushHintsExpired` | ticket | a push hint was dropped as `expired` in the last hour (`bothy.push.skipped`): no provider accepted it within `push.max_age` | |
 | `BothyPushNoProvider` | ticket | a push hint was dropped as `no_provider` in the last hour: its registration names a provider this instance has not configured | |
 | `BothyPushHandoffSlow` | ticket | for 30 minutes more than 5 % of the accepted pushes took longer than 2.5 s from their planned send time (`bothy.push.handoff.duration`, t1 minus t0 of [13-push-notifications.md](../spec/13-push-notifications.md) 9; the badge sync does not count) | |
@@ -192,8 +193,10 @@ The heartbeat cause comes from the gauge of the heartbeat comparison (`bothy_age
 
 ### bothyauthzerror
 Treat as an error with a security impact: a route answered without its permission check
-(the answer was replaced by `500`) or an unknown action was checked. Read the logs with the
-`correlation_id` and the route pattern; do not roll out the affected version any further.
+(the answer was replaced by `500`), an unknown action was checked, or a check failed with
+`internal` (missing facts or contradictory hints; the audit holds it as a decision error). Read
+the logs with the `correlation_id` and the route pattern; do not roll out the affected version
+any further.
 
 ### bothysecretrefreshfailing
 The server keeps using the old value. Which reference fails is shown by
@@ -226,6 +229,16 @@ worker log has the line `job attempt failed` at level `ERROR` with `bothy.job.ki
 `sync.partition_maintenance` are periodic jobs and run again at their next interval;
 `privacy.erase` is inserted only by the approval of its erasure request, so check that request
 ([20-privacy.md](../spec/20-privacy.md)).
+
+### bothyeventlogheadroomlow
+`event_log` has no default partition ([03-data-model.md](../spec/03-data-model.md) event_log),
+so a write fails with `unavailable` ("event_log has no partition for seq ...") once the head
+reaches the upper bound of the last partition. The gauge is what the last run of
+`sync.partition_maintenance` found before it created partitions. Check the worker log for
+`job attempt failed` with `bothy.job.kind` `sync.partition_maintenance` and fix that cause; when the
+job runs but one interval uses up the partitions ahead (a burst of writes or an import), raise
+`sync.event_log_partitions_ahead` or shorten `sync.partition_maintenance_interval` and restart the
+worker, whose start runs the job at once. `bothy migrate up` also creates the partitions ahead.
 
 ### bothybackupstale
 The newest rows of `backup_runs` and `docker compose logs backup`

@@ -130,12 +130,16 @@ func probe(fn func(context.Context) error) app.Source {
 }
 
 // scanner is files.scan: the last PING of clamd by the health monitor of this worker (12 5.3).
-// Unreachable is no answer; a scan that is off or not checked yet is no evidence.
+// Unreachable is no answer; signatures older than file.scan.signatures_max_age fail, so the
+// component turns degraded while scans still run; a scan that is off or not checked yet is no
+// evidence.
 func scanner(h files.ScannerHealth) app.Source {
 	return app.SourceFunc(func(context.Context, app.Window) domain.Outcome {
 		switch h.ScannerState().Status {
 		case files.ScannerOK:
 			return domain.Pass
+		case files.ScannerStale:
+			return domain.Fail
 		case files.ScannerUnreachable:
 			return domain.NoAnswer
 		}

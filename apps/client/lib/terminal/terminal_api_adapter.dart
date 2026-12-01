@@ -39,14 +39,15 @@ abstract interface class TerminalHostsApi implements TerminalServerApi {
 /// ```dart
 /// final api = ApiTerminalServerApi(
 ///   services.terminalApi,
-///   closeReason: 'Ended in the app',
+///   closeReason: () => l.terminalEndedAuditReason,
 ///   newIdempotencyKey: services.ids.next,
 /// );
 /// final hosts = await api.listHosts();
 /// ```
 final class ApiTerminalServerApi implements TerminalHostsApi {
-  /// Creates the adapter over [api]; [closeReason] is the audit reason of
-  /// `closeTerminalSession`, [newIdempotencyKey] returns a fresh UUIDv7 for every close.
+  /// Creates the adapter over [api]; [closeReason] gives the audit reason of
+  /// `closeTerminalSession` in the app's language at the time of the close,
+  /// [newIdempotencyKey] returns a fresh UUIDv7 for every close.
   ApiTerminalServerApi(
     this._api, {
     required this.closeReason,
@@ -59,8 +60,10 @@ final class ApiTerminalServerApi implements TerminalHostsApi {
   /// behaves the same in both apps.
   final String Function() newIdempotencyKey;
 
-  /// The `reason` that `closeTerminalSession` sends (05 audit; never terminal content).
-  final String closeReason;
+  /// The `reason` that `closeTerminalSession` sends (05 audit; never terminal content): a text
+  /// in the app's language like every reason the app writes for the person
+  /// (AUD-PKG-Q15/A7).
+  final String Function() closeReason;
 
   @override
   Future<Host> getHost(String hostId) async =>
@@ -88,7 +91,7 @@ final class ApiTerminalServerApi implements TerminalHostsApi {
   Future<TerminalSession> closeSession(String sessionId) async =>
       (await _api.getTerminalApi().closeTerminalSession(
         sessionId: sessionId,
-        reasonBody: ReasonBody((b) => b.reason = closeReason),
+        reasonBody: ReasonBody((b) => b.reason = closeReason()),
         idempotencyKey: newIdempotencyKey(),
       )).data!;
 

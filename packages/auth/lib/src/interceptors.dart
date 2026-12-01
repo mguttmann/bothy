@@ -77,7 +77,7 @@ class RefreshInterceptor extends Interceptor {
   ) async {
     if (!needsToken(options)) return handler.next(options);
     final state = _core.tokens.state;
-    if (state == null || state.isExpiredAt(_core.clock.now())) {
+    if (state == null || state.isExpiredAt(_core.serverNow())) {
       try {
         await _refresh.ensureFresh();
       } on AuthException catch (e) {
@@ -212,6 +212,11 @@ class DpopInterceptor extends Interceptor {
       'invalid_dpop_proof' => _proofRetried,
       _ => null,
     };
+    if (flag == _proofRetried) {
+      // A device clock outside the server's window rejects every proof (`iat`); the repeat
+      // and every later proof carry the server's time instead (issue 1532).
+      _core.learnServerClock(err.response?.headers.value('date'));
+    }
     if (flag == null || options.extra[flag] == true) return handler.next(err);
     options.extra[flag] = true;
     _core.log(flag == _nonceRetried ? 'nonce retry' : 'proof retry');

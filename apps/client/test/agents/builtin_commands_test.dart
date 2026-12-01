@@ -162,6 +162,23 @@ void main() {
     await host.dispose(tester);
   });
 
+  testWidgets('/new and /resume confirm what they sent (issue 775)', (
+    tester,
+  ) async {
+    final (host, _) = await open(tester);
+    await send(tester, host, '/new');
+    expect(find.text(en.commandNewSessionSent), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.text(en.commandNewSessionSent)))
+        .removeCurrentSnackBar();
+    await host.settle(tester);
+
+    await send(tester, host, '/resume');
+    await tester.tap(find.text('sess-earlier'));
+    await host.settle(tester);
+    expect(find.text(en.commandResumeSent('sess-earlier')), findsOneWidget);
+    await host.dispose(tester);
+  });
+
   testWidgets('/resume and /status say that the sessions could not be loaded '
       'instead of showing none', (tester) async {
     final (host, reads) = await open(tester);

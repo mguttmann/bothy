@@ -41,10 +41,12 @@ type PasswordHasher interface {
 type SecretSealer interface {
 	// Seal encrypts plaintext for identityID with the current key and returns the ciphertext and
 	// the reference of that key, stored in totp_key_ref.
-	Seal(identityID ids.ID, plaintext []byte) (ciphertext []byte, keyRef string, err error)
-	// Open decrypts ciphertext of identityID with the key behind keyRef. Errors: a wrong
-	// identity, a tampered ciphertext or an unknown key.
-	Open(identityID ids.ID, ciphertext []byte, keyRef string) ([]byte, error)
+	Seal(ctx context.Context, identityID ids.ID, plaintext []byte) (ciphertext []byte, keyRef string, err error)
+	// Open decrypts ciphertext of identityID with the key behind keyRef, resolved within ctx;
+	// stale reports a keyRef that is not the current key, so the caller seals the secret again
+	// (like the rehash of a password). Errors: a wrong identity, a tampered ciphertext or an
+	// unknown key.
+	Open(ctx context.Context, identityID ids.ID, ciphertext []byte, keyRef string) (plaintext []byte, stale bool, err error)
 }
 
 // CommonPasswords is the local list of common passwords (implemented by adapters/passwordpolicy).
@@ -257,12 +259,12 @@ func (l *LocalCredentials) apply(ctx context.Context, rec *LocalCredentialRecord
 	var uri identity.Token
 	if enroll {
 		var err error
-		if uri, err = l.enroll(rec, loginName); err != nil {
+		if uri, err = l.enroll(ctx, rec, loginName); err != nil {
 			return identity.Token{}, err
 		}
 	}
 	if in.TOTPCode != nil {
-		if err := l.confirm(rec, *in.TOTPCode, now); err != nil {
+		if err := l.confirm(ctx, rec, *in.TOTPCode, now); err != nil {
 			return identity.Token{}, err
 		}
 	}
@@ -311,12 +313,12 @@ func (l *LocalCredentials) setPassword(ctx context.Context, rec *LocalCredential
 
 // enroll seals a new secret and makes the enrollment pending: totp_enabled_at and totp_last_step
 // become NULL until a code confirms it. It returns the otpauth URI, shown once.
-func (l *LocalCredentials) enroll(rec *LocalCredentialRecord, loginName string) (identity.Token, error) {
+func (l *LocalCredentials) enroll(ctx context.Context, rec *LocalCredentialRecord, loginName string) (identity.Token, error) {
 	secret, err := domain.NewTOTPSecret(l.d.Random)
 	if err != nil {
 		return identity.Token{}, errs.Wrap(errs.CodeInternalError, err, "identity: random source")
 	}
-	ct, ref, err := l.d.Sealer.Seal(rec.IdentityID, secret)
+	ct, ref, err := l.d.Sealer.Seal(ctx, rec.IdentityID, secret)
 	if err != nil {
 		return identity.Token{}, errs.Wrap(errs.CodeInternalError, err, "identity: sealing a TOTP secret")
 	}
@@ -325,11 +327,11 @@ func (l *LocalCredentials) enroll(rec *LocalCredentialRecord, loginName string) 
 }
 
 // confirm verifies code against the stored secret; success enables TOTP and stores the step.
-func (l *LocalCredentials) confirm(rec *LocalCredentialRecord, code string, now time.Time) error {
+func (l *LocalCredentials) confirm(ctx context.Context, rec *LocalCredentialRecord, code string, now time.Time) error {
 	if len(rec.TOTPCiphertext) == 0 {
 		return fieldError(fieldTOTPCode, codeTOTPInvalid, "No TOTP secret is enrolled.")
 	}
-	secret, err := l.d.Sealer.Open(rec.IdentityID, rec.TOTPCiphertext, rec.TOTPKeyRef)
+	secret, _, err := l.d.Sealer.Open(ctx, rec.IdentityID, rec.TOTPCiphertext, rec.TOTPKeyRef)
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "identity: opening a TOTP secret")
 	}
@@ -502,7 +504,7 @@ func (l *LocalCredentials) attempt(ctx context.Context, p identity.Provider, nam
 		return at, nil
 	}
 	if at.cause == "" {
-		at.cause, err = l.check(&rec, v.ok, in.TOTPCode, now)
+		at.cause, err = l.check(ctx, &rec, v.ok, in.TOTPCode, now)
 		if err != nil {
 			return passwordAttempt{}, err
 		}
@@ -545,15 +547,16 @@ func (l *LocalCredentials) find(ctx context.Context, p identity.Provider, loginN
 }
 
 // check returns the cause of a rejection of an unlocked row, "" for a valid password with an
-// accepted TOTP code; the accepted step is stored in rec.
-func (l *LocalCredentials) check(rec *LocalCredentialRecord, passwordOK bool, code string, now time.Time) (string, error) {
+// accepted TOTP code; the accepted step is stored in rec, and a secret sealed with an older
+// auth.totp_key_ref is sealed again with the current key, which succeed stores with the row.
+func (l *LocalCredentials) check(ctx context.Context, rec *LocalCredentialRecord, passwordOK bool, code string, now time.Time) (string, error) {
 	switch {
 	case rec.TOTPEnabledAt.IsZero():
 		return causeTOTPNotEnabled, nil
 	case !passwordOK:
 		return causeWrongPassword, nil
 	}
-	secret, err := l.d.Sealer.Open(rec.IdentityID, rec.TOTPCiphertext, rec.TOTPKeyRef)
+	secret, stale, err := l.d.Sealer.Open(ctx, rec.IdentityID, rec.TOTPCiphertext, rec.TOTPKeyRef)
 	if err != nil {
 		return "", errs.Wrap(errs.CodeInternalError, err, "identity: opening a TOTP secret")
 	}
@@ -562,6 +565,13 @@ func (l *LocalCredentials) check(rec *LocalCredentialRecord, passwordOK bool, co
 		return causeTOTPRejected, nil
 	}
 	rec.TOTPLastStep = &step
+	if stale {
+		ct, ref, err := l.d.Sealer.Seal(ctx, rec.IdentityID, secret)
+		if err != nil {
+			return "", errs.Wrap(errs.CodeInternalError, err, "identity: sealing a TOTP secret again")
+		}
+		rec.TOTPCiphertext, rec.TOTPKeyRef = ct, ref
+	}
 	return "", nil
 }
 

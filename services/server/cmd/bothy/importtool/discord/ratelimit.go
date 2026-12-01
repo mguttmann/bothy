@@ -3,7 +3,6 @@
 package discord
 
 import (
-	"context"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -12,24 +11,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/internal/sleep"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 )
 
 // Sleeper waits d or until ctx ends, whichever comes first, and returns the context error in
 // the second case. Tests pass a recording sleeper that never waits.
-type Sleeper func(ctx context.Context, d time.Duration) error
-
-// sleepContext is the Sleeper of production.
-func sleepContext(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}
+type Sleeper = sleep.Sleeper
 
 // guard is the rate-limit state of one Client, that is of one run (22 4.3 items 1 and 4):
 // which bucket a route belongs to, when an exhausted bucket refills, and which channels a 403

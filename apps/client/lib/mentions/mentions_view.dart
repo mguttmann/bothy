@@ -6,6 +6,7 @@
 library;
 
 import 'package:design_system/design_system.dart';
+import 'package:domain/domain.dart' show ThreadSeq;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,8 @@ import 'package:l10n/l10n.dart';
 
 import '../app/providers/ports.dart';
 import '../settings/settings_providers.dart' show personTimeZoneProvider;
+import '../sidebar/providers.dart' show allReadStatesProvider;
+import '../thread/providers.dart' show threadReadStateProvider;
 import 'providers.dart';
 
 /// The mentions view.
@@ -138,7 +141,9 @@ class MentionsView extends ConsumerWidget {
   }
 }
 
-/// One mention: path, author and time, and the first lines of the message as plain text.
+/// One mention: path, author and time, and the first lines of the message as plain text; a
+/// mention after the read position of its thread on this device is marked "Unread"
+/// (issue 785).
 class MentionTile extends ConsumerWidget {
   /// Creates the tile of [entry].
   const MentionTile({super.key, required this.entry});
@@ -157,9 +162,17 @@ class MentionTile extends ConsumerWidget {
         '${format.relativeDay(m.createdAt, now: now, timeZone: zone)} '
         '${format.time(m.createdAt, timeZone: zone)}';
     final path = entry.path.map(dsIsolate).join(' > ');
+    // Unknown while the read states load: no mark rather than every entry marked.
+    final loaded = ref.watch(allReadStatesProvider).hasValue;
+    final read = ref.watch(threadReadStateProvider(m.threadId.value));
+    final unread =
+        loaded && m.threadSeq > (read?.lastReadSeq ?? const ThreadSeq(0));
+    final l = AppLocalizations.of(context);
     return DsTappable(
       key: ValueKey('mentions.entry.${m.id.value}'),
-      label: '$path, ${dsIsolate(entry.authorName)}, $time: ${m.contentMd}',
+      label:
+          '${unread ? '${l.mentionsUnread}, ' : ''}'
+          '$path, ${dsIsolate(entry.authorName)}, $time: ${m.contentMd}',
       excludeChildSemantics: true,
       onTap: () => context.go('/t/${m.threadId.value}?m=${m.id.value}'),
       child: Container(
@@ -186,9 +199,26 @@ class MentionTile extends ConsumerWidget {
                   .copyWith(color: c.textSecondary),
             ),
             const SizedBox(height: DsSpace.s2),
-            Text(
-              '${dsIsolate(entry.authorName)}  $time',
-              style: dsTextStyle(DsType.label).copyWith(color: c.textPrimary),
+            Row(
+              children: [
+                if (unread) ...[
+                  DsBadge(
+                    key: ValueKey('mentions.entry.unread.${m.id.value}'),
+                    text: l.mentionsUnread,
+                    background: c.attentionBg,
+                    foreground: c.attentionOnBg,
+                  ),
+                  const SizedBox(width: DsSpace.s6),
+                ],
+                Flexible(
+                  child: Text(
+                    '${dsIsolate(entry.authorName)}  $time',
+                    overflow: TextOverflow.ellipsis,
+                    style: dsTextStyle(DsType.label)
+                        .copyWith(color: c.textPrimary),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: DsSpace.s2),
             // Agent and person content stays text: no Markdown or HTML is interpreted here.

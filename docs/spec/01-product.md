@@ -228,7 +228,7 @@ service CU-02 and CU-03, server CU-04, MCP server CU-05, runner CU-06, clients C
 |---|---|---|---|---|
 | An agent operates a desktop of the owner (macOS, Windows) completely: any app, the terminal, the browser, the system settings | core | | `computer.desktops.list`, `computer.open`, `computer.attach` | stage CU; only in a run the owner started with an own message, only on a desktop the owner enabled on that machine (SR13); no app tiers, no confirmation per session or action |
 | Order work on a named desktop from any client, the phone included | core | D, M | | the owner's message in the thread is the order; the agent opens the session |
-| Enable a desktop: operating system permissions and the helper's switch "Allow computer control" | core | | | only at the machine; off after installation |
+| Enable a desktop: operating system permissions and the helper's switch "Allow computer control" | core | | | only at the machine (the switch, or `bothy-host computer enable --account <name>` with administrator rights for a machine nobody sits at); off after installation |
 | Switch the enablement of a desktop off | core | D, M, W | `computer.device.disable` (`disableComputerDevice`) | from any client of the owner (CU-07); switching on again only at the machine |
 | Status chip while an agent controls, with stop; tray entry on the desktop | core | D, M | `computer.session.read` (`listComputerSessions`), `computer.stop` (`stopComputerSession`) | the apps show it (CU-07); metadata only (desktop, frontmost app, action count, locked); never a screenshot |
 | Stop with Esc or the indicator at the machine; pause while the screen is locked | core | | | the helper; the agent reports a locked machine in the thread |
@@ -1721,12 +1721,24 @@ a second interaction.
   messages remain as text for copying.
 - After reconnecting, the app first catches up and then sends ([04](04-sync-protocol.md)
   section 13.4).
+- A history that cannot be read (the chat itself or a page of earlier messages; refused or
+  offline) names the reason with "Try again" instead of staying empty or loading without end,
+  and reads again when the connection returns; a defect of the app is reported, not hidden
+  (issue 1153).
 
 ### 6.7 Other rules
 
 - **Not found instead of forbidden.** A link to something invisible shows "Not found or
   no access", regardless of whether it exists (B7).
 - **Mention suggestions** show only people and agents that the person may see.
+- **View "Mentions"** loads its first page again while it is open when a new mention arrives
+  (the signal that raises the mention counter of the sidebar) and keeps the pages loaded so far;
+  a mention after the read position of its chat on this device carries "Unread". A failed first
+  page loads again when the connection returns (issue 785).
+- **Session column** reads the agent sessions, the thread cost and the run count again on
+  `agent_session.changed` and when a run of the thread ends; `/new` and `/resume` confirm what
+  they sent. Earlier sessions show reference, model, cost and time span (09 9.3; the end reason
+  is not shown yet, issue 775).
 - **Titles:** automatically set titles carry a small "automatic" mark; editing makes the title
   manual.
 - **Operator:** The channel header names the operator. Without an operator it says "No agent

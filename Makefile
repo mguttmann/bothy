@@ -186,7 +186,7 @@ TOOLS_SOURCE_TESTS := ci/tests/test_product_name_places.py docs/tests/test_confi
         runners-check release-pins install-options tofu-check tofu-vm-test templates-check commitlint fragments-check changelog-preview \
         review labels-check labels-sync tools-lock release-build release-prep release-trial scancode install-test clean \
         codegen-check arch register-check migrations-lint migrations-lock sql-visibility flag-check perf bench-search ops-check signal-check \
-        image image-test postgres-image postgres-image-test apps-platform runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
+        print-image image image-test postgres-image postgres-image-test apps-platform runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
         e2e-desktop-terminal perf-desktop-terminal terminal-stack demo demo-e2e showcase
 
 help: ## Show the targets
@@ -994,6 +994,9 @@ IMAGE_BUILDER ?=
 image_build = docker buildx build $(if $(IMAGE_BUILDER),--builder '$(IMAGE_BUILDER)') --file services/server/Dockerfile \
   --build-arg VERSION='$(SERVER_VERSION)' --build-arg REVISION="$$rev"
 
+print-image: ## Print the reference `make image` loads, IMAGE_NAME:IMAGE_TAG (read by infra/compose/lib.sh)
+	@echo '$(IMAGE_NAME):$(IMAGE_TAG)'
+
 image: ## Build bothy-server for IMAGE_PLATFORMS into IMAGE_OCI and load the host platform as IMAGE_NAME:IMAGE_TAG
 	@docker buildx version >/dev/null 2>&1 || { echo "image: docker buildx is required (Docker with the buildx plugin, CONTRIBUTING.md)" >&2; exit 1; }
 	@[ -n "$(SERVER_VERSION)" ] || { echo "image: services/server/VERSION is empty" >&2; exit 1; }
@@ -1053,6 +1056,7 @@ postgres-image-test: ## Two-container test of bothy-postgres: archive-push, full
 # and sudo (infra/compose/test/install/README.md). They run in the pinned Debian container, so the
 # shell is dash as on most Linux hosts; INSTALL_TEST_NATIVE=1 runs them on this host instead
 # (macOS /bin/sh). The repository is mounted read-only; the tests write only to their own temp dir.
+# renovate: datasource=docker depName=debian
 INSTALL_TEST_IMAGE := debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 install-test: ## Tests of infra/compose/install.sh with stubs (container; INSTALL_TEST_NATIVE=1 on the host)
 	@if [ "$${INSTALL_TEST_NATIVE:-0}" = 1 ]; then sh infra/compose/test/install/run.sh; \
