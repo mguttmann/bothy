@@ -3514,7 +3514,7 @@ it, a row that names `a8b0bc15053c` holds unchanged since that commit. Evidence 
 `plugins/hermes-adapter/tests/fixtures/recording/`; `observations.json` computes the verdict of
 every row from the facts, and a test keeps table and evidence equal.
 
-Current pin: upstream main commit `64a0dbbceddb`, recorded on 2026-11-30 (D-HERMES-PIN-1).
+Current pin: upstream main commit `68a579f098e5`, recorded on 2026-12-01 (D-HERMES-PIN-1).
 
 | Item | Result | Evidence | Consequence |
 |---|---|---|---|
@@ -3551,11 +3551,12 @@ through the session authority's queue and not through the platform's `handle_mes
 with the Fake-Hermes rig: only the hooks reach the adapter). This section mirrors the background
 work of the runner (18.5) for Hermes:
 
-1. Background work of a run: the delegation units (`tools.async_delegation`) and background
-   processes (`tools.process_registry`) of the thread's Hermes session that started after the run
-   started. A unit is open while it is live (`running`, `stalling`, `finalizing`) or while Hermes
-   has not admitted the turn that reports its result (`delivery_state` `pending`), a process
-   while it runs. The adapter reads both registries every
+1. Background work of a run: the delegation units (`agent.subagents.background`, named
+   `tools.async_delegation` before Hermes main `68a579f098e5`) and background processes
+   (`tools.process_registry`) of the thread's Hermes session that started after the run started.
+   A unit is open while it is live (`running`, `stalling`, `finalizing`) or while Hermes has not
+   admitted the turn that reports its result (`delivery_state` `pending`), a process while it
+   runs. The adapter reads both registries every
    `hermes_adapter.background_poll_interval`.
 2. When the run's turn completed, the run stays `running`, with its stop button, while a unit is
    open. Each delegation unit is a step `subagent` (name `delegate_task`, title its goal) and each
