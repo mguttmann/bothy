@@ -17,6 +17,7 @@ import (
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentssessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -168,7 +169,7 @@ type world struct {
 	// lifecycle tests call Open and Transition on it.
 	runs *runsapp.Service
 	// sessions are the agent sessions of M2-12.
-	sessions *agentsapp.SessionService
+	sessions *agentssessions.Service
 	// metrics records the committed transitions of runs.
 	metrics *transitions
 	// log captures the log of the modules.
@@ -311,7 +312,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		pool, uow, w.az, appender, c.Service, m.Service, w.clk)
 	must(t, err)
 	// The agent sessions of M2-12 with the runs implementation of agents.RunSource.
-	ss, err := wire.NewAgentSessions(agentsapp.SessionConfig{SessionRefMaxBytes: sessionRefMaxBytes}, pool, uow, w.az,
+	ss, err := wire.NewAgentSessions(agentssessions.Config{SessionRefMaxBytes: sessionRefMaxBytes}, pool, uow, w.az,
 		wire.SessionWrites{Audit: w.rec, Events: appender}, c.Service, c.Service, w.clk, log)
 	must(t, err)
 	w.sessions = ss.Service

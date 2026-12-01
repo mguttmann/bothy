@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package sessions
 
 import (
 	"context"
@@ -24,9 +24,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 )
 
-// SessionConfig holds the configuration of the session use cases, bound in internal/wire
+// Config holds the configuration of the session use cases, bound in internal/wire
 // (wire.SessionsConfig).
-type SessionConfig struct {
+type Config struct {
 	// SessionRefMaxBytes is agent.session_ref_max_bytes, the longest external session reference
 	// in bytes (M2-12 design note 13).
 	SessionRefMaxBytes int `config:"agent.session_ref_max_bytes"`
@@ -38,10 +38,10 @@ type ThreadInfos interface {
 	Info(ctx context.Context, threadID ids.ID) (chat.ThreadInfo, error)
 }
 
-// SessionDeps are the collaborators of the session use cases.
-type SessionDeps struct {
+// Deps are the collaborators of the session use cases.
+type Deps struct {
 	// Store reads and writes agent_sessions.
-	Store SessionStore
+	Store Store
 	// Threads gives the routing data of a thread (chat).
 	Threads ThreadInfos
 	// Channels gives the effective operator of a channel (chat, 03 R-DM-21).
@@ -64,23 +64,23 @@ type SessionDeps struct {
 	Log *slog.Logger
 }
 
-// SessionService implements agents.Sessions (M2-12, docs/spec/09-agents.md section 9). It is
+// Service implements agents.Sessions (M2-12, docs/spec/09-agents.md section 9). It is
 // safe for concurrent use.
-type SessionService struct {
-	cfg SessionConfig
-	d   SessionDeps
+type Service struct {
+	cfg Config
+	d   Deps
 }
 
 // Compile-time check: the incoming port.
-var _ agents.Sessions = (*SessionService)(nil)
+var _ agents.Sessions = (*Service)(nil)
 
-// Compile-time check: SessionService is the read of the run context (M2-13).
-var _ agents.RunSessions = (*SessionService)(nil)
+// Compile-time check: Service is the read of the run context (M2-13).
+var _ agents.RunSessions = (*Service)(nil)
 
 // RunSession implements agents.RunSessions (M2-13 design note 5): the row sessionID among the
 // sessions of the thread (ThreadSessions, the history of one thread), without authorization and
 // without a lock; runs authorized run.context.read first. A zero id is no row.
-func (s *SessionService) RunSession(ctx context.Context, threadID, sessionID ids.ID) (agents.Session, bool, error) {
+func (s *Service) RunSession(ctx context.Context, threadID, sessionID ids.ID) (agents.Session, bool, error) {
 	if sessionID.IsZero() {
 		return agents.Session{}, false, nil
 	}
@@ -96,15 +96,15 @@ func (s *SessionService) RunSession(ctx context.Context, threadID, sessionID ids
 	return agents.Session{}, false, nil
 }
 
-// NewSessions returns the session use cases. Errors: a missing collaborator or
+// New returns the session use cases. Errors: a missing collaborator or
 // agent.session_ref_max_bytes below 1.
 //
 // Example:
 //
-//	svc, err := app.NewSessions(app.SessionConfig{SessionRefMaxBytes: max}, app.SessionDeps{Store: store, ...})
-func NewSessions(cfg SessionConfig, d SessionDeps) (*SessionService, error) {
+//	svc, err := app.New(app.Config{SessionRefMaxBytes: max}, app.Deps{Store: store, ...})
+func New(cfg Config, d Deps) (*Service, error) {
 	if d.Store == nil || d.Threads == nil || d.Channels == nil || d.UoW == nil || d.Authorizer == nil || d.Audit == nil || d.Events == nil {
-		return nil, errors.New("agents: NewSessions needs every collaborator")
+		return nil, errors.New("agents: New needs every collaborator")
 	}
 	if cfg.SessionRefMaxBytes < 1 {
 		return nil, errors.New("agents: agent.session_ref_max_bytes must be at least 1")
@@ -115,7 +115,7 @@ func NewSessions(cfg SessionConfig, d SessionDeps) (*SessionService, error) {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &SessionService{cfg: cfg, d: d}, nil
+	return &Service{cfg: cfg, d: d}, nil
 }
 
 // Values of the events, the audit entries and the descriptors of the sessions (05 sections 4.6
@@ -154,19 +154,19 @@ var invokeDenials = map[authorize.Reason]bool{
 }
 
 // now is the clock time in the precision of the columns.
-func (s *SessionService) now() time.Time { return s.d.Clock.Now().UTC().Truncate(time.Microsecond) }
+func (s *Service) now() time.Time { return s.d.Clock.Now().UTC().Truncate(time.Microsecond) }
 
 // thread loads the routing data of threadID; unknown gives not_found.
-func (s *SessionService) thread(ctx context.Context, threadID ids.ID) (chat.ThreadInfo, error) {
+func (s *Service) thread(ctx context.Context, threadID ids.ID) (chat.ThreadInfo, error) {
 	if threadID.IsZero() {
-		return chat.ThreadInfo{}, invisible()
+		return chat.ThreadInfo{}, kit.Invisible()
 	}
 	return s.d.Threads.Info(ctx, threadID)
 }
 
 // operator returns the operator of the thread: the fixed operator of a thread of kind thread
 // (R-DM-12), the effective operator of the channel for a main thread (R-DM-21); zero for none.
-func (s *SessionService) operator(ctx context.Context, info chat.ThreadInfo) (ids.ID, error) {
+func (s *Service) operator(ctx context.Context, info chat.ThreadInfo) (ids.ID, error) {
 	if info.Kind == threadKindThread {
 		return info.OperatorAgentID, nil
 	}
@@ -194,7 +194,7 @@ func switchFacts(op ids.ID) *authorize.InvokeFacts {
 
 // authorize decides act on r; a guard reason of agent.invoke becomes 403 agent_invocation_denied
 // with that reason, every other denial its own problem. authz audits every denial (R-AZ-04).
-func (s *SessionService) authorize(ctx context.Context, a actor.Actor, act authorize.Action, r authorize.Resource) error {
+func (s *Service) authorize(ctx context.Context, a actor.Actor, act authorize.Action, r authorize.Resource) error {
 	d, err := s.d.Authorizer.Authorize(ctx, a, act, r)
 	if err != nil {
 		return err
@@ -210,8 +210,8 @@ func (s *SessionService) authorize(ctx context.Context, a actor.Actor, act autho
 
 // List implements agents.Sessions (listAgentSessions, agent_session.read): every row of the
 // thread newest first; no audit (05 4.6).
-func (s *SessionService) List(ctx context.Context, a actor.Actor, threadID ids.ID) ([]agents.Session, error) {
-	ctx, err := withCaller(ctx, a)
+func (s *Service) List(ctx context.Context, a actor.Actor, threadID ids.ID) ([]agents.Session, error) {
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -239,8 +239,8 @@ func (s *SessionService) List(ctx context.Context, a actor.Actor, threadID ids.I
 // Reset implements agents.Sessions (resetAgentSession, agent_session.reset; 09 9.2, M2-12 design
 // note 7): the current row ends with reset, agent_session.changed follows, and the ended row is
 // the answer. A run in progress keeps its row. No allow audit (05 4.6).
-func (s *SessionService) Reset(ctx context.Context, a actor.Actor, threadID ids.ID) (agents.Session, error) {
-	ctx, err := withCaller(ctx, a)
+func (s *Service) Reset(ctx context.Context, a actor.Actor, threadID ids.ID) (agents.Session, error) {
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.Session{}, err
 	}
@@ -277,7 +277,7 @@ func (s *SessionService) Reset(ctx context.Context, a actor.Actor, threadID ids.
 // that a concurrent change ended while the read waited on its lock, and the row that replaced it
 // is not in the read's snapshot; a fresh read then tells whether a row is current, and the lock is
 // tried again (design note 7 b: 409 no_current_session only when no row is current).
-func (s *SessionService) lockCurrent(ctx context.Context, thread ids.ID) (agents.Session, bool, error) {
+func (s *Service) lockCurrent(ctx context.Context, thread ids.ID) (agents.Session, bool, error) {
 	for range maxLockAttempts {
 		cur, found, err := s.d.Store.LockCurrentSession(ctx, thread)
 		if err != nil || found {
@@ -291,7 +291,7 @@ func (s *SessionService) lockCurrent(ctx context.Context, thread ids.ID) (agents
 }
 
 // end ends the locked current row cur with reason.
-func (s *SessionService) end(ctx context.Context, cur agents.Session, reason string) (agents.Session, error) {
+func (s *Service) end(ctx context.Context, cur agents.Session, reason string) (agents.Session, error) {
 	ended, err := domain.EndSession(toDomain(cur), reason, s.now())
 	if err != nil {
 		return agents.Session{}, errs.Wrap(errs.CodeInternalError, err, "agents: ending a session")
@@ -308,8 +308,8 @@ func (s *SessionService) end(ctx context.Context, cur agents.Session, reason str
 
 // Bind implements agents.Sessions (bindAgentSession, agent_session.bind; 09 9.4, M2-12 design
 // note 8).
-func (s *SessionService) Bind(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.BindCmd) (agents.Session, error) {
-	ctx, err := withCaller(ctx, a)
+func (s *Service) Bind(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.BindCmd) (agents.Session, error) {
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.Session{}, err
 	}
@@ -330,7 +330,7 @@ type bindTarget struct {
 }
 
 // bind is Bind inside its unit of work, in the order of design note 8.
-func (s *SessionService) bind(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.BindCmd) (agents.Session, error) {
+func (s *Service) bind(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.BindCmd) (agents.Session, error) {
 	info, err := s.thread(ctx, threadID)
 	if err != nil {
 		return agents.Session{}, err
@@ -372,7 +372,7 @@ func (s *SessionService) bind(ctx context.Context, a actor.Actor, threadID ids.I
 }
 
 // boundElsewhere finds the row in which (op, ref) is current in a thread other than thread.
-func (s *SessionService) boundElsewhere(ctx context.Context, op ids.ID, ref string, thread ids.ID) (bindTarget, error) {
+func (s *Service) boundElsewhere(ctx context.Context, op ids.ID, ref string, thread ids.ID) (bindTarget, error) {
 	row, found, err := s.d.Store.CurrentByRef(ctx, op, ref)
 	if err != nil || !found || row.ThreadID == thread {
 		return bindTarget{}, err
@@ -388,7 +388,7 @@ func (s *SessionService) boundElsewhere(ctx context.Context, op ids.ID, ref stri
 // ascending id (03 6.3), and returns them as they are under the locks: the current row of thread
 // (zero ID for none) and the target row, nil when it is no longer current (the bind continues
 // without a take-over). A current row that changes between the read and the lock is read again.
-func (s *SessionService) lockForBind(ctx context.Context, thread ids.ID, target bindTarget) (agents.Session, *agents.Session, error) {
+func (s *Service) lockForBind(ctx context.Context, thread ids.ID, target bindTarget) (agents.Session, *agents.Session, error) {
 	for range maxLockAttempts {
 		cur, other, stable, err := s.lockOnce(ctx, thread, target)
 		if err != nil || stable {
@@ -400,7 +400,7 @@ func (s *SessionService) lockForBind(ctx context.Context, thread ids.ID, target 
 
 // lockOnce is one attempt of lockForBind; stable is false when the current row of thread changed
 // between the read and the lock.
-func (s *SessionService) lockOnce(ctx context.Context, thread ids.ID, target bindTarget) (agents.Session, *agents.Session, bool, error) {
+func (s *Service) lockOnce(ctx context.Context, thread ids.ID, target bindTarget) (agents.Session, *agents.Session, bool, error) {
 	cur, found, err := s.d.Store.CurrentSession(ctx, thread)
 	if err != nil {
 		return agents.Session{}, nil, false, err
@@ -453,7 +453,7 @@ type endedRow struct {
 // rebind ends the current row of the thread and, when taking over, the row of the other thread
 // with rebind, inserts the new current row with started true and the cost baseline of design
 // note 14, and writes the events and the allow audit entry.
-func (s *SessionService) rebind(ctx context.Context, info chat.ThreadInfo, op ids.ID, cmd agents.BindCmd, cur agents.Session,
+func (s *Service) rebind(ctx context.Context, info chat.ThreadInfo, op ids.ID, cmd agents.BindCmd, cur agents.Session,
 	other *agents.Session) (agents.Session, error) {
 	baseline, currency, err := s.bindBaseline(ctx, op, cmd.ExternalSessionRef)
 	if err != nil {
@@ -487,7 +487,7 @@ func (s *SessionService) rebind(ctx context.Context, info chat.ThreadInfo, op id
 
 // bindBaseline is the cost baseline of a bound row: from the most recent row of op and ref in any
 // thread (design note 14).
-func (s *SessionService) bindBaseline(ctx context.Context, op ids.ID, ref string) (int64, string, error) {
+func (s *Service) bindBaseline(ctx context.Context, op ids.ID, ref string) (int64, string, error) {
 	prev, found, err := s.d.Store.LatestByRef(ctx, op, ref)
 	if err != nil {
 		return 0, "", err
@@ -502,7 +502,7 @@ func (s *SessionService) bindBaseline(ctx context.Context, op ids.ID, ref string
 }
 
 // endForBind ends the current row of the thread and the taken-over row with rebind.
-func (s *SessionService) endForBind(ctx context.Context, info chat.ThreadInfo, cur agents.Session, other *agents.Session) ([]endedRow, error) {
+func (s *Service) endForBind(ctx context.Context, info chat.ThreadInfo, cur agents.Session, other *agents.Session) ([]endedRow, error) {
 	var ended []endedRow
 	if !cur.ID.IsZero() {
 		row, err := s.end(ctx, cur, domain.EndRebind)
@@ -540,7 +540,7 @@ func bindAttrs(row, cur agents.Session, other *agents.Session, takeOver bool) au
 // insertConflict tells why an insert of a current row did nothing: the thread got another
 // current row (session_changed) or the reference became current in another thread
 // (session_bound_elsewhere).
-func (s *SessionService) insertConflict(ctx context.Context, thread ids.ID) error {
+func (s *Service) insertConflict(ctx context.Context, thread ids.ID) error {
 	_, found, err := s.d.Store.CurrentSession(ctx, thread)
 	if err != nil {
 		return err
@@ -553,7 +553,7 @@ func (s *SessionService) insertConflict(ctx context.Context, thread ids.ID) erro
 
 // recordBind writes the allow entry of agent_session.bind on the thread (SEC-AUD-5: IDs and
 // codes only, never the reference).
-func (s *SessionService) recordBind(ctx context.Context, thread ids.ID, attrs auditing.Attrs) error {
+func (s *Service) recordBind(ctx context.Context, thread ids.ID, attrs auditing.Attrs) error {
 	return s.d.Audit.Record(ctx, auditing.Entry{
 		Action: string(authorize.ActionAgentSessionBind), Decision: auditing.DecisionAllow, ResourceKind: resourceThread,
 		ResourceID: thread, Attrs: attrs,
@@ -572,8 +572,8 @@ func boundElsewhere() error {
 
 // Report implements agents.Sessions (reportAgentSession, agent_session.report; M2-12 design notes
 // 11 and 12).
-func (s *SessionService) Report(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.ReportCmd) (agents.Session, error) {
-	ctx, err := withCaller(ctx, a)
+func (s *Service) Report(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.ReportCmd) (agents.Session, error) {
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.Session{}, err
 	}
@@ -587,7 +587,7 @@ func (s *SessionService) Report(ctx context.Context, a actor.Actor, threadID ids
 }
 
 // report is Report inside its unit of work.
-func (s *SessionService) report(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.ReportCmd) (agents.Session, error) {
+func (s *Service) report(ctx context.Context, a actor.Actor, threadID ids.ID, cmd agents.ReportCmd) (agents.Session, error) {
 	info, err := s.thread(ctx, threadID)
 	if err != nil {
 		return agents.Session{}, err
@@ -619,23 +619,23 @@ func (s *SessionService) report(ctx context.Context, a actor.Actor, threadID ids
 // reportingRun reads the active run of the thread with its row lock and checks that it is a
 // started run of the caller that operates the thread (a guest run has no session); anything else
 // is the not_found of an unknown thread (design note 11 a).
-func (s *SessionService) reportingRun(ctx context.Context, a actor.Actor, info chat.ThreadInfo) (agents.ActiveRun, error) {
+func (s *Service) reportingRun(ctx context.Context, a actor.Actor, info chat.ThreadInfo) (agents.ActiveRun, error) {
 	if s.d.Runs == nil {
-		return agents.ActiveRun{}, invisible()
+		return agents.ActiveRun{}, kit.Invisible()
 	}
 	run, found, err := s.d.Runs.ActiveRun(ctx, info.ID)
 	if err != nil {
 		return agents.ActiveRun{}, err
 	}
 	if !found || run.AgentID != a.ID || (run.State != stateRunning && run.State != stateWaitingInput) {
-		return agents.ActiveRun{}, invisible()
+		return agents.ActiveRun{}, kit.Invisible()
 	}
 	op, err := s.operator(ctx, info)
 	if err != nil {
 		return agents.ActiveRun{}, err
 	}
 	if op != run.AgentID {
-		return agents.ActiveRun{}, invisible()
+		return agents.ActiveRun{}, kit.Invisible()
 	}
 	return run, nil
 }
@@ -654,7 +654,7 @@ func checkReport(cmd agents.ReportCmd, maxBytes int) error {
 // reportOn applies a report to R, the locked row of runs.agent_session_id: If-Match must name
 // its version (a missing header is a version conflict too, design note 11), then the outcome of
 // domain.ApplyReport.
-func (s *SessionService) reportOn(ctx context.Context, info chat.ThreadInfo, run agents.ActiveRun, row agents.Session,
+func (s *Service) reportOn(ctx context.Context, info chat.ThreadInfo, run agents.ActiveRun, row agents.Session,
 	r domain.SessionReport, im agents.Precondition) (agents.Session, error) {
 	if !im.Present || !im.Valid || im.Version != row.Version {
 		return agents.Session{}, sessionVersionConflict(row)
@@ -705,7 +705,7 @@ func sessionVersionConflict(row agents.Session) error {
 // still current, otherwise the new row N is created already ended with R's end_reason, so a reset
 // or bind during the run stays in force. N starts above R's version, so a concurrent duplicate
 // with R's If-Match fails. runs attaches N and writes the one system line (SessionAttached).
-func (s *SessionService) bindFailed(ctx context.Context, info chat.ThreadInfo, run agents.ActiveRun, r agents.Session,
+func (s *Service) bindFailed(ctx context.Context, info chat.ThreadInfo, run agents.ActiveRun, r agents.Session,
 	rep domain.SessionReport) (agents.Session, error) {
 	now := s.now()
 	n := NewSession{
@@ -744,7 +744,7 @@ func (s *SessionService) bindFailed(ctx context.Context, info chat.ThreadInfo, r
 
 // firstReport creates the session row of a run that has none (09 9.1, 04 15.3 step 4): If-Match
 // must be absent, bind_failed is refused, then a current row with the reported values.
-func (s *SessionService) firstReport(ctx context.Context, info chat.ThreadInfo, run agents.ActiveRun, r domain.SessionReport,
+func (s *Service) firstReport(ctx context.Context, info chat.ThreadInfo, run agents.ActiveRun, r domain.SessionReport,
 	im agents.Precondition) (agents.Session, error) {
 	if im.Present {
 		return agents.Session{}, errs.VersionConflict(nil)
@@ -770,7 +770,7 @@ func (s *SessionService) firstReport(ctx context.Context, info chat.ThreadInfo, 
 
 // ForInvocation implements agents.Sessions (M2-12 design note 9 a to e) in the caller's unit of
 // work. It never authorizes: runs decided agent.invoke.
-func (s *SessionService) ForInvocation(ctx context.Context, q agents.InvocationSessionQuery) (agents.InvocationSession, error) {
+func (s *Service) ForInvocation(ctx context.Context, q agents.InvocationSessionQuery) (agents.InvocationSession, error) {
 	if !txn.InUnit(ctx) {
 		return agents.InvocationSession{}, errs.New(errs.CodeInternalError, "agents: ForInvocation outside a unit of work")
 	}
@@ -804,7 +804,7 @@ func (s *SessionService) ForInvocation(ctx context.Context, q agents.InvocationS
 // importBinding binds the newest import row of the operator exactly once (09 9.5, 22 section 9
 // steps 2 and 3): only while the thread has no row other than import rows; the partial unique
 // indexes decide between concurrent first triggers.
-func (s *SessionService) importBinding(ctx context.Context, info chat.ThreadInfo, q agents.InvocationSessionQuery) (agents.InvocationSession, error) {
+func (s *Service) importBinding(ctx context.Context, info chat.ThreadInfo, q agents.InvocationSessionQuery) (agents.InvocationSession, error) {
 	rows, err := s.d.Store.ThreadSessions(ctx, info.ID)
 	if err != nil {
 		return agents.InvocationSession{}, err
@@ -855,7 +855,7 @@ func (s *SessionService) importBinding(ctx context.Context, info chat.ThreadInfo
 // AttachOnStart implements agents.Sessions (M2-12 design note 10) in the caller's unit of work.
 // It never changes an existing row, so the version the adapter got with the payload stays valid
 // for its first If-Match.
-func (s *SessionService) AttachOnStart(ctx context.Context, cmd agents.AttachOnStartCmd) (ids.ID, error) {
+func (s *Service) AttachOnStart(ctx context.Context, cmd agents.AttachOnStartCmd) (ids.ID, error) {
 	if !txn.InUnit(ctx) {
 		return ids.ID{}, errs.New(errs.CodeInternalError, "agents: AttachOnStart outside a unit of work")
 	}
@@ -887,12 +887,12 @@ func (s *SessionService) AttachOnStart(ctx context.Context, cmd agents.AttachOnS
 }
 
 // CheckStartModel implements agents.Sessions.
-func (s *SessionService) CheckStartModel(model string) error {
+func (s *Service) CheckStartModel(model string) error {
 	return domain.CheckModel(model, s.cfg.SessionRefMaxBytes)
 }
 
 // checkStart validates the reference and the model of run.start when a reference is given.
-func (s *SessionService) checkStart(cmd agents.AttachOnStartCmd) error {
+func (s *Service) checkStart(cmd agents.AttachOnStartCmd) error {
 	if cmd.ExternalSessionRef == "" {
 		return nil
 	}
@@ -904,7 +904,7 @@ func (s *SessionService) checkStart(cmd agents.AttachOnStartCmd) error {
 
 // createOnStart attaches the most recent row of the reference in the thread or creates the
 // current row of run.start (design note 10).
-func (s *SessionService) createOnStart(ctx context.Context, info chat.ThreadInfo, cmd agents.AttachOnStartCmd) (ids.ID, error) {
+func (s *Service) createOnStart(ctx context.Context, info chat.ThreadInfo, cmd agents.AttachOnStartCmd) (ids.ID, error) {
 	// A reset or bind ended the row after the run was queued: the run keeps the row it was
 	// invoked with.
 	prev, found, err := s.d.Store.LatestInThreadByRef(ctx, info.ID, cmd.AgentID, cmd.ExternalSessionRef)
@@ -932,7 +932,7 @@ func (s *SessionService) createOnStart(ctx context.Context, info chat.ThreadInfo
 // emitChanged appends agent_session.changed for row (05 section 6, 04 9 point 3; design note 15):
 // scope of the row's thread, resource the thread without version, receive action thread.read,
 // the actor of the request, payload AgentSessionChangedPayload.
-func (s *SessionService) emitChanged(ctx context.Context, info chat.ThreadInfo, row agents.Session) error {
+func (s *Service) emitChanged(ctx context.Context, info chat.ThreadInfo, row agents.Session) error {
 	session, err := agents.SessionJSON(row)
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "agents: agent_session.changed payload")

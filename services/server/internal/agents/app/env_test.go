@@ -226,6 +226,23 @@ func wantCode(t *testing.T, err error, code errs.Code) {
 	}
 }
 
+// wantReason checks the public code and the reason of err.
+func wantReason(t *testing.T, err error, code errs.Code, reason string) {
+	t.Helper()
+	e, ok := errs.As(err)
+	if !ok || e.PublicCode() != code || e.Reason != reason {
+		t.Fatalf("error %v (reason %q), want %s %s", err, reasonOf(err), code, reason)
+	}
+}
+
+// reasonOf returns the reason of err, "" for none.
+func reasonOf(err error) string {
+	if e, ok := errs.As(err); ok {
+		return e.Reason
+	}
+	return ""
+}
+
 // mirrorChannel writes the spaces and channels rows of a fake channel, created by the app
 // principal structure-fixture, the targets of the foreign keys of grants (M1-52, M1-53);
 // authorize still reads the fake.

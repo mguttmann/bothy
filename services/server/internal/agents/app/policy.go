@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -100,7 +101,7 @@ type change struct {
 
 // run executes c for the agent id.
 func (s *Service) run(ctx context.Context, a actor.Actor, id ids.ID, c change) (agents.Agent, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.Agent{}, err
 	}
@@ -155,7 +156,7 @@ func (s *Service) runWrite(ctx context.Context, id ids.ID, c change) (agents.Age
 		return agents.Agent{}, err
 	}
 	if len(rows) == 0 {
-		return agents.Agent{}, invisible()
+		return agents.Agent{}, kit.Invisible()
 	}
 	rec := rows[0]
 	if err := s.precondition(ctx, c.match, rec); err != nil {
@@ -307,7 +308,7 @@ func (s *Service) SetToolClass(ctx context.Context, a actor.Actor, id ids.ID, cm
 // every switch. Without agent_ids organization affects every agent not yet on organization,
 // disabled agents included (the emergency switch).
 func (s *Service) SetBillingModeAll(ctx context.Context, a actor.Actor, cmd agents.BillingModeAllCmd) ([]ids.ID, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return nil, err
 	}

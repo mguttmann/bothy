@@ -327,7 +327,7 @@ func (s *Service) activeHosted(ctx context.Context, host, after ids.ID, want int
 // the new one bound to the key of the calling token, and audits the issue with the token id,
 // never the value.
 func (s *Service) IssueHostedToken(ctx context.Context, a actor.Actor, id ids.ID) (agents.HostedToken, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.HostedToken{}, err
 	}
@@ -343,7 +343,7 @@ func (s *Service) IssueHostedToken(ctx context.Context, a actor.Actor, id ids.ID
 		if err := s.check(ctx, a, authorize.ActionAgentHostedTokenIssue, res); err != nil {
 			if errs.KindOf(err) == errs.KindForbidden {
 				// authz audited the denial; the answer names nothing about the agent.
-				return invisible()
+				return kit.Invisible()
 			}
 			return err
 		}
@@ -417,7 +417,7 @@ func (s *Service) hostedIssuer(ctx context.Context, a actor.Actor, rec domain.Ag
 	}); err != nil {
 		return err
 	}
-	return invisible()
+	return kit.Invisible()
 }
 
 // issueHosted is the write of IssueHostedToken inside its rights change: the token through

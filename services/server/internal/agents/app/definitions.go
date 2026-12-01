@@ -45,7 +45,7 @@ func notBuiltin() error {
 // raises agents.version with agent.updated, audits the version and the changed parts and appends
 // agent.definition_changed to the agent.
 func (s *Service) PutDefinition(ctx context.Context, a actor.Actor, id ids.ID, cmd agents.PutDefinitionCmd) (agents.DefinitionVersion, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.DefinitionVersion{}, err
 	}
@@ -175,7 +175,7 @@ func (s *Service) GetDefinition(ctx context.Context, a actor.Actor, id ids.ID, v
 		return agents.DefinitionVersion{}, err
 	}
 	if rec.AdapterKind != agents.AdapterKindBuiltin {
-		return agents.DefinitionVersion{}, invisible()
+		return agents.DefinitionVersion{}, kit.Invisible()
 	}
 	row, found, err := s.d.Definitions.CurrentDefinition(ctx, id)
 	if err != nil {
@@ -183,7 +183,7 @@ func (s *Service) GetDefinition(ctx context.Context, a actor.Actor, id ids.ID, v
 	}
 	if found && version > 0 && version != row.Version {
 		if a.Kind != actor.KindUser {
-			return agents.DefinitionVersion{}, invisible()
+			return agents.DefinitionVersion{}, kit.Invisible()
 		}
 		row, found, err = s.d.Definitions.DefinitionAt(ctx, id, version)
 		if err != nil {
@@ -191,7 +191,7 @@ func (s *Service) GetDefinition(ctx context.Context, a actor.Actor, id ids.ID, v
 		}
 	}
 	if !found {
-		return agents.DefinitionVersion{}, invisible()
+		return agents.DefinitionVersion{}, kit.Invisible()
 	}
 	return versionView(row), nil
 }
@@ -210,7 +210,7 @@ func (s *Service) ListDefinitionVersions(ctx context.Context, a actor.Actor, id 
 		return agents.DefinitionVersionPage{}, err
 	}
 	if rec.AdapterKind != agents.AdapterKindBuiltin {
-		return agents.DefinitionVersionPage{}, invisible()
+		return agents.DefinitionVersionPage{}, kit.Invisible()
 	}
 	binding := []byte(a.ID.String() + "\x00" + id.String())
 	before := int64(math.MaxInt64)

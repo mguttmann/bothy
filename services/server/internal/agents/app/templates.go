@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/interview"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -41,7 +42,7 @@ func NewTemplates(az authorize.Authorizer, items []agents.Template) (*TemplateSe
 // ListTemplates implements agents.Templates: agent.templates.read on the instance (owner, no
 // step-up, no audit; 07 2.13), then a copy of the catalogue, so no caller changes it.
 func (s *TemplateService) ListTemplates(ctx context.Context, a actor.Actor) ([]agents.Template, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return nil, err
 	}

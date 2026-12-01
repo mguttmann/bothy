@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package sessions_test
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
@@ -26,6 +26,9 @@ import (
 )
 
 // sessDefaultCurrency is the column default of agent_sessions.currency (03).
+// start is the clock of the session tests.
+var start = time.Date(2026, 10, 13, 9, 0, 0, 0, time.UTC)
+
 const sessDefaultCurrency = "USD"
 
 // sessRefMax is agent.session_ref_max_bytes in these tests.
@@ -41,7 +44,7 @@ type sessStore struct {
 	locked [][]ids.ID
 	// beforeInsert runs before an insert is decided, outside the mutex; a test uses it to play a
 	// concurrent transaction that commits a row first.
-	beforeInsert func(app.NewSession)
+	beforeInsert func(sessions.NewSession)
 	// beforeLock runs once before the next LockSessions, outside the mutex; a test uses it to end
 	// a row between the unlocked read and the lock.
 	beforeLock func()
@@ -200,7 +203,7 @@ func (f *sessStore) LatestInThreadByRef(_ context.Context, threadID, agentID ids
 	return r, ok, nil
 }
 
-func (f *sessStore) InsertSession(_ context.Context, s app.NewSession) (agents.Session, bool, error) {
+func (f *sessStore) InsertSession(_ context.Context, s sessions.NewSession) (agents.Session, bool, error) {
 	if f.beforeInsert != nil {
 		hook := f.beforeInsert
 		f.beforeInsert = nil
@@ -231,7 +234,7 @@ func (f *sessStore) InsertSession(_ context.Context, s app.NewSession) (agents.S
 	return row, true, nil
 }
 
-func (f *sessStore) EndSession(_ context.Context, e app.SessionEnd) (agents.Session, bool, error) {
+func (f *sessStore) EndSession(_ context.Context, e sessions.SessionEnd) (agents.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.rows[e.ID]
@@ -243,7 +246,7 @@ func (f *sessStore) EndSession(_ context.Context, e app.SessionEnd) (agents.Sess
 	return r, true, nil
 }
 
-func (f *sessStore) UpdateSession(_ context.Context, c app.SessionChange) (agents.Session, bool, error) {
+func (f *sessStore) UpdateSession(_ context.Context, c sessions.SessionChange) (agents.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.rows[c.ID]
@@ -252,7 +255,7 @@ func (f *sessStore) UpdateSession(_ context.Context, c app.SessionChange) (agent
 	}
 	if r.IsCurrent {
 		if other, taken := f.currentByRef(r.AgentID, c.ExternalSessionRef); taken && other.ID != r.ID {
-			return agents.Session{}, false, app.ErrSessionRefTaken
+			return agents.Session{}, false, sessions.ErrSessionRefTaken
 		}
 	}
 	r.ExternalSessionRef, r.Model, r.Started, r.Version = c.ExternalSessionRef, c.Model, c.Started, r.Version+1
@@ -260,7 +263,7 @@ func (f *sessStore) UpdateSession(_ context.Context, c app.SessionChange) (agent
 	return r, true, nil
 }
 
-func (f *sessStore) SetSessionCost(_ context.Context, c app.SessionCost) (agents.Session, bool, error) {
+func (f *sessStore) SetSessionCost(_ context.Context, c sessions.SessionCost) (agents.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.rows[c.ID]
@@ -272,7 +275,7 @@ func (f *sessStore) SetSessionCost(_ context.Context, c app.SessionCost) (agents
 	return r, true, nil
 }
 
-func (f *sessStore) SetSessionTotal(_ context.Context, c app.SessionTotal) (agents.Session, bool, error) {
+func (f *sessStore) SetSessionTotal(_ context.Context, c sessions.SessionTotal) (agents.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.rows[c.ID]
@@ -457,13 +460,13 @@ func (u *sessUoW) Do(ctx context.Context, fn func(ctx context.Context) error, op
 	return err
 }
 
-// sessEnv is SessionService over the fakes: a space with a text channel Support whose effective
+// sessEnv is Service over the fakes: a space with a text channel Support whose effective
 // operator is Lotse, the main thread of Support and a thread of kind thread operated by Lotse,
 // a second thread of kind thread operated by Lotse for take-overs, a thread without operator,
 // the people Alex and Sam and the agents Lotse and Runner.
 type sessEnv struct {
 	t        *testing.T
-	svc      *app.SessionService
+	svc      *sessions.Service
 	store    *sessStore
 	threads  sessThreads
 	channels sessChannels
@@ -505,7 +508,7 @@ func newSessEnv(t *testing.T) *sessEnv {
 	}
 	reg.Seal()
 	e.uow = &sessUoW{reg: reg, store: e.store, events: e.events, audit: e.audit, attached: e.attached}
-	svc, err := app.NewSessions(app.SessionConfig{SessionRefMaxBytes: sessRefMax}, app.SessionDeps{
+	svc, err := sessions.New(sessions.Config{SessionRefMaxBytes: sessRefMax}, sessions.Deps{
 		Store: e.store, Threads: e.threads, Channels: e.channels, Runs: e.runs, UoW: e.uow, Authorizer: e.az, Audit: e.audit,
 		Events: e.events, Clock: e.clk, Log: slog.New(slog.NewTextHandler(e.log, nil)),
 	})

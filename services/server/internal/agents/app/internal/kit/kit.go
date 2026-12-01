@@ -12,6 +12,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
+	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
@@ -57,3 +58,15 @@ func EventActor(ctx context.Context) (eventlog.ActorKind, ids.ID) {
 	}
 	return "", ids.ID{}
 }
+
+// WithCaller puts caller into ctx as the principal of the request, which the recorder and the
+// events read; a different principal already in ctx is a programming error.
+func WithCaller(ctx context.Context, caller actor.Actor) (context.Context, error) {
+	if have, ok := actor.FromContext(ctx); ok && (have.ID != caller.ID || have.Kind != caller.Kind) {
+		return nil, errs.New(errs.CodeInternalError, "agents: the caller is not the principal of the request")
+	}
+	return actor.WithActor(ctx, caller), nil
+}
+
+// Invisible is the not_found of a missing agent, the same body as an invisible one.
+func Invisible() error { return errs.New(errs.CodeNotFound, "") }

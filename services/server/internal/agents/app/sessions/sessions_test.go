@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package sessions_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -19,6 +19,20 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 )
+
+// wantCode checks the public code of err.
+func wantCode(t *testing.T, err error, code errs.Code) {
+	t.Helper()
+	e, ok := errs.As(err)
+	if !ok || e.PublicCode() != code {
+		t.Fatalf("error %v, want %s", err, code)
+	}
+}
+
+// match is the precondition of version v.
+func match(v int64) agents.Precondition {
+	return agents.Precondition{Present: true, Valid: true, Version: v}
+}
 
 // wantReason checks the public code and the reason of err.
 func wantReason(t *testing.T, err error, code errs.Code, reason string) {
@@ -141,17 +155,17 @@ func (e *sessEnv) now() time.Time { return e.clk.Now().UTC().Truncate(time.Micro
 func TestNewSessionsRefusesMissingCollaborators(t *testing.T) {
 	t.Parallel()
 	e := newSessEnv(t)
-	full := app.SessionDeps{Store: e.store, Threads: e.threads, Channels: e.channels, UoW: e.uow, Authorizer: e.az, Audit: e.audit, Events: e.events}
-	if _, err := app.NewSessions(app.SessionConfig{SessionRefMaxBytes: 1}, full); err != nil {
-		t.Fatalf("NewSessions without the optional collaborators: %v", err)
+	full := sessions.Deps{Store: e.store, Threads: e.threads, Channels: e.channels, UoW: e.uow, Authorizer: e.az, Audit: e.audit, Events: e.events}
+	if _, err := sessions.New(sessions.Config{SessionRefMaxBytes: 1}, full); err != nil {
+		t.Fatalf("New without the optional collaborators: %v", err)
 	}
-	if _, err := app.NewSessions(app.SessionConfig{SessionRefMaxBytes: 0}, full); err == nil {
-		t.Fatal("NewSessions with agent.session_ref_max_bytes 0")
+	if _, err := sessions.New(sessions.Config{SessionRefMaxBytes: 0}, full); err == nil {
+		t.Fatal("New with agent.session_ref_max_bytes 0")
 	}
 	missing := full
 	missing.Events = nil
-	if _, err := app.NewSessions(app.SessionConfig{SessionRefMaxBytes: 1}, missing); err == nil {
-		t.Fatal("NewSessions without Events")
+	if _, err := sessions.New(sessions.Config{SessionRefMaxBytes: 1}, missing); err == nil {
+		t.Fatal("New without Events")
 	}
 }
 
@@ -508,7 +522,7 @@ func TestSessionsBindPaths(t *testing.T) {
 		e := newSessEnv(t)
 		x := e.row(e.other, e.lotse.ID, "sess-x", true, true, 0)
 		e.store.beforeLock = func() {
-			if _, ok, _ := e.store.EndSession(ctx, app.SessionEnd{ID: x.ID, Version: x.Version, Reason: agents.EndReset, At: start}); !ok {
+			if _, ok, _ := e.store.EndSession(ctx, sessions.SessionEnd{ID: x.ID, Version: x.Version, Reason: agents.EndReset, At: start}); !ok {
 				t.Error("could not end the target")
 			}
 		}
@@ -535,7 +549,7 @@ func TestSessionsBindPaths(t *testing.T) {
 			e := newSessEnv(t)
 			cur := e.row(e.thread, e.lotse.ID, "sess-c", true, true, 0)
 			before := e.store.all()
-			e.store.beforeInsert = func(app.NewSession) {
+			e.store.beforeInsert = func(sessions.NewSession) {
 				// A concurrent transaction commits its row first; the use case ended cur in its
 				// own transaction, which the conflict rolls back.
 				e.store.mu.Lock()
@@ -679,7 +693,7 @@ func TestSessionsReportOnRow(t *testing.T) {
 		t.Parallel()
 		// A reset during the run ended R; its reports still reach it (design note 7 d).
 		e, r := setup(t, true)
-		ended, _, _ := e.store.EndSession(ctx, app.SessionEnd{ID: r.ID, Version: 2, Reason: agents.EndReset, At: start})
+		ended, _, _ := e.store.EndSession(ctx, sessions.SessionEnd{ID: r.ID, Version: 2, Reason: agents.EndReset, At: start})
 		got, err := e.svc.Report(ctx, e.lotse, e.thread, agents.ReportCmd{ExternalSessionRef: "sess-b", IfMatch: match(ended.Version)})
 		if err != nil || got.ExternalSessionRef != "sess-b" || got.IsCurrent || got.Version != ended.Version+1 {
 			t.Fatalf("Report = %+v, %v", got, err)
@@ -836,7 +850,7 @@ func TestSessionsReportBindFailed(t *testing.T) {
 	t.Run("row ended during the run", func(t *testing.T) {
 		t.Parallel()
 		e, r, run := setup(t)
-		ended, _, _ := e.store.EndSession(ctx, app.SessionEnd{ID: r.ID, Version: r.Version, Reason: agents.EndReset, At: start})
+		ended, _, _ := e.store.EndSession(ctx, sessions.SessionEnd{ID: r.ID, Version: r.Version, Reason: agents.EndReset, At: start})
 		// After the reset another session became current; N must not disturb it.
 		other := e.row(e.thread, e.lotse.ID, "sess-other", true, true, time.Hour)
 		e.clk.Advance(2 * time.Hour)
@@ -1025,7 +1039,7 @@ func TestSessionsForInvocation(t *testing.T) {
 		e := newSessEnv(t)
 		e.ended(e.thread, e.lotse.ID, "sess-imp", agents.EndImport, -time.Hour)
 		var winner agents.Session
-		e.store.beforeInsert = func(s app.NewSession) {
+		e.store.beforeInsert = func(s sessions.NewSession) {
 			s.ID = ids.New()
 			winner, _, _ = e.store.InsertSession(context.Background(), s)
 		}

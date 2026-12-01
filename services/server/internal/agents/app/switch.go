@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -75,7 +76,7 @@ func (s *Service) SwitchToOrganization(ctx context.Context, by actor.Actor, list
 	if !txn.InUnit(ctx) {
 		return errs.New(errs.CodeInternalError, "agents: SwitchToOrganization runs only inside the unit of work of the outer action")
 	}
-	ctx, err := withCaller(ctx, by)
+	ctx, err := kit.WithCaller(ctx, by)
 	if err != nil {
 		return err
 	}
@@ -85,7 +86,7 @@ func (s *Service) SwitchToOrganization(ctx context.Context, by actor.Actor, list
 		return err
 	}
 	if len(rows) != len(want) {
-		return invisible()
+		return kit.Invisible()
 	}
 	for i := range rows {
 		rec := rows[i]

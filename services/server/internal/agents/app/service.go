@@ -178,15 +178,6 @@ const (
 	receiveHostedList   = "agent.hosted.list"
 )
 
-// withCaller puts caller into ctx as the principal of the request, which the recorder and the
-// events read; a different principal already in ctx is a programming error.
-func withCaller(ctx context.Context, caller actor.Actor) (context.Context, error) {
-	if have, ok := actor.FromContext(ctx); ok && (have.ID != caller.ID || have.Kind != caller.Kind) {
-		return nil, errs.New(errs.CodeInternalError, "agents: the caller is not the principal of the request")
-	}
-	return actor.WithActor(ctx, caller), nil
-}
-
 // check authorizes act on r and returns the decision as an error (nil for allow).
 func (s *Service) check(ctx context.Context, a actor.Actor, act authorize.Action, r authorize.Resource) error {
 	d, err := s.d.Authorizer.Authorize(ctx, a, act, r)
@@ -195,9 +186,6 @@ func (s *Service) check(ctx context.Context, a actor.Actor, act authorize.Action
 	}
 	return d.Err()
 }
-
-// invisible is the not_found of a missing agent, the same body as an invisible one.
-func invisible() error { return errs.New(errs.CodeNotFound, "") }
 
 // load reads the record id and authorizes act on it before it answers a missing agent: a caller
 // that authorize refuses gets its refusal for an existing and an unknown id alike (02 section 9.2).
@@ -210,7 +198,7 @@ func (s *Service) load(ctx context.Context, a actor.Actor, act authorize.Action,
 		return domain.Agent{}, err
 	}
 	if !found {
-		return domain.Agent{}, invisible()
+		return domain.Agent{}, kit.Invisible()
 	}
 	return rec, nil
 }
@@ -222,7 +210,7 @@ func (s *Service) lock(ctx context.Context, id ids.ID) (domain.Agent, error) {
 		return domain.Agent{}, err
 	}
 	if !found {
-		return domain.Agent{}, invisible()
+		return domain.Agent{}, kit.Invisible()
 	}
 	return rec, nil
 }

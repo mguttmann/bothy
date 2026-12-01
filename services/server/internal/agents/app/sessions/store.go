@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package sessions
 
 import (
 	"context"
@@ -11,13 +11,13 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
-// ErrSessionRefTaken is returned by SessionStore.UpdateSession when the new reference is current
+// ErrSessionRefTaken is returned by Store.UpdateSession when the new reference is current
 // in another thread: the partial unique index (agent_id, external_session_ref) WHERE is_current
 // refused the row (03 agent_sessions). The use case answers 409 conflict with reason
 // session_bound_elsewhere, never a 500.
 var ErrSessionRefTaken = errors.New("agents: the external session is current in another thread")
 
-// NewSession is the input of SessionStore.InsertSession: one row of agent_sessions with version 1
+// NewSession is the input of Store.InsertSession: one row of agent_sessions with version 1
 // and cumulative_cost_micros 0. A row with IsCurrent false carries EndedAt and EndReason (a row
 // created ended, M2-12 design note 12); a current row carries neither. Currency "" means the
 // column default.
@@ -41,7 +41,7 @@ type NewSession struct {
 	Version int64
 }
 
-// SessionEnd is the input of SessionStore.EndSession: the current row ID at Version ends at At
+// SessionEnd is the input of Store.EndSession: the current row ID at Version ends at At
 // with Reason (ended_at, is_current = false, end_reason, version + 1).
 type SessionEnd struct {
 	ID      ids.ID
@@ -50,7 +50,7 @@ type SessionEnd struct {
 	At      time.Time
 }
 
-// SessionChange is the input of SessionStore.UpdateSession: the new reference, model and started
+// SessionChange is the input of Store.UpdateSession: the new reference, model and started
 // of the row ID at Version (version + 1). Every field is written as given; the use case passes the
 // stored value for a field the report does not change.
 type SessionChange struct {
@@ -62,7 +62,7 @@ type SessionChange struct {
 	Started bool
 }
 
-// SessionCost is the input of SessionStore.SetSessionCost: the new cost sum and currency of the
+// SessionCost is the input of Store.SetSessionCost: the new cost sum and currency of the
 // row ID at Version (version + 1), as AddCost decided them (M2-22 design note 5 g); the write also
 // sets cost_is_estimate, because a booking is an estimate (M2-28).
 type SessionCost struct {
@@ -72,7 +72,7 @@ type SessionCost struct {
 	Currency             string
 }
 
-// SessionTotal is the input of SessionStore.SetSessionTotal: the reconciled cost sum and estimate
+// SessionTotal is the input of Store.SetSessionTotal: the reconciled cost sum and estimate
 // flag of the row ID at Version (version + 1), as ApplyCostTotals decided them (M2-28 design note
 // 7).
 type SessionTotal struct {
@@ -82,11 +82,11 @@ type SessionTotal struct {
 	CostIsEstimate       bool
 }
 
-// SessionStore is the outgoing port of agent_sessions; adapters/postgres implements it. No other
+// Store is the outgoing port of agent_sessions; adapters/postgres implements it. No other
 // module reads or writes the table (03 principle 12). Reads join the ambient transaction of ctx;
 // the Lock methods and the writes need a unit of work. Rows come back with every column of
 // agents.Session. Errors are kernel/errs errors.
-type SessionStore interface {
+type Store interface {
 	// ThreadSessions reads every row of the thread, newest first (created_at DESC, id DESC).
 	ThreadSessions(ctx context.Context, threadID ids.ID) ([]agents.Session, error)
 	// CurrentSession reads the current row of the thread without a lock; found is false for none.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package sessions
 
 import (
 	"context"
@@ -18,7 +18,7 @@ const maxCostMicros = int64(1) << 53
 // AddCost implements agents.Sessions (M2-22 design note 5 g) in the caller's unit of work. It
 // never authorizes and writes no event and no audit entry: runs authorized run.finish, and a
 // booking is no cause of agent_session.changed (05 section 6).
-func (s *SessionService) AddCost(ctx context.Context, cmd agents.AddSessionCost) error {
+func (s *Service) AddCost(ctx context.Context, cmd agents.AddSessionCost) error {
 	if !txn.InUnit(ctx) {
 		return errs.New(errs.CodeInternalError, "agents: AddCost outside a unit of work")
 	}
@@ -72,7 +72,7 @@ func addedCost(row agents.Session, cmd agents.AddSessionCost) (sum int64, curren
 
 // ApplyCostTotals implements agents.Sessions (M2-28 design note 7) in the caller's unit of work.
 // It never authorizes and writes no event and no audit entry.
-func (s *SessionService) ApplyCostTotals(ctx context.Context, totals []agents.SessionCostTotal) error {
+func (s *Service) ApplyCostTotals(ctx context.Context, totals []agents.SessionCostTotal) error {
 	if !txn.InUnit(ctx) {
 		return errs.New(errs.CodeInternalError, "agents: ApplyCostTotals outside a unit of work")
 	}
@@ -129,7 +129,7 @@ func indexTotals(totals []agents.SessionCostTotal) (map[ids.ID]agents.SessionCos
 // the thread's current row is locked and ended with computer_use, and agent_session.changed
 // follows with the actor of the unit (none for the end of a run by the server). A thread without a
 // current row changes nothing.
-func (s *SessionService) EndForComputerUse(ctx context.Context, threadID ids.ID) error {
+func (s *Service) EndForComputerUse(ctx context.Context, threadID ids.ID) error {
 	if _, ok := txn.UnitFrom(ctx); !ok {
 		return errs.New(errs.CodeInternalError, "agents: EndForComputerUse runs only inside a unit of work")
 	}

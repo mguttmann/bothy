@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -38,7 +39,7 @@ func (s *Service) Enable(ctx context.Context, a actor.Actor, id ids.ID, reason s
 
 // setStatus is Disable and Enable with the action act and the target status.
 func (s *Service) setStatus(ctx context.Context, a actor.Actor, id ids.ID, reason string, act authorize.Action, target identity.Status) (agents.Agent, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.Agent{}, err
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -25,7 +26,7 @@ var instanceResource = authorize.Resource{Kind: authorize.ResourceInstance}
 // record with the defaults of 03, records the allow entry and appends agent.updated, and for a
 // built-in agent agent.hosting_changed to its runner (26 9).
 func (s *Service) Create(ctx context.Context, a actor.Actor, cmd agents.CreateCmd) (agents.Agent, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.Agent{}, err
 	}
@@ -111,7 +112,7 @@ func newRecord(cmd agents.CreateCmd) (domain.Agent, error) {
 // the locked version, changes the display name through identity and the record, and bumps the
 // version once. An update without change records no_change and appends nothing.
 func (s *Service) Update(ctx context.Context, a actor.Actor, id ids.ID, cmd agents.UpdateCmd) (agents.Agent, error) {
-	ctx, err := withCaller(ctx, a)
+	ctx, err := kit.WithCaller(ctx, a)
 	if err != nil {
 		return agents.Agent{}, err
 	}

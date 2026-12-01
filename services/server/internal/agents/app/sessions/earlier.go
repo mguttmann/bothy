@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package sessions
 
 import (
 	"context"
@@ -12,15 +12,15 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 )
 
-// Compile-time check: SessionService is the port of the importer (M8-06).
-var _ agents.ImportedSessions = (*SessionService)(nil)
+// Compile-time check: Service is the port of the importer (M8-06).
+var _ agents.ImportedSessions = (*Service)(nil)
 
 // CreateEarlier implements agents.ImportedSessions (M8-06 design note 2) in the caller's unit of
 // work: the thread and its operator, the checks of domain.CheckEarlier, the outcome of
 // domain.EarlierOutcome over the rows of the thread, then the insert of the earlier row. The row
 // is history and no change of the current session, so no audit entry and no
 // agent_session.changed follow; the binding of the first trigger (ForInvocation) audits.
-func (s *SessionService) CreateEarlier(ctx context.Context, e agents.EarlierSession) (string, error) {
+func (s *Service) CreateEarlier(ctx context.Context, e agents.EarlierSession) (string, error) {
 	if !txn.InUnit(ctx) {
 		return "", errs.New(errs.CodeInternalError, "agents: CreateEarlier outside a unit of work")
 	}
