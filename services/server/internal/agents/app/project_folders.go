@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -19,7 +20,7 @@ import (
 // every name a binding names, which chat answers through the readiness port, so this module never
 // reads project_bindings (D-M4-44-3, D-M4-44-4).
 func (t *Tracker) ProjectFolders(ctx context.Context, a actor.Actor, agentID ids.ID) (agents.ProjectFolders, error) {
-	d, err := t.d.Authorizer.Authorize(ctx, a, authorize.ActionAgentProjectFoldersRead, agentResource(agentID))
+	d, err := t.d.Authorizer.Authorize(ctx, a, authorize.ActionAgentProjectFoldersRead, kit.AgentResource(agentID))
 	if err != nil {
 		return agents.ProjectFolders{}, err
 	}

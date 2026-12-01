@@ -2,7 +2,7 @@
 
 // Package postgres is the PostgreSQL adapter of the agents module (M1-51): the sqlc queries in
 // queries/, the generated code in sqlcgen/ and Repository, which implements app.Store over the
-// table agents (docs/spec/03-data-model.md section 4.4) and app.ConsumerStore over
+// table agents (docs/spec/03-data-model.md section 4.4) and consumers.Store over
 // agent_consumer_cursors (M2-07). Only this package runs SQL on them (03 principle 12).
 //
 // Example:
@@ -25,6 +25,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
@@ -299,9 +300,9 @@ func timeOf(t pgtype.Timestamptz) time.Time {
 }
 
 // Compile-time check: Repository is the consumer store of the agents application layer.
-var _ app.ConsumerStore = (*Repository)(nil)
+var _ consumers.Store = (*Repository)(nil)
 
-// TakeConsumer implements app.ConsumerStore: no row back means the bound refused a new name.
+// TakeConsumer implements consumers.Store: no row back means the bound refused a new name.
 func (r *Repository) TakeConsumer(ctx context.Context, key agents.ConsumerKey, holder ids.ID, head int64, maxConsumers int) (int64, bool, bool,
 	error) {
 	row, err := r.read(ctx).TakeConsumer(ctx, sqlcgen.TakeConsumerParams{
@@ -317,7 +318,7 @@ func (r *Repository) TakeConsumer(ctx context.Context, key agents.ConsumerKey, h
 	return row.AckedSeq, row.Created, false, nil
 }
 
-// SaveConsumerAck implements app.ConsumerStore.
+// SaveConsumerAck implements consumers.Store.
 func (r *Repository) SaveConsumerAck(ctx context.Context, key agents.ConsumerKey, holder ids.ID, acked int64) (bool, error) {
 	n, err := r.read(ctx).SaveConsumerAck(ctx, sqlcgen.SaveConsumerAckParams{
 		AckedSeq: acked, AgentID: uuid(key.AgentID), ConsumerName: key.Consumer, HolderSessionID: uuid(holder),
@@ -328,7 +329,7 @@ func (r *Repository) SaveConsumerAck(ctx context.Context, key agents.ConsumerKey
 	return n > 0, nil
 }
 
-// RestartConsumer implements app.ConsumerStore.
+// RestartConsumer implements consumers.Store.
 func (r *Repository) RestartConsumer(ctx context.Context, key agents.ConsumerKey, holder ids.ID, seq int64) (bool, error) {
 	n, err := r.read(ctx).RestartConsumer(ctx, sqlcgen.RestartConsumerParams{
 		AckedSeq: seq, AgentID: uuid(key.AgentID), ConsumerName: key.Consumer, HolderSessionID: uuid(holder),
@@ -339,13 +340,13 @@ func (r *Repository) RestartConsumer(ctx context.Context, key agents.ConsumerKey
 	return n > 0, nil
 }
 
-// AckConsumer implements app.ConsumerStore.
+// AckConsumer implements consumers.Store.
 func (r *Repository) AckConsumer(ctx context.Context, key agents.ConsumerKey, seq int64) (int64, bool, error) {
 	acked, err := r.read(ctx).AckConsumer(ctx, sqlcgen.AckConsumerParams{AckedSeq: seq, AgentID: uuid(key.AgentID), ConsumerName: key.Consumer})
 	return consumerRow(acked, err, "acknowledging consumer events")
 }
 
-// GetConsumer implements app.ConsumerStore.
+// GetConsumer implements consumers.Store.
 func (r *Repository) GetConsumer(ctx context.Context, key agents.ConsumerKey) (int64, bool, error) {
 	acked, err := r.read(ctx).GetConsumer(ctx, sqlcgen.GetConsumerParams{AgentID: uuid(key.AgentID), ConsumerName: key.Consumer})
 	return consumerRow(acked, err, "reading a consumer")
@@ -363,7 +364,7 @@ func consumerRow(acked int64, err error, what string) (int64, bool, error) {
 }
 
 // MoveAllConsumers sets acked_seq of every consumer to headSeq in the unit of work of ctx
-// (app.CursorMoveStore, bothy restore finalize).
+// (consumers.CursorMoveStore, bothy restore finalize).
 func (r *Repository) MoveAllConsumers(ctx context.Context, headSeq int64) (int64, error) {
 	tx, err := pg.Tx(ctx)
 	if err != nil {
@@ -373,4 +374,4 @@ func (r *Repository) MoveAllConsumers(ctx context.Context, headSeq int64) (int64
 }
 
 // Compile-time check: Repository moves the cursors of bothy restore finalize.
-var _ app.CursorMoveStore = (*Repository)(nil)
+var _ consumers.CursorMoveStore = (*Repository)(nil)

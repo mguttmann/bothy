@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package consumers_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -148,7 +148,7 @@ func (f *fakeFeed) Head(context.Context) (int64, ids.ID, error) { return f.head,
 
 // consumerEnv is the consumer use cases over the fakes, with an agent and a person.
 type consumerEnv struct {
-	svc   *app.ConsumerService
+	svc   *consumers.Service
 	store *fakeConsumerStore
 	az    *selfAuthorizer
 	feed  *fakeFeed
@@ -160,7 +160,7 @@ type consumerEnv struct {
 func newConsumerEnv(t *testing.T) consumerEnv {
 	t.Helper()
 	store, az, feed := newFakeConsumerStore(), &selfAuthorizer{}, &fakeFeed{head: 100}
-	svc, err := app.NewConsumers(store, az, testMaxConsumers)
+	svc, err := consumers.New(store, az, testMaxConsumers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestTakeRefusesNamesBeyondTheLimit(t *testing.T) {
 	if _, err := e.svc.Take(e.agent, "host-a", ids.New(), 40); err != nil {
 		t.Fatalf("taking an existing name over at the limit: %v", err)
 	}
-	if _, err := app.NewConsumers(e.store, e.az, 0); err == nil {
+	if _, err := consumers.New(e.store, e.az, 0); err == nil {
 		t.Fatal("agent.max_consumers 0 accepted")
 	}
 }

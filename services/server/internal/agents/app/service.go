@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/authz"
@@ -186,11 +187,6 @@ func withCaller(ctx context.Context, caller actor.Actor) (context.Context, error
 	return actor.WithActor(ctx, caller), nil
 }
 
-// agentResource describes the agent id: kind agent, owned by itself, so agent-self holds for it.
-func agentResource(id ids.ID) authorize.Resource {
-	return authorize.Resource{Kind: authorize.ResourceAgent, ID: id, OwnerID: id}
-}
-
 // check authorizes act on r and returns the decision as an error (nil for allow).
 func (s *Service) check(ctx context.Context, a actor.Actor, act authorize.Action, r authorize.Resource) error {
 	d, err := s.d.Authorizer.Authorize(ctx, a, act, r)
@@ -210,7 +206,7 @@ func (s *Service) load(ctx context.Context, a actor.Actor, act authorize.Action,
 	if err != nil {
 		return domain.Agent{}, err
 	}
-	if err := s.check(ctx, a, act, agentResource(id)); err != nil {
+	if err := s.check(ctx, a, act, kit.AgentResource(id)); err != nil {
 		return domain.Agent{}, err
 	}
 	if !found {

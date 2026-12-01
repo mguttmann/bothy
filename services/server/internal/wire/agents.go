@@ -12,6 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/templatefs"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/templates"
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsconsumers "github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
@@ -58,7 +59,7 @@ type Agents struct {
 	Service *agentsapp.Service
 	// Consumers implements agents.Consumers and agents.ConsumerAPI; the gateway binds its engine as
 	// the feed (mountGateway).
-	Consumers *agentsapp.ConsumerService
+	Consumers *agentsconsumers.Service
 	// Handlers are the REST handlers.
 	Handlers *agentshttp.Agents
 	// Presence is the presence tracker of the process (M2-20, BindPresence); nil until bound.
@@ -201,7 +202,7 @@ func NewAgents(cfg agentsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az autho
 	if err != nil {
 		return nil, err
 	}
-	cons, err := agentsapp.NewConsumers(agentspg.NewRepository(pool), az, cfg.MaxConsumers)
+	cons, err := agentsconsumers.New(agentspg.NewRepository(pool), az, cfg.MaxConsumers)
 	if err != nil {
 		return nil, err
 	}

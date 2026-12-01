@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -178,7 +179,7 @@ func (s *Service) readable(ctx context.Context, a actor.Actor, batch, out []doma
 		if len(out) == want {
 			break
 		}
-		d, err := s.d.Authorizer.Authorize(ctx, a, authorize.ActionAgentRead, agentResource(rec.ID))
+		d, err := s.d.Authorizer.Authorize(ctx, a, authorize.ActionAgentRead, kit.AgentResource(rec.ID))
 		if err != nil {
 			return nil, err
 		}

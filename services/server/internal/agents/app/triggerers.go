@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -21,7 +22,7 @@ func (s *Service) Triggerers(ctx context.Context, a actor.Actor) (authorize.Trig
 	if s.d.Triggerers == nil {
 		return authorize.TriggererSet{}, errs.New(errs.CodeInternalError, "agents: no trigger set bound")
 	}
-	if err := s.check(ctx, a, authorize.ActionAgentTriggerersRead, agentResource(a.ID)); err != nil {
+	if err := s.check(ctx, a, authorize.ActionAgentTriggerersRead, kit.AgentResource(a.ID)); err != nil {
 		return authorize.TriggererSet{}, err
 	}
 	return s.d.Triggerers.Triggerers(ctx, a.ID)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -47,7 +48,7 @@ func (t *Tracker) Heartbeat(ctx context.Context, body json.RawMessage) (agents.P
 	if !ok {
 		a = actor.Anonymous()
 	}
-	d, err := t.d.Authorizer.Authorize(ctx, a, authorize.ActionAgentHeartbeat, agentResource(a.ID))
+	d, err := t.d.Authorizer.Authorize(ctx, a, authorize.ActionAgentHeartbeat, kit.AgentResource(a.ID))
 	if err != nil {
 		return agents.PresenceStatus{}, err
 	}

@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -251,7 +252,7 @@ const hostedList = "hosted_agents"
 // any agent that hosts nothing the list is empty; it does not ask for hosts_agents, so a runner
 // may read it before its first heartbeat is stored (docs/decisions.d/A1-03.md D-A1-03-7).
 func (s *Service) ListHosted(ctx context.Context, a actor.Actor, p agents.Page) (agents.AgentPage, error) {
-	if err := s.check(ctx, a, authorize.ActionAgentHostedList, agentResource(a.ID)); err != nil {
+	if err := s.check(ctx, a, authorize.ActionAgentHostedList, kit.AgentResource(a.ID)); err != nil {
 		return agents.AgentPage{}, err
 	}
 	binding := []byte(a.ID.String() + "\x00" + hostedList)
