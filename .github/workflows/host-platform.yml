@@ -63,7 +63,7 @@ jobs:
         run: cd services/host && go test -race -count=1 ./...
       # The packages whose tests pass on Windows, the same list as the job host-trial-windows of
       # ci.yml (AUD-PKG-Q21/6); the tests of the other packages simulate Unix systems or modes and
-      # are plan row Q21-P3 (docs/decisions.d/AUD-PKG-Q21-host-and-crosscut.md).
+      # are plan row V3-186 (docs/decisions.d/AUD-PKG-Q21-host-and-crosscut.md).
       - name: Unit tests (Windows, runner user)
         if: runner.os == 'Windows'
         shell: bash
