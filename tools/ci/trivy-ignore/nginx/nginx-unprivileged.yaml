@@ -6,6 +6,8 @@ vulnerabilities:
     statement: >-
       Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3 and
       libssl3 of Alpine 3.24 before 3.5.9-r2, a fix newer than the image). The newest
-      image 1.30.8-alpine (checked 2026-12-01) has the old packages. The example edge listens
-      on plain HTTP (infra/compose/edge/nginx.conf) and serves no QUIC.
+      image 1.30.8-alpine and the newest of the mainline, 1.31.10-alpine (both checked
+      2026-12-01), have the old packages. The example edge listens on plain HTTP
+      (infra/compose/edge/nginx.conf), serves no QUIC and is published on 127.0.0.1:8090 only
+      (BOTHY_HTTP_PUBLISH_PORT).
     expired_at: 2026-12-15

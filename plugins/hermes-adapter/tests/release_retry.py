@@ -55,8 +55,9 @@ def with_release_retry(
     """Run ``attempt(root)``; after a broken release download try again in a fresh root.
 
     Returns the result and the root it was made in, which the caller removes as before. The
-    root of an attempt that is tried again is removed here; when the last attempt fails, its root
-    is removed here too unless it is ``root``, which the caller's cleanup removes.
+    root of an attempt that is tried again is removed here; when the last attempt fails, with any
+    exception, its root is removed here too unless it is ``root``, which the caller's cleanup
+    removes.
     """
     pauses = list(RELEASE_RETRY_PAUSES_S)
     current = root
@@ -77,3 +78,9 @@ def with_release_retry(
             discard(current)
             _sleep(pause)
             current = make_root()
+        except BaseException:
+            # Any other error (a scenario error, OSError, an interrupt) ends the attempts; a root
+            # made here goes with it, the caller's own root stays for the caller's cleanup.
+            if current != root:
+                discard(current)
+            raise

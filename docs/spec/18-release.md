@@ -392,8 +392,9 @@ authority on Windows.
    version, revision and source come as build arguments, a build without a version fails.
    `.licenses` names the license of Bothy's own content, `Apache-2.0`. `bothy-postgres` also
    redistributes its base image (PostgreSQL and Debian packages, GPL and LGPL among them),
-   pgBackRest, libssh2 and restic: their license texts stay in the image below `/usr/share/doc`
-   (the `copyright` file of every Debian package, `restic/LICENSE`), and the image README names
+   pgBackRest, libssh2, restic and gosu: their license texts stay in the image below
+   `/usr/share/doc` (the `copyright` file of every Debian package, `restic/LICENSE`,
+   `gosu/LICENSE`), and the image README names
    where the sources of the base image are.
 7. `bothy-server` is built from `services/server/Dockerfile` with the repository root as build
    context (the same for `make image` and `release.yml`). The file

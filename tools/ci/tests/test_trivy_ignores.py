@@ -5,9 +5,9 @@
 image's repository has such a file (docs/quality/gates.md "Advisories", ruling
 RED-RUNS-2026-12-01/3). Trivy skips an entry after its `expired_at`, so the scan fails again
 and forces a new check. The test holds every entry to one advisory id, a statement and an
-expiry date, every file to a third-party image of the Compose stack or to the scan image
-bothy-postgres of images.yml, and the recipe to pass the file of the scanned repository only,
-so the registry references of the release scan get none.
+expiry date at most 92 days ahead (MAX_AHEAD), every file to a third-party image of the Compose
+stack or to the scan image bothy-postgres of images.yml, and the recipe to pass the file of the
+scanned repository only, so the registry references of the release scan get none.
 """
 
 from __future__ import annotations
@@ -44,6 +44,23 @@ def third_party_repositories() -> set[str]:
     return {image.rsplit(":", 1)[0] for image in listed}
 
 
+# How far ahead an expiry may lie: an entry must be checked again within this time.
+MAX_AHEAD = datetime.timedelta(days=92)
+
+
+def check_entry(where: str, entry: dict, today: datetime.date) -> None:
+    """Fails unless [entry] is one advisory id with a statement and an expiry date not far off."""
+    assert set(entry) == {"id", "statement", "expired_at"}, f"{where}: keys {sorted(entry)}"
+    assert ADVISORY_ID.match(str(entry["id"])), f"{where}: id must be one advisory id"
+    assert isinstance(entry["expired_at"], datetime.date), f"{where}: expired_at must be a date"
+    statement = entry["statement"]
+    assert isinstance(statement, str), f"{where}: statement must be text"
+    assert statement.strip(), f"{where}: statement is missing"
+    assert entry["expired_at"] <= today + MAX_AHEAD, (
+        f"{where}: expired_at more than {MAX_AHEAD.days} days ahead; a maintainer checks sooner"
+    )
+
+
 def entries() -> list[tuple[str, dict]]:
     found = []
     for path in ignore_files():
@@ -67,12 +84,15 @@ def test_every_file_belongs_to_a_third_party_image_or_the_postgres_scan_image() 
 
 @pytest.mark.parametrize(("where", "entry"), entries(), ids=[w for w, _ in entries()])
 def test_entry_is_one_advisory_with_statement_and_expiry(where: str, entry: dict) -> None:
-    assert set(entry) == {"id", "statement", "expired_at"}, f"{where}: keys {sorted(entry)}"
-    assert ADVISORY_ID.match(str(entry["id"])), f"{where}: id must be one advisory id"
-    assert isinstance(entry["expired_at"], datetime.date), f"{where}: expired_at must be a date"
-    statement = entry["statement"]
-    assert isinstance(statement, str), f"{where}: statement must be text"
-    assert statement.strip(), f"{where}: statement is missing"
+    check_entry(where, entry, datetime.date.today())
+
+
+def test_an_expiry_far_in_the_future_is_refused() -> None:
+    today = datetime.date(2026, 12, 1)
+    entry = {"id": "CVE-2026-124709", "statement": "reason", "expired_at": today}
+    check_entry("near", {**entry, "expired_at": today + MAX_AHEAD}, today)
+    with pytest.raises(AssertionError, match="expired_at more than"):
+        check_entry("far", {**entry, "expired_at": datetime.date(2099, 1, 1)}, today)
 
 
 def _recipe_arguments(tmp_path: Path, image: str) -> list[str]:

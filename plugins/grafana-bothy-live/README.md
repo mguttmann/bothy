@@ -7,7 +7,8 @@ Grafana, reads only the frames of Grafana's data sources and never talks to the 
 carry no IDs (17 rule 9), so the views show agents and states, never channels or single runs.
 
 Status: built (M7-25), in the Compose stack and released as a ZIP (M7-26), unsigned, not
-published to the Grafana catalogue.
+published to the Grafana catalogue. It needs Grafana 13.2.7 or later (`grafanaDependency` in
+[`src/plugin.json`](src/plugin.json)), the version of the Compose stack.
 
 ## Views
 
