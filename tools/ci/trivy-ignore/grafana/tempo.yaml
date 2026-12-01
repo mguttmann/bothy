@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Accepted findings of grafana/tempo without a fixed release (docs/quality/gates.md
+# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+vulnerabilities:
+  - id: CVE-2026-78661
+    statement: >-
+      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0. No
+      Tempo release up to v3.1.1 (checked 2026-12-01) is built with it. Tempo is only on the
+      internal network of the stack and publishes no port.
+    expired_at: 2026-12-15
+  - id: CVE-2026-116587
+    statement: >-
+      Denial of service in go-jose when it parses a JWK with crafted RSA parameters; fixed in
+      go-jose 4.1.6. No Tempo release up to v3.1.1 (checked 2026-12-01) is built with it. Tempo
+      is only on the internal network of the stack and publishes no port.
+    expired_at: 2026-12-15

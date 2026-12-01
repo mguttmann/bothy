@@ -29,7 +29,8 @@ emulation is involved (docs/DECISIONS.md D-M7-01-2):
 | `build` | build platform | cross compiles `bothy-backupd` (static, without cgo) |
 | `packages` | build platform | checks the fingerprint of the PostgreSQL project's Debian repository key, checks the pinned pgBackRest version against the minimum, downloads `pgbackrest` and `libssh2-1t64` for the target architecture (apt verifies them against the signed indexes) and unpacks them |
 | `restic` | build platform | downloads the restic release binary of the target architecture and checks it against the SHA-256 of that architecture pinned in the Dockerfile (`RESTIC_VERSION`, `RESTIC_SHA256_AMD64`, `RESTIC_SHA256_ARM64`, from the release's `SHA256SUMS`); an update changes all three together. Its license file comes from the same release tag, checked against `RESTIC_LICENSE_SHA256` |
-| final | target platform | `postgres:18` plus the unpacked files, the package records under `/var/lib/dpkg/status.d/` (for image scanners), `bothy-backupd` and the scripts; only copies |
+| `gosu` | build platform | cross compiles `gosu` of the base image's version (`GOSU_VERSION`) from the source of its release tag (`GOSU_COMMIT`) with the Go toolchain of `build`; the release binary of the base image is built with an old Go whose standard library the image scan reports (images.yml). An update changes both arguments together |
+| final | target platform | `postgres:18` plus the unpacked files, the package records under `/var/lib/dpkg/status.d/` (for image scanners), `bothy-backupd`, restic, `gosu` and the scripts; only copies |
 
 pgBackRest comes from `apt.postgresql.org` (suite `trixie-pgdg`, the Debian release of the base
 image) with the exact version of the build argument `PGBACKREST_VERSION`, which Renovate updates.
@@ -48,6 +49,7 @@ its license text below `/usr/share/doc`:
 | pgBackRest | MIT | `/usr/share/doc/pgbackrest/copyright` |
 | libssh2 | BSD-3-Clause (parts ISC) | `/usr/share/doc/libssh2-1t64/copyright` |
 | restic | BSD-2-Clause | `/usr/share/doc/restic/LICENSE` |
+| gosu (rebuilt, replaces the base image's binary) | Apache-2.0 | `/usr/share/doc/gosu/LICENSE` |
 | the base image `postgres:18` (PostgreSQL and the Debian packages, GPL and LGPL among them) | per package | `/usr/share/doc/<package>/copyright`, as the base image ships them |
 
 The package stage keeps the `copyright` files of pgBackRest and libssh2 and drops the rest of their

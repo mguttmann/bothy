@@ -14,6 +14,7 @@ from hermes_harness.fixtures import (
     write_fixtures,
 )
 from hermes_harness.pin import PIN_FILE, load_pin
+from release_retry import with_release_retry
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -42,7 +43,9 @@ def recording(request: pytest.FixtureRequest) -> Iterator[RecordingRun]:
     root = make_root()
     run: RecordingRun | None = None
     try:
-        run = run_recording(load_pin(PIN_FILE), root)
+        run, root = with_release_retry(
+            lambda r: run_recording(load_pin(PIN_FILE), r), root, make_root
+        )
         if request.config.getoption("--record"):
             if run.failures or run.integrity_errors:
                 pytest.fail(

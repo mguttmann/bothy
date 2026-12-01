@@ -430,33 +430,33 @@ COMPOSE = Path("infra/compose/compose.yaml")
 
 
 def test_env_example_version_mismatch_fails(tree: Path) -> None:
-    edit(tree / ENV_EXAMPLE, "BOTHY_LOKI_VERSION=3.7.8", "BOTHY_LOKI_VERSION=3.7.9")
+    edit(tree / ENV_EXAMPLE, "BOTHY_LOKI_VERSION=3.7.11", "BOTHY_LOKI_VERSION=3.7.12")
     assert findings(tree, "tool-versions") == (
-        "BOTHY_LOKI_VERSION in infra/compose/.env.example is 3.7.9, the pinned loki is 3.7.8",
+        "BOTHY_LOKI_VERSION in infra/compose/.env.example is 3.7.12, the pinned loki is 3.7.11",
     )
 
 
 def test_compose_default_mismatch_fails(tree: Path) -> None:
     edit(
         tree / COMPOSE,
-        "${BOTHY_PROMETHEUS_VERSION:-v3.15.0}",
+        "${BOTHY_PROMETHEUS_VERSION:-v3.15.1}",
         "${BOTHY_PROMETHEUS_VERSION:-v3.16.0}",
     )
     assert findings(tree, "tool-versions") == (
         "default of BOTHY_PROMETHEUS_VERSION in infra/compose/compose.yaml is v3.16.0, "
-        "the pinned promtool is 3.15.0",
+        "the pinned promtool is 3.15.1",
     )
 
 
 def test_missing_version_variable_fails(tree: Path) -> None:
-    edit(tree / ENV_EXAMPLE, "BOTHY_TEMPO_VERSION=3.1.0\n", "")
+    edit(tree / ENV_EXAMPLE, "BOTHY_TEMPO_VERSION=3.1.1\n", "")
     assert findings(tree, "tool-versions") == (
         "BOTHY_TEMPO_VERSION: expected exactly one line in infra/compose/.env.example, found 0",
     )
 
 
 def test_missing_compose_default_fails(tree: Path) -> None:
-    edit(tree / COMPOSE, "${BOTHY_TEMPO_VERSION:-3.1.0}", "${BOTHY_TEMPO_VERSION}")
+    edit(tree / COMPOSE, "${BOTHY_TEMPO_VERSION:-3.1.1}", "${BOTHY_TEMPO_VERSION}")
     assert findings(tree, "tool-versions") == (
         "BOTHY_TEMPO_VERSION: no default ${BOTHY_TEMPO_VERSION:-<version>} in "
         "infra/compose/compose.yaml",
@@ -1166,17 +1166,17 @@ def test_markdown_table_follows_fence_type_and_length() -> None:
 
 
 def test_env_example_values_are_read_as_compose_reads_them(tree: Path) -> None:
-    edit(tree / ENV_EXAMPLE, "BOTHY_LOKI_VERSION=3.7.8", 'BOTHY_LOKI_VERSION="3.7.8"')
-    edit(tree / ENV_EXAMPLE, "BOTHY_TEMPO_VERSION=3.1.0", "BOTHY_TEMPO_VERSION=3.1.0  # pinned")
+    edit(tree / ENV_EXAMPLE, "BOTHY_LOKI_VERSION=3.7.11", 'BOTHY_LOKI_VERSION="3.7.11"')
+    edit(tree / ENV_EXAMPLE, "BOTHY_TEMPO_VERSION=3.1.1", "BOTHY_TEMPO_VERSION=3.1.1  # pinned")
     edit(
         tree / ENV_EXAMPLE,
-        "BOTHY_ALERTMANAGER_VERSION=v0.34.1",
-        "BOTHY_ALERTMANAGER_VERSION='v0.34.1'",
+        "BOTHY_ALERTMANAGER_VERSION=v0.34.2",
+        "BOTHY_ALERTMANAGER_VERSION='v0.34.2'",
     )
     assert findings(tree, "tool-versions") == ()
-    edit(tree / ENV_EXAMPLE, 'BOTHY_LOKI_VERSION="3.7.8"', 'BOTHY_LOKI_VERSION="3.7.9"')
+    edit(tree / ENV_EXAMPLE, 'BOTHY_LOKI_VERSION="3.7.11"', 'BOTHY_LOKI_VERSION="3.7.12"')
     assert findings(tree, "tool-versions") == (
-        "BOTHY_LOKI_VERSION in infra/compose/.env.example is 3.7.9, the pinned loki is 3.7.8",
+        "BOTHY_LOKI_VERSION in infra/compose/.env.example is 3.7.12, the pinned loki is 3.7.11",
     )
 
 
@@ -1247,7 +1247,7 @@ def test_every_public_symbol_is_documented() -> None:
 
 
 def test_env_example_value_with_quotes_and_comment(tree: Path) -> None:
-    edit(tree / ENV_EXAMPLE, "BOTHY_LOKI_VERSION=3.7.8", 'BOTHY_LOKI_VERSION="3.7.8" # pinned')
+    edit(tree / ENV_EXAMPLE, "BOTHY_LOKI_VERSION=3.7.11", 'BOTHY_LOKI_VERSION="3.7.11" # pinned')
     assert findings(tree, "tool-versions") == ()
 
 

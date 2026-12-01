@@ -128,15 +128,18 @@ def _get_with_fresh_signature(url: str, headers: dict[str, str], timeout: float)
                 data: bytes = resp.read()
             return data
         except urllib.error.HTTPError as exc:
-            failed = str(exc.url or url)
+            failed = str(exc.url)
             signed = exc.code == 618 or failed != url
             if pause is None or exc.code not in _RESIGN_STATUS or not signed:
                 raise
             exc.close()
-            host = urllib.parse.urlsplit(failed).netloc
+            # Only the host names: a URL may carry a signature in its query or user information.
+            host = urllib.parse.urlsplit(failed).hostname
+            source = urllib.parse.urlsplit(url).hostname
             print(
-                f"fetch_tools: HTTP {exc.code} from {host} for {url}; fetching a fresh "
-                f"signature in {pause:g}s (attempt {attempt + 1} of {len(_RESIGN_PAUSES_S) + 1})",
+                f"fetch_tools: HTTP {exc.code} from {host} (download from {source}); fetching a "
+                f"fresh signature in {pause:g}s "
+                f"(attempt {attempt + 1} of {len(_RESIGN_PAUSES_S) + 1})",
                 file=sys.stderr,
             )
         _sleep(pause)

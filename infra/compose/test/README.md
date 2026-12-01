@@ -174,7 +174,7 @@ smoke test inactive, and `BOTHY_PUBLIC_URL` is the instance origin `https://chat
   `SMOKE_SERVER_IMAGE`. An unchanged tree is a cache hit of BuildKit, and parallel packages and
   worktrees arrive at their own content-addressed tags, so no lock is needed. The suite never
   pulls a server image.
-- **TLS front.** `tls-front` runs `nginxinc/nginx-unprivileged` at `BOTHY_NGINX_VERSION` of M2-47
+- **TLS front.** `tls-front` runs `nginx/nginx-unprivileged` at `BOTHY_NGINX_VERSION` of M2-47
   as the uid and gid of the test process, read-only, without capabilities and with
   `no-new-privileges`. It serves `chat.example.com:8443` with a certificate of a test CA that the
   suite creates per stack, and is the only published port: `127.0.0.1` with a random host port

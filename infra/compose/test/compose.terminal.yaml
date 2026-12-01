@@ -34,7 +34,7 @@ services:
       - ${TERMSUITE_SERVER_ENV:?set by the terminal suite}
 
   tls-front:
-    image: nginxinc/nginx-unprivileged:${BOTHY_NGINX_VERSION:-1.30.6-alpine}
+    image: nginx/nginx-unprivileged:${BOTHY_NGINX_VERSION:-1.30.8-alpine}
     profiles: [direct]
     restart: "no"
     # The uid and gid of the test process: the key file of the front has mode 0600.

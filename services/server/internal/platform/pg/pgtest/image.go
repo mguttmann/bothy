@@ -8,4 +8,4 @@ package pgtest
 // reads the comment on the next line.
 //
 // renovate: datasource=docker depName=postgres
-const Image = "postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336"
+const Image = "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"

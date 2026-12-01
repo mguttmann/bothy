@@ -58,7 +58,7 @@ def compose_image(root: Path, service_marker: str) -> str:
     """Return the image of the stack whose reference starts with `service_marker`.
 
     The default of the variable in compose.yaml is the version the stack pins, for example
-    `otel/opentelemetry-collector-contrib:${BOTHY_OTELCOL_VERSION:-0.162.0}`.
+    `otel/opentelemetry-collector-contrib:${BOTHY_OTELCOL_VERSION:-0.166.0}`.
 
     Raises:
         StepError: compose.yaml names no such image.

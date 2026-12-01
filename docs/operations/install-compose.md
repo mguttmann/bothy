@@ -266,7 +266,9 @@ See [tailscale.md](tailscale.md).
 ### 5.3 Several api nodes (overlay)
 
 The overlay `infra/compose/compose.multi-node.yaml` runs two api nodes, `api` and `api-2`, behind
-an example edge (nginx in the image `nginxinc/nginx-unprivileged`, tag `BOTHY_NGINX_VERSION`):
+an example edge (nginx in the image `nginx/nginx-unprivileged`, tag `BOTHY_NGINX_VERSION`; the
+image moved there from `nginxinc/nginx-unprivileged`, and tags older than 1.30.6-alpine exist only
+in the old repository, so an older tag set in `.env` is raised before an upgrade):
 
 ```
 docker compose -f compose.yaml -f compose.multi-node.yaml up -d
