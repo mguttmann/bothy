@@ -48,7 +48,6 @@
   "github.com/OWNER/bothy/services/server/internal/agents/adapters/httpapi": 288.23,
   "github.com/OWNER/bothy/services/server/internal/agents/adapters/otelmetrics": 2.201,
   "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres": 15.546,
-  "github.com/OWNER/bothy/services/server/internal/agents/app": 20.317,
   "github.com/OWNER/bothy/services/server/internal/agents/domain": 2.191,
   "github.com/OWNER/bothy/services/server/internal/apps/adapters/appdispatch": 5.314,
   "github.com/OWNER/bothy/services/server/internal/apps/adapters/hmackey": 1.429,
