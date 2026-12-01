@@ -44,9 +44,12 @@ only becomes visible in the interplay of several tickets.
 
 1. The build session reports "done" with a green `make check`.
 2. The reviewer receives the diff (`git diff <base>...HEAD`), chapters 07, 10, 19 and this page.
-3. The reviewer writes a report: findings with file and line, severity, and as the last
-   line `Urteil: JA` or `Urteil: NEIN <reason>`. For the review per push, it is located at
-   `.review/<sha>.md` (`<sha>` from `git rev-parse HEAD`).
+3. The reviewer writes a report: as the first line `Urteil: JA` or `Urteil: NEIN <reason>`,
+   then the findings with file and line and severity. For the review per push, it is stored
+   unchanged at `.review/<sha>.md` (`<sha>` from `git rev-parse HEAD`); nobody but the
+   reviewer writes a verdict line. The pre-push hook accepts `Urteil: JA` as the first line
+   (or, for older reports, the last line) and refuses a report with another line that states
+   a different verdict.
 4. On `NEIN`: fix, tests for every finding, then the reviewer checks only the delta
    again. If the same `NEIN` comes again, the owner decides, not another round.
 5. On `JA`: merge or close of the milestone, respectively. The report per push stays local in

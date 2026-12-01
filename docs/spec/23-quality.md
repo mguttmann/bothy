@@ -179,7 +179,7 @@ analyzes Dart; locally, `flutter analyze` with `custom_lint` covers Dart. ADR 00
 ## 9. Red-team gate
 
 Before every push and every local merge, an independent, read-only reviewer checks the
-diff; their report `.review/<sha>.md` ends with `Urteil: JA` (verdict: yes), otherwise the
+diff; their report `.review/<sha>.md` starts with `Urteil: JA` (verdict: yes), otherwise the
 pre-push hook blocks (R-QA-13). Every milestone also ends with a red-team review of the
 whole milestone with the verdict `Urteil: JA` or `Urteil: NEIN` (no). On NEIN, the findings are
 fixed and the delta is checked again; the threat model (chapter 19) is updated. Procedure: [red-team-gate.md](../quality/red-team-gate.md).
@@ -200,7 +200,7 @@ fixed and the delta is checked again; the threat model (chapter 19) is updated. 
 | R-QA-10 | No `.sonarcloud.properties`; SonarQube Cloud analyzes via CI, automatic analysis stays off. | Coverage and pull request decoration need the CI analysis; both ways at the same time interfere with each other. |
 | R-QA-11 | Test servers that build large worlds via the public API (contract, leak and canary tests, preparation of the load tests) raise `ratelimit.*` through their configuration; measured load tests and tests of the rate limits run with the default values. | Building via the API checks the real paths but fails on limits meant for people; measurements and limit tests must see the shipped values. |
 | R-QA-12 | Jobs with the environment `release*` (in any spelling, as GitHub compares environment names, source in D-W-110; a name is literal, rule `environment-not-literal`, D-W-110) use outputs of other jobs only in the `if:` of the job or of a step (D-W-72), resolve the tag again and compare, and take artifacts only by ID (rules `release-untrusted-output`, `release-artifact-by-id`, D-W-52). | A job with signing secrets builds, signs and publishes only what it determined itself; no other job dictates its path, version or artifact (T-SC-05). |
-| R-QA-13 | Before every push, an independent review of the diff with the report `.review/<sha>.md` and the last line `Urteil: JA`; the pre-push hook checks it. The overall review per milestone stays. | Requirement 23 requires an AI review before every push; without proof it would be a note, not a gate. |
+| R-QA-13 | Before every push, an independent review of the diff with the report `.review/<sha>.md` and the first line `Urteil: JA` (older reports: the last line); the pre-push hook checks it. The overall review per milestone stays. | Requirement 23 requires an AI review before every push; without proof it would be a note, not a gate. |
 | R-QA-14 | Doc comments are a lint gate per language (ruff `D`, revive `exported`, `public_member_api_docs`, typedoc); API documentation is generated for the SDKs and Dart packages, for the server `openapi.yaml` is the source. | Build rule 3; a rule without a gate is not followed (in the tool code, docstrings were missing for most public symbols). |
 | R-QA-15 | `denylist-main.yml` checks every push to `main` with the private list; the only exception to the `push` ban. | Fork contributions see only the generic rules, and a squash can change the message after the checks; requirement 22 requires a CI job that fails. |
 | R-QA-16 | Superseded by D-W-92: no rule anymore. | The rule applied only to runs in the private state, which does not exist. |

@@ -38,10 +38,18 @@ def head(repo: Path) -> str:
 
 
 def write_report(repo: Path, sha: str, verdict: str) -> None:
+    """Write a report in the form of an older reviewer: findings first, the verdict last."""
+    write_raw(repo, sha, f"# Review\n\nFindings: none.\n\n{verdict}\n")
+
+
+def write_raw(repo: Path, sha: str, text: str) -> None:
     (repo / ".review").mkdir(exist_ok=True)
-    (repo / ".review" / f"{sha}.md").write_text(
-        f"# Review\n\nFindings: none.\n\n{verdict}\n", encoding="utf-8"
-    )
+    (repo / ".review" / f"{sha}.md").write_text(text, encoding="utf-8")
+
+
+def red_team_report(verdict: str) -> str:
+    """A report as the red team writes it: the verdict first, then the findings."""
+    return f"{verdict}\n\nKernziele:\n- gate fixed: met\n\nFindings:\n- Minor: wording, file.py:3\n"
 
 
 def test_push_without_report_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -54,14 +62,60 @@ def test_report_with_yes_passes(repo: Path) -> None:
     assert review_gate.main(["--repo", str(repo)]) == 0
 
 
-@pytest.mark.parametrize("verdict", ["Urteil: NEIN open permission gap", "Urteil: ja", "JA"])
+def test_red_team_report_with_yes_as_first_line_passes(repo: Path) -> None:
+    write_raw(repo, head(repo), red_team_report("Urteil: JA"))
+    assert review_gate.main(["--repo", str(repo)]) == 0
+
+
+def test_leading_blank_lines_before_the_verdict_pass(repo: Path) -> None:
+    write_raw(repo, head(repo), "\n\n  Urteil: JA  \n\nFindings: none.\n")
+    assert review_gate.main(["--repo", str(repo)]) == 0
+
+
+VERDICTS_NOT_YES = ["Urteil: NEIN open permission gap", "Urteil: ja", "JA", "Urteil: JA, but"]
+
+
+@pytest.mark.parametrize("verdict", VERDICTS_NOT_YES)
 def test_report_without_final_yes_fails(repo: Path, verdict: str) -> None:
     write_report(repo, head(repo), verdict)
     assert review_gate.main(["--repo", str(repo)]) == 1
 
 
+@pytest.mark.parametrize("verdict", VERDICTS_NOT_YES)
+def test_red_team_report_without_first_yes_fails(repo: Path, verdict: str) -> None:
+    write_raw(repo, head(repo), red_team_report(verdict))
+    assert review_gate.main(["--repo", str(repo)]) == 1
+
+
 def test_yes_must_be_the_last_line(repo: Path) -> None:
     write_report(repo, head(repo), "Urteil: JA\n\nAddendum: Urteil: NEIN")
+    assert review_gate.main(["--repo", str(repo)]) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Urteil: JA\n\nFindings: none.\n\nUrteil: NEIN missing test\n",
+        "Urteil: JA\n\nNachtrag: urteil: nein after the fix\n",
+        "# Review\n\nUrteil: NEIN first round\n\nUrteil: JA\n",
+    ],
+)
+def test_a_contradicting_verdict_line_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    # One clear yes is not enough when another line of the report states a different verdict.
+    write_raw(repo, head(repo), text)
+    assert review_gate.main(["--repo", str(repo)]) == 1
+    assert "contradicts" in capsys.readouterr().out
+
+
+def test_a_repeated_yes_passes(repo: Path) -> None:
+    write_raw(repo, head(repo), "Urteil: JA\n\nFindings: none.\n\nUrteil: JA\n")
+    assert review_gate.main(["--repo", str(repo)]) == 0
+
+
+def test_empty_report_fails(repo: Path) -> None:
+    write_raw(repo, head(repo), "\n  \n")
     assert review_gate.main(["--repo", str(repo)]) == 1
 
 

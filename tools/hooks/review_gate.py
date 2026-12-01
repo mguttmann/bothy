@@ -3,10 +3,14 @@
 
 Owner requirement 23 asks for a local AI review before every push. The review itself runs
 outside this tool (an independent, read-only reviewer as in docs/quality/red-team-gate.md);
-this gate checks its evidence: the file `.review/<sha>.md` for the pushed commit, whose
-last non-empty line is exactly `Urteil: JA`. The folder is git-ignored and the report stays
-local; the pull request names the reviewed commit and the verdict in fresh words (section
-"Review" of the template), never the raw report, because the body becomes the squash commit.
+this gate checks its evidence: the file `.review/<sha>.md` for the pushed commit. The report
+is stored as the reviewer wrote it; its verdict is its first non-empty line (the red team's
+form) or its last non-empty line (older reports), and that line is exactly `Urteil: JA`. Any
+other line that states a verdict (`Urteil:` in any case) contradicts it unless it is the
+same `Urteil: JA`, and the gate refuses the report (REVIEW-GATE-FIRST-LINE/1). The folder is
+git-ignored and the report stays local; the pull request names the reviewed commit and the
+verdict in fresh words (section "Review" of the template), never the raw report, because the
+body becomes the squash commit.
 
 The pushed commit comes from pre-commit (`PRE_COMMIT_TO_REF`, else
 `PRE_COMMIT_LOCAL_BRANCH`), else HEAD. Tag pushes need no report: a tag points to a
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +35,7 @@ import build_push
 
 REVIEW_DIR = ".review"
 VERDICT_YES = "Urteil: JA"
+VERDICT_LINE = re.compile(r"urteil\s*:", re.IGNORECASE)
 
 
 def pushed_sha(repo: Path) -> str:
@@ -44,12 +50,15 @@ def pushed_sha(repo: Path) -> str:
 
 
 def verdict_problem(report: Path) -> str | None:
-    """Return why `report` is no valid approval, or None if its last line is the JA verdict."""
+    """Return why `report` is no valid approval, or None if it states the JA verdict."""
     if not report.is_file():
         return "missing"
     lines = [ln.strip() for ln in report.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    if not lines or lines[-1] != VERDICT_YES:
-        return f"last line is not '{VERDICT_YES}'"
+    if not lines or VERDICT_YES not in (lines[0], lines[-1]):
+        return f"neither its first nor its last line is '{VERDICT_YES}'"
+    other = next((ln for ln in lines if VERDICT_LINE.search(ln) and ln != VERDICT_YES), None)
+    if other is not None:
+        return f"has the line '{other}', which contradicts '{VERDICT_YES}'"
     return None
 
 

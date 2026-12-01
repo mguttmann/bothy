@@ -142,8 +142,8 @@ The following applies to every ticket, even if its brief does not repeat it:
    merge squashed into meaningful commits ([push discipline](quality/push-discipline.md)).
 9. **Review.** Local review (`make review` and a code review over the diff), then the
    [red team gate](quality/red-team-gate.md) over the diff with the verdict `JA` (yes) or `NEIN`
-   (no); the report is present as `.review/<sha>.md` of the commit to be merged, last line
-   `Urteil: JA` (the pre-push hook requires it, D-W-32). On `NEIN`: fix, one test per finding,
+   (no); the report is present as `.review/<sha>.md` of the commit to be merged, first line
+   `Urteil: JA` (the pre-push hook requires it, D-W-32, REVIEW-GATE-FIRST-LINE/1). On `NEIN`: fix, one test per finding,
    check the delta again. If the same `NEIN` comes again, the owner decides.
 10. **Merge.** Locally into the base branch, only with a clean review, verdict `JA` and a green
     `make check`; then `git worktree remove`.
