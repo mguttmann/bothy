@@ -369,18 +369,21 @@ def test_every_digest_pin_has_an_update_path() -> None:
 
 
 def test_checksum_pins_carry_the_note_for_the_maintainer() -> None:
-    """restic and ScanCode keep checksums next to the version that Renovate cannot raise; the
-    pull request tells the maintainer to raise them."""
+    """restic and ScanCode keep checksums, gosu the commit of its tag, next to the version that
+    Renovate cannot raise; the pull request tells the maintainer to raise them."""
     [rule] = [
         r
         for r in renovate()["packageRules"]
-        if r.get("matchDepNames") == ["restic/restic", "aboutcode-org/scancode-toolkit"]
+        if r.get("matchDepNames")
+        == ["restic/restic", "tianon/gosu", "aboutcode-org/scancode-toolkit"]
     ]
     notes = " ".join(rule["prBodyNotes"])
     dockerfile = (REPO / "services/server/images/bothy-postgres/Dockerfile").read_text("utf-8")
     for arg in re.findall(r"^ARG (RESTIC_[A-Z0-9_]*SHA256[A-Z0-9_]*)=", dockerfile, re.M):
         assert arg in notes
     assert "SCANCODE_SHA256" in notes
+    assert "GOSU_COMMIT" in notes
+    assert re.search(r"^ARG GOSU_COMMIT=", dockerfile, re.M)
     assert "SCANCODE_SHA256" in (REPO / "tools/scancode/Dockerfile").read_text("utf-8")
 
 

@@ -423,6 +423,25 @@ void main() {
         ).tipClose,
         isNull,
       );
+      // A tip that reaches below the screen, with its close button off screen.
+      expect(
+        readPhotosView(
+          app([
+            PhotosElement(
+              identifier: 'TipView',
+              frame: const Rect.fromLTRB(19, 840, 339, 960),
+              children: [
+                PhotosElement(
+                  type: 'button',
+                  label: 'Close',
+                  frame: const Rect.fromLTRB(295, 900, 339, 944),
+                ),
+              ],
+            ),
+          ]),
+        ).tipClose,
+        isNull,
+      );
     });
 
     test('a tree without a frame shows nothing', () {
