@@ -16,8 +16,12 @@ path: */changelog.d/*
 path: changelog.d/*
 # the tests of the check name old forms on purpose,
 path: tools/docs/tests/test_language_check.py
-# a test fixture writes a spec file of its own.
+# a test fixture writes a spec file of its own,
 path: tools/ci/tests/test_install_options_check.py
+# and the recorded fixtures of the Hermes adapter pin a hash over the probe plugin and the
+# harness: their references change with the next recording against a real Hermes.
+path: plugins/hermes-adapter/tests/recording/probe_plugin/*
+path: plugins/hermes-adapter/tests/hermes_harness/*
 
 # File names of the chapters before the translation.
 00-glossar.md => 00-glossary.md

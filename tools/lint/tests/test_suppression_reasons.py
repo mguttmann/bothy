@@ -122,3 +122,11 @@ def test_main_skips_generated_and_reports_tracked_files(
     assert "generated" not in err
     assert "c.g.dart" not in err
     assert "e.go" not in err
+
+
+def test_hash_pinned_recording_inputs_are_skipped() -> None:
+    # The recorded fixtures of the Hermes adapter pin a hash over the probe plugin and the
+    # harness; an edit there needs a new recording against a real Hermes.
+    assert sr.pinned("plugins/hermes-adapter/tests/recording/probe_plugin/probe.py")
+    assert sr.pinned("plugins/hermes-adapter/tests/hermes_harness/observations.py")
+    assert not sr.pinned("plugins/hermes-adapter/tests/unit/test_fixtures.py")

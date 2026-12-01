@@ -13,7 +13,8 @@ holds it for the two languages whose linters do not:
   (a block of imports under one comment). Other directives on the line (`# nosec B603`,
   `# type: ignore[...]`, `# pragma: no cover`) are no reason.
 
-Generated code is not checked (GENERATED): its suppressions come from the generator.
+Generated code is not checked (GENERATED): its suppressions come from the generator. Nor are
+the hash-pinned inputs of recorded fixtures (PINNED), until their next recording.
 
 Usage: python tools/lint/suppression_reasons.py [--root DIR] [FILE...]
 Output: one line per finding `file:line: <message>`. Exit 1 on a finding; without FILE arguments
@@ -40,6 +41,13 @@ GENERATED = (
     "*.gen.dart",
     "*.gen.py",
     "*_pb2.py",
+)
+# Inputs of recorded fixtures that pin a hash over these files: the Hermes adapter's probe plugin
+# and harness (plugins/hermes-adapter/tests/hermes_harness/fixtures.py). An edit there needs a
+# new recording against a real Hermes, so their suppressions get reasons with that recording.
+PINNED = (
+    "plugins/hermes-adapter/tests/recording/probe_plugin/*",
+    "plugins/hermes-adapter/tests/hermes_harness/*",
 )
 _NOQA = re.compile(r"#\s*noqa\b(?P<rest>.*)$", re.IGNORECASE)
 _NOQA_CODES = re.compile(r"^:\s*[A-Z]+[0-9]+(?:\s*,\s*[A-Z]+[0-9]+)*")
@@ -191,6 +199,11 @@ def generated(name: str) -> bool:
     return any(fnmatch.fnmatchcase(name, glob) for glob in GENERATED)
 
 
+def pinned(name: str) -> bool:
+    """Return True if the repository-relative path `name` is a hash-pinned recording input."""
+    return any(fnmatch.fnmatchcase(name, glob) for glob in PINNED)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Check the given or all tracked files; returns 1 on a finding."""
     parser = argparse.ArgumentParser(description="Lint suppressions name their rule and reason.")
@@ -201,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     problems: list[str] = []
     for name in names:
         rel = Path(name).relative_to(args.root) if Path(name).is_absolute() else Path(name)
-        if generated(rel.as_posix()) or not (args.root / rel).is_file():
+        if generated(rel.as_posix()) or pinned(rel.as_posix()) or not (args.root / rel).is_file():
             continue
         problems += [f"{rel.as_posix()}:{n}: {m}" for n, m in check_file(args.root / rel)]
     for problem in problems:

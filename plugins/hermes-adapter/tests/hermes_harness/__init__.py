@@ -3,7 +3,7 @@
 
 The harness runs a pinned public Hermes Agent version in a throwaway directory with a fake
 model and a probe platform plugin, and records how Hermes calls the plugin surfaces of
-docs/spec/09-agents.md section 17. Nothing it starts can reach a real model, a real
+docs/spec/09-agenten.md section 17. Nothing it starts can reach a real model, a real
 credential or another Hermes installation (docs/PLAN.md section 1 point 2).
 
 Modules:
