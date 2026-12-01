@@ -41,7 +41,7 @@ func TestPipeClientsAskOnlyForTheInteractiveGrant(t *testing.T) {
 
 func read(t *testing.T, path string) string {
 	t.Helper()
-	b, err := os.ReadFile(path) //nolint:gosec // G304: fixed source paths of this repository
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

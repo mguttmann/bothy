@@ -122,8 +122,10 @@ _sleep = time.sleep
 def _get_with_fresh_signature(url: str, headers: dict[str, str], timeout: float) -> bytes:
     """GET `url` and follow its redirects; a refused signed link is fetched again from `url`."""
     for attempt, pause in enumerate((*_RESIGN_PAUSES_S, None), start=1):
+        # Only https addresses: the caller checks the scheme first.
         request = urllib.request.Request(url, headers=headers)  # noqa: S310
         try:
+            # The same checked https address as the request above.
             with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310  # nosec B310
                 data: bytes = resp.read()
             return data
@@ -290,6 +292,7 @@ def github_release(repo: str, tag: str) -> dict[str, Any]:
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
+    # A fixed https URL of the GitHub API.
     with urllib.request.urlopen(req, timeout=_TIMEOUT_S) as resp:  # noqa: S310  # nosec B310
         data: dict[str, Any] = json.load(resp)
     return data

@@ -126,14 +126,14 @@ func TestCheckpointFileTamperIsInvalid(t *testing.T) {
 		t.Fatalf("sink files %v", files)
 	}
 	path := filepath.Join(e.sinkDir, e.instance.String(), files[0])
-	orig, err := os.ReadFile(path) //nolint:gosec // G304: a file of the sink below t.TempDir
+	orig, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dot := slices.Index(orig, '.')
 	changed := slices.Clone(orig)
 	changed[dot+3] ^= 0x01
-	if err := os.WriteFile(path, changed, 0o600); err != nil { //nolint:gosec // G703: a file of the sink below t.TempDir
+	if err := os.WriteFile(path, changed, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, res := e.verify("owner", "{}")
@@ -143,14 +143,14 @@ func TestCheckpointFileTamperIsInvalid(t *testing.T) {
 	}
 
 	// The same file, validly signed by this server, but for another instance.
-	if err := os.WriteFile(path, e.signForeign(t, orig), 0o600); err != nil { //nolint:gosec // G703: a file of the sink below t.TempDir
+	if err := os.WriteFile(path, e.signForeign(t, orig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, res = e.verify("owner", "{}")
 	if res.Ok || reason(res) != "checkpoint_invalid" || broken(res) != seq {
 		t.Fatalf("foreign instance: %+v", res)
 	}
-	if err := os.WriteFile(path, orig, 0o600); err != nil { //nolint:gosec // G703: a file of the sink below t.TempDir
+	if err := os.WriteFile(path, orig, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, res := e.verify("owner", "{}"); !res.Ok {

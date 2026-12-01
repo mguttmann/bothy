@@ -32,8 +32,8 @@ import (
 
 // The paths of the local account operations (M1-39).
 const (
-	passwordLoginPath = "/api/v1/auth/password/login" //nolint:gosec // G101: a path, no credential
-	localCredPath     = "/api/v1/me/local-credential" //nolint:gosec // G101: a path, no credential
+	passwordLoginPath = "/api/v1/auth/password/login"
+	localCredPath     = "/api/v1/me/local-credential"
 )
 
 // testPassword is the password of the local accounts in these tests.

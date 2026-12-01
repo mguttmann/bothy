@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package gosplit cuts a Go file that oapi-codegen wrote into parts that each stay below
-// repo.max_file_kb (docs/spec/23-qualitaet.md; the hook check-added-large-files holds the limit).
+// repo.max_file_kb (docs/spec/23-quality.md; the hook check-added-large-files holds the limit).
 // The generators of api (api/routes/gen for the server, api/restclient/gen for the client) use
 // it. Declarations move byte for byte; every part keeps the header up to the package clause (build
 // constraint, generated-code marker), imports only the packages it uses and is gofmt-formatted.

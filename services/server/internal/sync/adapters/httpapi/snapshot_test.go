@@ -292,7 +292,7 @@ func TestAZP5SnapshotNoForeignChannel(t *testing.T) {
 	seed := uint64(time.Now().UnixNano())
 	t.Logf("seed %d", seed)
 	for n := range worlds {
-		azp5World(t, rand.New(rand.NewPCG(seed, uint64(n)))) //nolint:gosec // G404: reproducible test worlds from the logged seed, no secret.
+		azp5World(t, rand.New(rand.NewPCG(seed, uint64(n))))
 	}
 }
 

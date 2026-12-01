@@ -27,7 +27,7 @@ linters:
   settings:
     forbidigo:
       # Only cmd/bothy-host reads the process environment; the packages get their values from
-      # their callers (docs/spec/02-architecture.md "Konfigurationsladen" item 5, the same rule as
+      # their callers (docs/spec/02-architecture.md "Configuration loading" item 5, the same rule as
       # in the server). Type information resolves renamed imports, so
       # `import e "os"; e.Getenv(...)` is found as well.
       analyze-types: true
@@ -100,6 +100,12 @@ linters:
       # table rows of tests repeat literals on purpose.
       - path: _test\.go$
         linters: [gocognit, goconst]
+      # Like the analysis (sonar.test.inclusions: *_test.go, test/; testdata/ is not
+      # analyzed), gosec checks product code only: tests read fixture paths, start fixed
+      # commands and hold fake credentials on purpose, and an inline exemption for each
+      # buried the exemptions of product code (audit finding config-devex-13).
+      - path: (_test\.go$|^test/|(^|/)testdata/)
+        linters: [gosec]
 
 formatters:
   enable:

@@ -134,7 +134,7 @@ func mkdirOwned(t *testing.T, p, user string) {
 	t.Helper()
 	// The parents stay traversable (0755): a parent of mode 0700 owned by the administrator would
 	// hide the folder from the helper of its owner, and HD7 would drop it as unresolvable.
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { //nolint:gosec // G301: every helper must traverse the parents
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := adminOwned(filepath.Dir(p)); err != nil {

@@ -211,7 +211,7 @@ func (p *Process) prepare(dir string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(src, name), b, 0o600); err != nil { //nolint:gosec // G703: a fixed name in a temp dir of the test
+		if err := os.WriteFile(filepath.Join(src, name), b, 0o600); err != nil {
 			return err
 		}
 	}

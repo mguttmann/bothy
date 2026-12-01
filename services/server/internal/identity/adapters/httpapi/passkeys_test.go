@@ -20,14 +20,14 @@ import (
 
 // The passkey paths of docs/api/openapi.yaml (M1-40).
 const (
-	passkeyBeginPath     = "/api/v1/auth/passkey/begin"    //nolint:gosec // G101: an API path, no secret
-	passkeyCompletePath  = "/api/v1/auth/passkey/complete" //nolint:gosec // G101: an API path, no secret
+	passkeyBeginPath     = "/api/v1/auth/passkey/begin"
+	passkeyCompletePath  = "/api/v1/auth/passkey/complete"
 	enrollBeginPath      = "/api/v1/auth/enroll/begin"
 	enrollCompletePath   = "/api/v1/auth/enroll/complete"
 	registerBeginPath    = "/api/v1/me/passkeys/begin"
 	registerCompletePath = "/api/v1/me/passkeys/complete"
-	stepUpPasskeyPath    = "/api/v1/auth/step-up/passkey" //nolint:gosec // G101: an API path, no secret
-	myCredentialsPath    = "/api/v1/me/credentials"       //nolint:gosec // G101: an API path, no secret
+	stepUpPasskeyPath    = "/api/v1/auth/step-up/passkey"
+	myCredentialsPath    = "/api/v1/me/credentials"
 )
 
 // authenticator is a virtual ES256 platform authenticator at the origin of the test server.

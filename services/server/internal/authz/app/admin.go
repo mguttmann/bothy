@@ -45,7 +45,7 @@ func (c AdminConfig) Limits() domain.GroupLimits {
 	return domain.GroupLimits{NameMaxChars: c.GroupNameMaxChars, DescriptionMaxChars: c.GroupDescriptionMaxChars}
 }
 
-// Cursors encodes and checks the opaque cursors of the lists (06 "Paginierung"); adapters/httpapi
+// Cursors encodes and checks the opaque cursors of the lists (06 "Pagination"); adapters/httpapi
 // implements it with the codec of platform/httpserver.
 type Cursors interface {
 	// Encode returns the cursor of key for list, bound to binding.

@@ -89,12 +89,12 @@ func SetFrontRouting(root, dir string, mode Mode) error {
 	default:
 		return fmt.Errorf("stack: unknown routing mode %q", mode)
 	}
-	b, err := os.ReadFile(filepath.Join(root, frontDir, "routing-"+string(mode)+".conf")) //nolint:gosec // G304: a fixed file of the repository
+	b, err := os.ReadFile(filepath.Join(root, frontDir, "routing-"+string(mode)+".conf"))
 	if err != nil {
 		return err
 	}
 	tmp := filepath.Join(dir, "routing.conf.new")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil { //nolint:gosec // G703: dir is the temp folder of the stack
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(dir, "routing.conf"))

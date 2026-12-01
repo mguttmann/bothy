@@ -3,7 +3,9 @@
 The files in this folder are normative (spec-first, ADR 0013). Server stubs, SDKs and the
 Dart package of the apps are generated from them. Conventions:
 [docs/spec/06-api.md](../spec/06-api.md). To connect an agent of your own through this API, follow
-the guide [Connect your own agent](../guides/connect-agent.md).
+the guide [Connect your own agent](../guides/connect-agent.md). Descriptions in both files cite the
+specification in short forms such as `(08, 6.1)` or `06 section 2`; the
+[reference notation](../../CONTRIBUTING.md#reference-notation-in-comments-and-texts) explains them.
 
 | File | Content |
 |---|---|

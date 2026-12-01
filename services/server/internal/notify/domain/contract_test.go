@@ -37,7 +37,7 @@ func repoRoot(t *testing.T) string {
 func readLines(t *testing.T, rel string) []string {
 	t.Helper()
 	path := filepath.Join(repoRoot(t), filepath.FromSlash(rel))
-	f, err := os.Open(path) //nolint:gosec // G304: a fixed path below the repository root, not input.
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatalf("open %s: %v", rel, err)
 	}

@@ -113,7 +113,7 @@ func ParseDuration(s string) (time.Duration, error) {
 //
 // Errors: a decode error naming the field.
 func LoadProfiles(path string) (*Profiles, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the profiles file of the suite
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

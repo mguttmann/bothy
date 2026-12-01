@@ -73,7 +73,7 @@ func TestComputerMCPEndToEnd(t *testing.T) {
 	events := filepath.Join(tmp, "events.jsonl")
 	env := []string{"DISPLAY=" + display, "PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + tmp}
 	start := func(name string, args ...string) *exec.Cmd {
-		c := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the fixed programs of the test container
+		c := exec.CommandContext(ctx, name, args...)
 		c.Env, c.Stdout, c.Stderr = env, os.Stderr, os.Stderr
 		if err := c.Start(); err != nil {
 			t.Fatalf("start %s: %v", name, err)
@@ -269,7 +269,7 @@ func waitFor(t *testing.T, cond func() bool, what string) {
 }
 
 func hasEvent(path, needle string) bool {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the event file of the fixture app
+	b, err := os.ReadFile(path)
 	return err == nil && bytes.Contains(b, []byte(needle))
 }
 
@@ -313,7 +313,7 @@ func runRunner(ctx context.Context, t *testing.T, dir string, cc *sessiontest.Co
 			if _, err := os.Stat(ans); err == nil {
 				continue
 			}
-			b, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: a request file of the test folder
+			b, err := os.ReadFile(filepath.Join(dir, e.Name()))
 			if err != nil {
 				continue
 			}

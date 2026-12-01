@@ -35,7 +35,7 @@ func golden(t *testing.T, name, got string) {
 		}
 		return
 	}
-	want, err := os.ReadFile(p) //nolint:gosec // a golden file of this package
+	want, err := os.ReadFile(p)
 	if err != nil {
 		t.Fatalf("%v (run go test -update once)", err)
 	}
@@ -276,21 +276,21 @@ func TestSessionUserRemove(t *testing.T) {
 // TestDriveRootDACL builds the DACL of C:\ with default rights (24 2.2 point 6) as binary entries.
 func TestDriveRootDACL(t *testing.T) {
 	sid := func(auth byte, subs ...uint32) []byte {
-		b := []byte{1, byte(len(subs)), 0, 0, 0, 0, 0, auth} //nolint:gosec // small test values
+		b := []byte{1, byte(len(subs)), 0, 0, 0, 0, 0, auth}
 		for _, s := range subs {
-			b = append(b, byte(s), byte(s>>8), byte(s>>16), byte(s>>24)) //nolint:gosec // small test values
+			b = append(b, byte(s), byte(s>>8), byte(s>>16), byte(s>>24))
 		}
 		return b
 	}
 	ace := func(typ, flags byte, mask uint32, s []byte) []byte {
 		size := 8 + len(s)
-		b := []byte{typ, flags, byte(size), byte(size >> 8), byte(mask), byte(mask >> 8), byte(mask >> 16), byte(mask >> 24)} //nolint:gosec // small test values
+		b := []byte{typ, flags, byte(size), byte(size >> 8), byte(mask), byte(mask >> 8), byte(mask >> 16), byte(mask >> 24)}
 		return append(b, s...)
 	}
 	acl := func(aces ...[]byte) []byte {
 		body := bytes.Join(aces, nil)
 		size := 8 + len(body)
-		return append([]byte{2, 0, byte(size), byte(size >> 8), byte(len(aces)), 0, 0, 0}, body...) //nolint:gosec // small test values
+		return append([]byte{2, 0, byte(size), byte(size >> 8), byte(len(aces)), 0, 0, 0}, body...)
 	}
 	system, admins, users, auth := sid(5, 18), sid(5, 32, 544), sid(5, 32, 545), sid(5, 11)
 	entries := [][]byte{

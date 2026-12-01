@@ -153,7 +153,7 @@ type ToolClassCmd struct {
 // Agents is the incoming port of the agent records (M1-51, docs/spec/09-agents.md section 2,
 // docs/spec/10-backend-policy.md section 9). Every method loads its resource, authorizes the
 // caller a with the action of 05 section 4.10 and runs its writes in one unit of work with audit
-// and agent.updated; the six actions with "Rechte" = ja run as a declared rights change, so I1
+// and agent.updated; the six actions with "Permissions" = yes run as a declared rights change, so I1
 // holds after every call. A missing and an invisible agent give the same 404 not_found. Errors
 // are kernel/errs errors; an invariant violation is an *authz.InvariantError (409 i1_violation).
 //

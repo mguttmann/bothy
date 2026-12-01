@@ -212,10 +212,10 @@ func TestClientStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Written under another name and renamed, so a reader never sees half a file.
-	if err := os.WriteFile(out+".tmp", b, 0o600); err != nil { //nolint:gosec // G703: the path make terminal-stack chose
+	if err := os.WriteFile(out+".tmp", b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(out+".tmp", out); err != nil { //nolint:gosec // G703: the path make terminal-stack chose
+	if err := os.Rename(out+".tmp", out); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("client stack ready (mode %q): %s", mode, out)
@@ -241,7 +241,7 @@ func installGenerator(t *testing.T, env *suite.Env, h *stack.Host) {
 	ctx := t.Context()
 	bin := filepath.Join(t.TempDir(), "termgen")
 	pkg := filepath.Join(env.Stack.Root, "services", "server", "test", "terminal", "clientstack", "termgen")
-	build := osexec.CommandContext(ctx, "go", "build", "-trimpath", "-o", bin, ".") //nolint:gosec // G204: fixed program, a path of the test's temp dir
+	build := osexec.CommandContext(ctx, "go", "build", "-trimpath", "-o", bin, ".")
 	build.Dir = pkg
 	build.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+env.Stack.Arch, "CGO_ENABLED=0", "GOTOOLCHAIN=local") //nolint:forbidigo // go needs PATH, HOME and the caches of the machine
 	if out, err := build.CombinedOutput(); err != nil {
@@ -346,7 +346,7 @@ func scanCanary(ctx context.Context, dir string, env *suite.Env, h *stack.Host, 
 		return nil, err
 	}
 	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(export, e.Name())) //nolint:gosec // G304: the copied export in the test's temp dir
+		b, err := os.ReadFile(filepath.Join(export, e.Name()))
 		if err != nil {
 			return nil, err
 		}
@@ -432,7 +432,7 @@ func wait(ctx context.Context, stopFile string) {
 	tick := time.NewTicker(stopPoll)
 	defer tick.Stop()
 	for {
-		if _, err := os.Stat(stopFile); err == nil || !errors.Is(err, os.ErrNotExist) { //nolint:gosec // G703: the path make terminal-stack chose
+		if _, err := os.Stat(stopFile); err == nil || !errors.Is(err, os.ErrNotExist) {
 			return
 		}
 		select {

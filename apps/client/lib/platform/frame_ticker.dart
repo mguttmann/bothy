@@ -10,8 +10,7 @@ import 'package:sync_engine/sync_engine.dart';
 /// frame (04 11.3 item 4).
 final class SchedulerFrameTicker implements FrameTicker {
   /// Creates the ticker; [binding] defaults to the app's binding.
-  SchedulerFrameTicker({SchedulerBinding? binding})
-    : _binding = binding; // ignore: prefer_initializing_formals
+  SchedulerFrameTicker({this._binding});
 
   final SchedulerBinding? _binding;
 

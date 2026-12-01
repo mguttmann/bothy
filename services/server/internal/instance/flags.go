@@ -25,7 +25,7 @@ const (
 
 // FlagDefinition is the registration of one feature flag in code. A flag only switches a function
 // on or off: it never encodes a number, a limit, a security boundary or a secret (16 6.2
-// "Grenze"); no check can see that intent, so review holds it.
+// "Limit"); no check can see that intent, so review holds it.
 type FlagDefinition struct {
 	// Key is the flag key, for example dm.enabled.
 	Key string

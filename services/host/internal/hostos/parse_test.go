@@ -11,8 +11,8 @@ import (
 func posixACL(entries ...[3]uint32) []byte {
 	b := binary.LittleEndian.AppendUint32(nil, 2)
 	for _, e := range entries {
-		b = binary.LittleEndian.AppendUint16(b, uint16(e[0])) //nolint:gosec // small test values
-		b = binary.LittleEndian.AppendUint16(b, uint16(e[1])) //nolint:gosec // small test values
+		b = binary.LittleEndian.AppendUint16(b, uint16(e[0]))
+		b = binary.LittleEndian.AppendUint16(b, uint16(e[1]))
 		b = binary.LittleEndian.AppendUint32(b, e[2])
 	}
 	return b

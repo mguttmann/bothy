@@ -121,7 +121,7 @@ func (h *syncHook) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	time.Sleep(time.Duration(rand.IntN(3000)) * time.Microsecond) //nolint:gosec // test jitter
+	time.Sleep(time.Duration(rand.IntN(3000)) * time.Microsecond)
 	tx, err := pg.Tx(ctx)
 	if err != nil {
 		return err
@@ -194,8 +194,8 @@ func TestCounters_ConcurrentAdvanceGaplessInCommitOrder(t *testing.T) {
 	for w := range workers {
 		wg.Go(func() {
 			for u := range units {
-				k := int64(1 + rand.IntN(5))  //nolint:gosec // test data
-				rollback := rand.IntN(4) == 0 //nolint:gosec // test data
+				k := int64(1 + rand.IntN(5))
+				rollback := rand.IntN(4) == 0
 				err := uow.Do(context.Background(), func(ctx context.Context) error {
 					if err := txn.Store(ctx, countKey, k); err != nil {
 						return err

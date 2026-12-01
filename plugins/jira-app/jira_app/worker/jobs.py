@@ -361,6 +361,7 @@ class JobRunner:
         if project is None:
             d.log.warn("jira.event.skipped", **fields, reason="project_not_configured")
             return
+        # The render runs only when the job sends.
         content = lambda: render_event(event, d.config.jira_base_url, self._render_limits())  # noqa: E731
         mapped = await d.store.thread_of_issue(event.issue_id)
         if mapped is not None and job.progress.get("replaced") is not True:

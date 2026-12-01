@@ -168,7 +168,7 @@ func TestCutDetail(t *testing.T) {
 		}
 	})
 	t.Run("deterministic and bounded on random input", func(t *testing.T) {
-		g := &gen{r: rand.New(rand.NewPCG(11, 13))} //nolint:gosec // a fixed seed makes the property test reproducible
+		g := &gen{r: rand.New(rand.NewPCG(11, 13))}
 		for i := 0; i < 3000; i++ {
 			in := g.detail()
 			limit := 18 + g.r.IntN(120)

@@ -225,6 +225,7 @@ def manifest_digest(registry: str, name: str, reference: str) -> str | None:
         f"http://{registry}/v2/{name}/manifests/{reference}", headers={"Accept": _MANIFEST_TYPES}
     )
     try:
+        # A registry on 127.0.0.1, checked above.
         with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310  # nosec B310
             return "sha256:" + hashlib.sha256(resp.read()).hexdigest()
     except urllib.error.HTTPError as exc:
@@ -854,6 +855,7 @@ def _fetch(url: str) -> bytes:
     """Download a file of the trial download address (127.0.0.1 only)."""
     if not url.startswith("http://127.0.0.1:"):
         raise TrialError(f"refusing a download outside 127.0.0.1: {url}")
+    # 127.0.0.1 only, checked above.
     with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310  # nosec B310
         data: bytes = resp.read()
     return data

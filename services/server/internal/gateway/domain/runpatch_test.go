@@ -170,7 +170,7 @@ func TestMergeOpsProperty(t *testing.T) {
 	t.Run("applier", testPatchApplier)
 	for seed := uint64(1); seed <= 4; seed++ {
 		t.Run(fmt.Sprintf("seed=%d", seed), func(t *testing.T) {
-			rng := rand.New(rand.NewPCG(seed, seed*0x9e3779b97f4a7c15)) //nolint:gosec // a fixed seed makes the property test reproducible
+			rng := rand.New(rand.NewPCG(seed, seed*0x9e3779b97f4a7c15))
 			for iter := range 1000 {
 				start := randomRunDoc(rng)
 				doc := deepCopyJSON(t, start)

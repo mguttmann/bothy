@@ -4,6 +4,8 @@ Reference of the Python SDK `bothy_sdk` (docs/spec/11-extensions.md section 11, 
 `make docs` renders it from the google docstrings of the source with mkdocstrings. Status,
 examples and how to run the tests of the SDK are in
 [sdk/python/README.md](../../sdk/python/README.md).
+References in the docstrings such as `09 4.8` or `M2-34` follow the
+[reference notation](../../CONTRIBUTING.md#reference-notation-in-comments-and-texts).
 
 ## Two layers
 

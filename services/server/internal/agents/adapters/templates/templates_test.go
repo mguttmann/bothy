@@ -35,7 +35,7 @@ func TestCopyEqualsTheShippedTemplates(t *testing.T) {
 				return err
 			}
 			rel, _ := filepath.Rel(source, p)
-			data, err := os.ReadFile(p) //nolint:gosec // a path of the walk below the source folder
+			data, err := os.ReadFile(p)
 			want[filepath.ToSlash(rel)] = data
 			return err
 		})

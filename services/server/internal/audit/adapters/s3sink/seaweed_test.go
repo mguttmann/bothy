@@ -89,7 +89,7 @@ func sharedSeaweed(t *testing.T) *seaweedServer {
 func seaweedImage() (string, error) {
 	_, self, _, _ := runtime.Caller(0)
 	path := filepath.Join(filepath.Dir(self), "..", "..", "..", "files", "adapters", "s3", "seaweed_test.go")
-	src, err := os.ReadFile(path) //nolint:gosec // G304: a fixed file of the repository
+	src, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}

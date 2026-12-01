@@ -128,6 +128,7 @@ HOST_SERVER_URL = "https://api:8443"
 # (stack.ClaudeStartLog); paths inside the host container, not on this machine.
 HOST_BIN_DIR = "/opt/termsuite/bin"
 HOST_SERVICE_BIN = "/opt/bothy-host/bin/bothy-host"
+# A path inside the host container, not on this machine.
 CLAUDE_START_LOG = "/var/tmp/termsuite-claude-starts.log"  # noqa: S108  # nosec B108
 # The files of the hand-over between the seed in the browser container and the runner (in out/,
 # which both mount): the request with the one-time pairing code (mode 0600, removed as soon as it

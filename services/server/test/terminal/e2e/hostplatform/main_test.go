@@ -120,7 +120,7 @@ func frontTimeouts(p suite.Profile) (stack.FrontTimeouts, error) {
 //
 // Errors: a failed build with the last part of its output (build messages, no data of a run).
 func buildBundle(ctx context.Context, root, out, arch string) error {
-	cmd := exec.CommandContext(ctx, "make", "-C", "services/host", "platform-bundle", "OUT="+out, "GOOS=linux", "GOARCH="+arch) //nolint:gosec // G204: fixed program, arguments of the suite
+	cmd := exec.CommandContext(ctx, "make", "-C", "services/host", "platform-bundle", "OUT="+out, "GOOS=linux", "GOARCH="+arch)
 	cmd.Dir = root
 	cmd.Env = os.Environ() //nolint:forbidigo // go needs PATH, HOME and the caches of the machine
 	if b, err := cmd.CombinedOutput(); err != nil {

@@ -42,7 +42,7 @@ DOCKERIGNORE = ROOT / "services" / "server" / "Dockerfile.dockerignore"
 # The headless modules run in the browser image with their directory on sys.path; the pure
 # helpers of admin_suites are tested here the same way.
 sys.path.insert(0, str(ROOT / "tools" / "console-e2e" / "headless"))
-import admin_suites as admin  # noqa: E402
+import admin_suites as admin  # noqa: E402 - imported after the sys.path entry above
 import grafana_suites as graf  # noqa: E402
 import terminal_suites as term  # noqa: E402
 

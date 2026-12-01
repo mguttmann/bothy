@@ -177,15 +177,15 @@ func TestRecordingsCurrent(t *testing.T) {
 	want := generateRecording(t)
 	path := recordingPath("go")
 	if os.Getenv("UPDATE_RECORDINGS") == "1" {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: test data directory of the repository
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, want, 0o644); err != nil { //nolint:gosec // G306: test data in the repository, read by everyone
+		if err := os.WriteFile(path, want, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	got, err := os.ReadFile(path) //nolint:gosec // G304: a fixed path of the repository's test data
+	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("%v; run make -C services/host recordings", err)
 	}

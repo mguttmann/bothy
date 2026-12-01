@@ -196,7 +196,7 @@ func (e *env) rotateKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: the directory needs the search bit; owner only
+	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(dir, fi.Mode().Perm()) }()

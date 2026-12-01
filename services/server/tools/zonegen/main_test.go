@@ -25,7 +25,7 @@ func writeUpdateBash(t *testing.T, dir, data string) {
 func TestNamesAndRender(t *testing.T) {
 	dir := t.TempDir()
 	zp := filepath.Join(dir, "z.zip")
-	f, err := os.Create(zp) //nolint:gosec // G304: a file in the test's own temporary directory
+	f, err := os.Create(zp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestNamesAndRender(t *testing.T) {
 	if code := run([]string{"-zip", zp, "-out", out}, &stderr); code != 0 {
 		t.Fatalf("run = %d: %s", code, stderr.String())
 	}
-	if src, err := os.ReadFile(out); err != nil || !strings.Contains(string(src), `const ZoneDataVersion = "2099a"`) { //nolint:gosec // G304: the test's own temporary directory
+	if src, err := os.ReadFile(out); err != nil || !strings.Contains(string(src), `const ZoneDataVersion = "2099a"`) {
 		t.Fatalf("written file: %v\n%s", err, src)
 	}
 	if code := run(nil, &stderr); code != 2 {
@@ -75,7 +75,7 @@ func TestDefaultZipFromGOROOT(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "lib", "time"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Create(filepath.Join(root, "lib", "time", "zoneinfo.zip")) //nolint:gosec // G304: the test's own temporary directory
+	f, err := os.Create(filepath.Join(root, "lib", "time", "zoneinfo.zip"))
 	if err != nil {
 		t.Fatal(err)
 	}

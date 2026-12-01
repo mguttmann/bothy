@@ -74,7 +74,7 @@ func TestFracindexValid(t *testing.T) {
 // valid; repeated inserts at the end and the start keep short keys.
 func TestFracindexProperties(t *testing.T) {
 	t.Parallel()
-	r := rand.New(rand.NewPCG(52, 1)) //nolint:gosec // G404: reproducible test data from a fixed seed, not security
+	r := rand.New(rand.NewPCG(52, 1))
 	keys := []string{"a0"}
 	for range 2000 {
 		i := r.IntN(len(keys) + 1)

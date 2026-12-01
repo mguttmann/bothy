@@ -66,7 +66,7 @@ const (
 const serverVerifierContext = "oidc-pkce-verifier:"
 
 // Hash returns HMAC-SHA-256 with pepper over context, a 0x00 byte and value. The stores keep only
-// this hash of state, nonce and login_code (03 Grundsatz 9).
+// this hash of state, nonce and login_code (03 principle 9).
 func Hash(pepper []byte, context, value string) []byte {
 	m := hmac.New(sha256.New, pepper)
 	m.Write([]byte(context))

@@ -99,7 +99,7 @@ func (c *Client) GatewayResume(ctx context.Context, sessionID string, cursor int
 	g := &GatewayConn{Hello: ws.Hello(), c: c, ws: ws, frames: make(chan Frame, frameBuffer), done: make(chan struct{}), stop: make(chan struct{})}
 	g.Ready.GatewaySessionId = resumed.GatewaySessionId
 	g.lastSeq.Store(resumed.HeadSeq)
-	go g.read() //nolint:gosec // G118: the reader lives as long as the connection, not as ctx
+	go g.read()
 	go g.heartbeat(time.Duration(ws.Hello().HeartbeatIntervalMs) * time.Millisecond)
 	return g, nil
 }
@@ -133,7 +133,7 @@ func (c *Client) gateway(ctx context.Context, cursor *int64, header http.Header)
 	}
 	g := &GatewayConn{Hello: ws.Hello(), Ready: ready, c: c, ws: ws, frames: make(chan Frame, frameBuffer), done: make(chan struct{}), stop: make(chan struct{})}
 	g.lastSeq.Store(ready.HeadSeq)
-	go g.read() //nolint:gosec // G118: the reader lives as long as the connection, not as ctx
+	go g.read()
 	go g.heartbeat(time.Duration(ws.Hello().HeartbeatIntervalMs) * time.Millisecond)
 	return g, nil
 }

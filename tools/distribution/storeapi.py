@@ -102,6 +102,7 @@ def urllib_http(method: str, url: str, headers: Mapping[str, str], body: bytes |
         )
     ):
         raise StepError(f"refusing a request to {url}")
+    # Only the store APIs, checked above.
     request = urllib.request.Request(url, data=body, method=method, headers=dict(headers))  # noqa: S310
     try:
         with urllib.request.urlopen(request, timeout=600) as resp:  # noqa: S310  # nosec B310

@@ -48,7 +48,7 @@ type Sidecar struct {
 // Errors: a failed build with its output.
 func BuildSidecar(ctx context.Context, root, dir string) (string, error) {
 	bin := filepath.Join(dir, "noisedevice")
-	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-o", bin, "./test/noisedevice") //nolint:gosec // G204: fixed program, the output path of the suite
+	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-o", bin, "./test/noisedevice")
 	cmd.Dir = filepath.Join(root, "services", "host")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOTOOLCHAIN=local") //nolint:forbidigo // go needs PATH, HOME and the caches of the machine
 	if out, err := cmd.CombinedOutput(); err != nil {

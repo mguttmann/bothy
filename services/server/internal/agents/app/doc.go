@@ -4,7 +4,7 @@
 // Agents in docs/spec/06-api.md section 16. Each loads its resource, calls authorize with the
 // action of docs/spec/05-actions.md section 4.10, runs its writes in one unit of work of
 // kernel/txn with the allow audit entry and agent.updated, and declares the rights change where
-// the column "Rechte" says ja, so the rights hook of authz raises permission_version and checks
+// the column "Permissions" says yes, so the rights hook of authz raises permission_version and checks
 // I1 before the commit. The outgoing ports are Store (the table agents), Cursors and the ports of
 // identity (PrincipalWriter, Directory, the token revocation).
 //

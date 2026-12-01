@@ -43,7 +43,7 @@ func TestOSOps(t *testing.T) {
 	if err := ops.Copy(f, filepath.Join(p, "bin"), 0o755, "tester"); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(p, "bin")); string(b) != "x" { //nolint:gosec // the file of this test
+	if b, _ := os.ReadFile(filepath.Join(p, "bin")); string(b) != "x" {
 		t.Error("copy content")
 	}
 	if err := ops.Chmod(p, 0o711, ""); err != nil {

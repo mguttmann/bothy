@@ -43,7 +43,7 @@ func ValidateDeclaration(d Declaration) error {
 	return nil
 }
 
-// Same reports the same declaration (06 section 2 "Ohne Wirkung").
+// Same reports the same declaration (06 section 2 "No effect").
 func (d Declaration) Same(o Declaration) bool { return d == o }
 
 // EndsForeignSessions reports a change from before to after that ends the sessions of everybody

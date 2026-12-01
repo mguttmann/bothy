@@ -3,7 +3,7 @@
 // Package webauthn is the WebAuthn adapter of the identity module (M1-40): Verifier implements
 // app.PasskeyVerifier with go-webauthn (github.com/go-webauthn/webauthn, BSD-3-Clause, pinned in
 // go.mod). It is the only package that imports the library (docs/spec/02-architecture.md
-// "Schichten im Modul"). The relying party comes from the configuration
+// "Layers within a module"). The relying party comes from the configuration
 // (domain.ResolveRelyingParty); userVerification = required, residentKey = preferred,
 // attestation = none and the algorithms ES256, EdDSA and RS256 are fixed here
 // (docs/spec/08-identity.md "2.5"). The adapter keeps no ceremony state: the use cases store

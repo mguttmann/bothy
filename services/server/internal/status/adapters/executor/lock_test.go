@@ -60,7 +60,7 @@ esac`)
 
 // read returns the content of path, "" when it cannot be read.
 func read(path string) string {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: a path of t.TempDir.
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}

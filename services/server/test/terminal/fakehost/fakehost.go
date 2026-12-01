@@ -721,7 +721,7 @@ func (h *Host) DialData(ctx context.Context, session ids.ID) (*DataConn, error) 
 	}
 	dc := &DataConn{Session: session, Hello: env.D, ws: ws, h: h, done: make(chan struct{})}
 	dc.cond = gosync.NewCond(&dc.mu)
-	go dc.read() //nolint:gosec // G118: the reader lives as long as the connection, not as ctx
+	go dc.read()
 	h.mu.Lock()
 	h.data[session] = dc
 	h.cond.Broadcast()
@@ -928,7 +928,7 @@ func DialDevice(t testing.TB, ctx context.Context, baseURL, publicURL string, se
 		return nil, status, err
 	}
 	dev.Hello = env.D
-	go dev.read() //nolint:gosec // G118: the reader lives as long as the connection, not as ctx
+	go dev.read()
 	t.Cleanup(func() { _ = ws.CloseNow() })
 	switch {
 	case dp.Silent:

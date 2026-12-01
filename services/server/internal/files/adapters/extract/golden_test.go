@@ -77,7 +77,7 @@ func TestExtractorGolden(t *testing.T) {
 		}
 		got := hex.EncodeToString(h.Sum(nil))
 		path := filepath.Join("testdata", "golden", name+".txt")
-		raw, err := os.ReadFile(path) //nolint:gosec // G304: a fixed test path
+		raw, err := os.ReadFile(path)
 		var goldVersion, goldHash string
 		if err == nil {
 			_, _ = fmt.Sscanf(string(raw), "version %s\nsha256 %s\n", &goldVersion, &goldHash)

@@ -63,7 +63,7 @@ func TestLoginEnvAndMkdir(t *testing.T) {
 		{"#!/bin/sh\necho nothing\n", false, true, ""},
 		{"#!/bin/sh\nexit 3\n", false, true, ""},
 	} {
-		if err := os.WriteFile(shell, []byte(tc.script), 0o700); err != nil { //nolint:gosec // a shell script of the test must be executable
+		if err := os.WriteFile(shell, []byte(tc.script), 0o700); err != nil {
 			t.Fatal(err)
 		}
 		got, cd, err := LoginEnv(hostos.ExecRunner{}, hostos.Account{Name: "bothy-s-alex", Home: dir, Shell: shell})(context.Background(), 30*time.Second)

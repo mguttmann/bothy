@@ -28,6 +28,7 @@ QUIET_LOGGERS = ("httpx", "httpcore", "websockets")
 class JsonLineFormatter(logging.Formatter):
     """Format a record as one JSON object with ``ts``, ``level`` and ``logger``."""
 
+    # Logging.Formatter documents it.
     def format(self, record: logging.LogRecord) -> str:  # noqa: D102
         stamp = datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds")
         line: dict[str, object] = {

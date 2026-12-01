@@ -78,7 +78,7 @@ type indexedEntry struct {
 
 func readGzip(t *testing.T, name string) []byte {
 	t.Helper()
-	f, err := os.Open(filepath.Join(testdataDir, "vectors", name)) //nolint:gosec // G304: a fixed file of the repository's test data
+	f, err := os.Open(filepath.Join(testdataDir, "vectors", name))
 	if err != nil {
 		t.Fatal(err)
 	}

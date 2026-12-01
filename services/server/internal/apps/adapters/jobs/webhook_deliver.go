@@ -2,7 +2,7 @@
 
 // Package jobs is the adapter of the apps module to platform/jobs (M2-26): the job
 // apps.webhook_deliver on the queue delivery, which runs one delivery attempt of a subscription
-// (docs/spec/02-architecture.md "Job-Katalog"), and the DeliveryScheduler of the use cases over
+// (docs/spec/02-architecture.md "Job catalogue"), and the DeliveryScheduler of the use cases over
 // jobs.Inserter.InsertTx.
 //
 // Example:
@@ -27,7 +27,7 @@ import (
 // KindWebhookDeliver is the kind of the job.
 const KindWebhookDeliver = "apps.webhook_deliver"
 
-// WebhookDeliver are the arguments of the job: only the subscription (02 "Einsatz": IDs only).
+// WebhookDeliver are the arguments of the job: only the subscription (02 "Usage": IDs only).
 type WebhookDeliver struct {
 	SubscriptionID ids.ID `json:"subscription_id"`
 }

@@ -72,7 +72,6 @@ func dockerCtx(ctx context.Context, t *testing.T, args ...string) (stdout, stder
 	t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
 	defer cancel()
-	//nolint:gosec // G204: the arguments are the image under test and fixed flags; running Docker is the test.
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
@@ -269,7 +268,7 @@ func secretsWith(t *testing.T, source string) string {
 	t.Cleanup(func() {
 		_ = filepath.WalkDir(target, func(path string, d os.DirEntry, err error) error {
 			if err == nil && d.IsDir() {
-				_ = os.Chmod(path, 0o700) //nolint:gosec // G302: the directory must be removable.
+				_ = os.Chmod(path, 0o700)
 			}
 			return nil
 		})
@@ -429,14 +428,14 @@ func TestArchiveBackupRestoreVerify(t *testing.T) {
 // copyFile copies one file, creating the parent directories.
 func copyFile(t *testing.T, from, to string) {
 	t.Helper()
-	raw, err := os.ReadFile(from) //nolint:gosec // G304: paths from t.TempDir
+	raw, err := os.ReadFile(from)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil { //nolint:gosec // G301: the copy container reads it.
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(to, raw, 0o644); err != nil { //nolint:gosec // G306: the copy container reads it.
+	if err := os.WriteFile(to, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -607,7 +606,7 @@ func TestMultiArchArchive(t *testing.T) {
 // readOCIArchive returns the regular files of the OCI archive at path by name.
 func readOCIArchive(t *testing.T, path string) map[string][]byte {
 	t.Helper()
-	f, err := os.Open(path) //nolint:gosec // path from make postgres-image-test
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatalf("open the OCI archive: %v (run make postgres-image)", err)
 	}

@@ -39,7 +39,7 @@ const (
 	linkCompletePath = "/api/v1/me/identities/complete"
 	appRedirect      = "http://127.0.0.1:4711/callback"
 	clientID         = "chat"
-	clientSecretRef  = "env:BOTHY_IDP_TEST" //nolint:gosec // G101: a secret reference, no secret
+	clientSecretRef  = "env:BOTHY_IDP_TEST"
 )
 
 // fakeSecrets is the secret source of the OIDC world: one generated client secret.

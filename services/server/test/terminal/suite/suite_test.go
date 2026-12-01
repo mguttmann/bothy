@@ -152,7 +152,7 @@ func TestScenarioFiles_NoSecretsAndWhiteLabel(t *testing.T) {
 	repo := mustRepo(t)
 	people := []string{"owner", "alex", "sam", "robin"}
 	for _, f := range scenarioFiles(t, repo) {
-		b, err := os.ReadFile(f) //nolint:gosec // G304: a scenario file of the suite
+		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}

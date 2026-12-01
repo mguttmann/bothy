@@ -139,7 +139,7 @@ func interactive() {
 }
 
 func appendLog(line string) {
-	f, err := os.OpenFile(startLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666) //nolint:gosec // the log of the test, shared by all session users
+	f, err := os.OpenFile(startLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
 	if err != nil {
 		return
 	}
@@ -151,7 +151,7 @@ func logStart() {
 	if startLog == "" {
 		return
 	}
-	f, err := os.OpenFile(startLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666) //nolint:gosec // the log of the test, shared by all session users
+	f, err := os.OpenFile(startLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
 	if err != nil {
 		return
 	}

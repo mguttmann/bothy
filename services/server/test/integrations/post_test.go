@@ -191,7 +191,7 @@ func TestPostIncomingWebhook_OrderOfChecks(t *testing.T) {
 		"ratelimit.rl.webhook_in.per_minute": "1", "ratelimit.rl.webhook_in.burst": "8",
 	}})
 	k := h.create(h.tracker, h.eskalation, "")
-	wrong := hook{id: k.id, token: "bothy_whi_wrong"} //nolint:gosec // G101: a malformed token, no secret
+	wrong := hook{id: k.id, token: "bothy_whi_wrong"}
 	big := native(strings.Repeat("x", 4096))
 	if r := h.postPath(wrong, big); r.status != http.StatusNotFound {
 		t.Fatalf("wrong token, big body: %d %s", r.status, r.body)

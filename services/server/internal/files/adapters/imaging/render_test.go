@@ -369,7 +369,7 @@ func cmykEntropy() []byte {
 				diff = 8 * (s - 128)
 			}
 			cat, bits := dcCategory(diff)
-			w.write(uint32(cat), cmykDCCodeLen) //nolint:gosec // G115: a category is at most 11
+			w.write(uint32(cat), cmykDCCodeLen)
 			w.write(bits, uint(cat))
 			w.write(0, 1) // end of block
 		}
@@ -387,7 +387,7 @@ func dcCategory(diff int) (int, uint32) {
 	if diff < 0 {
 		diff += 1<<cat - 1
 	}
-	return cat, uint32(diff) //nolint:gosec // G115: diff is between 0 and 2^11
+	return cat, uint32(diff)
 }
 
 // jpegBitWriter packs bits MSB first and stuffs a zero byte after every 0xFF (T.81 F.1.2.3).
@@ -410,7 +410,7 @@ func (w *jpegBitWriter) write(v uint32, n uint) {
 
 // emit writes the full byte of the accumulator.
 func (w *jpegBitWriter) emit() {
-	b := byte(w.acc) //nolint:gosec // G115: the accumulator holds eight bits
+	b := byte(w.acc)
 	w.out = append(w.out, b)
 	if b == 0xFF {
 		w.out = append(w.out, 0)

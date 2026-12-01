@@ -107,7 +107,7 @@ func repoRoot(t *testing.T) string {
 func chapter06Codes(t *testing.T) ([]Code, map[Code]int) {
 	t.Helper()
 	path := filepath.Join(repoRoot(t), "docs", "spec", "06-api.md")
-	data, err := os.ReadFile(path) //nolint:gosec // G304: path is built from the repository root found above, not from input.
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}

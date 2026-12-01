@@ -13,7 +13,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # Every interface text of the components (docs/spec/15-client-architektur.md 3.1).
+  # Every interface text of the components (docs/spec/15-client-architecture.md 3.1).
   l10n:
     path: ../l10n
   # Parses message Markdown into an AST; the components build their own widgets from it and

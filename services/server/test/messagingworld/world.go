@@ -4,7 +4,7 @@
 // (M1-58): PostgreSQL 18 through pgtest with the real chat, messaging, identity, authz, audit and
 // sync modules behind the HTTP chain with response validation, a fake clock, test subscribers of
 // MessagePosted and MessageDeleted and the helpers of the tests of the briefs. Only tests import it; it lives under services/server/test (test code, 02
-// "Code-Layout"). Each test package calls pgtest.Main in its TestMain.
+// "Code layout"). Each test package calls pgtest.Main in its TestMain.
 package messagingworld
 
 import (

@@ -394,7 +394,7 @@ func (s *Service) payloadFits(cur ComponentRow, card messaging.TriggerMessage, v
 	return nil
 }
 
-// applySingleUse writes the single-use rule (03 "Einmal-Regel je Nachricht", design note 10 g): the
+// applySingleUse writes the single-use rule (03 "Single-use rule per message", design note 10 g): the
 // chosen single_use component becomes used with used_by and used_at, every other locked active row
 // disabled, each with version + 1; a component without single_use stays unchanged (ruling
 // D-M2-15-13). It reports whether a row changed.

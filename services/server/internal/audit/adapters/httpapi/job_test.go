@@ -48,7 +48,7 @@ func (e *env) checkpointRows() ([]int64, int) {
 // payloadOf decodes the payload of the sink file name into its members.
 func (e *env) payloadOf(name string) (map[string]any, []byte) {
 	e.t.Helper()
-	raw, err := os.ReadFile(filepath.Join(e.sinkDir, e.instance.String(), name)) //nolint:gosec // G304: a file of the sink below t.TempDir
+	raw, err := os.ReadFile(filepath.Join(e.sinkDir, e.instance.String(), name))
 	if err != nil {
 		e.t.Fatal(err)
 	}

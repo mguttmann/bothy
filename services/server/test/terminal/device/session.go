@@ -179,7 +179,7 @@ func (c *Conn) startReader() {
 			case f[0] == FrameReplayEnd:
 				c.replayEnd++
 			case f[0] == FrameExit && len(f) == 5:
-				code := int32(binary.BigEndian.Uint32(f[1:])) //nolint:gosec // G115: two's complement is the wire format
+				code := int32(binary.BigEndian.Uint32(f[1:]))
 				c.exit = &code
 			}
 			c.cond.Broadcast()

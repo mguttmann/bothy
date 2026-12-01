@@ -166,10 +166,9 @@ final class AppleShare {
   /// app unless given.
   AppleShare({
     required this.host,
-    Clock clock = const SystemClock(),
+    this._clock = const SystemClock(),
     void Function(String line)? log,
-  }) : _clock = clock, // ignore: prefer_initializing_formals
-       _log = log ?? _developerLog;
+  }) : _log = log ?? _developerLog;
 
   /// The runner's side: the shared keychain, the App Group values and the share inbox.
   final ShareAppleHostApi host;

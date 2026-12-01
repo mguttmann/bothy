@@ -19,13 +19,13 @@ func TestBinaryOverStdio(t *testing.T) {
 	}
 	bin := filepath.Join(t.TempDir(), "noisedevice")
 	t.Setenv("CGO_ENABLED", "0")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".") //nolint:gosec // G204: fixed arguments
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	in := `{"op":"start","host_static":"` + enc(make([]byte, 32)) + `","session_id":"` + testSessionID + `","host_id":"` + testHostID + `"}` + "\n" +
 		`{"op":"seal","frame":"AQ"}` + "\n"
-	cmd := exec.CommandContext(t.Context(), bin) //nolint:gosec // G204: the binary this test built
+	cmd := exec.CommandContext(t.Context(), bin)
 	cmd.Stdin = strings.NewReader(in)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

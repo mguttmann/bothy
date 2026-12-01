@@ -66,7 +66,7 @@ var configRow = regexp.MustCompile("^\\| `([a-z0-9_]+(?:\\.[a-z0-9_]+)+)` \\|")
 
 // ConfigKeys returns the keys of the tables of docs/operations/configuration.md.
 func ConfigKeys(root string) (map[string]bool, error) {
-	b, err := os.ReadFile(filepath.Join(root, "docs", "operations", "configuration.md")) //nolint:gosec // G304: a fixed file of the repository
+	b, err := os.ReadFile(filepath.Join(root, "docs", "operations", "configuration.md"))
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ type Operation struct {
 
 // Operations returns the operations of docs/api/openapi.yaml by operationId.
 func Operations(root string) (map[string]Operation, error) {
-	b, err := os.ReadFile(filepath.Join(root, "docs", "api", "openapi.yaml")) //nolint:gosec // G304: a fixed file of the repository
+	b, err := os.ReadFile(filepath.Join(root, "docs", "api", "openapi.yaml"))
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func Operations(root string) (map[string]Operation, error) {
 //
 // Errors: a missing value or a disagreement.
 func MultiNodeClusterMode(root string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(root, "infra", "compose", "compose.multi-node.yaml")) //nolint:gosec // G304: a fixed file of the repository
+	b, err := os.ReadFile(filepath.Join(root, "infra", "compose", "compose.multi-node.yaml"))
 	if err != nil {
 		return "", err
 	}

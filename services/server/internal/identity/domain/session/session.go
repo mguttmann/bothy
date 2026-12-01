@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package session holds the pure rules of sessions, refresh families and access tokens of the
-// identity module (docs/spec/08-identity.md "7. Token-Modell", docs/spec/03-data-model.md
+// identity module (docs/spec/08-identity.md "7. Token model", docs/spec/03-data-model.md
 // tables auth_sessions, refresh_token_families and refresh_tokens): the rotation decision of a
 // refresh token, the claims of an access token with their validity capped at the session end, the
 // refresh token itself (256 random bits) and its HMAC hash. It reads no clock and no database.

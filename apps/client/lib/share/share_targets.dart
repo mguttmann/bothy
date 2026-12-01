@@ -87,10 +87,7 @@ final class ShareTargetSource {
   /// version rule), so its title can name a recent target: the sync engine stores a message
   /// without its thread. Without it, or when the thread cannot be loaded, the target is left
   /// out; a thread that failed is not asked for again by this source.
-  ShareTargetSource(
-    this._db, {
-    Future<void> Function(ThreadId thread)? loadThread,
-  }) : _loadThread = loadThread; // ignore: prefer_initializing_formals
+  ShareTargetSource(this._db, {this._loadThread});
 
   final LocalDatabase _db;
   final Future<void> Function(ThreadId thread)? _loadThread;

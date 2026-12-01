@@ -59,7 +59,7 @@ type CommandFacts struct {
 	ActiveRun     bool
 }
 
-// extraResourceKinds are resource kinds an action takes besides the column "Ressource" of 05:
+// extraResourceKinds are resource kinds an action takes besides the column "Resource" of 05:
 // command.read on a single command (getCommand, updateCommand, removeCommand, the items of
 // listChannelCommands and the receive check of command.changed), whose visibility rule decides
 // (brief M2-16 design note 8 d; docs/DECISIONS.md D-M2-16-8).

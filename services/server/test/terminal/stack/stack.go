@@ -185,7 +185,7 @@ func (s *Stack) prepare(o Options) error {
 		}
 	}
 	// The front runs as the uid of the test process and must read its folder.
-	if err := os.Chmod(s.frontDir, 0o700); err != nil { //nolint:gosec // G302: only the test user reads it
+	if err := os.Chmod(s.frontDir, 0o700); err != nil {
 		return err
 	}
 	var err error
@@ -363,7 +363,7 @@ func (s *Stack) CopyFrom(ctx context.Context, svc, path, dst string) error {
 		return err
 	}
 	if info.IsDir() {
-		return os.Chmod(dst, 0o700) //nolint:gosec // G302: a folder of the test's temp dir, only for the test user
+		return os.Chmod(dst, 0o700)
 	}
 	return os.Chmod(dst, 0o600)
 }

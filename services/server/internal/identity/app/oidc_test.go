@@ -35,7 +35,7 @@ import (
 const completeURL = loginURL + "/api/v1/auth/oidc/complete"
 
 // oidcSecretRef is the secret reference of the test provider.
-const oidcSecretRef = "env:BOTHY_IDP_APP" //nolint:gosec // G101: a reference, no secret
+const oidcSecretRef = "env:BOTHY_IDP_APP"
 
 // secretMap is a secret source over a map.
 type secretMap map[string][]byte

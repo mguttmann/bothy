@@ -86,7 +86,7 @@ func NormalizePairingCode(in string, chars int) (string, bool) {
 }
 
 // PairingCodeHash returns device_pairings.pairing_code_hash of a canonical code:
-// HMAC-SHA-256(key = pepper, msg = "pairing-code/v1" || 0x00 || canonical) (03 Grundsatz 9).
+// HMAC-SHA-256(key = pepper, msg = "pairing-code/v1" || 0x00 || canonical) (03 principle 9).
 func PairingCodeHash(pepper []byte, canonical string) []byte {
 	m := hmac.New(sha256.New, pepper)
 	m.Write([]byte(pairingHashContext))

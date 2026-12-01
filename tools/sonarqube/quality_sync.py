@@ -215,10 +215,12 @@ class Client:
 
     def _get(self, path: str, params: dict[str, str], send_organization: bool) -> bytes:
         query = urllib.parse.urlencode(self._params(params, send_organization))
+        # The client accepts only http and https URLs.
         return self._send(urllib.request.Request(f"{self._url}/{path}?{query}"))  # noqa: S310
 
     def _post(self, path: str, params: dict[str, str], send_organization: bool) -> None:
         data = urllib.parse.urlencode(self._params(params, send_organization)).encode()
+        # The client accepts only http and https URLs.
         req = urllib.request.Request(f"{self._url}/{path}", data=data, method="POST")  # noqa: S310
         self._send(req)
 
@@ -256,6 +258,7 @@ class Client:
         body = ("".join(parts) + f"--{boundary}--\r\n").encode()
         query = urllib.parse.urlencode(self._params({}))
         url = f"{self._url}/{path}?{query}"
+        # The client accepts only http and https URLs.
         req = urllib.request.Request(url, data=body, method="POST")  # noqa: S310
         req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
         self._send(req)

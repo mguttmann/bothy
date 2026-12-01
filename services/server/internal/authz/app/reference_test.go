@@ -503,7 +503,7 @@ func (m *refWorld) addGrant() {
 	if g.ex {
 		caps = append(caps, domain.CapExport)
 	}
-	_ = m.fStore.InsertGrant(context.Background(), domain.Grant{ID: g.id, Subject: sub, Target: tg, Level: domain.Level(g.level), //nolint:gosec // G115: g.level is 1 to 3
+	_ = m.fStore.InsertGrant(context.Background(), domain.Grant{ID: g.id, Subject: sub, Target: tg, Level: domain.Level(g.level),
 		Caps: domain.CapsOf(caps...), ExpiresAt: g.expires, GrantedAt: m.now})
 }
 
@@ -547,7 +547,7 @@ func (m *refWorld) randomHolder() ids.ID {
 
 func newRefWorld(t *testing.T, seed uint64) *refWorld {
 	t.Helper()
-	rnd := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)) //nolint:gosec // G404: a reproducible test world needs a seeded generator
+	rnd := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 	m := &refWorld{rnd: rnd, now: worldStart, groups: map[ids.ID]bool{},
 		clk: clock.NewFake(worldStart), fPrincipal: fake.NewPrincipals(), fStructure: fake.NewStructure(),
 		fCreds: fake.NewCredentials(), fStore: fake.NewStore(), fVersions: &fake.Versions{}, fHosts: fake.NewHosts()}

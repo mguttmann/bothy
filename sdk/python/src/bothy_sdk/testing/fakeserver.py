@@ -1343,6 +1343,7 @@ class FakeServer:
         queue = self._faults.get(operation_id)
         return queue.popleft() if queue else None
 
+    # One dispatch over all routes of the fake.
     async def _http(self, request: web.Request) -> web.StreamResponse:  # noqa: PLR0912
         path = request.rel_url.raw_path
         method = request.method

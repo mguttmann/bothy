@@ -79,7 +79,7 @@ func (d *Docker) env() []string {
 // run calls docker with args and extra environment entries, stdin from in (nil for none). It
 // returns stdout, stderr and the exit code; err is set only when docker could not run at all.
 func (d *Docker) run(ctx context.Context, in io.Reader, extra []string, args ...string) (result, error) {
-	cmd := exec.CommandContext(ctx, d.bin(), args...) //nolint:gosec // G204: the arguments are built by the suite, never from input
+	cmd := exec.CommandContext(ctx, d.bin(), args...)
 	cmd.Env = append(append([]string{}, d.env()...), extra...)
 	cmd.Dir = d.Dir
 	var stdout, stderr bytes.Buffer

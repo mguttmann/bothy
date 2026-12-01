@@ -88,7 +88,7 @@ func DeviceRevokeReasonFor(actorID, deviceUserID ids.ID) DeviceRevokeReason {
 
 // DisableTransition decides user.disable for a principal in status s (08 section 11): active and
 // pending become disabled (change true); a disabled principal stays as it is (change false, a call
-// without effect, 06 section 2 "Ohne Wirkung").
+// without effect, 06 section 2 "No effect").
 //
 // Errors: invalid_state_transition for deleted and any other status.
 func DisableTransition(s Status) (change bool, err error) {

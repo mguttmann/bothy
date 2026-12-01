@@ -15,7 +15,7 @@ func fakeLoginctlScript(t *testing.T, dir, name, uid string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
 	script := "#!/bin/sh\ncase \"$1\" in\nshow-seat) echo ActiveSession=c2 ;;\nshow-session) echo User=" + uid + " ;;\nesac\n"
-	if err := os.WriteFile(path, []byte(script), 0o700); err != nil { //nolint:gosec // an executable test double
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return path

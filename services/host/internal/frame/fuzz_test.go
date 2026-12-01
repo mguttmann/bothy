@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// FuzzDecode is the fuzzing of the frame parser that docs/PLAN.md section 5 ("Sicherheit")
+// FuzzDecode is the fuzzing of the frame parser that docs/PLAN.md section 5 ("Security")
 // asks for: arbitrary input from either sender gives a frame or one of the sentinel errors,
 // never a panic, and a decoded frame encodes back to exactly the input.
 func FuzzDecode(f *testing.F) {

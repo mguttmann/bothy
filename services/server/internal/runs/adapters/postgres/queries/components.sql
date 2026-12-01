@@ -26,7 +26,7 @@ SELECT * FROM message_components WHERE id = sqlc.arg(id);
 SELECT * FROM message_components WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: LockSingleUseGroup :many
--- The statement of 03 "Einmal-Regel je Nachricht": the active single_use components of one
+-- The statement of 03 "Single-use rule per message": the active single_use components of one
 -- message in ascending id, so two concurrent clicks serialize on the same rows in the same order.
 SELECT * FROM message_components
 WHERE message_id = sqlc.arg(message_id) AND single_use AND state = 'active'

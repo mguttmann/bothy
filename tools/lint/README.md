@@ -3,6 +3,14 @@
 Repository linters that hold a rule of the specification over source files. Gate: `make
 sql-visibility`, part of `make gates`.
 
+## `suppression_reasons.py`
+
+Every Python `# noqa` lists its rule codes and every Dart `// ignore` names its rule, and each
+says why: text after the rules on the same line (`# noqa: S310 - a constant https URL`), a
+comment line directly above, or, for a block of lines with the same suppression and no blank
+line between, the reason of the first. Go holds the same rule with nolintlint
+(`require-explanation`). Generated code is skipped. Gate: `make lint`.
+
 ## `sql_visibility.py` (AZ-P12)
 
 07 "Query pattern" rule 1: every query over content, threads, channels, spaces, runs, files or

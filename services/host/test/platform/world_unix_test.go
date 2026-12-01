@@ -49,7 +49,7 @@ func claudeCmd(dir string, args ...string) string {
 func pidAlive(pid int) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), waitShort)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/bin/ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output() //nolint:gosec // a number
+	out, err := exec.CommandContext(ctx, "/bin/ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
 	if err != nil {
 		return false
 	}
@@ -203,7 +203,7 @@ func helperPID(t *testing.T, user string) int {
 // startAs starts args as user in the background and returns its stop.
 func startAs(t *testing.T, user string, args ...string) func() {
 	t.Helper()
-	cmd := exec.CommandContext(context.WithoutCancel(context.Background()), "/usr/bin/sudo", append([]string{"-n", "-u", user, "--"}, args...)...) //nolint:gosec // commands of the suite
+	cmd := exec.CommandContext(context.WithoutCancel(context.Background()), "/usr/bin/sudo", append([]string{"-n", "-u", user, "--"}, args...)...)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -260,12 +260,12 @@ func normalIdentity(s string) string { return strings.TrimSpace(s) }
 // openForAll creates p, if missing, writable by every user: the start log, which every session
 // user's fake claude appends to.
 func openForAll(p string) error {
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o666) //nolint:gosec // G302, G304: the start log every session user appends to
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o666)
 	if err != nil {
 		return err
 	}
 	_ = f.Close()
-	return os.Chmod(p, 0o666) //nolint:gosec // G302: every session user appends to it
+	return os.Chmod(p, 0o666)
 }
 
 // sharedBin is a folder in the PATH of every account, the service user included (systemd's

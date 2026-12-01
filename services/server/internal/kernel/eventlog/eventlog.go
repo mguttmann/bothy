@@ -27,7 +27,7 @@ const (
 )
 
 // Event is a durable event as a producer appends it (docs/spec/04-sync-protocol.md
-// "Umschlag (Envelope)"; 03 table event_log). Zero values mean "absent" (NULL in the table, no
+// "Envelope"; 03 table event_log). Zero values mean "absent" (NULL in the table, no
 // member in the envelope); a zero ID makes the appender generate a UUIDv7. seq, occurred_at,
 // permission_version, correlation_id and trace_context are not set by the producer: the sync
 // hook and the appender add them.

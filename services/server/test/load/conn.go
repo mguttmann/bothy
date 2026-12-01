@@ -139,7 +139,7 @@ func (c *Conn) identify(ctx context.Context, d *Driver, p *Person) error {
 		c.lastSeq.Store(ready.HeadSeq)
 		break
 	}
-	go c.read() //nolint:gosec // G118: the reader lives as long as the connection, not as ctx
+	go c.read()
 	go c.heartbeat(time.Duration(hello.HeartbeatIntervalMs) * time.Millisecond)
 	return nil
 }

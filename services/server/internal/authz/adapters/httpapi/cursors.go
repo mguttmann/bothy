@@ -7,7 +7,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/httpserver"
 )
 
-// Cursors is the cursor codec of platform/httpserver behind app.Cursors (06 "Paginierung").
+// Cursors is the cursor codec of platform/httpserver behind app.Cursors (06 "Pagination").
 type Cursors struct{}
 
 // Compile-time check: the codec is the port of the list use cases.

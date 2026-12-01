@@ -27,7 +27,7 @@ esac
 echo "fake docker: unexpected call $*" >&2
 exit 3
 `
-	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return dir

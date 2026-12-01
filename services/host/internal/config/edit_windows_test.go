@@ -21,7 +21,7 @@ func TestEditKeepsTheOwnerOnWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(p, []byte("host_service:\n  session_users: [bothy-s-alex, bothy-s-sam]\n"), 0o644); err != nil { //nolint:gosec // G306: a configuration file
+	if err := os.WriteFile(p, []byte("host_service:\n  session_users: [bothy-s-alex, bothy-s-sam]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := windows.SetNamedSecurityInfo(p, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION, ba, nil, nil, nil); err != nil {

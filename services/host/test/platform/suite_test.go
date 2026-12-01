@@ -64,17 +64,17 @@ func TestMain(m *testing.M) {
 // a machine without Go runs the suite. The bundle links the start log into the binary; a binary
 // linked for another start log would log where no test looks, so that is an error.
 func installPrebuiltFake(src string) error {
-	b, err := os.ReadFile(src) //nolint:gosec // G304: the fake of the bundle that run.sh names
+	b, err := os.ReadFile(src)
 	if err != nil {
 		return err
 	}
 	if !bytes.Contains(b, []byte(startLogPath())) {
 		return fmt.Errorf("%s is not linked with the start log %s", src, startLogPath())
 	}
-	if err := os.MkdirAll(fakeDir(), 0o755); err != nil { //nolint:gosec // G301: every session user runs the programs in it
+	if err := os.MkdirAll(fakeDir(), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(fakeDir(), exeName("claude")), b, 0o755); err != nil { //nolint:gosec // G306: every session user runs it
+	if err := os.WriteFile(filepath.Join(fakeDir(), exeName("claude")), b, 0o755); err != nil {
 		return err
 	}
 	if err := adminOwned(filepath.Join(fakeDir(), exeName("claude"))); err != nil {
@@ -125,7 +125,7 @@ func writeResult() {
 	if resultOut == "" {
 		return
 	}
-	osv, _ := exec.Command(osVersionCmd()[0], osVersionCmd()[1:]...).Output() //nolint:gosec // fixed command
+	osv, _ := exec.Command(osVersionCmd()[0], osVersionCmd()[1:]...).Output()
 	b, _ := json.MarshalIndent(map[string]any{
 		"platform": runtime.GOOS, "os_version": strings.TrimSpace(string(osv)), "go_version": runtime.Version(), "commit": commit,
 		"tests": results, "entry_scan": entryScanMeasurement,
@@ -146,7 +146,7 @@ func osVersionCmd() []string {
 // sh runs a command as the suite (administrator) and fails the test on an error.
 func sh(t *testing.T, name string, args ...string) string {
 	t.Helper()
-	out, err := exec.Command(name, args...).CombinedOutput() //nolint:gosec // commands of the suite
+	out, err := exec.Command(name, args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 	}
@@ -155,7 +155,7 @@ func sh(t *testing.T, name string, args ...string) string {
 
 // try runs a command and returns its output and exit code.
 func try(name string, args ...string) (string, int) {
-	cmd := exec.Command(name, args...) //nolint:gosec // commands of the suite
+	cmd := exec.Command(name, args...)
 	out, err := cmd.CombinedOutput()
 	if ee, ok := err.(*exec.ExitError); ok {
 		return string(out), ee.ExitCode()

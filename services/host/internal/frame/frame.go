@@ -97,7 +97,7 @@ func ReplayBegin() Frame { return Frame{Type: TypeReplayBegin} }
 func ReplayEnd() Frame { return Frame{Type: TypeReplayEnd} }
 
 // IsInput reports whether the frame counts as input of the device for the idle timeout: true
-// exactly for data and resize (docs/spec/24-terminal.md 6.3 "Leerlauf"). A data frame always
+// exactly for data and resize (docs/spec/24-terminal.md 6.3 "Idle"). A data frame always
 // carries bytes, so an empty frame never counts.
 func (f Frame) IsInput() bool {
 	return f.Type == TypeData || f.Type == TypeResize

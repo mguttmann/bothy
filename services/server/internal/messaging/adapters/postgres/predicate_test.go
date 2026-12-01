@@ -98,7 +98,7 @@ func TestQueriesCarryVisibleChannelPredicate(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, f := range files {
-		b, err := os.ReadFile(f) //nolint:gosec // G304: f comes from the Glob of the queries directory above
+		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}

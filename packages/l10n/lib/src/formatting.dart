@@ -25,6 +25,7 @@ void _ensureData() {
   if (_dataLoaded) {
     return;
   }
+  // The local date data is set synchronously; the returned future is already complete.
   // ignore: discarded_futures, unawaited_futures
   initializeDateFormatting();
   tz_data.initializeTimeZones();

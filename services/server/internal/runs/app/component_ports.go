@@ -86,7 +86,7 @@ type ComponentRepository interface {
 	Component(ctx context.Context, id ids.ID) (row ComponentRow, found bool, err error)
 	// LockComponent reads one component with its row lock.
 	LockComponent(ctx context.Context, id ids.ID) (row ComponentRow, found bool, err error)
-	// LockSingleUseGroup is the statement of 03 "Einmal-Regel je Nachricht": the active
+	// LockSingleUseGroup is the statement of 03 "Single-use rule per message": the active
 	// single_use components of messageID in ascending id, locked.
 	LockSingleUseGroup(ctx context.Context, messageID ids.ID) ([]ComponentRow, error)
 	// LockSingleUseSet locks every single_use component of messageID in ascending id.

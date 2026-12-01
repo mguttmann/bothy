@@ -26,8 +26,8 @@ final class CacheCleaner {
     this._db, {
     required this.maxAge,
     required this.maxBytes,
-    required DateTime Function() now,
-  }) : _now = now; // ignore: prefer_initializing_formals
+    required this._now,
+  });
 
   /// A cleaner with the limits of [config] (D-W-115: both keys come from `AppConfig`).
   factory CacheCleaner.fromConfig(

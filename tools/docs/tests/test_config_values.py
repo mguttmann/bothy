@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools" / "hooks"))
 sys.path.insert(0, str(REPO / "tools" / "ci"))
 
-import commit_msg  # noqa: E402
+import commit_msg  # noqa: E402 - imported after the sys.path entries above
 import license_check  # noqa: E402
 
 _ROW = re.compile(r"^\| `(?P<name>[a-z0-9_.]+)` \| `(?P<value>[^`]+)` \|", re.MULTILINE)

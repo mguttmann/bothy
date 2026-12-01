@@ -39,8 +39,8 @@ func TestG8_ChainInstallsTheCheck(t *testing.T) {
 		t.Fatal("the response check did not end the process")
 	}
 	t.Parallel()
-	cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestG8_ChainInstallsTheCheck$", "-test.count=1") //nolint:gosec // G204: the own test binary
-	cmd.Env = append(os.Environ(), installChildEnv+"=1")                                                                      //nolint:forbidigo // the child test binary needs the environment of go test
+	cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestG8_ChainInstallsTheCheck$", "-test.count=1")
+	cmd.Env = append(os.Environ(), installChildEnv+"=1") //nolint:forbidigo // the child test binary needs the environment of go test
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -93,8 +93,8 @@ func TestG8_SkipsInBandRoutes(t *testing.T) {
 		return
 	}
 	t.Parallel()
-	cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestG8_SkipsInBandRoutes$", "-test.count=1") //nolint:gosec // G204: the own test binary
-	cmd.Env = append(os.Environ(), inBandChildEnv+"=1")                                                                   //nolint:forbidigo // the child test binary needs the environment of go test
+	cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestG8_SkipsInBandRoutes$", "-test.count=1")
+	cmd.Env = append(os.Environ(), inBandChildEnv+"=1") //nolint:forbidigo // the child test binary needs the environment of go test
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

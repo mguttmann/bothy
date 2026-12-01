@@ -93,7 +93,7 @@ func TestRun_WritesFileAndRefusesUsage(t *testing.T) {
 	if code := run([]string{"-tokens", "testdata/tokens.json", "-out", out}, &stderr); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
-	got, err := os.ReadFile(out) //nolint:gosec // G304: a file in the test's own temporary directory.
+	got, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
 	}

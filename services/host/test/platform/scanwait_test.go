@@ -39,9 +39,9 @@ func TestPlatform_OpenAfterTheEntryScan(t *testing.T) {
 // carries it prebuilt, as the test machine may have no Go (brief M2-48 design note 11).
 func fillEntries(t *testing.T, dir string, n int) {
 	t.Helper()
-	gen := exec.Command("go", "run", "-tags", "platform", "./bighome", "-dir", dir, "-entries", strconv.Itoa(n)) //nolint:gosec // the generator of the suite
+	gen := exec.Command("go", "run", "-tags", "platform", "./bighome", "-dir", dir, "-entries", strconv.Itoa(n))
 	if bin := os.Getenv("BOTHY_BIGHOME"); bin != "" {
-		gen = exec.Command(bin, "-dir", dir, "-entries", strconv.Itoa(n)) //nolint:gosec // the generator of the bundle
+		gen = exec.Command(bin, "-dir", dir, "-entries", strconv.Itoa(n))
 	}
 	if out, err := gen.CombinedOutput(); err != nil {
 		t.Fatalf("bighome: %v\n%s", err, out)

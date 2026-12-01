@@ -19,7 +19,7 @@ import (
 // readGolden returns the non-comment, non-empty lines of testdata/name, sorted.
 func readGolden(t *testing.T, name string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name)) //nolint:gosec // G304: a fixed golden file of this package
+	b, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}

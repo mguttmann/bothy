@@ -372,7 +372,7 @@ ORDER BY id
 FOR UPDATE
 `
 
-// The statement of 03 "Einmal-Regel je Nachricht": the active single_use components of one
+// The statement of 03 "Single-use rule per message": the active single_use components of one
 // message in ascending id, so two concurrent clicks serialize on the same rows in the same order.
 func (q *Queries) LockSingleUseGroup(ctx context.Context, messageID pgtype.UUID) ([]MessageComponent, error) {
 	rows, err := q.db.Query(ctx, lockSingleUseGroup, messageID)
