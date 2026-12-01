@@ -68,6 +68,7 @@ var configChecks = []configCheck{
 	{name: "search_languages", keys: []string{keySearchLanguages}, fn: searchLanguagesCheck},
 	{name: "search_page_size", keys: []string{keySearchPageSizeDefault, keySearchPageSizeMax}, fn: searchPageSizeCheck},
 	{name: "search_headline_words", keys: []string{keySearchHeadlineMinWords, keySearchHeadlineMaxWords}, fn: searchHeadlineWordsCheck},
+	{name: "search_assist_candidates", keys: []string{keySearchAssistMaxCandidates, keySearchPageSizeMax}, fn: searchAssistCandidatesCheck},
 	{name: "search_locale_map", keys: []string{keySearchLanguages, keySearchLocaleMap}, fn: searchLocaleMapCheck},
 	{name: "webhook_backoff_order", keys: []string{keyWebhookBackoffBase, keyWebhookBackoffCap}, fn: webhookBackoffOrder},
 	{name: "webhook_retry_within_retention", keys: []string{keyWebhookRetryMaxAge, keySyncEventRetention}, fn: webhookRetryWithinRetention},

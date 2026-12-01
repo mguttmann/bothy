@@ -57,7 +57,9 @@ SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 FILE_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\.md")
 ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 HEADER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
-MODEL = re.compile(r"[A-Za-z0-9._:/@-]+")
+# The model name of 09 2.2, optionally with the CLI's selector in square brackets such as [1m]
+# (09 18.2, D-RUNNER-CLI-PIN-3).
+MODEL = re.compile(r"[A-Za-z0-9._:/@-]+(\[[A-Za-z0-9._:/@-]+\])?")
 BUILTIN_TOOL = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\([^()]*\))?")
 MCP_TOOL = re.compile(r"[A-Za-z0-9_-]+")
 PACKAGE = re.compile(
@@ -356,7 +358,7 @@ def pinned_package(p: str) -> bool:
 
 
 def valid_model(m: str) -> bool:
-    """Report whether `m` follows the pattern of default_model and does not start with a dash."""
+    """Report whether `m` is a model name with an optional selector, not starting with a dash."""
     return MODEL.fullmatch(m) is not None and not m.startswith("-")
 
 

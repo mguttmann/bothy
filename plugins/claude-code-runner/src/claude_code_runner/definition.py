@@ -64,7 +64,9 @@ _SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _FILE_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\.md")
 _ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 _HEADER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
-_MODEL = re.compile(r"[A-Za-z0-9._:/@-]+")
+# The model name of 09 2.2, optionally with the CLI's selector in square brackets such as
+# ``[1m]`` (09 18.2, D-RUNNER-CLI-PIN-3), as the server's pattern of 26 4.2.
+_MODEL = re.compile(r"[A-Za-z0-9._:/@-]+(\[[A-Za-z0-9._:/@-]+\])?")
 _BUILTIN_TOOL = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\([^()]*\))?")
 _MCP_TOOL = re.compile(r"[A-Za-z0-9_-]+")
 _PACKAGE = re.compile(

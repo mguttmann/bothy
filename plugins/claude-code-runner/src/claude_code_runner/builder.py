@@ -12,9 +12,13 @@ below ``runner.state_dir`` that is removed afterwards, the billing rule of the s
 ``expires_at``.
 
 The runner parses the last JSON object of the reply and checks it against the answer schema and
-its own copy of the definition rules (`claude_code_runner.definition`) before it sends anything;
-an answer that fails sends nothing, and the server then falls back with ``builder_timeout``. The
-builder holds no tool and writes no file (D-A1-13). Neither a turn nor the reply is logged.
+its own copy of the definition rules (`claude_code_runner.definition`) before it sends anything.
+An answer that fails the answer schema sends nothing (the API would refuse it without deciding
+the request, and the SDK's models would drop an unknown member), and the server then falls back
+with ``builder_timeout``. An answer that passes the schema and breaks only the rules is sent with
+its costs, so the server decides at once: field errors of the draft for the person, or
+``builder_invalid`` (26 6.1 item 3, issue 842). The builder holds no tool and writes no file
+(D-A1-13). Neither a turn nor the reply is logged.
 
 Examples:
     >>> lim = InterviewLimits(64, 4, 300, 64, 2, 2, 8, 50.0, ("npx",), 200)
@@ -44,7 +48,14 @@ from claude_code_runner.oneshot import run_once
 from claude_code_runner.statedir import ensure_private_dir
 from claude_code_runner.usage import cost_reports, parse_model_usage
 
-__all__ = ["PROMPT_FILE", "AgentBuilder", "check_answer", "data_block", "parse_reply"]
+__all__ = [
+    "PROMPT_FILE",
+    "AgentBuilder",
+    "check_answer",
+    "data_block",
+    "parse_reply",
+    "schema_problem",
+]
 
 _LOG = logging.getLogger("claude_code_runner")
 
@@ -56,6 +67,8 @@ _DRAFT_EXTRAS = ("name", "handle", "description", "channel_suggestion")
 _CHANNEL_MEMBERS = frozenset({"space_name", "channel_name"})
 _MAX_QUESTIONS = 2
 _MAX_PARALLEL = 2
+_SCHEMA_CODES = frozenset({"unknown_member", "required", "invalid_type", "invalid_enum"})
+"""The finding codes of `claude_code_runner.definition` that the API's answer schema covers."""
 
 
 def _instruction() -> str:
@@ -205,6 +218,64 @@ def check_answer(answer: Mapping[str, Any], limits: InterviewLimits) -> str | No
     return "answer_kind"
 
 
+def schema_problem(answer: Mapping[str, Any], limits: InterviewLimits) -> str | None:
+    """Check the part of `check_answer` that the answer schema of the API covers (issue 842).
+
+    Members, ``kind``, the shape and count of the questions and their type and non-empty text,
+    and the members and types of the draft. An answer that fails it is never sent: the API
+    would refuse it without deciding the request, and the SDK's models would drop an unknown
+    member. An answer that passes it and fails `check_answer` is sent, and the server decides.
+
+    Args:
+        answer: The decoded answer object.
+        limits: The limits of the request.
+
+    Returns:
+        ``None`` when the answer fits the schema, else the code of `check_answer` for the rule.
+    """
+    if set(answer) - _ANSWER_MEMBERS:
+        return "unknown_member"
+    kind = answer.get("kind")
+    if kind == "questions":
+        return _questions_schema(answer)
+    if kind == "draft":
+        return _draft_schema(answer, limits)
+    return "answer_kind"
+
+
+def _questions_schema(answer: Mapping[str, Any]) -> str | None:
+    questions = answer.get("questions")
+    if "draft" in answer or not isinstance(questions, list):
+        return "answer_shape"
+    if not 1 <= len(questions) <= _MAX_QUESTIONS:
+        return "question_count"
+    if any(not isinstance(q, str) or not q for q in questions):
+        return "question_text"
+    return None
+
+
+def _draft_schema(answer: Mapping[str, Any], limits: InterviewLimits) -> str | None:
+    draft = answer.get("draft")
+    if "questions" in answer or not isinstance(draft, dict):
+        return "answer_shape"
+    definition = {k: v for k, v in draft.items() if k not in _DRAFT_EXTRAS}
+    settings = definition.get("settings")
+    wish = settings.get("tool_class_wish") if isinstance(settings, dict) else None
+    found = validate_value(definition, _limits(limits), wish if isinstance(wish, str) else "")
+    if any(f.code in _SCHEMA_CODES for f in found):
+        return "definition_rules"
+    if not all(isinstance(draft.get(k), str) for k in ("name", "handle", "description")):
+        return "draft_names"
+    channel = draft.get("channel_suggestion")
+    if channel is not None and not (
+        isinstance(channel, dict)
+        and set(channel) == _CHANNEL_MEMBERS
+        and all(isinstance(channel[k], str) for k in _CHANNEL_MEMBERS)
+    ):
+        return "draft_channel"
+    return None
+
+
 def parse_reply(text: str, limits: InterviewLimits) -> dict[str, Any] | None:
     """Return the last JSON object of the reply when it passes `check_answer`, else ``None``.
 
@@ -335,10 +406,15 @@ def _reply(out: bytes, limits: InterviewLimits) -> InterviewReply | None:
     if obj is None:
         _failed("unreadable_reply")
         return None
-    problem = check_answer(obj, limits)
+    problem = schema_problem(obj, limits)
     if problem is not None:
         _failed("invalid_answer", problem)
         return None
+    broken = check_answer(obj, limits)
+    if broken is not None:
+        # The server checks the same rules and decides at once (26 6.1 item 3, issue 842).
+        line = {"event": "agent_builder_rule_broken", "rule": broken}
+        _LOG.info(json.dumps(line, separators=(",", ":")))
     costs = cost_reports(parse_model_usage(result))
     if obj["kind"] == "questions":
         return InterviewReply.ask(*obj["questions"], costs=costs)

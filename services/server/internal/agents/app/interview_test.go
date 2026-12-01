@@ -285,7 +285,8 @@ func TestInterview_Surfaces(t *testing.T) {
 			t.Parallel()
 			w := newInterviewWorld(t, false, 65536)
 			got := make(chan error, 1)
-			w.respond(`{"kind":"draft","draft":`+draft+`}`, got)
+			// The refused answer's costs still reach the audit entry (R-BA-09, issue 842).
+			w.respond(`{"kind":"draft","draft":`+draft+`,"costs":[{"provider":"anthropic","model":"model-medium","currency":"USD","amount_micros":4200}]}`, got)
 			res, err := w.iv.Interview(context.Background(), w.alex, agents.InterviewRequest{Turns: turns})
 			if err != nil {
 				t.Fatal(err)
@@ -296,7 +297,7 @@ func TestInterview_Surfaces(t *testing.T) {
 			if res.Outcome != agents.InterviewFallback || res.FallbackReason != agents.FallbackBuilderInvalid || res.Draft != nil {
 				t.Fatalf("result %+v", res)
 			}
-			w.auditAndLog(t, "fallback", "builder_invalid", 0, 0)
+			w.auditAndLog(t, "fallback", "builder_invalid", 0, 4200)
 		})
 	}
 }

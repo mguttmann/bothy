@@ -18844,5 +18844,9 @@
         "example": "Today 9:12 AM"
       }
     }
+  },
+  "newProjectRetryWait": "The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.",
+  "@newProjectRetryWait": {
+    "description": "Notice of the new project dialog after Try again for a failed folder creation while the runner still reports the old reason (runner.provision_retry_after, 09 section 18.12 item 6)."
   }
 }

@@ -12640,4 +12640,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String sessionAgentEarlierPeriod(String from, String to) {
     return '$from to $to';
   }
+
+  @override
+  String get newProjectRetryWait =>
+      'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.';
 }

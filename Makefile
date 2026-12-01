@@ -1123,12 +1123,13 @@ computer-e2e: ## CU-T24: computer use end to end, server, host service with the 
 	cd plugins/claude-code-runner && $(UV) run --locked pytest -m e2e tests/computer_mcp
 	cd services/server && go test -tags computere2e -count=1 -timeout 60m -v ./test/terminal/e2e/computer/
 
-# The background part of the runner's real-CLI suite (FIX-RUNNER-BG-NO-PROMPT): background sessions
-# of the Claude Code CLI version the runner runs with (tests/real_cli/ci_cli.py) against the local stand-in for the API, free (no login, no model
+# Level one of the runner's real-CLI suite (FIX-RUNNER-BG-NO-PROMPT, issue #1657): the contract
+# checks and background sessions of the Claude Code CLI version the runner runs with
+# (tests/real_cli/ci_cli.py) against the local stand-in for the API, free (no login, no model
 # call). It refuses to run outside CI: a background session shares the CLI's supervisor with the
 # host user's sessions, so it never runs beside an operator's runner. The CI job
 # test-adapters-e2e runs it.
-runner-real-cli: ## Background sessions of the Claude Code CLI the runner runs with against the stand-in API, CI only (plugins/claude-code-runner/tests/real_cli/ci_cli.py)
+runner-real-cli: ## Level one of the real-CLI suite (contract checks, background sessions) against the stand-in API, CI only (plugins/claude-code-runner/tests/real_cli/ci_cli.py)
 	cd plugins/claude-code-runner && $(UV) run --locked python tests/real_cli/ci_cli.py
 
 # The desktop E2E suite and the performance level (M4-34; 15 19 and 20), each with its terminal
