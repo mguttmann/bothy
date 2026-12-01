@@ -26,8 +26,6 @@ const Map<String, String> neverEmitted = {
   'agent.interview_requested': 'builder agent consumer side; interviewAgent answers from world.interviewAnswers',
   'agent.invocation': 'agent consumer side, not modelled',
   'agent.wake_input': 'agent consumer side, not modelled',
-  'agent_session.changed':
-      'not modelled yet; PR #1832 adds it (remove this entry with that merge)',
   'channel.settings_changed':
       'the fake has no channel behaviour writes (putChannelBehavior)',
   'command.autocomplete_requested': 'agent consumer side; autocomplete answers from the function a test registers',

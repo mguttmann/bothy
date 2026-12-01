@@ -1,5 +1,6 @@
 %% ERD part 10: modules notify and gateway. Source: 03-data-model.md, 4.10 and 4.16.
-%% gateway_presence has no foreign keys (a row lives only as long as its connection).
+%% gateway_presence and gateway_presence_nodes have no foreign keys (a row lives only as long as
+%% its connection or its node).
 %% Pure log columns (created_by, updated_by and similar) point to principals(id) and
 %% are not drawn as a relationship.
 %% Tables of other modules only with their key.
@@ -12,6 +13,10 @@ erDiagram
     uuid device_id
     uuid[] focus_thread_ids
     boolean idle
+    timestamptz updated_at
+  }
+  gateway_presence_nodes {
+    uuid node_id PK
     timestamptz updated_at
   }
   notification_preferences {

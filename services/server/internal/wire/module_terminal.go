@@ -41,7 +41,7 @@ func terminalWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleTerminal,
 		parts: []part{
-			{order: 1500, step: moduleTerminal, start: (*server).startTerminal},
+			{order: 1500, restore: restoreRuns, step: moduleTerminal, start: (*server).startTerminal},
 		},
 		handlers: func(s *server, h *Handlers) { s.terminal.fillHandlers(h) },
 		routeBindings: func() []authorize.RouteBinding {
@@ -127,7 +127,10 @@ func (s *server) mountHostControl(ctx context.Context, mux Mux, chain *httpserve
 	if tm == nil || gw == nil || keys == nil {
 		return errors.New("wire: the control connection needs the terminal module, the gateway and the signing keys")
 	}
-	hc, err := NewHostControl(cfg, tm, gw.Publisher, keys.Keys, s.deps.Clock, log, terminalLimiter{l: limiter})
+	// The control connections run their login and heartbeat deadlines on the real timers: the
+	// TerminalTimers of a test harness drive the relay's deadlines only, and firing them must not
+	// end every control connection of the process with 4009.
+	hc, err := NewHostControl(cfg, tm, gw.Publisher, keys.Keys, s.deps.Clock, nil, log, terminalLimiter{l: limiter})
 	if err != nil {
 		return err
 	}
@@ -164,6 +167,11 @@ func (s *server) mountTerminalStreams(ctx context.Context, mux Mux, chain *https
 	s.mu.Unlock()
 	hub, hubCfg, err := newTerminalHub(s.values, s.plan, tm, hc, ts, local, s.deps.Clock, log)
 	if err != nil {
+		return err
+	}
+	// Every late binding of the module is in place now; a missing one fails the start instead of
+	// a silent substitute (srv-terminal-9).
+	if err := tm.Service.CheckAPIBindings(); err != nil {
 		return err
 	}
 	if !s.plan.Multi && s.finalized() && !s.maint.ReadOnly {

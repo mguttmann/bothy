@@ -472,7 +472,11 @@ func (s *Service) checkTags(ctx context.Context, channel ids.ID, set []ids.ID) (
 	return restricted, nil
 }
 
-// Create implements chat.Threads (brief D1) inside the caller's unit of work.
+// Create implements chat.Threads (brief D1) inside the caller's unit of work. The space and the
+// channel are held FOR SHARE (shareChannelPath, the lock order of 03 section 6.3, as Move), so a
+// concurrent archive, deletion or operator change of the channel or its space either committed
+// before, and an archived channel is 409 conflict or the new operator is fixed, or waits for this
+// unit (audit srv-chat-18).
 func (s *Service) Create(ctx context.Context, a actor.Actor, cmd chat.CreateThreadCmd) (chat.Thread, error) {
 	if err := inUnit(ctx, "Threads.Create"); err != nil {
 		return chat.Thread{}, err
@@ -481,12 +485,15 @@ func (s *Service) Create(ctx context.Context, a actor.Actor, cmd chat.CreateThre
 	if err != nil {
 		return chat.Thread{}, err
 	}
-	c, found, err := s.d.Store.Channel(ctx, cmd.ChannelID)
+	c, found, err := s.shareChannelPath(ctx, cmd.ChannelID)
 	if err != nil {
 		return chat.Thread{}, err
 	}
 	if !found {
 		return chat.Thread{}, invisible()
+	}
+	if archived(c) {
+		return chat.Thread{}, channelArchivedConflict()
 	}
 	th, err := s.newThread(a, c, cmd)
 	if err != nil {
@@ -577,6 +584,11 @@ func (s *Service) createTags(ctx context.Context, a actor.Actor, c ChannelRow, s
 // AppendToThread implements chat.Threads (brief D2) inside the caller's unit of work: the row
 // lock, on an implicit reopen thread.reopen for a, then the single UPDATE of 03 section 6.2 and,
 // on a reopen, thread.reopened. A deleted thread takes nothing new: 404 not_found (D-DEL-3).
+// Deliberately without a lock on the channel row (audit srv-chat-18): every message of the hot path
+// would otherwise serialize with every write of its channel. The operator of the thread was fixed
+// at its creation and a message reads no channel state it could break; a message that commits
+// while an archive or a deletion of the channel waits for nothing is ordered before it like one a
+// moment earlier, and the purge of a deleted channel removes it with the rest.
 func (s *Service) AppendToThread(ctx context.Context, a actor.Actor, cmd chat.AppendCmd) (chat.Appended, error) {
 	if err := inUnit(ctx, "Threads.AppendToThread"); err != nil {
 		return chat.Appended{}, err

@@ -94,7 +94,7 @@ func newOIDCWorld(t *testing.T, o oidcWorldOpts) *oworld {
 		var err error
 		admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 			UoW: w.uow, Authorizer: w.authz, Store: authzpg.NewRepository(w.pool), Principals: w.principals, Structure: w.structure,
-			Rights: w.rights, Audit: w.rec, Clock: w.clk, Events: w.appender, Scopes: w.authz, Cursors: authzhttp.Cursors{},
+			Rights: w.rights, Audit: w.rec, Clock: w.clk, Events: w.appender, Cursors: authzhttp.Cursors{},
 			Config: authzapp.AdminConfig{GroupNameMaxChars: 100, GroupDescriptionMaxChars: 500, PageSizeDefault: 2, PageSizeMax: 3},
 			Views:  app.NewConsoleViews(postgres.NewRepository(w.pool)),
 		})

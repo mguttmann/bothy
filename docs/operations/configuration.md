@@ -168,7 +168,7 @@ Source: [02-architecture.md](../spec/02-architecture.md), section 22.
 |---|---|---|---|---|---|---|
 | `cluster.mode` | `BOTHY_CLUSTER__MODE` | Server | enum(single, multi) | `single` | `single` or `multi` (several api nodes) | active |
 | `cluster.presence_flush_interval` | `BOTHY_CLUSTER__PRESENCE_FLUSH_INTERVAL` | Server | duration | `2s` | interval at which a process writes the presence of its live connections into `gateway_presence` (M7-17) | active |
-| `cluster.presence_ttl` | `BOTHY_CLUSTER__PRESENCE_TTL` | Server | duration | `10s` | age after which a row of `gateway_presence` is ignored and deleted; more than twice `cluster.presence_flush_interval` | active |
+| `cluster.presence_ttl` | `BOTHY_CLUSTER__PRESENCE_TTL` | Server | duration | `10s` | age of a node row in `gateway_presence_nodes` after which the rows of that node in `gateway_presence` are ignored and deleted; more than twice `cluster.presence_flush_interval` | active |
 | `http.read_header_timeout` | `BOTHY_HTTP__READ_HEADER_TIMEOUT` | Server | duration | `5s` | deadline for headers | active |
 | `http.request_timeout` | `BOTHY_HTTP__REQUEST_TIMEOUT` | Server | duration | `15s` | context deadline of normal requests | active |
 | `http.transfer_timeout` | `BOTHY_HTTP__TRANSFER_TIMEOUT` | Server | duration | `10m` | deadline for upload and download | active |
@@ -183,6 +183,9 @@ Source: [02-architecture.md](../spec/02-architecture.md), section 22.
 | `database.idle_in_tx_timeout` | `BOTHY_DATABASE__IDLE_IN_TX_TIMEOUT` | Server | duration | `10s` | open transaction without work | active |
 | `database.tx_retry_max` | `BOTHY_DATABASE__TX_RETRY_MAX` | Server | int | `2` | retries of the Unit of Work on `40P01` and `55P03` | active |
 | `database.listen_reconnect_backoff_cap` | `BOTHY_DATABASE__LISTEN_RECONNECT_BACKOFF_CAP` | Server | duration | `10s` | largest interval when re-establishing `LISTEN` | active |
+| `database.max_conn_lifetime` | `BOTHY_DATABASE__MAX_CONN_LIFETIME` | Server | duration | `1h` | lifetime of a pool connection before the pool replaces it | active |
+| `database.max_conn_idle_time` | `BOTHY_DATABASE__MAX_CONN_IDLE_TIME` | Server | duration | `30m` | idle time after which the pool closes a connection; below the idle limit of a NAT or a managed database in between | active |
+| `database.health_check_period` | `BOTHY_DATABASE__HEALTH_CHECK_PERIOD` | Server | duration | `1m` | how often the pool checks its idle connections against the two values above | active |
 | `startup.dependency_wait` | `BOTHY_STARTUP__DEPENDENCY_WAIT` | Server | duration | `60s` | waiting for the database at start | active |
 | `sync.log_poll_interval` | `BOTHY_SYNC__LOG_POLL_INTERVAL` | Server | duration | `1s` | poll of the log tail without `NOTIFY` | active |
 | `sync.tail_batch_size` | `BOTHY_SYNC__TAIL_BATCH_SIZE` | Server | int | `1000` | events per read of the log tail | active |
@@ -201,6 +204,7 @@ Source: [02-architecture.md](../spec/02-architecture.md), section 22.
 | `jobs.queue.files.max_workers` | `BOTHY_JOBS__QUEUE__FILES__MAX_WORKERS` | Server | int | `2` | parallelism `files` | active |
 | `jobs.queue.files_text.max_workers` | `BOTHY_JOBS__QUEUE__FILES_TEXT__MAX_WORKERS` | Server | int | `2` | parallelism `files_text` | active |
 | `jobs.queue.delivery.max_workers` | `BOTHY_JOBS__QUEUE__DELIVERY__MAX_WORKERS` | Server | int | `16` | parallelism `delivery` | active |
+| `jobs.queue.push.max_workers` | `BOTHY_JOBS__QUEUE__PUSH__MAX_WORKERS` | Server | int | `16` | parallelism `push`; the default equals `push.max_concurrent_requests` | active |
 | `jobs.queue.maintenance.max_workers` | `BOTHY_JOBS__QUEUE__MAINTENANCE__MAX_WORKERS` | Server | int | `2` | parallelism `maintenance` | active |
 | `jobs.queue.privacy.max_workers` | `BOTHY_JOBS__QUEUE__PRIVACY__MAX_WORKERS` | Server | int | `1` | parallelism `privacy` | active |
 | `shutdown.drain_delay` | `BOTHY_SHUTDOWN__DRAIN_DELAY` | Server | duration | `5s` | waiting after `ready = false` | active |
@@ -253,6 +257,8 @@ Source: [03-data-model.md](../spec/03-data-model.md), section 9.
 | `channel.history_backfill_limit_default` | `BOTHY_CHANNEL__HISTORY_BACKFILL_LIMIT_DEFAULT` | Server | int | `20` | default for `history_backfill_limit` | active |
 | `channel.history_backfill_limit_max` | `BOTHY_CHANNEL__HISTORY_BACKFILL_LIMIT_MAX` | Server | int | `200` | upper limit for `history_backfill_limit` | active |
 | `channel.prompt_max_bytes` | `BOTHY_CHANNEL__PROMPT_MAX_BYTES` | Server | int | `32768` | size of a channel prompt | active |
+| `channel.max_skills` | `BOTHY_CHANNEL__MAX_SKILLS` | Server | int | `128` | skill references of a channel (`channel_skill_bindings`) | active |
+| `channel.skill_ref_max_bytes` | `BOTHY_CHANNEL__SKILL_REF_MAX_BYTES` | Server | int | `1024` | size of a skill reference in bytes; at most `2048`, below the B-tree entry limit of the unique index | active |
 | `thread.title_max_chars` | `BOTHY_THREAD__TITLE_MAX_CHARS` | Server | int | `200` | length of a thread title | active |
 | `thread.max_tags` | `BOTHY_THREAD__MAX_TAGS` | Server | int | `5` | forum tags per thread | active |
 | `sidebar.order_max_items` | `BOTHY_SIDEBAR__ORDER_MAX_ITEMS` | Server | int | `1000` | items of a personal order list of the sidebar (`user_space_states.channel_order`, `user_channel_states.thread_order`) | active |
@@ -315,6 +321,7 @@ Source: [04-sync-protocol.md](../spec/04-sync-protocol.md), section 18.
 | `agent.ack_timeout` | `BOTHY_AGENT__ACK_TIMEOUT` | Server | duration | `30s` | without `ack`: redelivery | active |
 | `agent.ack_persist_interval` | `BOTHY_AGENT__ACK_PERSIST_INTERVAL` | Server | duration | `1s` | `acked_seq` is stored at least this often | active |
 | `agent.max_inflight_events` | `BOTHY_AGENT__MAX_INFLIGHT_EVENTS` | Server | int | `100` | unacknowledged events per consumer | active |
+| `agent.max_consumers` | `BOTHY_AGENT__MAX_CONSUMERS` | Server | int | `16` | consumer names per agent (15.1 item 6) | active |
 | `agent.run_update_min_interval` |  | Adapter |  | `500ms` | adapter throttle for `run.update` |  |
 | `agent.presence_timeout` | `BOTHY_AGENT__PRESENCE_TIMEOUT` | Server | duration | `90s` | without a heartbeat, the agent counts as `offline` | active |
 | `agent.cancel_grace` | `BOTHY_AGENT__CANCEL_GRACE` | Server | duration | `30s` | time for the adapter to report a cancellation | active |
@@ -499,9 +506,13 @@ Source: [09-agents.md](../spec/09-agents.md), section 21.
 | `hermes_adapter.dpop_key_file` |  | Hermes adapter |  | no default | private key of the DPoP proofs; without it no DPoP |  |
 | `hermes_adapter.max_message_bytes` |  | Hermes adapter |  | `262144` | longest answer text; the rest of a longer answer goes as one attachment of the same message (17.3, 01 6.13); also the longest text attachment of the triggering message that stands inline in the turn (17.6, FIX-hermes-text-attachment-inline); the default equals `message.max_content_bytes`, both change together |  |
 | `hermes_adapter.attachment_text_max_bytes` |  | Hermes adapter |  | `32768` | longest attachment text the adapter inlines as a data block of the context; the default equals `agent.context_message_max_bytes` |  |
+| `hermes_adapter.inbound_file_max_bytes` |  | Hermes adapter |  | `104857600` | largest attachment of a run (audio too) the adapter loads into the gateway's memory; a larger one is not downloaded and reaches Hermes as a note, also when Hermes' `gateway.max_inbound_media_bytes` is `0` (17.6); the default equals `file.max_upload_bytes` |  |
 | `hermes_adapter.background_poll_interval` |  | Hermes adapter |  | `2s` | how often a run that holds background work reads Hermes' registries (17.12) |  |
 | `hermes_adapter.background_settle` |  | Hermes adapter |  | `15s` | how long a run that saw background work stays open after the work ended and no turn of the thread ran, for the turn Hermes starts with the result (17.12) |  |
 | `hermes_adapter.followup_file_wait` |  | Hermes adapter |  | `2m` | longest wait for the server's check of a follow-up's attachments before the follow-up is steered into the running turn; a file still not ready is left to the follow-on run (17.5, FIX-followup-media-steer) |  |
+| `hermes_adapter.ready_timeout` |  | Hermes adapter |  | `5m` | longest wait for the gateway's startup restore before the adapter connects to the server; past it the connect fails with a warning and a retryable fatal error, and Hermes reconnects the platform; a gateway without the restore flag counts as restoring (17.3, AUD-PKG-Q20-hermes-adapter) |  |
+| `hermes_adapter.turn_check_interval` |  | Hermes adapter |  | `30s` | while the adapter waits for Hermes' end of a turn or command, it looks this often whether Hermes still processes the thread's session; idle at two looks in a row ends the wait as a failed turn with a warning; also the longest wait for the end of a command's processing (17.6, AUD-PKG-Q20-hermes-adapter) |  |
+| `hermes_adapter.mode_check_timeout` |  | Hermes adapter |  | `30s` | longest wait for one determination of the actual mode, the tool class and speech to text, which runs off the gateway's event loop; past it the mode counts as not determinable and the tool class as `host` (17.8, AUD-PKG-Q20-hermes-adapter) |  |
 | `hermes_adapter.background_progress_interval` |  | Hermes adapter |  | `2m` | while background work runs, `/metrics/progress_events` rises once per interval; must stay below the server's `run.stall_after` (17.12) |  |
 | `hermes_adapter.mirror_channel` |  | Hermes adapter |  | no default (mirror off) | forum of the session mirror; only with `hermes_adapter.mirror_platforms` (17.13) |  |
 | `hermes_adapter.mirror_platforms` |  | Hermes adapter |  | no default (mirror off) | foreign platform keys whose sessions are mirrored, for example `acp`, `cli`, `cron`; never the adapter's own key; only with `hermes_adapter.mirror_channel` (17.13) |  |
@@ -649,6 +660,7 @@ Source: [12-files.md](../spec/12-files.md), section 18.
 | `file.scan.max_concurrent` | `BOTHY_FILE__SCAN__MAX_CONCURRENT` | Server | int | `2` | scans per worker process; the workers of the queue `files` bound it too | active |
 | `file.scan.retry_backoff_cap` | `BOTHY_FILE__SCAN__RETRY_BACKOFF_CAP` | Server | duration | `5m` | largest interval between scan attempts | active |
 | `file.scan.health_interval` | `BOTHY_FILE__SCAN__HEALTH_INTERVAL` | Server | duration | `30s` | `PING` interval | active |
+| `file.scan.signatures_max_age` | `BOTHY_FILE__SCAN__SIGNATURES_MAX_AGE` | Server | duration | `72h` | oldest build time of the clamd signatures before the component "Virus scan" turns `degraded` | active |
 | `file.scan.pending_alert_after` | `BOTHY_FILE__SCAN__PENDING_ALERT_AFTER` | Server |  | `10m` | age of the oldest `pending` file before the alert (not built: V3-31) | planned (V3) |
 | `file.scan.clamd_stream_max_bytes` | `BOTHY_FILE__SCAN__CLAMD_STREAM_MAX_BYTES` | Server | int | `104857600` | mirror of clamd `StreamMaxLength` | active |
 | `file.invocation_hold_max` | `BOTHY_FILE__INVOCATION_HOLD_MAX` | Server | duration | `120s` | longest wait of the agent invocation for attachments | active |
@@ -687,13 +699,14 @@ Source: [13-push-notifications.md](../spec/13-push-notifications.md), section 17
 | `push.max_age` | `BOTHY_PUSH__MAX_AGE` | Server | duration | `1h` | a notification not yet sent that is older than this is discarded | active |
 | `push.retry_base` | `BOTHY_PUSH__RETRY_BASE` | Server | duration | `2s` | base of the backoff | active |
 | `push.retry_cap` | `BOTHY_PUSH__RETRY_CAP` | Server | duration | `5m` | largest backoff interval | active |
-| `push.max_concurrent_requests` | `BOTHY_PUSH__MAX_CONCURRENT_REQUESTS` | Server | int | `32` | concurrent requests to providers per process | active |
+| `push.max_concurrent_requests` | `BOTHY_PUSH__MAX_CONCURRENT_REQUESTS` | Server | int | `16` | concurrent requests to providers per process; the default equals `jobs.queue.push.max_workers` (02) | active |
 | `push.registration_field_max_bytes` | `BOTHY_PUSH__REGISTRATION_FIELD_MAX_BYTES` | Server | int | `1024` | largest `token` and `app_id` of a push registration in bytes, between 64 and 2048, so a token always fits the unique key `(provider, token)` | active |
 | `push.apns.team_id` | `BOTHY_PUSH__APNS__TEAM_ID` | Server | string | empty | Apple team ID | active |
 | `push.apns.key_id` | `BOTHY_PUSH__APNS__KEY_ID` | Server | string | empty | key ID of the `.p8` key | active |
 | `push.apns.private_key_ref` | `BOTHY_PUSH__APNS__PRIVATE_KEY_REF` | Server | secret_ref | empty | reference to the key in the secret provider | active |
 | `push.apns.topics` | `BOTHY_PUSH__APNS__TOPICS` | Server | list(string) | empty | allowed bundle IDs | active |
 | `push.apns.jwt_refresh_interval` | `BOTHY_PUSH__APNS__JWT_REFRESH_INTERVAL` | Server | duration | `40m` | renewal of the provider JWT, must be between 20 and 60 minutes | active |
+| `push.apns.config_error_pause` | `BOTHY_PUSH__APNS__CONFIG_ERROR_PAUSE` | Server | duration | `5m` | pause of APNs sending in one environment after a configuration error, between 10 seconds and 60 minutes; hints that meet it are retried at its end | active |
 | `push.apns.retry_5xx_delay` | `BOTHY_PUSH__APNS__RETRY_5XX_DELAY` | Server | duration | `15m` | waiting time after `500` or `503` | active |
 | `push.apns.time_sensitive_enabled` | `BOTHY_PUSH__APNS__TIME_SENSITIVE_ENABLED` | Server | bool | `false` | `time-sensitive` for `input_needed` | active |
 | `push.fcm.project_id` | `BOTHY_PUSH__FCM__PROJECT_ID` | Server | string | empty | Firebase project | active |
@@ -760,8 +773,9 @@ Source: [15-client-architecture.md](../spec/15-client-architecture.md), section 
 | `client.sync.read_timeout` |  | App |  | `30s` | deadline of one REST read of the sync engine (`Fetcher`): the connect, the sending and each wait for data of the answer may take this long; when it passes, the read fails like a network error and is retried like one (7.3) |  |
 | `client.sync.max_page_events` |  | App |  | `5000` | most events of one catch-up page (the `dispatch` frames up to the next `cursor` or `catchup.complete`) the client holds in memory; the server ends a page after `sync.catchup_page_size` events, which must stay at or below this value; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |  |
 | `client.sync.max_held_frames` |  | App |  | `10000` | most frames the client holds in memory while a resync loads its snapshot; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |  |
-| `client.http_connect_timeout` |  | App |  | `30s` | longest wait of a REST request of the apps (`createApiClient`) for its connection |  |
-| `client.http_receive_timeout` |  | App |  | `2m` | longest silence of a REST answer to the apps (`createApiClient`): before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no limit (uploads), and the reads of the sync engine keep `client.sync.read_timeout` |  |
+| `client.http_connect_timeout` |  | App |  | `30s` | longest wait of a REST request of the apps (`createApiClient`) and of the web console for its connection; in the browser it adds to `client.http_receive_timeout` as one deadline of the whole request, which a streamed answer of the console (the audit export) does not get |  |
+| `client.http_receive_timeout` |  | App |  | `2m` | longest silence of a REST answer to the apps (`createApiClient`), to the web console (in the browser part of one deadline of the whole request, see `client.http_connect_timeout`) and of the object store to an upload part: before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no overall limit (uploads, `client.http_send_idle_timeout`), and the reads of the sync engine keep `client.sync.read_timeout` |  |
+| `client.http_send_idle_timeout` |  | App |  | `2m` | longest time the body of one upload part (to the server or to the object store) does not move; then the part fails like a lost connection and the outbox retries the entry from the confirmed parts; a part that keeps moving, however slowly, is never cut |  |
 | `client.outbox_stuck_after` |  | App |  | `2m` | from then on a waiting entry shows "Sending delayed" |  |
 | `client.push.fetch_timeout` |  | App |  | `20s` | time that the NSE or the Android service uses to fetch the text |  |
 | `client.voice.bitrate` |  | App |  | `64kbps` | bitrate of the AAC recording |  |
@@ -778,6 +792,8 @@ Source: [15-client-architecture.md](../spec/15-client-architecture.md), section 
 | `client.perf.memory_desktop_max` |  | App |  | `500MiB` | memory on desktop |  |
 | `client.perf.terminal_frame_to_paint_p95` |  | App |  | `16ms` | target for terminal frame until drawn |  |
 | `client.perf.terminal_throughput_min` |  | App |  | `1MiB/s` | minimum rate of the terminal view during continuous output |  |
+| `client.terminal.connect_timeout` |  | App |  | `30s` | deadline of opening one terminal stream (the connection and the WebSocket upgrade) in the apps and the web console; when it passes, the attempt ends and the tab is detached with a lost connection, offering "Reattach" |  |
+| `client.terminal.search_debounce` |  | App |  | `150ms` | wait after the last change of the query or of the output before the search in the scrollback reads the buffer again (01 7, "In the terminal") |  |
 | `client.terminal.scrollback_lines` |  | App |  | `10000` | lines in the scrollback of the renderer in memory; the buffer for reattaching is in the host service (`host_service.scrollback_bytes`) |  |
 | `client.terminal.font_size_default` |  | App |  | `14` | font size of the terminal view in logical pixels until the person changes it |  |
 
@@ -963,7 +979,9 @@ Source: [22-import-migration.md](../spec/22-import-migration.md), section 19.
 | `import.discord.preflight_sample` |  | Tool `bothy import` |  | `20` | messages for the intent probe |  |
 | `import.discord.closed_tags` |  | Tool `bothy import` |  | empty | forum tags that additionally mark a thread as done |  |
 | `import.attachment_max_bytes` |  | Tool `bothy import` |  | same as `file.max_upload_bytes` | largest imported attachment |  |
-| `import.http_timeout` |  | Tool `bothy import` |  | `60s` | time limit per call to Discord and the CDN; also the time limit of each call of the tool to Bothy |  |
+| `import.http_timeout` |  | Tool `bothy import` |  | `60s` | time limit per call to Discord; also the time limit of each call of the tool to Bothy |  |
+| `import.attachment_timeout` |  | Tool `bothy import` |  | `10m` | time limit of one attachment download from the CDN, the body included (section 6.5) |  |
+| `import.max_response_bytes` |  | Tool `bothy import` |  | `1048576` | largest answer of Discord and of Bothy to the tool, in bytes; a larger answer ends the run with exit `1` |  |
 | `import.login_poll_interval` |  | Tool `bothy import` |  | `5s` | interval between polls of `completePairing` during `bothy import login`; the server limits public auth calls by `ratelimit.rl.public_auth.*` |  |
 | `import.batch_max_items` |  | Tool `bothy import` |  | `100` | items per batch sent to the server |  |
 | `import.reply_quote_max_chars` |  | Tool `bothy import` |  | `100` | length of the quote line for replies across threads |  |
@@ -999,6 +1017,8 @@ Source: [24-terminal.md](../spec/24-terminal.md), section 17.
 | `terminal.max_sessions_per_host` | `BOTHY_TERMINAL__MAX_SESSIONS_PER_HOST` | Server | int | `10` | open sessions per host | active |
 | `terminal.relay_buffer_max_bytes` | `BOTHY_TERMINAL__RELAY_BUFFER_MAX_BYTES` | Server | int | `262144` | Buffer of the relay per direction and session | active |
 | `terminal.relay_stall_timeout` | `BOTHY_TERMINAL__RELAY_STALL_TIMEOUT` | Server | duration | `10s` | While the buffer toward one side is full, the relay stops reading from the other side for at most this long; then `4014` for the receiver | active |
+| `terminal.relay_ping_interval` | `BOTHY_TERMINAL__RELAY_PING_INTERVAL` | Server | duration | `30s` | The relay sends a WebSocket ping on each device stream and host data connection after this long since the last one (6.3) | active |
+| `terminal.relay_pong_timeout` | `BOTHY_TERMINAL__RELAY_PONG_TIMEOUT` | Server | duration | `20s` | Without the pong of a relay ping within this long the connection counts as closed by its peer; must be longer than `terminal.relay_stall_timeout` (6.3) | active |
 | `terminal.host_heartbeat_interval` | `BOTHY_TERMINAL__HOST_HEARTBEAT_INTERVAL` | Server | duration | `20s` | Interval of the heartbeats of the control connection (reported in `hello`) | active |
 | `terminal.host_heartbeat_miss_limit` | `BOTHY_TERMINAL__HOST_HEARTBEAT_MISS_LIMIT` | Server | int | `3` | missing heartbeats until the control connection is closed | active |
 | `terminal.host_auth_timeout` | `BOTHY_TERMINAL__HOST_AUTH_TIMEOUT` | Server | duration | `10s` | Deadline between `hello` and `identify` of the control and data connection | active |
@@ -1168,6 +1188,25 @@ run, so no service can issue further certificates; a rotation removes the direct
 and runs `secrets init` again, then restarts `postgres` and `backup`. Compose runs `secrets-init`
 with `--owner postgres=999:999 --owner backup=999:999`, because pgBackRest reads keys only with
 mode `0600` or stricter.
+
+Rotating `totp_key`: store the new key (32 random bytes as hex) under a new reference, for example
+`file:<secrets.dir>/totp_key_2`, set `auth.totp_key_ref` to it and restart the server; keep the old
+file readable at its old reference. Always replace an old key by a new reference, never the
+content of an existing reference in place: the server keeps an older key it has resolved until it
+restarts. New TOTP enrollments use the new key; every row of
+`local_credentials` names its key in `totp_key_ref`, and a successful password and TOTP login of a
+row with an older reference seals its secret again with the current key. The old key file may go
+once no row names it any more:
+`SELECT count(*) FROM local_credentials WHERE totp_key_ref <> '<new reference>'` returns 0.
+Until then a login of such a row fails when its old key is missing.
+
+Rotating a database password (for example `db_app_password` of `bothy_app`): set the new
+password on the role (`ALTER ROLE bothy_app PASSWORD '...'` as `bothy_owner` or the superuser),
+then write the new value into the secret file the processes read (`database.password_ref`). Open
+connections stay logged in. A new connection that is refused with the old, cached value
+(SQLSTATE `28P01`) makes the process drop the cached value and read the file again, so the next
+attempt logs in at once instead of after `secrets.cache_ttl`; only connections opened between the
+two steps fail, so keep them close together. No restart is needed.
 
 ## 6. Instance settings
 

@@ -2542,10 +2542,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPeopleGroupAll => 'All groups';
 
   @override
-  String get adminPeopleGroupNote =>
-      'The group filter applies only to the people loaded on this page.';
-
-  @override
   String get adminPeopleEmpty => 'No person matches.';
 
   @override
@@ -3976,9 +3972,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostPairingClose => 'Close';
 
   @override
-  String hostFingerprintLabel(int count) {
-    return 'Type the fingerprint from the host (first $count characters)';
-  }
+  String get hostFingerprintLabel =>
+      'Type the first characters of the fingerprint the host shows';
 
   @override
   String get hostFingerprintCompare =>
@@ -7203,7 +7198,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get instanceProviderGroupsClaimHelp =>
-      'Without a group claim, groups are not synchronized.';
+      'Without a group claim, groups are not synchronized. Members come only into the groups created for this provider under Groups, one per claim value.';
 
   @override
   String get instanceProviderLoginHeader => 'Login header';
@@ -12297,6 +12292,241 @@ class AppLocalizationsEn extends AppLocalizations {
       'The billing source is unknown';
 
   @override
+  String get adminGroupSourceLocal => 'Members added here';
+
+  @override
+  String get adminGroupSourceProvider => 'From login provider';
+
+  @override
+  String get adminGroupProvider => 'Login provider';
+
+  @override
+  String get adminGroupClaimValue => 'Claim value';
+
+  @override
+  String get adminGroupClaimValueHelp =>
+      'The value the provider sends in its group claim, for example the object ID of the group in Entra. The provider manages the members.';
+
+  @override
+  String get adminSubjectGrantsEmpty => 'No direct access grants.';
+
+  @override
+  String get adminPersonGrantsGroupsNote =>
+      'Access grants through a group show on the page of the group.';
+
+  @override
+  String adminGroupDeleteGrants(String grants) {
+    return 'These access grants end with it:\n$grants';
+  }
+
+  @override
+  String get adminPersonEditProfile => 'Edit profile';
+
+  @override
+  String adminPersonProfileTitle(String name) {
+    return 'Edit the profile of $name';
+  }
+
+  @override
+  String get adminPersonProfileBody =>
+      'The new display name shows wherever the person appears.';
+
+  @override
+  String stepUpPurposeUpdatePerson(String name) {
+    return 'Change the profile of $name';
+  }
+
+  @override
+  String adminPersonProfileSaved(String name) {
+    return 'The profile of $name was saved.';
+  }
+
+  @override
+  String get adminDayPick => 'Pick a day';
+
+  @override
+  String get adminDayInPast => 'Pick today or a later day.';
+
+  @override
+  String get adminPersonProfileSave => 'Save';
+
+  @override
+  String get statusPlannedStart => 'Planned start (optional)';
+
+  @override
+  String statusPlannedStartHint(String timeZone) {
+    return 'YYYY-MM-DD HH:MM in $timeZone; empty starts now.';
+  }
+
+  @override
+  String get statusPlannedStartInvalid =>
+      'Enter the start as YYYY-MM-DD HH:MM.';
+
+  @override
+  String get instanceProviderStale =>
+      'Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.';
+
+  @override
+  String get instanceProviderGone =>
+      'This login provider was deleted since you opened it. Nothing was saved.';
+
+  @override
+  String get adminUnknownValue => 'Unknown';
+
+  @override
+  String adminUnknownSubject(String id) {
+    return 'Unknown ($id)';
+  }
+
+  @override
+  String hostTerminalSessionRow(
+    String person,
+    String device,
+    String profile,
+    String when,
+    String state,
+  ) {
+    return '$person on $device, $profile, since $when, $state';
+  }
+
+  @override
+  String hostTerminalSessionState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'opening': 'opening',
+      'active': 'attached',
+      'detached': 'detached',
+      'other': 'unknown state',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get hostTerminalSessionEnd => 'End';
+
+  @override
+  String hostTerminalSessionEndTitle(String person) {
+    return 'End the terminal session of $person?';
+  }
+
+  @override
+  String get hostTerminalSessionEndBody =>
+      'The session ends at once on the host, and the programs running in it stop.';
+
+  @override
+  String hostTerminalSessionEnded(String person) {
+    return 'The terminal session of $person has ended.';
+  }
+
+  @override
+  String adminIncomingUninstallAppTitle(String name) {
+    return 'Uninstall the incoming app $name too?';
+  }
+
+  @override
+  String adminIncomingUninstallAppBody(String name) {
+    return '$name has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.';
+  }
+
+  @override
+  String get adminHookEdit => 'Change';
+
+  @override
+  String adminHookEditTitle(String url) {
+    return 'Change the subscription to $url';
+  }
+
+  @override
+  String get adminHookEditSubmit => 'Save';
+
+  @override
+  String adminHookEditedNotice(String url) {
+    return 'The subscription to $url is changed.';
+  }
+
+  @override
+  String get adminHookRotate => 'Renew HMAC secret';
+
+  @override
+  String adminHookRotateTitle(String url) {
+    return 'Renew the HMAC secret of the subscription to $url?';
+  }
+
+  @override
+  String get adminHookRotateBody =>
+      'The new secret is shown once. For a while the server signs with the old and the new secret, so the receiver can switch.';
+
+  @override
+  String adminAppUpdateSubsOld(int count, String url) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count subscriptions still deliver',
+      one: '1 subscription still delivers',
+    );
+    return '$_temp0 to the old address $url; the update does not change subscriptions.';
+  }
+
+  @override
+  String adminAppUpdateSubLine(String events) {
+    return 'Subscription for $events';
+  }
+
+  @override
+  String adminAppUpdateMoveSubs(String url) {
+    return 'Move them to $url';
+  }
+
+  @override
+  String adminAppUpdateMoveFailed(String events, String reason) {
+    return 'The update is saved, but the subscription for $events could not be moved: $reason';
+  }
+
+  @override
+  String get hostFingerprintInvalidFormat =>
+      'The server does not accept this prefix: it expects another number of characters or a character outside the fingerprint. Compare with the output on the host.';
+
+  @override
+  String get adminTokenDpopRequired =>
+      'This server requires a DPoP key thumbprint for this token. Create it again with the thumbprint.';
+
+  @override
+  String adminIncomingManifestDescription(String name) {
+    return 'Incoming webhook $name';
+  }
+
+  @override
+  String get adminIncomingManifestPublisher => 'Built-in';
+
+  @override
+  String get adminBillingModeUnknown => 'Unknown';
+
+  @override
+  String hostRowAssigned(String state, String connection, String person) {
+    return '$state  |  $connection  |  Assignee: $person';
+  }
+
+  @override
+  String hostRowOwnersOnly(String state, String connection) {
+    return '$state  |  $connection  |  Owners only';
+  }
+
+  @override
+  String hostConnectionLastSeen(String state, String when) {
+    return '$state, last seen $when';
+  }
+
+  @override
+  String hostFingerprintMismatchLine(String problem, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attempts left',
+      one: '1 attempt left',
+    );
+    return '$problem. Compare with the output on the host and type it again. $_temp0';
+  }
+
+  @override
   String newProjectStepStateOf(String step, String state) {
     String _temp0 = intl.Intl.selectLogic(state, {
       'waiting': 'waiting',
@@ -12349,4 +12579,65 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get consoleSessionStayFailed =>
       'The server did not answer. Try again before the session ends.';
+
+  @override
+  String vizChartPerMinute(String chart) {
+    return '$chart per minute';
+  }
+
+  @override
+  String get vizRefresh => 'Refresh';
+
+  @override
+  String get onboardingLoggingOut => 'Logging out';
+
+  @override
+  String get onboardingContinueInBrowser => 'Continue in the browser';
+
+  @override
+  String get terminalEndedAuditReason => 'Ended in the terminal view';
+
+  @override
+  String get consoleTerminalEndedAuditReason => 'Ended in the web console';
+
+  @override
+  String get onboardingDeviceProofRejected =>
+      'The server did not accept this device\'s proof. Check the date and time of the device and that the address is the instance\'s public address.';
+
+  @override
+  String get connectionDeviceProofRejected =>
+      'The server does not accept this device\'s proof. If the device key or the server address changed, log out and log in again.';
+
+  @override
+  String threadLoadFailed(String reason) {
+    return 'This chat could not be loaded: $reason';
+  }
+
+  @override
+  String threadOlderFailed(String reason) {
+    return 'Earlier messages could not be loaded: $reason';
+  }
+
+  @override
+  String get threadLoadNoConnection => 'no connection';
+
+  @override
+  String get threadLoadTryAgain => 'Try again';
+
+  @override
+  String get mentionsUnread => 'Unread';
+
+  @override
+  String get commandNewSessionSent =>
+      'New session requested: the next run starts without the earlier session.';
+
+  @override
+  String commandResumeSent(String session) {
+    return 'The next run continues the session $session.';
+  }
+
+  @override
+  String sessionAgentEarlierPeriod(String from, String to) {
+    return '$from to $to';
+  }
 }

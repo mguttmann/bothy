@@ -851,7 +851,11 @@ Purpose: durable read position of an agent adapter in the event log. Module: `ag
 | `updated_at` | `timestamptz` | no | `now()` | |
 
 PK: `(agent_id, consumer_name)`. FK: `agent_id` -> `agents(principal_id)` ON DELETE CASCADE.
-Indexes: covered by the PK. Retention: `security`.
+Indexes: covered by the PK. Retention: `security`: a row not written for `sync.event_retention`
+whose next event `acked_seq + 1` has left `event_log` is deleted by the job `retention.security`;
+a row whose position is still in the log stays; a held row is written at least every
+`sync.resume_window` ([04-sync-protocol.md](04-sync-protocol.md), section 15.1 item 6). At most
+`agent.max_consumers` rows per agent are created.
 `acked_seq` is stored as `UPDATE ... WHERE holder_session_id = $own_session`;
 if a node gets no row back, another node has taken over the consumer, and it closes
 its connection with `4015`.
@@ -1096,7 +1100,7 @@ Purpose: ordered list of skills that the operator loads in this channel. Module:
 |---|---|---|---|---|
 | `channel_id` | `uuid` | no | | |
 | `position` | `integer` | no | | 0, 1, 2 ... |
-| `skill_ref` | `text` | no | | identifier that the adapter understands; the server does not interpret it |
+| `skill_ref` | `text` | no | | identifier that the adapter understands; the server does not interpret it; length up to `channel.skill_ref_max_bytes`, at most `channel.max_skills` rows per channel |
 
 PK: `(channel_id, position)`. FK: `channel_id` -> `channels(id)` ON DELETE CASCADE.
 Unique: `(channel_id, skill_ref)`. Indexes: covered by the PK. Retention: `config`.
@@ -2998,14 +3002,33 @@ section 12 point 4; [02-architecture.md](02-architecture.md), section 16). Modul
 | `device_id` | `uuid` | no | | the device of the connection |
 | `focus_thread_ids` | `uuid[]` | no | `'{}'` | threads in focus after the checks of the gateway (op `focus`, [04-sync-protocol.md](04-sync-protocol.md), section 6.2); only `thread_ids`, never `background_thread_ids` (addendum of 2026-10-24, R-SY-27) |
 | `idle` | `boolean` | no | `false` | the client reported `idle` |
-| `updated_at` | `timestamptz` | no | `now()` | last write or refresh by the node |
+| `updated_at` | `timestamptz` | no | `now()` | last write of the row by the node: when it appeared or changed, and at the node's full write (AUD-Q12) |
 
 PK: `gateway_session_id`. FK: none (a row lives only as long as its connection; it is not
 evidence). Indexes: `(principal_id)`; `(node_id)`. Retention: `transient` (the node deletes the row
-when the connection ends and all its rows on an orderly shutdown; readers ignore rows whose
-`updated_at` is older than `cluster.presence_ttl`, and the gateway deletes them). Only processes in
-role `api`, and in role `all` with `cluster.mode = multi`, write the table; a process in role `all`
-with `cluster.mode = single` keeps the state in memory (R-DM-51).
+when the connection ends and all its rows on an orderly shutdown; readers ignore the rows of a node
+whose row in `gateway_presence_nodes` is older than `cluster.presence_ttl`, and the gateway deletes
+them with it). A node writes only new and changed rows, and all of them when its node row was
+missing and every 30 flushes; a row without a node row (a node of an older server version during
+a rolling update) counts while its own `updated_at` is fresh. Only processes in role `api`, and in
+role `all` with `cluster.mode = multi`, write the table; a process in role `all` with
+`cluster.mode = single` keeps the state in memory (R-DM-51).
+
+#### `gateway_presence_nodes`
+
+Purpose: the liveness of the nodes that write `gateway_presence`, one row per node, so a node
+refreshes one row per `cluster.presence_flush_interval` instead of every row of its connections
+(AUD-Q12). Module: `gateway`. `UNLOGGED` like `gateway_presence`: after a crash of the database
+both are empty, and a node that finds its row missing writes all its rows again.
+
+| Field | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| `node_id` | `uuid` | no | | process instance of the `api` node (`gateway_presence.node_id`) |
+| `updated_at` | `timestamptz` | no | `now()` | last refresh by the node |
+
+PK: `node_id`. FK: none. Indexes: covered by the PK. Retention: `transient` (the node deletes its
+row on an orderly shutdown; the row of a node not refreshed within `cluster.presence_ttl` is
+deleted with the rows of that node by the next flush of any node).
 
 ## 5. Search vectors
 
@@ -3058,12 +3081,57 @@ in every thread with a message since then. `title_version` stays as it is (R-DM-
 Every write transaction takes its locks in this order; otherwise deadlocks can occur:
 
 1. `sequence_counters('permission_version')`, only for permission changes, and then first.
-2. Domain rows; for several rows of the same table in ascending `id`.
+2. Domain rows; for several rows of the same table in ascending `id`. Rows of the chat structure
+   go parent before child: `spaces`, then `channels`, then `threads` and `project_bindings`, then
+   the rows below a thread (for example `messages`). A use case that learns the parent from the
+   child reads the child without a lock first (a channel never changes its space; a thread that
+   moved between the read and its lock is decided again at its new place). `thread.move`,
+   `createThread`, the locked notification path, every operator change and `moveChannel` follow
+   this order (audit srv-chat-7). Exception: the runs paths that create a thread while they
+   already hold a thread lock (the automatic thread of a post, `AppendSystemNote` of a team) take
+   the space and channel `FOR SHARE` after it. Such a share waits only for a writer that holds the
+   channel or space and then locks threads of it, which the purge of a deleted channel does
+   (`FinishPurge`); the runs paths create no thread in a deleted channel, and a rare cycle there
+   ends through the deadlock retry (40P01).
 3. `sequence_counters('event_seq')`.
 4. `sequence_counters('audit_seq')`.
 
 Permission changes are therefore fully serialized among each other. This makes the I1 check
 (6.4) correct without `SERIALIZABLE`.
+
+Advisory locks are domain locks of step 2: a write transaction takes one before the row locks it
+guards and before steps 3 and 4; several keys of one namespace in ascending `id`, and
+`billing.reconcile:` before `billing.session:`. The locks of the bootstrap and of `bothy migrate`
+lie outside the write transactions of the server. PostgreSQL has one key space for the single
+`bigint` keys and a separate one for the form with two `integer` keys.
+
+#### Advisory lock register
+
+Every advisory lock of the server is listed here with its key exactly as the code passes it
+(#1103); `TestAdvisoryLockRegister` (`internal/platform/pg`) finds every call site in
+`services/server` and fails for a key or a file that is not listed, and for two fixed keys that are
+equal. Keys that hash a namespace and an `id` cannot collide with each other for different texts
+except by a hash collision (64 bits); the namespaces differ. An existing key is never changed: during
+a rolling update an old and a new process would then take different locks for the same purpose
+and no longer exclude each other. A new lock uses `hashtextextended('<module>.<name>:' || id, 0)`
+or a fixed `int64` constant and gets a row here.
+
+| Key | Scheme | Holder | Scope and order |
+|---|---|---|---|
+| `hashtext('bothy.audit_checkpoints')` | one key, 32-bit `hashtext` | `internal/audit/adapters/postgres/queries/audit.sql` | transaction; before the insert of a checkpoint and the trim, before `audit_seq` |
+| `hashtext('bothy.instance_settings')` | one key, 32-bit `hashtext` | `internal/instance/adapters/postgres/queries/settings.sql` | transaction; before the row locks of `instance_settings` |
+| `hashtext('bothy.server_signing_keys'), hashtext(sqlc.arg(purpose)::text)` | two `integer` keys | `internal/instance/adapters/postgres/queries/keys.sql` | transaction; per purpose, before the rows of `server_signing_keys` |
+| `hashtextextended('bothy.files.uploads:' \|\| sqlc.arg(principal)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id` | `internal/files/adapters/postgres/queries/files.sql` | transaction; per principal, before the rows of `files` |
+| `hashtextextended('billing.reconcile:' \|\| sqlc.arg(run_id)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id`; exclusive and shared | `internal/billing/adapters/postgres/queries/reconcile.sql` | transaction; runs in ascending `id`, before `billing.session:` |
+| `hashtextextended('billing.session:' \|\| sqlc.arg(session_id)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id`; exclusive and shared | `internal/billing/adapters/postgres/queries/reconcile.sql` | transaction; sessions in ascending `id`, after `billing.reconcile:` |
+| `hashtextextended('notify.quiet_hours:' \|\| sqlc.arg(user_id)::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id` | `internal/notify/adapters/postgres/queries/quiet_hours.sql` | transaction; per person, before the rows of `quiet_hours` |
+| `hashtextextended('terminal.open:' \|\| sqlc.arg(user_id)::uuid::text, 0)` | one key, 64-bit `hashtextextended` of namespace and `id` | `internal/terminal/adapters/postgres/queries/ending.sql` | transaction; per person, first in the unit of `terminal.open` |
+| `orderLockKey` | one key, fixed `int64` constant | `internal/chat/adapters/postgres/repository.go` | transaction; before the row locks of the spaces |
+| `key` | one key, `int64` of the first eight bytes of SHA-256 over a namespace, the scope and its `id` (`messaging/domain.ScopeLockKey`) | `internal/messaging/adapters/postgres/templates.go` | transaction; per template scope, before the rows of `message_templates` |
+| `bootstrapLockID` | one key, fixed `int64` constant | `internal/platform/pg/roles.go` | transaction of the bootstrap; outside the write transactions |
+| `migrateLockID` | one key, fixed `int64` constant | `internal/platform/jobs/migrate.go` | session of `bothy migrate`; outside the write transactions |
+| `lock.DefaultLockID` | one key, fixed `int64` constant of goose | library `github.com/pressly/goose/v3/lock` (`internal/platform/pg/migrator.go`) | session of `bothy migrate`; outside the write transactions |
+| River | one key, 64-bit hashes of River without `AdvisoryLockPrefix` | library `github.com/riverqueue/river` | transaction; only on River's fallback path of unique inserts |
 
 ### 6.4 I1 check
 
@@ -3229,7 +3297,7 @@ section 4 applies, and the gate fails.
 | R-DM-48 | The ETag of a transcript is derived from its four transcript columns; `files` gets no `version` column. | 05 section 4.8 requires `If-Match` for `file.transcript.submit`; a derived strong ETag (as for other rows without a version, 06 section 8 point 1) detects a lost update without a new column that every file write would have to raise (D-W-108). |
 | R-DM-49 | `auth_sessions` stores "View as person" of a console session in `view_as_user_id` and `view_as_started_at` (console sessions only, both set or both empty); `access.view_as` from a console session sets them in the transaction of its audit entry, `access.view_as.end` or the first request after `authz.view_as_max_duration` clears them with an audit entry of the end. | [07-permissions.md](07-permissions.md) section 9.2 requires state on the console session (target person, start) and operations to start and end it, added to the core contract before PLAN M6-01 builds the console session (D-W-100 extended to M5 and M6). |
 | R-DM-50 | `instance` stores the identity of the database cluster (`pg_system_identifier`, `pg_timeline_id`); `bothy migrate up` fills it while empty, `bothy restore finalize` replaces it after a restore or a move, and a differing current identity keeps the server not ready (section 6.7). | [ADR 0059](../adr/0059-sync-epoch-after-restore.md) leaves the start lock open; a point-in-time restore raises the timeline and a logical restore changes the system identifier, so both are detected without a value outside the database. |
-| R-DM-51 | `gateway_presence` (module `gateway`, `UNLOGGED`) holds the counted live connections of humans with device, focus and `idle`; processes in role `api` (and in role `all` with `cluster.mode = multi`) write it, the `worker` reads it through the presence port; rows of a node that stopped refreshing are ignored after `cluster.presence_ttl`. | With separate roles or several `api` nodes, the presence state of one process is not visible to the `worker` that decides about hints (13, section 12 point 4; RK-37); a table read in the decision's transaction needs no broker, and `UNLOGGED` keeps the write cost low for data that is worthless after a crash. |
+| R-DM-51 | `gateway_presence` (module `gateway`, `UNLOGGED`) holds the counted live connections of humans with device, focus and `idle`; processes in role `api` (and in role `all` with `cluster.mode = multi`) write it, the `worker` reads it through the presence port; rows of a node that stopped refreshing its row in `gateway_presence_nodes` are ignored after `cluster.presence_ttl`. | With separate roles or several `api` nodes, the presence state of one process is not visible to the `worker` that decides about hints (13, section 12 point 4; RK-37); a table read in the decision's transaction needs no broker, and `UNLOGGED` keeps the write cost low for data that is worthless after a crash. |
 | R-DM-52 | The deletion journal numbers its objects densely in `deletion_journal_state` (module `privacy`): the consumer `privacy.journal` writes object `next_number` and moves the number with its cursor, the retention removes objects from `low_number` upward, and `bothy restore finalize` continues from the restored `next_number` to the first missing number. | The object storage port has no listing and no conditional write (core S3, [ADR 0010](../adr/0010-object-storage-behind-an-s3-interface-local-driver-as-default.md)); dense numbers make the journal readable and deletable without either. |
 | R-DM-53 | `runs.last_progress_at` holds the server time of the last start or stored patch, and the server keeps one summary step per parent in `run_steps` (addendum of 2026-10-24, run visualization). | The stall notice needs a server fact instead of a client clock; merging old steps at the root would flatten the run graph ([09-agents.md](09-agents.md), sections 5.3, 5.5 and 5.6). |
 | R-DM-54 | `Channel.project_bound` is derived from `project_bindings`; creating or deleting a binding raises `channels.version` and writes `channel.updated` (addendum of 2026-10-27). | Readers of a forum see that it is a project without the binding, which needs `manage`; clients learn the change through the event they already follow. |
@@ -3271,6 +3339,8 @@ The values are defaults. Other chapters refer only to the name.
 | `channel.history_backfill_limit_default` | `20` | default for `history_backfill_limit` |
 | `channel.history_backfill_limit_max` | `200` | upper limit for `history_backfill_limit` |
 | `channel.prompt_max_bytes` | `32768` | size of a channel prompt |
+| `channel.max_skills` | `128` | skill references of a channel (`channel_skill_bindings`) |
+| `channel.skill_ref_max_bytes` | `1024` | size of a skill reference in bytes; at most `2048`, below the B-tree entry limit of the unique index |
 | `thread.title_max_chars` | `200` | length of a thread title |
 | `thread.max_tags` | `5` | forum tags per thread |
 | `sidebar.order_max_items` | `1000` | items of a personal order list of the sidebar (`user_space_states.channel_order`, `user_channel_states.thread_order`) |

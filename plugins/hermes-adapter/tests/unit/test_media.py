@@ -228,6 +228,7 @@ async def test_capabilities_report_files_out_and_voice_input(tmp_path: Path) -> 
         assert caps["files_out"] is True
         assert caps["voice_input"] is True
         r.runtime.stt = False
+        await r.handler.refresh_detection()
         _, _, caps = r.handler.heartbeat_report()
         assert caps["files_out"] is True
         assert "voice_input" not in caps
@@ -791,3 +792,26 @@ async def test_text_attachment_over_the_limit_gets_a_note(tmp_path: Path) -> Non
         assert "nine byte" not in turn.user_text
         assert "(9 bytes) is larger than the inline limit of 8 bytes" in turn.user_text
         assert turn.user_text.endswith(NO_TEXT)
+
+
+async def test_file_over_the_adapters_own_limit_is_not_loaded(tmp_path: Path) -> None:
+    # #1310: with Hermes' limit off (0) a file was loaded whole, whatever its size.
+    runtime = FakeRuntime(limit=0)
+    async with rig(tmp_path, runtime=runtime, inbound_file_max_bytes=len(JPEG) - 1) as r:
+        turn = await _turn(r, "Look.", _file(JPEG, "big.jpg", "image/jpeg"))
+        assert turn.media == ()
+        assert "downloadFile" not in _ops(r)
+        assert "larger than the limit" in turn.user_text
+        assert "Look." in turn.user_text
+
+
+async def test_audio_over_the_adapters_own_limit_is_not_loaded(tmp_path: Path) -> None:
+    runtime = FakeRuntime(transcripts={b"long-audio": "Never heard."})
+    async with rig(tmp_path, runtime=runtime, inbound_file_max_bytes=4) as r:
+        triggered = await r.fake.trigger("Listen.", files=(_voice(b"long-audio"),))
+        await r.until(lambda: r.finished(triggered.run_id), "the end of the run")
+        assert runtime.heard == []
+        assert "downloadFile" not in _ops(r)
+        assert "'voice.m4a'" in runtime.turns[0].user_text
+        assert "larger than the limit" in runtime.turns[0].user_text
+        assert "Listen." in runtime.turns[0].user_text

@@ -10,8 +10,6 @@ import (
 	agentsmetrics "github.com/OWNER/bothy/services/server/internal/agents/adapters/otelmetrics"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
-	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
-	identityapp "github.com/OWNER/bothy/services/server/internal/identity/app"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
@@ -49,14 +47,14 @@ type PresenceDeps struct {
 // (Tracker.BindPublisher in mountGateway, Tracker.BindReadiness in the chat step), before the
 // public listener starts. Errors: a missing collaborator or a window the tracker refuses.
 func (a *Agents) BindPresence(cfg agentsapp.PresenceConfig, pool *pg.Pool, d PresenceDeps) error {
-	if a == nil || d.UoW == nil || d.Authorizer == nil || d.Audit == nil {
+	if a == nil || a.directory == nil || d.UoW == nil || d.Authorizer == nil || d.Audit == nil {
 		return errors.New("wire: the presence tracker needs the agents module, the unit of work, the Authorizer and the recorder")
 	}
 	tr, err := agentsapp.NewTracker(cfg, agentsapp.PresenceDeps{
 		// The stored presence of the agents keeps being written in maintenance mode (M7-08,
 		// D-M7-08-9): it is runtime state of the connections, which the next heartbeat replaces on a
 		// target, like the fencing column of ADR 0065 item 4.
-		Store: agentspg.NewRepository(pool), Principals: identityapp.NewDirectory(identitypg.NewRepository(pool)), UoW: txn.ExemptInMaintenance(d.UoW),
+		Store: agentspg.NewRepository(pool), Principals: a.directory, UoW: txn.ExemptInMaintenance(d.UoW),
 		Authorizer: d.Authorizer, Audit: d.Audit, Clock: d.Clock, Timers: d.Timers, Log: orDiscard(d.Log),
 	})
 	if err != nil {

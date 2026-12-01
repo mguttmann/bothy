@@ -24,6 +24,7 @@ const Map<String, bool> hostsStepUpOf = {
   'setLlmLogin': true,
   'setHostState': true,
   'assignmentHistory': true,
+  'closeTerminalSession': false,
 };
 
 /// A host with the given parts and the defaults of an active, connected host.
@@ -549,6 +550,26 @@ mixin FakeHosts {
   Future<int> openSessions(String hostId) async {
     refused('openSessions');
     return sessionCounts[hostId] ?? 0;
+  }
+
+  /// The open terminal sessions per host (#868).
+  final Map<String, List<AdminTerminalSession>> terminalSessionsOf = {};
+
+  /// The open terminal sessions of [hostId].
+  Future<List<AdminTerminalSession>> terminalSessions(String hostId) async {
+    refused('terminalSessions');
+    return List.of(terminalSessionsOf[hostId] ?? const []);
+  }
+
+  /// Ends [sessionId] (no step-up, 05 `terminal.close`) and drops it from its host.
+  Future<void> closeTerminalSession(
+    String sessionId, {
+    required String reason,
+  }) async {
+    await change('closeTerminalSession', '$sessionId $reason', '');
+    for (final list in terminalSessionsOf.values) {
+      list.removeWhere((s) => s.id == sessionId);
+    }
   }
 
   /// The signed-in owner's live computer session per host (CU-07).

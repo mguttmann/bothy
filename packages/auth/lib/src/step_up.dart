@@ -82,7 +82,10 @@ final class StepUpService {
   final StepUpPrompt _prompt;
   final PasskeyAuthenticator? _passkeys;
 
-  static const Map<String, Object?> _internal = {internalRequestExtra: true};
+  // Bounded like every request of `auth` itself (AUD-PKG-Q15/A1).
+  static final Map<String, Object?> _internal = boundedExtra({
+    internalRequestExtra: true,
+  });
 
   Future<void>? _running;
 
@@ -209,7 +212,7 @@ final class StepUpService {
         payload: {
           'challenge': challenge.challenge,
           'sid': session.sid,
-          'iat': _core.clock.now().millisecondsSinceEpoch ~/ 1000,
+          'iat': _core.serverNow().millisecondsSinceEpoch ~/ 1000,
         },
       );
     } on AuthException {

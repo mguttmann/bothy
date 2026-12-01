@@ -50,7 +50,8 @@ func (h Handler) Work(ctx context.Context, _ jobs.Job[AuthCleanup]) error {
 }
 
 // Register registers the job on the queue maintenance and adds it as a periodic job with interval
-// (auth.cleanup_interval); only the roles worker and all run it. c may be nil where no job runs
+// (auth.cleanup_interval), also at the start of a leader (RunOnStart, platform/jobs README rule
+// 8); only the roles worker and all run it. c may be nil where no job runs
 // (tests of the registration); a worker always passes it. Errors: an interval that is not
 // positive, or the first rejected registration.
 func Register(reg *jobs.Registry, c Cleaner, interval time.Duration) error {
@@ -60,5 +61,5 @@ func Register(reg *jobs.Registry, c Cleaner, interval time.Duration) error {
 	if err := jobs.Register[AuthCleanup](reg, Handler{Cleanup: c}, jobs.HandlerOptions{Queue: jobs.QueueMaintenance}); err != nil {
 		return err
 	}
-	return reg.AddPeriodic(jobs.PeriodicJob{Args: AuthCleanup{}, Interval: interval})
+	return reg.AddPeriodic(jobs.PeriodicJob{Args: AuthCleanup{}, Interval: interval, RunOnStart: true})
 }

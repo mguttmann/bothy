@@ -316,9 +316,9 @@ void main() {
       final flow = await open('a');
       flow
         ..runner = alexRunner
-        ..billing = 'personal';
+        ..billing = AgentBillingMode.personal;
       expect(flow.runner, devRunner);
-      expect(flow.billing, 'organization');
+      expect(flow.billing, AgentBillingMode.organization);
     });
   });
 

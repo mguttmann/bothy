@@ -5,6 +5,7 @@
 // group.member.add, group.member.remove).
 
 import 'package:admin_ui/admin_ui.dart';
+import 'package:api_client/api_client.dart' show ApiProblem;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -160,5 +161,202 @@ void main() {
     expect(parseDay('2026-12-31'), DateTime.utc(2026, 12, 31));
     expect(parseDay('2026-02-30'), isNull);
     expect(parseDay('31.12.2026'), isNull);
+  });
+
+  group('a group from a login provider (08 3.4)', () {
+    setUp(() {
+      repository.providersById['entra'] = const IdentityProviderEntry(
+        id: 'entra',
+        kind: ProviderKind.oidc,
+        name: 'Entra',
+        config: {'groups_claim': 'groups'},
+        enabled: true,
+        allowProvisioning: false,
+      );
+      repository.providersById['proxy'] = const IdentityProviderEntry(
+        id: 'proxy',
+        kind: ProviderKind.trustedHeader,
+        name: 'Proxy',
+        config: {},
+        enabled: true,
+        allowProvisioning: false,
+      );
+    });
+
+    Future<void> openCreate(WidgetTester tester) async {
+      await pumpInApp(
+        tester,
+        GroupsList(repository: repository, onOpen: opened.add),
+        navigatorKey: navigator,
+      );
+      await tap(tester, 'groups.create');
+      await tester.enterText(
+        find.byKey(const ValueKey('groupName.name')),
+        'Finance',
+      );
+      await tester.pump();
+    }
+
+    testWidgets('create sends the provider and the claim value', (
+      tester,
+    ) async {
+      await openCreate(tester);
+      await tap(tester, 'groupName.source.provider');
+      // Only OpenID Connect providers carry a group claim.
+      await tap(tester, 'groupName.provider');
+      expect(
+        find.byKey(const ValueKey('groupName.provider.entra')),
+        findsWidgets,
+      );
+      expect(
+        find.byKey(const ValueKey('groupName.provider.proxy')),
+        findsNothing,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('groupName.provider.entra')).last,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('confirm.submit')))
+            .onPressed,
+        isNull,
+        reason: 'a group from a provider needs its claim value',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('groupName.claim')),
+        'a1b2-finance',
+      );
+      await tester.pump();
+      await tap(tester, 'confirm.submit');
+      await stepUp(tester, 'Create the group Finance');
+
+      expect(repository.calls, ['createGroup Finance entra a1b2-finance']);
+      expect(opened, ['finance']);
+      expect(repository.groupsById['finance']!.fromProvider, isTrue);
+    });
+
+    testWidgets('a local group stays the default', (tester) async {
+      await openCreate(tester);
+      expect(find.byKey(const ValueKey('groupName.claim')), findsNothing);
+      await tap(tester, 'confirm.submit');
+      await stepUp(tester, 'Create the group Finance');
+      expect(repository.calls, ['createGroup Finance']);
+    });
+
+    testWidgets('without readable providers there is no source choice', (
+      tester,
+    ) async {
+      repository.refuse['identityProviders'] = const ApiProblem(
+        status: 403,
+        code: 'forbidden',
+      );
+      await openCreate(tester);
+      expect(find.byKey(const ValueKey('groupName.source')), findsNothing);
+    });
+  });
+
+  group('the grants of a group (07 9.5)', () {
+    setUp(() {
+      repository.grantList.add(
+        AdminGrant(
+          id: 'g-support',
+          subjectKind: AdminSubjectKind.group,
+          subjectId: 'support',
+          targetKind: AdminTargetKind.space,
+          targetId: 'marketing',
+          level: AccessLevel.trigger,
+          capabilities: const [AccessCapability.upload],
+          reason: 'Support cover',
+          grantedAt: DateTime.utc(2026, 10),
+        ),
+      );
+    });
+
+    testWidgets('show with the target and revoke with a reason', (
+      tester,
+    ) async {
+      await detail(tester);
+      final row = find.byKey(const ValueKey('subjectGrant.g-support'));
+      expect(
+        find.descendant(of: row, matching: find.text('Space Marketing')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text('Trigger agents, Upload files'),
+        ),
+        findsOneWidget,
+      );
+
+      await tap(tester, 'subjectGrant.g-support.revoke');
+      await tester.enterText(
+        find.byKey(const ValueKey('revokeGrant.reason')),
+        'Project over',
+      );
+      await tester.pump();
+      await tap(tester, 'confirm.submit');
+      await stepUp(tester, 'Revoke the access grant for Support');
+
+      expect(repository.calls, ['revokeGrant g-support Project over']);
+      expect(repository.grantList, isEmpty);
+      expect(find.byKey(const ValueKey('subjectGrants.empty')), findsOneWidget);
+    });
+
+    testWidgets('the delete dialog names the grants that end', (tester) async {
+      await detail(tester);
+      await tap(tester, 'group.delete');
+      expect(
+        find.textContaining(
+          'These access grants end with it:\nSpace Marketing: Trigger agents, '
+          'Upload files',
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('a past expiry is refused and a day can be picked', (
+    tester,
+  ) async {
+    await detail(tester);
+    await tap(tester, 'group.addMember');
+    await tap(tester, 'member.person');
+    await tester.tap(find.text('Sam').last);
+    await tester.pumpAndSettle();
+
+    // testClock is 2026-10-17 09:00 UTC: the day before is in the past, the day itself holds.
+    await tester.enterText(
+      find.byKey(const ValueKey('member.until')),
+      '2026-10-16',
+    );
+    await tester.pump();
+    expect(find.text('Pick today or a later day.'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('confirm.submit')))
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('member.until')),
+      '2026-10-17',
+    );
+    await tester.pump();
+    expect(find.text('Pick today or a later day.'), findsNothing);
+
+    await tap(tester, 'member.until.pick');
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('20'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('member.until')))
+          .controller!
+          .text,
+      '2026-10-20',
+    );
   });
 }

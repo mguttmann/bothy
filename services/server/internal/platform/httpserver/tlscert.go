@@ -26,6 +26,21 @@ const LogRotationFailed = "TLS certificate rotation failed, keeping the previous
 // errorTypeRotation is error.type of LogRotationFailed.
 const errorTypeRotation = "tls_rotation"
 
+// CertExpiryWarning is the named threshold of an expiring certificate: once the active leaf has
+// less than this left before its NotAfter, the server logs LogCertificateExpiring once per pair
+// of versions, and the alert BothyTLSCertificateExpiring
+// (infra/observability/prometheus/rules/bothy-alerts.yaml) fires at the same distance from
+// bothy.tls.certificate.expiry.timestamp. Fourteen days leave two weekly maintenance windows for
+// a manual renewal.
+const CertExpiryWarning = 14 * 24 * time.Hour
+
+// LogCertificateExpiring is the warning of a leaf within CertExpiryWarning of its NotAfter; the
+// certificate stays in use until it is rotated (or, after the NotAfter, until clients refuse it).
+const LogCertificateExpiring = "TLS certificate expires soon, rotate it"
+
+// errorTypeExpiring is error.type of LogCertificateExpiring.
+const errorTypeExpiring = "tls_certificate_expiring"
+
 // rotationRetry is how often a rotated pair that failed is parsed again. A failure that passes
 // with time (a leaf whose NotBefore lies ahead of the server clock) heals without a restart, and
 // a broken file costs at most one parse per minute instead of one per handshake.
@@ -55,6 +70,7 @@ type certSource struct {
 	cert     *tls.Certificate
 	versions string
 	failed   map[string]time.Time // pair of versions -> time of its last failed parse
+	warned   string               // pair of versions LogCertificateExpiring was logged for
 }
 
 // newCertSource checks cfg, loads the pair through provider and validates it; see
@@ -80,31 +96,59 @@ func newCertSource(ctx context.Context, cfg TransportConfig, provider SecretGett
 		provider: provider, certRef: cfg.TLSCertRef, keyRef: cfg.TLSKeyRef,
 		host: cfg.PublicURL.Hostname(), log: log, now: clk.Now, failed: map[string]time.Time{},
 	}
-	certPEM, keyPEM, versions, err := s.read(ctx)
+	p, err := s.read(ctx)
 	if err != nil {
 		return nil, err
 	}
+	certPEM, keyPEM := p.pem()
 	cert, err := s.parse(certPEM, keyPEM)
 	if err != nil {
 		return nil, err
 	}
-	s.cert, s.versions = cert, versions
+	s.cert, s.versions = cert, p.versions
+	s.warnExpiring(ctx)
 	return s, nil
 }
 
-// read returns the PEM texts of both references and their versions as one key. The errors name
-// the key and carry the reference error of the provider, which names the reference, never the
-// content.
-func (s *certSource) read(ctx context.Context) (certPEM, keyPEM []byte, versions string, err error) {
+// pemPair is one read of both references: the secret values and their versions as one key.
+type pemPair struct {
+	cert, key secrets.Value
+	versions  string
+}
+
+// pem returns copies of the PEM texts of p; the caller clears them.
+func (p pemPair) pem() (certPEM, keyPEM []byte) { return p.cert.Bytes(), p.key.Bytes() }
+
+// read returns the values of both references and their versions. The errors name the key and
+// carry the reference error of the provider, which names the reference, never the content.
+func (s *certSource) read(ctx context.Context) (pemPair, error) {
 	cv, cver, err := s.provider.Get(ctx, s.certRef)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("httpserver: %s cannot be read (%s): %w", keyTLSCert, secrets.ErrorCode(err), err)
+		return pemPair{}, fmt.Errorf("httpserver: %s cannot be read (%s): %w", keyTLSCert, secrets.ErrorCode(err), err)
 	}
 	kv, kver, err := s.provider.Get(ctx, s.keyRef)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("httpserver: %s cannot be read (%s): %w", keyTLSKey, secrets.ErrorCode(err), err)
+		return pemPair{}, fmt.Errorf("httpserver: %s cannot be read (%s): %w", keyTLSKey, secrets.ErrorCode(err), err)
 	}
-	return cv.Bytes(), kv.Bytes(), string(cver) + "/" + string(kver), nil
+	return pemPair{cert: cv, key: kv, versions: string(cver) + "/" + string(kver)}, nil
+}
+
+// warnExpiring logs LogCertificateExpiring once for the installed pair of versions when its leaf
+// has less than CertExpiryWarning left. s.mu is held or s is not yet shared.
+func (s *certSource) warnExpiring(ctx context.Context) {
+	if s.warned == s.versions || s.cert.Leaf.NotAfter.Sub(s.now()) >= CertExpiryWarning {
+		return
+	}
+	s.warned = s.versions
+	s.log.LogAttrs(ctx, slog.LevelWarn, LogCertificateExpiring, slog.String(attr.ErrorType, errorTypeExpiring))
+}
+
+// notAfter returns the NotAfter of the active leaf, the value of
+// bothy.tls.certificate.expiry.timestamp.
+func (s *certSource) notAfter() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cert.Leaf.NotAfter
 }
 
 // parse builds the certificate from the PEM texts and checks it: a PEM certificate chain with the
@@ -159,15 +203,17 @@ func (s *certSource) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificat
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	certPEM, keyPEM, versions, err := s.read(ctx)
-	failedAt, failed := s.failed[versions]
-	if err != nil || versions == s.versions || (failed && s.now().Sub(failedAt) < rotationRetry) {
+	p, err := s.read(ctx)
+	failedAt, failed := s.failed[p.versions]
+	if err != nil || p.versions == s.versions || (failed && s.now().Sub(failedAt) < rotationRetry) {
 		// A read error after the start happens only when the handshake was cancelled: the
-		// provider keeps the cached value when a refresh fails and logs that itself.
-		clear(certPEM)
-		clear(keyPEM)
+		// provider keeps the cached value when a refresh fails and logs that itself. The PEM
+		// texts are only copied for a pair of versions that is parsed.
+		s.warnExpiring(ctx)
 		return s.cert, nil
 	}
+	versions := p.versions
+	certPEM, keyPEM := p.pem()
 	cert, err := s.parse(certPEM, keyPEM)
 	if err != nil {
 		if !failed {
@@ -178,5 +224,6 @@ func (s *certSource) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificat
 	}
 	s.cert, s.versions = cert, versions
 	clear(s.failed)
+	s.warnExpiring(ctx)
 	return s.cert, nil
 }

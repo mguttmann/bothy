@@ -301,15 +301,20 @@ func timeOf(t pgtype.Timestamptz) time.Time {
 // Compile-time check: Repository is the consumer store of the agents application layer.
 var _ app.ConsumerStore = (*Repository)(nil)
 
-// TakeConsumer implements app.ConsumerStore.
-func (r *Repository) TakeConsumer(ctx context.Context, key agents.ConsumerKey, holder ids.ID, head int64) (int64, bool, error) {
+// TakeConsumer implements app.ConsumerStore: no row back means the bound refused a new name.
+func (r *Repository) TakeConsumer(ctx context.Context, key agents.ConsumerKey, holder ids.ID, head int64, maxConsumers int) (int64, bool, bool,
+	error) {
 	row, err := r.read(ctx).TakeConsumer(ctx, sqlcgen.TakeConsumerParams{
 		AgentID: uuid(key.AgentID), ConsumerName: key.Consumer, HeadSeq: head, HolderSessionID: uuid(holder),
+		MaxConsumers: int64(maxConsumers),
 	})
-	if err != nil {
-		return 0, false, mapError(err, "taking a consumer over")
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, true, nil
 	}
-	return row.AckedSeq, row.Created, nil
+	if err != nil {
+		return 0, false, false, mapError(err, "taking a consumer over")
+	}
+	return row.AckedSeq, row.Created, false, nil
 }
 
 // SaveConsumerAck implements app.ConsumerStore.

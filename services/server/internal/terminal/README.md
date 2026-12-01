@@ -235,7 +235,8 @@ The sections "Built in ..." below record what each ticket added.
   login function of the control connection), `relay.go` (slots, bounded queues per direction
   `terminal.relay_buffer_max_bytes`, deadlines, counters, the log tail observer, the stop step),
   `frames.go` (one binary message is one Noise message of at most 65535 bytes, `FuzzReadFrame`).
-- `adapters/otelmetrics`: `bothy.terminal.relay.unpaired` with `bothy.terminal.side`.
+- `adapters/otelmetrics`: `bothy.terminal.relay.unpaired` with `bothy.terminal.side` (and, since
+  the audit package Q12, `bothy.terminal.relay.callback_failures` with `bothy.terminal.callback`).
 - Close codes of the device stream: `4002` decoding, text frame or message above the Noise limit;
   `4004` authentication; `4012` revoked; `4013` shutdown; `4014` slow consumer; `4100` the session
   ended (reason `close_reason`); `4101` and `4104` the host's refusal; `4102` no counterpart;
@@ -462,3 +463,40 @@ Computer sessions ([27-computer-use.md](../../../../docs/spec/27-computer-use.md
 
 - Export: three sections of `devices.json` (`docs/api/gdpr-export/v1/sections/devices.<key>.schema.json`): `hosts` (hosts the person is the assignee or credential holder of: ID, name, state, platform, the three roles and the times; a host the person only created is left out, its name and times describe its assignee; never keys, fingerprints, pairing codes or reported data), `host_session_users` (ID, host ID, session user, times) and `terminal_sessions` (ID, host and device ID, profile, state, times, end reason, bytes per direction; never contents, the token ID or the close detail).
 - Erase: nothing in any step. The rows stay with the pseudonymous ID until `retention.security` (24 section 2.2: no name of a session user becomes free again). Open sessions of the person end in step 1: `user.disable` revokes the devices and login sessions, and `OnDeviceRevoked` and `OnSessionEnded` end the sessions with `user_disabled` in the same transaction; a disabled person cannot open a new one.
+
+## Relay robustness (audit of 2026-11-11, package Q12)
+
+- Counts of an end (srv-terminal-7): `RelayControl.Counters` reads the live counts of a slot
+  without taking them; `finish` writes them inside its unit of work and hands them to
+  `RelayControl.Consumed` in `txn.AfterCommit`, so a unit that rolls back or that `platform/pg`
+  retries finds them again. A progress write that took the same counts meanwhile waits for the
+  row lock of the end and adds nothing to the closed row, so nothing counts twice (D-M2-46-22).
+- Failed callbacks (srv-terminal-4): every failed call of the relay into the use cases logs
+  `terminal relay callback failed` with `bothy.terminal.session_id`, `bothy.terminal.callback` and
+  `error.type` `relay` and counts `bothy.terminal.relay.callback_failures` with
+  `bothy.terminal.callback`. The state callbacks `RelayActivate` and `RelayDetach` are retried up
+  to `stateRetries` more times on `app.Timers`, the wait doubling from `stateRetryBase`
+  (`relay.go`), while the slot still wants them. When
+  every activation fails, the relay closes the sides (device `4102`, host `1000`; both return
+  through a new grant) and its slot is `detached` like the row, so `terminal.sweep` never ends a
+  session in use with `detach_expired`.
+- Log tail observer (srv-terminal-6): with `cluster.mode = multi` the units of work the observer
+  causes (`RelayDetach` after a start elsewhere, `RelayActivate` after a detach elsewhere) run on
+  one worker goroutine of the relay with a queue bounded by `observerQueueMax`, in order; a full queue
+  drops the effect as a failed callback. `ObserveLogEvent` never waits on the database; the stop
+  step waits for the worker before the pool closes.
+- Clocks (srv-terminal-11): the control and data connections run `terminal.host_auth_timeout` and
+  the heartbeat deadline on `wsrelay.Deps.Timers` and the clock of the handler, the hub the end of
+  the probation on the timers passed to `NewHub`. `internal/wire` passes the real timers to both;
+  the tests of `4113`, `4009` and the probation drive them with `fakehost.ClockTimers`.
+- Keepalive (srv-terminal-8): the relay pings each device stream and host data connection after
+  `terminal.relay_ping_interval` (default `30s`) since the last ping; without the pong within
+  `terminal.relay_pong_timeout` (default `20s`, longer than `terminal.relay_stall_timeout`, checked
+  at start) the connection closes without a handshake and ends like a close by its peer (a started
+  session detaches), with the record `terminal relay pong missing` (session ID and side). The host
+  service (coder/websocket, reading all the time), the app (`dart:io`) and the browser answer pings
+  on their own.
+- Late bindings (srv-terminal-9): `Service.CheckAPIBindings` names every port an api process still
+  lacks (the relay, the control connections, the relay metrics, the signer, the terminal keys;
+  the substitutes `NoRelay`, `NoLinks` and `NoMetrics` count as missing), and `internal/wire`
+  fails the start of an api role with it once the streams and the hub are built.

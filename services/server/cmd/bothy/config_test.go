@@ -62,6 +62,23 @@ func TestConfigCheckOK(t *testing.T) {
 	}
 }
 
+// TestConfigCheckRefusesShutdownBudgetsAboveTotal: config check fails when the stop step budgets
+// of the role exceed shutdown.total_timeout, the sum bothy serve refuses at its start with exit
+// code 2; the role decides which budgets count (srv-wire-12).
+func TestConfigCheckRefusesShutdownBudgetsAboveTotal(t *testing.T) {
+	t.Parallel()
+	// api: drain 30s, HTTP 30s, telemetry 5s and twice 2s for the database flushes.
+	env := []string{"BOTHY_SHUTDOWN__DRAIN_DELAY=30s", "BOTHY_SHUTDOWN__HTTP_GRACE=30s", "BOTHY_SHUTDOWN__TOTAL_TIMEOUT=60s", reasonEnv}
+	code, stdout, stderr := runConfig(t, wire.ConfigSchema, env, "check", "--role", "api")
+	if code != 1 || stdout != "" || !strings.Contains(stderr, "role api add up to 1m9s, more than shutdown.total_timeout 1m0s") {
+		t.Fatalf("api: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	// worker: no drain and no HTTP step, so the same values pass.
+	if code, stdout, stderr := runConfig(t, wire.ConfigSchema, env, "check", "--role", "worker"); code != 0 || stdout != "configuration ok\n" {
+		t.Fatalf("worker: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
 // TestConfigCheckWarnsOnEmptyOffsiteTarget: config check warns while backup.offsite.target is
 // empty and stays quiet once a target is set; the warning does not fail the check, and a schema
 // without the key gets none.
@@ -237,6 +254,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"agent.heartbeat_persist_interval = 1m  # default\n" +
 		"agent.invocation_token_ttl = 1m  # default\n" +
 		"agent.jwks_max_age = 1h  # default\n" +
+		"agent.max_consumers = 16  # default\n" +
 		"agent.max_inflight_events = 100  # default\n" +
 		"agent.presence_timeout = 90s  # default\n" +
 		"agent.session_ref_max_bytes = 1024  # default\n" +
@@ -338,8 +356,10 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"branding.product_name_max_chars = 64  # default\n" +
 		"channel.history_backfill_limit_default = 20  # default\n" +
 		"channel.history_backfill_limit_max = 200  # default\n" +
+		"channel.max_skills = 128  # default\n" +
 		"channel.name_max_chars = 100  # default\n" +
 		"channel.prompt_max_bytes = 32768  # default\n" +
+		"channel.skill_ref_max_bytes = 1024  # default\n" +
 		"channel.topic_max_chars = 1024  # default\n" +
 		"chat.delete_purge_interval = 30s  # default\n" +
 		"chat.delete_undo_window = 30s  # default\n" +
@@ -382,10 +402,13 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"consumer.pending_alert_after = 15m  # default\n" +
 		"consumer.poll_interval = 1s  # default\n" +
 		"database.acquire_timeout = 2s  # default\n" +
+		"database.health_check_period = 1m  # default\n" +
 		"database.host = localhost  # default\n" +
 		"database.idle_in_tx_timeout = 10s  # default\n" +
 		"database.listen_reconnect_backoff_cap = 10s  # default\n" +
 		"database.lock_timeout = 2s  # default\n" +
+		"database.max_conn_idle_time = 30m  # default\n" +
+		"database.max_conn_lifetime = 1h  # default\n" +
 		"database.max_conns = 20  # default\n" +
 		"database.name = bothy  # default\n" +
 		"database.password_ref = file:/run/bothy/secrets/db_app_password  # default\n" +
@@ -431,6 +454,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"file.scan.max_concurrent = 2  # default\n" +
 		"file.scan.mode = required  # default\n" +
 		"file.scan.retry_backoff_cap = 5m  # default\n" +
+		"file.scan.signatures_max_age = 3d  # default\n" +
 		"file.scan.timeout = 2m  # default\n" +
 		"file.sniff_bytes = 1048576  # default\n" +
 		"file.storage.driver = fs  # default\n" +
@@ -467,6 +491,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"jobs.queue.files_text.max_workers = 2  # default\n" +
 		"jobs.queue.maintenance.max_workers = 2  # default\n" +
 		"jobs.queue.privacy.max_workers = 1  # default\n" +
+		"jobs.queue.push.max_workers = 16  # default\n" +
 		"jobs.schema = jobs  # default\n" +
 		"message.list_content_max_bytes = 16384  # default\n" +
 		"message.max_attachments = 10  # default\n" +
@@ -507,6 +532,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"privacy.stats_min_group_size = 5  # default\n" +
 		"privacy.telemetry_pseudonym_rotation = 30d  # default\n" +
 		"project.binding_text_max_chars = 512  # default\n" +
+		"push.apns.config_error_pause = 5m  # default\n" +
 		"push.apns.jwt_refresh_interval = 40m  # default\n" +
 		"push.apns.key_id =   # default\n" +
 		"push.apns.private_key_ref =   # default\n" +
@@ -517,7 +543,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"push.fcm.project_id =   # default\n" +
 		"push.fcm.service_account_ref = file:/run/bothy/secrets/fcm_service_account.json  # default\n" +
 		"push.max_age = 1h  # default\n" +
-		"push.max_concurrent_requests = 32  # default\n" +
+		"push.max_concurrent_requests = 16  # default\n" +
 		"push.max_consecutive_failures = 0  # default\n" +
 		"push.registration_field_max_bytes = 1024  # default\n" +
 		"push.retry_base = 2s  # default\n" +
@@ -729,6 +755,8 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"terminal.pairing_code_ttl = 15m  # default\n" +
 		"terminal.quick_reattach_window = 1m  # default\n" +
 		"terminal.relay_buffer_max_bytes = 262144  # default\n" +
+		"terminal.relay_ping_interval = 30s  # default\n" +
+		"terminal.relay_pong_timeout = 20s  # default\n" +
 		"terminal.relay_stall_timeout = 10s  # default\n" +
 		"terminal.report_label_max_chars = 100  # default\n" +
 		"terminal.report_max_entries = 64  # default\n" +

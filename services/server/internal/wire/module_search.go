@@ -9,7 +9,7 @@ import (
 
 // searchState is the part of the server state the search module fills.
 type searchState struct {
-	// search is the search coordinator (M3-14) with its REST handlers, built in the files step
+	// search is the search coordinator (M3-14) with its REST handlers, built in the search step
 	// after files, because it reads through messaging, chat and files.
 	searchModule *Search
 }
@@ -17,11 +17,12 @@ type searchState struct {
 // moduleSearch is the name of the module in architecture/modules.yaml.
 const moduleSearch = "search"
 
-// searchWiring wires the search coordinator into the start step files, after the files module.
+// searchWiring wires the search coordinator into its own start step search, after the step chat,
+// which builds messaging, chat and files.
 func searchWiring() moduleWiring {
 	return moduleWiring{
 		module:   moduleSearch,
-		parts:    []part{{order: 1410, step: moduleFiles, start: (*server).startSearch}},
+		parts:    []part{{order: 1410, restore: restoreRuns, step: moduleSearch, start: (*server).startSearch}},
 		handlers: func(s *server, h *Handlers) { s.searchModule.fillHandlers(h) },
 	}
 }

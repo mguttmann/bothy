@@ -5,7 +5,12 @@ Theme-dependent tokens become ThemeExtension subclasses with one const instance 
 (DsColors.light/.dark, DsDensity.comfortable/.compact/.touch, DsMotion.full/.reduced,
 DsElevation.light/.dark). Theme-independent tokens become static constants. The accent variants
 of `accents.derive` become `DsAccent`, one const instance per theme and accent with a lookup
-`DsAccent.of(key, brightness)`.
+`DsAccent.of(key, brightness)`, the default key and the list of keys. The swapped accent roles
+exist only in `DsAccent`, not in `DsColors`, so code that reads them from the fixed default fails
+to compile (docs/design/components.md, "Instance accent").
+
+`render` records every token path it writes in `seen`; `uncovered` names the resolved paths that
+land in no Dart member and are not in `OMITTED`, and the generator fails on them.
 """
 
 from __future__ import annotations
@@ -16,6 +21,16 @@ from . import dtcg
 from .model import Model
 
 _WEIGHTS = {100, 200, 300, 400, 500, 600, 700, 800, 900}
+
+# Token groups with no Dart member of their own, each with the reason. A resolved token outside
+# every Dart member and outside this list fails the generator (`uncovered`).
+OMITTED: dict[str, str] = {
+    "font.size.": "folded into the type roles of DsType",
+    "font.weight.": "folded into the type roles of DsType",
+    "font.tracking.": "folded into the type roles of DsType",
+}
+
+_CATEGORY = re.compile(r"^color\.category\.([a-z0-9-]+)\.([a-z0-9-]+)$")
 
 
 def identifier(path: str, drop: str | None = None) -> str:
@@ -207,6 +222,12 @@ def accent_extension(variants: dict[tuple[str, str], dict], default: str) -> str
         for theme in themes
     }
     of = [
+        "  /// The default accent (`accent_variants.default` of design/design-rules.json).",
+        f"  static const String defaultKey = '{default}';",
+        "",
+        "  /// Every accent an instance may choose, in the order of design/design-rules.json.",
+        f"  static const List<String> keys = {_string_list(accent_keys)};",
+        "",
         "  /// Accent roles for the instance accent [key] (`branding.accent_color`) and [brightness].",
         "  ///",
         f"  /// An unknown key gives the default accent `{default}`, so an instance setting written",
@@ -229,17 +250,62 @@ def accent_extension(variants: dict[tuple[str, str], dict], default: str) -> str
         "Accent roles per theme and instance accent (`branding.accent_color`, ADR 0044).\n"
         "\n"
         "Roles: " + ", ".join(f"`{role}`" for role in roles) + ". Components read these roles only\n"
-        "from DsAccent, never from DsColors, so the instance accent applies everywhere. Every\n"
+        "from DsAccent; DsColors has no field for them, so the instance accent applies everywhere. Every\n"
         "constant passed the contrast gate (docs/design/contrast.md); roles that do not follow\n"
         "the accent in a theme carry their base value."
     )
     return _extension_class("DsAccent", fields, instances, {f: "color" for f, _ in fields}, doc, of)
 
 
+def category_members(color_paths: list[str]) -> tuple[list[str], list[str]]:
+    """Category keys and roles of the paths `color.category.<key>.<role>`, both sorted.
+
+    Raises:
+        ValueError: a category lacks a role another category has.
+    """
+    found: dict[str, set[str]] = {}
+    for path in color_paths:
+        match = _CATEGORY.match(path)
+        if match:
+            found.setdefault(match.group(1), set()).add(match.group(2))
+    roles = sorted(set().union(*found.values())) if found else []
+    for key, have in sorted(found.items()):
+        if sorted(have) != roles:
+            raise ValueError(f"category {key} lacks the roles {sorted(set(roles) - have)}")
+    return sorted(found), roles
+
+
+def _category_extra(keys: list[str], roles: list[str]) -> list[str]:
+    lines = [
+        "  /// Every category key of `color.category.*`.",
+        f"  static const List<String> categoryKeys = {_string_list(keys)};",
+        "",
+        "  /// The roles of category [key] (`color.category.<key>.*`), or null for an unknown key.",
+        "  DsCategoryRoles? category(String key) {",
+        "    return switch (key) {",
+    ]
+    for key in keys:
+        members = ", ".join(
+            f"{identifier(role)}: {identifier(f'color.category.{key}.{role}', 'color')}" for role in roles
+        )
+        lines.append(f"      '{key}' => ({members}),")
+    lines += ["      _ => null,", "    };", "  }"]
+    return lines
+
+
 def render(
-    model: Model, header: str, variants: dict[tuple[str, str], dict] | None = None, default: str | None = None
+    model: Model,
+    header: str,
+    variants: dict[tuple[str, str], dict] | None = None,
+    default: str | None = None,
+    seen: set[str] | None = None,
 ) -> str:
-    """The Dart file `design_tokens.g.dart`; `variants` and `default` add the class DsAccent."""
+    """The Dart file `design_tokens.g.dart`; `variants` and `default` add the class DsAccent.
+
+    The roles that `variants` swap are written only to DsAccent. Every token path the file
+    carries is added to `seen` when given.
+    """
+    seen = set() if seen is None else seen
     parts = [
         f"// {header}",
         "// ignore_for_file: public_member_api_docs, constant_identifier_names",
@@ -251,9 +317,11 @@ def render(
     ]
     base = model.base
 
-    palette = [
-        (identifier(p, "palette"), "Color", _color_expr(t)) for p, t in sorted(base.items()) if p.startswith("palette.")
-    ]
+    palette = []
+    for p, t in sorted(base.items()):
+        if p.startswith("palette."):
+            palette.append((identifier(p, "palette"), "Color", _color_expr(t)))
+            seen.add(p)
     parts.append(
         _static_class(
             "DsPalette", "Primitive tonal scales. Components use DsColors, never these values directly.", palette
@@ -263,20 +331,34 @@ def render(
     theme = model.contexts.get("theme", {})
     if theme:
         any_ctx = next(iter(theme.values()))
-        color_paths = [p for p, t in any_ctx.items() if t.type == "color"]
+        swapped = set(next(iter(variants.values()))) if variants else set()
+        color_paths = [p for p, t in any_ctx.items() if t.type == "color" and p not in swapped]
         fields = [(identifier(p, "color"), "Color") for p in color_paths]
         instances = {
             ctx: {identifier(p, "color"): _color_expr(tokens[p]) for p in color_paths} for ctx, tokens in theme.items()
         }
+        keys, roles = category_members(color_paths)
+        if keys:
+            record = ", ".join(f"Color {identifier(role)}" for role in roles)
+            parts.append("")
+            parts.append("/// The color roles of one category (`color.category.<key>.*`).")
+            parts.append(f"typedef DsCategoryRoles = ({{{record}}});")
         parts.append("")
         parts.append(
             _extension_class(
-                "DsColors", fields, instances, {f: "color" for f, _ in fields}, "Semantic color roles per theme."
+                "DsColors",
+                fields,
+                instances,
+                {f: "color" for f, _ in fields},
+                "Semantic color roles per theme. The accent roles are in DsAccent.",
+                _category_extra(keys, roles) if keys else None,
             )
         )
+        seen.update(color_paths)
         if variants:
             parts.append("")
             parts.append(accent_extension(variants, default or ""))
+            seen.update(swapped)
         shadow_paths = [p for p, t in any_ctx.items() if t.type == "shadow"]
         if shadow_paths:
             sfields = [(identifier(p, "elevation"), "List<BoxShadow>") for p in shadow_paths]
@@ -294,6 +376,7 @@ def render(
                     "Shadows for layers above the content, per theme.",
                 )
             )
+            seen.update(shadow_paths)
 
     density = model.contexts.get("density", {})
     if density:
@@ -301,6 +384,7 @@ def render(
         paths = sorted(any_ctx)
         fields = [(identifier(p, "density"), "double") for p in paths]
         inst = {ctx: {identifier(p, "density"): _px(tokens[p].value) for p in paths} for ctx, tokens in density.items()}
+        seen.update(paths)
         parts.append("")
         parts.append(
             _extension_class(
@@ -317,6 +401,7 @@ def render(
         any_ctx = next(iter(motion.values()))
         paths = sorted(any_ctx)
         fields, lerp, inst = [], {}, {ctx: {} for ctx in motion}
+        seen.update(paths)
         for p in paths:
             ident = identifier(p, "motion")
             kind = any_ctx[p].type
@@ -347,12 +432,18 @@ def render(
         ("border-width", "DsBorderWidth", "Line widths."),
         ("layout", "DsLayout", "Initial widths of the desktop columns."),
         ("size", "DsSize", "Fixed sizes."),
+        ("opacity", "DsOpacity", "Opacities (0 to 1)."),
     ):
-        members = [
-            (identifier(p, group), "double", _px(t.value))
+        paths = [
+            p
             for p, t in sorted(base.items(), key=lambda kv: _sort_key(kv[0]))
-            if p.split(".")[0] == group
+            if p.split(".")[0] == group and t.type in ("dimension", "number")
         ]
+        members = [
+            (identifier(p, group), "double", _double(base[p].value) if base[p].type == "number" else _px(base[p].value))
+            for p in paths
+        ]
+        seen.update(paths)
         if members:
             parts.append("")
             parts.append(_static_class(cls, doc, members))
@@ -360,6 +451,7 @@ def render(
     icon_sizes = [
         (identifier(p, "icon"), "double", _px(t.value)) for p, t in sorted(base.items()) if p.startswith("icon.size.")
     ]
+    seen.update(p for p in base if p.startswith("icon.size."))
     if icon_sizes:
         parts.append("")
         parts.append(_static_class("DsIconSize", "Icon sizes.", icon_sizes))
@@ -374,6 +466,7 @@ def render(
         for p, t in sorted(base.items())
         if t.type == "typography"
     ]
+    seen.update(p for p, t in base.items() if p.startswith("font.family.") or t.type == "typography")
     parts.append("")
     parts.append(_static_class("DsFonts", "Font families with a fallback list.", families))
     parts.append("")
@@ -411,6 +504,20 @@ def render(
         )
 
     return "\n".join(parts) + "\n"
+
+
+def resolved_paths(model: Model) -> set[str]:
+    """Every token path of the model: the base set and the paths of every context."""
+    paths = set(model.base)
+    for ctxs in model.contexts.values():
+        for tokens in ctxs.values():
+            paths.update(tokens)
+    return paths
+
+
+def uncovered(model: Model, seen: set[str]) -> list[str]:
+    """Resolved paths that `render` did not write and `OMITTED` does not name, sorted."""
+    return sorted(p for p in resolved_paths(model) - seen if not any(p.startswith(prefix) for prefix in OMITTED))
 
 
 def _sort_key(path: str):

@@ -25,14 +25,16 @@
 # Rule 10 (brief M4-17): a library with this file name in any member (and its `lib/src/testing/`
 # folder) is test support, for example `package:fake_server/testing.dart` (the fake server) and
 # `package:design_system/testing.dart`; only the listed top-level folders may import or export
-# it, so it never reaches a production build. `members` are test support as a whole (issue
-# #1639): every library of theirs counts as a test library, and another member lists them only
-# under `dev_dependencies`, so their packages never count as part of an app.
+# it, so it never reaches a production build. `members` are test support as a whole: every
+# folder of theirs may import it, every library of theirs counts as a test library, and another
+# member lists them only under `dev_dependencies`, so their packages never count as part of an
+# app (the harness of bothy_viz, an app that is never shipped and runs the views on the fixture
+# sources of `package:bothy_viz/testing.dart`; the fake server, issue #1639).
 test_libraries:
   rule: 10
   library: testing.dart
   dirs: [test, integration_test]
-  members: [fake_server]
+  members: [bothy_viz_harness, fake_server]
 
 members:
   - name: client

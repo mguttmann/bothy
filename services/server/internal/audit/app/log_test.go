@@ -109,6 +109,9 @@ type pgEnv struct {
 	// db and pool are the throwaway database and the pool of bothy_app (the trim of M7-05).
 	db   *pgtest.DB
 	pool *pg.Pool
+	// cfg and deps built the log; a test builds a second log over a wrapped store from them.
+	cfg  app.Config
+	deps app.LogDeps
 }
 
 // newPGEnv builds the environment; sink false leaves audit.checkpoint_sink empty, deny makes
@@ -184,6 +187,7 @@ func newPGEnvWrapped(t *testing.T, sink, deny bool, wrap func(app.CheckpointSink
 	if _, err := app.NewLog(bad, deps); err == nil {
 		t.Fatal("NewLog with page_size_max below the default passed")
 	}
+	e.cfg, e.deps = cfg, deps
 	if e.log, err = app.NewLog(cfg, deps); err != nil {
 		t.Fatal(err)
 	}

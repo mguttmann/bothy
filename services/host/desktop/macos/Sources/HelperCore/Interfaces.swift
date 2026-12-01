@@ -175,13 +175,18 @@ public protocol Indicator: AnyObject {
     func markClick(at point: Point)
 }
 
-/// The persisted enablement (D-CU-02-4).
+/// The persisted enablement (D-CU-02-4) and the administrator's grants file
+/// (decisions.d/FIX-CU-ENABLE-PROOF.md).
 public protocol EnablementStore: AnyObject {
     /// Reads the state; a missing or unreadable file reads as `EnablementState.off`.
     func load() -> EnablementState
     /// Writes the state atomically.
     /// - Throws: when the file cannot be written.
     func save(_ state: EnablementState) throws
+    /// The generation of the administrator's request to switch on for `account`
+    /// (`bothy-host computer enable`), or nil without one (also for a request to switch off and
+    /// for a missing or malformed file).
+    func adminGrant(account: String) -> Int?
 }
 
 /// The connection to the host service (27 9.4).

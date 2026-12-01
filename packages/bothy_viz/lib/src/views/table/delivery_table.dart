@@ -87,13 +87,15 @@ List<DeliveryLine> deliveryLines(VizTexts texts, DeliveryModel model) {
   ];
 }
 
-/// The lines as one table and the history as a second table: per series its label and its
-/// last value, the same the legend of the history shows.
+/// The lines as one table and the history as two more tables: per series its label and its
+/// last value, the same the legend of the history shows, and the value of every series per
+/// minute in [timeZone].
 List<VizTableData> deliveryTables(
   VizTexts texts,
   DeliveryModel model,
-  List<SeriesModel> history,
-) {
+  List<SeriesModel> history, {
+  String timeZone = 'UTC',
+}) {
   final l10n = texts.l10n;
   return [
     VizTableData(
@@ -104,7 +106,10 @@ List<VizTableData> deliveryTables(
           [VizCell(line.label), VizCell(line.value, sortBy: line.sortBy)],
       ],
     ),
-    if (history.isNotEmpty) seriesTable(texts, l10n.vizChartHistory, history),
+    if (history.isNotEmpty) ...[
+      seriesTable(texts, l10n.vizChartHistory, history),
+      seriesBucketTable(texts, l10n.vizChartHistory, history, timeZone),
+    ],
   ];
 }
 
@@ -123,9 +128,46 @@ VizTableData seriesTable(
         VizCell(
           s.last == null
               ? texts.l10n.vizNotShown
-              : texts.format.count(s.last!.round()),
+              : AreaMark.valueText(texts, s.last!),
           sortBy: s.last ?? -1,
         ),
       ],
   ],
 );
+
+/// [series] per minute: one row per point time of any series (in time order), its clock time
+/// in [timeZone] and the value of every series at it, "not shown" where a series has no point;
+/// the values the area mark draws between its axis labels.
+VizTableData seriesBucketTable(
+  VizTexts texts,
+  String caption,
+  List<SeriesModel> series,
+  String timeZone,
+) {
+  final values = [
+    for (final s in series) {for (final p in s.points) p.at: p.value},
+  ];
+  final times = {for (final s in series) ...s.points.map((p) => p.at)}.toList()
+    ..sort();
+  return VizTableData(
+    caption: texts.l10n.vizChartPerMinute(caption),
+    columns: [
+      texts.l10n.vizColStart,
+      for (final s in series) AreaMark.seriesLabel(texts, s),
+    ],
+    rows: [
+      for (final at in times)
+        [
+          VizCell(
+            AreaMark.timeText(texts, at, timeZone),
+            sortBy: at.millisecondsSinceEpoch,
+          ),
+          for (final v in values)
+            if (v[at] case final value?)
+              VizCell(AreaMark.valueText(texts, value), sortBy: value)
+            else
+              VizCell(texts.l10n.vizNotShown, sortBy: -1),
+        ],
+    ],
+  );
+}

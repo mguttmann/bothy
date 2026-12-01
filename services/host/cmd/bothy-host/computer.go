@@ -45,6 +45,16 @@ func wireComputers(ctx context.Context, c *config.Config, st *state.Dir, log *sl
 	return cw.mgr, cw
 }
 
+// enablementOf returns the enablement record of the host service (FIX-CU-ENABLE-PROOF): the file
+// in the state folder, and the administrator's grants file next to the configuration file.
+func enablementOf(st *state.Dir, log *slog.Logger) *computer.Enablement {
+	grants := computer.GrantsPath(sys.goos, sys.getenv("ProgramFiles"))
+	return computer.NewEnablement(computer.EnablementOptions{Log: log,
+		ReadRecord:  func() ([]byte, error) { return computer.ReadFileOrEmpty(st.File(computer.EnablementFile)) },
+		WriteRecord: func(b []byte) error { return st.WriteFile(computer.EnablementFile, b) },
+		ReadGrants:  func() ([]byte, error) { return computer.ReadFileOrEmpty(grants) }})
+}
+
 // buildSignature returns the signature state of this build: verified with a code signing
 // requirement for the helper, development without one (D-CU-01-22).
 func buildSignature() string {
@@ -76,7 +86,7 @@ func newComputer(c *config.Config, st *state.Dir, log *slog.Logger, env doctor.E
 	}
 	cw := &computerWiring{}
 	cw.helper = computer.NewHelper(computer.HelperOptions{Listener: l, PeerOf: confirm.PeerOf, Bind: computer.DefaultBind, Rule: peerRule(c, st, env),
-		MaxBytes: c.ComputerFrameMaxBytes, Log: log, OnEvent: func(e computer.Event) {
+		MaxBytes: c.ComputerFrameMaxBytes, Log: log, Enablement: enablementOf(st, log), OnEvent: func(e computer.Event) {
 			if cw.mgr != nil {
 				cw.mgr.HelperEvent(e)
 			}

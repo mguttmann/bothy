@@ -4,6 +4,8 @@
 /// (docs/spec/01-product.md 5.2 A1; 08 3.2; brief M4-26 Scope).
 library;
 
+import 'dart:async';
+
 import 'package:api_client/api_client.dart' show ApiProblem;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -24,12 +26,14 @@ String personStatusText(AppLocalizations l, AdminPersonStatus status) =>
       AdminPersonStatus.active => l.adminStatusActive,
       AdminPersonStatus.disabled => l.adminStatusDisabled,
       AdminPersonStatus.deleted => l.adminStatusDeleted,
+      AdminPersonStatus.unknown => l.adminUnknownValue,
     };
 
 /// The people of the instance: search and the state filter are request parameters of
-/// `listUsers`; the group filter has no request parameter and filters the loaded page by the
-/// group's members, with a visible note (brief M4-26 Design note 1). Pages follow the API
-/// cursor ("Load more").
+/// `listUsers`, whose pages follow the API cursor ("Load more"). The group filter has no
+/// request parameter: it reads the members of the group (`listGroupMembers`, all pages) and
+/// every page of `listUsers` with the search and state, and shows the members among them, so a
+/// member on a later page is found too (finding fn-permissions-audit-12).
 ///
 /// "Add person" asks with [CreatePersonDialog] and shows the enrollment code once
 /// ([EnrollmentCodeView]). A `403` of the list shows the server's reason instead of the list
@@ -45,7 +49,7 @@ class PeopleList extends StatefulWidget {
     super.key,
     required this.repository,
     required this.onOpen,
-    this.timeZone = 'UTC',
+    required this.timeZone,
     this.onChanged,
   });
 
@@ -75,7 +79,6 @@ class _PeopleListState extends State<PeopleList>
   AdminPersonStatus? _status;
   List<AdminGroup> _groups = const [];
   String? _group;
-  Set<String>? _groupMembers;
 
   /// The number of the newest load: an older answer is dropped, so a late page of an old
   /// search or filter never replaces the list of the new one.
@@ -102,11 +105,14 @@ class _PeopleListState extends State<PeopleList>
     final generation = ++_generation;
     if (more) setState(() => _loadingMore = true);
     try {
-      final page = await widget.repository.people(
-        query: _search.text.trim(),
-        status: _status,
-        cursor: more ? _next : null,
-      );
+      final group = _group;
+      final page = group == null
+          ? await widget.repository.people(
+              query: _search.text.trim(),
+              status: _status,
+              cursor: more ? _next : null,
+            )
+          : await _membersOf(group);
       if (!mounted || generation != _generation) return;
       setState(() {
         _people = [if (more) ...?_people, ...page.items];
@@ -116,6 +122,16 @@ class _PeopleListState extends State<PeopleList>
       });
     } on Object catch (e) {
       if (!mounted || generation != _generation) return;
+      if (_group != null) {
+        // A failed group filter is dropped with its reason; the list loads without it.
+        final text = adminFailure(AppLocalizations.of(context), e)?.text;
+        setState(() {
+          _group = null;
+          if (text != null) notice = SelfNotice(text, tone: DsTone.danger);
+        });
+        unawaited(_load());
+        return;
+      }
       setState(() {
         _problem = loadProblem(e);
         _loaded = true;
@@ -123,6 +139,26 @@ class _PeopleListState extends State<PeopleList>
     } finally {
       if (more && mounted) setState(() => _loadingMore = false);
     }
+  }
+
+  /// The people of every page of `listUsers` (with the search and state) who are members of
+  /// [groupId], as one page without a cursor.
+  Future<AdminPage<AdminPerson>> _membersOf(String groupId) async {
+    final members = {
+      for (final m in await widget.repository.members(groupId)) m.userId,
+    };
+    final people = <AdminPerson>[];
+    String? cursor;
+    do {
+      final page = await widget.repository.people(
+        query: _search.text.trim(),
+        status: _status,
+        cursor: cursor,
+      );
+      people.addAll(page.items.where((p) => members.contains(p.id)));
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    return AdminPage(people);
   }
 
   Future<void> _loadGroups() async {
@@ -135,26 +171,9 @@ class _PeopleListState extends State<PeopleList>
     }
   }
 
-  Future<void> _filterGroup(String? groupId) async {
-    setState(() {
-      _group = groupId;
-      _groupMembers = null;
-    });
-    if (groupId == null) return;
-    try {
-      final members = await widget.repository.members(groupId);
-      if (!mounted || _group != groupId) return;
-      setState(() => _groupMembers = {for (final m in members) m.userId});
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _group = null;
-        notice = SelfNotice(
-          adminFailure(AppLocalizations.of(context), e)?.text ?? '',
-          tone: DsTone.danger,
-        );
-      });
-    }
+  void _filterGroup(String? groupId) {
+    setState(() => _group = groupId);
+    _load();
   }
 
   Future<void> _create() async {
@@ -191,14 +210,7 @@ class _PeopleListState extends State<PeopleList>
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = context.dsColors;
-    final people = _people;
-    final members = _groupMembers;
-    final shown = people == null
-        ? null
-        : [
-            for (final p in people)
-              if (members == null || members.contains(p.id)) p,
-          ];
+    final shown = _people;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -218,7 +230,7 @@ class _PeopleListState extends State<PeopleList>
             if (_problem == null && !denied.contains('create'))
               FilledButton(
                 key: const ValueKey('people.add'),
-                onPressed: busy || people == null ? null : _create,
+                onPressed: busy || shown == null ? null : _create,
                 child: Text(l.adminPeopleAdd),
               ),
           ],
@@ -285,16 +297,6 @@ class _PeopleListState extends State<PeopleList>
                 ),
             ],
           ),
-          if (_group != null)
-            Padding(
-              padding: const EdgeInsets.only(top: DsSpace.s8),
-              child: Text(
-                l.adminPeopleGroupNote,
-                key: const ValueKey('people.groupNote'),
-                style: dsTextStyle(DsType.bodySm)
-                    .copyWith(color: colors.textSecondary),
-              ),
-            ),
           const SizedBox(height: DsSpace.s8),
           if (!_loaded)
             const Center(child: CircularProgressIndicator())
@@ -378,7 +380,7 @@ class _PersonRow extends StatelessWidget {
                   if (person.isOwner)
                     DsBadge(
                       text: l.adminOwnerBadge,
-                      background: colors.accentSubtle,
+                      background: context.dsAccent.accentSubtle,
                       foreground: colors.textPrimary,
                     ),
                   if (person.status != AdminPersonStatus.active)

@@ -146,6 +146,8 @@ func newLiveEnv(t *testing.T, payloadMax int) *lenv {
 		Authenticator: e.w, Authorizer: e.w, Nonces: staticNonce("nonce-1"), Limiter: fakeLimiter{}, Snapshot: fakeSnapshot{head: 41, log: &callLog{}},
 		CatchUp: e.w, Epoch: staticEpoch{}, Delivery: h, Decoder: jsonDecoder{}, Alarm: &fakeAlarm{}, Clock: e.clk,
 		Threads: e.w, OpLimiter: e.limiter, Publisher: h,
+		Credentials: noCredentialLimit{}, Consumers: newTestEngine(t, h, e.clk), AgentLimiter: agentLimiter{},
+		Runs: &fakePatcher{}, Presence: &fakePresence{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -234,6 +236,9 @@ func (e *lenv) state(runsN, sentN, marksN int) {
 	r, s, m, f := e.lb.LiveBoxState()
 	if r != runsN || s != sentN || m != marksN || f != 0 {
 		e.t.Fatalf("coalescer state runs %d sent %d marks %d focused %d, want %d %d %d 0", r, s, m, f, runsN, sentN, marksN)
+	}
+	if !e.lb.LiveBoxIndexConsistent() {
+		e.t.Fatal("the run index of the coalescer differs from its sent versions and marks")
 	}
 }
 
@@ -634,6 +639,22 @@ func TestCoalescerDropsStateOnPruneAndRunEnd(t *testing.T) {
 		s.tick()
 		s.state(1, 0, 0)
 	})
+	t.Run("unfocus keeps the state of another connection", func(t *testing.T) {
+		t.Parallel()
+		s := newLiveScene(t, 65536)
+		conn, fc := plain()
+		cl, _ := s.focused(s.sam, conn, fc, 1)
+		robin := s.newPerson()
+		s.w.grant(robin.ID, s.th.ChannelID, levelRead)
+		rconn, rfc := plain()
+		s.focused(robin, rconn, rfc, 1)
+		s.state(0, 2, 0)
+		other := s.w.thread(s.support)
+		s.w.grant(s.sam.ID, other.ChannelID, levelRead)
+		s.focus(cl, false, other.ID)
+		s.tick()
+		s.state(0, 1, 0)
+	})
 	t.Run("unfocus after the focus snapshot only", func(t *testing.T) {
 		t.Parallel()
 		s := newLiveScene(t, 65536)
@@ -955,4 +976,31 @@ func TestCoalescerNoSecondSnapshotOfSentVersion(t *testing.T) {
 	cc.drain()
 	s.windowEnd()
 	wantNone(t, r.next(t), "at the window end of the version the snapshot carried")
+}
+
+// TestGatewayGauges_PhasesLiveBoxAndDispatch (AUD-Q12, srv-gateway-sync-16): the sources of the
+// operating gauges count the connections by delivery phase and the runs and pending snapshots of
+// the coalescer, and every Dispatch records its duration once.
+func TestGatewayGauges_PhasesLiveBoxAndDispatch(t *testing.T) {
+	t.Parallel()
+	s := newLiveScene(t, 65536)
+	conn, fc := plain()
+	s.joinOn(s.sam, conn, fc)
+	robin := s.newPerson()
+	s.w.grant(robin.ID, s.th.ChannelID, levelRead)
+	s.registered(robin, s.th)
+	if ph := s.hub.Phases(); ph[domain.PhaseLive] != 1 || ph[domain.PhaseCatchingUp] != 1 || ph[domain.PhaseClosing] != 0 {
+		t.Fatalf("phases %v", ph)
+	}
+	s.publish(s.th, s.run, 1, 2, false, replaceOp("/status_line", "Reading export.log"))
+	if runs, snapshots := s.lb.Pending(); runs != 1 || snapshots != 1 {
+		t.Fatalf("live box runs %d, snapshots pending %d; want 1 and Robin's newly focused thread", runs, snapshots)
+	}
+	s.hub.Dispatch(context.Background(), runStateChanged(s.th, s.run, 42, 2, "running"))
+	s.metrics.mu.Lock()
+	n := s.metrics.dispatched
+	s.metrics.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("%d dispatch durations recorded, want 1", n)
+	}
 }

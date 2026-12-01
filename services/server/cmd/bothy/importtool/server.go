@@ -189,7 +189,27 @@ func itemPointer(pointer string) (int, string, bool) {
 // bothyReads are the read calls of a run, each following the pages of its list.
 type bothyReads struct {
 	api bothyAPI
+	// once, when not nil, keeps the posted items of a source after the first read: one command
+	// (preflight, the checks of switch, the posted files of a resumed run) pages through them once
+	// instead of up to four times (srv-import-7). newReads sets it; a zero bothyReads reads anew.
+	once *postedOnce
 }
+
+// postedOnce holds the posted items of the source src after the first read of a command.
+type postedOnce struct {
+	src   restclient.Uuid
+	items map[string]restclient.ImportItem
+}
+
+// newReads returns the reads of one command, which read the posted items of a source once.
+func newReads(api bothyAPI) bothyReads {
+	return bothyReads{api: api, once: &postedOnce{}}
+}
+
+// postedPageLimit is the limit of a listImportItems page of posted. The server caps it at
+// api.page_size_max (06 "Lists" rule 3, default 200), so a raised setting takes fewer pages; a
+// page of this many items stays well below the response limit of the client (1 MiB).
+const postedPageLimit = 1000
 
 // person is an active or disabled person or agent of the server by handle.
 type person struct {
@@ -303,12 +323,19 @@ func (r bothyReads) source(ctx context.Context, id restclient.Uuid) (*restclient
 }
 
 // posted returns every posted item of a source by origin key (listImportItems with state
-// posted).
+// posted, in pages of postedPageLimit). With once set, a later call of the same command for the
+// same source returns the items of the first read. Under its lease only the command itself
+// writes, and a file it posts is in the posted map of its uploader; a file another run posted
+// before the lease is fetched again and createImportFile answers it with the posted file.
 func (r bothyReads) posted(ctx context.Context, id restclient.Uuid) (map[string]restclient.ImportItem, error) {
+	if r.once != nil && r.once.items != nil && r.once.src == id {
+		return r.once.items, nil
+	}
 	out := map[string]restclient.ImportItem{}
 	var cursor *restclient.Cursor
 	state := restclient.ImportItemStatePosted
-	params := &restclient.ListImportItemsParams{State: &state}
+	limit := restclient.Limit(postedPageLimit)
+	params := &restclient.ListImportItemsParams{State: &state, Limit: &limit}
 	for {
 		params.Cursor = cursor
 		resp, err := r.api.ListImportItemsWithResponse(ctx, id, params)
@@ -322,6 +349,9 @@ func (r bothyReads) posted(ctx context.Context, id restclient.Uuid) (map[string]
 			out[it.OriginKey] = it
 		}
 		if cursor = resp.JSON200.NextCursor; cursor == nil || *cursor == "" {
+			if r.once != nil {
+				r.once.src, r.once.items = id, out
+			}
 			return out, nil
 		}
 	}

@@ -19,7 +19,7 @@ vendors:
   v-jsonschema:
     in: [github.com/santhosh-tekuri/jsonschema/v6, github.com/santhosh-tekuri/jsonschema/v6/**]
   v-libopenapi:
-    in: [github.com/pb33f/libopenapi, github.com/pb33f/libopenapi/**, github.com/pb33f/libopenapi-validator, github.com/pb33f/libopenapi-validator/**]
+    in: [github.com/pb33f/libopenapi, github.com/pb33f/libopenapi/**, github.com/pb33f/libopenapi-validator, github.com/pb33f/libopenapi-validator/**, github.com/pb33f/jsonschema/v6, github.com/pb33f/jsonschema/v6/**, golang.org/x/text/language, golang.org/x/text/message]
   v-mimetype:
     in: [github.com/gabriel-vasile/mimetype]
   v-mobyapi:

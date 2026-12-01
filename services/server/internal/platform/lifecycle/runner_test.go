@@ -588,6 +588,46 @@ func TestBudgetSumAboveTotalFailsAtWiring(t *testing.T) {
 	}
 }
 
+// TestBudgetOfStepRegisteredInStartChecked: a step that a component registers during its start
+// with a budget the reserve does not cover is checked after the start: Run returns ExitUsage, the
+// stop plan runs and Err names the sum and the total (srv-platform-http-15).
+func TestBudgetOfStepRegisteredInStartChecked(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 10*time.Second)
+	h.r.OnStop(step(h.rec, "drain", lifecycle.PhaseDrain, 6*time.Second))
+	flush := step(h.rec, "flush", lifecycle.PhaseDatabase, 5*time.Second)
+	h.r.Add(&component{name: "flusher", rec: h.rec, r: h.r, stop: &flush})
+	rc, _ := ready(h.rec)
+	h.r.Add(rc)
+	if code := wait(t, h.runAsync(context.Background())); code != lifecycle.ExitUsage {
+		t.Fatalf("exit = %d, want 2", code)
+	}
+	equal(t, h.rec.got(), []string{"start flusher", "start ready", "stop drain", "stop flush"})
+	err := h.r.Err()
+	if err == nil || !strings.Contains(err.Error(), "11s") || !strings.Contains(err.Error(), "10s") {
+		t.Fatalf("Err() = %v, want both values", err)
+	}
+}
+
+// TestReservedBudgetReplacedAfterStart: after the start the reserve no longer counts, because the
+// step it stood for is registered now; a reserve and its step within the total pass both checks.
+func TestReservedBudgetReplacedAfterStart(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 10*time.Second)
+	h.r.OnStop(step(h.rec, "drain", lifecycle.PhaseDrain, 5*time.Second))
+	h.r.Reserve(5 * time.Second)
+	flush := step(h.rec, "flush", lifecycle.PhaseDatabase, 5*time.Second)
+	h.r.Add(&component{name: "flusher", rec: h.rec, r: h.r, stop: &flush})
+	rc, readyCh := ready(h.rec)
+	h.r.Add(rc)
+	done := h.runAsync(context.Background())
+	waitCh(t, readyCh)
+	h.sigs <- syscall.SIGTERM
+	if code := wait(t, done); code != lifecycle.ExitOK {
+		t.Fatalf("exit = %d, want 0; Err = %v", code, h.r.Err())
+	}
+}
+
 // TestReservedBudgetCountsAtWiring: a budget reserved for steps that register only during the
 // start counts in the sum Run checks before any component starts.
 func TestReservedBudgetCountsAtWiring(t *testing.T) {

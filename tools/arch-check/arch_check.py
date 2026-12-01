@@ -17,8 +17,9 @@ reads the manifest and every `import` and `export` directive under `lib/`, `test
 - rule 10: a test library (`package:<member>/testing.dart` or its `src/testing/` folder,
   brief M4-17) imported or exported outside the `test/` and `integration_test/` folders, also
   relatively inside its own member; a test library itself may import another one. A member
-  listed as test support (`test_libraries.members`, the fake server `fake_server`, issue #1639)
-  is a test library as a whole, and another member lists it only under `dev_dependencies`.
+  listed as test support (`test_libraries.members`: the harness of `bothy_viz`, the fake server
+  `fake_server`, issue #1639) is a test library as a whole: every folder of it may import test
+  libraries, and another member lists it only under `dev_dependencies`.
 
 Usage: arch_check.py [--root <repository>] [--rules <rules.yaml>]
 Exit 0 prints `arch-check: <n> members, <m> files, ok`; exit 1 prints one line per finding
@@ -259,12 +260,11 @@ def _test_libraries(value: Any) -> TestLibraries | None:
         or not value["library"].endswith(".dart")
     ):
         raise RulesError("test_libraries needs a rule number and a library file name")
-    members = value.get("members")
     return TestLibraries(
         value["rule"],
         value["library"],
         frozenset(_names(value.get("dirs"), "test_libraries.dirs")),
-        frozenset() if members is None else frozenset(_names(members, "test_libraries.members")),
+        frozenset(_names(value.get("members", []), "test_libraries.members")),
     )
 
 
@@ -443,12 +443,9 @@ class _Checker:
     def test_library(self, member: Member, rel: str, line: int, uri: str, top: str) -> bool:
         """Report a test library reached from outside the test folders (rule 10)."""
         tests = self.rules.test_libraries
-        if tests is None or top in tests.dirs:
+        if tests is None or top in tests.dirs or member.name in tests.members:
             return False
         lib = f"{member.path}/lib/"
-        if member.name in tests.members and top == "lib":
-            # Every library of a test support member is a test library (issue #1639).
-            return False
         if rel.startswith(lib) and tests.is_test_library(rel.removeprefix(lib)):
             # Test support may build on the test support of a member it reaches (brief
             # M4-35); production code still never imports a test library, so it cannot reach

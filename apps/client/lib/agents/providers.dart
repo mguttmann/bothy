@@ -208,20 +208,57 @@ Stream<AgentPresence?> agentPresence(Ref ref, String agentId) {
 Future<AgentInfo?> agentInfo(Ref ref, String agentId) =>
     ref.watch(agentReadsProvider).agent(PrincipalId.parse(agentId));
 
-/// The agent sessions of [threadId], newest first.
-@riverpod
-Future<List<AgentSessionView>> agentSessions(Ref ref, String threadId) =>
-    ref.watch(agentReadsProvider).sessions(ThreadId.parse(threadId));
+/// Reads the provider of [ref] again when the agent sessions of [threadId] change
+/// (`agent_session.changed`, after `/new`, `/resume` or a change of the operator) and when a
+/// run of the thread ends (`run.state_changed` with an end state), which books its cost
+/// (issue 775). The value read before stays shown while the new one loads.
+void _reloadOnSessionChange(Ref ref, String threadId) {
+  final id = ThreadId.parse(threadId);
+  final engine = ref.watch(syncEngineProvider);
+  if (engine != null) {
+    final sub = engine.catchUp.agentSessionChanges
+        .where((t) => t == id)
+        .listen((_) => ref.invalidateSelf());
+    ref.onDispose(sub.cancel);
+  }
+  ref.listen(threadRunsProvider(threadId), (before, next) {
+    final had = before?.value;
+    final now = next.value;
+    if (had == null || now == null) return;
+    if (_endedRuns(now).difference(_endedRuns(had)).isNotEmpty) {
+      ref.invalidateSelf();
+    }
+  });
+}
 
-/// The cost totals of [threadId].
-@riverpod
-Future<List<ThreadCost>?> threadCosts(Ref ref, String threadId) =>
-    ref.watch(agentReadsProvider).threadCosts(ThreadId.parse(threadId));
+Set<RunId> _endedRuns(List<RunSummary> runs) => {
+  for (final r in runs)
+    if (r.state == RunState.completed ||
+        r.state == RunState.failed ||
+        r.state == RunState.cancelled)
+      r.id,
+};
 
-/// The number of runs of [threadId].
+/// The agent sessions of [threadId], newest first; read again when they change.
 @riverpod
-Future<({int count, bool more})?> threadRunCount(Ref ref, String threadId) =>
-    ref.watch(agentReadsProvider).runCount(ThreadId.parse(threadId));
+Future<List<AgentSessionView>> agentSessions(Ref ref, String threadId) {
+  _reloadOnSessionChange(ref, threadId);
+  return ref.watch(agentReadsProvider).sessions(ThreadId.parse(threadId));
+}
+
+/// The cost totals of [threadId]; read again when a run ends or the sessions change.
+@riverpod
+Future<List<ThreadCost>?> threadCosts(Ref ref, String threadId) {
+  _reloadOnSessionChange(ref, threadId);
+  return ref.watch(agentReadsProvider).threadCosts(ThreadId.parse(threadId));
+}
+
+/// The number of runs of [threadId]; read again when a run ends or the sessions change.
+@riverpod
+Future<({int count, bool more})?> threadRunCount(Ref ref, String threadId) {
+  _reloadOnSessionChange(ref, threadId);
+  return ref.watch(agentReadsProvider).runCount(ThreadId.parse(threadId));
+}
 
 /// The project binding of [channelId].
 @riverpod

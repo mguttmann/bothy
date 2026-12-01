@@ -94,6 +94,9 @@ func (m *countingMetrics) RelayUnpaired(_ context.Context, side domain.Side) {
 	m.n[side]++
 }
 
+// RelayCallbackFailed implements terminalapp.Metrics: not counted here.
+func (m *countingMetrics) RelayCallbackFailed(context.Context, string) {}
+
 // of returns the count of side.
 func (m *countingMetrics) of(side domain.Side) int {
 	m.mu.Lock()

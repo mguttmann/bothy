@@ -225,6 +225,8 @@ Map<String, Object?> _problem(int status, String code, [Object? extra]) => {
         'items': [_session('0192f4a0-7b1c-7e00-8f00-0000000000a3', 'detached')],
       },
     ),
+    'POST /api/v1/terminal/sessions/0192f4a0-7b1c-7e00-8f00-0000000000a1/close' =>
+      (200, _session('0192f4a0-7b1c-7e00-8f00-0000000000a1', 'closed')),
     final other => throw StateError('no answer for $other'),
   };
 }
@@ -442,6 +444,45 @@ void main() {
     expect(query.queryParameters['host_id'], _host);
   });
 
+  test(
+    'terminal sessions list every open session with person and device',
+    () async {
+      final sessions = await repository.terminalSessions(_host);
+      expect(
+        [for (final s in sessions) s.id],
+        [
+          '0192f4a0-7b1c-7e00-8f00-0000000000a1',
+          '0192f4a0-7b1c-7e00-8f00-0000000000a3',
+        ],
+      );
+      expect(sessions.first.userId, _sam);
+      expect(sessions.first.deviceId, _device);
+      expect(sessions.first.profile, 'shell');
+      expect(sessions.first.state, AdminTerminalSessionState.active);
+      expect(sessions.last.state, AdminTerminalSessionState.detached);
+      expect(
+        last(
+          'GET',
+          '/api/v1/terminal/sessions',
+        ).options.uri.queryParameters['host_id'],
+        _host,
+      );
+    },
+  );
+
+  test('closing a terminal session sends the reason once', () async {
+    await repository.closeTerminalSession(
+      '0192f4a0-7b1c-7e00-8f00-0000000000a1',
+      reason: 'Left the desk',
+    );
+    final sent = last(
+      'POST',
+      '/api/v1/terminal/sessions/0192f4a0-7b1c-7e00-8f00-0000000000a1/close',
+    );
+    expect(sent.json, {'reason': 'Left the desk'});
+    expect(sent.options.headers['Idempotency-Key'], isNotNull);
+  });
+
   test('a fingerprint mismatch names the attempts left', () async {
     final host = await repository.host(_host);
     adapter.answer = (o) => (409, _problem(409, 'fingerprint_mismatch', 2));
@@ -475,6 +516,23 @@ void main() {
           'not_found',
         ),
       ),
+    );
+  });
+
+  test('an unknown LLM login stays unknown, never none (#1206)', () async {
+    adapter.answer = (o) =>
+        (200, {..._hostJson(_host), 'llm_credentials': 'federated_key'});
+    final host = await repository.host(_host);
+    expect(host.llmLogin, HostLlmLogin.unknown);
+    // It is never sent back as another login.
+    expect(
+      () => repository.setLlmLogin(
+        host,
+        HostLlmLogin.unknown,
+        reason: 'r',
+        purpose: 'p',
+      ),
+      throwsA(anything),
     );
   });
 }

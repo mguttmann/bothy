@@ -43,7 +43,8 @@ func (h Handler) Work(ctx context.Context, _ jobs.Job[ChainVerify]) error {
 }
 
 // Register adds the handler on the queue maintenance and the periodic job every interval
-// (audit.checkpoint_interval). Every role builds the same registry; only worker and all run River,
+// (audit.checkpoint_interval) and at the start of a leader (RunOnStart, platform/jobs README rule
+// 8). Every role builds the same registry; only worker and all run River,
 // so the job runs there. The error is the first rejected registration or an interval that is not
 // positive.
 func Register(reg *jobs.Registry, v Verifier, interval time.Duration) error {
@@ -53,5 +54,5 @@ func Register(reg *jobs.Registry, v Verifier, interval time.Duration) error {
 	if err := jobs.Register[ChainVerify](reg, Handler{Verifier: v}, jobs.HandlerOptions{Queue: jobs.QueueMaintenance}); err != nil {
 		return err
 	}
-	return reg.AddPeriodic(jobs.PeriodicJob{Args: ChainVerify{}, Interval: interval})
+	return reg.AddPeriodic(jobs.PeriodicJob{Args: ChainVerify{}, Interval: interval, RunOnStart: true})
 }

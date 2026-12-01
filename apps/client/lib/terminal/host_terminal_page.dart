@@ -15,20 +15,25 @@ import 'dart:async';
 
 import 'package:api_client/api_client.dart' show Host, HostProfile;
 import 'package:design_system/design_system.dart';
+import 'package:domain/domain.dart' show AppConfigValues;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:l10n/l10n.dart';
 import 'package:terminal_ui/terminal_ui.dart';
 
+import '../app/providers/ports.dart' show appConfigProvider;
 import '../keyboard/bindings.dart' show ShortcutPlatform;
 import '../switcher/quick_switcher.dart' show showQuickSwitcher;
 import 'providers.dart';
 import 'tabs_pane.dart';
 import 'terminal_shortcuts.dart';
 
+/// One line of the scrollback that matches the search: its index in the buffer and its text.
+typedef ScrollbackMatch = ({int line, String text});
+
 /// The lines of the scrollback of [controller] that contain [query] (case-insensitive), in
 /// order, at most [limit]; empty for an empty query.
-List<String> scrollbackMatches(
+List<ScrollbackMatch> scrollbackMatches(
   TerminalController controller,
   String query, {
   int limit = 200,
@@ -36,10 +41,10 @@ List<String> scrollbackMatches(
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return const [];
   final lines = controller.screen.terminal.buffer.lines;
-  final out = <String>[];
+  final out = <ScrollbackMatch>[];
   for (var i = 0; i < lines.length && out.length < limit; i++) {
     final text = lines[i].getText().trimRight();
-    if (text.toLowerCase().contains(q)) out.add(text);
+    if (text.toLowerCase().contains(q)) out.add((line: i, text: text));
   }
   return out;
 }
@@ -163,6 +168,7 @@ class _HostTerminalPageState extends ConsumerState<HostTerminalPage> {
                 _SearchPanel(
                   controller: tabs.current!,
                   query: _search,
+                  debounce: ref.read(appConfigProvider).terminalSearchDebounce,
                   onClose: () => setState(() {
                     _searching = false;
                     _search.clear();
@@ -276,16 +282,21 @@ class _Toolbar extends StatelessWidget {
 }
 
 /// The search in the scrollback (01 7, "In the terminal"): a field, the count of matching
-/// lines and the lines themselves, read from memory and kept nowhere.
+/// lines and the lines themselves, read from memory and kept nowhere. The scrollback is read
+/// once [debounce] (`client.terminal.search_debounce`) after the last change of the query or
+/// of the output, never on a rebuild; a line jumps the view to its place and selects it
+/// (AUD-PKG-Q15/A5).
 class _SearchPanel extends StatefulWidget {
   const _SearchPanel({
     required this.controller,
     required this.query,
+    required this.debounce,
     required this.onClose,
   });
 
   final TerminalController controller;
   final TextEditingController query;
+  final Duration debounce;
   final VoidCallback onClose;
 
   @override
@@ -293,11 +304,78 @@ class _SearchPanel extends StatefulWidget {
 }
 
 class _SearchPanelState extends State<_SearchPanel> {
+  List<ScrollbackMatch> _matches = const [];
+  Timer? _wait;
+  TerminalScreen? _screen;
+  Object? _terminal;
+  VoidCallback? _stopTerminal;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.query.addListener(_schedule);
+    _watch();
+    _scan();
+  }
+
+  @override
+  void didUpdateWidget(_SearchPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.query, widget.query)) {
+      oldWidget.query.removeListener(_schedule);
+      widget.query.addListener(_schedule);
+    }
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _watch();
+      _scan();
+    }
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    widget.query.removeListener(_schedule);
+    _unwatch();
+    super.dispose();
+  }
+
+  // New output and a replay (which replaces the terminal model) both count as a change.
+  void _watch() {
+    final screen = widget.controller.screen;
+    final terminal = screen.terminal;
+    if (identical(screen, _screen) && identical(terminal, _terminal)) return;
+    _unwatch();
+    _screen = screen..addListener(_schedule);
+    terminal.addListener(_schedule);
+    _terminal = terminal;
+    _stopTerminal = () => terminal.removeListener(_schedule);
+  }
+
+  void _unwatch() {
+    _screen?.removeListener(_schedule);
+    _stopTerminal?.call();
+    _screen = null;
+    _terminal = null;
+    _stopTerminal = null;
+  }
+
+  void _schedule() {
+    _wait?.cancel();
+    _wait = Timer(widget.debounce, () {
+      if (!mounted) return;
+      _watch();
+      setState(_scan);
+    });
+  }
+
+  void _scan() =>
+      _matches = scrollbackMatches(widget.controller, widget.query.text);
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = context.dsColors;
-    final matches = scrollbackMatches(widget.controller, widget.query.text);
+    final matches = _matches;
     return Container(
       key: const ValueKey('terminal.search'),
       color: c.surfaceRaised,
@@ -317,7 +395,6 @@ class _SearchPanelState extends State<_SearchPanel> {
                     hintText: l.terminalSearchHint,
                     labelText: l.terminalSearchHint,
                   ),
-                  onChanged: (_) => setState(() {}),
                 ),
               ),
               IconButton(
@@ -343,11 +420,21 @@ class _SearchPanelState extends State<_SearchPanel> {
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                  for (final line in matches)
-                    Text(
-                      line,
-                      style: dsTextStyle(DsType.codeSm)
-                          .copyWith(color: c.textPrimary),
+                  for (final match in matches)
+                    DsTappable(
+                      key: ValueKey('terminal.search.match.${match.line}'),
+                      onTap: () =>
+                          widget.controller.screen.revealLine(match.line),
+                      label: match.text,
+                      excludeChildSemantics: true,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          match.text,
+                          style: dsTextStyle(DsType.codeSm)
+                              .copyWith(color: c.textPrimary),
+                        ),
+                      ),
                     ),
                 ],
               ),

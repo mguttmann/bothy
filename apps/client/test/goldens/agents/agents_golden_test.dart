@@ -302,7 +302,40 @@ Widget commandsAndSession() => Builder(
             ),
           ],
           runs: (count: 5, more: false),
-          earlier: const ['sess-1a2b', 'sess-9c8d'],
+          earlier: [
+            (
+              reference: 'sess-1a2b',
+              model: 'model-large',
+              cost: costOf(
+                const Money(
+                  amountMicros: 920000,
+                  currency: 'USD',
+                  isEstimate: true,
+                ),
+                BillingMode.organization,
+              ),
+              period: l.sessionAgentEarlierPeriod(
+                'Yesterday 2:05 PM',
+                'Yesterday 4:40 PM',
+              ),
+            ),
+            (
+              reference: 'sess-9c8d',
+              model: null,
+              cost: costOf(
+                const Money(
+                  amountMicros: 0,
+                  currency: 'USD',
+                  isEstimate: false,
+                ),
+                BillingMode.organization,
+              ),
+              period: l.sessionAgentEarlierPeriod(
+                'Nov 2, 2026 9:00 AM',
+                'Nov 2, 2026 9:30 AM',
+              ),
+            ),
+          ],
           degradedReasons: const [],
         ),
       ),

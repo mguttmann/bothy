@@ -296,6 +296,11 @@ final class SyncContext {
 
   /// The changes of the status page (brief M7-21); nothing of them is stored.
   final StatusEventsHub status = StatusEventsHub();
+
+  /// The threads whose agent sessions changed (`agent_session.changed`, 09 9; issue 775);
+  /// nothing of them is stored.
+  final StreamController<ThreadId> agentSessionChanges =
+      StreamController<ThreadId>.broadcast(sync: true);
 }
 
 /// One event inside its page transaction.

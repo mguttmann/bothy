@@ -1008,7 +1008,10 @@ database and puts the outbox entries of the thread after the last confirmed mess
 loading row until the engine filled it (04 4), scrolling to the top loads older pages, and
 `/t/<thread>?m=<message>` loads the range down to the message and highlights it. The visible
 threads form the gateway focus, and the newest message in view marks the thread read through
-the outbox. The composer (`lib/composer/`) sends with the limit of the instance, writes the draft
+the outbox. Loading, paging, the jump, the read position and the removal live in
+`HistoryController` (`lib/thread/history_controller.dart`, one per shown thread), which also
+keeps a failed read with its reason and "Try again"; the window goes back to one page when the
+person returns to the newest message or leaves the thread (issues 1153, 1154, 1253). The composer (`lib/composer/`) sends with the limit of the instance, writes the draft
 as one coalesced outbox entry, takes another device's draft only while the person does not type
 (04 14) and offers mention suggestions from the stored people and agents and the templates. A
 paste over `ui.composer_paste_file_chars` characters or `ui.composer_paste_file_lines` lines

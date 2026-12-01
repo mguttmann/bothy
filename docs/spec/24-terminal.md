@@ -1275,7 +1275,9 @@ Step 11 writes `bindings.json` under a lock before step 12, so two first opening
 user by two people never both bind; the binding stays when a later step fails, because the
 server never gives a session user to another person (T12). An `attach` for a session whose end
 the host service already reported is no refusal: it closes that data connection with `1000` and
-reports nothing new. The host module verifies the token with its own smaller implementation of
+reports nothing new. The host service remembers such a session for one hour after the report
+(AUD-PKG-Q21/1), far longer than a session token lives; a later `attach` meets the token check
+instead. The host module verifies the token with its own smaller implementation of
 the profile of ADR 0067 (D-M2-45-5).
 
 JWKS refresh (M2-43, D-M2-43-11): `heartbeat_ack` carries `jwks` whenever the set of purpose
@@ -1491,6 +1493,7 @@ Diagram: [seq-8-open-terminal.svg](../architecture/seq-8-open-terminal.svg) (sou
 | Sessions per person | `terminal.max_sessions_per_person` | not `closed`; rejection `terminal_session_limit` |
 | Sessions per host | `terminal.max_sessions_per_host` | the same |
 | Buffer in the relay | `terminal.relay_buffer_max_bytes` per direction | full: the relay stops reading from the sending side until the buffer has room again (the transport holds the sender back); without room within `terminal.relay_stall_timeout`, or for a message larger than the buffer: close the connection of the slow end with `4014`, session `detached` |
+| Keepalive of the relay | `terminal.relay_ping_interval`, `terminal.relay_pong_timeout` | the relay sends a WebSocket ping on each device stream and host data connection after `terminal.relay_ping_interval` since the last one; the libraries of the peers answer it while they read. Without the pong within `terminal.relay_pong_timeout` the connection closes without a handshake and counts as closed by its peer: a started session becomes `detached` (`terminal.detach_grace` and the fast reattach apply). The pong wait is longer than `terminal.relay_stall_timeout`, because a reader held back by a full buffer reads no pong (srv-terminal-8) |
 | Rate limit | `rl.terminal` per person, `rl.host` per host | 05, section 3 |
 
 The host service measures idle time, because only it sees the frame types; it reports the end over
@@ -2353,7 +2356,7 @@ check of rule 3a, the cursor report fix, the marks painter and the mouse selecti
 Web console (M6-18, ADR 0070): the console runs the same view with its own ports (15-client-architecture.md
 section 23.1): the browser WebSocket on the same origin, authenticated by the cookie of the upgrade
 with an `identify` without token; pinned host keys in IndexedDB of the origin (database
-`bothy.terminal.pins`), deleted at logout and on the clearing cookie; the step-up only by passkey
+`bothy.terminal.pins`), deleted at logout and when a `401` ends the session; the step-up only by passkey
 with `userVerification = required`, without a passkey a notice; no `HostEvents` (reload through
 REST). The view says that pinning in the browser does not protect against the server itself
 (section 5.1). Measured on 2026-10-21 by phase 3 of `make console-e2e` in headless Chromium 156
@@ -2380,11 +2383,13 @@ Every client shows: session list per host with state, reattach, fingerprint of t
 host, badge of the LLM login ("Personal", "Organization", "None"), remaining time until the
 maximum duration.
 
-Build state: the web console shows only the session its tab opened (detach, reattach and end
-while the tab lives); it has no session list and no remaining time yet. A session that a reload
-or a closed tab leaves behind runs on detached until it ends on the host: at the logout of the
-console, when the console session ends, or after `terminal.detach_grace`; the apps list and end
-it in the meantime.
+Web console: the page of a host lists the person's own sessions there that are not closed
+(`listTerminalSessions` when the page opens, no live update), also those a reload, a closed tab or
+another device left running, with start, "connected" or "detached since" and "Reattach"; a tap
+shows one detached with "Reattach" and "End", and its view shows the remaining time until the
+maximum duration. A session the console leaves detached runs on until it is reattached or ended,
+or ends on the host: at the logout of the console, when the console session ends, or after
+`terminal.detach_grace`.
 
 Tab life cycle in the apps (desktop on macOS and Windows, phone screen M8; FIX-terminal-session-lifecycle,
 `D-TSL-4` to `D-TSL-6`): "Sessions" lists the person's sessions on the host that are not closed
@@ -2571,6 +2576,8 @@ Column "Place": Server = configuration reference of the server; Host service = c
 | `terminal.max_sessions_per_host` | Server | `10` | open sessions per host |
 | `terminal.relay_buffer_max_bytes` | Server | `262144` | Buffer of the relay per direction and session |
 | `terminal.relay_stall_timeout` | Server | `10s` | While the buffer toward one side is full, the relay stops reading from the other side for at most this long; then `4014` for the receiver |
+| `terminal.relay_ping_interval` | Server | `30s` | The relay sends a WebSocket ping on each device stream and host data connection after this long since the last one (6.3) |
+| `terminal.relay_pong_timeout` | Server | `20s` | Without the pong of a relay ping within this long the connection counts as closed by its peer; must be longer than `terminal.relay_stall_timeout` (6.3) |
 | `terminal.host_heartbeat_interval` | Server | `20s` | Interval of the heartbeats of the control connection (reported in `hello`) |
 | `terminal.host_heartbeat_miss_limit` | Server | `3` | missing heartbeats until the control connection is closed |
 | `terminal.host_auth_timeout` | Server | `10s` | Deadline between `hello` and `identify` of the control and data connection |

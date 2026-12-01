@@ -207,7 +207,7 @@ func newWorld(t *testing.T) *world {
 	if w.id, err = wire.NewIdentity(idCfg, pool, w.uow, az, writes, testPepper, w.clk, log); err != nil {
 		t.Fatal(err)
 	}
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 2, PageSizeMax: 3, ReasonMaxChars: 200}, pool, w.uow, az, hook, writes, w.id, w.clk, log)
+	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 2, PageSizeMax: 3, ReasonMaxChars: 200, MaxConsumers: 16}, pool, w.uow, az, hook, writes, w.id, w.clk, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func newWorld(t *testing.T) *world {
 		UoW: w.uow, Authorizer: az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: w.structure,
 		Rights: hook, Audit: w.rec, Clock: w.clk,
 		// The dependencies NewAdminService requires since M1-48 (INT-W14/8).
-		Events: appender, Scopes: az, Cursors: authzhttp.Cursors{}, Config: authzapp.AdminConfig{
+		Events: appender, Cursors: authzhttp.Cursors{}, Config: authzapp.AdminConfig{
 			GroupNameMaxChars: 100, GroupDescriptionMaxChars: 500, PageSizeDefault: 2, PageSizeMax: 3,
 		},
 	}); err != nil {

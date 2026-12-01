@@ -217,3 +217,50 @@ func TestPurgeDeleted_ReleaseErrorStopsTheRun(t *testing.T) {
 		t.Error("the run listed due items after the release failed")
 	}
 }
+
+// restoredAfterRead is the purge port of chat whose DuePurges lets a restore commit after the read:
+// the race of D-DEL-SRV-10 (a), a restore that checked the undo window just before its end and
+// commits after the job read the item as due.
+type restoredAfterRead struct {
+	chat.Purges
+	restore func()
+}
+
+func (r *restoredAfterRead) DuePurges(ctx context.Context, limit int) ([]chat.PurgeTarget, error) {
+	items, err := r.Purges.DuePurges(ctx, limit)
+	if len(items) > 0 {
+		r.restore()
+	}
+	return items, err
+}
+
+// TestPurgeDeleted_RestoreAfterTheReadKeepsTheMessages (D-DEL-SRV-10 a, audit srv-chat-4): a
+// restore that commits after the job read the chat as due wins; the job claims the item under its
+// row lock, finds it restored and deletes no message of it.
+func TestPurgeDeleted_RestoreAfterTheReadKeepsTheMessages(t *testing.T) {
+	t.Parallel()
+	w := mw.New(t, subscribe)
+	_, th, first := forumPost(w, "canary-race-title", "canary-race-first")
+	second := post(w, "owner", th, "canary-race-second")
+	w.Want(w.Do("owner", http.MethodPost, "/api/v1/threads/"+th.String()+"/delete", "", mw.Key()...), http.StatusOK, "")
+	w.Clock.Advance(31 * time.Second)
+	inner, ok := w.Threads.(chat.Purges)
+	if !ok {
+		t.Fatal("the threads of chat are not the purge port")
+	}
+	p := &restoredAfterRead{Purges: inner, restore: func() {
+		w.SQL(`UPDATE threads SET deleted_at = NULL, deleted_by = NULL, version = version + 1 WHERE id = $1`, th.String())
+	}}
+	n, err := w.Svc.Purge(p, 2).Run(context.Background())
+	if err != nil || n != 0 {
+		t.Fatalf("Run = %d, %v; want 0 purged messages", n, err)
+	}
+	for _, id := range []string{first.id, second.id} {
+		if n := w.Count(`SELECT count(*)::int FROM messages WHERE id = $1 AND deleted_at IS NULL`, id); n != 1 {
+			t.Errorf("message %s of the restored chat was purged", id)
+		}
+	}
+	if n := w.Count(`SELECT count(*)::int FROM threads WHERE id = $1 AND purged_at IS NULL AND title = 'canary-race-title'`, th.String()); n != 1 {
+		t.Error("the restored chat lost its title or got purged_at")
+	}
+}

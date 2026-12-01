@@ -114,6 +114,12 @@ func (r *Repository) Head(ctx context.Context) (int64, error) {
 	return r.queries(ctx).HeadSeq(ctx)
 }
 
+// Upper returns the exclusive upper bound of the highest partition of event_log, 1 without one
+// (app.Partitions).
+func (r *Repository) Upper(ctx context.Context) (int64, error) {
+	return r.queries(ctx).PartitionUpper(ctx)
+}
+
 // MinRetainedSeq returns min(seq), 0 for an empty log: min_retained_seq of 04 "resync_required"
 // (M1-63 reads it).
 func (r *Repository) MinRetainedSeq(ctx context.Context) (int64, error) {

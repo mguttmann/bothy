@@ -12,6 +12,7 @@ const List<AppConfigKey> appConfigKeys = <AppConfigKey>[
   AppConfigKey('client.cache_max_bytes', 'App', AppConfigKind.bytes, '1GiB'),
   AppConfigKey('client.http_connect_timeout', 'App', AppConfigKind.duration, '30s'),
   AppConfigKey('client.http_receive_timeout', 'App', AppConfigKind.duration, '2m'),
+  AppConfigKey('client.http_send_idle_timeout', 'App', AppConfigKind.duration, '2m'),
   AppConfigKey('client.metrics.flush_interval', 'App', AppConfigKind.duration, '5m'),
   AppConfigKey('client.outbox_retry_base', 'App', AppConfigKind.duration, '2s'),
   AppConfigKey('client.outbox_retry_cap', 'App', AppConfigKind.duration, '5m'),
@@ -34,8 +35,10 @@ const List<AppConfigKey> appConfigKeys = <AppConfigKey>[
   AppConfigKey('client.sync.max_page_events', 'App', AppConfigKind.integer, '5000'),
   AppConfigKey('client.sync.parse_offload_bytes', 'App', AppConfigKind.integer, '262144'),
   AppConfigKey('client.sync.read_timeout', 'App', AppConfigKind.duration, '30s'),
+  AppConfigKey('client.terminal.connect_timeout', 'App', AppConfigKind.duration, '30s'),
   AppConfigKey('client.terminal.font_size_default', 'App', AppConfigKind.integer, '14'),
   AppConfigKey('client.terminal.scrollback_lines', 'App', AppConfigKind.integer, '10000'),
+  AppConfigKey('client.terminal.search_debounce', 'App', AppConfigKind.duration, '150ms'),
   AppConfigKey('client.voice.bitrate', 'App', AppConfigKind.bitRate, '64kbps'),
   AppConfigKey('client.voice.limit_notice_lead', 'App', AppConfigKind.duration, '30s'),
   AppConfigKey('sync.max_focused_threads', 'Server', AppConfigKind.integer, '20'),
@@ -98,6 +101,8 @@ extension AppConfigValues on AppConfig {
   Duration get httpConnectTimeout => value<Duration>('client.http_connect_timeout');
   /// `client.http_receive_timeout` (duration, default `2m`).
   Duration get httpReceiveTimeout => value<Duration>('client.http_receive_timeout');
+  /// `client.http_send_idle_timeout` (duration, default `2m`).
+  Duration get httpSendIdleTimeout => value<Duration>('client.http_send_idle_timeout');
   /// `client.metrics.flush_interval` (duration, default `5m`).
   Duration get metricsFlushInterval => value<Duration>('client.metrics.flush_interval');
   /// `client.outbox_retry_base` (duration, default `2s`).
@@ -142,10 +147,14 @@ extension AppConfigValues on AppConfig {
   int get syncParseOffloadBytes => value<int>('client.sync.parse_offload_bytes');
   /// `client.sync.read_timeout` (duration, default `30s`).
   Duration get syncReadTimeout => value<Duration>('client.sync.read_timeout');
+  /// `client.terminal.connect_timeout` (duration, default `30s`).
+  Duration get terminalConnectTimeout => value<Duration>('client.terminal.connect_timeout');
   /// `client.terminal.font_size_default` (integer, default `14`).
   int get terminalFontSizeDefault => value<int>('client.terminal.font_size_default');
   /// `client.terminal.scrollback_lines` (integer, default `10000`).
   int get terminalScrollbackLines => value<int>('client.terminal.scrollback_lines');
+  /// `client.terminal.search_debounce` (duration, default `150ms`).
+  Duration get terminalSearchDebounce => value<Duration>('client.terminal.search_debounce');
   /// `client.voice.bitrate` (bitRate, default `64kbps`).
   int get voiceBitrate => value<int>('client.voice.bitrate');
   /// `client.voice.limit_notice_lead` (duration, default `30s`).

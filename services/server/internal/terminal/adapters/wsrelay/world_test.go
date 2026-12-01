@@ -25,6 +25,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 	"github.com/OWNER/bothy/services/server/internal/terminal/adapters/hosttest"
 	"github.com/OWNER/bothy/services/server/internal/wire"
+	"github.com/OWNER/bothy/services/server/test/terminal/fakehost"
 	"github.com/OWNER/bothy/services/server/test/terminaltest"
 	"github.com/OWNER/bothy/services/server/test/terminalworld"
 )
@@ -126,6 +127,8 @@ type ctl struct {
 	h1, h2 ids.ID
 	// alexSU, samSU and robinSU are the session user rows on H1.
 	alexSU, samSU, robinSU ids.ID
+	// timers run the login and heartbeat deadlines on the fake clock w.Clk (srv-terminal-11).
+	timers *fakehost.ClockTimers
 }
 
 // newCtl builds the world with hostCfg.
@@ -152,7 +155,8 @@ func newCtlWith(t *testing.T, cfg wire.HostControlConfig) *ctl {
 	for _, h := range []ids.ID{c.h1, c.h2} {
 		c.setKey(h, c.key(h))
 	}
-	hc, err := wire.NewHostControl(cfg, w.Terminal, c.pub, c.keys, w.Clk, slog.New(w.Logs), nil)
+	c.timers = fakehost.NewClockTimers(w.Clk)
+	hc, err := wire.NewHostControl(cfg, w.Terminal, c.pub, c.keys, w.Clk, c.timers, slog.New(w.Logs), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,6 +244,12 @@ func (c *ctl) sync(cl *hosttest.Client) {
 		}
 		c.t.Fatalf("unexpected %s %s before heartbeat_ack", op, d)
 	}
+}
+
+// armed waits until n deadlines of the control connections run on the fake timers.
+func (c *ctl) armed(n int) {
+	c.t.Helper()
+	c.eventually("the deadline", func() bool { return c.timers.Pending() == n })
 }
 
 // expectClose waits for the close of the server and checks its code.

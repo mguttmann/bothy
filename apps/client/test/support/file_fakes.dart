@@ -334,6 +334,7 @@ class UploadHarness {
       alex.auth.api,
       progress,
       baseUrl: server.baseUri,
+      sendIdle: AppConfig.defaults().httpSendIdleTimeout,
     );
     AttachmentMessageOps.wrap(executors, progress);
     final folder = await Directory.systemTemp.createTemp('uploads');

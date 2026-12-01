@@ -28,6 +28,9 @@ type RelayUseCases interface {
 	RelayOpenFailed(ctx context.Context, id ids.ID, detail domain.CloseDetail) error
 	RelayCounters(ctx context.Context, id ids.ID, c app.Counts) error
 	RelayUnpaired(ctx context.Context, side domain.Side)
+	// RelayCallbackFailed counts one failed call of the callback named callback
+	// (bothy.terminal.relay.callback_failures, srv-terminal-4).
+	RelayCallbackFailed(ctx context.Context, callback string)
 	// RelaySessionState and RelayOpeningTimedOut are the reads and the compare-and-swap end of
 	// M2-47 (Design notes 3 and 8).
 	RelaySessionState(ctx context.Context, id ids.ID) (string, bool, error)
@@ -68,6 +71,12 @@ type RelayConfig struct {
 	Windows domain.Windows
 	// Metrics records bothy.terminal.sessions.active (M2-46); nil records nothing.
 	Metrics app.SessionMetrics
+	// PingInterval is terminal.relay_ping_interval and PongTimeout terminal.relay_pong_timeout
+	// (srv-terminal-8): after this long without a ping the relay pings each side, and a side
+	// whose pong does not arrive within PongTimeout ends like a side its peer closed. PongTimeout
+	// must exceed StallTimeout, because a reader held back by a full queue reads no pong. A zero
+	// PingInterval sends no pings (tests of M2-44 that build a relay without them).
+	PingInterval, PongTimeout time.Duration
 }
 
 // The log messages and keys of the relay: length, time, side, close code and session ID only
@@ -76,6 +85,7 @@ const (
 	msgSideClosed   = "terminal relay connection closed"
 	msgSideUnpaired = "terminal relay side unpaired"
 	msgRelayFailed  = "terminal relay callback failed"
+	msgPongMissing  = "terminal relay pong missing"
 	logSessionID    = "bothy.terminal.session_id"
 	logFrames       = "bothy.terminal.frames"
 	logBytes        = "bothy.terminal.bytes"
@@ -83,6 +93,33 @@ const (
 	eventSessionChg = "terminal_session.changed"
 	errorRelay      = "relay"
 )
+
+// The names of the callbacks into the use cases, on the log record of a failed call and on
+// bothy.terminal.relay.callback_failures (a closed list, srv-terminal-4).
+const (
+	cbActivate        = "activate"
+	cbDetach          = "detach"
+	cbHostLost        = "host_lost"
+	cbOpenFailed      = "open_failed"
+	cbOpeningTimedOut = "opening_timed_out"
+	cbCounters        = "counters"
+	cbEnd             = "end"
+	cbSessionState    = "session_state"
+	cbSessionEnd      = "session_end"
+	cbSessionPaired   = "session_paired"
+)
+
+// The retry of a failed state callback (RelayActivate, RelayDetach; srv-terminal-4): after the
+// first attempt at most stateRetries more, the n-th after stateRetryBase times 2^(n-1), each only
+// while the slot still wants it (paired for activate, unpaired for detach).
+const (
+	stateRetries   = 4
+	stateRetryBase = time.Second
+)
+
+// observerQueueMax bounds the effects the observer of the log tail hands to the worker of the
+// relay (srv-terminal-6); a full queue drops the effect as a failed call of its callback.
+const observerQueueMax = 1024
 
 // Relay is the in-memory relay of one node (Design note 7 of M2-44, docs/spec/24-terminal.md
 // sections 5.4, 6.1 to 6.3 and 9): one slot per session with the expectation of its last grant,
@@ -111,6 +148,13 @@ type Relay struct {
 	writes gosync.WaitGroup
 	// settled is signalled when a progress write of a slot finished (slot.pending, limitDeadline).
 	settled *gosync.Cond
+
+	// wmu guards the worker of the observer (handOff): backlog holds its effects in order, working
+	// marks its one goroutine, drained is signalled when it ends.
+	wmu     gosync.Mutex
+	backlog []func(context.Context)
+	working bool
+	drained *gosync.Cond
 }
 
 // Compile-time check: the outgoing port of the use cases.
@@ -141,6 +185,9 @@ func NewRelay(cfg RelayConfig, uc RelayUseCases, links app.ControlLinks, timers 
 	if cfg.Metrics == nil {
 		cfg.Metrics = app.NoSessionMetrics{}
 	}
+	if cfg.PingInterval > 0 && (cfg.PongTimeout <= 0 || cfg.PongTimeout <= cfg.StallTimeout) {
+		return nil, errors.New("wsrelay: terminal.relay_pong_timeout must be positive and longer than terminal.relay_stall_timeout")
+	}
 	w := cfg.Windows
 	if w.Idle > 0 && (w.IdleGrace <= 0 || w.MaxDuration <= 0 || w.DetachGrace <= 0) {
 		return nil, errors.New("wsrelay: terminal.idle_grace, terminal.max_session_duration and terminal.detach_grace must be positive")
@@ -148,6 +195,7 @@ func NewRelay(cfg RelayConfig, uc RelayUseCases, links app.ControlLinks, timers 
 	r := &Relay{cfg: cfg, uc: uc, links: links, timers: timers, clk: clk, log: log, slots: map[ids.ID]*slot{}, sides: map[*side]bool{}}
 	r.idle = gosync.NewCond(&r.mu)
 	r.settled = gosync.NewCond(&r.mu)
+	r.drained = gosync.NewCond(&r.wmu)
 	return r, nil
 }
 
@@ -370,7 +418,7 @@ func unmark(s *slot) {
 // stays open, so the counts go back to the slot and the progress writes go on, and last_input_at
 // keeps moving; terminal.sweep repeats the end (D-M2-46-25).
 func (r *Relay) endFailed(ctx context.Context, s *slot, c app.Counts, err error) {
-	r.call(ctx, err)
+	r.failed(ctx, s.id, cbEnd, err)
 	r.mu.Lock()
 	s.ending = false
 	fx := r.giveBackLocked(s.id, c)
@@ -386,7 +434,7 @@ func (r *Relay) startWrite(s *slot, c app.Counts) func(context.Context) {
 	return func(ctx context.Context) {
 		err := r.uc.RelayCounters(ctx, id, c)
 		if err != nil {
-			r.call(ctx, err)
+			r.failed(ctx, id, cbCounters, err)
 		}
 		r.wrote(s, c, err)
 	}
@@ -477,7 +525,7 @@ func (r *Relay) deadline(id ids.ID, gen int) {
 		st, found, err := r.uc.RelaySessionState(ctx, id)
 		switch {
 		case err != nil:
-			r.call(ctx, err)
+			r.failed(ctx, id, cbSessionState, err)
 		case found:
 			state = st
 		}
@@ -517,8 +565,10 @@ func (r *Relay) expire(s *slot, started bool, state string) effects {
 // lonePresent reports a present side without its counterpart.
 func (s *slot) lonePresent() bool { return !s.paired && (s.dev != nil) != (s.hst != nil) }
 
-// Counters implements app.RelayControl: it takes the live counts of the session's pairings, so the
-// end path writes them once and the relay never writes them again.
+// Counters implements app.RelayControl: it reads the live counts of the session's pairings
+// without taking them. The end path writes them inside its unit of work and takes them with
+// Consumed after the commit, so a unit that rolls back or is retried finds them again
+// (D-M2-46-22: no byte is lost or counted twice).
 func (r *Relay) Counters(sessionID ids.ID) app.Counts {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -526,7 +576,24 @@ func (r *Relay) Counters(sessionID ids.ID) app.Counts {
 	if s == nil {
 		return app.Counts{}
 	}
-	return s.take()
+	return app.Counts{In: s.in, Out: s.out, LastInput: s.lastInput}
+}
+
+// Consumed implements app.RelayControl: it takes c, the counts a committed end wrote, out of the
+// slot of the session. A progress write that took them meanwhile left less in the slot; the
+// counts never go below zero, and that write adds nothing to the closed row. The time of the last
+// input clears when the end carried it or a later one.
+func (r *Relay) Consumed(sessionID ids.ID, c app.Counts) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.slots[sessionID]
+	if s == nil {
+		return
+	}
+	s.in, s.out = max(s.in-c.In, 0), max(s.out-c.Out, 0)
+	if !c.LastInput.IsZero() && !s.lastInput.After(c.LastInput) {
+		s.lastInput = time.Time{}
+	}
 }
 
 // take returns and clears the counts of s.
@@ -589,7 +656,7 @@ func (r *Relay) applyOne(s *slot, a domain.RelayAction) func(context.Context) {
 			s.times.State, s.times.DetachedAt = domain.SessionActive, time.Time{}
 			r.armLimit(s)
 		}
-		return func(ctx context.Context) { r.call(ctx, r.uc.RelayActivate(ctx, id)) }
+		return r.stateCall(id, cbActivate)
 	case domain.ActDetach:
 		// The detach limit starts now on this node; the committed detached_at of the log tail
 		// replaces the instant (M2-46 Design note 7 b).
@@ -597,7 +664,7 @@ func (r *Relay) applyOne(s *slot, a domain.RelayAction) func(context.Context) {
 			s.times.State, s.times.DetachedAt = domain.SessionDetached, r.clk.Now()
 			r.armLimit(s)
 		}
-		return func(ctx context.Context) { r.call(ctx, r.uc.RelayDetach(ctx, id)) }
+		return r.stateCall(id, cbDetach)
 	case domain.ActHostLost:
 		if s.times.State == domain.SessionActive {
 			s.times.State, s.times.DetachedAt = domain.SessionDetached, r.clk.Now()
@@ -610,9 +677,9 @@ func (r *Relay) applyOne(s *slot, a domain.RelayAction) func(context.Context) {
 		if detail == domain.DetailOpenTimeout {
 			// The end of an opening at its deadline is a compare-and-swap on opening: a second node
 			// that times out the same session writes nothing (M2-47 Design note 8 c).
-			return func(ctx context.Context) { r.call(ctx, r.uc.RelayOpeningTimedOut(ctx, id)) }
+			return func(ctx context.Context) { r.failed(ctx, id, cbOpeningTimedOut, r.uc.RelayOpeningTimedOut(ctx, id)) }
 		}
-		return func(ctx context.Context) { r.call(ctx, r.uc.RelayOpenFailed(ctx, id, detail)) }
+		return func(ctx context.Context) { r.failed(ctx, id, cbOpenFailed, r.uc.RelayOpenFailed(ctx, id, detail)) }
 	case domain.ActMeetDeadline:
 		// A new generation: a deadline already waiting for the lock does nothing.
 		s.gen++
@@ -638,7 +705,7 @@ func (r *Relay) applyOne(s *slot, a domain.RelayAction) func(context.Context) {
 func (r *Relay) hostLost(ctx context.Context, id ids.ID, dev *side) {
 	end, closed, err := r.uc.RelayHostLost(ctx, id)
 	if err != nil {
-		r.call(ctx, err)
+		r.failed(ctx, id, cbHostLost, err)
 	}
 	code, reason := int(domain.StreamHostUnavailable), ""
 	if err == nil && closed {
@@ -704,10 +771,139 @@ func (r *Relay) logClose(sd *side, code int) {
 		slog.Int64(logDurationMS, r.clk.Now().Sub(sd.opened).Milliseconds()), slog.Int(attr.CloseCode, code))
 }
 
-// call logs a failed callback with its type only.
-func (r *Relay) call(ctx context.Context, err error) {
-	if err != nil {
-		r.log.LogAttrs(ctx, slog.LevelError, msgRelayFailed, slog.String(attr.ErrorType, errorRelay))
+// failed handles the result err of the callback cb for the session id: a failure is logged with
+// the session ID, the callback and its type (never the error text, which may carry SQL) and counts
+// bothy.terminal.relay.callback_failures with the callback (srv-terminal-4); nil does nothing.
+func (r *Relay) failed(ctx context.Context, id ids.ID, cb string, err error) {
+	if err == nil {
+		return
+	}
+	r.log.LogAttrs(ctx, slog.LevelError, msgRelayFailed, slog.String(logSessionID, id.String()), slog.String(attr.TerminalCallback, cb),
+		slog.String(attr.ErrorType, errorRelay))
+	r.uc.RelayCallbackFailed(ctx, cb)
+}
+
+// stateCall returns the effect of the state callback cb (cbActivate or cbDetach) of the session
+// id: its first attempt (srv-terminal-4).
+func (r *Relay) stateCall(id ids.ID, cb string) func(context.Context) {
+	return func(ctx context.Context) { r.tryState(ctx, id, cb, 0) }
+}
+
+// tryState runs attempt n of the state callback cb of the session id. A failed attempt is logged
+// and counted; the next one runs after stateRetryBase times 2^n on the timers while the slot still
+// wants it, at most stateRetries more. When the last one fails, stateFailed makes the slot match
+// the row.
+func (r *Relay) tryState(ctx context.Context, id ids.ID, cb string, n int) {
+	var err error
+	if cb == cbActivate {
+		err = r.uc.RelayActivate(ctx, id)
+	} else {
+		err = r.uc.RelayDetach(ctx, id)
+	}
+	if err == nil {
+		return
+	}
+	r.failed(ctx, id, cb, err)
+	if n >= stateRetries {
+		r.stateFailed(id, cb)
+		return
+	}
+	r.timers.AfterFunc(stateRetryBase<<n, func() {
+		if r.wants(id, cb) {
+			r.tryState(context.Background(), id, cb, n+1)
+		}
+	})
+}
+
+// wants reports whether the slot of the session id still wants the state callback cb: a pairing
+// for activate, none for detach; never while the process stops.
+func (r *Relay) wants(id ids.ID, cb string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.slots[id]
+	if s == nil || r.closing {
+		return false
+	}
+	return s.paired == (cb == cbActivate)
+}
+
+// stateFailed ends the retries of the state callback cb of the session id. A pairing whose
+// activation never reached the row would be ended in use by terminal.sweep after
+// terminal.detach_grace (detach_expired): its sides close (the device with 4102, the host with
+// 1000; both come back through a new grant, which activates again) and the slot is detached as
+// the row is. A detach that never reached the row needs nothing more: the slot is detached
+// already and its detach limit ends the session through RelayEnd.
+func (r *Relay) stateFailed(id ids.ID, cb string) {
+	if cb != cbActivate {
+		return
+	}
+	r.mu.Lock()
+	s := r.slots[id]
+	if s == nil || !s.paired || r.closing {
+		r.mu.Unlock()
+		return
+	}
+	fx := r.apply(s, []domain.RelayAction{{Kind: domain.ActCloseDevice, Code: int(domain.StreamHostUnavailable)},
+		{Kind: domain.ActCloseHost, Code: int(domain.StreamNormal)}})
+	if s.times.State == domain.SessionActive {
+		s.times.State, s.times.DetachedAt = domain.SessionDetached, r.clk.Now()
+		r.armLimit(s)
+	}
+	r.mu.Unlock()
+	fx.run(context.Background())
+}
+
+// handOff queues the effects fx of the log tail observer for the worker of the relay
+// (srv-terminal-6): ObserveLogEvent must not wait on the database, so one goroutine runs the queued
+// effects in order (the order per session stays) and ends when the queue is empty. A full queue
+// (observerQueueMax) drops fx as a failed call of cb for the session id.
+func (r *Relay) handOff(id ids.ID, cb string, fx effects) {
+	if len(fx) == 0 {
+		return
+	}
+	r.wmu.Lock()
+	if len(r.backlog) >= observerQueueMax {
+		r.wmu.Unlock()
+		r.failed(context.Background(), id, cb, errObserverQueueFull)
+		return
+	}
+	r.backlog = append(r.backlog, fx.run)
+	if !r.working {
+		r.working = true
+		go r.work()
+	}
+	r.wmu.Unlock()
+}
+
+// errObserverQueueFull is the failure of an effect the full queue of the observer dropped.
+var errObserverQueueFull = errors.New("wsrelay: the queue of the log tail observer is full")
+
+// work is the worker of handOff: it runs the queued effects one after the other until the queue
+// is empty.
+func (r *Relay) work() {
+	ctx := context.Background()
+	for {
+		r.wmu.Lock()
+		if len(r.backlog) == 0 {
+			r.working = false
+			r.drained.Broadcast()
+			r.wmu.Unlock()
+			return
+		}
+		f := r.backlog[0]
+		r.backlog[0] = nil
+		r.backlog = r.backlog[1:]
+		r.wmu.Unlock()
+		f(ctx)
+	}
+}
+
+// waitDrained waits until the worker of handOff ended.
+func (r *Relay) waitDrained() {
+	r.wmu.Lock()
+	defer r.wmu.Unlock()
+	for r.working {
+		r.drained.Wait()
 	}
 }
 
@@ -835,7 +1031,8 @@ func (r *Relay) pairIfBoth(s *slot) effects {
 	fx := r.apply(s, domain.Decide(s.state(), domain.RelayEvent{Kind: domain.EvPaired}))
 	if r.cfg.Multi && r.send != nil && !s.started && s.confirm {
 		sig := domain.Signal{Kind: domain.SignalSessionPaired, HostID: s.host, SessionID: s.id}
-		fx = append(fx, func(ctx context.Context) { r.call(ctx, r.send(ctx, sig)) })
+		id := s.id
+		fx = append(fx, func(ctx context.Context) { r.failed(ctx, id, cbSessionPaired, r.send(ctx, sig)) })
 	}
 	return fx
 }
@@ -879,7 +1076,7 @@ func (r *Relay) loneDeadline(sd *side) {
 	id := s.id
 	fx := effects{func(ctx context.Context) { r.unpaired(ctx, out.Side, out.Code) }}
 	if out.End {
-		fx = append(fx, func(ctx context.Context) { r.call(ctx, r.uc.RelayOpeningTimedOut(ctx, id)) })
+		fx = append(fx, func(ctx context.Context) { r.failed(ctx, id, cbOpeningTimedOut, r.uc.RelayOpeningTimedOut(ctx, id)) })
 	}
 	r.mu.Unlock()
 	fx.run(context.Background())
@@ -1151,6 +1348,45 @@ func (r *Relay) write(ctx context.Context, sd *side) {
 	}
 }
 
+// keepalive is the keepalive of sd (srv-terminal-8, 24 section 9): every
+// terminal.relay_ping_interval a WebSocket ping, answered by the peer's library while it reads
+// (coder/websocket of the host service, dart:io and the browser of the app). A pong missing
+// terminal.relay_pong_timeout after its ping means a peer that vanished without a close: the
+// connection closes at once without a handshake, so the reader of sd ends and the relay applies
+// the end of the side like any close by the peer (EvDeviceClosed or EvHostClosed: a started
+// session detaches). The interval runs on the timers of the relay; the pong wait is a network
+// wait on the real clock, like the duplicate probe, so a test that fires or advances the timers
+// never cancels a ping a live peer is answering. It returns when sd ends.
+func (r *Relay) keepalive(ctx context.Context, sd *side) {
+	if r.cfg.PingInterval <= 0 {
+		return
+	}
+	for {
+		tick := make(chan struct{})
+		stop := r.timers.AfterFunc(r.cfg.PingInterval, func() { close(tick) })
+		select {
+		case <-sd.done:
+			stop()
+			return
+		case <-tick:
+		}
+		pctx, cancel := context.WithTimeout(ctx, r.cfg.PongTimeout)
+		err := sd.ws.Ping(pctx)
+		cancel()
+		if err == nil {
+			continue
+		}
+		select {
+		case <-sd.done:
+		default:
+			r.log.LogAttrs(ctx, slog.LevelWarn, msgPongMissing, slog.String(logSessionID, sd.sessionID.String()),
+				slog.String(attr.TerminalSide, string(sd.kind)))
+			_ = sd.ws.CloseNow()
+		}
+		return
+	}
+}
+
 // closed reports that the reader of sd ended: by the peer with code and reason, or for any other
 // reason (code 0). A side that is no longer current changes nothing.
 func (r *Relay) closed(sd *side, code int, reason string) {
@@ -1217,7 +1453,7 @@ func (r *Relay) applyClosed(s *slot, was domain.SlotState, ev domain.RelayEvent)
 func (r *Relay) hostClosedUnstarted(ctx context.Context, id ids.ID, dev *side, was domain.SlotState, ev domain.RelayEvent) {
 	state, found, err := r.uc.RelaySessionState(ctx, id)
 	if err != nil {
-		r.call(ctx, err)
+		r.failed(ctx, id, cbSessionState, err)
 	}
 	r.mu.Lock()
 	s := r.slots[id]
@@ -1255,7 +1491,7 @@ func (r *Relay) loneEnded(s *slot, sd *side, code int) effects {
 func (r *Relay) unpairedAtEnd(ctx context.Context, id ids.ID, side domain.Side, code int) {
 	end, closed, err := r.uc.RelaySessionEnd(ctx, id)
 	if err != nil {
-		r.call(ctx, err)
+		r.failed(ctx, id, cbSessionEnd, err)
 		return
 	}
 	if closed && domain.OpeningTimedOut(end.Reason, end.Detail) {
@@ -1274,7 +1510,7 @@ func (r *Relay) afterOverdue(s *slot) effects {
 		return nil
 	}
 	id := s.id
-	return effects{func(ctx context.Context) { r.call(ctx, r.uc.RelayOpeningTimedOut(ctx, id)) }}
+	return effects{func(ctx context.Context) { r.failed(ctx, id, cbOpeningTimedOut, r.uc.RelayOpeningTimedOut(ctx, id)) }}
 }
 
 // protocolError closes sd for a text frame after identify or a message above the Noise limit
@@ -1387,7 +1623,8 @@ func parseStamp(v string) time.Time {
 // closed it closes the sides of the session (device with StreamCodeForEnd and the close_reason as
 // reason, host 4100), drops the slot without writing its counters and sends session.close with the
 // close_reason to the host service (a no-op without its link on this node). It never blocks on the
-// network; every other event is ignored.
+// network or the database: the units of work an event causes run on the worker of the relay
+// (handOff). Every other event is ignored.
 func (r *Relay) ObserveLogEvent(ctx context.Context, typ string, resourceID ids.ID, payload []byte) {
 	if typ != eventSessionChg {
 		return
@@ -1398,7 +1635,7 @@ func (r *Relay) ObserveLogEvent(ctx context.Context, typ string, resourceID ids.
 	}
 	if p.State != domain.SessionClosed {
 		r.observeTimes(resourceID, p)
-		r.observeStarted(ctx, resourceID, p.State)
+		r.observeStarted(resourceID, p.State)
 		return
 	}
 	host, err := ids.Parse(p.HostID)
@@ -1420,13 +1657,16 @@ func (r *Relay) ObserveLogEvent(ctx context.Context, typ string, resourceID ids.
 // nodes session.started arrives only on the node of the control connection, so the node of the
 // pairing marks its slot started here, meets its deadline and, when its pairing already ended,
 // detaches the session as the hook of session.started does on one node. With one node the hook
-// has done it already.
-func (r *Relay) observeStarted(ctx context.Context, id ids.ID, state string) {
+// has done it already. The detach and the activation are units of work with a lock on the host
+// row, so they run on the worker of the relay (handOff), never in the goroutine of the log tail
+// (srv-terminal-6).
+func (r *Relay) observeStarted(id ids.ID, state string) {
 	if !r.cfg.Multi || (state != domain.SessionActive && state != domain.SessionDetached) {
 		return
 	}
 	r.mu.Lock()
 	var fx effects
+	cb := cbDetach
 	s := r.slots[id]
 	switch {
 	case s == nil:
@@ -1436,10 +1676,10 @@ func (r *Relay) observeStarted(ctx context.Context, id ids.ID, state string) {
 		// Another node detached a session this node still relays (its control connection of the
 		// host ended, M2-43 ConnectionLost): both sides here are alive, so the session is active
 		// again (code review M2-47; RelayActivate changes only a detached row).
-		fx = effects{func(ctx context.Context) { r.call(ctx, r.uc.RelayActivate(ctx, id)) }}
+		fx, cb = effects{r.stateCall(id, cbActivate)}, cbActivate
 	}
 	r.mu.Unlock()
-	fx.run(ctx)
+	r.handOff(id, cb, fx)
 }
 
 // markStarted marks s started on another node's word: the deadline is met; a pairing of this node
@@ -1450,8 +1690,7 @@ func (r *Relay) markStarted(s *slot, state string) effects {
 	s.gen++
 	s.stopDeadline()
 	if s.pairedOnce && !s.paired && state == domain.SessionActive {
-		id := s.id
-		return effects{func(ctx context.Context) { r.call(ctx, r.uc.RelayDetach(ctx, id)) }}
+		return effects{r.stateCall(s.id, cbDetach)}
 	}
 	return nil
 }
@@ -1486,6 +1725,8 @@ func (r *Relay) Shutdown(ctx context.Context) error {
 			r.idle.Wait()
 		}
 		r.mu.Unlock()
+		// The effects the log tail handed to the worker reach the store before the pool closes.
+		r.waitDrained()
 		close(done)
 	}()
 	r.mu.Unlock()

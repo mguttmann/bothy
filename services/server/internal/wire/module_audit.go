@@ -22,8 +22,8 @@ func auditWiring() moduleWiring {
 	return moduleWiring{
 		module: moduleAudit,
 		parts: []part{
-			{order: 700, step: moduleAudit, start: (*server).startAudit},
-			{order: 1800, step: "audit_log", start: (*server).startAuditLog},
+			{order: 700, restore: restoreRuns, step: moduleAudit, start: (*server).startAudit},
+			{order: 1800, restore: restoreRuns, step: "audit_log", start: (*server).startAuditLog},
 		},
 		handlers: func(s *server, h *Handlers) {
 			if h.Log == nil && s.audit != nil {

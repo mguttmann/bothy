@@ -406,10 +406,12 @@ func (r *rig) stream(sid string) *fakeStream {
 	return s
 }
 
-// hello is the hello of an enabled helper with generation 3.
+// hello is the hello of a helper of this version that the person switched on in its running
+// process, with generation 3.
 func hello() Hello {
+	on := true
 	return Hello{Enabled: true, Generation: 3, OSAccount: "alex", Permissions: Permissions{Capture: "granted", Input: "granted"},
-		HelperVersion: "1.0.0", Signature: "development"}
+		HelperVersion: "1.0.0", Signature: "development", StoredOn: &on}
 }
 
 // waitState waits until the helper mirror satisfies cond.

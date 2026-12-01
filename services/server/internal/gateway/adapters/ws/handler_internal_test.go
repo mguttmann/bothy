@@ -223,14 +223,15 @@ func newTestServerOpts(t *testing.T, queueMax int, mod func(*Handler), so server
 	gw, err := app.New(cfg,
 		app.Deps{Authenticator: agentAuth{agent: agent, transports: transports}, Authorizer: allowAll{}, Nonces: nonce{}, Limiter: unlimited{}, Snapshot: snapshot{o},
 			CatchUp: catchUp{}, Epoch: epochSource{}, Delivery: delivery{o}, Decoder: NewDecoder(schemas, check), Alarm: noAlarm{},
-			Threads: noThreads{}, OpLimiter: noLimits{}, Publisher: noPublisher{}, Metrics: gm, Clock: so.clock})
+			Threads: noThreads{}, OpLimiter: noLimits{}, Publisher: noPublisher{}, Metrics: gm, Clock: so.clock,
+			Credentials: noCredentialLimit{}, Consumers: testEngine(t), AgentLimiter: noAgentLimit{}, Runs: noRuns{}, Presence: noPresence{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, op := range routes.GatewayOps() {
-		if op.Op == "ack" || op.Op == "command.autocomplete_result" {
-			// ack needs the consumer engine of M2-07 and command.autocomplete_result the command
-			// execution of runs (M2-17), which these transport tests do not build.
+		if op.Op == "command.autocomplete_result" {
+			// command.autocomplete_result needs the command execution of runs (M2-17), which these
+			// transport tests do not build.
 			continue
 		}
 		if err := gw.Register(op.Op, authorize.ActionGatewayConnect); err != nil {

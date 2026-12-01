@@ -118,7 +118,14 @@ class _RedirectUriViewState extends State<RedirectUriView> {
 /// `provider.oidc.<member>` (`issuer`, `clientId`, `clientAuth`, `secretRef`, `keyRef`,
 /// `keyAlg`, `keyId`, `x5t`, `tenants`, `appRedirects`, `groupsClaim`),
 /// `provider.header.login`, `provider.header.name`, `provider.header.loopback`,
-/// `provider.loopbackRefused`, `provider.error`, `provider.save`, `provider.cancel`.
+/// `provider.loopbackRefused`, `provider.error`, `provider.stale`, `provider.save`,
+/// `provider.cancel`.
+///
+/// The contract has no version or `If-Match` for `updateIdentityProvider` (issue #1208), and a
+/// set `config` replaces the whole configuration. So before a change is sent the form reads the
+/// provider again: when its `updated_at` differs from the state the form opened with (or the
+/// provider is gone), nothing is sent and the form says so, with "Reload" ([onReload]) to start
+/// again from the current state.
 class ProviderEditorDialog extends StatefulWidget {
   /// Creates the form for a new provider of [kind], or for [provider] when it is given.
   const ProviderEditorDialog({
@@ -126,6 +133,7 @@ class ProviderEditorDialog extends StatefulWidget {
     required this.repository,
     required this.kind,
     this.provider,
+    this.onReload,
   });
 
   /// The administration's calls.
@@ -137,7 +145,12 @@ class ProviderEditorDialog extends StatefulWidget {
   /// The provider to change, or null for a new one.
   final IdentityProviderEntry? provider;
 
-  /// Shows the form; returns the saved provider, or null when nothing was saved.
+  /// Opens the form again on the current state `fresh` of a provider that changed meanwhile,
+  /// or null for no "Reload".
+  final ValueChanged<IdentityProviderEntry>? onReload;
+
+  /// Shows the form; returns the saved provider, or null when nothing was saved. "Reload"
+  /// after a change by someone else opens the form again on the current state.
   static Future<IdentityProviderEntry?> show(
     BuildContext context, {
     required InstanceRepository repository,
@@ -145,7 +158,7 @@ class ProviderEditorDialog extends StatefulWidget {
     IdentityProviderEntry? provider,
   }) => showDialog<IdentityProviderEntry>(
     context: context,
-    builder: (_) => ProviderEditorDialog(
+    builder: (_) => _ProviderEditorHost(
       repository: repository,
       kind: kind,
       provider: provider,
@@ -172,6 +185,11 @@ class _ProviderEditorDialogState extends State<ProviderEditorDialog> {
 
   Map<String, String> _fieldErrors = const {};
   String? _failure;
+
+  /// Set when the provider changed since the form opened: the current state, or null when it
+  /// is gone ([_staleShown] tells the two apart).
+  IdentityProviderEntry? _fresh;
+  bool _staleShown = false;
   String? _loopback;
   bool _busy = false;
 
@@ -336,11 +354,28 @@ class _ProviderEditorDialogState extends State<ProviderEditorDialog> {
       _fieldErrors = const {};
       _failure = null;
       _loopback = null;
+      _staleShown = false;
+      _fresh = null;
     });
     try {
       final p = widget.provider;
       final name = _name.text.trim();
       final IdentityProviderEntry saved;
+      if (p != null) {
+        // No If-Match in the contract: read again and stop on a change by someone else.
+        final current = (await widget.repository.identityProviders())
+            .where((e) => e.id == p.id)
+            .firstOrNull;
+        if (current == null || current.updatedAt != p.updatedAt) {
+          if (mounted) {
+            setState(() {
+              _staleShown = true;
+              _fresh = current;
+            });
+          }
+          return;
+        }
+      }
       if (p == null) {
         saved = await widget.repository.createIdentityProvider(
           ProviderDraft(
@@ -588,6 +623,25 @@ class _ProviderEditorDialogState extends State<ProviderEditorDialog> {
                       liveRegion: true,
                     ),
                   ),
+                if (_staleShown)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: DsSpace.s12),
+                    child: DsBanner(
+                      key: const ValueKey('provider.stale'),
+                      tone: DsTone.warning,
+                      text: _fresh == null
+                          ? l.instanceProviderGone
+                          : l.instanceProviderStale,
+                      liveRegion: true,
+                      actionLabel: _fresh != null && widget.onReload != null
+                          ? l.agentEditReload
+                          : null,
+                      onAction: switch ((_fresh, widget.onReload)) {
+                        (final fresh?, final reload?) => () => reload(fresh),
+                        _ => null,
+                      },
+                    ),
+                  ),
                 if (_failure case final text?)
                   Padding(
                     padding: const EdgeInsets.only(bottom: DsSpace.s12),
@@ -665,4 +719,36 @@ class _ProviderEditorDialogState extends State<ProviderEditorDialog> {
       ),
     );
   }
+}
+
+/// Holds the provider [ProviderEditorDialog.show] edits, so "Reload" opens a fresh form on the
+/// current state.
+class _ProviderEditorHost extends StatefulWidget {
+  const _ProviderEditorHost({
+    required this.repository,
+    required this.kind,
+    this.provider,
+  });
+
+  final InstanceRepository repository;
+
+  final ProviderKind kind;
+
+  final IdentityProviderEntry? provider;
+
+  @override
+  State<_ProviderEditorHost> createState() => _ProviderEditorHostState();
+}
+
+class _ProviderEditorHostState extends State<_ProviderEditorHost> {
+  late IdentityProviderEntry? _provider = widget.provider;
+
+  @override
+  Widget build(BuildContext context) => ProviderEditorDialog(
+    key: ObjectKey(_provider),
+    repository: widget.repository,
+    kind: widget.kind,
+    provider: _provider,
+    onReload: (fresh) => setState(() => _provider = fresh),
+  );
 }

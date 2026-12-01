@@ -199,11 +199,13 @@ Rules (checked by an architecture test in the gate, ticket "Dependency rules"):
 10. A library named `testing.dart` of any member (and its `lib/src/testing/` folder) is test
     support, for example the fake server `package:fake_server/testing.dart` and
     `package:design_system/testing.dart`; only the `test/` and `integration_test/` folders
-    import or export it, also inside its own member (brief M4-17). The member `fake_server` is
-    test support as a whole: every library of it counts as a test library, and another member
-    lists it only under `dev_dependencies`, never under `dependencies` (issue #1639); its
-    arrows in the diagram (`sync_engine` to `fake_server`, `fake_server` to `auth` and
-    `api_client`) serve the tests only.
+    import or export it, also inside its own member (brief M4-17). The members `bothy_viz_harness`
+    (the harness of `bothy_viz`, never shipped) and `fake_server` are test support as a whole:
+    every folder of them may import test libraries (the harness imports
+    `package:bothy_viz/testing.dart` from `lib/`), every library of them counts as a test library,
+    and another member lists them only under `dev_dependencies`, never under `dependencies`
+    (issue #1639); the arrows of `fake_server` in the diagram (`sync_engine` to `fake_server`,
+    `fake_server` to `auth` and `api_client`) serve the tests only.
 
 Rule 4 in the check: native sources (`*.swift`, `*.m`, `*.mm`, `*.kt`, `*.java`, `*.cpp`,
 `*.cc`, `*.h`) lie only in `packages/device_key` and in `apps/client/{ios,macos,android,windows}`;
@@ -571,8 +573,10 @@ changes (docs/decisions.d/AUD-client-settings-01.md).
 - **REST:** `api_client` (openapi-generator `dart-dio`, baseline R-Clients) with interceptors for
   DPoP, `Idempotency-Key`, correlation ID, retry only for reads (`Retry-After` plus jitter; a
   `Retry-After` above `client.outbox_retry_cap` goes to the caller instead of a wait); the
-  outbox retries writes. The apps' client has the connect timeout `client.http_connect_timeout`
-  and the receive timeout `client.http_receive_timeout` and no send timeout, so a connection that
+  outbox retries writes. The apps' client and the web console's have the connect timeout
+  `client.http_connect_timeout` and the receive timeout `client.http_receive_timeout` and no send
+  timeout (in the browser the two form one deadline of the whole request, which the console's
+  streamed audit export does not get), so a connection that
   accepts and stays silent ends the request (and frees its outbox lane) as a network error. An
   outbox executor that reads within an attempt opts out of the read retry, so a refused read is retried once, with its entry ([12](12-files.md) 3.8). In the
   agent interface the read retry is the one place that repeats a refused read: the provider
@@ -626,7 +630,17 @@ changes (docs/decisions.d/AUD-client-settings-01.md).
   one repeat each. A repeat stays without the `StepUpInterceptor` when the request came
   through a client without it (the terminal's, 23.1). On `invalid_dpop_proof` the proof is
   signed anew (new `iat`, new `jti`, the current nonce); the error never ends the session, because the server revokes nothing for it
-  ([08](08-identity.md) section 7.3). A refresh request has connect, send and receive timeouts
+  ([08](08-identity.md) section 7.3). The `Date` header of that answer sets the server's time
+  for the repeat, for the `iat` of every later proof (DPoP and step-up) and for the expiry check
+  of the access token, so a device clock outside `auth.clock_leeway` and
+  `auth.dpop_proof_max_age` still signs in and keeps its session; the browser wait of an OIDC
+  login or an identity link runs until `expires_at` measured against the `Date` of its begin
+  answer. A `RefreshFailed` carries the
+  problem code; one with `invalid_dpop_proof` (the repeat with the server's time was rejected
+  too: the device key no longer matches the session, or the address is not `server.public_url`)
+  turns the offline banner of both shells into "The server does not accept this device's
+  proof" with the way out (log out and log in again) until a refresh succeeds
+  (`TokensRenewed`); at login E2, E3 and E5 show the same cause instead of "Login failed". A refresh request has connect, send and receive timeouts
   that end it well before `auth.dpop_proof_max_age`, so a request held while the device sleeps
   fails as a network error instead of arriving minutes later with an expired proof. A request
   waits at most `refreshCallerDeadline` for a refresh and then fails as a network error;
@@ -1468,8 +1482,9 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.sync.read_timeout` | `30s` | deadline of one REST read of the sync engine (`Fetcher`): the connect, the sending and each wait for data of the answer may take this long; when it passes, the read fails like a network error and is retried like one (7.3) |
 | `client.sync.max_page_events` | `5000` | most events of one catch-up page (the `dispatch` frames up to the next `cursor` or `catchup.complete`) the client holds in memory; the server ends a page after `sync.catchup_page_size` events, which must stay at or below this value; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
 | `client.sync.max_held_frames` | `10000` | most frames the client holds in memory while a resync loads its snapshot; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
-| `client.http_connect_timeout` | `30s` | longest wait of a REST request of the apps (`createApiClient`) for its connection |
-| `client.http_receive_timeout` | `2m` | longest silence of a REST answer to the apps (`createApiClient`): before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no limit (uploads), and the reads of the sync engine keep `client.sync.read_timeout` |
+| `client.http_connect_timeout` | `30s` | longest wait of a REST request of the apps (`createApiClient`) and of the web console for its connection; in the browser it adds to `client.http_receive_timeout` as one deadline of the whole request, which a streamed answer of the console (the audit export) does not get |
+| `client.http_receive_timeout` | `2m` | longest silence of a REST answer to the apps (`createApiClient`), to the web console (in the browser part of one deadline of the whole request, see `client.http_connect_timeout`) and of the object store to an upload part: before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no overall limit (uploads, `client.http_send_idle_timeout`), and the reads of the sync engine keep `client.sync.read_timeout` |
+| `client.http_send_idle_timeout` | `2m` | longest time the body of one upload part (to the server or to the object store) does not move; then the part fails like a lost connection and the outbox retries the entry from the confirmed parts; a part that keeps moving, however slowly, is never cut |
 | `client.outbox_stuck_after` | `2m` | from then on a waiting entry shows "Sending delayed" |
 | `client.push.fetch_timeout` | `20s` | time that the NSE or the Android service uses to fetch the text |
 | `client.voice.bitrate` | `64kbps` | bitrate of the AAC recording |
@@ -1486,6 +1501,8 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.perf.memory_desktop_max` | `500MiB` | memory on desktop |
 | `client.perf.terminal_frame_to_paint_p95` | `16ms` | target for terminal frame until drawn |
 | `client.perf.terminal_throughput_min` | `1MiB/s` | minimum rate of the terminal view during continuous output |
+| `client.terminal.connect_timeout` | `30s` | deadline of opening one terminal stream (the connection and the WebSocket upgrade) in the apps and the web console; when it passes, the attempt ends and the tab is detached with a lost connection, offering "Reattach" |
+| `client.terminal.search_debounce` | `150ms` | wait after the last change of the query or of the output before the search in the scrollback reads the buffer again (01 7, "In the terminal") |
 | `client.terminal.scrollback_lines` | `10000` | lines in the scrollback of the renderer in memory; the buffer for reattaching is in the host service (`host_service.scrollback_bytes`) |
 | `client.terminal.font_size_default` | `14` | font size of the terminal view in logical pixels until the person changes it |
 

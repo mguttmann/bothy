@@ -469,22 +469,9 @@ class _AssignDialog extends StatefulWidget {
 }
 
 class _AssignDialogState extends State<_AssignDialog> {
-  final TextEditingController _reason = TextEditingController();
   String? _person;
   late String? _name = widget.name;
   bool _optIn = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -492,6 +479,8 @@ class _AssignDialogState extends State<_AssignDialog> {
     final names = offeredNames(widget.host);
     final owner = names.contains(_name) && isOwnerAccount(widget.host, _name);
     return ConfirmChange(
+      withReason: true,
+      reasonRequired: true,
       title: l.hostSessionUserAssignTitle,
       body: l.hostSessionUserAssignBody,
       confirmLabel: l.hostSessionUserAssign,
@@ -534,21 +523,12 @@ class _AssignDialogState extends State<_AssignDialog> {
               onChanged: (v) => setState(() => _optIn = v ?? false),
             ),
           ],
-          TextField(
-            key: const ValueKey('confirm.reason'),
-            controller: _reason,
-            decoration: InputDecoration(labelText: l.adminReasonRequired),
-          ),
         ],
       ),
-      canConfirm:
-          _person != null &&
-          _name != null &&
-          (!owner || _optIn) &&
-          _reason.text.trim().isNotEmpty,
-      onConfirm: (_) => Navigator.of(context).pop((
+      canConfirm: _person != null && _name != null && (!owner || _optIn),
+      onConfirm: (reason) => Navigator.of(context).pop((
         HostAssignment(userId: _person!, osUser: _name!, ownerAccount: owner),
-        _reason.text.trim(),
+        reason,
       )),
     );
   }

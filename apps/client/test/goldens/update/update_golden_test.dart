@@ -13,10 +13,7 @@ import 'package:flutter/material.dart';
 
 void noop() {}
 
-/// The window of every scene: the desktop window of the onboarding goldens. The CI comparison
-/// allows a share of the pixels to differ between hosts (anti-aliased edges and icons,
-/// `dsCiGoldenDiffThreshold`), so a scene in a small image would fail on the Linux runner for
-/// its icons alone.
+/// The window of every scene: the desktop window of the onboarding goldens.
 const Size window = Size(640, 900);
 
 Map<String, (Size, Widget Function())> scenes() => {

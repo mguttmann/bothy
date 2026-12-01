@@ -53,7 +53,7 @@ Every variable of the harness starts with `SMOKE_`; the defaults live only in `s
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SMOKE_SERVER_IMAGE` | the tag of `make image` (`IMAGE_NAME:IMAGE_TAG` of the `Makefile`) | server image to test |
+| `SMOKE_SERVER_IMAGE` | the tag of `make image` (`IMAGE_NAME:IMAGE_TAG`, as `make print-image` prints it) | server image to test |
 | `SMOKE_KEEP` | `0` | `1` keeps the stack and the temp directory and prints the commands that remove them |
 | `SMOKE_WAIT_TIMEOUT_S` | `240` | bound of every wait of the stack (`up --wait`, `stop`, `down`) |
 | `SMOKE_TELEMETRY_SETTLE_S` | `5` | wait between the stop of `api` and `worker` and the stop of the collector; at least `decision_wait` + `batch.timeout` + `flush_interval` of `otel/file.yaml` (a test holds it) |

@@ -155,7 +155,14 @@ final class ThreadCommandRunner implements BuiltinCommandRunner {
   @override
   Future<void> newSession() async {
     final engine = ref.read(syncEngineProvider);
-    if (engine != null) await AgentOps.enqueueReset(engine, thread.id);
+    if (engine == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final text = AppLocalizations.of(context).commandNewSessionSent;
+    await AgentOps.enqueueReset(engine, thread.id);
+    // 09 9.2: the answer of `/new`; the session column follows `agent_session.changed`.
+    messenger?.showSnackBar(
+      SnackBar(key: const ValueKey('command.new.sent'), content: Text(text)),
+    );
   }
 
   @override
@@ -198,12 +205,18 @@ final class ThreadCommandRunner implements BuiltinCommandRunner {
         ],
       ),
     );
-    if (chosen == null) return;
+    if (chosen == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final text = AppLocalizations.of(context)
+        .commandResumeSent(chosen.externalSessionRef!);
     await AgentOps.enqueueBind(
       engine,
       thread.id,
       externalSessionRef: chosen.externalSessionRef!,
       expectedCurrent: current,
+    );
+    messenger?.showSnackBar(
+      SnackBar(key: const ValueKey('command.resume.sent'), content: Text(text)),
     );
   }
 

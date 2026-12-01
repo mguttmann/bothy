@@ -21,6 +21,7 @@ type apnsValues struct {
 	PrivateKeyRef        string        `config:"push.apns.private_key_ref"`
 	Topics               []string      `config:"push.apns.topics"`
 	JWTRefreshInterval   time.Duration `config:"push.apns.jwt_refresh_interval"`
+	ConfigErrorPause     time.Duration `config:"push.apns.config_error_pause"`
 	Retry5xxDelay        time.Duration `config:"push.apns.retry_5xx_delay"`
 	TTL                  time.Duration `config:"push.ttl"`
 	TimeSensitiveEnabled bool          `config:"push.apns.time_sensitive_enabled"`
@@ -34,7 +35,7 @@ func APNsConfig(v *config.Values) (apns.Config, error) {
 		return apns.Config{}, err
 	}
 	return apns.Config{TeamID: raw.TeamID, KeyID: raw.KeyID, PrivateKeyRef: raw.PrivateKeyRef, Topics: raw.Topics,
-		JWTRefreshInterval: raw.JWTRefreshInterval, Retry5xxDelay: raw.Retry5xxDelay, TTL: raw.TTL,
+		JWTRefreshInterval: raw.JWTRefreshInterval, ConfigErrorPause: raw.ConfigErrorPause, Retry5xxDelay: raw.Retry5xxDelay, TTL: raw.TTL,
 		TimeSensitiveEnabled: raw.TimeSensitiveEnabled}, nil
 }
 

@@ -301,6 +301,19 @@ def test_test_library_inside_a_test_library_passes(tree: Tree) -> None:
     assert code == 0, lines
 
 
+def test_test_support_member_may_import_a_test_library_anywhere(tree: Tree) -> None:
+    # The harness of bothy_viz is listed as test support: its lib/ runs the fixture sources of
+    # package:bothy_viz/testing.dart. Every other member still fails rule 10 there.
+    tree.source("bothy_viz_harness", "lib/main.dart", "import 'package:bothy_viz/testing.dart';\n")
+    app = tree.source("console", "lib/main.dart", "import 'package:bothy_viz/testing.dart';\n")
+    code, lines = tree.run()
+    assert code == 1
+    assert _only(lines) == [
+        f"{app}:1: rule 10 (15 3.1): console reaches the test library"
+        " package:bothy_viz/testing.dart outside integration_test/ and test/"
+    ]
+
+
 def test_test_libraries_entry_is_checked(tmp_path: Path) -> None:
     data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
     data["test_libraries"] = {"rule": 10, "library": "testing"}

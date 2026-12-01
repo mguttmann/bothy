@@ -40,19 +40,25 @@ type leaseDoc struct {
 	RenewedAt string `json:"renewed_at"`
 }
 
-// decodeCursor reads the stored cursor; an empty or foreign object is a fresh cursor.
-func decodeCursor(raw *restclient.JsonObject) cursorDoc {
-	c := cursorDoc{Version: cursorVersion, Channels: map[string]string{}, Threads: map[string]string{}}
+// decodeCursor reads the stored cursor; an empty object is a fresh cursor. A cursor this tool
+// cannot read (another version, another layout) is a finding (exit 2, srv-import-16): starting
+// over would replace it, with every position of the run that wrote it, at the next write.
+func decodeCursor(raw *restclient.JsonObject) (cursorDoc, error) {
+	c := freshCursor()
 	if raw == nil || len(*raw) == 0 {
-		return c
+		return c, nil
 	}
 	b, err := json.Marshal(*raw)
 	if err != nil {
-		return c
+		return c, err
 	}
 	var d cursorDoc
-	if json.Unmarshal(b, &d) != nil || d.Version != cursorVersion {
-		return c
+	if err := json.Unmarshal(b, &d); err != nil {
+		return c, finding("the cursor of the import source is not the cursor of this tool (%v); the run writes nothing", err)
+	}
+	if d.Version != cursorVersion {
+		return c, finding("the cursor of the import source has version %d, this tool reads version %d: "+
+			"the run writes nothing; use the version of the tool that wrote it", d.Version, cursorVersion)
 	}
 	if d.Channels == nil {
 		d.Channels = map[string]string{}
@@ -60,7 +66,12 @@ func decodeCursor(raw *restclient.JsonObject) cursorDoc {
 	if d.Threads == nil {
 		d.Threads = map[string]string{}
 	}
-	return d
+	return d, nil
+}
+
+// freshCursor is the cursor of a source nothing was taken over from yet.
+func freshCursor() cursorDoc {
+	return cursorDoc{Version: cursorVersion, Channels: map[string]string{}, Threads: map[string]string{}}
 }
 
 // threadFingerprint is the mirrored state of a thread in the cursor: "c:" or "o:" for done or open
@@ -122,7 +133,9 @@ func (w *writer) acquire(ctx context.Context, takeover bool) error {
 	if err != nil {
 		return err
 	}
-	w.cur = decodeCursor(src.Cursor)
+	if w.cur, err = decodeCursor(src.Cursor); err != nil {
+		return err
+	}
 	if l := w.cur.Run; l != nil && l.ID != w.runID && !takeover {
 		at, err := time.Parse(time.RFC3339Nano, l.RenewedAt)
 		if err == nil && w.clk.Now().Sub(at) < w.stale {
@@ -143,7 +156,11 @@ func (w *writer) check(ctx context.Context) error {
 	if src.State != restclient.ImportSourceStateRunning {
 		return &APIError{Op: "getImport", Status: http.StatusConflict, Code: "conflict", Reason: reasonNotRunning}
 	}
-	if l := decodeCursor(src.Cursor).Run; l == nil || l.ID != w.runID {
+	cur, err := decodeCursor(src.Cursor)
+	if err != nil {
+		return err
+	}
+	if l := cur.Run; l == nil || l.ID != w.runID {
 		return &leaseError{msg: "another run took over the lease of the source (--takeover); this run stopped writing"}
 	}
 	return nil

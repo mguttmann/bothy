@@ -12,8 +12,10 @@ channel of 27 9.4; the helper itself never talks to the server.
 | [`macos/`](macos/README.md) | Swift package: `HelperCore` (logic behind interfaces), `HelperMac` (ScreenCaptureKit, `CGEvent`, event tap, indicator, settings window), the app bundle `bothy-computer-helper.app` |
 | [`windows/`](windows/README.md) | CMake project (C++20): `helper_core` (portable logic), the Win32 layer (DXGI, `SendInput`, keyboard hook, indicator, tray during a session, settings window) and `bothy-computer-helper.exe` with `uiAccess` |
 
-Both share the logic of 27: the enablement switch with its generation (a click at the machine is
-the only way on) in a settings window, `show` and `hide` with the indicator (border, stop button,
+Both share the logic of 27: the enablement switch with its generation in a settings window (a click
+at the machine switches on; after every start the helper is off until the host service confirms a
+stored switch-on or an administrator's `bothy-host computer enable`,
+[FIX-CU-ENABLE-PROOF](../../../docs/decisions.d/FIX-CU-ENABLE-PROOF.md)), `show` and `hide` with the indicator (border, stop button,
 pointer mark, menu bar item or tray icon; nothing of it outside a session,
 [FIX-CU-HELPER-NO-ICON](../../../docs/decisions.d/FIX-CU-HELPER-NO-ICON.md)), the Esc tap and the display assertion, a
 release of every key and button on every end and at start, `screen_locked` and `secure_desktop`,
@@ -76,6 +78,22 @@ be exported and which only this machine trusts (`LocalMachine\Root` and `Trusted
 `uiAccess` needs that trust and the folder under `Program Files`. The helper starts right away
 and opens its settings window: switch "Allow computer control" on there. Later the Start menu entry
 "Computer Helper" opens the window again; outside a session the helper shows nothing.
+
+A machine nobody sits at (a server whose settings window is out of reach): grant the permissions
+once at the machine as above, then switch on as an administrator instead of the click, for the
+account whose desktop is to be controlled
+([FIX-CU-ENABLE-PROOF](../../../docs/decisions.d/FIX-CU-ENABLE-PROOF.md)):
+
+```sh
+sudo "/Library/Application Support/bothy-host/bin/bothy-host" computer enable --account <name>   # macOS
+"%ProgramFiles%\bothy-host\bothy-host.exe" computer enable --account <name>                     # Windows, elevated
+```
+
+The command restarts the host service, which switches the helper of that account on when it
+connects; `computer disable --account <name>` switches off the same way. After an update the
+helper starts off like after every start, and the host service switches it on again from its record
+when it was on by a click or by this command; a switch-on that only a state file of an earlier
+version knows stays off until a click or this command.
 
 Selecting the helper component sets `host_service.computer_use: true` in the host service's
 configuration file (`infra/host/set-computer-use.sh`, `infra/host/windows/set-computer-use.ps1`);

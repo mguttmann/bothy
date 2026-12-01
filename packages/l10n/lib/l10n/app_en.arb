@@ -3635,10 +3635,6 @@
   "@adminPeopleGroupAll": {
     "description": "Choice of the group filter that shows everybody."
   },
-  "adminPeopleGroupNote": "The group filter applies only to the people loaded on this page.",
-  "@adminPeopleGroupNote": {
-    "description": "Note below the filters while a group filter is active; the server has no group filter for people."
-  },
   "adminPeopleEmpty": "No person matches.",
   "@adminPeopleEmpty": {
     "description": "Text of the people list when nobody matches."
@@ -5995,15 +5991,9 @@
   "@hostPairingClose": {
     "description": "Closes the pairing wizard."
   },
-  "hostFingerprintLabel": "Type the fingerprint from the host (first {count} characters)",
+  "hostFingerprintLabel": "Type the first characters of the fingerprint the host shows",
   "@hostFingerprintLabel": {
-    "description": "Fingerprint field of step 3 (24 section 3.2).",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "3"
-      }
-    }
+    "description": "Fingerprint field of step 3 (24 section 3.2). It names no number: terminal.fingerprint_confirm_chars is a server setting and the server judges the length."
   },
   "hostFingerprintCompare": "Compare with the output on the host and type it again.",
   "@hostFingerprintCompare": {
@@ -10984,7 +10974,7 @@
   "@instanceProviderGroupsClaim": {
     "description": "Label of the group claim."
   },
-  "instanceProviderGroupsClaimHelp": "Without a group claim, groups are not synchronized.",
+  "instanceProviderGroupsClaimHelp": "Without a group claim, groups are not synchronized. Members come only into the groups created for this provider under Groups, one per claim value.",
   "@instanceProviderGroupsClaimHelp": {
     "description": "Helper text of the group claim."
   },
@@ -18285,6 +18275,398 @@
   "@agentDegradedBillingEvidenceUnknown": {
     "description": "degraded_reasons code billing_evidence_unknown: the adapter cannot prove which key or account it bills."
   },
+  "adminGroupSourceLocal": "Members added here",
+  "@adminGroupSourceLocal": {
+    "description": "Choice in Create group: the owner adds and removes the members."
+  },
+  "adminGroupSourceProvider": "From login provider",
+  "@adminGroupSourceProvider": {
+    "description": "Choice in Create group: the group claim of a login provider manages the members (08 3.4)."
+  },
+  "adminGroupProvider": "Login provider",
+  "@adminGroupProvider": {
+    "description": "Picker of the login provider of a group created from a group claim."
+  },
+  "adminGroupClaimValue": "Claim value",
+  "@adminGroupClaimValue": {
+    "description": "Field of the group claim value of a group created from a login provider."
+  },
+  "adminGroupClaimValueHelp": "The value the provider sends in its group claim, for example the object ID of the group in Entra. The provider manages the members.",
+  "@adminGroupClaimValueHelp": {
+    "description": "Help below the claim value field in Create group."
+  },
+  "adminSubjectGrantsEmpty": "No direct access grants.",
+  "@adminSubjectGrantsEmpty": {
+    "description": "Empty grants section of a person or a group."
+  },
+  "adminPersonGrantsGroupsNote": "Access grants through a group show on the page of the group.",
+  "@adminPersonGrantsGroupsNote": {
+    "description": "Note below the grants section of a person."
+  },
+  "adminGroupDeleteGrants": "These access grants end with it:\n{grants}",
+  "@adminGroupDeleteGrants": {
+    "description": "Part of the delete dialog of a group: the grants of the group, one per line.",
+    "placeholders": {
+      "grants": {
+        "type": "String",
+        "example": "Space Support: Trigger agents"
+      }
+    }
+  },
+  "adminPersonEditProfile": "Edit profile",
+  "@adminPersonEditProfile": {
+    "description": "Button in a person's detail that changes the profile (updateUser)."
+  },
+  "adminPersonProfileTitle": "Edit the profile of {name}",
+  "@adminPersonProfileTitle": {
+    "description": "Title of the dialog that changes another person's profile.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
+  },
+  "adminPersonProfileBody": "The new display name shows wherever the person appears.",
+  "@adminPersonProfileBody": {
+    "description": "Body of the dialog that changes another person's profile."
+  },
+  "stepUpPurposeUpdatePerson": "Change the profile of {name}",
+  "@stepUpPurposeUpdatePerson": {
+    "description": "Purpose of the step-up of updateUser.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sam (@sam)"
+      }
+    }
+  },
+  "adminPersonProfileSaved": "The profile of {name} was saved.",
+  "@adminPersonProfileSaved": {
+    "description": "Notice after another person's profile was changed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
+  },
+  "adminDayPick": "Pick a day",
+  "@adminDayPick": {
+    "description": "Button next to a typed day that opens the date picker."
+  },
+  "adminDayInPast": "Pick today or a later day.",
+  "@adminDayInPast": {
+    "description": "Error below the last day of a membership or an access grant when the day lies in the past."
+  },
+  "adminPersonProfileSave": "Save",
+  "@adminPersonProfileSave": {
+    "description": "Confirming button of the dialog that changes another person's profile."
+  },
+  "statusPlannedStart": "Planned start (optional)",
+  "@statusPlannedStart": {
+    "description": "Status page, owner: field of the maintenance form with the planned start of the window (issue 792)."
+  },
+  "statusPlannedStartHint": "YYYY-MM-DD HH:MM in {timeZone}; empty starts now.",
+  "@statusPlannedStartHint": {
+    "description": "Status page, owner: hint below the planned start of a maintenance window.",
+    "placeholders": {
+      "timeZone": {
+        "type": "String",
+        "example": "Europe/Berlin"
+      }
+    }
+  },
+  "statusPlannedStartInvalid": "Enter the start as YYYY-MM-DD HH:MM.",
+  "@statusPlannedStartInvalid": {
+    "description": "Status page, owner: the planned start is no date and time."
+  },
+  "instanceProviderStale": "Someone else changed this login provider since you opened it. Nothing was saved; reload to start from the current state.",
+  "@instanceProviderStale": {
+    "description": "Login provider form: the provider changed since the form opened (updated_at differs); the change was not sent (issue 1208)."
+  },
+  "instanceProviderGone": "This login provider was deleted since you opened it. Nothing was saved.",
+  "@instanceProviderGone": {
+    "description": "Login provider form: the provider no longer exists; the change was not sent (issue 1208)."
+  },
+  "adminUnknownValue": "Unknown",
+  "@adminUnknownValue": {
+    "description": "Administration: a value of a newer server this version does not know (a person's state, a capability, an LLM login, a tool class, a scope); shown instead of reading it as another value (issue 1206)."
+  },
+  "adminUnknownSubject": "Unknown ({id})",
+  "@adminUnknownSubject": {
+    "description": "Administration: the subject of a grant whose kind this version does not know, with its ID (issue 1206).",
+    "placeholders": {
+      "id": {
+        "type": "String",
+        "example": "0192f4a0-7b1c-7a00-8b00-000000000001"
+      }
+    }
+  },
+  "hostTerminalSessionRow": "{person} on {device}, {profile}, since {when}, {state}",
+  "@hostTerminalSessionRow": {
+    "description": "One open terminal session in the list of the host page A8: person, device, profile, start and state.",
+    "placeholders": {
+      "person": {
+        "type": "String",
+        "example": "Sam"
+      },
+      "device": {
+        "type": "String",
+        "example": "Laptop"
+      },
+      "profile": {
+        "type": "String",
+        "example": "Shell"
+      },
+      "when": {
+        "type": "String",
+        "example": "Today 09:30"
+      },
+      "state": {
+        "type": "String",
+        "example": "attached"
+      }
+    }
+  },
+  "hostTerminalSessionState": "{state, select, opening{opening} active{attached} detached{detached} other{unknown state}}",
+  "@hostTerminalSessionState": {
+    "description": "State of an open terminal session in the list of the host page A8 (24 section 5).",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "active"
+      }
+    }
+  },
+  "hostTerminalSessionEnd": "End",
+  "@hostTerminalSessionEnd": {
+    "description": "Button that ends one terminal session of the host page A8."
+  },
+  "hostTerminalSessionEndTitle": "End the terminal session of {person}?",
+  "@hostTerminalSessionEndTitle": {
+    "description": "Title of the confirmation that ends one terminal session.",
+    "placeholders": {
+      "person": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
+  },
+  "hostTerminalSessionEndBody": "The session ends at once on the host, and the programs running in it stop.",
+  "@hostTerminalSessionEndBody": {
+    "description": "Body of the confirmation that ends one terminal session."
+  },
+  "hostTerminalSessionEnded": "The terminal session of {person} has ended.",
+  "@hostTerminalSessionEnded": {
+    "description": "Notice after an owner ended a terminal session.",
+    "placeholders": {
+      "person": {
+        "type": "String",
+        "example": "Sam"
+      }
+    }
+  },
+  "adminIncomingUninstallAppTitle": "Uninstall the incoming app {name} too?",
+  "@adminIncomingUninstallAppTitle": {
+    "description": "Title of the offer after the last incoming webhook of an incoming app was revoked (11 8.1).",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Alerts"
+      }
+    }
+  },
+  "adminIncomingUninstallAppBody": "{name} has no incoming webhook left in this channel. Uninstalling it removes its write grant on the channel.",
+  "@adminIncomingUninstallAppBody": {
+    "description": "Body of the offer to uninstall an incoming app after its last webhook was revoked.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Alerts"
+      }
+    }
+  },
+  "adminHookEdit": "Change",
+  "@adminHookEdit": {
+    "description": "Button that changes address and event types of a webhook subscription."
+  },
+  "adminHookEditTitle": "Change the subscription to {url}",
+  "@adminHookEditTitle": {
+    "description": "Title of the form that changes a webhook subscription.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminHookEditSubmit": "Save",
+  "@adminHookEditSubmit": {
+    "description": "Confirming button of the form that changes a webhook subscription."
+  },
+  "adminHookEditedNotice": "The subscription to {url} is changed.",
+  "@adminHookEditedNotice": {
+    "description": "Notice after a webhook subscription was changed.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminHookRotate": "Renew HMAC secret",
+  "@adminHookRotate": {
+    "description": "Button that renews the HMAC secret (v1) of a webhook subscription (rotate_hmac_secret)."
+  },
+  "adminHookRotateTitle": "Renew the HMAC secret of the subscription to {url}?",
+  "@adminHookRotateTitle": {
+    "description": "Title of the confirmation that renews the HMAC secret of a subscription.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminHookRotateBody": "The new secret is shown once. For a while the server signs with the old and the new secret, so the receiver can switch.",
+  "@adminHookRotateBody": {
+    "description": "Body of the confirmation that renews the HMAC secret (webhook.secret_rotation_overlap)."
+  },
+  "adminAppUpdateSubsOld": "{count, plural, =1{1 subscription still delivers} other{{count} subscriptions still deliver}} to the old address {url}; the update does not change subscriptions.",
+  "@adminAppUpdateSubsOld": {
+    "description": "Warning in the update of an app when the new manifest names another delivery.events_url.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      },
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminAppUpdateSubLine": "Subscription for {events}",
+  "@adminAppUpdateSubLine": {
+    "description": "One subscription that still delivers to the old events_url, named by its event types.",
+    "placeholders": {
+      "events": {
+        "type": "String",
+        "example": "message.created, reaction.added"
+      }
+    }
+  },
+  "adminAppUpdateMoveSubs": "Move them to {url}",
+  "@adminAppUpdateMoveSubs": {
+    "description": "Checkbox in the update of an app: move the named subscriptions to the new events_url.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://bridge.example.com/events"
+      }
+    }
+  },
+  "adminAppUpdateMoveFailed": "The update is saved, but the subscription for {events} could not be moved: {reason}",
+  "@adminAppUpdateMoveFailed": {
+    "description": "Failure after the update when moving a subscription to the new events_url was refused.",
+    "placeholders": {
+      "events": {
+        "type": "String",
+        "example": "message.created, reaction.added"
+      },
+      "reason": {
+        "type": "String",
+        "example": "Host not allowed"
+      }
+    }
+  },
+  "hostFingerprintInvalidFormat": "The server does not accept this prefix: it expects another number of characters or a character outside the fingerprint. Compare with the output on the host.",
+  "@hostFingerprintInvalidFormat": {
+    "description": "The server answered invalid_format for the fingerprint prefix (24 section 3.2): wrong length for terminal.fingerprint_confirm_chars or a character outside the alphabet."
+  },
+  "adminTokenDpopRequired": "This server requires a DPoP key thumbprint for this token. Create it again with the thumbprint.",
+  "@adminTokenDpopRequired": {
+    "description": "The server refused a token without DPoP thumbprint (auth.dpop_required_for, validation_failed required under /dpop_jkt)."
+  },
+  "adminIncomingManifestDescription": "Incoming webhook {name}",
+  "@adminIncomingManifestDescription": {
+    "description": "Description of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Alerts"
+      }
+    }
+  },
+  "adminIncomingManifestPublisher": "Built-in",
+  "@adminIncomingManifestPublisher": {
+    "description": "Publisher of the built-in manifest of an incoming app, in the language of the person who creates it; the server stores it."
+  },
+  "adminBillingModeUnknown": "Unknown",
+  "@adminBillingModeUnknown": {
+    "description": "Name of a billing mode the server sent but this app does not know; it is shown, never sent back."
+  },
+  "hostRowAssigned": "{state}  |  {connection}  |  Assignee: {person}",
+  "@hostRowAssigned": {
+    "description": "Second line of a host in the hosts list: state, connection and the assigned person.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "active"
+      },
+      "connection": {
+        "type": "String",
+        "example": "connected"
+      },
+      "person": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "hostRowOwnersOnly": "{state}  |  {connection}  |  Owners only",
+  "@hostRowOwnersOnly": {
+    "description": "Second line of a host in the hosts list without an assigned person.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "active"
+      },
+      "connection": {
+        "type": "String",
+        "example": "disconnected"
+      }
+    }
+  },
+  "hostConnectionLastSeen": "{state}, last seen {when}",
+  "@hostConnectionLastSeen": {
+    "description": "Connection field of the host page: connected or disconnected and when the host was last seen.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "connected"
+      },
+      "when": {
+        "type": "String",
+        "example": "Today 09:58"
+      }
+    }
+  },
+  "hostFingerprintMismatchLine": "{problem}. Compare with the output on the host and type it again. {count, plural, =1{1 attempt left} other{{count} attempts left}}",
+  "@hostFingerprintMismatchLine": {
+    "description": "Banner after fingerprint_mismatch: the server's problem, the advice and the attempts left (24 section 3.2).",
+    "placeholders": {
+      "problem": {
+        "type": "String",
+        "example": "The fingerprint does not match the host"
+      },
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "newProjectStepStateOf": "{step}: {state, select, waiting{waiting} running{running} done{finished} failed{failed} other{unknown}}",
   "@newProjectStepStateOf": {
     "description": "Screen reader text of a step of the new project dialog with its state; state is the name of the step state (waiting, running, done, failed).",
@@ -18364,5 +18746,103 @@
   "consoleSessionStayFailed": "The server did not answer. Try again before the session ends.",
   "@consoleSessionStayFailed": {
     "description": "Web console banner line when Stay signed in got no answer."
+  },
+  "vizChartPerMinute": "{chart} per minute",
+  "@vizChartPerMinute": {
+    "description": "Caption of the table of a chart of series with the value of every series per minute (table view of the timeline and the delivery history).",
+    "placeholders": {
+      "chart": {
+        "type": "String",
+        "example": "Rates"
+      }
+    }
+  },
+  "vizRefresh": "Refresh",
+  "@vizRefresh": {
+    "description": "Button of a visualization view that reads its data again (executive page, timeline, backend report, run history)."
+  },
+  "onboardingLoggingOut": "Logging out",
+  "@onboardingLoggingOut": {
+    "description": "The \"Log out\" entry of the desktop sidebar while the logout runs (AUD-PKG-Q15/A2)."
+  },
+  "onboardingContinueInBrowser": "Continue in the browser",
+  "@onboardingContinueInBrowser": {
+    "description": "Hint of E2 while an OIDC login waits for the system browser, above \"Cancel\" (AUD-PKG-Q15/A6)."
+  },
+  "terminalEndedAuditReason": "Ended in the terminal view",
+  "@terminalEndedAuditReason": {
+    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the app; in the person's language like every reason the app writes (AUD-PKG-Q15/A7)."
+  },
+  "consoleTerminalEndedAuditReason": "Ended in the web console",
+  "@consoleTerminalEndedAuditReason": {
+    "description": "Reason of the audit entry of closeTerminalSession when the person ends a session in the web console (AUD-PKG-Q15/A7)."
+  },
+  "onboardingDeviceProofRejected": "The server did not accept this device's proof. Check the date and time of the device and that the address is the instance's public address.",
+  "@onboardingDeviceProofRejected": {
+    "description": "Notice of E2, E3 and E5 when the server rejects the device's DPoP proof also on its repeat with the server's time (problem invalid_dpop_proof; issue 856)."
+  },
+  "connectionDeviceProofRejected": "The server does not accept this device's proof. If the device key or the server address changed, log out and log in again.",
+  "@connectionDeviceProofRejected": {
+    "description": "Offline banner of both shells while refreshes of the session fail with invalid_dpop_proof even with the server's time (issue 856; 15 section 8)."
+  },
+  "threadLoadFailed": "This chat could not be loaded: {reason}",
+  "@threadLoadFailed": {
+    "description": "History column of a chat this device does not hold when reading it failed; followed by Try again (issue 1153).",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "no connection"
+      }
+    }
+  },
+  "threadOlderFailed": "Earlier messages could not be loaded: {reason}",
+  "@threadOlderFailed": {
+    "description": "Row at the top of the history when a page of older messages failed to load; followed by Try again (issue 1153).",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "no connection"
+      }
+    }
+  },
+  "threadLoadNoConnection": "no connection",
+  "@threadLoadNoConnection": {
+    "description": "Reason of a failed load of the history when the server could not be reached."
+  },
+  "threadLoadTryAgain": "Try again",
+  "@threadLoadTryAgain": {
+    "description": "Button that loads the history again after a failed load."
+  },
+  "mentionsUnread": "Unread",
+  "@mentionsUnread": {
+    "description": "Badge of a mention after the read position of its chat on this device (issue 785)."
+  },
+  "commandNewSessionSent": "New session requested: the next run starts without the earlier session.",
+  "@commandNewSessionSent": {
+    "description": "Confirmation after /new (09 section 9.2); during a run it applies after that run."
+  },
+  "commandResumeSent": "The next run continues the session {session}.",
+  "@commandResumeSent": {
+    "description": "Confirmation after /resume with the chosen earlier session (09 section 9.4).",
+    "placeholders": {
+      "session": {
+        "type": "String",
+        "example": "sess-7f3a"
+      }
+    }
+  },
+  "sessionAgentEarlierPeriod": "{from} to {to}",
+  "@sessionAgentEarlierPeriod": {
+    "description": "Session column, agent part: the time span of an earlier session (09 section 9.3).",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "Yesterday 2:05 PM"
+      },
+      "to": {
+        "type": "String",
+        "example": "Today 9:12 AM"
+      }
+    }
   }
 }

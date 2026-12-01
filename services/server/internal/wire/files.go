@@ -67,8 +67,8 @@ type FilesDeps struct {
 // driver fs gives the file system driver on file.fs.root (fs.Open checks the root), the driver s3
 // the S3 driver with the keys file.s3.*, egress.* (EgressConfig), http.transfer_timeout and deps
 // (docs/DECISIONS.md M3-02/14; file.max_upload_bytes bounds an upload and no read of a stored
-// object, docs/decisions.d/AUD-srv-files-01.md). Every role opens it in the start step files
-// (M3-03); the server image holds the directory file.fs.root of the driver fs.
+// object, docs/decisions.d/AUD-srv-files-01.md). Every role opens it in the files part of the
+// start step chat (M3-03); the server image holds the directory file.fs.root of the driver fs.
 //
 // The error reports a schema without the keys (config.Bind), a root that fs.Open refuses, or a
 // configuration, secret or egress setting that s3.New refuses (a key file that cannot be read

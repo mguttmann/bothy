@@ -22,7 +22,10 @@ All schedules and retention periods are configuration values `backup.*` ([config
 
 As built in M7-01 ([image README](../../services/server/images/bothy-postgres/README.md)): the
 stanza is `bothy`; `postgres` and `backup` talk over pgBackRest TLS on port 8432 with the
-certificates of `pgbackrest_tls/`; repo1 is the volume `pgbackrest-repo` of `backup`, encrypted
+certificates of `pgbackrest_tls/`. The pgBackRest TLS server in `postgres` is started again by
+the entry point whenever it ends (the log of `postgres` shows `pgbackrest server ended with
+status`), and the healthcheck of `postgres` turns unhealthy while it does not answer
+`pgbackrest server-ping`. repo1 is the volume `pgbackrest-repo` of `backup`, encrypted
 with `aes-256-cbc` and `pgbackrest_cipher_pass`. A full backup by hand:
 `docker compose exec backup pgbackrest --stanza=bothy backup --type=full`; the check of the
 repository: `docker compose exec backup pgbackrest --stanza=bothy verify`.

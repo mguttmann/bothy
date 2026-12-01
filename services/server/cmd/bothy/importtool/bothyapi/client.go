@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/api/restclient"
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/internal/sleep"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/platform/egress"
 )
@@ -41,13 +42,13 @@ type Limits struct {
 	MaxRateWait time.Duration
 	// HTTPTimeout is import.http_timeout: the time limit of one request. Positive.
 	HTTPTimeout time.Duration
-	// MaxResponseBytes is egress.max_response_bytes: the largest response body. Positive.
+	// MaxResponseBytes is import.max_response_bytes: the largest response body. Positive.
 	MaxResponseBytes int64
 }
 
 // DefaultLimits returns the defaults of 22 19 (import.login_poll_interval,
-// import.discord.max_429_retries, import.discord.max_rate_wait, import.http_timeout) and of
-// egress.max_response_bytes (19).
+// import.discord.max_429_retries, import.discord.max_rate_wait, import.http_timeout,
+// import.max_response_bytes).
 func DefaultLimits() Limits {
 	return Limits{LoginPollInterval: 5 * time.Second, Max429Retries: 5, MaxRateWait: time.Minute,
 		HTTPTimeout: time.Minute, MaxResponseBytes: 1 << 20}
@@ -65,26 +66,14 @@ func (l Limits) validate() error {
 	case l.HTTPTimeout <= 0:
 		return errors.New("bothyapi: import.http_timeout must be positive")
 	case l.MaxResponseBytes <= 0:
-		return errors.New("bothyapi: egress.max_response_bytes must be positive")
+		return errors.New("bothyapi: import.max_response_bytes must be positive")
 	}
 	return nil
 }
 
 // Sleeper waits d or until ctx ends, whichever comes first, and returns the context error in the
 // second case. Tests pass a recording sleeper that never waits.
-type Sleeper func(ctx context.Context, d time.Duration) error
-
-// sleepContext is the Sleeper of production.
-func sleepContext(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}
+type Sleeper = sleep.Sleeper
 
 // Deps are the dependencies of the client; every field may be nil.
 type Deps struct {
@@ -244,7 +233,7 @@ func newCore(origin string, file SessionFile, key *proofKey, s *Session, limits 
 		c.clk = clock.System()
 	}
 	if c.sleep == nil {
-		c.sleep = sleepContext
+		c.sleep = sleep.Context
 	}
 	if c.log == nil {
 		c.log = slog.New(slog.DiscardHandler)

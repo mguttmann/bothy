@@ -156,6 +156,15 @@ func (r *Repository) DeleteBinding(ctx context.Context, channel ids.ID) error {
 	return mapError(q.DeleteProjectBinding(ctx, uuid(channel)), "deleting a project binding")
 }
 
+// ReportedBindings implements app.BindingStore.
+func (r *Repository) ReportedBindings(ctx context.Context, channels []ids.ID) (map[ids.ID]app.ReportedBinding, error) {
+	rows, err := r.read(ctx).ReportedBindings(ctx, uuids(channels))
+	if err != nil {
+		return nil, mapError(err, "reading reported project bindings")
+	}
+	return reportedBindings(rows), nil
+}
+
 // LockReportedBindings implements app.BindingStore.
 func (r *Repository) LockReportedBindings(ctx context.Context, channels []ids.ID) (map[ids.ID]app.ReportedBinding, error) {
 	q, err := r.write(ctx)
@@ -166,6 +175,15 @@ func (r *Repository) LockReportedBindings(ctx context.Context, channels []ids.ID
 	if err != nil {
 		return nil, mapError(err, "locking reported project bindings")
 	}
+	list := make([]sqlcgen.ReportedBindingsRow, 0, len(rows))
+	for _, row := range rows {
+		list = append(list, sqlcgen.ReportedBindingsRow(row))
+	}
+	return reportedBindings(list), nil
+}
+
+// reportedBindings converts the rows of a readiness report by channel.
+func reportedBindings(rows []sqlcgen.ReportedBindingsRow) map[ids.ID]app.ReportedBinding {
 	out := make(map[ids.ID]app.ReportedBinding, len(rows))
 	for _, row := range rows {
 		b := app.ReportedBinding{Readiness: app.Readiness{Ready: row.Ready, Reason: row.ReadyReason.String}}
@@ -174,7 +192,7 @@ func (r *Repository) LockReportedBindings(ctx context.Context, channels []ids.ID
 		}
 		out[idOf(row.ChannelID)] = b
 	}
-	return out, nil
+	return out
 }
 
 // BoundProjectFolders implements app.BindingStore (M4-44).

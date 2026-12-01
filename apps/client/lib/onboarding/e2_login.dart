@@ -19,8 +19,9 @@ import 'onboarding_controller.dart';
 /// one-time code" with its second step; always "I have an enrollment code" and "Pair with
 /// another device". Without a method: "No login is set up for this instance".
 ///
-/// While an OIDC login waits for the system browser ([waitingForBrowser]) "Cancel" ends the
-/// wait, so a closed browser tab does not hold the screen until the attempt expires.
+/// While an OIDC login waits for the system browser ([waitingForBrowser]) E2 says to continue
+/// in the browser and "Cancel" ends the wait, so a closed browser tab does not hold the screen
+/// until the attempt expires.
 ///
 /// Enter triggers the main action (the open password step, else the first provider); Esc goes
 /// back to E1.
@@ -145,6 +146,15 @@ class _LoginScreenState extends State<LoginScreen> {
           controlGap,
         ],
         if (w.waitingForBrowser && w.onCancelBrowser != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: CardText(
+              l.onboardingContinueInBrowser,
+              key: const ValueKey('e2.waitingForBrowser'),
+              center: true,
+            ),
+          ),
+          controlGap,
           OutlinedButton(
             key: const ValueKey('e2.cancelBrowser'),
             onPressed: w.onCancelBrowser,

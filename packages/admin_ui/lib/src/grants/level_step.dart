@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:l10n/l10n.dart';
 
 import '../data/access_repository.dart';
+import '../groups/day_field.dart';
 import 'grant_labels.dart';
 
 /// The capabilities the wizard offers on a space, channel or the instance; a host target has
@@ -21,7 +22,8 @@ const List<AccessCapability> wizardCapabilities = [
 ];
 
 /// The level (`read`, `write`, `trigger`), the capabilities, the optional last day
-/// (`YYYY-MM-DD`) and the required reason. The text controllers belong to the wizard, which
+/// (`YYYY-MM-DD`, typed or picked from [today] on; a day in the past shows a message) and the
+/// required reason. The text controllers belong to the wizard, which
 /// previews the full request after every change. On a [host] target there is no level and the
 /// one capability `terminal` is fixed (07 2.12, `GrantCreate`).
 class LevelStep extends StatelessWidget {
@@ -32,6 +34,8 @@ class LevelStep extends StatelessWidget {
     required this.capabilities,
     required this.until,
     required this.untilValid,
+    this.untilPast = false,
+    this.today,
     required this.reason,
     required this.onLevel,
     required this.onCapability,
@@ -52,6 +56,12 @@ class LevelStep extends StatelessWidget {
 
   /// Whether [until] is empty or a valid day.
   final bool untilValid;
+
+  /// Whether [until] is a day before [today].
+  final bool untilPast;
+
+  /// Today in the person's time zone (a UTC date): the first day the picker offers.
+  final DateTime? today;
 
   /// The text of the reason.
   final TextEditingController reason;
@@ -112,14 +122,16 @@ class LevelStep extends StatelessWidget {
                 ),
           ],
         ),
-        TextField(
-          key: const ValueKey('wizard.until'),
+        DayField(
+          fieldKey: 'wizard.until',
           controller: until,
-          keyboardType: TextInputType.datetime,
-          decoration: InputDecoration(
-            labelText: l.adminWizardUntil,
-            errorText: untilValid ? null : l.adminMemberUntilInvalid,
-          ),
+          label: l.adminWizardUntil,
+          errorText: !untilValid
+              ? l.adminMemberUntilInvalid
+              : untilPast
+              ? l.adminDayInPast
+              : null,
+          firstDay: today,
         ),
         TextField(
           key: const ValueKey('wizard.reason'),

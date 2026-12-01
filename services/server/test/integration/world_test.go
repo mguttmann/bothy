@@ -278,7 +278,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		Measure: w.measure}
 	w.id, err = wire.NewIdentity(idConfig, pool, uow, w.az, writes, pepper, w.clk, log)
 	must(t, err)
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: reasonMaxChars, HostedTokenTTL: time.Hour}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
+	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: reasonMaxChars, MaxConsumers: 16, HostedTokenTTL: time.Hour}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
 	must(t, err)
 	w.resolver.BindSwitch(ag.Switch)
 	w.timers, w.pub = &fakeTimers{clk: w.clk}, &recPublisher{}
@@ -287,7 +287,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 	w.presence.BindPublisher(w.pub)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: uow, Authorizer: w.az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: structure,
-		Rights: hook, Audit: w.rec, Clock: w.clk, Events: appender, Scopes: w.az, Cursors: authzhttp.Cursors{},
+		Rights: hook, Audit: w.rec, Clock: w.clk, Events: appender, Cursors: authzhttp.Cursors{},
 		Config: authzapp.AdminConfig{GroupNameMaxChars: 100, GroupDescriptionMaxChars: 500, PageSizeDefault: 20, PageSizeMax: 50,
 			ReasonMaxChars: reasonMaxChars},
 		Resolver: w.resolver,

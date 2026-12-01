@@ -271,3 +271,20 @@ def test_az_p12_missing_data_model(tmp_path: Path) -> None:
     cfg = repo / sv.CONFIG
     cfg.write_text("data_model: docs/spec/03-data-model.md\ncontent_tables: []\n", encoding="utf-8")
     assert sv.load_config(repo).exceptions == ()
+
+
+def test_az_p12_predicate_binds_to_a_content_table(tmp_path: Path) -> None:
+    # Audit finding ci-gates-13: a predicate in one UNION branch or on a table that is no
+    # content table no longer covers the query.
+    repo = make_repo(tmp_path, {"chat": ["predicate_binding.sql"]})
+    assert rules(sv.check(repo)) == [
+        ("chat.UnionOneBranch", "missing-predicate"),
+        ("chat.ForeignAlias", "missing-predicate"),
+        ("chat.UnknownAlias", "missing-predicate"),
+    ]
+
+
+def test_az_p12_branches_split_only_at_the_top_level() -> None:
+    sql = "SELECT 1 FROM a WHERE x IN (SELECT 1 UNION SELECT 2) UNION ALL SELECT 2 -- union\n"
+    assert [b.strip()[:8] for b in sv.branches(sql)] == ["SELECT 1", "ALL SELE"]
+    assert sv.branches("SELECT 'union' FROM a") == ["SELECT '' FROM a"]

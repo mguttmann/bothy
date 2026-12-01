@@ -6,7 +6,9 @@
 
 import 'dart:io';
 
+import 'package:auth/auth.dart' show RefreshUnavailable;
 import 'package:client/app/account_wiper.dart';
+import 'package:client/onboarding/device_proof.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:domain/domain.dart' show AppConfigValues;
 import 'package:fake_server/testing.dart';
@@ -100,6 +102,49 @@ void main() {
     );
     expect(state().step, OnboardingStep.login);
     expect(state().notice, LoginNotice.failed);
+  });
+
+  // Issue 856: a proof the server rejects also on its repeat is not a wrong password.
+  test('a rejected device proof at login names that cause', () async {
+    final control = await connected(c, f);
+    f.server.faults.onRequest(
+      'loginWithPassword',
+      status: 401,
+      code: 'invalid_dpop_proof',
+      times: 2,
+    );
+    await loginAsAlex(control);
+    expect(state().step, OnboardingStep.login);
+    expect(state().notice, LoginNotice.deviceProofRejected);
+  });
+
+  // Issue 856: a refresh whose proof is rejected for good shows its cause in the offline
+  // banner until a refresh succeeds again.
+  test('a refresh rejected with invalid_dpop_proof sets deviceProofRejected '
+      'until a refresh succeeds', () async {
+    final control = await connected(c, f);
+    await loginAsAlex(control);
+    final seen = <bool>[];
+    final sub = c.listen(
+      deviceProofRejectedProvider,
+      (_, next) => next.whenData(seen.add),
+      fireImmediately: true,
+    );
+    final auth = state().services!.auth;
+    f.server.faults.onRequest(
+      'refreshToken',
+      status: 401,
+      code: 'invalid_dpop_proof',
+      times: 2,
+    );
+    await expectLater(
+      auth.refresh.refreshNow(),
+      throwsA(isA<RefreshUnavailable>()),
+    );
+    await eventually('rejected', () => seen.lastOrNull == true);
+    await auth.refresh.refreshNow();
+    await eventually('cleared', () => seen.lastOrNull == false);
+    sub.close();
   });
 
   group('waiting device (E4)', () {

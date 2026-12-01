@@ -372,7 +372,8 @@ For every attachment:
 1. If `size` is greater than `import.attachment_max_bytes`, it is not loaded.
 2. Otherwise the tool loads `url` with `GET`, only if the scheme is `https` and the host is in
    `import.discord.cdn_hosts`. Without the bot token, without redirects, without a proxy from the
-   environment, with a read limit of `import.attachment_max_bytes` plus one byte, timeout `import.http_timeout`.
+   environment, with a read limit of `import.attachment_max_bytes` plus one byte, timeout
+   `import.attachment_timeout` for the whole download (the body included).
 3. CDN URLs of attachments are signed and expire (`ex`, `is`, `hm`) [R5, verified]. If
    the CDN answers with `403` or `404`, the tool re-reads the message once (fresh URL) and
    tries once more.
@@ -487,7 +488,9 @@ message ID. The tool advances it only after a successful batch. A new run
 starts behind the cursor; 7.2 prevents duplicates at the edge. The tool owns the layout of the
 object; the server stores it as sent (`setImportCursor` replaces cursor and counters). Besides the
 progress it holds the run lease of section 7.4 (member `run` with a run ID and the time of the
-last renewal).
+last renewal) and its layout version (member `version`, 1). A stored cursor the tool cannot read,
+of another version or another layout, ends the run with exit `2` before its next write, so a tool of
+another version never replaces the positions it does not know.
 
 ### 7.4 Two runs at the same time
 
@@ -697,7 +700,7 @@ output, log line or error carries a token, the key or the content of the file.
 |---|---|
 | `0` | done, or dry run without errors |
 | `1` | run aborted (network or server error after the retries of 4.3 item 6, rate limit above the limit, SIGINT or SIGTERM after the current batch with the lease freed); the state remains, a new run resumes |
-| `2` | invocation, mapping file or preflight check faulty, nothing written; or Discord refused the token (`401`) or the session of the server is missing, revoked or invalid, in any phase |
+| `2` | invocation, mapping file or preflight check faulty, nothing written; or Discord refused the token (`401`) or the session of the server is missing, revoked or invalid, in any phase; or the stored cursor is not one this tool reads (section 7.3) |
 | `3` | another run holds the lease of the source (without `--takeover`, section 7.4); with `--once` the normal case for scheduled calls |
 
 A batch the server refuses ends a full run with exit `1`. The message names the operation, the
@@ -1022,7 +1025,9 @@ section 10.
 | `import.discord.preflight_sample` | `20` | messages for the intent probe |
 | `import.discord.closed_tags` | empty | forum tags that additionally mark a thread as done |
 | `import.attachment_max_bytes` | same as `file.max_upload_bytes` | largest imported attachment |
-| `import.http_timeout` | `60s` | time limit per call to Discord and the CDN; also the time limit of each call of the tool to Bothy |
+| `import.http_timeout` | `60s` | time limit per call to Discord; also the time limit of each call of the tool to Bothy |
+| `import.attachment_timeout` | `10m` | time limit of one attachment download from the CDN, the body included (section 6.5) |
+| `import.max_response_bytes` | `1048576` | largest answer of Discord and of Bothy to the tool, in bytes; a larger answer ends the run with exit `1` |
 | `import.login_poll_interval` | `5s` | interval between polls of `completePairing` during `bothy import login`; the server limits public auth calls by `ratelimit.rl.public_auth.*` |
 | `import.batch_max_items` | `100` | items per batch sent to the server |
 | `import.reply_quote_max_chars` | `100` | length of the quote line for replies across threads |

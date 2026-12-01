@@ -92,13 +92,33 @@ final class SignedOut extends AuthEvent {
 
 /// A refresh failed for a transient reason; the old state stays (brief M4-09 Design note 4).
 final class RefreshFailed extends AuthEvent {
-  /// Creates the event; [status] as in `RefreshUnavailable`.
-  const RefreshFailed({this.status});
+  /// Creates the event; [status] as in `RefreshUnavailable`, [code] the problem code.
+  const RefreshFailed({this.status, this.code});
 
   /// HTTP status of the failed refresh, or `null` for a network error.
   final int? status;
 
+  /// The problem code of the answer, or `null` without one. `invalid_dpop_proof` here means
+  /// the proof was rejected again after its repeat with a fresh proof and the server's time:
+  /// a cause that lasts (the device key no longer matches the session, or the address is not
+  /// the instance's public address), which the app names (issue 856).
+  final String? code;
+
+  /// Whether the server rejected the device's proof ([code] `invalid_dpop_proof`).
+  bool get proofRejected => code == 'invalid_dpop_proof';
+
   @override
   String toString() =>
-      'RefreshFailed(${status == null ? 'network error' : 'status $status'})';
+      'RefreshFailed(${status == null ? 'network error' : 'status $status'}'
+      '${code == null ? '' : ', $code'})';
+}
+
+/// A refresh succeeded; the session has a new access token. The app clears what it showed
+/// for an earlier [RefreshFailed] (issue 856).
+final class TokensRenewed extends AuthEvent {
+  /// Creates the event.
+  const TokensRenewed();
+
+  @override
+  String toString() => 'TokensRenewed()';
 }

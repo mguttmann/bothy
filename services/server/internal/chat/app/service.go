@@ -43,6 +43,12 @@ type Config struct {
 	// PromptMaxBytes is channel.prompt_max_bytes, the longest channel prompt in bytes of UTF-8
 	// (M2-02); the key itself has the minimum 1.
 	PromptMaxBytes int `config:"channel.prompt_max_bytes"`
+	// MaxSkills is channel.max_skills, the most skill references of a channel; zero, a Config
+	// built without the key, means defaultMaxSkills (audit srv-chat-15).
+	MaxSkills int `config:"channel.max_skills"`
+	// SkillRefMaxBytes is channel.skill_ref_max_bytes, the longest skill reference in bytes of
+	// UTF-8; zero, a Config built without the key, means defaultSkillRefMaxBytes.
+	SkillRefMaxBytes int `config:"channel.skill_ref_max_bytes"`
 	// ThreadTitleMaxChars is thread.title_max_chars, the longest thread title (M1-55).
 	ThreadTitleMaxChars int `config:"thread.title_max_chars"`
 	// ThreadMaxTags is thread.max_tags, the most forum tags of one thread.
@@ -124,19 +130,19 @@ type Deps struct {
 	// (identity and the agent policy source of agents behind the port of authz, D1 of M1-54).
 	Directory identity.Directory
 	// Behaviors reads and writes the behaviour of channels (M2-02); nil means Store when it
-	// implements BehaviorStore. Without one the chat.AgentConfig methods answer internal.
+	// implements BehaviorStore. New fails without one, as for every side store below.
 	Behaviors BehaviorStore
 	// Bindings reads and writes project_bindings (M2-03); nil means Store when it implements
-	// BindingStore. Without one the chat.ProjectBindings methods answer internal.
+	// BindingStore.
 	Bindings BindingStore
 	// Unread reads the threads that can be unread for the badge of notify (M3-19); nil means Store
-	// when it implements UnreadStore. Without one Threads.UnreadCandidates answers internal.
+	// when it implements UnreadStore.
 	Unread UnreadStore
 	// ImportThreads writes the imported threads (M8-11); nil means Store when it implements
-	// ImportThreadStore. Without one the methods of chat.ImportThreads answer internal.
+	// ImportThreadStore.
 	ImportThreads ImportThreadStore
 	// Search answers the read operations of the search coordinator (M3-14); nil means Store when
-	// it implements SearchReadStore. Without one the chat.SearchReads methods answer internal.
+	// it implements SearchReadStore.
 	Search SearchReadStore
 	// Errors counts a filter mismatch of listServedChannels in bothy.authz.errors; nil counts
 	// nothing (M2-02).
@@ -150,8 +156,7 @@ type Deps struct {
 	// (importer, M8-03); nil means no channel is controlled.
 	Guard chat.ReadOnlyGuard
 	// Deletions writes and reads the deletion state (FEAT-delete-spaces-chats); nil means Store
-	// when it implements DeletionStore. Without one the chat.Deletions, chat.Purges and
-	// chat.ProjectTrash methods answer internal.
+	// when it implements DeletionStore.
 	Deletions DeletionStore
 	// Files and Sessions count the files and agent sessions of DeletionInfo (source ports of chat
 	// that files and agents implement, bound by internal/wire); nil counts zero.
@@ -182,8 +187,8 @@ type Service struct {
 // Compile-time check: the incoming port.
 var _ chat.Structure = (*Service)(nil)
 
-// New returns the use cases. Errors: a missing collaborator, a text limit below 1 or a backfill
-// default outside its range.
+// New returns the use cases. Errors: a missing collaborator (also a side store that neither Deps
+// nor Store provides), a text limit below 1 or a backfill default outside its range.
 func New(cfg Config, d Deps) (*Service, error) {
 	if d.Store == nil || d.UoW == nil || d.Authorizer == nil || d.Rights == nil || d.Audit == nil || d.Events == nil ||
 		d.RightsChanges == nil || d.Directory == nil || d.Policies == nil || d.Cursors == nil {
@@ -212,6 +217,11 @@ func New(cfg Config, d Deps) (*Service, error) {
 	}
 	if d.Search == nil {
 		d.Search, _ = d.Store.(SearchReadStore)
+	}
+	if d.Behaviors == nil || d.Bindings == nil || d.Unread == nil || d.Deletions == nil || d.ImportThreads == nil || d.Search == nil {
+		// A missing side port is a wiring error at start, not an internal error of the first
+		// request that needs it (audit srv-chat-5).
+		return nil, errors.New("chat: New needs the behaviour, binding, unread, deletion, import thread and search stores")
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()

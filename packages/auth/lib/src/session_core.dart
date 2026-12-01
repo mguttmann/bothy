@@ -69,6 +69,36 @@ final class SessionCore {
   /// The app configuration (polling backoff keys).
   final AppConfig config;
 
+  /// How far the server's clock is ahead of [clock] (negative when behind), learned from the
+  /// `Date` header of the last `401 invalid_dpop_proof` ([learnServerClock]); zero until then.
+  Duration serverClockOffset = Duration.zero;
+
+  /// [clock] corrected by [serverClockOffset]: the time of the `iat` of every proof and of the
+  /// expiry check of the access token, so a device clock that deviates from the server's by
+  /// more than `auth.clock_leeway` still signs in and keeps its session (issue 1532).
+  DateTime serverNow() => clock.now().add(serverClockOffset);
+
+  /// [clock] with the time of [serverNow]; its `delay` is the one of [clock].
+  late final Clock serverClock = _ServerClock(this);
+
+  /// Adopts the server's time from [date], the `Date` header (IMF-fixdate, RFC 9110 5.6.7) of
+  /// an answer that just arrived: the next proofs carry an `iat` of the server's clock. A
+  /// missing or unreadable header changes nothing.
+  void learnServerClock(String? date) {
+    final server = parseImfFixdate(date);
+    if (server == null) return;
+    serverClockOffset = server.difference(clock.now());
+    log('server clock offset ${serverClockOffset.inSeconds}s');
+  }
+
+  /// How long a flow that ends at [expiresAt] of the server still runs, measured against the
+  /// `Date` header [date] of the answer that began it (else [serverNow]), so a device clock
+  /// that deviates does not end the wait at once or keep it past its end (issue 1532).
+  Duration leftUntil(DateTime expiresAt, String? date) {
+    final left = expiresAt.difference(parseImfFixdate(date) ?? serverNow());
+    return left.isNegative ? Duration.zero : left;
+  }
+
   /// The current tokens.
   final TokenHolder tokens = TokenHolder();
 
@@ -118,7 +148,7 @@ final class SessionCore {
       deviceId: DeviceId.parse(response.device.id),
       accessExpiresAt:
           accessTokenExpiry(response.accessToken) ??
-          clock.now().add(Duration(seconds: response.expiresIn)),
+          serverNow().add(Duration(seconds: response.expiresIn)),
     );
     final state = TokenState(
       accessToken: response.accessToken,
@@ -185,14 +215,79 @@ final class SessionCore {
   Future<void> close() => _events.close();
 }
 
+final class _ServerClock implements Clock {
+  _ServerClock(this._core);
+
+  final SessionCore _core;
+
+  @override
+  DateTime now() => _core.serverNow();
+
+  @override
+  Future<void> delay(Duration duration) => _core.clock.delay(duration);
+}
+
+const List<String> _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+final RegExp _imfFixdate = RegExp(
+  r'^[A-Z][a-z]{2}, (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$',
+);
+
+/// The UTC time of [value] in the IMF-fixdate form of HTTP (`Sun, 06 Nov 1994 08:49:37 GMT`,
+/// RFC 9110 5.6.7), the form every server of the instance writes in `Date`; null for any
+/// other text.
+DateTime? parseImfFixdate(String? value) {
+  final m = _imfFixdate.firstMatch(value?.trim() ?? '');
+  if (m == null) return null;
+  final month = _months.indexOf(m[2]!) + 1;
+  if (month == 0) return null;
+  return DateTime.utc(
+    int.parse(m[3]!),
+    month,
+    int.parse(m[1]!),
+    int.parse(m[4]!),
+    int.parse(m[5]!),
+    int.parse(m[6]!),
+  );
+}
+
 /// Key of `RequestOptions.extra` that marks the requests of `auth` itself, which the
 /// interceptors never repeat for refresh or step-up.
 const String internalRequestExtra = 'auth.internal';
 
 /// Key of `RequestOptions.extra` with a [Duration] that the `DpopInterceptor` sets as the
 /// connect, send and receive timeout of the request, so a request cannot outlive its proof
-/// (the refresh sets it, `refreshRequestTimeout`).
+/// (every request of `auth` itself sets it, [authRequestTimeout]).
 const String requestTimeoutExtra = 'auth.request_timeout';
+
+/// Connect, send and receive timeout of every request `auth` sends itself: the refresh, the
+/// login begins and completions, the pairing, the step-up and the logout.
+///
+/// Together they end such a request well inside `auth.dpop_proof_max_age` (default 60 s,
+/// 08 7.3), so a request whose proof was signed before the device slept fails as a network
+/// error instead of reaching the server minutes later with an expired proof, and a server that
+/// accepts and stays silent ends a login, a step-up or a logout instead of keeping its screen
+/// busy until `client.http_receive_timeout` (AUD-PKG-Q15/A1).
+const Duration authRequestTimeout = Duration(seconds: 15);
+
+/// The `extra` of a request `auth` sends itself with [authRequestTimeout], merged over [extra].
+Map<String, Object?> boundedExtra([Map<String, Object?> extra = const {}]) => {
+  ...extra,
+  requestTimeoutExtra: authRequestTimeout,
+};
 
 /// Whether [options] belongs to an operation that needs a person's token: the generated client
 /// lists the security schemes in `extra['secure']`, empty for `security: []` (06 3).

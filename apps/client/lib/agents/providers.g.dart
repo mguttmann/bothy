@@ -1026,12 +1026,12 @@ final class AgentInfoFamily extends $Family
   String toString() => r'agentInfoProvider';
 }
 
-/// The agent sessions of [threadId], newest first.
+/// The agent sessions of [threadId], newest first; read again when they change.
 
 @ProviderFor(agentSessions)
 final agentSessionsProvider = AgentSessionsFamily._();
 
-/// The agent sessions of [threadId], newest first.
+/// The agent sessions of [threadId], newest first; read again when they change.
 
 final class AgentSessionsProvider
     extends
@@ -1043,7 +1043,7 @@ final class AgentSessionsProvider
     with
         $FutureModifier<List<AgentSessionView>>,
         $FutureProvider<List<AgentSessionView>> {
-  /// The agent sessions of [threadId], newest first.
+  /// The agent sessions of [threadId], newest first; read again when they change.
   AgentSessionsProvider._({
     required AgentSessionsFamily super.from,
     required String super.argument,
@@ -1088,9 +1088,9 @@ final class AgentSessionsProvider
   }
 }
 
-String _$agentSessionsHash() => r'473a347a2efc739b0fa36ec6324f22d4b01b0c41';
+String _$agentSessionsHash() => r'5c38757963b6eb5de230f51dbca14274301eaac9';
 
-/// The agent sessions of [threadId], newest first.
+/// The agent sessions of [threadId], newest first; read again when they change.
 
 final class AgentSessionsFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<List<AgentSessionView>>, String> {
@@ -1103,7 +1103,7 @@ final class AgentSessionsFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The agent sessions of [threadId], newest first.
+  /// The agent sessions of [threadId], newest first; read again when they change.
 
   AgentSessionsProvider call(String threadId) =>
       AgentSessionsProvider._(argument: threadId, from: this);
@@ -1112,12 +1112,12 @@ final class AgentSessionsFamily extends $Family
   String toString() => r'agentSessionsProvider';
 }
 
-/// The cost totals of [threadId].
+/// The cost totals of [threadId]; read again when a run ends or the sessions change.
 
 @ProviderFor(threadCosts)
 final threadCostsProvider = ThreadCostsFamily._();
 
-/// The cost totals of [threadId].
+/// The cost totals of [threadId]; read again when a run ends or the sessions change.
 
 final class ThreadCostsProvider
     extends
@@ -1129,7 +1129,7 @@ final class ThreadCostsProvider
     with
         $FutureModifier<List<ThreadCost>?>,
         $FutureProvider<List<ThreadCost>?> {
-  /// The cost totals of [threadId].
+  /// The cost totals of [threadId]; read again when a run ends or the sessions change.
   ThreadCostsProvider._({
     required ThreadCostsFamily super.from,
     required String super.argument,
@@ -1174,9 +1174,9 @@ final class ThreadCostsProvider
   }
 }
 
-String _$threadCostsHash() => r'e675e54326b5d401d1fc407e2d0695b204eed1a0';
+String _$threadCostsHash() => r'24c40e7fe98da6d9ee3f07de8704809b43294568';
 
-/// The cost totals of [threadId].
+/// The cost totals of [threadId]; read again when a run ends or the sessions change.
 
 final class ThreadCostsFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<List<ThreadCost>?>, String> {
@@ -1189,7 +1189,7 @@ final class ThreadCostsFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The cost totals of [threadId].
+  /// The cost totals of [threadId]; read again when a run ends or the sessions change.
 
   ThreadCostsProvider call(String threadId) =>
       ThreadCostsProvider._(argument: threadId, from: this);
@@ -1198,12 +1198,12 @@ final class ThreadCostsFamily extends $Family
   String toString() => r'threadCostsProvider';
 }
 
-/// The number of runs of [threadId].
+/// The number of runs of [threadId]; read again when a run ends or the sessions change.
 
 @ProviderFor(threadRunCount)
 final threadRunCountProvider = ThreadRunCountFamily._();
 
-/// The number of runs of [threadId].
+/// The number of runs of [threadId]; read again when a run ends or the sessions change.
 
 final class ThreadRunCountProvider
     extends
@@ -1215,7 +1215,7 @@ final class ThreadRunCountProvider
     with
         $FutureModifier<({int count, bool more})?>,
         $FutureProvider<({int count, bool more})?> {
-  /// The number of runs of [threadId].
+  /// The number of runs of [threadId]; read again when a run ends or the sessions change.
   ThreadRunCountProvider._({
     required ThreadRunCountFamily super.from,
     required String super.argument,
@@ -1260,9 +1260,9 @@ final class ThreadRunCountProvider
   }
 }
 
-String _$threadRunCountHash() => r'be93f40060f257de9aa69ab3acf18d9fbe3ffc44';
+String _$threadRunCountHash() => r'0e295afdc55bdd84f23c002749e9a75226c1e74d';
 
-/// The number of runs of [threadId].
+/// The number of runs of [threadId]; read again when a run ends or the sessions change.
 
 final class ThreadRunCountFamily extends $Family
     with
@@ -1276,7 +1276,7 @@ final class ThreadRunCountFamily extends $Family
         isAutoDispose: true,
       );
 
-  /// The number of runs of [threadId].
+  /// The number of runs of [threadId]; read again when a run ends or the sessions change.
 
   ThreadRunCountProvider call(String threadId) =>
       ThreadRunCountProvider._(argument: threadId, from: this);

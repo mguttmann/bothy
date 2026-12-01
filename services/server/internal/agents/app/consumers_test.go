@@ -32,15 +32,25 @@ func newFakeConsumerStore() *fakeConsumerStore {
 	return &fakeConsumerStore{rows: map[agents.ConsumerKey]*cursorRow{}}
 }
 
-func (f *fakeConsumerStore) TakeConsumer(_ context.Context, key agents.ConsumerKey, holder ids.ID, head int64) (int64, bool, error) {
+func (f *fakeConsumerStore) TakeConsumer(_ context.Context, key agents.ConsumerKey, holder ids.ID, head int64, maxConsumers int) (int64, bool, bool,
+	error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if r, ok := f.rows[key]; ok {
 		r.holder = holder
-		return r.acked, false, nil
+		return r.acked, false, false, nil
+	}
+	n := 0
+	for k := range f.rows {
+		if k.AgentID == key.AgentID {
+			n++
+		}
+	}
+	if n >= maxConsumers {
+		return 0, false, true, nil
 	}
 	f.rows[key] = &cursorRow{acked: head, holder: holder}
-	return head, true, nil
+	return head, true, false, nil
 }
 
 func (f *fakeConsumerStore) SaveConsumerAck(_ context.Context, key agents.ConsumerKey, holder ids.ID, acked int64) (bool, error) {
@@ -150,7 +160,7 @@ type consumerEnv struct {
 func newConsumerEnv(t *testing.T) consumerEnv {
 	t.Helper()
 	store, az, feed := newFakeConsumerStore(), &selfAuthorizer{}, &fakeFeed{head: 100}
-	svc, err := app.NewConsumers(store, az)
+	svc, err := app.NewConsumers(store, az, testMaxConsumers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +195,36 @@ func TestTakeCreatesAtHead(t *testing.T) {
 	}
 	_, err = e.svc.Take(e.agent, "Bad Name", ids.New(), 40)
 	wantErrCode(t, err, errs.CodeValidationFailed)
+}
+
+// testMaxConsumers is agent.max_consumers of the consumer tests.
+const testMaxConsumers = 2
+
+// TestTakeRefusesNamesBeyondTheLimit: an agent with agent.max_consumers consumers gets forbidden
+// with the reason consumer_limit_reached for a further name and writes no row; a name it already
+// has is still taken over (04 15.1 item 6, AUD-Q12).
+func TestTakeRefusesNamesBeyondTheLimit(t *testing.T) {
+	t.Parallel()
+	e := newConsumerEnv(t)
+	for _, name := range []string{"default", "host-a"} {
+		if _, err := e.svc.Take(e.agent, name, ids.New(), 40); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := e.svc.Take(e.agent, "host-b", ids.New(), 40)
+	wantErrCode(t, err, errs.CodeForbidden)
+	if pe, _ := errs.As(err); pe.Reason != agents.ReasonConsumerLimit {
+		t.Fatalf("reason %q, want %s", pe.Reason, agents.ReasonConsumerLimit)
+	}
+	if len(e.store.rows) != testMaxConsumers {
+		t.Fatalf("rows %d after the refused name", len(e.store.rows))
+	}
+	if _, err := e.svc.Take(e.agent, "host-a", ids.New(), 40); err != nil {
+		t.Fatalf("taking an existing name over at the limit: %v", err)
+	}
+	if _, err := app.NewConsumers(e.store, e.az, 0); err == nil {
+		t.Fatal("agent.max_consumers 0 accepted")
+	}
 }
 
 // TestTakeKeepsAckedAndWritesHolder: a later take keeps acked_seq and writes the new holder, so

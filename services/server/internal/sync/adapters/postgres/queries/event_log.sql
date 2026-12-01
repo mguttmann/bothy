@@ -52,6 +52,14 @@ SELECT count(*)::bigint AS inserted, pg_notify('event_log', max(seq)::text)::tex
 -- holding the head is never dropped.
 SELECT COALESCE(max(seq), 0)::bigint FROM event_log;
 
+-- name: PartitionUpper :one
+-- The exclusive upper bound of the highest partition of event_log, 1 without a partition, read
+-- from the catalog as sync_event_log_ensure_partitions reads it; the numbers from the head up to
+-- it are the headroom of the log (bothy.event.partition.headroom, #748).
+SELECT COALESCE(max((regexp_match(pg_get_expr(c.relpartbound, c.oid), 'TO \(''?(-?[0-9]+)''?\)'))[1]::bigint), 1)::bigint
+  FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+ WHERE i.inhparent = 'event_log'::regclass;
+
 -- name: MinRetainedSeq :one
 -- The smallest retained seq, 0 when the log is empty (min_retained_seq of 04 "resync_required").
 SELECT COALESCE(min(seq), 0)::bigint FROM event_log;

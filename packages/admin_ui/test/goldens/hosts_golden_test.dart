@@ -81,7 +81,16 @@ FakeAdminRepository _repository() {
     ],
   );
   r.hostAudit['build'] = {'term-robin': 'robin'};
-  r.sessionCounts['build'] = 2;
+  r.terminalSessionsOf['build'] = [
+    AdminTerminalSession(
+      id: 't1',
+      userId: 'sam',
+      deviceId: 'sam-laptop',
+      profile: 'shell',
+      state: AdminTerminalSessionState.active,
+      openedAt: DateTime.utc(2026, 10, 17, 7, 30),
+    ),
+  ];
   r.grantList.add(
     AdminGrant(
       id: 'g-sam',

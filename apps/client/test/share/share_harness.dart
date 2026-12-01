@@ -54,6 +54,7 @@ class ShareHarness {
       alex.auth.api,
       progress,
       baseUrl: server.baseUri,
+      sendIdle: AppConfig.defaults().httpSendIdleTimeout,
     );
     AttachmentMessageOps.wrap(executors, progress);
     var n = 0;

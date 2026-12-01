@@ -511,3 +511,123 @@ def test_cli_exit_codes(mig: Path, sums: Path, capsys: pytest.CaptureFixture[str
     assert ml.main(["check", "--dir", str(mig)]) == 2
     assert ml.main(["check", "--dir", str(mig / "absent"), "--sum", str(sums)]) == 2
     assert "not a directory" in capsys.readouterr().err
+
+
+# ---- expand rules of docs/operations/upgrade.md (audit finding data-layer-8) ----------------
+
+BASE = "00001_base.sql"
+BASE_SQL = "CREATE TABLE t (id int, a text, b int);\n"
+
+
+@pytest.fixture
+def expand(mig: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A base migration that creates `t`; the rules hold from version 00002 on."""
+    monkeypatch.setattr(ml, "DDL_RULES_AFTER", 1)
+    write(mig, BASE, BASE_SQL)
+    return mig
+
+
+def ddl(mig: Path, sums: Path, body: str) -> list[tuple[str, str]]:
+    write(mig, "00002_change.sql", body)
+    lock_all(mig, sums)
+    return found(ml.lint(mig, sums))
+
+
+@pytest.mark.parametrize(
+    ("statement", "rule"),
+    [
+        ("DROP TABLE t;", "drop"),
+        ("DROP TABLE IF EXISTS public.t CASCADE;", "drop"),
+        ("ALTER TABLE t DROP COLUMN a;", "drop"),
+        ("ALTER TABLE t DROP a;", "drop"),
+        ("ALTER TABLE ONLY t ALTER COLUMN b TYPE bigint;", "column-type"),
+        ("ALTER TABLE t ALTER b SET DATA TYPE bigint;", "column-type"),
+        ("ALTER TABLE t RENAME COLUMN a TO c;", "rename"),
+        ("ALTER TABLE t RENAME TO u;", "rename"),
+        ("ALTER TABLE t ADD COLUMN c int NOT NULL;", "not-null-column"),
+        ("ALTER TABLE t ADD c int NOT NULL, ADD d int;", "not-null-column"),
+        ("ALTER TABLE t ALTER COLUMN a SET NOT NULL;", "set-not-null"),
+        ("CREATE INDEX t_a_idx ON t (a);", "index-not-concurrent"),
+        ("CREATE UNIQUE INDEX IF NOT EXISTS t_a_idx ON ONLY t (a);", "index-not-concurrent"),
+        ("ALTER TABLE t ADD CONSTRAINT t_b_check CHECK (b > 0);", "constraint-not-valid"),
+        ("ALTER TABLE t ADD FOREIGN KEY (b) REFERENCES u (id);", "constraint-not-valid"),
+    ],
+)
+def test_expand_rule_breaks_fail(expand: Path, sums: Path, statement: str, rule: str) -> None:
+    assert ddl(expand, sums, statement + "\n") == [("00002_change.sql", rule)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "ALTER TABLE t ADD COLUMN c int;",
+        "ALTER TABLE t ADD COLUMN c int NOT NULL DEFAULT 0;",
+        "ALTER TABLE t ADD COLUMN checksum text, ADD notes text;",
+        "ALTER TABLE t ADD CONSTRAINT t_b_check CHECK (b > 0) NOT VALID;",
+        "ALTER TABLE t VALIDATE CONSTRAINT t_b_check;",
+        "ALTER TABLE t RENAME CONSTRAINT t_b_check TO t_b_positive;",
+        "ALTER TABLE t DROP CONSTRAINT t_b_check;",
+        "ALTER TABLE t ALTER COLUMN a DROP NOT NULL, ALTER COLUMN a SET DEFAULT 'x';",
+        "-- +goose NO TRANSACTION\n-- +goose Up\n"
+        "DROP INDEX CONCURRENTLY IF EXISTS t_a_idx;\nCREATE INDEX CONCURRENTLY t_a_idx ON t (a);",
+        "CREATE TABLE u (id int NOT NULL, x int);\nCREATE INDEX u_x_idx ON u (x);\n"
+        "ALTER TABLE u ADD COLUMN y int NOT NULL;\nALTER TABLE u ADD CONSTRAINT u_x CHECK (x > 0);",
+        "SELECT 'ALTER TABLE t DROP COLUMN a';\n-- DROP TABLE t;\n",
+        "ALTER TABLE t ADD COLUMN c int;\n-- +goose Down\nALTER TABLE t DROP COLUMN c;\n",
+    ],
+)
+def test_expand_steps_pass(expand: Path, sums: Path, body: str) -> None:
+    assert ddl(expand, sums, body + "\n") == []
+
+
+def test_second_concurrent_index_in_a_file_fails(expand: Path, sums: Path) -> None:
+    body = (
+        "-- +goose NO TRANSACTION\n-- +goose Up\n"
+        "CREATE INDEX CONCURRENTLY t_a_idx ON t (a);\n"
+        "CREATE INDEX CONCURRENTLY t_b_idx ON t (b);\n"
+    )
+    assert ddl(expand, sums, body) == [("00002_change.sql", "index-per-file")]
+
+
+def test_allow_marker_permits_its_rule_only(expand: Path, sums: Path) -> None:
+    body = (
+        "-- migrations-lint: allow drop: the release before this one stopped reading t.a\n"
+        "-- +goose Up\nALTER TABLE t DROP COLUMN a;\nALTER TABLE t RENAME COLUMN b TO c;\n"
+    )
+    write(expand, "00002_change.sql", "")
+    (expand / "00002_change.sql").write_text(body, encoding="utf-8")
+    lock_all(expand, sums)
+    assert found(ml.lint(expand, sums)) == [("00002_change.sql", "rename")]
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        "-- migrations-lint: allow drop",
+        "-- migrations-lint: allow everything: no reason needed",
+    ],
+)
+def test_allow_marker_needs_a_known_rule_and_a_reason(
+    expand: Path, sums: Path, marker: str
+) -> None:
+    body = f"{marker}\n-- +goose Up\nALTER TABLE t DROP COLUMN a;\n"
+    (expand / "00002_change.sql").write_text(body, encoding="utf-8")
+    lock_all(expand, sums)
+    assert sorted(found(ml.lint(expand, sums))) == [
+        ("00002_change.sql", "allow-marker"),
+        ("00002_change.sql", "drop"),
+    ]
+
+
+def test_expand_rules_skip_migrations_up_to_the_baseline(mig: Path, sums: Path) -> None:
+    assert ml.DDL_RULES_AFTER >= 1
+    write(mig, BASE, BASE_SQL + "ALTER TABLE t DROP COLUMN a;\nCREATE INDEX t_b ON t (b);\n")
+    lock_all(mig, sums)
+    assert ml.lint(mig, sums) == []
+
+
+def test_expand_rule_finding_names_the_statement_line(expand: Path, sums: Path) -> None:
+    write(expand, "00002_change.sql", "ALTER TABLE t ADD COLUMN c int;\n\nDROP TABLE t;\n")
+    lock_all(expand, sums)
+    (finding,) = ml.lint(expand, sums)
+    assert (finding.rule, finding.line) == ("drop", 4)

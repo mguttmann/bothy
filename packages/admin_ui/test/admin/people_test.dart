@@ -177,17 +177,98 @@ void main() {
     expect(find.text('No person matches.'), findsOneWidget);
   });
 
-  testWidgets('the group filter filters the loaded page with a note', (
+  testWidgets('the group filter finds members beyond the first page', (
     tester,
   ) async {
+    // One person per page: Robin, the member of Support, is on the third page.
+    repository.pageSize = 1;
     await list(tester);
+    expect(find.byKey(const ValueKey('person.robin')), findsNothing);
 
     await tap(tester, 'people.group');
     await tester.tap(find.text('Support').last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('people.groupNote')), findsOneWidget);
     expect(find.byKey(const ValueKey('person.robin')), findsOneWidget);
-    expect(find.byKey(const ValueKey('person.sam')), findsNothing);
+    expect(find.byKey(const ValueKey('person.alex')), findsNothing);
+    expect(find.byKey(const ValueKey('people.more')), findsNothing);
+
+    await tap(tester, 'people.group');
+    await tester.tap(find.text('All groups').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('person.alex')), findsOneWidget);
+    expect(find.byKey(const ValueKey('people.more')), findsOneWidget);
+  });
+
+  testWidgets('edit the profile of another person with step-up', (
+    tester,
+  ) async {
+    await detail(tester, 'sam');
+
+    await tap(tester, 'person.editProfile');
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('confirm.submit')))
+          .onPressed,
+      isNull,
+      reason: 'an unchanged name saves nothing',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('personProfile.name')),
+      'Samuel',
+    );
+    await tester.pump();
+    await tap(tester, 'confirm.submit');
+    await stepUp(tester, 'Change the profile of Sam (@sam)');
+
+    expect(repository.calls, ['updatePerson sam Samuel']);
+    expect(find.text('The profile of Samuel was saved.'), findsOneWidget);
+    expect(find.text('Samuel'), findsWidgets);
+  });
+
+  testWidgets('the direct grants of a person show with revoke', (tester) async {
+    repository.grantList.add(
+      AdminGrant(
+        id: 'g-sam',
+        subjectKind: AdminSubjectKind.user,
+        subjectId: 'sam',
+        targetKind: AdminTargetKind.channel,
+        targetId: 'campaigns',
+        level: AccessLevel.write,
+        capabilities: const [],
+        expiresAt: DateTime.utc(2026, 12, 31, 23),
+        reason: 'Stand-in',
+        grantedAt: DateTime.utc(2026, 10),
+      ),
+    );
+    await detail(tester, 'sam');
+
+    final row = find.byKey(const ValueKey('subjectGrant.g-sam'));
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text('Channel Marketing/Kampagnen'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Reason: Stand-in')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Access grants through a group show on the page of the group.'),
+      findsOneWidget,
+    );
+
+    await tap(tester, 'subjectGrant.g-sam.revoke');
+    await tester.enterText(
+      find.byKey(const ValueKey('revokeGrant.reason')),
+      'Back from leave',
+    );
+    await tester.pump();
+    await tap(tester, 'confirm.submit');
+    await stepUp(tester, 'Revoke the access grant for Sam');
+    expect(repository.calls, ['revokeGrant g-sam Back from leave']);
+    expect(find.byKey(const ValueKey('subjectGrant.g-sam')), findsNothing);
   });
 
   testWidgets('create asks once, then step-up, then shows the code once', (

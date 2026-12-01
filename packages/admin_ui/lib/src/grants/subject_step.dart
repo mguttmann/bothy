@@ -81,6 +81,7 @@ class _SubjectStepState extends State<SubjectStep> {
     _Entry plain(String id, String name) =>
         (id: id, name: name, detail: null, purposeName: name);
     final List<_Entry> all = switch (widget.kind) {
+      AdminSubjectKind.unknown => const [],
       AdminSubjectKind.user => [
         for (final p in n.people)
           if (p.status != AdminPersonStatus.deleted)
@@ -165,7 +166,7 @@ class _SubjectStepState extends State<SubjectStep> {
             },
             selected: e.id == widget.selectedId,
             selectedColor: colors.textPrimary,
-            selectedTileColor: colors.accentSubtle,
+            selectedTileColor: context.dsAccent.accentSubtle,
             onTap: () => widget.onSelect(e.id, e.name, e.purposeName),
           ),
       ],

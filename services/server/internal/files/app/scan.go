@@ -74,6 +74,9 @@ type ScanConfig struct {
 	HealthInterval time.Duration `config:"file.scan.health_interval"`
 	// RetryBackoffCap is file.scan.retry_backoff_cap, the longest retry delay.
 	RetryBackoffCap time.Duration `config:"file.scan.retry_backoff_cap"`
+	// SignaturesMaxAge is file.scan.signatures_max_age: older signatures make the health monitor
+	// report files.ScannerStale. Only the health monitor reads it.
+	SignaturesMaxAge time.Duration `config:"file.scan.signatures_max_age"`
 	// SniffBytes is file.sniff_bytes, the head the type detection reads.
 	SniffBytes int `config:"file.sniff_bytes"`
 	// DeniedMIMETypes is file.denied_mime_types, checked against the detected type.

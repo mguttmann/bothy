@@ -90,7 +90,8 @@ type AuthenticatorDeps struct {
 	// Log receives failed activity writes; nil means slog.Default().
 	Log *slog.Logger
 	// Binding checks every request of a session beyond token and proof (M1-43: the header login
-	// of trusted_header sessions); nil checks nothing. With it, Revoker, UoW and Audit are required.
+	// of trusted_header sessions); required, NoSessionBinding checks nothing. Another binding
+	// requires Revoker, UoW and Audit.
 	Binding SessionBinding
 	// Revoker revokes a session whose binding failed.
 	Revoker identity.Auth
@@ -113,7 +114,10 @@ func NewAuthenticator(cfg Config, d AuthenticatorDeps) (*Authenticator, error) {
 	if d.AccessTokens == nil || d.DPoP == nil || d.Sessions == nil || d.APITokens == nil || len(d.Pepper) == 0 {
 		return nil, errors.New("identity: NewAuthenticator needs the access tokens, the DPoP verifier, the session and API token stores and the pepper")
 	}
-	if d.Binding != nil && (d.Revoker == nil || d.UoW == nil || d.Audit == nil) {
+	if d.Binding == nil {
+		return nil, errNoBinding
+	}
+	if _, none := d.Binding.(NoSessionBinding); !none && (d.Revoker == nil || d.UoW == nil || d.Audit == nil) {
 		return nil, errors.New("identity: a session binding needs the revoker, the unit of work and the recorder")
 	}
 	if cfg.LastActiveGranularity < 0 || cfg.DevicePendingTTL <= 0 {
@@ -281,7 +285,7 @@ func (a *Authenticator) person(ctx context.Context, creds actor.Credentials, tok
 	// 06 section 7, M1-45).
 	out.CredentialInactive = !out.SessionActive || !out.DeviceKeyActive ||
 		out.DeviceState != string(identity.DeviceStateActive) && out.DeviceState != string(identity.DeviceStatePending)
-	if out.SessionActive && a.bind != nil {
+	if out.SessionActive {
 		ok, err := a.bind.Bound(ctx, st.Session)
 		if err != nil {
 			return actor.Actor{}, err
@@ -327,13 +331,9 @@ func (a *Authenticator) unbind(ctx context.Context, p actor.Actor) error {
 }
 
 // inactive reports an active device without contact for auth.device_inactive_revoke_after
-// (last_seen_at, else approved_at; 08 section 5.4): authentication treats it as inactive before
-// the job revokes it, so no request waits for the job (M1-45). Zero switches the check off.
+// (activeInactive), so no request waits for the job (M1-45).
 func (a *Authenticator) inactive(st AuthState) bool {
-	if a.cfg.DeviceInactiveRevokeAfter <= 0 || st.DeviceState != identity.DeviceStateActive {
-		return false
-	}
-	return inactiveSince(st.DeviceLastSeenAt, st.DeviceApprovedAt, time.Time{}, a.clk.Now().Add(-a.cfg.DeviceInactiveRevokeAfter))
+	return activeInactive(st.DeviceState, st.DeviceLastSeenAt, st.DeviceApprovedAt, a.clk.Now(), a.cfg.DeviceInactiveRevokeAfter)
 }
 
 // describe fills the actor from the session, device and key read for this request. The session is
@@ -349,7 +349,7 @@ func (a *Authenticator) describe(out *actor.Actor, st AuthState) {
 	out.SessionActive = own && s.Active(now)
 	if own {
 		out.DeviceState = string(st.DeviceState)
-		if st.DeviceState == identity.DeviceStatePending && !now.Before(st.DeviceCreatedAt.Add(a.cfg.DevicePendingTTL)) {
+		if pendingPast(st.DeviceState, st.DeviceCreatedAt, now, a.cfg.DevicePendingTTL) {
 			out.DeviceState = actor.DeviceRevoked
 		}
 	}

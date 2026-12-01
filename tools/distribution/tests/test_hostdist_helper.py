@@ -279,6 +279,39 @@ def test_helper_package_macos(tmp_path: Path) -> None:
     }
 
 
+def test_the_macos_packages_do_not_take_the_umask_of_the_build(tmp_path: Path) -> None:
+    # A build session with umask 077 staged 0700 folders and the installed helper did not start.
+    old = os.umask(0o077)
+    try:
+        app = _fake_app(tmp_path)
+        run = _package_run()
+        hostdist.helper_package_macos(
+            run,
+            version=VERSION,
+            out=tmp_path / "out",
+            app=app,
+            arch="arm64",
+            workdir=tmp_path / "w",
+        )
+    finally:
+        os.umask(old)
+    roots = [Path(c[c.index("--root") + 1]) for c in run.calls if c[0] == "pkgbuild"]
+    helper = next(c for c in run.calls if c[0] == "pkgbuild" and "--scripts" in c)
+    trees = [*roots, Path(helper[helper.index("--scripts") + 1])]
+    assert len(trees) == 3
+    for tree in trees:
+        for path in (tree, *tree.rglob("*")):
+            mode = path.stat().st_mode & 0o777
+            if path.is_dir():
+                assert mode == 0o755, path
+            else:
+                assert mode in (0o755, 0o644), path
+    exe = roots[1] / "bothy-host" / "bin" / hostdist.HELPER_APP / "Contents" / "MacOS"
+    assert (exe / hostdist.HELPER_EXE_MACOS).stat().st_mode & 0o777 == 0o755
+    plist = roots[1] / "bothy-host" / "bin" / hostdist.HELPER_APP / "Contents" / "Info.plist"
+    assert plist.stat().st_mode & 0o777 == 0o644
+
+
 def test_the_launch_agent_starts_the_installed_helper_in_the_gui_session() -> None:
     agent = plistlib.loads(
         (hostdist.INFRA / "macos" / hostdist.HELPER_LAUNCH_AGENT.name).read_bytes()

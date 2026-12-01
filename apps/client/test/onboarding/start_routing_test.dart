@@ -258,10 +258,12 @@ void main() {
       final control = await connected(c, f);
       expect(control, isNotNull);
     }
+    // The start gets the patience of every other wait (issue 238): a short wall-clock bound
+    // fails a correct start whenever the test process stalls for a few seconds on a busy
+    // runner (CI run 45788384916 stalled about 20 s and saw the start screen after 5 s).
     await eventually(
       'screen $want',
       () => settled() && screen() == want,
-      timeout: const Duration(seconds: 5),
     ).catchError((Object _) {
       fail('start: expected $want, got ${screen()}');
     });

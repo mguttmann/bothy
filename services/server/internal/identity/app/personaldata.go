@@ -405,7 +405,7 @@ func (p *PersonalData) revokeLive(ctx context.Context, userID ids.ID) error {
 	for _, d := range devices {
 		list = append(list, d.ID)
 	}
-	if _, err := p.l.revokeDevices(ctx, list, userID, ids.ID{}, domain.DeviceRevokeUserDisabled, p.l.now()); err != nil {
+	if _, err := p.l.revokeDevices(ctx, list, userID, ids.ID{}, identity.DeviceRevokeUserDisabled, p.l.now()); err != nil {
 		return err
 	}
 	_, err = p.l.d.Tokens.RevokeAllForPrincipal(ctx, userID, ids.ID{})

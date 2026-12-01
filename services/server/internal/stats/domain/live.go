@@ -269,7 +269,7 @@ func FilterLive(base *BaseFrame, r Receiver, limits LiveLimits) ([]byte, bool, e
 	if !instance {
 		f.Scope = scopeJSON{Kind: ScopeSpace, SpaceID: r.SpaceID.String()}
 	}
-	runs, light, truncated, agentIDs, err := visibleRuns(base, r, inSet, limits.MaxRuns)
+	runs, encs, truncated, agentIDs, err := visibleRuns(base, r, inSet, limits.MaxRuns)
 	if err != nil {
 		return nil, false, err
 	}
@@ -285,16 +285,17 @@ func FilterLive(base *BaseFrame, r Receiver, limits LiveLimits) ([]byte, bool, e
 		f.SLI = slis(base.SLI)
 		f.Connections = base.Connections
 	}
-	return cut(f, runs, light, limits.PayloadMax)
+	return cut(f, runs, encs, limits.PayloadMax)
 }
 
 // visibleRuns encodes the newest maxRuns runs of base in the channel set (and the subscribed
-// space) and returns them, the same runs without their task nodes (the light form the size cut
-// falls back to), whether more were visible, and the agents of every visible run.
-func visibleRuns(base *BaseFrame, r Receiver, inSet func(ids.ID) bool, maxRuns int) (full, light []json.RawMessage, more bool,
+// space) and returns them, their wire forms (from which the size cut builds the light form
+// without task nodes only when it needs it), whether more were visible, and the agents of every
+// visible run.
+func visibleRuns(base *BaseFrame, r Receiver, inSet func(ids.ID) bool, maxRuns int) (full []json.RawMessage, encs []runJSON, more bool,
 	agentIDs map[ids.ID]struct{}, err error) {
 	agentIDs = map[ids.ID]struct{}{}
-	full, light = []json.RawMessage{}, []json.RawMessage{}
+	full = []json.RawMessage{}
 	visible := 0
 	for _, run := range base.Runs {
 		if !inSet(run.ChannelID) || (!r.SpaceID.IsZero() && run.SpaceID != r.SpaceID) {
@@ -312,16 +313,28 @@ func visibleRuns(base *BaseFrame, r Receiver, inSet func(ids.ID) bool, maxRuns i
 		if err != nil {
 			return nil, nil, false, nil, err
 		}
-		full = append(full, b)
-		if len(enc.Tasks) > 0 {
-			enc.Tasks, enc.TasksTruncated = nil, true
-			if b, err = json.Marshal(enc); err != nil {
-				return nil, nil, false, nil, err
-			}
-		}
-		light = append(light, b)
+		full, encs = append(full, b), append(encs, enc)
 	}
-	return full, light, visible > len(full), agentIDs, nil
+	return full, encs, visible > len(full), agentIDs, nil
+}
+
+// lightRuns returns the runs of full without their task nodes, with tasks_truncated: a run
+// without task nodes keeps its encoding, only a run with task nodes is encoded again.
+func lightRuns(full []json.RawMessage, encs []runJSON) ([]json.RawMessage, error) {
+	light := make([]json.RawMessage, len(full))
+	for i, enc := range encs {
+		if len(enc.Tasks) == 0 {
+			light[i] = full[i]
+			continue
+		}
+		enc.Tasks, enc.TasksTruncated = nil, true
+		b, err := json.Marshal(enc)
+		if err != nil {
+			return nil, err
+		}
+		light[i] = b
+	}
+	return light, nil
 }
 
 // encodeTasks returns the wire form of the task nodes, the labels only when labels.
@@ -467,13 +480,14 @@ func slis(cells []SLICell) []sliJSON {
 // cut encodes f with the newest runs that keep the payload below max (25 5.2 size rule): first
 // every run with its task nodes; when that is too large, the light form of each run (without
 // its task nodes) and back the full form for the newest runs while it fits; when even the light
-// forms are too large, the newest light runs that fit. The length of every run is known, so each
-// choice is computed once and checked by one encoding; runs_truncated is set when runs drop out.
-// It returns the payload and whether the size bound cut runs.
-func cut(f frameJSON, full, light []json.RawMessage, max int) ([]byte, bool, error) {
+// forms are too large, the newest light runs that fit. The light forms are encoded from encs
+// only when the full forms are too large. The length of every run is known, so each choice is
+// computed once and checked by one encoding; runs_truncated is set when runs drop out. It returns
+// the payload and whether the size bound cut runs.
+func cut(f frameJSON, full []json.RawMessage, encs []runJSON, max int) ([]byte, bool, error) {
 	if full == nil {
 		// A nil list encodes as JSON null, which no frame may carry (ADR 0053) and the hub refuses.
-		full, light = []json.RawMessage{}, []json.RawMessage{}
+		full = []json.RawMessage{}
 	}
 	f.Runs = full
 	b, err := json.Marshal(f)
@@ -482,6 +496,10 @@ func cut(f frameJSON, full, light []json.RawMessage, max int) ([]byte, bool, err
 	}
 	if len(b) < max {
 		return b, false, nil
+	}
+	light, err := lightRuns(full, encs)
+	if err != nil {
+		return nil, false, err
 	}
 	if b, ok, err := withoutTrees(f, full, light, max); err != nil || ok {
 		return b, false, err

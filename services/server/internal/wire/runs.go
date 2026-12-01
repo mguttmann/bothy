@@ -24,6 +24,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/measure"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
+	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/platform/config"
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
@@ -216,13 +217,13 @@ type RunsDeps struct {
 	// job runtime of the process (Runs.BindJobs).
 	ComponentExpiry runsapp.ComponentExpiryScheduler
 	// Files answers whether the attachments of a triggering message are final and where a file
-	// is attached (M3-07); the server passes its LazyAttachments. nil holds no invocation.
+	// is attached (M3-07); the server passes the files module. nil holds no invocation.
 	Files files.Attachments
 	// Holds schedules runs.invocation_hold_timeout (M3-07); nil means the scheduler over the job
 	// runtime of the process (Runs.BindJobs).
 	Holds runsapp.HoldScheduler
 	// Transcripts answers the transcription mode of the author of a voice message (M3-09); the
-	// server passes its LazyTranscripts. nil means mode off (a test world without files).
+	// server passes the files module. nil means mode off (a test world without files).
 	Transcripts runsapp.VoiceModes
 	// Sessions decides the session of every operator invocation and attaches it at the start
 	// (agents, M2-12); nil gives every operator run session_mode new without a row (a test world
@@ -239,6 +240,11 @@ type RunsDeps struct {
 // Compile-time check: the chat use cases are the places of the run history, which runs takes
 // from its Threads (F-LAUFHISTORIE).
 var _ runsapp.HistoryPlaces = (*chatapp.Service)(nil)
+
+// Compile-time check: the messaging port declares the system note that runs writes for wake-ups
+// (WakeNotes), so runs depends on the port and not on the messaging use cases
+// (AUD-PKG-Q05-server-chat-messaging-search).
+var _ runsapp.WakeNotes = messaging.Messages(nil)
 
 // NewRuns builds the runs module over pool with the unit of work uow, the Authorizer az and the
 // collaborators d, the clock (nil means clock.System()) and log (nil means slog.Default()), which
@@ -396,11 +402,13 @@ func withContext(out *runsapp.Deps, az authorize.Authorizer, d RunsDeps) error {
 	}
 	out.ContextMessages, out.TriggerHolders = cm, th
 	// The chat use cases behind d.Threads change the operator of a thread for retriggerMessage
-	// (F-PROJEKT-BEREIT); a thread port without it leaves the port nil, and such a change is then an
-	// internal error of runs.
-	if ops, ok := d.Threads.(runsapp.ThreadOperators); ok {
-		out.ThreadOperators = ops
+	// (F-PROJEKT-BEREIT); a thread port without it is refused here rather than at the first request
+	// (srv-wire-13).
+	ops, ok := d.Threads.(runsapp.ThreadOperators)
+	if !ok {
+		return errors.New("wire: the thread port of runs does not change the operator of a thread")
 	}
+	out.ThreadOperators = ops
 	if d.Sessions == nil {
 		return nil
 	}

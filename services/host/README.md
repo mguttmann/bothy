@@ -101,6 +101,35 @@ is logged with `computer_helper_connected`, its end with `computer_helper_gone`.
 without the key nothing listens and the report carries no object `computer` (the server reads it as
 `helper: absent`).
 
+The enablement (27 4 item 1, [decisions.d/FIX-CU-ENABLE-PROOF.md](../../docs/decisions.d/FIX-CU-ENABLE-PROOF.md)):
+the helper starts with its switch off whatever its state file says, because any process of the
+console user can write that file. The host service keeps its own record in the state folder,
+`computer-enablement.json`, per operating system account: on or off, the generation, and whether a
+click or the administrator switched on. It records every switch the helper reports while connected
+(a switch-on there is a click of the person) and every `computer.disable` of the server, also while
+no helper is connected. When a helper connects after its start, the host service sends `enable`
+with the recorded generation if the record says on; the helper obeys only when its own state file
+says on as well, or when the administrator's grants file names its account with that generation.
+An older helper that reports a switch-on from its file gets a `disable` unless the record says on
+with the same generation. A hello whose file says on without a record is logged as
+`computer_enablement_unconfirmed`; the other log codes are `computer_enablement_recorded`,
+`_restored`, `_granted`, `_revoked`, `_grant_stale` (a request whose generation the helper would
+refuse; run the command again) and `_not_saved`, with the account under `os_user` and the
+generation.
+
+For a machine nobody sits at (a server whose settings window is out of reach), an administrator
+switches on with `sudo bothy-host computer enable --account <name>` (Windows: an elevated prompt).
+It writes the request with a generation above every one the record knows into the grants file
+`computer-enable.json` next to the configuration file (macOS `/Library/Application
+Support/bothy-host/`, Windows `%ProgramFiles%\bothy-host\`, mode `0644`: only an administrator
+writes it, the helper of every account reads it) and restarts the host service; the host service
+applies it when the helper of that account connects, logs `computer_enablement_granted`, and the
+server sees the switch in the reported object `computer` and audits the change with
+`host.connect`. A process of the account without administrator rights can neither write the
+grants file nor the record. `computer disable --account <name>` writes a request to switch off the
+same way; the request stands until the next one, so the helper obeys an `enable` with that
+generation again only while its stored generation is below it.
+
 `computer.open` checks helper, enablement and the controller lock (one live computer session per
 host), shows the indicator and dials `/api/v1/hosts/computer-sessions/{session_id}/stream`; message
 1 runs the checks of 27 5.3 with the prologue `bothy-computer/1` and the attach token
@@ -221,8 +250,9 @@ the account needs `own = true` (step 10a of 24 5.3). `require_local_confirm` and
   The run file lets the next start end recorded trees also when their leader is gone.
 - Windows: ConPTY; the leader starts suspended, joins a Job Object with
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and without breakaway, then runs; the end terminates the
-  job. On Windows only the unit tests of the session, PTY and confirmation packages have
-  passed, on the hosted Windows Server runner of `host-platform.yml`; the platform suite has no
+  job. On Windows the unit tests of the packages listed in the job `host-trial-windows` of
+  `ci.yml` pass on the hosted Windows Server runner (AUD-PKG-Q21/6); the tests of the other
+  packages simulate Unix systems or modes and do not run there yet; the platform suite has no
   recorded passing run there, and no Windows 10 or 11 desktop run is recorded (see "Platform
   runs" below).
 - Every end kills the tree at once, without a grace period.
@@ -234,6 +264,7 @@ the account needs `own = true` (step 10a of 24 5.3). `require_local_confirm` and
 | `install [--session-user <name>] [--drive-root <drive>] [--drive-root-confirm yes\|no] [--config <path>]` | administrator | `0`, `1`, `2` |
 | `install --owner-account` | the owner's own account, never root (macOS, Linux) | `0`, `1`, `2` |
 | `session-user add <name>`, `session-user remove <name>` | administrator | `0`, `1` (bound name), `2` |
+| `computer enable --account <name>`, `computer disable --account <name>` `[--config <path>]` | administrator | `0`, `1`, `2` (also with `host_service.computer_use` off) |
 | `restart [--config <path>]` | administrator, or the owner account in its mode | `0`, `1`, `2` |
 | `pair --server <url> --code <code> [--ca-file <pem>]` | service user, or an administrator through the service | `0`, `1`, `2` |
 | `doctor` | service user, or an administrator through the service | `0` passed, `1` a check failed, `2` |

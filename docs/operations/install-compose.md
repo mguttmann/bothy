@@ -180,6 +180,40 @@ off-site bucket: with an off-site target run it by hand as well; without one eve
 fails with `s3_mirror_not_configured` (docs/decisions.d/M7-02.md D-M7-02-5), so the alert stays
 for `objects` until a target is set or the alert is silenced for that kind in Alertmanager.
 
+Clocks: the server checks the `iat` of every DPoP proof against its own clock within
+`auth.clock_leeway` and `auth.dpop_proof_max_age`, so the host keeps its time by NTP. A device
+whose clock deviates further needs no change: after a proof rejected with `invalid_dpop_proof`
+the apps take the server's time from the `Date` header of that answer for the repeat, every later
+proof and the expiry check of their token, and measure the browser wait of an OIDC sign-in by
+the `Date` of its first answer ([15](../spec/15-client-architecture.md) 8). A proxy in
+front of the server must pass `Date` through. When a device still shows "The server does not
+accept this device's proof", its device key no longer matches the session or the app uses
+another address than `server.public_url`: log out on the device and log in again with that
+address.
+
+### 4.1 Who reacts on `unhealthy`
+
+Compose restarts a container (`restart: unless-stopped`) only when its process exits. A container
+whose healthcheck fails stays running and shows `unhealthy` in `docker compose ps`; Compose itself
+uses the state only at start, for `depends_on` with `condition: service_healthy` (`migrate`,
+`restore` and `backup` wait for `postgres`, `worker` for `clamav`). The reaction comes from the
+alerts of the profile `observability` ([alerting.md](../observability/alerting.md)) and from the
+operator, who checks `docker compose ps` and restarts the service:
+
+| Service | Healthcheck | Alerts that cover a failure |
+|---|---|---|
+| `api`, `api-tailscale`, `worker` | `bothy healthcheck` against `/readyz` | `BothyServerTelemetryMissing`, the SLO alerts such as `BothyApiAvailabilityBudgetBurn` |
+| `postgres` | `pg_isready` and `pgbackrest server-ping` (the TLS server for the backups) | `BothyApiAvailabilityBudgetBurn` (the requests of the server fail), `BothyBackupRunFailed`, `BothyWalArchiveStale` |
+| `backup` | `bothy-backupd healthcheck` (TLS handshake with its pgBackRest server) | `BothyBackupTelemetryMissing`, `BothyBackupRunFailed`, `BothyBackupStale` |
+| `otel-collector` | none: the image holds only the collector binary, no shell and no HTTP client | `BothyCollectorDown` (scrape job `otel-collector`), `BothyServerTelemetryMissing` |
+| `clamav` | `clamdscan --ping` | `BothyMalwareScanFailing` |
+| `seaweedfs` | `/healthz` of the S3 port | none of its own; the file requests of the server fail, which `BothyApiAvailabilityBudgetBurn` counts |
+| `tailscale` | `/healthz` of its start program: the node holds a tailnet address | none; the instance is unreachable from outside, which only a monitor outside the host sees |
+| `prometheus`, `alertmanager` | `/-/ready` | `Watchdog`: its heartbeat stops arriving at the external service |
+| `loki` | none: the image has no shell, no HTTP client and no health command | none; scrape job `loki` (`up{job="loki"}`) |
+| `tempo` | `tempo -health` against `/ready` | none; scrape job `tempo` (`up{job="tempo"}`) |
+| `grafana` | `/api/health` | none |
+
 ## 5. Edge
 
 ### 5.1 Profile `direct`

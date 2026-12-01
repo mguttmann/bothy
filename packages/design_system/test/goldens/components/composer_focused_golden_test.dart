@@ -18,9 +18,10 @@ import 'sheets.dart';
 /// Largest share of differing pixels a CI golden of this file may show (one pixel in 1,000).
 ///
 /// The scenario label of alchemist above the dark touch sheet ends one pixel column apart on
-/// macOS and on the Linux runner (22 pixels of 47,840), more than [dsCiGoldenDiffThreshold]
-/// allows on a sheet this small. A thick focus ring would change far more pixels. Platform
-/// goldens stay exact (FIX-KD/4).
+/// macOS and on the Linux runner (22 pixels of 47,840), more than the former share bound of
+/// the package comparator allowed on a sheet this small; its region bound
+/// [dsCiGoldenRegionLimit] passes such a column too. A thick focus ring would change far more
+/// pixels. Platform goldens stay exact (FIX-KD/4).
 const double _ciTolerance = 0.001;
 
 /// Passes a CI golden whose difference stays within [_ciTolerance]; every other comparison

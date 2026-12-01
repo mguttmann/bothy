@@ -258,6 +258,7 @@ no read and is only logged (the snapshot of every `ready` brings the active runs
 | `instance.updated` | `instance` (reloaded with `getInstance`) | seq |
 | `host.updated`, `terminal_session.changed`, `computer_session.changed` | none: announced on `hostEvents` after the commit (M4-36, the app reloads through REST; CU-07 for computer sessions) | version |
 | `status.updated` | none: announced on `statusUpdates` after the commit (M7-21, the status view reloads `getStatus`) | seq |
+| `agent_session.changed` | none: the thread announced on `agentSessionChanges` after the commit (issue 775, the session column reloads the sessions, costs and run count) | seq |
 | `run.wake_changed` | `run_wakes`: the state and reason of a stored wake-up at once, then the thread's list reloaded with `listThreadWakes` after the commit when the thread is stored here (AR-08; the payload carries no label or condition) | seq; the reload by version |
 | `access.changed` | `sync_state.permission_version`, removal, REST structure | seq |
 | `session.revoked` | the whole database (wipe) | seq |
@@ -266,7 +267,7 @@ In memory: `typing.started` and `agent.presence_changed` (`EphemeralStore`), `ru
 (`onRunUpdated`, raw, also when truncated), `notification.created` (`notifications` of
 `CatchUpListener` and `SyncEngine`), `host.presence_changed` (`hostEvents`, M4-36). Skipped, the cursor advances (no local table):
 `access.expiring`, `agent.config_changed`, `agent.definition_changed`, `agent.followup`, `agent.hosting_changed`,
-`agent.invocation`, `agent.wake_input`, `agent_session.changed`, `channel.settings_changed`, `command.invoked`,
+`agent.invocation`, `agent.wake_input`, `channel.settings_changed`, `command.invoked`,
 `device.pending`, `gdpr.request_due`, `gdpr.request_updated`, `grant.changed`, `group.changed`, `import.progress`,
 `interaction.created`, `run.cancel_requested`, and every type the catalogue does not know.
 

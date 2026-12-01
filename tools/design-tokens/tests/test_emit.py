@@ -91,6 +91,61 @@ class ModelTest(unittest.TestCase):
         self.assertNotIn("`palette.a`", text)
 
 
+class CoverageTest(unittest.TestCase):
+    """Every resolved token reaches an output or a named omission (design-system-13)."""
+
+    def _model(self, extra: dict):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        _write(d / "base.tokens.json", {"palette": {"$type": "color", "a": _color("#ffffff")}, **extra})
+        _write(d / "light.tokens.json", {"color": {"$type": "color", "bg": {"$value": "{palette.a}"}}})
+        _write(d / "dark.tokens.json", {"color": {"$type": "color", "bg": {"$value": "{palette.a}"}}})
+        _write(
+            d / "r.resolver.json",
+            {
+                "version": "2025.10",
+                "sets": {"base": {"sources": [{"$ref": "base.tokens.json"}]}},
+                "modifiers": {
+                    "theme": {
+                        "contexts": {"light": [{"$ref": "light.tokens.json"}], "dark": [{"$ref": "dark.tokens.json"}]},
+                        "default": "light",
+                    }
+                },
+                "resolutionOrder": [{"$ref": "#/sets/base"}, {"$ref": "#/modifiers/theme"}],
+            },
+        )
+        return model.build(d / "r.resolver.json")
+
+    def test_token_in_an_unknown_group_is_uncovered(self):
+        m = self._model({"blur": {"$type": "dimension", "sm": {"$value": {"value": 4, "unit": "px"}}}})
+        seen: set[str] = set()
+        emit_dart.render(m, "HEADER", seen=seen)
+        self.assertEqual(emit_dart.uncovered(m, seen), ["blur.sm"])
+        self.assertEqual(emit_css.uncovered(m), [])
+
+    def test_omitted_group_is_covered(self):
+        m = self._model({"font": {"size": {"$type": "dimension", "12": {"$value": {"value": 12, "unit": "px"}}}}})
+        seen: set[str] = set()
+        emit_dart.render(m, "HEADER", seen=seen)
+        self.assertEqual(emit_dart.uncovered(m, seen), [])
+
+    def test_type_without_css_declarations_is_uncovered(self):
+        m = self._model({"outline": {"$type": "strokeStyle", "dashed": {"$value": "dashed"}}})
+        self.assertEqual(emit_css.uncovered(m), ["outline.dashed"])
+
+    def test_opacity_group_becomes_ds_opacity(self):
+        m = self._model({"opacity": {"$type": "number", "sending": {"$value": 0.85}}})
+        seen: set[str] = set()
+        text = emit_dart.render(m, "HEADER", seen=seen)
+        self.assertIn("abstract final class DsOpacity {", text)
+        self.assertIn("  static const double sending = 0.85;", text)
+        self.assertEqual(emit_dart.uncovered(m, seen), [])
+
+    def test_no_opacity_tokens_no_class(self):
+        self.assertNotIn("DsOpacity", emit_dart.render(self._model({}), "HEADER"))
+
+
 class CssTest(unittest.TestCase):
     def test_variable_name_drops_root_segment(self):
         self.assertEqual(emit_css.var_name("color.accent.$root"), "--ds-color-accent")
@@ -193,8 +248,37 @@ class AccentOutputTest(unittest.TestCase):
             self.assertIn(f"  final Color {field};", text)
         self.assertIn("DsAccent copyWith({", text)
         self.assertIn("DsAccent lerp(covariant ThemeExtension<DsAccent>? other, double t) {", text)
-        # DsColors keeps its fields, so existing code compiles.
-        self.assertIn("  final Color accentBg;", text.split("final class DsAccent")[0])
+        self.assertIn("  static const String defaultKey = 'spruce';", text)
+        keys = ", ".join(f"'{a}'" for a in self.rules["accent_variants"]["accents"])
+        self.assertIn(f"  static const List<String> keys = [{keys}];", text)
+
+    def test_dart_colors_lack_the_swapped_roles(self):
+        """A swapped role read from DsColors would stay on the default accent: it must not compile (#1450)."""
+        text = emit_dart.render(self.model, "HEADER", self.variants, "spruce")
+        colors = text.split("final class DsColors")[1].split("final class DsAccent")[0]
+        for role in self.rules["accent_variants"]["roles"]:
+            field = emit_dart.identifier(role, "color")
+            self.assertNotIn(f"  final Color {field};", colors, role)
+        self.assertIn("  final Color textPrimary;", colors)
+        self.assertIn("  final Color focusRingOnSidebar;", colors)
+
+    def test_every_token_lands_in_dart_or_the_omissions(self):
+        seen: set[str] = set()
+        emit_dart.render(self.model, "HEADER", self.variants, "spruce", seen)
+        self.assertEqual(emit_dart.uncovered(self.model, seen), [])
+        self.assertTrue(set(self.rules["accent_variants"]["roles"]) <= seen)
+        self.assertNotIn("font.size.12", seen)
+        self.assertEqual(emit_css.uncovered(self.model), [])
+
+    def test_dart_category_table(self):
+        text = emit_dart.render(self.model, "HEADER", self.variants, "spruce")
+        self.assertIn("typedef DsCategoryRoles = ({Color chipBg, Color chipFg, Color fg, Color onSidebar});", text)
+        self.assertIn("  DsCategoryRoles? category(String key) {", text)
+        self.assertIn("      'moss' => (chipBg: categoryMossChipBg, chipFg: categoryMossChipFg,", text)
+
+    def test_category_without_a_role_is_an_error(self):
+        with self.assertRaises(ValueError):
+            emit_dart.category_members(["color.category.a.fg", "color.category.a.chip-bg", "color.category.b.fg"])
 
     def test_css_accent_blocks(self):
         text = emit_css.render(self.model, "HEADER", self.variants, "spruce")

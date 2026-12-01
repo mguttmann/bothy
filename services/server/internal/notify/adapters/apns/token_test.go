@@ -180,13 +180,13 @@ func TestExpiredProviderToken_RenewOnce(t *testing.T) {
 		}
 		// A second ExpiredProviderToken within the interval after the replacement: no new JWT.
 		w.prod.Script(w.phone.Token, expired)
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pause {
 			t.Fatalf("second expiry within the interval: %+v", res)
 		}
 		if n := apns.JWTCreations(w.a, "production"); n != 2 {
 			t.Fatalf("%d creations, want 2 (no new JWT)", n)
 		}
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError || len(w.prod.Requests()) != 3 {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || len(w.prod.Requests()) != 3 {
 			t.Fatalf("the environment must pause: %+v, %d requests", res, len(w.prod.Requests()))
 		}
 	})
@@ -194,13 +194,13 @@ func TestExpiredProviderToken_RenewOnce(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		w.prod.Script(w.phone.Token, expired, expired)
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused {
 			t.Fatalf("result %+v", res)
 		}
 		if n := len(w.prod.Requests()); n != 2 {
 			t.Fatalf("%d requests, want 2", n)
 		}
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError || len(w.prod.Requests()) != 2 {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || len(w.prod.Requests()) != 2 {
 			t.Fatalf("paused: %+v, %d requests", res, len(w.prod.Requests()))
 		}
 	})
@@ -254,20 +254,25 @@ func errorsOf(c *capture) []record {
 	return out
 }
 
+// TestConfigErrorPausesEnvironment (13 7.1; srv-notify-4): a configuration error pauses the
+// environment for push.apns.config_error_pause, not for the JWT interval; the answer that starts
+// the pause and every send during it return paused with RetryAfter what is left of the pause, so
+// the job retries the hint at its end; the probe keeps a JWT younger than Apple's 20 minutes and
+// creates a new one after that.
 func TestConfigErrorPausesEnvironment(t *testing.T) {
 	t.Parallel()
 	t.Run("answer", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		w.prod.Script(w.phone.Token, apnstest.Response{Status: 403, Reason: "InvalidProviderToken"})
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError {
-			t.Fatalf("result %+v", res)
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pause {
+			t.Fatalf("result %+v, want paused for %s", res, pause)
 		}
 		if n := len(errorsOf(w.log)); n != 1 {
 			t.Fatalf("%d Error records, want 1", n)
 		}
 		for range 50 {
-			if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError {
+			if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pause {
 				t.Fatalf("paused send: %+v", res)
 			}
 		}
@@ -280,8 +285,10 @@ func TestConfigErrorPausesEnvironment(t *testing.T) {
 		if res := w.send(w.mac, w.hint()); res.Class != domain.ResultAccepted {
 			t.Fatalf("sandbox: %+v", res)
 		}
-		w.clk.Advance(interval - time.Second)
-		w.send(w.phone, w.hint())
+		w.clk.Advance(pause - time.Second)
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != time.Second {
+			t.Fatalf("one second before the end: %+v", res)
+		}
 		if n := len(w.prod.Requests()); n != 1 {
 			t.Fatalf("a request before pausedUntil")
 		}
@@ -290,8 +297,8 @@ func TestConfigErrorPausesEnvironment(t *testing.T) {
 			t.Fatalf("probe: %+v", res)
 		}
 		reqs := w.prod.Requests()
-		if len(reqs) != 2 || reqs[1].JWT == reqs[0].JWT {
-			t.Fatalf("exactly one probe with a new JWT: %d requests", len(reqs))
+		if len(reqs) != 2 || reqs[1].JWT != reqs[0].JWT || apns.JWTCreations(w.a, "production") != 1 {
+			t.Fatalf("exactly one probe with the JWT younger than 20 minutes: %d requests", len(reqs))
 		}
 		var infos int
 		for _, r := range w.log.records() {
@@ -308,14 +315,23 @@ func TestConfigErrorPausesEnvironment(t *testing.T) {
 		// A probe answered BadEnvironmentKeyIdInToken starts the next pause.
 		w.prod.Script(w.phone.Token, apnstest.Response{Status: 403, Reason: "Forbidden"})
 		w.send(w.phone, w.hint())
-		w.clk.Advance(interval)
+		w.clk.Advance(pause)
 		w.prod.Script(w.phone.Token, apnstest.Response{Status: 403, Reason: "BadEnvironmentKeyIdInToken"})
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pause {
 			t.Fatalf("probe: %+v", res)
 		}
 		before := len(w.prod.Requests())
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError || len(w.prod.Requests()) != before {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || len(w.prod.Requests()) != before {
 			t.Fatalf("the next pause must hold: %+v", res)
+		}
+		// 20 minutes after the JWT was created, the probe creates a new one (the key is read again).
+		w.clk.Advance(2 * pause)
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultAccepted {
+			t.Fatalf("probe after 20 minutes: %+v", res)
+		}
+		reqs = w.prod.Requests()
+		if n := apns.JWTCreations(w.a, "production"); n != 2 || reqs[len(reqs)-1].JWT == reqs[0].JWT {
+			t.Fatalf("%d creations, want 2 with a new JWT on the probe", n)
 		}
 	})
 	t.Run("probe answered ExpiredProviderToken", func(t *testing.T) {
@@ -323,19 +339,19 @@ func TestConfigErrorPausesEnvironment(t *testing.T) {
 		w := newWorld(t)
 		w.prod.Script(w.phone.Token, apnstest.Response{Status: 403, Reason: "InvalidProviderToken"})
 		w.send(w.phone, w.hint())
-		w.clk.Advance(interval)
+		w.clk.Advance(pause)
 		w.prod.Script(w.phone.Token, apnstest.Response{Status: 403, Reason: "ExpiredProviderToken"})
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused {
 			t.Fatalf("probe: %+v", res)
 		}
 		if n := len(errorsOf(w.log)); n != 2 {
 			t.Fatalf("%d Error records, want 2 (the probe starts the next pause)", n)
 		}
 		before := len(w.prod.Requests())
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError || len(w.prod.Requests()) != before {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || len(w.prod.Requests()) != before {
 			t.Fatalf("the next pause must hold: %+v", res)
 		}
-		w.clk.Advance(interval)
+		w.clk.Advance(pause)
 		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultAccepted || len(w.prod.Requests()) != before+1 {
 			t.Fatalf("the probe after the next pause: %+v, %d requests", res, len(w.prod.Requests())-before)
 		}
@@ -344,7 +360,7 @@ func TestConfigErrorPausesEnvironment(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		w.resolver.setFail(&secrets.RefError{Ref: "file:" + w.keyFile, Err: secrets.ErrNotFound})
-		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultConfigError {
+		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultPaused || res.RetryAfter != pause {
 			t.Fatalf("result %+v", res)
 		}
 		errs := errorsOf(w.log)
@@ -359,7 +375,7 @@ func TestConfigErrorPausesEnvironment(t *testing.T) {
 			t.Fatalf("%d records while paused, want 1", n)
 		}
 		w.resolver.setFail(nil)
-		w.clk.Advance(interval)
+		w.clk.Advance(pause)
 		if res := w.send(w.phone, w.hint()); res.Class != domain.ResultAccepted {
 			t.Fatalf("probe after the key is back: %+v", res)
 		}

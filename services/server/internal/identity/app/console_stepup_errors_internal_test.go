@@ -540,7 +540,9 @@ type fakeSealer struct {
 	err    error
 }
 
-func (s fakeSealer) Open(ids.ID, []byte, string) ([]byte, error) { return s.secret, s.err }
+func (s fakeSealer) Open(context.Context, ids.ID, []byte, string) ([]byte, bool, error) {
+	return s.secret, false, s.err
+}
 
 // storedPHC is the stored hash of the local credential of these tests.
 const storedPHC = "phc-before"

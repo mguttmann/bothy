@@ -376,7 +376,9 @@ func (a *Authorizer) readsOperatedChannel(ctx context.Context, s *actingPrincipa
 	}
 	var final, base bool
 	for _, id := range list {
-		c, ok, err := a.structure.Channel(ctx, id)
+		// The channel facts come from the structure memo of a scope, and the loop ends at the
+		// first channel that answers both (#689).
+		c, ok, err := a.channel(ctx, id)
 		if err != nil {
 			return false, false, sourceError("structure source", err)
 		}
@@ -386,6 +388,9 @@ func (a *Authorizer) readsOperatedChannel(ctx context.Context, s *actingPrincipa
 		f, b := s.rights(channelPath(c))
 		final = final || f.Level >= domain.LevelRead
 		base = base || b.Level >= domain.LevelRead
+		if final && base {
+			break
+		}
 	}
 	return final, base, nil
 }

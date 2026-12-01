@@ -15,6 +15,7 @@ in `internal/wire` and exits with the code of `Run`.
 |---|---|
 | `phase.go` | `Phase`, the fixed shutdown order, `Phases`, `String` |
 | `runner.go` | `Component`, `StopStep`, `Options`, `Runner` (`New`, `Add`, `OnStop`, `Reserve`, `Fail`, `FailOn`, `Run`, `Err`, `Shutdown`: the stop plan once without a signal, for a host command that started its components itself, M7-07), exit codes |
+| `loop.go` | `Loop`, `Runner.Go` and `Runner.Background`: a background loop of the process with recover; a panic or an unexpected end fails the runner |
 | `doc.go` | package documentation with an example |
 
 ## Start
@@ -59,6 +60,12 @@ Roles differ only in which steps they register; the order yields the sequences o
 - When `Run` begins, the sum of the registered budgets and the reserve (`Reserve`) must not exceed
   the total; otherwise
   nothing starts and `Run` returns 2 (`Err` names both values).
+- After a complete start the sum of the budgets of all registered steps, now including those that
+  components registered during their start, is checked again without the reserve; above the total
+  the stop plan runs and `Run` returns 2.
+- Step budgets and the grace of a `Wait` step run on the real clock (`context.WithTimeout`,
+  `time.After`); `Options.Clock` measures the total. `clock.Clock` has no timers, so a test with a
+  fake clock bounds a step by real time.
 
 ## Exit codes
 
@@ -81,7 +88,10 @@ key. A step whose budget comes from configuration is registered before `Run`,
 so the budget check sees it; a step that only its component's start can register (the flush
 steps `audit_denials` and `stats_flush` of `internal/wire`) has its budget reserved with
 `Reserve` before `Run`. A part that fails at run time (a panic in the log tail) calls
-`Fail`; a part that reports its loss on a channel (the River client of `platform/jobs`,
+`Fail`; a loop that runs for the life of the process starts with `Runner.Background(name, phase,
+run)` (or `Runner.Go` when its stop step does more than end it, such as a flush): a panic in it or
+a return before its stop step ended it calls `Fail` with its name; a part that reports its loss on
+a channel (the River client of `platform/jobs`,
 `Runtime.Failed`) is watched with `FailOn(name, ch)`: an error on the channel ends the process
 with exit code 1, a channel closed without a value (the orderly `Stop`) does nothing.
 

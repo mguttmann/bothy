@@ -145,6 +145,10 @@ type Purges interface {
 	// DuePurges returns at most limit items deleted before now minus chat.delete_undo_window and
 	// not purged yet, oldest deletion first.
 	DuePurges(ctx context.Context, limit int) ([]PurgeTarget, error)
+	// ClaimPurge checks t again under its row lock, in its own unit of work, before the first
+	// message of t goes: false when a restore or an earlier purge took it out of the due items
+	// since DuePurges read it (D-DEL-SRV-10 a).
+	ClaimPurge(ctx context.Context, t PurgeTarget) (bool, error)
 	// FinishPurge clears the thread titles and channel topics of t and sets purged_at, in its own
 	// unit of work; an item purged already is left as it is. The caller removed every message
 	// of t before.

@@ -28,7 +28,7 @@ emulation is involved (docs/DECISIONS.md D-M7-01-2):
 |---|---|---|
 | `build` | build platform | cross compiles `bothy-backupd` (static, without cgo) |
 | `packages` | build platform | checks the fingerprint of the PostgreSQL project's Debian repository key, checks the pinned pgBackRest version against the minimum, downloads `pgbackrest` and `libssh2-1t64` for the target architecture (apt verifies them against the signed indexes) and unpacks them |
-| `restic` | build platform | downloads the restic release binary of the target architecture and checks it against the SHA-256 of that architecture pinned in the Dockerfile (`RESTIC_VERSION`, `RESTIC_SHA256_AMD64`, `RESTIC_SHA256_ARM64`, from the release's `SHA256SUMS`); an update changes all three together |
+| `restic` | build platform | downloads the restic release binary of the target architecture and checks it against the SHA-256 of that architecture pinned in the Dockerfile (`RESTIC_VERSION`, `RESTIC_SHA256_AMD64`, `RESTIC_SHA256_ARM64`, from the release's `SHA256SUMS`); an update changes all three together. Its license file comes from the same release tag, checked against `RESTIC_LICENSE_SHA256` |
 | final | target platform | `postgres:18` plus the unpacked files, the package records under `/var/lib/dpkg/status.d/` (for image scanners), `bothy-backupd` and the scripts; only copies |
 
 pgBackRest comes from `apt.postgresql.org` (suite `trixie-pgdg`, the Debian release of the base
@@ -36,6 +36,27 @@ image) with the exact version of the build argument `PGBACKREST_VERSION`, which 
 A version below 2.59.3 fails the build ([`check-pgbackrest-version.sh`](check-pgbackrest-version.sh),
 16 8.1 rationale 4); the entry point runs the same guard against the installed binary on every
 start.
+
+## Licenses
+
+The label `org.opencontainers.image.licenses` is `Apache-2.0`, the license of Bothy's own content
+(`bothy-backupd` and the scripts; 18 "Server images" rule 6). Everything else in the image keeps
+its license text below `/usr/share/doc`:
+
+| Part | License | Text in the image |
+|---|---|---|
+| pgBackRest | MIT | `/usr/share/doc/pgbackrest/copyright` |
+| libssh2 | BSD-3-Clause (parts ISC) | `/usr/share/doc/libssh2-1t64/copyright` |
+| restic | BSD-2-Clause | `/usr/share/doc/restic/LICENSE` |
+| the base image `postgres:18` (PostgreSQL and the Debian packages, GPL and LGPL among them) | per package | `/usr/share/doc/<package>/copyright`, as the base image ships them |
+
+The package stage keeps the `copyright` files of pgBackRest and libssh2 and drops the rest of their
+documentation; the image test checks the three files above. The sources of the GPL and LGPL parts
+are those of the base image at the digest of the `FROM` lines of the [Dockerfile](Dockerfile): its
+build recipe is the official image's repository `github.com/docker-library/postgres`, the source
+package of every Debian package of the image (name and version as `dpkg-query -W` lists them) is
+on `snapshot.debian.org`, and the sources of the PostgreSQL and pgBackRest packages are on
+`apt.postgresql.org` (suite `trixie-pgdg`).
 
 ## Roles
 
@@ -45,7 +66,7 @@ entry point [`entrypoint.sh`](entrypoint.sh) (`bothy-postgres-entrypoint`) write
 
 | Command | Role | What runs |
 |---|---|---|
-| `postgres` (default) | database host `postgres` | PostgreSQL with `wal_level=replica`, `archive_mode=on`, `archive_command` = `pgbackrest --stanza=bothy archive-push %p` and `archive_timeout` from `BOTHY_PG_ARCHIVE_TIMEOUT` (16 7.2); next to it `pgbackrest server`, through which the repository host runs its backups |
+| `postgres` (default) | database host `postgres` | PostgreSQL with `wal_level=replica`, `archive_mode=on`, `archive_command` = `pgbackrest --stanza=bothy archive-push %p` and `archive_timeout` from `BOTHY_PG_ARCHIVE_TIMEOUT` (16 7.2); next to it `pgbackrest server`, through which the repository host runs its backups; the entry point starts that server again after a short pause whenever it ends and logs each restart to stderr |
 | `bothy-backupd ...` | repository host `backup` | `bothy-backupd`: the pgBackRest TLS server of the repository, stanza creation, the scheduled backups (pgBackRest, `pg_dump`, restic), manifests and metrics (M7-02) |
 | `pgbackrest ...` | database host | a pgBackRest command such as `restore` with the configuration of the database host; creates `PGDATA` on a fresh volume |
 | anything else | database host | handed to the entry point of the base image |
@@ -100,7 +121,9 @@ keep their meaning.
   `backup`, a point-in-time restore into a fresh volume with exactly the rows before the target,
   and `pgbackrest verify`; a client certificate of another CA is rejected; the database container
   has one network, the internal one, and cannot reach `192.0.2.1:443`; the labels, the user, the
-  version guard and both platforms of the archive are checked.
+  version guard, the license texts of section "Licenses" and both platforms of the archive are
+  checked; a killed `pgbackrest server` of the database container comes back without a restart of
+  PostgreSQL and answers `pgbackrest server-ping` again.
 - `TestBackupKinds` (M7-02) runs every kind of `bothy-backupd` against the database container,
   repo1 in a volume and an off-site bucket of SeaweedFS with versioning and Object Lock in mode
   Compliance: one succeeded `backup_runs` row per run with its manifest, the manifest as restic

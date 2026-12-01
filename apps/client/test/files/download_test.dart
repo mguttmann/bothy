@@ -9,6 +9,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:api_client/api_client.dart'
+    show ReadRetryPolicy, TraceContext, createApiClient;
 import 'package:client/files/download_service.dart';
 import 'package:client/files/file_cache.dart';
 import 'package:client/files/ticket_player.dart';
@@ -55,6 +57,49 @@ void main() {
   List<FileSystemEntity> cached() => cache.root.existsSync()
       ? cache.root.listSync(recursive: true).whereType<File>().toList()
       : const [];
+
+  // AUD-PKG-Q15/A3: a download whose body stops on a dead connection ends at
+  // `client.http_receive_timeout` (the REST client of the app) and keeps no partial bytes.
+  test(
+    'a body that stops coming ends the download and keeps nothing',
+    () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = <Socket>[];
+      server.listen((socket) {
+        accepted.add(socket);
+        socket.listen((_) {});
+        socket.write(
+          'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n'
+          'Content-Length: 1000\r\n\r\npart of the bytes',
+        );
+      });
+      addTearDown(() async {
+        for (final s in accepted) {
+          s.destroy();
+        }
+        await server.close();
+      });
+      final api = createApiClient(
+        baseUrl: Uri.parse('http://127.0.0.1:${server.port}'),
+        traceContext: () => TraceContext(traceId: '4' * 32, sampled: false),
+        readRetry: ReadRetryPolicy(
+          base: Duration.zero,
+          cap: Duration.zero,
+          maxAttempts: 1,
+        ),
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(milliseconds: 300),
+      );
+      addTearDown(() => api.dio.close(force: true));
+      final hanging = DownloadService(api: api, cache: cache);
+      final result = await hanging
+          .fetch(FileId.parse('0192f4a0-7b1c-7000-8000-0000000000d1'))
+          .timeout(const Duration(seconds: 20));
+      expect(result, isA<DownloadFailed>());
+      expect((result as DownloadFailed).code, 'network');
+      expect(cached(), isEmpty);
+    },
+  );
 
   test('a matching Repr-Digest keeps the bytes in the cache', () async {
     final id = ready();

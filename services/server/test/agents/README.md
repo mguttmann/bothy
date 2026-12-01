@@ -181,7 +181,9 @@ and the matching reason, unless `skip_own_checks` or `accept: false` is set.
 `testdata/deferred.golden` lists the scenario parts that need a later ticket, one line
 `<ID> <part> <ticket>`; `TestScenarioRegistry_DeferredGolden` compares it with the `deferred`
 entries of the files. The ticket of a line adds its part to the scenario file (a case or steps,
-with the expectations of 09 16.2 written out) and removes the line in the same change.
+with the expectations of 09 16.2 written out) and removes the line in the same change. The file is
+empty since the import part of AG-01 runs through the import interface (#1684): every part of
+09 16.2 runs.
 
 ## Time, jobs and restarts
 

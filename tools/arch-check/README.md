@@ -28,7 +28,7 @@ Each finding names the file, the line and the rule of 15 3.1:
 | 4 | a native source (`*.swift`, `*.m`, `*.mm`, `*.kt`, `*.java`, `*.cpp`, `*.cc`, `*.h`) outside `packages/device_key` and `apps/client/{ios,macos,android,windows}` |
 | 8 | a dependency (`dependencies`, `dev_dependencies`) or an import of a member that the diagram does not reach from the member |
 | 9 | a `pubspec.yaml` under `apps/` or `packages/` that is not a member of `rules.yaml` and of the root `workspace:` list, a member without its manifest, or a manifest whose name differs from the rules |
-| 10 | a test library (`package:<member>/testing.dart`, its `lib/src/testing/` folder, or any library of a member listed under `test_libraries.members`, today `fake_server`) imported or exported outside `test/` and `integration_test/`; a member that lists `fake_server` under `dependencies` instead of `dev_dependencies` (issue #1639) |
+| 10 | a test library (`package:<member>/testing.dart`, its `lib/src/testing/` folder, or any library of a member listed under `test_libraries.members` of `rules.yaml`, today the harness of `bothy_viz` and `fake_server`) imported or exported outside `test/` and `integration_test/`; those members are test support as a whole and may import test libraries anywhere; a member that lists one of them under `dependencies` instead of `dev_dependencies` (issue #1639) |
 
 Imports and exports are read in `lib/`, `test/`, `integration_test/` and `bin/`, also when a
 directive spans lines or carries conditional URIs (`if (dart.library.io) '...'`). Build output

@@ -19,6 +19,9 @@ import (
 type Script struct {
 	// PingReply is the reply to zPING without the NUL; "" means PONG.
 	PingReply string
+	// VersionReply is the reply to zVERSION without the NUL; "" means "ClamAV 1.4.2" without a
+	// dated database, as clamd answers with only own databases.
+	VersionReply string
 	// Reply is the reply to zINSTREAM without the NUL; "" means "stream: OK".
 	Reply string
 	// Raw, when set, is sent as the reply exactly as it is (no NUL appended).
@@ -188,6 +191,12 @@ func (h *handler) handle() {
 		reply := h.scr.PingReply
 		if reply == "" {
 			reply = "PONG"
+		}
+		h.answer([]byte(reply + "\x00"))
+	case "zVERSION":
+		reply := h.scr.VersionReply
+		if reply == "" {
+			reply = "ClamAV 1.4.2"
 		}
 		h.answer([]byte(reply + "\x00"))
 	case "zINSTREAM":

@@ -691,8 +691,14 @@ and everyone else see only the state of the file (failed or blocked).
   permanent "Virus scan off" in the admin console and on the status page is not built (plan row
   V3-31).
 
-The worker checks clamd every `file.scan.health_interval` with `PING`. The result feeds the
-status page component "Virus scan" (`status_components.health_source = 'clamd'`). If the
+The worker checks clamd every `file.scan.health_interval` with `PING` and, after `PONG`, reads
+the build time of the loaded signatures with `VERSION` (reply `ClamAV <version>/<database
+version>/<date>`). The result feeds the status page component "Virus scan"
+(`status_components.health_source = 'clamd'`). Signatures older than
+`file.scan.signatures_max_age` (freshclam does not update them) fail the check, so the component
+turns `degraded` while files are still scanned, and the worker logs `virus signatures are older
+than file.scan.signatures_max_age` once; a reply without a date (only own databases) or a failed
+`VERSION` leaves the age unknown and changes nothing. If the
 oldest file has been in `pending` longer than `file.scan.pending_alert_after`, the component
 becomes `degraded` and an alert fires ([17-observability.md](17-observability.md)); this
 threshold is not built (plan row V3-31). The built alert `BothyMalwareScanFailing` counts only
@@ -1480,6 +1486,7 @@ Values from other chapters (reference only): `file.max_upload_bytes`, `message.m
 | `file.scan.max_concurrent` | `2` | scans per worker process; the workers of the queue `files` bound it too |
 | `file.scan.retry_backoff_cap` | `5m` | largest interval between scan attempts |
 | `file.scan.health_interval` | `30s` | `PING` interval |
+| `file.scan.signatures_max_age` | `72h` | oldest build time of the clamd signatures before the component "Virus scan" turns `degraded` |
 | `file.scan.pending_alert_after` | `10m` | age of the oldest `pending` file before the alert (not built: V3-31) |
 | `file.scan.clamd_stream_max_bytes` | `104857600` | mirror of clamd `StreamMaxLength` |
 | `file.invocation_hold_max` | `120s` | longest wait of the agent invocation for attachments |

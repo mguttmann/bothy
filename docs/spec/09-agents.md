@@ -2881,8 +2881,10 @@ The suite lives in `services/server/test/agents` (`TestConformance`, M2-31): one
 test ID under `scenarios/`, run by a Go conductor against the server in the test process with a
 fake clock, with the fake agent on the other side. A part of a scenario that needs a later ticket
 stands in the file's `deferred` list with that ticket and in `testdata/deferred.golden`; the
-ticket adds the part and removes the line. Open part: the origin `import` of AG-01 (M8-03); the
-attachment and the transcript of AG-20 and AG-25 run in the suite since M3-09.
+ticket adds the part and removes the line. No part is open: the attachment and the transcript of
+AG-20 and AG-25 run in the suite since M3-09, and the origin `import` of AG-01 since
+AUD-PKG-Q08-server-build-db-infra, with a message the import interface writes into the
+free-response channel (a source whose mapping adopts the channel with lead `bothy`).
 
 ## 17. Reference adapter: Hermes Agent
 
@@ -2945,12 +2947,21 @@ is a manual option. While the pin follows upstream main, the newest release is o
   nothing into an environment. The plugin folder `<profile home>/plugins/<platform key>`, which
   Hermes' own discovery of directory plugins reads at every start, is self-contained:
   `packages.json` names the directory of each package the plugin needs, a package that lay inside
-  the installing environment and the SDK's dependency `attrs` (the only one Hermes does not ship)
-  are copied into the folder, and the plugin entry serves exactly those import names, the
-  adapter's own before the environment and `attrs` only when the environment lacks it. A missing
+  the installing environment and the SDK's dependency `attrs` (Hermes' own environment carries it
+  only since main `88d7275f7850`, through `aiohttp`; older installs lack it) are copied into the
+  folder, and the plugin entry serves exactly those import names, the adapter's own before the
+  environment and `attrs` only when the environment lacks it. The installer builds the folder in
+  a staging folder next to it (prefix `.install-`, which Hermes' discovery skips), switches it in
+  by rename and writes `config.yaml` last. An error before the switch changes nothing; an error of
+  the configuration write or its read-back puts the old folder back, and `config.yaml` keeps what
+  Hermes' writer left (#1303, AUD-PKG-Q20/6). A missing
   package stops the plugin at the gateway's start with an error in the gateway log that names the
   package and the fix (run `install` again); the installer's `check` reports the same state
-  (`adapter: loadable` or `adapter: not loadable: <reasons>`, exit status `1`). Hermes' entry
+  (`adapter: loadable` or `adapter: not loadable: <reasons>`) and, one line `problem: <reason>`
+  each, what would make `connect` fail without a network call: the platform section
+  (`load_settings`), the URL rule of the SDK client, the token file, the DPoP key, the versions of
+  the SDK's dependencies in Hermes' environment against the SDK's ranges, and Hermes'
+  `thread_sessions_per_user` on (17.4); any of them gives exit status `1` (#1304). Hermes' entry
   points and its plugin dependency builds (`python_dependencies`) are not used: an entry point
   lives in the environment, and a dependency build needs Hermes' own admission and an index for
   packages that are not published before M7.
@@ -2962,8 +2973,11 @@ is a manual option. While the pin follows upstream main, the newest release is o
   must not be read.
 - State directory: `<profile home>/<platform key>` (mode `0700`), the home taken from Hermes'
   function for plugins, never from the environment. It holds the inbox and outbox of the SDK and
-  the adapter's own file of resolved callbacks, open cards and the Hermes session of each thread;
-  no file holds a content or a key value. A person's text reaches Hermes with
+  the adapter's own file of resolved callbacks, the Hermes session of each thread and answer digests;
+  no file holds a content or a key value. A resolved callback ID is kept for
+  `RESOLVED_RETENTION_SECONDS` and the session of a thread for `SESSION_RETENTION_SECONDS` after
+  its last write (`plugins/hermes-adapter/src/bothy_hermes_adapter/store.py`); older rows are
+  deleted with the next write and at connect (#1308). A person's text reaches Hermes with
   `allow_gateway_control` off, so it never runs a Hermes command or answers a Hermes prompt by
   itself; the adapter's own commands go out from its control sender (17.4), and so does an
   owner's session command typed as a message (17.3, "Session commands typed as a message").
@@ -2977,7 +2991,7 @@ is a manual option. While the pin follows upstream main, the newest release is o
 
 | Hermes surface | Mapping |
 |---|---|
-| `connect()` | Gateway `identify` (token, `consumer` = `hermes_adapter.consumer`), load JWKS, reconcile commands, start heartbeat, load allowlist (17.7). When the SDK loop fails after `connect` returned (the discovery or the first JWKS fetch fails, or a defect), the adapter logs the error with its stack (never the exception's text) and reports a retryable fatal error `bothy_adapter_loop_failed` to Hermes, which reconnects the platform in the background; a stop of the loop with a close code (another process took the consumer over, `4015`; another instance than configured) is logged as a warning and not retried |
+| `connect()` | Gateway `identify` (token, `consumer` = `hermes_adapter.consumer`), load JWKS, reconcile commands, start heartbeat, load allowlist (17.7). The server connection starts after the gateway's startup restore, at most `hermes_adapter.ready_timeout` (a gateway without the restore flag counts as restoring; past the wait the loop fails as below), and Hermes shows the platform connected only once the server's event source is ready, not when `connect()` returns: from a successful `connect()` until then the adapter reports `send_path_degraded`, so Hermes' start and its reconnect stamp the platform `retrying` with Hermes' own degraded notice (its log says `connected (degraded)`), and the adapter stamps `connected` at the first ready of the source; a `disconnect()` ends the restore wait at once. At `connect()` the adapter checks the Hermes internals it uses beyond the stubbed functions (the gateway runner's restore flag, `_session_key_for_source`, `_is_session_running` and `_enrich_message_with_transcription`, the event's accepted flag, the platform's processing tasks per session, the skill loader's `_load_skill_payload` and `_build_skill_message`); a missing one is named in a warning and every heartbeat reports `degraded` with `runtime_version_untested`, while the uses fail closed (an event without the accepted flag counts as dropped). When the SDK loop fails after `connect` returned (the discovery or the first JWKS fetch fails, or a defect), the adapter logs the error with its stack (never the exception's text) and reports a retryable fatal error `bothy_adapter_loop_failed` to Hermes, which reconnects the platform in the background; a stop of the loop with a close code (another process took the consumer over, `4015`; another instance than configured) is logged as a warning and not retried |
 | `disconnect()` | close the connection with `1000`; the next heartbeat no longer reports open runs |
 | Inbound (`agent.invocation`, `agent.followup`) | check the token (4.5), `run.start`, then `MessageEvent` via `build_source` and `handle_message` (17.6) |
 | `send(chat_id, content, reply_to, metadata)` | Three cases (as built in HERMES-CRON-COMMANDS); a send without `reply_to` whose metadata carries Hermes' `job_id` is a cron job's report and goes to the collect channel at once (17.9, addendum of 2026-11-30). A send whose `reply_to` names a running control command is that command's reply (row "Hermes commands"). A send whose `reply_to` names a message the adapter handed to Hermes is decided by that message, because Hermes sends a turn's final answer after it cleared its session variable: a turn's message makes it the answer of the run that turn belongs to, and it fails when that run is no longer active (cancelled, aborted, ended or replaced by a later run); an ended adapter command's message makes it fail. Otherwise, a send that belongs to a turn of its thread is the turn's answer: `message.create` (`origin = agent`, `run_id` of the run) in the thread from `chat_id`/`thread_id`, `client_msg_id` from the adapter outbox, quoting (`reply_to_message_id`) only a message that lies in the run's thread (03 `messages`: a reply names a message of its own thread, else `400 validation_failed` `not_in_thread`): the triggering message when it lies there, which the adapter reads once before the start (`message.read`), and a follow-up passed into the turn; with `auto_thread` the trigger stays in the main thread while the run lives in the thread opened on it (3.4 point 5), so that answer quotes nothing (addendum of 2026-10-30, HERMES-E2E-REAL-SERVER); inside a turn (Hermes' session variable names a thread) only that thread's own sends count, outside any turn only a thread whose run is active; a late send of a thread whose run has ended fails and is never posted. A send of a turn that is progress, not the answer, replaces `/last_text_excerpt` like a draft and fails, so Hermes never counts it as delivered, and it is never a message: Hermes marks it `_interim_send` (commentary that is not streamed, heartbeats, mid-turn notices), or Hermes' agent loop of the thread is open (`pre_llm_call` without `on_session_end`), its last model reply asked for tools and the sent text is part of that reply (text in front of a tool call, which Hermes finalizes with a plain send when it streams drafts); the error or limit text the gateway sends when a model request fails is no model reply and stays the answer, also because such a turn ends without `on_session_end` (D-ADAPTER-INTERIM-1). A send that carries the notice of Hermes' delivery ledger ("Recovered reply", a reply Hermes sends again after a failed send or a restart) whose reply the adapter took over as an answer in that thread is acknowledged as delivered and never posted: the adapter's outbox delivers that answer, also after a restart, and an answer the server refused ended its run with the error; the adapter keeps a digest of each answer (thread and text, never the text) for longer than Hermes keeps a delivery obligation (addendum of 2026-10-30). Every other send is a report without a run (17.9): a cron job of the gateway's scheduler, a send into another channel or thread, and the answer of a turn Hermes ran in the thread while no run of the adapter was open there (17.12: such a turn could call no tool, and its text is posted so that nothing it says is hidden); the result of background work a turn started is no report but a turn of that run (17.12, addendum of 2026-11-06); a turn's answer above `hermes_adapter.max_message_bytes` is one message with the head and the rest as one attachment `answer.txt` (`bothy_sdk.long_answers`, 01 6.13) |
@@ -3000,7 +3014,7 @@ is a manual option. While the pin follows upstream main, the newest release is o
 | Plugin hooks of other platforms | `pre_llm_call`, `post_llm_call`, `post_tool_call` and `on_session_end` of a session of a platform `hermes_adapter.mirror_platforms` lists go to the session mirror (17.13, R-AG-57); without a mirror nothing happens |
 | `on_processing_complete(event, outcome)` | `run.finish` with `completed`, `failed` or `cancelled`, `costs`. Measured: after `/stop` comes `ProcessingOutcome.CANCELLED` |
 | `get_chat_info(chat_id)` | the thread from the ID alone, without a server call: `name` and `chat_id` are the ID, `type` is `thread` (as built; Hermes' base class asks only for `name` and `type`) |
-| Hermes commands | Built (HERMES-CRON-COMMANDS). At connect the adapter declares its complete command list and the SDK reconciles it (10.2, D-M2-29-12). The Hermes commands that the server has as built-in commands (10.1) stay the server's and are never registered: `/stop` is the stop of section 8 (`/stop` via `handle_message`, item 3), `/new` a new session (`session.mode = new` after a reset, `/new` via `handle_message`; Hermes asks via `send_slash_confirm`, and the adapter answers through `tools.slash_confirm.resolve(session_key, confirm_id, "once")`, because the server has already checked the reset), `/resume` the rebinding (`bind`, `/resume <session ID> --all`, 17.4, 9.5), `/title` and `/status` the server's. A follow-up without configuration also works with `/steer <text>` (17.5), which the adapter does not use. The adapter's command table (`hermes_commands.COMMAND_CLASSES`) names every gateway command of the pinned version with its class and reason; a test fails when a pin update brings a command the table does not name, and commands of other Hermes plugins are never offered. Control commands (`control = true`, instance-wide, no options): `/context` and `/version`, which read the thread's Hermes session or Hermes itself and call no model. On `command.invoked` the adapter sends the bare `/<name>` (never an option value) via `handle_message` from its control sender (17.4) in the thread's session; Hermes answers an idle session through its normal processing and a busy one inline, both with `reply_to` = the command's message, and each text Hermes answers becomes a message of the agent in the thread without a run (`message.create` without `run_id` and without an invocation token, 10.4), also during a run of the thread. When Hermes fails the command, the adapter posts the notice "The command /<name> failed in Hermes and gave no reply." the same way instead (never the error's text), and a text above `hermes_adapter.max_message_bytes` ends with the cut note of 17.9. Every other gateway command is refused: it calls the model outside a run, changes the thread's session outside the server's session record, bypasses the server's follow-up, approval or card rules, silences the thread (`/mute` drops its later messages before a turn), reaches the host, or acts on the whole profile. Skill commands: every skill Hermes offers for the platform (its skill scan without the skills `skills.platform_disabled` turns off for the platform key) becomes a model command (`control = false`, instance-wide) with the optional `string` option `input`; a name that is no valid command name or that a built-in, a table row or a control command uses is left out, and the list never exceeds `command.max_per_principal`. A run with `trigger_kind = command` of such a skill is a turn whose text is Hermes' own skill invocation message for the skill and the `input` (`build_skill_invocation_message`, as Hermes' gateway builds it for `/<skill>`), with the format rules of 4.11 and the channel instructions on the user side of the turn (17.6) and no reply anchor: a command run has no run context (4.6 defines it for a triggering message, and the server answers `run.context.read` of any other trigger kind with `409 conflict` and reason `trigger_kind_without_context`), so the adapter does not read it (addendum of 2026-10-30, found by the end-to-end suite of HERMES-E2E-REAL-SERVER); any other command run is refused before the start (`failed`, `adapter_error`). Skills installed after the gateway start are declared at the next start. Evidence: the Fake-Hermes tests `test_commands_and_reports.py` and `test_command_table_covers_pinned_commands` against the pinned version, and the end-to-end suite `plugins/hermes-adapter/tests/realserver` against the server of this tree |
+| Hermes commands | Built (HERMES-CRON-COMMANDS). At connect the adapter declares its complete command list and the SDK reconciles it (10.2, D-M2-29-12). The Hermes commands that the server has as built-in commands (10.1) stay the server's and are never registered: `/stop` is the stop of section 8 (`/stop` via `handle_message`, item 3; since pin `64a0dbbceddb` Hermes' `/stop` also ends the background processes the session started, `gateway/stop_processes.py`, which matches the adapter's stop of background work, 17.12), `/new` a new session (`session.mode = new` after a reset, `/new` via `handle_message`; Hermes asks via `send_slash_confirm`, and the adapter answers through `tools.slash_confirm.resolve(session_key, confirm_id, "once")`, because the server has already checked the reset), `/resume` the rebinding (`bind`, `/resume <session ID> --all`, 17.4, 9.5), `/title` and `/status` the server's. A follow-up without configuration also works with `/steer <text>` (17.5), which the adapter does not use. The adapter's command table (`hermes_commands.COMMAND_CLASSES`) names every gateway command of the pinned version with its class and reason; a test fails when a pin update brings a command the table does not name, and commands of other Hermes plugins are never offered. Control commands (`control = true`, instance-wide, no options): `/context` and `/version`, which read the thread's Hermes session or Hermes itself and call no model. On `command.invoked` the adapter sends the bare `/<name>` (never an option value) via `handle_message` from its control sender (17.4) in the thread's session; Hermes answers an idle session through its normal processing and a busy one inline, both with `reply_to` = the command's message, and each text Hermes answers becomes a message of the agent in the thread without a run (`message.create` without `run_id` and without an invocation token, 10.4), also during a run of the thread. When Hermes fails the command, the adapter posts the notice "The command /<name> failed in Hermes and gave no reply." the same way instead (never the error's text), and a text above `hermes_adapter.max_message_bytes` ends with the cut note of 17.9. Every other gateway command is refused: it calls the model outside a run, changes the thread's session outside the server's session record, bypasses the server's follow-up, approval or card rules, silences the whole channel (`/mute` keys the mute by bot profile, platform and `chat_id`, which is the channel, and drops its later messages before a turn), reaches the host, or acts on the whole profile. Skill commands: every skill Hermes offers for the platform (its skill scan without the skills `skills.platform_disabled` turns off for the platform key) becomes a model command (`control = false`, instance-wide) with the optional `string` option `input`; a name that is no valid command name or that a built-in, a table row or a control command uses is left out, and the list never exceeds `command.max_per_principal`. A run with `trigger_kind = command` of such a skill is a turn whose text is Hermes' own skill invocation message for the skill and the `input` (`build_skill_invocation_message`, as Hermes' gateway builds it for `/<skill>`), with the format rules of 4.11 and the channel instructions on the user side of the turn (17.6) and no reply anchor: a command run has no run context (4.6 defines it for a triggering message, and the server answers `run.context.read` of any other trigger kind with `409 conflict` and reason `trigger_kind_without_context`), so the adapter does not read it (addendum of 2026-10-30, found by the end-to-end suite of HERMES-E2E-REAL-SERVER); any other command run is refused before the start (`failed`, `adapter_error`). Skills installed after the gateway start are declared at the next start. Evidence: the Fake-Hermes tests `test_commands_and_reports.py` and `test_command_table_covers_pinned_commands` against the pinned version, and the end-to-end suite `plugins/hermes-adapter/tests/realserver` against the server of this tree |
 | Title | after the first completed run of a new session, the Hermes session title as an automatic suggestion (`auto = true`, section 12 point 5), read through Hermes' storage interface (`persistence_assembly`), on a Hermes without it through `hermes_state.SessionDB` (D-HAM-1) |
 
 Session commands typed as a message (addendum of 2026-11-24, FIX-hermes-session-commands): Hermes
@@ -3073,7 +3087,8 @@ session and answers with a notice (9.5 item 4).
 Since `v0.22` (measured in the recording and the Fake-Hermes tests of `v0.22.5`): Hermes reports
 `on_processing_complete` of a command before its processing has ended, and a turn sent in that gap
 on the same session key never completes; the adapter therefore waits after every command it sends
-until Hermes' processing of it has ended. Whether `/resume <ID> --all` from another thread moves a
+until Hermes' processing of it has ended, at most `hermes_adapter.turn_check_interval` (then it goes
+on with a warning). Whether `/resume <ID> --all` from another thread moves a
 session that is live on the route of the thread whose turn ran on it depends on the version
 (`session_resume_admin.json`): `v2026.9.24` moved it, `v0.22.5` did not and paused the other
 thread's turn on it, and `a8b0bc15053c` moves it again (upstream `name_lane`: the chat that names
@@ -3082,8 +3097,17 @@ that held the session ends that session in Hermes, even when another thread name
 bind of a session whose turn ran in another thread of the same gateway process the adapter
 therefore sends no `/resume` and fails open with the new session (9.5 item 4, D-HERMES-MAIN-4), so
 no transcript is shared by two threads and the behaviour is the same on every supported version.
-The adapter knows that thread only while its process runs; after a restart it sends `/resume` and
-the session moves.
+The adapter knows that thread only while its process runs, for as many recent sessions as it keeps thread
+sources (below); after a restart it sends `/resume` and the session moves.
+
+The thread of a Hermes callback (a draft, a status, a tool event, an edit, a file, a card) is the
+`thread_id` of its metadata, else the thread variable of Hermes' session context of the turn;
+without either the callback belongs to no thread: a file or a card fails, a draft, a status or a
+tool event is dropped, and nothing lands in another thread's run (fail closed, addendum of
+2026-11-30, #1307). The process keeps the source of at most the 4096 most recent threads, the
+Hermes session of a thread for `SESSION_RETENTION_SECONDS` of the adapter's state file after its
+last turn, and a run's context only until the run's first turn took it or ended; later
+turns carry the rules only (#1308).
 
 ### 17.5 Follow-ups: `busy_input_mode`
 
@@ -3294,8 +3318,9 @@ inline limit and not included. The turn so never depends on the agent's file too
 person sent (a long paste becomes `paste.txt`, 01 6.13). An attachment that is not passed on stands as a note before the person's text,
 with its name and type and the reason: the scan is pending (`scan_status` `pending`, `409
 file_not_ready`), the scan blocked it (any other state, `409 file_blocked`), it is larger than
-Hermes' own limit for incoming media (`gateway.max_inbound_media_bytes`, nothing is loaded),
-Hermes refused the bytes (an image that is none), or the server did not hand it out. A message
+Hermes' own limit for incoming media (`gateway.max_inbound_media_bytes`) or the adapter's own
+`hermes_adapter.inbound_file_max_bytes` (nothing is loaded; the adapter's limit holds also for
+audio before its download and transcription, and when Hermes' limit is `0`), Hermes refused the bytes (an image that is none), or the server did not hand it out. A message
 with attachments and no text is never an empty message: its text is Hermes' Discord wording
 `(The user sent a message with no text content)`. Attachments of context messages are not
 passed on; they stay lines of the context. The files of a follow-up take the same path into
@@ -3347,7 +3372,12 @@ Three layers, each sufficient on its own for "no stranger triggers":
    grant would not be operable.
    A person the list refuses gets no turn: Hermes main (`f7e2898aaefc`) then calls neither
    `on_processing_start` nor `on_processing_complete`, so the adapter ends the run `failed` when
-   the event's own processing task of Hermes ends without a completion (D-HAM-5).
+   the event's own processing task of Hermes ends without a completion (D-HAM-5). An event without
+   a processing task of its own (queued into a busy session, or taken over by the session
+   authority) has no such end; the adapter then looks every `hermes_adapter.turn_check_interval`
+   whether Hermes still processes the thread's session (its processing task or the gateway's
+   running-turn slot) and ends the turn `failed` with a warning when it is idle at two looks in a
+   row; while the state cannot be read it waits on (addendum of 2026-11-30, #1306).
 
 The server checks approval decisions (11.5); the adapter passes on only the callback ID and the
 acting person.
@@ -3366,10 +3396,16 @@ resolved login of the runtime:
 | other provider with API key | `organization` | `api_key` |
 | not determinable (every other resolution: no login, cloud credentials, an OAuth login of another provider, an external process, an error, an unknown answer) | none | `unknown`; `run.finish` with `billing_mode_mismatch` |
 
-The adapter determines the mode at intake (4.5 point 8), again immediately before every
-`run.start` and `run.resume`, and at every heartbeat. A change during a running turn (the
-heartbeat determination differs from the run's `billing_mode_used`) interrupts the turn and ends
-the run `failed` with `billing_mode_mismatch` (10, BR-05).
+The adapter determines the mode before every intake of a token event (4.5 point 8), again in the
+preparation right before every `run.start`, and at every heartbeat. Each determination (mode,
+tool class and speech to text together) runs off the gateway's event loop, one at a time, within
+`hermes_adapter.mode_check_timeout`; past it the mode counts as not determinable and the tool
+class as `host` (fail closed), and a late answer still replaces that. Intake, `run.start` and
+`run.resume` read the newest determination; the heartbeat sends the last finished one and starts
+the next, so it runs nothing of Hermes itself (addendum of 2026-11-30, AUD-PKG-Q20-hermes-adapter,
+#1163). A change during a running turn (a determination differs from the run's
+`billing_mode_used`) interrupts the turn and ends the run `failed` with `billing_mode_mismatch`
+(10, BR-05).
 
 Detection uses only the key type; the value is never stored, sent or logged. There is no
 public surface for it in `v2026.9.24` and `v0.22.5`. The compatibility layer uses the internal function with
@@ -3450,8 +3486,10 @@ Evidence: `tests/unit/test_cron_reports.py` and the cron steps of
 Thread actions (FEAT-hermes-channel-skills): the agent sets a thread's title, marks a thread done
 and reopens it without a run, with the same client from the platform section and the `User-Agent`
 adapter name `hermes-adapter-thread`: `bothy_hermes_adapter.threads.thread_action` for a process
-of the profile, and `python -m bothy_hermes_adapter thread close|reopen|title <thread ID>
-[--title <text>] --profile-home <home>` for a skill or a shell, which prints one JSON line
+of the profile, and `python <home>/plugins/<platform key>/run.py thread close|reopen|title
+<thread ID> [--title <text>] --profile-home <home>` (the plugin's starter of point 8 of 17.12;
+`python -m bothy_hermes_adapter thread ...` where the packages are on `PYTHONPATH`, as for
+`install`) for a skill or a shell, which prints one JSON line
 (`ok`, `state`, `title`, `title_source`, or `error` with the server's `code`). The calls are
 `thread.set_title` (with `If-Match` of a fresh `thread.get`; section 12), `thread.close` (the
 state of the app's Done button) and `thread.reopen`, checked with the agent's rights (`write` on
@@ -3571,8 +3609,8 @@ work of the runner (18.5) for Hermes:
 8. External jobs (addendum of 2026-11-07, FIX-hermes-external-jobs,
    docs/decisions.d/FIX-hermes-external-jobs.md): a process a tool call started outside Hermes'
    registries (a script that detaches its supervisor into a new session) registers itself
-   through the adapter's helper `bothy_hermes_adapter.jobs` (`python -m bothy_hermes_adapter job
-   register --profile-home <home> --thread <thread ID> --pid <pid> --title <text> [--log
+   through the adapter's helper `bothy_hermes_adapter.jobs` (`python <home>/plugins/<platform
+   key>/run.py job register --profile-home <home> --thread <thread ID> --pid <pid> --title <text> [--log
    <path>]`, and `job deregister --job-id <ID>` at its end). Hermes' environment holds nothing of
    the adapter (17.2), so the profile's Python runs the module through the plugin's starter
    `<home>/plugins/<platform key>/run.py`, which the installer writes and which serves the packages
@@ -3601,8 +3639,8 @@ work of the runner (18.5) for Hermes:
    coding chain (`at`, `ticket`, `run`, `stage`, `state`, `outcome` on `ended`, `text`; `stage` one
    of `intake`, `triage`, `plan`, `plan-approval`, `base-check`, `build`, `evidence`, `review`,
    `red-team`, `ship`, `ci` or `run`; `state` `started`, `pass` or `ended`). The tool call registers
-   the file for its thread through the adapter's helper `bothy_hermes_adapter.stages` (`python -m
-   bothy_hermes_adapter stages register --profile-home <home> --thread <thread ID> --file <absolute
+   the file for its thread through the adapter's helper `bothy_hermes_adapter.stages` (`python
+   <home>/plugins/<platform key>/run.py stages register --profile-home <home> --thread <thread ID> --file <absolute
    path> [--ticket <key>]`, `stages deregister --profile-home <home> --source-id <ID>`, `stages list
    --profile-home <home>`); records and their cursors are files of mode `0600` in `<profile
    home>/<platform key>/stages` with the rules of point 8. Reading starts at the file's size at the
@@ -6242,9 +6280,13 @@ configuration of the respective program outside the server.
 | `hermes_adapter.dpop_key_file` | Hermes adapter | no default | private key of the DPoP proofs; without it no DPoP |
 | `hermes_adapter.max_message_bytes` | Hermes adapter | `262144` | longest answer text; the rest of a longer answer goes as one attachment of the same message (17.3, 01 6.13); also the longest text attachment of the triggering message that stands inline in the turn (17.6, FIX-hermes-text-attachment-inline); the default equals `message.max_content_bytes`, both change together |
 | `hermes_adapter.attachment_text_max_bytes` | Hermes adapter | `32768` | longest attachment text the adapter inlines as a data block of the context; the default equals `agent.context_message_max_bytes` |
+| `hermes_adapter.inbound_file_max_bytes` | Hermes adapter | `104857600` | largest attachment of a run (audio too) the adapter loads into the gateway's memory; a larger one is not downloaded and reaches Hermes as a note, also when Hermes' `gateway.max_inbound_media_bytes` is `0` (17.6); the default equals `file.max_upload_bytes` |
 | `hermes_adapter.background_poll_interval` | Hermes adapter | `2s` | how often a run that holds background work reads Hermes' registries (17.12) |
 | `hermes_adapter.background_settle` | Hermes adapter | `15s` | how long a run that saw background work stays open after the work ended and no turn of the thread ran, for the turn Hermes starts with the result (17.12) |
 | `hermes_adapter.followup_file_wait` | Hermes adapter | `2m` | longest wait for the server's check of a follow-up's attachments before the follow-up is steered into the running turn; a file still not ready is left to the follow-on run (17.5, FIX-followup-media-steer) |
+| `hermes_adapter.ready_timeout` | Hermes adapter | `5m` | longest wait for the gateway's startup restore before the adapter connects to the server; past it the connect fails with a warning and a retryable fatal error, and Hermes reconnects the platform; a gateway without the restore flag counts as restoring (17.3, AUD-PKG-Q20-hermes-adapter) |
+| `hermes_adapter.turn_check_interval` | Hermes adapter | `30s` | while the adapter waits for Hermes' end of a turn or command, it looks this often whether Hermes still processes the thread's session; idle at two looks in a row ends the wait as a failed turn with a warning; also the longest wait for the end of a command's processing (17.6, AUD-PKG-Q20-hermes-adapter) |
+| `hermes_adapter.mode_check_timeout` | Hermes adapter | `30s` | longest wait for one determination of the actual mode, the tool class and speech to text, which runs off the gateway's event loop; past it the mode counts as not determinable and the tool class as `host` (17.8, AUD-PKG-Q20-hermes-adapter) |
 | `hermes_adapter.background_progress_interval` | Hermes adapter | `2m` | while background work runs, `/metrics/progress_events` rises once per interval; must stay below the server's `run.stall_after` (17.12) |
 | `hermes_adapter.mirror_channel` | Hermes adapter | no default (mirror off) | forum of the session mirror; only with `hermes_adapter.mirror_platforms` (17.13) |
 | `hermes_adapter.mirror_platforms` | Hermes adapter | no default (mirror off) | foreign platform keys whose sessions are mirrored, for example `acp`, `cli`, `cron`; never the adapter's own key; only with `hermes_adapter.mirror_channel` (17.13) |

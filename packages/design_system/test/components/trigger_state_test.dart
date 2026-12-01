@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:l10n/l10n.dart';
 
 import 'support.dart';
 
@@ -174,39 +175,64 @@ void main() {
     expect(DsTriggerState.fromCode(''), DsTriggerState.unknown);
   });
 
-  test('every acceptance reason of 09 3.5 has a text', () async {
-    final l = await en();
-    for (final code in [
-      'multiple_agents_mentioned',
-      'agent_not_allowed_here',
-      'no_trigger_right',
-      'run_active_other_agent',
-      'agent_disabled',
-      'billing_mode_personal_not_holder',
-      'project_not_ready',
-      'voice_unsupported',
-      'run_active',
-      'operator_not_in_channel',
-      'operator_cannot_serve_project',
-    ]) {
-      expect(dsReasonText(l, code), isNotNull, reason: code);
+  test('every acceptance reason of 09 3.5 has a text in every locale', () {
+    // Read from the spec like 5.2, so a new reason there fails here until it has a text.
+    final codes = _specCodes('### 3.5 Reasons', '### 3.6');
+    expect(codes, contains('operator_cannot_serve_project'));
+    for (final l in _locales()) {
+      for (final code in codes) {
+        expect(dsReasonText(l, code), isNotNull, reason: code);
+      }
     }
   });
 
-  test('every run reason of 09 5.2 has a text', () async {
-    final l = await en();
+  test('every run reason of 09 5.2 has a text in every locale', () {
     // The table of docs/spec/09-agents.md 5.2, read from the spec so a new reason there
     // fails here until it has a text (fn-agents-runs-6).
-    final spec = File('../../docs/spec/09-agents.md').readAsStringSync();
-    final start = spec.indexOf('### 5.2 Reasons');
-    final end = spec.indexOf('### 5.2.1', start);
-    final codes = RegExp(
-      r'^\| `([a-z_]+)` \|',
-      multiLine: true,
-    ).allMatches(spec.substring(start, end)).map((m) => m.group(1)!).toList();
+    final codes = _specCodes('### 5.2 Reasons', '### 5.2.1');
     expect(codes, hasLength(greaterThan(15)));
-    for (final code in codes) {
-      expect(dsReasonText(l, code), isNotNull, reason: code);
+    for (final l in _locales()) {
+      for (final code in codes) {
+        expect(dsReasonText(l, code), isNotNull, reason: code);
+      }
     }
   });
+
+  test('dsReasonText translates only reasons of 09 3.5 and 5.2', () {
+    // The codes of the switch in lib/src/components/ds_common.dart; a code the spec dropped
+    // or renamed fails here (design-system-18).
+    final source = File('lib/src/components/ds_common.dart').readAsStringSync();
+    final start = source.indexOf('String? dsReasonText(');
+    final end = source.indexOf('\n}\n', start);
+    final translated = RegExp(
+      r"^    '([a-z_]+)' =>",
+      multiLine: true,
+    ).allMatches(source.substring(start, end)).map((m) => m.group(1)!).toSet();
+    expect(translated, hasLength(greaterThan(20)));
+    final spec = {
+      ..._specCodes('### 3.5 Reasons', '### 3.6'),
+      ..._specCodes('### 5.2 Reasons', '### 5.2.1'),
+    };
+    expect(translated.difference(spec), isEmpty);
+  });
 }
+
+/// The backticked codes in the first column of the table between [from] and [to] of
+/// docs/spec/09-agents.md.
+List<String> _specCodes(String from, String to) {
+  final spec = File('../../docs/spec/09-agents.md').readAsStringSync();
+  final start = spec.indexOf(from);
+  final end = spec.indexOf(to, start);
+  expect(start, isNonNegative, reason: from);
+  expect(end, greaterThan(start), reason: to);
+  return RegExp(
+    r'^\| `([a-z_]+)` \|',
+    multiLine: true,
+  ).allMatches(spec.substring(start, end)).map((m) => m.group(1)!).toList();
+}
+
+/// The texts of every locale the apps ship.
+List<AppLocalizations> _locales() => [
+  for (final locale in AppLocalizations.supportedLocales)
+    lookupAppLocalizations(locale),
+];
