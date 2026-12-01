@@ -3227,7 +3227,7 @@
       "required": false,
       "enum": [],
       "min": "0s",
-      "max": "60s",
+      "max": "1m",
       "chapter": "13-push-notifications.md",
       "doc": "Wait for an acknowledgement of a gateway hint of mention, dm, run_done, run_failed or input_needed before it becomes a push; zero sends no fallback push."
     },

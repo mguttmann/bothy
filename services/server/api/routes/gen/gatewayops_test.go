@@ -204,6 +204,7 @@ func TestRealInputs_GatewayOps(t *testing.T) {
 		{Op: "focus", Action: "gateway.focus", Schema: "GatewayFocus"},
 		{Op: "heartbeat", Action: "gateway.connect", Schema: "GatewayHeartbeat"},
 		{Op: "identify", Action: "gateway.connect", Schema: "GatewayIdentify"},
+		{Op: "notification.ack", Action: "gateway.connect", Schema: "GatewayNotificationAck"},
 		{Op: "reauth", Action: "gateway.connect", Schema: "GatewayReauth"},
 		{Op: "resume", Action: "gateway.connect", Schema: "GatewayResume"},
 		{Op: "run.update", Action: "run.update", Schema: "GatewayRunUpdate"},

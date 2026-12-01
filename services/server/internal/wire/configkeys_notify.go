@@ -17,6 +17,9 @@ import (
 // badge sync interval (13 "Configuration values of this chapter").
 const notifyIntervalDefault = "60s"
 
+// notifyFallbackMax is the upper bound of notify.fallback_push_after (13 17).
+const notifyFallbackMax = "1m"
+
 func notifyConfigKeys() []config.Key {
 	return []config.Key{
 		{Name: "notify.user_default_level", Kind: config.KindEnum, Default: string(domain.LevelMentions), Enum: notifyLevels(), Chapter: chapter13,
@@ -32,7 +35,7 @@ func notifyConfigKeys() []config.Key {
 		{Name: "notify.badge_sync_min_interval", Kind: config.KindDuration, Default: notifyIntervalDefault, Min: "0s", Chapter: chapter13,
 			Doc: "Smallest interval between two badge syncs of one person."},
 		// The fallback push of a gateway hint no client acknowledged (13 4.7, V3-NOTIFY-FALLBACK).
-		{Name: "notify.fallback_push_after", Kind: config.KindDuration, Default: "5s", Min: "0s", Max: "60s", Chapter: chapter13,
+		{Name: "notify.fallback_push_after", Kind: config.KindDuration, Default: "5s", Min: "0s", Max: notifyFallbackMax, Chapter: chapter13,
 			Doc: "Wait for an acknowledgement of a gateway hint of mention, dm, run_done, run_failed or input_needed before it becomes a push; zero sends no fallback push."},
 		// The preview of a push and of notification.created (13 6.3 and 6.4, M3-22).
 		{Name: "notify.default_preview_mode", Kind: config.KindEnum, Default: string(domain.PreviewFull),

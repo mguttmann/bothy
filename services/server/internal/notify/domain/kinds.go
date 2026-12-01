@@ -58,12 +58,11 @@ func (k Kind) Urgent() bool { return k.Valid() && k != KindMessage && k != KindA
 // run_done, run_failed and input_needed. Every other kind stays at most once on the gateway
 // (D-M3-23-3).
 func (k Kind) Fallback() bool {
-	switch k {
-	case KindMention, KindDM, KindRunDone, KindRunFailed, KindInputNeeded:
-		return true
-	}
-	return false
+	return slices.Contains(fallbackKinds, k)
 }
+
+// fallbackKinds are the kinds of [Kind.Fallback].
+var fallbackKinds = []Kind{KindMention, KindDM, KindRunDone, KindRunFailed, KindInputNeeded}
 
 // Level is a notification level, the schema NotificationLevel and the column
 // notification_preferences.level of 03.
