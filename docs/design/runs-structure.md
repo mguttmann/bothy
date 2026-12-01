@@ -2,7 +2,7 @@
 
 Status: design of 2026-12-01 for the plan rows V3-72, V3-73 and V3-75, built by the ticket
 V3-RUNS-STRUCTURE. This note fixes the order of the cuts and the rules each cut keeps; the
-module README ([internal/runs/README.md](../../services/server/internal/runs/README.md)) describes
+module README (`services/server/internal/runs/README.md`) describes
 the result. Rulings: [decisions.d/V3-RUNS-STRUCTURE.md](../decisions.d/V3-RUNS-STRUCTURE.md).
 
 ## 1. Goal

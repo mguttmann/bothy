@@ -116,7 +116,7 @@ only changes the stored interaction state.
 The run's own agent patches its run document with RFC 6902 operations under a compare-and-swap on
 `runs.version`. States: the document fields of 09 5.3; a stored patch raises the version by one and
 writes no durable event. Locks: the run row. Error consequences: a stale `base_version` answers
-`409` with the current document; an ended run answers `409 run_not_active`; `run.updated` goes out
+`409` with the current document; an ended run answers `409 conflict` with reason `run_not_active`; `run.updated` goes out
 only after the commit, and a lost one is healed by the next patch or read.
 
 ### Wake-ups and autonomy

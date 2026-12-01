@@ -222,6 +222,7 @@ nav:
       - Computer use: design/computer-use.md
       - "Computer use: where the time goes": design/cu-speed-2026-11-28.md
       - Computer use on several monitors: design/cu-monitors.md
+      - Structure of the runs module: design/runs-structure.md
   - Operations:
       - Configuration: operations/configuration.md
       - Installation with Compose: operations/install-compose.md
