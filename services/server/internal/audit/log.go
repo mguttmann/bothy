@@ -17,7 +17,7 @@ const HashSize = 32
 const WarningSinkNotConfigured = "checkpoint_sink_not_configured"
 
 // Log is the incoming port of the audit log for owners (05 audit.read and audit.verify, owner
-// with fresh step-up, every call audited; 20 "jeder Lesezugriff steht selbst im Audit-Log"). The
+// with fresh step-up, every call audited; 20 "every read access is itself in the audit log"). The
 // caller is the principal of ctx (kernel/actor), anonymous when there is none. app.Log implements
 // it; adapters/httpapi serves listAuditEvents, exportAuditEvents and verifyAuditChain over it.
 type Log interface {

@@ -36,13 +36,13 @@ func TestVersionEqualsVERSION(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
-	build := exec.CommandContext(context.Background(), "go", "build", "-trimpath", //nolint:gosec // the Go tool with fixed arguments
+	build := exec.CommandContext(context.Background(), "go", "build", "-trimpath",
 		"-ldflags", "-X github.com/OWNER/bothy/services/host/internal/buildinfo.Version="+want, "-o", bin, ".")
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
-	out, err := exec.CommandContext(context.Background(), bin, "version").Output() //nolint:gosec // the binary this test built
+	out, err := exec.CommandContext(context.Background(), bin, "version").Output()
 	if err != nil {
 		t.Fatalf("version: %v", err)
 	}

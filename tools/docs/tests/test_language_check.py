@@ -216,3 +216,117 @@ def test_main_scans_tracked_files_and_honours_the_allow_list(
 def test_main_passes_on_english_repository(tmp_path: Path) -> None:
     root = _git_repo(tmp_path, {"allow.txt": "", "README.md": "All content is English.\n"})
     assert language_check.main(["--root", str(root), "--allow", str(root / "allow.txt")]) == 0
+
+
+# ---- spec references (--spec-refs) ---------------------------------------------------------
+
+SPEC = {
+    "docs/spec/06-api.md": (
+        "# 06 API\n\n## 2. Basic rules\n\n| Rule | Content |\n|---|---|\n"
+        "| No effect | The server answers with the current state. |\n"
+        "| No `null` | The server never sends JSON `null`. |\n\n### 2.1 Media types\n"
+    ),
+    "docs/spec/03-data-model.md": "# 03 Data model\n\n## 1. Principles\n\n12. One module.\n",
+}
+RENAMES = (
+    "path: docs/decisions.d/*\n"
+    "03-datenmodell.md => 03-data-model.md\n"
+    "03 Grundsatz => 03 principle\n"
+    '"Ohne Wirkung" => "No effect"\n'
+)
+
+
+def _spec_repo(tmp_path: Path, files: dict[str, str]) -> Path:
+    return _git_repo(tmp_path, {"allow.txt": "", "renames.txt": RENAMES, **SPEC, **files})
+
+
+def _main(root: Path, *extra: str) -> int:
+    return language_check.main(
+        [
+            "--root",
+            str(root),
+            "--allow",
+            str(root / "allow.txt"),
+            "--spec-refs",
+            "--renames",
+            str(root / "renames.txt"),
+            *extra,
+        ]
+    )
+
+
+def test_spec_refs_pass_on_current_references(tmp_path: Path) -> None:
+    root = _spec_repo(
+        tmp_path,
+        {
+            "a.go": (
+                '// See docs/spec/06-api.md 2 "No `null`" and 06 section 2 "No effect",\n'
+                '// docs/spec/06-api.md "2.1", 03 section 1 "Principles" and 03 principle 12.\n'
+            ),
+        },
+    )
+    assert _main(root) == 0
+
+
+def test_spec_refs_report_missing_file_unknown_label_and_old_names(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _spec_repo(
+        tmp_path,
+        {
+            "a.go": (
+                "// docs/spec/03-datenmodell.md section 4.11\n"
+                '// 06 section 2 "Ohne Wirkung"\n'
+                "// (03 Grundsatz 9)\n"
+                '// docs/spec/06-api.md 2 "Kein null"\n'
+            ),
+            "docs/decisions.d/X-1.md": "| X-1/1 | the base carries 03-datenmodell.md |\n",
+        },
+    )
+    assert _main(root) == 1
+    err = capsys.readouterr().err
+    assert "a.go:1: docs/spec has no file '03-datenmodell.md'" in err
+    assert "a.go:1: old spec reference '03-datenmodell.md', write '03-data-model.md'" in err
+    assert "a.go:2: chapter 06 has no section or text 'Ohne Wirkung'" in err
+    assert "a.go:3: old spec reference '03 Grundsatz', write '03 principle'" in err
+    assert "a.go:4: chapter 06 has no section or text 'Kein null'" in err
+    assert "decisions.d" not in err
+
+
+def test_spec_refs_fix_replaces_old_names_and_keeps_excluded_files(tmp_path: Path) -> None:
+    ruling = "| X-1/1 | the base carries 03-datenmodell.md |\n"
+    root = _spec_repo(
+        tmp_path,
+        {
+            "a.go": '// docs/spec/03-datenmodell.md, 06 section 2 "Ohne Wirkung" (03 Grundsatz)\n',
+            "docs/decisions.d/X-1.md": ruling,
+        },
+    )
+    assert _main(root, "--fix") == 0
+    assert (root / "a.go").read_text(encoding="utf-8") == (
+        '// docs/spec/03-data-model.md, 06 section 2 "No effect" (03 principle)\n'
+    )
+    assert (root / "docs/decisions.d/X-1.md").read_text(encoding="utf-8") == ruling
+
+
+def test_spec_refs_ignore_unknown_chapters_and_bare_numbers(tmp_path: Path) -> None:
+    root = _spec_repo(tmp_path, {"a.md": 'ADR 09 "Anything", 99 section 1 "Other", 06 "Kein"\n'})
+    assert _main(root) == 0
+
+
+def test_fix_needs_spec_refs(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        language_check.main(["--root", str(tmp_path), "--fix"])
+
+
+def test_renames_file_rejects_a_line_without_arrow(tmp_path: Path) -> None:
+    path = _write(tmp_path, "renames.txt", "old -> new\n")
+    with pytest.raises(ValueError, match=r"renames\.txt:1"):
+        language_check.load_renames(path)
+
+
+def test_repository_renames_file_loads() -> None:
+    renames = language_check.load_renames(language_check.DEFAULT_RENAMES)
+    olds = [old for old, _ in renames.pairs]
+    assert len(olds) == len(set(olds))
+    assert all(new not in olds for _, new in renames.pairs)

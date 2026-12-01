@@ -95,7 +95,7 @@ func (e *sessEnv) wantEventRows(want ...agents.Session) []eventlog.Event {
 	}
 	for i, ev := range evs {
 		c := e.decodeChanged(ev)
-		w := want[i] //nolint:gosec // G602: the lengths were compared above and Fatalf returns
+		w := want[i]
 		if c.AgentSession.ID != w.ID.String() || ev.ThreadID != w.ThreadID || c.AgentSession.Version != w.Version ||
 			c.AgentSession.EndReason != w.EndReason || c.AgentSession.IsCurrent != w.IsCurrent {
 			e.t.Fatalf("event %d: %+v, want row %+v", i, c.AgentSession, w)
@@ -114,8 +114,8 @@ func (e *sessEnv) wantNothingChanged(before []agents.Session) {
 		return
 	}
 	for i := range after {
-		if after[i] != before[i] { //nolint:gosec // G602: the lengths were compared above and Fatalf returns
-			e.t.Fatalf("row %d changed: %+v, was %+v", i, after[i], before[i]) //nolint:gosec // G602: as above
+		if after[i] != before[i] {
+			e.t.Fatalf("row %d changed: %+v, was %+v", i, after[i], before[i])
 		}
 	}
 	if n, a, p := len(e.eventsSnapshot()), len(e.auditSnapshot()), len(e.attachedSnapshot()); n+a+p != 0 {

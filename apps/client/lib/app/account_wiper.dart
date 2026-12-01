@@ -2,8 +2,6 @@
 
 /// The one sign-out path of the app (R-SY-14; brief M4-18 Design note 2; docs/DECISIONS.md
 /// D-M4-18-2).
-// The named parameters keep public names (stop, keys) while the fields stay private.
-// ignore_for_file: prefer_initializing_formals
 library;
 
 import 'dart:io';
@@ -119,20 +117,14 @@ final class AccountWiper {
   AccountWiper({
     required this.instanceId,
     required this.folder,
-    required Future<void> Function() stop,
-    required Future<void> Function() wipeDatabase,
-    required DeviceKeyStore keys,
+    required this._stop,
+    required this._wipeDatabase,
+    required this._keys,
     String? keyScope,
-    required InstanceSecrets secrets,
-    Future<void> Function(String instanceId)? forgetPush,
-    Future<void> Function(String instanceId)? forgetShare,
-  }) : _stop = stop,
-       _forgetPush = forgetPush,
-       _forgetShare = forgetShare,
-       _wipeDatabase = wipeDatabase,
-       _keys = keys,
-       keyScope = keyScope ?? instanceId,
-       _secrets = secrets;
+    required this._secrets,
+    this._forgetPush,
+    this._forgetShare,
+  }) : keyScope = keyScope ?? instanceId;
 
   /// The instance whose data goes.
   final String instanceId;

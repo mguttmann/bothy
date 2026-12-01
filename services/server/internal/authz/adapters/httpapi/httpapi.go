@@ -344,7 +344,7 @@ func optionalID(id ids.ID) *rest.Uuid {
 	return &u
 }
 
-// ms is t in UTC with millisecond precision (06 "Zeit").
+// ms is t in UTC with millisecond precision (06 "Time").
 func ms(t time.Time) time.Time { return t.UTC().Truncate(time.Millisecond) }
 
 // optionalTime returns nil for the zero time.

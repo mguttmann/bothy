@@ -11,7 +11,7 @@ import (
 )
 
 // BodyKind is the media type of an operation's request body (06 "Basic rules", row
-// "Medientypen"). It decides the body limit, the deadline and the media type StageBody accepts.
+// "Media types"). It decides the body limit, the deadline and the media type StageBody accepts.
 type BodyKind int
 
 // Request body kinds. The zero value is BodyNone.

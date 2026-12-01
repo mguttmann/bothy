@@ -24,11 +24,8 @@ export 'browser_session.dart' show oidcCallbackPath, oidcRedirectUri;
 /// ```
 final class AppleWebAuthentication extends BrowserSessionLogin {
   /// Creates the adapter over [api] for the build with [bundleId].
-  AppleWebAuthentication({
-    required IosPlatformApi api,
-    required String bundleId,
-  }) : _api = api, // ignore: prefer_initializing_formals
-       super(appId: bundleId);
+  AppleWebAuthentication({required this._api, required String bundleId})
+    : super(appId: bundleId);
 
   final IosPlatformApi _api;
 
@@ -42,9 +39,8 @@ final class AppleWebAuthentication extends BrowserSessionLogin {
 /// associated domain; D-M5-02-5).
 final class ApplePasskeys extends DomainPasskeys {
   /// Creates the authenticator over [api] for [associatedDomain].
-  ApplePasskeys({required IosPlatformApi api, required String associatedDomain})
-    : _api = api, // ignore: prefer_initializing_formals
-      super(domain: associatedDomain);
+  ApplePasskeys({required this._api, required String associatedDomain})
+    : super(domain: associatedDomain);
 
   final IosPlatformApi _api;
 

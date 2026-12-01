@@ -205,6 +205,14 @@ file name and, with `BOTHY_CODERABBIT=1`, also runs the CodeRabbit CLI.
 - All repository content is English (D-W-94; terms in [docs/glossary.md](docs/glossary.md)).
 - Every public module, class, function and interface has a doc comment; the linters of each
   language enforce it (ruff `D` for Python, see chapter 23 "Documentation in code").
+- Every lint suppression names its rule and says why: `//nolint:<linter> // <reason>` in Go
+  (nolintlint), `# noqa: <code> - <reason>` in Python, `// ignore: <rule> - <reason>` in Dart, or
+  a comment line directly above in both. `make lint` holds all three
+  (`tools/lint/suppression_reasons.py` for Python and Dart).
+- A doc comment says what the name does not: the unit, the value range, who sets the value, what
+  happens on failure. Where a linter asks for a comment on a constructor or field whose name says
+  it all (`public_member_api_docs` in Dart), one short line is enough; a comment that only repeats
+  the name is replaced by such a statement when you touch the file, not in a separate pass.
 - No en dashes or em dashes anywhere (the `text-rules` hook rejects them); use a hyphen
   or rephrase.
 - Example credentials in documentation and tests contain the word `EXAMPLE`, so that the
@@ -225,6 +233,25 @@ file name and, with `BOTHY_CODERABBIT=1`, also runs the CodeRabbit CLI.
   to the component's `CHANGELOG.md`, with only `### Added`, `### Changed`, `### Deprecated`,
   `### Removed`, `### Fixed` or `### Security` headings and list items; the release puts it under
   `Unreleased` ([Fragments](docs/quality/gates.md#fragments)).
+
+## Reference notation in comments and texts
+
+Code comments, docstrings, the API documents and the SDK references point to the specification
+and to the history of a rule with a short notation:
+
+| Form | Example | Means |
+|---|---|---|
+| `<chapter> <section>` | `13 4.6`, `06 section 2`, `(08, 6.1)` | section 4.6 of chapter 13 of [docs/spec/](docs/spec/), here `13-push-notifications.md` |
+| `<chapter> "<label>"` | `06 section 2 "No effect"` | the heading, table row or run-in label of that name in the chapter |
+| `<chapter> <ID>` | `07 AZ-P3`, `03 principle 12` | a named or numbered item of the chapter: a rule, a test ID, a principle |
+| `R-<abbrev>-<n>` | `R-API-27` | a decision of a chapter; the abbreviation names the chapter |
+| `ADR <n>` | `ADR 0053` | the architecture decision record in [docs/adr/](docs/adr/) |
+| `D-...`, `P-<n>`, `W<n>` | `D-M2-27-5`, `D-W-94` | a ruling; the reading guide of [docs/DECISIONS.md](docs/DECISIONS.md) resolves every prefix |
+| a ticket ID | `M2-34`, `FIX-TEAM-MEMBER-ATTRIBUTION`, `AUD-PKG-Q21-host-and-crosscut` | the ticket that built or changed the code: its brief in [docs/briefs/](docs/briefs/), its rulings in `docs/decisions.d/<ticket>.md`, its pull request |
+
+A chapter number is always two digits. `make docs` checks that a cited spec file exists, that
+a quoted label after `docs/spec/NN-name.md` or `NN section` is a section number or text of
+that chapter, and that no old reference of `tools/docs/spec-ref-renames.txt` is left.
 
 ## Architecture decisions
 

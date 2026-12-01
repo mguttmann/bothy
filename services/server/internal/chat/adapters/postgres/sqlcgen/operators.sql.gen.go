@@ -215,7 +215,7 @@ type TouchChannelParams struct {
 }
 
 // An inheriting channel whose effective operator changed with the default of its space: only the
-// version (04 "Zustellgarantie" point 3).
+// version (04 "Delivery guarantee" point 3).
 func (q *Queries) TouchChannel(ctx context.Context, arg TouchChannelParams) error {
 	_, err := q.db.Exec(ctx, touchChannel, arg.Version, arg.ID)
 	return err

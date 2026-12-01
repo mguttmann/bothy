@@ -1,0 +1,81 @@
+# Old references into docs/spec and their current form (tools/docs/language_check.py
+# --spec-refs). The specification was translated to English (D-W-94); a comment, test or
+# document that still cites a German file name, heading or label points nowhere. `--fix`
+# replaces every old form below in the checked files; the check fails on any that is left.
+#
+# `path: <glob>` lines name files the reference check skips:
+# merged migrations never change (CONTRIBUTING.md, "Database migrations"),
+path: services/*/migrations/*.sql
+# ruling logs, briefs and changelogs record what was true when they were written,
+path: docs/DECISIONS*.md
+path: docs/decisions.d/*
+path: docs/briefs/*
+path: CHANGELOG.md
+path: */CHANGELOG.md
+path: */changelog.d/*
+path: changelog.d/*
+# the tests of the check name old forms on purpose,
+path: tools/docs/tests/test_language_check.py
+# a test fixture writes a spec file of its own,
+path: tools/ci/tests/test_install_options_check.py
+# and the recorded fixtures of the Hermes adapter pin a hash over the probe plugin and the
+# harness: their references change with the next recording against a real Hermes.
+path: plugins/hermes-adapter/tests/recording/probe_plugin/*
+path: plugins/hermes-adapter/tests/hermes_harness/*
+
+# File names of the chapters before the translation.
+00-glossar.md => 00-glossary.md
+01-produkt.md => 01-product.md
+02-architektur.md => 02-architecture.md
+03-datenmodell.md => 03-data-model.md
+04-sync-protokoll.md => 04-sync-protocol.md
+05-aktionen.md => 05-actions.md
+07-rechte.md => 07-permissions.md
+08-identitaet.md => 08-identity.md
+09-agenten.md => 09-agents.md
+10-backend-richtlinie.md => 10-backend-policy.md
+11-erweiterungen.md => 11-extensions.md
+12-dateien.md => 12-files.md
+13-push-benachrichtigungen.md => 13-push-notifications.md
+14-suche.md => 14-search.md
+15-client-architektur.md => 15-client-architecture.md
+16-betrieb.md => 16-operations.md
+19-sicherheit.md => 19-security.md
+20-datenschutz.md => 20-privacy.md
+23-qualitaet.md => 23-quality.md
+25-visualisierung.md => 25-visualization.md
+
+# Item lists, headings and table labels.
+03 Grundsatz => 03 principle
+"Ohne Wirkung" => "No effect"
+"Kein null" => "No `null`"
+"Konfigurationsladen" => "Configuration loading"
+"Konfigurationswerte dieses Kapitels" => "Configuration values of this chapter"
+"18. Konfigurationswerte dieses Kapitels" => "18. Configuration values of this chapter"
+"7. Token-Modell" => "7. Token model"
+"Job-Katalog" => "Job catalogue"
+"Einsatz" => "Usage"
+"Leerlauf" => "Idle"
+"Paginierung" => "Pagination"
+"Idempotenz" => "Idempotency"
+"Zeit" => "Time"
+"Zustellgarantie" => "Delivery guarantee"
+"Einmal-Regel je Nachricht" => "Single-use rule per message"
+"6. Code-Layout" => "6. Code layout"
+"Code-Layout" => "Code layout"
+"Schichten im Modul" => "Layers within a module"
+"Umschlag (Envelope)" => "Envelope"
+"Medientypen" => "Media types"
+"Unbekanntes" => "Unknown values"
+"Secret-Provider" => "Secret provider"
+"Auswertung" => "Evaluation"
+"Grenze" => "Limit"
+"Soll" => "Configured mode"
+"Beispiele" => "Examples"
+"Testmatrix" => "Test matrix"
+"Ressource" => "Resource"
+"Rechte" = ja => "Permissions" = yes
+column "Rechte" says ja => column "Permissions" says yes
+"jeder Lesezugriff steht selbst im Audit-Log" => "every read access is itself in the audit log"
+("Sicherheit") => ("Security")
+"runner only" => "runners only"

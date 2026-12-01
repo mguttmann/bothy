@@ -2,8 +2,8 @@
 
 // Package postgres is the PostgreSQL adapter of the module importer: the sqlc queries in
 // queries/, the generated code in sqlcgen/ and Repository, which implements app.Store over
-// import_sources and import_items (docs/spec/03-datenmodell.md section 4.11). Only this package
-// runs SQL on those tables (03 Grundsatz 12).
+// import_sources and import_items (docs/spec/03-data-model.md section 4.11). Only this package
+// runs SQL on those tables (03 principle 12).
 //
 // Example:
 //

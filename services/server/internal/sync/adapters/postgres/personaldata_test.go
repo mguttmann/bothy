@@ -97,7 +97,7 @@ func personalSchema(t *testing.T, key string) *jsonschema.Schema {
 	t.Helper()
 	_, file, _, _ := runtime.Caller(0)
 	name := "personal." + key + ".schema.json"
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../../../../../docs/api/gdpr-export/v1/sections", name)) //nolint:gosec // G304: a fixed schema below the repository root, not input.
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../../../../../docs/api/gdpr-export/v1/sections", name))
 	if err != nil {
 		t.Fatal(err)
 	}

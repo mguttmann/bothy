@@ -79,8 +79,7 @@ final class DownloadFailed extends DownloadResult {
 final class DownloadService {
   /// Creates the service on the REST client [api] (with the DPoP interceptors of `auth`) and
   /// [cache].
-  DownloadService({required ApiClient api, required this.cache})
-    : _api = api; // ignore: prefer_initializing_formals
+  DownloadService({required this._api, required this.cache});
 
   final ApiClient _api;
 

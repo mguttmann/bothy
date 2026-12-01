@@ -41,11 +41,11 @@ func (e *env) copySinkUpTo(cp int64) string {
 		if e.headOfFile(name) > cp {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(e.sinkDir, e.instance.String(), name)) //nolint:gosec // G304: a file of the sink below t.TempDir
+		raw, err := os.ReadFile(filepath.Join(e.sinkDir, e.instance.String(), name))
 		if err != nil {
 			e.t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dst, name), raw, 0o600); err != nil { //nolint:gosec // G703: a file of the copied sink below t.TempDir
+		if err := os.WriteFile(filepath.Join(dst, name), raw, 0o600); err != nil {
 			e.t.Fatal(err)
 		}
 	}

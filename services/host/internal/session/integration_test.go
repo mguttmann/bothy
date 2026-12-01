@@ -549,7 +549,7 @@ func TestClaudeOrganizationAndNoContent(t *testing.T) {
 		}
 	}
 	claude := filepath.Join(bin, "claude")
-	if err := os.WriteFile(claude, []byte(fakeClaudeScript), 0o700); err != nil { //nolint:gosec // the fake program must be executable
+	if err := os.WriteFile(claude, []byte(fakeClaudeScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	wdReal, _ := filepath.EvalSymlinks(wd)

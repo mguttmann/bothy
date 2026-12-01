@@ -525,7 +525,7 @@ func readinessReports(reports []chat.ProjectReadiness) (map[ids.ID]Readiness, ma
 }
 
 // servedBy reports whether agent may report readiness for the channel row c: c is not archived
-// (nor in an archived space) and agent is its effective operator (09 section 4.8 "runner only").
+// (nor in an archived space) and agent is its effective operator (09 section 4.8 "runners only").
 func servedBy(c ChannelRow, agent ids.ID) bool {
 	return !archived(c) && c.Channel.Operator(c.SpaceDefaultOperatorID).EffectiveAgentID == agent
 }

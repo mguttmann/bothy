@@ -114,7 +114,7 @@ func commandName(pid string) string {
 // runFileEntries reads the run file of dir.
 func runFileEntries(t *testing.T, dir string) []runEntry {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(dir, runFileName)) //nolint:gosec // the run file of this test
+	raw, err := os.ReadFile(filepath.Join(dir, runFileName))
 	if err != nil {
 		t.Fatalf("read run file: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestRunFileCleanup(t *testing.T) {
 	for _, mode := range []string{"trap", "hangup"} {
 		t.Run(mode, func(t *testing.T) {
 			runDir := t.TempDir()
-			cmd := exec.CommandContext(t.Context(), testBinary(t), helperMarker, "supervisor", runDir, mode) //nolint:gosec // the test binary itself
+			cmd := exec.CommandContext(t.Context(), testBinary(t), helperMarker, "supervisor", runDir, mode)
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatalf("pipe: %v", err)
@@ -184,7 +184,7 @@ func TestRunFileSkipsReusedLeader(t *testing.T) {
 	// A recorded leader PID whose start time differs belongs to another process now; New must
 	// leave it alone. A child in its own session plays that process, so a wrong kill stays inside
 	// the test.
-	other := exec.CommandContext(t.Context(), testBinary(t), helperMarker, "sleep") //nolint:gosec // the test binary itself
+	other := exec.CommandContext(t.Context(), testBinary(t), helperMarker, "sleep")
 	other.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := other.Start(); err != nil {
 		t.Fatalf("start of the other process: %v", err)

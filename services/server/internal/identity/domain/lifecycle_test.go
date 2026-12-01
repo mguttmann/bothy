@@ -43,7 +43,7 @@ func TestDeviceRevokeReasonFor(t *testing.T) {
 }
 
 // TestDisableTransition: active and pending become disabled, disabled stays (no change), deleted
-// is invalid_state_transition (08 section 11, 06 section 2 "Ohne Wirkung").
+// is invalid_state_transition (08 section 11, 06 section 2 "No effect").
 func TestDisableTransition(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

@@ -61,17 +61,22 @@ from bothy_sdk.context import render_context
 from bothy_sdk.errors import PROBLEM_STATUS, ProblemError, problem_error
 from bothy_sdk.gateway import Gateway, GatewayEvent, gateway_url
 from bothy_sdk.generated.models import (
+    CommandChoice,
     CommandOption,
     JsonPatchOperation,
     RunContext,
     RunContextAttachment,
 )
+from bothy_sdk.generated.types import Unset
 from bothy_sdk.heartbeat import build_heartbeat
+from bothy_sdk.ids import uuid7
 from bothy_sdk.inbox import MemoryInboxStore
 from bothy_sdk.invocation import (
     Actual,
+    Expectation,
     InvocationVerifier,
     TokenVerdict,
+    compare_actual,
     expectation_for,
     stored_claims,
 )
@@ -780,8 +785,6 @@ class FakeAgent:
             return
         choices = self._autocomplete.get("choices") or []
         if self._gateway is not None:
-            from bothy_sdk.generated.models import CommandChoice  # noqa: PLC0415
-
             await self._gateway.send_autocomplete_result(
                 UUID(str(request_id)), [CommandChoice.from_dict(c) for c in choices]
             )
@@ -809,7 +812,6 @@ class FakeAgent:
             claims = stored_claims(token)
         except ValueError:
             return {"verdict": TokenVerdict.INVALID.value}
-        from bothy_sdk.invocation import Expectation  # noqa: PLC0415
 
         trigger = {
             "message_id": claims.message_id,
@@ -858,8 +860,6 @@ class FakeAgent:
             except ValueError:
                 claims = None
             if claims is not None:
-                from bothy_sdk.invocation import compare_actual  # noqa: PLC0415
-
                 verdict = compare_actual(claims, self._actual())
                 if (
                     verdict is not TokenVerdict.VALID
@@ -1301,14 +1301,10 @@ class _EmptyToken:
 
 
 def _unset(value: Any) -> bool:
-    from bothy_sdk.generated.types import Unset  # noqa: PLC0415
-
     return isinstance(value, Unset)
 
 
 def _uuid7() -> UUID:
-    from bothy_sdk.ids import uuid7  # noqa: PLC0415
-
     return uuid7()
 
 

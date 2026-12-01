@@ -11,7 +11,7 @@ import (
 
 // TestFilestestNotInBinary keeps the conformance suites of the files module and of the audit
 // checkpoint sinks (M7-22) out of the binary
-// (02 "6. Code-Layout"; pattern of M1-33).
+// (02 "6. Code layout"; pattern of M1-33).
 func TestFilestestNotInBinary(t *testing.T) {
 	t.Parallel()
 	deps := goListDeps(t, exec.CommandContext(t.Context(), "go", "list", "-deps", "../../cmd/bothy"))

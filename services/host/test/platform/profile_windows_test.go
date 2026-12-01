@@ -38,7 +38,7 @@ func createWindowsProfile(name string) error {
 	s, _ := windows.UTF16PtrFromString(sid.String())
 	n, _ := windows.UTF16PtrFromString(name)
 	buf := make([]uint16, windows.MAX_PATH)
-	r, _, _ := procCreateProfile.Call(uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(n)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))) //nolint:gosec // documented signature
+	r, _, _ := procCreateProfile.Call(uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(n)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	if r != 0 && r != errorAlreadyExistsHR {
 		return fmt.Errorf("profile %x", r)
 	}
@@ -65,7 +65,7 @@ func deleteWindowsProfile(name string) error {
 	s, _ := windows.UTF16PtrFromString(sid.String())
 	deadline := time.Now().Add(profileUnloadWait) // nosemgrep: bothy-go-test-wall-clock-wait -- a bounded give-up of the cleanup, logged when it ends
 	for {
-		ok, _, err := procDeleteProfile.Call(uintptr(unsafe.Pointer(s)), 0, 0) //nolint:gosec // documented signature
+		ok, _, err := procDeleteProfile.Call(uintptr(unsafe.Pointer(s)), 0, 0)
 		switch {
 		case ok != 0, errors.Is(err, windows.ERROR_FILE_NOT_FOUND):
 			return nil // deleted, or the account never had a profile

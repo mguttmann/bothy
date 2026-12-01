@@ -14,7 +14,7 @@ import (
 // OIDC implements the OIDC operations of rest.StrictServerInterface (M1-41): beginOidcLogin,
 // handleOidcCallback, completeOidcLogin, beginIdentityLink and completeIdentityLink over
 // identity.OIDCLogin. The use cases authorize, verify and audit; the handlers convert. None of
-// them carries an Idempotency-Key (06 "Idempotenz" item 3), and the chain sets Cache-Control:
+// them carries an Idempotency-Key (06 "Idempotency" item 3), and the chain sets Cache-Control:
 // no-store and Referrer-Policy: no-referrer on every answer, the redirect included.
 type OIDC struct {
 	oidc identity.OIDCLogin

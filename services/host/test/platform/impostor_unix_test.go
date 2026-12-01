@@ -90,7 +90,7 @@ func stageUnixImpostor(t *testing.T, user, dir string, stopHelper, startHelper f
 	}
 	sh(t, "/usr/bin/install", "-d", "-o", user, "-m", "0700", dir)
 	own, flag := filepath.Join(dir, "helper.sock"), filepath.Join(dir, "frame")
-	cmd := exec.CommandContext(context.WithoutCancel(context.Background()), "/usr/bin/sudo", "-n", "-u", user, "--", "python3", "-c", stagedImpostor, own, flag) //nolint:gosec // the impostor of the suite
+	cmd := exec.CommandContext(context.WithoutCancel(context.Background()), "/usr/bin/sudo", "-n", "-u", user, "--", "python3", "-c", stagedImpostor, own, flag)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

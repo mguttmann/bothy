@@ -114,6 +114,7 @@ def test_stage_lays_out_the_package(tmp_path: Path, cfg: dict[str, Any]) -> None
     assert (package / "msvcp140.dll").read_bytes() == b"redist 14.44.35112 msvcp140.dll"
     for logo in windows.LOGOS:
         assert (package / "Assets" / logo).read_bytes().startswith(b"\x89PNG")
+    # The manifest the code under test wrote.
     root = ET.fromstring((package / "AppxManifest.xml").read_text("utf-8"))  # noqa: S314
     identity = root.find("m:Identity", NS)
     assert identity is not None

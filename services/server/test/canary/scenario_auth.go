@@ -23,7 +23,7 @@ import (
 // The fake identity provider of the scenario (oidctest, M1-41).
 const (
 	idpClientID   = "chat"
-	idpSecretFile = "idp/canary_client_secret" //nolint:gosec // G101: a file name, no credential
+	idpSecretFile = "idp/canary_client_secret"
 	appRedirect   = "com.example.chat:/oidc"
 	groupsClaim   = "groups"
 )

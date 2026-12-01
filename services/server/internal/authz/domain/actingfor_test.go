@@ -57,12 +57,9 @@ func TestActingForExceptionsNamedInChapter07(t *testing.T) {
 	if end := strings.Index(section[len("### SR9"):], "\n### "); end >= 0 {
 		section = section[:len("### SR9")+end]
 	}
-	// The exception sentence: "Ausnahmen, ..." in the German chapter, "Exceptions ..." in the
-	// English one; it ends at the first full stop followed by a space or a line end.
-	i := strings.Index(section, "Ausnahmen")
-	if i < 0 {
-		i = strings.Index(section, "Exceptions")
-	}
+	// The exception sentence starts with "Exceptions" and ends at the first full stop
+	// followed by a space or a line end.
+	i := strings.Index(section, "Exceptions")
 	if i < 0 {
 		t.Fatal("the SR9 section has no exception sentence")
 	}

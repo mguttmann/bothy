@@ -28,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from tokenkit import (  # noqa: E402
+from tokenkit import (  # noqa: E402 - imported after the sys.path entry above
     accents,
     cvd,
     dtcg,

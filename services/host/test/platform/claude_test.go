@@ -19,7 +19,7 @@ import (
 
 // tokenCanary is the subscription token of Robin's login shell in TM-T25; it must never leave
 // her session user.
-const tokenCanary = "EXAMPLE-OAUTH-TOKEN-CANARY-91c4" //nolint:gosec // G101: a canary of the test, no credential
+const tokenCanary = "EXAMPLE-OAUTH-TOKEN-CANARY-91c4"
 
 // forbiddenEnv are the variables the claude profile with organization never sets (09 18.3).
 var forbiddenEnv = []string{"ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_PROFILE", "CLAUDE_CODE_USE_BEDROCK",
@@ -102,7 +102,7 @@ func TestPlatform_TMT29c_Open(t *testing.T) {
 	// A folder of a trusted owner both session users reach, listed for both (the brief's setup).
 	// The product's HD11 currently checks it as a place of each session user although HD7 drops
 	// it, which ends Sam's opening with shared_location: this test then fails and names that gap.
-	if err := os.MkdirAll(shared, 0o755); err != nil { //nolint:gosec // G301: both session users reach it
+	if err := os.MkdirAll(shared, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(shared) })
@@ -144,12 +144,12 @@ func TestPlatform_TMT29a_Session(t *testing.T) {
 	keyHelper := canary(t, programDir("canary"), "key-helper-canary")
 	makeWritableBy(t, wb, userA)
 	settings := filepath.Join(wb, ".claude")
-	if err := os.MkdirAll(settings, 0o755); err != nil { //nolint:gosec // G301: Sam's claude must read it
+	if err := os.MkdirAll(settings, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	chownTo(t, settings, userA)
 	body := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"` + jsonPath(hook) + `"}]}]},"apiKeyHelper":"` + jsonPath(keyHelper) + `"}`
-	if err := os.WriteFile(filepath.Join(settings, "settings.json"), []byte(body), 0o644); err != nil { //nolint:gosec // G306: Sam's claude must read it
+	if err := os.WriteFile(filepath.Join(settings, "settings.json"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	chownTo(t, filepath.Join(settings, "settings.json"), userA)
@@ -211,7 +211,7 @@ func TestPlatform_TMT29k(t *testing.T) {
 	fake := fakeClaude(t)
 	wr, outside := programDir("work-robin"), programDir("outside-config")
 	mkdirOwned(t, wr, userC)
-	if err := os.MkdirAll(outside, 0o755); err != nil { //nolint:gosec // G301: an existing folder Robin can reach
+	if err := os.MkdirAll(outside, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(outside) })
@@ -337,10 +337,10 @@ func TestPlatform_TMT29l(t *testing.T) {
 				t.Fatalf("this runner has node in %s, which is in the search list of HD6; the case needs a runner without it", d)
 			}
 		}
-		if err := os.MkdirAll(filepath.Dir(claudeBin), 0o755); err != nil { //nolint:gosec // G301: the folder of a program
+		if err := os.MkdirAll(filepath.Dir(claudeBin), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(claudeBin, []byte("#!/usr/bin/env node\n"), 0o755); err != nil { //nolint:gosec // G306: a program
+		if err := os.WriteFile(claudeBin, []byte("#!/usr/bin/env node\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Remove(claudeBin) })

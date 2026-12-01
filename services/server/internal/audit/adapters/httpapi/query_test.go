@@ -86,7 +86,7 @@ func wrap(resp *httpservertest.Response) *httpResult {
 }
 
 // TestAuditReadIsItselfAudited: one list call adds exactly one audit.read allow entry of the
-// caller with the filters as IDs and codes (20 "jeder Lesezugriff steht selbst im Audit-Log"), and
+// caller with the filters as IDs and codes (20 "every read access is itself in the audit log"), and
 // so do an export and a verification.
 func TestAuditReadIsItselfAudited(t *testing.T) {
 	t.Parallel()

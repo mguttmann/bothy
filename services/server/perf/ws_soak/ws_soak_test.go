@@ -42,7 +42,7 @@ func TestPerf_WSConnectionsPerNode(t *testing.T) {
 	thConns := env.Threshold(t, "perf.ws_connections_per_node")
 	thMem := env.Threshold(t, "perf.ws_idle_conn_mem_max")
 	n := int(thConns.Base)
-	raiseFileLimit(t, uint64(2*n+fdReserve)) //nolint:gosec // G115: n is a positive count of the 02 table
+	raiseFileLimit(t, uint64(2*n+fdReserve))
 
 	p := env.StartSeeding(t, nil)
 	people := perfkit.NewUsers(t, p, "idle", n)

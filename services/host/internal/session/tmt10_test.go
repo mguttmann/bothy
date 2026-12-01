@@ -156,7 +156,7 @@ func readPID(t *testing.T, path string) int {
 	t.Helper()
 	var pid int
 	waitFor(t, "PID file "+filepath.Base(path), func() bool {
-		b, err := os.ReadFile(path) //nolint:gosec // a file of shortTempDir
+		b, err := os.ReadFile(path)
 		if err != nil {
 			return false
 		}

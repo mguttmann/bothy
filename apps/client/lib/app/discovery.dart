@@ -255,12 +255,10 @@ final class ApiDiscoveryClient implements DiscoveryClient {
     required this.platform,
     required this.appVersion,
     this.allowPlainHttp = false,
-    HttpClientAdapter? adapter,
-    Duration? connectTimeout,
+    this._adapter,
+    this._connectTimeout,
     void Function(String line)? log,
-  }) : _adapter = adapter, // ignore: prefer_initializing_formals
-       _connectTimeout = connectTimeout, // ignore: prefer_initializing_formals
-       _log = log ?? _developerLog;
+  }) : _log = log ?? _developerLog;
 
   /// The `DevicePlatform` of this build.
   final String platform;

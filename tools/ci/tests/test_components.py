@@ -1008,7 +1008,7 @@ def test_the_reference_scan_finds_the_known_readers() -> None:
     ) in refs
     assert ("services/server/test/agents/registry_test.go", "docs/PLAN.md") in refs
     assert ("plugins/hermes-adapter/tests/unit/test_pin.py", "docs/spec/09-agents.md") in refs
-    assert ("packages/admin_ui/test/admin/access_fake.dart", "docs/spec/$name") in refs
+    assert ("packages/admin_ui/test/admin/access_fake.dart", "docs/spec/07-permissions.md") in refs
     assert ("plugins/hermes-adapter/tests/pin_rules.py", "docs/decisions.d/HERMES-") in refs
     # Tool folders whose gate runs only in the job of a component are scanned like its code.
     assert ("tools/lint/tests/test_sql_visibility.py", "docs/spec/03-data-model.md") in refs

@@ -217,7 +217,7 @@ host_service:
 	if !reflect.DeepEqual(before, after) {
 		t.Errorf("other keys changed:\n%+v\n%+v", before, after)
 	}
-	b, _ := os.ReadFile(p) //nolint:gosec // the file of this test
+	b, _ := os.ReadFile(p)
 	for _, c := range []string{"# Host service of the lab machine (EXAMPLE).", "# people with a terminal", "# pinned"} {
 		if !strings.Contains(string(b), c) {
 			t.Errorf("comment %q lost:\n%s", c, b)

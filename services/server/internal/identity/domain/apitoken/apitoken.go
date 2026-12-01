@@ -163,7 +163,7 @@ func Parse(s string) (Parsed, error) {
 	return p, nil
 }
 
-// Hash returns HMAC-SHA-256(pepper, token), the only form a token is stored in (03 Grundsatz 9,
+// Hash returns HMAC-SHA-256(pepper, token), the only form a token is stored in (03 principle 9,
 // api_tokens.token_hash). The key is the server pepper of auth.token_pepper_ref.
 func Hash(pepper []byte, token string) []byte {
 	m := hmac.New(sha256.New, pepper)

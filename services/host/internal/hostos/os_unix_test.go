@@ -22,7 +22,7 @@ func TestUnixAdapters(t *testing.T) {
 	}
 	dir := t.TempDir()
 	f := filepath.Join(dir, "f")
-	if err := os.WriteFile(f, nil, 0o640); err != nil { //nolint:gosec // the mode under test
+	if err := os.WriteFile(f, nil, 0o640); err != nil {
 		t.Fatal(err)
 	}
 	users, sec, p := Platform(ExecRunner{})

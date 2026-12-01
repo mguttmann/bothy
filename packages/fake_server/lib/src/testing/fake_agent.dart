@@ -39,7 +39,7 @@ final class FakeAgent {
   /// The principal ID (the ID of the `FakePerson` of kind `agent`).
   final String id;
 
-  /// The configured backend policy (10 8 "Soll"): `organization` or `personal`.
+  /// The configured backend policy (10 8 "Configured mode"): `organization` or `personal`.
   String billingMode;
 
   /// The person whose subscription a `personal` agent uses; null with `organization`.

@@ -931,6 +931,7 @@ class ServerPlatform(BasePlatformAdapter):
 
     def skill_text(self, name: str, text: str) -> str | None:
         """Hermes' own turn text for a skill command, as its gateway builds it for ``/<skill>``."""
+        # A module of Hermes, importable only inside Hermes.
         from agent.skill_commands import build_skill_invocation_message  # noqa: PLC0415
 
         if name not in self.skill_commands():

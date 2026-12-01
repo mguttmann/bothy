@@ -56,7 +56,7 @@ func (h *Local) LoginWithPassword(ctx context.Context, req rest.LoginWithPasswor
 
 // SetMyLocalCredential implements rest.StrictServerInterface (PUT /me/local-credential). A
 // response with totp_secret_uri is a one-time secret: an Idempotency-Key stage keeps no response
-// that holds it (06 "Idempotenz", R-API-26).
+// that holds it (06 "Idempotency", R-API-26).
 func (h *Local) SetMyLocalCredential(ctx context.Context, req rest.SetMyLocalCredentialRequestObject) (rest.SetMyLocalCredentialResponseObject, error) {
 	if err := requireBody(req.Body); err != nil {
 		return nil, err

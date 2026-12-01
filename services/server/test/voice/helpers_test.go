@@ -296,7 +296,7 @@ func (w *world) ready(c *harness.Client, channel, name string, content []byte) s
 // m4a is a ready voice recording of Alex of d in Support/Allgemein.
 func (w *world) m4a(d time.Duration) string {
 	w.t.Helper()
-	ms := uint32(d.Milliseconds()) //nolint:gosec // G115: test durations are minutes at most.
+	ms := uint32(d.Milliseconds())
 	return w.ready(w.alex, w.allgemein, "note.m4a", filestest.M4A(1000, ms, filestest.AudioOptions{}))
 }
 

@@ -3,7 +3,7 @@
 // Package postgres is the PostgreSQL adapter of the terminal module (M2-39): the sqlc queries in
 // queries/, the generated code in sqlcgen/ and Repository, which implements app.Store over the
 // tables hosts, host_session_users and terminal_sessions (docs/spec/03-data-model.md section
-// 4.14). Only this package runs SQL on them (03 Grundsatz 12).
+// 4.14). Only this package runs SQL on them (03 principle 12).
 //
 // Example:
 //
@@ -368,7 +368,7 @@ func idOf(u pgtype.UUID) ids.ID {
 	return ids.ID(u.Bytes)
 }
 
-// timeOf converts a column; NULL becomes the zero time. Times are UTC (03 Grundsatz 2).
+// timeOf converts a column; NULL becomes the zero time. Times are UTC (03 principle 2).
 func timeOf(t pgtype.Timestamptz) time.Time {
 	if !t.Valid {
 		return time.Time{}

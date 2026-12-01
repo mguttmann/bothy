@@ -40,12 +40,12 @@ func TestPackagedDefinitionsEqualInstall(t *testing.T) {
 		}
 		p := filepath.Join(infraHost, file)
 		if *update {
-			if err := os.WriteFile(p, []byte(content), 0o644); err != nil { //nolint:gosec // a definition the packages ship world-readable
+			if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			continue
 		}
-		b, err := os.ReadFile(p) //nolint:gosec // a file of the repository
+		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +62,7 @@ func TestPackagedDefinitionsEqualInstall(t *testing.T) {
 // has the name, display name, account and command line of the service bothy-host install creates,
 // and the MSI leaves it stopped with the start type demand until install sets it to auto.
 func TestMSIServiceEqualsInstall(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(infraHost, "windows", "bothy-host.wxs")) //nolint:gosec // a file of the repository
+	b, err := os.ReadFile(filepath.Join(infraHost, "windows", "bothy-host.wxs"))
 	if err != nil {
 		t.Fatal(err)
 	}

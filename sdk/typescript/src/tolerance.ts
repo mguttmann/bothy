@@ -7,7 +7,7 @@
  * types by construction and arrives unchanged. This layer adds the two steps that need code:
  * events of an unknown type are told apart by `type` alone ({@link decodeEvent},
  * {@link knownEvents}), and a received JSON `null` member is removed before the caller sees it
- * ({@link toleranceMiddleware}, docs/spec/06-api.md 2 "Kein null", ADR 0053).
+ * ({@link toleranceMiddleware}, docs/spec/06-api.md 2 "No `null`", ADR 0053).
  *
  * Unlike the Python SDK, a page of events is passed through as received: the caller skips
  * unknown events with {@link knownEvents} or {@link decodeEvent} and still advances with

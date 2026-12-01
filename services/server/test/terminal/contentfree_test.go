@@ -510,7 +510,7 @@ func cfRepoRoot(t *testing.T) string {
 // rows as "name type nullable" (nullable yes or no; the types as information_schema names them).
 func cfDocColumns(t *testing.T, path, table string) []string {
 	t.Helper()
-	f, err := os.Open(path) //nolint:gosec // G304: a fixed file of the repository
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -145,6 +145,7 @@ def test_secret_shows_only_the_redaction_mark() -> None:
     assert f"{secret}" == REDACTED
     assert f"{secret!r}" == REDACTED
     assert f"{secret:>40}" == REDACTED
+    # The test checks %-formatting on purpose.
     assert "%s %r" % (secret, secret) == f"{REDACTED} {REDACTED}"  # noqa: UP031
     assert value not in repr([secret, {"k": secret}])
     assert secret.reveal() == value

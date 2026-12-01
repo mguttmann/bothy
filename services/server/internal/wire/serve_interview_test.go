@@ -164,7 +164,7 @@ func TestInterviewThroughTheGateway(t *testing.T) {
 }
 
 // searchTokenRef is the secret reference of the shipped template research-summarizer.
-const searchTokenRef = "env:SEARCH_MCP_TOKEN" //nolint:gosec // G101: a secret reference, no secret
+const searchTokenRef = "env:SEARCH_MCP_TOKEN"
 
 // TestInterviewDraftUsesTheTemplateCatalogue: the server sends the catalogue of the shipped
 // templates (A1-06) with agent.interview_requested and checks a draft against it (26 7.4): a

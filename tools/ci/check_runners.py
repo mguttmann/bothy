@@ -148,7 +148,7 @@ _Loader.add_implicit_resolver(
 
 def load_yaml(text: str) -> Any:
     """Parse workflow YAML with YAML 1.2 booleans so that the key `on` stays a string."""
-    return yaml.load(text, Loader=_Loader)  # noqa: S506  # nosec B506
+    return yaml.load(text, Loader=_Loader)  # noqa: S506 - _Loader is a SafeLoader  # nosec B506
 
 
 def _norm(expr: str) -> str:

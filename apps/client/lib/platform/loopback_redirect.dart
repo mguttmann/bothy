@@ -25,8 +25,7 @@ import 'package:auth/auth.dart';
 /// ```
 final class LoopbackRedirectReceiver implements RedirectReceiver {
   /// Creates the receiver; [doneText] is the text of the page after the redirect.
-  LoopbackRedirectReceiver({required String Function() doneText})
-    : _doneText = doneText; // ignore: prefer_initializing_formals
+  LoopbackRedirectReceiver({required this._doneText});
 
   final String Function() _doneText;
   HttpServer? _server;

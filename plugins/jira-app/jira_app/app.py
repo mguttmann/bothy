@@ -184,6 +184,7 @@ def _sdk_port(config: AppConfig, deps: AppDeps, settings: SdkSettings, clock: Cl
     return SdkChatPort(client, public)
 
 
+# One start sequence that wires every part in order.
 async def start_app(config: AppConfig, deps: AppDeps | None = None) -> RunningApp:  # noqa: PLR0915
     """Start the app.
 

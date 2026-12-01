@@ -188,7 +188,7 @@ func TestNonce(t *testing.T) {
 	ttl := 5 * time.Minute
 	now := time.Date(2026, 10, 12, 9, 2, 0, 0, time.UTC)
 	w := dpop.NonceWindow(now, ttl)
-	if w != uint64(now.Unix())/300 { //nolint:gosec // G115: a time after 1970
+	if w != uint64(now.Unix())/300 {
 		t.Fatalf("window %d", w)
 	}
 	cur := dpop.EncodeNonce(key, w)

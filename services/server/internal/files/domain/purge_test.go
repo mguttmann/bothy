@@ -59,7 +59,7 @@ func FuzzObjectKeysOf(f *testing.F) {
 		if rev < 1 || rev > 1<<16 {
 			return // the contract: a stored original revision is at least 1; bound the key count
 		}
-		id := randomID(rand.New(rand.NewSource(seed))) //nolint:gosec // reproducible test input
+		id := randomID(rand.New(rand.NewSource(seed)))
 		key, err := domain.OriginalKey(id, rev)
 		if err != nil {
 			t.Fatalf("seed %d: %v", seed, err)

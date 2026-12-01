@@ -116,8 +116,8 @@ func TestG8_ValidatorRejectsWrongResponseField(t *testing.T) {
 		select {}
 	}
 	t.Parallel()
-	cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestG8_ValidatorRejectsWrongResponseField$", "-test.count=1") //nolint:gosec // G204: the own test binary
-	cmd.Env = append(os.Environ(), childEnv+"=1")                                                                                          //nolint:forbidigo // the child test binary needs the environment of go test
+	cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestG8_ValidatorRejectsWrongResponseField$", "-test.count=1")
+	cmd.Env = append(os.Environ(), childEnv+"=1") //nolint:forbidigo // the child test binary needs the environment of go test
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -268,7 +268,7 @@ func TestG8_ProductionBuildExcludesValidator(t *testing.T) {
 	const pkg = "internal/platform/httpserver/contractcheck"
 	deps := func(tags ...string) string {
 		args := append([]string{"list", "-deps"}, tags...)
-		cmd := exec.CommandContext(context.Background(), "go", append(args, "./cmd/bothy")...) //nolint:gosec // G204: fixed go list call
+		cmd := exec.CommandContext(context.Background(), "go", append(args, "./cmd/bothy")...)
 		cmd.Dir = root
 		out, err := cmd.Output()
 		if err != nil {

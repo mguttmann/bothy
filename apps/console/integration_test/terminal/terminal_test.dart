@@ -147,6 +147,7 @@ void main() {
         !identical(after.screen.terminal, before) &&
         _hasLine(after, _scrollbackLine);
 
+    // The metrics line goes to the output of the test run.
     // ignore: avoid_print
     print(
       'E2E_TERMINAL_METRICS ${jsonEncode({...numbers, 'opened': true, 'replay_frames': replayFrames, 'text_seen_again': seenAgain})}',

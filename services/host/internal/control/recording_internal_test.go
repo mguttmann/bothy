@@ -94,7 +94,7 @@ func TestHostFramesRecordingCurrent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := os.ReadFile(hostFramesFile) //nolint:gosec // G304: a fixed path of the repository's test data
+	got, err := os.ReadFile(hostFramesFile)
 	if err != nil {
 		t.Fatalf("%v (run with UPDATE_RECORDINGS=1)", err)
 	}
@@ -109,7 +109,7 @@ func TestHostFramesRecordingCurrent(t *testing.T) {
 // without one of them is malformed.
 func TestServerFramesDecodeStrictly(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile(serverFramesFile) //nolint:gosec // G304: a fixed path of the repository's test data
+	b, err := os.ReadFile(serverFramesFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestServerFramesDecodeStrictly(t *testing.T) {
 // FuzzDecodeServerFrame (M2-43, PLAN section 5 "Security"): arbitrary frames give a frame or
 // ErrFrame, never a panic.
 func FuzzDecodeServerFrame(f *testing.F) {
-	if b, err := os.ReadFile(serverFramesFile); err == nil { //nolint:gosec // G304: a fixed path of the repository's test data
+	if b, err := os.ReadFile(serverFramesFile); err == nil {
 		var frames []json.RawMessage
 		if json.Unmarshal(b, &frames) == nil {
 			for _, fr := range frames {

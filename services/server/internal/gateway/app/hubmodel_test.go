@@ -98,7 +98,7 @@ type modelEnt struct {
 
 func runModel(t *testing.T, seed uint64) (failed bool) {
 	t.Helper()
-	r := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)) //nolint:gosec // G404: a seeded generator makes a failing run reproducible.
+	r := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 	m := &model{t: t, r: r, w: newHubWorld(), bySession: map[ids.ID]*modelConn{}}
 	cfg := app.HubConfig{QueueMax: 100000, PageSize: 1 + r.IntN(4), CursorEvery: 1 + r.IntN(4),
 		RetryBase: time.Millisecond, RetryCap: time.Millisecond, PayloadMax: 65536}

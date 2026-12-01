@@ -600,7 +600,7 @@ func initSecrets(tb testing.TB, db *pgtest.DB) string {
 		if err != nil {
 			tb.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(src, name), b, 0o600); err != nil { //nolint:gosec // G703: a fixed name in a temp dir of the test
+		if err := os.WriteFile(filepath.Join(src, name), b, 0o600); err != nil {
 			tb.Fatal(err)
 		}
 	}
@@ -628,7 +628,7 @@ func writeSecretFiles(tb testing.TB, dir string, files map[string][]byte) {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a directory needs the search bit; owner only
+	if err := os.Chmod(dir, 0o700); err != nil {
 		tb.Fatal(err)
 	}
 	root, err := os.OpenRoot(dir)
@@ -654,7 +654,7 @@ func writeSecretFiles(tb testing.TB, dir string, files map[string][]byte) {
 func makeRemovable(root string) {
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err == nil && d.IsDir() {
-			_ = os.Chmod(path, 0o700) //nolint:gosec // G122, G302: a temp directory of the own test
+			_ = os.Chmod(path, 0o700)
 		}
 		return nil
 	})

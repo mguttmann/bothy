@@ -22,6 +22,7 @@ const String _correlation = '4bf92f35-77b3-4da6-a3ce-929d0e0e4736';
 /// What a wrong cast in the app throws.
 Object _typeError() {
   try {
+    // The cast through dynamic provokes the TypeError on purpose.
     // ignore: unnecessary_cast
     return (Object() as dynamic) as String;
   } on TypeError catch (e) {

@@ -30,6 +30,7 @@ BUNDLE = "org.acme.chat"
 
 
 @pytest.fixture
+# This module's fixture reuses the imported one.
 def cfg(publisher_cfg: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
     return publisher_cfg
 

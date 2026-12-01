@@ -332,6 +332,7 @@ final class ShowcaseRun {
     await pause();
     await openLive();
     await pause();
+    // The runner reads the end marker from the output of flutter drive.
     // ignore: avoid_print
     print(videoDoneMarker);
   }

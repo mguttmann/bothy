@@ -111,7 +111,6 @@ func dockerCLI(t *testing.T, stdout, stderr io.Writer, args ...string) error {
 func dockerCLIContext(ctx context.Context, stdout, stderr io.Writer, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
 	defer cancel()
-	//nolint:gosec // G204: the arguments are the image under test and fixed flags; running Docker is the test.
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	return cmd.Run()
@@ -160,7 +159,7 @@ func mustDocker(t *testing.T, args ...string) string {
 func removeContainer(t *testing.T, cidFile string) {
 	t.Helper()
 	removeOnCleanup(t, func() []string {
-		raw, err := os.ReadFile(cidFile) //nolint:gosec // path from t.TempDir
+		raw, err := os.ReadFile(cidFile)
 		if id := strings.TrimSpace(string(raw)); err == nil && id != "" {
 			return []string{id}
 		}
@@ -253,7 +252,7 @@ func serverArch(t *testing.T) string {
 // readFile returns the trimmed content of a file relative to this package directory.
 func readFile(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(name) //nolint:gosec // fixed repository path
+	raw, err := os.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +521,7 @@ func TestMultiArchArchive(t *testing.T) {
 // readOCIArchive returns the regular files of the OCI archive at path by name.
 func readOCIArchive(t *testing.T, path string) map[string][]byte {
 	t.Helper()
-	f, err := os.Open(path) //nolint:gosec // path from make image-test
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatalf("open the OCI archive: %v (run make image)", err)
 	}

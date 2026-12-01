@@ -46,7 +46,7 @@ func TestLocalCredentialStoreRoundTrip(t *testing.T) {
 	if _, _, err := e.repo.LockLocalCredential(ctx, ident.ID); errs.KindOf(err) != errs.KindInternal {
 		t.Fatalf("lock outside a unit: %v", err)
 	}
-	rec := app.LocalCredentialRecord{IdentityID: ident.ID, PasswordHash: "$argon2id$v=19$m=19456,t=2,p=1$x$y", PasswordChangedAt: at} //nolint:gosec // G101: a fake hash of the test
+	rec := app.LocalCredentialRecord{IdentityID: ident.ID, PasswordHash: "$argon2id$v=19$m=19456,t=2,p=1$x$y", PasswordChangedAt: at}
 	if err := e.write(t, func(ctx context.Context) error { return e.repo.SaveLocalCredential(ctx, rec) }); err != nil {
 		t.Fatal(err)
 	}

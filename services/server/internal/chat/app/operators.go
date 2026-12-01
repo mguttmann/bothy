@@ -297,7 +297,7 @@ func (s *Service) setChannelOperatorWrite(ctx context.Context, a actor.Actor, cm
 // second unit locks the space and then the inheriting channels that are not archived in
 // ascending id, names the old and the new default operator as affected, writes the default with
 // a new space version and bumps the version of every inheriting channel, because its effective
-// operator changed (04 "Zustellgarantie" point 3), and resets the readiness of the inheriting
+// operator changed (04 "Delivery guarantee" point 3), and resets the readiness of the inheriting
 // bound forums (M2-03); it appends space.updated and then
 // channel.updated per channel in ascending id.
 func (s *Service) SetSpaceOperator(ctx context.Context, a actor.Actor, cmd chat.SetSpaceOperatorCmd) (chat.Space, error) {

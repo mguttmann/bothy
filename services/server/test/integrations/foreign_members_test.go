@@ -64,7 +64,7 @@ func TestAlertmanager_ForeignMembersAreIgnored(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no fixtures: %v", err)
 	}
-	r := rand.New(rand.NewPCG(8, 2)) //nolint:gosec // G404: reproducible test data from a fixed seed, not security
+	r := rand.New(rand.NewPCG(8, 2))
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".json")
 		raw, want := fixture(t, name)

@@ -64,6 +64,7 @@ ComposeLoader.add_constructor("!override", _tagged)
 
 
 def load(path: Path) -> dict[str, Any]:
+    # ComposeLoader is a SafeLoader.
     data = yaml.load(path.read_text(encoding="utf-8"), Loader=ComposeLoader)  # noqa: S506
     assert isinstance(data, dict)
     return data
@@ -74,6 +75,7 @@ def untag(value: Any) -> Any:
 
 
 def test_loader_registers_both_tags() -> None:
+    # ComposeLoader is a SafeLoader.
     data = yaml.load("a: !reset []\nb: !override {x: 1}\n", Loader=ComposeLoader)  # noqa: S506
     assert data == {"a": Tagged("!reset", []), "b": Tagged("!override", {"x": 1})}
 

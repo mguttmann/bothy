@@ -51,7 +51,7 @@ const (
 )
 
 // filesConfigKeys returns the keys of the object storage from docs/spec/12-files.md
-// "18. Konfigurationswerte dieses Kapitels" that FilesObjectStore reads. The cross-check
+// "18. Configuration values of this chapter" that FilesObjectStore reads. The cross-check
 // file_fs_root_absolute holds file.fs.root to an absolute, clean path when the driver is fs, the
 // cross-check file_s3 the keys file.s3.* when the driver is s3 (docs/DECISIONS.md M3-02/11).
 // The keys of the upload sessions (M3-03) follow: the reserve of the file system driver, the part

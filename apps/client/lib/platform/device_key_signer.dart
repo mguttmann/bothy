@@ -150,8 +150,8 @@ final class DeviceKeySignerAdapter implements DeviceKeySigner {
     this._scope,
     this._purpose,
     this._info, {
-    dk.StepUpPromptTexts Function()? prompt,
-  }) : _prompt = prompt; // ignore: prefer_initializing_formals
+    this._prompt,
+  });
 
   final dk.DeviceKeyClient _client;
   final String _scope;

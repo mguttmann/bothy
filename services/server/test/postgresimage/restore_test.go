@@ -56,13 +56,12 @@ func buildHookBackupd(t *testing.T) string {
 	dir := t.TempDir()
 	// The build is bounded by the timeout of go test only, not by a number of its own.
 	ctx := t.Context()
-	//nolint:gosec // G204: the Go toolchain of this test run builds this repository's command.
 	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-tags", "restoretesthook", "-o", filepath.Join(dir, "bothy-backupd"), "../../cmd/bothy-backupd")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+goarch) //nolint:forbidigo // the toolchain's environment
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build -tags restoretesthook ./cmd/bothy-backupd: %v\n%s", err, out)
 	}
-	if err := os.Chmod(dir, 0o755); err != nil { //nolint:gosec // G302: the container user 999 runs the binary.
+	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return dir

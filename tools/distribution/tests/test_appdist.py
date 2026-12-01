@@ -275,7 +275,7 @@ def test_appcast_entry_is_beta_with_phased_rollout(
 ) -> None:
     feed = dist.add_items(dist.new_appcast("ExampleChat", cfg), [_item(cfg, "0.1.0", b"n", ed)], ed)
     content = dist.verify_feed(cfg, feed)
-    root = ET.fromstring(content)  # noqa: S314
+    root = ET.fromstring(content)  # noqa: S314 - XML the code under test wrote
     item = root.find("channel/item")
     assert item is not None
     ns = {"sparkle": dist.SPARKLE_NS}
@@ -353,6 +353,7 @@ def test_promotion_starts_the_phased_rollout_at_the_promotion(
     # stayed in beta longer than the rollout would otherwise reach every stable user at once.
     feed = dist.add_items(dist.new_appcast("ExampleChat", cfg), [_item(cfg, "0.1.0", b"n", ed)], ed)
     promoted = dist.promote_appcast(feed, 1000, ed, now=datetime(2026, 11, 24, 9, 30, tzinfo=UTC))
+    # XML the code under test wrote.
     item = ET.fromstring(dist.feed_content(promoted)).find("channel/item")  # noqa: S314
     assert item is not None
     assert item.findtext("pubDate") == "Tue, 24 Nov 2026 09:30:00 +0000"
@@ -407,7 +408,7 @@ def test_appx_manifest(cfg: dict[str, Any]) -> None:
         url_scheme="chat-example",
         executable="client.exe",
     )
-    root = ET.fromstring(text)  # noqa: S314
+    root = ET.fromstring(text)  # noqa: S314 - XML the code under test wrote
     ns = {
         "m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
         "uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10",

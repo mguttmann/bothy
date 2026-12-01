@@ -80,7 +80,7 @@ func hexToken(n int) (string, error) {
 func startSeaweed(ctx context.Context) (*seaweedServer, error) {
 	_, self, _, _ := runtime.Caller(0)
 	pinFile := filepath.Join(filepath.Dir(self), "..", "..", "..", "files", "adapters", "s3", "seaweed_test.go")
-	src, err := os.ReadFile(pinFile) //nolint:gosec // G304: a fixed file of the repository
+	src, err := os.ReadFile(pinFile)
 	if err != nil {
 		return nil, err
 	}

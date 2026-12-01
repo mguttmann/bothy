@@ -155,6 +155,7 @@ Future<void> waitFor(
 /// A failure whose message also goes to the browser console, where the runner prints the
 /// lines that start with PATROL_LOG (patrol's own report of a web failure has no details).
 TestFailure _failure(String message) {
+  // The runner prints the PATROL_LOG lines of the browser console.
   // ignore: avoid_print
   print('PATROL_LOG ${jsonEncode({'type': 'e2e', 'message': message})}');
   return TestFailure(message);

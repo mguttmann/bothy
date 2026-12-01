@@ -51,7 +51,7 @@ func TestTypedCommandsInInteractiveShells(t *testing.T) {
 				continue
 			}
 			ctx, cancel := context.WithDeadline(context.Background(), testkit.Deadline())
-			cmd := exec.CommandContext(ctx, sh[0], sh[1:]...) //nolint:gosec // fixed shells of the test
+			cmd := exec.CommandContext(ctx, sh[0], sh[1:]...)
 			cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "TERM=dumb"}
 			cmd.Stdin = strings.NewReader(c.cmd + enter + "exit" + enter)
 			// The setsid child keeps the output open after the shell ended; stop reading then.

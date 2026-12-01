@@ -40,6 +40,7 @@ class _ShutdownGateway:
 def test_a_foreign_credential_during_shutdown_fails_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # A function binds as a method, the class would not.
     monkeypatch.setattr(scenarios._Run, "prepare", lambda run: _ShutdownGateway(run))  # noqa: PLW0108
     monkeypatch.setattr(scenarios._Run, "wait_ready", lambda self, gateway: None)
     monkeypatch.setattr(scenarios, "SETTLE_S", 0.0)

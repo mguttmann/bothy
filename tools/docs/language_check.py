@@ -25,7 +25,23 @@ tools/hooks/text_rules.py reports the latter.
 Not covered: a single German word without umlaut inside English text (a noun such as
 "Abschnitt"). Review and docs/glossary.md handle those.
 
-Usage: python tools/docs/language_check.py [--root DIR] [--allow FILE] [FILE...]
+With `--spec-refs` the gate also checks references into docs/spec, where German leftovers of
+the translation (D-W-94) hide as single words:
+
+- a path `spec/NN-name.md` names a file that exists in docs/spec;
+- a quoted label after a chapter reference of the form `spec/NN-name.md [section] "Label"` or
+  `NN section N.N "Label"` is a section number of chapter NN or text of that chapter (headings,
+  table cells and run-in labels count; case, backticks, asterisks and quotes are ignored);
+- no old name of the renames file (default tools/docs/spec-ref-renames.txt, lines `old => new`)
+  appears; `--fix` replaces each with its new name in place.
+
+Files excluded by the allow list or by a `path: <glob>` line of the renames file, and the
+renames file itself, are skipped (merged migrations cannot change, ruling logs and briefs record
+history). Not covered: a quoted label after a bare chapter number (`06 "Label"`), since bare
+numbers also name ADRs, tickets and sizes; the renames file holds the known ones.
+
+Usage: python tools/docs/language_check.py [--root DIR] [--allow FILE] [--spec-refs
+[--renames FILE] [--fix]] [FILE...]
 (exit 1 on a finding; without FILE arguments every tracked file of DIR is checked)
 """
 
@@ -42,6 +58,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ALLOW = REPO / "tools" / "docs" / "language-allow.txt"
+DEFAULT_RENAMES = REPO / "tools" / "docs" / "spec-ref-renames.txt"
 WINDOW = 12
 MIN_HITS = 4
 _BINARY_PROBE = 8192
@@ -168,6 +185,112 @@ def check_file(path: Path, allow: AllowList) -> list[str]:
     return [f"{path}:{line}: {message}" for line, message in check_text(text, allow.words)]
 
 
+@dataclass(frozen=True)
+class Renames:
+    """Old spec references with their new form, and path globs the reference check skips."""
+
+    paths: tuple[str, ...]
+    pairs: tuple[tuple[str, str], ...]
+
+    def excludes(self, name: str) -> bool:
+        """Return True if the repository-relative path `name` matches an excluded glob."""
+        return any(fnmatch.fnmatchcase(name, glob) for glob in self.paths)
+
+
+def load_renames(path: Path) -> Renames:
+    """Read a renames file: `path: <glob>` lines, `old => new` lines, `#` comments, blanks."""
+    paths: list[str] = []
+    pairs: list[tuple[str, str]] = []
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("path:"):
+            paths.append(line.removeprefix("path:").strip())
+            continue
+        old, sep, new = line.partition(" => ")
+        if not sep or not old.strip() or not new.strip():
+            raise ValueError(f"{path}:{number}: expected `old => new` or `path: <glob>`")
+        pairs.append((old.strip(), new.strip()))
+    # Longest first, so that a longer old name wins over a shorter one inside it.
+    return Renames(tuple(paths), tuple(sorted(pairs, key=lambda p: -len(p[0]))))
+
+
+_SPEC_PATH = re.compile(r"\bspec/(?P<name>(?P<nn>\d\d)-[a-z0-9-]+\.md)")
+_CITED_LABEL = re.compile(
+    r"(?:\bspec/(?P<file>\d\d)-[a-z0-9-]+\.md|\b(?P<chapter>\d\d) section)"
+    r"(?:,? (?:section|sections|item|rule|row|table))?"
+    r"(?:,? \d+(?:\.\d+)*)?"
+    r"(?:,? (?:item|rule|row|table|column|point)(?: \d+)?)?"
+    r',? \(?"(?P<label>[^"\n]{2,80})"'
+)
+_SECTION = re.compile(r"(?m)^#{1,6}\s+(\d+(?:\.\d+)*)\.?\s")
+
+
+def _norm(text: str) -> str:
+    """Lower case without backticks, asterisks and quotes, with single spaces."""
+    text = re.sub(r"[`*\"]", "", text).lower()
+    return re.sub(r"\s+", " ", text).strip()
+
+
+@dataclass(frozen=True)
+class SpecIndex:
+    """File names, section numbers and normalized text of the chapters of docs/spec."""
+
+    names: frozenset[str]
+    sections: dict[str, frozenset[str]]
+    texts: dict[str, str]
+
+    @classmethod
+    def load(cls, spec_dir: Path) -> SpecIndex:
+        """Index the chapters `NN-name.md` of `spec_dir`."""
+        names: set[str] = set()
+        sections: dict[str, frozenset[str]] = {}
+        texts: dict[str, str] = {}
+        for path in sorted(spec_dir.glob("[0-9][0-9]-*.md")):
+            text = path.read_text(encoding="utf-8")
+            names.add(path.name)
+            sections[path.name[:2]] = frozenset(_SECTION.findall(text))
+            texts[path.name[:2]] = _norm(text)
+        return cls(frozenset(names), sections, texts)
+
+    def resolves(self, chapter: str, label: str) -> bool:
+        """Return True if `label` is a section number or text of chapter `chapter`."""
+        if chapter not in self.texts:
+            return True  # no chapter of that number: not a reference this check knows
+        bare = label.strip().rstrip(".")
+        if bare in self.sections[chapter]:
+            return True
+        wanted = _norm(re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", label.strip())).strip(" .:,")
+        return bool(wanted) and wanted in self.texts[chapter]
+
+
+def check_spec_refs(text: str, index: SpecIndex, renames: Renames) -> list[tuple[int, str]]:
+    """Return (line, message) for missing spec files, unresolved labels and old names."""
+    found: list[tuple[int, str]] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        for match in _SPEC_PATH.finditer(line):
+            if match.group("name") not in index.names:
+                found.append((number, f"docs/spec has no file {match.group('name')!r}"))
+        for match in _CITED_LABEL.finditer(line):
+            chapter = match.group("file") or match.group("chapter")
+            if not index.resolves(chapter, match.group("label")):
+                found.append(
+                    (number, f"chapter {chapter} has no section or text {match.group('label')!r}")
+                )
+        for old, new in renames.pairs:
+            if old in line:
+                found.append((number, f"old spec reference {old!r}, write {new!r}"))
+    return found
+
+
+def fix_spec_refs(text: str, renames: Renames) -> str:
+    """Return `text` with every old name of `renames` replaced by its new name."""
+    for old, new in renames.pairs:
+        text = text.replace(old, new)
+    return text
+
+
 def tracked_files(root: Path) -> list[str]:
     """Return the tracked files of the repository at `root`, relative to it."""
     out = subprocess.run(
@@ -176,14 +299,40 @@ def tracked_files(root: Path) -> list[str]:
     return [p for p in out.decode("utf-8").split("\0") if p]
 
 
+def _spec_ref_problems(
+    path: Path, rel: str, index: SpecIndex, renames: Renames, *, fix: bool
+) -> list[str]:
+    """Return the spec reference findings of one file; with `fix` first apply the renames."""
+    data = path.read_bytes()
+    if b"\x00" in data[:_BINARY_PROBE]:
+        return []
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    if fix:
+        fixed = fix_spec_refs(text, renames)
+        if fixed != text:
+            path.write_bytes(fixed.encode("utf-8"))
+            text = fixed
+    return [f"{rel}:{line}: {message}" for line, message in check_spec_refs(text, index, renames)]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Check the given or all tracked files; returns 1 if German text was found."""
     parser = argparse.ArgumentParser(description="Fail on German text in tracked files.")
     parser.add_argument("--root", type=Path, default=REPO)
     parser.add_argument("--allow", type=Path, default=DEFAULT_ALLOW)
+    parser.add_argument("--spec-refs", action="store_true", help="also check spec references")
+    parser.add_argument("--renames", type=Path, default=DEFAULT_RENAMES)
+    parser.add_argument("--fix", action="store_true", help="replace old spec references")
     parser.add_argument("files", nargs="*")
     args = parser.parse_args(argv)
+    if args.fix and not args.spec_refs:
+        parser.error("--fix needs --spec-refs")
     allow = load_allow_list(args.allow)
+    renames = load_renames(args.renames) if args.spec_refs else None
+    index = SpecIndex.load(args.root / "docs" / "spec") if args.spec_refs else None
     names = args.files or tracked_files(args.root)
     problems: list[str] = []
     for name in names:
@@ -194,6 +343,11 @@ def main(argv: list[str] | None = None) -> int:
         problems += [
             p.replace(f"{path}:", f"{rel.as_posix()}:", 1) for p in check_file(path, allow)
         ]
+        if renames is None or index is None or renames.excludes(rel.as_posix()):
+            continue
+        if path.resolve() == args.renames.resolve():
+            continue  # the renames file names every old form on purpose
+        problems += _spec_ref_problems(path, rel.as_posix(), index, renames, fix=args.fix)
     for problem in problems:
         print(f"language: {problem}", file=sys.stderr)
     return 1 if problems else 0

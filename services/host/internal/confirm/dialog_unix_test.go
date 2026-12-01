@@ -15,7 +15,7 @@ func TestToolExists(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "exe")
 	plain := filepath.Join(dir, "plain")
-	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // an executable test double
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(plain, []byte("x"), 0o600); err != nil {

@@ -182,6 +182,7 @@ def _install(bridge: _Bridge, args: argparse.Namespace) -> list[str]:
         if args.dpop_key_file is None:
             raise InstallError("--create-dpop-key needs --dpop-key-file")
         if not args.dpop_key_file.exists():
+            # Only the key option needs the SDK.
             from bothy_sdk.auth import FileDpopKey  # noqa: PLC0415
 
             FileDpopKey.generate(args.dpop_key_file)

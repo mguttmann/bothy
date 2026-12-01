@@ -186,6 +186,12 @@ linters:
       # them and that secret values stay redacted (docs/DECISIONS.md M1-10).
       - path: _test\.go$
         linters: [sloglint]
+      # Like the analysis (sonar.test.inclusions: *_test.go, test/, perf/; testdata/ is not
+      # analyzed), gosec checks product code only: tests read fixture paths, start fixed
+      # commands and hold fake credentials on purpose, and an inline exemption for each
+      # buried the exemptions of product code (audit finding config-devex-13).
+      - path: (_test\.go$|^test/|^perf/|(^|/)testdata/)
+        linters: [gosec]
       # Generated code, which sonar.exclusions leaves out of the analysis as well (M1-05/7);
       # tools/ci/tests/test_server_lint_config.py holds both lists together. A directory named
       # gen is not generated: the route generator in api/routes/gen is hand-written and checked

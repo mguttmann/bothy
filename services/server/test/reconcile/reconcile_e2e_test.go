@@ -79,7 +79,7 @@ wrkspc_01e2ew2 = ["` + e.runner.PrincipalID + `"]
 	defer cancel()
 	// --quiet keeps uv's own warnings (for example about VIRTUAL_ENV or hardlinks) off stderr,
 	// which must carry only the app's JSON log lines.
-	cmd := exec.CommandContext(ctx, uv, "--quiet", "run", "--directory", filepath.Join(repoRoot(t), "plugins", "cost-reconciler"), "--locked", "python", "-m", //nolint:gosec // G204: uv from PATH and paths of the test
+	cmd := exec.CommandContext(ctx, uv, "--quiet", "run", "--directory", filepath.Join(repoRoot(t), "plugins", "cost-reconciler"), "--locked", "python", "-m",
 		"cost_reconciler", "--config", config, "--once")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

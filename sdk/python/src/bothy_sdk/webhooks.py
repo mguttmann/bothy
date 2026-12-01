@@ -282,7 +282,7 @@ def _ed25519_matches(keys: Sequence[Ed25519PublicKey], content: bytes, signature
 
 
 def _without_null_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    # As the REST tolerance layer (docs/spec/06-api.md 2 "Kein null"): a member whose value is
+    # As the REST tolerance layer (docs/spec/06-api.md 2 "No `null`"): a member whose value is
     # null is dropped (after the last of duplicate names won); null items of an array stay.
     return {k: v for k, v in dict(pairs).items() if v is not None}
 

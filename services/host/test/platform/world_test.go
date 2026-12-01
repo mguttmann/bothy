@@ -71,7 +71,7 @@ const (
 )
 
 // apiKeyCanary is the content of claude_api_key; only its SHA-256 may reach the start log.
-const apiKeyCanary = "EXAMPLE-API-KEY-CANARY-3b1d" //nolint:gosec // G101: a canary of the test, no credential
+const apiKeyCanary = "EXAMPLE-API-KEY-CANARY-3b1d"
 
 // world is one installed and paired host service with the fake server.
 type world struct {
@@ -541,7 +541,7 @@ func fakeClaude(t *testing.T) string {
 func startLogPath() string { return filepath.Join(fakeDir(), "claude-starts.log") }
 
 func buildFake() error {
-	if err := os.MkdirAll(fakeDir(), 0o755); err != nil { //nolint:gosec // G301: every session user runs the programs in it
+	if err := os.MkdirAll(fakeDir(), 0o755); err != nil {
 		return err
 	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
@@ -550,7 +550,7 @@ func buildFake() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*testkit.Patience)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "build", "-ldflags", "-X 'main.startLog="+startLogPath()+"'", //nolint:gosec // the build of the suite
+	cmd := exec.CommandContext(ctx, "go", "build", "-ldflags", "-X 'main.startLog="+startLogPath()+"'",
 		"-o", filepath.Join(fakeDir(), exeName("claude")), "./testdata/fakeclaude")
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -693,7 +693,7 @@ func noCanaryIn(t *testing.T, w *world, dir, canary string) {
 		if err != nil || d.IsDir() {
 			return nil
 		}
-		if b, err := os.ReadFile(p); err == nil && bytes.Contains(b, []byte(canary)) { //nolint:gosec // G304: the files of the state directory
+		if b, err := os.ReadFile(p); err == nil && bytes.Contains(b, []byte(canary)) {
 			t.Errorf("the canary is in the state directory (file %s)", d.Name())
 		}
 		return nil

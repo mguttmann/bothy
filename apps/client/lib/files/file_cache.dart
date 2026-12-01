@@ -30,8 +30,7 @@ import 'package:sync_engine/sync_engine.dart';
 /// ```
 final class FileCache implements FileCacheEraser {
   /// Creates the cache on [db] with the bytes below [root].
-  FileCache({required LocalDatabase db, required this.root})
-    : _db = db; // ignore: prefer_initializing_formals
+  FileCache({required this._db, required this.root});
 
   final LocalDatabase _db;
 

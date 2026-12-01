@@ -70,7 +70,7 @@ func NewGroup(id ids.ID, name, description string, limits GroupLimits, by ids.ID
 }
 
 // NewClaimGroup returns a new group whose members follow the group claim externalRef of the OIDC
-// provider providerID (docs/spec/08-identitaet.md section 3.4; the claim sync is M1-42). Name and
+// provider providerID (docs/spec/08-identity.md section 3.4; the claim sync is M1-42). Name and
 // description are checked as in NewGroup; the claim value must not be blank and is free of
 // control and bidi characters. Whether the provider exists is held by the foreign key
 // groups_provider_id_fkey.

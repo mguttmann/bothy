@@ -17,7 +17,7 @@ import (
 )
 
 // TestMigrations_ImporterTables holds import_sources and import_items against
-// docs/spec/03-datenmodell.md section 4.11 column by column, with the checks, the keys, the
+// docs/spec/03-data-model.md section 4.11 column by column, with the checks, the keys, the
 // indexes and the validated foreign key messages.import_item_id (M8-03).
 func TestMigrations_ImporterTables(t *testing.T) {
 	t.Parallel()

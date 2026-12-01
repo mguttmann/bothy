@@ -31,8 +31,8 @@ func TestStandardBuildWithoutCgo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no go binary in PATH: %v", err)
 	}
-	t.Setenv("CGO_ENABLED", "1")                                                          // the command inherits the environment of the test
-	cmd := exec.CommandContext(t.Context(), goBin, "list", "-deps", "-json", buildTarget) //nolint:gosec // G204: the go binary from PATH with fixed arguments
+	t.Setenv("CGO_ENABLED", "1") // the command inherits the environment of the test
+	cmd := exec.CommandContext(t.Context(), goBin, "list", "-deps", "-json", buildTarget)
 	cmd.Dir = moduleRoot(t)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

@@ -336,7 +336,7 @@ func (w *instance) metricValue(name string, attrs map[string]string) (float64, e
 	if err := w.env.Stack.CopyFrom(w.ctx, "otel-collector", "/var/lib/otelcol-smoke/metrics.jsonl", dst); err != nil {
 		return 0, nil //nolint:nilerr // before the first export the file does not exist: the value is 0
 	}
-	b, err := os.ReadFile(dst) //nolint:gosec // G304: a file of the test's temp dir
+	b, err := os.ReadFile(dst)
 	if err != nil {
 		return 0, err
 	}

@@ -100,7 +100,7 @@ func (l *Lifecycle) read(ctx context.Context, work func(context.Context) error) 
 	return l.d.People.d.UoW.Do(ctx, work)
 }
 
-// noChange are the attributes of a call without effect (06 section 2 "Ohne Wirkung").
+// noChange are the attributes of a call without effect (06 section 2 "No effect").
 func noChange(attrs auditing.Attrs) auditing.Attrs {
 	attrs[attrNoChange] = auditing.Bool(true)
 	return attrs

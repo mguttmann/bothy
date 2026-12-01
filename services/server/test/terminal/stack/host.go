@@ -66,7 +66,7 @@ func BuildHostBinaries(ctx context.Context, root, dir, arch string) (Binaries, e
 
 // goBuild runs go with args in dir with CGO_ENABLED=0 and GOTOOLCHAIN=local plus env.
 func goBuild(ctx context.Context, dir string, env []string, args ...string) error {
-	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // G204: fixed program, arguments of the suite
+	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), "CGO_ENABLED=0", "GOTOOLCHAIN=local"), env...) //nolint:forbidigo // go needs PATH, HOME and the caches of the machine
 	out, err := cmd.CombinedOutput()

@@ -793,7 +793,7 @@ func (g *gen) ops(st domain.DocumentState) []domain.RawOp {
 func TestNormalizedOpsApplyToBase(t *testing.T) {
 	t.Parallel()
 	for seed := uint64(1); seed <= 6; seed++ {
-		g := &gen{r: rand.New(rand.NewPCG(seed, seed*7919)), next: 300} //nolint:gosec // a fixed seed makes the property test reproducible
+		g := &gen{r: rand.New(rand.NewPCG(seed, seed*7919)), next: 300}
 		applied, summarized, multi := 0, 0, 0
 		const rounds = 400
 		for i := 0; i < rounds; i++ {

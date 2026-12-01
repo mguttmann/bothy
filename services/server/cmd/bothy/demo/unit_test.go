@@ -109,11 +109,11 @@ func TestDataSetReferences(t *testing.T) {
 // duration are errors before any connection.
 func TestLoadRefusesSchemaErrors(t *testing.T) {
 	t.Parallel()
-	schema, err := os.ReadFile(filepath.Join(repoData, SchemaFile)) //nolint:gosec // G304: the data set of the repository
+	schema, err := os.ReadFile(filepath.Join(repoData, SchemaFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(repoData, DataFile)) //nolint:gosec // G304: the data set of the repository
+	data, err := os.ReadFile(filepath.Join(repoData, DataFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestLoadRefusesSchemaErrors(t *testing.T) {
 		"no yaml":        "version: [",
 	} {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, SchemaFile), schema, 0o600); err != nil { //nolint:gosec // G703: a file of t.TempDir
+		if err := os.WriteFile(filepath.Join(dir, SchemaFile), schema, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, DataFile), []byte(text), 0o600); err != nil {
@@ -235,7 +235,7 @@ func TestSessionRetries(t *testing.T) {
 func TestExchangeFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o755); err != nil { //nolint:gosec // G302: the test needs an open directory
+	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkExchangeDir(dir); err == nil {
@@ -247,7 +247,7 @@ func TestExchangeFiles(t *testing.T) {
 	if err := writePrivate(filepath.Join(dir, "missing"), AgentsFile, AgentsDoc{}); err == nil {
 		t.Fatal("a write into a missing directory succeeded")
 	}
-	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: the mode the exchange directory needs
+	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkExchangeDir(dir); err != nil {

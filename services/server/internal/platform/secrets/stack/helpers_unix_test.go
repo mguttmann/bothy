@@ -42,7 +42,7 @@ func dirs(t *testing.T) (target, source string) {
 	t.Cleanup(func() {
 		_ = filepath.WalkDir(target, func(path string, d fs.DirEntry, err error) error {
 			if err == nil && d.IsDir() {
-				_ = os.Chmod(path, 0o700) //nolint:gosec // G302: a directory needs the x bit to be emptied.
+				_ = os.Chmod(path, 0o700)
 			}
 			return nil
 		})

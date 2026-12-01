@@ -129,7 +129,7 @@ func TestRunSessionsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := strings.Replace(string(b), "host_service:\n", "host_service:\n  require_local_confirm: true\n", 1)
-	if err := os.WriteFile(f.cfg, []byte(cfg), 0o600); err != nil { //nolint:gosec // the configuration file of the fake in the test folder
+	if err := os.WriteFile(f.cfg, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	code, stderr := runEnded(t, "--config", f.cfg)

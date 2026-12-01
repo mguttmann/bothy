@@ -19,11 +19,11 @@ func TestRun_WritesBothFiles(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	for path, golden := range map[string]string{ids: "valid.ids.golden", domain: "valid.domain.golden"} {
-		got, err := os.ReadFile(path) //nolint:gosec // G304: a file this test wrote
+		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, err := os.ReadFile(filepath.Join("internal", "gen", "testdata", golden)) //nolint:gosec // G304: golden file
+		want, err := os.ReadFile(filepath.Join("internal", "gen", "testdata", golden))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +116,7 @@ func TestRun_SecondRenameFailsRestoresFirst(t *testing.T) {
 	if code := run([]string{"-catalog", "internal/gen/testdata/valid.yaml", "-ids", ids, "-domain", domain}, &stdout, &stderr); code != exitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	got, err := os.ReadFile(ids) //nolint:gosec // G304: a file this test wrote
+	got, err := os.ReadFile(ids)
 	if err != nil || string(got) != "old" {
 		t.Fatalf("ids file = %q, %v; want the previous content", got, err)
 	}

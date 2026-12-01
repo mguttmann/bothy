@@ -134,7 +134,7 @@ func m4a(timescale, duration uint32) []byte {
 // box builds an ISO BMFF box with a 32-bit size around the joined payload.
 func box(typ string, payload ...[]byte) []byte {
 	body := bytes.Join(payload, nil)
-	return slices.Concat(be32(uint32(8+len(body))), []byte(typ), body) //nolint:gosec // G115: fixture boxes are a few hundred bytes.
+	return slices.Concat(be32(uint32(8+len(body))), []byte(typ), body)
 }
 
 // fullBox builds a full box of version 0 with zero flags.

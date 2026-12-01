@@ -109,7 +109,6 @@ func path(c *harness.Client) string { return "/agents/" + c.PrincipalID + "/defi
 // definition is an AgentDefinition body with the canary in the instructions, a skill body and a
 // header value.
 func definition(text string, servers ...map[string]any) map[string]any {
-	//nolint:gosec // G101: a secret_ref names a variable, no credential
 	srv := []any{map[string]any{"name": "docs", "transport": "http", "url": "https://mcp.example.com/v1",
 		"headers": []any{map[string]any{"name": "X-Team", "value": "team " + canary}, map[string]any{"name": "Authorization", "secret_ref": "env:DOCS_TOKEN"}}}}
 	for _, s := range servers {

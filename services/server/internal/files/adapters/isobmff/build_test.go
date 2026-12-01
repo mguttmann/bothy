@@ -24,7 +24,7 @@ var rotate270 = [9]uint32{0, fixedMinusOne, 0, fixedOne, 0, 0, 0, 0, 0x40000000}
 
 // u32 converts the length of a test box, which is a few hundred bytes at most.
 func u32(n int) uint32 {
-	return uint32(n) //nolint:gosec // G115: test boxes are far below 4 GiB.
+	return uint32(n)
 }
 
 // be32 returns v as 4 big-endian bytes.

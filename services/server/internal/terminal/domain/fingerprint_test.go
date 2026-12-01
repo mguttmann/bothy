@@ -34,7 +34,7 @@ type fingerprintVectors struct {
 // readVectors reads a vector file of the form of services/host/testdata/noise/fingerprint.json.
 func readVectors(t *testing.T, path string) fingerprintVectors {
 	t.Helper()
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: a test data path of this package
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

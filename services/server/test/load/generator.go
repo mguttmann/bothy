@@ -56,7 +56,7 @@ var words = strings.Fields(`the a team plan build test check deploy release note
 // step and i.
 func (g Generator) Content(step, i int) string {
 	// #nosec G404 -- a seeded, reproducible load generator, not a secret
-	r := rand.New(rand.NewPCG(g.seed, uint64(step)<<32|uint64(uint32(i)))) //nolint:gosec // G115: the bit pattern only seeds the generator
+	r := rand.New(rand.NewPCG(g.seed, uint64(step)<<32|uint64(uint32(i))))
 	n := MinContentRunes + r.IntN(MaxContentRunes-MinContentRunes+1)
 	var b strings.Builder
 	for b.Len() < n {

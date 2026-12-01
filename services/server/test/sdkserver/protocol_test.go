@@ -147,7 +147,7 @@ type child struct {
 func startProgram(t *testing.T) *child {
 	t.Helper()
 	// os.Args[0] is this test binary; the program is its test TestSDKServer.
-	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "-test.run", "^TestSDKServer$") //nolint:gosec // G204: the own test binary with fixed arguments
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "-test.run", "^TestSDKServer$")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

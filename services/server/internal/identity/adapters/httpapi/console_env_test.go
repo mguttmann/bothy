@@ -25,7 +25,7 @@ import (
 const (
 	consoleSessionPath   = "/api/v1/console/session"
 	consoleViewAsPath    = "/api/v1/console/session/view-as"
-	stepUpPasswordPath   = "/api/v1/auth/step-up/password" //nolint:gosec // G101: an API path, no secret
+	stepUpPasswordPath   = "/api/v1/auth/step-up/password"
 	stepUpOIDCPath       = "/api/v1/auth/step-up/oidc"
 	stepUpOIDCDonePath   = "/api/v1/auth/step-up/oidc/complete"
 	logoutPath           = "/api/v1/auth/logout"

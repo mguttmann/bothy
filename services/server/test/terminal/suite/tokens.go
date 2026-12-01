@@ -91,7 +91,7 @@ func (w *instance) activeTerminalKey() (string, ed25519.PrivateKey, error) {
 	if err := w.env.Stack.CopyFrom(w.ctx, "api", "/var/lib/bothy/signing-keys/terminal-"+kid+".pem", dst); err != nil {
 		return "", nil, err
 	}
-	b, err := os.ReadFile(dst) //nolint:gosec // G304: the copied key file in the test's temp dir
+	b, err := os.ReadFile(dst)
 	if err != nil {
 		return "", nil, err
 	}

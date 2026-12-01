@@ -24,7 +24,7 @@ func TestEndingSQLOnlyInEndSessions(t *testing.T) {
 	}
 	var got []string
 	for _, f := range files {
-		b, err := os.ReadFile(f) //nolint:gosec // G304: the query files of the package, found by the glob above
+		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}

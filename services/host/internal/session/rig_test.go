@@ -420,7 +420,7 @@ func (r *rig) startHelper() {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	cmd := exec.CommandContext(context.WithoutCancel(r.ctx), exe, helperMarker, r.sock, r.home, r.starts, r.startDelay.String()) //nolint:gosec // the test binary itself
+	cmd := exec.CommandContext(context.WithoutCancel(r.ctx), exe, helperMarker, r.sock, r.home, r.starts, r.startDelay.String())
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

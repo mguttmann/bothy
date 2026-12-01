@@ -66,7 +66,7 @@ type check struct {
 
 var (
 	chapterPattern = regexp.MustCompile(`^[0-9]{2}-[a-z0-9-]+\.md$`)
-	// placeholderPattern finds <other.key> in a secret_ref default (16 "Secret-Provider": the
+	// placeholderPattern finds <other.key> in a secret_ref default (16 "Secret provider": the
 	// default reference is file:<secrets.dir>/<name>).
 	placeholderPattern = regexp.MustCompile(`<([^<>]*)>`)
 )

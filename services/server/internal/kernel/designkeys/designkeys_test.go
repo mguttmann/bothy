@@ -35,7 +35,7 @@ func TestAccentColorsMatchADR0044(t *testing.T) {
 	}
 	// The list in 01 section 12 and in ADR 0044 names exactly these keys.
 	for _, doc := range []string{"docs/spec/01-product.md", "docs/adr/0044-working-name-and-branding-as-configuration.md"} {
-		b, err := os.ReadFile(root + doc) //nolint:gosec // G304: a fixed path below the repository root, not input.
+		b, err := os.ReadFile(root + doc)
 		if err != nil {
 			t.Fatal(err)
 		}
