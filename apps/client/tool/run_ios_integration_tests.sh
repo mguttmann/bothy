@@ -30,7 +30,10 @@ xcrun simctl bootstatus "$udid" -b >/dev/null
 # CLIENT_VOICE_REAL_RECORDER is set (the audio input of a hosted runner is not dependable) and
 # the microphone is allowed before the run, since no test can answer the system dialog;
 # otherwise the test prints its SKIP line and uses the fake recorder.
-bundle=$(sed -n 's/^BRANDING_BUNDLE_ID *= *//p' ios/Runner/Configs/Branding.xcconfig)
+# The branding of the build: the generated file of tool/branding_defines.dart, else the default.
+xcconfig=build/branding/ios/Branding.xcconfig
+[ -f "$xcconfig" ] || xcconfig=ios/Runner/Configs/Branding.xcconfig
+bundle=$(sed -n 's/^BRANDING_BUNDLE_ID *= *//p' "$xcconfig")
 if [ -n "$bundle" ]; then
   xcrun simctl privacy "$udid" grant microphone "$bundle" ||
     echo "client ios-simulator: the microphone could not be granted to $bundle before the run"
