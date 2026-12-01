@@ -16,7 +16,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg/pgtest"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // env is one test database with the repository, a unit of work and the owner pool for fixtures.
@@ -136,7 +137,7 @@ func TestRepository_InsertAndActiveRun(t *testing.T) {
 	row := e.insert(t, n, true)
 	want := app.RunRow{
 		ID: n.ID, ThreadID: w.thread, AgentID: w.robin, TriggerKind: "message", TriggeringMessageID: w.msg,
-		TriggeredBy: w.alex, State: domain.StateQueued, Version: 1, BillingModeExpected: "organization",
+		TriggeredBy: w.alex, State: lifecycle.StateQueued, Version: 1, BillingModeExpected: "organization",
 		InvocationJTI: n.InvocationJTI, BillingEvidence: []byte("{}"), Plan: []byte("{}"), Metrics: []byte("{}"), Currency: "USD",
 		CostIsEstimate: true,
 		QueuedAt:       queued.Truncate(time.Microsecond),
@@ -163,7 +164,7 @@ func TestRepository_InsertAndActiveRun(t *testing.T) {
 	if second.ID != (ids.ID{}) {
 		t.Errorf("a refused insert returned row %v", second.ID)
 	}
-	e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateQueued, Version: 1, To: domain.StateCancelled,
+	e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateCancelled,
 		Reason: "user_cancelled", At: queued.Add(time.Minute)}, true)
 	if _, found, err := e.repo.ActiveRunOfThread(ctx, w.thread); err != nil || found {
 		t.Errorf("ActiveRunOfThread after the end state: found %v, %v", found, err)
@@ -183,31 +184,31 @@ func TestRepository_TransitionCompareAndSwap(t *testing.T) {
 	n := newRun(w, w.thread, w.robin, t0)
 	e.insert(t, n, true)
 
-	stale := e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateQueued, Version: 2, To: domain.StateRunning, At: t0}, false)
-	wrongFrom := e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateRunning, Version: 1, To: domain.StateCompleted, At: t0}, false)
-	missing := e.transition(t, app.TransitionWrite{ID: ids.New(), From: domain.StateQueued, Version: 1, To: domain.StateRunning, At: t0}, false)
+	stale := e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateQueued, Version: 2, To: lifecycle.StateRunning, At: t0}, false)
+	wrongFrom := e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateRunning, Version: 1, To: lifecycle.StateCompleted, At: t0}, false)
+	missing := e.transition(t, app.TransitionWrite{ID: ids.New(), From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, At: t0}, false)
 	if stale.ID != (ids.ID{}) || wrongFrom.ID != (ids.ID{}) || missing.ID != (ids.ID{}) {
 		t.Error("a refused transition returned a row")
 	}
 	row, _, err := e.repo.Run(ctx, n.ID)
-	if err != nil || row.State != domain.StateQueued || row.Version != 1 || !row.StartedAt.IsZero() {
+	if err != nil || row.State != lifecycle.StateQueued || row.Version != 1 || !row.StartedAt.IsZero() {
 		t.Fatalf("row after refused transitions: %+v, %v", row, err)
 	}
 
 	start := t0.Add(1500 * time.Millisecond)
-	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateQueued, Version: 1, To: domain.StateRunning, At: start}, true)
-	if row.State != domain.StateRunning || row.Version != 2 || !row.StartedAt.Equal(start) || row.StateReason != "" || row.HasDuration {
+	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, At: start}, true)
+	if row.State != lifecycle.StateRunning || row.Version != 2 || !row.StartedAt.Equal(start) || row.StateReason != "" || row.HasDuration {
 		t.Errorf("after start: %+v", row)
 	}
-	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateRunning, Version: 2, To: domain.StateWaitingInput, At: start.Add(time.Second)}, true)
-	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateWaitingInput, Version: 3, To: domain.StateRunning, At: start.Add(time.Minute)}, true)
+	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateRunning, Version: 2, To: lifecycle.StateWaitingInput, At: start.Add(time.Second)}, true)
+	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateWaitingInput, Version: 3, To: lifecycle.StateRunning, At: start.Add(time.Minute)}, true)
 	if !row.StartedAt.Equal(start) || row.Version != 4 {
 		t.Errorf("waiting_input -> running moved started_at to %v (version %d), want %v", row.StartedAt, row.Version, start)
 	}
 	end := start.Add(2*time.Minute + 250*time.Millisecond)
-	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateRunning, Version: 4, To: domain.StateFailed,
+	row = e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateRunning, Version: 4, To: lifecycle.StateFailed,
 		Reason: "runtime_error", At: end}, true)
-	if row.State != domain.StateFailed || row.StateReason != "runtime_error" || row.Version != 5 || !row.FinishedAt.Equal(end) ||
+	if row.State != lifecycle.StateFailed || row.StateReason != "runtime_error" || row.Version != 5 || !row.FinishedAt.Equal(end) ||
 		!row.HasDuration || row.DurationMS != 120250 {
 		t.Errorf("after failed: %+v", row)
 	}
@@ -215,7 +216,7 @@ func TestRepository_TransitionCompareAndSwap(t *testing.T) {
 	// A run that never started ends without a duration.
 	q := newRun(w, w.other, w.sam, t0)
 	e.insert(t, q, true)
-	row = e.transition(t, app.TransitionWrite{ID: q.ID, From: domain.StateQueued, Version: 1, To: domain.StateCancelled,
+	row = e.transition(t, app.TransitionWrite{ID: q.ID, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateCancelled,
 		Reason: "user_cancelled", At: end}, true)
 	if !row.FinishedAt.Equal(end) || row.HasDuration || !row.StartedAt.IsZero() {
 		t.Errorf("cancelled before start: %+v", row)
@@ -318,7 +319,7 @@ func TestRepository_ListsAndCounts(t *testing.T) {
 		e.insert(t, n, true)
 		history = append(history, n)
 		if i < 3 {
-			e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateQueued, Version: 1, To: domain.StateCancelled,
+			e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateCancelled,
 				Reason: "user_cancelled", At: at.Add(time.Second)}, true)
 		}
 	}
@@ -354,7 +355,7 @@ func TestRepository_ListsAndCounts(t *testing.T) {
 	// Active runs: the active run of w.thread (Robin, queued) and one of w.other (Sam, running).
 	sam := newRun(w, w.other, w.sam, t0.Add(2*time.Minute))
 	e.insert(t, sam, true)
-	e.transition(t, app.TransitionWrite{ID: sam.ID, From: domain.StateQueued, Version: 1, To: domain.StateRunning, At: t0.Add(150 * time.Second)}, true)
+	e.transition(t, app.TransitionWrite{ID: sam.ID, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, At: t0.Add(150 * time.Second)}, true)
 
 	first, err := e.repo.ActiveRuns(ctx, app.ActiveRunsRead{Limit: 1})
 	if err != nil || len(first) != 1 || first[0].ID != history[3].ID {
@@ -381,8 +382,8 @@ func TestRepository_ListsAndCounts(t *testing.T) {
 	}
 	slices.SortFunc(counts, func(x, y app.ActiveCount) int { return compareID(x.AgentID, y.AgentID) })
 	want := []app.ActiveCount{
-		{AgentID: w.robin, State: domain.StateQueued, Count: 1},
-		{AgentID: w.sam, State: domain.StateRunning, Count: 1},
+		{AgentID: w.robin, State: lifecycle.StateQueued, Count: 1},
+		{AgentID: w.sam, State: lifecycle.StateRunning, Count: 1},
 	}
 	slices.SortFunc(want, func(x, y app.ActiveCount) int { return compareID(x.AgentID, y.AgentID) })
 	if !reflect.DeepEqual(counts, want) {
@@ -417,19 +418,19 @@ func TestRepository_RunBinding(t *testing.T) {
 	e.insert(t, n, true)
 
 	got, found, err := e.repo.RunBinding(ctx, n.ID)
-	want := domain.RunBinding{ID: n.ID, AgentID: w.robin, TriggeredBy: w.alex, ThreadID: w.thread, State: string(domain.StateQueued)}
+	want := token.RunBinding{ID: n.ID, AgentID: w.robin, TriggeredBy: w.alex, ThreadID: w.thread, State: string(lifecycle.StateQueued)}
 	if err != nil || !found || got != want {
 		t.Fatalf("RunBinding = %+v, %v, %v; want %+v", got, found, err, want)
 	}
-	e.transition(t, app.TransitionWrite{ID: n.ID, From: domain.StateQueued, Version: 1, To: domain.StateCancelled,
+	e.transition(t, app.TransitionWrite{ID: n.ID, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateCancelled,
 		Reason: "user_cancelled", At: t0.Add(time.Second)}, true)
 	got, found, err = e.repo.RunBinding(ctx, n.ID)
-	want.State = string(domain.StateCancelled)
+	want.State = string(lifecycle.StateCancelled)
 	if err != nil || !found || got != want {
 		t.Errorf("RunBinding after the end = %+v, %v, %v; want %+v", got, found, err, want)
 	}
 	got, found, err = e.repo.RunBinding(ctx, ids.New())
-	if err != nil || found || got != (domain.RunBinding{}) {
+	if err != nil || found || got != (token.RunBinding{}) {
 		t.Errorf("RunBinding of an unknown run = %+v, %v, %v; want not found", got, found, err)
 	}
 }

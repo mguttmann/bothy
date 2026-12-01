@@ -9,7 +9,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // TestFollowups_Errors (M2-11): the writing follow-up methods refuse to run outside a unit of
@@ -31,7 +31,7 @@ func TestFollowups_Errors(t *testing.T) {
 			return err
 		},
 		"SetFollowupStates": func(ctx context.Context) error {
-			return e.repo.SetFollowupStates(ctx, run, list, domain.FollowupDelivered, time.Now())
+			return e.repo.SetFollowupStates(ctx, run, list, lifecycle.FollowupDelivered, time.Now())
 		},
 		"MoveFollowups": func(ctx context.Context) error { return e.repo.MoveFollowups(ctx, run, ids.New(), list, time.Now()) },
 		"RaiseRunVersion": func(ctx context.Context) error {

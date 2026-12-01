@@ -13,7 +13,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // open opens a run of Lotse in the thread of w for Alex and returns its id.
@@ -45,7 +45,7 @@ func TestTransition_MetricsAfterCommitOnly(t *testing.T) {
 	w := newWorld(t)
 	id := w.open(t)
 	w.clk.Advance(3 * time.Second)
-	cmd := app.TransitionCmd{RunID: id, From: domain.StateQueued, Version: 1, To: domain.StateRunning, SetBy: domain.SetterServer}
+	cmd := app.TransitionCmd{RunID: id, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, SetBy: lifecycle.SetterServer}
 	// The fake repository has no rollback; a veto after the change must still record nothing.
 	if err := w.transition(cmd, true); !errors.Is(err, errVeto) {
 		t.Fatalf("veto: %v", err)
@@ -54,7 +54,7 @@ func TestTransition_MetricsAfterCommitOnly(t *testing.T) {
 		t.Fatalf("a vetoed unit recorded %+v", w.metrics.list)
 	}
 	cmd.Version = 2
-	cmd.From, cmd.To, cmd.Reason = domain.StateRunning, domain.StateFailed, "stale"
+	cmd.From, cmd.To, cmd.Reason = lifecycle.StateRunning, lifecycle.StateFailed, "stale"
 	if err := w.transition(cmd, false); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestTransition_MetricsAfterCommitOnly(t *testing.T) {
 		t.Fatalf("recorded %+v", w.metrics.list)
 	}
 	got := w.metrics.list[0]
-	if got.From != domain.StateRunning || got.To != domain.StateFailed || got.AgentHandle != "lotse" || !got.Started ||
+	if got.From != lifecycle.StateRunning || got.To != lifecycle.StateFailed || got.AgentHandle != "lotse" || !got.Started ||
 		got.Run.StateReason != "stale" {
 		t.Fatalf("transition %+v", got)
 	}
@@ -78,7 +78,7 @@ func TestTransition_Rules(t *testing.T) {
 		w := newWorld(t)
 		id := w.open(t)
 		before := len(w.j.list())
-		err := w.transition(app.TransitionCmd{RunID: id, From: domain.StateQueued, Version: 1, To: domain.StateCompleted, SetBy: domain.SetterServer}, false)
+		err := w.transition(app.TransitionCmd{RunID: id, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateCompleted, SetBy: lifecycle.SetterServer}, false)
 		if e, ok := errs.As(err); !ok || e.Code != errs.CodeInvalidStateTransition {
 			t.Fatalf("err %v", err)
 		}
@@ -90,8 +90,8 @@ func TestTransition_Rules(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		id := w.open(t)
-		if err := w.transition(app.TransitionCmd{RunID: id, From: domain.StateQueued, Version: 1, To: domain.StateFailed,
-			Reason: "quota_exhausted", SetBy: domain.SetterAdapter}, false); err != nil {
+		if err := w.transition(app.TransitionCmd{RunID: id, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateFailed,
+			Reason: "quota_exhausted", SetBy: lifecycle.SetterAdapter}, false); err != nil {
 			t.Fatal(err)
 		}
 		r := w.repo.runs[0]
@@ -113,14 +113,14 @@ func TestTransition_Rules(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		id := w.open(t)
-		if err := w.transition(app.TransitionCmd{RunID: id, From: domain.StateQueued, Version: 1, To: domain.StateRunning, SetBy: domain.SetterServer}, false); err != nil {
+		if err := w.transition(app.TransitionCmd{RunID: id, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, SetBy: lifecycle.SetterServer}, false); err != nil {
 			t.Fatal(err)
 		}
-		if err := w.transition(app.TransitionCmd{RunID: id, From: domain.StateRunning, Version: 2, To: domain.StateCancelled,
-			Reason: "adapter_stopped", SetBy: domain.SetterAdapter}, false); err != nil {
+		if err := w.transition(app.TransitionCmd{RunID: id, From: lifecycle.StateRunning, Version: 2, To: lifecycle.StateCancelled,
+			Reason: "adapter_stopped", SetBy: lifecycle.SetterAdapter}, false); err != nil {
 			t.Fatal(err)
 		}
-		if r := w.repo.runs[0]; r.State != domain.StateCancelled || r.StateReason != "adapter_stopped" || len(w.repo.steps) != 0 {
+		if r := w.repo.runs[0]; r.State != lifecycle.StateCancelled || r.StateReason != "adapter_stopped" || len(w.repo.steps) != 0 {
 			t.Fatalf("run %+v steps %+v", r, w.repo.steps)
 		}
 		tr := w.triggers()
@@ -132,7 +132,7 @@ func TestTransition_Rules(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		id := w.open(t)
-		cmd := app.TransitionCmd{RunID: id, From: domain.StateQueued, Version: 1, To: domain.StateRunning, SetBy: domain.SetterServer}
+		cmd := app.TransitionCmd{RunID: id, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, SetBy: lifecycle.SetterServer}
 		if err := w.transition(cmd, false); err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +144,7 @@ func TestTransition_Rules(t *testing.T) {
 		if e, ok := errs.As(err); !ok || e.Code != errs.CodeInvalidStateTransition {
 			t.Fatalf("default mapping %v", err)
 		}
-		err = w.transition(app.TransitionCmd{RunID: ids.New(), From: domain.StateQueued, Version: 1, To: domain.StateRunning, SetBy: domain.SetterServer}, false)
+		err = w.transition(app.TransitionCmd{RunID: ids.New(), From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, SetBy: lifecycle.SetterServer}, false)
 		if errs.KindOf(err) != errs.KindNotFound {
 			t.Fatalf("unknown run %v", err)
 		}
@@ -152,7 +152,7 @@ func TestTransition_Rules(t *testing.T) {
 	t.Run("outside a unit", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		_, err := w.svc.Transition(context.Background(), app.TransitionCmd{RunID: ids.New(), From: domain.StateQueued, Version: 1, To: domain.StateRunning})
+		_, err := w.svc.Transition(context.Background(), app.TransitionCmd{RunID: ids.New(), From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning})
 		if e, ok := errs.As(err); !ok || e.Code != errs.CodeInternalError {
 			t.Fatalf("err %v", err)
 		}
@@ -166,9 +166,9 @@ func TestTransition_Rules(t *testing.T) {
 		w := newWorld(t)
 		id := w.open(t)
 		steps := []app.TransitionCmd{
-			{RunID: id, From: domain.StateQueued, Version: 1, To: domain.StateRunning, SetBy: domain.SetterServer},
-			{RunID: id, From: domain.StateRunning, Version: 2, To: domain.StateWaitingInput, SetBy: domain.SetterServer},
-			{RunID: id, From: domain.StateWaitingInput, Version: 3, To: domain.StateCancelled, Reason: "user_cancelled", SetBy: domain.SetterServer},
+			{RunID: id, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, SetBy: lifecycle.SetterServer},
+			{RunID: id, From: lifecycle.StateRunning, Version: 2, To: lifecycle.StateWaitingInput, SetBy: lifecycle.SetterServer},
+			{RunID: id, From: lifecycle.StateWaitingInput, Version: 3, To: lifecycle.StateCancelled, Reason: "user_cancelled", SetBy: lifecycle.SetterServer},
 		}
 		for _, c := range steps {
 			if err := w.transition(c, false); err != nil {

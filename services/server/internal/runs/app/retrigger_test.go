@@ -12,7 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // failedMessage stores a message of Alex in the thread of w that failed with reason and returns
@@ -47,7 +47,7 @@ func TestRetrigger(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(w.repo.runs) != 1 || w.repo.runs[0].AgentID != w.lotse || w.repo.runs[0].TriggeringMessageID != msg ||
-			w.repo.runs[0].State != domain.StateQueued || w.repo.runs[0].TriggeredBy != w.alex {
+			w.repo.runs[0].State != lifecycle.StateQueued || w.repo.runs[0].TriggeredBy != w.alex {
 			t.Fatalf("runs %+v", w.repo.runs)
 		}
 		tr := w.triggers()
@@ -95,7 +95,7 @@ func TestRetrigger(t *testing.T) {
 		withChannelOperator(w, w.texter)
 		denyChannelWrite(w)
 		w.repo.runs = append(w.repo.runs, app.RunRow{
-			ID: ids.New(), ThreadID: w.thread, AgentID: w.lotse, TriggerKind: "message", State: domain.StateCompleted, Version: 3,
+			ID: ids.New(), ThreadID: w.thread, AgentID: w.lotse, TriggerKind: "message", State: lifecycle.StateCompleted, Version: 3,
 		})
 		msg := w.failedMessage("operator_not_in_channel")
 		if err := w.retriggerAs(w.alex, msg); err != nil {

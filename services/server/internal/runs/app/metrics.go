@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // Transitioned is the result of Transition: the run after the change, the pair and the times the
@@ -16,7 +16,7 @@ type Transitioned struct {
 	// Run is the run after the change.
 	Run runs.RunSummary
 	// From and To are the transition.
-	From, To domain.State
+	From, To lifecycle.State
 	// AgentHandle is the handle of the run's agent for bothy.agent.handle; "" when unknown.
 	AgentHandle string
 	// QueuedFor is queued_at until the change, set when the run left queued.
@@ -70,6 +70,6 @@ func (noMetrics) CostBooked(context.Context, BookedCost) {}
 // in one state.
 type ActiveGroup struct {
 	AgentHandle string
-	State       domain.State
+	State       lifecycle.State
 	Count       int64
 }

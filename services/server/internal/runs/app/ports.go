@@ -9,7 +9,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/billing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // RunRow is one row of runs as this module reads it. Zero values are NULL, except DurationMS,
@@ -26,7 +28,7 @@ type RunRow struct {
 	TriggeringMessageID, TriggeringCommandID, TriggeringInteractionID, TriggeringWakeID ids.ID
 	// TriggeredBy is the person who triggered.
 	TriggeredBy ids.ID
-	State       domain.State
+	State       lifecycle.State
 	// StateReason is a reason of 09 5.2; "" for NULL.
 	StateReason string
 	Version     int64
@@ -67,7 +69,7 @@ type RunRow struct {
 // 1067): the verdicts of OrphanVerdict, the stall marking and an overdue cancel request.
 type StallCandidate struct {
 	ID, ThreadID, AgentID, TriggeredBy ids.ID
-	State                              domain.State
+	State                              lifecycle.State
 	Version                            int64
 	// QueuedAt is never zero; StartedAt, StallWarnedAt, LastProgressAt and CancelRequestedAt are
 	// zero for NULL.
@@ -124,10 +126,10 @@ type NewRun struct {
 type TransitionWrite struct {
 	ID ids.ID
 	// From and Version are the expected current state and version.
-	From    domain.State
+	From    lifecycle.State
 	Version int64
 	// To is the new state; Reason the stored state_reason ("" for NULL).
-	To     domain.State
+	To     lifecycle.State
 	Reason string
 	// At is the time of the change: started_at = COALESCE(started_at, At) for running, finished_at
 	// = At and duration_ms = At - started_at (NULL when never started) for an end state.
@@ -142,7 +144,7 @@ type TransitionWrite struct {
 	Cost *CostColumns
 }
 
-// Feeder is one row of 03 run_feeders: a principal who fed a run through source (domain.Feed*);
+// Feeder is one row of 03 run_feeders: a principal who fed a run through source (token.Feed*);
 // PrincipalID is zero for an input that speaks for no person.
 type Feeder struct {
 	PrincipalID ids.ID
@@ -164,10 +166,10 @@ type DeliveryWrite struct {
 	BillingModeExpected string
 }
 
-// PatchWrite is the input of Repository.WritePatch: the run and the change domain.Apply computed.
+// PatchWrite is the input of Repository.WritePatch: the run and the change patch.Apply computed.
 type PatchWrite struct {
 	ID     ids.ID
-	Change domain.Change
+	Change patch.Change
 	// At is the server time of the patch, stored as runs.last_progress_at (09 5.5, M2-51).
 	At time.Time
 }
@@ -241,7 +243,7 @@ type StepsRead struct {
 // in one state.
 type ActiveCount struct {
 	AgentID ids.ID
-	State   domain.State
+	State   lifecycle.State
 	Count   int64
 }
 
@@ -268,7 +270,7 @@ type Repository interface {
 	// rest of the unit of work (SELECT ... FOR SHARE, M2-19 design note 7): an end of the run
 	// waits for the commit of the answer, or the answer waits and sees the end state. found is
 	// false for an unknown id. It needs a unit of work.
-	LockRunForAnswer(ctx context.Context, id ids.ID) (run domain.AnswerRun, found bool, err error)
+	LockRunForAnswer(ctx context.Context, id ids.ID) (run lifecycle.AnswerRun, found bool, err error)
 	// RecordFeeders records the principals of one source of 03 run_feeders for the run, a zero
 	// principal for an input that speaks for no person; a row already stored changes nothing. The
 	// rows are append-only: nothing the server does removes them except the run's deletion.
@@ -332,7 +334,7 @@ type Repository interface {
 	LockActiveRunsByAgent(ctx context.Context, agentID ids.ID) ([]RunRow, error)
 	// PatchSteps reads every step of a run in ordinal order for a patch (M2-10): the caller holds
 	// the row lock of the run (LockRun). Detail is loaded only for the summary step
-	// (domain.IsSummaryStep), nil for every other step, so a run with many large details is not
+	// (patch.IsSummaryStep), nil for every other step, so a run with many large details is not
 	// read in full on every patch.
 	PatchSteps(ctx context.Context, runID ids.ID) ([]StepRow, error)
 	// WritePatch stores the change of one patch in the lock order of 03 (M2-10 design note 1 f):
@@ -401,7 +403,7 @@ type Repository interface {
 // FollowupRow is one row of run_followups (M2-11).
 type FollowupRow struct {
 	RunID, MessageID ids.ID
-	State            domain.FollowupState
+	State            lifecycle.FollowupState
 }
 
 // FollowupRepository is the outgoing port of the run_followups rows (M2-11); adapters/postgres
@@ -423,7 +425,7 @@ type FollowupRepository interface {
 	// when the message is no follow-up of the run.
 	LockFollowup(ctx context.Context, runID, messageID ids.ID) (row FollowupRow, found bool, err error)
 	// SetFollowupStates stores state for the follow-ups messageIDs of runID.
-	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState, at time.Time) error
+	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state lifecycle.FollowupState, at time.Time) error
 	// MoveFollowups moves the follow-ups messageIDs of fromRunID to toRunID in queued.
 	MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID, at time.Time) error
 	// FollowupOfMessage reads the follow-up of messageID without a lock; found is false when the
@@ -439,7 +441,7 @@ type FollowupRepository interface {
 type RunBindings interface {
 	// RunBinding reads the run id; found is false for an unknown id. Errors are kernel/errs
 	// errors (internal for a failed read).
-	RunBinding(ctx context.Context, id ids.ID) (binding domain.RunBinding, found bool, err error)
+	RunBinding(ctx context.Context, id ids.ID) (binding token.RunBinding, found bool, err error)
 }
 
 // ComputerSessions is the outgoing port of runs to the computer sessions of the module terminal

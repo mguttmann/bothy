@@ -16,7 +16,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // The team channels against the real server and database (FEAT-TEAM-CHANNEL-SERVER,
@@ -117,9 +117,9 @@ func (w *teamWorld) runInput(message string) {
 // startRun delivers run to the agent handle, starts it and keeps its invocation token.
 func (w *teamWorld) startRun(handle, run string) {
 	w.t.Helper()
-	token := w.deliver(run)
-	w.wantOK(w.start(handle, run, token))
-	w.tokens[run] = token
+	tok := w.deliver(run)
+	w.wantOK(w.start(handle, run, tok))
+	w.tokens[run] = tok
 }
 
 // bound returns the token name of handle whose requests carry the invocation token of run, as an
@@ -127,14 +127,14 @@ func (w *teamWorld) startRun(handle, run string) {
 // the server from the token startRun kept.
 func (w *teamWorld) bound(handle, run string) string {
 	w.t.Helper()
-	token, ok := w.tokens[run]
+	tok, ok := w.tokens[run]
 	if !ok {
 		w.t.Fatalf("run %s was not started with startRun", run)
 	}
 	src, err := w.rn.ActingForSource(w.pool)
 	must(w.t, err)
 	a := w.actor(handle)
-	af, err := src.ResolveActingFor(context.Background(), a.ID, token)
+	af, err := src.ResolveActingFor(context.Background(), a.ID, tok)
 	must(w.t, err)
 	if af.Status != actor.ActingForBound || af.RunID.String() != run {
 		w.t.Fatalf("the token of run %s binds %+v", run, af)
@@ -288,7 +288,7 @@ func TestTeam_Scenario(t *testing.T) {
 	if state := w.text(`SELECT state FROM run_followups WHERE run_id = $1 AND message_id = $2`, review.ID, in[1].ID); state != "queued" {
 		t.Fatalf("follow-up state %q", state)
 	}
-	payload, err := domain.FollowupPayload(ids.MustParse(review.ID), w.reviewW, ids.MustParse(in[1].ID))
+	payload, err := token.FollowupPayload(ids.MustParse(review.ID), w.reviewW, ids.MustParse(in[1].ID))
 	must(t, err)
 	out, err := w.runs.Prepare(context.Background(), deliveryInput(w.texter, review.ID, "agent.followup", payload))
 	if err != nil || !out.Send {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // ActingFor resolves the Invocation-Token header of a request to the acting-for binding of guard
@@ -40,19 +40,19 @@ func NewActingFor(tokens TokenVerifier, runs RunBindings) (*ActingFor, error) {
 // run (Design note 3a and 3e: signature, typ, kid of purpose invocation, iss, aud, iat); every
 // verdict of the verifier gives ActingForInvalid. Claims without a run_id that parses give
 // ActingForInvalid without a read (3b). Otherwise it reads the run on the pool (3c, 3g) and
-// returns domain.ActingForVerdict: bound for an active run, run_inactive for an ended one,
+// returns token.ActingForVerdict: bound for an active run, run_inactive for an ended one,
 // invalid for a run that does not match the token. Errors: a failure of the key store or the
 // instance row (no verdict about the token) and of the run read, with their kinds; the caller
 // answers 503 and never builds an actor without the binding (Design note 2d). No error contains
 // the token.
-func (a *ActingFor) ResolveActingFor(ctx context.Context, agentID ids.ID, token string) (domain.ActingForResult, error) {
-	invalid := domain.ActingForResult{Status: domain.ActingForInvalid}
-	c, err := a.tokens.Verify(ctx, token, VerifyInvocation{Audience: agentID, IgnoreExpiry: true})
+func (a *ActingFor) ResolveActingFor(ctx context.Context, agentID ids.ID, tok string) (token.ActingForResult, error) {
+	invalid := token.ActingForResult{Status: token.ActingForInvalid}
+	c, err := a.tokens.Verify(ctx, tok, VerifyInvocation{Audience: agentID, IgnoreExpiry: true})
 	if fe, ok := errs.As(err); ok && fe.Code == errs.CodeInvocationTokenInvalid {
 		return invalid, nil
 	}
 	if err != nil {
-		return domain.ActingForResult{}, err
+		return token.ActingForResult{}, err
 	}
 	runID, err := ids.Parse(c.RunID)
 	if err != nil {
@@ -60,7 +60,7 @@ func (a *ActingFor) ResolveActingFor(ctx context.Context, agentID ids.ID, token 
 	}
 	run, found, err := a.runs.RunBinding(ctx, runID)
 	if err != nil {
-		return domain.ActingForResult{}, err
+		return token.ActingForResult{}, err
 	}
-	return domain.ActingForVerdict(c, run, found, agentID), nil
+	return token.ActingForVerdict(c, run, found, agentID), nil
 }

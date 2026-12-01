@@ -11,7 +11,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // The audit attribute of the command of a delivery denial (brief M2-16 design note 13 d).
@@ -21,12 +23,12 @@ const attrCommandID = "command_id"
 // run's trigger, the command of the payload as the triggering object (the payload is immutable,
 // while runs.triggering_command_id may become NULL), the command addresses its owner like a
 // mention, no auto thread and no triggering message, so no trigger_state changes.
-func resolveInvocationCommand(_ *Service, _ context.Context, run RunRow, in runs.DeliveryInput) (trigger, error) {
-	id, err := domain.InvocationCommandID(in.Payload)
+func resolveInvocationCommand(_ *Service, _ context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+	id, err := components.InvocationCommandID(in.Payload)
 	if err != nil {
-		return trigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.invocation of a command")
+		return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.invocation of a command")
 	}
-	return trigger{person: run.TriggeredBy, object: id, origin: originHuman, mentions: true}, nil
+	return deliveryTrigger{person: run.TriggeredBy, object: id, origin: originHuman, mentions: true}, nil
 }
 
 // prepareInvoked is Prepare for command.invoked (design note 13 a, c, d) inside its unit of work:
@@ -36,7 +38,7 @@ func resolveInvocationCommand(_ *Service, _ context.Context, run RunRow, in runs
 // sends nothing, changes no run and writes one audit entry; an allow carries a fresh token with
 // trigger_kind command, command_id and run_id exactly when the payload names a run.
 func (s *Service) prepareInvoked(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
-	f, err := domain.InvokedFactsOf(in.Payload)
+	f, err := components.InvokedFactsOf(in.Payload)
 	if err != nil || in.ResourceKind != resourceCommand || f.CommandID != in.ResourceID {
 		return outcome{}, errs.New(errs.CodeInternalError, "runs: command.invoked without its command")
 	}
@@ -68,7 +70,7 @@ func (s *Service) prepareInvoked(ctx context.Context, in runs.DeliveryInput, iss
 		end(decisionDeny)
 		attrs := auditing.Attrs{
 			attrCommandID: auditing.ID(f.CommandID), attrAgentID: auditing.ID(in.AgentID), attrStage: auditing.Code(stageDelivery),
-			attrEventType: auditing.Code(in.Type), attrTriggerKind: auditing.Code(string(domain.TriggerCommand)),
+			attrEventType: auditing.Code(in.Type), attrTriggerKind: auditing.Code(string(trigger.TriggerCommand)),
 		}
 		if !f.RunID.IsZero() {
 			attrs[attrRunID] = auditing.ID(f.RunID)
@@ -76,10 +78,10 @@ func (s *Service) prepareInvoked(ctx context.Context, in runs.DeliveryInput, iss
 		if err := s.auditDenial(ctx, f.InvokedBy, string(d.Reason), info.ID, attrs); err != nil {
 			return outcome{}, err
 		}
-		return outcome{checked: true, reason: domain.DeliveryReason(string(d.Reason), agent.Status == agentActive), handle: agent.Handle,
+		return outcome{checked: true, reason: token.DeliveryReason(string(d.Reason), agent.Status == agentActive), handle: agent.Handle,
 			channel: info.ChannelID}, nil
 	}
-	g, err := domain.DeliveryGrant(domain.DeliveryFacts{
+	g, err := token.DeliveryGrant(token.DeliveryFacts{
 		EventType: in.Type, RunID: f.RunID, AgentID: in.AgentID, TriggeredBy: f.InvokedBy, ObjectID: f.CommandID, ThreadID: info.ID,
 		ChannelID: info.ChannelID, SpaceID: info.SpaceID, BillingMode: agent.BillingMode, ToolClass: agent.ToolClass,
 		PermissionVersion: v, Control: true,

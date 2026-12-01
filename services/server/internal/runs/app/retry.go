@@ -11,7 +11,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // Retry implements runs.Runs (retryRun, 09 5.7, addendum of 2026-10-30) in one unit of work: the
@@ -116,7 +117,7 @@ func (s *Service) retryReplay(ctx context.Context, row RunRow) (*RunRow, error) 
 		}
 		return &newest[0], nil
 	}
-	if row.State != domain.StateFailed && row.State != domain.StateCancelled {
+	if row.State != lifecycle.StateFailed && row.State != lifecycle.StateCancelled {
 		return nil, notRetryable("only a failed or cancelled run can be retried")
 	}
 	return nil, nil
@@ -142,13 +143,13 @@ func (s *Service) retryCheck(ctx context.Context, a actor.Actor, row RunRow) (id
 	if err != nil {
 		return ids.ID{}, err
 	}
-	if info.Kind == string(domain.ThreadThread) && info.OperatorAgentID == row.AgentID {
+	if info.Kind == string(trigger.ThreadThread) && info.OperatorAgentID == row.AgentID {
 		outside, err := s.operatorOutside(ctx, info, ch.EffectiveOperatorID, nil)
 		if err != nil {
 			return ids.ID{}, err
 		}
 		if outside {
-			return ids.ID{}, invocationDenied(string(domain.ReasonOperatorNotInChannel))
+			return ids.ID{}, invocationDenied(string(trigger.ReasonOperatorNotInChannel))
 		}
 	}
 	res := authorize.Resource{

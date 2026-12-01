@@ -11,7 +11,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // actionUserDisable is the action whose access change ends every active run of the person (08
@@ -54,10 +54,10 @@ func (s *Service) onAccessChanged(ctx context.Context, ev authorize.AccessChange
 		return nil
 	}
 	principals := make([]ids.ID, 0, len(ev.Changes))
-	changes := make([]domain.AccessChange, 0, len(ev.Changes))
+	changes := make([]lifecycle.AccessChange, 0, len(ev.Changes))
 	for _, c := range ev.Changes {
 		principals = append(principals, c.PrincipalID)
-		changes = append(changes, domain.AccessChange{PrincipalID: c.PrincipalID, Removed: targets(c.Removed), Changed: targets(c.Changed)})
+		changes = append(changes, lifecycle.AccessChange{PrincipalID: c.PrincipalID, Removed: targets(c.Removed), Changed: targets(c.Changed)})
 	}
 	rows, err := s.d.Repo.LockActiveRunsByStarter(ctx, principals)
 	if err != nil || len(rows) == 0 {
@@ -67,7 +67,7 @@ func (s *Service) onAccessChanged(ctx context.Context, ev authorize.AccessChange
 	if err != nil {
 		return err
 	}
-	reason := domain.CancelReasonFor(string(ev.Action))
+	reason := lifecycle.CancelReasonFor(string(ev.Action))
 	for _, row := range kept {
 		if err := s.requestCancel(ctx, row, reason, ids.ID{}, false); err != nil {
 			return err
@@ -79,24 +79,24 @@ func (s *Service) onAccessChanged(ctx context.Context, ev authorize.AccessChange
 // lostRuns returns the rows whose starter lost trigger on the run's channel now: all of them for
 // user.disable, otherwise the runs LostTriggerRuns keeps after the channel and space of each
 // thread are resolved.
-func (s *Service) lostRuns(ctx context.Context, action string, changes []domain.AccessChange, rows []RunRow) ([]RunRow, error) {
+func (s *Service) lostRuns(ctx context.Context, action string, changes []lifecycle.AccessChange, rows []RunRow) ([]RunRow, error) {
 	if action == actionUserDisable {
 		return rows, nil
 	}
-	active := make([]domain.LiveRun, 0, len(rows))
+	active := make([]lifecycle.LiveRun, 0, len(rows))
 	byID := make(map[ids.ID]RunRow, len(rows))
 	for _, r := range rows {
 		info, err := s.d.Threads.Info(ctx, r.ThreadID)
 		if err != nil {
 			return nil, err
 		}
-		active = append(active, domain.LiveRun{
+		active = append(active, lifecycle.LiveRun{
 			ID: r.ID, AgentID: r.AgentID, TriggeredBy: r.TriggeredBy, ThreadID: r.ThreadID, ChannelID: info.ChannelID,
 			SpaceID: info.SpaceID, State: r.State, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt,
 		})
 		byID[r.ID] = r
 	}
-	lost := domain.LostTriggerRuns(changes, active)
+	lost := lifecycle.LostTriggerRuns(changes, active)
 	out := make([]RunRow, 0, len(lost))
 	for _, id := range lost {
 		out = append(out, byID[id])
@@ -105,10 +105,10 @@ func (s *Service) lostRuns(ctx context.Context, action string, changes []domain.
 }
 
 // targets converts the entries of access.changed into the domain copy.
-func targets(in []authorize.AccessTarget) []domain.AccessTarget {
-	out := make([]domain.AccessTarget, 0, len(in))
+func targets(in []authorize.AccessTarget) []lifecycle.AccessTarget {
+	out := make([]lifecycle.AccessTarget, 0, len(in))
 	for _, t := range in {
-		out = append(out, domain.AccessTarget{Kind: string(t.Kind), ID: t.ID, Level: t.Level})
+		out = append(out, lifecycle.AccessTarget{Kind: string(t.Kind), ID: t.ID, Level: t.Level})
 	}
 	return out
 }
@@ -120,7 +120,7 @@ func (s *Service) onAgentDisabled(ctx context.Context, ev agents.AgentDisabled) 
 		return err
 	}
 	for _, row := range rows {
-		if err := s.requestCancel(ctx, row, domain.RunReasonAgentDisabled, ids.ID{}, true); err != nil {
+		if err := s.requestCancel(ctx, row, lifecycle.RunReasonAgentDisabled, ids.ID{}, true); err != nil {
 			return err
 		}
 	}
@@ -176,7 +176,7 @@ func (s *Service) onContentDeleted(ctx context.Context, ev chat.ContentDeleted) 
 		return err
 	}
 	for _, row := range rows {
-		if err := s.requestCancel(ctx, row, domain.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
+		if err := s.requestCancel(ctx, row, lifecycle.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
 			return err
 		}
 	}
@@ -197,7 +197,7 @@ func (s *Service) onChannelReadOnly(ctx context.Context, channelID ids.ID) error
 		return err
 	}
 	for _, row := range rows {
-		if err := s.requestCancel(ctx, row, domain.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
+		if err := s.requestCancel(ctx, row, lifecycle.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
 			return err
 		}
 	}

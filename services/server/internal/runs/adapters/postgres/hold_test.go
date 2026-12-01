@@ -17,13 +17,13 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // heldRun is a run of agent in thread held until held.
 func heldRun(w world, thread, agent ids.ID, queued, held time.Time) app.NewRun {
 	n := newRun(w, thread, agent, queued)
-	n.InvocationHeldUntil, n.StateReason = held, domain.WaitInvocationHeld
+	n.InvocationHeldUntil, n.StateReason = held, lifecycle.WaitInvocationHeld
 	return n
 }
 
@@ -39,7 +39,7 @@ func TestRepository_HoldQueries(t *testing.T) {
 	held := queued.Add(3 * time.Minute)
 	a := e.insert(t, heldRun(w, w.thread, w.robin, queued, held), true)
 	b := e.insert(t, heldRun(w, w.other, w.sam, queued, held), true)
-	if !a.InvocationHeldUntil.Equal(held) || a.StateReason != domain.WaitInvocationHeld {
+	if !a.InvocationHeldUntil.Equal(held) || a.StateReason != lifecycle.WaitInvocationHeld {
 		t.Fatalf("held until %v reason %q, want %v and invocation_held", a.InvocationHeldUntil, a.StateReason, held)
 	}
 	if read, _, _ := e.repo.Run(ctx, a.ID); !read.InvocationHeldUntil.Equal(held) {
@@ -79,12 +79,12 @@ func TestRepository_HoldQueries(t *testing.T) {
 	}
 	release(a.ID, true)
 	release(a.ID, false)
-	if r, _, _ := e.repo.Run(ctx, a.ID); !r.InvocationHeldUntil.IsZero() || r.Version != a.Version+1 || r.State != domain.StateQueued ||
+	if r, _, _ := e.repo.Run(ctx, a.ID); !r.InvocationHeldUntil.IsZero() || r.Version != a.Version+1 || r.State != lifecycle.StateQueued ||
 		r.StateReason != "" {
 		t.Fatalf("released run %+v", r)
 	}
-	ended := e.transition(t, app.TransitionWrite{ID: b.ID, From: domain.StateQueued, Version: b.Version, To: domain.StateFailed,
-		Reason: domain.RunReasonAgentUnavailable, At: queued.Add(time.Hour)}, true)
+	ended := e.transition(t, app.TransitionWrite{ID: b.ID, From: lifecycle.StateQueued, Version: b.Version, To: lifecycle.StateFailed,
+		Reason: lifecycle.RunReasonAgentUnavailable, At: queued.Add(time.Hour)}, true)
 	release(b.ID, false)
 	if r, _, _ := e.repo.Run(ctx, b.ID); !r.InvocationHeldUntil.Equal(held) || r.Version != ended.Version {
 		t.Fatalf("ended run %+v", r)
@@ -117,7 +117,7 @@ func TestInvocationHoldTimeout_Postgres(t *testing.T) {
 		PresenceTimeout: time.Second, OrphanTimeout: time.Second, StallAfter: time.Second, ReasonMaxChars: 1, ExcerptMaxChars: 1, MaxStepsPersisted: 1, StatusLineMaxChars: 1, SummaryMaxChars: 1,
 		EventPayloadMaxBytes: 1, ComponentDefaultTTL: time.Hour, ComponentMaxPerMessage: 1, ComponentCustomIDMaxChars: 1, ComponentFormMaxFields: 1,
 		MaxContentBytes: 1, InvocationHoldMax: 3 * time.Minute, TranscriptHoldMax: 5 * time.Minute}, app.Deps{
-		Repo: e.repo, UoW: e.uow, Authorizer: denyAll{}, Events: evs, Messages: trigger{author: w.alex},
+		Repo: e.repo, UoW: e.uow, Authorizer: denyAll{}, Events: evs, Messages: triggerAuthor{author: w.alex},
 		Threads: threadInfo{channel: channel, space: space}, Channels: triggerChannel{}, Agents: agentFacts{w.robin},
 		Cursors: noCursors{}, Clock: clk, Holds: sched,
 	})
@@ -141,7 +141,7 @@ func TestInvocationHoldTimeout_Postgres(t *testing.T) {
 		}
 	}
 	r, _, _ := e.repo.Run(ctx, run.ID)
-	if !r.InvocationHeldUntil.IsZero() || r.Version != run.Version+1 || r.State != domain.StateQueued {
+	if !r.InvocationHeldUntil.IsZero() || r.Version != run.Version+1 || r.State != lifecycle.StateQueued {
 		t.Fatalf("released: %+v", r)
 	}
 	got := evs.list()
@@ -206,26 +206,26 @@ func (denyAll) Scope(context.Context, authorize.Principal, authorize.Action) (au
 func (denyAll) Observe(context.Context, authorize.LogEvent) {}
 
 // trigger is the MessageWriter: the triggering message of Alex.
-type trigger struct{ author ids.ID }
+type triggerAuthor struct{ author ids.ID }
 
-func (trigger) SetTriggerState(context.Context, messaging.SetTriggerStateCmd) error { return nil }
+func (triggerAuthor) SetTriggerState(context.Context, messaging.SetTriggerStateCmd) error { return nil }
 
-func (trigger) CreateRunAnchor(context.Context, messaging.RunAnchorCmd) (messaging.AnchorRef, error) {
+func (triggerAuthor) CreateRunAnchor(context.Context, messaging.RunAnchorCmd) (messaging.AnchorRef, error) {
 	return messaging.AnchorRef{}, nil
 }
 
-func (t trigger) TriggerMessageOf(_ context.Context, id ids.ID) (messaging.TriggerMessage, error) {
+func (t triggerAuthor) TriggerMessageOf(_ context.Context, id ids.ID) (messaging.TriggerMessage, error) {
 	return messaging.TriggerMessage{ID: id, Origin: "human", Kind: "text",
 		Author: messaging.PrincipalRef{ID: t.author, Kind: "user", Handle: "alex", DisplayName: "Alex"}}, nil
 }
 
 // AppendSystemLine is unused by the release; it writes no system line.
-func (trigger) AppendSystemLine(context.Context, messaging.SystemLine) (messaging.Message, error) {
+func (triggerAuthor) AppendSystemLine(context.Context, messaging.SystemLine) (messaging.Message, error) {
 	return messaging.Message{}, nil
 }
 
 // PrincipalRefs is unused by the release; it renders no principal.
-func (trigger) PrincipalRefs(context.Context, []ids.ID) (map[ids.ID]messaging.PrincipalRef, error) {
+func (triggerAuthor) PrincipalRefs(context.Context, []ids.ID) (map[ids.ID]messaging.PrincipalRef, error) {
 	return map[ids.ID]messaging.PrincipalRef{}, nil
 }
 

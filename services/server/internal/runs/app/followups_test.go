@@ -15,7 +15,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // followupEvents returns the agent.followup events of the journal.
@@ -48,14 +49,14 @@ func TestAccept_FollowupBranch(t *testing.T) {
 	cases := []struct {
 		name     string
 		reported string
-		state    domain.State
+		state    lifecycle.State
 		event    bool
 	}{
-		{"none while running", "", domain.StateQueued, false},
-		{"queue while running", "queue", domain.StateRunning, false},
-		{"steer while queued", "steer", domain.StateQueued, true},
-		{"steer while running", "steer", domain.StateRunning, true},
-		{"none while waiting", "", domain.StateWaitingInput, true},
+		{"none while running", "", lifecycle.StateQueued, false},
+		{"queue while running", "queue", lifecycle.StateRunning, false},
+		{"steer while queued", "steer", lifecycle.StateQueued, true},
+		{"steer while running", "steer", lifecycle.StateRunning, true},
+		{"none while waiting", "", lifecycle.StateWaitingInput, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -80,7 +81,7 @@ func TestAccept_FollowupBranch(t *testing.T) {
 				t.Fatalf("run.followup.create checks %+v", res)
 			}
 			rows, _ := w.fus.RunFollowups(context.Background(), run.ID)
-			if len(rows) != 1 || rows[0].MessageID != ev.MessageID || rows[0].State != domain.FollowupQueued {
+			if len(rows) != 1 || rows[0].MessageID != ev.MessageID || rows[0].State != lifecycle.FollowupQueued {
 				t.Fatalf("rows %+v", rows)
 			}
 			if w.repo.runs[0].Version != run.Version+1 || len(w.repo.runs) != 1 || w.repo.runs[0].State != c.state {
@@ -96,7 +97,7 @@ func TestAccept_FollowupBranch(t *testing.T) {
 			}
 			if c.event {
 				e := evs[0]
-				p, _ := domain.FollowupPayload(run.ID, w.thread, ev.MessageID)
+				p, _ := token.FollowupPayload(run.ID, w.thread, ev.MessageID)
 				if e.AudiencePrincipalID != w.lotse || e.ResourceKind != "run" || e.ResourceID != run.ID || e.ResourceVersion != 0 ||
 					e.ReceiveAction != "agent.events.consume" || string(e.Payload) != string(p) {
 					t.Fatalf("event %+v", e)
@@ -203,15 +204,15 @@ func TestOnRunEnded_ChecksAuthorOfCandidate(t *testing.T) {
 		t.Fatalf("descriptor %+v", r.Invoke)
 	}
 	if len(w.repo.runs) != 2 || w.repo.runs[1].TriggeringMessageID != second || w.repo.runs[1].TriggeredBy != robin ||
-		w.repo.runs[0].State != domain.StateFailed {
+		w.repo.runs[0].State != lifecycle.StateFailed {
 		t.Fatalf("runs %+v", w.repo.runs)
 	}
 	rows, _ := w.fus.RunFollowups(context.Background(), run.ID)
-	states := map[ids.ID]domain.FollowupState{}
+	states := map[ids.ID]lifecycle.FollowupState{}
 	for _, r := range rows {
 		states[r.MessageID] = r.State
 	}
-	if states[first] != domain.FollowupDiscarded || states[second] != domain.FollowupDeferred {
+	if states[first] != lifecycle.FollowupDiscarded || states[second] != lifecycle.FollowupDeferred {
 		t.Fatalf("rows %+v", rows)
 	}
 	es, actors := w.audit.list()
@@ -255,7 +256,7 @@ func TestFollowupStates_ForwardOnly(t *testing.T) {
 	if delivered() != 1 {
 		t.Fatalf("followup_delivered %d times", delivered())
 	}
-	if err := set("delivered"); !errors.Is(err, domain.ErrFollowupTransition) {
+	if err := set("delivered"); !errors.Is(err, lifecycle.ErrFollowupTransition) {
 		t.Fatalf("backward: %v", err)
 	}
 	states, err := fu.States(context.Background(), run.ID, []ids.ID{m, ids.New()})

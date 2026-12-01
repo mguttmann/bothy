@@ -14,11 +14,11 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/reqmeta"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // msgHoldTimeout is the Info line of a release by runs.invocation_hold_timeout; it carries only
-// bothy.run.id (12 section 14). The window was either key (domain.HoldWindow), so the line names
+// bothy.run.id (12 section 14). The window was either key (lifecycle.HoldWindow), so the line names
 // both.
 const msgHoldTimeout = "runs: the hold window (file.invocation_hold_max or voice.transcript_hold_max) passed; " +
 	"the held agent.invocation is released with the attachments and the transcript in their current state"
@@ -30,7 +30,7 @@ const msgHoldTimeout = "runs: the hold window (file.invocation_hold_max or voice
 // no files call (M1-56 D9); the follow-on run passes true. When the triggering message is pending
 // (files.Attachments.Pending: an attachment not final, or the server transcript of a voice message
 // pending, R-DM-47), Open stores invocation_held_until = one clock reading plus the window of
-// domain.HoldWindow (voice.transcript_hold_max when only the transcript is pending,
+// lifecycle.HoldWindow (voice.transcript_hold_max when only the transcript is pending,
 // file.invocation_hold_max otherwise; M3-09 design note 13), no agent.invocation is written and
 // runs.invocation_hold_timeout is scheduled at that time; the release follows by
 // ReleaseInvocation. Everything else of Open (anchor, run.state_changed, trigger_state received,
@@ -48,8 +48,8 @@ func (s *Service) invokeOrHold(ctx context.Context, cmd OpenCmd, mayHold bool) (
 			return runs.RunSummary{}, err
 		}
 	}
-	window := domain.HoldWindow(reason == files.PendingTranscript, s.cfg.InvocationHoldMax, s.cfg.TranscriptHoldMax)
-	cmd.InvocationHeldUntil = domain.HoldUntil(s.now(), reason != files.PendingNone, window)
+	window := lifecycle.HoldWindow(reason == files.PendingTranscript, s.cfg.InvocationHoldMax, s.cfg.TranscriptHoldMax)
+	cmd.InvocationHeldUntil = lifecycle.HoldUntil(s.now(), reason != files.PendingNone, window)
 	sum, err := s.Open(ctx, cmd)
 	if err != nil {
 		return runs.RunSummary{}, err
@@ -72,7 +72,7 @@ func (s *Service) scheduleHold(ctx context.Context, runID ids.ID, at time.Time) 
 // ReleaseInvocation writes the held agent.invocation of the run inside the ambient unit of work
 // (04 15.3 point 1, D-K-G6; M3-07 design note 12). The run row is locked first; for ReleaseFinal
 // Pending of its triggering message is read after the lock, so a finalization committed before
-// the lock was granted is seen. domain.ReleaseVerdict decides: only a queued run whose
+// the lock was granted is seen. lifecycle.ReleaseVerdict decides: only a queued run whose
 // invocation_held_until is set is released, for ReleaseFinal only when nothing is pending
 // (files.PendingNone: every attachment final and no server transcript pending, M3-09), for
 // ReleaseTimeout also with a pending transcript. The
@@ -89,8 +89,8 @@ func (s *Service) scheduleHold(ctx context.Context, runID ids.ID, at time.Time) 
 //
 // Example:
 //
-//	err := uow.Do(ctx, func(ctx context.Context) error { return svc.ReleaseInvocation(ctx, runID, domain.ReleaseTimeout) })
-func (s *Service) ReleaseInvocation(ctx context.Context, runID ids.ID, cause domain.ReleaseCause) error {
+//	err := uow.Do(ctx, func(ctx context.Context) error { return svc.ReleaseInvocation(ctx, runID, lifecycle.ReleaseTimeout) })
+func (s *Service) ReleaseInvocation(ctx context.Context, runID ids.ID, cause lifecycle.ReleaseCause) error {
 	if err := needUnit(ctx, "ReleaseInvocation"); err != nil {
 		return err
 	}
@@ -99,14 +99,14 @@ func (s *Service) ReleaseInvocation(ctx context.Context, runID ids.ID, cause dom
 		return err
 	}
 	pending := false
-	if cause == domain.ReleaseFinal && domain.ReleaseVerdict(row.State, row.InvocationHeldUntil, cause, false) && s.d.Files != nil {
+	if cause == lifecycle.ReleaseFinal && lifecycle.ReleaseVerdict(row.State, row.InvocationHeldUntil, cause, false) && s.d.Files != nil {
 		reason, err := s.d.Files.Pending(ctx, row.TriggeringMessageID)
 		if err != nil {
 			return err
 		}
 		pending = reason != files.PendingNone
 	}
-	if !domain.ReleaseVerdict(row.State, row.InvocationHeldUntil, cause, pending) {
+	if !lifecycle.ReleaseVerdict(row.State, row.InvocationHeldUntil, cause, pending) {
 		return nil
 	}
 	released, ok, err := s.d.Repo.ReleaseHeldInvocation(ctx, row.ID)
@@ -128,7 +128,7 @@ func (s *Service) ReleaseInvocation(ctx context.Context, runID ids.ID, cause dom
 	if err := s.emitInvocation(ctx, sum, row.TriggeringMessageID, mode, true); err != nil {
 		return err
 	}
-	if cause == domain.ReleaseTimeout {
+	if cause == lifecycle.ReleaseTimeout {
 		s.d.Log.LogAttrs(ctx, slog.LevelInfo, msgHoldTimeout, slog.String(logKeyRunID, row.ID.String()))
 	}
 	return nil
@@ -153,13 +153,13 @@ func (s *Service) releasedReason(ctx context.Context, before, after RunRow) erro
 func (s *Service) InvocationHoldTimeout(ctx context.Context, runID ids.ID) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		row, found, err := s.d.Repo.LockRun(ctx, runID)
-		if err != nil || !found || row.State != domain.StateQueued || row.InvocationHeldUntil.IsZero() {
+		if err != nil || !found || row.State != lifecycle.StateQueued || row.InvocationHeldUntil.IsZero() {
 			return err
 		}
 		if s.now().Before(row.InvocationHeldUntil) {
 			return s.scheduleHold(ctx, row.ID, row.InvocationHeldUntil)
 		}
-		return s.ReleaseInvocation(ctx, row.ID, domain.ReleaseTimeout)
+		return s.ReleaseInvocation(ctx, row.ID, lifecycle.ReleaseTimeout)
 	})
 }
 
@@ -189,7 +189,7 @@ func (s *Service) onFileFinalized(ctx context.Context, ev files.FileFinalized) e
 		return err
 	}
 	for _, id := range held {
-		if err := s.ReleaseInvocation(ctx, id, domain.ReleaseFinal); err != nil {
+		if err := s.ReleaseInvocation(ctx, id, lifecycle.ReleaseFinal); err != nil {
 			return err
 		}
 	}

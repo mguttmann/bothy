@@ -14,7 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // Compile-time check: the repository serves the team channels (FEAT-TEAM-CHANNEL-SERVER).
@@ -60,7 +60,7 @@ func (r *Repository) DeleteTeam(ctx context.Context, channelID ids.ID) (bool, er
 }
 
 // SaveTeamBrake implements app.TeamRepository.
-func (r *Repository) SaveTeamBrake(ctx context.Context, channelID ids.ID, b domain.TeamBrake, at time.Time) (app.TeamRow, error) {
+func (r *Repository) SaveTeamBrake(ctx context.Context, channelID ids.ID, b wake.TeamBrake, at time.Time) (app.TeamRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.TeamRow{}, err
@@ -221,7 +221,7 @@ func oneTeam(row sqlcgen.TeamChannel, err error, what string) (app.TeamRow, bool
 func toTeam(row sqlcgen.TeamChannel) app.TeamRow {
 	return app.TeamRow{
 		ChannelID: pg.IDOf(row.ChannelID), SponsorID: pg.IDOf(row.SponsorID),
-		Brake: domain.TeamBrake{
+		Brake: wake.TeamBrake{
 			MemberTurns: int(row.MemberTurns), From: pg.IDOf(row.PingpongFrom), To: pg.IDOf(row.PingpongTo), PingpongCount: int(row.PingpongCount),
 			PauseReason: textOf(row.PauseReason),
 		},

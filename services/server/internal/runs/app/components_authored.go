@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
 )
 
 // DisableAuthoredBy implements runs.Interactions (brief M2-25 design note 2 c): in the ambient unit
@@ -61,5 +61,5 @@ func (s *Service) disableCard(ctx context.Context, card ids.ID) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return len(list), s.changeStates(ctx, card, list, domain.ComponentDisabled)
+	return len(list), s.changeStates(ctx, card, list, components.ComponentDisabled)
 }

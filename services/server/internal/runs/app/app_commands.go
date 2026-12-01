@@ -11,7 +11,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
 )
 
 // ownerKindApp is the owner kind of an app's command and the author kind of an app's card.
@@ -42,7 +42,7 @@ func (s *Service) appCommandPlace(ctx context.Context, channel, thread ids.ID) (
 			return appTarget{}, err
 		}
 	}
-	return appTarget{spaceID: ch.SpaceID, threadID: domain.AppCommandTarget(thread, ch.Kind, ch.MainThreadID)}, nil
+	return appTarget{spaceID: ch.SpaceID, threadID: components.AppCommandTarget(thread, ch.Kind, ch.MainThreadID)}, nil
 }
 
 // invokeAppCommand is the app branch of Invoke (brief M2-25 design note 5) inside its unit of
@@ -62,7 +62,7 @@ func (s *Service) invokeAppCommand(ctx context.Context, c agents.Command, cmd ru
 	if !d.Allowed() {
 		return runs.CommandInvocation{}, mapInvocationDenial(d)
 	}
-	values, err := domain.ValidateOptionValues(optionDefs(c), optionValues(cmd.Options))
+	values, err := components.ValidateOptionValues(optionDefs(c), optionValues(cmd.Options))
 	if err != nil {
 		return runs.CommandInvocation{}, err
 	}
@@ -71,7 +71,7 @@ func (s *Service) invokeAppCommand(ctx context.Context, c agents.Command, cmd ru
 		return runs.CommandInvocation{}, err
 	}
 	inv := runs.CommandInvocation{InvocationID: ids.New(), CommandID: c.ID, ChannelID: cmd.ChannelID, ThreadID: tg.threadID}
-	p, err := domain.AppCommandInvokedPayload(domain.AppCommandInvokedInput{
+	p, err := components.AppCommandInvokedPayload(components.AppCommandInvokedInput{
 		InvocationID: inv.InvocationID, CommandID: c.ID, CommandName: c.Name, Control: c.Control, ChannelID: cmd.ChannelID,
 		ThreadID: tg.threadID, InvokedBy: invoker, Options: values,
 	})

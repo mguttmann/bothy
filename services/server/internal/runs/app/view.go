@@ -14,7 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // Values of run.state_changed (05 section 6).
@@ -171,9 +171,9 @@ func encode(v any) ([]byte, error) {
 // section 11.3 point 1): resource run with runs.version, receive action run.read, no audience,
 // the payload with the triggering message and the trigger state this change set (absent when it
 // set none).
-func (s *Service) emitStateChanged(ctx context.Context, spaceID ids.ID, sum runs.RunSummary, triggering ids.ID, trigger domain.TriggerState) error {
+func (s *Service) emitStateChanged(ctx context.Context, spaceID ids.ID, sum runs.RunSummary, triggering ids.ID, trig trigger.State) error {
 	p, truncated, err := s.stateChangedPayload(stateChangedJSON{Run: summaryBody(sum), TriggeringMessageID: optionalID(triggering),
-		TriggerState: string(trigger)})
+		TriggerState: string(trig)})
 	if err != nil {
 		return err
 	}

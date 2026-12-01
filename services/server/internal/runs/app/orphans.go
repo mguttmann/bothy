@@ -14,7 +14,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
 )
 
 // stallCheckBatch is the page size of the started active runs runs.stall_check reads at once, and
@@ -103,9 +104,9 @@ func (s *Service) endOrphans(ctx context.Context, rows []StallCandidate) []error
 		return []error{err}
 	}
 	var failed []error
-	w := domain.OrphanWindows{PresenceTimeout: s.cfg.PresenceTimeout, OrphanTimeout: s.cfg.OrphanTimeout}
+	w := lifecycle.OrphanWindows{PresenceTimeout: s.cfg.PresenceTimeout, OrphanTimeout: s.cfg.OrphanTimeout}
 	for _, r := range rows {
-		if domain.OrphanVerdict(candidateRun(r), hbs[r.AgentID], s.d.Clock.Now(), w) == domain.OrphanNone {
+		if lifecycle.OrphanVerdict(candidateRun(r), hbs[r.AgentID], s.d.Clock.Now(), w) == lifecycle.OrphanNone {
 			continue
 		}
 		if err := s.endOrphan(ctx, r.ID, w); err != nil {
@@ -170,8 +171,8 @@ func runFailure(id ids.ID, err error) error { return fmt.Errorf("runs: run %s: %
 // stalled reports a run of 09 5.5 row "No progress" at now: running, a last_progress_at older
 // than run.stall_after and no stall notice. A run without last_progress_at (started before the
 // column existed, ruling D-M2-51-2) is never stalled.
-func (s *Service) stalled(state domain.State, warnedAt, progressAt, now time.Time) bool {
-	return state == domain.StateRunning && warnedAt.IsZero() && !progressAt.IsZero() &&
+func (s *Service) stalled(state lifecycle.State, warnedAt, progressAt, now time.Time) bool {
+	return state == lifecycle.StateRunning && warnedAt.IsZero() && !progressAt.IsZero() &&
 		progressAt.Before(now.Add(-s.cfg.StallAfter))
 }
 
@@ -205,7 +206,7 @@ func (s *Service) markStalled(ctx context.Context, r StallCandidate) error {
 			return err
 		}
 		payload := s.updatedPayload(row, row.Version, stored.Version,
-			[]domain.NormOp{{Op: domain.OpAdd, Path: pathStallWarnedAt, Value: value}})
+			[]patch.NormOp{{Op: patch.OpAdd, Path: pathStallWarnedAt, Value: value}})
 		event = &eventlog.EphemeralEvent{
 			Type: eventRunUpdated, SchemaVersion: runUpdatedSchemaVersion,
 			Scope:      eventlog.Scope{SpaceID: info.SpaceID, ChannelID: info.ChannelID, ThreadID: row.ThreadID},
@@ -222,16 +223,16 @@ func (s *Service) markStalled(ctx context.Context, r StallCandidate) error {
 }
 
 // heartbeatsOf reads the persisted heartbeat of every agent of agentIDs (each once).
-func (s *Service) heartbeatsOf(ctx context.Context, agentIDs []ids.ID) (map[ids.ID]domain.HeartbeatState, error) {
+func (s *Service) heartbeatsOf(ctx context.Context, agentIDs []ids.ID) (map[ids.ID]lifecycle.HeartbeatState, error) {
 	slices.SortFunc(agentIDs, func(a, b ids.ID) int { return bytes.Compare(a[:], b[:]) })
 	agentIDs = slices.Compact(agentIDs)
 	states, err := s.d.Heartbeats.HeartbeatStates(ctx, agentIDs)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[ids.ID]domain.HeartbeatState, len(states))
+	out := make(map[ids.ID]lifecycle.HeartbeatState, len(states))
 	for _, h := range states {
-		out[h.AgentID] = domain.HeartbeatState{At: h.LastHeartbeatAt, ActiveRuns: h.ActiveRunIDs, ActiveRunsReported: h.ActiveRunsReported}
+		out[h.AgentID] = lifecycle.HeartbeatState{At: h.LastHeartbeatAt, ActiveRuns: h.ActiveRunIDs, ActiveRunsReported: h.ActiveRunsReported}
 	}
 	return out, nil
 }
@@ -239,7 +240,7 @@ func (s *Service) heartbeatsOf(ctx context.Context, agentIDs []ids.ID) (map[ids.
 // endOrphan fails one run found orphaned in its own unit of work: the row is locked, the
 // persisted heartbeat of its agent read again and the verdict decided again on both, so a start,
 // an end or a heartbeat of the adapter stored in between wins.
-func (s *Service) endOrphan(ctx context.Context, id ids.ID, w domain.OrphanWindows) error {
+func (s *Service) endOrphan(ctx context.Context, id ids.ID, w lifecycle.OrphanWindows) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		row, found, err := s.d.Repo.LockRun(ctx, id)
 		if err != nil || !found {
@@ -250,27 +251,27 @@ func (s *Service) endOrphan(ctx context.Context, id ids.ID, w domain.OrphanWindo
 			return err
 		}
 		var reason string
-		switch domain.OrphanVerdict(activeRun(row), hbs[row.AgentID], s.d.Clock.Now(), w) {
-		case domain.OrphanInterrupted:
-			reason = domain.RunReasonInterrupted
-		case domain.OrphanStale:
-			reason = domain.RunReasonStale
-		case domain.OrphanNone:
+		switch lifecycle.OrphanVerdict(activeRun(row), hbs[row.AgentID], s.d.Clock.Now(), w) {
+		case lifecycle.OrphanInterrupted:
+			reason = lifecycle.RunReasonInterrupted
+		case lifecycle.OrphanStale:
+			reason = lifecycle.RunReasonStale
+		case lifecycle.OrphanNone:
 			return nil
 		}
-		_, err = s.endRun(ctx, row, domain.StateFailed, reason, domain.SetterServer, TransitionStore{})
+		_, err = s.endRun(ctx, row, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{})
 		return err
 	})
 }
 
 // activeRun is the domain view of a run row for the verdicts.
-func activeRun(r RunRow) domain.LiveRun {
-	return domain.LiveRun{ID: r.ID, AgentID: r.AgentID, TriggeredBy: r.TriggeredBy, ThreadID: r.ThreadID, State: r.State,
+func activeRun(r RunRow) lifecycle.LiveRun {
+	return lifecycle.LiveRun{ID: r.ID, AgentID: r.AgentID, TriggeredBy: r.TriggeredBy, ThreadID: r.ThreadID, State: r.State,
 		QueuedAt: r.QueuedAt, StartedAt: r.StartedAt}
 }
 
 // candidateRun is the domain view of a stall candidate for the verdicts.
-func candidateRun(r StallCandidate) domain.LiveRun {
-	return domain.LiveRun{ID: r.ID, AgentID: r.AgentID, TriggeredBy: r.TriggeredBy, ThreadID: r.ThreadID, State: r.State,
+func candidateRun(r StallCandidate) lifecycle.LiveRun {
+	return lifecycle.LiveRun{ID: r.ID, AgentID: r.AgentID, TriggeredBy: r.TriggeredBy, ThreadID: r.ThreadID, State: r.State,
 		QueuedAt: r.QueuedAt, StartedAt: r.StartedAt}
 }

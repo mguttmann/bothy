@@ -14,7 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
 )
 
 // The kinds of DispatchJob.
@@ -287,10 +287,10 @@ func (s *Service) failInteraction(ctx context.Context, j DispatchJob) error {
 		if err != nil || !found {
 			return err
 		}
-		if cur.State != domain.InteractionReceived && cur.State != domain.InteractionDispatched {
+		if cur.State != components.InteractionReceived && cur.State != components.InteractionDispatched {
 			return nil
 		}
-		_, err = s.d.Components.SetInteractionState(ctx, cur.ID, domain.InteractionFailed, nil, s.now())
+		_, err = s.d.Components.SetInteractionState(ctx, cur.ID, components.InteractionFailed, nil, s.now())
 		return err
 	})
 }
@@ -305,12 +305,12 @@ func (s *Service) markDispatched(ctx context.Context, id ids.ID) (bool, error) {
 			return err
 		}
 		switch cur.State {
-		case domain.InteractionReceived:
-			if _, err := s.d.Components.SetInteractionState(ctx, cur.ID, domain.InteractionDispatched, nil, s.now()); err != nil {
+		case components.InteractionReceived:
+			if _, err := s.d.Components.SetInteractionState(ctx, cur.ID, components.InteractionDispatched, nil, s.now()); err != nil {
 				return err
 			}
 			proceed = true
-		case domain.InteractionDispatched:
+		case components.InteractionDispatched:
 			proceed = true
 		}
 		return nil
@@ -326,7 +326,7 @@ func (s *Service) settleInteraction(ctx context.Context, id ids.ID, o runs.AppOu
 		if err != nil || !found {
 			return err
 		}
-		to, change := domain.InteractionStateAfterOutcome(cur.State, domain.AppOutcomeFacts{Answered: o.Answered, Deferred: o.Deferred})
+		to, change := components.InteractionStateAfterOutcome(cur.State, components.AppOutcomeFacts{Answered: o.Answered, Deferred: o.Deferred})
 		if !change {
 			return nil
 		}

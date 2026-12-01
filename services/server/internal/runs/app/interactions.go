@@ -20,7 +20,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // The trigger kind interaction of 03 runs.trigger_kind (M2-15).
@@ -151,7 +153,7 @@ func (s *Service) interactionReplay(ctx context.Context, a actor.Actor, cmd runs
 	if !d.Allowed() {
 		return runs.InteractionResult{}, false, invisible()
 	}
-	if ix.ComponentID != cmd.ComponentID || !domain.SameValues(ix.Values, values) {
+	if ix.ComponentID != cmd.ComponentID || !components.SameValues(ix.Values, values) {
 		return runs.InteractionResult{}, false, errs.New(errs.CodeIdempotencyKeyReuse, "client_interaction_id was used with another request")
 	}
 	view, err := s.interactionView(ctx, ix, m.ThreadID)
@@ -192,7 +194,7 @@ func (s *Service) createInteraction(ctx context.Context, a actor.Actor, cmd runs
 	if err := s.authorizeErr(ctx, a, authorize.ActionInteractionCreate, interactionDescriptor(l)); err != nil {
 		return runs.InteractionResult{}, err
 	}
-	if err := domain.CheckValues(l.cur.Type, l.cur.Definition, values); err != nil {
+	if err := components.CheckValues(l.cur.Type, l.cur.Definition, values); err != nil {
 		return runs.InteractionResult{}, err
 	}
 	now := s.now()
@@ -381,7 +383,7 @@ func interactionResource(l lockedCard) authorize.Resource {
 // of the new interaction and run take their full length.
 func (s *Service) payloadFits(cur ComponentRow, card messaging.TriggerMessage, values json.RawMessage, now time.Time, principal ids.ID) error {
 	placeholder := ids.New()
-	p, err := domain.InteractionCreatedPayload(domain.InteractionView{
+	p, err := components.InteractionCreatedPayload(components.InteractionView{
 		ID: placeholder, ComponentID: cur.ID, MessageID: cur.MessageID, PrincipalID: principal, ClientInteractionID: placeholder,
 		CustomID: cur.CustomID, ThreadID: card.ThreadID, RunID: placeholder, Values: values, State: interactionReceived, CreatedAt: now,
 	})
@@ -403,9 +405,9 @@ func (s *Service) applySingleUse(ctx context.Context, a actor.Actor, cur Compone
 		return false, nil
 	}
 	for _, c := range group {
-		w := ComponentWrite{ID: c.ID, State: domain.ComponentDisabled, Definition: c.Definition, UsedBy: c.UsedBy, UsedAt: c.UsedAt}
+		w := ComponentWrite{ID: c.ID, State: components.ComponentDisabled, Definition: c.Definition, UsedBy: c.UsedBy, UsedAt: c.UsedAt}
 		if c.ID == cur.ID {
-			w.State, w.UsedBy, w.UsedAt = domain.ComponentUsed, a.ID, now
+			w.State, w.UsedBy, w.UsedAt = components.ComponentUsed, a.ID, now
 		}
 		if _, err := s.d.Components.SetComponent(ctx, w); err != nil {
 			return false, err
@@ -421,15 +423,15 @@ func (s *Service) applySingleUse(ctx context.Context, a actor.Actor, cur Compone
 // is answered.
 func (s *Service) interactionRun(ctx context.Context, a actor.Actor, l lockedCard, interaction ids.ID) (ids.ID, *runs.RunSummary, string, error) {
 	cur, card := l.cur, l.facts
-	route := domain.RouteInteraction(domain.RouteFacts{
+	route := components.RouteInteraction(components.RouteFacts{
 		CardAgentID: card.AuthorID, ComponentRunID: cur.RunID, ComponentRunActive: l.compRun.ID == cur.RunID && l.compRun.State.Active(),
 		ActiveRunAgentID: l.activeRun.AgentID,
 	})
 	switch route.Kind {
-	case domain.RouteComponentRun:
+	case components.RouteComponentRun:
 		return cur.RunID, nil, "", nil
-	case domain.RouteOpenRun:
-	case domain.RouteRefused:
+	case components.RouteOpenRun:
+	case components.RouteRefused:
 		return ids.ID{}, nil, "", routeRefusal(route.Reason)
 	default:
 		return ids.ID{}, nil, "", errs.New(errs.CodeInternalError, "runs: an interaction without a route")
@@ -449,9 +451,9 @@ func (s *Service) interactionRun(ctx context.Context, a actor.Actor, l lockedCar
 	var exists *ActiveRunExistsError
 	if errors.As(err, &exists) {
 		if exists.Active.AgentID == card.AuthorID {
-			return ids.ID{}, nil, "", routeRefusal(string(domain.ReasonRunActive))
+			return ids.ID{}, nil, "", routeRefusal(string(trigger.ReasonRunActive))
 		}
-		return ids.ID{}, nil, "", routeRefusal(string(domain.ReasonRunActiveOtherAgent))
+		return ids.ID{}, nil, "", routeRefusal(string(trigger.ReasonRunActiveOtherAgent))
 	}
 	if err != nil {
 		return ids.ID{}, nil, "", err
@@ -517,7 +519,7 @@ func (s *Service) emitInteractionCreated(ctx context.Context, a actor.Actor, v r
 // emitInteractionCreatedID is emitInteractionCreated with the event ID id, which the job
 // runs.app_dispatch of an app card names (M2-25).
 func (s *Service) emitInteractionCreatedID(ctx context.Context, id ids.ID, a actor.Actor, v runs.Interaction, card messaging.CardFacts) error {
-	p, err := domain.InteractionCreatedPayload(domainInteractionView(v))
+	p, err := components.InteractionCreatedPayload(domainInteractionView(v))
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "runs: the payload of interaction.created")
 	}
@@ -530,8 +532,8 @@ func (s *Service) emitInteractionCreatedID(ctx context.Context, id ids.ID, a act
 }
 
 // domainInteractionView converts the port view for the payload builder.
-func domainInteractionView(v runs.Interaction) domain.InteractionView {
-	return domain.InteractionView{
+func domainInteractionView(v runs.Interaction) components.InteractionView {
+	return components.InteractionView{
 		ID: v.ID, ComponentID: v.ComponentID, MessageID: v.MessageID, PrincipalID: v.PrincipalID, ClientInteractionID: v.ClientInteractionID,
 		CustomID: v.CustomID, ThreadID: v.ThreadID, RunID: v.RunID, Values: v.Values, State: v.State, ResponseText: v.ResponseText,
 		HasResponse: v.HasResponse, CreatedAt: v.CreatedAt,
@@ -563,10 +565,10 @@ func (s *Service) emitInteractionInvocation(ctx context.Context, sum runs.RunSum
 	if err != nil {
 		return err
 	}
-	p, err := domain.InvocationPayload(domain.InvocationPayloadInput{
+	p, err := token.InvocationPayload(token.InvocationPayloadInput{
 		RunID: sum.ID, ThreadID: sum.ThreadID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, InteractionID: interaction,
-		TriggerKind: string(domain.TriggerInteraction),
-		TriggeredBy: domain.PrincipalRefPayload{
+		TriggerKind: string(trigger.TriggerInteraction),
+		TriggeredBy: token.PrincipalRefPayload{
 			ID: ref.ID.String(), Kind: ref.Kind, Handle: ref.Handle, DisplayName: ref.DisplayName, AvatarFileID: optionalID(ref.AvatarFileID),
 		},
 		BillingMode: mode, SettingsVersion: ch.SettingsVersion,
@@ -587,13 +589,13 @@ func (s *Service) emitInteractionInvocation(ctx context.Context, sum runs.RunSum
 // and choice only for a button whose value is once, session, always or deny; never custom_id, a
 // label or a form value (SEC-AUD-5).
 func (s *Service) auditApproval(ctx context.Context, a actor.Actor, cur ComponentRow, interaction, run ids.ID) error {
-	if cur.RequiredCapability != domain.CapabilityApproveActions {
+	if cur.RequiredCapability != components.CapabilityApproveActions {
 		return nil
 	}
 	if s.d.Audit == nil {
 		return errs.New(errs.CodeInternalError, "runs: an approval without an audit recorder")
 	}
-	d := domain.InteractionAuditDetails(domain.AuditFacts{
+	d := components.InteractionAuditDetails(components.AuditFacts{
 		InteractionID: interaction, MessageID: cur.MessageID, RunID: run, ComponentType: cur.Type,
 		RequiredCapability: cur.RequiredCapability, RestrictedTo: cur.RestrictedTo, Definition: cur.Definition,
 	})

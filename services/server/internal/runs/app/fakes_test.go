@@ -30,7 +30,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // t0 is the clock of the unit tests.
@@ -104,15 +106,15 @@ func (r *repo) AnswerRun(_ context.Context, message ids.ID) (ids.ID, bool, error
 }
 
 // LockRunForAnswer implements app.Repository: the four columns of the answer check (M2-19).
-func (r *repo) LockRunForAnswer(ctx context.Context, id ids.ID) (domain.AnswerRun, bool, error) {
+func (r *repo) LockRunForAnswer(ctx context.Context, id ids.ID) (lifecycle.AnswerRun, bool, error) {
 	r.mu.Lock()
 	r.answerLocks++
 	r.mu.Unlock()
 	row, found, err := r.Run(ctx, id)
 	if err != nil || !found {
-		return domain.AnswerRun{}, found, err
+		return lifecycle.AnswerRun{}, found, err
 	}
-	return domain.AnswerRun{ID: row.ID, ThreadID: row.ThreadID, AgentID: row.AgentID, State: row.State}, true, nil
+	return lifecycle.AnswerRun{ID: row.ID, ThreadID: row.ThreadID, AgentID: row.AgentID, State: row.State}, true, nil
 }
 
 func (r *repo) InsertRun(_ context.Context, n app.NewRun) (app.RunRow, bool, error) {
@@ -125,12 +127,12 @@ func (r *repo) InsertRun(_ context.Context, n app.NewRun) (app.RunRow, bool, err
 	}
 	row := app.RunRow{
 		ID: n.ID, ThreadID: n.ThreadID, AgentID: n.AgentID, TriggerKind: n.TriggerKind, TriggeringMessageID: n.TriggeringMessageID,
-		TriggeredBy: n.TriggeredBy, State: domain.StateQueued, Version: 1, BillingModeExpected: n.BillingModeExpected,
+		TriggeredBy: n.TriggeredBy, State: lifecycle.StateQueued, Version: 1, BillingModeExpected: n.BillingModeExpected,
 		InvocationJTI: n.InvocationJTI, Plan: []byte("{}"), Metrics: []byte("{}"), Currency: "USD", CostIsEstimate: true, QueuedAt: n.QueuedAt,
 		InvocationHeldUntil: n.InvocationHeldUntil, StateReason: n.StateReason,
 	}
 	r.runs = append(r.runs, row)
-	r.recordLocked(row.ID, domain.FeedTrigger, row.TriggeredBy)
+	r.recordLocked(row.ID, token.FeedTrigger, row.TriggeredBy)
 	return row, true, nil
 }
 
@@ -184,7 +186,7 @@ func (r *repo) CompletedRunOfAgent(_ context.Context, thread, agent ids.ID) (boo
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, x := range r.runs {
-		if x.ThreadID == thread && x.AgentID == agent && x.State == domain.StateCompleted {
+		if x.ThreadID == thread && x.AgentID == agent && x.State == lifecycle.StateCompleted {
 			return true, nil
 		}
 	}
@@ -204,7 +206,7 @@ func (r *repo) LockActiveRunsOfMessage(_ context.Context, message ids.ID) ([]app
 // "held-lookup".
 func (r *repo) LockHeldRunsOfMessage(_ context.Context, message ids.ID) ([]ids.ID, error) {
 	held := r.lockActive(func(x app.RunRow) bool {
-		return x.State == domain.StateQueued && x.TriggeringMessageID == message && !x.InvocationHeldUntil.IsZero()
+		return x.State == lifecycle.StateQueued && x.TriggeringMessageID == message && !x.InvocationHeldUntil.IsZero()
 	})
 	out := make([]ids.ID, 0, len(held))
 	for _, x := range held {
@@ -219,9 +221,9 @@ func (r *repo) ReleaseHeldInvocation(_ context.Context, id ids.ID) (app.RunRow, 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i, x := range r.runs {
-		if x.ID == id && x.State == domain.StateQueued && !x.InvocationHeldUntil.IsZero() {
+		if x.ID == id && x.State == lifecycle.StateQueued && !x.InvocationHeldUntil.IsZero() {
 			r.runs[i].InvocationHeldUntil, r.runs[i].Version = time.Time{}, x.Version+1
-			if x.StateReason == domain.WaitInvocationHeld {
+			if x.StateReason == lifecycle.WaitInvocationHeld {
 				r.runs[i].StateReason = ""
 			}
 			return r.runs[i], true, nil
@@ -232,7 +234,7 @@ func (r *repo) ReleaseHeldInvocation(_ context.Context, id ids.ID) (app.RunRow, 
 
 // LockQueuedRunsOfAgent returns the queued runs of agent in ascending id, like queries/run_lifecycle.sql.
 func (r *repo) LockQueuedRunsOfAgent(_ context.Context, agent ids.ID) ([]app.RunRow, error) {
-	return r.lockActive(func(x app.RunRow) bool { return x.AgentID == agent && x.State == domain.StateQueued }), nil
+	return r.lockActive(func(x app.RunRow) bool { return x.AgentID == agent && x.State == lifecycle.StateQueued }), nil
 }
 
 // SetQueuedReason stores the wait reason of a queued run with one version step.
@@ -240,7 +242,7 @@ func (r *repo) SetQueuedReason(_ context.Context, id ids.ID, reason string) (app
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i, x := range r.runs {
-		if x.ID == id && x.State == domain.StateQueued {
+		if x.ID == id && x.State == lifecycle.StateQueued {
 			r.runs[i].StateReason, r.runs[i].Version = reason, x.Version+1
 			return r.runs[i], true, nil
 		}
@@ -269,7 +271,7 @@ type followupRepo struct {
 }
 
 func (f *followupRepo) InsertFollowup(_ context.Context, run, message ids.ID) error {
-	f.j.add("followup:insert", app.FollowupRow{RunID: run, MessageID: message, State: domain.FollowupQueued})
+	f.j.add("followup:insert", app.FollowupRow{RunID: run, MessageID: message, State: lifecycle.FollowupQueued})
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range f.rows {
@@ -277,7 +279,7 @@ func (f *followupRepo) InsertFollowup(_ context.Context, run, message ids.ID) er
 			return errs.New(errs.CodeInternalError, "unique message_id")
 		}
 	}
-	f.rows = append(f.rows, app.FollowupRow{RunID: run, MessageID: message, State: domain.FollowupQueued})
+	f.rows = append(f.rows, app.FollowupRow{RunID: run, MessageID: message, State: lifecycle.FollowupQueued})
 	return nil
 }
 
@@ -314,7 +316,7 @@ func (f *followupRepo) LockFollowup(_ context.Context, run, message ids.ID) (app
 	return rows[0], true, nil
 }
 
-func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []ids.ID, st domain.FollowupState, _ time.Time) error {
+func (f *followupRepo) SetFollowupStates(_ context.Context, run ids.ID, list []ids.ID, st lifecycle.FollowupState, _ time.Time) error {
 	if len(list) == 0 {
 		return nil
 	}
@@ -333,12 +335,12 @@ func (f *followupRepo) MoveFollowups(_ context.Context, from, to ids.ID, list []
 	if len(list) == 0 {
 		return nil
 	}
-	f.j.add("followup:move", followupSet{Run: to, Messages: slices.Clone(list), State: domain.FollowupQueued})
+	f.j.add("followup:move", followupSet{Run: to, Messages: slices.Clone(list), State: lifecycle.FollowupQueued})
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i, r := range f.rows {
 		if r.RunID == from && slices.Contains(list, r.MessageID) {
-			f.rows[i].RunID, f.rows[i].State = to, domain.FollowupQueued
+			f.rows[i].RunID, f.rows[i].State = to, lifecycle.FollowupQueued
 		}
 	}
 	return nil
@@ -359,7 +361,7 @@ func (f *followupRepo) FollowupOfMessage(_ context.Context, message ids.ID) (app
 type followupSet struct {
 	Run      ids.ID
 	Messages []ids.ID
-	State    domain.FollowupState
+	State    lifecycle.FollowupState
 }
 
 func (r *repo) TransitionRun(_ context.Context, w app.TransitionWrite) (app.RunRow, bool, error) {
@@ -370,7 +372,7 @@ func (r *repo) TransitionRun(_ context.Context, w app.TransitionWrite) (app.RunR
 			continue
 		}
 		x.State, x.StateReason, x.Version = w.To, w.Reason, x.Version+1
-		if w.To == domain.StateRunning && x.StartedAt.IsZero() {
+		if w.To == lifecycle.StateRunning && x.StartedAt.IsZero() {
 			x.StartedAt = w.At
 		}
 		if w.To.Ended() {
@@ -459,7 +461,7 @@ func (r *repo) SessionUsed(_ context.Context, threadID, sessionID ids.ID) (bool,
 
 func (r *repo) OrphanCandidates(_ context.Context, after ids.ID, limit int) ([]app.StallCandidate, error) {
 	var out []app.StallCandidate
-	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State != domain.StateQueued }) {
+	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State != lifecycle.StateQueued }) {
 		if bytes.Compare(x.ID[:], after[:]) <= 0 || len(out) == limit {
 			continue
 		}
@@ -472,7 +474,7 @@ func (r *repo) OrphanCandidates(_ context.Context, after ids.ID, limit int) ([]a
 
 func (r *repo) OverdueQueuedRuns(_ context.Context, q app.OverdueQueued) ([]ids.ID, error) {
 	var out []ids.ID
-	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State == domain.StateQueued }) {
+	for _, x := range r.lockActive(func(x app.RunRow) bool { return x.State == lifecycle.StateQueued }) {
 		due := !x.QueuedAt.After(q.ExpiredBefore) || (!x.InvocationHeldUntil.IsZero() && !x.InvocationHeldUntil.After(q.Now)) ||
 			(!x.CancelRequestedAt.IsZero() && !x.CancelRequestedAt.After(q.CancelBefore))
 		if due && len(out) < q.Limit {
@@ -487,7 +489,7 @@ func (r *repo) MarkRunStalled(_ context.Context, m app.StallMark) (app.RunRow, b
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i, x := range r.runs {
-		if x.ID != m.ID || x.Version != m.Version || x.State != domain.StateRunning || !x.StallWarnedAt.IsZero() ||
+		if x.ID != m.ID || x.Version != m.Version || x.State != lifecycle.StateRunning || !x.StallWarnedAt.IsZero() ||
 			x.LastProgressAt.IsZero() || !x.LastProgressAt.Before(m.StalledBefore) {
 			continue
 		}
@@ -638,7 +640,7 @@ func (r *repo) RunningOfAgent(_ context.Context, agentID ids.ID) ([]runs.Running
 	defer r.mu.Unlock()
 	out := []runs.RunningRun{}
 	for _, x := range r.runs {
-		if x.AgentID == agentID && x.State == domain.StateRunning {
+		if x.AgentID == agentID && x.State == lifecycle.StateRunning {
 			out = append(out, runs.RunningRun{ID: x.ID, ThreadID: x.ThreadID})
 		}
 	}
@@ -701,7 +703,7 @@ func (r *repo) LiveSteps(_ context.Context, runIDs []ids.ID) (map[ids.ID][]runs.
 func (r *repo) PatchSteps(ctx context.Context, run ids.ID) ([]app.StepRow, error) {
 	all, err := r.AllSteps(ctx, run)
 	for i := range all {
-		if all[i].Name != domain.SummaryStepName {
+		if all[i].Name != patch.SummaryStepName {
 			all[i].Detail = nil
 		}
 	}

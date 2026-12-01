@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // TestRenewalInput_CommandRun: a token of a command run (M2-16) is renewed as its agent.invocation:
@@ -16,10 +17,10 @@ import (
 // command is an internal error.
 func TestRenewalInput_CommandRun(t *testing.T) {
 	t.Parallel()
-	row := RunRow{ID: ids.New(), ThreadID: ids.New(), AgentID: ids.New(), TriggerKind: string(domain.TriggerCommand), TriggeredBy: ids.New()}
+	row := RunRow{ID: ids.New(), ThreadID: ids.New(), AgentID: ids.New(), TriggerKind: string(trigger.TriggerCommand), TriggeredBy: ids.New()}
 	cmd := ids.New()
-	in, err := renewalInput(row, domain.InvocationClaims{TriggerKind: string(domain.TriggerCommand), CommandID: cmd.String()})
-	if err != nil || in.Type != domain.EventAgentInvocation {
+	in, err := renewalInput(row, token.InvocationClaims{TriggerKind: string(trigger.TriggerCommand), CommandID: cmd.String()})
+	if err != nil || in.Type != token.EventAgentInvocation {
 		t.Fatalf("renewalInput: %+v %v", in, err)
 	}
 	res := resolverFor(in.Type, row)
@@ -32,21 +33,21 @@ func TestRenewalInput_CommandRun(t *testing.T) {
 	}
 	// The class: every run trigger kind the delivery check resolves for agent.invocation is
 	// renewable, so a trigger kind added there without a renewal fails here.
-	for kind := range resolvers[domain.EventAgentInvocation] {
-		c := domain.InvocationClaims{TriggerKind: kind, CommandID: cmd.String()}
+	for kind := range resolvers[token.EventAgentInvocation] {
+		c := token.InvocationClaims{TriggerKind: kind, CommandID: cmd.String()}
 		r := row
 		r.TriggerKind = kind
 		if kind == triggerKindInteraction {
 			// An interaction token names its interaction, the one that opened the run (M2-15).
 			ix := ids.New()
-			c = domain.InvocationClaims{TriggerKind: kind, InteractionID: ix.String()}
+			c = token.InvocationClaims{TriggerKind: kind, InteractionID: ix.String()}
 			r.TriggeringInteractionID = ix
 		}
-		if got, err := renewalInput(r, c); err != nil || got.Type != domain.EventAgentInvocation || resolverFor(got.Type, r) == nil {
+		if got, err := renewalInput(r, c); err != nil || got.Type != token.EventAgentInvocation || resolverFor(got.Type, r) == nil {
 			t.Errorf("trigger kind %s: %+v %v", kind, got, err)
 		}
 	}
-	if _, err := renewalInput(row, domain.InvocationClaims{TriggerKind: string(domain.TriggerCommand)}); err == nil {
+	if _, err := renewalInput(row, token.InvocationClaims{TriggerKind: string(trigger.TriggerCommand)}); err == nil {
 		t.Fatal("a command token without its command was renewed")
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // answerOf is an agent message of Lotse in thread that names run.
@@ -20,7 +20,7 @@ func (w *world) answerOf(thread ids.ID, run *ids.ID) messaging.MessagePosted {
 }
 
 // putRun stores a run of agent in thread with state.
-func (w *world) putRun(thread, agent ids.ID, state domain.State) ids.ID {
+func (w *world) putRun(thread, agent ids.ID, state lifecycle.State) ids.ID {
 	id := ids.New()
 	w.repo.mu.Lock()
 	w.repo.runs = append(w.repo.runs, app.RunRow{ID: id, ThreadID: thread, AgentID: agent, State: state, Version: 1, QueuedAt: t0})
@@ -37,7 +37,7 @@ func TestOnMessagePosted_AnswerBranch(t *testing.T) {
 	t.Parallel()
 	t.Run("own active run passes", func(t *testing.T) {
 		t.Parallel()
-		for _, s := range []domain.State{domain.StateQueued, domain.StateRunning, domain.StateWaitingInput} {
+		for _, s := range []lifecycle.State{lifecycle.StateQueued, lifecycle.StateRunning, lifecycle.StateWaitingInput} {
 			w := newWorld(t)
 			run := w.putRun(w.thread, w.lotse, s)
 			w.mustPost(w.answerOf(w.thread, &run))
@@ -54,7 +54,7 @@ func TestOnMessagePosted_AnswerBranch(t *testing.T) {
 		// the answer (03 run_answers), a missing token or one of another run leaves it unlinked.
 		t.Parallel()
 		w := newWorld(t)
-		run := w.putRun(w.thread, w.lotse, domain.StateRunning)
+		run := w.putRun(w.thread, w.lotse, lifecycle.StateRunning)
 		other := ids.New()
 		for _, c := range []struct {
 			name   string
@@ -80,8 +80,8 @@ func TestOnMessagePosted_AnswerBranch(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		unknown := ids.New()
-		elsewhere := w.putRun(w.main, w.lotse, domain.StateRunning)
-		foreign := w.putRun(w.thread, w.texter, domain.StateRunning)
+		elsewhere := w.putRun(w.main, w.lotse, lifecycle.StateRunning)
+		foreign := w.putRun(w.thread, w.texter, lifecycle.StateRunning)
 		var details []string
 		for _, run := range []ids.ID{unknown, elsewhere, foreign} {
 			err := w.post(w.answerOf(w.thread, &run))
@@ -100,7 +100,7 @@ func TestOnMessagePosted_AnswerBranch(t *testing.T) {
 	})
 	t.Run("ended own run is conflict run_not_active", func(t *testing.T) {
 		t.Parallel()
-		for _, s := range []domain.State{domain.StateCompleted, domain.StateFailed, domain.StateCancelled} {
+		for _, s := range []lifecycle.State{lifecycle.StateCompleted, lifecycle.StateFailed, lifecycle.StateCancelled} {
 			w := newWorld(t)
 			run := w.putRun(w.thread, w.lotse, s)
 			e, ok := errs.As(w.post(w.answerOf(w.thread, &run)))
@@ -112,7 +112,7 @@ func TestOnMessagePosted_AnswerBranch(t *testing.T) {
 	t.Run("run and system kinds never check", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		run := w.putRun(w.thread, w.lotse, domain.StateCompleted)
+		run := w.putRun(w.thread, w.lotse, lifecycle.StateCompleted)
 		for _, kind := range []string{"run", "system"} {
 			ev := w.answerOf(w.thread, &run)
 			ev.Kind = kind
@@ -139,7 +139,7 @@ func TestOnMessagePosted_AnswerBranch(t *testing.T) {
 	t.Run("RunID on a human text message is internal", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		run := w.putRun(w.thread, w.lotse, domain.StateRunning)
+		run := w.putRun(w.thread, w.lotse, lifecycle.StateRunning)
 		ev := w.posted(w.thread)
 		ev.RunID = &run
 		e, ok := errs.As(w.post(ev))

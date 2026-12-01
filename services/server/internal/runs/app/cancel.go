@@ -14,7 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/textcheck"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // The audit attributes of cancelRun (M2-09 design note 7 e).
@@ -100,20 +100,20 @@ func (s *Service) cancelTx(ctx context.Context, a actor.Actor, id ids.ID) (runs.
 // 409 invalid_state_transition.
 func (s *Service) cancelByDecision(ctx context.Context, a actor.Actor, row RunRow) (auditing.Attrs, error) {
 	attrs := auditing.Attrs{attrStateBefore: auditing.Code(string(row.State))}
-	switch domain.CancelDecision(row.State) {
-	case domain.CancelNoChange:
+	switch lifecycle.CancelDecision(row.State) {
+	case lifecycle.CancelNoChange:
 		attrs[attrNoChange] = auditing.Bool(true)
-	case domain.CancelInvalid:
+	case lifecycle.CancelInvalid:
 		return nil, errs.New(errs.CodeInvalidStateTransition, "an ended run cannot be cancelled")
-	case domain.CancelImmediate:
-		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(domain.RunReasonUserCancelled)
-		return attrs, s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, true)
-	case domain.CancelRequest:
-		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(false), auditing.Code(domain.RunReasonUserCancelled)
+	case lifecycle.CancelImmediate:
+		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(lifecycle.RunReasonUserCancelled)
+		return attrs, s.requestCancel(ctx, row, lifecycle.RunReasonUserCancelled, a.ID, true)
+	case lifecycle.CancelRequest:
+		attrs[attrImmediate], attrs[attrCancelReason] = auditing.Bool(false), auditing.Code(lifecycle.RunReasonUserCancelled)
 		if !row.CancelRequestedAt.IsZero() {
 			attrs[attrNoChange], attrs[attrCancelReason] = auditing.Bool(true), auditing.Code(row.CancelReason)
 		}
-		return attrs, s.requestCancel(ctx, row, domain.RunReasonUserCancelled, a.ID, false)
+		return attrs, s.requestCancel(ctx, row, lifecycle.RunReasonUserCancelled, a.ID, false)
 	}
 	return attrs, nil
 }
@@ -142,7 +142,7 @@ func (s *Service) requestCancel(ctx context.Context, row RunRow, reason string, 
 		return err
 	}
 	if end {
-		_, err := s.endRun(ctx, row, domain.StateCancelled, reason, domain.SetterServer, TransitionStore{})
+		_, err := s.endRun(ctx, row, lifecycle.StateCancelled, reason, lifecycle.SetterServer, TransitionStore{})
 		return err
 	}
 	return s.d.CancelTimeouts.Schedule(ctx, row.ID, s.now().Add(s.cfg.CancelGrace))
@@ -157,7 +157,7 @@ func (s *Service) appendCancelRequested(ctx context.Context, row RunRow, reason 
 		return err
 	}
 	body := cancelRequestedJSON{RunID: row.ID.String(), ThreadID: row.ThreadID.String(), Reason: reason}
-	if reason == domain.RunReasonUserCancelled && !requestedBy.IsZero() {
+	if reason == lifecycle.RunReasonUserCancelled && !requestedBy.IsZero() {
 		body.RequestedBy = requestedBy.String()
 	}
 	p, err := encode(body)
@@ -183,7 +183,7 @@ func (s *Service) CancelTimeout(ctx context.Context, runID ids.ID) error {
 		if err != nil || !found || !row.State.Active() {
 			return err
 		}
-		_, err = s.endRun(ctx, row, domain.StateCancelled, domain.RunReasonCancelTimeout, domain.SetterServer, TransitionStore{})
+		_, err = s.endRun(ctx, row, lifecycle.StateCancelled, lifecycle.RunReasonCancelTimeout, lifecycle.SetterServer, TransitionStore{})
 		return err
 	})
 }
@@ -199,7 +199,7 @@ func (s *Service) cancelTimeoutIfDue(ctx context.Context, runID ids.ID) error {
 			s.now().Before(row.CancelRequestedAt.Add(s.cfg.CancelGrace)) {
 			return err
 		}
-		_, err = s.endRun(ctx, row, domain.StateCancelled, domain.RunReasonCancelTimeout, domain.SetterServer, TransitionStore{})
+		_, err = s.endRun(ctx, row, lifecycle.StateCancelled, lifecycle.RunReasonCancelTimeout, lifecycle.SetterServer, TransitionStore{})
 		return err
 	})
 }

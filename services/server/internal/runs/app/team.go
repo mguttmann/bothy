@@ -13,7 +13,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // Team channels (docs/spec/09-agents.md 3.9, FEAT-TEAM-CHANNEL-SERVER): the operations of the
@@ -221,7 +221,7 @@ func (s *Service) enableTx(ctx context.Context, b *teamBox, a actor.Actor, chann
 		return runs.Team{}, err
 	}
 	if !only {
-		return runs.Team{}, teamConflict(domain.TeamRefusalReaders)
+		return runs.Team{}, teamConflict(wake.TeamRefusalReaders)
 	}
 	row, err := b.d.Repo.UpsertTeam(ctx, channelID, a.ID, s.now())
 	if err != nil {
@@ -280,7 +280,7 @@ func (t *Teams) AddMember(ctx context.Context, in runs.AddTeamMember) (runs.Team
 	if err != nil {
 		return runs.TeamMember{}, err
 	}
-	if !domain.ValidHandle(in.Handle, b.cfg.HandleMaxChars) {
+	if !wake.ValidHandle(in.Handle, b.cfg.HandleMaxChars) {
 		return runs.TeamMember{}, fieldError("/handle", "invalid",
 			"a handle has lower-case letters, digits, '-' and '_', starts with a letter or digit and is at most team.handle_max_chars long")
 	}
@@ -392,7 +392,7 @@ func (s *Service) homeChannel(ctx context.Context, b *teamBox, team TeamRow, in 
 		return chat.TriggerChannel{}, err
 	}
 	if !same {
-		return chat.TriggerChannel{}, teamConflict(domain.TeamRefusalReaders)
+		return chat.TriggerChannel{}, teamConflict(wake.TeamRefusalReaders)
 	}
 	return home, nil
 }
@@ -529,7 +529,7 @@ func (s *Service) stopTx(ctx context.Context, b *teamBox, a actor.Actor, channel
 		stopped = append(stopped, active.ID)
 	}
 	brake := team.Brake
-	brake.PauseReason = domain.TeamPauseStopped
+	brake.PauseReason = wake.TeamPauseStopped
 	if _, err := b.d.Repo.SaveTeamBrake(ctx, channelID, brake, s.now()); err != nil {
 		return nil, err
 	}

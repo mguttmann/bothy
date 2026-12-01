@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // ComputerRunFacts are the facts of a run that the guard rule SR13 of computer use reads (07,
@@ -38,7 +38,7 @@ func (s *Service) ComputerFacts(ctx context.Context, runID ids.ID) (ComputerRunF
 	}
 	f := ComputerRunFacts{RunID: row.ID, ThreadID: row.ThreadID, AgentID: row.AgentID, TriggeredBy: row.TriggeredBy, Active: row.State.Active(),
 		TriggerKind: row.TriggerKind, TriggeringCommand: !row.TriggeringCommandID.IsZero()}
-	if row.TriggerKind == string(domain.TriggerMessage) && !row.TriggeringMessageID.IsZero() {
+	if row.TriggerKind == string(trigger.TriggerMessage) && !row.TriggeringMessageID.IsZero() {
 		m, err := s.d.Messages.TriggerMessageOf(ctx, row.TriggeringMessageID)
 		if err != nil {
 			return ComputerRunFacts{}, false, err

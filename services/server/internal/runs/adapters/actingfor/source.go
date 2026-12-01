@@ -17,12 +17,12 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // Resolver is the use case behind Source; app.ActingFor implements it.
 type Resolver interface {
-	ResolveActingFor(ctx context.Context, agentID ids.ID, token string) (domain.ActingForResult, error)
+	ResolveActingFor(ctx context.Context, agentID ids.ID, tok string) (token.ActingForResult, error)
 }
 
 // Compile-time check: the use case of runs is the Resolver.
@@ -42,17 +42,17 @@ func NewSource(uc Resolver) *Source { return &Source{uc: uc} }
 // and JTI of the result. A status this mapping does not know gives ActingForInvalid with zero
 // IDs, never the zero value, which would mean "no header" (fail closed). Errors: those of the
 // use case (key store, run read), with the zero ActingFor; the authenticator answers 503.
-func (s *Source) ResolveActingFor(ctx context.Context, agentID ids.ID, token string) (actor.ActingFor, error) {
-	res, err := s.uc.ResolveActingFor(ctx, agentID, token)
+func (s *Source) ResolveActingFor(ctx context.Context, agentID ids.ID, tok string) (actor.ActingFor, error) {
+	res, err := s.uc.ResolveActingFor(ctx, agentID, tok)
 	if err != nil {
 		return actor.ActingFor{}, err
 	}
 	var status actor.ActingForStatus
 	//exhaustive:ignore // invalid and every unknown status map to invalid (default, fail closed).
 	switch res.Status {
-	case domain.ActingForBound:
+	case token.ActingForBound:
 		status = actor.ActingForBound
-	case domain.ActingForRunInactive:
+	case token.ActingForRunInactive:
 		status = actor.ActingForRunInactive
 	default:
 		return actor.ActingFor{Status: actor.ActingForInvalid}, nil

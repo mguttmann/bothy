@@ -7,7 +7,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
 )
 
 // DisableRunComponents disables the active components of a run in the caller's unit of work
@@ -45,7 +45,7 @@ func (s *Service) DisableRunComponents(ctx context.Context, runID ids.ID) error 
 		if err != nil {
 			return err
 		}
-		if err := s.changeStates(ctx, card, list, domain.ComponentDisabled); err != nil {
+		if err := s.changeStates(ctx, card, list, components.ComponentDisabled); err != nil {
 			return err
 		}
 	}
@@ -121,7 +121,7 @@ func (s *Service) ExpireComponents(ctx context.Context, messageID ids.ID) error 
 		if err != nil {
 			return err
 		}
-		if err := s.changeStates(ctx, messageID, due, domain.ComponentExpired); err != nil {
+		if err := s.changeStates(ctx, messageID, due, components.ComponentExpired); err != nil {
 			return err
 		}
 		if err := s.measureExpired(ctx, messageID, due); err != nil {

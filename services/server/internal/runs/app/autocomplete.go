@@ -17,7 +17,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/field"
 )
 
 // AutocompleteConfig holds the keys of autocompletion (09 section 21), bound in internal/wire
@@ -58,7 +59,7 @@ type autocompleteBox struct {
 // forgets every request (04 section 9 point 4).
 type openRequest struct {
 	owner, command, channel, thread ids.ID
-	req                             domain.AutocompleteRequest
+	req                             components.AutocompleteRequest
 	done                            chan struct{}
 }
 
@@ -119,7 +120,7 @@ func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (r
 	if err != nil {
 		return runs.AutocompleteResult{}, err
 	}
-	target := domain.AutocompleteTarget(q.ThreadID, ch.Kind, ch.MainThreadID)
+	target := components.AutocompleteTarget(q.ThreadID, ch.Kind, ch.MainThreadID)
 	v, err := s.d.Versions.PermissionVersion(ctx)
 	if err != nil {
 		return runs.AutocompleteResult{}, err
@@ -128,7 +129,7 @@ func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (r
 	if err := s.authorizeAutocomplete(ctx, c, q.ChannelID, target); err != nil {
 		return runs.AutocompleteResult{}, err
 	}
-	if err := domain.ValidateAutocompleteQuery(optionDefs(c), q.Option, optionValues(q.Options)); err != nil {
+	if err := components.ValidateAutocompleteQuery(optionDefs(c), q.Option, optionValues(q.Options)); err != nil {
 		return runs.AutocompleteResult{}, err
 	}
 	if c.OwnerKind == ownerKindApp {
@@ -194,7 +195,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 	now := s.d.Clock.Now().UTC()
 	reqID := ids.New()
 	expires := now.Add(b.cfg.Timeout)
-	payload, err := domain.AutocompletePayload(domain.AutocompletePayloadInput{
+	payload, err := components.AutocompletePayload(components.AutocompletePayloadInput{
 		RequestID: reqID, CommandID: c.ID, ChannelID: q.ChannelID, ThreadID: target, UserID: person, Option: q.Option, Value: q.Value,
 		Options: optionValues(q.Options), ExpiresAt: expires,
 	})
@@ -203,7 +204,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 	}
 	if len(payload) >= s.cfg.EventPayloadMaxBytes {
 		// Truncating a partial text makes no sense (04 section 2.2 rule 2; docs/DECISIONS.md D-M2-17).
-		return runs.AutocompleteResult{}, domain.AutocompleteOptionError("", domain.FieldTooLong, "the request does not fit sync.event_payload_max_bytes")
+		return runs.AutocompleteResult{}, components.AutocompleteOptionError("", field.TooLong, "the request does not fit sync.event_payload_max_bytes")
 	}
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{c.OwnerPrincipalID})
 	if err != nil {
@@ -213,7 +214,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 	if !ok {
 		return runs.AutocompleteResult{}, errs.New(errs.CodeInternalError, "runs: the owner of an allowed command is no agent")
 	}
-	tok, err := issuer.Issue(ctx, domain.AutocompleteGrant(domain.AutocompleteGrantInput{
+	tok, err := issuer.Issue(ctx, components.AutocompleteGrant(components.AutocompleteGrantInput{
 		AgentID: c.OwnerPrincipalID, TriggeredBy: person, CommandID: c.ID, ThreadID: target, ChannelID: q.ChannelID, SpaceID: space,
 		BillingMode: agent.BillingMode, ToolClass: agent.ToolClass, PermissionVersion: version,
 	}))
@@ -228,7 +229,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 		Payload: json.RawMessage(payload),
 	}
 	e := &openRequest{owner: c.OwnerPrincipalID, command: c.ID, channel: q.ChannelID, thread: target,
-		req: domain.NewAutocompleteRequest(expires), done: make(chan struct{})}
+		req: components.NewAutocompleteRequest(expires), done: make(chan struct{})}
 	b.mu.Lock()
 	b.open[reqID] = e
 	b.mu.Unlock()
@@ -266,7 +267,7 @@ func (b *autocompleteBox) wait(ctx context.Context, e *openRequest, d time.Durat
 	state, choices := e.req.State(), e.req.Choices()
 	b.mu.Unlock()
 	switch {
-	case state == domain.AutocompleteAnswered:
+	case state == components.AutocompleteAnswered:
 		return runs.AutocompleteResult{Choices: toChoices(choices)}, nil
 	case ctxEnded:
 		// The client is gone, http.request_timeout passed or the server stops: nothing is written.
@@ -301,18 +302,18 @@ func (s *Service) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAns
 		return d.Err()
 	}
 	choices := fromChoices(a.Choices)
-	if err := domain.ValidateAutocompleteAnswer(choices, b.cfg.MaxChoices); err != nil {
+	if err := components.ValidateAutocompleteAnswer(choices, b.cfg.MaxChoices); err != nil {
 		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch e.req.State() {
-	case domain.AutocompleteExpired:
+	case components.AutocompleteExpired:
 		return errs.New(errs.CodeGone, "")
-	case domain.AutocompleteAnswered:
+	case components.AutocompleteAnswered:
 		// The first answer counts (06 section 7 point 3); a retry after a lost response is no error.
 		return nil
-	case domain.AutocompleteOpen:
+	case components.AutocompleteOpen:
 		if e.req.Answer(choices) {
 			close(e.done)
 		}
@@ -324,7 +325,7 @@ func (s *Service) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAns
 func emptyResult() runs.AutocompleteResult { return runs.AutocompleteResult{Choices: []runs.Choice{}} }
 
 // toChoices converts accepted choices; never nil.
-func toChoices(in []domain.Choice) []runs.Choice {
+func toChoices(in []components.Choice) []runs.Choice {
 	out := make([]runs.Choice, 0, len(in))
 	for _, c := range in {
 		out = append(out, runs.Choice(c))
@@ -333,10 +334,10 @@ func toChoices(in []domain.Choice) []runs.Choice {
 }
 
 // fromChoices converts submitted choices.
-func fromChoices(in []runs.Choice) []domain.Choice {
-	out := make([]domain.Choice, 0, len(in))
+func fromChoices(in []runs.Choice) []components.Choice {
+	out := make([]components.Choice, 0, len(in))
 	for _, c := range in {
-		out = append(out, domain.Choice(c))
+		out = append(out, components.Choice(c))
 	}
 	return out
 }

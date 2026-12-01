@@ -15,7 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // activeRun inserts an active run of Lotse in a new thread of channel, queued at t0 plus i
@@ -133,7 +133,7 @@ func TestActiveGroups(t *testing.T) {
 	}
 	n := int64(0)
 	for _, g := range groups {
-		if g.AgentHandle != "lotse" || g.State != domain.StateQueued {
+		if g.AgentHandle != "lotse" || g.State != lifecycle.StateQueued {
 			t.Fatalf("group %+v", g)
 		}
 		n += g.Count

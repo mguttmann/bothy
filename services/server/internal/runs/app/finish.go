@@ -19,7 +19,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/textcheck"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
 )
 
 // The Info line of a cancelled finish whose reported reason differs from the stored request; it
@@ -43,7 +44,7 @@ func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run
 	if textcheck.DisplayText(cmd.StatusLine) != nil {
 		return runs.Run{}, fieldError("/status_line", "invalid", "the status line contains characters that are not allowed")
 	}
-	cmd.StatusLine = domain.CutText(cmd.StatusLine, s.cfg.StatusLineMaxChars)
+	cmd.StatusLine = patch.CutText(cmd.StatusLine, s.cfg.StatusLineMaxChars)
 	a := caller(ctx)
 	var doc runs.Run
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
@@ -53,10 +54,10 @@ func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run
 		}
 		//exhaustive:ignore // Every other state cannot wait for input (default).
 		switch row.State {
-		case domain.StateWaitingInput:
+		case lifecycle.StateWaitingInput:
 			doc, err = s.documentOf(ctx, row)
 			return err
-		case domain.StateRunning:
+		case lifecycle.StateRunning:
 			if !row.CancelRequestedAt.IsZero() {
 				return errs.New(errs.CodeInvalidStateTransition, "a run with a cancel request cannot wait for input")
 			}
@@ -64,7 +65,7 @@ func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run
 			return errs.New(errs.CodeInvalidStateTransition, "only a running run can wait for input")
 		}
 		t, err := s.Transition(ctx, TransitionCmd{
-			RunID: row.ID, From: row.State, Version: row.Version, To: domain.StateWaitingInput, SetBy: domain.SetterAdapter,
+			RunID: row.ID, From: row.State, Version: row.Version, To: lifecycle.StateWaitingInput, SetBy: lifecycle.SetterAdapter,
 			Store: TransitionStore{StatusLine: cmd.StatusLine},
 		})
 		if err != nil {
@@ -93,15 +94,15 @@ func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run
 // one audit entry in the same unit of work and counts bothy.agent.billing_mode_mismatch. After the
 // commit every entry counts bothy.run.cost.
 func (s *Service) Finish(ctx context.Context, cmd runs.FinishRun) (runs.Run, error) {
-	req := domain.FinishRequest{Target: domain.State(cmd.State), Reason: cmd.Reason}
+	req := lifecycle.FinishRequest{Target: lifecycle.State(cmd.State), Reason: cmd.Reason}
 	// The request rules come before the run is read: a bad body is 400 for every run.
-	if _, err := domain.FinishDecision(domain.StateRunning, req); err != nil && errs.KindOf(err) != errs.KindConflict {
+	if _, err := lifecycle.FinishDecision(lifecycle.StateRunning, req); err != nil && errs.KindOf(err) != errs.KindConflict {
 		return runs.Run{}, finishError(err)
 	}
 	if textcheck.DisplayText(cmd.Summary) != nil {
 		return runs.Run{}, fieldError("/summary", "invalid", "the summary contains characters that are not allowed")
 	}
-	cmd.Summary = domain.CutText(cmd.Summary, s.cfg.SummaryMaxChars)
+	cmd.Summary = patch.CutText(cmd.Summary, s.cfg.SummaryMaxChars)
 	metrics, err := metricsJSON(cmd.Metrics)
 	if err != nil {
 		return runs.Run{}, err
@@ -141,25 +142,25 @@ type finishResult struct {
 
 // finishInUnit is the unit of work of Finish: lock and decide, then book, end the run with the
 // cost columns, add the session sums, register the cost metric and audit a reported mismatch.
-func (s *Service) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.FinishRun, req domain.FinishRequest, store TransitionStore,
+func (s *Service) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.FinishRun, req lifecycle.FinishRequest, store TransitionStore,
 	reports []billing.CostReport) (finishResult, error) {
 	row, err := s.lockAgentRun(ctx, a, cmd.RunID)
 	if err != nil {
 		return finishResult{}, err
 	}
-	out, err := domain.FinishDecision(row.State, req)
+	out, err := lifecycle.FinishDecision(row.State, req)
 	if err != nil {
 		return finishResult{}, finishError(err)
 	}
-	if out.Kind == domain.FinishNoChange {
+	if out.Kind == lifecycle.FinishNoChange {
 		doc, err := s.documentOf(ctx, row)
 		return finishResult{doc: doc}, err
 	}
 	reason := cmd.Reason
-	if req.Target == domain.StateCompleted {
+	if req.Target == lifecycle.StateCompleted {
 		reason = ""
 	}
-	if req.Target == domain.StateCancelled && row.CancelReason != "" && reason != row.CancelReason {
+	if req.Target == lifecycle.StateCancelled && row.CancelReason != "" && reason != row.CancelReason {
 		// The request is the server's record of why the run stops (issue 1043): its reason wins
 		// over another one the adapter reports.
 		s.d.Log.LogAttrs(ctx, slog.LevelInfo, msgCancelReasonReplaced, slog.String(logKeyRunID, row.ID.String()),
@@ -175,7 +176,7 @@ func (s *Service) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.Fini
 		first := booking.Sums[0]
 		store.Cost = &CostColumns{Micros: first.AmountMicros, Currency: first.Currency, IsEstimate: true}
 	}
-	t, err := s.endRun(ctx, row, req.Target, reason, domain.SetterAdapter, store)
+	t, err := s.endRun(ctx, row, req.Target, reason, lifecycle.SetterAdapter, store)
 	if err != nil {
 		return finishResult{}, err
 	}
@@ -184,7 +185,7 @@ func (s *Service) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.Fini
 	}
 	s.countCosts(ctx, t, row.BillingModeUsed, booking)
 	var res finishResult
-	if out.Reason == domain.RunReasonBillingModeMismatch || out.Reason == domain.RunReasonToolClassMismatch {
+	if out.Reason == lifecycle.RunReasonBillingModeMismatch || out.Reason == lifecycle.RunReasonToolClassMismatch {
 		if err := s.auditReportedMismatch(ctx, a, row, out.Reason); err != nil {
 			return finishResult{}, err
 		}
@@ -296,11 +297,11 @@ func underCosts(err error) error {
 // of 06 section 5; the 409 of a transition passes unchanged.
 func finishError(err error) error {
 	switch {
-	case errors.Is(err, domain.ErrReasonRequired):
+	case errors.Is(err, lifecycle.ErrReasonRequired):
 		return fieldError("/reason", "required", "failed and cancelled need a reason")
-	case errors.Is(err, domain.ErrCancelReason):
+	case errors.Is(err, lifecycle.ErrCancelReason):
 		return fieldError("/reason", "invalid_enum", "cancelled takes only the reason of a cancel request or adapter_stopped")
-	case errors.Is(err, domain.ErrFinishTarget):
+	case errors.Is(err, lifecycle.ErrFinishTarget):
 		return fieldError("/state", "invalid_enum", "the state is not an end state")
 	}
 	return err
@@ -335,7 +336,7 @@ func (s *Service) lockAgentRun(ctx context.Context, a actor.Actor, id ids.ID) (R
 // of the run at every end state (DisableRunComponents, ruling D-M2-15-21), then the follow-ups are
 // settled by Followups.OnRunEnded (M2-11 design note 7); the delivery's denial of a queued
 // invocation and runs.queued_expiry end their runs here as well.
-func (s *Service) endRun(ctx context.Context, row RunRow, to domain.State, reason string, setBy domain.Setter,
+func (s *Service) endRun(ctx context.Context, row RunRow, to lifecycle.State, reason string, setBy lifecycle.Setter,
 	store TransitionStore) (Transitioned, error) {
 	if !to.Ended() {
 		return Transitioned{}, errs.New(errs.CodeInternalError, "runs: endRun needs an end state")

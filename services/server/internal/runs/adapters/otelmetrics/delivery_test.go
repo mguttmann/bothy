@@ -15,7 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics/metricstest"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/otelmetrics"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // TestDeliveryMetrics: bothy.agent.invocation.denied carries only bothy.agent.handle and
@@ -30,16 +30,16 @@ func TestDeliveryMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range domain.DeliveryReasons() {
+	for _, r := range token.DeliveryReasons() {
 		d.Denied(context.Background(), "lotse", r)
 	}
 	m := metricstest.Find(t, reader, "bothy.agent.invocation.denied")
 	ps := metricstest.Points(m)
-	if len(ps) != len(domain.DeliveryReasons()) {
+	if len(ps) != len(token.DeliveryReasons()) {
 		t.Fatalf("points %v", ps)
 	}
 	for _, p := range ps {
-		if len(p.Attrs) != 2 || p.Attrs["bothy.agent.handle"] != "lotse" || !slices.Contains(domain.DeliveryReasons(), p.Attrs["bothy.reason"]) || p.Value != 1 {
+		if len(p.Attrs) != 2 || p.Attrs["bothy.agent.handle"] != "lotse" || !slices.Contains(token.DeliveryReasons(), p.Attrs["bothy.reason"]) || p.Value != 1 {
 			t.Fatalf("point %+v", p)
 		}
 	}
@@ -49,7 +49,7 @@ func TestDeliveryMetrics(t *testing.T) {
 			declared = slices.Clone(a.Values)
 		}
 	}
-	want := domain.DeliveryReasons()
+	want := token.DeliveryReasons()
 	slices.Sort(declared)
 	slices.Sort(want)
 	if !slices.Equal(declared, want) {

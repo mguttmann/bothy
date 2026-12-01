@@ -17,12 +17,14 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // TokenIssuer issues invocation tokens (InvocationTokens.Issue, M2-06).
 type TokenIssuer interface {
-	Issue(ctx context.Context, g domain.InvocationGrant) (IssuedInvocationToken, error)
+	Issue(ctx context.Context, g token.InvocationGrant) (IssuedInvocationToken, error)
 }
 
 // PermissionVersions reads the current permission version (instance.Versions), which a delivery
@@ -77,7 +79,7 @@ const (
 const triggerStateReceived = "received"
 
 // trigger is what a resolver reads for one delivery (M2-08 design note 5).
-type trigger struct {
+type deliveryTrigger struct {
 	// person is the triggering human; object the triggering object of the token.
 	person, object ids.ID
 	// message is the message whose trigger_state a denial sets; zero for none. human reports its
@@ -104,47 +106,47 @@ type trigger struct {
 }
 
 // resolver reads the trigger of one delivery of the locked run.
-type resolver func(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (trigger, error)
+type resolver func(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error)
 
 // resolvers is the table of design note 5: one entry per event type, for agent.invocation one per
 // runs.trigger_kind; the trigger kind command and command.invoked come with M2-16
 // (delivery_command.go; command.invoked has no run and takes its own path, prepareInvoked);
 // interaction.created and the trigger kind interaction come with M2-15.
 var resolvers = map[string]map[string]resolver{
-	domain.EventAgentInvocation: {triggerKindMessage: resolveInvocationMessage, triggerKindCommand: resolveInvocationCommand,
+	token.EventAgentInvocation: {triggerKindMessage: resolveInvocationMessage, triggerKindCommand: resolveInvocationCommand,
 		triggerKindInteraction: resolveInvocationInteraction, triggerKindWake: resolveInvocationWake, triggerKindTeam: resolveInvocationTeam},
-	domain.EventAgentFollowup:      {"": resolveFollowup},
-	domain.EventAgentWakeInput:     {"": resolveWakeInput},
-	domain.EventCommandInvoked:     {},
-	domain.EventInteractionCreated: {"": resolveInteraction},
+	token.EventAgentFollowup:      {"": resolveFollowup},
+	token.EventAgentWakeInput:     {"": resolveWakeInput},
+	token.EventCommandInvoked:     {},
+	token.EventInteractionCreated: {"": resolveInteraction},
 }
 
 // resolveInteraction is interaction.created (M2-15 design note 11 a): the trigger is the person of
 // the interaction, the triggering object the interaction, the component's facts are read now for
 // stage deliver. An interaction that no longer exists (its card was deleted) is gone.
-func resolveInteraction(s *Service, ctx context.Context, _ RunRow, in runs.DeliveryInput) (trigger, error) {
-	ixID, _, err := domain.InteractionDeliveryIDs(in.Payload)
+func resolveInteraction(s *Service, ctx context.Context, _ RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+	ixID, _, err := token.InteractionDeliveryIDs(in.Payload)
 	if err != nil {
-		return trigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of interaction.created")
+		return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of interaction.created")
 	}
 	if s.d.Components == nil {
-		return trigger{gone: true}, nil
+		return deliveryTrigger{gone: true}, nil
 	}
 	ix, found, err := s.d.Components.Interaction(ctx, ixID)
 	if err != nil {
-		return trigger{}, err
+		return deliveryTrigger{}, err
 	}
 	if !found {
-		return trigger{gone: true}, nil
+		return deliveryTrigger{gone: true}, nil
 	}
 	f, found, err := s.deliverFacts(ctx, ix.ComponentID)
 	if err != nil {
-		return trigger{}, err
+		return deliveryTrigger{}, err
 	}
 	if !found {
-		return trigger{gone: true}, nil
+		return deliveryTrigger{gone: true}, nil
 	}
-	return trigger{person: ix.PrincipalID, object: ix.ID, origin: originHuman, interaction: ix.ID, facts: f}, nil
+	return deliveryTrigger{person: ix.PrincipalID, object: ix.ID, origin: originHuman, interaction: ix.ID, facts: f}, nil
 }
 
 // resolveInvocationInteraction is agent.invocation with trigger_kind interaction (M2-15 design
@@ -153,19 +155,19 @@ func resolveInteraction(s *Service, ctx context.Context, _ RunRow, in runs.Deliv
 // the facts of the interaction's component at stage deliver; without its interaction the check
 // runs without them (points 1 to 5, 7 and 8 still re-check the person). Without any interaction id
 // the event cannot carry a valid token and is gone.
-func resolveInvocationInteraction(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (trigger, error) {
+func resolveInvocationInteraction(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
 	object := run.TriggeringInteractionID
 	if object.IsZero() {
-		id, err := domain.InvocationInteractionID(in.Payload)
+		id, err := token.InvocationInteractionID(in.Payload)
 		if err != nil {
-			return trigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.invocation")
+			return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.invocation")
 		}
 		object = id
 	}
 	if object.IsZero() {
-		return trigger{gone: true}, nil
+		return deliveryTrigger{gone: true}, nil
 	}
-	tr := trigger{person: run.TriggeredBy, object: object, origin: originHuman}
+	tr := deliveryTrigger{person: run.TriggeredBy, object: object, origin: originHuman}
 	if s.d.Components == nil || run.TriggeringInteractionID.IsZero() {
 		return tr, nil
 	}
@@ -208,12 +210,12 @@ func (s *Service) deliverFacts(ctx context.Context, componentID ids.ID) (*author
 // resolveInvocationMessage is agent.invocation with trigger_kind message: the run's trigger and
 // its triggering message now; the run's thread is the auto thread when the message lives in
 // another thread (09 3.7).
-func resolveInvocationMessage(s *Service, ctx context.Context, run RunRow, _ runs.DeliveryInput) (trigger, error) {
+func resolveInvocationMessage(s *Service, ctx context.Context, run RunRow, _ runs.DeliveryInput) (deliveryTrigger, error) {
 	m, err := s.d.Messages.TriggerMessageOf(ctx, run.TriggeringMessageID)
 	if err != nil {
-		return trigger{}, err
+		return deliveryTrigger{}, err
 	}
-	return trigger{
+	return deliveryTrigger{
 		person: run.TriggeredBy, object: m.ID, message: m.ID, human: m.Origin == originHuman, origin: m.Origin,
 		mentions: slices.Contains(m.MentionedIDs, run.AgentID), newThread: m.ThreadID != run.ThreadID, state: m.TriggerState,
 	}, nil
@@ -221,24 +223,24 @@ func resolveInvocationMessage(s *Service, ctx context.Context, run RunRow, _ run
 
 // resolveFollowup is agent.followup: the author of the follow-up message of the payload, or the
 // authority of a team input (09 3.9.5).
-func resolveFollowup(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (trigger, error) {
-	id, err := domain.FollowupMessageID(in.Payload)
+func resolveFollowup(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+	id, err := token.FollowupMessageID(in.Payload)
 	if err != nil {
-		return trigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.followup")
+		return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.followup")
 	}
 	m, err := s.d.Messages.TriggerMessageOf(ctx, id)
 	if err != nil {
-		return trigger{}, err
+		return deliveryTrigger{}, err
 	}
 	input, team, err := s.teamInputOf(ctx, m.ID)
 	if err != nil {
-		return trigger{}, err
+		return deliveryTrigger{}, err
 	}
 	if team {
 		// A team input is checked for its authority, never for its author (09 3.9.5).
 		return teamFollowupTrigger(input, m), nil
 	}
-	return trigger{
+	return deliveryTrigger{
 		person: m.Author.ID, object: m.ID, message: m.ID, human: m.Origin == originHuman, origin: m.Origin,
 		mentions: slices.Contains(m.MentionedIDs, run.AgentID), state: m.TriggerState,
 	}, nil
@@ -250,7 +252,7 @@ func resolverFor(typ string, run RunRow) resolver {
 	if byKind == nil {
 		return nil
 	}
-	if typ == domain.EventAgentInvocation {
+	if typ == token.EventAgentInvocation {
 		return byKind[run.TriggerKind]
 	}
 	return byKind[""]
@@ -294,13 +296,13 @@ type outcome struct {
 // consequence, writes one audit entry and sends nothing; an allow issues a fresh token, stores the
 // recorded jti and the configured billing mode and moves trigger_state from received to queued on
 // the first delivery of agent.invocation, and records the person of every allowed delivery into a
-// run in run_feeders (domain.FeedSourceOf, 09 3.9.4). The counter and the span are recorded after
+// run in run_feeders (token.FeedSourceOf, 09 3.9.4). The counter and the span are recorded after
 // the commit.
 //
 // Errors: internal for a type that bears no invocation, a run that is missing or belongs to another
 // agent, a missing collaborator; the errors of the database, the authorizer and the signer.
 func (s *Service) Prepare(ctx context.Context, in runs.DeliveryInput) (runs.DeliveryOutcome, error) {
-	if !domain.InvocationBearing(in.Type) {
+	if !token.InvocationBearing(in.Type) {
 		return runs.DeliveryOutcome{}, errs.New(errs.CodeInternalError, "runs: Prepare for an event that bears no invocation")
 	}
 	if _, ok := resolvers[in.Type]; !ok {
@@ -347,7 +349,7 @@ func (s *Service) Prepare(ctx context.Context, in runs.DeliveryInput) (runs.Deli
 func (s *Service) prepareAndRecord(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
 	var res outcome
 	var err error
-	if in.Type == domain.EventCommandInvoked {
+	if in.Type == token.EventCommandInvoked {
 		res, err = s.prepareInvoked(ctx, in, issuer)
 	} else {
 		res, err = s.prepare(ctx, in, issuer)
@@ -355,7 +357,7 @@ func (s *Service) prepareAndRecord(ctx context.Context, in runs.DeliveryInput, i
 	if err != nil || !res.allowed || res.fedRun.IsZero() {
 		return res, err
 	}
-	return res, s.d.Repo.RecordFeeders(ctx, res.fedRun, domain.FeedSourceOf(in.Type), []ids.ID{res.fedBy})
+	return res, s.d.Repo.RecordFeeders(ctx, res.fedRun, token.FeedSourceOf(in.Type), []ids.ID{res.fedBy})
 }
 
 // maintenanceReadOnly is the value read_only of server.maintenance_mode.
@@ -367,7 +369,7 @@ const maintenanceReadOnly = "read_only"
 // is neither checked nor recorded, so the queued and waiting runs keep their state for the copy
 // and receive the event after the mode. Errors: those of deliveryRun and the read.
 func (s *Service) heldInMaintenance(ctx context.Context, in runs.DeliveryInput) (bool, error) {
-	if in.Type == domain.EventCommandInvoked {
+	if in.Type == token.EventCommandInvoked {
 		return true, nil
 	}
 	runID, err := deliveryRun(in)
@@ -378,18 +380,18 @@ func (s *Service) heldInMaintenance(ctx context.Context, in runs.DeliveryInput) 
 	if err != nil {
 		return false, err
 	}
-	return !found || run.AgentID != in.AgentID || run.State != domain.StateRunning, nil
+	return !found || run.AgentID != in.AgentID || run.State != lifecycle.StateRunning, nil
 }
 
 // deliveryRun returns the run of a delivery: the resource of agent.invocation and agent.followup,
 // the run_id of the payload of interaction.created, whose resource is the interaction (M2-15
 // design note 11 a). Errors: internal for a resource or payload that names no run.
 func deliveryRun(in runs.DeliveryInput) (ids.ID, error) {
-	if in.Type == domain.EventInteractionCreated {
+	if in.Type == token.EventInteractionCreated {
 		if in.ResourceKind != resourceInteraction {
 			return ids.ID{}, errs.New(errs.CodeInternalError, "runs: interaction.created without its interaction")
 		}
-		_, run, err := domain.InteractionDeliveryIDs(in.Payload)
+		_, run, err := token.InteractionDeliveryIDs(in.Payload)
 		if err != nil {
 			return ids.ID{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of interaction.created")
 		}
@@ -428,7 +430,7 @@ func (s *Service) prepare(ctx context.Context, in runs.DeliveryInput, issuer Tok
 	if !found || run.AgentID != in.AgentID {
 		return outcome{}, errs.New(errs.CodeInternalError, "runs: the run of a delivery is missing or belongs to another agent")
 	}
-	rule, err := domain.DeliveryMatrix(in.Type, run.State)
+	rule, err := token.DeliveryMatrix(in.Type, run.State)
 	if err != nil {
 		return outcome{}, errs.Wrap(errs.CodeInternalError, err, "runs: delivery matrix")
 	}
@@ -471,24 +473,24 @@ func (s *Service) prepare(ctx context.Context, in runs.DeliveryInput, issuer Tok
 // is checked or sent: a follow-up that is no longer open or whose message is deleted (no check, no
 // token, no audit, M2-11 design note 6), a queued run past run.queued_max_age, which fails without
 // a check (design note 3 c), and an interaction that no longer exists (M2-15 design note 11 a).
-func (s *Service) deliveryTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, res resolver) (trigger, bool, error) {
-	if in.Type == domain.EventAgentFollowup {
+func (s *Service) deliveryTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, res resolver) (deliveryTrigger, bool, error) {
+	if in.Type == token.EventAgentFollowup {
 		if ok, err := s.followupDeliverable(ctx, run.ID, in.Payload); err != nil || !ok {
-			return trigger{}, false, err
+			return deliveryTrigger{}, false, err
 		}
 	}
-	if run.State == domain.StateQueued && domain.QueuedTooOld(run.QueuedAt, s.now(), s.cfg.QueuedMaxAge) {
-		return trigger{}, false, s.expire(ctx, run)
+	if run.State == lifecycle.StateQueued && token.QueuedTooOld(run.QueuedAt, s.now(), s.cfg.QueuedMaxAge) {
+		return deliveryTrigger{}, false, s.expire(ctx, run)
 	}
 	tr, err := res(s, ctx, run, in)
 	if err != nil || tr.gone {
-		return trigger{}, false, err
+		return deliveryTrigger{}, false, err
 	}
 	return tr, true, nil
 }
 
 // check decides agent.invoke for the trigger tr of run and applies the result.
-func (s *Service) check(ctx context.Context, in runs.DeliveryInput, run RunRow, rule domain.DeliveryRule, tr trigger, agentActive bool,
+func (s *Service) check(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, agentActive bool,
 	issuer TokenIssuer, billingMode, toolClass string) (outcome, error) {
 	info, err := s.d.Threads.Info(ctx, run.ThreadID)
 	if err != nil {
@@ -510,7 +512,7 @@ func (s *Service) check(ctx context.Context, in runs.DeliveryInput, run RunRow, 
 		return outcome{}, err
 	}
 	if !d.Allowed() {
-		reason := domain.DeliveryReason(string(d.Reason), agentActive)
+		reason := token.DeliveryReason(string(d.Reason), agentActive)
 		if err := s.deny(ctx, in, run, rule, tr, reason, string(d.Reason)); err != nil {
 			return outcome{}, err
 		}
@@ -520,24 +522,24 @@ func (s *Service) check(ctx context.Context, in runs.DeliveryInput, run RunRow, 
 }
 
 // deny applies the consequence of a denial (design note 3 e to g) and writes its audit entry.
-func (s *Service) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, rule domain.DeliveryRule, tr trigger, reason, authzReason string) error {
+func (s *Service) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, reason, authzReason string) error {
 	switch rule.Denial {
-	case domain.DenyFailRun:
+	case token.DenyFailRun:
 		// Through the end-of-run function, so a card bound to the queued run is disabled too
 		// (M2-15 design note 15 b).
-		if _, err := s.endRun(ctx, run, domain.StateFailed, reason, domain.SetterServer, TransitionStore{}); err != nil {
+		if _, err := s.endRun(ctx, run, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{}); err != nil {
 			return err
 		}
-	case domain.DenyFailFollowup:
+	case token.DenyFailFollowup:
 		if err := s.failTrigger(ctx, in, run, tr, reason); err != nil {
 			return err
 		}
-	case domain.DenyRefuseWake:
+	case token.DenyRefuseWake:
 		// A refused wake input ends its wake-up refused, like a refused fire (09 5.8.3).
 		if err := s.refuseWakeInput(ctx, tr.wake, authzReason); err != nil {
 			return err
 		}
-	case domain.DenyKeepRun:
+	case token.DenyKeepRun:
 	}
 	return s.auditDenial(ctx, tr.person, authzReason, run.ThreadID, auditing.Attrs{
 		attrRunID: auditing.ID(run.ID), attrAgentID: auditing.ID(run.AgentID), attrStage: auditing.Code(stageDelivery),
@@ -545,10 +547,10 @@ func (s *Service) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, r
 	})
 }
 
-// failTrigger applies a denial that keeps the run (domain.DenyFailFollowup): the interaction of
+// failTrigger applies a denial that keeps the run (token.DenyFailFollowup): the interaction of
 // interaction.created fails (ruling D-M2-15-15), the trigger_state of a human trigger message
 // fails with the reason, and a refused follow-up becomes discarded (M2-11 design note 6).
-func (s *Service) failTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, tr trigger, reason string) error {
+func (s *Service) failTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, tr deliveryTrigger, reason string) error {
 	if !tr.interaction.IsZero() {
 		if err := s.setInteraction(ctx, tr.interaction, interactionFailed); err != nil {
 			return err
@@ -556,12 +558,12 @@ func (s *Service) failTrigger(ctx context.Context, in runs.DeliveryInput, run Ru
 	}
 	if tr.human {
 		if err := s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{
-			MessageID: tr.message, State: string(domain.TriggerStateFailed), Reason: reason,
+			MessageID: tr.message, State: string(trigger.TriggerStateFailed), Reason: reason,
 		}); err != nil {
 			return err
 		}
 	}
-	if in.Type == domain.EventAgentFollowup && s.fu != nil {
+	if in.Type == token.EventAgentFollowup && s.fu != nil {
 		return s.fu.RefuseDelivery(ctx, run.ID, tr.message)
 	}
 	return nil
@@ -580,22 +582,22 @@ func (s *Service) auditDenial(ctx context.Context, person ids.ID, reason string,
 // triggerKindOf is the claim trigger_kind of a delivery of typ for run.
 func triggerKindOf(typ string, run RunRow) string {
 	switch typ {
-	case domain.EventAgentInvocation:
+	case token.EventAgentInvocation:
 		return run.TriggerKind
-	case domain.EventAgentFollowup:
-		return string(domain.TriggerFollowup)
-	case domain.EventInteractionCreated:
-		return string(domain.TriggerInteraction)
-	case domain.EventAgentWakeInput:
-		return string(domain.TriggerWake)
+	case token.EventAgentFollowup:
+		return string(trigger.TriggerFollowup)
+	case token.EventInteractionCreated:
+		return string(trigger.TriggerInteraction)
+	case token.EventAgentWakeInput:
+		return string(trigger.TriggerWake)
 	}
-	return string(domain.TriggerCommand)
+	return string(trigger.TriggerCommand)
 }
 
 // allow issues the token of an allowed delivery and stores what changes (design note 3 h).
-func (s *Service) allow(ctx context.Context, in runs.DeliveryInput, run RunRow, rule domain.DeliveryRule, tr trigger, channel, space ids.ID,
+func (s *Service) allow(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, channel, space ids.ID,
 	version int64, issuer TokenIssuer, billingMode, toolClass string) (outcome, error) {
-	g, err := domain.DeliveryGrant(domain.DeliveryFacts{
+	g, err := token.DeliveryGrant(token.DeliveryFacts{
 		EventType: in.Type, RunTriggerKind: run.TriggerKind, RunID: run.ID, AgentID: run.AgentID, TriggeredBy: tr.person,
 		ObjectID: tr.object, ThreadID: run.ThreadID, ChannelID: channel, SpaceID: space, BillingMode: billingMode,
 		ToolClass: toolClass, PermissionVersion: version,
@@ -622,9 +624,9 @@ func (s *Service) allow(ctx context.Context, in runs.DeliveryInput, run RunRow, 
 			return outcome{}, err
 		}
 	}
-	if in.Type == domain.EventAgentInvocation && run.State == domain.StateQueued && tr.human && tr.message == run.TriggeringMessageID &&
+	if in.Type == token.EventAgentInvocation && run.State == lifecycle.StateQueued && tr.human && tr.message == run.TriggeringMessageID &&
 		tr.state == triggerStateReceived {
-		if err := s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: tr.message, State: string(domain.TriggerStateQueued)}); err != nil {
+		if err := s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: tr.message, State: string(trigger.TriggerStateQueued)}); err != nil {
 			return outcome{}, err
 		}
 	}
@@ -652,7 +654,7 @@ func (s *Service) setInteraction(ctx context.Context, id ids.ID, state string) e
 // It goes through the end-of-run function, so a card bound to the queued run is disabled too
 // (M2-15 design note 15 b).
 func (s *Service) expire(ctx context.Context, run RunRow) error {
-	_, err := s.endRun(ctx, run, domain.StateFailed, domain.RunReasonAgentUnavailable, domain.SetterServer, TransitionStore{})
+	_, err := s.endRun(ctx, run, lifecycle.StateFailed, lifecycle.RunReasonAgentUnavailable, lifecycle.SetterServer, TransitionStore{})
 	return err
 }
 
@@ -663,10 +665,10 @@ func (s *Service) expire(ctx context.Context, run RunRow) error {
 func (s *Service) ExpireQueued(ctx context.Context, runID ids.ID) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		run, found, err := s.d.Repo.LockRun(ctx, runID)
-		if err != nil || !found || run.State != domain.StateQueued {
+		if err != nil || !found || run.State != lifecycle.StateQueued {
 			return err
 		}
-		if domain.QueuedTooOld(run.QueuedAt, s.now(), s.cfg.QueuedMaxAge) {
+		if token.QueuedTooOld(run.QueuedAt, s.now(), s.cfg.QueuedMaxAge) {
 			return s.expire(ctx, run)
 		}
 		return s.scheduleExpiry(ctx, run)
@@ -698,7 +700,7 @@ func (s *Service) followupDeliverable(ctx context.Context, runID ids.ID, payload
 	if s.fu == nil {
 		return false, nil
 	}
-	id, err := domain.FollowupMessageID(payload)
+	id, err := token.FollowupMessageID(payload)
 	if err != nil {
 		return false, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.followup")
 	}

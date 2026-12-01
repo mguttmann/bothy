@@ -14,12 +14,13 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // endedRun adds an ended run of agent in the thread of w for a new message of Alex that mentions
 // mentions, queued at queued, and returns it.
-func (w *world) endedRun(agent ids.ID, state domain.State, queued time.Time, mentions ...ids.ID) app.RunRow {
+func (w *world) endedRun(agent ids.ID, state lifecycle.State, queued time.Time, mentions ...ids.ID) app.RunRow {
 	msg := ids.New()
 	w.msgFacts.mu.Lock()
 	w.msgFacts.m[msg] = messaging.TriggerMessage{
@@ -32,7 +33,7 @@ func (w *world) endedRun(agent ids.ID, state domain.State, queued time.Time, men
 		ID: ids.New(), ThreadID: w.thread, AgentID: agent, TriggerKind: "message", TriggeringMessageID: msg, TriggeredBy: w.alex,
 		State: state, Version: 2, BillingModeExpected: "organization", QueuedAt: queued,
 	}
-	if state == domain.StateFailed {
+	if state == lifecycle.StateFailed {
 		r.StateReason = "adapter_error"
 	}
 	w.repo.mu.Lock()
@@ -66,7 +67,7 @@ func TestRetry(t *testing.T) {
 			"directory fails":      func(f *msgFacts, _ ids.ID) { f.refsErr = errs.New(errs.CodeInternalError, "directory: down") },
 		} {
 			w := newWorld(t)
-			old := w.endedRun(w.lotse, domain.StateFailed, t0.Add(-time.Minute), w.lotse)
+			old := w.endedRun(w.lotse, lifecycle.StateFailed, t0.Add(-time.Minute), w.lotse)
 			sam := ids.New()
 			w.msgFacts.mu.Lock()
 			set(w.msgFacts, sam)
@@ -80,7 +81,7 @@ func TestRetry(t *testing.T) {
 	t.Run("a failed run starts a new run for the same message", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		old := w.endedRun(w.lotse, domain.StateFailed, t0.Add(-time.Minute), w.lotse)
+		old := w.endedRun(w.lotse, lifecycle.StateFailed, t0.Add(-time.Minute), w.lotse)
 		sam := ids.New()
 		sum, err := w.retryAs(sam, old.ID)
 		if err != nil {
@@ -91,7 +92,7 @@ func TestRetry(t *testing.T) {
 		}
 		r := w.repo.runs[1]
 		if sum.ID != r.ID || r.ThreadID != w.thread || r.AgentID != w.lotse || r.TriggeringMessageID != old.TriggeringMessageID ||
-			r.TriggeredBy != sam || r.State != domain.StateQueued || r.TriggerKind != "message" {
+			r.TriggeredBy != sam || r.State != lifecycle.StateQueued || r.TriggerKind != "message" {
 			t.Fatalf("new run %+v, summary %+v", r, sum)
 		}
 		tr := w.triggers()
@@ -119,7 +120,7 @@ func TestRetry(t *testing.T) {
 	t.Run("a cancelled run can be retried", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		old := w.endedRun(w.lotse, domain.StateCancelled, t0.Add(-time.Minute))
+		old := w.endedRun(w.lotse, lifecycle.StateCancelled, t0.Add(-time.Minute))
 		if _, err := w.retryAs(w.alex, old.ID); err != nil || len(w.repo.runs) != 2 {
 			t.Fatalf("retry: %v, runs %+v", err, w.repo.runs)
 		}
@@ -127,7 +128,7 @@ func TestRetry(t *testing.T) {
 	t.Run("a second retry of the same run answers the first retry and writes nothing", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		old := w.endedRun(w.lotse, domain.StateFailed, t0.Add(-time.Minute))
+		old := w.endedRun(w.lotse, lifecycle.StateFailed, t0.Add(-time.Minute))
 		first, err := w.retryAs(w.alex, old.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -145,7 +146,7 @@ func TestRetry(t *testing.T) {
 	})
 	t.Run("only failed and cancelled runs", func(t *testing.T) {
 		t.Parallel()
-		for _, st := range []domain.State{domain.StateCompleted, domain.StateRunning, domain.StateQueued} {
+		for _, st := range []lifecycle.State{lifecycle.StateCompleted, lifecycle.StateRunning, lifecycle.StateQueued} {
 			w := newWorld(t)
 			old := w.endedRun(w.lotse, st, t0.Add(-time.Minute))
 			_, err := w.retryAs(w.alex, old.ID)
@@ -158,8 +159,8 @@ func TestRetry(t *testing.T) {
 	t.Run("only the newest run of the thread", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		old := w.endedRun(w.lotse, domain.StateFailed, t0.Add(-2*time.Minute))
-		w.endedRun(w.lotse, domain.StateCompleted, t0.Add(-time.Minute))
+		old := w.endedRun(w.lotse, lifecycle.StateFailed, t0.Add(-2*time.Minute))
+		w.endedRun(w.lotse, lifecycle.StateCompleted, t0.Add(-time.Minute))
 		_, err := w.retryAs(w.alex, old.ID)
 		wantCode(t, err, errs.CodeInvalidStateTransition, "")
 		if len(w.repo.runs) != 2 {
@@ -169,7 +170,7 @@ func TestRetry(t *testing.T) {
 	t.Run("a denial of agent.invoke answers its reason and opens nothing", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		old := w.endedRun(w.lotse, domain.StateFailed, t0.Add(-time.Minute))
+		old := w.endedRun(w.lotse, lifecycle.StateFailed, t0.Add(-time.Minute))
 		w.authz.decide = func(act authorize.Action, _ bool, _ authorize.Resource) decision {
 			if act == authorize.ActionAgentInvoke {
 				return decision{reason: "billing_mode_personal_not_holder"}
@@ -187,9 +188,9 @@ func TestRetry(t *testing.T) {
 		w := newWorld(t)
 		withChannelOperator(w, ids.ID{})
 		denyChannelWrite(w)
-		old := w.endedRun(w.lotse, domain.StateFailed, t0.Add(-time.Minute))
+		old := w.endedRun(w.lotse, lifecycle.StateFailed, t0.Add(-time.Minute))
 		_, err := w.retryAs(w.alex, old.ID)
-		wantCode(t, err, errs.CodeAgentInvocationDenied, string(domain.ReasonOperatorNotInChannel))
+		wantCode(t, err, errs.CodeAgentInvocationDenied, string(trigger.ReasonOperatorNotInChannel))
 		if len(w.repo.runs) != 1 || w.j.count("authz:agent.invoke:request") != 0 {
 			t.Fatalf("runs %+v, calls %v", w.repo.runs, w.j.whats())
 		}
@@ -197,7 +198,7 @@ func TestRetry(t *testing.T) {
 	t.Run("an invisible or unknown run is not found and reveals no state", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		old := w.endedRun(w.lotse, domain.StateCompleted, t0.Add(-time.Minute))
+		old := w.endedRun(w.lotse, lifecycle.StateCompleted, t0.Add(-time.Minute))
 		w.authz.decide = func(act authorize.Action, _ bool, _ authorize.Resource) decision {
 			if act == authorize.ActionRunRead {
 				return decision{reason: "no_grant"}

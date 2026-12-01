@@ -29,7 +29,8 @@ import (
 	runsport "github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // Repository implements app.Repository with the generated queries of sqlcgen. Reads join the
@@ -91,15 +92,15 @@ func (r *Repository) Run(ctx context.Context, id ids.ID) (app.RunRow, bool, erro
 // RunBinding implements app.RunBindings (M2-14 Design note 3c and 3g): the binding columns of
 // the run id, read on the pool and never in the ambient transaction, because the authentication
 // of a request runs before its unit of work and takes no lock. found is false for an unknown id.
-func (r *Repository) RunBinding(ctx context.Context, id ids.ID) (domain.RunBinding, bool, error) {
+func (r *Repository) RunBinding(ctx context.Context, id ids.ID) (token.RunBinding, bool, error) {
 	row, err := sqlcgen.New(r.pool).GetRunBinding(ctx, pg.UUID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.RunBinding{}, false, nil
+		return token.RunBinding{}, false, nil
 	}
 	if err != nil {
-		return domain.RunBinding{}, false, mapError(err, "reading the binding of a run")
+		return token.RunBinding{}, false, mapError(err, "reading the binding of a run")
 	}
-	return domain.RunBinding{ID: pg.IDOf(row.ID), AgentID: pg.IDOf(row.AgentID), TriggeredBy: pg.IDOf(row.TriggeredBy),
+	return token.RunBinding{ID: pg.IDOf(row.ID), AgentID: pg.IDOf(row.AgentID), TriggeredBy: pg.IDOf(row.TriggeredBy),
 		ThreadID: pg.IDOf(row.ThreadID), State: row.State}, true, nil
 }
 
@@ -154,19 +155,19 @@ func (r *Repository) LockRun(ctx context.Context, id ids.ID) (app.RunRow, bool, 
 // LockRunForAnswer implements app.Repository (M2-19): thread, agent and state of the run id with
 // a shared row lock (FOR SHARE) for the rest of the unit of work. Errors: internal outside a unit
 // of work.
-func (r *Repository) LockRunForAnswer(ctx context.Context, id ids.ID) (domain.AnswerRun, bool, error) {
+func (r *Repository) LockRunForAnswer(ctx context.Context, id ids.ID) (lifecycle.AnswerRun, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
-		return domain.AnswerRun{}, false, err
+		return lifecycle.AnswerRun{}, false, err
 	}
 	row, err := q.LockRunForAnswer(ctx, pg.UUID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.AnswerRun{}, false, nil
+		return lifecycle.AnswerRun{}, false, nil
 	}
 	if err != nil {
-		return domain.AnswerRun{}, false, mapError(err, "locking a run for an answer")
+		return lifecycle.AnswerRun{}, false, mapError(err, "locking a run for an answer")
 	}
-	return domain.AnswerRun{ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), State: domain.State(row.State)}, true, nil
+	return lifecycle.AnswerRun{ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), State: lifecycle.State(row.State)}, true, nil
 }
 
 // RecordDelivery implements app.Repository: the columns of an allowed delivery and version + 1.
@@ -256,7 +257,7 @@ func (r *Repository) OrphanCandidates(ctx context.Context, afterID ids.ID, limit
 	for i, row := range rows {
 		out[i] = app.StallCandidate{
 			ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), TriggeredBy: pg.IDOf(row.TriggeredBy),
-			State: domain.State(row.State), Version: row.Version, QueuedAt: pg.TimeOf(row.QueuedAt), StartedAt: pg.TimeOf(row.StartedAt),
+			State: lifecycle.State(row.State), Version: row.Version, QueuedAt: pg.TimeOf(row.QueuedAt), StartedAt: pg.TimeOf(row.StartedAt),
 			StallWarnedAt: pg.TimeOf(row.StallWarnedAt), LastProgressAt: pg.TimeOf(row.LastProgressAt),
 			CancelRequestedAt: pg.TimeOf(row.CancelRequestedAt),
 		}
@@ -502,7 +503,7 @@ func (r *Repository) ActiveCounts(ctx context.Context) ([]app.ActiveCount, error
 	}
 	out := make([]app.ActiveCount, len(rows))
 	for i, row := range rows {
-		out[i] = app.ActiveCount{AgentID: pg.IDOf(row.AgentID), State: domain.State(row.State), Count: row.Active}
+		out[i] = app.ActiveCount{AgentID: pg.IDOf(row.AgentID), State: lifecycle.State(row.State), Count: row.Active}
 	}
 	return out, nil
 }
@@ -581,7 +582,7 @@ func toRun(row sqlcgen.Run) app.RunRow {
 		ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), AgentSessionID: pg.IDOf(row.AgentSessionID),
 		TriggerKind: row.TriggerKind, TriggeringMessageID: pg.IDOf(row.TriggeringMessageID),
 		TriggeringCommandID: pg.IDOf(row.TriggeringCommandID), TriggeringInteractionID: pg.IDOf(row.TriggeringInteractionID),
-		TriggeringWakeID: pg.IDOf(row.TriggeringWakeID), TriggeredBy: pg.IDOf(row.TriggeredBy), State: domain.State(row.State), StateReason: row.StateReason.String,
+		TriggeringWakeID: pg.IDOf(row.TriggeringWakeID), TriggeredBy: pg.IDOf(row.TriggeredBy), State: lifecycle.State(row.State), StateReason: row.StateReason.String,
 		Version: row.Version, BillingModeExpected: row.BillingModeExpected, BillingModeUsed: row.BillingModeUsed.String,
 		InvocationJTI: pg.IDOf(row.InvocationJti), RenewedFromJTI: pg.IDOf(row.RenewedFromJti), StartedJTI: pg.IDOf(row.StartedJti),
 		BillingEvidence: row.BillingEvidence, Model: row.Model.String, StatusLine: row.StatusLine.String,

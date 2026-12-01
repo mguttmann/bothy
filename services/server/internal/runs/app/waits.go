@@ -7,12 +7,13 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // ApplyRunWaits stores the wait reasons the heartbeat of agentID reported in waiting_runs (09 4.8
 // and 5.2.1, F-WARTESCHLANGE-GRUND) in one unit of work: the queued runs of the agent are locked
-// in ascending id, domain.WaitChanges decides, and each changed run gets its reason with one
+// in ascending id, lifecycle.WaitChanges decides, and each changed run gets its reason with one
 // version step and run.state_changed without a trigger state. A listed run of another agent, or
 // one that is no longer queued, changes nothing. The heartbeat is the agent's own report, so no
 // authorize runs here; the presence tracker calls it after agent.heartbeat was allowed.
@@ -28,11 +29,11 @@ func (s *Service) ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []age
 		if err != nil {
 			return err
 		}
-		queued := make([]domain.QueuedReason, 0, len(rows))
+		queued := make([]lifecycle.QueuedReason, 0, len(rows))
 		for _, r := range rows {
-			queued = append(queued, domain.QueuedReason{RunID: r.ID, Reason: r.StateReason})
+			queued = append(queued, lifecycle.QueuedReason{RunID: r.ID, Reason: r.StateReason})
 		}
-		for _, ch := range domain.WaitChanges(queued, reported) {
+		for _, ch := range lifecycle.WaitChanges(queued, reported) {
 			if err := s.setReason(ctx, ch); err != nil {
 				return err
 			}
@@ -43,7 +44,7 @@ func (s *Service) ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []age
 
 // setReason stores one wait reason and appends its run.state_changed; a run that is no longer
 // queued is skipped.
-func (s *Service) setReason(ctx context.Context, ch domain.QueuedReason) error {
+func (s *Service) setReason(ctx context.Context, ch lifecycle.QueuedReason) error {
 	row, found, err := s.d.Repo.SetQueuedReason(ctx, ch.RunID, ch.Reason)
 	if err != nil || !found {
 		return err
@@ -62,5 +63,5 @@ func (s *Service) emitReasonChanged(ctx context.Context, row RunRow) error {
 	if err != nil {
 		return err
 	}
-	return s.emitStateChanged(ctx, info.SpaceID, summary(row, info.ChannelID, counts[row.ID]), row.TriggeringMessageID, domain.TriggerStateNone)
+	return s.emitStateChanged(ctx, info.SpaceID, summary(row, info.ChannelID, counts[row.ID]), row.TriggeringMessageID, trigger.TriggerStateNone)
 }

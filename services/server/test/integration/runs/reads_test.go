@@ -23,7 +23,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 	runsmetrics "github.com/OWNER/bothy/services/server/internal/runs/adapters/otelmetrics"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // addSteps inserts n steps of the run as fixtures (steps of adapters come with M2-10).
@@ -124,7 +124,7 @@ func TestListThreadRuns_NewestFirst(t *testing.T) {
 		if !ok {
 			t.Fatalf("message %d opened no run", i)
 		}
-		w.mustTransition(r.ID, domain.StateQueued, domain.StateCancelled, 1, "user_cancelled", domain.SetterServer)
+		w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateCancelled, 1, "user_cancelled", lifecycle.SetterServer)
 		want = append([]string{r.ID}, want...)
 		w.clk.Advance(time.Second)
 	}
@@ -194,7 +194,7 @@ func TestListActiveRuns_Visibility(t *testing.T) {
 	kam := run("sam", w.kampagnen)
 	notes := run("owner", w.notizen)
 	ended := run("alex", w.allgemein)
-	w.mustTransition(ended, domain.StateQueued, domain.StateFailed, 1, "stale", domain.SetterServer)
+	w.mustTransition(ended, lifecycle.StateQueued, lifecycle.StateFailed, 1, "stale", lifecycle.SetterServer)
 	for _, c := range []struct {
 		name string
 		want []string
@@ -349,7 +349,7 @@ func TestSnapshot_ActiveRuns(t *testing.T) {
 	if s["id"] != r.ID || s["state"] != "queued" || s["channel_id"] != w.allgemein.String() || s["step_count"].(float64) != 0 {
 		t.Fatalf("summary %v", s)
 	}
-	w.mustTransition(r.ID, domain.StateQueued, domain.StateCancelled, 1, "user_cancelled", domain.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateCancelled, 1, "user_cancelled", lifecycle.SetterServer)
 	snap = w.wantOK(w.do("alex", http.MethodGet, "/api/v1/sync/snapshot", ""))
 	if list := snap["active_runs"].([]any); len(list) != 0 {
 		t.Fatalf("an ended run stays: %v", list)
@@ -371,7 +371,7 @@ func TestRunStateChanged_CatchUpReceivers(t *testing.T) {
 	if !ok {
 		t.Fatal("no run")
 	}
-	w.mustTransition(r.ID, domain.StateQueued, domain.StateRunning, 1, "", domain.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateRunning, 1, "", lifecycle.SetterServer)
 	contract, err := specschema.Load(filepath.Join("..", "..", "..", "..", ".."))
 	must(t, err)
 	for _, c := range []struct {
@@ -422,7 +422,7 @@ func TestRunActiveGauge(t *testing.T) {
 	w := runsWorld(t)
 	a, _ := w.openRun()
 	b, _ := w.openRun()
-	w.mustTransition(b.ID, domain.StateQueued, domain.StateRunning, 1, "", domain.SetterServer)
+	w.mustTransition(b.ID, lifecycle.StateQueued, lifecycle.StateRunning, 1, "", lifecycle.SetterServer)
 	w.post("sam", w.newThread(w.kampagnen), "Marketing")
 	_ = a
 	reader := sdkmetric.NewManualReader()
@@ -488,21 +488,21 @@ func (w *world) historyIDs(name, query string) []string {
 func TestListRunHistory_Visibility(t *testing.T) {
 	t.Parallel()
 	w := runsWorld(t)
-	end := func(name string, channel ids.ID, state domain.State, reason string) string {
+	end := func(name string, channel ids.ID, state lifecycle.State, reason string) string {
 		m := w.post(name, w.newThread(channel), "Please help")["id"].(string)
 		r, ok := w.runOf(m)
 		if !ok {
 			t.Fatalf("%s in %v opened no run", name, channel)
 		}
 		w.clk.Advance(time.Minute)
-		w.mustTransition(r.ID, domain.StateQueued, state, 1, reason, domain.SetterServer)
+		w.mustTransition(r.ID, lifecycle.StateQueued, state, 1, reason, lifecycle.SetterServer)
 		return r.ID
 	}
-	alg := end("alex", w.allgemein, domain.StateCancelled, "user_cancelled")
+	alg := end("alex", w.allgemein, lifecycle.StateCancelled, "user_cancelled")
 	w.sql(`UPDATE runs SET model = 'model-large', metrics = '{"tokens_in": 1200, "tokens_out": 300, "tokens_cache_read": 9000, "tokens_cache_write": 40, "subagents": 7}' WHERE id = $1`, alg)
-	esk := end("alex", w.eskalation, domain.StateFailed, "stale")
-	kam := end("sam", w.kampagnen, domain.StateCancelled, "user_cancelled")
-	notes := end("owner", w.notizen, domain.StateFailed, "stale")
+	esk := end("alex", w.eskalation, lifecycle.StateFailed, "stale")
+	kam := end("sam", w.kampagnen, lifecycle.StateCancelled, "user_cancelled")
+	notes := end("owner", w.notizen, lifecycle.StateFailed, "stale")
 	active, ok := w.runOf(w.post("alex", w.newThread(w.allgemein), "Still running")["id"].(string))
 	if !ok {
 		t.Fatal("no active run")

@@ -14,7 +14,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // CardMessages is the part of messaging.Messages the components of runs use (M2-15): the lock of
@@ -47,8 +48,8 @@ type ComponentExpiryScheduler interface {
 var _ runs.Interactions = (*Service)(nil)
 
 // cardLimits returns the configuration keys of 09 21 for the domain checks of components.
-func (s *Service) cardLimits() domain.CardLimits {
-	return domain.CardLimits{
+func (s *Service) cardLimits() components.CardLimits {
+	return components.CardLimits{
 		MaxPerMessage: s.cfg.ComponentMaxPerMessage, CustomIDMaxChars: s.cfg.ComponentCustomIDMaxChars,
 		FormMaxFields: s.cfg.ComponentFormMaxFields, DefaultTTL: s.cfg.ComponentDefaultTTL,
 	}
@@ -64,14 +65,14 @@ func (s *Service) componentsReady() error {
 }
 
 // CheckCard checks the components of a card request without database access (M2-15 design notes 4
-// and 5): component.v1 and the server fields through domain.CheckCard. It is the Check of the
+// and 5): component.v1 and the server fields through components.CheckCard. It is the Check of the
 // source port messaging.ComponentWriter (adapters/messagingsource). Errors: 400 validation_failed
 // with one errors[] entry per finding; internal for a service without components.
 func (s *Service) CheckCard(_ context.Context, in messaging.CardInput) (messaging.CheckedCard, error) {
 	if err := s.componentsReady(); err != nil {
 		return messaging.CheckedCard{}, err
 	}
-	checked, canonical, err := domain.CheckCard(domainInputs(in.Components), in.Now, s.cardLimits())
+	checked, canonical, err := components.CheckCard(domainInputs(in.Components), in.Now, s.cardLimits())
 	if err != nil {
 		return messaging.CheckedCard{}, err
 	}
@@ -79,7 +80,7 @@ func (s *Service) CheckCard(_ context.Context, in messaging.CardInput) (messagin
 	for i, c := range checked {
 		out.Components[i] = messaging.Component{
 			CustomID: c.CustomID, Type: c.Type, Definition: c.Definition, Position: c.Position, SingleUse: c.SingleUse,
-			RequiredCapability: c.RequiredCapability, RestrictedTo: c.RestrictedTo, RunID: in.RunID, State: domain.ComponentActive,
+			RequiredCapability: c.RequiredCapability, RestrictedTo: c.RestrictedTo, RunID: in.RunID, State: components.ComponentActive,
 			ExpiresAt: c.ExpiresAt, Version: 1,
 		}
 	}
@@ -87,10 +88,10 @@ func (s *Service) CheckCard(_ context.Context, in messaging.CardInput) (messagin
 }
 
 // domainInputs converts the components of a request.
-func domainInputs(list []messaging.ComponentInput) []domain.ComponentInput {
-	out := make([]domain.ComponentInput, len(list))
+func domainInputs(list []messaging.ComponentInput) []components.ComponentInput {
+	out := make([]components.ComponentInput, len(list))
 	for i, c := range list {
-		out[i] = domain.ComponentInput{
+		out[i] = components.ComponentInput{
 			CustomID: c.CustomID, Type: c.Type, Definition: c.Definition, SingleUse: c.SingleUse,
 			RequiredCapability: c.RequiredCapability, RestrictedTo: c.RestrictedTo, ExpiresAt: c.ExpiresAt,
 		}
@@ -126,7 +127,7 @@ func (s *Service) AttachCard(ctx context.Context, messageID ids.ID, card messagi
 		// messaging refuses run_id of an app (M2-19); an app has no runs (11 section 2).
 		return nil, errs.New(errs.CodeInternalError, "runs: a card of an app bound to a run")
 	}
-	checked, _, err := domain.CheckCard(domainInputs(in.Components), in.Now, s.cardLimits())
+	checked, _, err := components.CheckCard(domainInputs(in.Components), in.Now, s.cardLimits())
 	if err != nil {
 		return nil, err
 	}
@@ -179,20 +180,20 @@ func (s *Service) checkCardRun(ctx context.Context, in messaging.CardInput) erro
 	if err != nil {
 		return err
 	}
-	return answerError(domain.AnswerVerdict(domain.AnswerRun{AgentID: run.AgentID, ThreadID: run.ThreadID, State: run.State}, found,
+	return answerError(lifecycle.AnswerVerdict(lifecycle.AnswerRun{AgentID: run.AgentID, ThreadID: run.ThreadID, State: run.State}, found,
 		in.AuthorID, in.ThreadID))
 }
 
 // componentRows returns the rows of the checked components of a new card (design note 5: state
 // active, version 1, the card's run) and the earliest expires_at.
-func componentRows(messageID, run ids.ID, checked []domain.CheckedComponent) ([]ComponentRow, time.Time) {
+func componentRows(messageID, run ids.ID, checked []components.CheckedComponent) ([]ComponentRow, time.Time) {
 	rows := make([]ComponentRow, len(checked))
 	var earliest time.Time
 	for i, c := range checked {
 		rows[i] = ComponentRow{
 			ID: ids.New(), MessageID: messageID, CustomID: c.CustomID, Type: c.Type, Definition: c.Definition, Position: c.Position,
 			SingleUse: c.SingleUse, RequiredCapability: c.RequiredCapability, RestrictedTo: c.RestrictedTo, RunID: run,
-			State: domain.ComponentActive, ExpiresAt: c.ExpiresAt, Version: 1,
+			State: components.ComponentActive, ExpiresAt: c.ExpiresAt, Version: 1,
 		}
 		if earliest.IsZero() || c.ExpiresAt.Before(earliest) {
 			earliest = c.ExpiresAt
@@ -277,7 +278,7 @@ func (s *Service) cardOf(ctx context.Context, id ids.ID) (ComponentRow, messagin
 // note 13): authorize on the component path with the card's author as owner (agent-self, app-self),
 // then in one unit of work the card row, for a state change of a single_use component the whole
 // single-use set of the card, else the component row; If-Match on the component version (412
-// version_conflict with the current component); the transitions of domain.StateTransition; the
+// version_conflict with the current component); the transitions of components.StateTransition; the
 // definition checked as component.v1 of the component's type. No change answers the current
 // component without a write (06 2 "No effect"); a change raises the component version and, through
 // messaging, the message version with message.updated; a reactivation schedules the expiry job.
@@ -301,7 +302,7 @@ func (s *Service) UpdateComponent(ctx context.Context, cmd runs.UpdateComponent)
 	}
 	var def json.RawMessage
 	if cmd.Definition != nil {
-		if def, err = domain.CheckDefinition(row.Type, cmd.Definition, s.cardLimits()); err != nil {
+		if def, err = components.CheckDefinition(row.Type, cmd.Definition, s.cardLimits()); err != nil {
 			return runs.Component{}, err
 		}
 	}
@@ -358,7 +359,7 @@ func (s *Service) writeComponent(ctx context.Context, message ids.ID, cur Compon
 	if _, err := s.d.Cards.ComponentsChanged(ctx, message); err != nil {
 		return ComponentRow{}, err
 	}
-	if w.State == domain.ComponentActive && cur.State != domain.ComponentActive {
+	if w.State == components.ComponentActive && cur.State != components.ComponentActive {
 		if err := s.scheduleComponentExpiry(ctx, message, updated.ExpiresAt); err != nil {
 			return ComponentRow{}, err
 		}
@@ -367,7 +368,7 @@ func (s *Service) writeComponent(ctx context.Context, message ids.ID, cur Compon
 }
 
 // componentChange decides the write of updateComponent for the locked component cur and the
-// locked single-use set (design note 13 c and d): the state through domain.StateTransition (a
+// locked single-use set (design note 13 c and d): the state through components.StateTransition (a
 // single_use component may not come back while another one of its card is used), the definition
 // when it differs as JSON. changed is false for no change. Errors: 409 invalid_state_transition.
 func componentChange(cur ComponentRow, set []ComponentRow, state *string, def json.RawMessage, now time.Time) (ComponentWrite, bool, error) {
@@ -375,12 +376,12 @@ func componentChange(cur ComponentRow, set []ComponentRow, state *string, def js
 	if state != nil {
 		to = *state
 	}
-	groupUsed := slices.ContainsFunc(set, func(c ComponentRow) bool { return c.ID != cur.ID && c.State == domain.ComponentUsed })
-	stateChanged, err := domain.StateTransition(cur.State, cur.ExpiresAt, now, to, cur.SingleUse, groupUsed)
+	groupUsed := slices.ContainsFunc(set, func(c ComponentRow) bool { return c.ID != cur.ID && c.State == components.ComponentUsed })
+	stateChanged, err := components.StateTransition(cur.State, cur.ExpiresAt, now, to, cur.SingleUse, groupUsed)
 	if err != nil {
 		return ComponentWrite{}, false, err
 	}
-	defChanged := def != nil && !domain.SameDefinition(def, cur.Definition)
+	defChanged := def != nil && !components.SameDefinition(def, cur.Definition)
 	w := ComponentWrite{ID: cur.ID, State: cur.State, Definition: cur.Definition, UsedBy: cur.UsedBy, UsedAt: cur.UsedAt}
 	if stateChanged {
 		w.State = to

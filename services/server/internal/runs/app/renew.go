@@ -12,7 +12,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // stageRenewal is the audit stage of a renewal refused by the checks before a delivery.
@@ -69,7 +71,7 @@ func (s *Service) renewTx(ctx context.Context, a actor.Actor, cmd runs.RenewToke
 	if err != nil {
 		return renewResult{}, err
 	}
-	check := domain.RenewCheck{Verdict: domain.VerdictInvalid, Next: domain.NextDeny}
+	check := token.RenewCheck{Verdict: token.VerdictInvalid, Next: token.NextDeny}
 	var c tokenClaims
 	if found {
 		var ok bool
@@ -77,7 +79,7 @@ func (s *Service) renewTx(ctx context.Context, a actor.Actor, cmd runs.RenewToke
 			return renewResult{}, err
 		}
 		if ok {
-			check = domain.RenewVerdict(domain.TokenClaims{JTI: c.jti, ExpiresAt: c.expiresAt}, tokenState(row))
+			check = token.RenewVerdict(token.Claims{JTI: c.jti, ExpiresAt: c.expiresAt}, tokenState(row))
 		}
 	}
 	d, err := s.authorizeAgent(ctx, a, authorize.ActionRunTokenRenew, row, found, cmd.RunID, &authorize.TokenFacts{Verdict: authzVerdict(check.Verdict)})
@@ -89,9 +91,9 @@ func (s *Service) renewTx(ctx context.Context, a actor.Actor, cmd runs.RenewToke
 	}
 	//exhaustive:ignore // Every other next step after an allow is an internal error (default, fail closed).
 	switch check.Next {
-	case domain.NextAlreadyStarted:
+	case token.NextAlreadyStarted:
 		return renewResult{}, errs.New(errs.CodeAlreadyStarted, "the run has already started or ended")
-	case domain.NextTransition:
+	case token.NextTransition:
 	default:
 		return renewResult{}, errs.New(errs.CodeInternalError, "runs: run.token.renew allowed a token that is not valid")
 	}
@@ -144,7 +146,7 @@ func (s *Service) renewChecked(ctx context.Context, row RunRow, c tokenClaims, w
 	if !d.Allowed() {
 		return s.refuseRenewal(ctx, row, info.ChannelID, in.Type, tr, string(d.Reason), agent.Status == agentActive, agent.Handle)
 	}
-	g, err := domain.DeliveryGrant(domain.DeliveryFacts{
+	g, err := token.DeliveryGrant(token.DeliveryFacts{
 		EventType: in.Type, RunTriggerKind: row.TriggerKind, RunID: row.ID, AgentID: row.AgentID, TriggeredBy: tr.person,
 		ObjectID: tr.object, ThreadID: row.ThreadID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, BillingMode: agent.BillingMode,
 		ToolClass: agent.ToolClass, PermissionVersion: version,
@@ -171,10 +173,10 @@ func (s *Service) renewChecked(ctx context.Context, row RunRow, c tokenClaims, w
 // refuseRenewal applies a denial of step 4 (design note 4 d): the run fails with the reason the
 // delivery check maps (AZ-M51), the denial is audited as at delivery, and 403
 // agent_invocation_denied with that reason follows after the commit (ruling D-M2-09-8).
-func (s *Service) refuseRenewal(ctx context.Context, row RunRow, channel ids.ID, eventType string, tr trigger, authzReason string,
+func (s *Service) refuseRenewal(ctx context.Context, row RunRow, channel ids.ID, eventType string, tr deliveryTrigger, authzReason string,
 	agentActive bool, handle string) (renewResult, error) {
-	reason := domain.DeliveryReason(authzReason, agentActive)
-	if _, err := s.endRun(ctx, row, domain.StateFailed, reason, domain.SetterServer, TransitionStore{}); err != nil {
+	reason := token.DeliveryReason(authzReason, agentActive)
+	if _, err := s.endRun(ctx, row, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{}); err != nil {
 		return renewResult{}, err
 	}
 	if err := s.auditDenial(ctx, tr.person, authzReason, row.ThreadID, auditing.Attrs{
@@ -190,7 +192,7 @@ func (s *Service) refuseRenewal(ctx context.Context, row RunRow, channel ids.ID,
 // renewalInteraction is the delivery an interaction token came with (M2-15, D-M2-15-22):
 // agent.invocation for the interaction that opened the run (its payload names the interaction,
 // also once the card was deleted), interaction.created with its interaction and run otherwise.
-func renewalInteraction(in runs.DeliveryInput, row RunRow, c domain.InvocationClaims) (runs.DeliveryInput, error) {
+func renewalInteraction(in runs.DeliveryInput, row RunRow, c token.InvocationClaims) (runs.DeliveryInput, error) {
 	ix, err := ids.Parse(c.InteractionID)
 	if err != nil || ix.IsZero() {
 		return runs.DeliveryInput{}, errs.New(errs.CodeInternalError, "runs: an interaction token without its interaction")
@@ -202,14 +204,14 @@ func renewalInteraction(in runs.DeliveryInput, row RunRow, c domain.InvocationCl
 		if err != nil {
 			return runs.DeliveryInput{}, errs.Wrap(errs.CodeInternalError, err, "runs: the interaction of a renewal")
 		}
-		in.Type, in.Payload = domain.EventAgentInvocation, p
+		in.Type, in.Payload = token.EventAgentInvocation, p
 		return in, nil
 	}
 	p, err := json.Marshal(map[string]map[string]string{"interaction": {"id": ix.String(), "run_id": row.ID.String()}})
 	if err != nil {
 		return runs.DeliveryInput{}, errs.Wrap(errs.CodeInternalError, err, "runs: the interaction of a renewal")
 	}
-	in.Type, in.ResourceKind, in.ResourceID, in.Payload = domain.EventInteractionCreated, resourceInteraction, ix, p
+	in.Type, in.ResourceKind, in.ResourceID, in.Payload = token.EventInteractionCreated, resourceInteraction, ix, p
 	return in, nil
 }
 
@@ -218,29 +220,29 @@ func renewalInteraction(in runs.DeliveryInput, row RunRow, c domain.InvocationCl
 // agent.followup with its message, command (M2-16) is agent.invocation of the command run with the
 // command of the token, interaction (M2-15) is agent.invocation for the interaction that opened the
 // run and interaction.created for any other interaction of the run.
-func renewalInput(row RunRow, c domain.InvocationClaims) (runs.DeliveryInput, error) {
+func renewalInput(row RunRow, c token.InvocationClaims) (runs.DeliveryInput, error) {
 	in := runs.DeliveryInput{AgentID: row.AgentID, ResourceKind: resourceRun, ResourceID: row.ID}
 	//exhaustive:ignore // autocomplete tokens are never renewed (default).
-	switch domain.TriggerKind(c.TriggerKind) {
-	case domain.TriggerMessage:
-		in.Type = domain.EventAgentInvocation
-	case domain.TriggerTeam:
+	switch trigger.Kind(c.TriggerKind) {
+	case trigger.TriggerMessage:
+		in.Type = token.EventAgentInvocation
+	case trigger.TriggerTeam:
 		// The token of a team run renews like the one of a message run (09 3.9.9).
 		if row.TriggerKind != triggerKindTeam {
 			return runs.DeliveryInput{}, errs.New(errs.CodeInvocationTokenInvalid, "").WithReason("invalid")
 		}
-		in.Type = domain.EventAgentInvocation
-	case domain.TriggerFollowup:
+		in.Type = token.EventAgentInvocation
+	case trigger.TriggerFollowup:
 		msg, err := ids.Parse(c.MessageID)
 		if err != nil {
 			return runs.DeliveryInput{}, errs.New(errs.CodeInternalError, "runs: a follow-up token without its message")
 		}
-		p, err := domain.FollowupPayload(row.ID, row.ThreadID, msg)
+		p, err := token.FollowupPayload(row.ID, row.ThreadID, msg)
 		if err != nil {
 			return runs.DeliveryInput{}, errs.Wrap(errs.CodeInternalError, err, "runs: the follow-up of a renewal")
 		}
-		in.Type, in.Payload = domain.EventAgentFollowup, p
-	case domain.TriggerCommand:
+		in.Type, in.Payload = token.EventAgentFollowup, p
+	case trigger.TriggerCommand:
 		cmd, err := ids.Parse(c.CommandID)
 		if err != nil || cmd.IsZero() {
 			return runs.DeliveryInput{}, errs.New(errs.CodeInternalError, "runs: a command token without its command")
@@ -251,16 +253,16 @@ func renewalInput(row RunRow, c domain.InvocationClaims) (runs.DeliveryInput, er
 		if err != nil {
 			return runs.DeliveryInput{}, errs.Wrap(errs.CodeInternalError, err, "runs: the command of a renewal")
 		}
-		in.Type, in.Payload = domain.EventAgentInvocation, p
-	case domain.TriggerInteraction:
+		in.Type, in.Payload = token.EventAgentInvocation, p
+	case trigger.TriggerInteraction:
 		return renewalInteraction(in, row, c)
-	case domain.TriggerWake:
+	case trigger.TriggerWake:
 		// The token of a wake run renews like the one of a message run (09 4.5.1); a wake input
 		// starts nothing, so its token is never renewed (AR-04).
 		if row.TriggerKind != triggerKindWake {
 			return runs.DeliveryInput{}, errs.New(errs.CodeInvocationTokenInvalid, "").WithReason("invalid")
 		}
-		in.Type = domain.EventAgentInvocation
+		in.Type = token.EventAgentInvocation
 	default:
 		return runs.DeliveryInput{}, errs.New(errs.CodeInternalError, "runs: no renewal for the trigger kind of this token yet")
 	}

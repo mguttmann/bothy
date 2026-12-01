@@ -21,7 +21,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // invCfg stands for agent.invocation_token_ttl and auth.clock_leeway; the TTL has a fraction of a
@@ -156,9 +157,9 @@ func newInvEnv(t *testing.T) *invEnv {
 }
 
 // grant is a complete message grant.
-func invGrant() domain.InvocationGrant {
-	return domain.InvocationGrant{
-		AgentID: ids.New(), TriggeredBy: ids.New(), TriggerKind: domain.TriggerMessage, RunID: ids.New(), MessageID: ids.New(),
+func invGrant() token.InvocationGrant {
+	return token.InvocationGrant{
+		AgentID: ids.New(), TriggeredBy: ids.New(), TriggerKind: trigger.TriggerMessage, RunID: ids.New(), MessageID: ids.New(),
 		ThreadID: ids.New(), ChannelID: ids.New(), SpaceID: ids.New(), Level: "trigger", BillingMode: "organization",
 		ToolClass: "chat", PermissionVersion: 3,
 	}
@@ -282,16 +283,16 @@ func TestIssue_RetriesFailedInstanceLoad(t *testing.T) {
 func TestIssue_RefusesIncompleteGrant(t *testing.T) {
 	t.Parallel()
 	e := newInvEnv(t)
-	broken := map[string]func(*domain.InvocationGrant){
-		"no run":        func(g *domain.InvocationGrant) { g.RunID = ids.ID{} },
-		"no object":     func(g *domain.InvocationGrant) { g.MessageID = ids.ID{} },
-		"two objects":   func(g *domain.InvocationGrant) { g.CommandID = ids.New() },
-		"zero thread":   func(g *domain.InvocationGrant) { g.ThreadID = ids.ID{} },
-		"unknown level": func(g *domain.InvocationGrant) { g.Level = "owner" },
-		"negative pv":   func(g *domain.InvocationGrant) { g.PermissionVersion = -1 },
-		"autocomplete":  func(g *domain.InvocationGrant) { g.TriggerKind = domain.TriggerAutocomplete },
-		"command no run": func(g *domain.InvocationGrant) {
-			g.TriggerKind, g.MessageID, g.CommandID, g.RunID = domain.TriggerCommand, ids.ID{}, ids.New(), ids.ID{}
+	broken := map[string]func(*token.InvocationGrant){
+		"no run":        func(g *token.InvocationGrant) { g.RunID = ids.ID{} },
+		"no object":     func(g *token.InvocationGrant) { g.MessageID = ids.ID{} },
+		"two objects":   func(g *token.InvocationGrant) { g.CommandID = ids.New() },
+		"zero thread":   func(g *token.InvocationGrant) { g.ThreadID = ids.ID{} },
+		"unknown level": func(g *token.InvocationGrant) { g.Level = "owner" },
+		"negative pv":   func(g *token.InvocationGrant) { g.PermissionVersion = -1 },
+		"autocomplete":  func(g *token.InvocationGrant) { g.TriggerKind = trigger.TriggerAutocomplete },
+		"command no run": func(g *token.InvocationGrant) {
+			g.TriggerKind, g.MessageID, g.CommandID, g.RunID = trigger.TriggerCommand, ids.ID{}, ids.New(), ids.ID{}
 		},
 	}
 	for name, f := range broken {

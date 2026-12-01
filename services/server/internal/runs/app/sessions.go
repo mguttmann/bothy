@@ -11,7 +11,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // The agent sessions of a thread on the side of runs (09 section 9, M2-12): agents owns the rows
@@ -21,7 +22,7 @@ import (
 // operatorOf returns the operator of the thread of info (03 R-DM-12, R-DM-21): its own operator
 // for a thread of kind thread, the channel's effective operator for a main thread; zero for none.
 func operatorOf(info chat.ThreadInfo, ch chat.TriggerChannel) ids.ID {
-	if info.Kind == string(domain.ThreadThread) {
+	if info.Kind == string(trigger.ThreadThread) {
 		return info.OperatorAgentID
 	}
 	return ch.EffectiveOperatorID
@@ -31,32 +32,32 @@ func operatorOf(info chat.ThreadInfo, ch chat.TriggerChannel) ids.ID {
 // none (09 3.6); for the operator ForInvocation applies the rules of 09 9.1 and 9.5 in this unit of
 // work, and the mode follows from the row and whether a run of the thread already used it. Without
 // Sessions every operator run is new without a row.
-func (s *Service) invocationSession(ctx context.Context, sum runs.RunSummary, operator ids.ID) (domain.SessionDecision, error) {
+func (s *Service) invocationSession(ctx context.Context, sum runs.RunSummary, operator ids.ID) (lifecycle.SessionDecision, error) {
 	if operator.IsZero() || sum.AgentID != operator {
-		return domain.DecideSession(false, nil), nil
+		return lifecycle.DecideSession(false, nil), nil
 	}
 	if s.d.Sessions == nil {
-		return domain.DecideSession(true, nil), nil
+		return lifecycle.DecideSession(true, nil), nil
 	}
 	got, err := s.d.Sessions.ForInvocation(ctx, agents.InvocationSessionQuery{ThreadID: sum.ThreadID, AgentID: sum.AgentID, TriggeredBy: sum.TriggeredBy})
 	if err != nil || got.Row == nil {
-		return domain.DecideSession(true, nil), err
+		return lifecycle.DecideSession(true, nil), err
 	}
 	used, err := s.d.Repo.SessionUsed(ctx, sum.ThreadID, got.Row.ID)
 	if err != nil {
-		return domain.SessionDecision{}, err
+		return lifecycle.SessionDecision{}, err
 	}
 	raw, err := agents.SessionJSON(*got.Row)
 	if err != nil {
-		return domain.SessionDecision{}, errs.Wrap(errs.CodeInternalError, err, "runs: the agent_session of agent.invocation")
+		return lifecycle.SessionDecision{}, errs.Wrap(errs.CodeInternalError, err, "runs: the agent_session of agent.invocation")
 	}
 	// The run records the row it is invoked with, so its start keeps it even when a reset or a
 	// bind ends it while the run is queued (09 9.4, design note 8 h); "used" counts only started
 	// runs (SessionUsed), so recording it here changes no mode.
 	if err := s.d.Repo.SetRunSession(ctx, sum.ID, got.Row.ID); err != nil {
-		return domain.SessionDecision{}, err
+		return lifecycle.SessionDecision{}, err
 	}
-	return domain.DecideSession(true, &domain.SessionRow{JSON: raw, Started: got.Row.Started, Used: used}), nil
+	return lifecycle.DecideSession(true, &lifecycle.SessionRow{JSON: raw, Started: got.Row.Started, Used: used}), nil
 }
 
 // attachOnStart attaches the session row of a run that moves from queued to running (M2-12 design

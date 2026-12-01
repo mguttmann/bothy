@@ -8,7 +8,8 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // TestPrepare_HoldsInMaintenance (M7-08, ADR 0065 item 4): in maintenance mode the delivery of
@@ -25,9 +26,9 @@ func TestPrepare_HoldsInMaintenance(t *testing.T) {
 	}
 	before, writes, triggers := w.current(), len(w.j.list()), len(w.triggerStates(w.message))
 	for _, in := range []runs.DeliveryInput{
-		w.input(domain.EventAgentInvocation),
-		{AgentID: w.lotse, Type: domain.EventCommandInvoked, ResourceKind: "command", ResourceID: ids.New()},
-		{AgentID: w.texter, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: w.run.ID},
+		w.input(token.EventAgentInvocation),
+		{AgentID: w.lotse, Type: token.EventCommandInvoked, ResourceKind: "command", ResourceID: ids.New()},
+		{AgentID: w.texter, Type: token.EventAgentInvocation, ResourceKind: "run", ResourceID: w.run.ID},
 	} {
 		out := w.prepare(in)
 		if !out.Hold || out.Send {
@@ -37,8 +38,8 @@ func TestPrepare_HoldsInMaintenance(t *testing.T) {
 	if !reflect.DeepEqual(w.current(), before) || len(w.j.list()) != writes || len(w.triggerStates(w.message)) != triggers {
 		t.Fatalf("a held delivery wrote: run %+v -> %+v, journal %v", before, w.current(), w.j.whats()[writes:])
 	}
-	w.setState(domain.StateRunning)
-	if out := w.prepare(w.input(domain.EventAgentInvocation)); out.Hold || !out.Send {
+	w.setState(lifecycle.StateRunning)
+	if out := w.prepare(w.input(token.EventAgentInvocation)); out.Hold || !out.Send {
 		t.Fatalf("delivery of the running run: %+v, want sent", out)
 	}
 }

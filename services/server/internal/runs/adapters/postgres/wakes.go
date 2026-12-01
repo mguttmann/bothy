@@ -14,7 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // Compile-time check: the repository serves the wake-ups (AR-04).
@@ -40,7 +40,7 @@ func (r *Repository) InsertWake(ctx context.Context, w app.NewWake) (app.WakeRow
 	switch {
 	case p.Outage.Valid:
 		row, err = q.InsertWakeOutage(ctx, sqlcgen.InsertWakeOutageParams(p))
-	case w.Reason == domain.WakeReasonRecovery || w.Reason == domain.WakeReasonUsageLimit:
+	case w.Reason == wake.WakeReasonRecovery || w.Reason == wake.WakeReasonUsageLimit:
 		row, err = q.InsertWakeRecovery(ctx, sqlcgen.InsertWakeRecoveryParams(p))
 	default:
 		row, err = q.InsertWake(ctx, p)
@@ -75,7 +75,7 @@ func (r *Repository) WakeByOutage(ctx context.Context, sourceRunID ids.ID, outag
 }
 
 // WakeBySourceReason implements app.WakeRepository.
-func (r *Repository) WakeBySourceReason(ctx context.Context, sourceRunID ids.ID, reason domain.WakeReason) (app.WakeRow, bool, error) {
+func (r *Repository) WakeBySourceReason(ctx context.Context, sourceRunID ids.ID, reason wake.Reason) (app.WakeRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.WakeRow{}, false, err
@@ -176,36 +176,36 @@ func (r *Repository) DueAtWakes(ctx context.Context, now time.Time, limit int) (
 }
 
 // PendingWakeCounts implements app.WakeRepository.
-func (r *Repository) PendingWakeCounts(ctx context.Context) (map[domain.WakeKind]int64, error) {
+func (r *Repository) PendingWakeCounts(ctx context.Context) (map[wake.Kind]int64, error) {
 	rows, err := r.read(ctx).PendingWakeCounts(ctx)
 	if err != nil {
 		return nil, mapError(err, "counting the pending wake-ups")
 	}
-	out := make(map[domain.WakeKind]int64, len(rows))
+	out := make(map[wake.Kind]int64, len(rows))
 	for _, row := range rows {
-		out[domain.WakeKind(row.Kind)] = row.N
+		out[wake.Kind(row.Kind)] = row.N
 	}
 	return out, nil
 }
 
 // LockAutonomy implements app.WakeRepository.
-func (r *Repository) LockAutonomy(ctx context.Context, threadID, personID ids.ID) (domain.Autonomy, bool, error) {
+func (r *Repository) LockAutonomy(ctx context.Context, threadID, personID ids.ID) (wake.Autonomy, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
-		return domain.Autonomy{}, false, err
+		return wake.Autonomy{}, false, err
 	}
 	row, err := q.LockAutonomy(ctx, sqlcgen.LockAutonomyParams{ThreadID: pg.UUID(threadID), PersonID: pg.UUID(personID)})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.Autonomy{}, false, nil
+		return wake.Autonomy{}, false, nil
 	}
 	if err != nil {
-		return domain.Autonomy{}, false, mapError(err, "locking the autonomy counts")
+		return wake.Autonomy{}, false, mapError(err, "locking the autonomy counts")
 	}
-	return domain.Autonomy{Chain: int(row.ChainCount), Idle: int(row.IdleCount), EndedReason: row.EndedReason.String}, true, nil
+	return wake.Autonomy{Chain: int(row.ChainCount), Idle: int(row.IdleCount), EndedReason: row.EndedReason.String}, true, nil
 }
 
 // SaveAutonomy implements app.WakeRepository.
-func (r *Repository) SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy, at time.Time) error {
+func (r *Repository) SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a wake.Autonomy, at time.Time) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
@@ -266,8 +266,8 @@ func wakes(rows []sqlcgen.RunWake, err error, what string) ([]app.WakeRow, error
 func toWake(row sqlcgen.RunWake) app.WakeRow {
 	return app.WakeRow{
 		ID: pg.IDOf(row.ID), AgentID: pg.IDOf(row.AgentID), ThreadID: pg.IDOf(row.ThreadID), SourceRunID: pg.IDOf(row.SourceRunID),
-		TriggeredBy: pg.IDOf(row.TriggeredBy), Kind: domain.WakeKind(row.Kind), Reason: domain.WakeReason(row.Reason),
-		State: domain.WakeState(row.State), StateReason: row.StateReason.String, Condition: row.Condition, Label: row.Label,
+		TriggeredBy: pg.IDOf(row.TriggeredBy), Kind: wake.Kind(row.Kind), Reason: wake.Reason(row.Reason),
+		State: wake.State(row.State), StateReason: row.StateReason.String, Condition: row.Condition, Label: row.Label,
 		Outage: int(row.Outage.Int32), NotBefore: pg.TimeOf(row.NotBefore), Deadline: pg.TimeOf(row.Deadline), CreatedAt: pg.TimeOf(row.CreatedAt),
 		EndedAt: pg.TimeOf(row.EndedAt), ResultText: row.ResultText, FiredRunID: pg.IDOf(row.FiredRunID), FiredIntoRunID: pg.IDOf(row.FiredIntoRunID),
 		Version: row.Version,

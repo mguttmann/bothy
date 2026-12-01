@@ -11,7 +11,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/measure"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
 )
 
 // The dimension codes of the own measurement the runs module records
@@ -34,16 +36,16 @@ const (
 // invocations_denied (I3).
 func measureTransition(rec measure.Recorder, t Transitioned) {
 	key := measure.Key{ChannelID: t.Run.ChannelID, AgentID: t.Run.AgentID}
-	if t.From == domain.StateQueued {
+	if t.From == lifecycle.StateQueued {
 		mode := t.Run.BillingModeUsed
 		if mode == "" {
 			mode = t.Run.BillingModeExpected
 		}
-		if t.To == domain.StateRunning && mode != "" {
+		if t.To == lifecycle.StateRunning && mode != "" {
 			rec.Record(measure.RunsStarted, withDimension(key, mode), measure.One())
 		}
-		if t.To != domain.StateCancelled {
-			rec.Record(measure.SLIRunStart, key, measure.SLI(t.QueuedFor, t.To == domain.StateRunning))
+		if t.To != lifecycle.StateCancelled {
+			rec.Record(measure.SLIRunStart, key, measure.SLI(t.QueuedFor, t.To == lifecycle.StateRunning))
 		}
 	}
 	if !t.To.Ended() {
@@ -54,10 +56,10 @@ func measureTransition(rec measure.Recorder, t Transitioned) {
 		v = measure.Timed(t.Ran)
 	}
 	rec.Record(measure.RunsFinished, withDimension(key, string(t.To)), v)
-	if t.To == domain.StateCompleted {
+	if t.To == lifecycle.StateCompleted {
 		rec.Record(measure.SLITurnDuration, key, measure.SLI(t.Ran, true))
 	}
-	if t.To == domain.StateFailed && t.Run.StateReason == domain.RunReasonBillingModeMismatch {
+	if t.To == lifecycle.StateFailed && t.Run.StateReason == lifecycle.RunReasonBillingModeMismatch {
 		rec.Record(measure.InvocationsDenied, withDimension(key, deniedModeMissing), measure.One())
 	}
 }
@@ -87,7 +89,7 @@ func (s *Service) measureCard(ctx context.Context, channel, agent ids.ID, dimens
 // approve_actions, 09 11.5).
 func approvalCard(rows []ComponentRow) bool {
 	for _, r := range rows {
-		if r.RequiredCapability == domain.CapabilityApproveActions {
+		if r.RequiredCapability == components.CapabilityApproveActions {
 			return true
 		}
 	}
@@ -125,7 +127,7 @@ func (s *Service) measureToolCalls(channel, agent ids.ID, calls []finishedToolCa
 // finishedToolCalls returns the tool_call steps of after that are completed or failed and were not
 // so in before (a step new in this patch counts when it arrives finished). Steps are matched by
 // id; a step without a started_at counts with duration 0.
-func finishedToolCalls(before, after []domain.DocStep) []finishedToolCall {
+func finishedToolCalls(before, after []patch.DocStep) []finishedToolCall {
 	ended := func(status string) bool { return status == "completed" || status == "failed" }
 	was := make(map[ids.ID]string, len(before))
 	for _, st := range before {
@@ -163,12 +165,12 @@ func (s *Service) measureRequested(ctx context.Context, in messaging.CardInput, 
 
 // measureDecision registers approval_cards approved or denied for an interaction on an approval
 // component whose button value is a choice of 09 11.5 (once, session, always or deny), the choice
-// the audit entry of the approval records (domain.InteractionAuditDetails).
+// the audit entry of the approval records (components.InteractionAuditDetails).
 func (s *Service) measureDecision(ctx context.Context, l lockedCard) {
-	if l.cur.RequiredCapability != domain.CapabilityApproveActions {
+	if l.cur.RequiredCapability != components.CapabilityApproveActions {
 		return
 	}
-	d := domain.InteractionAuditDetails(domain.AuditFacts{
+	d := components.InteractionAuditDetails(components.AuditFacts{
 		ComponentType: l.cur.Type, RequiredCapability: l.cur.RequiredCapability, RestrictedTo: l.cur.RestrictedTo, Definition: l.cur.Definition,
 	})
 	if dim, ok := approvalDimension(d.Choice); ok {

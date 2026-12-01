@@ -15,7 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // Compile-time check: Repository is the outgoing port of the follow-up rows as well (M2-11).
@@ -29,7 +29,7 @@ type followupRow struct {
 
 // toFollowup converts a row of run_followups.
 func toFollowup(r followupRow) app.FollowupRow {
-	return app.FollowupRow{RunID: pg.IDOf(r.RunID), MessageID: pg.IDOf(r.MessageID), State: domain.FollowupState(r.State)}
+	return app.FollowupRow{RunID: pg.IDOf(r.RunID), MessageID: pg.IDOf(r.MessageID), State: lifecycle.FollowupState(r.State)}
 }
 
 // InsertFollowup implements app.FollowupRepository. Errors: internal outside a unit of work.
@@ -106,7 +106,7 @@ func (r *Repository) LockFollowup(ctx context.Context, runID, messageID ids.ID) 
 
 // SetFollowupStates implements app.FollowupRepository; an empty list writes nothing. Errors:
 // internal outside a unit of work.
-func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState, at time.Time) error {
+func (r *Repository) SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state lifecycle.FollowupState, at time.Time) error {
 	if len(messageIDs) == 0 {
 		return nil
 	}

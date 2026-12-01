@@ -9,14 +9,14 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // TokenVerifier verifies an invocation token presented at startRun, resumeRun and
 // renewInvocationToken (InvocationTokens.Verify, M2-06). The tokens bound with BindTokens
 // implement it.
 type TokenVerifier interface {
-	Verify(ctx context.Context, token string, v VerifyInvocation) (domain.InvocationClaims, error)
+	Verify(ctx context.Context, tok string, v VerifyInvocation) (token.InvocationClaims, error)
 }
 
 // CancelTimeoutScheduler inserts the job runs.cancel_timeout of a run in the unit of work of ctx,

@@ -7,7 +7,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
 )
 
 // TestStepUpdate_RefusesAnOrdinalOutOfRange: an updated step with an ordinal outside 1 to maxInt32
@@ -15,16 +15,16 @@ import (
 func TestStepUpdate_RefusesAnOrdinalOutOfRange(t *testing.T) {
 	t.Parallel()
 	for _, o := range []int{0, -1, maxInt32 + 1} {
-		if _, err := stepUpdate(ids.New(), domain.StepUpdate{ID: ids.New(), Ordinal: &o}); errs.KindOf(err) != errs.KindInternal {
+		if _, err := stepUpdate(ids.New(), patch.StepUpdate{ID: ids.New(), Ordinal: &o}); errs.KindOf(err) != errs.KindInternal {
 			t.Errorf("ordinal %d: %v, want internal", o, err)
 		}
 	}
 	o := 3
-	p, err := stepUpdate(ids.New(), domain.StepUpdate{ID: ids.New(), Ordinal: &o})
+	p, err := stepUpdate(ids.New(), patch.StepUpdate{ID: ids.New(), Ordinal: &o})
 	if err != nil || !p.Ordinal.Valid || p.Ordinal.Int32 != 3 {
 		t.Errorf("ordinal 3: %+v %v", p.Ordinal, err)
 	}
-	if p, err := stepUpdate(ids.New(), domain.StepUpdate{ID: ids.New()}); err != nil || p.Ordinal.Valid {
+	if p, err := stepUpdate(ids.New(), patch.StepUpdate{ID: ids.New()}); err != nil || p.Ordinal.Valid {
 		t.Errorf("no ordinal: %+v %v", p.Ordinal, err)
 	}
 }
