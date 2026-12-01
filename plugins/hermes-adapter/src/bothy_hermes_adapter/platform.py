@@ -41,8 +41,8 @@ of 17.3 to `bothy_hermes_adapter.handler.HermesHandler` on the adapter's event l
 * A ``send`` outside a turn of its thread (a cron job of the gateway's scheduler, a send into
   another channel, the answer of a turn Hermes ran without an open run) is a report without a
   run (09 14): `bothy_hermes_adapter.handler.HermesHandler.on_report`.
-* Background work (09 17.12, R-AG-44): the delegation units of ``tools.async_delegation`` and the
-  background processes of ``tools.process_registry`` of a thread's session are read for the
+* Background work (09 17.12, R-AG-44): the delegation units of ``agent.subagents.background``
+  and the background processes of ``tools.process_registry`` of a thread's session are read for the
   handler, which keeps the run open while they run; stop interrupts and kills them. The hooks
   ``pre_llm_call`` and ``on_session_end`` tell the start and end of a turn of a thread, also of
   one Hermes starts by itself with a result; the gateway's running-turn slot of the session
@@ -95,14 +95,27 @@ from hermes_cli import __version__ as hermes_version
 from hermes_constants import get_hermes_home
 from tools import slash_confirm
 from tools.approval import resolve_gateway_approval
-from tools.async_delegation import (
-    get_durable_delegation,
-    interrupt_for_session,
-    list_async_delegations,
-)
 from tools.clarify_gateway import get_clarify_timeout, resolve_gateway_clarify
 from tools.process_registry import process_registry
-from tools.transcription_tools import _get_provider, _load_stt_config, is_stt_enabled
+
+try:
+    from agent.subagents.background import (
+        get_durable_delegation,
+        interrupt_for_session,
+        list_async_delegations,
+    )
+    from speech.transcription.transcriber import _get_provider, _load_stt_config, is_stt_enabled
+except ImportError:  # a Hermes before the module moves of main 68a579f098e5 (compat/moves.py)
+    from tools.async_delegation import (  # type: ignore[import-not-found,no-redef]
+        get_durable_delegation,
+        interrupt_for_session,
+        list_async_delegations,
+    )
+    from tools.transcription_tools import (  # type: ignore[import-not-found,no-redef]
+        _get_provider,
+        _load_stt_config,
+        is_stt_enabled,
+    )
 
 from bothy_hermes_adapter import __version__, cards, hermes_config
 from bothy_hermes_adapter.config import (
@@ -152,8 +165,8 @@ _LOG = logging.getLogger("bothy_hermes_adapter")
 
 _THREAD_VAR: Final = "HERMES_SESSION_THREAD_ID"
 _PLATFORM_VAR: Final = "HERMES_SESSION_PLATFORM"
-# Delegation unit states of the pinned version (tools/async_delegation.py): live ones hold the run,
-# ended ones map to a step status; any other ended state is a failure.
+# Delegation unit states of the pinned version (agent/subagents/background.py): live ones hold the
+# run, ended ones map to a step status; any other ended state is a failure.
 _LIVE_DELEGATION: Final = frozenset({"running", "stalling", "finalizing"})
 _ENDED_DELEGATION: Final = {"completed": "completed", "interrupted": "cancelled"}
 _OUTCOMES: Final = {

@@ -197,7 +197,9 @@ def test_adapter_admits_every_python_of_pinned_hermes(world: HermesWorld) -> Non
 
 def test_pinned_hermes_names_a_tool_module_it_could_not_import(world: HermesWorld) -> None:
     # The start loop of the kit reads this line (`_TOOL_IMPORT_FAILED`): the pinned Hermes logs
-    # a tool module whose import failed and goes on with the others, it does not exit.
+    # a tool module whose import failed and goes on with the others, it does not exit. Since
+    # 68a579f098e5 Hermes imports a fixed module list (`_TOOL_MODULES`) instead of a folder scan,
+    # so the probe puts the broken module into the `tools` package and onto that list.
     folder = world.root / "lost-tool"
     folder.mkdir()
     (folder / "lost_tool.py").write_text(
@@ -206,12 +208,14 @@ def test_pinned_hermes_names_a_tool_module_it_could_not_import(world: HermesWorl
     seen = _run(
         world,
         "import io, json, logging\n"
-        "from tools.registry import discover_builtin_tools\n"
+        "import tools, tools.registry as reg\n"
+        f"tools.__path__.append({str(folder)!r})\n"
+        "reg._TOOL_MODULES = ('tools.lost_tool',)\n"
         "out = io.StringIO()\n"
         "handler = logging.StreamHandler(out)\n"
         "handler.setFormatter(logging.Formatter('%(levelname)s %(name)s: %(message)s'))\n"
         "logging.getLogger().addHandler(handler)\n"
-        f"found = discover_builtin_tools({str(folder)!r})\n"
+        "found = reg.discover_builtin_tools()\n"
         "print(json.dumps({'found': found, 'log': out.getvalue()}))",
     )
     assert seen["found"] == []
