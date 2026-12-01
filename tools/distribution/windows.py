@@ -15,7 +15,10 @@
    server of `windows.timestamp_url`, which a release requires and only the trial leaves
    empty), then `signtool verify /pa`;
 4. `beta.appinstaller` pointing at the new MSIX (`appdist.appinstaller`); promotion writes
-   `stable.appinstaller` later (`appdist.py promote-appinstaller`).
+   `stable.appinstaller` later (`appdist.py promote-appinstaller`). Every build opens
+   `stable.appinstaller` as its update path, so while `windows.update_url` publishes none yet
+   (an HTTP 404 or 410, the first release) the step writes it too, pointing at the same MSIX
+   (`first_stable`); any other answer stops the step.
 
 The certificate comes from the environment `release-windows` (WINDOWS_SECRETS); without it the
 step stops before the build, and template placeholders stop it too.
@@ -54,8 +57,10 @@ import shutil
 import struct
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 import zipfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -106,6 +111,52 @@ class Release:
     version: appdist.AppVersion
     msix: Path
     appinstaller: Path
+    # `stable.appinstaller` of a first release (`first_stable`), else None.
+    stable: Path | None = None
+
+
+# The HTTP status of a GET of an address; the one network seam of `release`.
+Status = Callable[[str], int]
+
+
+def http_status(url: str) -> int:
+    """Return the HTTP status of a GET of the https address `url`.
+
+    Raises:
+        StepError: no https address, or the network fails.
+    """
+    if not url.startswith("https://"):
+        raise StepError(f"refusing a request to {url}")
+    try:
+        with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310  # nosec B310
+            return int(resp.status)
+    except urllib.error.HTTPError as err:
+        return err.code
+    except OSError as err:
+        raise StepError(f"GET {url}: {err}") from err
+
+
+def first_stable(cfg: dict[str, Any], release: Release, status: Status) -> Release:
+    """Write `stable.appinstaller` of a first release next to `beta.appinstaller`.
+
+    The build opens `windows.update_url` + `stable.appinstaller` as its update path
+    (`common.update_url`); before the first promotion that file does not exist. When the
+    address answers 404 or 410 the release writes it for the same MSIX, so the path of the
+    first build points at a file; a published file stays as it is (200).
+
+    Raises:
+        StepError: any other answer; the step cannot tell whether a stable file is published.
+    """
+    url = f"{cfg['windows']['update_url']}stable.appinstaller"
+    code = status(url)
+    if code == 200:
+        return release
+    if code not in (404, 410):
+        raise StepError(f"{url} answered HTTP {code}; cannot tell whether it is published")
+    stable = release.appinstaller.with_name("stable.appinstaller")
+    beta = release.appinstaller.read_text(encoding="utf-8")
+    stable.write_text(appdist.promote_appinstaller(cfg, beta), encoding="utf-8")
+    return Release(release.version, release.msix, release.appinstaller, stable)
 
 
 def require_windows() -> None:
@@ -339,6 +390,7 @@ def release(
     out: Path,
     branding: Path,
     environ: Mapping[str, str],
+    status: Status = http_status,
 ) -> Release:
     """The release step of release.yml with the publisher's certificate (module docstring).
 
@@ -361,7 +413,7 @@ def release(
             timestamp_url=cfg["windows"].get("timestamp_url", ""),
         )
         plan = Plan(cfg=cfg, version=app_version, out=out, branding=branding, certificate=cert)
-        return release_step(run, plan, workdir)
+        return first_stable(cfg, release_step(run, plan, workdir), status)
 
 
 # ---- the trial ------------------------------------------------------------------------------
@@ -624,9 +676,8 @@ def main(argv: list[str] | None = None, run: Runner | None = None) -> int:
                 branding=args.branding,
                 environ=os.environ,
             )
-            print(
-                f"release-windows: {result.msix.name} and {result.appinstaller.name} in {args.out}"
-            )
+            files = [result.msix, result.appinstaller, *([result.stable] if result.stable else [])]
+            print(f"release-windows: {', '.join(f.name for f in files)} in {args.out}")
         else:
             checks = trial(runner, out=args.out, branding=args.branding)
             print(f"trial-windows: {len(checks)} checks passed")

@@ -3309,5 +3309,15 @@
   "commandNewSessionSent": "Neue Sitzung angefordert: Der nächste Lauf beginnt ohne die frühere Sitzung.",
   "commandResumeSent": "Der nächste Lauf setzt die Sitzung {session} fort.",
   "sessionAgentEarlierPeriod": "{from} bis {to}",
-  "newProjectRetryWait": "Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter."
+  "newProjectRetryWait": "Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter.",
+  "notifySettingsPushState": "Push auf diesem Gerät",
+  "notifySettingsPushPermitted": "Benachrichtigungen erlaubt",
+  "notifySettingsPushNotPermitted": "Benachrichtigungen nicht erlaubt",
+  "notifySettingsPushRegistered": "Beim Server registriert",
+  "notifySettingsPushNotRegistered": "Nicht beim Server registriert",
+  "notifySettingsPushLastError": "Letzter Fehler: {code}",
+  "settingsAboutDiagnostics": "Diagnose",
+  "settingsAboutDiagnosticsHint": "Eine Aufzeichnung der Fehler auf diesem Gerät, ohne Nachrichtentexte, Namen oder Adressen. Nichts wird gesendet.",
+  "settingsAboutCopyDiagnostics": "Diagnose kopieren",
+  "settingsAboutDiagnosticsCopied": "Diagnose kopiert"
 }

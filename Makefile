@@ -506,6 +506,10 @@ codegen-check: ## Generated code equals a fresh generation (sqlc, go generate, f
 	@# Design note 6); Python only, so a changed text without regeneration fails on any selection.
 	@if [ ! -f packages/l10n/pubspec.yaml ]; then $(call skip,codegen-apple-strings,packages/l10n is not tracked); \
 	else $(UVRUN) python tools/catalog/apple_strings.py --check || exit 1; fi
+	@# The hand-kept copies of the app histogram bounds and the notification kinds in Swift,
+	@# Kotlin and Dart equal the server's (finding client-native-7); Python only, like above.
+	@if [ ! -f apps/client/pubspec.yaml ]; then $(call skip,codegen-native-copies,apps/client is not tracked); \
+	else $(UVRUN) python tools/catalog/native_copies.py || exit 1; fi
 
 arch: ## Module boundaries: Go modules (go-arch-lint, from the module register) and the Dart workspace (tools/arch-check)
 	@# go-arch-lint does not follow a linked directory but attributes it by the path of the link,

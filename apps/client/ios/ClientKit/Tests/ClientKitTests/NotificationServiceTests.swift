@@ -302,3 +302,55 @@ private func run(_ world: World, _ content: UNNotificationContent) async -> UNNo
     #expect(PreviewRenderer.format("broken", "a", "b") == "a b")
     #expect(PreviewRenderer.format("%2$@ %% %1$@", "a", "b") == "b % a")
 }
+
+/// client-native-4: every placeholder leaves one line with the class of its reason, never the
+/// push, the token or the address.
+@Test func testPlaceholderReasonsAreLoggedWithoutContent() async {
+    func lines(_ world: World, _ content: UNMutableNotificationContent = pushContent()) async -> [String] {
+        _ = await run(world, content)
+        return world.diagnostics.lines
+    }
+    #expect(await lines(World { _ in .init(status: 500) }) == ["push: placeholder: fetch status 500"])
+    #expect(await lines(World { _ in throw URLError(.notConnectedToInternet) }) == [
+        "push: placeholder: fetch network \(URLError.Code.notConnectedToInternet.rawValue)",
+    ])
+    #expect(await lines(World { _ in .init(status: 200, body: json(["kind": "nope"])) }) == ["push: placeholder: fetch decode"])
+    #expect(await lines(World(mode: PreviewMode.none) { _ in nil }) == ["push: placeholder: preview off"])
+    #expect(await lines(World(credentials: false) { _ in nil }) == ["push: placeholder: no credentials"])
+    #expect(await lines(World { _ in nil }, pushContent(message: nil)) == ["push: placeholder: no message"])
+    // A keychain that refuses the read (a build without the keychain group's entitlement).
+    let refused = World { _ in nil }
+    let base = refused.environment
+    let processor = NotificationProcessor(environment: NotificationEnvironment(
+        state: base.state, keychain: SharedKeychain(store: RefusingStore()), counters: base.counters,
+        nonces: base.nonces, transport: base.transport, signer: base.signer, strings: base.strings,
+        now: base.now, sleeper: base.sleeper, diagnostics: refused.diagnostics))
+    #expect(await processor.process(pushContent()) { _ in } == .placeholder)
+    #expect(processor.placeholderReason == .keychain(-34018))
+    #expect(refused.diagnostics.lines == ["push: placeholder: keychain status -34018"])
+    // Text and 404 log nothing.
+    #expect(await lines(World { _ in .init(status: 404) }).isEmpty)
+    for line in await lines(World { _ in .init(status: 401) }) {
+        #expect(!line.contains(previewToken) && !line.contains("example.com") && !line.contains(instanceID))
+    }
+}
+
+@Test func testTimeoutIsLoggedOnce() async {
+    let world = World { _ in nil }
+    let delivery = Delivery()
+    let service = TestNotificationService(world: world)
+    service.didReceive(UNNotificationRequest(identifier: "n", content: pushContent(), trigger: nil), withContentHandler: delivery.handler)
+    await world.sleeper.untilSleeping()
+    world.sleeper.fire()
+    _ = await delivery.value()
+    service.serviceExtensionTimeWillExpire()
+    world.transport.hang.releaseAll()
+    #expect(world.diagnostics.lines == ["push: placeholder: timeout"])
+}
+
+/// A keychain that answers every call with `errSecMissingEntitlement`.
+private final class RefusingStore: SecretStore {
+    func write(_ value: Data, service: String, account: String) throws { throw SecretStoreError(status: -34018) }
+    func read(service: String, account: String) throws -> Data? { throw SecretStoreError(status: -34018) }
+    func delete(service: String, account: String) throws { throw SecretStoreError(status: -34018) }
+}

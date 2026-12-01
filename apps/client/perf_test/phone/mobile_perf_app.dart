@@ -92,7 +92,7 @@ final class MobilePerfApp {
     final secrets = _RunSecrets(store, '$_runPrefix$run/');
     final ports = AppPorts(
       branding: testBranding,
-      platform: platform,
+      platform: AppPlatform.values.byName(platform),
       deviceName: 'Alex phone',
       secureBackend: secrets,
       deviceKeys: keys,

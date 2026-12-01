@@ -120,7 +120,8 @@ def test_branding_for_passes_the_crash_report_target(tmp_path: Path) -> None:
     [
         ("ios", "https://testflight.apple.com/join/AbCdEf12"),
         ("android", "https://play.google.com/store/apps/details?id=org.acme.chat"),
-        ("macos", "https://updates.acme.test/macos/"),
+        # The download page, not the directory of the archives (fn-distribution-release-8).
+        ("macos", "https://www.acme.test/download/"),
         ("windows", "https://updates.acme.test/windows/stable.appinstaller"),
     ],
 )
@@ -135,7 +136,10 @@ def test_branding_for_writes_the_update_path_of_the_platform(
             "package_name": "org.acme.chat",
             "update_url": "https://play.google.com/store/apps/details?id=org.acme.chat",
         },
-        "apple": {"sparkle": {"download_url": "https://updates.acme.test/macos/"}},
+        "apple": {
+            "download_page": "https://www.acme.test/download/",
+            "sparkle": {"download_url": "https://updates.acme.test/macos/"},
+        },
         "windows": {"update_url": "https://updates.acme.test/windows/"},
     }
     out = common.branding_for(common.DEFAULT_BRANDING, cfg, tmp_path / "b.yaml", platform)

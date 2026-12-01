@@ -46,6 +46,10 @@ class PushReceiver(private val runtime: PushRuntime) {
                 store.registration(hint.instanceId) != null
         if (!fetch) {
             store.record((runtime.clock() - receivedAt) / 1000.0, placeholder = true)
+            PushDiagnostics.placeholderBeforeFetch(
+                hasMessage = true, mode = mode, timeoutMillis = store.fetchTimeoutMillis(),
+                hasRegistration = store.registration(hint.instanceId) != null,
+            )?.let(PushDiagnostics::record)
             return Handled.POSTED
         }
         runtime.scheduler.schedule(PreviewRequest(hint, receivedAt))

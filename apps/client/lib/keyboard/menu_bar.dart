@@ -25,7 +25,7 @@ import 'shortcut_list.dart';
 ///
 /// [appName] is the title of the application menu (macOS shows the bundle name there anyway).
 /// It sits above the router, so there is one menu bar for the whole app; its items run in
-/// [KeyboardRegistry.current], the shell on screen.
+/// [KeyboardWindow.current] of the nearest [KeyboardWindowScope], the shell on screen.
 class AppMenuBar extends StatelessWidget {
   /// Creates the menu bar.
   const AppMenuBar({super.key, required this.appName, required this.child});
@@ -42,8 +42,9 @@ class AppMenuBar extends StatelessWidget {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS || l == null) {
       return child;
     }
+    final window = KeyboardWindowScope.maybeOf(context);
     return PlatformMenuBar(
-      menus: appMenus(l, () => KeyboardRegistry.current, appName),
+      menus: appMenus(l, () => window?.current, appName),
       child: child,
     );
   }

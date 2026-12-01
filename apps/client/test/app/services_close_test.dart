@@ -70,4 +70,27 @@ void main() {
       throwsA(anything),
     );
   });
+
+  test('the services write their steps into the diagnostic log of the ports '
+      '(15 16.1)', () async {
+    final ports = testPorts(
+      dataRoot: root,
+      openDatabase: (file, keys) =>
+          openLocalStore(file: file, keys: keys, inBackground: false),
+    );
+    final services = await InstanceServices.open(
+      ports,
+      InstanceInfo(
+        address: Uri.parse('https://chat.example.com'),
+        instanceId: '0193f2a7-0000-7000-8000-0000000000ad',
+        productName: 'Team Chat',
+      ),
+    );
+    addTearDown(services.close);
+    final entries = await ports.diagnostics.entries();
+    expect(
+      entries.map((e) => '${e.category} ${e.code}'),
+      contains('database_key db_key.created'),
+    );
+  });
 }

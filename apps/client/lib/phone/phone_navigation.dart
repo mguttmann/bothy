@@ -133,9 +133,9 @@ PhoneTab tabOf(
   switch (location) {
     case HomeLocation():
       return PhoneTab.spaces;
-    case ViewLocation(view: 'mentions'):
+    case ViewLocation(view: AppView.mentions):
       return PhoneTab.mentions;
-    case ViewLocation(view: 'running'):
+    case ViewLocation(view: AppView.running):
       return PhoneTab.running;
     case RunGraphLocation(fromThread: false):
       return PhoneTab.running;
@@ -144,7 +144,9 @@ PhoneTab tabOf(
       return current == PhoneTab.mentions || current == PhoneTab.running
           ? current
           : PhoneTab.spaces;
-    case SectionLocation() || ViewLocation(view: 'live') || HostLocation():
+    case SectionLocation() ||
+        ViewLocation(view: AppView.live) ||
+        HostLocation():
       return PhoneTab.me;
     case ThreadLocation():
       if (external) return PhoneTab.spaces;
@@ -191,7 +193,7 @@ List<PhonePage> phoneStack(
   switch (parsed) {
     case HomeLocation() || SpaceLocation():
       return [root];
-    case ViewLocation(view: 'mentions' || 'running'):
+    case ViewLocation(view: AppView.mentions || AppView.running):
       return [root];
     case ChannelLocation():
       return [root, PhonePage(PhonePageKind.channel, path)];
@@ -208,9 +210,9 @@ List<PhonePage> phoneStack(
         ..._threadStack(root, tab, threadId, '/t/${threadId.value}', channelOf),
         PhonePage(PhonePageKind.runGraph, path),
       ];
-    case ViewLocation(view: 'search'):
+    case ViewLocation(view: AppView.search):
       return [root, PhonePage(PhonePageKind.search, path)];
-    case ViewLocation(view: 'live'):
+    case ViewLocation(view: AppView.live):
       return [root, PhonePage(PhonePageKind.live, path)];
     // M9 under Me, and M8 of one host on top of it (brief M5-12).
     case HostLocation(hostId: null):
@@ -221,22 +223,22 @@ List<PhonePage> phoneStack(
         const PhonePage(PhonePageKind.hosts, '/hosts'),
         PhonePage(PhonePageKind.terminal, path),
       ];
-    case SectionLocation(area: 'settings', :final segments)
+    case SectionLocation(area: SectionArea.settings, :final segments)
         when segments.length == 1:
       return [root, PhonePage(PhonePageKind.settingsSection, path)];
-    case SectionLocation(area: 'settings', :final segments)
+    case SectionLocation(area: SectionArea.settings, :final segments)
         when segments.isEmpty:
       return [root];
     // The status page under Me (M7-21).
-    case SectionLocation(area: 'status'):
+    case SectionLocation(area: SectionArea.status):
       return [root, PhonePage(PhonePageKind.status, path)];
     // The emergency actions under Me (brief M5-09): the only administration on the phone.
-    case SectionLocation(area: 'admin', segments: ['emergency']):
+    case SectionLocation(area: SectionArea.admin, segments: ['emergency']):
       return [root, PhonePage(PhonePageKind.emergency, path)];
     // The built-in agents under Me (brief A1-09): each agent in full on one page.
-    case SectionLocation(area: 'admin', segments: ['agents']):
+    case SectionLocation(area: SectionArea.admin, segments: ['agents']):
       return [root, PhonePage(PhonePageKind.builtinAgents, path)];
-    case SectionLocation(area: 'admin', segments: ['emergency', _]):
+    case SectionLocation(area: SectionArea.admin, segments: ['emergency', _]):
       return [
         root,
         const PhonePage(PhonePageKind.emergency, '/admin/emergency'),

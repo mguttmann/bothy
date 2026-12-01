@@ -25,6 +25,7 @@ import '../agents/commands/command_options.dart';
 import '../agents/commands/command_suggestions.dart';
 import '../agents/followups.dart';
 import '../agents/providers.dart';
+import '../app/app_platform.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../files/attach_controller.dart';
@@ -273,7 +274,7 @@ class ThreadComposerState extends ConsumerState<ThreadComposer> {
       photoNoticeText(
         l,
         outcome,
-        android: ref.read(appPortsProvider).platform == 'android',
+        android: ref.read(appPortsProvider).platform == AppPlatform.android,
       );
 
   /// The chips of the attached files with the state of their upload entries (12 2) and

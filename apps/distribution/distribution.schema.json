@@ -19,10 +19,11 @@
     "apple": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["team_id", "apns_topic", "sparkle"],
+      "required": ["team_id", "apns_topic", "download_page", "sparkle"],
       "properties": {
         "team_id": {"type": "string", "pattern": "^[A-Z0-9]{10}$"},
         "apns_topic": {"$ref": "#/$defs/reverse_dns"},
+        "download_page": {"$ref": "#/$defs/page_url", "description": "the publisher's download page of the macOS app, which a build without Sparkle opens as its update path"},
         "sparkle": {
           "type": "object",
           "additionalProperties": false,

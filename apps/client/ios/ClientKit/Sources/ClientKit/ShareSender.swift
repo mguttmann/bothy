@@ -41,7 +41,7 @@ public enum ShareOutcome: Equatable, Sendable {
 }
 
 /// Sends a draft; `ShareSender` in the extension, a fake in the sheet's tests.
-public protocol ShareSending {
+public protocol ShareSending: Sendable {
     /// Sends `draft` or puts it into the inbox.
     ///
     /// - Parameter draft: what the person sends.
@@ -66,14 +66,15 @@ public protocol ShareSending {
 ///     let sender = ShareSender(instanceID: instance, api: session, transport: transport,
 ///                              inbox: inbox, targets: targets)
 ///     let outcome = await sender.send(draft)
-public final class ShareSender: ShareSending {
+public final class ShareSender: ShareSending, Sendable {
     private let instanceID: String
     private let api: AuthorizedRequester?
     private let transport: HTTPTransport
     private let inbox: ShareInbox
     private let targets: TargetStore
     private let reader: FileReading
-    private let now: () -> Date
+    private let now: @Sendable () -> Date
+    private let diagnostics: DiagnosticSink
 
     /// Creates the sender.
     ///
@@ -85,9 +86,12 @@ public final class ShareSender: ShareSending {
     ///   - targets: the recent targets.
     ///   - reader: opens the staged files.
     ///   - now: the clock of the `client_msg_id` and of the entry's time.
+    ///   - diagnostics: receives the class of every failure without content (15 16.1),
+    ///     `os.Logger` by default.
     public init(
         instanceID: String, api: AuthorizedRequester?, transport: HTTPTransport, inbox: ShareInbox, targets: TargetStore,
-        reader: FileReading = FileHandleReader(), now: @escaping () -> Date = Date.init
+        reader: FileReading = FileHandleReader(), now: @escaping @Sendable () -> Date = Date.init,
+        diagnostics: DiagnosticSink = SystemDiagnostics()
     ) {
         self.instanceID = instanceID
         self.api = api
@@ -96,6 +100,7 @@ public final class ShareSender: ShareSending {
         self.targets = targets
         self.reader = reader
         self.now = now
+        self.diagnostics = diagnostics
     }
 
     /// See `ShareSending.send(_:)`.
@@ -111,6 +116,7 @@ public final class ShareSender: ShareSending {
         do {
             queued = try queue(draft, clientMsgID: clientMsgID, createdAt: createdAt)
         } catch {
+            diagnostics.record(.share, "inbox write failed: \(diagnosticClass(of: error))")
             inbox.removeStaged(draft.items)
             return .refused(status: 0, code: "inbox_write_failed")
         }
@@ -141,6 +147,7 @@ public final class ShareSender: ShareSending {
                     content: draft.comment, fileIDs: fileIDs)
             }
         } catch let ShareError.refused(status, code) {
+            diagnostics.record(.share, "refused: status \(status) \(Self.problemCode(code))")
             do {
                 try inbox.delete(clientMsgID: clientMsgID)
             } catch {
@@ -151,6 +158,7 @@ public final class ShareSender: ShareSending {
             return .refused(status: status, code: code)
         } catch {
             // The entry stays with the uploads completed so far, recorded after each one.
+            diagnostics.record(.share, "queued: \(diagnosticClass(of: error))")
             return .queued
         }
         targets.recordUse(draft.target)
@@ -169,5 +177,15 @@ public final class ShareSender: ShareSending {
         inbox.removeStaged(draft.items)
         guard let entry = inbox.entry(clientMsgID: clientMsgID) else { return nil }
         return entry.files.map { ShareItem(fileURL: $0.url, name: $0.name, mimeType: $0.mimeType, sizeBytes: $0.sizeBytes) }
+    }
+
+    /// A problem code of the server when it is a plain code (`[a-z0-9_]`), else `other`.
+    static func problemCode(_ code: String?) -> String {
+        guard let code, !code.isEmpty, code.count <= 64,
+              code.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "_") })
+        else {
+            return code == nil ? "no code" : "other"
+        }
+        return code
     }
 }

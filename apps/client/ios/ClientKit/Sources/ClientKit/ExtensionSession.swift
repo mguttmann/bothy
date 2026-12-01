@@ -8,7 +8,7 @@ import Foundation
 /// The app creates the child session with `createExtensionSession` and writes these tokens to
 /// the shared keychain; the extension refreshes them by itself. `description` names no value,
 /// so a log line never carries a token.
-public struct ExtensionSessionTokens: Codable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct ExtensionSessionTokens: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     /// The server address (origin and base path) of the instance.
     public let serverURL: URL
     /// The ID of the child session.
@@ -110,7 +110,7 @@ public struct ExtensionSessionTokens: Codable, Equatable, CustomStringConvertibl
 ///
 ///     let keychain = ShareSessionKeychain(store: KeychainSecretStore(accessGroup: config.keychainGroup))
 ///     try keychain.save(tokens, instanceID: instance)
-public final class ShareSessionKeychain {
+public final class ShareSessionKeychain: Sendable {
     /// The name part of the account.
     public static let name = "share_session"
 
@@ -182,7 +182,7 @@ public enum ShareError: Error, Equatable {
 
 /// Sends a request with the credentials of a session: what `UploadClient`, `MessageClient` and
 /// `TargetSearch` need, so a test can put a fake behind them.
-public protocol AuthorizedRequester {
+public protocol AuthorizedRequester: Sendable {
     /// The server address of the session.
     ///
     /// - Returns: the address (origin and base path).
@@ -229,7 +229,7 @@ public actor ExtensionSession: AuthorizedRequester {
     private let signer: ProofSigner
     private let nonces: NonceCache
     private let transport: HTTPTransport
-    private let now: () -> Date
+    private let now: @Sendable () -> Date
     private let timeout: TimeInterval
     private var tokens: ExtensionSessionTokens?
     private var loaded = false
@@ -248,7 +248,7 @@ public actor ExtensionSession: AuthorizedRequester {
     ///   - timeout: the timeout of each request, `ShareEnvironment.requestTimeout`.
     public init(
         instanceID: String, keychain: ShareSessionKeychain, signer: ProofSigner, nonces: NonceCache,
-        transport: HTTPTransport, now: @escaping () -> Date = Date.init, timeout: TimeInterval = ShareEnvironment.requestTimeout
+        transport: HTTPTransport, now: @escaping @Sendable () -> Date = Date.init, timeout: TimeInterval = ShareEnvironment.requestTimeout
     ) {
         self.instanceID = instanceID
         self.keychain = keychain

@@ -7,13 +7,16 @@ library;
 
 import 'dart:async';
 
+import '../telemetry/diagnostic_log.dart' show diagnosticErrorCode;
+
 /// Runs [body], the step [what] of [area]. A failure is swallowed and leaves one line in
-/// [log]: the area, the step and the type of the error, never a text of the error.
+/// [log]: the area, the step and the type of the error with its fixed code where it has one
+/// ([diagnosticErrorCode], the code of a `PlatformException`), never a text of the error.
 ///
 /// Example:
 /// ```dart
 /// await guarded(log, 'push', 'settings', writeSettings);
-/// // after a failure: "push: settings failed (PlatformException)"
+/// // after a failure: "push: settings failed (PlatformException(unavailable))"
 /// ```
 Future<void> guarded(
   void Function(String line) log,
@@ -24,7 +27,7 @@ Future<void> guarded(
   try {
     await body();
   } on Object catch (e) {
-    log('$area: $what failed (${e.runtimeType})');
+    log('$area: $what failed (${diagnosticErrorCode(e)})');
   }
 }
 
@@ -39,7 +42,7 @@ Future<T?> guardedValue<T>(
   try {
     return await body();
   } on Object catch (e) {
-    log('$area: $what failed (${e.runtimeType})');
+    log('$area: $what failed (${diagnosticErrorCode(e)})');
     return null;
   }
 }

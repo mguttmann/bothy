@@ -257,7 +257,10 @@ class DesktopShell extends ConsumerWidget {
                         selectedThread: selection.thread,
                       ),
                 history: host != null
-                    ? HostTerminalPage(hostId: host.hostId?.value)
+                    ? HostTerminalPage(
+                        key: ValueKey('terminal.${host.hostId?.value}'),
+                        hostId: host.hostId?.value,
+                      )
                     : newChat != null
                     // 01 6.8 item 8: the new chat view in the content column (M4-41).
                     ? NewChatView(

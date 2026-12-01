@@ -3,7 +3,7 @@
 import Foundation
 
 /// The search of the share sheet: more targets than the recent ones (brief M5-06 Design note 1).
-public protocol TargetSearching {
+public protocol TargetSearching: Sendable {
     /// The targets matching `query`.
     ///
     /// - Parameter query: what the person typed.
@@ -27,7 +27,9 @@ public protocol TargetSearching {
 ///
 ///     let search = TargetSearch(api: session)
 ///     let targets = try await search.search("tick")
-public final class TargetSearch: TargetSearching {
+///
+/// Sendable: `lock` guards the cached channels, which overlapping searches of the sheet share.
+public final class TargetSearch: TargetSearching, @unchecked Sendable {
     private struct Channel {
         let id: String
         let name: String

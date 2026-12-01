@@ -228,7 +228,9 @@ void main() {
       instanceId: instanceId,
       productName: 'Team Chat',
       accentColor: 'loch',
-      providers: const [LoginProvider(id: 'p', kind: 'oidc', name: 'SSO')],
+      providers: const [
+        LoginProvider(id: 'p', kind: LoginProviderKind.oidc, name: 'SSO'),
+      ],
       localEnabled: true,
       passwordEnabled: true,
     );

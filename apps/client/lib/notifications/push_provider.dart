@@ -29,6 +29,14 @@ Future<bool?> pushAvailable(Ref ref) async {
   return push?.isAvailable();
 }
 
+/// What D9 shows about push on this device (permission, registration, last failure), read
+/// when D9 opens; null where the build has no push platform (Windows, tests).
+@riverpod
+Future<PushStatus?> pushStatus(Ref ref) async {
+  final push = ref.watch(pushPlatformProvider);
+  return push?.status();
+}
+
 /// The [PushPlatform] of the build kept in step with the signed-in account, or null where the
 /// build has none (Windows, tests).
 ///

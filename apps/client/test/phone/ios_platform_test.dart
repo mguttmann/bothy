@@ -223,10 +223,10 @@ void main() {
   });
 
   test('the platform decides the form factor', () {
-    expect(FormFactor.ofPlatform('ios'), FormFactor.phone);
-    expect(FormFactor.ofPlatform('android'), FormFactor.phone);
-    expect(FormFactor.ofPlatform('macos'), FormFactor.desktop);
-    expect(FormFactor.ofPlatform('windows'), FormFactor.desktop);
+    expect(FormFactor.ofPlatform(AppPlatform.ios), FormFactor.phone);
+    expect(FormFactor.ofPlatform(AppPlatform.android), FormFactor.phone);
+    expect(FormFactor.ofPlatform(AppPlatform.macos), FormFactor.desktop);
+    expect(FormFactor.ofPlatform(AppPlatform.windows), FormFactor.desktop);
   });
 
   test(

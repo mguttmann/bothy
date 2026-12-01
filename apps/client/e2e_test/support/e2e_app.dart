@@ -101,7 +101,7 @@ final class E2eDevice {
     final transport = RecordingTransport();
     final ports = AppPorts(
       branding: testBranding,
-      platform: platform,
+      platform: AppPlatform.values.byName(platform),
       notifications: notifications,
       window: window,
       startAtLogin: () async => const NoStartAtLogin(),

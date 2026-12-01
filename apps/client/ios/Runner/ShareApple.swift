@@ -56,6 +56,7 @@ final class ShareApple: NSObject, ShareAppleHostApi {
         do {
             try keychain.save(tokens, instanceID: record.instanceId)
         } catch {
+            SystemDiagnostics().record(.share, "child session save failed: \(diagnosticClass(of: error))")
             throw Self.failed
         }
     }
@@ -73,6 +74,7 @@ final class ShareApple: NSObject, ShareAppleHostApi {
         do {
             try keychain.delete(instanceID: instanceId)
         } catch {
+            SystemDiagnostics().record(.share, "child session delete failed: \(diagnosticClass(of: error))")
             throw Self.failed
         }
     }
@@ -100,6 +102,7 @@ final class ShareApple: NSObject, ShareAppleHostApi {
         do {
             try inbox.removeAll()
         } catch {
+            SystemDiagnostics().record(.share, "data removal failed: \(diagnosticClass(of: error))")
             throw Self.failed
         }
     }
@@ -129,6 +132,7 @@ final class ShareApple: NSObject, ShareAppleHostApi {
         do {
             try inbox.delete(clientMsgID: clientMsgId)
         } catch {
+            SystemDiagnostics().record(.share, "inbox delete failed: \(diagnosticClass(of: error))")
             throw Self.failed
         }
     }

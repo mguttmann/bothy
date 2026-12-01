@@ -31,7 +31,7 @@ public struct ShareItem: Equatable, Sendable {
 
 /// Opens files for reading at offsets; `FileHandleReader` in the extension, a recording one in
 /// the tests, which prove that no read is larger than a part.
-public protocol FileReading {
+public protocol FileReading: Sendable {
     /// Opens `url`.
     ///
     /// - Parameter url: the file.

@@ -25,6 +25,7 @@ public enum ShareSheetFactory {
     ///   - inputItems: `extensionContext.inputItems`.
     ///   - finish: ends the request: `completeRequest` or `cancelRequest`.
     /// - Returns: the sheet, or `unavailable` when `ShareEnvironment.live` gives nothing.
+    @MainActor
     public static func content(bundle: Bundle, inputItems: [Any], finish: @escaping (ShareViewModel.Finish) -> Void) -> ShareSheetContent {
         guard let environment = ShareEnvironment.live(bundle: bundle) else {
             return .unavailable(cancel: { finish(.cancelled) })

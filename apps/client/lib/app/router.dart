@@ -116,14 +116,29 @@ final class ThreadLocation extends AppLocation {
   final MessageId? messageId;
 }
 
+/// One cross-cutting view of [ViewLocation]; [name] is its path segment.
+enum AppView {
+  /// "Running now", `/running`.
+  running,
+
+  /// "Mentions", `/mentions`.
+  mentions,
+
+  /// "Live", `/live`.
+  live,
+
+  /// The search, `/search?q=`.
+  search,
+}
+
 /// `/running`, `/mentions`, `/live`, `/search?q=`: the cross-cutting views (`/live` is D12
 /// on the desktop and M10 under Me on the phone, brief M6-16).
 final class ViewLocation extends AppLocation {
   /// Creates the location.
   const ViewLocation(this.view, {this.query});
 
-  /// `running`, `mentions`, `live` or `search`.
-  final String view;
+  /// The view.
+  final AppView view;
 
   /// The search text of `/search`.
   final String? query;
@@ -160,14 +175,26 @@ final class HostLocation extends AppLocation {
   final HostId? hostId;
 }
 
+/// The area of a [SectionLocation]; [name] is its first path segment.
+enum SectionArea {
+  /// The administration, `/admin/...`.
+  admin,
+
+  /// The settings, `/settings/...`.
+  settings,
+
+  /// The status page, `/status`.
+  status,
+}
+
 /// `/admin/...` and `/settings/...`: the sections M4-25 and the administration fill; `/status`:
 /// the status page (M7-21).
 final class SectionLocation extends AppLocation {
   /// Creates the location.
   const SectionLocation(this.area, this.segments);
 
-  /// `admin`, `settings` or `status`.
-  final String area;
+  /// The area.
+  final SectionArea area;
 
   /// The segments below the area.
   final List<String> segments;
@@ -239,18 +266,21 @@ AppLocation parseLocation(Uri location) {
         );
       }
     case 'running' || 'mentions' || 'live' when rest.isEmpty:
-      return ViewLocation(segments.first);
+      return ViewLocation(AppView.values.byName(segments.first));
     case 'search' when rest.isEmpty:
-      return ViewLocation('search', query: location.queryParameters['q'] ?? '');
+      return ViewLocation(
+        AppView.search,
+        query: location.queryParameters['q'] ?? '',
+      );
     case 'hosts' when rest.isEmpty:
       return const HostLocation();
     case 'hosts' when rest.length == 1:
       final host = id(HostId.parse, rest.single);
       if (host != null) return HostLocation(host);
     case 'status' when rest.isEmpty:
-      return const SectionLocation('status', []);
+      return const SectionLocation(SectionArea.status, []);
     case 'admin' || 'settings':
-      return SectionLocation(segments.first, rest);
+      return SectionLocation(SectionArea.values.byName(segments.first), rest);
   }
   return const UnknownLocation();
 }

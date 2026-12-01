@@ -11,7 +11,7 @@ import Foundation
 /// bounds "durations up to seconds" of signals.md 4.7, the only bounds the server accepts; a
 /// value above the top bound counts in the top bucket, as the app's own collector does. Only
 /// counts are stored: no time stamps, no IDs.
-public final class DisplayCounters {
+public final class DisplayCounters: @unchecked Sendable {
     /// The upper bounds of the duration buckets in seconds (signals.md 4.7).
     public static let bounds: [Double] = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10]
 

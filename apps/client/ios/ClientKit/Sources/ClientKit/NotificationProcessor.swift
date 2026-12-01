@@ -8,7 +8,7 @@ import UserNotifications
 /// 6.1): version, notification ID, kind, instance, thread and message.
 public struct PushPayload: Equatable, Sendable {
     /// The kinds that point at a message; only these have a preview (13 6.4 check 1).
-    public static let previewKinds: Set<String> = ["message", "mention", "dm", "run_done", "run_failed", "input_needed"]
+    public static let previewKinds: Set<String> = ["message", "mention", "dm", "run_done", "run_failed", "input_needed", "wake_ended"]
 
     /// `b.nid`, the notification ID.
     public let nid: String
@@ -44,7 +44,7 @@ public struct PushPayload: Equatable, Sendable {
 
 /// Waits for a time; `Task.sleep` in the extension, a switch the test turns in the tests, so no
 /// test depends on the wall clock.
-public protocol Sleeper {
+public protocol Sleeper: Sendable {
     /// Returns after `seconds`, or earlier when the task is cancelled.
     ///
     /// - Parameter seconds: the time to wait.
@@ -63,7 +63,7 @@ public struct TaskSleeper: Sleeper {
 }
 
 /// What the extension needs from the outside; `production` builds it from the bundle.
-public struct NotificationEnvironment {
+public struct NotificationEnvironment: Sendable {
     /// The App Group state, or nil when the build has no App Group.
     public let state: SharedState?
     /// The push items of the shared keychain, or nil when the build has no shared group.
@@ -75,21 +75,23 @@ public struct NotificationEnvironment {
     /// The HTTP exchange of the preview fetch.
     public let transport: HTTPTransport
     /// Opens the `dpop` key of an instance; nil when there is none.
-    public let signer: (String) -> ProofSigner?
+    public let signer: @Sendable (String) -> ProofSigner?
     /// The localized texts.
     public let strings: PushStrings
     /// The clock of the display duration and of `iat`.
-    public let now: () -> Date
+    public let now: @Sendable () -> Date
     /// The timer of `client.push.fetch_timeout`.
     public let sleeper: Sleeper
+    /// Receives the reason of every placeholder (15 16.1), `os.Logger` by default.
+    public let diagnostics: DiagnosticSink
 
     /// Creates an environment.
     ///
     /// - Parameters: the fields of the same names.
     public init(
         state: SharedState?, keychain: SharedKeychain?, counters: DisplayCounters?, nonces: NonceCache?,
-        transport: HTTPTransport, signer: @escaping (String) -> ProofSigner?, strings: PushStrings,
-        now: @escaping () -> Date, sleeper: Sleeper
+        transport: HTTPTransport, signer: @escaping @Sendable (String) -> ProofSigner?, strings: PushStrings,
+        now: @escaping @Sendable () -> Date, sleeper: Sleeper, diagnostics: DiagnosticSink = SystemDiagnostics()
     ) {
         self.state = state
         self.keychain = keychain
@@ -100,6 +102,7 @@ public struct NotificationEnvironment {
         self.strings = strings
         self.now = now
         self.sleeper = sleeper
+        self.diagnostics = diagnostics
     }
 
     /// The environment of the running extension: the shared places of its Info.plist, the
@@ -111,14 +114,19 @@ public struct NotificationEnvironment {
     public static func production(bundle: Bundle = .main) -> NotificationEnvironment {
         let config = ClientKitConfiguration.fromBundle(bundle)
         let state = config.flatMap { SharedState.appGroup($0.appGroup) }
-        let manager = config.map { DeviceKeyManager(store: KeychainKeyStore(), accessGroup: $0.keychainGroup) }
         return NotificationEnvironment(
             state: state,
             keychain: config.map { SharedKeychain(store: KeychainSecretStore(accessGroup: $0.keychainGroup)) },
             counters: state.map { DisplayCounters(store: $0.store) },
             nonces: state.map { NonceCache(store: $0.store) },
             transport: URLSessionTransport.shared,
-            signer: { scope in manager.flatMap { DeviceKeyProofSigner(manager: $0, scope: scope) } },
+            // A manager holds only constants, so each call opens its own (DeviceKeyManager is
+            // not Sendable).
+            signer: { scope in
+                config.flatMap {
+                    DeviceKeyProofSigner(manager: DeviceKeyManager(store: KeychainKeyStore(), accessGroup: $0.keychainGroup), scope: scope)
+                }
+            },
             strings: PushStrings.fromBundle(bundle),
             now: Date.init,
             sleeper: TaskSleeper())
@@ -148,7 +156,10 @@ public enum DisplayOutcome: Equatable, Sendable {
 /// (the content is a copy of the push's). It delivers exactly once and counts the duration from
 /// receipt to delivery and whether the placeholder stayed. It never refreshes a token and never
 /// starts a session (R-CL-07): its only credential is the preview token.
-public final class NotificationProcessor {
+///
+/// `expire()` comes from the system on another thread than the fetch, so `lock` guards every
+/// mutable member; that is why the class may cross task boundaries.
+public final class NotificationProcessor: @unchecked Sendable {
     private let environment: NotificationEnvironment
     private let lock = NSLock()
     private var deliver: ((UNNotificationContent) -> Void)?
@@ -156,6 +167,10 @@ public final class NotificationProcessor {
     private var receivedAt = Date()
     private var tasks: [Task<Void, Never>] = []
     private var delivered: DisplayOutcome?
+
+    /// Why the placeholder stayed, once it was delivered; nil otherwise.
+    public var placeholderReason: PlaceholderReason? { locked { reason } }
+    private var reason: PlaceholderReason?
 
     /// Creates the processor for one push.
     ///
@@ -184,16 +199,20 @@ public final class NotificationProcessor {
         else {
             return finish(.unchanged, content: content)
         }
-        guard let messageID = payload.messageID,
-              let state = environment.state,
-              let mode = state.previewMode, mode != .none,
-              let timeoutMillis = state.fetchTimeoutMillis, timeoutMillis > 0,
-              let credentials = try? environment.keychain?.load(instanceID: payload.instanceID),
-              let signer = environment.signer(payload.instanceID),
-              let nonces = environment.nonces
-        else {
-            return finish(.placeholder, content: content)
+        guard let messageID = payload.messageID else { return keep(content, .noMessage) }
+        guard let state = environment.state, let nonces = environment.nonces else { return keep(content, .noAppGroup) }
+        guard let mode = state.previewMode, mode != .none else { return keep(content, .previewOff) }
+        guard let timeoutMillis = state.fetchTimeoutMillis, timeoutMillis > 0 else {
+            return keep(content, .noFetchTimeout)
         }
+        let stored: PushCredentials?
+        do {
+            stored = try environment.keychain?.load(instanceID: payload.instanceID)
+        } catch {
+            return keep(content, .keychain((error as? SecretStoreError)?.status ?? 0))
+        }
+        guard let credentials = stored else { return keep(content, .noCredentials) }
+        guard let signer = environment.signer(payload.instanceID) else { return keep(content, .noDeviceKey) }
         // `client.push.fetch_timeout`, written by the app into the App Group.
         let timeout = TimeInterval(timeoutMillis) / 1000
         let client = PreviewClient(
@@ -220,16 +239,31 @@ public final class NotificationProcessor {
             mutable.body = environment.strings.notAvailable
             return finish(.notAvailable, content: mutable)
         case .failed:
-            return finish(.placeholder, content: content)
+            return keep(content, .fetch(client.lastFailure ?? .network(0)))
         }
     }
 
     /// Delivers the best content so far, the placeholder, when the time is up
     /// (`serviceExtensionTimeWillExpire` or the end of `client.push.fetch_timeout`).
     public func expire() {
-        if let content = locked({ placeholder }) {
-            _ = finish(.placeholder, content: content)
+        if let content = locked({ deliver == nil ? nil : placeholder }) {
+            _ = keep(content, .timeout)
         }
+    }
+
+    /// Delivers the placeholder `content` and records `reason` once, when this delivery is the
+    /// first (15 16.1): the line names the class, never the push.
+    private func keep(_ content: UNNotificationContent, _ reason: PlaceholderReason) -> DisplayOutcome {
+        let outcome = finish(.placeholder, content: content)
+        let first = locked { () -> Bool in
+            guard self.reason == nil, delivered == .placeholder else { return false }
+            self.reason = reason
+            return true
+        }
+        if first {
+            environment.diagnostics.record(.push, reason.description)
+        }
+        return outcome
     }
 
     /// Delivers `content` unless something was delivered already; counts the delivery.
@@ -297,9 +331,12 @@ open class ClientKitNotificationService: UNNotificationServiceExtension {
         lock.lock()
         self.processor = processor
         lock.unlock()
-        let content = request.content
+        // The system's content handler and the push's content may be used from any thread (the
+        // extension's contract); Swift cannot see that, so they cross into the task unchecked.
+        nonisolated(unsafe) let content = request.content
+        nonisolated(unsafe) let deliver = contentHandler
         Task {
-            await processor.process(content, deliver: contentHandler)
+            await processor.process(content, deliver: deliver)
         }
     }
 

@@ -12644,4 +12644,38 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get newProjectRetryWait =>
       'The runner tries again only after its retry interval, so the old error can stay for a few minutes. This dialog keeps checking.';
+
+  @override
+  String get notifySettingsPushState => 'Push on this device';
+
+  @override
+  String get notifySettingsPushPermitted => 'Notifications allowed';
+
+  @override
+  String get notifySettingsPushNotPermitted => 'Notifications not allowed';
+
+  @override
+  String get notifySettingsPushRegistered => 'Registered with the server';
+
+  @override
+  String get notifySettingsPushNotRegistered =>
+      'Not registered with the server';
+
+  @override
+  String notifySettingsPushLastError(String code) {
+    return 'Last error: $code';
+  }
+
+  @override
+  String get settingsAboutDiagnostics => 'Diagnostics';
+
+  @override
+  String get settingsAboutDiagnosticsHint =>
+      'A record of errors on this device, without message texts, names or addresses. Nothing is sent.';
+
+  @override
+  String get settingsAboutCopyDiagnostics => 'Copy diagnostics';
+
+  @override
+  String get settingsAboutDiagnosticsCopied => 'Diagnostics copied';
 }

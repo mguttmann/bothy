@@ -218,14 +218,15 @@ def update_url(cfg: dict[str, Any], platform: str) -> str:
 
     The app opens it when the instance requires or recommends a newer version (docs/spec/
     18-release.md 9; brief M7-13 requirement 16): the TestFlight or App Store page on iOS, the
-    Play page on Android, the download address of the appcast's archives on macOS (the app asks
-    Sparkle first) and `stable.appinstaller` on Windows. Only an `https` address counts; the
-    trial's update host on 127.0.0.1 gives none.
+    Play page on Android, the publisher's download page `apple.download_page` on macOS (the app
+    asks Sparkle first) and `stable.appinstaller` on Windows. Only an `https` address counts; the
+    trial's update host on 127.0.0.1 gives none, and the trial keeps the template's download page
+    for macOS.
     """
     url = {
         "ios": lambda: cfg["ios"]["update_url"],
         "android": lambda: cfg["android"]["update_url"],
-        "macos": lambda: cfg["apple"]["sparkle"]["download_url"],
+        "macos": lambda: cfg["apple"]["download_page"],
         "windows": lambda: cfg["windows"]["update_url"] + "stable.appinstaller",
     }[platform]()
     return url if url.startswith("https://") else ""

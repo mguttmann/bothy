@@ -17,6 +17,7 @@ import 'package:l10n/l10n.dart';
 
 import '../agents/providers.dart';
 import '../agents/run_mapping.dart' show isActiveRun;
+import '../app/app_platform.dart';
 import '../app/providers/ports.dart';
 import '../app/providers/session.dart';
 import '../app/router.dart';
@@ -80,7 +81,7 @@ class RunGraphScreen extends ConsumerWidget {
     final ports = ref.watch(appPortsProvider);
     final phone = ports.formFactor.isPhone;
     // The top app bar of an Android page names the page already (01 5.4).
-    final showTitle = !(phone && ports.platform == 'android');
+    final showTitle = !(phone && ports.platform == AppPlatform.android);
     final engine = ref.watch(syncEngineProvider);
     final canStop =
         engine != null &&

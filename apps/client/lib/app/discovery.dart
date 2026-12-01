@@ -20,6 +20,28 @@ import 'package:domain/domain.dart'
         canonicalUuid,
         decideClientVersion;
 
+/// The kind of a [LoginProvider]; [wire] is its code in the stored instance description.
+enum LoginProviderKind {
+  /// A browser login (OIDC).
+  oidc('oidc'),
+
+  /// A login behind a trusted proxy without a browser (08 2.4).
+  trustedHeader('trusted_header');
+
+  const LoginProviderKind(this.wire);
+
+  /// The code in the stored instance description.
+  final String wire;
+
+  /// The kind of [wire], or null for a code this app does not know.
+  static LoginProviderKind? ofWire(String wire) {
+    for (final kind in values) {
+      if (kind.wire == wire) return kind;
+    }
+    return null;
+  }
+}
+
 /// A login method of the instance as E2 offers it.
 final class LoginProvider {
   /// Creates the provider.
@@ -32,14 +54,14 @@ final class LoginProvider {
   /// The provider ID for `beginOidcLogin`.
   final String id;
 
-  /// `oidc` or `trusted_header`.
-  final String kind;
+  /// The kind.
+  final LoginProviderKind kind;
 
   /// The display name, for example `Company SSO`.
   final String name;
 
   /// Whether the login runs behind a trusted proxy without a browser (08 2.4).
-  bool get isProxy => kind == 'trusted_header';
+  bool get isProxy => kind == LoginProviderKind.trustedHeader;
 
   @override
   bool operator ==(Object other) =>
@@ -102,7 +124,8 @@ final class InstanceInfo {
     'product_name': productName,
     'accent_color': accentColor,
     'providers': [
-      for (final p in providers) {'id': p.id, 'kind': p.kind, 'name': p.name},
+      for (final p in providers)
+        {'id': p.id, 'kind': p.kind.wire, 'name': p.name},
     ],
     'local_enabled': localEnabled,
     'password_enabled': passwordEnabled,
@@ -138,11 +161,13 @@ final class InstanceInfo {
                 p['id'] is String &&
                 p['kind'] is String &&
                 p['name'] is String)
-              LoginProvider(
-                id: p['id']! as String,
-                kind: p['kind']! as String,
-                name: p['name']! as String,
-              ),
+              if (LoginProviderKind.ofWire(p['kind']! as String)
+                  case final kind?)
+                LoginProvider(
+                  id: p['id']! as String,
+                  kind: kind,
+                  name: p['name']! as String,
+                ),
       ],
       localEnabled: json['local_enabled'] == true,
       passwordEnabled: json['password_enabled'] == true,
@@ -357,10 +382,9 @@ final class ApiDiscoveryClient implements DiscoveryClient {
             if (p.kind != IdentityProviderKind.local)
               LoginProvider(
                 id: p.id,
-                // The wire code; the Dart name of the generated enum is camelCase.
                 kind: p.kind == IdentityProviderKind.trustedHeader
-                    ? 'trusted_header'
-                    : 'oidc',
+                    ? LoginProviderKind.trustedHeader
+                    : LoginProviderKind.oidc,
                 name: p.name,
               ),
         ],

@@ -24,6 +24,8 @@ final class PushApple: NSObject, PushAppleHostApi {
     static let shared = PushApple()
 
     private let config = ClientKitConfiguration.fromBundle()
+    /// The content-free lines of the failures below (15 16.1): the step and the `OSStatus`.
+    private let diagnostics: DiagnosticSink = SystemDiagnostics()
     private lazy var state: SharedState? = config.flatMap { SharedState.appGroup($0.appGroup) }
     private lazy var keychain: SharedKeychain? = config.map {
         SharedKeychain(store: KeychainSecretStore(accessGroup: $0.keychainGroup))
@@ -66,6 +68,7 @@ final class PushApple: NSObject, PushAppleHostApi {
 
     /// The failure of `didFailToRegisterForRemoteNotificationsWithError`.
     func didFailToRegister() {
+        diagnostics.record(.push, "apns registration failed")
         resolveToken(.failure(PushApplePigeonError(code: "unavailable", message: nil, details: nil)))
     }
 
@@ -109,6 +112,7 @@ final class PushApple: NSObject, PushAppleHostApi {
         do {
             return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         } catch {
+            diagnostics.record(.push, "authorization request failed: \(diagnosticClass(of: error))")
             throw PushApplePigeonError(code: "failed", message: nil, details: nil)
         }
     }
@@ -135,6 +139,7 @@ final class PushApple: NSObject, PushAppleHostApi {
                 PushCredentials(previewToken: record.previewToken, registrationID: record.registrationId, serverURL: url),
                 instanceID: record.instanceId)
         } catch {
+            diagnostics.record(.keychain, "push: registration save failed: \(diagnosticClass(of: error))")
             throw PushApplePigeonError(code: "failed", message: nil, details: nil)
         }
     }
@@ -149,6 +154,7 @@ final class PushApple: NSObject, PushAppleHostApi {
         do {
             try keychain.delete(instanceID: instanceId)
         } catch {
+            diagnostics.record(.keychain, "push: registration delete failed: \(diagnosticClass(of: error))")
             throw PushApplePigeonError(code: "failed", message: nil, details: nil)
         }
         if state?.instanceID == instanceId {
