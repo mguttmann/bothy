@@ -11,7 +11,7 @@
 ///   selects the CI budget `viz.perf.frame_build_p95_ci` instead (docs/DECISIONS.md
 ///   D-M6-12-10);
 /// * the `load_tasks` frame (the newest runs with agent trees at `stats.live_max_tasks`) is
-///   measured and reported only: it is above the budget today (plan row Q07-P5).
+///   measured and reported only: it is above the budget today (plan row V3-127).
 ///
 /// Runs in profile mode on macOS through `platform-tests.json` (`make apps-platform`) and
 /// `make perf`: `flutter drive --profile -d macos --driver=test_driver/integration_test.dart
@@ -62,7 +62,7 @@ void main() {
     tester,
   ) async {
     final trees = await _measure(tester, 'load_tasks');
-    // Reported, not held: above the budget today, plan row Q07-P5.
+    // Reported, not held: above the budget today, plan row V3-127.
     binding.reportData = {
       ...?binding.reportData,
       'frame_build_tasks_p95_us': trees.measured.inMicroseconds,
