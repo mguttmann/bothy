@@ -50,7 +50,7 @@ func TestContextAttachments_Transcript(t *testing.T) {
 		voice: {{Position: 1, File: audio, Transcript: "Please call Sam back."}},
 		image: {{Position: 1, File: picture}, {Position: 2, File: pending, Transcript: "never shown while pending"}},
 	}}
-	s := &Service{d: Deps{Files: fs}}
+	s := &reads{core: &core{}, d: readsDeps{Files: fs}}
 	b := contextBuild{
 		trigger: messaging.Message{ID: voice, HasAttachments: true},
 		thread:  messaging.ContextPage{Items: []messaging.Message{{ID: plain}, {ID: image, HasAttachments: true}}},
@@ -95,9 +95,5 @@ func TestContextAttachments_Transcript(t *testing.T) {
 	}
 	if got := inText.TriggerMessage.Attachments; len(got) != 1 || got[0].Transcript != "" {
 		t.Fatalf("a transcript in a text message element: %+v", got)
-	}
-	bare := &Service{}
-	if err := bare.contextAttachments(context.Background(), b, &out); err != nil {
-		t.Fatalf("a service without files: %v", err)
 	}
 }

@@ -23,7 +23,7 @@ const attrCommandID = "command_id"
 // run's trigger, the command of the payload as the triggering object (the payload is immutable,
 // while runs.triggering_command_id may become NULL), the command addresses its owner like a
 // mention, no auto thread and no triggering message, so no trigger_state changes.
-func resolveInvocationCommand(_ *Service, _ context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+func resolveInvocationCommand(_ *delivery, _ context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
 	id, err := components.InvocationCommandID(in.Payload)
 	if err != nil {
 		return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.invocation of a command")
@@ -37,7 +37,7 @@ func resolveInvocationCommand(_ *Service, _ context.Context, run RunRow, in runs
 // of the payload resolved now, with the command as an explicit address and no active run. A denial
 // sends nothing, changes no run and writes one audit entry; an allow carries a fresh token with
 // trigger_kind command, command_id and run_id exactly when the payload names a run.
-func (s *Service) prepareInvoked(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
+func (s *delivery) prepareInvoked(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
 	f, err := components.InvokedFactsOf(in.Payload)
 	if err != nil || in.ResourceKind != resourceCommand || f.CommandID != in.ResourceID {
 		return outcome{}, errs.New(errs.CodeInternalError, "runs: command.invoked without its command")
@@ -55,7 +55,7 @@ func (s *Service) prepareInvoked(ctx context.Context, in runs.DeliveryInput, iss
 	if err != nil {
 		return outcome{}, err
 	}
-	sctx, end := s.telemetry().StartDispatch(ctx, f.RunID, agent.Handle)
+	sctx, end := s.d.Telemetry.StartDispatch(ctx, f.RunID, agent.Handle)
 	r := authorize.Resource{
 		Kind: authorize.ResourceThread, ID: info.ID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, OwnerID: info.CreatedBy,
 		Invoke: &authorize.InvokeFacts{AgentID: in.AgentID, TriggerOrigin: originHuman, MentionsAgent: true},

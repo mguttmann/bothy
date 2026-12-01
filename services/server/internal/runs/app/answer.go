@@ -28,7 +28,7 @@ const (
 // validation_failed on /run_id with run_mismatch for an unknown run, a run of another thread or
 // of another agent; 409 conflict with reason run_not_active for an ended own run; the error of
 // the repository otherwise. Each error vetoes the unit, so nothing of the message is stored.
-func (s *Service) checkAnswer(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *runLifecycle) checkAnswer(ctx context.Context, ev messaging.MessagePosted) error {
 	run, found, err := s.d.Repo.LockRunForAnswer(ctx, *ev.RunID)
 	if err != nil {
 		return err

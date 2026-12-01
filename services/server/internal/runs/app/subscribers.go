@@ -9,7 +9,6 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
@@ -49,7 +48,7 @@ func (a *Acceptor) OnAgentDisabled(ctx context.Context, ev agents.AgentDisabled)
 // onAccessChanged is OnAccessChanged with the bound use cases. The rights change of a deleted
 // space or channel cancels nothing here: chat.ContentDeleted of the same transaction cancels
 // every active run of the item once (OnContentDeleted, D-DEL-7).
-func (s *Service) onAccessChanged(ctx context.Context, ev authorize.AccessChanged) error {
+func (s *acceptance) onAccessChanged(ctx context.Context, ev authorize.AccessChanged) error {
 	if len(ev.Changes) == 0 || ev.Action == authorize.ActionSpaceDelete || ev.Action == authorize.ActionChannelDelete {
 		return nil
 	}
@@ -69,7 +68,7 @@ func (s *Service) onAccessChanged(ctx context.Context, ev authorize.AccessChange
 	}
 	reason := lifecycle.CancelReasonFor(string(ev.Action))
 	for _, row := range kept {
-		if err := s.requestCancel(ctx, row, reason, ids.ID{}, false); err != nil {
+		if err := s.life.requestCancel(ctx, row, reason, ids.ID{}, false); err != nil {
 			return err
 		}
 	}
@@ -79,7 +78,7 @@ func (s *Service) onAccessChanged(ctx context.Context, ev authorize.AccessChange
 // lostRuns returns the rows whose starter lost trigger on the run's channel now: all of them for
 // user.disable, otherwise the runs LostTriggerRuns keeps after the channel and space of each
 // thread are resolved.
-func (s *Service) lostRuns(ctx context.Context, action string, changes []lifecycle.AccessChange, rows []RunRow) ([]RunRow, error) {
+func (s *acceptance) lostRuns(ctx context.Context, action string, changes []lifecycle.AccessChange, rows []RunRow) ([]RunRow, error) {
 	if action == actionUserDisable {
 		return rows, nil
 	}
@@ -114,13 +113,13 @@ func targets(in []authorize.AccessTarget) []lifecycle.AccessTarget {
 }
 
 // onAgentDisabled is OnAgentDisabled with the bound use cases.
-func (s *Service) onAgentDisabled(ctx context.Context, ev agents.AgentDisabled) error {
+func (s *acceptance) onAgentDisabled(ctx context.Context, ev agents.AgentDisabled) error {
 	rows, err := s.d.Repo.LockActiveRunsByAgent(ctx, ev.AgentID)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
-		if err := s.requestCancel(ctx, row, lifecycle.RunReasonAgentDisabled, ids.ID{}, true); err != nil {
+		if err := s.life.requestCancel(ctx, row, lifecycle.RunReasonAgentDisabled, ids.ID{}, true); err != nil {
 			return err
 		}
 	}
@@ -156,12 +155,9 @@ func (a *Acceptor) OnContentDeleted(ctx context.Context, ev chat.ContentDeleted)
 }
 
 // onContentDeleted requests the cancellation of the active runs of the deleted content.
-func (s *Service) onContentDeleted(ctx context.Context, ev chat.ContentDeleted) error {
+func (s *acceptance) onContentDeleted(ctx context.Context, ev chat.ContentDeleted) error {
 	threads := slices.Clone(ev.ThreadIDs)
 	if len(ev.ChannelIDs) > 0 {
-		if s.d.ChannelThreads == nil {
-			return errs.New(errs.CodeInternalError, "runs: the subscriber of chat.ContentDeleted needs the threads of chat")
-		}
 		more, err := s.d.ChannelThreads.ThreadIDsOfChannels(ctx, ev.ChannelIDs)
 		if err != nil {
 			return err
@@ -176,7 +172,7 @@ func (s *Service) onContentDeleted(ctx context.Context, ev chat.ContentDeleted) 
 		return err
 	}
 	for _, row := range rows {
-		if err := s.requestCancel(ctx, row, lifecycle.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
+		if err := s.life.requestCancel(ctx, row, lifecycle.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
 			return err
 		}
 	}
@@ -184,10 +180,7 @@ func (s *Service) onContentDeleted(ctx context.Context, ev chat.ContentDeleted) 
 }
 
 // onChannelReadOnly requests the cancellation of the active runs of the channel.
-func (s *Service) onChannelReadOnly(ctx context.Context, channelID ids.ID) error {
-	if s.d.ChannelThreads == nil {
-		return errs.New(errs.CodeInternalError, "runs: the subscriber of chat.ChannelReadOnlySet needs the threads of chat")
-	}
+func (s *acceptance) onChannelReadOnly(ctx context.Context, channelID ids.ID) error {
 	threads, err := s.d.ChannelThreads.ThreadIDsOfChannels(ctx, []ids.ID{channelID})
 	if err != nil || len(threads) == 0 {
 		return err
@@ -197,7 +190,7 @@ func (s *Service) onChannelReadOnly(ctx context.Context, channelID ids.ID) error
 		return err
 	}
 	for _, row := range rows {
-		if err := s.requestCancel(ctx, row, lifecycle.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
+		if err := s.life.requestCancel(ctx, row, lifecycle.RunReasonChannelReadOnly, ids.ID{}, false); err != nil {
 			return err
 		}
 	}

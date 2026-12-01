@@ -48,7 +48,7 @@ type ComponentExpiryScheduler interface {
 var _ runs.Interactions = (*Service)(nil)
 
 // cardLimits returns the configuration keys of 09 21 for the domain checks of components.
-func (s *Service) cardLimits() components.CardLimits {
+func (s *cards) cardLimits() components.CardLimits {
 	return components.CardLimits{
 		MaxPerMessage: s.cfg.ComponentMaxPerMessage, CustomIDMaxChars: s.cfg.ComponentCustomIDMaxChars,
 		FormMaxFields: s.cfg.ComponentFormMaxFields, DefaultTTL: s.cfg.ComponentDefaultTTL,
@@ -57,10 +57,7 @@ func (s *Service) cardLimits() components.CardLimits {
 
 // componentsReady refuses a component operation of a service built without the component
 // collaborators.
-func (s *Service) componentsReady() error {
-	if s.d.Components == nil || s.d.Cards == nil || s.d.ThreadLocks == nil {
-		return errs.New(errs.CodeInternalError, "runs: the components have no repository, card port or thread lock")
-	}
+func (s *cards) componentsReady() error {
 	return nil
 }
 
@@ -68,7 +65,7 @@ func (s *Service) componentsReady() error {
 // and 5): component.v1 and the server fields through components.CheckCard. It is the Check of the
 // source port messaging.ComponentWriter (adapters/messagingsource). Errors: 400 validation_failed
 // with one errors[] entry per finding; internal for a service without components.
-func (s *Service) CheckCard(_ context.Context, in messaging.CardInput) (messaging.CheckedCard, error) {
+func (s *cards) CheckCard(_ context.Context, in messaging.CardInput) (messaging.CheckedCard, error) {
 	if err := s.componentsReady(); err != nil {
 		return messaging.CheckedCard{}, err
 	}
@@ -111,7 +108,7 @@ func domainInputs(list []messaging.ComponentInput) []components.ComponentInput {
 // Errors: internal outside a unit of work or for an author that is neither agent nor app (an app
 // card has no run and no supports_components, M2-25); 400 and 403 as above;
 // the errors of the database and the scheduler.
-func (s *Service) AttachCard(ctx context.Context, messageID ids.ID, card messaging.CheckedCard) ([]messaging.Component, error) {
+func (s *cards) AttachCard(ctx context.Context, messageID ids.ID, card messaging.CheckedCard) ([]messaging.Component, error) {
 	if err := needUnit(ctx, "AttachCard"); err != nil {
 		return nil, err
 	}
@@ -157,7 +154,7 @@ func (s *Service) AttachCard(ctx context.Context, messageID ids.ID, card messagi
 // 2.2, R-AG-01; ruling D-M2-15-5) with 403 feature_disabled. An app has no agent record, and its
 // manifest's components list is only for the consent (11 section 3.1; M2-25 design note 6), so
 // the caller skips the check for apps.
-func (s *Service) componentsAllowed(ctx context.Context, agent ids.ID) error {
+func (s *cards) componentsAllowed(ctx context.Context, agent ids.ID) error {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{agent})
 	if err != nil {
 		return err
@@ -172,7 +169,7 @@ func (s *Service) componentsAllowed(ctx context.Context, agent ids.ID) error {
 // author in the message's thread with the verdict and the answers of M2-19 (400 run_mismatch on
 // /run_id for an unknown run, a run of another thread or agent; 409 run_not_active for an ended
 // own run; ruling D-M2-15-29). A card without run_id passes.
-func (s *Service) checkCardRun(ctx context.Context, in messaging.CardInput) error {
+func (s *cards) checkCardRun(ctx context.Context, in messaging.CardInput) error {
 	if in.RunID.IsZero() {
 		return nil
 	}
@@ -204,7 +201,7 @@ func componentRows(messageID, run ids.ID, checked []components.CheckedComponent)
 
 // afterComponentsInserted schedules the first expiry of the new card's components and registers
 // approval_cards requested of the own measurement (M6-13); the error is the first that fails.
-func (s *Service) afterComponentsInserted(ctx context.Context, messageID ids.ID, earliest time.Time, in messaging.CardInput,
+func (s *cards) afterComponentsInserted(ctx context.Context, messageID ids.ID, earliest time.Time, in messaging.CardInput,
 	rows []ComponentRow) error {
 	if err := s.scheduleComponentExpiry(ctx, messageID, earliest); err != nil {
 		return err
@@ -214,8 +211,8 @@ func (s *Service) afterComponentsInserted(ctx context.Context, messageID ids.ID,
 
 // scheduleComponentExpiry inserts runs.component_expiry for the card at at; without a scheduler
 // nothing is inserted (authorize still refuses a passed expires_at).
-func (s *Service) scheduleComponentExpiry(ctx context.Context, messageID ids.ID, at time.Time) error {
-	if s.d.ComponentExpiry == nil || at.IsZero() {
+func (s *cards) scheduleComponentExpiry(ctx context.Context, messageID ids.ID, at time.Time) error {
+	if at.IsZero() {
 		return nil
 	}
 	return s.d.ComponentExpiry.ScheduleComponentExpiry(ctx, messageID, at)
@@ -224,9 +221,9 @@ func (s *Service) scheduleComponentExpiry(ctx context.Context, messageID ids.ID,
 // ForMessages returns the components of the given card messages ordered by position (M2-15 design
 // note 7), in one statement and in the ambient transaction when there is one. It is the
 // messaging.ComponentReader of the source port. A service without components returns none.
-func (s *Service) ForMessages(ctx context.Context, messageIDs []ids.ID) (map[ids.ID][]messaging.Component, error) {
+func (s *cards) ForMessages(ctx context.Context, messageIDs []ids.ID) (map[ids.ID][]messaging.Component, error) {
 	out := map[ids.ID][]messaging.Component{}
-	if s.d.Components == nil || len(messageIDs) == 0 {
+	if len(messageIDs) == 0 {
 		return out, nil
 	}
 	rows, err := s.d.Components.ComponentsOfMessages(ctx, messageIDs)
@@ -259,7 +256,7 @@ func portComponent(r ComponentRow) runs.Component {
 
 // cardOf reads the component id and the facts of its card for the check before the unit of work:
 // an unknown component is not found.
-func (s *Service) cardOf(ctx context.Context, id ids.ID) (ComponentRow, messaging.TriggerMessage, bool, error) {
+func (s *cards) cardOf(ctx context.Context, id ids.ID) (ComponentRow, messaging.TriggerMessage, bool, error) {
 	row, found, err := s.d.Components.Component(ctx, id)
 	if err != nil || !found {
 		return ComponentRow{}, messaging.TriggerMessage{}, false, err
@@ -283,7 +280,7 @@ func (s *Service) cardOf(ctx context.Context, id ids.ID) (ComponentRow, messagin
 // component without a write (06 2 "No effect"); a change raises the component version and, through
 // messaging, the message version with message.updated; a reactivation schedules the expiry job.
 // 428 for a missing If-Match is the HTTP chain's.
-func (s *Service) UpdateComponent(ctx context.Context, cmd runs.UpdateComponent) (runs.Component, error) {
+func (s *cards) UpdateComponent(ctx context.Context, cmd runs.UpdateComponent) (runs.Component, error) {
 	if err := s.componentsReady(); err != nil {
 		return runs.Component{}, err
 	}
@@ -316,7 +313,7 @@ func (s *Service) UpdateComponent(ctx context.Context, cmd runs.UpdateComponent)
 }
 
 // updateComponent is the unit of work of UpdateComponent.
-func (s *Service) updateComponent(ctx context.Context, row ComponentRow, cmd runs.UpdateComponent, def json.RawMessage) (runs.Component, error) {
+func (s *cards) updateComponent(ctx context.Context, row ComponentRow, cmd runs.UpdateComponent, def json.RawMessage) (runs.Component, error) {
 	facts, err := s.d.Cards.LockCard(ctx, row.MessageID)
 	if errs.KindOf(err) == errs.KindNotFound || (err == nil && facts.Deleted) {
 		return runs.Component{}, invisible()
@@ -346,7 +343,7 @@ func (s *Service) updateComponent(ctx context.Context, row ComponentRow, cmd run
 // definition the card must keep its size reserve (D-M2-15-26; the unit of work rolls the write
 // back), then the message version rises with message.updated, and a reactivated component is
 // scheduled to expire again (design note 15 a).
-func (s *Service) writeComponent(ctx context.Context, message ids.ID, cur ComponentRow, w ComponentWrite, newDefinition bool) (ComponentRow, error) {
+func (s *cards) writeComponent(ctx context.Context, message ids.ID, cur ComponentRow, w ComponentWrite, newDefinition bool) (ComponentRow, error) {
 	updated, err := s.d.Components.SetComponent(ctx, w)
 	if err != nil {
 		return ComponentRow{}, err
@@ -396,7 +393,7 @@ func componentChange(cur ComponentRow, set []ComponentRow, state *string, def js
 // component the whole single-use set of its card in ascending id (the single-use rule must not
 // allow a second decision, 09 11.3), otherwise the component row. It returns the locked component
 // and the locked set (empty without one). Errors: not_found when the component is gone.
-func (s *Service) lockForUpdate(ctx context.Context, row ComponentRow, stateChange bool) (ComponentRow, []ComponentRow, error) {
+func (s *cards) lockForUpdate(ctx context.Context, row ComponentRow, stateChange bool) (ComponentRow, []ComponentRow, error) {
 	if stateChange && row.SingleUse {
 		set, err := s.d.Components.LockSingleUseSet(ctx, row.MessageID)
 		if err != nil {
@@ -420,7 +417,7 @@ func (s *Service) lockForUpdate(ctx context.Context, row ComponentRow, stateChan
 }
 
 // authorizeErr authorizes act on r for a and returns the decision as an error (nil for allow).
-func (s *Service) authorizeErr(ctx context.Context, a actor.Actor, act authorize.Action, r authorize.Resource) error {
+func (s *cards) authorizeErr(ctx context.Context, a actor.Actor, act authorize.Action, r authorize.Resource) error {
 	d, err := s.d.Authorizer.Authorize(ctx, a, act, r)
 	if err != nil {
 		return err

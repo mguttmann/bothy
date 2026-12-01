@@ -41,6 +41,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg/pgtest"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
+	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 	syncpg "github.com/OWNER/bothy/services/server/internal/sync/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/sync/adapters/telemetry"
@@ -317,6 +318,7 @@ func newLimitedWorld(t *testing.T, search searchlang.Map, contextMax, contextMes
 			Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service, Metrics: w.metrics,
 			Expiry: noExpiry{}, Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: w.rec, CancelTimeouts: w.cancels,
 			Sessions: ss.Service,
+			Files:    runstest.NoFiles{}, Transcripts: runstest.VoiceOff{}, Costs: runstest.NoCosts{},
 		}, w.clk, log)
 	must(t, err)
 	must(t, mods.RunsAcceptor.Bind(rn.Service))

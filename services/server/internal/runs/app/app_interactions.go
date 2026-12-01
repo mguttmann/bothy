@@ -27,7 +27,7 @@ func interactionDescriptor(l lockedCard) authorize.Resource {
 // opened or resumed (an app card has no run), interaction.created goes to the app with its own
 // event ID, the job runs.app_dispatch is inserted in the same unit of work, and the allow audit of
 // an approve_actions component follows M2-15. Never agent.invocation.
-func (s *Service) writeAppInteraction(ctx context.Context, a actor.Actor, ix InteractionRow, l lockedCard) (runs.InteractionResult, error) {
+func (s *cards) writeAppInteraction(ctx context.Context, a actor.Actor, ix InteractionRow, l lockedCard) (runs.InteractionResult, error) {
 	view := interactionPortView(ix, l.cur.CustomID, l.facts.ThreadID, ids.ID{})
 	eventID := ids.New()
 	if err := s.emitInteractionCreatedID(ctx, eventID, a, view, l.facts); err != nil {

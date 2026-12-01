@@ -18,7 +18,7 @@ var _ runs.LiveSource = (*Service)(nil)
 // approval flag of the kept runs in one read and the steps of their agent trees in another. It
 // does not authorize; stats filters per receiver.
 // Errors: those of the reads.
-func (s *Service) LiveRuns(ctx context.Context, perChannel int) ([]runs.LiveRun, error) {
+func (s *reads) LiveRuns(ctx context.Context, perChannel int) ([]runs.LiveRun, error) {
 	var rows []RunRow
 	var after *RunKey
 	for {
@@ -68,7 +68,7 @@ func (s *Service) LiveRuns(ctx context.Context, perChannel int) ([]runs.LiveRun,
 
 // liveDetails sets the current step, the approval flag and the steps of the agent tree of each
 // run of out; kept are their IDs.
-func (s *Service) liveDetails(ctx context.Context, out []runs.LiveRun, kept []ids.ID) error {
+func (s *reads) liveDetails(ctx context.Context, out []runs.LiveRun, kept []ids.ID) error {
 	facts, err := s.d.Repo.LiveFacts(ctx, kept)
 	if err != nil {
 		return err

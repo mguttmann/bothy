@@ -71,7 +71,7 @@ func runtimeTimer(d time.Duration) (<-chan time.Time, func()) {
 
 // BindAutocomplete sets the relay and the keys of autocompletion; internal/wire calls it once the
 // gateway exists. Errors: a nil relay, a timeout that is not positive or fewer than one choice.
-func (s *Service) BindAutocomplete(cfg AutocompleteConfig, d AutocompleteDeps) error {
+func (s *cards) BindAutocomplete(cfg AutocompleteConfig, d AutocompleteDeps) error {
 	if d.Relay == nil {
 		return errors.New("runs: BindAutocomplete needs the relay")
 	}
@@ -106,9 +106,9 @@ func (b *autocompleteBox) sweep(now time.Time) {
 // the thread, read the channel, decide command.autocomplete at the pinned permission version in
 // request mode, validate the query, answer at once for an app owner or without a target thread,
 // build the payload, issue the token, register the request, ask the relay and wait.
-func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (runs.AutocompleteResult, error) {
+func (s *cards) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (runs.AutocompleteResult, error) {
 	b, cmds, issuer := s.autocomplete.Load(), s.commands.Load(), s.tokens.Load()
-	if b == nil || cmds == nil || issuer == nil || s.d.Versions == nil {
+	if b == nil || cmds == nil || issuer == nil {
 		return runs.AutocompleteResult{}, errs.New(errs.CodeInternalError, "runs: Autocomplete without its relay, commands, tokens or versions")
 	}
 	b.sweep(s.d.Clock.Now())
@@ -147,7 +147,7 @@ func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (r
 // autocompletePlace checks the thread of the request against the channel, before authorize,
 // because contradictory path hints are an internal error there (M1-28), and reads the channel
 // facts. An unknown thread or channel, or a thread of another channel, is 404 like an unknown ID.
-func (s *Service) autocompletePlace(ctx context.Context, q runs.AutocompleteQuery) (chat.TriggerChannel, error) {
+func (s *cards) autocompletePlace(ctx context.Context, q runs.AutocompleteQuery) (chat.TriggerChannel, error) {
 	if !q.ThreadID.IsZero() {
 		info, err := s.d.Threads.Info(ctx, q.ThreadID)
 		if errs.KindOf(err) == errs.KindNotFound || err == nil && info.ChannelID != q.ChannelID {
@@ -167,7 +167,7 @@ func (s *Service) autocompletePlace(ctx context.Context, q runs.AutocompleteQuer
 // authorizeAutocomplete decides command.autocomplete on the channel with the target thread as path
 // hint (design note 3), in request mode so authz audits every denial; a denial is mapped as for
 // invokeCommand (06 section 4 point 6).
-func (s *Service) authorizeAutocomplete(ctx context.Context, c agents.Command, channel, target ids.ID) error {
+func (s *cards) authorizeAutocomplete(ctx context.Context, c agents.Command, channel, target ids.ID) error {
 	r := authorize.Resource{
 		Kind: authorize.ResourceChannel, ID: channel, ThreadID: target,
 		Command: &authorize.CommandFacts{OwnerKind: c.OwnerKind, OwnerID: c.OwnerPrincipalID, RequiredLevel: c.RequiredLevel},
@@ -189,7 +189,7 @@ func (s *Service) authorizeAutocomplete(ctx context.Context, c agents.Command, c
 
 // askOwner builds payload and token of an allowed request for an agent owner (design note 4),
 // registers it, asks the relay and waits (design notes 2 h to j).
-func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer TokenIssuer, c agents.Command, q runs.AutocompleteQuery,
+func (s *cards) askOwner(ctx context.Context, b *autocompleteBox, issuer TokenIssuer, c agents.Command, q runs.AutocompleteQuery,
 	space, target ids.ID, version int64) (runs.AutocompleteResult, error) {
 	person := caller(ctx).ID
 	now := s.d.Clock.Now().UTC()
@@ -281,7 +281,7 @@ func (b *autocompleteBox) wait(ctx context.Context, e *openRequest, d time.Durat
 // mode, validate the choices (the request stays open), then 410 for an expired request, nil
 // without effect for an answered one, and otherwise the compare-and-swap open -> answered that
 // wakes the waiter. No audit entry for an allowed answer; authz audits denials.
-func (s *Service) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAnswer) error {
+func (s *cards) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAnswer) error {
 	b := s.autocomplete.Load()
 	if b == nil {
 		return errs.New(errs.CodeInternalError, "runs: AnswerAutocomplete without its relay")

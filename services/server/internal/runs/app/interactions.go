@@ -68,7 +68,7 @@ var emptyObject = json.RawMessage("{}")
 // for the card's agent and, for a new run, agent.invocation last, and the allow audit of an
 // approval. A unique violation of the idempotency key (only when the locks were bypassed) is
 // answered like a repetition in a new unit of work.
-func (s *Service) Create(ctx context.Context, cmd runs.CreateInteraction) (runs.InteractionResult, error) {
+func (s *cards) Create(ctx context.Context, cmd runs.CreateInteraction) (runs.InteractionResult, error) {
 	if err := s.componentsReady(); err != nil {
 		return runs.InteractionResult{}, err
 	}
@@ -112,7 +112,7 @@ func normalizedValues(v json.RawMessage) json.RawMessage {
 // a new unit of work that takes the locks again and finds the committed twin as a repetition
 // (design note 10 d); inside an outer unit of work the transaction is lost, so the request fails
 // with 409 conflict instead.
-func (s *Service) interactionAfterRace(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage,
+func (s *cards) interactionAfterRace(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage,
 	row ComponentRow, card messaging.TriggerMessage) (runs.InteractionResult, error) {
 	if txn.InUnit(ctx) {
 		return runs.InteractionResult{}, errs.New(errs.CodeConflict, "a concurrent request with this client_interaction_id won")
@@ -134,7 +134,7 @@ func (s *Service) interactionAfterRace(ctx context.Context, a actor.Actor, cmd r
 // same component and the same values as JSON (key order ignored) are the original with
 // Idempotent-Replay; anything else is 422 idempotency_key_reuse. found is false without a stored
 // interaction.
-func (s *Service) interactionReplay(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage) (runs.InteractionResult, bool, error) {
+func (s *cards) interactionReplay(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage) (runs.InteractionResult, bool, error) {
 	ix, found, err := s.d.Components.InteractionByClientID(ctx, a.ID, cmd.ClientInteractionID)
 	if err != nil || !found {
 		return runs.InteractionResult{}, false, err
@@ -176,7 +176,7 @@ type lockedCard struct {
 }
 
 // createInteraction is the unit of work of Create.
-func (s *Service) createInteraction(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage,
+func (s *cards) createInteraction(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage,
 	row ComponentRow, card messaging.TriggerMessage) (runs.InteractionResult, error) {
 	l, err := s.lockInteraction(ctx, row, card)
 	if err != nil {
@@ -207,7 +207,7 @@ func (s *Service) createInteraction(ctx context.Context, a actor.Actor, cmd runs
 // lockInteraction takes the locks of createInteraction in the order of design note 16: the thread
 // (an interaction may open a run in it), the runs in ascending id, the card (a deleted or missing
 // card is 404), then the single-use group or the component.
-func (s *Service) lockInteraction(ctx context.Context, row ComponentRow, card messaging.TriggerMessage) (lockedCard, error) {
+func (s *cards) lockInteraction(ctx context.Context, row ComponentRow, card messaging.TriggerMessage) (lockedCard, error) {
 	var l lockedCard
 	if err := s.d.ThreadLocks.LockForMessageChange(ctx, card.ThreadID); err != nil {
 		return l, err
@@ -235,7 +235,7 @@ func (s *Service) lockInteraction(ctx context.Context, row ComponentRow, card me
 // writeInteraction applies an allowed interaction (design note 10 g to i): the single-use rule,
 // the interaction row, message.updated through messaging, the run (the component's or a new one),
 // interaction.created, agent.invocation of a new run and the allow audit of an approval.
-func (s *Service) writeInteraction(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage, l lockedCard,
+func (s *cards) writeInteraction(ctx context.Context, a actor.Actor, cmd runs.CreateInteraction, values json.RawMessage, l lockedCard,
 	now time.Time) (runs.InteractionResult, error) {
 	changed, err := s.applySingleUse(ctx, a, l.cur, l.group, now)
 	if err != nil {
@@ -279,7 +279,7 @@ func (s *Service) writeInteraction(ctx context.Context, a actor.Actor, cmd runs.
 // lockInteractionRuns locks the component's run and the thread's active run in ascending id
 // (design note 16) and returns both rows (zero rows when absent; a component run that is gone
 // counts as none).
-func (s *Service) lockInteractionRuns(ctx context.Context, compRunID, threadID ids.ID) (RunRow, RunRow, error) {
+func (s *cards) lockInteractionRuns(ctx context.Context, compRunID, threadID ids.ID) (RunRow, RunRow, error) {
 	active, hasActive, err := s.d.Repo.ActiveRunOfThread(ctx, threadID)
 	if err != nil {
 		return RunRow{}, RunRow{}, err
@@ -319,7 +319,7 @@ func (s *Service) lockInteractionRuns(ctx context.Context, compRunID, threadID i
 // (the active single_use components of the card in ascending id), else the component row. It
 // returns the current row of the component and the locked group (empty for a component without
 // single_use). Errors: not_found when the component is gone.
-func (s *Service) lockForInteraction(ctx context.Context, row ComponentRow) (ComponentRow, []ComponentRow, error) {
+func (s *cards) lockForInteraction(ctx context.Context, row ComponentRow) (ComponentRow, []ComponentRow, error) {
 	if !row.SingleUse {
 		cur, found, err := s.d.Components.LockComponent(ctx, row.ID)
 		if err != nil {
@@ -352,7 +352,7 @@ func (s *Service) lockForInteraction(ctx context.Context, row ComponentRow) (Com
 
 // proveInteraction decides interaction.create in filter mode and ignores the outcome: the proof
 // of the check for a repetition (see createInteraction). Errors: those of the authorizer.
-func (s *Service) proveInteraction(ctx context.Context, a actor.Actor, l lockedCard) error {
+func (s *cards) proveInteraction(ctx context.Context, a actor.Actor, l lockedCard) error {
 	_, err := s.d.Authorizer.Authorize(authorize.Filter(ctx), a, authorize.ActionInteractionCreate, interactionDescriptor(l))
 	return err
 }
@@ -381,7 +381,7 @@ func interactionResource(l lockedCard) authorize.Resource {
 // sync.event_payload_max_bytes (design note 9; 04 2.2 rule 2: the appender rejects instead of
 // cutting, and the agent has no other way to read the values): 400 too_long on /values. The IDs
 // of the new interaction and run take their full length.
-func (s *Service) payloadFits(cur ComponentRow, card messaging.TriggerMessage, values json.RawMessage, now time.Time, principal ids.ID) error {
+func (s *cards) payloadFits(cur ComponentRow, card messaging.TriggerMessage, values json.RawMessage, now time.Time, principal ids.ID) error {
 	placeholder := ids.New()
 	p, err := components.InteractionCreatedPayload(components.InteractionView{
 		ID: placeholder, ComponentID: cur.ID, MessageID: cur.MessageID, PrincipalID: principal, ClientInteractionID: placeholder,
@@ -400,7 +400,7 @@ func (s *Service) payloadFits(cur ComponentRow, card messaging.TriggerMessage, v
 // chosen single_use component becomes used with used_by and used_at, every other locked active row
 // disabled, each with version + 1; a component without single_use stays unchanged (ruling
 // D-M2-15-13). It reports whether a row changed.
-func (s *Service) applySingleUse(ctx context.Context, a actor.Actor, cur ComponentRow, group []ComponentRow, now time.Time) (bool, error) {
+func (s *cards) applySingleUse(ctx context.Context, a actor.Actor, cur ComponentRow, group []ComponentRow, now time.Time) (bool, error) {
 	if !cur.SingleUse {
 		return false, nil
 	}
@@ -421,7 +421,7 @@ func (s *Service) applySingleUse(ctx context.Context, a actor.Actor, cur Compone
 // interaction. opened is the summary of a new run with the configured billing mode. Under the
 // thread lock no other run can appear; should Open still meet one, the refusal of design note 8 b
 // is answered.
-func (s *Service) interactionRun(ctx context.Context, a actor.Actor, l lockedCard, interaction ids.ID) (ids.ID, *runs.RunSummary, string, error) {
+func (s *cards) interactionRun(ctx context.Context, a actor.Actor, l lockedCard, interaction ids.ID) (ids.ID, *runs.RunSummary, string, error) {
 	cur, card := l.cur, l.facts
 	route := components.RouteInteraction(components.RouteFacts{
 		CardAgentID: card.AuthorID, ComponentRunID: cur.RunID, ComponentRunActive: l.compRun.ID == cur.RunID && l.compRun.State.Active(),
@@ -444,7 +444,7 @@ func (s *Service) interactionRun(ctx context.Context, a actor.Actor, l lockedCar
 	if mode == "" {
 		return ids.ID{}, nil, "", errs.New(errs.CodeInternalError, "runs: the agent of a card has no billing mode")
 	}
-	sum, err := s.Open(ctx, OpenCmd{
+	sum, err := s.life.Open(ctx, OpenCmd{
 		ThreadID: card.ThreadID, AgentID: card.AuthorID, TriggeredBy: a.ID, TriggeringInteractionID: interaction,
 		TriggerKind: triggerKindInteraction, BillingModeExpected: mode,
 	})
@@ -491,7 +491,7 @@ func interactionPortView(ix InteractionRow, customID string, thread, run ids.ID)
 
 // interactionView returns the representation of a stored interaction: custom_id from its
 // component, the thread of its card, run_id the component's run or the run it opened.
-func (s *Service) interactionView(ctx context.Context, ix InteractionRow, thread ids.ID) (runs.Interaction, error) {
+func (s *cards) interactionView(ctx context.Context, ix InteractionRow, thread ids.ID) (runs.Interaction, error) {
 	comp, found, err := s.d.Components.Component(ctx, ix.ComponentID)
 	if err != nil {
 		return runs.Interaction{}, err
@@ -512,13 +512,13 @@ func (s *Service) interactionView(ctx context.Context, ix InteractionRow, thread
 // the card's place, resource the interaction without version (03 interactions has none), audience
 // the agent, receive action agent.events.consume, payload InteractionCreatedPayload with the values
 // and without response, the person as actor.
-func (s *Service) emitInteractionCreated(ctx context.Context, a actor.Actor, v runs.Interaction, card messaging.CardFacts) error {
+func (s *cards) emitInteractionCreated(ctx context.Context, a actor.Actor, v runs.Interaction, card messaging.CardFacts) error {
 	return s.emitInteractionCreatedID(ctx, ids.New(), a, v, card)
 }
 
 // emitInteractionCreatedID is emitInteractionCreated with the event ID id, which the job
 // runs.app_dispatch of an app card names (M2-25).
-func (s *Service) emitInteractionCreatedID(ctx context.Context, id ids.ID, a actor.Actor, v runs.Interaction, card messaging.CardFacts) error {
+func (s *cards) emitInteractionCreatedID(ctx context.Context, id ids.ID, a actor.Actor, v runs.Interaction, card messaging.CardFacts) error {
 	p, err := components.InteractionCreatedPayload(domainInteractionView(v))
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "runs: the payload of interaction.created")
@@ -543,7 +543,7 @@ func domainInteractionView(v runs.Interaction) components.InteractionView {
 // emitInteractionInvocation appends agent.invocation for a run an interaction opened, as the last
 // event of the unit (M2-08 design note 10 f; design note 10 i): trigger_kind interaction, the
 // interaction, the person as triggered_by, no message_id, and the session of the run (M2-12).
-func (s *Service) emitInteractionInvocation(ctx context.Context, sum runs.RunSummary, interaction, person ids.ID, mode string) error {
+func (s *cards) emitInteractionInvocation(ctx context.Context, sum runs.RunSummary, interaction, person ids.ID, mode string) error {
 	info, err := s.d.Threads.Info(ctx, sum.ThreadID)
 	if err != nil {
 		return err
@@ -561,7 +561,7 @@ func (s *Service) emitInteractionInvocation(ctx context.Context, sum runs.RunSum
 	if sum.TriggeredBy.IsZero() {
 		sum.TriggeredBy = person
 	}
-	session, err := s.invocationSession(ctx, sum, operatorOf(info, ch))
+	session, err := s.acc.invocationSession(ctx, sum, operatorOf(info, ch))
 	if err != nil {
 		return err
 	}
@@ -588,12 +588,9 @@ func (s *Service) emitInteractionInvocation(ctx context.Context, sum runs.RunSum
 // unit of work (design note 17, 05 4.10): the IDs, the component type, capability and restriction,
 // and choice only for a button whose value is once, session, always or deny; never custom_id, a
 // label or a form value (SEC-AUD-5).
-func (s *Service) auditApproval(ctx context.Context, a actor.Actor, cur ComponentRow, interaction, run ids.ID) error {
+func (s *cards) auditApproval(ctx context.Context, a actor.Actor, cur ComponentRow, interaction, run ids.ID) error {
 	if cur.RequiredCapability != components.CapabilityApproveActions {
 		return nil
-	}
-	if s.d.Audit == nil {
-		return errs.New(errs.CodeInternalError, "runs: an approval without an audit recorder")
 	}
 	d := components.InteractionAuditDetails(components.AuditFacts{
 		InteractionID: interaction, MessageID: cur.MessageID, RunID: run, ComponentType: cur.Type,
@@ -622,7 +619,7 @@ func (s *Service) auditApproval(ctx context.Context, a actor.Actor, cur Componen
 // owner, then under the row lock of the interaction: from received or dispatched the final state
 // and the response; the same final state again answers the current interaction without a write;
 // every other transition is 409 invalid_state_transition. No event (05 6 has no type for it).
-func (s *Service) Respond(ctx context.Context, cmd runs.RespondInteraction) (runs.Interaction, error) {
+func (s *cards) Respond(ctx context.Context, cmd runs.RespondInteraction) (runs.Interaction, error) {
 	if err := s.componentsReady(); err != nil {
 		return runs.Interaction{}, err
 	}
@@ -646,7 +643,7 @@ func (s *Service) Respond(ctx context.Context, cmd runs.RespondInteraction) (run
 // respondBody checks the body of respondToInteraction and returns the stored response object (nil
 // without a response member): the state is a final one, response.text at most
 // message.max_content_bytes and without U+0000 (textcheck is not applied, the hint is content).
-func (s *Service) respondBody(cmd runs.RespondInteraction) ([]byte, error) {
+func (s *cards) respondBody(cmd runs.RespondInteraction) ([]byte, error) {
 	switch cmd.State {
 	case interactionAcknowledged, interactionFailed, interactionRejected:
 	default:
@@ -674,7 +671,7 @@ func (s *Service) respondBody(cmd runs.RespondInteraction) ([]byte, error) {
 // respondTarget reads the interaction id and its card and authorizes interaction.respond for a on
 // the interaction path with the card's author as owner; an unknown interaction or card is 404. It
 // returns the interaction and the thread of its card.
-func (s *Service) respondTarget(ctx context.Context, a actor.Actor, id ids.ID) (InteractionRow, ids.ID, error) {
+func (s *cards) respondTarget(ctx context.Context, a actor.Actor, id ids.ID) (InteractionRow, ids.ID, error) {
 	ix, found, err := s.d.Components.Interaction(ctx, id)
 	if err != nil {
 		return InteractionRow{}, ids.ID{}, err
@@ -700,7 +697,7 @@ func (s *Service) respondTarget(ctx context.Context, a actor.Actor, id ids.ID) (
 // respondLocked is the unit of work of Respond under the row lock of the interaction: from
 // received or dispatched the final state and the response; the same final state again is no change;
 // every other transition is 409 invalid_state_transition.
-func (s *Service) respondLocked(ctx context.Context, id ids.ID, state string, response []byte, thread ids.ID) (runs.Interaction, error) {
+func (s *cards) respondLocked(ctx context.Context, id ids.ID, state string, response []byte, thread ids.ID) (runs.Interaction, error) {
 	cur, found, err := s.d.Components.LockInteraction(ctx, id)
 	if err != nil {
 		return runs.Interaction{}, err

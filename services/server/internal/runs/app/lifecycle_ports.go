@@ -38,15 +38,9 @@ type MismatchCounter interface {
 	BillingModeMismatch(ctx context.Context, agentHandle string)
 }
 
-// noMismatches counts nothing.
-type noMismatches struct{}
-
-// BillingModeMismatch implements MismatchCounter without effect.
-func (noMismatches) BillingModeMismatch(context.Context, string) {}
-
 // verifier returns the bound token verifier. Errors: internal before BindTokens or for an issuer
 // that cannot verify.
-func (s *Service) verifier() (TokenVerifier, error) {
+func (s *core) verifier() (TokenVerifier, error) {
 	box := s.tokens.Load()
 	if box == nil {
 		return nil, errs.New(errs.CodeInternalError, "runs: the invocation tokens are not bound")

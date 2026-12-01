@@ -26,13 +26,13 @@ type startResult struct {
 
 // Start implements runs.Lifecycle (startRun, run.start): queued -> running with the current invocation
 // token (M2-09 design note 3).
-func (s *Service) Start(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
+func (s *runLifecycle) Start(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
 	return s.start(ctx, cmd, token.StartOpStart)
 }
 
 // Resume implements runs.Lifecycle (resumeRun, run.start): waiting_input -> running with the token of
 // the answer (M2-09 design note 3).
-func (s *Service) Resume(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
+func (s *runLifecycle) Resume(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
 	return s.start(ctx, cmd, token.StartOpResume)
 }
 
@@ -42,7 +42,7 @@ func (s *Service) Resume(ctx context.Context, cmd runs.StartRun) (runs.StartResu
 // an allowed transition stores started_jti, the reported mode, the evidence and the model; a start
 // (not a resume) then attaches its agent session (M2-12 design note 10). An I3 mismatch fails the
 // run in the same unit, which commits, and then answers 409.
-func (s *Service) start(ctx context.Context, cmd runs.StartRun, op token.StartOp) (runs.StartResult, error) {
+func (s *runLifecycle) start(ctx context.Context, cmd runs.StartRun, op token.StartOp) (runs.StartResult, error) {
 	v, err := s.verifier()
 	if err != nil {
 		return runs.StartResult{}, err
@@ -65,7 +65,7 @@ func (s *Service) start(ctx context.Context, cmd runs.StartRun, op token.StartOp
 }
 
 // startTx is start inside its unit of work.
-func (s *Service) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun, op token.StartOp, v TokenVerifier) (startResult, error) {
+func (s *runLifecycle) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun, op token.StartOp, v TokenVerifier) (startResult, error) {
 	row, found, err := s.d.Repo.LockRun(ctx, cmd.RunID)
 	if err != nil {
 		return startResult{}, err
@@ -116,7 +116,7 @@ func (s *Service) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun,
 	}
 	if op == token.StartOpStart {
 		// resumeRun keeps the row the run already has (09 9.1).
-		if err := s.attachOnStart(ctx, row, cmd); err != nil {
+		if err := s.acc.attachOnStart(ctx, row, cmd); err != nil {
 			return startResult{}, err
 		}
 	}
@@ -125,13 +125,10 @@ func (s *Service) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun,
 }
 
 // startValues validates the model of a start before the transition stores it (agents
-// Sessions.CheckStartModel, M2-12 design note 13; without Sessions it is not checked) and returns
-// the JSON of the billing evidence.
-func (s *Service) startValues(cmd runs.StartRun) ([]byte, error) {
-	if s.d.Sessions != nil {
-		if err := s.d.Sessions.CheckStartModel(cmd.Model); err != nil {
-			return nil, err
-		}
+// Sessions.CheckStartModel, M2-12 design note 13) and returns the JSON of the billing evidence.
+func (s *runLifecycle) startValues(cmd runs.StartRun) ([]byte, error) {
+	if err := s.d.Sessions.CheckStartModel(cmd.Model); err != nil {
+		return nil, err
 	}
 	return evidenceJSON(cmd.BillingEvidence)
 }
@@ -139,7 +136,7 @@ func (s *Service) startValues(cmd runs.StartRun) ([]byte, error) {
 // startCheck verifies the token of a start and returns the verdict of StartVerdict; a token that
 // fails verification is VerdictInvalid. An unknown run gets VerdictInvalid, so authorize answers
 // not_found for it like for an invisible one.
-func (s *Service) startCheck(ctx context.Context, a actor.Actor, cmd runs.StartRun, op token.StartOp, row RunRow, found bool,
+func (s *runLifecycle) startCheck(ctx context.Context, a actor.Actor, cmd runs.StartRun, op token.StartOp, row RunRow, found bool,
 	v TokenVerifier) (token.StartCheck, tokenClaims, error) {
 	invalid := token.StartCheck{Verdict: token.VerdictInvalid, Next: token.NextDeny}
 	if !found {
@@ -164,7 +161,7 @@ type tokenClaims struct {
 // verifyToken verifies token for the agent a and the run without its expiry (09 4.5, 4.5.1 step 1).
 // ok is false for every failed check (verdict invalid); the error is only a failure of the key
 // store or the instance row.
-func (s *Service) verifyToken(ctx context.Context, a actor.Actor, tok string, runID ids.ID, v TokenVerifier) (tokenClaims, bool, error) {
+func (s *runLifecycle) verifyToken(ctx context.Context, a actor.Actor, tok string, runID ids.ID, v TokenVerifier) (tokenClaims, bool, error) {
 	if tok == "" || a.ID.IsZero() {
 		return tokenClaims{}, false, nil
 	}
@@ -213,7 +210,7 @@ func agentResource(row RunRow, facts *authorize.TokenFacts) authorize.Resource {
 // that cannot resolve, so it answers the same not_found as an invisible one (02 section 9.2); the
 // answer about the principal comes first (AZ-P4). It returns the decision for the caller to apply
 // when it is an allow or an invariant violation; every other denial is returned as its error.
-func (s *Service) authorizeAgent(ctx context.Context, a actor.Actor, act authorize.Action, row RunRow, found bool, id ids.ID,
+func (s *core) authorizeAgent(ctx context.Context, a actor.Actor, act authorize.Action, row RunRow, found bool, id ids.ID,
 	facts *authorize.TokenFacts) (authorize.Decision, error) {
 	res := agentResource(row, facts)
 	if !found {
@@ -235,7 +232,7 @@ func (s *Service) authorizeAgent(ctx context.Context, a actor.Actor, act authori
 // refuseStart applies an I3 mismatch of run.start (design note 3 d, BR-06, AG-30): the run fails
 // with the mismatch as its reason in this unit of work, which commits, and the 409 follows after
 // the commit. Any other invariant violation is returned at once.
-func (s *Service) refuseStart(ctx context.Context, row RunRow, d authorize.Decision) (startResult, error) {
+func (s *runLifecycle) refuseStart(ctx context.Context, row RunRow, d authorize.Decision) (startResult, error) {
 	reason := string(d.Reason)
 	if reason != lifecycle.RunReasonBillingModeMismatch && reason != lifecycle.RunReasonToolClassMismatch {
 		return startResult{}, d.Err()
@@ -248,7 +245,7 @@ func (s *Service) refuseStart(ctx context.Context, row RunRow, d authorize.Decis
 }
 
 // documentOf returns the run document of row with its steps and the channel of its thread now.
-func (s *Service) documentOf(ctx context.Context, row RunRow) (runs.Run, error) {
+func (s *runLifecycle) documentOf(ctx context.Context, row RunRow) (runs.Run, error) {
 	info, err := s.d.Threads.Info(ctx, row.ThreadID)
 	if err != nil {
 		return runs.Run{}, err
@@ -267,7 +264,7 @@ func (s *Service) documentOf(ctx context.Context, row RunRow) (runs.Run, error) 
 }
 
 // documentByID reads the run id again in the unit of work and returns its document.
-func (s *Service) documentByID(ctx context.Context, id ids.ID) (runs.Run, error) {
+func (s *runLifecycle) documentByID(ctx context.Context, id ids.ID) (runs.Run, error) {
 	row, found, err := s.d.Repo.Run(ctx, id)
 	if err != nil {
 		return runs.Run{}, err

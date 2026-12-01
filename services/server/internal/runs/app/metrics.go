@@ -57,15 +57,6 @@ type BookedCost struct {
 	IsEstimate bool
 }
 
-// noMetrics records nothing; it is the Metrics of a Service built without one.
-type noMetrics struct{}
-
-// RunTransitioned implements Metrics without effect.
-func (noMetrics) RunTransitioned(context.Context, Transitioned) {}
-
-// CostBooked implements Metrics without effect.
-func (noMetrics) CostBooked(context.Context, BookedCost) {}
-
 // ActiveGroup is one data point of the gauge bothy.run.active: the active runs of one agent handle
 // in one state.
 type ActiveGroup struct {

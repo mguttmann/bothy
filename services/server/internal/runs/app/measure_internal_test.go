@@ -146,7 +146,7 @@ func TestMeasureApprovalCardsOnlyOfAgents(t *testing.T) {
 		ch, author := ids.New(), ids.New()
 		rec := &measure.Recording{}
 		ports := cardPorts{channel: ch, facts: messaging.CardFacts{ChannelID: ch, AuthorID: author, AuthorKind: kind}}
-		s := &Service{d: Deps{Measure: rec, Threads: ports, Cards: ports}}
+		s := &cards{core: &core{}, d: cardsDeps{coreDeps: coreDeps{Threads: ports}, Measure: rec, Cards: ports}}
 		u, ctl := txn.NewControlledUnit(txn.NewRegistry(), txn.Options{})
 		ctx := txn.WithUnit(context.Background(), u)
 		if err := s.measureRequested(ctx, messaging.CardInput{AuthorKind: kind, AuthorID: author, ThreadID: ids.New()}, rows); err != nil {

@@ -72,13 +72,13 @@ func withDimension(k measure.Key, d string) measure.Key {
 
 // measureDenied records one I2 denial before a delivery in invocations_denied, next to the
 // counter bothy.agent.invocation.denied (25 3.2).
-func (s *Service) measureDenied(channel, agent ids.ID) {
+func (s *delivery) measureDenied(channel, agent ids.ID) {
 	s.d.Measure.Record(measure.InvocationsDenied, measure.Key{ChannelID: channel, AgentID: agent, Dimension: deniedI2}, measure.One())
 }
 
 // measureCard registers dimension of approval_cards for the card of agent in channel for after
 // the commit of the unit of work of ctx (25 3.2, docs/DECISIONS.md D-M6-13-5).
-func (s *Service) measureCard(ctx context.Context, channel, agent ids.ID, dimension string) {
+func (s *cards) measureCard(ctx context.Context, channel, agent ids.ID, dimension string) {
 	rec := s.d.Measure
 	txn.AfterCommit(ctx, func() {
 		rec.Record(measure.ApprovalCards, measure.Key{ChannelID: channel, AgentID: agent, Dimension: dimension}, measure.One())
@@ -118,7 +118,7 @@ type finishedToolCall struct {
 
 // measureToolCalls records tool_calls for every tool_call step of a committed patch that reached
 // completed or failed (25 3.2), with started_at to finished_at as the duration.
-func (s *Service) measureToolCalls(channel, agent ids.ID, calls []finishedToolCall) {
+func (s *runLifecycle) measureToolCalls(channel, agent ids.ID, calls []finishedToolCall) {
 	for _, c := range calls {
 		s.d.Measure.Record(measure.ToolCalls, measure.Key{ChannelID: channel, AgentID: agent, Dimension: c.status}, measure.Timed(c.duration))
 	}
@@ -151,7 +151,7 @@ func finishedToolCalls(before, after []patch.DocStep) []finishedToolCall {
 // approval component (25 3.2), once per card message, for after the commit of the unit of work of
 // the message. The channel comes from the thread of the card. The card of an app counts nothing:
 // an app has no runs, its id is no agent_id, and its interactions never reach measureDecision.
-func (s *Service) measureRequested(ctx context.Context, in messaging.CardInput, rows []ComponentRow) error {
+func (s *cards) measureRequested(ctx context.Context, in messaging.CardInput, rows []ComponentRow) error {
 	if in.AuthorKind != string(actor.KindAgent) || !approvalCard(rows) {
 		return nil
 	}
@@ -166,7 +166,7 @@ func (s *Service) measureRequested(ctx context.Context, in messaging.CardInput, 
 // measureDecision registers approval_cards approved or denied for an interaction on an approval
 // component whose button value is a choice of 09 11.5 (once, session, always or deny), the choice
 // the audit entry of the approval records (components.InteractionAuditDetails).
-func (s *Service) measureDecision(ctx context.Context, l lockedCard) {
+func (s *cards) measureDecision(ctx context.Context, l lockedCard) {
 	if l.cur.RequiredCapability != components.CapabilityApproveActions {
 		return
 	}
@@ -180,7 +180,7 @@ func (s *Service) measureDecision(ctx context.Context, l lockedCard) {
 
 // measureExpired registers approval_cards expired once for a card of an agent when the job
 // runs.component_expiry expired at least one of its approval components unused (25 3.2).
-func (s *Service) measureExpired(ctx context.Context, messageID ids.ID, due []ComponentRow) error {
+func (s *cards) measureExpired(ctx context.Context, messageID ids.ID, due []ComponentRow) error {
 	if !approvalCard(due) {
 		return nil
 	}

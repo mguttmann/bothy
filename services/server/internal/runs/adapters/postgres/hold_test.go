@@ -16,6 +16,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
+	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
@@ -116,11 +117,11 @@ func TestInvocationHoldTimeout_Postgres(t *testing.T) {
 	svc, err := app.New(app.Config{PageSizeDefault: 1, PageSizeMax: 1, StepDetailMaxBytes: 1, QueuedMaxAge: time.Hour, CancelGrace: time.Second,
 		PresenceTimeout: time.Second, OrphanTimeout: time.Second, StallAfter: time.Second, ReasonMaxChars: 1, ExcerptMaxChars: 1, MaxStepsPersisted: 1, StatusLineMaxChars: 1, SummaryMaxChars: 1,
 		EventPayloadMaxBytes: 1, ComponentDefaultTTL: time.Hour, ComponentMaxPerMessage: 1, ComponentCustomIDMaxChars: 1, ComponentFormMaxFields: 1,
-		MaxContentBytes: 1, InvocationHoldMax: 3 * time.Minute, TranscriptHoldMax: 5 * time.Minute}, app.Deps{
+		MaxContentBytes: 1, InvocationHoldMax: 3 * time.Minute, TranscriptHoldMax: 5 * time.Minute}, runstest.Off(app.Deps{
 		Repo: e.repo, UoW: e.uow, Authorizer: denyAll{}, Events: evs, Messages: triggerAuthor{author: w.alex},
 		Threads: threadInfo{channel: channel, space: space}, Channels: triggerChannel{}, Agents: agentFacts{w.robin},
 		Cursors: noCursors{}, Clock: clk, Holds: sched,
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

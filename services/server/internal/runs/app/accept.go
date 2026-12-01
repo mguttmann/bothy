@@ -98,10 +98,8 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 	if s == nil {
 		return nil
 	}
-	if s.fu != nil {
-		if err := s.fu.OnMessageDeleted(ctx, ev); err != nil {
-			return err
-		}
+	if err := s.fu.OnMessageDeleted(ctx, ev); err != nil {
+		return err
 	}
 	if err := s.stopDeletedTrigger(ctx, ev); err != nil {
 		return err
@@ -116,14 +114,14 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 // held) ends at once cancelled with user_cancelled; a running or waiting run gets
 // run.cancel_requested with user_cancelled and the job runs.cancel_timeout (requestCancel). The
 // event names the deleting principal in requested_by. Any other message is nothing.
-func (s *Service) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDeleted) error {
+func (s *acceptance) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDeleted) error {
 	rows, err := s.d.Repo.LockActiveRunsOfMessage(ctx, ev.MessageID)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
 		end := lifecycle.CancelDecision(row.State) == lifecycle.CancelImmediate
-		if err := s.requestCancel(ctx, row, lifecycle.RunReasonUserCancelled, ev.DeletedBy, end); err != nil {
+		if err := s.life.requestCancel(ctx, row, lifecycle.RunReasonUserCancelled, ev.DeletedBy, end); err != nil {
 			return err
 		}
 	}
@@ -135,7 +133,7 @@ func (s *Service) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDe
 // of M2-19 (design note 2 f): an agent message that names a run is checked and may veto the unit;
 // then the hook of the team channels (09 3.9); then every message whose origin is not human, or
 // whose kind is neither text nor voice (M3-09), returns without trigger work (AG-01, 07 SR4).
-func (s *Service) accept(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *acceptance) accept(ctx context.Context, ev messaging.MessagePosted) error {
 	if ev.Relay {
 		// A copy of a team channel (09 3.9.2): the team use case that wrote it decided it.
 		return nil
@@ -148,7 +146,7 @@ func (s *Service) accept(ctx context.Context, ev messaging.MessagePosted) error 
 	}
 	// In a team channel 3.4 decides nothing; an owner's message and a member's reply go to the job
 	// runs.team_input (09 3.9.3, 3.9.4).
-	if team, err := s.teamHook(ctx, ev); err != nil || team {
+	if team, err := s.tm.teamHook(ctx, ev); err != nil || team {
 		return err
 	}
 	if ev.Origin != originHuman || (ev.Kind != kindText && ev.Kind != kindVoice) {
@@ -160,7 +158,7 @@ func (s *Service) accept(ctx context.Context, ev messaging.MessagePosted) error 
 // acceptTrigger is the trigger part of the acceptance of a message of a person: the facts, then
 // at most two rounds of the decision and step 7. retriggerMessage runs it again for a stored
 // message (09 3.8).
-func (s *Service) acceptTrigger(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *acceptance) acceptTrigger(ctx context.Context, ev messaging.MessagePosted) error {
 	info, err := s.d.Threads.Info(ctx, ev.ThreadID)
 	if err != nil {
 		return err
@@ -194,7 +192,7 @@ func (s *Service) acceptTrigger(ctx context.Context, ev messaging.MessagePosted)
 // a concurrent run of the thread, so an answer without that token is accepted without a link and
 // speaks for no person in a later run context and for no run in a team channel (09 3.9.4); every
 // other message passes.
-func (s *Service) answer(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *acceptance) answer(ctx context.Context, ev messaging.MessagePosted) error {
 	if ev.RunID == nil {
 		return nil
 	}
@@ -209,7 +207,7 @@ func (s *Service) answer(ctx context.Context, ev messaging.MessagePosted) error 
 	if ev.Kind == kindSystem {
 		return nil
 	}
-	if err := s.checkAnswer(ctx, ev); err != nil {
+	if err := s.life.checkAnswer(ctx, ev); err != nil {
 		return err
 	}
 	if ev.ActingRunID == nil || *ev.ActingRunID != *ev.RunID {
@@ -230,7 +228,7 @@ type redecide struct{ run *RunRow }
 // adds the facts of 09 section 13 (M3-09 design note 12 b): Voice, the transcription mode of its
 // author from files, and VoiceInput of every agent (in the facts of the one RunFacts read); a text
 // message makes no extra call.
-func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo) (trigger.MessageTrigger, *RunRow, error) {
+func (s *acceptance) trigger(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo) (trigger.MessageTrigger, *RunRow, error) {
 	ch, err := s.d.Channels.TriggerChannel(ctx, info.ChannelID)
 	if err != nil {
 		return trigger.MessageTrigger{}, nil, err
@@ -285,7 +283,7 @@ func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info 
 // activeFacts adds the facts that depend on the runs of the thread to in: the active run, read
 // with its row lock (returned, nil for none), and whether the fixed thread operator is outside
 // the channel whose effective operator is channelOp (09 3.4 step 4a).
-func (s *Service) activeFacts(ctx context.Context, in *trigger.MessageTrigger, info chat.ThreadInfo, channelOp ids.ID) (*RunRow, error) {
+func (s *acceptance) activeFacts(ctx context.Context, in *trigger.MessageTrigger, info chat.ThreadInfo, channelOp ids.ID) (*RunRow, error) {
 	active, found, err := s.d.Repo.LockActiveRunOfThread(ctx, info.ID)
 	if err != nil {
 		return nil, err
@@ -309,7 +307,7 @@ func (s *Service) activeFacts(ctx context.Context, in *trigger.MessageTrigger, i
 // channel (a grant: thread.create on the channel decided for the agent in filter mode, which the
 // operator rule of the thread does not reach, 07 2.9), and it never completed a run in the
 // thread. The check and the read run only when the first two do not decide.
-func (s *Service) operatorOutside(ctx context.Context, info chat.ThreadInfo, channelOp ids.ID, active *RunRow) (bool, error) {
+func (s *acceptance) operatorOutside(ctx context.Context, info chat.ThreadInfo, channelOp ids.ID, active *RunRow) (bool, error) {
 	op := info.OperatorAgentID
 	if op.IsZero() || op == channelOp || (active != nil && active.AgentID == op) {
 		return false, nil
@@ -325,10 +323,7 @@ func (s *Service) operatorOutside(ctx context.Context, info chat.ThreadInfo, cha
 
 // voiceMode returns the transcription mode of the author of the voice message ev (12 8.2): the
 // effective mode of files, mode off without the port (Deps.Transcripts).
-func (s *Service) voiceMode(ctx context.Context, ev messaging.MessagePosted) (trigger.VoiceMode, error) {
-	if s.d.Transcripts == nil {
-		return trigger.VoiceOff, nil
-	}
+func (s *acceptance) voiceMode(ctx context.Context, ev messaging.MessagePosted) (trigger.VoiceMode, error) {
 	m, err := s.d.Transcripts.Mode(ctx, ev.AuthorID, ev.AuthorKind)
 	if err != nil {
 		return "", err
@@ -398,7 +393,7 @@ func mentions(in trigger.MessageTrigger, id ids.ID) bool {
 // settle runs the decision and step 7 for in (brief note 6 steps 3 to 7) with active, the locked
 // active run of the thread (nil for none). It returns another round when another path opened a
 // run in the target meanwhile, and nil otherwise.
-func (s *Service) settle(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, in trigger.MessageTrigger,
+func (s *acceptance) settle(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, in trigger.MessageTrigger,
 	active *RunRow) (*redecide, error) {
 	d, err := trigger.Decide(in)
 	if err != nil {
@@ -455,12 +450,9 @@ func authorOf(ctx context.Context, ev messaging.MessagePosted) actor.Actor {
 	return actor.Actor{ID: ev.AuthorID, Kind: actor.Kind(ev.AuthorKind)}
 }
 
-// followup hands a follow-up decision to the follow-up service (M2-11 design note 3); without it
-// nothing is written (D-M2-05-12). The decision's run must be the locked active run.
-func (s *Service) followup(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, active *RunRow, p actor.Actor) error {
-	if s.fu == nil {
-		return nil
-	}
+// followup hands a follow-up decision to the follow-up service (M2-11 design note 3). The
+// decision's run must be the locked active run.
+func (s *acceptance) followup(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, active *RunRow, p actor.Actor) error {
 	if active == nil || active.ID != d.RunID {
 		return errs.New(errs.CodeInternalError, "runs: a follow-up decision without the locked active run")
 	}
@@ -469,13 +461,13 @@ func (s *Service) followup(ctx context.Context, ev messaging.MessagePosted, info
 	}
 	// A follow-up of the person ends the person's chain of autonomous inputs in the thread (03
 	// run_autonomy, 09 5.8.6), in the transaction that accepts it.
-	return s.resetAutonomy(ctx, active.ThreadID, ev.AuthorID)
+	return s.wk.resetAutonomy(ctx, active.ThreadID, ev.AuthorID)
 }
 
 // withoutTriggerRight checks a candidate that M does not mention in filter mode first: a person
 // without trigger gets no answer and no audit entry (R-AG-05, D-M2-05-13). It reports true when
 // the acceptance writes nothing.
-func (s *Service) withoutTriggerRight(ctx context.Context, p actor.Actor, res authorize.Resource, c candidate) (bool, error) {
+func (s *acceptance) withoutTriggerRight(ctx context.Context, p actor.Actor, res authorize.Resource, c candidate) (bool, error) {
 	if c.mentioned {
 		return false, nil
 	}
@@ -488,7 +480,7 @@ func (s *Service) withoutTriggerRight(ctx context.Context, p actor.Actor, res au
 
 // invokeResource is the descriptor of agent.invoke: always the thread of M, also when the target
 // is a new auto thread (D-M2-05-2, D-M2-04-4), with the active run of that thread.
-func (s *Service) invokeResource(info chat.ThreadInfo, in trigger.MessageTrigger, c candidate) authorize.Resource {
+func (s *acceptance) invokeResource(info chat.ThreadInfo, in trigger.MessageTrigger, c candidate) authorize.Resource {
 	facts := &authorize.InvokeFacts{AgentID: c.facts.ID, TriggerOrigin: originHuman, MentionsAgent: c.mentioned}
 	if in.ActiveRun != nil && (info.Kind != string(trigger.ThreadMain) || !in.Switches.AutoThread) {
 		facts.ActiveRunAgentID = in.ActiveRun.AgentID
@@ -500,7 +492,7 @@ func (s *Service) invokeResource(info chat.ThreadInfo, in trigger.MessageTrigger
 }
 
 // denied stores the trigger state of a denial of agent.invoke with the reason a person sees.
-func (s *Service) denied(ctx context.Context, message ids.ID, c candidate, reason string) error {
+func (s *acceptance) denied(ctx context.Context, message ids.ID, c candidate, reason string) error {
 	if !knownDenials[reason] {
 		s.d.Log.LogAttrs(ctx, slog.LevelError, msgUnknownDenial, slog.String(keyAction, string(authorize.ActionAgentInvoke)))
 	}
@@ -514,14 +506,14 @@ func (s *Service) denied(ctx context.Context, message ids.ID, c candidate, reaso
 }
 
 // fail sets trigger_state failed with reason on the message.
-func (s *Service) fail(ctx context.Context, message ids.ID, reason string) error {
+func (s *acceptance) fail(ctx context.Context, message ids.ID, reason string) error {
 	return s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: message, State: string(trigger.TriggerStateFailed), Reason: reason})
 }
 
 // invoke is step 7 on allow: the auto thread, then Open in the target with the invocation or its
 // hold (invokeOrHold, M3-07). When another path opened a
 // run in the target meanwhile, it returns that run, locked, for another round of the decision.
-func (s *Service) invoke(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, p actor.Actor) (*redecide, error) {
+func (s *acceptance) invoke(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, p actor.Actor) (*redecide, error) {
 	target := info.ID
 	if d.NewThread != nil {
 		th, err := s.d.Threads.Create(ctx, p, chat.CreateThreadCmd{
@@ -563,7 +555,7 @@ func (s *Service) invoke(ctx context.Context, ev messaging.MessagePosted, info c
 // runPerson returns triggered_by of agent.invocation: the person of the run (runs.triggered_by),
 // which the token and run.state_changed name too. It is the author of the triggering message
 // except for a retry by another person (retryRun, 09 5.7 point 3), whose name is then read.
-func (s *Service) runPerson(ctx context.Context, sum runs.RunSummary, author messaging.PrincipalRef) (token.PrincipalRefPayload, error) {
+func (s *acceptance) runPerson(ctx context.Context, sum runs.RunSummary, author messaging.PrincipalRef) (token.PrincipalRefPayload, error) {
 	if sum.TriggeredBy.IsZero() || sum.TriggeredBy == author.ID {
 		return refPayload(author), nil
 	}
@@ -587,7 +579,7 @@ func (s *Service) runPerson(ctx context.Context, sum runs.RunSummary, author mes
 // without principal (04 section 2.2 row actor); the trigger stays in triggered_by. The payload
 // carries the session of the run (M2-12 design note 9), decided after Open, so the run row is
 // locked before the session rows (03 6.3).
-func (s *Service) emitInvocation(ctx context.Context, sum runs.RunSummary, message ids.ID, mode string, released bool) error {
+func (s *acceptance) emitInvocation(ctx context.Context, sum runs.RunSummary, message ids.ID, mode string, released bool) error {
 	info, err := s.d.Threads.Info(ctx, sum.ThreadID)
 	if err != nil {
 		return err

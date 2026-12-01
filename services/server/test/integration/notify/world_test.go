@@ -111,6 +111,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/jobs/jobstest"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg/pgtest"
+	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 	syncpkg "github.com/OWNER/bothy/services/server/internal/sync"
 	syncpg "github.com/OWNER/bothy/services/server/internal/sync/adapters/postgres"
@@ -515,6 +516,7 @@ func newEmptyWorld(t *testing.T, o options) *world {
 	rn, err := wire.NewRuns(runsCfg, pool, uow, w.az, wire.RunsDeps{
 		Events: w.appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service, Metrics: noTransitions{},
 		Expiry: noExpiry{}, Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: w.rec, CancelTimeouts: w.cancels,
+		Files: runstest.NoFiles{}, Transcripts: runstest.VoiceOff{}, Sessions: runstest.NoSessions{}, Costs: runstest.NoCosts{},
 	}, w.clk, log)
 	must(t, err)
 	must(t, mods.RunsAcceptor.Bind(rn.Service))

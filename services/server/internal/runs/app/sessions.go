@@ -32,12 +32,9 @@ func operatorOf(info chat.ThreadInfo, ch chat.TriggerChannel) ids.ID {
 // none (09 3.6); for the operator ForInvocation applies the rules of 09 9.1 and 9.5 in this unit of
 // work, and the mode follows from the row and whether a run of the thread already used it. Without
 // Sessions every operator run is new without a row.
-func (s *Service) invocationSession(ctx context.Context, sum runs.RunSummary, operator ids.ID) (lifecycle.SessionDecision, error) {
+func (s *acceptance) invocationSession(ctx context.Context, sum runs.RunSummary, operator ids.ID) (lifecycle.SessionDecision, error) {
 	if operator.IsZero() || sum.AgentID != operator {
 		return lifecycle.DecideSession(false, nil), nil
-	}
-	if s.d.Sessions == nil {
-		return lifecycle.DecideSession(true, nil), nil
 	}
 	got, err := s.d.Sessions.ForInvocation(ctx, agents.InvocationSessionQuery{ThreadID: sum.ThreadID, AgentID: sum.AgentID, TriggeredBy: sum.TriggeredBy})
 	if err != nil || got.Row == nil {
@@ -66,10 +63,7 @@ func (s *Service) invocationSession(ctx context.Context, sum runs.RunSummary, op
 // none) and runs.agent_session_id stores the row before the document is read. A validation error of
 // the reference is returned unchanged (400 with pointer /external_session_ref). Without Sessions a
 // reference is ignored.
-func (s *Service) attachOnStart(ctx context.Context, row RunRow, cmd runs.StartRun) error {
-	if s.d.Sessions == nil {
-		return nil
-	}
+func (s *acceptance) attachOnStart(ctx context.Context, row RunRow, cmd runs.StartRun) error {
 	ref := ""
 	if cmd.ExternalSessionRef != nil {
 		ref = *cmd.ExternalSessionRef
@@ -99,7 +93,7 @@ func (a *Acceptor) OnSessionAttached(ctx context.Context, ev agents.SessionAttac
 }
 
 // onSessionAttached is OnSessionAttached with the bound use cases.
-func (s *Service) onSessionAttached(ctx context.Context, ev agents.SessionAttached) error {
+func (s *acceptance) onSessionAttached(ctx context.Context, ev agents.SessionAttached) error {
 	if err := needUnit(ctx, "OnSessionAttached"); err != nil {
 		return err
 	}

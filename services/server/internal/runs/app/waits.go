@@ -19,7 +19,7 @@ import (
 // authorize runs here; the presence tracker calls it after agent.heartbeat was allowed.
 //
 // Errors: those of the database, the chat port and the appender.
-func (s *Service) ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []agents.RunWait) error {
+func (s *runLifecycle) ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []agents.RunWait) error {
 	reported := make(map[ids.ID]string, len(waits))
 	for _, w := range waits {
 		reported[w.RunID] = w.Reason
@@ -44,7 +44,7 @@ func (s *Service) ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []age
 
 // setReason stores one wait reason and appends its run.state_changed; a run that is no longer
 // queued is skipped.
-func (s *Service) setReason(ctx context.Context, ch lifecycle.QueuedReason) error {
+func (s *runLifecycle) setReason(ctx context.Context, ch lifecycle.QueuedReason) error {
 	row, found, err := s.d.Repo.SetQueuedReason(ctx, ch.RunID, ch.Reason)
 	if err != nil || !found {
 		return err
@@ -54,7 +54,7 @@ func (s *Service) setReason(ctx context.Context, ch lifecycle.QueuedReason) erro
 
 // emitReasonChanged appends run.state_changed for a queued run whose wait reason changed (09
 // 5.2.1): the summary with the stored reason, no trigger state.
-func (s *Service) emitReasonChanged(ctx context.Context, row RunRow) error {
+func (s *runLifecycle) emitReasonChanged(ctx context.Context, row RunRow) error {
 	info, err := s.d.Threads.Info(ctx, row.ThreadID)
 	if err != nil {
 		return err

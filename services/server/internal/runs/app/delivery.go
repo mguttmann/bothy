@@ -106,7 +106,7 @@ type deliveryTrigger struct {
 }
 
 // resolver reads the trigger of one delivery of the locked run.
-type resolver func(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error)
+type resolver func(s *delivery, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error)
 
 // resolvers is the table of design note 5: one entry per event type, for agent.invocation one per
 // runs.trigger_kind; the trigger kind command and command.invoked come with M2-16
@@ -124,13 +124,10 @@ var resolvers = map[string]map[string]resolver{
 // resolveInteraction is interaction.created (M2-15 design note 11 a): the trigger is the person of
 // the interaction, the triggering object the interaction, the component's facts are read now for
 // stage deliver. An interaction that no longer exists (its card was deleted) is gone.
-func resolveInteraction(s *Service, ctx context.Context, _ RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+func resolveInteraction(s *delivery, ctx context.Context, _ RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
 	ixID, _, err := token.InteractionDeliveryIDs(in.Payload)
 	if err != nil {
 		return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of interaction.created")
-	}
-	if s.d.Components == nil {
-		return deliveryTrigger{gone: true}, nil
 	}
 	ix, found, err := s.d.Components.Interaction(ctx, ixID)
 	if err != nil {
@@ -155,7 +152,7 @@ func resolveInteraction(s *Service, ctx context.Context, _ RunRow, in runs.Deliv
 // the facts of the interaction's component at stage deliver; without its interaction the check
 // runs without them (points 1 to 5, 7 and 8 still re-check the person). Without any interaction id
 // the event cannot carry a valid token and is gone.
-func resolveInvocationInteraction(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+func resolveInvocationInteraction(s *delivery, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
 	object := run.TriggeringInteractionID
 	if object.IsZero() {
 		id, err := token.InvocationInteractionID(in.Payload)
@@ -168,7 +165,7 @@ func resolveInvocationInteraction(s *Service, ctx context.Context, run RunRow, i
 		return deliveryTrigger{gone: true}, nil
 	}
 	tr := deliveryTrigger{person: run.TriggeredBy, object: object, origin: originHuman}
-	if s.d.Components == nil || run.TriggeringInteractionID.IsZero() {
+	if run.TriggeringInteractionID.IsZero() {
 		return tr, nil
 	}
 	ix, found, err := s.d.Components.Interaction(ctx, run.TriggeringInteractionID)
@@ -186,7 +183,7 @@ func resolveInvocationInteraction(s *Service, ctx context.Context, run RunRow, i
 // deliverFacts reads the facts of a component for the check at stage deliver: state, capability,
 // restriction and the starter of its run, read now (the rights of the moment decide, design note
 // 8 c). found is false for a component that is gone.
-func (s *Service) deliverFacts(ctx context.Context, componentID ids.ID) (*authorize.InteractionFacts, bool, error) {
+func (s *delivery) deliverFacts(ctx context.Context, componentID ids.ID) (*authorize.InteractionFacts, bool, error) {
 	comp, found, err := s.d.Components.Component(ctx, componentID)
 	if err != nil || !found {
 		return nil, found, err
@@ -210,7 +207,7 @@ func (s *Service) deliverFacts(ctx context.Context, componentID ids.ID) (*author
 // resolveInvocationMessage is agent.invocation with trigger_kind message: the run's trigger and
 // its triggering message now; the run's thread is the auto thread when the message lives in
 // another thread (09 3.7).
-func resolveInvocationMessage(s *Service, ctx context.Context, run RunRow, _ runs.DeliveryInput) (deliveryTrigger, error) {
+func resolveInvocationMessage(s *delivery, ctx context.Context, run RunRow, _ runs.DeliveryInput) (deliveryTrigger, error) {
 	m, err := s.d.Messages.TriggerMessageOf(ctx, run.TriggeringMessageID)
 	if err != nil {
 		return deliveryTrigger{}, err
@@ -223,7 +220,7 @@ func resolveInvocationMessage(s *Service, ctx context.Context, run RunRow, _ run
 
 // resolveFollowup is agent.followup: the author of the follow-up message of the payload, or the
 // authority of a team input (09 3.9.5).
-func resolveFollowup(s *Service, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+func resolveFollowup(s *delivery, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
 	id, err := token.FollowupMessageID(in.Payload)
 	if err != nil {
 		return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.followup")
@@ -232,7 +229,7 @@ func resolveFollowup(s *Service, ctx context.Context, run RunRow, in runs.Delive
 	if err != nil {
 		return deliveryTrigger{}, err
 	}
-	input, team, err := s.teamInputOf(ctx, m.ID)
+	input, team, err := s.tm.teamInputOf(ctx, m.ID)
 	if err != nil {
 		return deliveryTrigger{}, err
 	}
@@ -263,7 +260,7 @@ type tokenBox struct{ issuer TokenIssuer }
 
 // BindTokens sets the issuer of the delivery tokens; internal/wire calls it in the signing keys
 // step, after the chat step built the use cases. Errors: a nil issuer.
-func (s *Service) BindTokens(t TokenIssuer) error {
+func (s *delivery) BindTokens(t TokenIssuer) error {
 	if t == nil {
 		return errors.New("runs: BindTokens needs the invocation tokens")
 	}
@@ -301,7 +298,7 @@ type outcome struct {
 //
 // Errors: internal for a type that bears no invocation, a run that is missing or belongs to another
 // agent, a missing collaborator; the errors of the database, the authorizer and the signer.
-func (s *Service) Prepare(ctx context.Context, in runs.DeliveryInput) (runs.DeliveryOutcome, error) {
+func (s *delivery) Prepare(ctx context.Context, in runs.DeliveryInput) (runs.DeliveryOutcome, error) {
 	if !token.InvocationBearing(in.Type) {
 		return runs.DeliveryOutcome{}, errs.New(errs.CodeInternalError, "runs: Prepare for an event that bears no invocation")
 	}
@@ -310,7 +307,7 @@ func (s *Service) Prepare(ctx context.Context, in runs.DeliveryInput) (runs.Deli
 		return runs.DeliveryOutcome{}, nil
 	}
 	box := s.tokens.Load()
-	if box == nil || s.d.Versions == nil || s.d.Audit == nil {
+	if box == nil {
 		return runs.DeliveryOutcome{}, errs.New(errs.CodeInternalError, "runs: the delivery has no tokens, versions or audit")
 	}
 	if s.cfg.MaintenanceMode == maintenanceReadOnly {
@@ -337,7 +334,7 @@ func (s *Service) Prepare(ctx context.Context, in runs.DeliveryInput) (runs.Deli
 		return runs.DeliveryOutcome{}, err
 	}
 	if res.checked && !res.allowed {
-		s.telemetry().Denied(context.WithoutCancel(ctx), res.handle, res.reason)
+		s.d.Telemetry.Denied(context.WithoutCancel(ctx), res.handle, res.reason)
 		s.measureDenied(res.channel, in.AgentID)
 	}
 	return res.out, nil
@@ -346,7 +343,7 @@ func (s *Service) Prepare(ctx context.Context, in runs.DeliveryInput) (runs.Deli
 // prepareAndRecord is Prepare inside its unit of work: command.invoked takes its own path, every
 // other event prepare; the person of an allowed delivery into a run is recorded in run_feeders
 // before it is sent, whatever path accepted the input (FEAT-TEAM-CHANNEL-SERVER).
-func (s *Service) prepareAndRecord(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
+func (s *delivery) prepareAndRecord(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
 	var res outcome
 	var err error
 	if in.Type == token.EventCommandInvoked {
@@ -368,7 +365,7 @@ const maintenanceReadOnly = "read_only"
 // lock and without a write, and every command.invoked, which asks for a new run. A held delivery
 // is neither checked nor recorded, so the queued and waiting runs keep their state for the copy
 // and receive the event after the mode. Errors: those of deliveryRun and the read.
-func (s *Service) heldInMaintenance(ctx context.Context, in runs.DeliveryInput) (bool, error) {
+func (s *delivery) heldInMaintenance(ctx context.Context, in runs.DeliveryInput) (bool, error) {
 	if in.Type == token.EventCommandInvoked {
 		return true, nil
 	}
@@ -405,20 +402,12 @@ func deliveryRun(in runs.DeliveryInput) (ids.ID, error) {
 
 // noResolver logs an invocation-bearing event without a registered resolver; a retry cannot help,
 // so it is not sent (fail closed, design note 3 a).
-func (s *Service) noResolver(ctx context.Context, typ string) {
+func (s *delivery) noResolver(ctx context.Context, typ string) {
 	s.d.Log.LogAttrs(ctx, slog.LevelError, msgNoResolver, slog.String(keyEventType, typ))
 }
 
-// telemetry returns the delivery telemetry or the no-op.
-func (s *Service) telemetry() DeliveryTelemetry {
-	if s.d.Telemetry == nil {
-		return noTelemetry{}
-	}
-	return s.d.Telemetry
-}
-
 // prepare is Prepare inside its unit of work.
-func (s *Service) prepare(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
+func (s *delivery) prepare(ctx context.Context, in runs.DeliveryInput, issuer TokenIssuer) (outcome, error) {
 	runID, err := deliveryRun(in)
 	if err != nil {
 		return outcome{}, err
@@ -437,7 +426,7 @@ func (s *Service) prepare(ctx context.Context, in runs.DeliveryInput, issuer Tok
 	if rule.Skip {
 		if rule.ReturnWake {
 			// A wake input reaches only a running run; the wake-up waits for the run's end (09 5.8.3).
-			return outcome{}, s.returnWakeInput(ctx, run, in.Payload)
+			return outcome{}, s.wk.returnWakeInput(ctx, run, in.Payload)
 		}
 		return outcome{}, nil
 	}
@@ -455,7 +444,7 @@ func (s *Service) prepare(ctx context.Context, in runs.DeliveryInput, issuer Tok
 		return outcome{}, err
 	}
 	agent := facts[run.AgentID]
-	sctx, end := s.telemetry().StartDispatch(ctx, run.ID, agent.Handle)
+	sctx, end := s.d.Telemetry.StartDispatch(ctx, run.ID, agent.Handle)
 	o, err := s.check(sctx, in, run, rule, tr, agent.Status == agentActive, issuer, agent.BillingMode, agent.ToolClass)
 	switch {
 	case err != nil:
@@ -473,7 +462,7 @@ func (s *Service) prepare(ctx context.Context, in runs.DeliveryInput, issuer Tok
 // is checked or sent: a follow-up that is no longer open or whose message is deleted (no check, no
 // token, no audit, M2-11 design note 6), a queued run past run.queued_max_age, which fails without
 // a check (design note 3 c), and an interaction that no longer exists (M2-15 design note 11 a).
-func (s *Service) deliveryTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, res resolver) (deliveryTrigger, bool, error) {
+func (s *delivery) deliveryTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, res resolver) (deliveryTrigger, bool, error) {
 	if in.Type == token.EventAgentFollowup {
 		if ok, err := s.followupDeliverable(ctx, run.ID, in.Payload); err != nil || !ok {
 			return deliveryTrigger{}, false, err
@@ -490,7 +479,7 @@ func (s *Service) deliveryTrigger(ctx context.Context, in runs.DeliveryInput, ru
 }
 
 // check decides agent.invoke for the trigger tr of run and applies the result.
-func (s *Service) check(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, agentActive bool,
+func (s *delivery) check(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, agentActive bool,
 	issuer TokenIssuer, billingMode, toolClass string) (outcome, error) {
 	info, err := s.d.Threads.Info(ctx, run.ThreadID)
 	if err != nil {
@@ -522,12 +511,12 @@ func (s *Service) check(ctx context.Context, in runs.DeliveryInput, run RunRow, 
 }
 
 // deny applies the consequence of a denial (design note 3 e to g) and writes its audit entry.
-func (s *Service) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, reason, authzReason string) error {
+func (s *delivery) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, reason, authzReason string) error {
 	switch rule.Denial {
 	case token.DenyFailRun:
 		// Through the end-of-run function, so a card bound to the queued run is disabled too
 		// (M2-15 design note 15 b).
-		if _, err := s.endRun(ctx, run, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{}); err != nil {
+		if _, err := s.life.endRun(ctx, run, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{}); err != nil {
 			return err
 		}
 	case token.DenyFailFollowup:
@@ -536,7 +525,7 @@ func (s *Service) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, r
 		}
 	case token.DenyRefuseWake:
 		// A refused wake input ends its wake-up refused, like a refused fire (09 5.8.3).
-		if err := s.refuseWakeInput(ctx, tr.wake, authzReason); err != nil {
+		if err := s.wk.refuseWakeInput(ctx, tr.wake, authzReason); err != nil {
 			return err
 		}
 	case token.DenyKeepRun:
@@ -550,7 +539,7 @@ func (s *Service) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, r
 // failTrigger applies a denial that keeps the run (token.DenyFailFollowup): the interaction of
 // interaction.created fails (ruling D-M2-15-15), the trigger_state of a human trigger message
 // fails with the reason, and a refused follow-up becomes discarded (M2-11 design note 6).
-func (s *Service) failTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, tr deliveryTrigger, reason string) error {
+func (s *delivery) failTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, tr deliveryTrigger, reason string) error {
 	if !tr.interaction.IsZero() {
 		if err := s.setInteraction(ctx, tr.interaction, interactionFailed); err != nil {
 			return err
@@ -563,7 +552,7 @@ func (s *Service) failTrigger(ctx context.Context, in runs.DeliveryInput, run Ru
 			return err
 		}
 	}
-	if in.Type == token.EventAgentFollowup && s.fu != nil {
+	if in.Type == token.EventAgentFollowup {
 		return s.fu.RefuseDelivery(ctx, run.ID, tr.message)
 	}
 	return nil
@@ -572,7 +561,7 @@ func (s *Service) failTrigger(ctx context.Context, in runs.DeliveryInput, run Ru
 // auditDenial writes the one audit entry of a denial of agent.invoke in the unit of work, with the
 // re-check principal of person as the actor (no device, no session) and the exact authorize
 // reason (design note 8). It never carries a token or a jti.
-func (s *Service) auditDenial(ctx context.Context, person ids.ID, reason string, thread ids.ID, attrs auditing.Attrs) error {
+func (s *delivery) auditDenial(ctx context.Context, person ids.ID, reason string, thread ids.ID, attrs auditing.Attrs) error {
 	return s.d.Audit.Record(actor.WithActor(ctx, actor.Recheck(person)), auditing.Entry{
 		Action: string(authorize.ActionAgentInvoke), Decision: auditing.DecisionDeny, Reason: auditing.Reason(reason),
 		ResourceKind: resourceThread, ResourceID: thread, Attrs: attrs,
@@ -595,7 +584,7 @@ func triggerKindOf(typ string, run RunRow) string {
 }
 
 // allow issues the token of an allowed delivery and stores what changes (design note 3 h).
-func (s *Service) allow(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, channel, space ids.ID,
+func (s *delivery) allow(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, channel, space ids.ID,
 	version int64, issuer TokenIssuer, billingMode, toolClass string) (outcome, error) {
 	g, err := token.DeliveryGrant(token.DeliveryFacts{
 		EventType: in.Type, RunTriggerKind: run.TriggerKind, RunID: run.ID, AgentID: run.AgentID, TriggeredBy: tr.person,
@@ -637,7 +626,7 @@ func (s *Service) allow(ctx context.Context, in runs.DeliveryInput, run RunRow, 
 // setInteraction moves the interaction id from received to state at a delivery (dispatched on
 // allow, failed on denial) under its row lock; an interaction the agent already answered, or one
 // already in state, keeps its state.
-func (s *Service) setInteraction(ctx context.Context, id ids.ID, state string) error {
+func (s *delivery) setInteraction(ctx context.Context, id ids.ID, state string) error {
 	ix, found, err := s.d.Components.LockInteraction(ctx, id)
 	if err != nil || !found {
 		return err
@@ -653,8 +642,8 @@ func (s *Service) setInteraction(ctx context.Context, id ids.ID, state string) e
 // D-AG-16); Transition sets trigger_state failed with the same reason.
 // It goes through the end-of-run function, so a card bound to the queued run is disabled too
 // (M2-15 design note 15 b).
-func (s *Service) expire(ctx context.Context, run RunRow) error {
-	_, err := s.endRun(ctx, run, lifecycle.StateFailed, lifecycle.RunReasonAgentUnavailable, lifecycle.SetterServer, TransitionStore{})
+func (s *delivery) expire(ctx context.Context, run RunRow) error {
+	_, err := s.life.endRun(ctx, run, lifecycle.StateFailed, lifecycle.RunReasonAgentUnavailable, lifecycle.SetterServer, TransitionStore{})
 	return err
 }
 
@@ -662,7 +651,7 @@ func (s *Service) expire(ctx context.Context, run RunRow) error {
 // the run is locked; still queued and due, it fails with agent_unavailable; queued but not yet due
 // (run.queued_max_age was raised), the job is scheduled again for the new due time; otherwise
 // nothing happens. Errors: those of the database and of the scheduler; an unknown run is nothing.
-func (s *Service) ExpireQueued(ctx context.Context, runID ids.ID) error {
+func (s *delivery) ExpireQueued(ctx context.Context, runID ids.ID) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		run, found, err := s.d.Repo.LockRun(ctx, runID)
 		if err != nil || !found || run.State != lifecycle.StateQueued {
@@ -678,28 +667,13 @@ func (s *Service) ExpireQueued(ctx context.Context, runID ids.ID) error {
 // scheduleExpiry inserts runs.queued_expiry for run at queued_at + run.queued_max_age in the unit
 // of work of ctx; without a scheduler nothing is inserted and the next Prepare fails the run when
 // it is too old (design note 3 c).
-func (s *Service) scheduleExpiry(ctx context.Context, run RunRow) error {
-	if s.d.Expiry == nil {
-		return nil
-	}
+func (s *delivery) scheduleExpiry(ctx context.Context, run RunRow) error {
 	return s.d.Expiry.ScheduleQueuedExpiry(ctx, run.ID, run.QueuedAt.Add(s.cfg.QueuedMaxAge))
 }
 
-// noTelemetry records nothing.
-type noTelemetry struct{}
-
-func (noTelemetry) Denied(context.Context, string, string) {}
-
-func (noTelemetry) StartDispatch(ctx context.Context, _ ids.ID, _ string) (context.Context, func(string)) {
-	return ctx, func(string) {}
-}
-
 // followupDeliverable reports whether the follow-up named by the payload of agent.followup may be
-// delivered for the locked run; without the follow-up service nothing is deliverable.
-func (s *Service) followupDeliverable(ctx context.Context, runID ids.ID, payload []byte) (bool, error) {
-	if s.fu == nil {
-		return false, nil
-	}
+// delivered for the locked run.
+func (s *delivery) followupDeliverable(ctx context.Context, runID ids.ID, payload []byte) (bool, error) {
 	id, err := token.FollowupMessageID(payload)
 	if err != nil {
 		return false, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.followup")

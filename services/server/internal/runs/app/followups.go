@@ -36,25 +36,6 @@ type FollowupStates interface {
 	SetState(ctx context.Context, runID, messageID ids.ID, state string) error
 }
 
-// noFollowups is a FollowupStates that knows no follow-up, so every follow-up op of a patch gives
-// patch_target_missing. The runs use cases use it only without a follow-up repository
-// (Deps.FollowupRows nil, the fakes of tests that need no follow-ups).
-type noFollowups struct{}
-
-// Compile-time check: noFollowups is the port.
-var _ FollowupStates = noFollowups{}
-
-// States implements FollowupStates: no follow-ups.
-func (noFollowups) States(context.Context, ids.ID, []ids.ID) (map[ids.ID]string, error) {
-	return map[ids.ID]string{}, nil
-}
-
-// SetState implements FollowupStates. It is never reached, because States knows no follow-up; a
-// call is a programming error.
-func (noFollowups) SetState(context.Context, ids.ID, ids.ID, string) error {
-	return errs.New(errs.CodeInternalError, "runs: no follow-up store is bound")
-}
-
 // The audit stage of a refused follow-on run (ruling D-M2-11-6).
 const stageRunEnd = "run_end"
 
@@ -70,8 +51,13 @@ const msgUnknownFollowupDenial = "runs: run.followup.create denied with a reason
 // deletion of a message), in which the caller holds the locks of design note 12. It is safe for
 // concurrent use.
 type Followups struct {
-	s    *Service
+	*core
+	d    followupsDeps
 	rows FollowupRepository
+	acc  *acceptance
+	crd  *cards
+	dlv  *delivery
+	tm   *teamOps
 }
 
 // Compile-time check: Followups is the port of the patch.
@@ -81,7 +67,7 @@ var _ FollowupStates = (*Followups)(nil)
 // the owner's supports_followups and the adapter's last persisted report; none for an unknown
 // agent.
 func (f *Followups) mode(ctx context.Context, agentID ids.ID) (lifecycle.FollowupMode, error) {
-	facts, err := f.s.d.Agents.RunFacts(ctx, []ids.ID{agentID})
+	facts, err := f.d.Agents.RunFacts(ctx, []ids.ID{agentID})
 	if err != nil {
 		return "", err
 	}
@@ -105,7 +91,7 @@ func (f *Followups) Accept(ctx context.Context, ev messaging.MessagePosted, info
 	if err != nil || !allowed {
 		return err
 	}
-	held, err := f.s.heldForComputer(ctx, run, p.ID)
+	held, err := f.heldForComputer(ctx, run, p.ID)
 	if err != nil {
 		return err
 	}
@@ -118,7 +104,7 @@ func (f *Followups) Accept(ctx context.Context, ev messaging.MessagePosted, info
 // whether the follow-up is allowed.
 func (f *Followups) authorizeFollowup(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, run RunRow,
 	p actor.Actor) (bool, error) {
-	s := f.s
+	s := f
 	res := authorize.Resource{
 		Kind: authorize.ResourceThread, ID: info.ID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, OwnerID: info.CreatedBy,
 		Invoke: &authorize.InvokeFacts{AgentID: run.AgentID, TriggerOrigin: originHuman, MentionsAgent: d.Mentioned,
@@ -141,14 +127,14 @@ func (f *Followups) authorizeFollowup(ctx context.Context, ev messaging.MessageP
 	if err != nil {
 		return false, err
 	}
-	return false, s.fail(ctx, ev.MessageID, string(st.Reason))
+	return false, s.acc.fail(ctx, ev.MessageID, string(st.Reason))
 }
 
 // store writes an allowed follow-up (design note 3 e): the row in queued, one version step of the
 // run, trigger_state received, for a run in waiting_input the disabling of its open components
 // (M2-15) and agent.followup when the effective mode asks for it.
 func (f *Followups) store(ctx context.Context, message ids.ID, run RunRow, held bool) error {
-	s := f.s
+	s := f
 	if err := f.rows.InsertFollowup(ctx, run.ID, message); err != nil {
 		return err
 	}
@@ -161,7 +147,7 @@ func (f *Followups) store(ctx context.Context, message ids.ID, run RunRow, held 
 	// A follow-up that answers a waiting run disables the run's open components: whatever arrives
 	// first counts (09 section 11.6, M2-15 ruling D-M2-15-21).
 	if run.State == lifecycle.StateWaitingInput {
-		if err := s.DisableRunComponents(ctx, run.ID); err != nil {
+		if err := s.crd.DisableRunComponents(ctx, run.ID); err != nil {
 			return err
 		}
 	}
@@ -185,7 +171,7 @@ func (f *Followups) store(ctx context.Context, message ids.ID, run RunRow, held 
 // without version, the scope of the run's thread now and the payload AgentFollowupPayload, which
 // names the message only by id. The token is a delivery field that Prepare adds per delivery.
 func (f *Followups) emit(ctx context.Context, runID, threadID, agentID, message ids.ID) error {
-	s := f.s
+	s := f
 	info, err := s.d.Threads.Info(ctx, threadID)
 	if err != nil {
 		return err
@@ -234,13 +220,13 @@ func (f *Followups) SetState(ctx context.Context, runID, messageID ids.ID, state
 	if err != nil || !changed {
 		return err
 	}
-	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, lifecycle.FollowupState(state), f.s.now()); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, lifecycle.FollowupState(state), f.now()); err != nil {
 		return err
 	}
 	if row.State != lifecycle.FollowupQueued {
 		return nil
 	}
-	return f.s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: messageID, State: string(trigger.TriggerStateFollowupDelivered)})
+	return f.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: messageID, State: string(trigger.TriggerStateFollowupDelivered)})
 }
 
 // ForDelivery reports whether the follow-up messageID of the locked run runID may be delivered
@@ -251,15 +237,15 @@ func (f *Followups) ForDelivery(ctx context.Context, runID, messageID ids.ID) (b
 	if err != nil || len(rows) != 1 || !rows[0].State.Open() {
 		return false, err
 	}
-	m, err := f.s.d.Messages.TriggerMessageOf(ctx, messageID)
+	m, err := f.d.Messages.TriggerMessageOf(ctx, messageID)
 	if err != nil || m.Deleted {
 		return false, err
 	}
-	run, found, err := f.s.d.Repo.Run(ctx, runID)
+	run, found, err := f.d.Repo.Run(ctx, runID)
 	if err != nil || !found {
 		return false, err
 	}
-	held, err := f.s.heldForComputer(ctx, run, m.Author.ID)
+	held, err := f.heldForComputer(ctx, run, m.Author.ID)
 	return !held, err
 }
 
@@ -267,10 +253,10 @@ func (f *Followups) ForDelivery(ctx context.Context, runID, messageID ids.ID) (b
 // becomes discarded and runs.version rises by one; the delivery already set trigger_state failed
 // with the reason. The caller holds the row lock of the run.
 func (f *Followups) RefuseDelivery(ctx context.Context, runID, messageID ids.ID) error {
-	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, lifecycle.FollowupDiscarded, f.s.now()); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, runID, []ids.ID{messageID}, lifecycle.FollowupDiscarded, f.now()); err != nil {
 		return err
 	}
-	_, err := f.s.d.Repo.RaiseRunVersion(ctx, runID)
+	_, err := f.d.Repo.RaiseRunVersion(ctx, runID)
 	return err
 }
 
@@ -302,7 +288,7 @@ func (f *Followups) OnMessageDeleted(ctx context.Context, ev messaging.MessageDe
 		if err != nil || !found || !row.State.Open() {
 			return err
 		}
-		if _, _, err := f.s.d.Repo.LockRun(ctx, row.RunID); err != nil {
+		if _, _, err := f.d.Repo.LockRun(ctx, row.RunID); err != nil {
 			return err
 		}
 		locked, found, err := f.rows.LockFollowup(ctx, row.RunID, ev.MessageID)
@@ -335,7 +321,7 @@ func (f *Followups) OnRunEnded(ctx context.Context, t Transitioned) error {
 	facts := make(map[ids.ID]messaging.TriggerMessage, len(open))
 	in := make([]lifecycle.OpenFollowup, 0, len(open))
 	for _, o := range open {
-		m, err := f.s.d.Messages.TriggerMessageOf(ctx, o.MessageID)
+		m, err := f.d.Messages.TriggerMessageOf(ctx, o.MessageID)
 		if err != nil {
 			return err
 		}
@@ -346,11 +332,11 @@ func (f *Followups) OnRunEnded(ctx context.Context, t Transitioned) error {
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "runs: the follow-ups of an ended run")
 	}
-	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, append(slices.Clone(plan.Deleted), plan.Stopped...), lifecycle.FollowupDiscarded, f.s.now()); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, append(slices.Clone(plan.Deleted), plan.Stopped...), lifecycle.FollowupDiscarded, f.now()); err != nil {
 		return err
 	}
 	for _, m := range plan.Stopped {
-		if err := f.s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{
+		if err := f.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{
 			MessageID: m, State: string(trigger.TriggerStateCancelled), Reason: lifecycle.RunReasonUserCancelled,
 		}); err != nil {
 			return err
@@ -359,7 +345,7 @@ func (f *Followups) OnRunEnded(ctx context.Context, t Transitioned) error {
 	if len(plan.Candidates) == 0 {
 		return nil
 	}
-	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, plan.Candidates, lifecycle.FollowupDeferred, f.s.now()); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, t.Run.ID, plan.Candidates, lifecycle.FollowupDeferred, f.now()); err != nil {
 		return err
 	}
 	return f.followOn(ctx, t.Run, plan.Candidates, facts)
@@ -373,7 +359,7 @@ func (f *Followups) OnRunEnded(ctx context.Context, t Transitioned) error {
 // candidates after it move to the new run in queued with trigger_state received and, when
 // FollowupEventNeeded for the mode now, get agent.followup after the new run's agent.invocation.
 func (f *Followups) followOn(ctx context.Context, ended runs.RunSummary, cands []ids.ID, facts map[ids.ID]messaging.TriggerMessage) error {
-	s := f.s
+	s := f
 	info, err := s.d.Threads.Info(ctx, ended.ThreadID)
 	if err != nil {
 		return err
@@ -421,7 +407,7 @@ func (f *Followups) followOn(ctx context.Context, ended runs.RunSummary, cands [
 // delivery's reason mapping, one audit entry with stage run_end.
 func (f *Followups) checkTrigger(ctx context.Context, ended runs.RunSummary, info chat.ThreadInfo, msg messaging.TriggerMessage,
 	as triggerFacts, version int64, agentActive bool) (bool, error) {
-	s := f.s
+	s := f
 	r := authorize.Resource{
 		Kind: authorize.ResourceThread, ID: ended.ThreadID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, OwnerID: info.CreatedBy,
 		Invoke: &authorize.InvokeFacts{AgentID: ended.AgentID, TriggerOrigin: as.origin, MentionsAgent: as.mentions},
@@ -431,7 +417,7 @@ func (f *Followups) checkTrigger(ctx context.Context, ended runs.RunSummary, inf
 	if err != nil || d.Allowed() {
 		return d.Allowed(), err
 	}
-	if err := f.rows.SetFollowupStates(ctx, ended.ID, []ids.ID{msg.ID}, lifecycle.FollowupDiscarded, f.s.now()); err != nil {
+	if err := f.rows.SetFollowupStates(ctx, ended.ID, []ids.ID{msg.ID}, lifecycle.FollowupDiscarded, f.now()); err != nil {
 		return false, err
 	}
 	reason := token.DeliveryReason(string(d.Reason), agentActive)
@@ -444,7 +430,7 @@ func (f *Followups) checkTrigger(ctx context.Context, ended runs.RunSummary, inf
 	if as.team {
 		kind = triggerKindTeam
 	}
-	return false, s.auditDenial(ctx, as.person, string(d.Reason), ended.ThreadID, auditing.Attrs{
+	return false, s.dlv.auditDenial(ctx, as.person, string(d.Reason), ended.ThreadID, auditing.Attrs{
 		attrRunID: auditing.ID(ended.ID), attrMessageID: auditing.ID(msg.ID), attrAgentID: auditing.ID(ended.AgentID),
 		attrStage: auditing.Code(stageRunEnd), attrTriggerKind: auditing.Code(kind),
 	})
@@ -465,7 +451,7 @@ func (f *Followups) checkCandidate(ctx context.Context, ended runs.RunSummary, i
 // candidateFacts returns the facts a candidate msg of the follow-on run of ended is checked with:
 // its author, origin and mention, or for a team input the input and its authority (09 3.9.5).
 func (f *Followups) candidateFacts(ctx context.Context, ended runs.RunSummary, msg messaging.TriggerMessage) (TeamInputRow, triggerFacts, error) {
-	in, team, err := f.s.teamInputOf(ctx, msg.ID)
+	in, team, err := f.tm.teamInputOf(ctx, msg.ID)
 	if err != nil {
 		return TeamInputRow{}, triggerFacts{}, err
 	}
@@ -482,9 +468,9 @@ func (f *Followups) candidateFacts(ctx context.Context, ended runs.RunSummary, m
 func (f *Followups) openFollowOn(ctx context.Context, ended runs.RunSummary, in TeamInputRow, as triggerFacts, message ids.ID,
 	mode string) (runs.RunSummary, error) {
 	if as.team {
-		return f.s.followOnTeamRun(ctx, ended, in, mode)
+		return f.tm.followOnTeamRun(ctx, ended, in, mode)
 	}
-	return f.s.invokeOrHold(ctx, OpenCmd{
+	return f.acc.invokeOrHold(ctx, OpenCmd{
 		ThreadID: ended.ThreadID, AgentID: ended.AgentID, TriggeredBy: as.person, TriggeringMessageID: message,
 		TriggerKind: triggerKindMessage, BillingModeExpected: mode,
 	}, true)
@@ -506,11 +492,11 @@ func (f *Followups) moveRest(ctx context.Context, endedID ids.ID, sum runs.RunSu
 	if len(rest) == 0 {
 		return nil
 	}
-	if err := f.rows.MoveFollowups(ctx, endedID, sum.ID, rest, f.s.now()); err != nil {
+	if err := f.rows.MoveFollowups(ctx, endedID, sum.ID, rest, f.now()); err != nil {
 		return err
 	}
 	for _, m := range rest {
-		if err := f.s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: m, State: string(trigger.TriggerStateReceived)}); err != nil {
+		if err := f.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: m, State: string(trigger.TriggerStateReceived)}); err != nil {
 			return err
 		}
 	}
@@ -529,7 +515,7 @@ func (f *Followups) moveRest(ctx context.Context, endedID ids.ID, sum runs.RunSu
 // heldForComputer reports whether an input of by into run is held back by SR13 item 5 (07, CU-04):
 // the run has a computer session that is not closed and by is not the run's triggered_by. A
 // follow-up held back stays queued (deferred at the run's end); an interaction is refused.
-func (s *Service) heldForComputer(ctx context.Context, run RunRow, by ids.ID) (bool, error) {
+func (s *Followups) heldForComputer(ctx context.Context, run RunRow, by ids.ID) (bool, error) {
 	c := s.computerSessions()
 	if c == nil || run.ID.IsZero() || by == run.TriggeredBy {
 		return false, nil

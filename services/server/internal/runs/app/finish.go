@@ -40,7 +40,7 @@ const (
 // waiting_input with the status line, cut to run.status_line_max_chars; waiting_input again
 // answers the run without change (06 section 2 "No effect"); every other state gives 409
 // invalid_state_transition.
-func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run, error) {
+func (s *runLifecycle) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run, error) {
 	if textcheck.DisplayText(cmd.StatusLine) != nil {
 		return runs.Run{}, fieldError("/status_line", "invalid", "the status line contains characters that are not allowed")
 	}
@@ -93,7 +93,7 @@ func (s *Service) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (runs.Run
 // costs is 400 validation_failed (invalid, /costs). An adapter that reports an I3 mismatch writes
 // one audit entry in the same unit of work and counts bothy.agent.billing_mode_mismatch. After the
 // commit every entry counts bothy.run.cost.
-func (s *Service) Finish(ctx context.Context, cmd runs.FinishRun) (runs.Run, error) {
+func (s *runLifecycle) Finish(ctx context.Context, cmd runs.FinishRun) (runs.Run, error) {
 	req := lifecycle.FinishRequest{Target: lifecycle.State(cmd.State), Reason: cmd.Reason}
 	// The request rules come before the run is read: a bad body is 400 for every run.
 	if _, err := lifecycle.FinishDecision(lifecycle.StateRunning, req); err != nil && errs.KindOf(err) != errs.KindConflict {
@@ -109,9 +109,6 @@ func (s *Service) Finish(ctx context.Context, cmd runs.FinishRun) (runs.Run, err
 	}
 	reports := costReports(cmd.Costs)
 	if len(reports) > 0 {
-		if s.d.Costs == nil {
-			return runs.Run{}, errs.New(errs.CodeInternalError, "runs: a finish with costs needs the billing module")
-		}
 		if err := s.d.Costs.ValidateReports(reports); err != nil {
 			return runs.Run{}, underCosts(err)
 		}
@@ -142,7 +139,7 @@ type finishResult struct {
 
 // finishInUnit is the unit of work of Finish: lock and decide, then book, end the run with the
 // cost columns, add the session sums, register the cost metric and audit a reported mismatch.
-func (s *Service) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.FinishRun, req lifecycle.FinishRequest, store TransitionStore,
+func (s *runLifecycle) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.FinishRun, req lifecycle.FinishRequest, store TransitionStore,
 	reports []billing.CostReport) (finishResult, error) {
 	row, err := s.lockAgentRun(ctx, a, cmd.RunID)
 	if err != nil {
@@ -200,7 +197,7 @@ func (s *Service) finishInUnit(ctx context.Context, a actor.Actor, cmd runs.Fini
 // /costs, because a runtime starts only after run.start and cost_entries.billing_mode needs the
 // actual mode (ruling D-M2-22-5); otherwise billing books with the copies of the run and the
 // channel and space of its thread now.
-func (s *Service) book(ctx context.Context, row RunRow, at time.Time, reports []billing.CostReport) (billing.Booking, error) {
+func (s *runLifecycle) book(ctx context.Context, row RunRow, at time.Time, reports []billing.CostReport) (billing.Booking, error) {
 	if len(reports) == 0 {
 		return billing.Booking{}, nil
 	}
@@ -223,12 +220,9 @@ func (s *Service) book(ctx context.Context, row RunRow, at time.Time, reports []
 
 // addSessionCosts adds the sums of a booking to the session of the run, one call per currency,
 // in the unit of work after the run row (03 section 6.3; M2-22 design note 5 g).
-func (s *Service) addSessionCosts(ctx context.Context, row RunRow, b billing.Booking) error {
+func (s *runLifecycle) addSessionCosts(ctx context.Context, row RunRow, b billing.Booking) error {
 	if row.AgentSessionID.IsZero() || len(b.Sums) == 0 {
 		return nil
-	}
-	if s.d.Sessions == nil {
-		return errs.New(errs.CodeInternalError, "runs: a run with a session books without the sessions of agents")
 	}
 	for _, sum := range b.Sums {
 		if err := s.d.Sessions.AddCost(ctx, agents.AddSessionCost{SessionID: row.AgentSessionID, AmountMicros: sum.AmountMicros,
@@ -244,7 +238,7 @@ func (s *Service) addSessionCosts(ctx context.Context, row RunRow, b billing.Boo
 // valid booking of cost in the own measurement: the billing mode as dimension, the currency and
 // the amount in micro-units, with the channel and agent of the run (docs/spec/25-visualization.md
 // 3.2, D-M6-13-4).
-func (s *Service) countCosts(ctx context.Context, t Transitioned, mode string, b billing.Booking) {
+func (s *runLifecycle) countCosts(ctx context.Context, t Transitioned, mode string, b billing.Booking) {
 	if len(b.Entries) == 0 {
 		return
 	}
@@ -309,7 +303,7 @@ func finishError(err error) error {
 
 // lockAgentRun locks the run id and authorizes the agent-self action run.finish on it (design
 // note 1); an unknown or invisible run gives the same not_found.
-func (s *Service) lockAgentRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow, error) {
+func (s *runLifecycle) lockAgentRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow, error) {
 	row, found, err := s.d.Repo.LockRun(ctx, id)
 	if err != nil {
 		return RunRow{}, err
@@ -336,7 +330,7 @@ func (s *Service) lockAgentRun(ctx context.Context, a actor.Actor, id ids.ID) (R
 // of the run at every end state (DisableRunComponents, ruling D-M2-15-21), then the follow-ups are
 // settled by Followups.OnRunEnded (M2-11 design note 7); the delivery's denial of a queued
 // invocation and runs.queued_expiry end their runs here as well.
-func (s *Service) endRun(ctx context.Context, row RunRow, to lifecycle.State, reason string, setBy lifecycle.Setter,
+func (s *runLifecycle) endRun(ctx context.Context, row RunRow, to lifecycle.State, reason string, setBy lifecycle.Setter,
 	store TransitionStore) (Transitioned, error) {
 	if !to.Ended() {
 		return Transitioned{}, errs.New(errs.CodeInternalError, "runs: endRun needs an end state")
@@ -347,18 +341,15 @@ func (s *Service) endRun(ctx context.Context, row RunRow, to lifecycle.State, re
 	if err != nil {
 		return Transitioned{}, err
 	}
-	if err := s.DisableRunComponents(ctx, row.ID); err != nil {
+	if err := s.crd.DisableRunComponents(ctx, row.ID); err != nil {
 		return Transitioned{}, err
 	}
 	if err := s.endComputerRun(ctx, row); err != nil {
 		return Transitioned{}, err
 	}
 	// The thread is free: a wake-up that waited for this run fires now (09 5.8.3, AR-04).
-	if err := s.onThreadFree(ctx, row.ThreadID); err != nil {
+	if err := s.wk.onThreadFree(ctx, row.ThreadID); err != nil {
 		return Transitioned{}, err
-	}
-	if s.fu == nil {
-		return t, nil
 	}
 	return t, s.fu.OnRunEnded(ctx, t)
 }
@@ -367,13 +358,13 @@ func (s *Service) endRun(ctx context.Context, row RunRow, to lifecycle.State, re
 // (run_ended, 27 8.4 item 3) and, when the run opened a computer session at all, ends the thread's
 // current agent session with computer_use and agent_session.changed, so the next run starts a new
 // Claude Code session and no screenshot of this one is resumed (27 10.5, CU-04).
-func (s *Service) endComputerRun(ctx context.Context, row RunRow) error {
+func (s *runLifecycle) endComputerRun(ctx context.Context, row RunRow) error {
 	c := s.computerSessions()
 	if c == nil {
 		return nil
 	}
 	had, err := c.OnComputerRunEnded(ctx, row.ID)
-	if err != nil || !had || s.d.Sessions == nil {
+	if err != nil || !had {
 		return err
 	}
 	return s.d.Sessions.EndForComputerUse(ctx, row.ThreadID)
@@ -382,10 +373,7 @@ func (s *Service) endComputerRun(ctx context.Context, row RunRow) error {
 // auditReportedMismatch writes the audit entry of an I3 mismatch the adapter reported (design note
 // 6 e, 10 section 14): action run.finish, decision deny with the mismatch as reason, the configured
 // mode of the run and the configured tool class of the agent as codes; never a token or a jti.
-func (s *Service) auditReportedMismatch(ctx context.Context, a actor.Actor, row RunRow, reason string) error {
-	if s.d.Audit == nil {
-		return errs.New(errs.CodeInternalError, "runs: the end of a run has no audit recorder")
-	}
+func (s *runLifecycle) auditReportedMismatch(ctx context.Context, a actor.Actor, row RunRow, reason string) error {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{row.AgentID})
 	if err != nil {
 		return err

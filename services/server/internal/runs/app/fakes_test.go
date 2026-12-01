@@ -29,6 +29,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
+	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
@@ -1260,6 +1261,7 @@ func (w *world) build() {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	svc.BindPublisher(w.pub)
 	w.svc = svc
 	w.acc = app.NewAcceptor()
 	if err := w.acc.Bind(svc); err != nil {
@@ -1284,22 +1286,33 @@ func (w *world) deps() app.Deps {
 		Repo: w.repo, UoW: cmp.Or[txn.UnitOfWork](w.uow, uow{}), Authorizer: w.authz, Events: events{w.j}, Messages: msgs{w.j, w.msgFacts}, Threads: w.threads, Channels: w.channels,
 		Agents: w.agents, Cursors: cursors{}, Errors: w.errs, Log: slog.New(slog.NewJSONHandler(w.log, nil)), Clock: w.clk, Metrics: w.metrics,
 		Versions: versions{}, Audit: w.audit, Telemetry: w.telemetry, Expiry: expiryJournal{w.j},
-		Publisher: w.pub, Steps: w.steps, FollowupRows: w.fus, Files: w.files, Holds: holdJournal{w.j}, Sessions: w.agentSessions(),
+		Steps: w.steps, FollowupRows: w.fus, Files: w.files, Holds: holdJournal{w.j}, Sessions: w.agentSessions(),
 		Transcripts: w.modes, ThreadOperators: w.threads, CancelTimeouts: cancelJournal{w.j},
+		History: &places{t: w.threads}, ChannelThreads: &places{t: w.threads}, RunSessions: w.runSessions(),
 	}
+	// The parts the base world does not exercise answer like an installation without them.
+	d = runstest.Off(d)
 	if w.gate != nil {
 		d = w.gate.wrap(d)
 	}
 	return d
 }
 
-// agentSessions returns the fake sessions as the port, nil when the world has none (a typed nil
-// pointer would not be a nil interface).
+// agentSessions returns the fake sessions as the port, runstest.NoSessions when the world has none.
 func (w *world) agentSessions() agents.Sessions {
 	if w.sessions == nil {
-		return nil
+		return runstest.NoSessions{}
 	}
 	return w.sessions
+}
+
+// runSessions returns the session-row read of the fake sessions when they read one, else
+// runstest.NoSessions.
+func (w *world) runSessions() agents.RunSessions {
+	if rs, ok := w.agentSessions().(agents.RunSessions); ok {
+		return rs
+	}
+	return runstest.NoSessions{}
 }
 
 // posted returns a MessagePosted of a text message of Alex in thread.

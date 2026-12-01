@@ -16,7 +16,7 @@ import (
 // Example:
 //
 //	groups, err := svc.ActiveGroups(ctx) // [{lotse running 2} ...]
-func (s *Service) ActiveGroups(ctx context.Context) ([]ActiveGroup, error) {
+func (s *reads) ActiveGroups(ctx context.Context) ([]ActiveGroup, error) {
 	counts, err := s.d.Repo.ActiveCounts(ctx)
 	if err != nil || len(counts) == 0 {
 		return []ActiveGroup{}, err

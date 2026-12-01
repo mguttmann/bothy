@@ -162,7 +162,7 @@ type CostColumns struct {
 //
 //	sum, err := svc.Open(ctx, app.OpenCmd{ThreadID: t, AgentID: lotse, TriggeredBy: alex, TriggeringMessageID: m,
 //		TriggerKind: "message", BillingModeExpected: "organization"})
-func (s *Service) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error) {
+func (s *runLifecycle) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error) {
 	if err := needUnit(ctx, "Open"); err != nil {
 		return runs.RunSummary{}, err
 	}
@@ -211,19 +211,19 @@ func (s *Service) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error
 // nobody starts it within run.queued_max_age (M2-08 design note 11), every run of Open gets the
 // job. A run of the person that is not a wake run also ends the person's chain of autonomous
 // inputs in the thread (03 run_autonomy, 09 5.8.6), in the transaction that creates it.
-func (s *Service) afterOpen(ctx context.Context, row RunRow) error {
-	if err := s.scheduleExpiry(ctx, row); err != nil {
+func (s *runLifecycle) afterOpen(ctx context.Context, row RunRow) error {
+	if err := s.dlv.scheduleExpiry(ctx, row); err != nil {
 		return err
 	}
 	if row.TriggerKind == triggerKindWake {
 		return nil
 	}
-	return s.resetAutonomy(ctx, row.ThreadID, row.TriggeredBy)
+	return s.wk.resetAutonomy(ctx, row.ThreadID, row.TriggeredBy)
 }
 
 // activeExists returns the ActiveRunExistsError of a thread whose insert met the partial unique
 // index: the active run is read in a new statement, which sees the committed winner.
-func (s *Service) activeExists(ctx context.Context, threadID ids.ID) error {
+func (s *runLifecycle) activeExists(ctx context.Context, threadID ids.ID) error {
 	active, found, err := s.d.Repo.ActiveRunOfThread(ctx, threadID)
 	if err != nil {
 		return err
@@ -240,7 +240,7 @@ func (s *Service) activeExists(ctx context.Context, threadID ids.ID) error {
 }
 
 // summarize returns the summary of one row with the channel of its thread now and its steps.
-func (s *Service) summarize(ctx context.Context, r RunRow) (runs.RunSummary, error) {
+func (s *runLifecycle) summarize(ctx context.Context, r RunRow) (runs.RunSummary, error) {
 	info, err := s.d.Threads.Info(ctx, r.ThreadID)
 	if err != nil {
 		return runs.RunSummary{}, err
@@ -267,7 +267,7 @@ func (s *Service) summarize(ctx context.Context, r RunRow) (runs.RunSummary, err
 //
 //	t, err := svc.Transition(ctx, app.TransitionCmd{RunID: id, From: lifecycle.StateQueued, Version: 1,
 //		To: lifecycle.StateRunning, SetBy: lifecycle.SetterAdapter})
-func (s *Service) Transition(ctx context.Context, cmd TransitionCmd) (Transitioned, error) {
+func (s *runLifecycle) Transition(ctx context.Context, cmd TransitionCmd) (Transitioned, error) {
 	if err := needUnit(ctx, "Transition"); err != nil {
 		return Transitioned{}, err
 	}
@@ -311,7 +311,7 @@ func (s *Service) Transition(ctx context.Context, cmd TransitionCmd) (Transition
 
 // reasonOf validates the reason of cmd for its setter and returns the stored reason and, for a
 // replaced adapter reason, the original code.
-func (s *Service) reasonOf(cmd TransitionCmd) (reason, original string, err error) {
+func (s *runLifecycle) reasonOf(cmd TransitionCmd) (reason, original string, err error) {
 	switch {
 	case cmd.SetBy == lifecycle.SetterServer:
 		return cmd.Reason, "", lifecycle.ValidateServerReason(cmd.To, cmd.Reason)
@@ -331,7 +331,7 @@ func (s *Service) reasonOf(cmd TransitionCmd) (reason, original string, err erro
 }
 
 // lostSwap tells a missing run from a concurrent change after a compare-and-swap without effect.
-func (s *Service) lostSwap(ctx context.Context, id ids.ID) error {
+func (s *runLifecycle) lostSwap(ctx context.Context, id ids.ID) error {
 	cur, found, err := s.d.Repo.Run(ctx, id)
 	if err != nil {
 		return err
@@ -348,7 +348,7 @@ func (s *Service) lostSwap(ctx context.Context, id ids.ID) error {
 
 // afterTransition appends run.state_changed and the trigger state of the changed row, registers the
 // metrics for after the commit and returns the result.
-func (s *Service) afterTransition(ctx context.Context, from lifecycle.State, row RunRow) (Transitioned, error) {
+func (s *runLifecycle) afterTransition(ctx context.Context, from lifecycle.State, row RunRow) (Transitioned, error) {
 	info, err := s.d.Threads.Info(ctx, row.ThreadID)
 	if err != nil {
 		return Transitioned{}, err
@@ -392,7 +392,7 @@ func (s *Service) afterTransition(ctx context.Context, from lifecycle.State, row
 }
 
 // changedAt is the time the row left queued: started_at for a start, finished_at for an end.
-func (s *Service) changedAt(row RunRow) time.Time {
+func (s *runLifecycle) changedAt(row RunRow) time.Time {
 	if row.State == lifecycle.StateRunning && !row.StartedAt.IsZero() {
 		return row.StartedAt
 	}
@@ -411,7 +411,7 @@ func durationBetween(a, b time.Time) time.Duration {
 }
 
 // handleOf returns the handle of the agent for bothy.agent.handle; "" when it is unknown.
-func (s *Service) handleOf(ctx context.Context, agentID ids.ID) (string, error) {
+func (s *runLifecycle) handleOf(ctx context.Context, agentID ids.ID) (string, error) {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{agentID})
 	if err != nil {
 		return "", err

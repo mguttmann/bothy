@@ -5,8 +5,9 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
-	"sync/atomic"
+	"reflect"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
@@ -22,7 +23,6 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/measure"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
-	"github.com/OWNER/bothy/services/server/internal/runs"
 )
 
 // Config holds the configuration of the runs use cases, bound in internal/wire (wire.RunsConfig).
@@ -199,7 +199,9 @@ type ErrorCounter interface {
 	CountError(ctx context.Context, reason string)
 }
 
-// Deps are the collaborators of the runs use cases.
+// Deps are the collaborators of the runs use cases. Every field is required: New refuses a nil one
+// and names it, so a missing collaborator is a start error and never a path at runtime. A test
+// world passes a fake for every part it does not exercise (adapters/runstest holds the shared ones).
 type Deps struct {
 	// Repo reads and writes runs and run_steps.
 	Repo Repository
@@ -221,116 +223,94 @@ type Deps struct {
 	// Cursors encodes and checks the list cursors.
 	Cursors Cursors
 	// Errors counts filter mismatches of the lists and trigger or command decision mismatches in
-	// bothy.authz.errors; nil counts nothing.
+	// bothy.authz.errors.
 	Errors ErrorCounter
-	// Log receives the lines of filter mismatches and trigger mismatches; nil means slog.Default().
+	// Log receives the lines of filter mismatches and trigger mismatches.
 	Log *slog.Logger
-	// Clock gives the times of acceptance and transitions; nil means clock.System().
+	// Clock gives the times of acceptance and transitions.
 	Clock clock.Clock
-	// Metrics records committed transitions; nil records nothing.
+	// Metrics records committed transitions.
 	Metrics Metrics
 	// Versions reads the permission version a delivery check pins (instance.Versions); Audit
-	// writes the audit entry of a denial at delivery. Prepare refuses to run without them.
+	// writes the audit entry of a denial at delivery and of every other audited decision of runs.
 	Versions PermissionVersions
 	Audit    AuditRecorder
-	// Telemetry records the delivery signals; nil records nothing.
+	// Telemetry records the delivery signals.
 	Telemetry DeliveryTelemetry
-	// Expiry schedules runs.queued_expiry for every new run; nil schedules nothing (the next
-	// delivery still fails a run that is too old).
+	// Expiry schedules runs.queued_expiry for every new run.
 	Expiry ExpiryScheduler
-	// CancelTimeouts schedules runs.cancel_timeout for every cancel request (M2-09); a cancel
-	// request without it is an internal error.
+	// CancelTimeouts schedules runs.cancel_timeout for every cancel request (M2-09).
 	CancelTimeouts CancelTimeoutScheduler
-	// Heartbeats reads the persisted heartbeat of agents for runs.stall_check (agents, M2-09);
-	// the stall check without it is an internal error.
+	// Heartbeats reads the persisted heartbeat of agents for runs.stall_check (agents, M2-09).
 	Heartbeats HeartbeatReader
-	// Mismatches counts bothy.agent.billing_mode_mismatch at every I3 mismatch; nil counts
-	// nothing.
+	// Mismatches counts bothy.agent.billing_mode_mismatch at every I3 mismatch.
 	Mismatches MismatchCounter
-	// Components reads and writes message_components and interactions (M2-15); nil switches the
-	// components off: a card is refused, the end of a run and the deletion of a message have no
-	// components to handle.
+	// Components reads and writes message_components and interactions (M2-15).
 	Components ComponentRepository
-	// Cards locks card messages and announces their component changes (messaging, M2-15); it is
-	// required with Components.
+	// Cards locks card messages and announces their component changes (messaging, M2-15).
 	Cards CardMessages
 	// ThreadLocks locks the thread of a card before an interaction may open a run in it (chat,
-	// M2-15); it is required with Components.
+	// M2-15).
 	ThreadLocks ThreadLocker
-	// ComponentExpiry schedules runs.component_expiry per card (M2-15); nil schedules nothing
-	// (authorize still treats a passed expires_at as expired).
+	// ComponentExpiry schedules runs.component_expiry per card (M2-15).
 	ComponentExpiry ComponentExpiryScheduler
-	// Publisher relays run.updated after a committed patch (the gateway hub of this process,
-	// M2-10); nil publishes nothing.
-	Publisher eventlog.EphemeralPublisher
-	// FollowupRows reads and writes run_followups (M2-11). Without it no message becomes a
-	// follow-up and no run end settles follow-ups (the fakes of tests that need none); internal/wire
-	// always binds it.
+	// FollowupRows reads and writes run_followups (M2-11).
 	FollowupRows FollowupRepository
-	// Steps counts bothy.run.steps for the steps an adapter adds; nil counts nothing.
+	// Steps counts bothy.run.steps for the steps an adapter adds.
 	Steps StepMetrics
 	// Measure is the own measurement (kernel/measure, M6-13): runs_started, runs_finished,
-	// tool_calls, approval_cards, invocations_denied, cost, sli.run_start and sli.turn_duration;
-	// nil records nothing.
+	// tool_calls, approval_cards, invocations_denied, cost, sli.run_start and sli.turn_duration.
 	Measure measure.Recorder
 	// History are the chat reads of the run history (listRunHistory, F-LAUFHISTORIE): the channels
-	// of a space and the threads of channels (chat.Structure). nil means Threads when it implements
-	// HistoryPlaces; without one listRunHistory answers internal_error, never an unfiltered read.
+	// of a space and the threads of channels (chat.Structure).
 	History HistoryPlaces
-	// Chats names the chats of the run history (chat.StatsSource); nil names none.
+	// Chats names the chats of the run history (chat.StatsSource).
 	Chats HistoryChats
-	// ChannelThreads names the threads of a channel that became read-only (chat, M8-03); nil means
-	// Threads when it implements ChannelThreads. Without one the subscriber of
-	// chat.ChannelReadOnlySet answers internal.
+	// ChannelThreads names the threads of a channel that became read-only (chat, M8-03).
 	ChannelThreads ChannelThreads
 	// Files answers whether the attachments of a triggering message are final and where a file
-	// is attached (files.Attachments, M3-07); nil means nothing is ever pending, so no invocation
-	// is held.
+	// is attached (files.Attachments, M3-07).
 	Files files.Attachments
-	// Holds schedules runs.invocation_hold_timeout for every held run (M3-07); nil schedules
-	// nothing (a held run is then released only when its attachments become final).
+	// Holds schedules runs.invocation_hold_timeout for every held run (M3-07).
 	Holds HoldScheduler
 	// Transcripts answers the effective transcription mode of the author of a voice message
-	// (files.Transcripts, M3-09); only a voice message asks. nil means mode off: a triggering
-	// voice message has no transcription path and is rejected with voice_unsupported.
+	// (files.Transcripts, M3-09); only a voice message asks.
 	Transcripts VoiceModes
 	// Uncorrelated returns ctx without the trace correlation the appender attaches (the span
 	// context of platform/otel), for the append of a released agent.invocation, which carries no
-	// correlation_id (M3-07). nil clears only the request correlation id of kernel/reqmeta.
+	// correlation_id (M3-07).
 	Uncorrelated func(ctx context.Context) context.Context
 	// Sessions are the agent sessions of a thread (agents, M2-12): ForInvocation decides the
-	// session of every operator invocation, AttachOnStart the row a starting run attaches. nil
-	// gives every operator run session_mode new without a row and ignores the reference of
-	// run.start, so test worlds without the sessions keep working; internal/wire always sets it.
+	// session of every operator invocation, AttachOnStart the row a starting run attaches.
 	Sessions agents.Sessions
-	// Costs books the cost reports of finishRun into cost_entries (billing, M2-22). nil makes a
-	// finish with a non-empty costs an internal error, so test worlds without billing keep
-	// working for every other finish; internal/wire always sets it.
+	// Costs books the cost reports of finishRun into cost_entries (billing, M2-22).
 	Costs billing.Costs
 	// ContextMessages reads the windows and messages of the run context (messaging, M2-13);
 	// TriggerHolders answers who has trigger on the channel (authz through kernel/authorize);
 	// RunSessions reads the session row of a run (agents); ContextRows are the run-context reads
-	// of runs. getRunContext answers internal_error without ContextMessages, TriggerHolders or
-	// ContextRows; without RunSessions (a world without the sessions, like Sessions) every operator
-	// run counts as session mode new. internal/wire sets all four and refuses a collaborator that
-	// does not implement its port.
+	// of runs.
 	ContextMessages ContextMessages
 	TriggerHolders  authorize.TriggerHolders
 	RunSessions     agents.RunSessions
 	ContextRows     ContextRepository
 	// ThreadOperators gives a thread the channel's operator when a failed message is triggered
-	// again (chat, retriggerMessage, F-PROJEKT-BEREIT). nil makes such a change an internal error;
-	// internal/wire always sets it.
+	// again (chat, retriggerMessage, F-PROJEKT-BEREIT).
 	ThreadOperators ThreadOperators
-	// Computer are the computer sessions of the module terminal (CU-04, 27 8.4 item 3 and 10.5,
-	// 07 SR13 item 5): the end of a run ends its computer session in the same transaction, and a
-	// run with a session that is not closed takes no follow-up or interaction of another person.
-	// nil means a world without computer use: nothing ends, nothing is held back.
-	Computer ComputerSessions
-
 	// AppDispatches inserts the job runs.app_dispatch with every app command and every interaction
-	// on an app card (M2-25); an app command or interaction without it is an internal error.
+	// on an app card (M2-25).
 	AppDispatches DispatchScheduler
+}
+
+// check refuses a nil collaborator and names the first one by its field.
+func (d Deps) check() error {
+	v := reflect.ValueOf(d)
+	for i := range v.NumField() {
+		f := v.Field(i)
+		if k := f.Kind(); (k == reflect.Interface || k == reflect.Pointer || k == reflect.Func) && f.IsNil() {
+			return fmt.Errorf("runs: New needs Deps.%s", v.Type().Field(i).Name)
+		}
+	}
+	return nil
 }
 
 // VoiceModes is the part of files.Transcripts the acceptance reads (M3-09 design note 12 b): the
@@ -346,47 +326,15 @@ type ChannelThreads interface {
 	ThreadIDsOfChannels(ctx context.Context, channelIDs []ids.ID) ([]ids.ID, error)
 }
 
-// Service implements runs.Runs (the reads), runs.Delivery (M2-08), the lifecycle Open and
-// Transition for the later tickets of this module, the acceptance of messaging.MessagePosted
-// (Acceptor), the job runs.queued_expiry and the source of the gauge bothy.run.active. It is safe
-// for concurrent use.
-type Service struct {
-	cfg Config
-	d   Deps
-	// tokens is the issuer of the delivery tokens, bound in the signing keys step (BindTokens).
-	tokens atomic.Pointer[tokenBox]
-	// commands is the command register of agents (M2-16), bound in the chat step (BindCommands).
-	commands atomic.Pointer[commandBox]
-	// autocomplete is the relay and the registry of open autocomplete requests (M2-17), bound
-	// with the gateway (BindAutocomplete).
-	autocomplete autocompleteState
-	// apps is the dispatcher of the module apps (M2-25), bound once apps exists
-	// (BindAppDispatcher).
-	apps appDispatcherState
-	// publisher relays run.updated (Deps.Publisher or BindPublisher; M2-10).
-	publisher atomic.Pointer[publisherBox]
-	// fu is the follow-up service over Deps.FollowupRows; nil without them (M2-11).
-	fu *Followups
-	// wakes are the wake-ups of stage AR, bound with BindWakes; nil leaves them off (AR-04).
-	wakes atomic.Pointer[wakeBox]
-	// teams holds the team channels once BindTeams ran (FEAT-TEAM-CHANNEL-SERVER).
-	teams atomic.Pointer[teamBox]
-	// computer holds the computer sessions of terminal once BindComputer ran (CU-04).
-	computer atomic.Pointer[computerBox]
-}
-
 // computerBox holds the bound computer sessions.
 type computerBox struct{ c ComputerSessions }
 
 // BindComputer binds the computer sessions of the module terminal (CU-04); the terminal step runs
-// after runs, so internal/wire binds them there. Deps.Computer, when set, wins.
-func (s *Service) BindComputer(c ComputerSessions) { s.computer.Store(&computerBox{c: c}) }
+// after runs, so internal/wire binds them there.
+func (s *core) BindComputer(c ComputerSessions) { s.computer.Store(&computerBox{c: c}) }
 
-// computerSessions returns the computer sessions: Deps.Computer, else the bound ones, else nil.
-func (s *Service) computerSessions() ComputerSessions {
-	if s.d.Computer != nil {
-		return s.d.Computer
-	}
+// computerSessions returns the bound computer sessions, nil before BindComputer.
+func (s *core) computerSessions() ComputerSessions {
 	if b := s.computer.Load(); b != nil {
 		return b.c
 	}
@@ -399,56 +347,14 @@ type publisherBox struct{ p eventlog.EphemeralPublisher }
 // BindPublisher makes p the publisher of run.updated after committed patches (M2-10). The start
 // calls it once the gateway of the process exists, which is built after runs; until then patches
 // are stored and publish nothing (the next patch or getRun heals the box). A nil p is ignored.
-func (s *Service) BindPublisher(p eventlog.EphemeralPublisher) {
+func (s *core) BindPublisher(p eventlog.EphemeralPublisher) {
 	if p != nil {
 		s.publisher.Store(&publisherBox{p: p})
 	}
 }
 
-// Compile-time check: Service is the incoming port.
-var _ runs.Runs = (*Service)(nil)
-
-// New returns the use cases. Errors: a missing collaborator or a limit below 1.
-func New(cfg Config, d Deps) (*Service, error) {
-	if d.Repo == nil || d.UoW == nil || d.Authorizer == nil || d.Events == nil || d.Messages == nil || d.Threads == nil ||
-		d.Channels == nil || d.Agents == nil || d.Cursors == nil {
-		return nil, errors.New("runs: New needs every collaborator")
-	}
-	if err := cfg.check(); err != nil {
-		return nil, err
-	}
-	if d.Clock == nil {
-		d.Clock = clock.System()
-	}
-	if d.Log == nil {
-		d.Log = slog.Default()
-	}
-	if d.Metrics == nil {
-		d.Metrics = noMetrics{}
-	}
-	if d.Errors == nil {
-		d.Errors = noErrors{}
-	}
-	d.Measure = measure.OrNop(d.Measure)
-	if d.Mismatches == nil {
-		d.Mismatches = noMismatches{}
-	}
-	if d.ChannelThreads == nil {
-		d.ChannelThreads, _ = d.Threads.(ChannelThreads)
-	}
-	if d.History == nil {
-		d.History, _ = d.Threads.(HistoryPlaces)
-	}
-	svc := &Service{cfg: cfg, d: d}
-	if d.FollowupRows != nil {
-		svc.fu = &Followups{s: svc, rows: d.FollowupRows}
-	}
-	svc.BindPublisher(d.Publisher)
-	return svc, nil
-}
-
 // now is the clock time in the precision of the columns.
-func (s *Service) now() time.Time { return s.d.Clock.Now().UTC().Truncate(time.Microsecond) }
+func (s *core) now() time.Time { return s.d.Clock.Now().UTC().Truncate(time.Microsecond) }
 
 // caller returns the principal of the request in ctx; anonymous when there is none, which
 // authorize refuses with 401.
@@ -471,8 +377,3 @@ func needUnit(ctx context.Context, what string) error {
 // invisible is the not_found of a missing run or thread, the same value as an invisible one
 // (02 section 9.2).
 func invisible() error { return errs.New(errs.CodeNotFound, "") }
-
-// noErrors counts nothing (Deps.Errors nil).
-type noErrors struct{}
-
-func (noErrors) CountError(context.Context, string) {}

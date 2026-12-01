@@ -78,7 +78,7 @@ type appDispatcherState = atomic.Pointer[appBox]
 // BindAppDispatcher sets the implementation of runs.AppDispatcher (apps/adapters/appdispatch);
 // internal/wire calls it once the module apps exists, which is built after runs. Errors: a nil
 // dispatcher.
-func (s *Service) BindAppDispatcher(d runs.AppDispatcher) error {
+func (s *cards) BindAppDispatcher(d runs.AppDispatcher) error {
 	if d == nil {
 		return errors.New("runs: BindAppDispatcher needs the dispatcher")
 	}
@@ -87,7 +87,7 @@ func (s *Service) BindAppDispatcher(d runs.AppDispatcher) error {
 }
 
 // appDispatcher returns the bound dispatcher or an internal error.
-func (s *Service) appDispatcher() (runs.AppDispatcher, error) {
+func (s *cards) appDispatcher() (runs.AppDispatcher, error) {
 	b := s.apps.Load()
 	if b == nil {
 		return nil, errs.New(errs.CodeInternalError, "runs: an app command or interaction without the app dispatcher")
@@ -96,10 +96,7 @@ func (s *Service) appDispatcher() (runs.AppDispatcher, error) {
 }
 
 // scheduleAppDispatch inserts the job of j in the ambient unit of work.
-func (s *Service) scheduleAppDispatch(ctx context.Context, j DispatchJob) error {
-	if s.d.AppDispatches == nil {
-		return errs.New(errs.CodeInternalError, "runs: an app command or interaction without the job scheduler")
-	}
+func (s *cards) scheduleAppDispatch(ctx context.Context, j DispatchJob) error {
 	return s.d.AppDispatches.ScheduleAppDispatch(ctx, j)
 }
 
@@ -110,7 +107,7 @@ func (s *Service) scheduleAppDispatch(ctx context.Context, j DispatchJob) error 
 // the app answered (09 section 1 point 5: no automatic repetition); an error only for a fault before
 // the request (Post without runs.ErrAfterRequest), and ctx.Err() on shutdown, so a repeated job
 // sends the same webhook-id.
-func (s *Service) DispatchToApp(ctx context.Context, j DispatchJob) error {
+func (s *cards) DispatchToApp(ctx context.Context, j DispatchJob) error {
 	d, err := s.appDispatcher()
 	if err != nil {
 		return err
@@ -168,7 +165,7 @@ func (s *Service) DispatchToApp(ctx context.Context, j DispatchJob) error {
 
 // logApp writes the log line of a dispatch that ended without a request (inactive, denied); the
 // dispatcher logs every request it sends.
-func (s *Service) logApp(ctx context.Context, j DispatchJob, o runs.AppOutcome) {
+func (s *cards) logApp(ctx context.Context, j DispatchJob, o runs.AppOutcome) {
 	s.d.Log.LogAttrs(ctx, slog.LevelWarn, msgAppDispatch, slog.String(keyJobKind, JobKindAppDispatch),
 		slog.String(keyEvent, eventTypeOf(j)), slog.String(keyPrincipalKind, principalKindApp),
 		slog.String(keyOutcome, outcomeNotAnswered), slog.String(keyReason, o.Reason))
@@ -186,7 +183,7 @@ func eventTypeOf(j DispatchJob) string {
 // (AZ-P13): command.invoke with the descriptor of the invocation, or interaction.create at stage
 // deliver, for the person as the principal of the check without a request (R-AZ-29). A command or
 // component that is gone counts as denied.
-func (s *Service) recheckApp(ctx context.Context, j DispatchJob) (bool, error) {
+func (s *cards) recheckApp(ctx context.Context, j DispatchJob) (bool, error) {
 	fctx := authorize.Filter(ctx)
 	person, err := s.recheckPrincipal(ctx, j)
 	if err != nil {
@@ -219,7 +216,7 @@ func (s *Service) recheckApp(ctx context.Context, j DispatchJob) (bool, error) {
 
 // appCommandRecheck builds the descriptor of command.invoke of the job; ok is false for a command
 // that is no longer usable in the channel.
-func (s *Service) appCommandRecheck(ctx context.Context, j DispatchJob) (authorize.Resource, bool, error) {
+func (s *cards) appCommandRecheck(ctx context.Context, j DispatchJob) (authorize.Resource, bool, error) {
 	box := s.commands.Load()
 	if box == nil {
 		return authorize.Resource{}, false, errs.New(errs.CodeInternalError, "runs: the app dispatch without the command register")
@@ -245,7 +242,7 @@ func appCommandResource(c agents.Command, channel, thread ids.ID) authorize.Reso
 
 // appInteractionRecheck builds the descriptor of interaction.create at stage deliver (M2-15 design
 // note 8 c: the state is not checked); ok is false when the component or its card is gone.
-func (s *Service) appInteractionRecheck(ctx context.Context, j DispatchJob) (authorize.Resource, bool, error) {
+func (s *cards) appInteractionRecheck(ctx context.Context, j DispatchJob) (authorize.Resource, bool, error) {
 	ix, found, err := s.d.Components.Interaction(ctx, j.InteractionID)
 	if err != nil || !found {
 		return authorize.Resource{}, false, err
@@ -278,7 +275,7 @@ func appComponentResource(c ComponentRow, thread, author ids.ID, stage string) a
 
 // failInteraction moves the interaction of an interaction job from received or dispatched to
 // failed (compare-and-swap); a command job stores nothing.
-func (s *Service) failInteraction(ctx context.Context, j DispatchJob) error {
+func (s *cards) failInteraction(ctx context.Context, j DispatchJob) error {
 	if j.Kind != AppDispatchInteraction {
 		return nil
 	}
@@ -297,7 +294,7 @@ func (s *Service) failInteraction(ctx context.Context, j DispatchJob) error {
 
 // markDispatched is step 3 of design note 8: received -> dispatched; a dispatched interaction (a
 // rerun) continues; any final state ends the job without a request (proceed false).
-func (s *Service) markDispatched(ctx context.Context, id ids.ID) (bool, error) {
+func (s *cards) markDispatched(ctx context.Context, id ids.ID) (bool, error) {
 	proceed := false
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		cur, found, err := s.d.Components.LockInteraction(ctx, id)
@@ -320,7 +317,7 @@ func (s *Service) markDispatched(ctx context.Context, id ids.ID) (bool, error) {
 
 // settleInteraction is step 5 of design note 8: the state of the outcome as a compare-and-swap
 // from dispatched in a short unit of its own; a state respondToInteraction set meanwhile stays.
-func (s *Service) settleInteraction(ctx context.Context, id ids.ID, o runs.AppOutcome) error {
+func (s *cards) settleInteraction(ctx context.Context, id ids.ID, o runs.AppOutcome) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		cur, found, err := s.d.Components.LockInteraction(ctx, id)
 		if err != nil || !found {
@@ -339,7 +336,7 @@ func (s *Service) settleInteraction(ctx context.Context, id ids.ID, o runs.AppOu
 // without a request (R-AZ-29); an agent or app that ran an app command (design note 5 g) as itself
 // without a credential, so its status, installation and grants of this moment decide. The kind
 // comes from the directory; an unknown principal is checked as a person, which authz refuses.
-func (s *Service) recheckPrincipal(ctx context.Context, j DispatchJob) (actor.Actor, error) {
+func (s *cards) recheckPrincipal(ctx context.Context, j DispatchJob) (actor.Actor, error) {
 	refs, err := s.d.Messages.PrincipalRefs(ctx, []ids.ID{j.PersonID})
 	if err != nil {
 		return actor.Actor{}, err

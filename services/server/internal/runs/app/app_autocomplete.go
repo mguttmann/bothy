@@ -25,7 +25,7 @@ import (
 // once. The gateway way hands the request to one live connection of the app (M2-17 relay, empty
 // token); an inactive app gets an empty list at once. The use case holds no transaction, so the
 // request may run inside the person's request (02 section 8.5 concerns transactions).
-func (s *Service) askApp(ctx context.Context, b *autocompleteBox, c agents.Command, q runs.AutocompleteQuery, space, target ids.ID) (
+func (s *cards) askApp(ctx context.Context, b *autocompleteBox, c agents.Command, q runs.AutocompleteQuery, space, target ids.ID) (
 	runs.AutocompleteResult, error) {
 	d, err := s.appDispatcher()
 	if err != nil {

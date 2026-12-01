@@ -38,15 +38,12 @@ type renewResult struct {
 // the run, is audited and answers 403 agent_invocation_denied after the commit), step 5 issues a
 // fresh token and replaces invocation_jti through the repository function of the delivery. No
 // event and no audit entry on success (Audit denials).
-func (s *Service) RenewToken(ctx context.Context, cmd runs.RenewToken) (runs.TokenGrant, error) {
+func (s *delivery) RenewToken(ctx context.Context, cmd runs.RenewToken) (runs.TokenGrant, error) {
 	v, err := s.verifier()
 	if err != nil {
 		return runs.TokenGrant{}, err
 	}
 	box := s.tokens.Load()
-	if s.d.Versions == nil || s.d.Audit == nil {
-		return runs.TokenGrant{}, errs.New(errs.CodeInternalError, "runs: the renewal has no versions or audit")
-	}
 	a := caller(ctx)
 	var res renewResult
 	err = s.d.UoW.Do(ctx, func(ctx context.Context) error {
@@ -58,7 +55,7 @@ func (s *Service) RenewToken(ctx context.Context, cmd runs.RenewToken) (runs.Tok
 		return runs.TokenGrant{}, err
 	}
 	if res.committed != nil {
-		s.telemetry().Denied(context.WithoutCancel(ctx), res.handle, res.reason)
+		s.d.Telemetry.Denied(context.WithoutCancel(ctx), res.handle, res.reason)
 		s.measureDenied(res.channel, res.agent)
 		return runs.TokenGrant{}, res.committed
 	}
@@ -66,7 +63,7 @@ func (s *Service) RenewToken(ctx context.Context, cmd runs.RenewToken) (runs.Tok
 }
 
 // renewTx is RenewToken inside its unit of work.
-func (s *Service) renewTx(ctx context.Context, a actor.Actor, cmd runs.RenewToken, v TokenVerifier, issuer TokenIssuer) (renewResult, error) {
+func (s *delivery) renewTx(ctx context.Context, a actor.Actor, cmd runs.RenewToken, v TokenVerifier, issuer TokenIssuer) (renewResult, error) {
 	row, found, err := s.d.Repo.LockRun(ctx, cmd.RunID)
 	if err != nil {
 		return renewResult{}, err
@@ -75,7 +72,7 @@ func (s *Service) renewTx(ctx context.Context, a actor.Actor, cmd runs.RenewToke
 	var c tokenClaims
 	if found {
 		var ok bool
-		if c, ok, err = s.verifyToken(ctx, a, cmd.Token, row.ID, v); err != nil {
+		if c, ok, err = s.life.verifyToken(ctx, a, cmd.Token, row.ID, v); err != nil {
 			return renewResult{}, err
 		}
 		if ok {
@@ -101,7 +98,7 @@ func (s *Service) renewTx(ctx context.Context, a actor.Actor, cmd runs.RenewToke
 }
 
 // renewChecked runs steps 4 and 5 for a current token of row.
-func (s *Service) renewChecked(ctx context.Context, row RunRow, c tokenClaims, wasCurrent bool, issuer TokenIssuer) (renewResult, error) {
+func (s *delivery) renewChecked(ctx context.Context, row RunRow, c tokenClaims, wasCurrent bool, issuer TokenIssuer) (renewResult, error) {
 	in, err := renewalInput(row, c.claims)
 	if err != nil {
 		return renewResult{}, err
@@ -173,10 +170,10 @@ func (s *Service) renewChecked(ctx context.Context, row RunRow, c tokenClaims, w
 // refuseRenewal applies a denial of step 4 (design note 4 d): the run fails with the reason the
 // delivery check maps (AZ-M51), the denial is audited as at delivery, and 403
 // agent_invocation_denied with that reason follows after the commit (ruling D-M2-09-8).
-func (s *Service) refuseRenewal(ctx context.Context, row RunRow, channel ids.ID, eventType string, tr deliveryTrigger, authzReason string,
+func (s *delivery) refuseRenewal(ctx context.Context, row RunRow, channel ids.ID, eventType string, tr deliveryTrigger, authzReason string,
 	agentActive bool, handle string) (renewResult, error) {
 	reason := token.DeliveryReason(authzReason, agentActive)
-	if _, err := s.endRun(ctx, row, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{}); err != nil {
+	if _, err := s.life.endRun(ctx, row, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{}); err != nil {
 		return renewResult{}, err
 	}
 	if err := s.auditDenial(ctx, tr.person, authzReason, row.ThreadID, auditing.Attrs{

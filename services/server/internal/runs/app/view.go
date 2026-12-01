@@ -171,7 +171,7 @@ func encode(v any) ([]byte, error) {
 // section 11.3 point 1): resource run with runs.version, receive action run.read, no audience,
 // the payload with the triggering message and the trigger state this change set (absent when it
 // set none).
-func (s *Service) emitStateChanged(ctx context.Context, spaceID ids.ID, sum runs.RunSummary, triggering ids.ID, trig trigger.State) error {
+func (s *core) emitStateChanged(ctx context.Context, spaceID ids.ID, sum runs.RunSummary, triggering ids.ID, trig trigger.State) error {
 	p, truncated, err := s.stateChangedPayload(stateChangedJSON{Run: summaryBody(sum), TriggeringMessageID: optionalID(triggering),
 		TriggerState: string(trig)})
 	if err != nil {
@@ -191,7 +191,7 @@ func (s *Service) emitStateChanged(ctx context.Context, spaceID ids.ID, sum runs
 // with getRun. A stored text is within run.status_line_max_chars and run.summary_max_chars, so
 // only a row from before these limits, or a bound set below what they need, takes the reduced
 // form. No transition fails because of the length of a text (AUD-srv-runs-01).
-func (s *Service) stateChangedPayload(body stateChangedJSON) ([]byte, bool, error) {
+func (s *core) stateChangedPayload(body stateChangedJSON) ([]byte, bool, error) {
 	p, err := encode(body)
 	if err != nil || len(p) < s.cfg.EventPayloadMaxBytes {
 		return p, false, err

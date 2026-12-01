@@ -259,8 +259,8 @@ func TestListHistory_Permissions(t *testing.T) {
 	}
 }
 
-// TestListHistory_NoChatSource: without a chat source the entries carry no chat; without the
-// places the list is an internal error, never an unfiltered read.
+// TestListHistory_NoChatSource: a chat source that names no chat leaves the entries without a
+// chat; the places are a required collaborator (TestNew_RefusesEveryMissingCollaborator).
 func TestListHistory_NoChatSource(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -276,13 +276,5 @@ func TestListHistory_NoChatSource(t *testing.T) {
 	page, err := w.svc.ListHistory(w.asAlex(), runs.HistoryQuery{})
 	if err != nil || len(page.Items) != 1 || page.Items[0].Chat != nil {
 		t.Fatalf("page %+v %v", page, err)
-	}
-	d.History = nil
-	bare, err := app.New(w.config(), d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := bare.ListHistory(w.asAlex(), runs.HistoryQuery{}); errs.KindOf(err) != errs.KindInternal {
-		t.Fatalf("without places %v", err)
 	}
 }

@@ -25,7 +25,7 @@ type appTarget struct {
 
 // appCommandPlace checks the thread of the request against the channel before authorize (a given
 // thread_id must belong to the channel, else 404) and returns the target of design note 5 b.
-func (s *Service) appCommandPlace(ctx context.Context, channel, thread ids.ID) (appTarget, error) {
+func (s *cards) appCommandPlace(ctx context.Context, channel, thread ids.ID) (appTarget, error) {
 	ch, err := s.d.Channels.TriggerChannel(ctx, channel)
 	if errs.KindOf(err) == errs.KindNotFound {
 		return appTarget{}, invisible()
@@ -50,7 +50,7 @@ func (s *Service) appCommandPlace(ctx context.Context, channel, thread ids.ID) (
 // request mode with the app-owner guard (never agent.invoke, R-AZ-18), the option values, then
 // command.invoked with the app as audience and the job runs.app_dispatch. No run, no token, no
 // trigger state; control is passed through unchanged.
-func (s *Service) invokeAppCommand(ctx context.Context, c agents.Command, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
+func (s *cards) invokeAppCommand(ctx context.Context, c agents.Command, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
 	tg, err := s.appCommandPlace(ctx, cmd.ChannelID, cmd.ThreadID)
 	if err != nil {
 		return runs.CommandInvocation{}, err

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
@@ -43,10 +42,7 @@ const (
 // A failure of one run (or of the heartbeat read of a page) does not stop the others: the marking
 // runs without the verdicts, every step is tried, and the job returns all failures joined, so
 // River retries it (issue 1047). Errors: those of the database and the agents port.
-func (s *Service) StallCheck(ctx context.Context) error {
-	if s.d.Heartbeats == nil {
-		return errs.New(errs.CodeInternalError, "runs: the stall check has no heartbeat reader")
-	}
+func (s *runLifecycle) StallCheck(ctx context.Context) error {
 	// The reconciliation runs the use cases of the jobs with the context of a job, without an actor
 	// (runs.wake_due writes its notes as the agent); the checks of the started runs run anonymous.
 	job := ctx
@@ -71,7 +67,7 @@ func (s *Service) StallCheck(ctx context.Context) error {
 
 // checkStarted applies the verdicts, the stall marking and the overdue cancel requests to one page
 // of started active runs and returns the failures, each naming its run.
-func (s *Service) checkStarted(ctx context.Context, rows []StallCandidate) []error {
+func (s *runLifecycle) checkStarted(ctx context.Context, rows []StallCandidate) []error {
 	failed := s.endOrphans(ctx, rows)
 	for _, r := range rows {
 		if !s.stalled(r.State, r.StallWarnedAt, r.LastProgressAt, s.now()) {
@@ -94,7 +90,7 @@ func (s *Service) checkStarted(ctx context.Context, rows []StallCandidate) []err
 
 // endOrphans fails the interrupted and stale runs of one page; a failed heartbeat read skips them
 // all. It returns the failures.
-func (s *Service) endOrphans(ctx context.Context, rows []StallCandidate) []error {
+func (s *runLifecycle) endOrphans(ctx context.Context, rows []StallCandidate) []error {
 	agentIDs := make([]ids.ID, 0, len(rows))
 	for _, r := range rows {
 		agentIDs = append(agentIDs, r.AgentID)
@@ -124,7 +120,7 @@ func (s *Service) endOrphans(ctx context.Context, rows []StallCandidate) []error
 // locks and decides again, so a job that runs at the same time changes nothing twice. ctx is the
 // context of the job, without an actor, as the jobs run. It returns the failures, each naming its
 // run or wake-up.
-func (s *Service) reconcile(ctx context.Context) []error {
+func (s *runLifecycle) reconcile(ctx context.Context) []error {
 	var failed []error
 	now := s.now()
 	queued, err := s.d.Repo.OverdueQueuedRuns(ctx, OverdueQueued{ExpiredBefore: now.Add(-s.cfg.QueuedMaxAge), Now: now,
@@ -133,7 +129,7 @@ func (s *Service) reconcile(ctx context.Context) []error {
 		failed = append(failed, err)
 	}
 	for _, id := range queued {
-		for _, step := range []func(context.Context, ids.ID) error{s.cancelTimeoutIfDue, s.ExpireQueued, s.InvocationHoldTimeout} {
+		for _, step := range []func(context.Context, ids.ID) error{s.cancelTimeoutIfDue, s.dlv.ExpireQueued, s.acc.InvocationHoldTimeout} {
 			if err := step(ctx, id); err != nil {
 				failed = append(failed, runFailure(id, err))
 			}
@@ -144,7 +140,7 @@ func (s *Service) reconcile(ctx context.Context) []error {
 
 // reconcileWakes runs runs.wake_due for the overdue and the due wake-ups; nothing without bound
 // wake-ups. It returns the failures.
-func (s *Service) reconcileWakes(ctx context.Context, now time.Time) []error {
+func (s *runLifecycle) reconcileWakes(ctx context.Context, now time.Time) []error {
 	b := s.wakes.Load()
 	if b == nil {
 		return nil
@@ -157,7 +153,7 @@ func (s *Service) reconcileWakes(ctx context.Context, now time.Time) []error {
 			continue
 		}
 		for _, id := range wakes {
-			if err := s.WakeDue(ctx, id, time.Time{}); err != nil {
+			if err := s.wk.WakeDue(ctx, id, time.Time{}); err != nil {
 				failed = append(failed, fmt.Errorf("runs: wake-up %s: %w", id, err))
 			}
 		}
@@ -171,7 +167,7 @@ func runFailure(id ids.ID, err error) error { return fmt.Errorf("runs: run %s: %
 // stalled reports a run of 09 5.5 row "No progress" at now: running, a last_progress_at older
 // than run.stall_after and no stall notice. A run without last_progress_at (started before the
 // column existed, ruling D-M2-51-2) is never stalled.
-func (s *Service) stalled(state lifecycle.State, warnedAt, progressAt, now time.Time) bool {
+func (s *runLifecycle) stalled(state lifecycle.State, warnedAt, progressAt, now time.Time) bool {
 	return state == lifecycle.StateRunning && warnedAt.IsZero() && !progressAt.IsZero() &&
 		progressAt.Before(now.Add(-s.cfg.StallAfter))
 }
@@ -180,7 +176,7 @@ func (s *Service) stalled(state lifecycle.State, warnedAt, progressAt, now time.
 // locked and must still be at r.Version and stalled (compare-and-swap), so a patch, a start or an
 // end stored in between wins and the run is skipped. After the commit run.updated carries
 // add /stall_warned_at from r.Version to the new version (04 11.3 item 7).
-func (s *Service) markStalled(ctx context.Context, r StallCandidate) error {
+func (s *runLifecycle) markStalled(ctx context.Context, r StallCandidate) error {
 	var event *eventlog.EphemeralEvent
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		event = nil
@@ -223,7 +219,7 @@ func (s *Service) markStalled(ctx context.Context, r StallCandidate) error {
 }
 
 // heartbeatsOf reads the persisted heartbeat of every agent of agentIDs (each once).
-func (s *Service) heartbeatsOf(ctx context.Context, agentIDs []ids.ID) (map[ids.ID]lifecycle.HeartbeatState, error) {
+func (s *runLifecycle) heartbeatsOf(ctx context.Context, agentIDs []ids.ID) (map[ids.ID]lifecycle.HeartbeatState, error) {
 	slices.SortFunc(agentIDs, func(a, b ids.ID) int { return bytes.Compare(a[:], b[:]) })
 	agentIDs = slices.Compact(agentIDs)
 	states, err := s.d.Heartbeats.HeartbeatStates(ctx, agentIDs)
@@ -240,7 +236,7 @@ func (s *Service) heartbeatsOf(ctx context.Context, agentIDs []ids.ID) (map[ids.
 // endOrphan fails one run found orphaned in its own unit of work: the row is locked, the
 // persisted heartbeat of its agent read again and the verdict decided again on both, so a start,
 // an end or a heartbeat of the adapter stored in between wins.
-func (s *Service) endOrphan(ctx context.Context, id ids.ID, w lifecycle.OrphanWindows) error {
+func (s *runLifecycle) endOrphan(ctx context.Context, id ids.ID, w lifecycle.OrphanWindows) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		row, found, err := s.d.Repo.LockRun(ctx, id)
 		if err != nil || !found {

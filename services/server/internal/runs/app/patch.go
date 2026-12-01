@@ -65,7 +65,7 @@ type patchOutcome struct {
 // bothy.run.steps counted.
 //
 // Errors: see runs.Lifecycle.Patch.
-func (s *Service) Patch(ctx context.Context, in runs.PatchRun) (runs.PatchResult, error) {
+func (s *runLifecycle) Patch(ctx context.Context, in runs.PatchRun) (runs.PatchResult, error) {
 	a := caller(ctx)
 	row, found, err := s.d.Repo.Run(ctx, in.RunID)
 	if err != nil {
@@ -100,7 +100,7 @@ func (s *Service) Patch(ctx context.Context, in runs.PatchRun) (runs.PatchResult
 }
 
 // patchLocked runs steps c to g of design note 1 inside the unit of work of ctx.
-func (s *Service) patchLocked(ctx context.Context, a actor.Actor, in runs.PatchRun, ops []patch.Op) (patchOutcome, error) {
+func (s *runLifecycle) patchLocked(ctx context.Context, a actor.Actor, in runs.PatchRun, ops []patch.Op) (patchOutcome, error) {
 	row, found, err := s.d.Repo.LockRun(ctx, in.RunID)
 	if err != nil {
 		return patchOutcome{}, err
@@ -165,19 +165,19 @@ func (s *Service) patchLocked(ctx context.Context, a actor.Actor, in runs.PatchR
 // idle flag once per input in the counts of the run's thread and person (09 5.8.6, AR-04), in the
 // unit of the patch and after the run row (03 6.3). capReached is the answer's
 // autonomy_cap_reached.
-func (s *Service) writePatch(ctx context.Context, row RunRow, ch patch.Change, ops []patch.Op, now time.Time) (RunRow, bool, error) {
+func (s *runLifecycle) writePatch(ctx context.Context, row RunRow, ch patch.Change, ops []patch.Op, now time.Time) (RunRow, bool, error) {
 	stored, err := s.d.Repo.WritePatch(ctx, PatchWrite{ID: row.ID, Change: ch, At: now})
 	if err != nil || !slices.ContainsFunc(ops, func(o patch.Op) bool { return o.Target == patch.TargetAutonomyLast }) {
 		return stored, false, err
 	}
-	capReached, err := s.idleReport(ctx, row, row.Metrics, stored.Metrics)
+	capReached, err := s.wk.idleReport(ctx, row, row.Metrics, stored.Metrics)
 	return stored, capReached, err
 }
 
 // updatedPayload builds the payload of run.updated from the normalized ops; when its encoded form
 // reaches sync.event_payload_max_bytes it goes without ops and with Truncated, and the gateway
 // sends the whole document instead (04 section 2.2 rule 2).
-func (s *Service) updatedPayload(row RunRow, base, version int64, norm []patch.NormOp) runs.RunUpdated {
+func (s *runLifecycle) updatedPayload(row RunRow, base, version int64, norm []patch.NormOp) runs.RunUpdated {
 	payload := runs.RunUpdated{RunID: row.ID, ThreadID: row.ThreadID, BaseVersion: base, Version: version,
 		Ops: make([]runs.PatchOp, 0, len(norm))}
 	for _, o := range norm {
@@ -192,7 +192,7 @@ func (s *Service) updatedPayload(row RunRow, base, version int64, norm []patch.N
 // patchState reads the locked state a patch applies to: the run columns, the steps only when an
 // op names a step (without their details, apart from the summary step's), and the states of the
 // follow-ups the ops name.
-func (s *Service) patchState(ctx context.Context, row RunRow, ops []patch.Op) (patch.DocumentState, error) {
+func (s *runLifecycle) patchState(ctx context.Context, row RunRow, ops []patch.Op) (patch.DocumentState, error) {
 	st := patch.DocumentState{
 		StatusLine: row.StatusLine, LastTextExcerpt: row.LastTextExcerpt, Model: row.Model,
 		Metrics: jsonObject(row.Metrics), Plan: jsonObject(row.Plan),
@@ -236,11 +236,11 @@ func (s *Service) patchState(ctx context.Context, row RunRow, ops []patch.Op) (p
 // the own measurement and counts the steps the adapter added; all of it happens only for a
 // committed patch. A publish error is logged with the run id and never reaches the adapter: the
 // patch is stored, and the next patch or a getRun heals the box (ADR 0025, Consequences).
-func (s *Service) afterPatch(ctx context.Context, out patchOutcome) {
+func (s *runLifecycle) afterPatch(ctx context.Context, out patchOutcome) {
 	ctx = context.WithoutCancel(ctx)
 	s.publishUpdated(ctx, out.event)
 	s.measureToolCalls(out.channel, out.agentID, out.toolCalls)
-	if len(out.added) == 0 || s.d.Steps == nil {
+	if len(out.added) == 0 {
 		return
 	}
 	handle, err := s.handleOf(ctx, out.agentID)
@@ -253,19 +253,13 @@ func (s *Service) afterPatch(ctx context.Context, out patchOutcome) {
 }
 
 // limits returns the limits of the patch rules from the configuration.
-func (s *Service) limits() patch.Limits {
+func (s *runLifecycle) limits() patch.Limits {
 	return patch.Limits{ExcerptMaxChars: s.cfg.ExcerptMaxChars, StatusLineMaxChars: s.cfg.StatusLineMaxChars,
 		StepDetailMaxBytes: s.cfg.StepDetailMaxBytes, MaxStepsPersisted: s.cfg.MaxStepsPersisted}
 }
 
-// followups returns the follow-up port of a patch: the Followups service, or noFollowups without
-// a follow-up repository.
-func (s *Service) followups() FollowupStates {
-	if s.fu != nil {
-		return s.fu
-	}
-	return noFollowups{}
-}
+// followups returns the follow-up port of a patch, the Followups service.
+func (s *runLifecycle) followups() FollowupStates { return s.fu }
 
 // jsonObject returns raw, or the empty object for an empty column value.
 func jsonObject(raw []byte) []byte {
@@ -284,7 +278,7 @@ type StepMetrics interface {
 // publishUpdated publishes one run.updated after its commit. A publish error is logged with the
 // run id and goes no further: the change is stored, and the next patch or a getRun heals the box
 // (ADR 0025, Consequences).
-func (s *Service) publishUpdated(ctx context.Context, event eventlog.EphemeralEvent) {
+func (s *runLifecycle) publishUpdated(ctx context.Context, event eventlog.EphemeralEvent) {
 	ctx = context.WithoutCancel(ctx)
 	if box := s.publisher.Load(); box != nil {
 		if err := box.p.PublishEphemeral(ctx, event); err != nil {

@@ -19,10 +19,7 @@ import (
 // A service without components does nothing.
 //
 // Errors: internal outside a unit of work; the errors of the database and of messaging.
-func (s *Service) DisableRunComponents(ctx context.Context, runID ids.ID) error {
-	if s.d.Components == nil {
-		return nil
-	}
+func (s *cards) DisableRunComponents(ctx context.Context, runID ids.ID) error {
 	if err := needUnit(ctx, "DisableRunComponents"); err != nil {
 		return err
 	}
@@ -54,7 +51,7 @@ func (s *Service) DisableRunComponents(ctx context.Context, runID ids.ID) error 
 
 // lockLiveCard locks the card message (Messages.LockCard) and reports whether it still exists and
 // is not deleted.
-func (s *Service) lockLiveCard(ctx context.Context, card ids.ID) (bool, error) {
+func (s *cards) lockLiveCard(ctx context.Context, card ids.ID) (bool, error) {
 	facts, err := s.d.Cards.LockCard(ctx, card)
 	if errs.KindOf(err) == errs.KindNotFound {
 		return false, nil
@@ -67,7 +64,7 @@ func (s *Service) lockLiveCard(ctx context.Context, card ids.ID) (bool, error) {
 
 // changeStates writes state to every locked component of list on card with version + 1 and, when
 // any changed, announces the change once through messaging (message.updated).
-func (s *Service) changeStates(ctx context.Context, card ids.ID, list []ComponentRow, state string) error {
+func (s *cards) changeStates(ctx context.Context, card ids.ID, list []ComponentRow, state string) error {
 	for _, c := range list {
 		if _, err := s.d.Components.SetComponent(ctx, ComponentWrite{
 			ID: c.ID, State: state, Definition: c.Definition, UsedBy: c.UsedBy, UsedAt: c.UsedAt,
@@ -89,10 +86,7 @@ func (s *Service) changeStates(ctx context.Context, card ids.ID, list []Componen
 // cover it (04 2.2 rule 5). A scheduled expiry job then finds nothing.
 //
 // Errors: those of the database, which roll the deletion back.
-func (s *Service) deleteComponentsOf(ctx context.Context, messageID ids.ID) error {
-	if s.d.Components == nil {
-		return nil
-	}
+func (s *cards) deleteComponentsOf(ctx context.Context, messageID ids.ID) error {
 	_, err := s.d.Components.DeleteComponentsOfMessage(ctx, messageID)
 	return err
 }
@@ -105,10 +99,7 @@ func (s *Service) deleteComponentsOf(ctx context.Context, messageID ids.ID) erro
 // treats a passed expires_at as expired.
 //
 // Errors: those of the database, messaging and the scheduler.
-func (s *Service) ExpireComponents(ctx context.Context, messageID ids.ID) error {
-	if s.d.Components == nil {
-		return nil
-	}
+func (s *cards) ExpireComponents(ctx context.Context, messageID ids.ID) error {
 	if err := s.componentsReady(); err != nil {
 		return err
 	}

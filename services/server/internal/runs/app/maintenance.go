@@ -13,6 +13,6 @@ import (
 var _ runs.RunningRuns = (*Service)(nil)
 
 // Running implements runs.RunningRuns over one indexed read (M7-08).
-func (s *Service) Running(ctx context.Context, agentID ids.ID) ([]runs.RunningRun, error) {
+func (s *reads) Running(ctx context.Context, agentID ids.ID) ([]runs.RunningRun, error) {
 	return s.d.Repo.RunningOfAgent(ctx, agentID)
 }

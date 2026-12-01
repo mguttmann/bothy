@@ -9,7 +9,6 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/billing"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 )
 
 // OnCostsReconciled is the in-transaction subscriber of billing.CostsReconciled (02 section 4.3;
@@ -28,7 +27,7 @@ func (a *Acceptor) OnCostsReconciled(ctx context.Context, ev billing.CostsReconc
 }
 
 // onCostsReconciled is OnCostsReconciled with the bound use cases.
-func (s *Service) onCostsReconciled(ctx context.Context, ev billing.CostsReconciled) error {
+func (s *acceptance) onCostsReconciled(ctx context.Context, ev billing.CostsReconciled) error {
 	if err := needUnit(ctx, "OnCostsReconciled"); err != nil {
 		return err
 	}
@@ -41,9 +40,6 @@ func (s *Service) onCostsReconciled(ctx context.Context, ev billing.CostsReconci
 	}
 	if len(ev.Sessions) == 0 {
 		return nil
-	}
-	if s.d.Sessions == nil {
-		return errs.New(errs.CodeInternalError, "runs: reconciled session totals without the sessions of agents")
 	}
 	out := make([]agents.SessionCostTotal, len(ev.Sessions))
 	for i, t := range ev.Sessions {

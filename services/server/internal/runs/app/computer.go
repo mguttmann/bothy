@@ -31,7 +31,7 @@ type ComputerRunFacts struct {
 // Example:
 //
 //	f, found, err := runsSvc.ComputerFacts(ctx, runID)
-func (s *Service) ComputerFacts(ctx context.Context, runID ids.ID) (ComputerRunFacts, bool, error) {
+func (s *runLifecycle) ComputerFacts(ctx context.Context, runID ids.ID) (ComputerRunFacts, bool, error) {
 	row, found, err := s.d.Repo.Run(ctx, runID)
 	if err != nil || !found {
 		return ComputerRunFacts{}, found, err

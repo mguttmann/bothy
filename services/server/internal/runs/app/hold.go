@@ -38,9 +38,9 @@ const msgHoldTimeout = "runs: the hold window (file.invocation_hold_max or voice
 //
 // Errors: those of Open (among them *ActiveRunExistsError, nothing written), of files, of the
 // scheduler and of the appender.
-func (s *Service) invokeOrHold(ctx context.Context, cmd OpenCmd, mayHold bool) (runs.RunSummary, error) {
+func (s *acceptance) invokeOrHold(ctx context.Context, cmd OpenCmd, mayHold bool) (runs.RunSummary, error) {
 	reason := files.PendingNone
-	if mayHold && s.d.Files != nil && !cmd.TriggeringMessageID.IsZero() {
+	if mayHold && !cmd.TriggeringMessageID.IsZero() {
 		// The attachments were bound earlier in this unit of work and their file rows are locked
 		// by it, or the message is older (the follow-on run); either way the answer is current.
 		var err error
@@ -50,7 +50,7 @@ func (s *Service) invokeOrHold(ctx context.Context, cmd OpenCmd, mayHold bool) (
 	}
 	window := lifecycle.HoldWindow(reason == files.PendingTranscript, s.cfg.InvocationHoldMax, s.cfg.TranscriptHoldMax)
 	cmd.InvocationHeldUntil = lifecycle.HoldUntil(s.now(), reason != files.PendingNone, window)
-	sum, err := s.Open(ctx, cmd)
+	sum, err := s.life.Open(ctx, cmd)
 	if err != nil {
 		return runs.RunSummary{}, err
 	}
@@ -62,10 +62,7 @@ func (s *Service) invokeOrHold(ctx context.Context, cmd OpenCmd, mayHold bool) (
 
 // scheduleHold inserts runs.invocation_hold_timeout for the run at the release time at; without a
 // scheduler nothing is inserted (Deps.Holds).
-func (s *Service) scheduleHold(ctx context.Context, runID ids.ID, at time.Time) error {
-	if s.d.Holds == nil {
-		return nil
-	}
+func (s *acceptance) scheduleHold(ctx context.Context, runID ids.ID, at time.Time) error {
 	return s.d.Holds.ScheduleInvocationHoldTimeout(ctx, runID, at)
 }
 
@@ -90,7 +87,7 @@ func (s *Service) scheduleHold(ctx context.Context, runID ids.ID, at time.Time) 
 // Example:
 //
 //	err := uow.Do(ctx, func(ctx context.Context) error { return svc.ReleaseInvocation(ctx, runID, lifecycle.ReleaseTimeout) })
-func (s *Service) ReleaseInvocation(ctx context.Context, runID ids.ID, cause lifecycle.ReleaseCause) error {
+func (s *acceptance) ReleaseInvocation(ctx context.Context, runID ids.ID, cause lifecycle.ReleaseCause) error {
 	if err := needUnit(ctx, "ReleaseInvocation"); err != nil {
 		return err
 	}
@@ -99,7 +96,7 @@ func (s *Service) ReleaseInvocation(ctx context.Context, runID ids.ID, cause lif
 		return err
 	}
 	pending := false
-	if cause == lifecycle.ReleaseFinal && lifecycle.ReleaseVerdict(row.State, row.InvocationHeldUntil, cause, false) && s.d.Files != nil {
+	if cause == lifecycle.ReleaseFinal && lifecycle.ReleaseVerdict(row.State, row.InvocationHeldUntil, cause, false) {
 		reason, err := s.d.Files.Pending(ctx, row.TriggeringMessageID)
 		if err != nil {
 			return err
@@ -138,11 +135,11 @@ func (s *Service) ReleaseInvocation(ctx context.Context, runID ids.ID, cause lif
 // invocation_held of before (09 5.2.1). Like the released agent.invocation the event has no
 // actor and no correlation: the release is the server's, not the act of whoever finalized the
 // file.
-func (s *Service) releasedReason(ctx context.Context, before, after RunRow) error {
+func (s *acceptance) releasedReason(ctx context.Context, before, after RunRow) error {
 	if before.StateReason == after.StateReason {
 		return nil
 	}
-	return s.emitReasonChanged(actor.WithActor(s.uncorrelated(ctx), actor.Anonymous()), after)
+	return s.life.emitReasonChanged(actor.WithActor(s.uncorrelated(ctx), actor.Anonymous()), after)
 }
 
 // InvocationHoldTimeout is the use case of the job runs.invocation_hold_timeout (M3-07 design note
@@ -150,7 +147,7 @@ func (s *Service) releasedReason(ctx context.Context, before, after RunRow) erro
 // the stored release time (clock skew between nodes) the job is scheduled again at that time;
 // otherwise ReleaseInvocation with ReleaseTimeout. Repeated execution has no second effect.
 // Errors: those of the database and the scheduler, which make River retry the job.
-func (s *Service) InvocationHoldTimeout(ctx context.Context, runID ids.ID) error {
+func (s *acceptance) InvocationHoldTimeout(ctx context.Context, runID ids.ID) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		row, found, err := s.d.Repo.LockRun(ctx, runID)
 		if err != nil || !found || row.State != lifecycle.StateQueued || row.InvocationHeldUntil.IsZero() {
@@ -167,19 +164,19 @@ func (s *Service) InvocationHoldTimeout(ctx context.Context, runID ids.ID) error
 // runs, M3-07 design note 13 a). It runs in the finalizing unit of work, so the final state of the
 // file, its file.updated and a released agent.invocation commit together: for a file attached to
 // a message, the queued held runs of that message are locked in ascending id and each gets
-// ReleaseInvocation with ReleaseFinal. An unattached file, an unbound acceptor and a service
-// without files do nothing. Errors: those of the database, files and the appender, which veto the
+// ReleaseInvocation with ReleaseFinal. An unattached file and an unbound acceptor do nothing.
+// Errors: those of the database, files and the appender, which veto the
 // unit of work.
 func (a *Acceptor) OnFileFinalized(ctx context.Context, ev files.FileFinalized) error {
 	s := a.svc.Load()
-	if s == nil || s.d.Files == nil {
+	if s == nil {
 		return nil
 	}
 	return s.onFileFinalized(ctx, ev)
 }
 
 // onFileFinalized is OnFileFinalized with the bound use cases.
-func (s *Service) onFileFinalized(ctx context.Context, ev files.FileFinalized) error {
+func (s *acceptance) onFileFinalized(ctx context.Context, ev files.FileFinalized) error {
 	ref, ok, err := s.d.Files.MessageOf(ctx, ev.FileID)
 	if err != nil || !ok {
 		return err
@@ -201,7 +198,7 @@ func (s *Service) onFileFinalized(ctx context.Context, ev files.FileFinalized) e
 // is false, which vetoes the unit of work of the message, so neither message nor attachment rows
 // stay; a missing key allows. The adapter half (heartbeat capabilities.files_out) is not
 // evaluated here.
-func (s *Service) checkFilesOut(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *acceptance) checkFilesOut(ctx context.Context, ev messaging.MessagePosted) error {
 	if ev.Origin != originAgent || !ev.HasAttachments {
 		return nil
 	}
@@ -217,10 +214,6 @@ func (s *Service) checkFilesOut(ctx context.Context, ev messaging.MessagePosted)
 
 // uncorrelated returns ctx without the correlation the appender attaches: the request correlation
 // id of kernel/reqmeta and, through Deps.Uncorrelated, the trace span of platform/otel.
-func (s *Service) uncorrelated(ctx context.Context) context.Context {
-	ctx = reqmeta.WithCorrelationID(ctx, "")
-	if s.d.Uncorrelated != nil {
-		ctx = s.d.Uncorrelated(ctx)
-	}
-	return ctx
+func (s *acceptance) uncorrelated(ctx context.Context) context.Context {
+	return s.d.Uncorrelated(reqmeta.WithCorrelationID(ctx, ""))
 }
