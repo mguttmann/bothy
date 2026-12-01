@@ -133,6 +133,35 @@ void main() {
     ]);
   });
 
+  // Main run 46681351342: Photos opened with a tip ("Sort by Recents") in a popover over the
+  // library; the tree showed only the tip, and the walk swiped and looked until its bound.
+  test('a tip is closed before any other step and counted', () {
+    final walk = PhotosWalk(idleRounds: 2);
+    const tip = PhotosView(
+      tipClose: Offset(0.8, 0.8),
+      newest: Offset(0.9, 0.7),
+      libraryAbove: true,
+    );
+    expect(walk.next(tip), [PhotosStep.closeTip]);
+    expect(walk.next(tip), [PhotosStep.closeTip]);
+    expect(walk.next(const PhotosView(newest: Offset(0.9, 0.7))), isEmpty);
+    expect(walk.next(const PhotosView(newest: Offset(0.9, 0.7))), [
+      PhotosStep.tapPhoto,
+    ]);
+    expect(walk.described, 'tip x2, photo x1');
+  });
+
+  test('a header shown after a tip is still closed', () {
+    final walk = PhotosWalk();
+    expect(walk.next(const PhotosView(tipClose: Offset(0.8, 0.8))), [
+      PhotosStep.closeTip,
+    ]);
+    expect(walk.next(const PhotosView(headerClose: true, libraryTab: true)), [
+      PhotosStep.closeHeader,
+      PhotosStep.libraryTab,
+    ]);
+  });
+
   group('readPhotosView', () {
     const screen = Rect.fromLTRB(0, 0, 402, 874);
 
@@ -326,6 +355,93 @@ void main() {
       expect(view.libraryAbove, isTrue);
       expect(view.answeredPrompt, isTrue);
       expect(view.viewer, isFalse);
+    });
+
+    // The tree of main run 46681351342 (apps (iOS), share_image_from_photos_test): the
+    // popover's dismiss region and, beside it, the tip; the dump shows no parent of the button.
+    List<PhotosElement> tipTree({
+      Rect close = const Rect.fromLTRB(295, 685, 339, 729),
+      bool buttonInTip = true,
+    }) {
+      final button = PhotosElement(
+        type: 'button',
+        identifier: 'xmark',
+        label: 'Close',
+        frame: close,
+      );
+      return [
+        const PhotosElement(
+          identifier: 'PopoverDismissRegion',
+          label: 'dismiss popup',
+          frame: screen,
+        ),
+        PhotosElement(
+          frame: screen,
+          children: [
+            PhotosElement(
+              identifier: 'TipView',
+              frame: const Rect.fromLTRB(19, 682, 339, 787),
+              children: [
+                const PhotosElement(
+                  type: 'staticText',
+                  label: 'Sort by Recents',
+                  frame: Rect.fromLTRB(32, 696, 158, 716),
+                ),
+                if (buttonInTip) button,
+              ],
+            ),
+            if (!buttonInTip) PhotosElement(frame: screen, children: [button]),
+          ],
+        ),
+      ];
+    }
+
+    test('the close button of a tip is read with its center', () {
+      for (final inTip in [true, false]) {
+        final view = readPhotosView(app(tipTree(buttonInTip: inTip)));
+        expect(view.tipClose, const Offset(317 / 402, 707 / 874));
+        expect(view.newestExists, isFalse);
+      }
+    });
+
+    test('a close button outside a tip or off screen is no tip', () {
+      expect(
+        readPhotosView(
+          app(const [
+            PhotosElement(
+              type: 'button',
+              label: 'Close',
+              frame: Rect.fromLTRB(295, 685, 339, 729),
+            ),
+          ]),
+        ).tipClose,
+        isNull,
+      );
+      expect(
+        readPhotosView(
+          app(tipTree(close: const Rect.fromLTRB(295, 100, 339, 144))),
+        ).tipClose,
+        isNull,
+      );
+      // A tip that reaches below the screen, with its close button off screen.
+      expect(
+        readPhotosView(
+          app([
+            PhotosElement(
+              identifier: 'TipView',
+              frame: const Rect.fromLTRB(19, 840, 339, 960),
+              children: [
+                PhotosElement(
+                  type: 'button',
+                  label: 'Close',
+                  frame: const Rect.fromLTRB(295, 900, 339, 944),
+                ),
+              ],
+            ),
+          ]),
+        ).tipClose,
+        isNull,
+      );
     });
 
     test('a tree without a frame shows nothing', () {
