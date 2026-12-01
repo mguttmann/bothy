@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Accepted findings of prom/alertmanager without a fixed release (docs/quality/gates.md
+# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+vulnerabilities:
+  - id: CVE-2026-78661
+    statement: >-
+      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0. No
+      Alertmanager release up to v0.35.1 (checked 2026-12-01) is built with it. Alertmanager
+      listens on the internal network of the stack and publishes its port on 127.0.0.1 only.
+    expired_at: 2026-12-15

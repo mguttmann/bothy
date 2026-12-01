@@ -169,9 +169,17 @@ class PushFixture : AutoCloseable {
         KeystoreCipher(ALIAS).deleteKey()
     }
 
+    /**
+     * Cancels on every poll: the system posts a notification after `notify` returns, so a test
+     * that ends right after a post (theWorkIsExpeditedAndUniquePerNid) can see it appear only
+     * after a first cancel pass, and a single pass then waited for it in vain.
+     */
     private fun clearNotifications() {
-        for (shown in manager.activeNotifications) if (shown.id == NotificationPoster.ID) manager.cancel(shown.tag, shown.id)
-        Patience.until("no push notification is shown") { manager.activeNotifications.none { it.id == NotificationPoster.ID } }
+        Patience.until("no push notification is shown") {
+            val shown = manager.activeNotifications.filter { it.id == NotificationPoster.ID }
+            for (notification in shown) manager.cancel(notification.tag, notification.id)
+            shown.isEmpty()
+        }
     }
 
     companion object {

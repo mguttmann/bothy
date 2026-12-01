@@ -32,7 +32,7 @@
       }
     },
     "amtool": {
-      "version": "0.34.1",
+      "version": "0.34.2",
       "repo": "prometheus/alertmanager",
       "tag": "v{version}",
       "license": "Apache-2.0",
@@ -41,22 +41,22 @@
         "darwin-amd64": {
           "asset": "alertmanager-{version}.darwin-amd64.tar.gz",
           "member": "alertmanager-{version}.darwin-amd64/amtool",
-          "sha256": "9f3a3806c81a2ef3546fea9bae3dd39abcf2206edd112c9433133a9355875fce"
+          "sha256": "fa5a50303c58771c261fcbed4cf5f9a852cf2c6064942adbd92c6859c65c5f93"
         },
         "darwin-arm64": {
           "asset": "alertmanager-{version}.darwin-arm64.tar.gz",
           "member": "alertmanager-{version}.darwin-arm64/amtool",
-          "sha256": "a3941879f340ef12a4cc1a479c82bd8520611265ea8d1ee25c88bd5f944d8293"
+          "sha256": "dc1fcd4ad3e8bef111683eaf385aa5b2b02493277bca9126c129e0a39fc68a4f"
         },
         "linux-amd64": {
           "asset": "alertmanager-{version}.linux-amd64.tar.gz",
           "member": "alertmanager-{version}.linux-amd64/amtool",
-          "sha256": "265b9d1e55ef0d5306a436018af6d2b686c2ce051f03d968f7464ecb1372a7e8"
+          "sha256": "17ee14acd0f6ba6e25a436ff223d9c17ddd5cf484f543ad12f0932eaa89ba186"
         },
         "linux-arm64": {
           "asset": "alertmanager-{version}.linux-arm64.tar.gz",
           "member": "alertmanager-{version}.linux-arm64/amtool",
-          "sha256": "d98d6cbaf52151c7e76e24355fec88b11cebcb9875d4cdd8b76ddce7a7e5535c"
+          "sha256": "5aaad82e3d167c30c06ce7d38677d2892a6f66f4c3613ea17af7481750fdd0b0"
         }
       }
     },
@@ -235,7 +235,7 @@
       }
     },
     "loki": {
-      "version": "3.7.8",
+      "version": "3.7.11",
       "repo": "grafana/loki",
       "tag": "v{version}",
       "license": "AGPL-3.0-only",
@@ -244,22 +244,22 @@
         "darwin-amd64": {
           "asset": "loki-darwin-amd64.zip",
           "member": "loki-darwin-amd64",
-          "sha256": "313d03f8f2d88bcfd79e11dec52655997805f8c94d12ac26efe555b478a09674"
+          "sha256": "4325b0fad6d0421346bc07b438808e2e1000da6ed2b1407dd7f64b06f97ca0e7"
         },
         "darwin-arm64": {
           "asset": "loki-darwin-arm64.zip",
           "member": "loki-darwin-arm64",
-          "sha256": "95d830437482aba989a7d7a65be3c618a67a6e46f6e614544cc4b9ce09f499a1"
+          "sha256": "2d5330e71528e27b05e455f1436692f1619cffd5e66945c02c8c4a6c2e9b7c41"
         },
         "linux-amd64": {
           "asset": "loki-linux-amd64.zip",
           "member": "loki-linux-amd64",
-          "sha256": "62aea42c9cba52cd1642b3666ab37019a0ce4c24ab50b07e85dccc8d812f7d61"
+          "sha256": "85063c20203a7c1f24c2eaab3b057ae088a849118a1ee7828351785ce195af79"
         },
         "linux-arm64": {
           "asset": "loki-linux-arm64.zip",
           "member": "loki-linux-arm64",
-          "sha256": "a874c10ffefe4d66c914b8aac8897159451d3026469598341aa03c76084697de"
+          "sha256": "d298898ecc1452337db75a5eef71250a541d1d18b8277730ce5987920ec8d1e3"
         }
       }
     },
@@ -351,7 +351,7 @@
       }
     },
     "otelcol-contrib": {
-      "version": "0.162.0",
+      "version": "0.166.0",
       "repo": "open-telemetry/opentelemetry-collector-releases",
       "tag": "v{version}",
       "license": "Apache-2.0",
@@ -360,27 +360,27 @@
         "darwin-amd64": {
           "asset": "otelcol-contrib_{version}_darwin_amd64.tar.gz",
           "member": "otelcol-contrib",
-          "sha256": "91a6e7a0f5e1981986c897db4535de5ba8d7fc45d4205809aecb9ebebf68c71c"
+          "sha256": "7cfc362e71824d6103b8a2486b04223e50268083f6519568eb399bfc2c4358cd"
         },
         "darwin-arm64": {
           "asset": "otelcol-contrib_{version}_darwin_arm64.tar.gz",
           "member": "otelcol-contrib",
-          "sha256": "d5e11974d2e4adac3cc001a25137aad52f6e77ec3034ba7735cac7c219a5f97a"
+          "sha256": "b7d9e47c0a09572eebc314ddebcea8773608bd3910d06164c57eb46bbc09adad"
         },
         "linux-amd64": {
           "asset": "otelcol-contrib_{version}_linux_amd64.tar.gz",
           "member": "otelcol-contrib",
-          "sha256": "fcc063749f730f8c21fe29f2d340ff174f5f1c5885bd3156fb6c985a3036fcc3"
+          "sha256": "928cb39c115d428c53211818b7e33cd8b26810b8896dc74e0bd13b8d1457c391"
         },
         "linux-arm64": {
           "asset": "otelcol-contrib_{version}_linux_arm64.tar.gz",
           "member": "otelcol-contrib",
-          "sha256": "ecf6a917e2b53beb1703b19a84bc4e112a2fcaba549639cf6b0ba58446bfd7d2"
+          "sha256": "595e0f99e24d6e161f6fb4a0deea28ac18c4b93c5a4ee482fd3c0f85cbf15582"
         }
       }
     },
     "promtool": {
-      "version": "3.15.0",
+      "version": "3.15.1",
       "repo": "prometheus/prometheus",
       "tag": "v{version}",
       "license": "Apache-2.0",
@@ -389,22 +389,22 @@
         "darwin-amd64": {
           "asset": "prometheus-{version}.darwin-amd64.tar.gz",
           "member": "prometheus-{version}.darwin-amd64/promtool",
-          "sha256": "2d79e744c2d7e505db936fbc898e05abc74fcb6e437c25befd26e9c9f00aa58b"
+          "sha256": "c89fcb30045d8c394c9d93e96cbbee3aaf2448a48326b417e811eb4e528edf88"
         },
         "darwin-arm64": {
           "asset": "prometheus-{version}.darwin-arm64.tar.gz",
           "member": "prometheus-{version}.darwin-arm64/promtool",
-          "sha256": "920df4d17e78b3b0175af144eb318b0c74d1cf7b1d1251b326966f0e81977260"
+          "sha256": "0d4d3d9837d27e4fcd0bd16d115b1b8d6732a4bf3e69107f1190d9ef653ae471"
         },
         "linux-amd64": {
           "asset": "prometheus-{version}.linux-amd64.tar.gz",
           "member": "prometheus-{version}.linux-amd64/promtool",
-          "sha256": "2a542df32eac02ee17b9d844fb2aa1de00dafa5476579ba8a3ba862e9d572ea0"
+          "sha256": "6a726885328ad9efebbf36e876ce2fb6225468a71fd1e7ce3ba666d5f4d97a84"
         },
         "linux-arm64": {
           "asset": "prometheus-{version}.linux-arm64.tar.gz",
           "member": "prometheus-{version}.linux-arm64/promtool",
-          "sha256": "f1f90ec08e849d494ca66c611470afc50192f0355f1a61c33f2cbde02d067823"
+          "sha256": "ceb6d21493c37ca0b4513b147642797c68cf39a0f50a444d50e1e80c74f21b26"
         }
       }
     },
@@ -525,7 +525,7 @@
       }
     },
     "tempo": {
-      "version": "3.1.0",
+      "version": "3.1.1",
       "repo": "grafana/tempo",
       "tag": "v{version}",
       "license": "AGPL-3.0-only",
@@ -534,22 +534,22 @@
         "darwin-amd64": {
           "asset": "tempo_{version}_darwin_amd64.tar.gz",
           "member": "tempo",
-          "sha256": "4459d55672712d88529d9e4e2975e57f66356b57261bc4f3b35e78ee88725c79"
+          "sha256": "e95116818c4342188e5d5621f788aa61792e2da21b446d419d501a72ac7be4cc"
         },
         "darwin-arm64": {
           "asset": "tempo_{version}_darwin_arm64.tar.gz",
           "member": "tempo",
-          "sha256": "0511d3d7fb959312ae6e3b269f469942e9fc4839e53f01c07cc65844f312eb0c"
+          "sha256": "41fdfef960383fde3980f91bb850ab39573a3821e776cbc1c93bdb0fd122a75c"
         },
         "linux-amd64": {
           "asset": "tempo_{version}_linux_amd64.tar.gz",
           "member": "tempo",
-          "sha256": "9604ab46348270a42954801bba91cd65335e16568ef886bdf71b988fdcb7ac4e"
+          "sha256": "cc7efc370d2e5cfdf93792060da4ea9d6c2a3aae348ccc95cbaaaf3393e1d339"
         },
         "linux-arm64": {
           "asset": "tempo_{version}_linux_arm64.tar.gz",
           "member": "tempo",
-          "sha256": "e4092dcf2b93e141be77e300b539f6c5cceefa9803417d7d635c6797d9bc19ad"
+          "sha256": "3e2fcb4836f9baca220583ebcf487bc2917bcaa79baeb17d870c8e1d94a7326b"
         }
       }
     },

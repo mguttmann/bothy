@@ -58,6 +58,7 @@ from hermes_harness.integrity import (
 from hermes_harness.pin import PIN_FILE, HermesPin, load_pin
 from hermes_harness.provision import HermesInstall, provision, release
 from hermes_harness.sandbox import sandbox_profile, wrap_command
+from release_retry import with_release_retry
 
 COMPONENT = Path(__file__).resolve().parents[1]
 REPO = COMPONENT.parents[1]
@@ -345,7 +346,7 @@ def provision_world(request: pytest.FixtureRequest) -> Iterator[HermesWorld]:
     root = make_root()
     install: HermesInstall | None = None
     try:
-        install = provision(pin, root / "i")
+        install, root = with_release_retry(lambda r: provision(pin, r / "i"), root, make_root)
         python = install.venv / "bin" / "python"
         before = _freeze(python)
         rc, coverage_dir = _add_adapter(install, root)

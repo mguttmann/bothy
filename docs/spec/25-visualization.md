@@ -617,7 +617,7 @@ p95 and fails only above the CI budget `viz.perf.frame_build_p95_ci`; `BOTHY_PER
   never talks to the Bothy server. Reason: level b belongs to operations and to the permissions of
   Grafana.
 - As built (M7-25): scaffolded once with the pinned `@grafana/create-plugin` 7.13.0 (not
-  `@latest`), panel type, TypeScript and React; `grafanaDependency` is `>=13.2.3`, the Grafana pin
+  `@latest`), panel type, TypeScript and React; `grafanaDependency` is `>=13.2.7`, the Grafana pin
   `BOTHY_GRAFANA_VERSION` of the Compose stack, and `@grafana/data` and `@grafana/ui` are pinned to
   the same version. The configuration in `.config/` stays as generated; root files extend it.
   React, Emotion and `@grafana/*` are webpack externals that Grafana provides, so the bundle holds

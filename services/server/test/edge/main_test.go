@@ -2,7 +2,7 @@
 
 // Package edge proves the example edge and the Compose overlay for several api nodes (brief
 // M2-47, design notes 11 and 12; docs/spec/16-operations.md 4.4): infra/compose/edge/nginx.conf in
-// the pinned image nginxinc/nginx-unprivileged routes both stream paths of a session to the same
+// the pinned image nginx/nginx-unprivileged routes both stream paths of a session to the same
 // node, carries the timeouts of the configuration defaults, passes no Forwarded header of the
 // client on (16 4.3) and runs without root; and
 // infra/compose/compose.multi-node.yaml renders as the brief describes.
@@ -38,7 +38,7 @@ const (
 
 // nginxRepository is the image of the Compose service edge; its tag is BOTHY_NGINX_VERSION of
 // infra/compose/.env.example, so the tests prove the version the overlay runs.
-const nginxRepository = "nginxinc/nginx-unprivileged"
+const nginxRepository = "nginx/nginx-unprivileged"
 
 // runtimeWait bounds the check for a container runtime before the tests run (testkit.Patience).
 const runtimeWait = testkit.Patience
