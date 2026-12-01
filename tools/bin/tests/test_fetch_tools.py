@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.server
 import importlib
 import io
 import json
 import random
 import stat
 import tarfile
+import threading
+import urllib.error
 import zipfile
 from pathlib import Path
 
@@ -582,3 +585,125 @@ def test_cli_reports_fetch_errors(
     args = ["--lock", str(lock_path), "--cache", str(tmp_path / "c"), "--platform", "linux-amd64"]
     assert fetch_tools.main([*args, "path", "demo"]) == 1
     assert "sha256 mismatch" in capsys.readouterr().err
+
+
+# A GitHub release download answers with a redirect to a signed, short-lived link on
+# release-assets.githubusercontent.com. In CI on 2026-12-01 that second request answered
+# "HTTP Error 618: jwt:expired" (jobs postgres-image, server shards 1 and 2, SDKs and plugins).
+# The fake server reproduces that chain over a real socket: /asset redirects to /signed?sig=<n>
+# with a new signature on every request, and the first signatures are answered with a status
+# of the script.
+class _SignedRedirectServer:
+    def __init__(self, signed_statuses: list[int], asset_status: int = 302) -> None:
+        self.signed_statuses = list(signed_statuses)
+        self.asset_status = asset_status
+        self.paths: list[str] = []
+        self.payload = b"\x7fELFsigned"
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                outer.paths.append(self.path)
+                if self.path == "/asset":
+                    if outer.asset_status != 302:
+                        self.send_response(outer.asset_status, "Forbidden")
+                        self.end_headers()
+                        return
+                    sig = sum(1 for p in outer.paths if p == "/asset")
+                    self.send_response(302)
+                    self.send_header("Location", f"/signed?sig={sig}")
+                    self.end_headers()
+                    return
+                status = outer.signed_statuses.pop(0) if outer.signed_statuses else 200
+                if status == 200:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(outer.payload)))
+                    self.end_headers()
+                    self.wfile.write(outer.payload)
+                    return
+                body = b"jwt:expired"
+                self.send_response(status, "jwt:expired")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        self.httpd = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/asset"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def __enter__(self) -> _SignedRedirectServer:
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def pauses(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    slept: list[float] = []
+    monkeypatch.setattr(fetch_tools, "_sleep", slept.append)
+    return slept
+
+
+@pytest.mark.parametrize("status", [618, 401, 403])
+def test_expired_signed_link_is_fetched_again_with_a_fresh_signature(
+    status: int, pauses: list[float], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with _SignedRedirectServer([status]) as srv:
+        data = fetch_tools._get_with_fresh_signature(srv.url, {}, 5)
+    assert data == srv.payload
+    # the retry starts again at the release URL, so the second link carries a new signature
+    assert srv.paths == ["/asset", "/signed?sig=1", "/asset", "/signed?sig=2"]
+    assert pauses == [fetch_tools._RESIGN_PAUSES_S[0]]
+    err = capsys.readouterr().err
+    assert f"HTTP {status}" in err
+    assert "sig=" not in err  # the signature itself is never logged
+
+
+def test_expired_signed_link_gives_up_after_the_bounded_attempts(pauses: list[float]) -> None:
+    attempts = len(fetch_tools._RESIGN_PAUSES_S) + 1
+    with (
+        _SignedRedirectServer([618] * attempts) as srv,
+        pytest.raises(urllib.error.HTTPError) as exc,
+    ):
+        fetch_tools._get_with_fresh_signature(srv.url, {}, 5)
+    exc.value.close()
+    assert exc.value.code == 618
+    assert srv.paths.count("/asset") == attempts
+    assert pauses == list(fetch_tools._RESIGN_PAUSES_S)
+
+
+def test_forbidden_release_url_without_redirect_is_not_retried(pauses: list[float]) -> None:
+    with (
+        _SignedRedirectServer([], asset_status=403) as srv,
+        pytest.raises(urllib.error.HTTPError) as exc,
+    ):
+        fetch_tools._get_with_fresh_signature(srv.url, {}, 5)
+    exc.value.close()
+    assert exc.value.code == 403
+    assert srv.paths == ["/asset"]
+    assert pauses == []
+
+
+def test_download_still_refuses_plain_http() -> None:
+    with pytest.raises(fetch_tools.FetchError, match="non-https"):
+        fetch_tools.download("http://example.invalid/asset")
+
+
+def test_checksum_still_decides_after_a_fresh_signature(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pauses: list[float]
+) -> None:
+    lock = _lock("demo_linux_amd64", "", b"\x7fELFpinned")
+    with _SignedRedirectServer([618]) as srv:
+        monkeypatch.setattr(fetch_tools, "asset_url", lambda tool, plat: srv.url)
+        monkeypatch.setattr(
+            fetch_tools, "download", lambda url: fetch_tools._get_with_fresh_signature(url, {}, 5)
+        )
+        with pytest.raises(fetch_tools.FetchError, match="sha256 mismatch"):
+            fetch_tools.ensure(lock, "demo", "linux-amd64", tmp_path)
+    assert pauses == [fetch_tools._RESIGN_PAUSES_S[0]]

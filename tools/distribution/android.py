@@ -52,14 +52,15 @@ import secrets
 import shutil
 import sys
 import tempfile
-import urllib.request
 import zipfile
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
 import appdist
+import fetch_tools  # the release download with a fresh signature on 618
 import storeapi
 from common import (
     CLIENT,
@@ -135,8 +136,9 @@ class Checked:
 def _download(url: str, target: Path) -> None:  # pragma: no cover - network
     if not url.startswith("https://github.com/google/bundletool/"):
         raise StepError(f"refusing a download from {url}")
-    with urllib.request.urlopen(url, timeout=300) as resp:  # noqa: S310  # nosec B310
-        target.write_bytes(resp.read())
+    # The release address redirects to a signed link that can arrive already expired (HTTP 618
+    # jwt:expired); fetch_tools.download fetches it again with a fresh signature.
+    target.write_bytes(fetch_tools.download(url, timeout=300))
 
 
 def fetch_bundletool(cache: Path = CACHE, download: Any = _download) -> Path:
