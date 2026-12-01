@@ -66,9 +66,25 @@ PhotosView readPhotosView(PhotosElement root, {bool answeredPrompt = false}) {
     }
   }
 
+  // A tip of Photos (`TipView`, for example "Sort by Recents") lies in a popover over the
+  // library, and while it shows, the tree holds nothing else (main run 46681351342).
+  Offset? tipClose;
+  void tips(PhotosElement e, bool inTip) {
+    final tip = inTip || e.identifier == 'TipView';
+    if (tip && e.type == 'button' && e.label == 'Close') {
+      tipClose ??= _centerOnScreen(e.frame, screen);
+    }
+    for (final c in e.children) {
+      tips(c, tip);
+    }
+  }
+
+  tips(root, false);
+
   return PhotosView(
     answeredPrompt: answeredPrompt,
     share: share,
+    tipClose: tipClose,
     viewer: all.any(
       (e) =>
           e.identifier == photosViewer &&
@@ -106,6 +122,7 @@ class PhotosView {
   const PhotosView({
     this.answeredPrompt = false,
     this.share,
+    this.tipClose,
     this.viewer = false,
     this.newest,
     this.newestExists = false,
@@ -119,6 +136,10 @@ class PhotosView {
 
   /// The Share button of the photo viewer, when it lies wholly on screen.
   final Offset? share;
+
+  /// The close button of a tip of Photos (a button "Close" inside a `TipView`), when it lies
+  /// wholly on screen.
+  final Offset? tipClose;
 
   /// Whether Photos shows its viewer of one photo ([photosViewer]). Its Share button is on
   /// screen only while the viewer shows its bars; a tap on the photo shows or hides them.
@@ -145,6 +166,9 @@ class PhotosView {
 enum PhotosStep {
   /// Tap the Share button; the walk is done.
   tapShare,
+
+  /// Tap the close button of a tip that covers Photos.
+  closeTip,
 
   /// Tap the newest photo.
   tapPhoto,
@@ -207,6 +231,11 @@ class PhotosWalk {
   /// The steps of the round that saw [view], in order.
   List<PhotosStep> next(PhotosView view) {
     if (view.share != null) return _take([PhotosStep.tapShare]);
+    if (view.tipClose != null) {
+      _seen = null;
+      _bare = 0;
+      return _take([PhotosStep.closeTip]);
+    }
     if (view.viewer) {
       _seen = null;
       _idle = 0;
@@ -263,6 +292,7 @@ class PhotosWalk {
   }
 
   static const Map<PhotosStep, String> _names = {
+    PhotosStep.closeTip: 'tip',
     PhotosStep.tapPhoto: 'photo',
     PhotosStep.showBars: 'bars',
     PhotosStep.swipeUp: 'swipe up',

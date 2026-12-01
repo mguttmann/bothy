@@ -133,6 +133,24 @@ void main() {
     ]);
   });
 
+  // Main run 46681351342: Photos opened with a tip ("Sort by Recents") in a popover over the
+  // library; the tree showed only the tip, and the walk swiped and looked until its bound.
+  test('a tip is closed before any other step and counted', () {
+    final walk = PhotosWalk(idleRounds: 2);
+    const tip = PhotosView(
+      tipClose: Offset(0.8, 0.8),
+      newest: Offset(0.9, 0.7),
+      libraryAbove: true,
+    );
+    expect(walk.next(tip), [PhotosStep.closeTip]);
+    expect(walk.next(tip), [PhotosStep.closeTip]);
+    expect(walk.next(const PhotosView(newest: Offset(0.9, 0.7))), isEmpty);
+    expect(walk.next(const PhotosView(newest: Offset(0.9, 0.7))), [
+      PhotosStep.tapPhoto,
+    ]);
+    expect(walk.described, 'tip x2, photo x1');
+  });
+
   group('readPhotosView', () {
     const screen = Rect.fromLTRB(0, 0, 402, 874);
 
@@ -326,6 +344,61 @@ void main() {
       expect(view.libraryAbove, isTrue);
       expect(view.answeredPrompt, isTrue);
       expect(view.viewer, isFalse);
+    });
+
+    // The tree of main run 46681351342 (apps (iOS), share_image_from_photos_test).
+    PhotosElement tipPopover({
+      Rect close = const Rect.fromLTRB(295, 685, 339, 729),
+    }) => PhotosElement(
+      identifier: 'PopoverDismissRegion',
+      label: 'dismiss popup',
+      frame: screen,
+      children: [
+        PhotosElement(
+          identifier: 'TipView',
+          frame: const Rect.fromLTRB(19, 682, 339, 787),
+          children: [
+            const PhotosElement(
+              type: 'staticText',
+              label: 'Sort by Recents',
+              frame: Rect.fromLTRB(32, 696, 158, 716),
+            ),
+            PhotosElement(
+              type: 'button',
+              identifier: 'xmark',
+              label: 'Close',
+              frame: close,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    test('the close button of a tip is read with its center', () {
+      final view = readPhotosView(app([tipPopover()]));
+      expect(view.tipClose, const Offset(317 / 402, 707 / 874));
+      expect(view.newestExists, isFalse);
+    });
+
+    test('a close button outside a tip or off screen is no tip', () {
+      expect(
+        readPhotosView(
+          app(const [
+            PhotosElement(
+              type: 'button',
+              label: 'Close',
+              frame: Rect.fromLTRB(295, 685, 339, 729),
+            ),
+          ]),
+        ).tipClose,
+        isNull,
+      );
+      expect(
+        readPhotosView(
+          app([tipPopover(close: const Rect.fromLTRB(295, 885, 339, 929))]),
+        ).tipClose,
+        isNull,
+      );
     });
 
     test('a tree without a frame shows nothing', () {
