@@ -624,7 +624,7 @@ bench-search: ## The search load test perf/search alone, by hand (make perf runs
 	  done; fi
 
 # ---- documentation --------------------------------------------------------------------
-docs: ## Documentation site builds strictly with the API references and the Dart API pages; ADR index is current; problem codes registered; brief dependencies consistent; register IDs unique; risk ranking and the list behind its last rank follow the register ratings; no German text in tracked files (D-W-94); no external assets; the showcase files match their manifest and carry no metadata
+docs: ## Documentation site builds strictly with the API references and the Dart API pages; ADR index is current; problem codes registered; brief dependencies consistent; register IDs unique; risk ranking and the list behind its last rank follow the register ratings; no German text in tracked files (D-W-94) and every reference into docs/spec resolves; no external assets; the showcase files match their manifest and carry no metadata
 	$(UVRUN) python tools/docs/language_check.py --spec-refs
 	$(UVRUN) python tools/docs/adr_index.py --check
 	git ls-files -z -- '*.md' docs/api/openapi.yaml docs/api/asyncapi.yaml | xargs -0 $(UVRUN) python tools/docs/problem_code_refs.py

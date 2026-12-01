@@ -206,10 +206,9 @@ file name and, with `BOTHY_CODERABBIT=1`, also runs the CodeRabbit CLI.
 - Every public module, class, function and interface has a doc comment; the linters of each
   language enforce it (ruff `D` for Python, see chapter 23 "Documentation in code").
 - Every lint suppression names its rule and says why: `//nolint:<linter> // <reason>` in Go
-  (nolintlint), `# noqa: <code> - <reason>` or a comment line directly above in Python, and a
-  comment line directly above `// ignore: <rule>` in Dart (the analyzer reads the rest of that
-  line as rule names). `make lint` holds all three (`tools/lint/suppression_reasons.py` for
-  Python and Dart).
+  (nolintlint), `# noqa: <code> - <reason>` in Python, `// ignore: <rule> - <reason>` in Dart, or
+  a comment line directly above in both. `make lint` holds all three
+  (`tools/lint/suppression_reasons.py` for Python and Dart).
 - A doc comment says what the name does not: the unit, the value range, who sets the value, what
   happens on failure. Where a linter asks for a comment on a constructor or field whose name says
   it all (`public_member_api_docs` in Dart), one short line is enough; a comment that only repeats
