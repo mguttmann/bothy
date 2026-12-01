@@ -196,6 +196,7 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
   void initState() {
     super.initState();
     _c.screen.onTextInsert = _insert;
+    _c.screen.onReveal = _reveal;
     if (terminalPerfHooksEnabled) _drawn = TerminalFrameReporter.attach(_c);
   }
 
@@ -210,7 +211,11 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
       if (oldWidget.controller.screen.onTextInsert == _insert) {
         oldWidget.controller.screen.onTextInsert = null;
       }
+      if (oldWidget.controller.screen.onReveal == _reveal) {
+        oldWidget.controller.screen.onReveal = null;
+      }
       _c.screen.onTextInsert = _insert;
+      _c.screen.onReveal = _reveal;
       _drawn?.detach();
       if (terminalPerfHooksEnabled) _drawn = TerminalFrameReporter.attach(_c);
     }
@@ -219,6 +224,7 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
   @override
   void dispose() {
     if (_c.screen.onTextInsert == _insert) _c.screen.onTextInsert = null;
+    if (_c.screen.onReveal == _reveal) _c.screen.onReveal = null;
     _drawn?.detach();
     _watched?.removeListener(_terminalChanged.fire);
     _terminalChanged.dispose();
@@ -233,6 +239,28 @@ class _TerminalScreenViewState extends State<TerminalScreenView>
     if (identical(terminal, _watched)) return;
     _watched?.removeListener(_terminalChanged.fire);
     _watched = terminal..addListener(_terminalChanged.fire);
+  }
+
+  // The jump of the search (TerminalScreen.revealLine): the line goes to the top of the view,
+  // or as far as the scrollback allows, and is selected, so the marks painter shows it.
+  void _reveal(int line) {
+    final terminal = _c.screen.terminal;
+    final view = _view.currentState;
+    if (line < 0 || line >= terminal.buffer.lines.length || view == null) {
+      return;
+    }
+    if (_scroll.hasClients) {
+      final position = _scroll.position;
+      final target = (line * view.renderTerminal.lineHeight).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      position.jumpTo(target);
+    }
+    _selection.setSelection(
+      terminal.buffer.createAnchor(0, line),
+      terminal.buffer.createAnchor(terminal.viewWidth, line),
+    );
   }
 
   TerminalGeometry? _geometry() {

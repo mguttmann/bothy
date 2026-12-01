@@ -8,7 +8,10 @@ reason (``provisioning``, ``workspace_exists``, ``init_failed``, ``clone_failed`
 shell, with ``--`` before every operand, no prompt and only the ``https`` protocol. The runner
 never writes into a folder it did not create: a target that exists without an entry in the
 creation record (``<runner.state_dir>/provisioned.json``) is ``workspace_exists``. A failure
-removes only what the failed attempt created. Output of ``git`` is discarded; it can hold URLs.
+removes only what the failed attempt created. A clone notes its temporary folder in the record
+before it starts, so what a runner that died in the middle of a clone left (the temporary
+folder and the still empty target) is removed at the next start (issue 1232). Output of ``git``
+is discarded; it can hold URLs.
 
 Examples:
     >>> Want("website", "init", None, "main").key()
@@ -45,6 +48,9 @@ _LOG = logging.getLogger("claude_code_runner")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _RECORD = "provisioned.json"
 _TMP_PREFIX = ".provision-"
+_PENDING = "pending"
+"""The key of the record that holds the clones in progress: channel ID to target and temporary
+folder names. Its value is no folder name, so an older runner reading the record skips it."""
 _CREATES = ("init", "clone")
 
 
@@ -139,8 +145,10 @@ class Provisioner:
         self._clock = clock
         self._on_done = on_done
         self._record = self._load_record()
+        self._pending = self._load_pending()
         self._failures: dict[UUID, _Failure] = {}
         self._jobs: dict[UUID, asyncio.Task[None]] = {}
+        self._remove_leftovers()
 
     # ---- readiness -----------------------------------------------------------------------
 
@@ -251,11 +259,24 @@ class Provisioner:
         return code
 
     async def _clone(self, target: Path, want: Want) -> str | None:
+        tmp = target.parent / f"{_TMP_PREFIX}{uuid4().hex}"
+        key = str(uuid4())
+        try:
+            # Noted before anything exists, so a crash leaves nothing the next start misses.
+            self._note_pending(key, {"target": target.name, "tmp": tmp.name})
+        except OSError:
+            return "clone_failed"
+        try:
+            return await self._clone_into(target, tmp, want)
+        finally:
+            with contextlib.suppress(OSError):
+                self._note_pending(key, None)
+
+    async def _clone_into(self, target: Path, tmp: Path, want: Want) -> str | None:
         try:
             target.mkdir()
         except OSError:
             return "clone_failed"
-        tmp = target.parent / f"{_TMP_PREFIX}{uuid4().hex}"
         try:
             code = await self._git_run(
                 [
@@ -343,8 +364,55 @@ class Provisioner:
             return {}
         return {str(k): v for k, v in data.items() if isinstance(v, str)}
 
+    def _load_pending(self) -> dict[str, dict[str, str]]:
+        try:
+            data = json.loads(self._record_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        pending = data.get(_PENDING) if isinstance(data, dict) else None
+        if not isinstance(pending, dict):
+            return {}
+        return {
+            str(k): {"target": v["target"], "tmp": v["tmp"]}
+            for k, v in pending.items()
+            if isinstance(v, dict) and isinstance(v.get("target"), str) and _leftover_name(v)
+        }
+
     def _save_record(self) -> None:
-        write_private(self._record_path, json.dumps(self._record, sort_keys=True), atomic=True)
+        doc: dict[str, Any] = dict(self._record)
+        if self._pending:
+            doc[_PENDING] = self._pending
+        write_private(self._record_path, json.dumps(doc, sort_keys=True), atomic=True)
+
+    def _note_pending(self, key: str, entry: dict[str, str] | None) -> None:
+        if entry is None:
+            if self._pending.pop(key, None) is None:
+                return
+        else:
+            self._pending[key] = entry
+        self._save_record()
+
+    def _remove_leftovers(self) -> None:
+        """Remove what clones a dead runner left: the temporary folder and the empty target.
+
+        Only names the record holds are touched: the temporary folder only when it is a folder
+        itself (no link), the target only while it is an empty folder, so a folder that a
+        person made or filled meanwhile stays (``workspace_exists`` as before).
+        """
+        if not self._pending:
+            return
+        for entry in self._pending.values():
+            tmp = self._root / entry["tmp"]
+            if tmp.is_dir() and not tmp.is_symlink():
+                with contextlib.suppress(OSError):
+                    shutil.rmtree(tmp)
+            target = self._root / entry["target"]
+            if _NAME.fullmatch(entry["target"]) and not target.is_symlink():
+                _remove_empty(target)
+            _LOG.info(json.dumps({"event": "provision_leftover_removed"}))
+        self._pending = {}
+        with contextlib.suppress(OSError):
+            self._save_record()
 
     async def wait_idle(self) -> None:
         """Wait until every running creation has ended (tests and orderly shutdown)."""
@@ -357,6 +425,15 @@ class Provisioner:
         for job in jobs:
             job.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)
+
+
+def _leftover_name(entry: Mapping[str, Any]) -> bool:
+    """A temporary folder name as `Provisioner._clone` writes it, nothing else."""
+    tmp = entry.get("tmp")
+    if not isinstance(tmp, str) or not tmp.startswith(_TMP_PREFIX):
+        return False
+    rest = tmp.removeprefix(_TMP_PREFIX)
+    return len(rest) == 32 and all(c in "0123456789abcdef" for c in rest)
 
 
 def _argument(value: str) -> bool:

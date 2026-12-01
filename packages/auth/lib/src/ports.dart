@@ -83,8 +83,24 @@ abstract interface class RedirectReceiver {
   /// Waits for the first redirect that starts with [expectedPrefix] and returns it with its
   /// query (`login_code`, `login_attempt_id` or `error`).
   ///
-  /// Throws a `TimeoutException` when none arrives within [timeout].
+  /// Throws a `TimeoutException` when none arrives within [timeout], and may throw a
+  /// [RedirectCancelled] after [cancel].
   Future<Uri> waitForRedirect(Uri expectedPrefix, Duration timeout);
+
+  /// The person ended the login attempt in the app: releases what the receiver holds for it
+  /// (the loopback listener closes, so its port is free at once) and ends a running
+  /// [waitForRedirect]. A receiver whose wait the system ends by itself (the browser session
+  /// of the phones) may do nothing. Without an attempt nothing happens.
+  void cancel();
+}
+
+/// The wait of `RedirectReceiver.waitForRedirect` ended because the attempt was cancelled.
+final class RedirectCancelled implements Exception {
+  /// Creates the error.
+  const RedirectCancelled();
+
+  @override
+  String toString() => 'RedirectCancelled';
 }
 
 /// WebAuthn on the platform, for instances with a public domain (08 2.5, 15 8).

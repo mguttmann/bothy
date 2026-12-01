@@ -26,7 +26,6 @@ import re
 import sys
 import tempfile
 import urllib.error
-import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,12 +100,9 @@ _TIMEOUT_S = 300
 
 
 def _fetch(url: str) -> bytes:
-    if not url.startswith("https://"):
-        raise ProviderError(f"refusing non-https download: {url}")
-    request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as resp:  # noqa: S310  # nosec B310
-        data: bytes = resp.read()
-    return data
+    # The download_url of a provider is a GitHub release link: fetch_tools.download fetches
+    # an expired signed redirect again (HTTP 618 jwt:expired) instead of failing the gate.
+    return fetch_tools.download(url, headers={"User-Agent": _USER_AGENT}, timeout=_TIMEOUT_S)
 
 
 def _sha256(path: Path) -> str:
@@ -204,6 +200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     except (
         ProviderError,
+        fetch_tools.FetchError,
         fetch_tools.LockError,
         urllib.error.URLError,
         OSError,

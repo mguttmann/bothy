@@ -1377,10 +1377,11 @@ func TestSearchLocaleMapCheck(t *testing.T) {
 	}
 }
 
-// TestSearchConfig_StartChecks holds the checks search_page_size and search_headline_words
-// (D-M3-14-14): search.page_size_default above search.page_size_max and search.headline_min_words
-// at or above search.headline_max_words stop the start with both key names and no value; the
-// defaults and a minimum below the maximum pass. test/integration proves with a real ts_headline
+// TestSearchConfig_StartChecks holds the checks search_page_size, search_headline_words
+// (D-M3-14-14) and search_assist_candidates (14 4.10 point 3): search.page_size_default above
+// search.page_size_max, search.headline_min_words at or above search.headline_max_words and
+// search.assist.max_candidates above search.page_size_max stop the start with both key names and
+// no value; the defaults, a minimum below the maximum and equal candidate and page limits pass. test/integration proves with a real ts_headline
 // call that PostgreSQL refuses the stopped pairs.
 func TestSearchConfig_StartChecks(t *testing.T) {
 	t.Parallel()
@@ -1390,11 +1391,14 @@ func TestSearchConfig_StartChecks(t *testing.T) {
 		keys  []string
 	}{
 		{env: []string{"BOTHY_SEARCH__PAGE_SIZE_DEFAULT=51"}, check: "search_page_size", keys: []string{"search.page_size_default", "search.page_size_max"}},
-		{env: []string{"BOTHY_SEARCH__PAGE_SIZE_DEFAULT=5", "BOTHY_SEARCH__PAGE_SIZE_MAX=4"}, check: "search_page_size",
+		{env: []string{"BOTHY_SEARCH__PAGE_SIZE_DEFAULT=5", "BOTHY_SEARCH__PAGE_SIZE_MAX=4", "BOTHY_SEARCH__ASSIST__MAX_CANDIDATES=4"}, check: "search_page_size",
 			keys: []string{"search.page_size_default", "search.page_size_max"}},
 		{env: []string{"BOTHY_SEARCH__HEADLINE_MIN_WORDS=30"}, check: "search_headline_words", keys: []string{"search.headline_min_words", "search.headline_max_words"}},
 		{env: []string{"BOTHY_SEARCH__HEADLINE_MIN_WORDS=31"}, check: "search_headline_words", keys: []string{"search.headline_min_words", "search.headline_max_words"}},
+		{env: []string{"BOTHY_SEARCH__ASSIST__MAX_CANDIDATES=31", "BOTHY_SEARCH__PAGE_SIZE_MAX=30"}, check: "search_assist_candidates",
+			keys: []string{"search.assist.max_candidates", "search.page_size_max"}},
 		{env: []string{"BOTHY_SEARCH__PAGE_SIZE_DEFAULT=50", "BOTHY_SEARCH__HEADLINE_MIN_WORDS=29"}},
+		{env: []string{"BOTHY_SEARCH__ASSIST__MAX_CANDIDATES=30", "BOTHY_SEARCH__PAGE_SIZE_MAX=30"}},
 		{},
 	} {
 		got := load(t, c.env...)

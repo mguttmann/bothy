@@ -118,8 +118,9 @@ func searchConfigKeys() []config.Key {
 
 // The keys of the search assistant that the cross-checks name (14 4.10).
 const (
-	keySearchAssistAgentID = "search.assist.agent_id"
-	keySearchAssistTimeout = "search.assist.timeout"
+	keySearchAssistAgentID       = "search.assist.agent_id"
+	keySearchAssistTimeout       = "search.assist.timeout"
+	keySearchAssistMaxCandidates = "search.assist.max_candidates"
 )
 
 // searchAssistConfigKeys returns the keys of the search assistant (docs/spec/14-search.md 4.10 and
@@ -138,7 +139,7 @@ func searchAssistConfigKeys() []config.Key {
 			Chapter: chapter14,
 		},
 		{
-			Name: "search.assist.max_candidates", Kind: config.KindInt, Default: "20", Min: "1", Max: "50",
+			Name: keySearchAssistMaxCandidates, Kind: config.KindInt, Default: "20", Min: "1", Max: "50",
 			Doc:     "Hits each search of a question reads and most candidates sent to the assistant agent.",
 			Chapter: chapter14,
 		},
@@ -226,6 +227,17 @@ func searchExtractConfigKeys() []config.Key {
 func searchPageSizeCheck(v *config.Values) error {
 	if v.Int(keySearchPageSizeDefault) > v.Int(keySearchPageSizeMax) {
 		return fmt.Errorf("%s must not be above %s", keySearchPageSizeDefault, keySearchPageSizeMax)
+	}
+	return nil
+}
+
+// searchAssistCandidatesCheck is the check search_assist_candidates (14 4.10 point 3): each
+// search of a question asks for a page of search.assist.max_candidates, and the search caps a
+// page at search.page_size_max, so a larger value would be cut without a word; the start refuses
+// it instead.
+func searchAssistCandidatesCheck(v *config.Values) error {
+	if v.Int(keySearchAssistMaxCandidates) > v.Int(keySearchPageSizeMax) {
+		return fmt.Errorf("%s must not be above %s", keySearchAssistMaxCandidates, keySearchPageSizeMax)
 	}
 	return nil
 }

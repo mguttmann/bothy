@@ -22,8 +22,11 @@ var (
 	envNamePattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 	// headerNamePattern is the name of an HTTP header: letters, digits, dash and underscore.
 	headerNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
-	// modelPattern is the pattern of default_model (09 2.2).
-	modelPattern = regexp.MustCompile(`^[A-Za-z0-9._:/@-]+$`)
+	// modelPattern is the pattern of default_model (09 2.2), optionally followed by the CLI's
+	// selector in square brackets that runner.default_model may use (09 18.2,
+	// D-RUNNER-CLI-PIN-3), such as the context window in claude-opus-5-5[1m]; the selector takes
+	// the characters of the name, so the value stays one argument without space or control.
+	modelPattern = regexp.MustCompile(`^[A-Za-z0-9._:/@-]+(\[[A-Za-z0-9._:/@-]+\])?$`)
 	// builtinToolPattern is a tool name of the CLI, optionally with a rule in parentheses as
 	// runner.scoped_allowed_tools may name it (for example Bash(git log:*)).
 	builtinToolPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\([^()]*\))?$`)
@@ -171,8 +174,9 @@ func ExpandsVariable(s string) bool { return strings.Contains(s, "${") }
 // PinnedPackage reports whether p is <name>@<exact version> (26 4.3 item 6).
 func PinnedPackage(p string) bool { return packagePattern.MatchString(p) }
 
-// ValidModel reports whether m follows the pattern of default_model and does not start with a
-// dash, which the runner would read as a flag (09 18.2).
+// ValidModel reports whether m follows the pattern of default_model, optionally with the CLI's
+// selector in square brackets, and does not start with a dash, which the runner would read as a
+// flag (09 18.2, 26 4.2).
 func ValidModel(m string) bool { return modelPattern.MatchString(m) && !strings.HasPrefix(m, "-") }
 
 // mcpPrefix starts the name of a tool of an MCP server.

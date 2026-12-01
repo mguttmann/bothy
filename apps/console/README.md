@@ -81,9 +81,9 @@ and WebKit (SEC-T05).
 | `lib/admin/` | the places of the administration (`ConsoleRoute`), the page frame that hosts `AdminBody` (`ConsoleAdminPage`), view as person (`ConsoleAdmin`, `ConsoleViewAsPage`, `ConsoleViewAsBanner`), the step-up of an action (`ConsoleActionStepUp`, `ConsoleStepUpInterceptor`, `ConsoleStepUpDialog`) and the download target of the audit export |
 | `integration_test/admin/` | the `patrol` web flows A1 to A10, the import (`import_test.dart`, M8-08), "Live" (`live_test.dart`, M6-16) and the status page (`status_test.dart`, M7-21) and their hand-written web bundle `admin_bundle.dart`, run by `make console-e2e` |
 | `lib/terminal/` | "Hosts and terminal" (`ConsoleHostsPage`), the open terminals of the tab (`ConsoleTerminals`) and the ports of `terminal_ui` in the console: `ConsoleTerminalApi`, `ConsoleTerminalTransport`, `IndexedDbHostKeyPinStore`, `PasskeyStepUpPrompt`, `ConsoleTerminalPrompts`, over the browser seams of `ConsoleTerminalPorts` (`ports_web.dart` in the web build, an inert stub elsewhere) |
-| `lib/session/` | `ConsoleController`: start, session from `getConsoleSession`, login, step-up, logout, E7 |
+| `lib/session/` | `ConsoleController`: start, session from `getConsoleSession`, login, step-up, logout, E7; `ConsoleLocation`: the place the console shows (page, administration place, public status page) |
 | `lib/login/` | E2 with the link to the public status page, the step-up screen, E7, the public status page `/console/public-status` (`PublicStatusPage`, `getPublicStatus` without login; "only after login" for the server's `404` unless `status.public_enabled`; M7-21), the OIDC flow keys and the WebAuthn JSON conversion |
-| `lib/http/` | `createConsoleApiClient`: cookie of the browser, `X-Console-Request: 1` on state-changing requests, no `Authorization`, no `DPoP` |
+| `lib/http/` | `createConsoleApiClient`: cookie of the browser, `X-Console-Request: 1` on state-changing requests, no `Authorization`, no `DPoP`, connect and receive timeouts except for a streamed answer |
 | `lib/platform/` | the browser ports (`sessionStorage`, location, `navigator.credentials`, the Page Visibility of the tab); `browser_web.dart` in the web build, an inert stub elsewhere |
 | `lib/shell/` | the shell with the navigation, the status view and the thread link |
 | `lib/ops/` | "Operations (Grafana)" (M6-17): `ConsoleGrafanaPage` and `ConsoleGrafanaFrame`, the sandboxed iframe (`grafana_frame_web.dart` in the web build, an inert box elsewhere) |
@@ -104,8 +104,13 @@ The console holds no token. It logs in with the console form of the login operat
 (`client: console`), and the server sets the cookie `__Host-console_session`, which the browser
 sends with every request of the same origin (docs/spec/08-identity.md 7.5). Before any
 administration page the session needs a step-up: passkey with user verification, else a new OIDC
-login, else password with TOTP. A `401` during a session leads to E7 with the reason; a
-`step_up_required` of a signed-in console starts the step-up of the action (M6-04, above).
+login, else password with TOTP. A `401` during a session leads to E7 with the reason; for
+`unauthenticated` the console first reads `getConsoleSession` once, because a request that was
+under way while a step-up rotated the cookie carried the old value, and stays when the session
+holds. A `step_up_required` of a signed-in console starts the step-up of the action (M6-04,
+above). The HTTP client has the connect timeout `client.http_connect_timeout` and the receive
+timeout `client.http_receive_timeout`; in the browser both add up to one deadline of the whole
+request, so a streamed answer (the audit export) gets neither.
 Before the session ends, `lib/session/session_warning_banner.dart` warns above the header
 (WCAG 2.2.1, #694): the controller counts every answered request as activity and warns
 `sessionEndWarningLead` before the idle end (`idle_timeout_seconds` after the last request) with
@@ -127,8 +132,9 @@ The terminal view is the one of the apps (`packages/terminal_ui`, M4-35) with th
   and lives only in the memory of the tab; the controller destroys it after message 2.
 - Pins: per host the public key, key generation, fingerprint and first seen, in the IndexedDB
   database `bothy.terminal.pins` of the origin (one per browser profile). The console deletes the
-  whole database before it shows E7: at the logout, at a `401` that ends the session (the
-  clearing cookie) and at a start without a session.
+  whole database before it shows E7: at the logout, at a `401` that ends the session and at a
+  start without a session. The session layer does not know the terminal: the app passes the
+  deletion as the controller's end of the session (`onSessionEnd`).
 - Pinning statement: below the dialog "Open terminal" and the key change warning the console
   states that in the browser the check only notices a key change that the server reports and does
   not protect against the server itself (24 5.1): the server delivers the console's code.
@@ -142,12 +148,16 @@ The terminal view is the one of the apps (`packages/terminal_ui`, M4-35) with th
   action; there is no live update.
 - Keyboard: the terminal takes Tab, Shift+Tab and F6 for the shell; Ctrl+Shift+F6 (Cmd+Shift+F6
   on Apple systems) moves the focus to the buttons above it, and the view names these keys.
-- Sessions: the view knows only the session its tab opened; there is no session list yet, so a
-  session a reload leaves behind stays detached on the host until it ends there (24 12, build
-  state).
+- Sessions: the page of a host lists the person's own sessions there that are not closed
+  ("Running sessions", `listTerminalSessions` when the page opens), also those a reload, a closed
+  tab or another device left running, with start, "connected" or "detached since" and
+  "Reattach". "Reattach" attaches with the passkey; a tap on a session shows it detached with
+  "Reattach" and "End". "Back to host" leaves a detached session running. The pane shows the
+  remaining time until `terminal.max_session_duration` (in the owner account mode
+  `terminal.owner_account_max_session_duration`) (24 12).
 
 The controls of the view have stable keys for the `patrol` web test (`ConsoleTerminalKeys`:
-`console.terminal.open`, `.pane`, `.detach`, `.reattach`, `.end`, `.close`).
+`console.terminal.open`, `.pane`, `.detach`, `.reattach`, `.end`, `.close`, `.sessions`).
 
 ## Dependencies
 

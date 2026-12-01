@@ -332,6 +332,81 @@ void main() {
     expect(h.flow.finished, isTrue);
   });
 
+  group('try again after a failed creation (09 18.12 item 6)', () {
+    const cloneFailed = BindingReadiness(ready: false, reason: 'clone_failed');
+
+    Future<Harness> failedClone() async {
+      final h = Harness();
+      h.port.answers.add(cloneFailed);
+      h.flow
+        ..mode = NewProjectMode.clone
+        ..url = 'https://git.example.com/team/website.git';
+      await h.flow.run();
+      expect(h.flow.failure?.code, 'clone_failed');
+      h.port.answers.clear();
+      return h;
+    }
+
+    test(
+      'the old reason keeps the flow reading until the runner retries',
+      () async {
+        final h = await failedClone();
+        h.port.answers.addAll([
+          cloneFailed,
+          cloneFailed,
+          _provisioning,
+          _ready,
+        ]);
+        final run = h.flow.run();
+        await pumpUntil(() => h.flow.retrying);
+        expect(h.flow.failure, isNull);
+        await run;
+        expect(h.flow.finished, isTrue);
+        expect(h.flow.retrying, isFalse);
+      },
+    );
+
+    test('ready straight after the old reason ends the notice', () async {
+      final h = await failedClone();
+      h.port.answers.addAll([cloneFailed, _ready]);
+      await h.flow.run();
+      expect(h.flow.finished, isTrue);
+      expect(h.flow.retrying, isFalse);
+    });
+
+    test('the old reason past the wait fails the step with it', () async {
+      final h = await failedClone();
+      h.port.answers.add(cloneFailed);
+      await h.flow.run();
+      expect(h.flow.failedStep, NewProjectStep.prepareFolder);
+      expect(h.flow.failure?.code, 'clone_failed');
+      expect(h.flow.retrying, isFalse);
+      // Polled every 2 s until the wait of 10 s: not the first read.
+      expect(
+        h.sleeps.fold(Duration.zero, (a, b) => a + b),
+        const Duration(seconds: 10),
+      );
+    });
+
+    test('the same reason after a new attempt fails at once', () async {
+      final h = await failedClone();
+      h.port.answers.addAll([cloneFailed, _provisioning, cloneFailed]);
+      await h.flow.run();
+      expect(h.flow.failure?.code, 'clone_failed');
+      expect(h.sleeps, hasLength(2));
+    });
+
+    test('another reason fails at once', () async {
+      final h = await failedClone();
+      h.port.answers.add(
+        const BindingReadiness(ready: false, reason: 'workspace_exists'),
+      );
+      await h.flow.run();
+      expect(h.flow.failure?.code, 'workspace_exists');
+      expect(h.sleeps, isEmpty);
+    });
+  });
+
   test(
     'a taken folder: the folder changes, binds again and the project is ready',
     () async {

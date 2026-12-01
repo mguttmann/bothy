@@ -29,5 +29,6 @@ var commands = []command{
 	{name: "run", summary: "Run the host service (started by the service manager)", run: cmdRun},
 	{name: "pty-helper", summary: "Run the PTY helper of a session user (started by the service manager)", run: cmdPtyHelper},
 	{name: "version", summary: "Print the version of this build", run: cmdVersion},
+	{name: "computer", summary: "Switch computer control on or off for an account of this machine: computer enable|disable --account <name> (administrator)", run: cmdComputer},
 	{name: "confirm-agent", summary: "Answer the local confirmation of terminal sessions in the desktop session of the person at the machine", run: cmdConfirmAgent},
 }

@@ -353,7 +353,9 @@ built on the search of this chapter; a model only chooses among the hits and add
 3. **Candidates.** Two searches with the person's rights, each through 4.3 to 4.6 with `relevance`
    and a page of `search.assist.max_candidates`: thread titles and messages. They are fused per
    thread by reciprocal rank (`1/(60 + rank)` per list, the title list counts twice; equal scores:
-   the newer first). The first message hit of a thread is its jump target and excerpt.
+   the newer first). The first message hit of a thread is its jump target and excerpt. The
+   search caps a page at `search.page_size_max`, so the start check `search_assist_candidates`
+   refuses a `search.assist.max_candidates` above it.
 4. **The assistant.** When `search.assist.agent_id` names an agent with `billing_mode =
    organization` (an agent on a personal subscription gets no question: the search falls back to
    full text with `assistant_not_configured` and the server logs a warning;
@@ -399,6 +401,15 @@ built on the search of this chapter; a model only chooses among the hits and add
    logged; one log line per question names the mode, the fallback reason and the counts of
    candidates and picks. An allowed question is not audited (like `search.query`); denials are
    audited by `authz`.
+
+Fixed values, not configuration: the shortest term of a question (three letters, point 2), the
+constant of the reciprocal rank fusion (60, point 3), the longest term of an answer (64
+characters, point 6), the client's most earlier questions (6, the default of
+`search.assist.max_turns`; a smaller instance value answers `too_many_items` and the client sends
+again with fewer, D-IS-14), and in the Claude Code runner's assistant at most two questions at a
+time and reasons cut to 200 characters, the default of `search.assist.reason_max_chars` (the
+event does not name the limit yet, so an instance value below 200 lets a long reason end as
+`assistant_timeout`).
 
 ## 5. File text extraction
 

@@ -49,7 +49,23 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-__all__ = ["NOT_STARTED", "exit_code", "exit_label", "main", "write_atomic"]
+__all__ = [
+    "NOT_STARTED",
+    "STATE_FORMAT",
+    "exit_code",
+    "exit_label",
+    "format_known",
+    "main",
+    "write_atomic",
+]
+
+STATE_FORMAT = 1
+"""The format of the turn record and of the launch files (member ``format``, issue 1238).
+
+A new runner continues the files of an older one (a restart, a handover at an update), so a
+change that an older reader would misread raises it. A file without the member is of this
+format (written by a runner before the member existed); a reader refuses a file of another
+format instead of guessing (`format_known`)."""
 
 NOT_STARTED = "not_started"
 """The exit label of a launch whose keeper started no CLI."""
@@ -61,8 +77,21 @@ _CHILD_FAILED = 127
 """The exit of a child that got no release or could not exec (no CLI ran)."""
 
 
+def format_known(data: Mapping[str, Any]) -> bool:
+    """Whether a turn record or a launch file is of the format this code reads (issue 1238).
+
+    Args:
+        data: The JSON object of the file.
+
+    Returns:
+        True without a member ``format`` or with `STATE_FORMAT`; False for any other value.
+    """
+    value = data.get("format", STATE_FORMAT)
+    return value == STATE_FORMAT and not isinstance(value, bool)
+
+
 def write_atomic(path: Path, data: Mapping[str, Any]) -> None:
-    """Write a small JSON file atomically by rename, mode ``0600``.
+    """Write a small launch file atomically by rename, mode ``0600``, with its ``format``.
 
     Args:
         path: The target.
@@ -71,7 +100,8 @@ def write_atomic(path: Path, data: Mapping[str, Any]) -> None:
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     try:
-        os.write(fd, json.dumps(dict(data), sort_keys=True).encode("utf-8"))
+        doc = {**data, "format": STATE_FORMAT}
+        os.write(fd, json.dumps(doc, sort_keys=True).encode("utf-8"))
         os.fsync(fd)
     finally:
         os.close(fd)
@@ -173,7 +203,8 @@ class _Keeper:
             spec = json.loads(raw)
         except ValueError:
             return None
-        return spec if isinstance(spec, dict) else None
+        # A spec of another format is not read: no CLI starts (issue 1238).
+        return spec if isinstance(spec, dict) and format_known(spec) else None
 
     def wait_for_go(self) -> bool:
         while True:

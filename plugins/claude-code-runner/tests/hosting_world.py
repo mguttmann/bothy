@@ -183,6 +183,8 @@ class HostingServer(FakeServer):
         self.issue_calls: list[UUID] = []
         self.issue_problem: dict[UUID, str] = {}
         self.ttl = TOKEN_TTL
+        self.issue_hold: asyncio.Event | None = None
+        """While set and not yet set free, an issue waits before it answers (issue 1467)."""
 
     async def start(self) -> None:
         """Open the listener with the two hosting routes ahead of the FakeServer's own."""
@@ -281,6 +283,9 @@ class HostingServer(FakeServer):
         except (FakeProblem, ValueError) as problem:
             found = problem if isinstance(problem, FakeProblem) else FakeProblem("not_found")
             return self._problem(found, path, "issueHostedAgentToken")
+        hold = self.issue_hold
+        if hold is not None and self.backends[agent_id].tokens:
+            await hold.wait()  # a renewal waits until the test lets it answer
         backend = self.backends[agent_id]
         secret = "bothy_agt_" + secrets.token_urlsafe(32)
         backend.fake._auth.api_token = secret

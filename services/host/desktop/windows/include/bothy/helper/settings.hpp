@@ -7,6 +7,7 @@
 /// text handling lives here; the Win32 layer does the file access.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -20,6 +21,15 @@ namespace bothy::helper {
 ///         version, a negative generation, unknown members), so a damaged file never switches the
 ///         helper on.
 EnablementState parse_enablement(std::string_view text);
+
+/// Reads the administrator's request for `account` from the grants file
+/// `{"v": 1, "accounts": {<account>: {"enabled": <bool>, "generation": <int>}}}`
+/// (decisions.d/FIX-CU-ENABLE-PROOF.md), which `bothy-host computer enable` writes next to the host
+/// service's configuration file.
+/// @param text the file content.
+/// @param account the operating system account.
+/// @return the generation of a request to switch on (from 1), else nullopt.
+std::optional<std::int64_t> admin_grant_from(std::string_view text, const std::string& account);
 
 /// Writes the content of the enablement state file.
 /// @param state the state.

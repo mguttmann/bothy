@@ -71,7 +71,6 @@ import sys
 import tarfile
 import tempfile
 import time
-import urllib.request
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -81,6 +80,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 import product_release  # noqa: E402 - the bundle helpers of the release chain
+
+sys.path.insert(0, str(ROOT / "tools" / "bin"))
+import fetch_tools  # noqa: E402 - the release download with a fresh signature on 618
 
 OPTIONS_FILE = ROOT / "tests" / "portability" / "install-options"
 ADAPTER = ROOT / "tests" / "portability" / "adapter.py"
@@ -408,8 +410,9 @@ def _download(url: str, target: Path) -> None:
     """Download one release file over HTTPS (redirects to the asset store are followed)."""
     if not url.startswith("https://github.com/"):
         raise StepError(f"refusing a download outside the release address: {url}")
-    with urllib.request.urlopen(url, timeout=300) as resp, target.open("wb") as fh:  # noqa: S310  # nosec B310
-        shutil.copyfileobj(resp, fh)
+    # The release address redirects to a signed link that can arrive already expired (HTTP 618
+    # jwt:expired); fetch_tools.download fetches it again with a fresh signature.
+    target.write_bytes(fetch_tools.download(url, timeout=300))
 
 
 def fetch_release(iface: Interface, workdir: Path) -> Release:

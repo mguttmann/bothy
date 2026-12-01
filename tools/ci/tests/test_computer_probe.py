@@ -157,6 +157,20 @@ def test_a_session_refuses_a_missing_image_and_a_closed_channel() -> None:
         cp.Session(_Pipe([])).request("position")
 
 
+def test_the_fake_host_confirms_the_stored_switch_with_enable() -> None:
+    # The helper starts off whatever its state file says (decisions.d/FIX-CU-ENABLE-PROOF.md).
+    pipe = _Pipe(
+        [
+            cp.encode_json({"op": "state", "locked": False}),
+            cp.encode_json({"op": "state", "enabled": True}),
+        ]
+    )
+    cp.Session(pipe).switch_on(1)
+    assert pipe.written == [{"op": "enable", "generation": 1}]
+    with pytest.raises(cp.ProbeError, match="closed"):
+        cp.Session(_Pipe([cp.encode_json({"op": "state", "locked": True})])).switch_on(1)
+
+
 @pytest.mark.parametrize(("mode", "code"), [("probe", 0), ("native", 1)])
 def test_main_records_a_failed_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, code: int

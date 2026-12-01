@@ -62,6 +62,7 @@ sessions".
 | `authcheck.py`, `heartbeat.py` | Pre-check `claude auth status`; version probe and the run-time heartbeat members |
 | `prompt.py`, `prompts/runner_prompt.md`, `attachments.py` | System prompt file and first stdin line; attachments as local files |
 | `locks.py`, `turn.py`, `statedir.py` | File locks and the slot pool shared by every agent of the process, the turn process and `terminate` (through `stop.py`), private state files (also of each hosted agent) and retention |
+| `revision.py` | The Git revision of the package for the start line and `details.adapter.version` (issue 1676) |
 | `streamreader.py`, `livebox.py`, `usage.py`, `title.py` | Stream file reader, live box, cost difference, title proposal |
 | `reply_attachments.py`, `reply_upload.py` | Answer attachments: `ATTACH:` lines, roots, denied patterns, the checks of one file and of the set, the notice; staging, upload, sending and the persisted set (M3-12) |
 | `tests/unit/`, `tests/scenarios/` | Unit tests; scenarios with Fake-Claude and the SDK FakeServer |
@@ -118,10 +119,11 @@ docs/operations/configuration.md (generated from 09 21). Operator rules:
   with `runtime_version_unsupported` at once and refuses runs until a version probe (before
   every heartbeat) finds a CLI at that version. The raised minimum lives in memory: a restart
   of the runner forgets it, and the next refused turn raises it again.
-- `runner.default_model` and the binding's `runner_config.model` may use the CLI's notation with
-  a selector in square brackets, such as a context window (`<model>[1m]`): the CLI gets the
-  value as it is, `startRun` and `agent_session.report` get the model name without the suffix,
-  because the server's model name (09 2.2) has no `[`.
+- `runner.default_model`, the binding's `runner_config.model` and a hosted agent's
+  `settings.model` (26 4.2) may use the CLI's notation with a selector in square brackets,
+  such as a context window (`<model>[1m]`): the CLI gets the value as it is, `startRun` and
+  `agent_session.report` get the model name without the suffix, because the server's model
+  name (09 2.2) has no `[`.
 - `runner.default_model` and a binding's model must name a model the API serves, such as
   `claude-opus-5-5[1m]`. The runner does not check the name, and Claude Code passes any value
   to the API unchanged. A placeholder such as `model-large` (the value of the example file
@@ -245,9 +247,13 @@ answer schema (one or two questions, or a draft with `name`, `handle`, `descript
 optional `channel_suggestion`, no other member) and its own copy of the definition rules of 26
 4.2 and 4.3 (`src/claude_code_runner/definition.py`, held equal to the server by the whole corpus
 `tests/agent-definitions` in `tests/unit/test_definition.py`) for the class of the draft's
-`settings.tool_class_wish`. An answer that fails sends nothing and logs `agent_builder_failed`
-with a code (`invalid_answer` names the failed rule, never a value); the server then falls back
-with `builder_timeout` and the apps offer the templates and the manual form. Neither a turn nor
+`settings.tool_class_wish`. An answer that fails the answer schema (a member, kind, shape, count
+or type outside it, `schema_problem` in `builder.py`) sends nothing and logs
+`agent_builder_failed` with a code (`invalid_answer` names the failed rule, never a value); the
+server then falls back with `builder_timeout` and the apps offer the templates and the manual
+form. An answer that fits the schema and breaks only the rules is sent with its costs and logs
+`agent_builder_rule_broken` with the rule: the server checks the same rules and answers at once
+with the draft's field errors for the person or with `builder_invalid` (issue 842). Neither a turn nor
 the reply is logged. The builder holds no tool and writes no file; the cost of the call goes back
 as `costs`, which the owner sees as an estimate.
 
@@ -420,6 +426,14 @@ none.
   running with its record, and the next start adopts it again. A failed follow or takeover is
   logged by the kind of its error only (`adopted_follow_failed`, `turn_takeover_failed`); the
   traceback is a line of level debug, which `run` does not write.
+- **End not stored** (issue 1230): `finishRun` that gets no answer, `5xx` or `429` is sent
+  again with the same body; after `sdk.retry_max_attempts - 1` further calls the runner logs
+  `finish_not_stored` and goes on every `sdk.retry_backoff_cap` until the server stores or
+  refuses the end (`finish_refused`) or the runner ends. The run stays in `active_runs`, and
+  the turn record with the decided end stays until the end is stored, so a runner that ends
+  meanwhile leaves it to the next start, which repeats the end with the same costs (for the
+  runner's own agent; the leftover record of a hosted agent's turn is removed at the next start
+  without a repeat).
 - **Crash of the runner**: turns keep running in their own process group with stdout and stderr in
   files. At start, before the first inbox event and heartbeat, the runner reads the turn records
   and, after checking the identity of each process (`ps` start time and session reference),
@@ -433,7 +447,11 @@ none.
   `tests/unit/test_crash_points.py` enumerates every first and second crash point. A file in
   `turns/` that is no record the runner wrote (no regular file, not named after its run, or
   without UUIDs for the thread and the session) is logged with `turn_record_unreadable` and
-  left where it is; a record whose adoption fails otherwise is kept and logged with
+  left where it is. The record and the launch files carry `format` (`STATE_FORMAT` in
+  `keeper.py`, issue 1238); a record without it counts as the current format, a record of
+  another format (a newer runner's) is left untouched in the same way and logged with
+  `turn_record_format_unknown`, and a keeper starts no CLI for a spec of another format; a
+  record whose adoption fails otherwise is kept and logged with
   `turn_adoption_failed`, and the start goes on with the next record; a process ID the system
   cannot hold names no process. With
   `runner.turn_handover` the record of a run in `preparing` or `waiting_lock` carries no session
@@ -884,6 +902,10 @@ uv run --locked claude-code-runner check-config --config /etc/claude-code-runner
 uv run --locked claude-code-runner run --config /etc/claude-code-runner.toml
 ```
 
+uv takes the interpreter from the plugin's `.python-version`, the Python the runner is tested
+and run with (the same as `tools/.python-version`); `pyproject.toml` still allows every version
+from the lower bound of `requires-python`. A host that starts the runner with `--offline` needs
+that interpreter installed (`uv python install` once, before the first offline start).
 `check-config` contacts no server; it prints one code per check (`ok`, `unset` or the problem).
 `run` logs JSON lines on stderr (event codes and IDs, never content, tokens or keys; each line
 with `ts`, `level` and `logger`, the request lines of the HTTP client left out) and stops on
@@ -898,6 +920,25 @@ keep their records for the next start (docs/spec/09-agents.md 18.6, 18.9). A sto
 `runner.stop_grace` plus `runner.kill_grace` plus `runner.cli_probe_timeout`: give the service
 manager a stop timeout above that sum (launchd `ExitTimeOut`, systemd `TimeoutStopSec`), or it
 kills the runner in the middle of the stop.
+
+The first line of `run` after the identity check is `runner_started` with the component `version` and the
+`revision` of the package: the content of a file `REVISION` in the package folder when an
+installation wrote one, else `git rev-parse --short HEAD` in the package folder of a Git checkout;
+without both the key is left out. The heartbeat of the runner and of each hosted agent reports the
+revision as build metadata of `details.adapter.version` (`0.0.0+<revision>`), so the server and the
+console tell the states of runners apart before the first release (issue 1676).
+
+The state folder is swept at the start, after every turn (that agent's folder) and once a day (every
+root, also `hosted/<agent_id>/` of an agent without turns or no longer hosted): files older than
+`runner.stream_log_retention` under `sessions/` and `files/` (never `usage.json`), run folders under
+`outgoing/` and `tmp/` whose newest entry is that old and whose run is not active, lock files under
+`locks/` that old whose lock is free (the sweep takes the lock and removes the file while it holds
+it; a waiting runner opens the name again), and temporary files `bg/.supervisor.json.<random>` a
+killed runner left (issue 1232). The sweeps, the staging of answer attachments, the write of
+downloaded attachments, the rebuild of a hosted agent's folders and the first stream poll of a turn
+and each poll after an idle wait (the liveness check, which runs `ps` for an adopted turn, and the
+read) run in worker threads, so a large file never stops the streams and heartbeats of the other
+runs (issue 1231). The poll right after lines stays on the event loop and reads at most 1 MiB.
 
 ## Folder creation (M4-43)
 
@@ -917,7 +958,11 @@ create its folder under `runner.projects_root` (docs/spec/09-agents.md 18.12). T
   time limit `runner.provision_timeout`;
 - reports `provisioning` meanwhile, then sends a heartbeat at once with `ready` or one of
   `init_failed`, `clone_failed`, `provision_timeout`; a failure removes only what the attempt
-  created and is not tried again for the same binding before `runner.provision_retry_after`.
+  created and is not tried again for the same binding before `runner.provision_retry_after`;
+- notes a clone with its target and `.provision-<uuid>` folder in `provisioned.json` (key
+  `pending`) before it starts, so a runner that died in the middle of a clone leaves nothing
+  behind: the next start removes that temporary folder and the target while it is still empty,
+  and the binding is created again instead of staying `workspace_exists` (issue 1232).
 
 A private repository needs a credential helper of the runner user (`HOME` is kept); `ssh` clones
 are not supported.
@@ -956,7 +1001,12 @@ and served channels are byte for byte those of the runner before stage A1 (the f
   writes; a restart fetches new ones. The runner fetches the next token when the share
   `TOKEN_REFRESH_FRACTION` (`hosting.py`) of the token's lifetime (the server's
   `agents.hosted_token_ttl`) is left (`hosted_token_refreshed`);
-  the server revokes the old one, and the agent reconnects with the new one. A failed fetch logs
+  the server revokes the old one, and the agent reconnects with the new one. Because that
+  closes the old connection and with it the agent's running turns, a run of the agent on this
+  runner postpones the fetch until none runs (`hosted_token_renewal_postponed`), at most until
+  the share `TOKEN_RENEW_LATEST_FRACTION` of the lifetime is left (issue 1467); during each call
+  that fetches the next token a new run of the agent waits before it is admitted, and a failed
+  call holds no run. A failed fetch logs
   its problem code (`hosted_token_issue_failed`) and is tried again with the SDK's backoff. A
   connection closed with `4012` (the agent was disabled, moved to another runner, or a token of
   this runner was revoked) drops the agent until the next list names it again.
@@ -1129,14 +1179,19 @@ that trash is on another file system or not writable. A person restores it from 
   work tree, submodule or folder of another repository (`foreign_worktree`), uncommitted or
   untracked changes or stashes (`uncommitted_changes`), commits on a local branch no remote branch
   contains (`unpushed_commits`) and any Git error or time out (`check_failed`). A folder without
-  Git has no Git rule. `git` runs with the time limit `runner.cli_probe_timeout`.
+  Git has no Git rule. `git` runs with the time limit `runner.cli_probe_timeout`. A folder whose
+  binding and Git state (the folder, `.git`, `HEAD`, the index, the refs and the stash log, read
+  with `lstat` only) did not change keeps its last outcome without a `git` process for at most
+  ten intervals, so an idle folder starts no `git` per interval (issue 1236); an edit of a
+  tracked file alone shows at the latest then, and the move itself always checks again.
 - The request arrives in the answer of `sendHeartbeat`, which the runner sends every
   `runner.trash_check_interval`. The runner stops a turn still running in the forum, checks again,
   moves the folder and reports `trashed` or `refused` with the code in its next heartbeat. On
   Windows the folder always goes to `.bothy-trash` under the projects root, never to the recycle
   bin. A move is also refused with `move_failed` (the rename failed, or `.bothy-trash` is a link).
 - `<runner.state_dir>/trash.json` remembers each handled request and its result, so a restart
-  neither repeats a move nor loses a result. Log codes: `project_trash_moved`,
+  neither repeats a move nor loses a result. A result an accepted heartbeat carried leaves the
+  file once a later answer of `sendHeartbeat` no longer asks for that folder (issue 1232). Log codes: `project_trash_moved`,
   `project_trash_refused`, `project_trash_deferred` (a turn did not end in time; the request
   waits for the next answer) and `project_trash_failed`; never a path or a folder name.
 
@@ -1251,6 +1306,9 @@ no login of the developer is touched. The real CLI runs only behind switches:
   (`@anthropic-ai/claude-code-<platform>` at the pinned version) without a login.
   `test_named_pipe.py` runs the pinned CLI with a named pipe as stdin against a local stand-in for
   the API on loopback (no login, no model call), directly and under the keeper (09 18.19.12).
+  CI runs these checks, the two level-one tests of `test_real_cli.py` and the background tests
+  of `tests/real_cli/ci_cli.py` on a GitHub-hosted Linux runner (`make runner-real-cli`) with
+  the CLI version that file names.
 - Level two, additionally `CLAUDE_CODE_RUNNER_REAL_TURN=1` and `CLAUDE_CODE_RUNNER_REAL_KEY_FILE`:
   `auth status` per mode, two short real turns (one `--resume`) and one turn with a background
   command that checks what 09 18.5 "Background work" relies on. It uses the operator's key or

@@ -51,7 +51,7 @@ Code names are English and apply in API, database and code.
 | Counter row | `sequence_counters` | Table row whose lock in the writing transaction enforces the commit order of the numbers. |
 | Credential holder | `credential_holder_id` | Person on whose personal subscription an agent with `billing_mode = personal` runs. |
 | Cursor | `cursor` | Highest global sequence that the server has checked for a receiver; starting point for catch-up. |
-| Desktop enablement | `computer enablement` | The switch "Allow computer control" of the computer helper with its generation; switched on only at the machine, off from any client of the owner; a host is a desktop for computer use only while enabled (27 4). |
+| Desktop enablement | `computer enablement` | The switch "Allow computer control" of the computer helper with its generation; switched on only at the machine (the person's click, or an administrator's `bothy-host computer enable`; a rewritten state file of the helper switches nothing on), off from any client of the owner; a host is a desktop for computer use only while enabled (27 4). |
 | Delivery | `delivery` | Handover of an event to a connection, a push service or a webhook; checked by `authorize` every time. |
 | Delivery field | `delivery field` | Field in the envelope that is created per delivery and never stands in the log: `invocation_token`, `redelivered`, `sync_epoch` (only in webhook deliveries; 04 section 2.2). |
 | Dev environment | `dev_environment` | Isolated work environment of a person for a runner agent (milestone multi-user dev environment). |

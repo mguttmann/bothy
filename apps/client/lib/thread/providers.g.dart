@@ -364,23 +364,29 @@ final class InstanceLimitsProvider
 String _$instanceLimitsHash() => r'4c30ff09691846459e5eb9279d1ae828dfe62752';
 
 /// How many messages the history of [threadId] shows: one page, more after paging up or a
-/// jump; it lasts while the app runs, so coming back keeps the loaded range in view.
+/// jump. It lives only while the thread shows (15 4) and goes back to one page when the person
+/// returns to the newest message, so a window read far back does not stay the cost of every
+/// later change (issue 1253); the loaded messages stay stored and show again without a read.
 
 @ProviderFor(HistoryLimit)
 final historyLimitProvider = HistoryLimitFamily._();
 
 /// How many messages the history of [threadId] shows: one page, more after paging up or a
-/// jump; it lasts while the app runs, so coming back keeps the loaded range in view.
+/// jump. It lives only while the thread shows (15 4) and goes back to one page when the person
+/// returns to the newest message, so a window read far back does not stay the cost of every
+/// later change (issue 1253); the loaded messages stay stored and show again without a read.
 final class HistoryLimitProvider extends $NotifierProvider<HistoryLimit, int> {
   /// How many messages the history of [threadId] shows: one page, more after paging up or a
-  /// jump; it lasts while the app runs, so coming back keeps the loaded range in view.
+  /// jump. It lives only while the thread shows (15 4) and goes back to one page when the person
+  /// returns to the newest message, so a window read far back does not stay the cost of every
+  /// later change (issue 1253); the loaded messages stay stored and show again without a read.
   HistoryLimitProvider._({
     required HistoryLimitFamily super.from,
     required String super.argument,
   }) : super(
          retry: null,
          name: r'historyLimitProvider',
-         isAutoDispose: false,
+         isAutoDispose: true,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
@@ -418,10 +424,12 @@ final class HistoryLimitProvider extends $NotifierProvider<HistoryLimit, int> {
   }
 }
 
-String _$historyLimitHash() => r'25be2b7229d93aa41f6ed1d26b8b6f71481cb572';
+String _$historyLimitHash() => r'a3a57ddf11b7210d16e86b9d8475ccc5e971c960';
 
 /// How many messages the history of [threadId] shows: one page, more after paging up or a
-/// jump; it lasts while the app runs, so coming back keeps the loaded range in view.
+/// jump. It lives only while the thread shows (15 4) and goes back to one page when the person
+/// returns to the newest message, so a window read far back does not stay the cost of every
+/// later change (issue 1253); the loaded messages stay stored and show again without a read.
 
 final class HistoryLimitFamily extends $Family
     with $ClassFamilyOverride<HistoryLimit, int, int, int, String> {
@@ -431,11 +439,13 @@ final class HistoryLimitFamily extends $Family
         name: r'historyLimitProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
-        isAutoDispose: false,
+        isAutoDispose: true,
       );
 
   /// How many messages the history of [threadId] shows: one page, more after paging up or a
-  /// jump; it lasts while the app runs, so coming back keeps the loaded range in view.
+  /// jump. It lives only while the thread shows (15 4) and goes back to one page when the person
+  /// returns to the newest message, so a window read far back does not stay the cost of every
+  /// later change (issue 1253); the loaded messages stay stored and show again without a read.
 
   HistoryLimitProvider call(String threadId) =>
       HistoryLimitProvider._(argument: threadId, from: this);
@@ -445,7 +455,9 @@ final class HistoryLimitFamily extends $Family
 }
 
 /// How many messages the history of [threadId] shows: one page, more after paging up or a
-/// jump; it lasts while the app runs, so coming back keeps the loaded range in view.
+/// jump. It lives only while the thread shows (15 4) and goes back to one page when the person
+/// returns to the newest message, so a window read far back does not stay the cost of every
+/// later change (issue 1253); the loaded messages stay stored and show again without a read.
 
 abstract class _$HistoryLimit extends $Notifier<int> {
   late final _$args = ref.$arg as String;

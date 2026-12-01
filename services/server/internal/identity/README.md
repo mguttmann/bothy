@@ -1075,7 +1075,8 @@ cookie writer and the handlers of `getConsoleSession`, `endViewAs`, `stepUpWithP
   token pepper in `auth_sessions.cookie_hash`; attributes `Secure; HttpOnly; SameSite=Strict;
   Path=/` and `Max-Age` up to the session end. Every step-up of a console session writes a new hash
   in the transaction of `step_up_at` and answers with the new cookie; `logout` and every refused
-  cookie answer with the clearing cookie.
+  cookie of a known session answer with the clearing cookie, an unknown value (also the one before
+  a rotation) gets `401 unauthenticated` without it.
 - Authentication: `Authenticator` takes the cookie as the second credential kind. A request with
   both the cookie and `Authorization` is `400`. The lookup by hash requires a console session that
   is not revoked, before `auth.console_session_max_age`, not idle, on an active device of an active

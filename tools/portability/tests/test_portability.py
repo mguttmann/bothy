@@ -771,3 +771,26 @@ def test_grafana_step_asks_the_api_on_loopback_without_a_secret_in_the_arguments
         assert "/run/bothy/secrets/grafana_admin_password" in " ".join(c)
         assert all("admin:" not in arg or "$(" in arg for arg in c)
     assert fake.calls[-1][2:] == ["logs", "--no-color", "grafana"]
+
+
+def test_download_fetches_through_the_signed_link_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A release download redirects to a signed link that GitHub can hand out already expired
+    # (HTTP 618 jwt:expired); fetch_tools.download fetches it again with a fresh signature.
+    seen: list[str] = []
+
+    def fake_download(url: str, **_: Any) -> bytes:
+        seen.append(url)
+        return b"#!/bin/sh\n"
+
+    monkeypatch.setattr(pt.fetch_tools, "download", fake_download)
+    url = "https://github.com/example/bothy/releases/download/v1.0.0/install.sh"
+    pt._download(url, tmp_path / "install.sh")
+    assert seen == [url]
+    assert (tmp_path / "install.sh").read_bytes() == b"#!/bin/sh\n"
+
+
+def test_download_still_refuses_other_hosts(tmp_path: Path) -> None:
+    with pytest.raises(pt.StepError, match="outside the release address"):
+        pt._download("https://example.com/install.sh", tmp_path / "install.sh")

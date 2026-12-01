@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The REST operations of the terminal view over the console's API client (brief M6-18 Scope
-/// "Client"; docs/api/openapi.yaml `getHost`, `openTerminalSession`, `attachTerminalSession`,
-/// `closeTerminalSession`).
+/// "Client"; docs/api/openapi.yaml `getHost`, `listTerminalSessions`, `openTerminalSession`,
+/// `attachTerminalSession`, `closeTerminalSession`).
 library;
 
 import 'package:api_client/api_client.dart';
 import 'package:terminal_ui/terminal_ui.dart' show TerminalServerApi;
 
 import '../admin/step_up.dart' show consoleNoStepUpExtra;
-
-/// The reason the console gives `closeTerminalSession` when the person ends a session ("End").
-const String consoleTerminalCloseReason = 'Ended in the web console';
 
 /// [TerminalServerApi] over [api], the console's client: the cookie of the same origin, the
 /// `X-Console-Request` header on every changing request and no token (08 7.5).
@@ -28,13 +25,23 @@ const String consoleTerminalCloseReason = 'Ended in the web console';
 ///
 /// Example:
 /// ```dart
-/// final api = ConsoleTerminalApi(controller.api, newIdempotencyKey: ids.next);
+/// final api = ConsoleTerminalApi(controller.api, newIdempotencyKey: ids.next,
+///     closeReason: () => l.consoleTerminalEndedAuditReason);
 /// final grant = await api.openSession(hostId, request);
 /// api.deviceIdFor(grant.streamPath); // the device of the console session
 /// ```
 final class ConsoleTerminalApi implements TerminalServerApi {
-  /// Creates the API over [api]; [newIdempotencyKey] returns a fresh UUIDv7 for every close.
-  ConsoleTerminalApi(this.api, {required this.newIdempotencyKey});
+  /// Creates the API over [api]; [newIdempotencyKey] returns a fresh UUIDv7 for every close,
+  /// [closeReason] the audit reason of a close ("End") in the console's language at that time,
+  /// like every reason the apps write for the person (AUD-PKG-Q15/A7).
+  ConsoleTerminalApi(
+    this.api, {
+    required this.newIdempotencyKey,
+    required this.closeReason,
+  });
+
+  /// The reason `closeTerminalSession` sends when the person ends a session ("End").
+  final String Function() closeReason;
 
   /// The console's generated client.
   final ApiClient api;
@@ -81,7 +88,7 @@ final class ConsoleTerminalApi implements TerminalServerApi {
   Future<TerminalSession> closeSession(String sessionId) async =>
       (await api.getTerminalApi().closeTerminalSession(
         sessionId: sessionId,
-        reasonBody: ReasonBody((b) => b.reason = consoleTerminalCloseReason),
+        reasonBody: ReasonBody((b) => b.reason = closeReason()),
         idempotencyKey: newIdempotencyKey(),
       )).data!;
 
@@ -89,6 +96,22 @@ final class ConsoleTerminalApi implements TerminalServerApi {
   Future<TerminalSession> getSession(String sessionId) async =>
       (await api.getTerminalApi().getTerminalSession(sessionId: sessionId))
           .data!;
+
+  /// Every terminal session the server lists for the person (`listTerminalSessions`), on
+  /// [hostId] when given, all pages in order (issue 678).
+  Future<List<TerminalSession>> listSessions({String? hostId}) async {
+    final sessions = <TerminalSession>[];
+    String? cursor;
+    do {
+      final page = (await api.getTerminalApi().listTerminalSessions(
+        cursor: cursor,
+        hostId: hostId,
+      )).data!;
+      sessions.addAll(page.items);
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    return sessions;
+  }
 
   TerminalSessionGrant _record(TerminalSessionGrant grant) {
     _devices[grant.streamPath] = grant.session.deviceId;

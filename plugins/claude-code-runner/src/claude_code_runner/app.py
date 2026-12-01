@@ -125,15 +125,23 @@ from claude_code_runner.heartbeat import (
     runtime_status,
 )
 from claude_code_runner.hosting import HostedAgents, HostingContext, stop_leftover_turns
+from claude_code_runner.keeper import format_known
 from claude_code_runner.launch import KeeperGroup, LaunchFiles, read_json, remove_launch_files
 from claude_code_runner.locks import LockTimeout, SlotPool, acquire, release
 from claude_code_runner.materialize import sweep_turn_files
 from claude_code_runner.provision import Provisioner
 from claude_code_runner.reply_upload import remove_run_files, run_temp_dir
+from claude_code_runner.revision import adapter_version, read_revision
 from claude_code_runner.runturn import RunState, RunTurn
 from claude_code_runner.searchassist import SearchAssistant
 from claude_code_runner.secrets import SecretError, resolve
-from claude_code_runner.statedir import ensure_private_dir, recorded_runs, sweep
+from claude_code_runner.statedir import (
+    SWEEP_INTERVAL,
+    ensure_private_dir,
+    recorded_runs,
+    state_roots,
+    sweep,
+)
 from claude_code_runner.stop import stop_group
 from claude_code_runner.team import ACCEPTED_TRIGGER_KINDS, facts_of
 from claude_code_runner.transcribe import Transcriber
@@ -276,6 +284,7 @@ class RunnerHandler(AgentHandler):
         self._adopting: set[asyncio.Task[None]] = set()
         self._resync_lock = asyncio.Lock()
         self._resyncing: asyncio.Task[None] | None = None
+        self._sweeping: asyncio.Task[None] | None = None
         self.slots = SlotPool(config.max_parallel_runs)
         """The slots of every turn of the process, shared with hosted agents (26 3.2 item 3)."""
         self.hosting: HostedAgents | None = None
@@ -397,10 +406,11 @@ class RunnerHandler(AgentHandler):
             sent: The heartbeat the server accepted.
             ack: Its answer with ``project_trash``.
         """
+        requests = ack.project_trash
+        self.trash.settled(() if isinstance(requests, Unset) else (r.channel_id for r in requests))
         results = sent.project_trash_results
         if not isinstance(results, Unset):
             self.trash.reported(r.channel_id for r in results)
-        requests = ack.project_trash
         if not isinstance(requests, Unset) and requests:
             self.trash.requested(requests, stop=self.stop_channel)
 
@@ -609,6 +619,38 @@ class RunnerHandler(AgentHandler):
         if self._resyncing is None or self._resyncing.done():
             self._resyncing = asyncio.get_running_loop().create_task(self.resync_periodically())
 
+    def active_runs(self) -> set[str]:
+        """The runs of every agent of the process: own, adopted and hosted ones."""
+        active = {str(r) for r in (*self._runs, *self.adopted)}
+        if self.hosting is not None:
+            active |= self.hosting.active_runs()
+        return active
+
+    async def sweep_periodically(self) -> None:
+        """Sweep every state root each `SWEEP_INTERVAL`, off the event loop (issue 1232).
+
+        The sweep after a turn covers only the agent of that turn; an agent without turns,
+        also one the runner no longer hosts, keeps its recordings until this sweep.
+        """
+        while True:
+            await asyncio.sleep(SWEEP_INTERVAL)
+            active = self.active_runs()
+            try:
+                roots = state_roots(self.config.state_dir)
+            except OSError as err:
+                # The timer goes on: the next interval tries again.
+                _LOG.warning(json.dumps({"event": "sweep_failed", "error": type(err).__name__}))
+                continue
+            retention = self.config.stream_log_retention
+            for root in roots:
+                with contextlib.suppress(OSError):
+                    await asyncio.to_thread(sweep, root, retention, active=active)
+
+    def start_sweep(self) -> None:
+        """Start the timer of `sweep_periodically` (once); `close` cancels it."""
+        if self._sweeping is None or self._sweeping.done():
+            self._sweeping = asyncio.get_running_loop().create_task(self.sweep_periodically())
+
     async def on_followup(self, inv: Invocation, run: RunHandle) -> None:
         """A follow-up of a run of this runner: held until its turn starts, or offered (18.5).
 
@@ -693,6 +735,11 @@ class RunnerHandler(AgentHandler):
             record = read_turn_record(path)
             if record is None:
                 warn("turn_record_unreadable", record=path.stem)
+                continue
+            if not format_known(record):
+                # A newer runner wrote it: left where it is like an unreadable record, nothing
+                # is signalled or locked, and the server ends its run (issue 1238).
+                warn("turn_record_format_unknown", record=path.stem, format=record.get("format"))
                 continue
             run_id, thread_id = UUID(record["run_id"]), UUID(record["thread_id"])
             try:
@@ -1235,7 +1282,7 @@ class RunnerHandler(AgentHandler):
             await self.hosting.close()
         await self.provisioner.close()
         await self.trash.close()
-        for timer in (self._resyncing, self._trashing):
+        for timer in (self._resyncing, self._trashing, self._sweeping):
             if timer is not None and not timer.done():
                 timer.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -1571,10 +1618,9 @@ class RunnerHandler(AgentHandler):
         finally:
             self._runs.pop(run.run_id, None)
             state.close()
-            with contextlib.suppress(OSError):
-                active = {str(r) for r in (*self._runs, *self.adopted)}
-                sweep(self.config.state_dir, self.config.stream_log_retention, active=active)
-                sweep_computer(self.config.state_dir, active | recorded_runs(self.config.state_dir))
+            active = {str(r) for r in (*self._runs, *self.adopted)}
+            # Off the event loop: the sweep walks every recording (issue 1231).
+            await asyncio.to_thread(_sweep_after_turn, self.config, active)
 
 
 class Runner:
@@ -1604,6 +1650,8 @@ class Runner:
         self.handler = RunnerHandler(config, os.environ if environ is None else environ)
         self.http_transport = http_transport
         self.hosted_url = hosted_url
+        self.adapter_version = __version__
+        """``details.adapter.version``: the version with the revision read at the start (1676)."""
         self.adapter: Adapter | None = None
         self.handed_over = 0
         """The turns the last SIGTERM handed over (exit 75 when above zero, 18.19.3)."""
@@ -1654,6 +1702,13 @@ class Runner:
         if str(me.principal.kind) != "agent":
             raise StartError("principal_not_an_agent")
         await self.handler.refresh_probe()
+        git_bin = find_program(self.config.git_bin, self.handler.path_entries)
+        revision = await asyncio.to_thread(
+            read_revision, git_bin, kept_environment(self.handler.environ)
+        )
+        self.adapter_version = adapter_version(__version__, revision)
+        # Which state of the runner runs, also when the component version stays 0.0.0 (issue 1676).
+        log("runner_started", version=__version__, **({"revision": revision} if revision else {}))
         adapter_config = AdapterConfig(
             base_url=base_url,
             instance_id=self.config.instance_id,
@@ -1662,7 +1717,7 @@ class Runner:
             consumer=self.config.consumer,
             state_dir=self.config.state_dir,
             adapter_name=ADAPTER_NAME,
-            adapter_version=__version__,
+            adapter_version=self.adapter_version,
             runtime_name=RUNTIME_NAME,
             capabilities=capabilities(
                 voice_input=bool(self.config.transcribe_cmd),
@@ -1687,7 +1742,7 @@ class Runner:
         self.handler.channels = cache
         if self.config.hosted_agents:
             self.handler.hosting = self._hosting(self.adapter, credentials)
-        self._startup_files()
+        await asyncio.to_thread(self._startup_files)
         return self.adapter
 
     def _hosting(self, adapter: Adapter, credentials: Credentials) -> HostedAgents:
@@ -1726,11 +1781,15 @@ class Runner:
             http_transport=self.http_transport,
             runner=handler,
             root=root,
+            adapter_version=self.adapter_version,
         )
         return HostedAgents(context)
 
     def _startup_files(self) -> None:
-        sweep(self.config.state_dir, self.config.stream_log_retention)
+        # Every state root, also the folder of a hosted agent without turns since (issue 1232).
+        for root in state_roots(self.config.state_dir):
+            with contextlib.suppress(OSError):
+                sweep(root, self.config.stream_log_retention)
         # What a crashed runner left of computer use; a run with a record stays for adoption.
         for state_dir in (self.config.state_dir, *sorted(self.config.state_dir.glob("hosted/*"))):
             sweep_computer(state_dir, recorded_runs(state_dir))
@@ -1757,6 +1816,7 @@ class Runner:
             await self.handler.adopt_turns(adapter)
             self.handler.start_resync()
             self.handler.start_trash()
+            self.handler.start_sweep()
             return await adapter.run()
         finally:
             await self.handler.close()
@@ -1784,6 +1844,13 @@ class Runner:
             warn("stop_turns_timeout")
         if self.adapter is not None:
             await self.adapter.stop()
+
+
+def _sweep_after_turn(config: RunnerConfig, active: set[str]) -> None:
+    """The sweep of the runner's own state after a turn (09 18.2), run in a worker thread."""
+    with contextlib.suppress(OSError):
+        sweep(config.state_dir, config.stream_log_retention, active=active)
+        sweep_computer(config.state_dir, active | recorded_runs(config.state_dir))
 
 
 def _transcriber(
