@@ -99,6 +99,11 @@ func TestRealClamdVerdicts(t *testing.T) {
 	if err := c.Ping(ctx); err != nil {
 		t.Fatalf("Ping: %v", err)
 	}
+	// The test clamd loads only its own hash database, which carries no date: VERSION answers
+	// "ClamAV <version>" and the age of the signatures is unknown (#1686).
+	if at, err := c.Signatures(ctx); err != nil || !at.IsZero() {
+		t.Errorf("Signatures: %v, %v; want no date without an official database", at, err)
+	}
 	v, err := c.Scan(ctx, strings.NewReader("a harmless text file of Alex\n"))
 	if err != nil || v.Kind != domain.VerdictClean {
 		t.Errorf("clean: %+v, %v", v, err)

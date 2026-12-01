@@ -45,6 +45,9 @@ type Correlator interface {
 type Partitions interface {
 	// Head returns max(seq) of event_log, 0 when it is empty.
 	Head(ctx context.Context) (int64, error)
+	// Upper returns the exclusive upper bound of the highest partition of event_log, 1 without
+	// a partition; the sequence numbers above the head and below it are free.
+	Upper(ctx context.Context) (int64, error)
 	// Ensure creates partitions so that ahead partitions of size numbers stand ready above
 	// head; it returns how many it created.
 	Ensure(ctx context.Context, size int64, ahead int, head int64) (int, error)

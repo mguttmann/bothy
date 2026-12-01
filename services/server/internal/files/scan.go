@@ -24,6 +24,9 @@ const (
 	ScannerOK = "ok"
 	// ScannerUnreachable: the last PING failed; files stay pending.
 	ScannerUnreachable = "unreachable"
+	// ScannerStale: clamd answers, but its signatures were built longer than
+	// file.scan.signatures_max_age ago (freshclam does not update them); files are still scanned.
+	ScannerStale = "stale"
 	// ScannerOff: file.scan.mode = off, no PING is sent.
 	ScannerOff = "off"
 	// ScannerUnknown: no PING has been sent yet in this process.
@@ -32,10 +35,13 @@ const (
 
 // ScannerState is the last result of the PING of clamd in this worker process.
 type ScannerState struct {
-	// Status is ScannerOK, ScannerUnreachable, ScannerOff or ScannerUnknown.
+	// Status is ScannerOK, ScannerStale, ScannerUnreachable, ScannerOff or ScannerUnknown.
 	Status string
 	// CheckedAt is the time of the last check; zero while Status is ScannerUnknown or ScannerOff.
 	CheckedAt time.Time
+	// SignaturesAt is the build time of the signatures clamd reported at the last check (VERSION);
+	// zero when clamd reported none or the check did not reach it.
+	SignaturesAt time.Time
 }
 
 // ScannerHealth reports the reachability of the virus scanner as the worker sees it (12 5.3,

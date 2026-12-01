@@ -14,6 +14,13 @@
   "prHourlyLimit": 2,
   "labels": ["dependencies"],
   "commitMessagePrefix": "chore(deps):",
+  "pre-commit": {
+    "enabled": true
+  },
+  "docker-compose": {
+    "description": "The demo overlay is a Compose file outside the default file names; its image lines are pinned by digest like the others",
+    "managerFilePatterns": ["/^infra/compose/demo\\.yaml$/"]
+  },
   "vulnerabilityAlerts": {
     "minimumReleaseAge": null,
     "schedule": ["at any time"]
@@ -81,7 +88,7 @@
     },
     {
       "description": "Images of the helper services in the Compose stack (ADR 0041): the variable in infra/compose/.env.example and its default in infra/compose/compose.yaml change in one pull request. The variables carry the version tags operators read and set, so no digest pinning here",
-      "matchFileNames": ["infra/compose/.env.example", "infra/compose/compose.yaml"],
+      "matchFileNames": ["infra/compose/.env.example", "infra/compose/compose.yaml", "infra/compose/compose.multi-node.yaml", "infra/compose/test/compose.terminal.yaml"],
       "groupName": "Compose-Images",
       "pinDigests": false,
       "prBodyNotes": [
@@ -92,6 +99,24 @@
       "description": "SeaweedFS image of the S3 driver tests (docs/DECISIONS.md M3-02/13): its version equals BOTHY_SEAWEEDFS_VERSION, so it joins the group Compose-Images and moves in the same pull request; TestSeaweedImagePinned fails when the three differ",
       "matchFileNames": ["services/server/internal/files/adapters/s3/seaweed_test.go"],
       "groupName": "Compose-Images"
+    },
+    {
+      "description": "Copies of the Compose image pins in other tests (SeaweedFS of the status mirror test, SeaweedFS and the collector of the bothy-postgres backup test): they join the group Compose-Images and move with BOTHY_SEAWEEDFS_VERSION and BOTHY_OTELCOL_VERSION",
+      "matchFileNames": ["services/server/internal/status/adapters/s3mirror/seaweed_test.go", "services/server/test/postgresimage/backup_test.go"],
+      "groupName": "Compose-Images"
+    },
+    {
+      "description": "Versions with a checksum next to them (restic and ScanCode in their Dockerfiles): Renovate raises only the version, so the download check fails the build until a maintainer raises the checksums in the same pull request",
+      "matchFileNames": ["services/server/images/bothy-postgres/Dockerfile", "tools/scancode/Dockerfile"],
+      "matchDepNames": ["restic/restic", "aboutcode-org/scancode-toolkit"],
+      "prBodyNotes": [
+        "Renovate raised only the version. Raise the SHA-256 values next to it before merging: `RESTIC_SHA256_AMD64` and `RESTIC_SHA256_ARM64` from the release's `SHA256SUMS` (and `RESTIC_LICENSE_SHA256` when restic changed its LICENSE), or `SCANCODE_SHA256` of the release asset."
+      ]
+    },
+    {
+      "description": "Playwright: the browser image of the console E2E overlay and the Python package of tools/uv.lock must carry the same version (tools/console-e2e/tests/test_console_e2e.py), so they move in one pull request",
+      "matchDepNames": ["mcr.microsoft.com/playwright/python", "playwright"],
+      "groupName": "Playwright"
     },
     {
       "description": "PostgreSQL test image: the pgtest containers and the overlay of the Compose smoke test pin the same postgres:18 digest and move in one pull request; test_overlay_postgres_pin_equals_pgtest fails when they differ",
@@ -142,10 +167,11 @@
     },
     {
       "customType": "regex",
-      "description": "Versions pinned in the Makefile, each marked with a renovate comment",
-      "managerFilePatterns": ["/^Makefile$/"],
+      "description": "Versions and images pinned in the root Makefile and in packages/api_client/Makefile, each marked with a renovate comment",
+      "managerFilePatterns": ["/^Makefile$/", "/^packages/api_client/Makefile$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+ := (?<currentValue>\\S+)"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+ := (?<currentValue>[^@\\s]+)\\n",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+ := [^:\\s]+:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ]
     },
     {
@@ -158,8 +184,8 @@
     },
     {
       "customType": "regex",
-      "description": "Defaults of the image version variables in infra/compose/compose.yaml",
-      "managerFilePatterns": ["/^infra/compose/compose\\.yaml$/"],
+      "description": "Defaults of the image version variables in infra/compose/compose.yaml and in the overlays that read a variable of infra/compose/.env.example (the nginx edge)",
+      "managerFilePatterns": ["/^infra/compose/compose\\.yaml$/", "/^infra/compose/compose\\.multi-node\\.yaml$/", "/^infra/compose/test/compose\\.terminal\\.yaml$/"],
       "matchStrings": [
         "image: (?<depName>[a-z0-9][a-z0-9./_-]*):\\$\\{BOTHY_[A-Z0-9_]+_VERSION:-(?<currentValue>[^}\\s]+)\\}"
       ],
@@ -193,7 +219,44 @@
       "customType": "regex",
       "description": "Registry image of the trial release (tools/ci/release_trial.py), pinned by digest",
       "managerFilePatterns": ["/^tools/ci/release_trial\\.py$/"],
-      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nREGISTRY_IMAGE = \\(\\n\\s+\"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""]
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nREGISTRY_IMAGE = \\(\\n\\s+\"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\"",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+\"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\","
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Versions pinned as ARG in the Dockerfiles (pgBackRest and restic of bothy-postgres, ScanCode), each marked with a renovate comment directly above; the built-in dockerfile manager reads only the FROM lines",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\nARG [A-Z0-9_]+=(?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "cosign image of the portability check (tools/portability/portability_run.py), pinned by digest",
+      "managerFilePatterns": ["/^tools/portability/portability_run\\.py$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nCOSIGN_IMAGE = \\(\\n\\s+\"[^:\"]+:(?<currentValue>[^@\"]+)\"\\n\\s+\"@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Images of other Go tests, pinned by digest and marked with a renovate comment (copies of Compose image pins, group Compose-Images)",
+      "managerFilePatterns": ["/^services/server/internal/status/adapters/s3mirror/seaweed_test\\.go$/", "/^services/server/test/postgresimage/backup_test\\.go$/"],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*(?:const )?[A-Za-z]+\\s*= \"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Base images of the inline Dockerfiles (dockerfile_inline) in the demo and test overlays of infra/compose, pinned by digest; the built-in docker-compose manager reads only the image lines",
+      "managerFilePatterns": ["/^infra/compose/demo\\.yaml$/", "/^infra/compose/test/compose\\.[a-z0-9-]+\\.yaml$/"],
+      "matchStrings": [
+        "\\n\\s+FROM (?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }

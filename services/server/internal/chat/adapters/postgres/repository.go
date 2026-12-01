@@ -62,6 +62,22 @@ func (r *Repository) Space(ctx context.Context, id ids.ID) (domain.Space, bool, 
 	return one(row, err, "reading a space")
 }
 
+// SpacesByID implements app.Store.
+func (r *Repository) SpacesByID(ctx context.Context, list []ids.ID) ([]domain.Space, error) {
+	if len(list) == 0 {
+		return []domain.Space{}, nil
+	}
+	rows, err := r.read(ctx).GetSpaces(ctx, uuids(list))
+	if err != nil {
+		return nil, mapError(err, "reading spaces")
+	}
+	out := make([]domain.Space, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toSpace(row))
+	}
+	return out, nil
+}
+
 // LockSpace implements app.Store.
 func (r *Repository) LockSpace(ctx context.Context, id ids.ID) (domain.Space, bool, error) {
 	q, err := r.write(ctx)

@@ -118,6 +118,38 @@ func TestPing(t *testing.T) {
 	}
 }
 
+// TestSignatures (#1686): zVERSION gives the date of the signatures in UTC, no date for clamd with
+// only own databases, and a reply of another form is ErrVersionReply.
+func TestSignatures(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	c := newClient(t, f.Address(), 16, 1)
+	f.SetScript(clamdtest.Script{VersionReply: "ClamAV 1.4.2/27470/Mon Nov 30 09:32:41 2026"})
+	at, err := c.Signatures(t.Context())
+	if err != nil || !at.Equal(time.Date(2026, 11, 30, 9, 32, 41, 0, time.UTC)) {
+		t.Fatalf("dated reply: %v, %v", at, err)
+	}
+	f.SetScript(clamdtest.Script{})
+	if at, err := c.Signatures(t.Context()); err != nil || !at.IsZero() {
+		t.Fatalf("undated reply: %v, %v", at, err)
+	}
+	if s := f.Sessions(); s[len(s)-1].Command != "zVERSION" {
+		t.Fatalf("command %q, want zVERSION", s[len(s)-1].Command)
+	}
+	if _, err := newClient(t, "unix:///nonexistent/clamd.sock", 16, 1).Signatures(t.Context()); err == nil {
+		t.Fatal("VERSION of a missing socket succeeded")
+	}
+	for _, reply := range []string{"", "PONG", "ClamAV ", "ClamAV 1.4.2/27470", "ClamAV 1.4.2//Mon Nov 30 09:32:41 2026",
+		"ClamAV 1.4.2/27470/30 Nov 2026", "ClamAV 1.4.2/1/Mon Nov 30 09:32:41 2026/x"} {
+		if at, err := clamd.ParseVersion([]byte(reply)); !errors.Is(err, clamd.ErrVersionReply) {
+			t.Errorf("ParseVersion(%q) = %v, %v; want ErrVersionReply", reply, at, err)
+		}
+	}
+	if at, err := clamd.ParseVersion([]byte("ClamAV 1.4.2/27470/Tue Dec  1 08:00:00 2026\n\x00")); err != nil || at.Day() != 1 {
+		t.Errorf("a padded day with newline and NUL: %v, %v", at, err)
+	}
+}
+
 func TestScanReadsReplyAfterWriteError(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)

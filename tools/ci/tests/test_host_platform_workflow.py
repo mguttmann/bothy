@@ -123,3 +123,22 @@ def test_resets_matches_only_the_folder_itself() -> None:
     assert not resets(full.replace("0755", "0777"), "/opt")
     # The owner and the mode alone left the default ACL of the image (run 46103059338).
     assert not resets("sudo chown root:root /opt && sudo chmod 0755 /opt", "/opt")
+
+
+def _windows_unit_packages(workflow: Path, job: str, step: str) -> list[str]:
+    """The packages that the Windows unit test step `step` of `job` in `workflow` tests."""
+    doc = cr.load_yaml(workflow.read_text(encoding="utf-8"))
+    run = next(s["run"] for s in doc["jobs"][job]["steps"] if s.get("name") == step)
+    prefix = "cd services/host && go test -count=1 "
+    assert run.startswith(prefix), run
+    return run.removeprefix(prefix).split()
+
+
+def test_the_windows_unit_test_lists_are_equal() -> None:
+    # AUD-PKG-Q21/6: one list of host packages that pass on Windows, in three workflows.
+    flows = REPO / ".github" / "workflows"
+    trial = "Unit tests of the host service (Windows)"
+    ci = _windows_unit_packages(flows / "ci.yml", "host-trial-windows", trial)
+    assert ci == _windows_unit_packages(flows / "build-verify.yml", "host-trial-windows", trial)
+    assert ci == _windows_unit_packages(WORKFLOW, "platform", "Unit tests (Windows, runner user)")
+    assert ci == sorted(set(ci))

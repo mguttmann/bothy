@@ -31,6 +31,12 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
+# The functions shared with the other scripts of infra/compose (say, precondition, default_image,
+# version_ge, hex, free_port, remove_tmp, leftovers, exit_code).
+# shellcheck disable=SC2034 # read by lib.sh
+lib_name=demo
+# shellcheck source=/dev/null # checked on its own by the ShellCheck gate
+. "$here/lib.sh"
 
 # Minimum versions of smoke.sh: Engine 26.0.0 for volume subpath, Compose 2.26.0 for !reset,
 # !override and dockerfile_inline.
@@ -51,21 +57,7 @@ tmp_made=""
 project=""
 setup_pid=""
 
-say() { printf 'demo: %s\n' "$*" >&2; }
-announce() { step="$1"; say "$1"; }
-precondition() { say "$*"; exit 2; }
-
 # ---- inputs ----------------------------------------------------------------------------------
-
-# default_image returns the tag `make image` writes (the same function as smoke.sh and e2e.sh).
-default_image() {
-	local name tag version
-	name="$(sed -n 's/^IMAGE_NAME ?= //p' "$root/Makefile")"
-	tag="$(sed -n 's/^IMAGE_TAG ?= //p' "$root/Makefile")"
-	version="$(tr -d '[:space:]' <"$root/services/server/VERSION")"
-	tag="${tag//\$(SERVER_VERSION)/$version}"
-	printf '%s:%s' "$name" "$tag"
-}
 
 image="${DEMO_SERVER_IMAGE:-$(default_image)}"
 seed="${DEMO_SEED:-1}"
@@ -108,24 +100,6 @@ done
 
 # ---- preflight (exit 2) ----------------------------------------------------------------------
 
-# version_ge reports whether version $1 is at least $2 (numeric per component).
-version_ge() {
-	local a b i x y
-	a="${1#v}"
-	b="${2#v}"
-	a="${a%%[!0-9.]*}"
-	b="${b%%[!0-9.]*}"
-	for i in 1 2 3; do
-		x="$(printf '%s' "$a" | cut -d. -f"$i")"
-		y="$(printf '%s' "$b" | cut -d. -f"$i")"
-		x="${x:-0}"
-		y="${y:-0}"
-		if [ "$x" -gt "$y" ]; then return 0; fi
-		if [ "$x" -lt "$y" ]; then return 1; fi
-	done
-	return 0
-}
-
 announce preflight
 command -v docker >/dev/null 2>&1 ||
 	precondition "docker is not on PATH; install Docker Engine $min_engine or newer with Compose $min_compose or newer"
@@ -157,7 +131,6 @@ say "Docker Engine $engine, Compose $compose_version, image $image"
 # ---- workspace -------------------------------------------------------------------------------
 announce workspace
 phase=run
-hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 umask 077
 tmp_made="$(mktemp -d "${TMPDIR:-/tmp}/bothy-demo.XXXXXXXX")"
 tmp="$tmp_made"
@@ -168,11 +141,6 @@ run_id="$(hex 4)"
 project="bothy-demo-$run_id"
 uid_gid="$(id -u):$(id -g)"
 
-# free_port returns a port of 127.0.0.1 the kernel hands out for port 0 (its ephemeral range).
-free_port() {
-	uv run --project "$root/tools" --locked --quiet python -c \
-		'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
-}
 port="${fixed_port:-$(free_port)}"
 case "$port" in
 '' | *[!0-9]*) say "could not find a free port"; exit 1 ;;
@@ -220,23 +188,6 @@ diagnose() {
 		say "stderr of bothy setup demo:"
 		cat "$tmp/out/setup.err" >&2
 	fi
-}
-
-# remove_tmp removes the temp dir, but only the directory mktemp -d created for this run.
-remove_tmp() {
-	if [ -n "$tmp" ] && [ "$tmp" = "$tmp_made" ] && [ -d "$tmp" ]; then
-		case "$tmp" in
-		*/bothy-demo.*) rm -rf "$tmp" ;;
-		esac
-	fi
-}
-
-# leftovers prints every container, volume and network of the project that still exists.
-leftovers() {
-	local label="label=com.docker.compose.project=$project"
-	docker ps -a --filter "$label" --format '{{.Names}}'
-	docker volume ls --filter "$label" --format '{{.Name}}'
-	docker network ls --filter "$label" --format '{{.Name}}'
 }
 
 cleanup() {
@@ -329,14 +280,6 @@ wait_for() {
 		fi
 		sleep 1
 	done
-}
-
-# exit_code returns the exit code of the one-shot container of service $1.
-exit_code() {
-	local id
-	id="$(compose ps --all --quiet "$1")"
-	[ -n "$id" ] || { say "no container of $1"; return 1; }
-	docker inspect --format '{{.State.ExitCode}}' "$id"
 }
 
 # json_field prints member $2 of the JSON file $1 (a list as one item per line).

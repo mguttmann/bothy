@@ -33,6 +33,8 @@ const (
 	keyClosedTags         = "import.discord.closed_tags"
 	keyAttachmentMaxBytes = "import.attachment_max_bytes"
 	keyHTTPTimeout        = "import.http_timeout"
+	keyAttachmentTimeout  = "import.attachment_timeout"
+	keyMaxResponseBytes   = "import.max_response_bytes"
 	keyLoginPollInterval  = "import.login_poll_interval"
 	keyBatchMaxItems      = "import.batch_max_items"
 	keyReplyQuoteMaxChars = "import.reply_quote_max_chars"
@@ -65,6 +67,10 @@ type Config struct {
 	AttachmentMaxBytes int64
 	// HTTPTimeout is import.http_timeout.
 	HTTPTimeout time.Duration
+	// AttachmentTimeout is import.attachment_timeout.
+	AttachmentTimeout time.Duration
+	// MaxResponseBytes is import.max_response_bytes.
+	MaxResponseBytes int64
 	// LoginPollInterval is import.login_poll_interval.
 	LoginPollInterval time.Duration
 	// BatchMaxItems is import.batch_max_items.
@@ -102,7 +108,9 @@ func configKeys() []config.Key {
 		key(keyPreflightSample, config.KindInt, "20", "1", "", "Messages the intent probe of the preflight looks at."),
 		key(keyClosedTags, config.KindStringList, "", "", "", "Forum tags that additionally mark a thread as done."),
 		key(keyAttachmentMaxBytes, config.KindString, "", "", "", "Largest imported attachment in bytes; empty means the server's file.max_upload_bytes."),
-		key(keyHTTPTimeout, config.KindDuration, "60s", ms, "", "Time limit of each call to Discord, the CDN and the server."),
+		key(keyHTTPTimeout, config.KindDuration, "60s", ms, "", "Time limit of each call to Discord and the server."),
+		key(keyAttachmentTimeout, config.KindDuration, "10m", ms, "", "Time limit of one attachment download from the CDN, its body included."),
+		key(keyMaxResponseBytes, config.KindInt, "1048576", "1", "", "Largest response body of Discord and the server in bytes."),
 		key(keyLoginPollInterval, config.KindDuration, "5s", ms, "", "Interval between polls of completePairing during bothy import login."),
 		key(keyBatchMaxItems, config.KindInt, "100", "1", "", "Items per batch sent to the server."),
 		key(keyReplyQuoteMaxChars, config.KindInt, "100", "1", "", "Length of the quote line for replies across threads."),
@@ -219,6 +227,8 @@ type boundConfig struct {
 	DiscordClosedTags      []string      `config:"import.discord.closed_tags"`
 	AttachmentMaxBytes     string        `config:"import.attachment_max_bytes"`
 	HTTPTimeout            time.Duration `config:"import.http_timeout"`
+	AttachmentTimeout      time.Duration `config:"import.attachment_timeout"`
+	MaxResponseBytes       int64         `config:"import.max_response_bytes"`
 	LoginPollInterval      time.Duration `config:"import.login_poll_interval"`
 	BatchMaxItems          int           `config:"import.batch_max_items"`
 	ReplyQuoteMaxChars     int           `config:"import.reply_quote_max_chars"`
@@ -251,6 +261,8 @@ func configFromValues(v *config.Values) (Config, error) {
 		DiscordClosedTags:      b.DiscordClosedTags,
 		AttachmentMaxBytes:     maxBytes,
 		HTTPTimeout:            b.HTTPTimeout,
+		AttachmentTimeout:      b.AttachmentTimeout,
+		MaxResponseBytes:       b.MaxResponseBytes,
 		LoginPollInterval:      b.LoginPollInterval,
 		BatchMaxItems:          b.BatchMaxItems,
 		ReplyQuoteMaxChars:     b.ReplyQuoteMaxChars,

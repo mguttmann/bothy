@@ -191,6 +191,29 @@ accept this device's proof", its device key no longer matches the session or the
 another address than `server.public_url`: log out on the device and log in again with that
 address.
 
+### 4.1 Who reacts on `unhealthy`
+
+Compose restarts a container (`restart: unless-stopped`) only when its process exits. A container
+whose healthcheck fails stays running and shows `unhealthy` in `docker compose ps`; Compose itself
+uses the state only at start, for `depends_on` with `condition: service_healthy` (`migrate`,
+`restore` and `backup` wait for `postgres`, `worker` for `clamav`). The reaction comes from the
+alerts of the profile `observability` ([alerting.md](../observability/alerting.md)) and from the
+operator, who checks `docker compose ps` and restarts the service:
+
+| Service | Healthcheck | Alerts that cover a failure |
+|---|---|---|
+| `api`, `api-tailscale`, `worker` | `bothy healthcheck` against `/readyz` | `BothyServerTelemetryMissing`, the SLO alerts such as `BothyApiAvailabilityBudgetBurn` |
+| `postgres` | `pg_isready` and `pgbackrest server-ping` (the TLS server for the backups) | `BothyApiAvailabilityBudgetBurn` (the requests of the server fail), `BothyBackupRunFailed`, `BothyWalArchiveStale` |
+| `backup` | `bothy-backupd healthcheck` (TLS handshake with its pgBackRest server) | `BothyBackupTelemetryMissing`, `BothyBackupRunFailed`, `BothyBackupStale` |
+| `otel-collector` | none: the image holds only the collector binary, no shell and no HTTP client | `BothyCollectorDown` (scrape job `otel-collector`), `BothyServerTelemetryMissing` |
+| `clamav` | `clamdscan --ping` | `BothyMalwareScanFailing` |
+| `seaweedfs` | `/healthz` of the S3 port | none of its own; the file requests of the server fail, which `BothyApiAvailabilityBudgetBurn` counts |
+| `tailscale` | `/healthz` of its start program: the node holds a tailnet address | none; the instance is unreachable from outside, which only a monitor outside the host sees |
+| `prometheus`, `alertmanager` | `/-/ready` | `Watchdog`: its heartbeat stops arriving at the external service |
+| `loki` | none: the image has no shell, no HTTP client and no health command | none; scrape job `loki` (`up{job="loki"}`) |
+| `tempo` | `tempo -health` against `/ready` | none; scrape job `tempo` (`up{job="tempo"}`) |
+| `grafana` | `/api/health` | none |
+
 ## 5. Edge
 
 ### 5.1 Profile `direct`

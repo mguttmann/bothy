@@ -173,6 +173,20 @@ groups:
           summary: "A job of kind {{ $labels.bothy_job_kind }} failed for good in the last 24 hours."
           runbook_url: "docs/observability/alerting.md#bothyjobfinallyfailed"
 
+      # event_log has no default partition: once the numbers up to the bound of its last partition
+      # are used up, every write fails. The gauge is the reserve each run of
+      # sync.partition_maintenance finds before it creates partitions, in partitions of
+      # sync.event_log_partition_size, so the threshold of one partition holds for every configured
+      # size. Below it, one interval of the job used up all partitions ahead but one, or the job
+      # cannot create partitions (BothyJobFinallyFailed follows a day later).
+      - alert: BothyEventLogHeadroomLow
+        expr: min(bothy_event_partition_headroom) < 1
+        labels:
+          severity: page
+        annotations:
+          summary: "event_log has less than one partition of free sequence numbers left; writes fail once it is used up."
+          runbook_url: "docs/observability/alerting.md#bothyeventlogheadroomlow"
+
       # Push hints dropped for good (13 section 9, srv-notify-3). The series of both reasons start
       # at 0 with the worker, so the first dropped hint is an increase. expired: a hint the
       # provider had not accepted after push.max_age; no_provider: a registration of a provider

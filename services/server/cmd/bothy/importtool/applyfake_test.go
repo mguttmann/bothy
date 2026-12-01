@@ -3,10 +3,14 @@
 package importtool
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/discord/discordtest"
 )
@@ -115,5 +119,62 @@ func TestApplyLeaseHeld(t *testing.T) {
 	}
 	if _, held := e.bothy.SourceCursor(src)["run"]; held {
 		t.Error("the lease is still held after the takeover run")
+	}
+}
+
+// TestApplyForeignCursorVersionExit2 (srv-import-16, 22 7.3): a stored cursor of another version
+// ends --apply with exit 2 before any write; the stored cursor with its positions stays, where
+// the tool once took it for empty and replaced it at the first write.
+func TestApplyForeignCursorVersionExit2(t *testing.T) {
+	e := newTestEnv(t, discordtest.BasicFixture(t))
+	src := e.startSource(fixtureMapping)
+	mapFile := e.writeMap(fixtureMapping)
+	foreign := map[string]any{"version": float64(2), "positions": map[string]any{fxGeneral: "13001005"}}
+	e.bothy.SetCursor(src, foreign)
+	if code := e.run("--guild", fxGuild, "--map", mapFile, "--apply"); code != ExitUsage {
+		t.Fatalf("exit %d, want 2: %s", code, e.stderr.String())
+	}
+	if !strings.Contains(e.stderr.String(), "has version 2") {
+		t.Errorf("stderr does not name the version:\n%s", e.stderr.String())
+	}
+	if got := e.bothy.SourceCursor(src); !reflect.DeepEqual(got, foreign) {
+		t.Errorf("cursor = %v, want the foreign cursor unchanged", got)
+	}
+	if n := len(e.bothy.Items(src)); n != 0 {
+		t.Errorf("%d items written, want none", n)
+	}
+}
+
+// TestReplyAcrossChannelsReadAgain (srv-import-12): the walker keeps what replies need per
+// channel, so a reply in random to a message of general, walked before, reads that message once
+// again around its ID and still gets the quote line with its author and text.
+func TestReplyAcrossChannelsReadAgain(t *testing.T) {
+	e := newTestEnv(t, discordtest.BasicFixture(t))
+	const replyID, targetID = "13009201", "13001012"
+	raw, err := json.Marshal(map[string]any{"id": replyID, "channel_id": fxRandom, "type": 19, "content": "Agreed.",
+		"timestamp": e.clk.Now().UTC().Format(time.RFC3339Nano), "pinned": false, "mentions": []any{},
+		"author":            map[string]any{"id": "13000011", "username": "alex", "global_name": "Alex", "bot": false},
+		"message_reference": map[string]any{"type": 0, "message_id": targetID, "channel_id": fxGeneral, "guild_id": fxGuild}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.discord.AddMessage(fxRandom, raw)
+	src := e.startSource(fixtureMapping)
+	mapFile := e.writeMap(fixtureMapping)
+	if code := e.run("--guild", fxGuild, "--map", mapFile, "--apply"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, e.stderr.String())
+	}
+	content, _ := e.bothy.MessageData(src, keyMessage+replyID)["content_md"].(string)
+	if !strings.HasPrefix(content, "> @Robin: See you on Monday.") {
+		t.Errorf("content = %q, want the quote line of the message in general", content)
+	}
+	reads := 0
+	for _, r := range e.discord.Requests() {
+		if r.Method == http.MethodGet && strings.HasSuffix(r.Path, "/channels/"+fxGeneral+"/messages") && strings.Contains(r.Query, "around="+targetID) {
+			reads++
+		}
+	}
+	if reads != 1 {
+		t.Errorf("%d reads around the message in general, want 1 (the walker no longer knows it)", reads)
 	}
 }

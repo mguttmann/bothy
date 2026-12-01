@@ -150,8 +150,11 @@ services:
         volume:
           subpath: postgres
     networks: [internal]
+    # PostgreSQL accepts connections, and the pgBackRest TLS server on port 8432 answers, through
+    # which backup runs its backups (server-ping is an aliveness check without authentication).
+    # The entry point starts that server again when it ends; until then the service is unhealthy.
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "bothy"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d 'bothy' && pgbackrest server-ping --tls-server-address=127.0.0.1"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -259,6 +262,10 @@ services:
       # ports is not documented (docs/operations/tailscale.md 3).
       TS_USERSPACE: "false"
       TS_SERVE_CONFIG: /config/serve.json
+      # The health endpoint of the container's start program on loopback only: 200 while the node
+      # holds a tailnet address (the healthcheck below).
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: "127.0.0.1:9002"
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
@@ -272,6 +279,12 @@ services:
       internal: {}
       default:
         aliases: [api]                       # internal services reach the server as `api`
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   worker:
     image: ${BOTHY_REGISTRY}/bothy-server:${BOTHY_VERSION}
@@ -389,6 +402,8 @@ services:
     ports:
       - "127.0.0.1:${BOTHY_OTLP_PUBLISH_PORT:-4318}:4318"   # only for adapters on the same host
     networks: [internal, default]
+    # No healthcheck: the image holds only the collector binary, no shell and no HTTP client for
+    # its health_check extension (port 13133); BothyCollectorDown watches it through Prometheus.
     # memory_limiter (BOTHY_OTEL_MEMORY_LIMIT_PERCENT) counts in percent of this limit; without
     # one it would count in percent of the memory of the whole host.
     deploy:
@@ -444,6 +459,12 @@ services:
         volume:
           subpath: seaweedfs
     networks: [internal]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on:
       secrets-init:
         condition: service_completed_successfully
@@ -465,6 +486,12 @@ services:
     ports:
       - "127.0.0.1:${BOTHY_PROMETHEUS_PUBLISH_PORT:-9090}:9090"
     networks: [internal, default]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   alertmanager:
     image: prom/alertmanager:${BOTHY_ALERTMANAGER_VERSION:-v0.34.1}
@@ -492,6 +519,12 @@ services:
     ports:
       - "127.0.0.1:${BOTHY_ALERTMANAGER_PUBLISH_PORT:-9093}:9093"
     networks: [internal, default]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   loki:
     image: grafana/loki:${BOTHY_LOKI_VERSION:-3.7.8}
@@ -505,6 +538,8 @@ services:
       - ../observability/loki:/etc/loki:ro
       - loki-data:/loki
     networks: [internal]
+    # No healthcheck: the image has no shell, no HTTP client and no health command; the scrape
+    # job loki of Prometheus sees whether it answers.
 
   tempo:
     image: grafana/tempo:${BOTHY_TEMPO_VERSION:-3.1.0}
@@ -518,6 +553,13 @@ services:
       - ../observability/tempo:/etc/tempo:ro
       - tempo-data:/var/tempo
     networks: [internal]
+    # The image has no shell and no HTTP client; tempo -health asks its own /ready.
+    healthcheck:
+      test: ["CMD", "/tempo", "-health", "-health.url=http://127.0.0.1:3200/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   grafana:
     image: grafana/grafana:${BOTHY_GRAFANA_VERSION:-13.2.3}
@@ -555,6 +597,12 @@ services:
     ports:
       - "127.0.0.1:${BOTHY_GRAFANA_PUBLISH_PORT:-3300}:3000"
     networks: [internal, default]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
 configs:
   tailscale-serve:

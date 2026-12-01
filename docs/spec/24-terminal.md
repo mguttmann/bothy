@@ -1275,7 +1275,9 @@ Step 11 writes `bindings.json` under a lock before step 12, so two first opening
 user by two people never both bind; the binding stays when a later step fails, because the
 server never gives a session user to another person (T12). An `attach` for a session whose end
 the host service already reported is no refusal: it closes that data connection with `1000` and
-reports nothing new. The host module verifies the token with its own smaller implementation of
+reports nothing new. The host service remembers such a session for one hour after the report
+(AUD-PKG-Q21/1), far longer than a session token lives; a later `attach` meets the token check
+instead. The host module verifies the token with its own smaller implementation of
 the profile of ADR 0067 (D-M2-45-5).
 
 JWKS refresh (M2-43, D-M2-43-11): `heartbeat_ack` carries `jwks` whenever the set of purpose

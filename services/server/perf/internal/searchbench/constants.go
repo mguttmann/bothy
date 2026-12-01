@@ -63,12 +63,15 @@ const (
 	ProbeWarmup  = 20
 	ProbeQueries = 200
 
-	// The query classes of phase messages and their shares.
-	ShareOneWord    = 0.40
+	// The query classes of phase messages and their shares. ShareAssist is the share of the
+	// message search of the search assistant (14 4.10): search.assist.max_terms terms joined
+	// with "or".
+	ShareOneWord    = 0.30
 	ShareTwoWords   = 0.25
 	ShareThreeWords = 0.15
 	SharePhrase     = 0.10
 	ShareNegation   = 0.10
+	ShareAssist     = 0.10
 	// The frequency bands of a query word: frequent are the content ranks 1 to BandFrequentMax,
 	// medium up to BandMediumMax, rare the rest; with their shares.
 	BandFrequentMax = 100
@@ -96,7 +99,7 @@ type Params struct {
 	Warmup, Window, Drain                                          time.Duration
 	MinSamples, ProbeWarmup, ProbeQueries                          int
 	ShareOneWord, ShareTwoWords, ShareThreeWords                   float64
-	SharePhrase, ShareNegation                                     float64
+	SharePhrase, ShareNegation, ShareAssist                        float64
 	BandFrequentMax, BandMediumMax                                 int
 	ShareFrequent, ShareMedium, ShareRare                          float64
 	SharePrefixOneWord                                             float64
@@ -112,7 +115,7 @@ func DefaultParams() Params {
 		ProbeTermShare: ProbeTermShare, LoadBatch: LoadBatch, ConsistencySamples: ConsistencySamples, BudgetShare: BudgetShare,
 		Warmup: Warmup, Window: Window, Drain: Drain, MinSamples: MinSamples, ProbeWarmup: ProbeWarmup, ProbeQueries: ProbeQueries,
 		ShareOneWord: ShareOneWord, ShareTwoWords: ShareTwoWords, ShareThreeWords: ShareThreeWords, SharePhrase: SharePhrase,
-		ShareNegation: ShareNegation, BandFrequentMax: BandFrequentMax, BandMediumMax: BandMediumMax, ShareFrequent: ShareFrequent,
+		ShareNegation: ShareNegation, ShareAssist: ShareAssist, BandFrequentMax: BandFrequentMax, BandMediumMax: BandMediumMax, ShareFrequent: ShareFrequent,
 		ShareMedium: ShareMedium, ShareRare: ShareRare, SharePrefixOneWord: SharePrefixOneWord,
 	}
 }
@@ -127,7 +130,7 @@ func (p Params) Map() map[string]any {
 		"ProbeTermShare": p.ProbeTermShare, "LoadBatch": p.LoadBatch, "ConsistencySamples": p.ConsistencySamples, "BudgetShare": p.BudgetShare,
 		"Warmup": p.Warmup.String(), "Window": p.Window.String(), "Drain": p.Drain.String(), "MinSamples": p.MinSamples,
 		"ProbeWarmup": p.ProbeWarmup, "ProbeQueries": p.ProbeQueries, "ShareOneWord": p.ShareOneWord, "ShareTwoWords": p.ShareTwoWords,
-		"ShareThreeWords": p.ShareThreeWords, "SharePhrase": p.SharePhrase, "ShareNegation": p.ShareNegation,
+		"ShareThreeWords": p.ShareThreeWords, "SharePhrase": p.SharePhrase, "ShareNegation": p.ShareNegation, "ShareAssist": p.ShareAssist,
 		"BandFrequentMax": p.BandFrequentMax, "BandMediumMax": p.BandMediumMax, "ShareFrequent": p.ShareFrequent,
 		"ShareMedium": p.ShareMedium, "ShareRare": p.ShareRare, "SharePrefixOneWord": p.SharePrefixOneWord,
 	}

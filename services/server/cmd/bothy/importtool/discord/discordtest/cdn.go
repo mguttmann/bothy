@@ -64,6 +64,9 @@ type CDNFile struct {
 	Signature string
 	// ContentType is the Content-Type of the answer; empty means application/octet-stream.
 	ContentType string
+	// Stall, when positive, sends the first half of the body, then waits this long before the
+	// rest, like a slow line (a download that outlasts a time limit).
+	Stall time.Duration
 }
 
 // CDNResponse is an injected answer of the fake CDN.
@@ -288,6 +291,16 @@ func serveFile(w http.ResponseWriter, f CDNFile) {
 		w.Header().Set("Content-Length", strconv.FormatInt(f.Size, 10))
 	}
 	w.WriteHeader(http.StatusOK)
+	if f.Stall > 0 {
+		half := f.Size / 2
+		_, _ = io.CopyN(w, zeros{}, half)
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+		time.Sleep(f.Stall)
+		_, _ = io.CopyN(w, zeros{}, f.Size-half)
+		return
+	}
 	_, _ = io.CopyN(w, zeros{}, f.Size)
 	if f.NoLength {
 		if fl, ok := w.(http.Flusher); ok {

@@ -101,7 +101,7 @@ func TestMeasuredChecks(t *testing.T) {
 }
 
 // TestProbedChecks: files.storage and search.query pass or give no answer; files.scan follows
-// the last PING (off and not checked yet are no evidence); a missing port leaves its check out;
+// the last PING (off and not checked yet are no evidence, stale signatures fail); a missing port leaves its check out;
 // the agents keep their presence.
 func TestProbedChecks(t *testing.T) {
 	t.Parallel()
@@ -119,6 +119,11 @@ func TestProbedChecks(t *testing.T) {
 		if got := check(t, checks.Sources(cfg, checks.Deps{Scanner: fakeScanner{st}}), domain.SourceFilesScan); got != domain.NoEvidence {
 			t.Errorf("scanner %s = %v", st, got)
 		}
+	}
+	// Signatures older than file.scan.signatures_max_age fail the check, so the component turns
+	// degraded after status.degrade_after while clamd still answers (#1686).
+	if got := check(t, checks.Sources(cfg, checks.Deps{Scanner: fakeScanner{files.ScannerStale}}), domain.SourceFilesScan); got != domain.Fail {
+		t.Errorf("scanner stale = %v, want fail", got)
 	}
 	none := checks.Sources(cfg, checks.Deps{})
 	if len(none.Checks) != 0 || none.Agents != nil {
