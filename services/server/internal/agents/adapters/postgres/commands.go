@@ -8,12 +8,12 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/OWNER/bothy/services/server/internal/agents/app/commands"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres/sqlcgen"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/commands"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
