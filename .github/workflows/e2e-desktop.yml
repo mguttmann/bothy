@@ -65,6 +65,16 @@ jobs:
           channel: stable
           flutter-version: ${{ steps.flutter-pin.outputs.version }}
           cache: true
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.7"
+          enable-cache: true
+          cache-dependency-glob: tools/uv.lock
+      # The SQLite libraries that the build hook of sqlite3 would download without a check
+      # (RED-RUNS-2026-12-01/7).
+      - name: Fetch the sqlite3 libraries of the build hook
+        shell: bash
+        run: uv run --project tools --locked --quiet python tools/ci/native_assets.py prefetch
       - name: Analyze the suites and their drivers
         shell: bash
         working-directory: apps/client

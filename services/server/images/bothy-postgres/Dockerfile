@@ -44,12 +44,44 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOTOOLCHAIN=local GOFLAGS=-mod=readonly \
     go build -trimpath -buildvcs=false -ldflags "-s -w" -o /out/bothy-backupd ./cmd/bothy-backupd
 
+# gosu (Apache-2.0) of the base image, rebuilt from source: the official image ships the release
+# binary of gosu, which its maintainer builds with an old Go and does not rebuild for advisories of
+# the Go standard library (https://github.com/tianon/gosu/blob/master/SECURITY.md), so the image
+# scan of images.yml reports them (docs/quality/gates.md "Advisories", #908). This stage cross
+# compiles the same gosu release with the Go toolchain of the build stage and the final stage copies
+# it over /usr/local/bin/gosu. The source is pinned by the commit of the release tag; the Go module
+# checksum database verifies the module, and the build fails when version.go of that commit names
+# another version. GOSU_VERSION follows the gosu of the base image (GOSU_VERSION in its
+# environment); an update changes both arguments together. The entry point of the base image needs
+# gosu only when the container starts as root (bothy-postgres runs as 999).
+FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9 AS gosu
+ARG TARGETOS TARGETARCH
+ARG GOSU_VERSION=1.20
+ARG GOSU_COMMIT=29b939aa5bd4dc588af765b8248f6e39150d2565
+WORKDIR /src/gosu
+# A transient error of the module proxy is retried (docs/DECISIONS.md PL/33).
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    set -eu; \
+    GOTOOLCHAIN=local go mod init bothy.invalid/gosu-build 2>/dev/null; \
+    for attempt in 1 2 3; do \
+      GOTOOLCHAIN=local go get "github.com/tianon/gosu@$GOSU_COMMIT" && break; \
+      [ "$attempt" = 3 ] && exit 1; \
+      echo "go get gosu failed (attempt $attempt of 3), retrying" >&2; sleep 10; \
+    done; \
+    dir="$(GOTOOLCHAIN=local go list -m -f '{{.Dir}}' github.com/tianon/gosu)"; \
+    grep -q "^const Version = \"$GOSU_VERSION\"$" "$dir/version.go" \
+      || { echo "gosu at $GOSU_COMMIT is not version $GOSU_VERSION" >&2; exit 1; }; \
+    install -D -m 0444 "$dir/LICENSE" /out/doc/gosu/LICENSE; \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOTOOLCHAIN=local \
+      go build -trimpath -buildvcs=false -ldflags "-w" -o /out/gosu github.com/tianon/gosu
+
 # The packages come from the PostgreSQL project's Debian repository for the Debian release of the
 # base image (trixie-pgdg), which the base image already trusts; apt verifies every index against
 # the repository key, and this stage checks that key by its fingerprint first. The pgBackRest
 # version is exact; libssh2 is its one dependency the base image lacks and comes from the signed
 # Debian archive of the same release (docs/DECISIONS.md D-M7-01-2).
-FROM --platform=$BUILDPLATFORM postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 AS packages
+FROM --platform=$BUILDPLATFORM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS packages
 ARG TARGETARCH
 # renovate: datasource=deb depName=pgbackrest registryUrl=https://apt.postgresql.org/pub/repos/apt?suite=trixie-pgdg&components=main&binaryArch=amd64
 ARG PGBACKREST_VERSION=2.59.3-1.pgdg13+1
@@ -116,12 +148,12 @@ RUN set -eu; \
 # service backup runs as 999 with cap_add DAC_READ_SEARCH (infra/compose/compose.yaml); without
 # that capability in the container the kernel refuses to start restic (docs/decisions.d/M7-02.md
 # D-M7-02-10).
-FROM --platform=$BUILDPLATFORM postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 AS restic
+FROM --platform=$BUILDPLATFORM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS restic
 ARG TARGETARCH
 # renovate: datasource=github-releases depName=restic/restic
-ARG RESTIC_VERSION=0.19.1
-ARG RESTIC_SHA256_AMD64=f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c
-ARG RESTIC_SHA256_ARM64=a5f64aaab53d51e311fa3829124c5b703f2d14cf187d8640b6be3b2b49376465
+ARG RESTIC_VERSION=0.20.0
+ARG RESTIC_SHA256_AMD64=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+ARG RESTIC_SHA256_ARM64=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef
 ARG RESTIC_LICENSE_SHA256=6f08a01a9fab5b24e139a09f15cc24a73087c7bc09e3bacf099fdf2d767bf897
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Only the downloader and bzip2 of the build platform are installed; this stage never ends in a
@@ -146,20 +178,20 @@ RUN set -eu; \
     setcap cap_dac_read_search=+ep /out/restic; \
     getcap /out/restic | grep -q cap_dac_read_search
 
-FROM postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 ARG VERSION REVISION
 ARG SOURCE_URL=https://github.com/OWNER/bothy
 # The label licenses names the license of the project's own content (bothy-backupd and the scripts), as
 # 18 "Server images" rule 6 defines it. The image also redistributes the base image (PostgreSQL
 # under the PostgreSQL License, Debian packages under their own licenses, GPL and LGPL among
-# them), pgBackRest, libssh2 and restic; their license texts stay below /usr/share/doc, and the
+# them), pgBackRest, libssh2, restic and gosu; their license texts stay below /usr/share/doc, and the
 # README names where the sources of the base image are.
 LABEL org.opencontainers.image.title="bothy-postgres" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.base.name="docker.io/library/postgres:18.6-trixie"
+      org.opencontainers.image.base.name="docker.io/library/postgres:18.7-trixie"
 COPY --from=packages /rootfs/usr/ /usr/
 COPY --from=packages /rootfs/var/lib/dpkg/status.d/ /var/lib/dpkg/status.d/
 COPY --from=packages --chown=999:999 --chmod=0750 /owned/var/lib/pgbackrest /var/lib/pgbackrest
@@ -169,6 +201,8 @@ COPY --from=packages --chown=999:999 --chmod=0700 /owned/var/lib/bothy-backup /v
 COPY --from=build --chown=0:0 --chmod=0555 /out/bothy-backupd /usr/local/bin/bothy-backupd
 COPY --from=restic --chown=0:0 --chmod=0555 /out/restic /usr/local/bin/restic
 COPY --from=restic --chown=0:0 /out/doc/ /usr/share/doc/
+COPY --from=gosu --chown=0:0 --chmod=0755 /out/gosu /usr/local/bin/gosu
+COPY --from=gosu --chown=0:0 /out/doc/ /usr/share/doc/
 COPY --chown=0:0 --chmod=0555 services/server/images/bothy-postgres/check-pgbackrest-version.sh /usr/local/bin/check-pgbackrest-version.sh
 COPY --chown=0:0 --chmod=0555 services/server/images/bothy-postgres/entrypoint.sh /usr/local/bin/bothy-postgres-entrypoint
 # Numeric, so runtimes that enforce "run as non-root" can verify it: the user postgres of the base

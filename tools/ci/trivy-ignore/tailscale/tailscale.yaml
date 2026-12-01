@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Accepted findings of tailscale/tailscale without a fixed release (docs/quality/gates.md
+# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+vulnerabilities:
+  - id: CVE-2026-78661
+    statement: >-
+      Denial of service in golang.org/x/net/html through crafted HTML; fixed in x/net 0.62.0. No
+      Tailscale release up to v1.104.7 (checked 2026-12-01) is built with it. The
+      sidecar publishes no host port and serves the api only to the tailnet.
+    expired_at: 2026-12-15
+  - id: CVE-2026-124709
+    statement: >-
+      Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3,
+      libssl3 3.5.9-r0 of Alpine 3.22; fixed in 3.5.9-r2). No image of Tailscale up to v1.104.7
+      (checked 2026-12-01) has the fixed packages; the Tailscale programs are Go binaries with
+      their own TLS and QUIC code, and the sidecar publishes no host port.
+    expired_at: 2026-12-15

@@ -160,7 +160,7 @@ func checkEdgeService(t *testing.T, services map[string]service) {
 func checkNginxPins(t *testing.T) {
 	t.Helper()
 	tag := envExampleValue(t, "BOTHY_NGINX_VERSION")
-	m := regexp.MustCompile(`image: nginxinc/nginx-unprivileged:\$\{BOTHY_NGINX_VERSION:-([^}]+)\}`).
+	m := regexp.MustCompile(`image: nginx/nginx-unprivileged:\$\{BOTHY_NGINX_VERSION:-([^}]+)\}`).
 		FindAllStringSubmatch(readRepoFile(t, overlayFile), -1)
 	if len(m) != 1 || m[0][1] != tag {
 		t.Errorf("%s: image defaults %v, want one default %s as in .env.example", overlayFile, m, tag)

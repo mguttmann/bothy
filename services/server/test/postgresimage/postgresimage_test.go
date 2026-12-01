@@ -28,6 +28,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -494,13 +495,14 @@ func TestImageLabelsTagsAndVersion(t *testing.T) {
 
 // TestImageLicenseTexts checks that the image carries the license texts of the parts it adds to
 // the base image (18 "Server images" rule 6): the copyright files of pgBackRest and libssh2,
-// which the package stage keeps, and the license of restic.
+// which the package stage keeps, and the licenses of restic and gosu.
 func TestImageLicenseTexts(t *testing.T) {
 	image := env(t, "BOTHY_TEST_IMAGE")
 	for path, want := range map[string]string{
 		"/usr/share/doc/pgbackrest/copyright":   "License: MIT",
 		"/usr/share/doc/libssh2-1t64/copyright": "License: BSD3",
 		"/usr/share/doc/restic/LICENSE":         "BSD 2-Clause License",
+		"/usr/share/doc/gosu/LICENSE":           "Apache License",
 	} {
 		out, errOut, code := docker(t, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", "cat", image, path)
 		if code != 0 {
@@ -510,6 +512,33 @@ func TestImageLicenseTexts(t *testing.T) {
 		if !strings.Contains(strings.ToLower(out), strings.ToLower(want)) {
 			t.Errorf("%s does not name %s:\n%s", path, want, out)
 		}
+	}
+}
+
+// TestGosuRebuilt checks that /usr/local/bin/gosu is the one of the stage gosu, not the release
+// binary of the base image: the version of GOSU_VERSION built with the Go of that stage's golang
+// image (the base image's binary carries an old Go whose standard library the image scan of
+// images.yml reports), and that it still drops root to the user postgres, the one use the entry
+// point of the base image has for it.
+func TestGosuRebuilt(t *testing.T) {
+	image := env(t, "BOTHY_TEST_IMAGE")
+	dockerfile, err := os.ReadFile(filepath.Join("..", "..", "images", "bothy-postgres", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := regexp.MustCompile(`(?m)^FROM --platform=\$BUILDPLATFORM golang:([0-9.]+)-\S+ AS gosu$`).FindSubmatch(dockerfile)
+	version := regexp.MustCompile(`(?m)^ARG GOSU_VERSION=(\S+)$`).FindSubmatch(dockerfile)
+	if stage == nil || version == nil {
+		t.Fatal("the Dockerfile has no stage gosu with a golang image and GOSU_VERSION")
+	}
+	want := fmt.Sprintf("%s (go%s on linux/", version[1], stage[1])
+	out, errOut, code := docker(t, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", "gosu", image, "--version")
+	if code != 0 || !strings.HasPrefix(strings.TrimSpace(out), want) {
+		t.Errorf("gosu --version = %q (exit %d, %s), want the prefix %q", strings.TrimSpace(out), code, errOut, want)
+	}
+	out, errOut, code = docker(t, "run", "--rm", "--pull=never", "--network", "none", "--user", "0:0", "--entrypoint", "gosu", image, "postgres", "id", "-u")
+	if code != 0 || strings.TrimSpace(out) != "999" {
+		t.Errorf("gosu postgres id -u as root = %q (exit %d, %s), want 999", strings.TrimSpace(out), code, errOut)
 	}
 }
 

@@ -44,9 +44,9 @@ import (
 // multi-architecture index.
 const (
 	// renovate: datasource=docker depName=chrislusf/seaweedfs
-	seaweedImage = "chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d"
+	seaweedImage = "chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d"
 	// renovate: datasource=docker depName=otel/opentelemetry-collector-contrib
-	collectorImage = "otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"
+	collectorImage = "otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
 )
 
 // The off-site bucket and the prefix of the test instance, and the throwaway S3 identities of

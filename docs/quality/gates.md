@@ -576,7 +576,17 @@ request fails only for vulnerable dependencies the pull request itself adds or c
   `tools/ci/tests/test_compose_images.py`). Every image is scanned before the job fails. A
   finding is fixed by a new base image digest or a raised default version; one in a third-party
   image can stay red until upstream publishes a fixed release, which is why the scan is not part
-  of `advisories.yml` (#908).
+  of `advisories.yml` (#908). Only when no release of that image has the fix (checked against
+  the newest releases, also of the next minor line), `tools/ci/trivy-ignore/<repository>.yaml`
+  accepts it for that image alone: one advisory `id`, a `statement` that names the affected
+  part, the newest release checked and where the service is reachable, and an `expired_at` date,
+  after which Trivy reports the finding again and the scan fails until a maintainer checks anew
+  (ruling RED-RUNS-2026-12-01/3). `make trivy-image` passes the file of the scanned image's
+  repository. Of the images of Bothy only the scan image `bothy-postgres` of `images.yml` may
+  have one, for packages of its base image that no published digest of the base image fixes
+  yet; the release scans its images by their registry reference, which no file matches, so a
+  release still fails on them. `tools/ci/tests/test_trivy_ignores.py` refuses an entry without
+  one advisory id, a statement or a date, and a file for any other image.
 * For a `go.mod`, OSV-Scanner runs its own call analysis whenever `go` is on `PATH` (as in CI
   and in local runs) and then neither reports nor fails for a vulnerability that the module's
   code does not call; only `--all-vulns` lists such findings, under "Uncalled vulnerabilities",

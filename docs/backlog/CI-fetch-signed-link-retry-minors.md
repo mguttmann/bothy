@@ -11,7 +11,6 @@ Collected minors of the review of CI-fetch-signed-link-retry; the next run in th
   the retry is not run over a socket.
 - A 401 or 403 after any redirect counts as a refused signature, also after a redirect on the
   same host (a renamed repository); such a real refusal costs the bounded extra tries.
-- `str(exc.url or url)`: the fallback never runs, `HTTPError` always carries `url`.
 - The shell downloaders of the installer do not fetch an expired signed link again:
   `infra/compose/install.sh` calls `curl -fsSL` without `--retry`, and
   `infra/tofu/modules/generic-vm/files/bothy-setup.sh` uses `--retry 5` without

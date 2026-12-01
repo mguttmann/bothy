@@ -10,7 +10,7 @@
 [[PackageOverrides]]
 name = "@isaacs/nonrecursive-glob-match"
 ecosystem = "npm"
-version = "1.0.3"
+version = "1.1.0"
 license.ignore = true
 reason = "License BlueOak-1.0.0. Not shipped: a dev dependency of jest and the scaffold webpack configuration (glob, minimatch), used only to build, lint or test the plugin."
 
@@ -66,7 +66,7 @@ reason = "License no license field; the README names none. Not shipped: reached 
 [[PackageOverrides]]
 name = "glob"
 ecosystem = "npm"
-version = "14.0.3"
+version = "14.0.6"
 license.ignore = true
 reason = "License BlueOak-1.0.0. Not shipped: a dev dependency of jest and the scaffold webpack configuration, used only to build, lint or test the plugin."
 
@@ -94,7 +94,7 @@ reason = "License BlueOak-1.0.0. Not shipped: reached through the dev tool types
 [[PackageOverrides]]
 name = "minimatch"
 ecosystem = "npm"
-version = "11.0.3"
+version = "11.0.10"
 license.ignore = true
 reason = "License BlueOak-1.0.0. Not shipped: a dev dependency of jest and the scaffold webpack configuration (glob), used only to build, lint or test the plugin."
 
@@ -162,11 +162,6 @@ license.ignore = true
 reason = "License Unlicense. Not shipped: reached through @grafana/data via react-use, which webpack marks external and Grafana provides at runtime; the plugin bundle contains no file of it."
 
 [[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-ignoreUntil = 2026-11-18
-reason = "deepmerge 4.3.1, a dev dependency of jest-config and fork-ts-checker-webpack-plugin; it merges only the plugin's own test and type-check configuration and never ships. No fixed release exists yet; the maintainer looks for one at the expiry until Renovate is active (docs/quality/toolchain.md, section Updates)."
-
-[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-02-28
-reason = "minimatch 3.1.5 (eslint, @eslint/config-array, @eslint/eslintrc, eslint-plugin-react, fork-ts-checker-webpack-plugin) and 10.2.6 (typescript-eslint, test-exclude), build and test tools only; eslint and typescript-eslint also come through the @grafana/* externals that Grafana provides at runtime, never in dist/. The fix exists only in minimatch 11, which drops the API these callers use, and none of them has moved to it. Not reachable: the amplification is in firstPhasePreProcess, which minimatch 10 runs only with optimizationLevel 2 or higher and 3.x does not contain; these callers use the default level 1, and glob, the one caller that sets level 2, is on 14.0.3 with minimatch 11.0.3. Ruling SEC-OSV/2. Re-check when one of these callers moves to minimatch 11. Re-checked 2026-11-30 (AUD-PKG-Q06/13): eslint 10 and @typescript-eslint/typescript-estree 8.74 moved to minimatch 11, but typedoc 0.28.20 (^10.2.5), @eslint/eslintrc 3.3.7 (^3.1.5), eslint-plugin-react 7.37.5 (^3.1.2), fork-ts-checker-webpack-plugin 9.2.0 (^9.0.9) and test-exclude 8.0.0 (^10.2.2) still require an older one; the eslint 10 upgrade is in docs/backlog/AUD-PKG-Q06-minors.md."
+reason = "minimatch 3.1.5 (eslint, @eslint/config-array, @eslint/eslintrc, eslint-plugin-react, fork-ts-checker-webpack-plugin) and 10.2.6 (typescript-eslint, test-exclude), build and test tools only; eslint and typescript-eslint also come through the @grafana/* externals that Grafana provides at runtime, never in dist/. The fix exists only in minimatch 11, which drops the API these callers use, and none of them has moved to it. Not reachable: the amplification is in firstPhasePreProcess, which minimatch 10 runs only with optimizationLevel 2 or higher and 3.x does not contain; these callers use the default level 1, and glob, the one caller that sets level 2, is on 14.0.6 with minimatch 11.0.10. Ruling SEC-OSV/2. Re-check when one of these callers moves to minimatch 11. Re-checked 2026-11-30 (AUD-PKG-Q06/13): eslint 10 and @typescript-eslint/typescript-estree 8.74 moved to minimatch 11, but typedoc 0.28.20 (^10.2.5), @eslint/eslintrc 3.3.7 (^3.1.5), eslint-plugin-react 7.37.5 (^3.1.2), fork-ts-checker-webpack-plugin 9.2.0 (^9.0.9) and test-exclude 8.0.0 (^10.2.2) still require an older one; the eslint 10 upgrade is in docs/backlog/AUD-PKG-Q06-minors.md."

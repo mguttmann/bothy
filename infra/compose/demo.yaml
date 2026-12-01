@@ -56,7 +56,7 @@ services:
   # Holds the network namespace of the demo (see the topology above): on the networks of api with
   # the name api, the published port of the TLS front. The pinned image of demo-exchange-init.
   demo-net:
-    image: postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     user: "65532:65532"
     restart: unless-stopped
     init: true
@@ -92,7 +92,7 @@ services:
 
   # Gives the exchange volume to the server user with mode 0700 before api starts.
   demo-exchange-init:
-    image: postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     user: "0:0"
     network_mode: none
     restart: "no"
@@ -105,7 +105,7 @@ services:
   # user, without a network.
   demo-exchange:
     profiles: [demo-tools]
-    image: postgres:18.6-trixie@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     user: "65532:65532"
     network_mode: none
     restart: "no"

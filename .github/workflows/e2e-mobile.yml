@@ -80,6 +80,10 @@ jobs:
       # on the first broken download (tools/ci/android_sdk.py).
       - name: Install the emulator packages
         run: uv run --project tools --locked --quiet python tools/ci/android_sdk.py --api-level 36
+      # The SQLite libraries that the build hook of sqlite3 would download without a check
+      # (RED-RUNS-2026-12-01/7).
+      - name: Fetch the sqlite3 libraries of the build hook
+        run: uv run --project tools --locked --quiet python tools/ci/native_assets.py prefetch --os android
       - name: make e2e-mobile (Android)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:

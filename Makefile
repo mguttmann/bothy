@@ -226,6 +226,10 @@ bootstrap-ci: ## Install pinned tools without git hooks (CI)
 	@# tracked lock is installed after the SDK, which the GitHub app links as a local package.
 	@for lock in $$(git ls-files -- 'plugins/*/package-lock.json'); do \
 	  npm ci --prefix "$$(dirname "$$lock")" --ignore-scripts --no-audit --no-fund --loglevel=error || exit 1; done
+	@# The SQLite libraries that the build hook of sqlite3 would download without a check go into
+	@# its cache first, for this host, when Flutter is installed (RED-RUNS-2026-12-01/7).
+	@if command -v flutter >/dev/null 2>&1 && git ls-files --error-unmatch pubspec.lock >/dev/null 2>&1; then \
+	  $(UVRUN) python tools/ci/native_assets.py prefetch || exit 1; fi
 
 # ---- aggregate ------------------------------------------------------------------------
 # The deny list comes first: it takes seconds and fails at once when the private list is missing.
@@ -835,7 +839,12 @@ trivy: ## Trivy misconfiguration scan of Dockerfiles, Kubernetes, Helm and Terra
 
 trivy-image: ## Trivy vulnerability scan of a built image: make trivy-image IMAGE=<ref@digest>
 	@[ -n "$${IMAGE:-}" ] || { echo "usage: make trivy-image IMAGE=<ref@digest>"; exit 2; }
-	$(call tool,trivy) image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --quiet "$$IMAGE"
+	@# The scanned image's repository may have time-limited accepted findings in
+	@# tools/ci/trivy-ignore/<repository>.yaml (docs/quality/gates.md "Advisories", ruling
+	@# RED-RUNS-2026-12-01/3); a registry reference of the release matches no file.
+	ignore="tools/ci/trivy-ignore/$${IMAGE%%[:@]*}.yaml"; \
+	if [ -f "$$ignore" ]; then set -- --ignorefile "$$ignore"; else set --; fi; \
+	$(call tool,trivy) image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --quiet "$$@" "$$IMAGE"
 
 osv: ## Known vulnerabilities: every lock file (OSV-Scanner), Go call graphs (govulncheck); with OSV_BASE only what HEAD adds (PL/25)
 	@# OSV_BASE (ci.yml sets it to the base of a pull request): the findings of the merge base

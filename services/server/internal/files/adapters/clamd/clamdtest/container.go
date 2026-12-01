@@ -33,7 +33,7 @@ import (
 // TestClamdImagePinned holds the version equal to the Compose stack.
 //
 // renovate: datasource=docker depName=clamav/clamav-debian
-const Image = "clamav/clamav-debian:1.5.4@sha256:d7ede3cefeaf3b8a72ebcdee849d13f504bbca3f3b3cfade5bc7b6ee06a4f62c"
+const Image = "clamav/clamav-debian:1.5.5@sha256:5d5e5c417136d53eb326985c8cb7b39427e8cd70f1d8d1ab039622d80322e7cf"
 
 // The label of every clamd test container; `docker ps --filter label=org.bothy.test=clamdtest`
 // finds one that a killed test binary left behind.

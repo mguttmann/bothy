@@ -177,13 +177,13 @@ def test_regex_managers_extract_the_same_images_from_both_files() -> None:
         compose_deps |= {
             dep
             for dep in extract_all(path, overlay.read_text(encoding="utf-8"))
-            if dep[1] == "nginxinc/nginx-unprivileged"
+            if dep[1] == "nginx/nginx-unprivileged"
         }
     expected = {("docker", image, version) for image, version in compose_images().values()}
     assert env_deps == expected
     assert compose_deps == expected
-    assert ("docker", "nginxinc/nginx-unprivileged", "1.30.6-alpine") in expected
-    assert ("docker", "otel/opentelemetry-collector-contrib", "0.162.0") in expected
+    assert ("docker", "nginx/nginx-unprivileged", "1.30.8-alpine") in expected
+    assert ("docker", "otel/opentelemetry-collector-contrib", "0.166.0") in expected
 
 
 def test_seaweedfs_test_image_follows_the_compose_version() -> None:
