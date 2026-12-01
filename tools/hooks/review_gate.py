@@ -5,9 +5,11 @@ Owner requirement 23 asks for a local AI review before every push. The review it
 outside this tool (an independent, read-only reviewer as in docs/quality/red-team-gate.md);
 this gate checks its evidence: the file `.review/<sha>.md` for the pushed commit. The report
 is stored as the reviewer wrote it; its verdict is its first non-empty line (the red team's
-form) or its last non-empty line (older reports), and that line is exactly `Urteil: JA`. Any
-other line that states a verdict (`Urteil:` in any case) contradicts it unless it is the
-same `Urteil: JA`, and the gate refuses the report (REVIEW-GATE-FIRST-LINE/1). The folder is
+form) or its last non-empty line (older reports), and that line is exactly `Urteil: JA`. The
+gate refuses a report that contradicts it (REVIEW-GATE-FIRST-LINE/1): a line that starts with
+`Urteil` (after Markdown markers, in any case) and is not that exact line, or a line that
+names `Urteil` and then `NEIN`. Inline code spans do not count, so a finding may quote the
+tokens. The folder is
 git-ignored and the report stays local; the pull request names the reviewed commit and the
 verdict in fresh words (section "Review" of the template), never the raw report, because the
 body becomes the squash commit.
@@ -35,7 +37,10 @@ import build_push
 
 REVIEW_DIR = ".review"
 VERDICT_YES = "Urteil: JA"
-VERDICT_LINE = re.compile(r"urteil\s*:", re.IGNORECASE)
+# A line that starts with the verdict word after Markdown markers, or names it and then NEIN.
+VERDICT_START = re.compile(r"^[\s#*_>-]*urteil", re.IGNORECASE)
+VERDICT_NO = re.compile(r"urteil.*\bnein\b", re.IGNORECASE)
+CODE_SPAN = re.compile(r"`[^`]*`")
 
 
 def pushed_sha(repo: Path) -> str:
@@ -49,6 +54,12 @@ def pushed_sha(repo: Path) -> str:
     ).stdout.strip()
 
 
+def _states_verdict(line: str) -> bool:
+    """Return whether `line`, outside its inline code spans, states a verdict."""
+    text = CODE_SPAN.sub("", line)
+    return bool(VERDICT_START.search(text) or VERDICT_NO.search(text))
+
+
 def verdict_problem(report: Path) -> str | None:
     """Return why `report` is no valid approval, or None if it states the JA verdict."""
     if not report.is_file():
@@ -56,7 +67,7 @@ def verdict_problem(report: Path) -> str | None:
     lines = [ln.strip() for ln in report.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if not lines or VERDICT_YES not in (lines[0], lines[-1]):
         return f"neither its first nor its last line is '{VERDICT_YES}'"
-    other = next((ln for ln in lines if VERDICT_LINE.search(ln) and ln != VERDICT_YES), None)
+    other = next((ln for ln in lines if ln != VERDICT_YES and _states_verdict(ln)), None)
     if other is not None:
         return f"has the line '{other}', which contradicts '{VERDICT_YES}'"
     return None

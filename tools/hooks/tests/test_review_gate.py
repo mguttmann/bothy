@@ -76,7 +76,7 @@ VERDICTS_NOT_YES = ["Urteil: NEIN open permission gap", "Urteil: ja", "JA", "Urt
 
 
 @pytest.mark.parametrize("verdict", VERDICTS_NOT_YES)
-def test_report_without_final_yes_fails(repo: Path, verdict: str) -> None:
+def test_report_without_yes_as_its_last_line_fails(repo: Path, verdict: str) -> None:
     write_report(repo, head(repo), verdict)
     assert review_gate.main(["--repo", str(repo)]) == 1
 
@@ -87,7 +87,7 @@ def test_red_team_report_without_first_yes_fails(repo: Path, verdict: str) -> No
     assert review_gate.main(["--repo", str(repo)]) == 1
 
 
-def test_yes_must_be_the_last_line(repo: Path) -> None:
+def test_old_report_with_a_later_no_fails(repo: Path) -> None:
     write_report(repo, head(repo), "Urteil: JA\n\nAddendum: Urteil: NEIN")
     assert review_gate.main(["--repo", str(repo)]) == 1
 
@@ -98,6 +98,10 @@ def test_yes_must_be_the_last_line(repo: Path) -> None:
         "Urteil: JA\n\nFindings: none.\n\nUrteil: NEIN missing test\n",
         "Urteil: JA\n\nNachtrag: urteil: nein after the fix\n",
         "# Review\n\nUrteil: NEIN first round\n\nUrteil: JA\n",
+        "Urteil: JA\n\n**Urteil**: NEIN gap\n",
+        "Urteil: JA\n\nUrteil (Runde 2): NEIN\n",
+        "Urteil: JA\n\nUrteil\uff1a NEIN\n",
+        "Urteil: JA\n\n## Urteil: JA (Runde 2)\n",
     ],
 )
 def test_a_contradicting_verdict_line_fails(
@@ -107,6 +111,15 @@ def test_a_contradicting_verdict_line_fails(
     write_raw(repo, head(repo), text)
     assert review_gate.main(["--repo", str(repo)]) == 1
     assert "contradicts" in capsys.readouterr().out
+
+
+def test_a_finding_may_quote_the_tokens_as_code(repo: Path) -> None:
+    write_raw(
+        repo,
+        head(repo),
+        "Urteil: JA\n\n- Minor: docs say `Urteil: JA` last line, not `Urteil: NEIN <reason>`\n",
+    )
+    assert review_gate.main(["--repo", str(repo)]) == 0
 
 
 def test_a_repeated_yes_passes(repo: Path) -> None:
