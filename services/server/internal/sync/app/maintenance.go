@@ -30,6 +30,13 @@ type PartitionConfig struct {
 type MaintenanceResult struct {
 	// Head is max(seq) when the run started.
 	Head int64
+	// Headroom is the number of free sequence numbers the run found before it created
+	// partitions: from the head up to the upper bound of the last partition (Upper - 1 - Head).
+	// It is the least reserve of a maintenance cycle, read again by every attempt.
+	Headroom int64
+	// HeadroomRead reports that Head and Headroom were read, also when creating partitions failed
+	// afterwards; the job records the gauge bothy.event.partition.headroom from it (#748).
+	HeadroomRead bool
 	// Created is the number of partitions created.
 	Created int
 	// Dropped is the number of partitions detached and dropped.
@@ -73,9 +80,10 @@ var ErrDropDeferred = errors.New("sync: dropping expired partitions is deferred 
 // back the partitions ahead. The time comes from the clock, so tests move the cutoff instead of
 // rewriting rows.
 //
-// Errors: those of the unit of work and of Partitions for the first unit; for the drop unit a
-// lock timeout of DETACH after the retries of the unit of work (kind unavailable) wrapped in
-// ErrDropDeferred, and any other error unchanged, both with the result of the first unit.
+// Errors: those of the unit of work and of Partitions for the first unit, with Head and Headroom
+// of the last attempt when it read them (HeadroomRead); for the drop unit a lock timeout of DETACH
+// after the retries of the unit of work (kind unavailable) wrapped in ErrDropDeferred, and any
+// other error unchanged, both with the result of the first unit.
 func (m *PartitionMaintenance) Run(ctx context.Context) (MaintenanceResult, error) {
 	var res MaintenanceResult
 	err := m.uow.Do(ctx, func(ctx context.Context) error {
@@ -84,12 +92,16 @@ func (m *PartitionMaintenance) Run(ctx context.Context) (MaintenanceResult, erro
 		if err != nil {
 			return err
 		}
-		res.Head = head
+		upper, err := m.parts.Upper(ctx)
+		if err != nil {
+			return err
+		}
+		res.Head, res.Headroom, res.HeadroomRead = head, max(upper-1-head, 0), true
 		res.Created, err = m.parts.Ensure(ctx, m.cfg.Size, m.cfg.Ahead, head)
 		return err
 	})
 	if err != nil {
-		return MaintenanceResult{}, err
+		return MaintenanceResult{Head: res.Head, Headroom: res.Headroom, HeadroomRead: res.HeadroomRead}, err
 	}
 	err = m.uow.Do(ctx, func(ctx context.Context) error {
 		var err error

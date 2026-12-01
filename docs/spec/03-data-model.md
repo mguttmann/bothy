@@ -1100,7 +1100,7 @@ Purpose: ordered list of skills that the operator loads in this channel. Module:
 |---|---|---|---|---|
 | `channel_id` | `uuid` | no | | |
 | `position` | `integer` | no | | 0, 1, 2 ... |
-| `skill_ref` | `text` | no | | identifier that the adapter understands; the server does not interpret it |
+| `skill_ref` | `text` | no | | identifier that the adapter understands; the server does not interpret it; length up to `channel.skill_ref_max_bytes`, at most `channel.max_skills` rows per channel |
 
 PK: `(channel_id, position)`. FK: `channel_id` -> `channels(id)` ON DELETE CASCADE.
 Unique: `(channel_id, skill_ref)`. Indexes: covered by the PK. Retention: `config`.
@@ -3085,7 +3085,18 @@ in every thread with a message since then. `title_version` stays as it is (R-DM-
 Every write transaction takes its locks in this order; otherwise deadlocks can occur:
 
 1. `sequence_counters('permission_version')`, only for permission changes, and then first.
-2. Domain rows; for several rows of the same table in ascending `id`.
+2. Domain rows; for several rows of the same table in ascending `id`. Rows of the chat structure
+   go parent before child: `spaces`, then `channels`, then `threads` and `project_bindings`, then
+   the rows below a thread (for example `messages`). A use case that learns the parent from the
+   child reads the child without a lock first (a channel never changes its space; a thread that
+   moved between the read and its lock is decided again at its new place). `thread.move`,
+   `createThread`, the locked notification path, every operator change and `moveChannel` follow
+   this order (audit srv-chat-7). Exception: the runs paths that create a thread while they
+   already hold a thread lock (the automatic thread of a post, `AppendSystemNote` of a team) take
+   the space and channel `FOR SHARE` after it. Such a share waits only for a writer that holds the
+   channel or space and then locks threads of it, which the purge of a deleted channel does
+   (`FinishPurge`); the runs paths create no thread in a deleted channel, and a rare cycle there
+   ends through the deadlock retry (40P01).
 3. `sequence_counters('event_seq')`.
 4. `sequence_counters('audit_seq')`.
 
@@ -3298,6 +3309,8 @@ The values are defaults. Other chapters refer only to the name.
 | `channel.history_backfill_limit_default` | `20` | default for `history_backfill_limit` |
 | `channel.history_backfill_limit_max` | `200` | upper limit for `history_backfill_limit` |
 | `channel.prompt_max_bytes` | `32768` | size of a channel prompt |
+| `channel.max_skills` | `128` | skill references of a channel (`channel_skill_bindings`) |
+| `channel.skill_ref_max_bytes` | `1024` | size of a skill reference in bytes; at most `2048`, below the B-tree entry limit of the unique index |
 | `thread.title_max_chars` | `200` | length of a thread title |
 | `thread.max_tags` | `5` | forum tags per thread |
 | `sidebar.order_max_items` | `1000` | items of a personal order list of the sidebar (`user_space_states.channel_order`, `user_channel_states.thread_order`) |

@@ -257,6 +257,8 @@ Source: [03-data-model.md](../spec/03-data-model.md), section 9.
 | `channel.history_backfill_limit_default` | `BOTHY_CHANNEL__HISTORY_BACKFILL_LIMIT_DEFAULT` | Server | int | `20` | default for `history_backfill_limit` | active |
 | `channel.history_backfill_limit_max` | `BOTHY_CHANNEL__HISTORY_BACKFILL_LIMIT_MAX` | Server | int | `200` | upper limit for `history_backfill_limit` | active |
 | `channel.prompt_max_bytes` | `BOTHY_CHANNEL__PROMPT_MAX_BYTES` | Server | int | `32768` | size of a channel prompt | active |
+| `channel.max_skills` | `BOTHY_CHANNEL__MAX_SKILLS` | Server | int | `128` | skill references of a channel (`channel_skill_bindings`) | active |
+| `channel.skill_ref_max_bytes` | `BOTHY_CHANNEL__SKILL_REF_MAX_BYTES` | Server | int | `1024` | size of a skill reference in bytes; at most `2048`, below the B-tree entry limit of the unique index | active |
 | `thread.title_max_chars` | `BOTHY_THREAD__TITLE_MAX_CHARS` | Server | int | `200` | length of a thread title | active |
 | `thread.max_tags` | `BOTHY_THREAD__MAX_TAGS` | Server | int | `5` | forum tags per thread | active |
 | `sidebar.order_max_items` | `BOTHY_SIDEBAR__ORDER_MAX_ITEMS` | Server | int | `1000` | items of a personal order list of the sidebar (`user_space_states.channel_order`, `user_channel_states.thread_order`) | active |
@@ -504,9 +506,13 @@ Source: [09-agents.md](../spec/09-agents.md), section 21.
 | `hermes_adapter.dpop_key_file` |  | Hermes adapter |  | no default | private key of the DPoP proofs; without it no DPoP |  |
 | `hermes_adapter.max_message_bytes` |  | Hermes adapter |  | `262144` | longest answer text; the rest of a longer answer goes as one attachment of the same message (17.3, 01 6.13); also the longest text attachment of the triggering message that stands inline in the turn (17.6, FIX-hermes-text-attachment-inline); the default equals `message.max_content_bytes`, both change together |  |
 | `hermes_adapter.attachment_text_max_bytes` |  | Hermes adapter |  | `32768` | longest attachment text the adapter inlines as a data block of the context; the default equals `agent.context_message_max_bytes` |  |
+| `hermes_adapter.inbound_file_max_bytes` |  | Hermes adapter |  | `104857600` | largest attachment of a run (audio too) the adapter loads into the gateway's memory; a larger one is not downloaded and reaches Hermes as a note, also when Hermes' `gateway.max_inbound_media_bytes` is `0` (17.6); the default equals `file.max_upload_bytes` |  |
 | `hermes_adapter.background_poll_interval` |  | Hermes adapter |  | `2s` | how often a run that holds background work reads Hermes' registries (17.12) |  |
 | `hermes_adapter.background_settle` |  | Hermes adapter |  | `15s` | how long a run that saw background work stays open after the work ended and no turn of the thread ran, for the turn Hermes starts with the result (17.12) |  |
 | `hermes_adapter.followup_file_wait` |  | Hermes adapter |  | `2m` | longest wait for the server's check of a follow-up's attachments before the follow-up is steered into the running turn; a file still not ready is left to the follow-on run (17.5, FIX-followup-media-steer) |  |
+| `hermes_adapter.ready_timeout` |  | Hermes adapter |  | `5m` | longest wait for the gateway's startup restore before the adapter connects to the server; past it the connect fails with a warning and a retryable fatal error, and Hermes reconnects the platform; a gateway without the restore flag counts as restoring (17.3, AUD-PKG-Q20-hermes-adapter) |  |
+| `hermes_adapter.turn_check_interval` |  | Hermes adapter |  | `30s` | while the adapter waits for Hermes' end of a turn or command, it looks this often whether Hermes still processes the thread's session; idle at two looks in a row ends the wait as a failed turn with a warning; also the longest wait for the end of a command's processing (17.6, AUD-PKG-Q20-hermes-adapter) |  |
+| `hermes_adapter.mode_check_timeout` |  | Hermes adapter |  | `30s` | longest wait for one determination of the actual mode, the tool class and speech to text, which runs off the gateway's event loop; past it the mode counts as not determinable and the tool class as `host` (17.8, AUD-PKG-Q20-hermes-adapter) |  |
 | `hermes_adapter.background_progress_interval` |  | Hermes adapter |  | `2m` | while background work runs, `/metrics/progress_events` rises once per interval; must stay below the server's `run.stall_after` (17.12) |  |
 | `hermes_adapter.mirror_channel` |  | Hermes adapter |  | no default (mirror off) | forum of the session mirror; only with `hermes_adapter.mirror_platforms` (17.13) |  |
 | `hermes_adapter.mirror_platforms` |  | Hermes adapter |  | no default (mirror off) | foreign platform keys whose sessions are mirrored, for example `acp`, `cli`, `cron`; never the adapter's own key; only with `hermes_adapter.mirror_channel` (17.13) |  |
@@ -654,6 +660,7 @@ Source: [12-files.md](../spec/12-files.md), section 18.
 | `file.scan.max_concurrent` | `BOTHY_FILE__SCAN__MAX_CONCURRENT` | Server | int | `2` | scans per worker process; the workers of the queue `files` bound it too | active |
 | `file.scan.retry_backoff_cap` | `BOTHY_FILE__SCAN__RETRY_BACKOFF_CAP` | Server | duration | `5m` | largest interval between scan attempts | active |
 | `file.scan.health_interval` | `BOTHY_FILE__SCAN__HEALTH_INTERVAL` | Server | duration | `30s` | `PING` interval | active |
+| `file.scan.signatures_max_age` | `BOTHY_FILE__SCAN__SIGNATURES_MAX_AGE` | Server | duration | `72h` | oldest build time of the clamd signatures before the component "Virus scan" turns `degraded` | active |
 | `file.scan.pending_alert_after` | `BOTHY_FILE__SCAN__PENDING_ALERT_AFTER` | Server |  | `10m` | age of the oldest `pending` file before the alert (not built: V3-31) | planned (V3) |
 | `file.scan.clamd_stream_max_bytes` | `BOTHY_FILE__SCAN__CLAMD_STREAM_MAX_BYTES` | Server | int | `104857600` | mirror of clamd `StreamMaxLength` | active |
 | `file.invocation_hold_max` | `BOTHY_FILE__INVOCATION_HOLD_MAX` | Server | duration | `120s` | longest wait of the agent invocation for attachments | active |
@@ -967,7 +974,9 @@ Source: [22-import-migration.md](../spec/22-import-migration.md), section 19.
 | `import.discord.preflight_sample` |  | Tool `bothy import` |  | `20` | messages for the intent probe |  |
 | `import.discord.closed_tags` |  | Tool `bothy import` |  | empty | forum tags that additionally mark a thread as done |  |
 | `import.attachment_max_bytes` |  | Tool `bothy import` |  | same as `file.max_upload_bytes` | largest imported attachment |  |
-| `import.http_timeout` |  | Tool `bothy import` |  | `60s` | time limit per call to Discord and the CDN; also the time limit of each call of the tool to Bothy |  |
+| `import.http_timeout` |  | Tool `bothy import` |  | `60s` | time limit per call to Discord; also the time limit of each call of the tool to Bothy |  |
+| `import.attachment_timeout` |  | Tool `bothy import` |  | `10m` | time limit of one attachment download from the CDN, the body included (section 6.5) |  |
+| `import.max_response_bytes` |  | Tool `bothy import` |  | `1048576` | largest answer of Discord and of Bothy to the tool, in bytes; a larger answer ends the run with exit `1` |  |
 | `import.login_poll_interval` |  | Tool `bothy import` |  | `5s` | interval between polls of `completePairing` during `bothy import login`; the server limits public auth calls by `ratelimit.rl.public_auth.*` |  |
 | `import.batch_max_items` |  | Tool `bothy import` |  | `100` | items per batch sent to the server |  |
 | `import.reply_quote_max_chars` |  | Tool `bothy import` |  | `100` | length of the quote line for replies across threads |  |

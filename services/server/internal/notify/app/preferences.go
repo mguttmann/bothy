@@ -197,10 +197,11 @@ func (s Prefs) Delete(ctx context.Context, target notify.Target) error {
 	})
 }
 
-// lockTarget resolves the target with FOR SHARE on thread, channel and space (in that order,
-// docs/DECISIONS.md D-M3-18-1) and authorizes notification_pref.update on it. An unknown kind or
-// id, an id of another kind and a target without read right give the same not_found (AZ-P4); an
-// agent or app gets forbidden subject_kind_not_allowed from authorize.
+// lockTarget resolves the target with FOR SHARE on space, channel and thread (in that order, the
+// lock order of 03 section 6.3 that replaced the order of D-M3-18-1, audit srv-chat-7) and
+// authorizes notification_pref.update on it. An unknown kind or id, an id of another kind and a
+// target without read right give the same not_found (AZ-P4); an agent or app gets forbidden
+// subject_kind_not_allowed from authorize.
 func (s Prefs) lockTarget(ctx context.Context, a actor.Actor, t notify.Target) (chat.NotificationPath, error) {
 	if !domain.TargetKind(t.Kind).Valid() {
 		return chat.NotificationPath{}, notFound()

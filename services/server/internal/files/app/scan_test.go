@@ -25,7 +25,7 @@ import (
 
 // scanCfg is the configuration of the scan tests.
 var scanCfg = app.ScanConfig{Mode: app.ScanModeRequired, Timeout: 5 * time.Second, HealthInterval: 30 * time.Second,
-	RetryBackoffCap: 5 * time.Minute, SniffBytes: 16}
+	RetryBackoffCap: 5 * time.Minute, SniffBytes: 16, SignaturesMaxAge: 72 * time.Hour}
 
 // scanEnv is a scan pass over the fakes.
 type scanEnv struct {
@@ -674,6 +674,62 @@ func TestScanHealthMonitor(t *testing.T) {
 	h2.Check(ctx)
 	if st := h2.ScannerState(); st.Status != files.ScannerOff || sc2.pings != 0 {
 		t.Errorf("mode off %+v, %d pings", st, sc2.pings)
+	}
+}
+
+// TestScanHealthSignatureAge (#1686): after PONG the monitor reads the build time of the
+// signatures; older than file.scan.signatures_max_age is stale with one Warn, current again is ok
+// with one Info, and a failed or undated read leaves the age unknown and the status ok. A
+// configuration without the maximum age is refused.
+func TestScanHealthSignatureAge(t *testing.T) {
+	t.Parallel()
+	clk := clock.NewFake(time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC))
+	sc := &scanner{sigAt: clk.Now().Add(-72 * time.Hour)}
+	var logs bytes.Buffer
+	h, err := app.NewScanHealth(scanCfg, sc, newRepo(), &scanMetrics{}, clk, slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	h.Check(ctx)
+	if st := h.ScannerState(); st.Status != files.ScannerOK || !st.SignaturesAt.Equal(sc.sigAt) {
+		t.Fatalf("signatures exactly file.scan.signatures_max_age old: %+v, want ok", st)
+	}
+	clk.Advance(time.Second)
+	h.Check(ctx)
+	h.Check(ctx)
+	if st := h.ScannerState(); st.Status != files.ScannerStale || !st.SignaturesAt.Equal(sc.sigAt) {
+		t.Fatalf("signatures older than file.scan.signatures_max_age: %+v, want stale", st)
+	}
+	sc.mu.Lock()
+	sc.sigAt = clk.Now().Add(-time.Hour)
+	sc.mu.Unlock()
+	h.Check(ctx)
+	if st := h.ScannerState(); st.Status != files.ScannerOK {
+		t.Fatalf("after freshclam %+v, want ok", st)
+	}
+	if c := strings.Count(logs.String(), "virus signatures are older than file.scan.signatures_max_age"); c != 1 {
+		t.Errorf("stale logged %d times, want once", c)
+	}
+	if c := strings.Count(logs.String(), "virus signatures are current again"); c != 1 {
+		t.Errorf("current again logged %d times, want once", c)
+	}
+	for _, sig := range []struct {
+		at  time.Time
+		err error
+	}{{time.Time{}, nil}, {clk.Now().Add(-365 * 24 * time.Hour), errors.New("refused")}} {
+		sc.mu.Lock()
+		sc.sigAt, sc.sigErr = sig.at, sig.err
+		sc.mu.Unlock()
+		h.Check(ctx)
+		if st := h.ScannerState(); st.Status != files.ScannerOK || !st.SignaturesAt.IsZero() {
+			t.Fatalf("read %v, %v: %+v, want ok without an age", sig.at, sig.err, st)
+		}
+	}
+	noAge := scanCfg
+	noAge.SignaturesMaxAge = 0
+	if _, err := app.NewScanHealth(noAge, sc, newRepo(), nil, clk, nil); err == nil {
+		t.Fatal("a configuration without file.scan.signatures_max_age was accepted")
 	}
 }
 

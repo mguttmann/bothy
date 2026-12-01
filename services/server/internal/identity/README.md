@@ -101,7 +101,9 @@ Principals, people, owners, login drivers, identities, local credentials, enroll
   most 35 characters stored in canonical form (port `Locales`, adapter `adapters/locale` over
   `golang.org/x/text/language`), time zone one of the IANA names of the toolchain's tzdata
   (`domain/zones.gen.go`, written by `tools/zonegen`; never `Local` or `Factory`, the same on every
-  host), loaded with `time/tzdata` embedded; duplicates of handle or
+  host; the file carries the tzdata release as `ZoneDataVersion`, and
+  `TestGeneratedVersionMatchesToolchain` fails when the Go toolchain brings another one, so a
+  toolchain step that changes the accepted zones is generated again with a changelog line), loaded with `time/tzdata` embedded; duplicates of handle or
   e-mail are `409 conflict`; `local_account: true` also creates the local identity and a
   `first_login` code (M1-37). `enableUser` moves `pending` and `disabled` to `active` (clears `disabled_at`,
   restores no device or session), an active person is a call without effect (`200`, audit

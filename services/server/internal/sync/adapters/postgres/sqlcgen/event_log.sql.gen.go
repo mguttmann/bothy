@@ -393,6 +393,22 @@ func (q *Queries) MinRetainedSeq(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const partitionUpper = `-- name: PartitionUpper :one
+SELECT COALESCE(max((regexp_match(pg_get_expr(c.relpartbound, c.oid), 'TO \(''?(-?[0-9]+)''?\)'))[1]::bigint), 1)::bigint
+  FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+ WHERE i.inhparent = 'event_log'::regclass
+`
+
+// The exclusive upper bound of the highest partition of event_log, 1 without a partition, read
+// from the catalog as sync_event_log_ensure_partitions reads it; the numbers from the head up to
+// it are the headroom of the log (bothy.event.partition.headroom, #748).
+func (q *Queries) PartitionUpper(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, partitionUpper)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const redactEvents = `-- name: RedactEvents :execrows
 UPDATE event_log AS e
 SET payload = r.payload::jsonb, redacted_at = COALESCE(e.redacted_at, now())

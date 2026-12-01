@@ -71,7 +71,7 @@ FAKE_CURL = "#!/bin/sh\nexit 0\n"
 # The tools the script needs from the host besides the fakes.
 HOST_TOOLS = (
     "bash", "dirname", "sed", "tr", "cat", "cut", "od", "id", "mktemp", "chmod", "mkdir",
-    "rm", "date", "sleep", "openssl", "env", "basename",
+    "rm", "date", "sleep", "openssl", "env", "basename", "make",
 )  # fmt: skip
 
 

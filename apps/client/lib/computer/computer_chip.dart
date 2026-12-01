@@ -83,7 +83,7 @@ class ComputerStatusChip extends StatelessWidget {
     final background = switch (s.phase) {
       ComputerPhase.paused => c.attentionSubtle,
       ComputerPhase.closed => c.surfaceSunken,
-      _ => c.accentSubtle,
+      _ => context.dsAccent.accentSubtle,
     };
     final text = textOf(l, s);
     return Padding(

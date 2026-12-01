@@ -8,6 +8,7 @@ groups), so a change of the files or the patterns that loses an image shows up i
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -20,6 +21,11 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 ENV_EXAMPLE = REPO / "infra" / "compose" / ".env.example"
 COMPOSE = REPO / "infra" / "compose" / "compose.yaml"
+# Overlays whose image defaults read a variable of .env.example (the nginx edge, M2-47).
+OVERLAYS = [
+    REPO / "infra" / "compose" / "compose.multi-node.yaml",
+    REPO / "infra" / "compose" / "test" / "compose.terminal.yaml",
+]
 VALIDATORS = ["otelcol-contrib", "promtool", "amtool", "loki", "tempo"]
 _COMMENT = re.compile(r"^# renovate: datasource=docker depName=(\S+)$")
 _VERSION_LINE = re.compile(r"^(BOTHY_[A-Z0-9_]+_VERSION)=(\S*)$")
@@ -62,10 +68,31 @@ def extract(manager: dict[str, Any], text: str) -> set[tuple[str, str, str]]:
     return deps
 
 
+def managers_for(path: str) -> list[dict[str, Any]]:
+    """Every custom regex manager whose file pattern matches `path`."""
+    return [
+        m
+        for m in renovate()["customManagers"]
+        if any(re.search(p.strip("/"), path) for p in m["managerFilePatterns"])
+    ]
+
+
+def extract_all(path: str, text: str) -> set[tuple[str, str, str]]:
+    """What all custom regex managers of `path` read from `text`."""
+    deps: set[tuple[str, str, str]] = set()
+    for manager in managers_for(path):
+        deps |= extract(manager, text)
+    return deps
+
+
 def compose_images() -> dict[str, tuple[str, str]]:
-    """Variable -> (image, default version) of every `${BOTHY_<X>_VERSION:-...}` image."""
-    text = COMPOSE.read_text(encoding="utf-8")
-    return {var: (image, default) for image, var, default in _IMAGE_DEFAULT.findall(text)}
+    """Variable -> (image, default version) of every `${BOTHY_<X>_VERSION:-...}` image of
+    compose.yaml and the overlays; one variable names the same image and default everywhere."""
+    images: dict[str, tuple[str, str]] = {}
+    for path in [COMPOSE, *OVERLAYS]:
+        for image, var, default in _IMAGE_DEFAULT.findall(path.read_text(encoding="utf-8")):
+            assert images.setdefault(var, (image, default)) == (image, default), (path, var)
+    return images
 
 
 # ---- Makefile -----------------------------------------------------------------------------
@@ -145,9 +172,17 @@ def test_regex_managers_extract_the_same_images_from_both_files() -> None:
     compose_text = COMPOSE.read_text(encoding="utf-8")
     env_deps = extract(manager_for("infra/compose/.env.example"), env_text)
     compose_deps = extract(manager_for("infra/compose/compose.yaml"), compose_text)
+    for overlay in OVERLAYS:
+        path = overlay.relative_to(REPO).as_posix()
+        compose_deps |= {
+            dep
+            for dep in extract_all(path, overlay.read_text(encoding="utf-8"))
+            if dep[1] == "nginxinc/nginx-unprivileged"
+        }
     expected = {("docker", image, version) for image, version in compose_images().values()}
     assert env_deps == expected
     assert compose_deps == expected
+    assert ("docker", "nginxinc/nginx-unprivileged", "1.30.6-alpine") in expected
     assert ("docker", "otel/opentelemetry-collector-contrib", "0.162.0") in expected
 
 
@@ -169,7 +204,11 @@ def test_compose_images_are_one_group_with_the_validator_note() -> None:
         r
         for r in renovate()["packageRules"]
         if set(r.get("matchFileNames", []))
-        == {"infra/compose/.env.example", "infra/compose/compose.yaml"}
+        == {
+            "infra/compose/.env.example",
+            "infra/compose/compose.yaml",
+            *(o.relative_to(REPO).as_posix() for o in OVERLAYS),
+        }
     ]
     assert len(rules) == 1
     [rule] = rules
@@ -219,3 +258,133 @@ def test_release_downloads_of_the_distribution_steps_have_a_manager() -> None:
         assert re.search(rf'^{prefix}_SHA256 = "[0-9a-f]{{64}}"$', text, re.MULTILINE), path
     [hold] = [r for r in renovate()["packageRules"] if r.get("matchPackageNames") == ["wix"]]
     assert hold["allowedVersions"] == "<6"
+
+
+# ---- every pin has an update path (ADR 0041, issue #639) -----------------------------------
+
+# Renovate's own managers for Dockerfiles (FROM lines) and Compose files (image lines), with their
+# default file patterns; renovate.json adds the demo overlay to the Compose manager.
+_DOCKERFILE_FILES = [
+    r"(^|/|\.)([Dd]ocker|[Cc]ontainer)file$",
+    r"(^|/)([Dd]ocker|[Cc]ontainer)file[^/]*$",
+]
+_COMPOSE_FILES = [r"(^|/)(?:docker-)?compose[^/]*\.ya?ml$"]
+_MARKER = re.compile(r"^[ \t]*((?:#|//) renovate: )", re.MULTILINE)
+# Searched backwards from each "@sha256:" within its line, so long lines stay cheap.
+_PIN = re.compile(r"[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+@(sha256:[0-9a-f]{64})")
+# Files whose digest pins no manager reads, with the reason.
+_PINS_WITHOUT_MANAGER = {
+    "docs/": "documentation quotes pins of the files below; it is not read by a build",
+    "infra/compose/test/install/README.md": "documentation of INSTALL_TEST_IMAGE of the Makefile",
+}
+
+
+@functools.cache
+def tracked_texts() -> dict[str, str]:
+    """Path -> text of every tracked file that is UTF-8 text."""
+    paths = (
+        subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True)
+        .stdout.decode()
+        .split("\0")
+    )
+    texts = {}
+    for path in filter(None, paths):
+        file = REPO / path
+        if file.is_symlink() or not file.is_file():
+            continue
+        try:
+            texts[path] = file.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+    return texts
+
+
+def pins_of(text: str) -> list[re.Match[str]]:
+    """The digest pins of text: each "@sha256:<64 hex>" with the image and tag before it."""
+    pins = []
+    for at in (m.start() for m in re.finditer("@sha256:", text)):
+        line_start = text.rfind("\n", 0, at) + 1
+        pins += [p for p in _PIN.finditer(text, line_start, at + 72) if p.start(1) == at + 1]
+    return pins
+
+
+def matches(path: str, text: str) -> list[re.Match[str]]:
+    """Every match of the custom regex managers of `path` in `text`."""
+    return [
+        match
+        for manager in managers_for(path)
+        for pattern in manager["matchStrings"]
+        for match in re.finditer(pattern.replace("(?<", "(?P<"), text)
+    ]
+
+
+def test_every_renovate_comment_is_read_by_a_manager() -> None:
+    """A `# renovate:` or `// renovate:` comment starts a match of a custom manager of its file;
+    a comment no manager reads is a promise of updates that never come."""
+    found, dead = 0, []
+    for path, text in tracked_texts().items():
+        if " renovate: " not in text:
+            continue
+        markers = [m.start(1) for m in _MARKER.finditer(text)]
+        if not markers:
+            continue
+        starts = {m.start() for m in matches(path, text)}
+        for offset in markers:
+            found += 1
+            if offset not in starts:
+                dead.append(f"{path}:{text.count(chr(10), 0, offset) + 1}")
+    assert not dead, f"renovate comments without a manager: {dead}"
+    assert found > 20  # the scan sees the comments at all
+
+
+def test_every_digest_pin_has_an_update_path() -> None:
+    """Each `<image>:<tag>@sha256:<digest>` of the tracked tree is read by a Renovate manager or
+    stands in _PINS_WITHOUT_MANAGER with a reason."""
+    compose_files = _COMPOSE_FILES + [
+        p.strip("/") for p in renovate()["docker-compose"]["managerFilePatterns"]
+    ]
+    found, orphans = 0, []
+    for path, text in tracked_texts().items():
+        if "@sha256:" not in text or any(path.startswith(p) for p in _PINS_WITHOUT_MANAGER):
+            continue
+        pins = pins_of(text)
+        if not pins:
+            continue
+        digests = {
+            m.span("currentDigest")
+            for m in matches(path, text)
+            if "currentDigest" in m.groupdict() and m.group("currentDigest")
+        }
+        for pin in pins:
+            found += 1
+            line_start = text.rfind("\n", 0, pin.start()) + 1
+            line = text[line_start : text.find("\n", pin.start())].strip()
+            builtin = (
+                any(re.search(p, path) for p in _DOCKERFILE_FILES) and line.startswith("FROM ")
+            ) or (any(re.search(p, path) for p in compose_files) and line.startswith("image: "))
+            if not builtin and pin.span(1) not in digests:
+                orphans.append(f"{path}:{text.count(chr(10), 0, pin.start()) + 1}")
+    assert not orphans, f"digest pins without an update path: {orphans}"
+    assert found > 30
+
+
+def test_checksum_pins_carry_the_note_for_the_maintainer() -> None:
+    """restic and ScanCode keep checksums next to the version that Renovate cannot raise; the
+    pull request tells the maintainer to raise them."""
+    [rule] = [
+        r
+        for r in renovate()["packageRules"]
+        if r.get("matchDepNames") == ["restic/restic", "aboutcode-org/scancode-toolkit"]
+    ]
+    notes = " ".join(rule["prBodyNotes"])
+    dockerfile = (REPO / "services/server/images/bothy-postgres/Dockerfile").read_text("utf-8")
+    for arg in re.findall(r"^ARG (RESTIC_[A-Z0-9_]*SHA256[A-Z0-9_]*)=", dockerfile, re.M):
+        assert arg in notes
+    assert "SCANCODE_SHA256" in notes
+    assert "SCANCODE_SHA256" in (REPO / "tools/scancode/Dockerfile").read_text("utf-8")
+
+
+def test_pre_commit_manager_is_on() -> None:
+    """The hooks of .pre-commit-config.yaml are pinned to commit SHAs; Renovate's pre-commit
+    manager is off by default."""
+    assert renovate()["pre-commit"]["enabled"] is True

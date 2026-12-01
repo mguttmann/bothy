@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/OWNER/bothy/services/server/api/restclient"
@@ -343,5 +344,37 @@ func TestForwardedAttachmentsGetALine(t *testing.T) {
 	}
 	if strings.Contains(e.stdout.String()+e.stderr.String(), "checklist.pdf") {
 		t.Error("the output names the file of the attachment")
+	}
+}
+
+// TestAttachmentTimeoutBoundsDownload (srv-import-12, 22 6.5 item 2): a download is bounded by
+// import.attachment_timeout, not by import.http_timeout, so a file that takes longer than one
+// call to Discord or the server may take is still taken over.
+func TestAttachmentTimeoutBoundsDownload(t *testing.T) {
+	e := newTestEnv(t, discordtest.BasicFixture(t))
+	const httpTimeout, stall = 500 * time.Millisecond, time.Second
+	const msgID, fileID = "13009301", "13009302"
+	path := "/attachments/" + fxRandom + "/" + fileID + "/slow.bin"
+	e.environ = append(e.environ, "BOTHY_IMPORT__HTTP_TIMEOUT="+httpTimeout.String())
+	e.cdn.AddFile(path, discordtest.CDNFile{Size: 4096, Stall: stall})
+	raw, err := json.Marshal(map[string]any{"id": msgID, "channel_id": fxRandom, "type": 0, "content": "Slow file.",
+		"timestamp": e.clk.Now().UTC().Format(time.RFC3339Nano), "pinned": false, "mentions": []any{},
+		"author":      map[string]any{"id": "13000011", "username": "alex", "global_name": "Alex", "bot": false},
+		"attachments": []any{map[string]any{"id": fileID, "filename": "slow.bin", "size": 4096, "url": e.cdn.URL(discordtest.CDNHost, path, "")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.discord.AddMessage(fxRandom, raw)
+	src := e.startSource(fixtureMapping)
+	mapFile := e.writeMap(fixtureMapping)
+	if code := e.run("--guild", fxGuild, "--map", mapFile, "--apply"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, e.stderr.String())
+	}
+	taken := false
+	for _, file := range e.bothy.Files(src) {
+		taken = taken || file.OriginKey == "file:"+fileID
+	}
+	if !taken {
+		t.Errorf("the attachment that took %s against import.http_timeout %s was not taken over", stall, httpTimeout)
 	}
 }

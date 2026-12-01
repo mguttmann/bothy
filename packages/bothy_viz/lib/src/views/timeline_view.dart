@@ -63,11 +63,20 @@ class _TimelineViewState extends State<TimelineView> {
   TimelinePlayback? _playback;
   String? _error;
   int _generation = 0;
+  DateTime? _loadedAt;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_load(widget.options.range));
+  }
+
+  /// Reads the timeline again for the host's range moved up to now; the shown timeline stays
+  /// until the answer arrives, then the playback starts over on the new range.
+  void _refresh() {
+    _generation++;
+    final now = widget.options.clock.now();
+    unawaited(_load(vizRangeAt(widget.options.range, now)));
   }
 
   @override
@@ -87,7 +96,8 @@ class _TimelineViewState extends State<TimelineView> {
       _timeline = null;
       _model = null;
       _error = null;
-      unawaited(_load());
+      _loadedAt = null;
+      unawaited(_load(widget.options.range));
     } else if (oldWidget.options.names != widget.options.names) {
       // The directory arrived after the timeline: the bars take the names now.
       final timeline = _timeline;
@@ -125,9 +135,8 @@ class _TimelineViewState extends State<TimelineView> {
         : TimelinePlayback.parseSpeeds(AppConfig.defaults().timelineSpeeds);
   }
 
-  Future<void> _load() async {
+  Future<void> _load(VizRange range) async {
     final generation = _generation;
-    final range = widget.options.range;
     try {
       final timeline = await widget.queries.timeline(
         from: range.from,
@@ -142,11 +151,15 @@ class _TimelineViewState extends State<TimelineView> {
         clock: widget.options.clock,
         speeds: _speeds(),
       )..addListener(_changed);
+      final previous = _playback;
       setState(() {
         _timeline = timeline;
         _model = model;
         _playback = playback;
+        _error = null;
+        _loadedAt = widget.options.clock.now();
       });
+      previous?.dispose();
     } on Object catch (error, stack) {
       if (!mounted || generation != _generation) return;
       setState(() => _error = vizProblemCode(error, stack));
@@ -190,18 +203,25 @@ class _TimelineViewState extends State<TimelineView> {
           (tone: DsTone.info, text: l10n.vizMoreRunsThanShown),
       ],
       controls: playback == null ? null : _Controls(playback: playback),
+      loadedAt: _loadedAt,
+      onRefresh: _refresh,
       tables: (texts) => timelineTables(
         texts,
         shown!,
         now: now,
         timeZone: zone,
+        playing: playback?.playing ?? false,
         onOpenThread: widget.onOpenThread,
       ),
       chart: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          AreaMark(title: l10n.vizChartRates, series: shown!.series),
+          AreaMark(
+            title: l10n.vizChartRates,
+            series: shown!.series,
+            timeZone: zone,
+          ),
           const SizedBox(height: DsSpace.s16),
           Text(
             l10n.vizChartRuns,

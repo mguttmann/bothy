@@ -11,11 +11,18 @@
 -- not deleted on their own.
 SELECT id FROM channels WHERE space_id = @space_id AND kind <> 'dm' AND deleted_at IS NULL ORDER BY id;
 
--- name: ScopeThreads :many
--- The threads of the channels that are not deleted on their own, main threads included, with
--- their kind and message count (03 threads: message_count counts the messages that are not
--- deleted).
-SELECT id, kind, message_count FROM threads WHERE channel_id = ANY (@channel_ids::uuid[]) AND deleted_at IS NULL ORDER BY id;
+-- name: ScopeCounts :one
+-- The counts of DeletionInfo over the threads of the channels that are not deleted on their own,
+-- aggregated in SQL instead of one row per thread (audit srv-chat-9): the threads of kind thread
+-- and the sum of message_count of every such thread, main threads included (03 threads:
+-- message_count counts the messages that are not deleted).
+SELECT count(*) FILTER (WHERE kind = 'thread')::bigint AS threads, coalesce(sum(message_count), 0)::bigint AS messages
+FROM threads WHERE channel_id = ANY (@channel_ids::uuid[]) AND deleted_at IS NULL;
+
+-- name: ScopeThreadIDs :many
+-- The ids of these threads, main threads included, for the file and session counts of files and
+-- agents.
+SELECT id FROM threads WHERE channel_id = ANY (@channel_ids::uuid[]) AND deleted_at IS NULL ORDER BY id;
 
 -- name: BindingTrash :one
 SELECT workspace_ref, trash_check_ok, trash_check_reason, trash_checked_at, trash_state, trash_reason, trash_agent_id
@@ -58,6 +65,27 @@ FROM (
 ) AS d
 ORDER BY d.at, d.id
 LIMIT sqlc.arg(max_rows)::integer;
+
+-- name: ClaimSpacePurge :one
+-- The claim of the purge of a deleted space before its first message goes (D-DEL-SRV-10 a, audit
+-- srv-chat-4): the row FOR UPDATE, still deleted, not purged and due at @before. A restore that
+-- holds the row lock commits first and the claim finds no row; a restore after the claim reads its
+-- clock after the claim and refuses with undo_window_passed.
+SELECT id FROM spaces
+WHERE id = @id AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < sqlc.arg(before)::timestamptz
+FOR UPDATE;
+
+-- name: ClaimChannelPurge :one
+-- The claim of the purge of a deleted channel, as ClaimSpacePurge.
+SELECT id FROM channels
+WHERE id = @id AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < sqlc.arg(before)::timestamptz
+FOR UPDATE;
+
+-- name: ClaimThreadPurge :one
+-- The claim of the purge of a deleted thread, as ClaimSpacePurge.
+SELECT id FROM threads
+WHERE id = @id AND deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < sqlc.arg(before)::timestamptz
+FOR UPDATE;
 
 -- name: PurgeThread :execrows
 -- The end of the purge of a deleted thread: its title goes (title_source stays) and purged_at is

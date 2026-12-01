@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/discord/discordtest"
 	"github.com/OWNER/bothy/services/server/internal/platform/config"
 )
 
@@ -56,6 +57,8 @@ func TestDefaultConfigEqualsLoadWithoutSources(t *testing.T) {
 		DiscordClosedTags:      []string{},
 		AttachmentMaxBytes:     0,
 		HTTPTimeout:            time.Minute,
+		AttachmentTimeout:      10 * time.Minute,
+		MaxResponseBytes:       1 << 20,
 		LoginPollInterval:      5 * time.Second,
 		BatchMaxItems:          100,
 		ReplyQuoteMaxChars:     100,
@@ -80,12 +83,12 @@ func TestConfigSchemaHoldsExactlyTheChapterKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"import.attachment_max_bytes", "import.batch_max_items", "import.discord.api_base",
+		"import.attachment_max_bytes", "import.attachment_timeout", "import.batch_max_items", "import.discord.api_base",
 		"import.discord.cdn_hosts", "import.discord.closed_tags", "import.discord.max_429_retries",
 		"import.discord.max_rate_wait", "import.discord.page_size", "import.discord.preflight_sample",
 		"import.follow.busy_lookback", "import.follow.busy_reactions", "import.follow.max_backoff",
 		"import.follow.poll_interval", "import.follow.settle_after", "import.http_timeout",
-		"import.lease_stale_after", "import.login_poll_interval", "import.reply_quote_max_chars",
+		"import.lease_stale_after", "import.login_poll_interval", "import.max_response_bytes", "import.reply_quote_max_chars",
 	}
 	var got []string
 	for _, k := range s.Keys() {
@@ -247,4 +250,33 @@ func TestConfigListsFromFile(t *testing.T) {
 		!reflect.DeepEqual(got.DiscordCDNHosts, []string{"cdn.example.com"}) {
 		t.Errorf("lists %v %v", got.DiscordClosedTags, got.DiscordCDNHosts)
 	}
+}
+
+// TestMaxResponseBytesReachesBothClients (srv-import-12): import.max_response_bytes bounds the
+// answers of Discord and of the server; a limit below the first answer ends the run with exit 1,
+// and ServerLimits carries it to the server client.
+func TestMaxResponseBytesReachesBothClients(t *testing.T) {
+	t.Run("server client", func(t *testing.T) {
+		t.Parallel()
+		cfg, err := LoadConfig("", []string{"BOTHY_IMPORT__MAX_RESPONSE_BYTES=4194304"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.ServerLimits().MaxResponseBytes; got != 4<<20 {
+			t.Errorf("ServerLimits().MaxResponseBytes = %d, want %d", got, 4<<20)
+		}
+	})
+	t.Run("Discord client", func(t *testing.T) {
+		e := newTestEnv(t, discordtest.BasicFixture(t))
+		e.environ = append(e.environ, "BOTHY_IMPORT__MAX_RESPONSE_BYTES=16")
+		env := e.env()
+		env.DiscordEgress.MaxResponseBytes = 0
+		mapFile := e.writeMap(fixtureMapping)
+		if code := Main(t.Context(), []string{"--guild", fxGuild, "--map", mapFile}, env); code != ExitAborted {
+			t.Fatalf("exit %d, want 1: %s", code, e.stderr.String())
+		}
+		if !strings.Contains(e.stderr.String(), "discord: GET /users/@me") {
+			t.Errorf("stderr does not name the refused Discord answer:\n%s", e.stderr.String())
+		}
+	})
 }

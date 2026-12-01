@@ -69,8 +69,8 @@ def test_findings_skip_allowed_and_excepted_files(tmp_path: Path) -> None:
 
 def test_exceptions_file_needs_a_reason(tmp_path: Path) -> None:
     good = tmp_path / "ok.txt"
-    good.write_text("# comment\n\ndocs/*.md | the documentation names licenses\n")
-    assert sp.load_exceptions(good) == [sp.Waiver("docs/*.md", "the documentation names licenses")]
+    good.write_text("# comment\n\ndocs/x.md | the documentation names licenses\n")
+    assert sp.load_exceptions(good) == [sp.Waiver("docs/x.md", "the documentation names licenses")]
     bad = tmp_path / "bad.txt"
     bad.write_text("docs/*.md\n")
     with pytest.raises(sp.PolicyError, match="line 1"):
@@ -88,13 +88,13 @@ def test_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     allowed = tmp_path / "allowed.txt"
     allowed.write_text("# list\nMIT\n")
     exceptions = tmp_path / "exceptions.txt"
-    exceptions.write_text("vendor/* | third-party test data, not shipped\n")
+    exceptions.write_text("tools/x/vendor/* | third-party test data, not shipped\n")
     clean = report(
         tmp_path,
         [
             {"path": "a.py", "type": "file", "detected_license_expression_spdx": "MIT"},
             {
-                "path": "vendor/x",
+                "path": "tools/x/vendor/x",
                 "type": "file",
                 "detected_license_expression_spdx": "GPL-2.0-only",
             },
@@ -116,3 +116,30 @@ def test_repository_exceptions_file_is_valid() -> None:
     entries = sp.load_exceptions(REPO / "quality" / "licenses" / "scancode-exceptions.txt")
     assert entries, "the exceptions file lists the reviewed paths"
     assert all(e.reason for e in entries)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "tree"),
+    [
+        ("docs/*", True),
+        ("tools/*", True),
+        ("docs/*.md", True),
+        ("*", True),
+        ("*.md", True),
+        ("do?s/x.md", True),
+        ("docs/adr/*", False),
+        ("packages/design_system/fonts/*", False),
+        ("docs/quality/licenses.md", False),
+        ("CONTRIBUTING.md", False),
+    ],
+)
+def test_a_pattern_over_a_whole_tree_is_refused(tmp_path: Path, pattern: str, tree: bool) -> None:
+    # Audit finding quality-tools-9: `docs/*` exempted every later file of docs/ from the gate.
+    assert sp.covers_a_tree(pattern) is tree
+    path = tmp_path / "exceptions.txt"
+    path.write_text(f"{pattern} | reviewed\n")
+    if tree:
+        with pytest.raises(sp.PolicyError, match="whole top-level tree"):
+            sp.load_exceptions(path)
+    else:
+        assert sp.load_exceptions(path) == [sp.Waiver(pattern, "reviewed")]

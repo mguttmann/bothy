@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestLimitsValidateNamesEachInvalidField checks that every field of Limits is checked on its own.
@@ -21,7 +20,7 @@ func TestLimitsValidateNamesEachInvalidField(t *testing.T) {
 		"import.discord.max_429_retries": func(l *Limits) { l.Max429Retries = -1 },
 		"import.discord.max_rate_wait":   func(l *Limits) { l.MaxRateWait = 0 },
 		"import.http_timeout":            func(l *Limits) { l.HTTPTimeout = 0 },
-		"egress.max_response_bytes":      func(l *Limits) { l.MaxResponseBytes = 0 },
+		"import.max_response_bytes":      func(l *Limits) { l.MaxResponseBytes = 0 },
 	}
 	for key, mutate := range cases {
 		t.Run(key, func(t *testing.T) {
@@ -45,18 +44,6 @@ func TestNewRejectsInvalidLimits(t *testing.T) {
 	_, err := New(context.Background(), Options{SessionFile: filepath.Join(t.TempDir(), "s.json"), Limits: l})
 	if err == nil {
 		t.Fatal("New with an invalid limit returned no error")
-	}
-}
-
-// TestSleepContextEndsWithTheContext checks the production sleeper both ways.
-func TestSleepContextEndsWithTheContext(t *testing.T) {
-	if err := sleepContext(context.Background(), time.Nanosecond); err != nil {
-		t.Fatalf("sleepContext elapsed = %v, want nil", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := sleepContext(ctx, time.Hour); !errors.Is(err, context.Canceled) {
-		t.Fatalf("sleepContext cancelled = %v, want context.Canceled", err)
 	}
 }
 

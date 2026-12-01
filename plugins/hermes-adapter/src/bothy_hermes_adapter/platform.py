@@ -64,6 +64,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import importlib
 import logging
 import uuid
 from collections.abc import Mapping
@@ -139,7 +140,13 @@ from bothy_hermes_adapter.runtime import (
 from bothy_hermes_adapter.stages import STAGES_DIR, StageRegistry
 from bothy_hermes_adapter.store import CallbackStore
 
-__all__ = ["CONTROL_SENDER", "FATAL_LOOP_FAILED", "ServerPlatform", "dispatch_hook"]
+__all__ = [
+    "CONTROL_SENDER",
+    "FATAL_LOOP_FAILED",
+    "ServerPlatform",
+    "dispatch_hook",
+    "hermes_internals_missing",
+]
 
 _LOG = logging.getLogger("bothy_hermes_adapter")
 
@@ -158,9 +165,22 @@ _NO_RUN: Final = "no active run in this thread"
 # A send of a turn that is progress (D-ADAPTER-INTERIM-1): shown as the draft, never a message. A
 # failure, so Hermes never counts the text as delivered and still sends the turn's final answer.
 _INTERIM: Final = "interim text is shown as the run's progress"
-# How often the adapter looks at the gateway's startup restore before it connects; a poll of a
-# flag, not a deadline (the wait ends when Hermes is ready).
+# How often the adapter looks at the gateway's startup restore before it connects; the wait ends
+# at `hermes_adapter.ready_timeout` (09 17.3).
 _READY_POLL_S: Final = 0.1
+# Hermes internals the adapter uses beyond the stubbed functions (09 17.1, 17.3): attributes and
+# methods of the gateway runner, the accepted flag of an event and the skill loader. A missing
+# one is named at connect and reported as ``runtime_version_untested`` (AUD-PKG-Q20/4).
+_RUNNER_INTERNALS: Final = (
+    "_startup_restore_in_progress",
+    "_session_key_for_source",
+    "_is_session_running",
+    "_enrich_message_with_transcription",
+)
+_MODULE_INTERNALS: Final = (
+    ("agent.skill_commands", "_load_skill_payload"),
+    ("agent.skill_commands", "_build_skill_message"),
+)
 FATAL_LOOP_FAILED: Final = "bothy_adapter_loop_failed"
 """Hermes' fatal error code of a platform whose SDK loop failed (retryable, 09 17.3)."""
 # Bytes of an approval card that are not the command: Hermes' header, fences, reason label,
@@ -263,16 +283,24 @@ class ServerPlatform(BasePlatformAdapter):
         self._serve_task: asyncio.Task[Any] | None = None
         # Set by `disconnect`: an end of the SDK loop after it is no failure to report.
         self._closing = False
+        # True from a successful `connect` until the server's event source is ready: Hermes then
+        # publishes the platform as retrying, not connected (`send_path_degraded`).
+        self._awaiting_source = False
         # The task that reports a failed SDK loop to Hermes (kept: asyncio holds weak refs).
         self._fatal_task: asyncio.Task[Any] | None = None
         self._sdk: HermesAdapterLoop | None = None
         self.handler: HermesHandler | None = None
         self._turns: dict[str, asyncio.Future[TurnOutcome]] = {}
+        # The source of each thread a turn or command of this process used, at most
+        # `_KNOWN_MESSAGES` of the most recent threads.
         self._sources: dict[uuid.UUID, tuple[str, str, str]] = {}
+        # The session of each thread as the store keeps it: threads without a turn for
+        # `store.SESSION_RETENTION_SECONDS` leave both maps with their row.
         self._sessions: dict[uuid.UUID, str] = {}
         self._parents: dict[uuid.UUID, str] = {}
         # Session ID to the thread whose turn ran on it in this process (09 17.4): Hermes v0.22
-        # keeps such a session live on that thread's route until the gateway restarts.
+        # keeps such a session live on that thread's route until the gateway restarts. At most
+        # `_KNOWN_MESSAGES` of the most recent sessions.
         self._ran_here: dict[str, uuid.UUID] = {}
         self._control: dict[uuid.UUID, int] = {}
         # Threads whose running typed session command Hermes may confirm: the adapter answers
@@ -291,7 +319,8 @@ class ServerPlatform(BasePlatformAdapter):
         self._turn_messages: dict[str, uuid.UUID | None] = {}
         self._control_messages: dict[str, None] = {}
         # The user side of each thread's current run, and whether its first turn took the
-        # context (D-FHUSC-4). Written on the adapter's loop, read by Hermes' agent thread.
+        # context (D-FHUSC-4). Written on the adapter's loop, read by Hermes' agent thread. Once
+        # the first turn took the context or ended, only the rules stay (no message or file text).
         self._user_sides: dict[uuid.UUID, tuple[ComposedUserSide, bool]] = {}
 
     # ---- lifecycle ---------------------------------------------------------------------------
@@ -369,6 +398,7 @@ class ServerPlatform(BasePlatformAdapter):
             jobs=jobs,
             mirror=MirrorMap(state_dir / MIRROR_DB),
             stages=stages,
+            on_ready=self._source_ready,
         )
         config = AdapterConfig(
             base_url=settings.server_url,
@@ -386,11 +416,32 @@ class ServerPlatform(BasePlatformAdapter):
             settings=settings.sdk,
             commands=declared_commands(self._skills_or_none()),
         )
-        self._sdk = HermesAdapterLoop(config, self.handler)
+        missing = hermes_internals_missing(type(getattr(self, "gateway_runner", None)), self)
+        if missing:
+            _LOG.warning("Hermes internals missing: %s", ", ".join(missing))
+        self._sdk = HermesAdapterLoop(config, self.handler, runtime_untested=bool(missing))
         self._serve_task = asyncio.ensure_future(self._serve(store))
         _PLATFORMS[self.platform_key] = self
-        self._mark_connected()
+        # Connected is reported once the server's event source is ready (`_source_ready`); until
+        # then Hermes publishes the platform as retrying (`send_path_degraded`).
+        self._awaiting_source = True
         return True
+
+    @property
+    def send_path_degraded(self) -> bool:
+        """Whether `connect` returned but the server's event source is not ready yet (09 17.3).
+
+        Hermes stamps a platform ``connected`` once ``connect`` returns, at the start and at a
+        reconnect, unless this is true; then it stamps ``retrying`` with its
+        ``DEGRADED_STATUS_MESSAGE``, as for Telegram's unconfirmed receive path.
+        """
+        return self._awaiting_source
+
+    def _source_ready(self) -> None:
+        """The SDK's event source is ready: only now Hermes shows the platform connected."""
+        if not self._closing:
+            self._awaiting_source = False
+            self._mark_connected()
 
     def _skills_or_none(self) -> Mapping[str, str]:
         """The skill commands to declare; an unreadable skill list declares none (logged)."""
@@ -414,11 +465,22 @@ class ServerPlatform(BasePlatformAdapter):
         While Hermes restores sessions after a start it queues every inbound message and reports
         the queued event as processed; a run started then would end without a turn. The adapter
         therefore connects to the server only after the restore, so nothing is delivered before.
+        A runner without the restore flag counts as restoring (fail closed). The wait ends at
+        ``hermes_adapter.ready_timeout`` with a warning and a `TimeoutError`, which `_serve`
+        reports to Hermes as a retryable fatal error; a `disconnect` ends it at once.
+
+        Raises:
+            TimeoutError: Hermes was not ready within ``hermes_adapter.ready_timeout``.
         """
-        while True:
+        limit = self.settings.ready_timeout if self.settings else 0.0
+        deadline = asyncio.get_running_loop().time() + limit
+        while not self._closing:  # a disconnect ends the wait (`_serve` then stops)
             runner = getattr(self, "gateway_runner", None)
-            if runner is not None and not getattr(runner, "_startup_restore_in_progress", False):
+            if runner is not None and not getattr(runner, "_startup_restore_in_progress", True):
                 return
+            if asyncio.get_running_loop().time() >= deadline:
+                _LOG.warning("Hermes not ready within hermes_adapter.ready_timeout; not connected")
+                raise TimeoutError("hermes_adapter.ready_timeout")
             await asyncio.sleep(_READY_POLL_S)
 
     async def _serve(self, store: CallbackStore) -> None:
@@ -428,7 +490,11 @@ class ServerPlatform(BasePlatformAdapter):
         watch: asyncio.Task[None] | None = None
         try:
             await self._hermes_ready()
+            if self._closing:
+                return
             if self.handler is not None:
+                # The first determination of the mode before any intake (09 17.8).
+                await self.handler.refresh_detection()
                 watch = self.handler.start_job_watch()
             reason = await loop.run()
             if reason.code == 4015:
@@ -451,6 +517,7 @@ class ServerPlatform(BasePlatformAdapter):
             if watch is not None:
                 watch.cancel()
             await store.close()
+            self._awaiting_source = False
             self._mark_disconnected()
 
     async def disconnect(self) -> None:
@@ -462,6 +529,7 @@ class ServerPlatform(BasePlatformAdapter):
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._serve_task
         _PLATFORMS.pop(self.platform_key, None)
+        self._awaiting_source = False
         self._mark_disconnected()
 
     # ---- Runtime -----------------------------------------------------------------------------
@@ -539,7 +607,8 @@ class ServerPlatform(BasePlatformAdapter):
         before = self._session_tasks.get(key)
         try:
             await self.handle_message(event)
-            if not getattr(event, "_gateway_accepted", True) and not future.done():
+            # A Hermes without the accepted flag counts as having dropped the event (fail closed).
+            if not getattr(event, "_gateway_accepted", False) and not future.done():
                 # Hermes dropped the event (busy lane, policy); no completion will come.
                 return TurnOutcome.FAILED
             task = self._session_tasks.get(key)
@@ -551,12 +620,45 @@ class ServerPlatform(BasePlatformAdapter):
                 if not future.done():
                     _LOG.info("turn ended without a completion from Hermes (refused sender)")
                     return TurnOutcome.FAILED
-            return await future
+            return await self._completion(event, future)
         finally:
             self._turns.pop(str(event.message_id), None)
 
+    async def _completion(
+        self, event: MessageEvent, future: asyncio.Future[TurnOutcome]
+    ) -> TurnOutcome:
+        """Hermes' end of a turn or command, or a failure once Hermes runs nothing for it.
+
+        An event Hermes queued into a busy session or took over by its session authority has
+        no processing task of its own. Every ``hermes_adapter.turn_check_interval`` the adapter
+        looks whether Hermes still processes the thread's session (its processing task or the
+        gateway's running-turn slot); idle at two looks in a row ends the wait as a failed turn
+        with a warning. While the state cannot be read the wait goes on.
+        """
+        interval = self.settings.turn_check_interval if self.settings else 30.0
+        thread = _uuid_of(getattr(event.source, "thread_id", None))
+        idle_before = False
+        while True:
+            done, _ = await asyncio.wait({future}, timeout=interval)
+            if done:
+                return future.result()
+            idle = thread is not None and self._session_idle(thread)
+            if idle and idle_before:
+                _LOG.warning("thread %s: turn ended without a completion from Hermes", thread)
+                return TurnOutcome.FAILED
+            idle_before = idle
+
+    def _session_idle(self, thread_id: uuid.UUID) -> bool:
+        """Whether Hermes surely runs nothing on the thread's session (unknown is not idle)."""
+        key = self._session_key(thread_id)
+        task = self._session_tasks.get(key) if key is not None else None
+        if task is not None and not task.done():
+            return False
+        return self.turn_running(thread_id) is False
+
     def _remember_source(self, turn: TurnRequest) -> None:
-        self._sources[turn.thread_id] = (str(turn.channel_id), str(turn.user_id), turn.user_name)
+        source = (str(turn.channel_id), str(turn.user_id), turn.user_name)
+        _remember(self._sources, turn.thread_id, source)
 
     async def start_turn(self, turn: TurnRequest) -> TurnOutcome:
         """Start a Hermes turn for a run and wait for ``on_processing_complete`` (17.6)."""
@@ -565,13 +667,20 @@ class ServerPlatform(BasePlatformAdapter):
         event = self._event(
             turn.thread_id, turn.user_text, message_id=str(turn.message_id), control=False
         )
-        _remember(self._user_sides, turn.thread_id, (self._user_side(turn), turn.context_taken))
+        side = self._user_side(turn)
+        _remember(self._user_sides, turn.thread_id, (side, turn.context_taken))
         if turn.new_session:
             event.text = self._with_bound_skills(turn, event)
         self._attach(event, turn.media)
         event.user_id = str(turn.user_id)
         event.user_name = turn.user_name
-        return await self._dispatch(event)
+        try:
+            return await self._dispatch(event)
+        finally:
+            # Later turns of the run take the rules only: the context leaves the process.
+            entry = self._user_sides.get(turn.thread_id)
+            if entry is not None and entry[0] is side:
+                self._user_sides[turn.thread_id] = (_rules_only(side), True)
 
     def _user_side(self, turn: TurnRequest) -> ComposedUserSide:
         """The turn's user side with the profile's ``channel_prompts`` entry of the thread.
@@ -593,7 +702,7 @@ class ServerPlatform(BasePlatformAdapter):
         side, taken = entry
         if taken:
             return {"context": side.instructions}
-        self._user_sides[thread] = (side, True)
+        self._user_sides[thread] = (_rules_only(side), True)
         return {"context": side.first_turn}
 
     def _with_bound_skills(self, turn: TurnRequest, event: MessageEvent) -> str:
@@ -696,14 +805,18 @@ class ServerPlatform(BasePlatformAdapter):
 
         Hermes v0.22 calls `on_processing_complete` of a command before its processing task
         ends; a turn sent in that gap on the same session key runs but never completes
-        (measured after ``/resume``, 09 17.4).
+        (measured after ``/resume``, 09 17.4). The wait lasts at most
+        ``hermes_adapter.turn_check_interval`` and then goes on with a warning.
         """
         task = self._session_tasks.get(self._event_session_key(event))
         if task is not None and not task.done() and task is not asyncio.current_task():
-            await asyncio.wait({task})
+            interval = self.settings.turn_check_interval if self.settings else 30.0
+            done, _ = await asyncio.wait({task}, timeout=interval)
+            if not done:
+                _LOG.warning("command still processed after hermes_adapter.turn_check_interval")
 
     async def resolve_callback(
-        self, card: OpenCard, custom_id: str, values: Mapping[str, Any], operator: uuid.UUID
+        self, card: OpenCard, custom_id: str, values: Mapping[str, Any]
     ) -> str | None:
         """Resolve a card's Hermes callback with Hermes's own resolvers (17.3)."""
         label = cards.chosen_label(card, custom_id, values)
@@ -762,9 +875,9 @@ class ServerPlatform(BasePlatformAdapter):
         through ``send`` with the command's message as ``reply_to`` and is collected here.
         """
         thread_id = command.thread_id
-        self._sources.setdefault(
-            thread_id, (str(command.channel_id), str(command.user_id), command.user_name)
-        )
+        if thread_id not in self._sources:
+            source = (str(command.channel_id), str(command.user_id), command.user_name)
+            _remember(self._sources, thread_id, source)
         message_id = f"ctl-{uuid.uuid4().hex}"
         replies: list[str] = []
         self._replies[message_id] = replies
@@ -776,7 +889,7 @@ class ServerPlatform(BasePlatformAdapter):
                 thread_id, command.text, user=(CONTROL_SENDER, "adapter"), message_id=message_id
             )
             await self._dispatch(event)
-            if getattr(event, "_gateway_accepted", True):
+            if getattr(event, "_gateway_accepted", False):
                 await self._command_settled(event)
             while own[1]:
                 # Only this command's confirmations; ``wait`` cancels none of them when the
@@ -964,13 +1077,14 @@ class ServerPlatform(BasePlatformAdapter):
     # ---- Hermes callbacks (17.3) --------------------------------------------------------------
 
     def _thread(self, chat_id: Any, metadata: Mapping[str, Any] | None = None) -> uuid.UUID | None:
-        """The thread of a callback: metadata, the turn's session variable, or the only turn."""
+        """The thread of a callback: its metadata, else the turn's session variable.
+
+        Without either the callback belongs to no thread (fail closed): a file, card, draft,
+        status or edit then fails or is dropped and never lands in another thread's run
+        (AUD-PKG-Q20/2). ``chat_id`` names the channel only, never a thread.
+        """
         raw = (metadata or {}).get("thread_id") or get_session_env(_THREAD_VAR, "")
-        if raw:
-            with contextlib.suppress(ValueError):
-                return uuid.UUID(str(raw))
-        candidates = [t for t, src in self._sources.items() if src[0] == str(chat_id)]
-        return candidates[0] if len(candidates) == 1 else None
+        return _uuid_of(raw)
 
     def _post(self, fn: Any, *args: Any) -> None:
         """Run a handler callback on the adapter's loop (Hermes calls some from its threads)."""
@@ -1414,7 +1528,7 @@ class ServerPlatform(BasePlatformAdapter):
             session_id = kwargs.get("session_id")
             if session_id:
                 self._sessions[thread] = str(session_id)
-                self._ran_here[str(session_id)] = thread
+                _remember(self._ran_here, str(session_id), thread)
                 parent = kwargs.get("parent_session_id")
                 if parent:
                     self._parents[thread] = str(parent)
@@ -1460,13 +1574,55 @@ class ServerPlatform(BasePlatformAdapter):
         if store is None or session_id is None:
             return
         task = asyncio.ensure_future(
-            store.put_session(thread, session_id, self._parents.get(thread))
+            self._put_session(store, thread, session_id, self._parents.get(thread))
         )
         self._confirms.add(task)
         task.add_done_callback(self._confirms.discard)
 
+    async def _put_session(
+        self, store: CallbackStore, thread: uuid.UUID, session_id: str, parent: str | None
+    ) -> None:
+        """Write the thread's session; the threads past the retention leave the maps too."""
+        for gone in await store.put_session(thread, session_id, parent):
+            self._sessions.pop(gone, None)
+            self._parents.pop(gone, None)
+
 
 _KNOWN_MESSAGES = 4096
+
+
+def hermes_internals_missing(runner_type: Any, adapter: Any) -> list[str]:
+    """The Hermes internals the adapter uses that this Hermes lacks (09 17.1).
+
+    Args:
+        runner_type: The class of the gateway runner (``None`` without a runner).
+        adapter: The platform adapter (for the processing tasks Hermes keeps per session).
+
+    Returns:
+        The missing names, empty when every one exists.
+    """
+    missing = [
+        f"GatewayRunner.{name}"
+        for name in _RUNNER_INTERNALS
+        if runner_type is None or not hasattr(runner_type, name)
+    ]
+    if not hasattr(MessageEvent, "_gateway_accepted"):
+        missing.append("MessageEvent._gateway_accepted")
+    if not isinstance(getattr(adapter, "_session_tasks", None), dict):
+        missing.append("BasePlatformAdapter._session_tasks")
+    for module, name in _MODULE_INTERNALS:
+        try:
+            found = hasattr(importlib.import_module(module), name)
+        except ImportError:
+            found = False
+        if not found:
+            missing.append(f"{module}.{name}")
+    return missing
+
+
+def _rules_only(side: ComposedUserSide) -> ComposedUserSide:
+    """The user side without its context: the format rules and channel instructions only."""
+    return ComposedUserSide(side.instructions, "")
 
 
 def _remember(known: dict[Any, Any], key: Any, value: Any) -> None:

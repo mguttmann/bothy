@@ -356,8 +356,10 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"branding.product_name_max_chars = 64  # default\n" +
 		"channel.history_backfill_limit_default = 20  # default\n" +
 		"channel.history_backfill_limit_max = 200  # default\n" +
+		"channel.max_skills = 128  # default\n" +
 		"channel.name_max_chars = 100  # default\n" +
 		"channel.prompt_max_bytes = 32768  # default\n" +
+		"channel.skill_ref_max_bytes = 1024  # default\n" +
 		"channel.topic_max_chars = 1024  # default\n" +
 		"chat.delete_purge_interval = 30s  # default\n" +
 		"chat.delete_undo_window = 30s  # default\n" +
@@ -452,6 +454,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"file.scan.max_concurrent = 2  # default\n" +
 		"file.scan.mode = required  # default\n" +
 		"file.scan.retry_backoff_cap = 5m  # default\n" +
+		"file.scan.signatures_max_age = 3d  # default\n" +
 		"file.scan.timeout = 2m  # default\n" +
 		"file.sniff_bytes = 1048576  # default\n" +
 		"file.storage.driver = fs  # default\n" +

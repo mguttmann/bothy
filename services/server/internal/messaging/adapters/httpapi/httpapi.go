@@ -29,7 +29,7 @@ import (
 
 // Messages implements the REST operations of messaging.
 type Messages struct {
-	messages  messaging.Messages
+	messages  messaging.MessageRequests
 	mentions  messaging.Mentions
 	templates messaging.Templates
 	reactions messaging.Reactions
@@ -46,11 +46,11 @@ type Messages struct {
 // builds the server, before the routes serve.
 func (h *Messages) BindRetriggers(r messaging.Retriggers) { h.retrigger = r }
 
-// New returns the handlers over the use cases of messaging (sending m, mentions mn, templates
-// tp, reactions rc, pins pn, the channel export ex) and the thread port of chat, which gives the
-// thread of a createThread answer. log receives the cause of an export aborted after its first
-// byte; nil means slog.Default().
-func New(m messaging.Messages, mn messaging.Mentions, tp messaging.Templates, rc messaging.Reactions, pn messaging.Pins, ex messaging.Export,
+// New returns the handlers over the use cases of messaging (the authorizing operations m of
+// messaging.MessageRequests, mentions mn, templates tp, reactions rc, pins pn, the channel export
+// ex) and the thread port of chat, which gives the thread of a createThread answer. log receives
+// the cause of an export aborted after its first byte; nil means slog.Default().
+func New(m messaging.MessageRequests, mn messaging.Mentions, tp messaging.Templates, rc messaging.Reactions, pn messaging.Pins, ex messaging.Export,
 	t chat.Threads, log *slog.Logger) *Messages {
 	if log == nil {
 		log = slog.Default()

@@ -45,7 +45,9 @@ Both Bothy images are produced in the release chain from [18-release.md](18-rele
 As built (M7-01, [image README](../../services/server/images/bothy-postgres/README.md)): the image
 runs both roles as the user `postgres` of the base image (uid and gid `999`); its entry point
 writes the pgBackRest configuration of the role. Besides PostgreSQL, the container `postgres` runs
-a pgBackRest TLS server through which the repository host `backup` runs its backups; `backup`
+a pgBackRest TLS server through which the repository host `backup` runs its backups; the entry
+point supervises it (starts it again after a short pause whenever it ends, logging each restart),
+and the healthcheck of `postgres` pings it (`pgbackrest server-ping`) next to `pg_isready`. `backup`
 runs `bothy-backupd`, which supervises the TLS server of the repository and creates the stanza
 `bothy` on its first start.
 
@@ -1485,7 +1487,7 @@ docs/decisions.d/M7-14.md D-M7-14-1 to D-M7-14-9):
 | `sync.fanout` | Fan-out lag of all `api` processes below `status.fanout_lag_degraded` |
 | `push.apns`, `push.fcm` | Error ratio of the sends since the last check, excluding invalid tokens |
 | `files.storage` | Write, read and delete a probe object |
-| `files.scan` | `PING` to clamd |
+| `files.scan` | `PING` to clamd and the age of its signatures (`VERSION`) |
 | `search.query` | Test query against the index |
 | `agent.presence` | State `online` of the agent of the component |
 
@@ -1515,7 +1517,8 @@ As built (M7-09, [status README](../../services/server/internal/status/README.md
    `status.fanout_lag_degraded`. A window without traffic is no evidence and changes nothing.
 3. Probes: `files.storage` writes, reads and deletes one probe object per process under
    `status-probe/`; `files.scan` takes the last `PING` of the health monitor of the worker
-   (unreachable is no answer, a scan that is off is no evidence); `search.query` runs the message
+   (unreachable is no answer, signatures older than `file.scan.signatures_max_age` fail, a scan
+   that is off is no evidence); `search.query` runs the message
    search of the index for a fixed term in a channel that does not exist, under
    `search.statement_timeout`; `agent.presence` reads the stored `agents.reported_runtime_state`
    (online passes, degraded fails, offline is no answer, unknown is no evidence; a stored online

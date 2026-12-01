@@ -10,7 +10,7 @@ import (
 // chatConfigKeys returns the keys the module chat reads from docs/spec/03-data-model.md
 // "Configuration values of this chapter": the space name limit (M1-52), the channel and tag text
 // limits and the history backfill limits of a channel (M1-53), the tag limit of a thread (M1-55),
-// the prompt limit of a channel (M2-02), the length of a personal order list of the sidebar (M4-51),
+// the prompt and skill limits of a channel (M2-02, audit srv-chat-15), the length of a personal order list of the sidebar (M4-51),
 // the undo window and the purge interval of deletions (FEAT-delete-spaces-chats);
 // and from docs/spec/09-agents.md the placeholder titles (M1-55) and the text limit of a project
 // binding (M2-03). thread.title_max_chars is
@@ -58,6 +58,21 @@ func chatConfigKeys() []config.Key {
 		{
 			Name: "channel.prompt_max_bytes", Kind: config.KindInt, Default: "32768", Min: "1",
 			Doc:     "Longest channel prompt in bytes of UTF-8 (putChannelBehavior, M2-02).",
+			Chapter: chapter03,
+		},
+		{
+			// Generous for a list of adapter identifiers, so no list stored before the key
+			// existed fails a later PUT that keeps it (audit srv-chat-15).
+			Name: "channel.max_skills", Kind: config.KindInt, Default: "128", Min: "1", Max: "1024",
+			Doc:     "Most skill references of a channel (putChannelBehavior).",
+			Chapter: chapter03,
+		},
+		{
+			// 2048 bytes stay below the PostgreSQL B-tree entry limit of the unique index
+			// (channel_id, skill_ref) for every configured value; the default is far above any
+			// identifier an adapter uses (audit srv-chat-15).
+			Name: "channel.skill_ref_max_bytes", Kind: config.KindInt, Default: "1024", Min: "1", Max: "2048",
+			Doc:     "Longest skill reference of a channel in bytes of UTF-8 (putChannelBehavior).",
 			Chapter: chapter03,
 		},
 		{

@@ -10,8 +10,9 @@ import 'ds_context.dart';
 
 /// The default accent of the instance setting `branding.accent_color` (docs/spec/01-product.md 12).
 ///
-/// The generated `DsAccent.of` falls back to the same accent for an unknown key.
-const String dsDefaultAccent = 'spruce';
+/// Generated from `accent_variants.default` of design/design-rules.json; `DsAccent.of` falls
+/// back to the same accent for an unknown key.
+const String dsDefaultAccent = DsAccent.defaultKey;
 
 // Values of the personal settings (docs/spec/01-product.md 11, `appearance.*`).
 const String _light = 'light';
@@ -89,14 +90,6 @@ DsContext resolveDsContext({
   );
 }
 
-/// The key itself when `DsAccent` has a variant for it, else [dsDefaultAccent].
-///
-/// `DsAccent.of` maps an unknown key to the default variant, so a key whose light variant is
-/// the default one is either the default key or unknown.
-String _knownAccent(String? key) {
-  if (key == null ||
-      identical(DsAccent.of(key, Brightness.light), DsAccent.lightSpruce)) {
-    return dsDefaultAccent;
-  }
-  return key;
-}
+/// The key itself when it is one of the generated `DsAccent.keys`, else [dsDefaultAccent].
+String _knownAccent(String? key) =>
+    DsAccent.keys.contains(key) ? key! : dsDefaultAccent;

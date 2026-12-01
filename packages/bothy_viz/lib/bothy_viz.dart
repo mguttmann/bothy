@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Visualizations of the statistics: view models, ports, basic forms, fixtures and harness
-/// support (docs/spec/25-visualization.md 7).
+/// Visualizations of the statistics: view models, ports, basic forms and views
+/// (docs/spec/25-visualization.md 7).
 ///
 /// * View models ([LiveTopologyModel], [BackendModel], [DeliveryModel], [ExecutiveModel],
 ///   [TimelineModel], [RunCardModel], [LaneModel], [SeriesModel], [TrafficLightModel]) are
 ///   pure classes derived from the generated `api_client` types; they never call the network.
 /// * Ports: [LiveFrameSource] (live frames, stale and error events) and [StatsQuerySource]
-///   (the REST queries), with the fixture implementations [FixtureLiveFrameSource] and
-///   [FixtureStatsQuerySource] on a [VizClock].
+///   (the REST queries) on a [VizClock]; their fixture implementations, the fake clock and the
+///   fixture reader are test support in `package:bothy_viz/testing.dart`, which the apps never
+///   import (15 3.1 rule 10).
 /// * Basic forms: [LaneMark], [RunCardMark], [AreaMark], [BarMark], [TrafficLightMark] and
 ///   [MetricTileMark], each a `CustomPainter` with semantics, colored only by the tokens.
-/// * [VizFixtures] decodes the files of `fixtures/`; [sloCatalog] lists the SLOs.
+/// * [sloCatalog] lists the SLOs.
 /// * The views ([LiveTopologyView], [RunHistoryView], [BackendView], [DeliveryView],
 ///   [ExecutiveView], [TimelineView], [TvMode]) with their table views, the registry [vizViewRegistry] of
 ///   [VizViewKind] and the [VizHostOptions] the hosts pass; [TimelinePlayback] plays the
@@ -21,7 +22,6 @@
 /// `sync_engine`, `local_store`, a WebView or an iframe (15 3.1 rule 6).
 library;
 
-export 'src/fixtures/viz_fixtures.dart';
 export 'src/marks/area_mark.dart';
 export 'src/marks/bar_mark.dart';
 export 'src/marks/lane_mark.dart';
@@ -53,7 +53,6 @@ export 'src/run_graph/run_graph_model.dart';
 export 'src/run_graph/run_graph_texts.dart';
 export 'src/run_graph/run_graph_view.dart';
 export 'src/slo/slo_catalog.dart';
-export 'src/sources/fixture_sources.dart';
 export 'src/sources/live_frame_source.dart';
 export 'src/sources/stats_query_source.dart';
 export 'src/sources/viz_clock.dart';

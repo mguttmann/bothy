@@ -59,9 +59,11 @@ commit per feature, signed and linear.
    `main` back: its message must equal the checked text and each sign-off must repeat its
    author. Never the "Squash and merge" button and never
    `gh pr merge --squash` without `--body-file`: both take GitHub's default squash text, which
-   wraps the body at 72 columns (the sign-off breaks over two lines and becomes plain text for
-   the deny list) and appends the trailers of the branch commits after a `---------` line, with
-   the identity those commits carry. GitHub signs the resulting commit. `main` stays linear. Once the repository has
+   the repository sets to the title with a blank message, so the commit on `main` has no
+   sign-off ("What this does not cover" below); with the earlier default (the pull request
+   body) GitHub wrapped the body at 72 columns (the sign-off broke over two lines and became
+   plain text for the deny list) and appended the trailers of the branch commits after a
+   `---------` line, with the identity those commits carry. GitHub signs the resulting commit. `main` stays linear. Once the repository has
    a merge queue, the pull request joins it instead and the queue runs the full suite before
    it squashes (gates.md, "How a pull request lands").
 
@@ -297,11 +299,15 @@ fork pull request, a merge straight after a reduced run has not seen the private
 SonarQube before the merge, and only `denylist-main.yml` checks afterwards. Anyone with write
 access can push a commit with a forged bot author address to a bot branch, and that commit
 then needs no sign-off; the push is a run of a person, so it gets every other check, and the
-squash commit on `main` carries the bot as author and no sign-off. A merge with the button or
-with `gh pr merge --squash` without a body takes GitHub's default text, which appends the
-trailers of the branch commits; a signed maintainer commit on a bot branch then puts the
-maintainer's sign-off on a commit authored by the bot, which `ci-ok` cannot see and only
-`denylist-main.yml` reports afterwards; `land_pr.py` passes the checked body instead.
+squash commit on `main` carries the bot as author and no sign-off. The repository setting of
+the squash text is part of the protection: the default commit title is the pull request title
+and the default message is blank (`squash_merge_commit_title=PR_TITLE`,
+`squash_merge_commit_message=BLANK`, read back on 2026-11-28), so a merge with the button or with
+`gh pr merge --squash` without a body no longer appends the trailers of the branch commits, but
+it lands the title with an empty body and therefore without the DCO sign-off of the squash
+commit. No check on `main` reports a missing sign-off (`denylist-main.yml` checks the identities
+a commit names, not that it names one, and `make commitlint` checks no commit on a push to
+`main`); only `land_pr.py`, which passes the checked body, keeps the sign-off.
 
 ## Deny-list hit on `main`
 

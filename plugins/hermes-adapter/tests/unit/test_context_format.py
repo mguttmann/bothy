@@ -20,7 +20,6 @@ from bothy_hermes_adapter.context_format import (
     build_context,
     command_user_side,
     cut_utf8,
-    find_message_text,
 )
 
 pytestmark = pytest.mark.anyio
@@ -211,29 +210,6 @@ def test_cut_utf8_never_splits_a_character() -> None:
         text, cut = cut_utf8(data, limit)
         assert text.encode("utf-8") == data[: len(text.encode("utf-8"))]
         assert cut == (limit < len(data))
-
-
-def test_find_message_text() -> None:
-    wanted = uuid7()
-    ctx = RunContext.from_dict(
-        {
-            "run_id": str(uuid7()),
-            "context_floor_seq": 0,
-            "thread_context": [
-                _message(
-                    5,
-                    ALEX,
-                    "one more thing",
-                    "trigger",
-                    message_id=wanted,
-                    attachments=[_file("v.m4a", "audio/mp4", transcript="and spoken")],
-                )
-            ],
-            "trigger_message": _message(3, ALEX, "first", "trigger"),
-        }
-    )
-    assert find_message_text(ctx, wanted) == "one more thing\nand spoken"
-    assert find_message_text(ctx, uuid7()) is None
 
 
 def _channel(prompt: str, skills: list[str] | None = None) -> ChannelBehavior:

@@ -9869,6 +9869,30 @@ abstract class AppLocalizations {
   /// **'The server names no reason.'**
   String get adminHookReasonNone;
 
+  /// Why a subscription is disabled: the cause gap with the lost range of global sequence numbers (state_cause gap, 11 6).
+  ///
+  /// In en, this message translates to:
+  /// **'A gap: the events {from} to {to} left the event log before they were delivered.'**
+  String adminHookReasonGapRange(int from, int to);
+
+  /// Why a subscription is disabled: a delivery still failed after webhook.retry_max_age (state_cause retry_max_age).
+  ///
+  /// In en, this message translates to:
+  /// **'An event could not be delivered within the retry period.'**
+  String get adminHookReasonRetryMaxAge;
+
+  /// Why a subscription is paused: the delivery quota webhook.max_pending_per_subscription (state_cause max_pending).
+  ///
+  /// In en, this message translates to:
+  /// **'Paused by the server: too many deliveries are waiting.'**
+  String get adminHookReasonMaxPending;
+
+  /// Why a subscription is disabled: app.uninstall disabled it (state_cause app_uninstalled).
+  ///
+  /// In en, this message translates to:
+  /// **'The app was uninstalled.'**
+  String get adminHookReasonUninstalled;
+
   /// Button that pauses a subscription.
   ///
   /// In en, this message translates to:
@@ -19886,29 +19910,17 @@ abstract class AppLocalizations {
   /// **'The server did not answer. Try again before the session ends.'**
   String get consoleSessionStayFailed;
 
-  /// Why a subscription is disabled: the cause gap with the lost range of global sequence numbers (state_cause gap, 11 6).
+  /// Caption of the table of a chart of series with the value of every series per minute (table view of the timeline and the delivery history).
   ///
   /// In en, this message translates to:
-  /// **'A gap: the events {from} to {to} left the event log before they were delivered.'**
-  String adminHookReasonGapRange(int from, int to);
+  /// **'{chart} per minute'**
+  String vizChartPerMinute(String chart);
 
-  /// Why a subscription is disabled: a delivery still failed after webhook.retry_max_age (state_cause retry_max_age).
+  /// Button of a visualization view that reads its data again (executive page, timeline, backend report, run history).
   ///
   /// In en, this message translates to:
-  /// **'An event could not be delivered within the retry period.'**
-  String get adminHookReasonRetryMaxAge;
-
-  /// Why a subscription is paused: the delivery quota webhook.max_pending_per_subscription (state_cause max_pending).
-  ///
-  /// In en, this message translates to:
-  /// **'Paused by the server: too many deliveries are waiting.'**
-  String get adminHookReasonMaxPending;
-
-  /// Why a subscription is disabled: app.uninstall disabled it (state_cause app_uninstalled).
-  ///
-  /// In en, this message translates to:
-  /// **'The app was uninstalled.'**
-  String get adminHookReasonUninstalled;
+  /// **'Refresh'**
+  String get vizRefresh;
 }
 
 class _AppLocalizationsDelegate
