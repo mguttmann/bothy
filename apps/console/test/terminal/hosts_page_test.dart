@@ -58,7 +58,148 @@ Future<ConsoleController> _pump(
   return ConsoleApp.controllerOf(tester.element(find.byType(Navigator).first));
 }
 
+/// A TerminalSession body on "Build host": [id] of [userId] in [state].
+Map<String, Object?> _session(
+  String id, {
+  String userId = '0192f4a0-7b1c-7f89-8d6b-6960453241bc',
+  String state = 'detached',
+}) => {
+  ...(grantBody()['session']! as Map<String, Object?>),
+  'id': id,
+  'user_id': userId,
+  'state': state,
+  if (state == 'detached') 'detached_at': '2026-10-10T09:40:00.000Z',
+};
+
+/// Lists the own detached session [terminalSessionId], a closed own one and one of Sam.
+void _listedSessions(TestBrowser b) {
+  b.server.routes['GET /api/v1/terminal/sessions'] = (_) => Answer(200, {
+    'items': [
+      _session(terminalSessionId),
+      _session('0192f4a0-7b1c-7b22-9d4f-5a6b7c8d9e10', state: 'closed'),
+      _session('0192f4a0-7b1c-7b22-9d4f-5a6b7c8d9e11', userId: samId),
+    ],
+  });
+}
+
 void main() {
+  group('Running sessions (issue 678)', () {
+    testWidgets('the page of a host lists the own running sessions; a tap shows '
+        'one detached with Reattach, End and the remaining time', (tester) async {
+      final b = _signedIn();
+      _listedSessions(b);
+      await _pump(
+        tester,
+        b,
+        FakeSockets(),
+        FakePinDatabase(),
+        location: '/hosts/$buildHostId',
+      );
+      // A8 counts the sessions of the host as well; every read names the host.
+      final reads = b.server.to('GET', '/api/v1/terminal/sessions');
+      expect(reads, isNotEmpty);
+      expect(reads.map((r) => r.query['host_id']), everyElement(buildHostId));
+      final list = find.byKey(const ValueKey('console.terminal.sessions'));
+      expect(list, findsOneWidget);
+      expect(find.text('Running sessions'), findsOneWidget);
+      // Only the own session that is not closed.
+      expect(find.byKey(const ValueKey('terminal.sessions.0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('terminal.sessions.1')), findsNothing);
+      expect(find.textContaining('Detached since'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('terminal.sessions.0')));
+      await tester.pumpAndSettle();
+      final pane = tester.widget<TerminalPane>(find.byKey(_paneKey));
+      expect(pane.controller.state.phase, TerminalPhase.detached);
+      expect(pane.controller.state.sessionId, terminalSessionId);
+      expect(pane.maxSessionDuration, isNotNull);
+      bool enabled(String key) =>
+          tester.widget<OutlinedButton>(find.byKey(ValueKey(key))).onPressed !=
+          null;
+      expect(enabled('console.terminal.reattach'), isTrue);
+      expect(enabled('console.terminal.end'), isTrue);
+      // A detached session keeps running; "Back to host" shows the list again.
+      expect(enabled('console.terminal.close'), isTrue);
+      expect(enabled('console.terminal.detach'), isFalse);
+
+      await tester.tap(find.byKey(const ValueKey('console.terminal.end')));
+      await tester.pumpAndSettle();
+      expect(
+        b.server.to(
+          'POST',
+          '/api/v1/terminal/sessions/$terminalSessionId/close',
+        ),
+        hasLength(1),
+      );
+      await tester.tap(find.byKey(const ValueKey('console.terminal.close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_paneKey), findsNothing);
+      expect(list, findsOneWidget);
+    });
+
+    testWidgets('"Reattach" in the list attaches with the passkey step-up', (
+      tester,
+    ) async {
+      final b = _signedIn();
+      _listedSessions(b);
+      final sockets = FakeSockets();
+      // The console needs a fresh passkey for every attach (24 6.2): the first answer asks.
+      var attaches = 0;
+      b.server.routes['POST /api/v1/terminal/sessions/$terminalSessionId/attach'] =
+          (_) => attaches++ == 0
+          ? const Answer(401, {
+              'code': 'step_up_required',
+              'status': 401,
+              'reason': 'passkey_required',
+            })
+          : Answer(200, grantBody());
+      await _pump(
+        tester,
+        b,
+        sockets,
+        FakePinDatabase(),
+        location: '/hosts/$buildHostId',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('terminal.sessions.0.reattach')),
+      );
+      await tester.pumpAndSettle();
+      final passkey = find.byKey(const ValueKey('consoleStepUp.passkey'));
+      expect(passkey, findsOneWidget);
+      await tester.tap(passkey);
+      await tester.pumpAndSettle();
+      expect(b.passkeys.calls.single['userVerification'], 'required');
+      expect(
+        b.server.to(
+          'POST',
+          '/api/v1/terminal/sessions/$terminalSessionId/attach',
+        ),
+        hasLength(2),
+      );
+      expect(
+        sockets.opened.single.url,
+        Uri.parse('wss://chat.example.com$streamPath'),
+      );
+    });
+
+    testWidgets('a list that cannot be read says so and keeps the page', (
+      tester,
+    ) async {
+      final b = _signedIn();
+      b.server.routes['GET /api/v1/terminal/sessions'] = (_) =>
+          const Answer(503, {'code': 'unavailable', 'status': 503});
+      await _pump(
+        tester,
+        b,
+        FakeSockets(),
+        FakePinDatabase(),
+        location: '/hosts/$buildHostId',
+      );
+      expect(find.text('The list could not be loaded.'), findsOneWidget);
+      expect(find.byKey(_openKey), findsOneWidget);
+    });
+  });
+
   group('Hosts and terminal', () {
     test('the hosts page starts at the list of A8 and a host has a path', () {
       expect(

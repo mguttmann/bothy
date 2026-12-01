@@ -41,6 +41,29 @@ Future<void> pumpE1(
 }
 
 void main() {
+  // Issue 1295: an address that arrives later replaces the field only while the person has
+  // not typed into it.
+  testWidgets('a later address never overwrites typed text', (tester) async {
+    desktopWindow(tester);
+    Widget e1(String address) => hostScreen(
+      ServerAddressScreen(
+        address: address,
+        status: ServerStatus.idle,
+        onConnect: (_) {},
+      ),
+    );
+    final field = find.byKey(const ValueKey('e1.address'));
+    String text() => tester.widget<TextField>(field).controller!.text;
+
+    await tester.pumpWidget(e1(''));
+    await tester.pumpWidget(e1('https://chat.example.com'));
+    expect(text(), 'https://chat.example.com');
+
+    await tester.enterText(field, 'https://sam.example.com');
+    await tester.pumpWidget(e1('https://other.example.com'));
+    expect(text(), 'https://sam.example.com');
+  });
+
   testWidgets('each result shows its text', (tester) async {
     final texts = {
       ServerStatus.invalidAddress: en.onboardingAddressInvalid,

@@ -17,10 +17,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:l10n/l10n.dart';
 import 'package:local_store/local_store.dart';
-import 'package:sync_engine/sync_engine.dart';
 
 import '../agents/commands/builtin_commands.dart';
-import '../agents/commands/command_loader.dart';
 import '../agents/commands/thread_command_runner.dart';
 import '../agents/component_actions.dart';
 import '../agents/followups.dart';
@@ -63,6 +61,7 @@ import '../telemetry/measurements.dart';
 import '../telemetry/telemetry_providers.dart';
 import 'collapsing_header.dart';
 import 'delete_confirm.dart';
+import 'history_controller.dart';
 import 'history_model.dart';
 import 'message_list.dart';
 import 'message_menu.dart';
@@ -104,39 +103,16 @@ class HistoryColumn extends ConsumerStatefulWidget {
   ConsumerState<HistoryColumn> createState() => HistoryColumnState();
 }
 
-/// State of [HistoryColumn]: paging, the jump, the read position written last, the message
-/// being edited and the removal.
+/// State of [HistoryColumn]: only what the view itself holds (the message being edited, the
+/// selection, the header collapse, the Esc key); loading, paging, the jump, the read position
+/// and the removal live in [HistoryController] (issue 1154).
 class HistoryColumnState extends ConsumerState<HistoryColumn> {
   final GlobalKey<ThreadComposerState> _composer = GlobalKey();
 
   /// Whether the phone's header shows while the history scrolls (brief M5-17).
   final HeaderCollapse _collapse = HeaderCollapse();
   late final VisibleThreads _visible;
-  bool _loadingOlder = false;
-  bool _threadRequested = false;
 
-  /// The newest message of the open thread when the team was read last (09 3.9).
-  int? _teamSeq;
-
-  /// Reads the team of a team channel again when a new message arrived in the open thread: a
-  /// pause and a stop post a note there, an owner's message lifts the pause (09 3.9.6).
-  void _refreshTeam(TeamView? team, Thread thread) {
-    final seq = thread.lastMessageSeq.value;
-    if (team == null) {
-      _teamSeq = null;
-      return;
-    }
-    final last = _teamSeq;
-    _teamSeq = seq;
-    if (last == null || last == seq) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.invalidate(channelTeamProvider(thread.channelId.value));
-    });
-  }
-
-  bool _jumpLoaded = false;
-  bool _newestVisible = true;
-  ThreadSeq? _markedSeq;
   MessageId? _editing;
   String? _editingEntry;
 
@@ -146,28 +122,14 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
   /// The interactions of the cards of this thread (M4-21).
   ComponentActions? _cards;
 
-  /// The channel whose commands were loaded (M4-21: once per opened channel, 15 6.1).
-  ChannelId? _commandsLoaded;
-  ChannelId? _startersLoaded;
-
-  /// The thread as last stored, so a removal that deleted it is still recognized.
-  Thread? _lastThread;
-
-  /// The space of [_lastThread], kept for the same reason.
-  String? _lastSpace;
-
-  /// The texts of the waiting messages when access was removed (01 6.6), or null while the
-  /// thread is visible.
-  List<(String, String)>? _removed;
-
-  /// Whether the removal was a deletion (01 6.18 item 8, D-DEL-5) rather than an access loss.
-  bool _deleted = false;
-
   /// The text of the mouse selection over the history on the desktop, empty without one
   /// (01 6.15; ticket FIX-drag-select-autoscroll).
   final ValueNotifier<String> _selected = ValueNotifier('');
 
   String get _thread => widget.threadId.value;
+
+  HistoryController get _controller =>
+      ref.read(historyControllerProvider(_thread).notifier);
 
   /// The measurement points, read once: `dispose` may not read providers.
   late final AppMeasurements _measurements;
@@ -178,6 +140,13 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     _visible = ref.read(visibleThreadsProvider.notifier)..add(widget.threadId);
     // `client.thread_open.duration` runs until the first messages show (brief M4-31).
     _measurements = ref.read(appMeasurementsProvider)..threadOpening(_thread);
+    _controller.jumpTo(widget.jumpTo);
+  }
+
+  @override
+  void didUpdateWidget(HistoryColumn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.jumpTo(widget.jumpTo);
   }
 
   @override
@@ -196,117 +165,6 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     return engine == null
         ? null
         : ThreadActions(engine, outboxDao: db?.outboxDao);
-  }
-
-  /// Loads the thread of this column, which the local database does not hold (15 11). A
-  /// refused or failed read leaves the column empty; the target check of the route shows
-  /// "Not found or no access" when the server answers so.
-  Future<void> _loadThread() async {
-    try {
-      await ref.read(threadReadsProvider).loadThread(widget.threadId);
-    } on Object {
-      // Offline or refused: nothing to show yet.
-    }
-  }
-
-  // ---- paging, jump and read state (Design notes 1 and 2) ------------------------------
-
-  Future<void> _loadOlder(ContiguousWindow window, Thread? thread) async {
-    if (_loadingOlder || !mounted) return;
-    final first = window.messages.isEmpty ? null : window.messages.first;
-    final limit = ref.read(historyLimitProvider(_thread));
-    if (window.messages.length >= limit) {
-      // Stored and loaded but cut by the limit: show more without reading.
-      ref
-          .read(historyLimitProvider(_thread).notifier)
-          .atLeast(limit + historyPageSize);
-      return;
-    }
-    final ThreadSeq before;
-    if (first != null) {
-      if (window.gapBefore == null) return;
-      before = first.threadSeq;
-    } else {
-      final last = thread?.lastMessageSeq;
-      if (last == null || last.value == 0) return;
-      before = last.next;
-    }
-    _loadingOlder = true;
-    try {
-      await ref.read(threadReadsProvider).loadOlder(widget.threadId, before);
-      if (!mounted) return;
-      ref
-          .read(historyLimitProvider(_thread).notifier)
-          .atLeast(window.messages.length + historyPageSize);
-    } on Object {
-      // Offline or refused: the gap row stays and the next scroll tries again.
-    } finally {
-      _loadingOlder = false;
-    }
-  }
-
-  Future<void> _jump(ContiguousWindow window) async {
-    final target = widget.jumpTo;
-    if (target == null || _jumpLoaded) return;
-    if (window.messages.any((m) => m.id == target)) {
-      _jumpLoaded = true;
-      return;
-    }
-    if (window.messages.isEmpty) return;
-    _jumpLoaded = true;
-    final reads = ref.read(threadReadsProvider);
-    try {
-      final seq = await reads.positionOf(target);
-      final first = window.messages.first.threadSeq;
-      if (seq == null || !mounted || seq >= first) return;
-      await reads.loadRange(widget.threadId, seq, ThreadSeq(first.value - 1));
-      if (!mounted) return;
-      ref
-          .read(historyLimitProvider(_thread).notifier)
-          .atLeast(window.messages.last.threadSeq.value - seq.value + 1);
-    } on Object {
-      // The message stays out of view; the history shows the newest messages.
-    }
-  }
-
-  /// Marks the thread read up to its newest message while that is on screen and the window
-  /// is focused, at most once per newest message; the server keeps the maximum (Design
-  /// note 2, 04 14).
-  void _markRead(ContiguousWindow window, {bool force = false}) {
-    if (window.messages.isEmpty || window.gapAfter != null) return;
-    final focused = ref.read(windowFocusedProvider).value ?? false;
-    if (!force && (!_newestVisible || !focused)) return;
-    final newest = window.messages.last.threadSeq;
-    final read = ref.read(threadReadStateProvider(_thread))?.lastReadSeq;
-    // Esc compares with the stored position only: after "Mark as unread" it marks read again.
-    final done = force ? read : _markedSeq ?? read;
-    if (done != null && done >= newest) return;
-    _markedSeq = newest;
-    unawaited(_actions?.markRead(widget.threadId, newest));
-  }
-
-  // ---- removal (Design note 6) ---------------------------------------------------------
-
-  void _onNotice(SyncNotice? notice) {
-    if (notice is! TargetsRemoved || _removed != null) return;
-    final channel = _lastThread?.channelId.value;
-    final space = _lastSpace;
-    final hit = notice.targets.any(
-      (t) =>
-          t.id == _thread ||
-          (channel != null && t.id == channel) ||
-          (space != null && t.id == space),
-    );
-    if (!hit) return;
-    final waiting = ref.read(threadOutboxProvider(_thread)).value ?? const [];
-    setState(() {
-      _deleted = notice.deleted;
-      _removed = [
-        for (final v in waiting)
-          if (v.entry.kind == MessageOps.createMessage)
-            (v.id, v.payload['content_md'] as String? ?? ''),
-      ];
-    });
   }
 
   // ---- actions (Design note 4) ---------------------------------------------------------
@@ -346,15 +204,7 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
       case MessageAction.delete:
         if (await confirmDelete(context)) await actions.delete(message);
       case MessageAction.markUnread:
-        // The view does not mark the thread read again until a newer message arrives
-        // (Design note 2: at most once per newest message).
-        final newest = thread.lastMessageSeq;
-        final marked = _markedSeq;
-        if (marked == null || marked < newest) _markedSeq = newest;
-        await actions.markUnread(
-          message,
-          ref.read(threadReadStateProvider(_thread)),
-        );
+        await _controller.markUnread(message);
       case MessageAction.copyText:
         await Clipboard.setData(ClipboardData(text: message.contentMd));
         _copied(l);
@@ -431,35 +281,6 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
 
   // ---- agents (M4-21) -----------------------------------------------------------------
 
-  /// Loads the commands of [channel] once while the column shows it, so the slash
-  /// suggestions work offline (brief M4-21 Scope).
-  void _loadCommands(ChannelId channel) {
-    if (_commandsLoaded == channel) return;
-    _commandsLoaded = channel;
-    final db = ref.read(localDatabaseProvider);
-    if (db == null) return;
-    unawaited(
-      loadChannelCommands(db, ref.read(agentReadsProvider).commands, channel),
-    );
-  }
-
-  /// Loads the newest threads of [channel] once while its main history shows, so the starter
-  /// lines also appear for threads created before this device's first sync.
-  void _loadStarters(ChannelId channel) {
-    if (_startersLoaded == channel) return;
-    _startersLoaded = channel;
-    unawaited(
-      ref
-          .read(threadReadsProvider)
-          .loadChannelThreads(channel)
-          .then<void>(
-            (_) {},
-            // Offline or refused: the lines come with the next thread events.
-            onError: (Object _) {},
-          ),
-    );
-  }
-
   ComponentActions? get _cardActions {
     final engine = ref.read(syncEngineProvider);
     if (engine == null) return null;
@@ -481,7 +302,7 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
   /// Esc in the history marks the thread read; Esc then Tab focuses the input (01 7). Keys
   /// that the focused item handles itself (the composer's suggestions, the inline editor)
   /// never arrive here.
-  KeyEventResult _onKey(KeyEvent event, ContiguousWindow window) {
+  KeyEventResult _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final keys = HardwareKeyboard.instance;
     final plain =
@@ -493,7 +314,7 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     final armed = _escArmed;
     _escArmed = false;
     if (plain && key == LogicalKeyboardKey.escape) {
-      _markRead(window, force: true);
+      _controller.markRead(force: true);
       _escArmed = true;
       return KeyEventResult.handled;
     }
@@ -510,35 +331,35 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    // Loading, paging, the jump, the read position and the removal (issue 1154).
+    final view = ref.watch(historyControllerProvider(_thread));
     final stored = ref.watch(storedThreadProvider(_thread));
     final thread = stored.value;
-    ref.listen(syncNoticesProvider, (_, next) => _onNotice(next.value));
-    if (thread != null) _lastThread = thread;
-    final removed = _removed;
+    final removed = view.removed;
     if (removed != null) {
-      return _NoAccess(waiting: removed, deleted: _deleted);
+      return _NoAccess(waiting: removed, deleted: view.deleted);
     }
     if (thread == null) {
-      // 15 11: a thread this device never stored is loaded through REST, once per column.
-      if (stored.hasValue && !_threadRequested) {
-        _threadRequested = true;
-        unawaited(_loadThread());
+      // 15 11: the controller loads a thread this device never stored through REST.
+      final failure = view.threadFailure;
+      if (failure != null) {
+        return Center(
+          child: _LoadFailedRow(
+            key: const ValueKey('history.loadFailed'),
+            text: l.threadLoadFailed(failure.text(l)),
+            onRetry: _controller.retry,
+          ),
+        );
       }
       return const SizedBox.expand();
     }
+    final olderFailure = view.olderFailure;
     final channelId = thread.channelId.value;
     final channel = ref.watch(storedChannelOfRouteProvider(channelId)).value;
-    _loadCommands(thread.channelId);
-    _lastSpace = channel?.spaceId?.value ?? _lastSpace;
     final config = ref.watch(appConfigProvider);
-    final windowValue = ref.watch(threadWindowProvider(_thread));
-    final window = windowValue.value ?? const ContiguousWindow(messages: []);
-    if (window.messages.isNotEmpty) {
-      _measurements.threadShown(_thread);
-    } else if (windowValue.hasValue) {
-      // Empty in the cache: a first message later is no open from the cache (15 19).
-      _measurements.threadDropped(_thread);
-    }
+    final window =
+        ref.watch(threadWindowProvider(_thread)).value ??
+        const ContiguousWindow(messages: []);
     final outbox = ref.watch(threadOutboxProvider(_thread)).value ?? const [];
     // The upload entries by attachment key, for the files of a waiting message (M4-22); an
     // entry of an older form without a key is skipped, it never breaks the history.
@@ -557,7 +378,6 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     final team = channel != null && channel.kind == ChannelKind.text
         ? ref.watch(channelTeamProvider(channelId)).value
         : null;
-    _refreshTeam(team, thread);
     final owner = ref.watch(isOwnerProvider).value ?? false;
     // Kept alive while the column shows: the read state decides "Mark as unread" and the
     // read position written next (Design note 2).
@@ -565,7 +385,6 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     // The move targets are listed from the sidebar's channels; kept while Move is offered.
     if (permissions.canManage) ref.watch(visibleChannelsProvider);
     final main = thread.kind == ThreadKind.main;
-    if (main) _loadStarters(thread.channelId);
     final textLayout = widget.besideMain;
     // M4-42: a thread beside the main history of its text channel, or a forum post beside the
     // pinned overview, offers to hide that channel column (01 D1, D2).
@@ -583,7 +402,6 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     final starters = main
         ? ref.watch(threadsOfChannelProvider(channelId)).value ?? const []
         : const <Thread>[];
-    ref.listen(windowFocusedProvider, (_, _) => _markRead(window));
     final items = buildHistory(
       window: window,
       outbox: outbox,
@@ -629,23 +447,19 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
       canSetDone: permissions.canWrite,
       canMove: permissions.canManage,
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(_jump(window));
-      _markRead(window);
-      // A thread never opened on this device has no loaded range yet: its newest page.
-      if (windowValue.hasValue &&
-          window.messages.isEmpty &&
-          thread.lastMessageSeq.value > 0) {
-        unawaited(_loadOlder(window, thread));
-      }
-    });
     final jumpKey = widget.jumpTo == null
         ? null
         : 'message.${widget.jumpTo!.value}';
 
     Widget row(BuildContext context, HistoryItem item) => switch (item) {
-      GapItem(:final before) => _GapRow(before: before),
+      GapItem(:final before) => switch (olderFailure) {
+        final failure? when before => _LoadFailedRow(
+          key: const ValueKey('history.gapBefore.failed'),
+          text: l.threadOlderFailed(failure.text(l)),
+          onRetry: _controller.retry,
+        ),
+        _ => _GapRow(before: before),
+      },
       // The anchor of a live box (M4-21): the collapsed line once the run ended.
       MessageItem(:final message) when message.kind == MessageKind.run =>
         Padding(
@@ -761,7 +575,7 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     // history (D2) wins over it when neither holds the focus.
     final keyboard = <ShortcutAction, KeyboardHandler>{
       ShortcutAction.markRead: KeyboardHandler(
-        () => _markRead(window, force: true),
+        () => _controller.markRead(force: true),
       ),
       ShortcutAction.focusInput: KeyboardHandler(
         _focusInput,
@@ -839,7 +653,7 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
         child: Focus(
           canRequestFocus: false,
           skipTraversal: true,
-          onKeyEvent: (_, event) => _onKey(event, window),
+          onKeyEvent: (_, event) => _onKey(event),
           child: Column(
             key: ValueKey('history.$_thread'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -879,7 +693,17 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
               // CU-07: the chip of a run's computer session, under its live box (27 11).
               ComputerChipSlot(threadId: widget.threadId),
               Expanded(
-                child: items.isEmpty
+                child: items.isEmpty && olderFailure != null
+                    // The newest page of a thread never opened here failed: its reason,
+                    // not "No messages yet".
+                    ? Center(
+                        child: _LoadFailedRow(
+                          key: const ValueKey('history.gapBefore.failed'),
+                          text: l.threadOlderFailed(olderFailure.text(l)),
+                          onRetry: _controller.retry,
+                        ),
+                      )
+                    : items.isEmpty
                     ? Center(
                         key: const ValueKey('history.empty'),
                         child: Text(
@@ -897,12 +721,13 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
                           // and scrolls it while a drag is held over an edge (01 6.15).
                           selection: phone ? null : _selected,
                           jumpTo: jumpKey,
-                          onNearTop: () =>
-                              unawaited(_loadOlder(window, thread)),
+                          onNearTop: () => unawaited(_controller.loadOlder()),
                           onNewestVisible: (visible) {
-                            _newestVisible = visible;
                             _collapse.newestVisible(visible: visible);
-                            if (visible) _markRead(window);
+                            _controller.newestVisible(
+                              visible: visible,
+                              selecting: _selected.value.isNotEmpty,
+                            );
                           },
                         ),
                       ),
@@ -1043,6 +868,44 @@ class _MessageRow extends ConsumerWidget {
         for (final t in started)
           ThreadStarterLine(thread: t, onOpen: () => onOpenThread(t)),
       ],
+    );
+  }
+}
+
+/// A failed load of the history: its reason and "Try again".
+class _LoadFailedRow extends StatelessWidget {
+  const _LoadFailedRow({super.key, required this.text, required this.onRetry});
+
+  final String text;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(DsSpace.s12),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: DsSpace.s8,
+        runSpacing: DsSpace.s6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              text,
+              style: dsTextStyle(DsType.bodySm)
+                  .copyWith(color: context.dsColors.textSecondary),
+            ),
+          ),
+          DsButton(
+            key: const ValueKey('history.loadFailed.retry'),
+            label: l.threadLoadTryAgain,
+            style: DsButtonStyle.secondary,
+            onPressed: onRetry,
+          ),
+        ],
+      ),
     );
   }
 }

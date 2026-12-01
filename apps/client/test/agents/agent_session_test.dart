@@ -116,11 +116,21 @@ void main() {
     expect(find.text('sess-7f3a'), findsOneWidget);
     expect(find.text('website, main'), findsOneWidget);
     expect(find.textContaining('62'), findsOneWidget);
-    final cost = tester.widget<DsCostText>(find.byType(DsCostText));
-    expect(cost.cost.isEstimate, isTrue);
+    // The thread cost and, since issue 775, the cost of the earlier session.
+    final costs = tester.widgetList<DsCostText>(find.byType(DsCostText));
+    expect(costs, hasLength(2));
+    expect(costs.every((c) => c.cost.isEstimate), isTrue);
     expect(find.text('5'), findsOneWidget);
     expect(find.text(en.sessionAgentEarlier(1)), findsOneWidget);
-    expect(find.text('sess-1a2b'), findsOneWidget);
+    final earlier = find.byKey(const ValueKey('session.agent.earlier.0'));
+    expect(
+      find.descendant(of: earlier, matching: find.text('sess-1a2b')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: earlier, matching: find.byType(DsCostText)),
+      findsOneWidget,
+    );
     await host.dispose(tester);
   });
 

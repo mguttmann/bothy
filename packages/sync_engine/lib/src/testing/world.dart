@@ -2691,6 +2691,15 @@ final class FakeWorld {
     _runStateEvent(run, triggerState: triggerState);
   }
 
+  /// Appends `agent_session.changed` for the changed row [session] (09 9; issue 775).
+  void agentSessionChanged(JsonMap session) => append(
+    'agent_session.changed',
+    // Resource `thread` without a version (04 9 item 3).
+    resource: {'kind': 'thread', 'id': session['thread_id']},
+    scope: _scopeOf(session['thread_id']! as String),
+    payload: {'thread_id': session['thread_id'], 'agent_session': session},
+  );
+
   void _runStateEvent(JsonMap run, {String? triggerState}) => append(
     'run.state_changed',
     resource: {'kind': 'run', 'id': run['id'], 'version': run['version']},

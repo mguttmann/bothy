@@ -191,4 +191,53 @@ void main() {
     expect(find.byKey(const ValueKey('mentions.moreFailed')), findsNothing);
     await host.dispose(tester);
   });
+
+  testWidgets(
+    'a mention after the read position of its thread is marked unread',
+    (tester) async {
+      Future<({List<Message> messages, String? nextCursor})> source(
+        String? cursor,
+      ) async => (
+        messages: [mention(2, '@Alex new one'), mention(1, '@Alex read one')],
+        nextCursor: null,
+      );
+
+      final host = await ColumnHost.open(tester);
+      await tester.runAsync(() async {
+        await fill(host.db);
+        await host.db.personalDao.applyReadState(
+          ReadState(
+            threadId: threadId(1),
+            channelId: channelId(1),
+            lastReadSeq: const ThreadSeq(1),
+            mentionCount: 1,
+            version: const ResourceVersion(1),
+          ),
+        );
+      });
+      await host.pump(
+        tester,
+        const MentionsView(),
+        overrides: [mentionsSourceProvider.overrideWithValue(source)],
+      );
+      await pumpUntil(
+        tester,
+        () => entry(1).evaluate().isNotEmpty,
+        what: 'the mentions',
+      );
+      expect(
+        find.byKey(ValueKey('mentions.entry.unread.${messageId(2).value}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('mentions.entry.unread.${messageId(1).value}')),
+        findsNothing,
+      );
+      expect(
+        tester.getSemantics(entry(2)).label,
+        startsWith('${en.mentionsUnread}, '),
+      );
+      await host.dispose(tester);
+    },
+  );
 }

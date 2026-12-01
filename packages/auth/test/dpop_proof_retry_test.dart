@@ -72,6 +72,8 @@ void main() {
       expect(storedRefreshToken(), 'R2');
       expect(h.events.whereType<SignedOut>(), isEmpty);
       expect(h.session.session, isNotNull);
+      // Issue 856: a renewed session clears what the app showed for a failed refresh.
+      expect(h.events.whereType<TokensRenewed>(), hasLength(1));
     });
 
     test('a second rejection keeps the stored refresh token and reports '
@@ -89,6 +91,8 @@ void main() {
       expect(h.session.session, isNotNull);
       expect(h.events.whereType<SignedOut>(), isEmpty);
       expect(h.events.whereType<RefreshFailed>().single.status, 401);
+      // Issue 856: the app learns that the proof itself was rejected again.
+      expect(h.events.whereType<RefreshFailed>().single.proofRejected, isTrue);
     });
 
     test('during a request with an expired token keeps the session', () async {
@@ -115,6 +119,66 @@ void main() {
       });
       expect(storedRefreshToken(), 'R2');
     });
+  });
+
+  // Issue 1532: a device clock outside `auth.clock_leeway` and `auth.dpop_proof_max_age`
+  // rejects every proof; the `Date` of the rejection gives the server's time, which the repeat,
+  // every later proof and the expiry check of the access token use.
+  group('a device clock that deviates from the server', () {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    String two(int n) => n.toString().padLeft(2, '0');
+    String httpDate(DateTime t) =>
+        '${days[t.weekday - 1]}, ${two(t.day)} ${months[t.month - 1]} '
+        '${t.year} ${two(t.hour)}:${two(t.minute)}:${two(t.second)} GMT';
+
+    for (final skew in [const Duration(hours: 2), const Duration(hours: -2)]) {
+      test('${skew.isNegative ? 'behind' : 'ahead'} by two hours: the repeat '
+          'carries the server time and the session keeps working', () async {
+        DateTime server() => h.clock.now().subtract(skew);
+        bool inWindow(SeenRequest r) {
+          final iat = r.proof!.payload['iat']! as int;
+          final now = server().millisecondsSinceEpoch ~/ 1000;
+          return iat <= now + 30 && iat >= now - 60;
+        }
+
+        h.server.routes['POST /auth/token/refresh'] = (r) => inWindow(r)
+            ? FakeReply(
+                200,
+                tokenBody(
+                  access: accessToken(
+                    'A2',
+                    server().add(const Duration(minutes: 5)),
+                  ),
+                  refresh: 'R2',
+                  deviceId: h.deviceId,
+                ),
+              )
+            : FakeReply.problem(
+                401,
+                'invalid_dpop_proof',
+                headers: {'Date': httpDate(server())},
+              );
+        h.server.routes['GET /devices/${h.deviceId}'] = (r) => inWindow(r)
+            ? const FakeReply(204)
+            : FakeReply.problem(401, 'invalid_dpop_proof');
+        await h.session.refresh.refreshNow();
+        await h.settle();
+        expect(h.server.to('/auth/token/refresh'), hasLength(2));
+        expect(storedRefreshToken(), 'R2');
+        expect(h.events.whereType<RefreshFailed>(), isEmpty);
+
+        // The new token is valid by the server's clock, so no further refresh runs, and a
+        // later request is accepted with its first proof.
+        expect(await h.session.refresh.ensureFresh(), contains('.'));
+        await h.session.api.getDevicesApi().getDevice(deviceId: h.deviceId);
+        expect(h.server.to('/auth/token/refresh'), hasLength(2));
+        expect(h.server.to('/devices/${h.deviceId}'), hasLength(1));
+      });
+    }
   });
 
   group('refresh rejections that still end the session', () {

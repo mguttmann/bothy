@@ -232,6 +232,9 @@ class RecordingNavigation implements BrowserNavigation {
   /// The last language tag set on the document.
   String? language;
 
+  /// How often the language was set.
+  int languageSets = 0;
+
   @override
   void assign(Uri url) => assigned.add(url);
 
@@ -239,7 +242,10 @@ class RecordingNavigation implements BrowserNavigation {
   void reload() => reloads++;
 
   @override
-  void setDocumentLanguage(String tag) => language = tag;
+  void setDocumentLanguage(String tag) {
+    language = tag;
+    languageSets++;
+  }
 }
 
 /// A passkey authenticator that answers with a fixed assertion and records the options.

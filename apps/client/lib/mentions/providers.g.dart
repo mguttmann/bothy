@@ -59,14 +59,29 @@ final class MentionsSourceProvider
 String _$mentionsSourceHash() => r'74bc0f2a372c28dcaf117e670320f0ce8c2353e4';
 
 /// The pages of the mentions view; [loadMore] appends the next page.
+///
+/// While the view is open, a new mention reloads the first page (issue 785): the signal is the
+/// one that raises the mention counter of the sidebar, the engine's count changes, and a
+/// thread whose mention count rose above the value seen last (at first the stored read state)
+/// reloads it. A failed first page loads again when the connection returns.
 
 @ProviderFor(MentionsController)
 final mentionsControllerProvider = MentionsControllerProvider._();
 
 /// The pages of the mentions view; [loadMore] appends the next page.
+///
+/// While the view is open, a new mention reloads the first page (issue 785): the signal is the
+/// one that raises the mention counter of the sidebar, the engine's count changes, and a
+/// thread whose mention count rose above the value seen last (at first the stored read state)
+/// reloads it. A failed first page loads again when the connection returns.
 final class MentionsControllerProvider
     extends $AsyncNotifierProvider<MentionsController, MentionsPage> {
   /// The pages of the mentions view; [loadMore] appends the next page.
+  ///
+  /// While the view is open, a new mention reloads the first page (issue 785): the signal is the
+  /// one that raises the mention counter of the sidebar, the engine's count changes, and a
+  /// thread whose mention count rose above the value seen last (at first the stored read state)
+  /// reloads it. A failed first page loads again when the connection returns.
   MentionsControllerProvider._()
     : super(
         from: null,
@@ -87,9 +102,14 @@ final class MentionsControllerProvider
 }
 
 String _$mentionsControllerHash() =>
-    r'720867e7519f80f29db8586b690da91f040f0462';
+    r'b5362d349fe1cb8bbd70f377c0505fd9508a3d7f';
 
 /// The pages of the mentions view; [loadMore] appends the next page.
+///
+/// While the view is open, a new mention reloads the first page (issue 785): the signal is the
+/// one that raises the mention counter of the sidebar, the engine's count changes, and a
+/// thread whose mention count rose above the value seen last (at first the stored read state)
+/// reloads it. A failed first page loads again when the connection returns.
 
 abstract class _$MentionsController extends $AsyncNotifier<MentionsPage> {
   FutureOr<MentionsPage> build();

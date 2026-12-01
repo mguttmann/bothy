@@ -178,6 +178,19 @@ final class LoginService {
 
   AuthApi get _auth => _core.api.getAuthApi();
 
+  Completer<void>? _oidcCancel;
+
+  /// Ends the wait of a running [beginOidc] (E2 "Cancel" while the browser is awaited): it
+  /// returns `LoginFailed('cancelled')` at once, opens no browser when it has not yet, and the
+  /// redirect port releases its listener ([RedirectReceiver.cancel]). Without a running OIDC
+  /// login nothing changes.
+  void cancelOidc() {
+    final cancelled = _oidcCancel;
+    if (cancelled == null || cancelled.isCompleted) return;
+    cancelled.complete();
+    _redirects?.cancel();
+  }
+
   /// The registration fields of this device (08 5.1): `device_id` (a UUIDv7 created once and
   /// kept in the `SecretStore` for this server), name, platform and app version, the public
   /// JWK and `alg` of the DPoP key and the step-up key; without a step-up key
@@ -222,8 +235,8 @@ final class LoginService {
   /// redirect until the attempt's `expires_at`, and completes with `client_verifier`, the proof
   /// and the device fields. A redirect with `error`, of another attempt or none in time fails.
   /// [enrollmentCode] links an unknown identity (08 3.1). When [isCancelled] answers true once
-  /// the redirect arrives (the person cancelled the wait in the app), the attempt is not
-  /// completed and the outcome is `LoginFailed('cancelled')`.
+  /// the redirect arrives, or [cancelOidc] ended the wait (the person cancelled it in the app),
+  /// the attempt is not completed and the outcome is `LoginFailed('cancelled')`.
   ///
   /// Throws a [StateError] when the session was built without browser or redirect port.
   Future<LoginOutcome> beginOidc(
@@ -236,11 +249,36 @@ final class LoginService {
     if (browser == null || redirects == null) {
       throw StateError('OIDC needs a BrowserLauncher and a RedirectReceiver');
     }
+    final cancelled = _oidcCancel = Completer<void>();
+    try {
+      return await _oidc(
+        browser,
+        redirects,
+        providerId,
+        enrollmentCode,
+        isCancelled,
+        cancelled,
+      );
+    } finally {
+      // An ended attempt is no longer cancelled by [cancelOidc].
+      if (!cancelled.isCompleted) cancelled.complete();
+    }
+  }
+
+  Future<LoginOutcome> _oidc(
+    BrowserLauncher browser,
+    RedirectReceiver redirects,
+    String providerId,
+    String? enrollmentCode,
+    bool Function()? isCancelled,
+    Completer<void> cancelled,
+  ) async {
     final pkce = PkcePair.generate(_random);
     final redirectUri = await redirects.redirectUri();
     final OidcBeginResponse begun;
+    final String? begunDate;
     try {
-      begun = (await _auth.beginOidcLogin(
+      final answer = await _auth.beginOidcLogin(
         oidcBeginRequest: OidcBeginRequest(
           (b) => b
             ..providerId = providerId
@@ -250,22 +288,31 @@ final class LoginService {
                 ? null
                 : normalizeCode(enrollmentCode),
         ),
-      )).data!;
+        extra: boundedExtra(),
+      );
+      begun = answer.data!;
+      begunDate = answer.headers.value('date');
     } on DioException catch (e) {
       return _failed(e);
     }
+    if (cancelled.isCompleted) return const LoginFailed(reason: 'cancelled');
     await browser.open(Uri.parse(begun.authorizationUrl));
-    final Uri redirect;
+    if (cancelled.isCompleted) return const LoginFailed(reason: 'cancelled');
+    final Uri? redirect;
     try {
-      final left = begun.expiresAt.difference(_core.clock.now());
-      redirect = await redirects.waitForRedirect(
-        redirectUri,
-        left.isNegative ? Duration.zero : left,
-      );
+      redirect = await Future.any<Uri?>([
+        redirects.waitForRedirect(
+          redirectUri,
+          _core.leftUntil(begun.expiresAt, begunDate),
+        ),
+        cancelled.future.then((_) => null),
+      ]);
     } on TimeoutException {
       return const LoginFailed(reason: 'flow_expired');
+    } on RedirectCancelled {
+      return const LoginFailed(reason: 'cancelled');
     }
-    if (isCancelled?.call() ?? false) {
+    if (redirect == null || (isCancelled?.call() ?? false)) {
       return const LoginFailed(reason: 'cancelled');
     }
     final query = redirect.queryParameters;
@@ -318,7 +365,7 @@ final class LoginService {
     final me = _core.api.getMeApi();
     final pkce = PkcePair.generate(_random);
     final redirectUri = await redirects.redirectUri();
-    final begun = (await me.beginIdentityLink(
+    final begunAnswer = await me.beginIdentityLink(
       identityLinkBegin: IdentityLinkBegin(
         (b) => b
           ..providerId = providerId
@@ -326,14 +373,14 @@ final class LoginService {
           ..clientChallenge = pkce.challenge,
       ),
       extra: {stepUpPurposeExtra: purposeText},
-    )).data!;
+    );
+    final begun = begunAnswer.data!;
     await browser.open(Uri.parse(begun.authorizationUrl));
     final Uri redirect;
     try {
-      final left = begun.expiresAt.difference(_core.clock.now());
       redirect = await redirects.waitForRedirect(
         redirectUri,
-        left.isNegative ? Duration.zero : left,
+        _core.leftUntil(begun.expiresAt, begunAnswer.headers.value('date')),
       );
     } on TimeoutException {
       return 'flow_expired';
@@ -417,6 +464,7 @@ final class LoginService {
         passkeyLoginBeginRequest: PasskeyLoginBeginRequest(
           (b) => b..loginName = loginName,
         ),
+        extra: boundedExtra(),
       )).data!;
     } on DioException catch (e) {
       return _failed(e);
@@ -448,6 +496,7 @@ final class LoginService {
             ..enrollmentCode = normalizeCode(code)
             ..device.replace(device),
         ),
+        extra: boundedExtra(),
       ),
     );
   }
@@ -468,6 +517,7 @@ final class LoginService {
         enrollBeginRequest: EnrollBeginRequest(
           (b) => b..enrollmentCode = normalizeCode(code),
         ),
+        extra: boundedExtra(),
       )).data!;
     } on DioException catch (e) {
       return _failed(e);
@@ -486,6 +536,7 @@ final class LoginService {
             ..passkeyName = passkeyName
             ..device.replace(device),
         ),
+        extra: boundedExtra(),
       ),
     );
   }
@@ -500,6 +551,7 @@ final class LoginService {
       pairingBeginRequest: PairingBeginRequest(
         (b) => b..device.replace(device),
       ),
+      extra: boundedExtra(),
     )).data!;
     return PairingTicket(
       pairingId: started.pairingId,
@@ -525,6 +577,7 @@ final class LoginService {
           pairingCompleteRequest: PairingCompleteRequest(
             (b) => b..pairingId = pairingId,
           ),
+          extra: boundedExtra(),
         ),
         // `202` carries a PairingStatus, which the generated method cannot read as a
         // TokenResponse; that failure means "not yet approved". A network error, `429` and a
@@ -590,7 +643,7 @@ final class LoginService {
     try {
       if (_core.tokens.state != null ||
           await _core.secrets.read(_core.refreshTokenKey) != null) {
-        await _core.api.getAuthApi().logout();
+        await _core.api.getAuthApi().logout(extra: boundedExtra());
       }
     } on DioException catch (e) {
       _core.log('logout call failed: ${problemOf(e)?.code ?? 'network error'}');
@@ -663,7 +716,7 @@ final class LoginService {
     final options = Options(
       method: 'POST',
       headers: <String, dynamic>{'DPoP': proofFromInterceptor},
-      extra: <String, dynamic>{'secure': <Map<String, String>>[]},
+      extra: boundedExtra({'secure': <Map<String, String>>[]}),
       contentType: 'application/json',
     );
     final response = await api.dio.request<Object>(

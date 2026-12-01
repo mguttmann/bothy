@@ -280,14 +280,22 @@ func cookieRefused(code errs.Code) error {
 // An expired or idle session is revoked with reason expired and audited once. A stored view past
 // authz.view_as_max_duration is ended with its audit entry and the request gets 401
 // step_up_required; the pre-step-up gate refuses every action but the few of D-M6-01-8 with 401
-// step_up_required. Unknown, revoked and ended cookies get 401 with the clearing cookie. The actor
-// carries ClientComponent console, no key binding and the stored view.
+// step_up_required. Revoked and ended cookies get 401 with the clearing cookie, an unknown value a
+// 401 without it (a request with the value before a step-up rotated it must not remove the new
+// one). The actor carries ClientComponent console, no key binding and the stored view.
 func (c *Console) Authenticate(ctx context.Context, creds actor.Credentials) (actor.Actor, error) {
 	st, found, err := c.d.Store.ConsoleAuthState(ctx, consolesession.CookieHash(c.pepper, creds.ConsoleCookie.Reveal()))
 	if err != nil {
 		return actor.Actor{}, err
 	}
-	if !found || st.Session.Component != identity.ComponentConsole {
+	if !found {
+		// No clearing cookie for an unknown value: it may be the value before a step-up rotated
+		// it, sent by a request that was under way, and its clearing cookie would remove the new
+		// value from the browser (issue 1545). An unknown value grants nothing; the next login
+		// replaces it.
+		return actor.Actor{}, errs.New(errs.CodeUnauthenticated, "")
+	}
+	if st.Session.Component != identity.ComponentConsole {
 		return actor.Actor{}, cookieRefused(errs.CodeUnauthenticated)
 	}
 	s := st.Session

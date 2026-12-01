@@ -58,8 +58,12 @@ final class FakePins implements HostKeyPinStore {
   /// When set, [write] throws it (the local store failed).
   Object? writeError;
 
+  /// When set, [write] waits for it (a store that hangs, issue 1546).
+  Completer<void>? writeGate;
+
   @override
   Future<void> write(HostKeyPin pin) async {
+    await writeGate?.future;
     final error = writeError;
     if (error != null) throw error;
     writes.add(pin);
@@ -284,6 +288,7 @@ final class Harness {
     TerminalPrompts? prompts,
     HostEvents? events,
     EphemeralKeyFactory? newEphemeralKey,
+    Map<String, String> config = const {},
   }) async {
     final log = <String>[];
     final host = await FakeHost.create(hostId: hostIdText);
@@ -307,7 +312,7 @@ final class Harness {
       clock: h.clock,
       prompts: h.prompts,
       selfUserId: selfUserId,
-      config: AppConfig.defaults(),
+      config: AppConfig.defaults().withOverrides(config),
       events: events,
       scheduleTick: h.ticks.add,
       newEphemeralKey: newEphemeralKey,
