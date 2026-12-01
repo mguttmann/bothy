@@ -892,7 +892,11 @@ in `focus` of a connection with `idle: true` counts for live box patches and typ
 "Active in the thread".
 
 **In front on a phone (13 4.6 item 1).** While the app of a phone is in front it is connected,
-so the server sends it `notification.created` and no push. The app shows the event as a banner
+so the server sends it `notification.created` and no push. The sync engine acknowledges a hint with
+`ack_requested` on receipt (`notification.ack`, 13 4.7) only while the app is in front, so a hint
+that reaches a phone in the background becomes its push; the desktop acknowledges always. The app
+reports the `nid` of every such hint it showed to the push runner, so the push of the same `nid`
+shows no second notification while the app runs (V3-NOTIFY-FALLBACK/5). The app shows the event as a banner
 over its content, at the top inside the safe area (`InAppBannerHost` of
 `apps/client/lib/notifications/in_app_banner.dart`): title and text as 01 10.2 says, with the
 rules of the local notifications of the desktop (no banner for the thread that is on screen;

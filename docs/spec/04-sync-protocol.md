@@ -246,6 +246,7 @@ Client to server:
 | `focus` | list of the threads that are visible right now (for live box patches and typing), with `idle` (bool): `true` means "open but idle"; the connection keeps getting patches but does not count as "person is watching" ([13-push-notifications.md](13-push-notifications.md), section 4.4). Optional `background_thread_ids` (addendum of 2026-10-24, run visualization, R-SY-27): threads whose runs the app shows without their messages (control room cards, a run graph opened from a card); they get the run document and `run.updated` (11.3) but no typing, never count as "Active in the thread" and are not part of the presence focus (13 4.4, R-DM-51); a thread in both lists counts as in `thread_ids`; both lists together hold at most `sync.max_focused_threads` distinct threads |
 | `typing.start` / `typing.stop` | typing indicator; people only (section 12) |
 | `ack` | agents only: acknowledgement up to `seq` |
+| `notification.ack` | people only: the client received the hint `notification.created` with this `nid` and can show it, so the server sends no fallback push of it ([13-push-notifications.md](13-push-notifications.md) 4.7, V3-NOTIFY-FALLBACK); sent on receipt of every hint with `ack_requested`, by a phone only in the foreground; only a hint the same connection was offered with `ack_requested` counts, once; no reply |
 | `run.update` | agents only: patch to an own run (equivalent to REST) |
 | `command.autocomplete_result` | agents and apps only: suggestions for a request (equivalent to REST, section 15.7) |
 | `stats.subscribe` / `stats.unsubscribe` | subscribe to live statistics (`space_id` optional, otherwise the instance) or end the subscription; at most one subscription per connection (section 12, item 4) |
@@ -619,7 +620,10 @@ thus without effect before its expiry.
     foreign version in the field of the object would make later real changes get discarded. The catalogue
     ([ADR 0049](../adr/0049-machine-readable-action-catalogue-as-the-single-source.md)) records per event type whether it has `resource.version`; the frame conformance (G9,
     [06-api.md](06-api.md) section 15) checks every delivery against it.
-4. Ephemeral events are delivered at most once (at-most-once).
+4. Ephemeral events are delivered at most once (at-most-once). For a hint
+   `notification.created` with `ack_requested` the server sends a push of the same `nid` when no
+   client acknowledges it with `notification.ack` in time
+   ([13-push-notifications.md](13-push-notifications.md) 4.7); the event itself stays at most once.
 
 ## 10. Ordering
 
