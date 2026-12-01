@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Accepted findings of nginx/nginx-unprivileged without a fixed release (docs/quality/gates.md
+# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+vulnerabilities:
+  - id: CVE-2026-124709
+    statement: >-
+      Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3 and
+      libssl3 of Alpine 3.24 before 3.5.9-r2, a fix newer than the image). The newest
+      image 1.30.8-alpine (checked 2026-12-01) has the old packages. The example edge listens
+      on plain HTTP (infra/compose/edge/nginx.conf) and serves no QUIC.
+    expired_at: 2026-12-15

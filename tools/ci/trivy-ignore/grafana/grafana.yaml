@@ -46,3 +46,10 @@ vulnerabilities:
       Information disclosure of S3 settings in the Tempo module that the bundled Tempo data
       source compiles in; fixed in Tempo 2.10.3.
     expired_at: 2026-12-15
+  - id: CVE-2026-124709
+    statement: >-
+      Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3 and
+      libssl3 of Alpine 3.24 before 3.5.9-r2, a fix newer than the image). The newest
+      image of Grafana 13.2.7 (checked 2026-12-01) has the old packages; Grafana is a Go program
+      with its own TLS code and serves no QUIC.
+    expired_at: 2026-12-15

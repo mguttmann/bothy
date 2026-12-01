@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Accepted findings of chrislusf/seaweedfs without a fixed release (docs/quality/gates.md
+# "Advisories", ruling RED-RUNS-2026-12-01/3). Each entry expires and then fails the scan again.
+vulnerabilities:
+  - id: CVE-2026-124709
+    statement: >-
+      Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3 and
+      libssl3 of Alpine 3.24 before 3.5.9-r2, a fix newer than the image). The newest
+      image of SeaweedFS 4.56 (checked 2026-12-01) has the old packages; SeaweedFS is a Go program
+      with its own TLS code, serves no QUIC and publishes no port in the stack.
+    expired_at: 2026-12-15
