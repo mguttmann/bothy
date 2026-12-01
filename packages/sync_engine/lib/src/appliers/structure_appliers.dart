@@ -16,6 +16,7 @@ import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 
 import '../dispatcher.dart';
+import '../follow_ups.dart';
 import '../wire.dart';
 import 'thread_appliers.dart';
 
@@ -46,7 +47,7 @@ Future<void> _space(ApplyContext c) async {
   if (undo == _Undo.stale) return;
   await c.db.structureDao.upsertSpaceIfNewer(space);
   if (undo == _Undo.restore) {
-    _reload(c, target);
+    await _reload(c, target);
   } else if (await c.db.structureDao.spaceAccess(space.id) == null) {
     queueAccessLoad(c.sync, c.after, target);
   }
@@ -69,7 +70,7 @@ Future<void> _channel(ApplyContext c) async {
   if (undo == _Undo.stale) return;
   await c.db.structureDao.upsertChannelIfNewer(channel);
   if (undo == _Undo.restore) {
-    _reload(c, target);
+    await _reload(c, target);
   } else if (await c.db.structureDao.channelAccess(channel.id) == null) {
     queueAccessLoad(c.sync, c.after, target);
   }
@@ -103,8 +104,9 @@ _Undo _undoOf(
   final deleted = sync.deletedVersions[target.id];
   if (deleted != null) {
     if (version <= deleted) return _Undo.stale;
-    sync.deletedVersions.remove(target.id);
-    sync.removedTargets.remove(target.id);
+    sync
+      ..setDeletedVersion(c.after, target.id, null)
+      ..markVisible(c.after, [target.id]);
     return _Undo.restore;
   }
   if (!stored &&
@@ -116,11 +118,25 @@ _Undo _undoOf(
 }
 
 /// Loads the structure of the restored [target] after the commit, as `access.changed` with
-/// `added` does (04 8.4).
-void _reload(ApplyContext c, TargetRef target) {
-  final sync = c.sync;
-  c.after.reads.add(() => loadStructureOf(sync, [target]));
-}
+/// `added` does (04 8.4); the read is stored with the page (#1502).
+Future<void> _reload(ApplyContext c, TargetRef target) =>
+    recordStructureRead(c, target);
+
+/// Stores the read of the structure of [target], a space or channel, with the page of [c]
+/// (`pending_reads`, #1502): [loadStructureOf] runs after the commit, and again when the next
+/// session goes live while the read has not stored its result.
+Future<void> recordStructureRead(ApplyContext c, TargetRef target) =>
+    recordFollowUp(
+      c.db,
+      c.after,
+      PendingRead(
+        kind: target.kind == RemovedTargetKind.space
+            ? FollowUpKind.spaceStructure
+            : FollowUpKind.channelStructure,
+        targetId: target.id,
+        seq: c.event.seq ?? 0,
+      ),
+    );
 
 /// Queues, after the commit of the page, the load of the structure of [target], a space or
 /// channel the database holds without the caller's access (brief FIX-access-on-created):

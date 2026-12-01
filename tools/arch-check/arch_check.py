@@ -16,8 +16,10 @@ reads the manifest and every `import` and `export` directive under `lib/`, `test
   root `workspace:` list, or a member without its manifest;
 - rule 10: a test library (`package:<member>/testing.dart` or its `src/testing/` folder,
   brief M4-17) imported or exported outside the `test/` and `integration_test/` folders, also
-  relatively inside its own member; a test library itself may import another one, and so may
-  every folder of a member listed as test support itself (the harness of `bothy_viz`).
+  relatively inside its own member; a test library itself may import another one. A member
+  listed as test support (`test_libraries.members`: the harness of `bothy_viz`, the fake server
+  `fake_server`, issue #1639) is a test library as a whole: every folder of it may import test
+  libraries, and another member lists it only under `dev_dependencies`.
 
 Usage: arch_check.py [--root <repository>] [--rules <rules.yaml>]
 Exit 0 prints `arch-check: <n> members, <m> files, ok`; exit 1 prints one line per finding
@@ -111,6 +113,8 @@ class TestLibraries:
     rule: int
     library: str
     dirs: frozenset[str]
+    # Members that are test support as a whole: every library of theirs is a test library, and
+    # other members list them only under `dev_dependencies` (issue #1639).
     members: frozenset[str] = frozenset()
 
     @property
@@ -239,7 +243,11 @@ def load_rules(path: Path) -> Rules:
     for name, member in members.items():
         if any(name in _closure(e, lambda n: members[n].edges) | {e} for e in member.edges):
             raise RulesError(f"{name}: the edges form a cycle")
-    return Rules(members, test_libraries=_test_libraries(data.get("test_libraries")))
+    tests = _test_libraries(data.get("test_libraries"))
+    for name in sorted(tests.members if tests else ()):
+        if name not in members:
+            raise RulesError(f"test_libraries: unknown member {name}")
+    return Rules(members, test_libraries=tests)
 
 
 def _test_libraries(value: Any) -> TestLibraries | None:
@@ -396,6 +404,17 @@ class _Checker:
                     rule,
                     f"{member.name} must not depend on the Flutter SDK ({', '.join(sdk)})",
                 )
+        tests = self.rules.test_libraries
+        runtime = data.get("dependencies")
+        for dep in sorted(runtime if isinstance(runtime, dict) else {}):
+            if tests is not None and dep in tests.members:
+                self.add(
+                    manifest,
+                    1,
+                    tests.rule,
+                    f"{member.name} lists the test support {dep} under dependencies;"
+                    " only dev_dependencies may name it",
+                )
         if member.runtime_dependencies:
             allowed = set(member.runtime_dependencies.names)
             runtime = data.get("dependencies")
@@ -435,6 +454,8 @@ class _Checker:
         if uri.startswith("package:"):
             package, _, inner = uri[len("package:") :].partition("/")
             target = f"package:{package}/{tests.library}"
+            if package in tests.members:
+                inner = tests.library
         elif re.match(r"^[a-z][a-z0-9+.-]*:", uri):
             return False
         else:

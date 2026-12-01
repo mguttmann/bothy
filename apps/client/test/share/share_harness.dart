@@ -14,9 +14,9 @@ import 'package:client/share/share_outbox.dart';
 import 'package:client/sync/thread_ops.dart';
 import 'package:crypto/crypto.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fakes.dart';
 import '../support/other_device.dart';

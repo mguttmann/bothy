@@ -15,10 +15,9 @@ import 'package:client/files/download_service.dart';
 import 'package:client/files/file_cache.dart';
 import 'package:client/files/ticket_player.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:sync_engine/testing.dart';
 
 import '../support/file_fakes.dart';
 

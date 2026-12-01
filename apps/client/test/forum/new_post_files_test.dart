@@ -21,10 +21,10 @@ import 'package:client/forum/post_actions.dart';
 import 'package:client/sync/thread_ops.dart';
 import 'package:client/thread/thread_actions.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart' show eventually;
 import '../support/file_fakes.dart';

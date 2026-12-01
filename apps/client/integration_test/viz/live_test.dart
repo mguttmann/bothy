@@ -11,11 +11,11 @@ import 'dart:convert';
 
 import 'package:bothy_viz/bothy_viz.dart';
 import 'package:bothy_viz/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../../test/support/fakes.dart' show RecordingBrowser, fastConfig;
 import '../support/test_app.dart';

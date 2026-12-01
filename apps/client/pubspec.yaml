@@ -57,6 +57,9 @@ dependencies:
 dev_dependencies:
   alchemist: ^0.14.1
   build_runner: ^2.16.1
+  # The fake server of the tests, integration tests and perf drivers (brief M4-17); test support,
+  # so only here and never under `dependencies` (tools/arch-check rule 10, issue #1639).
+  fake_server: any
   flutter_driver:
     sdk: flutter
   flutter_lints: ^6.0.0

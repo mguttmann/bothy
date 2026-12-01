@@ -133,6 +133,7 @@ final class OutboxOperation {
     this.lane,
     this.followUpEdit,
     this.followUpRemove,
+    this.endedByClearDraft = false,
   });
 
   /// Sends an entry.
@@ -146,6 +147,10 @@ final class OutboxOperation {
 
   /// The follow-up delete of an attempted entry, if the operation supports one.
   final OutboxFollowUpRemove? followUpRemove;
+
+  /// Whether the operation writes a draft that a send with `clear_draft` in the same lane
+  /// ends: such an entry leaves the outbox when the send is stored (04 14, #1632).
+  final bool endedByClearDraft;
 }
 
 /// The registry of executors: features register their writes here, so a new write never
@@ -167,18 +172,22 @@ final class OutboxExecutors {
   /// [lane] names the FIFO lane of an entry (null or a null result: its thread, or `global`
   /// without a thread); [followUpEdit] and [followUpRemove] let the person edit or delete an
   /// entry after its first attempt (04 13.3). Without them such an edit is refused.
+  /// [endedByClearDraft] marks a draft write that a later send with `clear_draft` in the same
+  /// lane drops from the outbox.
   void register(
     String kind,
     OutboxExecutor executor, {
     OutboxLaneOf? lane,
     OutboxFollowUpEdit? followUpEdit,
     OutboxFollowUpRemove? followUpRemove,
+    bool endedByClearDraft = false,
   }) {
     _ops[kind] = OutboxOperation(
       send: executor,
       lane: lane,
       followUpEdit: followUpEdit,
       followUpRemove: followUpRemove,
+      endedByClearDraft: endedByClearDraft,
     );
   }
 

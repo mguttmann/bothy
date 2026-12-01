@@ -581,6 +581,11 @@ gets no `access.changed`.
 
 The client gets `access.changed` with `added`. It does not catch up older events of the new targets
 before its cursor; it loads the structure of the new targets via REST and contents when needed.
+The cursor passes the event before that read runs, so the client records the read with the
+page and reads it again on its next connection until it stored the structure or the server
+refused it for good; the same holds for the REST read of a `truncated` payload (2.2 rule 2)
+([15-client-architecture.md](15-client-architecture.md) section 7.3 item 8, addendum of
+2026-11-30).
 
 ### 8.5 Revocation of a session, device or principal
 
@@ -750,7 +755,14 @@ the entry the sidebar lists ([15-client-architecture.md](15-client-architecture.
    (`client_msg_id` for messages, `client_interaction_id` for interactions,
    `Idempotency-Key` for everything else), a timestamp and the expected version where needed.
 2. The outbox is strictly FIFO per thread. The client sends the next entry of a thread only
-   after the response to the previous one. Different threads run in parallel.
+   after the response to the previous one. Different threads run in parallel. Addendum of
+   2026-11-30 (#1632): the read state writes of a thread (`putReadState`, "mark as unread")
+   form a FIFO lane of their own, so their order among themselves stays (section 14) and a
+   message never waits behind them. The draft writes of a thread stay in its lane, because a
+   send with `clear_draft` ends the draft written before it and not the one written after it;
+   when such a send is stored, the draft writes ahead of it that wait leave the outbox (the send
+   deletes that draft on the server anyway), one in flight is not retried, and a draft write
+   that waits for its next retry lets the other entries behind it go first.
 3. The interface shows waiting messages at once with the state "sending" at the position
    after the last confirmed `thread_seq`.
 4. Retry on a network error, a timeout, `5xx` and `429`: backoff with full jitter
@@ -1244,7 +1256,7 @@ sequenceDiagram
 | `sync.reauth_lead_time` | Server | `60s` | lead time of `reauth_required` before the token expires |
 | `sync.reconnect_backoff_base` | App | `1s` | base of the backoff when reconnecting |
 | `sync.reconnect_backoff_cap` | App | `60s` | largest interval when reconnecting |
-| `sync.catchup_page_size` | Server | `500` | events per catch-up page |
+| `sync.catchup_page_size` | Server | `500` | events per catch-up page; must stay at or below the clients' `client.sync.max_page_events` ([15](15-client-architecture.md) section 22), or every catch-up of a full page ends in a reconnect |
 | `sync.catchup_max_events` | Server | `50000` | a larger backlog yields `resync_required` |
 | `sync.cursor_advance_every` | Server | `1000` | one `cursor` frame after this many skipped events |
 | `sync.outbound_queue_max` | Server | `10000` | frames in the outbound queue of a connection until `4014` |

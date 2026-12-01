@@ -4,7 +4,7 @@
 // fell out of the retained log; the outbox stays, the snapshot replaces the mirror and the
 // connection stays live (brief M4-17, Tests).
 
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

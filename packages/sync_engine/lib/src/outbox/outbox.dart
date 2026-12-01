@@ -152,9 +152,33 @@ final class Outbox {
   Future<OutboxEntry> _store(OutboxRequest request) async {
     final deps = await _deps.resolve(request.dependsOn, personRetries: false);
     final e = await _insert(request.withDependsOn(deps));
-    if (await _deps.readiness(e) != Readiness.broken) return e;
+    if (await _deps.readiness(e) != Readiness.broken) {
+      await _dropDraftWritesBefore(e);
+      return e;
+    }
     await _dao.recordFailure(e.id, code: dependencyDiscarded);
     return (await _dao.byId(e.id))!;
+  }
+
+  /// A send with `clear_draft` deletes the person's draft of its thread or forum on the server
+  /// (04 14), so the draft writes of its lane that are not confirmed and not in flight
+  /// (operations registered with `endedByClearDraft`) leave the outbox when [send] is stored,
+  /// also one in backoff that would hold the send back in the lane (#1632). A write in flight
+  /// stays until its answer; when that answer asks for a retry, the sender drops it instead
+  /// (`endedBySendBehind`).
+  Future<void> _dropDraftWritesBefore(OutboxEntry send) async {
+    if (decodePayload(send.payload)['clear_draft'] != true) return;
+    final lane = _executors.laneOf(send);
+    for (final e in await _deps.all()) {
+      if (e.id != send.id &&
+          !e.state.isFinal &&
+          e.state != OutboxState.sending &&
+          (_executors.lookup(e.kind)?.endedByClearDraft ?? false) &&
+          _executors.laneOf(e) == lane &&
+          (await _deps.dependentsOf(e.id)).isEmpty) {
+        await _deps.removeEntry(e.id, into: null);
+      }
+    }
   }
 
   /// Applies the edit [payload] to entry [id] after 04 13.3 and returns the ID of the entry

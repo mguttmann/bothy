@@ -8,9 +8,9 @@ import 'dart:io';
 
 import 'package:client/agents/providers.dart';
 import 'package:client/app/providers/ports.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/app_scenario_client.dart';
 import '../support/fake_instance.dart';

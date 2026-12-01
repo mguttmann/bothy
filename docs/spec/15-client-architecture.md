@@ -96,6 +96,7 @@ packages/
   device_key/             Plugin: keys in secure storage per platform (Flutter plugin, Pigeon)
   local_store/            drift database, schema mirror, migrations, encryption (Dart)
   sync_engine/            Gateway, catch-up, outbox, reconciliation, run documents (Dart)
+  fake_server/            Fake server of the client tests, test support only (Dart)
   admin_ui/               Administration screens for desktop, console and emergency actions on mobile (Flutter)
   bothy_viz/              Visualizations of the statistics: views, primitives, fixtures, harness (Flutter)
   bothy_noise/            Noise handshake NK, transport encryption and frames of the terminal (Dart)
@@ -111,6 +112,10 @@ place for the desktop app, the mobile app and the console, with its own harness 
 pure Dart and checked against public test vectors (24, section 5.2), so that the same crypto layer runs in the app
 and in the console; `terminal_ui` keeps the view for the desktop app, the mobile app and the console in one
 place (section 23).
+`fake_server` (issue #1639) holds the fake server of the client tests (section 20, row
+"Integration"); it was built inside `sync_engine` (brief M4-17) and is its own member, so that
+its packages are no runtime dependency of an app: `sync_engine` and `apps/client` list it only
+as a dev dependency (rule 10).
 
 ### 3.1 Dependency rules
 
@@ -158,6 +163,10 @@ flowchart TB
   sync --> auth
   sync --> api
   sync --> domain
+  sync --> fake["fake_server"]
+  fake --> auth
+  fake --> api
+  fake --> domain
   store --> domain
   auth --> api
   auth --> domain
@@ -165,7 +174,7 @@ flowchart TB
 
 Rules (checked by an architecture test in the gate, ticket "Dependency rules"):
 
-1. `domain`, `api_client`, `auth`, `local_store`, `sync_engine` do not import `package:flutter`.
+1. `domain`, `api_client`, `auth`, `local_store`, `sync_engine`, `fake_server` do not import `package:flutter`.
 2. Packages never import from `apps/`.
 3. `apps/console` does not depend on `sync_engine` and `local_store` (ADR 0028).
 4. Only `device_key` and `apps/client/{ios,macos,android,windows}` contain platform code.
@@ -188,11 +197,15 @@ Rules (checked by an architecture test in the gate, ticket "Dependency rules"):
    `workspace:` list) and of `tools/arch-check/rules.yaml`, and every member listed there has
    its manifest.
 10. A library named `testing.dart` of any member (and its `lib/src/testing/` folder) is test
-    support, for example the fake server `package:sync_engine/testing.dart` and
+    support, for example the fake server `package:fake_server/testing.dart` and
     `package:design_system/testing.dart`; only the `test/` and `integration_test/` folders
-    import or export it, also inside its own member (brief M4-17). The harness of `bothy_viz`
-    is test support as a whole (never shipped) and imports `package:bothy_viz/testing.dart`
-    from `lib/`.
+    import or export it, also inside its own member (brief M4-17). The members `bothy_viz_harness`
+    (the harness of `bothy_viz`, never shipped) and `fake_server` are test support as a whole:
+    every folder of them may import test libraries (the harness imports
+    `package:bothy_viz/testing.dart` from `lib/`), every library of them counts as a test library,
+    and another member lists them only under `dev_dependencies`, never under `dependencies`
+    (issue #1639); the arrows of `fake_server` in the diagram (`sync_engine` to `fake_server`,
+    `fake_server` to `auth` and `api_client`) serve the tests only.
 
 Rule 4 in the check: native sources (`*.swift`, `*.m`, `*.mm`, `*.kt`, `*.java`, `*.cpp`,
 `*.cc`, `*.h`) lie only in `packages/device_key` and in `apps/client/{ios,macos,android,windows}`;
@@ -308,6 +321,7 @@ Local only:
 | `search_index` | FTS5 index over cached messages for offline search |
 | `search_rows` | the rows of `search_index` by what they index (kind, target, thread, channel, space) under the same `rowid`, with indexes; FTS5 finds a row without a scan only by a match or its `rowid` (the constraints its query planner uses are listed in the comment above `fts5BestIndexMethod`, https://github.com/sqlite/sqlite/blob/master/ext/fts5/fts5_main.c, retrieved 2026-11-12 [verified]), so every write of the index looks its rows up here (schema version 16) |
 | `share_inbox` | share entries taken over from extensions |
+| `pending_reads` | the REST reads that follow a committed page or snapshot (kind, target, `seq`): the structure of a gained target, a truncated object, `getInstance`, and the read states, drafts, open forum posts and agent names of a snapshot; written in the transaction of the page and its cursor, deleted when the read stored its result or found its target gone, read again when the next session goes live (section 7.3, schema version 19) |
 | `recent_targets` | recently visited spaces, channels and threads of the quick switcher, per device, never synchronized ([01](01-product.md) D6) |
 | `host_key_pins` | pinned Noise keys of the hosts per device (section 23.3); never covered by the cleanup after `client.cache_max_age`, because a lost pin would prevent a warning on a key change |
 | `space_view_states` | whether a space is collapsed in the sidebar, per device, never synchronized ([01](01-product.md) 6.7, R-PR-24; [04](04-sync-protocol.md) section 14, R-SY-29); filled once from `user_space_states.collapsed` by schema version 10 |
@@ -374,7 +388,7 @@ and has ports for clock, network status, transport (WebSocket, HTTP) and login.
 | `CatchUp` | apply pages, store `cursor` frames, `catchup.complete`, `resync_required` |
 | `Dispatcher` | apply durable events (one transaction per page or per live event), version rule, echo of the outbox, access removal |
 | `Fetcher` | REST: snapshot, thread pages (backward from the newest `thread_seq`), filling gaps, run document, files |
-| `Outbox` | sending per thread strictly FIFO, threads in parallel; retry, error classes |
+| `Outbox` | sending per thread strictly FIFO, threads in parallel (read state and draft writes as in 04 13.2 item 2); retry, error classes |
 | `FocusManager` | report visible threads to the gateway (at most `sync.max_focused_threads`) |
 | `RunStore` | run documents in memory; patches according to RFC 6902 (`add`, `replace`, `remove`), rule from [04](04-sync-protocol.md) section 11.3 item 4 |
 | `EphemeralStore` | typing (`sync.typing_ttl`), agent presence |
@@ -482,6 +496,23 @@ connected as long as the app runs.
    read that passes it fails like a network error and is retried like one. The snapshot of
    item 2 is loaded outside the order of the frames, so the end of the connection is handled
    while a read is on its way (AUD-pkg-sync-engine-01).
+8. The REST reads that belong to a page or a snapshot and run after its commit (the structure
+   of a target in `access.changed` `added` or of an undone deletion, the view of a target in
+   `changed`, a truncated message, thread, channel, space, draft or instance event,
+   `instance.updated`, and the read states, newer drafts, instance information, agent names and
+   open forum posts of a snapshot) are stored in `pending_reads` in the transaction of the page
+   and its cursor. A read deletes its row when it stored its result or the server refused it
+   for good (a `4xx` other than `401`, `408`, `429`: the target is gone or no longer visible);
+   any other failure keeps the row, and every row is read again when the next session goes
+   live, also after a restart of the app. A snapshot that replaces the mirror drops the rows of
+   the old one (AUD-PKG-Q18-client-sync-engine). The guards in memory that keep a read from
+   storing a removed target change with the page and go back when it rolls back; a snapshot
+   that replaces the mirror empties them once the reads that started before it are done.
+9. The client holds at most `client.sync.max_page_events` events of one catch-up page and
+   `client.sync.max_held_frames` frames that wait for the snapshot of item 2. Above a bound it
+   applies nothing it held, closes the connection and connects again after a wait of the
+   reconnect backoff of item 1, so the next connection starts from the stored cursor
+   (AUD-PKG-Q18-client-sync-engine).
 
 ### 7.4 Live box
 
@@ -1419,7 +1450,7 @@ Default values are in section 22.
 | Widget | components, states, semantics, guidelines `textContrastGuideline`, `androidTapTargetGuideline`, `iOSTapTargetGuideline`, `labeledTapTargetGuideline` (https://api.flutter.dev/flutter/flutter_test/meetsGuideline.html, retrieved 2026-10-10 [verified]) | `flutter test` | every run; `textContrastGuideline` of the shared screen audit only on a macOS host (below) |
 | Golden | every core component and every view of `bothy_viz` with its fixtures in light and dark, `comfortable`, `compact`, `touch`, text scaling 1 and 2, de and en | `alchemist` (MIT, betterment.dev): CI goldens with the Ahem font are the same on all machines; platform goldens only on macOS (https://pub.dev/packages/alchemist, retrieved 2026-10-10 [verified]) | every run (CI goldens); platform goldens only on a macOS host (below) |
 | Migration | generated drift migration tests plus "outbox survives" | `drift_dev make-migrations` | every run |
-| Integration | the whole app against a fake server in Dart (gateway and REST, a subset with fault injection: disconnect, duplicate, delay, `resync_required`, `4012`, `409`, `410`). The fake lives in `packages/sync_engine` as the separate library `package:sync_engine/testing.dart` (world, fault plan, DPoP and contract checks, the scenarios of 04 16 as drivers); the headless tests of `sync_engine` run the same scenarios against `SyncEngine` (M4-17) | `integration_test` | desktop runner per platform |
+| Integration | the whole app against a fake server in Dart (gateway and REST, a subset with fault injection: disconnect, duplicate, delay, `resync_required`, `4012`, `409`, `410`). The fake lives in the member `packages/fake_server` as the library `package:fake_server/testing.dart`, a dev dependency only (rule 10) (world, fault plan, DPoP and contract checks, the scenarios of 04 16 as drivers); the headless tests of `sync_engine` run the same scenarios against `SyncEngine` (M4-17) | `integration_test` | desktop runner per platform |
 | E2E on devices | login, push permission, tapping a notification, sharing, offline sending, opening, detaching and reattaching a terminal against a host service in a container, against the real server in the Compose stack; on mobile (`make e2e-mobile`) the stack runs a test build of the server whose push goes to fake APNs and FCM providers in the stack, the runner hands each captured push to the simulator or emulator as the provider would, and the Android service fetches the text from the real server (the simulator's `xcrun simctl push` runs no Notification Service Extension: observed behaviour with Xcode 27.1 and the iOS 27.0 simulator on 2026-10-27, the system log shows the push added without the extension, for which no public Apple source exists; so its text fetch is checked by the ClientKit tests) | `patrol` (Apache-2.0, leancode.co; Android, iOS, macOS, Web; https://pub.dev/packages/patrol, retrieved 2026-10-10 [verified]) for mobile, macOS, console; `integration_test` for Windows, because `patrol` does not support Windows | nightly and before a release |
 | Performance | targets from section 19 with a profile build and timeline evaluation | `flutter drive --profile` | nightly |
 | Accessibility by hand | VoiceOver, TalkBack, Narrator per release with a checklist | checklist | before a release |
@@ -1496,6 +1527,8 @@ it runs on and marks in its summary whether that is a reference device of sectio
 | `client.sync.parse_offload_bytes` | `262144` | from this page size on, decoding happens in the background isolate |
 | `client.sync.connect_timeout` | `30s` | deadline of one connection attempt from its start in `Connecting`, before the socket opens, to `ready` or `resumed`; it also covers a connect that never completes; when it passes, the attempt ends and the backoff applies (7.2) |
 | `client.sync.read_timeout` | `30s` | deadline of one REST read of the sync engine (`Fetcher`): the connect, the sending and each wait for data of the answer may take this long; when it passes, the read fails like a network error and is retried like one (7.3) |
+| `client.sync.max_page_events` | `5000` | most events of one catch-up page (the `dispatch` frames up to the next `cursor` or `catchup.complete`) the client holds in memory; the server ends a page after `sync.catchup_page_size` events, which must stay at or below this value; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
+| `client.sync.max_held_frames` | `10000` | most frames the client holds in memory while a resync loads its snapshot; above the bound the connection closes and the next one starts again from the stored cursor after the reconnect backoff (7.3) |
 | `client.http_connect_timeout` | `30s` | longest wait of a REST request of the apps (`createApiClient`) and of the web console for its connection; in the browser it adds to `client.http_receive_timeout` as one deadline of the whole request, which a streamed answer of the console (the audit export) does not get |
 | `client.http_receive_timeout` | `2m` | longest silence of a REST answer to the apps (`createApiClient`), to the web console (in the browser part of one deadline of the whole request, see `client.http_connect_timeout`) and of the object store to an upload part: before its headers and between two chunks of its body; it lies above the longest server deadline of a request (`agents.interview.timeout` plus `http.request_timeout`); a request body has no overall limit (uploads, `client.http_send_idle_timeout`), and the reads of the sync engine keep `client.sync.read_timeout` |
 | `client.http_send_idle_timeout` | `2m` | longest time the body of one upload part (to the server or to the object store) does not move; then the part fails like a lost connection and the outbox retries the entry from the confirmed parts; a part that keeps moving, however slowly, is never cut |

@@ -210,7 +210,20 @@ final class OutboxSender {
       final current = now();
       for (final MapEntry(key: lane, value: entries) in lanes.entries) {
         if (_busy.contains(lane)) continue;
-        final head = entries.reduce((a, b) => order(b, a) < 0 ? b : a);
+        var head = entries.reduce((a, b) => order(b, a) < 0 ? b : a);
+        if (_draftInBackoff(head, current)) {
+          // A draft write that waits for its next attempt holds back only the draft writes
+          // behind it: the first other entry of the lane may go first (#1632). A send with
+          // `clear_draft` never finds one ahead of it, the outbox drops them when it is stored.
+          final due = head.nextAttemptAt!;
+          if (nextWake == null || due.isBefore(nextWake)) nextWake = due;
+          final others = [
+            for (final e in entries)
+              if (!_isDraftWrite(e)) e,
+          ];
+          if (others.isEmpty) continue;
+          head = others.reduce((a, b) => order(b, a) < 0 ? b : a);
+        }
         switch (await dependencies.readiness(head)) {
           case Readiness.waiting:
             continue;
@@ -254,6 +267,34 @@ final class OutboxSender {
       _background(_send(lane, entry), 'send');
     }
   }
+
+  /// Whether [e] is a draft write without dependents and a send with `clear_draft` that is not
+  /// final waits behind it in its lane: that send ends the draft on the server (04 14), so [e]
+  /// leaves the outbox instead of being sent (#1632).
+  Future<bool> endedBySendBehind(OutboxEntry e) async {
+    if (!_isDraftWrite(e) || (await dependentsOf(e.id)).isNotEmpty) {
+      return false;
+    }
+    final lane = executors.laneOf(e);
+    for (final other in await allEntries()) {
+      if (other.id != e.id &&
+          !other.state.isFinal &&
+          !_isDraftWrite(other) &&
+          executors.laneOf(other) == lane &&
+          decodePayload(other.payload)['clear_draft'] == true) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _isDraftWrite(OutboxEntry e) =>
+      executors.lookup(e.kind)?.endedByClearDraft ?? false;
+
+  bool _draftInBackoff(OutboxEntry e, DateTime now) =>
+      _isDraftWrite(e) &&
+      e.state == OutboxState.waiting &&
+      (e.nextAttemptAt?.isAfter(now) ?? false);
 
   /// Orders the entries [open] that are not final for [_schedule]: the first entry of a lane
   /// in this order goes next.
@@ -369,6 +410,10 @@ final class OutboxSender {
           await confirm(stored, r.result);
           await dependencies.removeEntry(stored.id, into: const []);
         });
+      case OutcomeClass.retry when await endedBySendBehind(stored):
+        // A send with `clear_draft` queued behind it ends this draft on the server; a retry
+        // would hold that send back (#1632).
+        await dependencies.removeEntry(stored.id, into: null);
       case OutcomeClass.retry:
         // Retry-After is the floor; the jitter on top keeps lanes refused together from
         // returning together (addendum of 2026-10-30).

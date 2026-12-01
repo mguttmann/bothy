@@ -143,8 +143,10 @@ final class DraftWriter {
   });
 
   /// Drops the draft write that waits, because the message was sent with `clear_draft`
-  /// (04 14); a write that is in flight stays and the send clears it afterwards, and its
-  /// answer stores no draft while that send waits (`storeDraftPutResult` of `sync_engine`).
+  /// (04 14). The outbox drops the attempted ones that wait when the send is stored
+  /// (`Outbox.enqueue`, #1632); a write that is in flight stays and the send clears it
+  /// afterwards (it is not retried before the send), and its answer stores no draft while that
+  /// send waits (`storeDraftPutResult` of `sync_engine`).
   Future<void> dropWaiting() => _serial(() async {
     final waiting = await _waitingEntry();
     _waiting = null;

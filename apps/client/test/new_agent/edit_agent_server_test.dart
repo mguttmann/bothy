@@ -16,11 +16,11 @@ import 'package:admin_ui/admin_ui.dart';
 import 'package:client/app/providers/session.dart';
 import 'package:client/new_agent/builtin_agents_entry.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:l10n/l10n.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../admin/admin_step_up_test.dart' show RecordingPrompt;
 import '../support/fake_instance.dart';

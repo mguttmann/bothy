@@ -5,8 +5,8 @@
 // store; a run end discards the document; only test builds accept plain http.
 
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -57,13 +57,16 @@ void main() {
   test('the echo confirms the entry while the response is held', () async {
     await withScenario((server, w, client) async {
       await client.start();
-      server.faults.delay(
-        const Duration(seconds: 2),
-        operationId: 'createMessage',
-      );
+      server.faults.holdResponse('createMessage');
       await client.send(w.releaseNotes, 'Echo first');
       await waitFor('confirmed', () async => (await client.outbox()).isEmpty);
       expect(server.requestsOf('createMessage'), isEmpty);
+      expect(server.faults.heldResponses, 1);
+      server.faults.releaseResponses();
+      await waitFor(
+        'the response',
+        () => server.requestsOf('createMessage').length == 1,
+      );
     });
   });
 
@@ -83,6 +86,51 @@ void main() {
       });
     },
   );
+
+  test('the engine registers the one read state and draft executor, which stores the answers '
+      '(#1632)', () async {
+    await withScenario((server, w, client) async {
+      await client.start();
+      final thread = ThreadId.parse(w.releaseNotes);
+      final posted = w.post(w.sam, w.releaseNotes, 'Read me, Alex');
+      final seq = posted['thread_seq']! as int;
+      await waitFor(
+        'message',
+        () async =>
+            (await client.messages(w.releaseNotes))
+                .any((m) => m.threadSeq == seq),
+      );
+      // Without the events only the executors' answers can store the two rows.
+      server.faults.holdDispatches();
+      await client.engine.outbox.enqueue(
+        OutboxRequest(
+          kind: PersonalOps.putReadState,
+          threadId: thread,
+          payload: {'last_read_seq': seq},
+        ),
+      );
+      await client.engine.outbox.enqueue(
+        OutboxRequest(
+          kind: PersonalOps.putThreadDraft,
+          threadId: thread,
+          payload: {'content_md': 'Draft for Robin'},
+        ),
+      );
+      await waitFor('confirmed', () async => (await client.outbox()).isEmpty);
+      expect(
+        (await client.db.personalDao.readState(thread))?.lastReadSeq,
+        ThreadSeq(seq),
+      );
+      expect(
+        [
+          for (final d in await client.db.personalDao.allDrafts())
+            if (d.threadId == thread) d.contentMd,
+        ],
+        ['Draft for Robin'],
+      );
+      server.faults.releaseDispatches();
+    });
+  });
 
   test('a run that ended during a gap closed by resync_required drops its document', () async {
     await withScenario((server, w, client) async {

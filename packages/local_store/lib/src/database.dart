@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The drift database of the apps, schema version 18 (docs/spec/15-client-architecture.md 6, ADR
+/// The drift database of the apps, schema version 19 (docs/spec/15-client-architecture.md 6, ADR
 /// 0029): the mirror tables of 15 6.1 and the local-only tables, `host_key_pins` (M4-36) and
 /// the sidebar view state `channel_view_states`, `shell_view_state` (M4-40, M4-42) and
 /// `space_view_states` (FIX-device-mirroring-2) included; version 11 adds the code block wrap
@@ -26,6 +26,7 @@ import 'daos/host_key_pins_dao.dart';
 import 'daos/instance_dao.dart';
 import 'daos/messages_dao.dart';
 import 'daos/outbox_dao.dart';
+import 'daos/pending_reads_dao.dart';
 import 'daos/personal_dao.dart';
 import 'daos/principals_dao.dart';
 import 'daos/recent_targets_dao.dart';
@@ -89,6 +90,7 @@ part 'database.g.dart';
     SpaceViewStates,
     ThreadSeenStates,
     SearchRows,
+    PendingReads,
   ],
   include: {'search.drift'},
 )
@@ -105,7 +107,7 @@ class LocalDatabase extends _$LocalDatabase {
   final DateTime Function() clock;
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   /// Closes the database and releases its file, also while watched queries come and go.
   ///
@@ -288,6 +290,9 @@ class LocalDatabase extends _$LocalDatabase {
         );
         await MigrationRules.reloadRows(m, 'user_channel_states');
       },
+      // Version 19 (AUD-PKG-Q18-client-sync-engine): the local-only table `pending_reads`, empty;
+      // no row moves and the cursor stays. Reads lost before this version are not recovered.
+      from18To19: (m, schema) => m.createTable(schema.pendingReads),
     ),
   );
 
@@ -357,6 +362,9 @@ class LocalDatabase extends _$LocalDatabase {
 
   /// Cursor, epoch and session fields.
   late final SyncStateDao syncStateDao = SyncStateDao(this);
+
+  /// The follow-up reads of the sync engine that have not stored their result yet.
+  late final PendingReadsDao pendingReadsDao = PendingReadsDao(this);
 
   /// File cache rows.
   late final FileCacheDao fileCacheDao = FileCacheDao(this);

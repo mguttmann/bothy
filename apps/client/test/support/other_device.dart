@@ -9,7 +9,7 @@ import 'dart:math';
 import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 import 'package:domain/domain.dart';
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 
 import 'fakes.dart';
 import 'software_keys.dart';

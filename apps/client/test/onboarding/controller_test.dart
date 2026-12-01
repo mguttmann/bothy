@@ -11,10 +11,10 @@ import 'package:client/app/account_wiper.dart';
 import 'package:client/onboarding/device_proof.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:domain/domain.dart' show AppConfigValues;
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 import '../support/fakes.dart' show fastConfig;

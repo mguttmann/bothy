@@ -13,9 +13,9 @@ import 'package:admin_ui/admin_ui.dart';
 import 'package:auth/auth.dart';
 import 'package:client/admin/admin_route.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 

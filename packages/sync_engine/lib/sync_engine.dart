@@ -19,8 +19,8 @@
 /// patches restricted to `add`, `replace` and `remove`, [RunDocument] reads the fields of
 /// 09 5.4, and [RunDocumentFetcher] and [FrameTicker] are the ports M4-17 wires. The
 /// composition root (M4-17): [SyncEngine] builds and wires all of them, the one entry point of
-/// the apps; the fake server of the integration tests is the separate library
-/// `package:sync_engine/testing.dart`, which this library never exports.
+/// the apps; the fake server of the integration tests is the member `fake_server`
+/// (`package:fake_server/testing.dart`), a dev dependency only.
 library;
 
 export 'src/backoff.dart';
@@ -65,7 +65,8 @@ export 'src/outbox/executors.dart'
         OutboxResponse,
         decodePayload;
 export 'src/outbox/operations/message_ops.dart' show MessageOps;
-export 'src/outbox/operations/personal_ops.dart' show PersonalOps;
+export 'src/outbox/operations/personal_ops.dart'
+    show PersonalOps, PersonalWriteStore;
 export 'src/outbox/outbox.dart' show Outbox;
 export 'src/outbox/sender.dart' show OutboxConfirmationHook, OutboxTimerFactory;
 export 'src/ports.dart';

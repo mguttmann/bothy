@@ -10,8 +10,8 @@
 import 'dart:async';
 
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart' as fake;
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart' as fake;
 import 'package:test/test.dart';
 
 import 'catch_up/support.dart';

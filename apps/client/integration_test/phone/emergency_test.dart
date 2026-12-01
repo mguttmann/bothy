@@ -9,11 +9,11 @@
 // last owner, shows the server's SR8 answer; a run stops from Running now without any prompt.
 
 import 'package:client/phone/phone_shell.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../../test/support/widgets.dart' show en;
 import 'support/phone_flow.dart';

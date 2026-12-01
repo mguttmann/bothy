@@ -16,6 +16,7 @@ root `Makefile`. No package is published (`publish_to: none`).
 | [`device_key`](device_key/README.md) | Flutter plugin | keys in secure storage (Secure Enclave, Android Keystore, TPM, WebCrypto), ES256 | M4-10, M4-11 |
 | [`local_store`](local_store/README.md) | Dart | drift database, schema mirror, migrations, encryption (SQLite3MultipleCiphers) | M4-12 |
 | [`sync_engine`](sync_engine/README.md) | Dart | gateway, catch-up, outbox, reconciliation, run documents, focus | M4-13 to M4-16 |
+| [`fake_server`](fake_server/README.md) | Dart, test support | the fake server of the client tests: gateway and REST in memory, faults, DPoP and contract checks, scenarios; a dev dependency only | M4-17, issue #1639 |
 | [`admin_ui`](admin_ui/README.md) | Flutter | administration screens for the desktop app, the console and emergency actions on mobile | M4-25 onward |
 | [`bothy_viz`](bothy_viz/README.md) | Flutter | visualizations of the statistics, fixtures and harness ([25-visualization.md](../docs/spec/25-visualization.md)) | M6-10 onward |
 | [`bothy_noise`](bothy_noise/README.md) | Dart | Noise handshake `Noise_NK_25519_ChaChaPoly_SHA256`, transport encryption, frames and fingerprint of the terminal ([24-terminal.md](../docs/spec/24-terminal.md), section 5) | M2-38 |
@@ -27,13 +28,16 @@ section 3.1. `make arch` checks them for every member on every run of the gate
 
 - A member depends on and imports only the members the diagram of 15 3.1 reaches from it
   (rule 8); a new edge changes 15 3.1 and `tools/arch-check/rules.yaml` in the same change.
-- `domain`, `api_client`, `auth`, `local_store`, `sync_engine` and `bothy_noise` import no
+- `domain`, `api_client`, `auth`, `local_store`, `sync_engine`, `fake_server` and `bothy_noise` import no
   Flutter (`package:flutter/`, `dart:ui`) and do not depend on the Flutter SDK (rules 1 and 7).
 - `bothy_viz` and `terminal_ui` do not depend on `sync_engine` and `local_store` (rules 6 and 7;
   the console uses both packages).
 - No package imports from `apps/` (rule 2); native sources only in `device_key` (rule 4).
 - Every `pubspec.yaml` under `apps/` and `packages/` is a member of `rules.yaml` and of the root
   `workspace:` list (rule 9).
+- A `testing.dart` library and its `lib/src/testing/` folder are reached only from `test/` and
+  `integration_test/`; `fake_server` is test support as a whole and another member lists it
+  only under `dev_dependencies` (rule 10).
 
 Documentation in code: every public symbol has a doc comment (`public_member_api_docs`, an error
 in `make lint`; generated code excluded); `make docs` generates the API pages with `dart doc`

@@ -3,7 +3,7 @@
 // 04 16.1 against SyncEngine with its local database: a message sent online; the echo confirms
 // the outbox entry before the response arrives (brief M4-17, Tests).
 
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

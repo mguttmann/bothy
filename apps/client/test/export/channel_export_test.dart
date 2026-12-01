@@ -18,12 +18,12 @@ import 'package:client/menus/channel_menu.dart';
 import 'package:client/onboarding/onboarding_controller.dart';
 import 'package:dio/dio.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_store/local_store.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/column_host.dart';
 import '../support/fake_instance.dart';

@@ -21,9 +21,9 @@ import 'package:client/platform/device_key_signer.dart' show DeviceKeyStore;
 import 'package:client/platform/push_platform.dart';
 import 'package:client/share/share_android.dart';
 import 'package:client/share/share_apple.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sync_engine/sync_engine.dart' show AppLifecycle;
-import 'package:sync_engine/testing.dart';
 
 import 'fakes.dart';
 import 'software_keys.dart';

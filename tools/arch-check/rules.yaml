@@ -23,16 +23,18 @@
 #               this field the member holds no native source at all
 
 # Rule 10 (brief M4-17): a library with this file name in any member (and its `lib/src/testing/`
-# folder) is test support, for example `package:sync_engine/testing.dart` (the fake server) and
+# folder) is test support, for example `package:fake_server/testing.dart` (the fake server) and
 # `package:design_system/testing.dart`; only the listed top-level folders may import or export
-# it, so it never reaches a production build. `members` are test support as a whole and may
-# import it from every folder: the harness of bothy_viz, an app that is never shipped and runs
-# the views on the fixture sources of `package:bothy_viz/testing.dart`.
+# it, so it never reaches a production build. `members` are test support as a whole: every
+# folder of theirs may import it, every library of theirs counts as a test library, and another
+# member lists them only under `dev_dependencies`, so their packages never count as part of an
+# app (the harness of bothy_viz, an app that is never shipped and runs the views on the fixture
+# sources of `package:bothy_viz/testing.dart`; the fake server, issue #1639).
 test_libraries:
   rule: 10
   library: testing.dart
   dirs: [test, integration_test]
-  members: [bothy_viz_harness]
+  members: [bothy_viz_harness, fake_server]
 
 members:
   - name: client
@@ -95,7 +97,17 @@ members:
   - name: sync_engine
     path: packages/sync_engine
     kind: dart
-    edges: [local_store, auth, api_client, domain]
+    # fake_server: the tests only (a dev dependency, rule 10).
+    edges: [local_store, auth, api_client, domain, fake_server]
+    forbidden:
+      - {rule: 1, uris: ["package:flutter/", "dart:ui"]}
+
+  # The fake server of the client tests (brief M4-17, issue #1639): the library imports domain;
+  # its own tests drive it with auth and api_client.
+  - name: fake_server
+    path: packages/fake_server
+    kind: dart
+    edges: [auth, api_client, domain]
     forbidden:
       - {rule: 1, uris: ["package:flutter/", "dart:ui"]}
 

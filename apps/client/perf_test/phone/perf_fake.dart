@@ -13,7 +13,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 
 /// The threads the measurement opens: the five open threads of the memory target of 15 19.
 const int openThreads = 5;

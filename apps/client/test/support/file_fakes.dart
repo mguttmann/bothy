@@ -15,10 +15,10 @@ import 'package:client/phone/compose/media_picker.dart';
 import 'package:client/sync/thread_ops.dart';
 import 'package:client/voice/recorder.dart';
 import 'package:domain/domain.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import 'fakes.dart';
 import 'other_device.dart';

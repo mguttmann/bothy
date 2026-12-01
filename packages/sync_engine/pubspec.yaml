@@ -30,14 +30,14 @@ dependencies:
   local_store:
     path: ../local_store
   web_socket_channel: ^3.0.3
-  # The fake server of `package:sync_engine/testing.dart` (brief M4-17), a separate library that
-  # only test folders import (tools/arch-check rule 10): SHA-256 for `ath` and JWK thumbprints,
-  # the ES256 check of DPoP proofs, and reading docs/api/openapi.yaml and asyncapi.yaml for the
-  # contract checks. The software P-256 signer of the tests (test/support/) uses the same two.
-  crypto: ^3.0.7
-  pointycastle: ^4.0.0
-  yaml: ^3.1.4
 
+# The tests only: the fake server `package:fake_server/testing.dart` (brief M4-17, its own
+# member since issue #1639), the software P-256 signer of test/support/ (crypto, pointycastle)
+# and the read of docs/api/asyncapi.yaml in test/catch_up/wire_coverage_test.dart (yaml).
 dev_dependencies:
+  crypto: ^3.0.7
+  fake_server: any
   lints: ^6.1.0
+  pointycastle: ^4.0.0
   test: ^1.31.1
+  yaml: ^3.1.4

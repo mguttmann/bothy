@@ -7,7 +7,7 @@
 
 import 'package:dio/dio.dart';
 import 'package:domain/domain.dart';
-import 'package:sync_engine/testing.dart';
+import 'package:fake_server/testing.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

@@ -2,7 +2,8 @@
 
 /// The app's outbox executors of the thread view that M4-15 does not have (brief M4-20 Scope;
 /// 04 13.2; 15 7.5): read position back, pins, Done and reopen, title, move, personal
-/// templates and the stop of a run, plus the draft write that reports `overwrote_newer`.
+/// templates and the stop of a run. The read state and draft writes have one executor each, in
+/// `sync_engine` (`PersonalOps`), which stores their answers itself (#1632).
 library;
 
 import 'package:api_client/api_client.dart' as wire show ReadState, Thread;
@@ -22,7 +23,6 @@ final class AppOpsStore {
     required this.storeThread,
     required this.storeReadState,
     required this.applyPin,
-    required this.storeDraftResult,
     this.readVersion,
   });
 
@@ -37,13 +37,9 @@ final class AppOpsStore {
   final Future<void> Function(MessageId message, {required bool pinned})
   applyPin;
 
-  /// Stores an API `DraftPutResult` as JSON and reports `overwrote_newer`
-  /// (`CatchUpListener.applyDraftPutResult`).
-  final Future<void> Function(Map<String, Object?> result) storeDraftResult;
-
   /// The version of the stored read state of a thread, or null; `markThreadUnread` takes it
-  /// when it is sent, so an own `putReadState` ahead of it in the thread's lane does not make
-  /// its `If-Match` stale (04 14).
+  /// when it is sent, so an own `putReadState` ahead of it in the read state lane of the
+  /// thread (`PersonalOps.readStateLane`) does not make its `If-Match` stale (04 14).
   final Future<ResourceVersion?> Function(ThreadId thread)? readVersion;
 
   /// The store of [engine] on [db].
@@ -54,7 +50,6 @@ final class AppOpsStore {
             db.personalDao.applyReadState(r, reset: reset),
         applyPin: (m, {required pinned}) =>
             db.messagesDao.applyPin(m, pinned: pinned),
-        storeDraftResult: (r) => engine().catchUp.applyDraftPutResult(r),
         readVersion: (t) async => (await db.personalDao.readState(t))?.version,
       );
 }
@@ -63,7 +58,7 @@ final class AppOpsStore {
 ///
 /// | Kind | Payload | Thread | Lane |
 /// |---|---|---|---|
-/// | `markThreadUnread` | `last_read_seq`; `If-Match` from the expected version | yes | thread |
+/// | `markThreadUnread` | `last_read_seq`; `If-Match` from the expected version | yes | `read:<thread>` |
 /// | `pinMessage`, `unpinMessage` | `message_id` | yes | thread |
 /// | `closeThread`, `reopenThread` | empty | yes | thread |
 /// | `setThreadTitle` | `title`; `If-Match` from the expected version | yes | thread |
@@ -72,8 +67,6 @@ final class AppOpsStore {
 /// | `cancelRun` | `run_id`, optional `reason` | no | `run:<id>` |
 /// | `retryRun` | `run_id` | no | `run:<id>` |
 /// | `retriggerMessage` | `message_id` | no | `message:<id>` |
-/// | `putThreadDraft` | `DraftPut` (replaces the executor of M4-15) | yes | thread |
-/// | `putReadState` | `ReadStatePut` (replaces the executor of M4-15) | yes | thread |
 ///
 /// Example: `AppMessageOps.register(executors, api, AppOpsStore.of(() => engine, db));`
 abstract final class AppMessageOps {
@@ -154,7 +147,7 @@ abstract final class AppMessageOps {
           await store.storeReadState(_readState(data), reset: true);
         }
         return OutboxResponse(status: response.statusCode, body: data);
-      })
+      }, lane: PersonalOps.readStateLane)
       ..register(pinMessage, (e, ctx) => _pin(messages, store, e, ctx, true))
       ..register(unpinMessage, (e, ctx) => _pin(messages, store, e, ctx, false))
       ..register(
@@ -248,45 +241,7 @@ abstract final class AppMessageOps {
         },
         lane: (e) =>
             'message:${lanePart(e, RetriggerMessagePayload._messageOf)}',
-      )
-      ..register(PersonalOps.putReadState, (e, ctx) async {
-        final response = await prefs.putReadState(
-          threadId: entryThread(e),
-          readStatePut: api.serializers.deserializeWith(
-            ReadStatePut.serializer,
-            decodePayload(e.payload),
-          )!,
-          extra: ctx.extra,
-        );
-        final data = response.data;
-        // The answer carries the new version at once; the echo may come later (04 14).
-        if (data != null) {
-          await store.storeReadState(_readState(data), reset: false);
-        }
-        return OutboxResponse(status: response.statusCode, body: data);
-      })
-      ..register(PersonalOps.putThreadDraft, (e, ctx) async {
-        final response = await prefs.putThreadDraft(
-          threadId: entryThread(e),
-          draftPut: api.serializers.deserializeWith(
-            DraftPut.serializer,
-            decodePayload(e.payload),
-          )!,
-          extra: ctx.extra,
-        );
-        final data = response.data;
-        if (data != null) {
-          final json = api.serializers.serializeWith(
-            DraftPutResult.serializer,
-            data,
-          );
-          // 04 14: the answer reports `overwrote_newer`; the app shows a notice.
-          if (json is Map) {
-            await store.storeDraftResult(json.cast<String, Object?>());
-          }
-        }
-        return OutboxResponse(status: response.statusCode, body: data);
-      });
+      );
   }
 
   static Future<OutboxResponse> _pin(

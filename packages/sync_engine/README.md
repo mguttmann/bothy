@@ -4,7 +4,8 @@ Gateway connection, catch-up, outbox, reconciliation, run documents and focus, w
 
 Status: the gateway connection with focus and typing (M4-13), catch-up and reconciliation
 (M4-14), the outbox (M4-15), the run documents of the live box (M4-16), the composition root
-`SyncEngine` and the fake server of the integration tests (M4-17) are built. Kind: pure Dart package, a member of the Dart
+`SyncEngine` (M4-17) are built; the fake server of the integration tests lives in
+[`packages/fake_server`](../fake_server/README.md). Kind: pure Dart package, a member of the Dart
 workspace at the repository root (`resolution: workspace`, `publish_to: none`).
 
 ## Dependencies
@@ -16,8 +17,8 @@ Further rules checked by `make arch`:
 
 - no import of `package:flutter/`, `dart:ui` (rule 1).
 - no native source (rule 4).
-- `package:sync_engine/testing.dart` and `lib/src/testing/` are reached only from `test/` and
-  `integration_test/` folders, also inside this package (rule 10).
+- the fake server `package:fake_server/testing.dart` is test support (rule 10): this package
+  lists `fake_server` only under `dev_dependencies` and imports it only from `test/`.
 
 ## Gateway connection (M4-13)
 
@@ -109,7 +110,7 @@ same limit after the visible ones) and
   `cursor = head_seq` and the epoch, the `active_threads` of the held channels included, so the
   sidebar lists the open threads without a list request per channel (R-SY-28, M4-40); after the
   commit each forum of the snapshot loads every page of its open posts in the background
-  (`listChannelThreads` with `state=open`, D-M4-46-5), since the sidebar lists every open post of
+  (`listChannelThreads` with `state=open`, D-M4-46-5, a stored follow-up read), since the sidebar lists every open post of
   a forum and `active_threads` carries only the unread, running and recently active ones; then goes
   `live` at once (no catch-up follows an `identify` without a cursor); with a cursor only what is
   not an event (counters, agent presence, feature flags, active run summaries) and the catch-up
@@ -154,7 +155,44 @@ same limit after the visible ones) and
   chain of background reads for good (`test/scenarios/read_deadline_test.dart`). Writes of the
   outbox and `getRun` have no deadline.
 - REST reads after a commit store nothing for a target removed meanwhile (the channel row must
-  exist and no removal of the channel, its space or the thread may have happened).
+  exist and no removal of the channel, its space or the thread may have happened). The guards
+  behind that rule (`SyncContext.removedTargets`, `deletedVersions`) change inside a page only
+  through `markRemoved`, `markVisible` and `setDeletedVersion`, which record their undo in the
+  page's `AfterCommit`: a page that rolls back reverts them with its rows. A snapshot that
+  replaces the mirror drops the deletion versions at once and the removed targets it does not
+  list behind every background read that started before it (`mirrorReplaced`,
+  `dropStaleGuards`), so a read already in flight still cannot store a target removed
+  meanwhile; the counted threads start again from every snapshot (AUD-PKG-Q18-client-sync-engine, #1633;
+  `test/catch_up/guard_rollback_test.dart`).
+- Follow-up reads are durable (AUD-PKG-Q18-client-sync-engine, #1502): the REST reads that
+  belong to a page or snapshot and run after its commit are stored in `pending_reads` of
+  `local_store` (kind, target, `seq`, arguments) in the transaction of the page and its cursor
+  (`recordFollowUp`, `follow_ups.dart`). The kinds: the structure of a target in
+  `access.changed` `added` or of an undone deletion, the view of a target in `changed`, a
+  truncated message (with `client_msg_id`), thread, channel, space, draft (`listMyDrafts`) or
+  instance event, `instance.updated`, and the newer drafts, read states per channel with unread
+  threads, instance information (with the flags of the snapshot), agent names and open forum
+  posts of a snapshot. Each runs after the commit as before, through the read retry of
+  `api_client`; it deletes its row when it stored its result or the server refused it for good
+  (`isFinalFollowUpError`: a `4xx` other than `401`, `408`, `429`, or an answer that cannot be
+  mapped, also a `2xx` whose body the generated client cannot deserialize), and only up to its
+  `seq`, so a read asked for again by a later event stays. Any other failure keeps the row; a
+  local database error (`SqliteException`) counts as passing and keeps it too, so a read that
+  fails on a broken database is tried once per session until the database is wiped or replaced; every row runs again when the next session goes live (after
+  `catchup.complete`, a `ready` at the head, a resync), also in a later process. A row is queued
+  once per process for its `seq`. A snapshot that replaces the mirror drops the rows of the old
+  one and stores its own (`test/catch_up/follow_up_reads_test.dart`). Not stored, because they
+  heal otherwise: the access load of a row learned by `*.created` (every `ready` from a cursor
+  queues it again, FIX-access-on-created), gap fills (`GapFiller.recover` on focus), the load of
+  an unknown thread (the next message of the thread, the thread view through `loadThread`), the
+  wake-ups of a thread (the thread view through `loadThreadWakes`) and the newest page of the
+  open threads after a resync (the thread view loads its page).
+- Bounds of what the listener holds in memory (AUD-PKG-Q18-client-sync-engine, #1634): the
+  events of one catch-up page (`client.sync.max_page_events`) and the frames that wait for a
+  resync snapshot (`client.sync.max_held_frames`). Above a bound the session ends with what it
+  held, nothing of it is applied, and the connection reconnects after the backoff of failed
+  commits, so the next session starts again from the stored cursor
+  (`test/catch_up/buffer_bounds_test.dart`).
 - `access.changed` stores `permission_version`; `removed` deletes the targets with
   `removeTargets` inside the page (rows, files, search entries, drafts; outbox entries stay),
   then deletes the file bytes through `FileCacheEraser` and emits `TargetsRemoved`; `added`
@@ -190,7 +228,9 @@ same limit after the visible ones) and
 Rule "version": `resource.version` must be greater than the stored version (the conditional
 upsert of `local_store`); "seq": no `resource.version`, applied in `seq` order with absolute
 values (04 9 item 3). A `truncated` durable event loads its message, thread, channel or space
-through the `Fetcher` instead.
+through the `Fetcher` instead, a truncated draft the person's drafts and a truncated instance
+event the instance information, as stored follow-up reads; a truncated `run.state_changed` has
+no read and is only logged (the snapshot of every `ready` brings the active runs).
 
 | Event type | Local tables | Rule |
 |---|---|---|
@@ -275,9 +315,15 @@ A refused `putReadState`, `putThreadDraft` or `deleteThreadDraft` without depend
 become `failed`: no view shows it, so the row is deleted and the refusal logged.
 
 - One worker per FIFO lane sends the oldest entry and the next only after the response (04 13.2
-  item 2). The lane is the thread, or the lane the executor names for writes outside a thread
-  (`setting:<key>`, `message:<id>`, the client's `upload:<channel id>`); lanes run in parallel, bounded only by the
-  HTTP client's connection limit. An entry goes no later than the oldest entry that waits for
+  item 2). The lane is the thread, or the lane the executor names (`setting:<key>`,
+  `message:<id>`, the client's `upload:<channel id>`, and `read:<thread>` for `putReadState` and
+  the app's `markThreadUnread`, so a read state write in backoff never holds back a message);
+  lanes run in parallel, bounded only by the HTTP client's connection limit. The draft writes
+  (`putThreadDraft`, `deleteThreadDraft`, the app's channel drafts; registered with
+  `endedByClearDraft`) stay in the lane of their thread or forum: storing a send with
+  `clear_draft` drops the ones ahead of it that wait (also one in backoff), one in flight is
+  dropped instead of retried when its answer asks for a retry, and a draft write that waits for
+  its next retry lets the other entries of its lane go first (#1632). An entry goes no later than the oldest entry that waits for
   it, also through other lanes, so a replacement at the end of a lane never waits behind its
   own dependent.
 - An entry with `depends_on` (a message after its uploads) waits until each of them is confirmed;
@@ -348,7 +394,9 @@ executors.register(
 
 Registered by this package: `MessageOps.register` (`createMessage`, `updateMessage`,
 `deleteMessage`, `addReaction`, `removeReaction`) and `PersonalOps.register` (`putReadState`,
-`putThreadDraft`, `deleteThreadDraft`, `putMySetting`, `deleteMySetting`). M4-21 adds the
+`putThreadDraft`, `deleteThreadDraft`, `putMySetting`, `deleteMySetting`); the engine passes a
+`PersonalWriteStore`, so the answer of `putReadState` and of `putThreadDraft` (with
+`overwrote_newer`) is stored at once, and the app registers no second executor for them. M4-21 adds the
 interactions and commands, M4-22 the uploads. An app registers its own writes with the
 `registerExecutors` argument of `SyncEngine.create` (M4-19: `putMySidebarSpace` and
 `createThread` of `apps/client/lib/sync/`; M4-51: `putMySidebarChannel`).
@@ -464,349 +512,11 @@ The app implements `LiveFrameSource` of `bothy_viz` over it (`apps/client/lib/vi
 
 ## Fake server for integration tests (M4-17)
 
-`package:sync_engine/testing.dart` is a separate library: the headless tests of this package and
-the app tests from M4-18 on share one fake of the server (D-W-114). Start one per test:
-
-```dart
-final server = await FakeServer.start(
-  options: const FakeServerOptions(
-    timings: GatewayTimings(runPatchCoalesce: Duration(milliseconds: 40)),
-  ),
-);
-final world = WorldSeed.standard(server.world); // Alex, Sam and the agent Robin
-// point the client at server.baseUri (http://127.0.0.1:<port>, test builds only)
-server.faults.dropResponseAfterCommit('createMessage');
-// ... drive the client ...
-expect(server.violations, isEmpty);
-await server.stop();
-```
-
-It binds `127.0.0.1` with port 0, serves REST under `/api/v1/` and the gateway at
-`/api/v1/gateway`, and holds no global state.
-
-### World
-
-`FakeWorld` keeps the instance and its sync epoch, people and agents, devices, sessions and
-pairings, spaces, channels with the level of each principal, threads, messages with
-`thread_seq`, the event log with a global `seq`, read states, drafts, settings and run
-documents. Every write appends the events of 05 section 6 with a new `seq` and pushes them to
-the connections that may see them. A message raises the `version` of its thread as the server
-does (03 6.2) and writes no thread event, so a client's stored thread is behind after it;
-`setThreadTitle` accepts an `If-Match` from the last title change on (`titleVersions`, 06 8
-item 2, FIX-TITLE-EDIT-412). Test controls: `addPerson`, `addSpace`, `addChannel`,
-`addThread`, `createMessage` (as any author), `setAccess` (writes `access.changed` as 04 8.2),
-`approveDevice`, `expirePendingDevice`, `rejectPendingDevice`, `expirePairing`,
-`revokeSession`, `revokeDevice`, `dropEventsUpTo` (retention), `changeEpoch`, `createRun`,
-`setRunState`, `patchRun`, and the values `catchupPageSize`, `cursorAdvanceEvery` and
-`catchupMaxEvents`. `WorldSeed.standard` builds the space "Team" with the channels `general`,
-`support` and `private` (only Sam) and one thread each.
-
-### Operations
-
-`getDiscovery`, `loginWithPassword` (password and TOTP), `beginPairing`, `completePairing`,
-`approvePairing`, `getDevice`, `approveDevice`, `refreshToken`, `logout`, `getMe`,
-`getInstance`, `getSnapshot`, `listEvents`, `listSpaces`, `getSpace`, `listSpaceChannels`,
-`getChannel`, `listChannelThreads`, `getThread`, `listThreadMessages`, `getMessage`,
-`createMessage` (04 5.1 replay and `422 idempotency_key_reuse`), `updateMessage` (`If-Match`,
-`412 version_conflict` with `current`, `410 message_deleted`), `deleteMessage` (idempotent
-`204`), `addReaction`, `removeReaction`, `putReadState` (forward only, `400 validation_failed`
-outside the messages of the thread, no event without a change; 04 14), `putThreadDraft` (an
-empty draft deletes the stored one with `draft.deleted`),
-`deleteThreadDraft`, `listMyReadStates`, `listMyDrafts`, `listMySettings`, `putMySetting`,
-`deleteMySetting`, `getRun`, `cancelRun`, `retryRun` (09 5.7), `listThreadWakes`,
-`cancelRunWake`, `setChannelAutonomousRuns` (AR-08); since M4-19 also `getMySidebar`,
-`putMySidebarSpace` (the `fracindex` check of the server: a `sort_key` outside the fractional
-index is `400 validation_failed` at `/sort_key`; since M4-51 with `channel_order`, a repeated
-ID is `400 validation_failed` with `duplicate`), `putMySidebarChannel` (M4-51: the own thread
-order of a visible channel, `sidebar_channel.updated`, a repeated ID `duplicate` at
-`/thread_order`; PROJ-ARCHIVE: `hidden` sets or clears `hidden_at`; FEAT-PIN-CHANNELS: `pinned`
-sets or clears `pinned_at` and `pinned_threads` replaces the pinned posts (a repeated ID
-`duplicate` at `/pinned_threads`); an absent member keeps the stored value, a write that changes nothing gives no new version and no event; `getMySidebar` lists
-the rows under `channels`), `listForumTags`, `createThread` (forum posts
-only; without `first_message` `400 validation_failed` at `/first_message` with the reason
-`required_for_forum_post`), `getBrandingLogo` (bytes of
-`world.logo`, else `404`) and `listChannelThreads` with `state`, `tag_id`, `sort`, `limit` and
-an offset cursor; and from M4-25 in `rest/self_handlers.dart` `listMyDevices`, `revokeDevice`,
-`listMySessions` (with `current`), `revokeSession`, `updateMyProfile`, `createStepUpChallenge`
-and `completeStepUpWithDeviceKey`; from M4-26 in `rest/admin_handlers.dart` the administration
-of people (`listUsers` with `q` and `status`, `createUser`, `getUser`, `updateUser`,
-`disableUser`, `enableUser`, `createEnrollmentCode`), their credentials (`getUserCredentials`,
-`unlinkIdentity`, `revokePasskey`), devices and sessions (`listUserDevices`,
-`listUserSessions`; `revokeSession` also for an owner), owners (`listOwners`, `addOwner`,
-`revokeOwner` with `409 last_owner`) and groups (`listGroups` with `member_id`, `createGroup`,
-`getGroup`, `updateGroup`, `deleteGroup`, `listGroupMembers`, `addGroupMember` with
-`expires_at`, `removeGroupMember`). These ask for the step-up through `ActionCatalog`: the
-`step_up` value of the operation's `x-authz-action` in `docs/spec/actions.yaml`
-(`server.stepUpOf(operationId)`, `server.actionOf(operationId)`); `createUser` and
-`createEnrollmentCode` answer a replay with `409 conflict` and `reason: one_time_secret`
-(06 7). The world has `disablePerson`, `addPasskey`, `addIdentity`, `groups`, `groupMembers`
-and `i1OnEnable` (people whose `enableUser` answers `409 i1_violation`). From M4-29
-`rest/audit_handlers.dart` serves `listAuditEvents` (the filters of the operation, newest first,
-an offset cursor), `exportAuditEvents` (NDJSON of the contiguous `seq` span of the range) and
-`verifyAuditChain` over `server.audit`, a `FakeAuditLog` whose rows a test adds with `add` and
-breaks with `tamper(seq)`; all three are owner actions with the catalogue's step-up. The world has `addForum`, `addForumTag`, `closeThread` and
-`putSidebar`; a new message in a closed thread reopens it (`thread.reopened`, 01 6.1). From
-M4-22 `rest/file_handlers.dart` serves the files of 12 over `FilesWorld` (`world_files.dart`):
-`createUpload` with the part plan of `world.fileSettings.partBytes` (`mode` `direct` or
-`presigned`; presigned parts go to `PUT /objectstore/<file_id>/<n>` without `Authorization`,
-recorded in `server.objectStorePuts`), `uploadPart` with the length and `Content-Digest` checks
-and `part_conflict`, `getUpload` with the confirmed parts, `completeUpload` with the SHA-256
-check and the scan, `abortUpload`, `getFile`, `downloadFile` and `downloadThumbnail` with the
-headers of 12 9.3 (`Repr-Digest`, one byte range), `createFileTicket` (a ticket download needs
-no DPoP and answers `404` for another file, variant or a revoked session),
-`getTranscript`, `requestTranscription` and `deleteFile`. `world.fileSettings` holds the
-faults: `abortAfterParts` (the next part answers `503 unavailable` once), `holdScan` (the file
-stays "being checked" and answers `409 file_not_ready` until `world.finishScan(id)`; as on
-the server, a clean image first gets a `file.updated` with `upload_state` `pending` and then one
-with `complete` and its thumbnails, and an attached file's event names the thread of its
-message, FIX-scan-state-stale), `scanResult` (`infected`: "blocked", `error`: "Check failed",
-both `409 file_blocked`), `wrongDigest` (a damaged
-`Repr-Digest`) and `transcriptionMode`. `world.addReadyFile` seeds a checked file,
-`world.setTranscript` reports a transcript, `world.limits` is what `getInstance` reports, and
-`createMessage` attaches `attachment_file_ids` by the rules of 12 10 (`409 conflict` with
-`file_not_attachable`); a voice message answers `409 file_not_ready` with `Retry-After` or `409
-file_blocked` until its file is ready, as the server does (12 8.1). Other
-writes of an operation that declares `Idempotency-Key` repeat their
-stored answer with `Idempotent-Replay: true` (04 5.2, 06 7): a key that is not a UUIDv7 is
-`400 validation_failed` (`#header/Idempotency-Key`), and only a `2xx` or a final error (`400`,
-`403`, `404`, `409`, `410`, `412`, `413`, `415`, `422`) is stored, as the server's stage does. Later tickets add operations with `server.handle(operationId,
-handler)` in their own `rest/` file (D-M4-17-2). Gateway: `hello`, `identify`, `resume`,
-`ready` with the snapshot, catch-up in pages with `cursor` frames, `catchup.complete`,
-`resync_required` for `epoch_changed`, `retention`, `too_far_behind` and `cursor_ahead`, live
-delivery by visibility at delivery time, `heartbeat_ack`, `reauth`, `focus` (with `error`
-`validation_failed` above `sync.max_focused_threads`; `background_thread_ids` get run documents
-and `run.updated` but no typing, both lists share the limit), `typing.started` to other focusing
-connections, coalesced `run.updated` with the whole document on focus, one connection per
-device (`4017`) and the close codes of 04 6.4 for the session checks.
-
-From M4-28 `rest/agent_handlers.dart` serves the agent administration of screen A5:
-`listAgents`, `getAgent` (the card of `FakeWorld.agentJson` with the warnings of 10 8; the fake
-counts `billing.mismatch_alert_after` as one heartbeat), `setAgentBillingMode` and `setCredentialHolder`
-(`If-Match`), `setAllAgentsBillingMode` (all or nothing, BR-08) and the agent tokens
-`listTokens`, `createToken` (secret of ADR 0061, shown once) and `revokeToken`. Tests build
-agents with `world.addAgent`, operators with `setSpaceOperator` and `setChannelOperator`, and
-reported values with `agentHeartbeat`; an agent added with `addPerson` alone gets the defaults.
-`FakeI1Guard` checks I1 (10 5.4) after every change of these handlers and of `createGrant`,
-`addGroupMember` and `addOwner`: a violation restores everything and answers `409 i1_violation`
-with `conflicts`; `resolve_i1` switches the listed agents to `organization` first, and all audit
-rows of the request share one `correlation_id` (10 11, BR-07). `previewGrant` reports a
-violation as `invariant_violations`. The trigger set is simplified: no thread operators, and a
-space's default operator serves all its channels.
-
-From M6-07 `rest/hint_handlers.dart` serves the read-only lists "Permission hints"
-(`listPermissionHints`) and "Expiring soon" (`listExpiringAccess`) of `access.hints.read`, a
-small model of the server's `internal/authz/app/hints.go` and `expiring.go` with the same order,
-scope (instance for owners, a space with `manage`) and labels; the world's
-`expiryReminderLead` is `authz.expiry_reminder_lead`. Simplified: no project bindings or dev
-environments (so `trigger_blocked` names only `sr2`), no apps (only agent tokens) and an offset
-as cursor.
-
-From M4-30 the world decides hints as 13 says, in `world_notify.dart`. Preferences are set
-directly with `setNotificationPref(userId, targetKind, targetId, level, mutedUntil:)` and
-`deleteNotificationPref` (setup steps without events). Since M4-33 `rest/notify_handlers.dart`
-serves `listMyNotificationPreferences` (pages of `api.page_size_default`, `searchSettings.listPageSizeDefault`, with an offset as cursor), `putNotificationPreference` and
-`deleteNotificationPreference` (`notification_pref.updated` per row, an equal write keeps the
-version, `409 conflict` with reason `target_archived`), the quiet hours operations (`world.quietHoursRules`, the
-complete list in `quiet_hours.updated`; stored, not evaluated) and `exportChannel` (NDJSON of the
-channel's messages in the range, read access, the capability `export` and the step-up of
-`export.channel`); a person's message in a thread with `kind = thread` follows it at `all`
-(13 3.2). `effectiveLevel(userId, threadId)` follows 13 3.1: the own
-preference for thread, channel and space, the channel's `default_notification_level`, `all` in a
-DM channel, the setting `notify.default_level`, then `world.userDefaultLevel`; a selected
-preference with `muted_until` in the future is `mute`. `notify(messageId)` picks the recipients of
-13 2 (active people who see the channel, never the author, nothing for `silent`, `import` or
-`system`) with the kinds `message`, `mention` and `dm`, and sends each hint as the ephemeral
-`notification.created` with the preview of the recipient's `notify.preview_mode` (or
-`world.defaultPreviewMode`; `excerpt` cut to `world.previewMaxChars`) only to the live gateway
-connections of the recipient's active devices (13 4.6). `world.notifications` records the hints,
-`world.notificationSkips` the refusals (`level`, `no_route`); `world.quietHours` lists the people
-inside quiet hours (no quiet hour rules), and `world.notifyOnMessages` makes `createMessage`
-decide for every new message (off by default). Simplified: no runs, no bundling, no pushes.
-
-The live statistics (M6-16): `stats.subscribe` and `stats.unsubscribe` on the gateway with the
-denials of 25 5.1 (`forbidden`, `not_found`, `feature_disabled` when
-`world.statsLiveEnabled` is off); the subscription lives in the gateway session, so `resume`
-restores it and `identify` starts without one (`FakeGatewayConnection.statsSubscription`). The
-fake builds no frames: `gateway.sendStatsLive(frame)` sends one `stats.live` (for example a
-fixture of `bothy_viz`) with the scope of each subscription and returns how many connections it
-reached; `gateway.endStatsSubscriptions(person)` ends them with one `error` as a lost
-`stats.read` does. `getStatsLive`, `getStatsTimeline`, `getStatsSlo` and `getStatsBackends`
-answer the body stored in `world.stats` under their operation ID, else an empty one. `getStatsTimeline` refuses a range whose ends are not full minutes or that is longer than
-`world.statsTimelineMaxRange` with `400 validation_failed`, as the server does.
-
-### Faults
-
-`server.faults` is a `FaultPlan`, a queue of rules matched in order and fully deterministic
-(D-M4-17-3):
-
-| Fault | Effect |
-|---|---|
-| `onRequest(op, status:, code:, retryAfter:, times:)` | answers `409`, `410`, `412`, `429` (with `Retry-After`), `5xx` or any problem instead of the handler |
-| `rateLimit(ops, burst:, refill:, now:)` | one token bucket over the operations `ops`, as one rate-limit class of one principal: without a token `429 rate_limited` with `Retry-After` in whole seconds, at least 1; `limited` counts the refusals |
-| `dropResponseAfterCommit(op)` | stores the write and appends its events, then closes the connection before the response (04 16.2) |
-| `delay(duration, operationId:)` | holds the response after the handler ran |
-| `closeGateway(code, reason:, after:)` | closes every gateway connection with any code |
-| `duplicateNextDispatch()` | sends the next `dispatch` twice |
-| `resyncRequired(reason)` | answers the next catch-up with `resync_required` |
-| `revoke(deviceId:)` | closes the device's connections with `4012` and revokes its sessions |
-| `holdDispatches()`, `releaseDispatches()` | holds live delivery, as a slow gateway does |
-
-`server.disconnect(deviceId:)` ends connections without a close code (a lost network).
-
-### Checks
-
-DPoP (08 7.3): ES256 signature with the header `jwk`, `typ`, `htm`, `htu` (the fake's origin
-plus the path; the gateway's `http` form), `ath`, `iat`, `jti` reuse and the bound key; a
-missing or stale nonce answers `401 use_dpop_nonce` with `DPoP-Nonce`, any other failure
-`401 invalid_dpop_proof`; the gateway closes with `4004`. Contract (D-M4-17-4): every request
-body is validated against `docs/api/openapi.yaml` (a violation answers
-`400 validation_failed` with the pointer), every response and every frame the fake sends
-against `openapi.yaml` and `asyncapi.yaml`, every client frame too (a violation closes with
-`4002`); all of them land in `server.violations`. The validator (`ContractSchemas`) reads the
-documents once per isolate, walking up from the working directory. Where no `docs/api/` is
-above it (the app under test in the macOS app sandbox, M4-18), it uses the copy compiled into
-`lib/src/testing/contract_documents.g.dart`; `make contract-documents` writes it and
-`make codegen-check` fails when it differs from `docs/api/` (D-M4-18-17).
-
-### Scenarios
-
-`scenarios.dart` holds the flows of 04 16 as functions over a `ScenarioClient`:
-`scenarioSendOnline` (16.1), `scenarioSendOffline` (16.2), `scenarioCatchUp` and
-`scenarioResync` (16.3), `scenarioAccessRemoval` (16.4), `scenarioAgentRun` (16.5, with a
-`ScriptedAgent` whose steps come from an `AgentScript`). `test/scenarios/` runs them over
-`SyncEngine`; M4-18 implements `ScenarioClient` over the app (D-M4-17-5).
-
-### Conformance with the real server
-
-The fake copies rules of the server by hand. A rule with a scenario file in
-`test/fixtures/conformance/` is held equal to the real server
-(docs/decisions.d/AUD-pkg-sync-engine-01.md):
-
-- A file names the requests of one rule (`as`: `alex` or `sam`, method, path below `/api/v1`,
-  body), for each observed step the JSON Pointers into the answer to record (`observe.body`),
-  the event types of the rule (`events`) and the pointers into their envelopes
-  (`event_fields`). A step without `observe` prepares the world and must answer `2xx`.
-  Placeholders: `{alex}`, `{sam}`, `{space}`, `{channel}`, `{thread}` for the IDs of the world
-  (both people with `write` on one text channel and a thread of it) and `{uuid:<name>}` for a
-  UUID that is new in every run and the same for every use of the name.
-- `expect` of a step is what the real server showed: the status, the problem code with its
-  field errors, the picked members and the events of the rule's types the step appended, in
-  order. `TestFakeConformance` of `services/server/test/fakeconformance` records it from the
-  server of the tree and fails when the server answers differently
-  ([README](../../services/server/test/fakeconformance/README.md)).
-- `test/fake_server/conformance_test.dart` sends the same requests to the fake and fails with
-  the steps in which the fake differs.
-
-A new rule, or a rule of the fake that is changed: write the scenario file without `expect`,
-record it with `go test -tags contract_validate ./test/fakeconformance/ -update-conformance` in
-`services/server`, then
-make the fake pass. Held today: `read_state_advance` (`putReadState`, R-SY-13) and
-`thread_draft_put` (`putThreadDraft`). Every other rule below is a copy no test compares with
-the server; the form covers REST requests and durable events, not gateway frames.
-
-### What the fake simplifies
-
-- Permissions: visibility, the level per channel, the `manage` capability
-  (`grantCapability`) and the grants and groups of the administration handlers; no scopes;
-  no rate limits unless injected. Administration: an owner may do everything, anybody
-  else gets `403 forbidden` with `owner_only` outside the own person; lists have no paging;
-  members do not expire by time. Step-up (M4-25): `approveDevice`, `approvePairing`
-  and `revokeDevice` answer `401 step_up_required` until the session confirmed with its
-  `step_up` key (`createStepUpChallenge`, `completeStepUpWithDeviceKey`, ES256 signature over
-  `challenge` and `sid`) within five minutes; a pairing code without an open pairing ends that
-  confirmation; no failure counting (`auth.step_up_fail_limit`). A `401` is never stored as the
-  answer of an `Idempotency-Key`, so the repeat after a step-up runs the operation.
-- Identity: a fixed TOTP code per person; a password login gives an active device unless the
-  person has `newDevicesPending`; access tokens are unsigned JWS-shaped strings the fake
-  recognizes by value; nonces are counters (current and previous accepted) instead of HMAC
-  windows; only `ES256` proofs; no refresh token reuse detection beyond rejecting unknown
-  tokens with `401 session_revoked`.
-- Gateway: no heartbeat timeout (`4009`), no `reauth_required`, no `identify` timeout, no
-  outbound queue limit (`4014`); catch-up runs synchronously, so no live event interleaves.
-- Deletion (`world_deletion.dart`, `rest/deletion_handlers.dart`, 01 6.18): `deleteSpace`
-  (an owner), `deleteChannel` (`manage`; `trash_project_folder` needs a project binding, an
-  owner and an ok `world.projectFolders[channel]['trash_check']`, and sets `trash_state`
-  `requested`) and `deleteThread` (`write` and creator or `manage`; not a main thread, not in an
-  archived or read only channel) with their restores and `get*Deletion`; the step-up follows the
-  action catalogue. Deleted items leave the lists and the snapshot, a deleted thread answers
-  `404`, and the restore after `world.deleteUndoWindow` answers `409 conflict` with reason `undo_window_passed`.
-  Simplified: no purge after the window, no `access.changed` for the rights change, no run
-  cancellation, no runner hand-off of the folder.
-- Events: `agent.invocation` and the agent consumer side are not modelled; `device.pending` is
-  not written (the fake has no event for a pending device); `typing.stop` has no effect.
-- Contract check: only the JSON bodies of requests and responses and the gateway frames are
-  validated; path, query and header parameters, the problem code per status
-  (`x-problem-codes`) and the terminal stream frames are not. A handler that throws anything
-  but a `FakeProblem` answers `500 internal_error` and adds a line to `violations`.
-- `cancelRun` ends the run at once with `cancelled`.
-- Wake-ups (AR-08, `world_wakes.dart`, `rest/wake_handlers.dart`; 09 5.8): `listThreadWakes`
-  (every wake-up of a thread the caller sees, newest first, one page), `cancelRunWake` (the
-  wake-up's person or `manage`; an ended one answers itself) and `setChannelAutonomousRuns`
-  (`manage`, `If-Match`, `409 conflict` `dm_channel`). A test makes wake-ups with
-  `world.addWake`, ends them with `endWake` (the note of 09 5.8.4 with origin `system` and the
-  text of `domain.WakeNoteText`), fires them with `fireWake` (a wake run with
-  `triggering_wake_id`), posts a cap note with `autonomyNote` and removes the switch of every
-  channel with `withoutAutonomousRunsSwitch` (a server before stage AR); each change appends
-  `run.wake_changed`. Not modelled: the job `runs.wake_due`, the checks of 5.8.3, the caps and
-  agent callers.
-- `retryRun` knows no thread operator rule (09 3.4 step 4a); `operator_not_in_channel` is scripted
-  with `faults.onRequest`.
-- Computer use (CU-07, `rest/computer_handlers.dart`, `world_terminal.dart`):
-  `listComputerSessions`, `stopComputerSession` and `disableComputerDevice` for owners only
-  (`403 forbidden` with `reason` `owner_only` otherwise); `getHost` and `listHosts` add `computer`, `computer_listed` and
-  `computer_disabled_generation` for owners, `host.updated` never; tests open a session with
-  `FakeWorld.openComputerSession` and report the helper with `reportComputer`. The engine turns
-  `computer_session.changed` into `ComputerSessionChanged` on the host event hub, without a
-  table.
-- Terminal (M4-36, `rest/terminal_handlers.dart`, `terminal_stream_fake.dart`,
-  `world_terminal.dart`): `listTerminalSessions`, `getTerminalSession`, `openTerminalSession`
-  (a grant `terminal`, the assignee, an own session user the host reports, a known profile and
-  for `claude` an index into the own working directories, a connected host, a fresh step-up that
-  the opening consumes), `attachTerminalSession` (a fresh step-up except from the same device
-  and login session within `world.terminal.quickReattachWindow`; an attach from another device
-  closes the open stream with `4103`) and `closeTerminalSession`. The stream endpoint
-  `/api/v1/terminal/sessions/<id>/stream` sends `terminal.hello` with the DPoP nonce, checks
-  `identify` (token, proof with the HTTPS form of the stream URL, the device of the session) and
-  relays the binary messages to `world.terminal.hostLink` (`FakeTerminalHostLink`, the app's
-  tests connect the `FakeHost` of `terminal_ui/testing.dart`); without a link it closes with
-  `4102`. A revoked grant appends `access.changed` with the host in `removed` and ends the
-  person's sessions there with `4100` and `access_revoked`; `addTerminalHost`, `hostUpdated`,
-  `setHostConnected` and `world.terminal.closeStream` build the hosts and give the events and
-  close codes on demand. Simplified: no limits per host, no idle or maximum duration, tokens are
-  plain strings that only the in-process host checks.
-- Search (M4-23, `rest/search_handlers.dart`): `search` matches every word of `q` as a word
-  prefix, case-insensitive, in message texts, thread titles, file names and transcripts (a
-  transcript match is a file hit; a file hit carries the attached form of the file without
-  `scope_channel_id` and names `thread_id` and `message_id` of the message it is attached to,
-  as the server does); the score is the number of matched words, ties newest first;
-  the agent filter uses the thread's operator, else the channel's; the cursor is base64url JSON
-  with a hash of person, query, type, sort and filters. `searchThreadTitles`, `listMyMentions`,
-  `listActiveRuns` and `listRunHistory` (finished runs, newest end first, with the filters
-  `space_id`, `agent_id` and `state`) follow the API with visibility only. The limits (`queryMaxChars`,
-  `maxCandidates`, `prefixMinChars`, page sizes) lie in `world.searchSettings`, so a test can
-  lower them.
-- Agent interface (M4-21, `rest/agent_ui_handlers.dart`, `world_agents.dart`):
-  `createInteraction` checks visibility, the level `trigger`, the state and expiry,
-  `required_capability` and `restricted_to` (owners pass) and applies the single-use rule, but
-  delivers nothing to the agent; `listChannelCommands` lists the commands of agents that see the
-  channel (no guest rule, no app commands), the operator's first; `autocompleteCommand` answers
-  from the suggestion function a test registers; `invokeCommand` records the invocation;
-  `listThreadRuns`, `getThreadCosts` (no tokens), `listAgentSessions`, `resetAgentSession` and
-  `bindAgentSession` follow the API with visibility and the level `trigger`. `ScriptedAgent`
-  posts cards, waits for an interaction or a gate of the test, and writes the live box anchor
-  with `anchors: true`; `world.resolveMentions` resolves `@handle` tokens like the server.
-- Snapshot: `unread_threads` and the read state's `mention_count` are computed (messages of
-  others after the read position, not deleted); `sidebar` and `sidebar_channels` (M4-51) hold the
-  person's rows of the visible spaces and channels; the agent presence (`agents`) is always
-  empty. `active_threads` holds per visible channel the open threads of kind `thread` with
-  an active run or unread, then the newest others up to 20 (`snapshotThreadsPerChannel`; no
-  activity window). Every channel carries `project_bound`; `setProjectBound` creates or deletes a
-  binding as the server does: the flag, a higher `version` and `channel.updated` (R-DM-54).
-  `createSpace` and `createChannel` (`world_structure.dart`) create a space or channel with
-  `space.created` and `channel.created` as the server does: the payload carries only the object,
-  no level and no capabilities, and the creator gets no `access.changed` (FIX-access-on-created).
-  `requestsOf(operationId)` counts the REST requests, for example `listChannelThreads` and
-  `getThread`.
+The fake server of the integration tests is its own member since issue #1639:
+[`packages/fake_server`](../fake_server/README.md), the library `package:fake_server/testing.dart`.
+This package lists it only under `dev_dependencies`; the headless tests in `test/scenarios/` run
+the flows of 04 16 over `SyncEngine` against it, and `test/catch_up/access_on_created_test.dart`
+and `test/snapshot_active_threads_test.dart` use its world.
 
 ## Layout
 
@@ -819,12 +529,10 @@ the server; the form covers REST requests and durable events, not gateway frames
 | `lib/src/outbox/` | `Outbox`, the sender, `classify`, the backoff, the executor registry and the operations (M4-15) |
 | `lib/src/engine.dart` | `SyncEngine`, `EngineFocus` (M4-17) |
 | `lib/src/stats/` | `StatsSubscription`, the `stats.live` subscription (M6-16) |
-| `lib/testing.dart`, `lib/src/testing/` | the fake server: world, gateway, REST with one handler file per group under `rest/`, DPoP check, faults, scripted agent, contract validator, seed, scenarios (M4-17) |
 | `test/connection/` | tests of the gateway connection, one per close code, with the fakes of `test/support/` |
 | `test/catch_up/` | tests of the catch-up on the connection fakes, an in-memory store and recorded REST responses |
 | `test/outbox/` | tests of the outbox on an in-memory database with scripted executors, a fake clock and a seeded jitter |
 | `test/runs/` | tests of the run documents, fixtures of a document at versions 1 to 4 under `fixtures/` |
-| `test/fake_server/` | the fake's own tests: contract, DPoP, idempotency, faults, and `conformance_test.dart` over the scenario files of `test/fixtures/conformance/`, which the real server records |
 | `test/stats/` | the `stats.live` subscription on the connection fakes (M6-16) |
 | `test/scenarios/` | the scenarios of 04 16 and the wiring of `SyncEngine`, headless against the fake |
 | `test/` | tests, run by `make test` with coverage (`quality.coverage.dart_min_percent`) |

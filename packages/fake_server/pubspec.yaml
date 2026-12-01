@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+name: fake_server
+description: >-
+  The fake server of the client tests (gateway and REST in memory), test support only.
+version: 0.0.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.5
+  flutter: 3.47.7
+
+# `package:fake_server/testing.dart` (brief M4-17) is test support (tools/arch-check rule 10):
+# apps and packages list this member only under `dev_dependencies`, so the packages below never
+# count as part of an app (issue #1639). crypto: SHA-256 for `ath` and JWK thumbprints;
+# pointycastle: the ES256 check of DPoP proofs; yaml: reading docs/api/openapi.yaml,
+# asyncapi.yaml and docs/spec/actions.yaml for the contract checks; domain: the event catalogue and
+# the fractional index of the sidebar order.
+dependencies:
+  crypto: ^3.0.7
+  # A member of the workspace; pub resolves it to packages/domain (resolution: workspace).
+  domain: any
+  pointycastle: ^4.0.0
+  yaml: ^3.1.4
+
+# The fake's own tests drive it with the real `auth` session and the generated client of
+# `api_client` over HTTP (test/support.dart), the transport errors of dio and the built types
+# of the gateway models.
+dev_dependencies:
+  api_client:
+    path: ../api_client
+  auth:
+    path: ../auth
+  built_collection: ^5.1.2
+  built_value: ^8.13.0
+  dio: ^5.11.1
+  lints: ^6.1.0
+  test: ^1.31.1

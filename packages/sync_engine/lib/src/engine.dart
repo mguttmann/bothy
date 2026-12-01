@@ -42,6 +42,7 @@ import 'stats/stats_subscription.dart';
 import 'status_events.dart';
 import 'sync_events.dart';
 import 'typing_throttle.dart';
+import 'wire.dart' show readStateFromJson;
 
 /// The run states that end a run (04 11.3 item 6).
 const Set<String> _endStates = {'completed', 'failed', 'cancelled'};
@@ -100,7 +101,7 @@ final class SyncEngine {
   /// [baseUrl] is the server origin; the gateway is `wss://<host>/api/v1/gateway` (04 6.1).
   /// Only `https` is accepted: DPoP and the device binding assume a protected transport
   /// (15 8); [allowPlainHttpForTests] admits `http` (gateway `ws`) for the fake server of
-  /// `package:sync_engine/testing.dart` and the app's test entry point, never a production
+  /// `package:fake_server/testing.dart` and the app's test entry point, never a production
   /// build (D-M4-17-6). The REST client is the one of [auth] (`AuthSession.api`, built with
   /// its interceptors). [store] is the local database; [ticker] paces the run documents;
   /// [config] the client values of D-W-115; [client] names platform and version for
@@ -144,10 +145,20 @@ final class SyncEngine {
     final rnd = random ?? SystemRandomSource();
     final api = auth.api;
     final executors = OutboxExecutors();
-    MessageOps.register(executors, api);
-    PersonalOps.register(executors, api);
-    registerExecutors?.call(executors, api);
     late final CatchUpListener catchUp;
+    MessageOps.register(executors, api);
+    // The one executor of each personal write; it stores the answer here (#1632).
+    PersonalOps.register(
+      executors,
+      api,
+      store: PersonalWriteStore(
+        readState: (json) async {
+          await store.personalDao.applyReadState(readStateFromJson(json));
+        },
+        draftResult: (json) => catchUp.applyDraftPutResult(json),
+      ),
+    );
+    registerExecutors?.call(executors, api);
     final outbox = Outbox(
       db: store,
       executors: executors,

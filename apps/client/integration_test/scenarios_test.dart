@@ -3,9 +3,9 @@
 // The five scenarios of 04 16 (M4-17) through the engine providers of the running app
 // (brief M4-18 Design note 9).
 
+import 'package:fake_server/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../test/support/app_scenario_client.dart';
 import '../test/support/fakes.dart';

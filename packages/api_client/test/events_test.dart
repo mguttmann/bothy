@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Tolerant decoding of single gateway dispatch envelopes and of event pages fetched through the
-// client (brief M4-02 Design note 6; 04 2.2 and 7.4).
+// Tolerant decoding of single gateway dispatch envelopes (brief M4-02 Design note 6; 04 2.2).
 
 import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:api_client/api_client.dart';
 import 'package:test/test.dart';
-
-import 'support/fake_adapter.dart';
 
 Map<String, Object?> fixture(String name) =>
     jsonDecode(io.File('test/fixtures/g5/$name').readAsStringSync())
@@ -89,46 +86,5 @@ void main() {
       () => EventsPageDecoder.decodeEnvelope({...firstEvent()}..remove('type')),
       throwsFormatException,
     );
-    expect(
-      () => EventsPageDecoder.decode({
-        'events': 'x',
-        'next_cursor': 1,
-        'head_seq': 1,
-        'sync_epoch': 'e',
-      }),
-      throwsFormatException,
-    );
   });
-
-  test(
-    'fetchEvents reads a page with an unknown type through the client',
-    () async {
-      final adapter = FakeAdapter()
-        ..json(200, fixture('events_unknown_type.json'));
-      final client = fakeClient(adapter);
-
-      final page = await fetchEvents(
-        client,
-        after: 100,
-        epoch: 'e1',
-        limit: 50,
-      );
-
-      expect(page.events.map((e) => e.type), [
-        'message.created',
-        'future.happened',
-        'message.created',
-      ]);
-      expect(page.nextCursor, 103);
-      final request = adapter.requests.single.options;
-      expect(request.method, 'GET');
-      expect(request.uri.path, '/api/v1/events');
-      expect(request.uri.queryParameters, {
-        'after': '100',
-        'epoch': 'e1',
-        'limit': '50',
-      });
-      expect(request.headers['traceparent'], isNotNull);
-    },
-  );
 }

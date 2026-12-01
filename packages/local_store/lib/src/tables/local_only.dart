@@ -2,7 +2,8 @@
 
 /// Local-only tables (15 6.1): `outbox`, `sync_state`, `loaded_ranges`, `file_cache`,
 /// `share_inbox`, `forum_view_states`, `recent_targets`, `host_key_pins`, `channel_view_states`,
-/// `space_view_states`, `shell_view_state`, `thread_seen_states` and `search_rows`. Times are milliseconds since the epoch in UTC, so ordering and the
+/// `space_view_states`, `shell_view_state`, `thread_seen_states`, `search_rows` and
+/// `pending_reads`. Times are milliseconds since the epoch in UTC, so ordering and the
 /// cleanup compare plain integers.
 library;
 
@@ -388,4 +389,36 @@ class SearchRows extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// The REST reads that follow a committed page or snapshot of the sync engine and have not
+/// stored their result yet (version 19, AUD-PKG-Q18-client-sync-engine, #1502): the structure
+/// of a target the person gained, a truncated object, the instance information, the read
+/// states, drafts, open forum posts and agent names a snapshot names only by reference.
+///
+/// A row is written in the transaction of the page and its cursor, so the cursor never passes
+/// an event whose read is lost; the sync engine deletes it when the read stored its result or
+/// found its target gone, and reads every row again when the next session goes live. One row
+/// per read: [kind] names the read, [targetId] its object (empty for the instance and the
+/// drafts), [seq] the highest global `seq` that asked for it.
+@DataClassName('PendingReadRow')
+class PendingReads extends Table {
+  @override
+  String get tableName => 'pending_reads';
+
+  /// The read, for example `channel.structure` or `message`.
+  TextColumn get kind => text()();
+
+  /// The object of the read; empty when the read has none.
+  TextColumn get targetId => text()();
+
+  /// The highest global `seq` (of an event, or the `head_seq` of a snapshot) that asked for
+  /// the read.
+  IntColumn get seq => integer()();
+
+  /// Arguments of the read as JSON text, or null.
+  TextColumn get args => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {kind, targetId};
 }

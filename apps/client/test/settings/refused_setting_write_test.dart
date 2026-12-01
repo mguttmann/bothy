@@ -17,13 +17,13 @@ import 'package:client/settings/refused_writes_notice.dart';
 import 'package:client/settings/settings_providers.dart';
 import 'package:client/settings/settings_shell.dart';
 import 'package:dio/dio.dart';
+import 'package:fake_server/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:l10n/l10n.dart' show problemText;
 import 'package:local_store/local_store.dart' show OutboxState;
 import 'package:sync_engine/sync_engine.dart';
-import 'package:sync_engine/testing.dart';
 
 import '../support/fake_instance.dart';
 import '../support/fakes.dart';
@@ -84,7 +84,7 @@ void main() {
     /// The instance refuses the next write of [operation] for good.
     void refuseNext(String operation) => f.server.faults.onRequest(
       operation,
-      status: 422,
+      status: 400,
       code: 'validation_failed',
       reason: 'unknown_key',
     );
