@@ -74,7 +74,7 @@ raise `database.max_conns` of that process or lower the workers of the busiest q
 
 `Config.Maintenance` (`internal/wire.MaintenanceJobs` with `server.maintenance_mode = read_only`,
 02 12.2, ADR 0065 item 4) limits a working role: River fetches only from `Maintenance.Queues`
-(`delivery`, `maintenance`), registers only the periodic jobs of `Maintenance.Kinds` (none of
+(`delivery`, `push`, `maintenance`), registers only the periodic jobs of `Maintenance.Kinds` (none of
 them is periodic) and runs only those kinds, with `txn.WithWriteInMaintenance` on their context. A
 job of another kind that a fetched queue holds returns River's snooze for `Maintenance.Pause`
 (`server.maintenance_retry_after`), which keeps its attempts, so a restart without the mode runs

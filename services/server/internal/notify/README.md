@@ -1,6 +1,6 @@
 # Module `notify`
 
-Status: skeleton (M1-05), the decision per recipient as pure functions in `domain/` (M3-17), the notification levels and quiet hours with their tables, use cases, REST operations, archive cleanup and the reads of the push path (M3-18), and the push path (M3-19): the table `push_registrations` with its read port, the worker consumer `push`, the bundling window, the job `notify.push_send` with the provider port, automatic following, the badge and the badge sync, the APNs adapter `adapters/apns` (M3-20), the FCM adapter `adapters/fcm` with Fake-FCM (M3-21), the desktop hints over the gateway (M3-23), the shared presence of several nodes (M7-17), and the push registration, the preview endpoint and the deactivation of registrations (M3-22), and the push handoff measurement `perf/push_handoff` (M3-24; what of 13 section 9 is built is listed there).
+Status: skeleton (M1-05), the decision per recipient as pure functions in `domain/` (M3-17), the notification levels and quiet hours with their tables, use cases, REST operations, archive cleanup and the reads of the push path (M3-18), and the push path (M3-19): the table `push_registrations` with its read port, the worker consumer `push`, the bundling window, the job `notify.push_send` with the provider port, automatic following, the badge and the badge sync, the APNs adapter `adapters/apns` (M3-20), the FCM adapter `adapters/fcm` with Fake-FCM (M3-21), the desktop hints over the gateway (M3-23), the fallback push of urgent hints no client acknowledged (V3-NOTIFY-FALLBACK), the shared presence of several nodes (M7-17), and the push registration, the preview endpoint and the deactivation of registrations (M3-22), and the push handoff measurement `perf/push_handoff` (M3-24; what of 13 section 9 is built is listed there).
 The normative source is [docs/spec/02-architecture.md](../../../../docs/spec/02-architecture.md); if this file differs, the chapter applies.
 
 ## Purpose
@@ -221,7 +221,9 @@ D-M3-20-0 to D-M3-20-8 in [docs/decisions.d/M3-20.md](../../../../docs/decisions
 round and the flush job); both methods only insert jobs, so jobs and cursor commit together:
 
 - `Gateway`: one job `notify.gateway_send` per hint and recipient, inserted unique (the other
-  connected devices of the same hint add nothing).
+  connected devices of the same hint add nothing). It carries `Hint.Fallback`, the registrations
+  of every device with a gateway route of a hint of a kind with a fallback push
+  (`domain.FallbackRegistrations`; empty with `notify.fallback_push_after` zero).
 - `Delayed`: one `notify.push_send` per registration of the route, scheduled at the end of
   `notify.mobile_delay_when_desktop_active` with `DueAt` at the same time and `ReleaseSeq` =
   `Hint.MessageSeq`, the thread sequence of the message the hint points at.
@@ -235,10 +237,30 @@ the same function as the send step of `notify.push_send` decides (`mayDeliver`).
 any transaction: without a publisher in the process (role `worker`) the skip `no_registration`
 with one Warn line per process, otherwise `notification.created` once to the recipient (audience
 self; resource the thread, or the recipient for a hint without a thread). A connection that ended
-meanwhile gets nothing and no fallback push. The payload holds `nid`, `kind`, `thread_id`,
-`message_id`, `target_id`, `quiet` and `count`, and the preview fields of the recipient's
-`notify.preview_mode` from the preview builder of M3-22 (see "Preview fields of
-`notification.created`").
+meanwhile gets nothing; for a job with fallback registrations step 1 also inserts
+`notify.fallback_push` (see below). The payload holds `nid`, `kind`, `thread_id`,
+`message_id`, `target_id`, `quiet` and `count`, `ack_requested` when the job has a fallback push,
+and the preview fields of the recipient's `notify.preview_mode` from the preview builder of M3-22
+(see "Preview fields of `notification.created`").
+
+### Fallback push (V3-NOTIFY-FALLBACK, 13 4.7)
+
+The rule: a hint of `mention`, `dm`, `run_done`, `run_failed` or `input_needed` (`Kind.Fallback`)
+that went over the gateway becomes a push of the same `nid` to the registrations of the devices
+that had the gateway route, unless a client of the recipient acknowledged it within
+`notify.fallback_push_after`. Every other kind stays at most once on the gateway.
+
+- `notify.gateway_send` with fallback registrations inserts `notify.fallback_push` (unique per hint
+  and recipient) at now plus `notify.fallback_push_after`, in the unit of work of its checks, and
+  publishes the hint with `ack_requested`.
+- `Push.Acknowledge`, which the gateway calls for the op `notification.ack` of a hint the same
+  connection was offered, inserts the marker `notify.hint_ack` (unique per hint and recipient,
+  pending for `push.max_age`).
+- `Push.Fallback`, the job: older than `push.max_age` gives `expired`; a pending marker ends it
+  without a send; otherwise one `notify.push_send` per registration, due now, with the hint's
+  `nid`, kind, pointers, quiet flag, count and t0. The send checks everything again.
+
+Rulings: [docs/decisions.d/V3-NOTIFY-FALLBACK.md](../../../../docs/decisions.d/V3-NOTIFY-FALLBACK.md).
 
 ### Release check of delayed pushes
 
@@ -535,7 +557,8 @@ Only this module writes and reads these tables by SQL (03-data-model.md, princip
 
 - Durable: `notification_pref.updated`, `quiet_hours.updated`.
 - Ephemeral: `notification.created`.
-- WebSocket ops (client to server): none.
+- WebSocket ops (client to server): `notification.ack` (registered by this module, handled by the
+  gateway over `Push.Acknowledge`, 13 4.7).
 
 ## Background jobs
 
@@ -547,6 +570,8 @@ Only this module writes and reads these tables by SQL (03-data-model.md, princip
 | `notify.coalesce_flush` | consumer `push` | `delivery` |
 | `notify.badge_sync` | consumer `push` | `delivery` |
 | `notify.badge_sync_hold` | `notify.badge_sync` | `delivery` |
+| `notify.fallback_push` | `notify.gateway_send` with fallback registrations (V3-NOTIFY-FALLBACK) | `delivery` |
+| `notify.hint_ack` | the op `notification.ack` (marker, V3-NOTIFY-FALLBACK) | `delivery` |
 | `retention.security` (participant, M7-05) | periodic every `retention.job_interval` | `maintenance` |
 
 ## Notes for the build

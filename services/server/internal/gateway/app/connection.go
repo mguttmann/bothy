@@ -3,6 +3,7 @@
 package app
 
 import (
+	"slices"
 	gosync "sync"
 	"time"
 
@@ -36,6 +37,12 @@ type Connection struct {
 	handling int
 	// typing is the fan-out throttle of typing.start of this connection, created on first use.
 	typing *domain.TypingThrottle
+
+	// ackMu guards acks, the nids of the hints with ack_requested that this connection was
+	// offered and has not acknowledged yet, oldest first, at most maxPendingAcks (13 4.7). It is
+	// its own lock, because the hub records a hint while it holds the lock of its member.
+	ackMu gosync.Mutex
+	acks  []ids.ID
 
 	// The state of the metrics: readyAt is the time of the first ready or resumed (zero before),
 	// activeKind the kind counted in bothy.gateway.connections.active ("" when not counted),
@@ -151,4 +158,32 @@ func (c *Connection) typingThrottle(interval time.Duration) *domain.TypingThrott
 		c.typing = domain.NewTypingThrottle(interval)
 	}
 	return c.typing
+}
+
+// maxPendingAcks bounds the hints with ack_requested a connection remembers; the oldest goes
+// first. A client acknowledges on receipt, so only a client that never acknowledges reaches it,
+// and its hints become pushes anyway (13 4.7).
+const maxPendingAcks = 64
+
+// expectAck remembers that the hint nid with ack_requested was offered to this connection.
+func (c *Connection) expectAck(nid ids.ID) {
+	c.ackMu.Lock()
+	defer c.ackMu.Unlock()
+	if len(c.acks) == maxPendingAcks {
+		c.acks = slices.Delete(c.acks, 0, 1)
+	}
+	c.acks = append(c.acks, nid)
+}
+
+// takeAck reports whether the hint nid with ack_requested was offered to this connection and not
+// acknowledged yet, and forgets it.
+func (c *Connection) takeAck(nid ids.ID) bool {
+	c.ackMu.Lock()
+	defer c.ackMu.Unlock()
+	i := slices.Index(c.acks, nid)
+	if i < 0 {
+		return false
+	}
+	c.acks = slices.Delete(c.acks, i, i+1)
+	return true
 }

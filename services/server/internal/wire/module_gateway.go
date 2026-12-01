@@ -88,6 +88,7 @@ func (s *server) mountGateway(mux Mux, chain *httpserver.Chain, limiter *ratelim
 		Instance: instanceapp.NewState(instancepg.NewRepository(pool), a.UoW()), Threads: ch.Service, Consumers: ag.Consumers,
 		Presence: ag.Presence, Invocations: invocations, Autocomplete: answers, Runs: liveBoxRuns, Clock: s.deps.Clock, Log: log,
 		Cluster: cluster, ClusterSignals: s.gatewayPlan().Signals, Measure: s.measureRecorder(), Live: st.liveStream(),
+		HintAcks: hintAcks{s: s},
 	})
 	if err != nil {
 		return err

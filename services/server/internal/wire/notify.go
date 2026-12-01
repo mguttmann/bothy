@@ -96,7 +96,8 @@ func newNotifySubscribers(pool *pg.Pool) *notifyapp.Subscribers {
 
 // PushConfig binds the keys of the push path (notify.coalesce_window,
 // notify.mobile_delay_when_desktop_active, notify.default_admin_enabled,
-// notify.default_input_needed_breaks_quiet_hours, notify.badge_sync_min_interval, push.max_age,
+// notify.default_input_needed_breaks_quiet_hours, notify.badge_sync_min_interval,
+// notify.fallback_push_after (V3-NOTIFY-FALLBACK), push.max_age,
 // push.retry_base, push.retry_cap, push.max_concurrent_requests, push.max_consecutive_failures;
 // M3-19). The error names the key whose binding failed, never a value.
 func PushConfig(v *config.Values) (notifyapp.PushConfig, error) {

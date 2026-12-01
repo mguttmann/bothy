@@ -444,6 +444,7 @@ func TestConfigSchemaBuilds(t *testing.T) {
 		"notify.default_admin_enabled":                   {Kind: config.KindBool, Default: "true", Chapter: "13-push-notifications.md"},
 		"notify.default_input_needed_breaks_quiet_hours": {Kind: config.KindBool, Default: "false", Chapter: "13-push-notifications.md"},
 		"notify.badge_sync_min_interval":                 {Kind: config.KindDuration, Default: "60s", Min: "0s", Chapter: "13-push-notifications.md"},
+		"notify.fallback_push_after":                     {Kind: config.KindDuration, Default: "5s", Min: "0s", Max: "60s", Chapter: "13-push-notifications.md"},
 		"notify.default_preview_mode":                    {Kind: config.KindEnum, Default: "full", Enum: []string{"full", "names", "none"}, Chapter: "13-push-notifications.md"},
 		"notify.preview_max_chars":                       {Kind: config.KindInt, Default: "240", Min: "1", Max: "1000", Chapter: "13-push-notifications.md"},
 		"push.registration_field_max_bytes":              {Kind: config.KindInt, Default: "1024", Min: "64", Max: "2048", Chapter: "13-push-notifications.md"},

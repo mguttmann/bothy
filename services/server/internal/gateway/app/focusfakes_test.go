@@ -232,6 +232,8 @@ type fenv struct {
 	clk     *clock.Fake
 	limiter *fakeOpLimiter
 	support ids.ID
+	// acks records the acknowledgements of notification.ack (13 4.7).
+	acks *fakeHintAcks
 }
 
 // newFocusEnv returns the gateway with every op of M1-64 and M1-66 registered.
@@ -246,7 +248,7 @@ func newFocusEnv(t *testing.T) *fenv {
 func newFocusEnvOn(t *testing.T, w *focusWorld, cluster *app.Cluster) *fenv {
 	t.Helper()
 	e := &fenv{t: t, w: w, clk: clock.NewFake(t0), limiter: &fakeOpLimiter{denyReads: map[ids.ID]bool{}, denyTyping: map[ids.ID]bool{}},
-		support: ids.New()}
+		support: ids.New(), acks: &fakeHintAcks{}}
 	h, err := app.NewHub(app.HubConfig{QueueMax: 100, PageSize: 4, CursorEvery: 1000, RetryBase: time.Millisecond, RetryCap: time.Millisecond,
 		PayloadMax: 65536}, app.HubDeps{Authenticator: e.w, Authorizer: e.w, CatchUp: e.w, Clock: e.clk})
 	if err != nil {
@@ -267,7 +269,7 @@ func newFocusEnvOn(t *testing.T, w *focusWorld, cluster *app.Cluster) *fenv {
 		CatchUp: e.w, Epoch: staticEpoch{}, Delivery: h, Decoder: jsonDecoder{}, Alarm: &fakeAlarm{}, Clock: e.clk,
 		Threads: e.w, OpLimiter: e.limiter, Publisher: publisher, Cluster: signals,
 		Credentials: noCredentialLimit{}, Consumers: newTestEngine(t, h, e.clk), AgentLimiter: agentLimiter{},
-		Runs: &fakePatcher{}, Presence: &fakePresence{},
+		Runs: &fakePatcher{}, Presence: &fakePresence{}, HintAcks: e.acks,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -280,7 +282,7 @@ func newFocusEnvOn(t *testing.T, w *focusWorld, cluster *app.Cluster) *fenv {
 	for op, action := range map[string]authorize.Action{
 		"heartbeat": authorize.ActionGatewayConnect, "identify": authorize.ActionGatewayConnect, "reauth": authorize.ActionGatewayConnect,
 		"resume": authorize.ActionGatewayConnect, "focus": authorize.ActionGatewayFocus, "typing.start": authorize.ActionTypingStart,
-		"typing.stop": authorize.ActionTypingStart,
+		"typing.stop": authorize.ActionTypingStart, "notification.ack": authorize.ActionGatewayConnect,
 	} {
 		if err := gw.Register(op, action); err != nil {
 			t.Fatal(err)

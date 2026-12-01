@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -43,6 +44,8 @@ type hintPayload struct {
 	SenderDisplayName string `json:"sender_display_name,omitempty"`
 	Excerpt           string `json:"excerpt,omitempty"`
 	AttachmentCount   int    `json:"attachment_count,omitempty"`
+	// AckRequested asks the clients for notification.ack: the hint has a fallback push (13 4.7).
+	AckRequested bool `json:"ack_requested,omitempty"`
 }
 
 // GatewaySend is the use case of the job notify.gateway_send (13 4.6 point 1, 6.3; brief M3-23
@@ -57,15 +60,19 @@ type hintPayload struct {
 //     system message builds nothing and the event still goes out, and so does a message that
 //     does not lie in the thread of the job; no message.read, because the thread was just checked
 //     with push.deliver, and no image_url, because a fetch ticket needs a session);
+//     A job with fallback registrations (a hint of a fallback kind, 13 4.7) then inserts
+//     notify.fallback_push to them, due notify.fallback_push_after from now and unique per hint
+//     and recipient, and the event asks for an acknowledgement (ack_requested);
 //  2. outside any transaction: without a publisher in this process (role worker) the skip
 //     no_registration and one Warn line per process; otherwise notification.created with the
 //     recipient as audience, published once.
 //
 // Every skip counts bothy.push.skipped; a publish counts nothing new (the gateway records
 // bothy.delivery.duration when it writes the frame). A connection that ended meanwhile gets
-// nothing and no fallback push (at most once, 04 9 point 4). If the process dies after the
-// publish and before River completes the job, the same nid reaches the client twice; the client
-// replaces by thread (13 6.1).
+// nothing; a hint of a fallback kind becomes a push of the same nid when no client acknowledged
+// it by the deadline (13 4.7), every other kind is lost (at most once, 04 9 point 4). If the
+// process dies after the publish and before River completes the job, the same nid reaches the
+// client twice; the client replaces by thread (13 6.1).
 //
 // Errors: those of the reads of step 1, an invalid kind, and an error of PublishEphemeral (a
 // programming fault, so River retries and the alert on failed jobs shows it).
@@ -91,8 +98,10 @@ func (p *Push) GatewaySend(ctx context.Context, job GatewayJob) error {
 			return nil
 		}
 		info = ti
-		fields, err = p.hintPreview(ctx, job)
-		return err
+		if fields, err = p.hintPreview(ctx, job); err != nil {
+			return err
+		}
+		return p.scheduleFallback(ctx, job)
 	})
 	if err != nil {
 		return err
@@ -107,7 +116,26 @@ func (p *Push) GatewaySend(ctx context.Context, job GatewayJob) error {
 		p.d.Metrics.Skipped(ctx, skip)
 		return nil
 	}
-	return p.d.Publisher.PublishEphemeral(ctx, hintEvent(job, info, fields))
+	return p.d.Publisher.PublishEphemeral(ctx, hintEvent(job, info, fields, p.fallback(job)))
+}
+
+// fallback reports whether job has a fallback push (13 4.7): registrations and a deadline.
+func (p *Push) fallback(job GatewayJob) bool {
+	return len(job.Fallback) > 0 && p.cfg.FallbackPushAfter > 0
+}
+
+// scheduleFallback inserts notify.fallback_push of job, due notify.fallback_push_after from now,
+// when job has a fallback push; the insert is unique per hint and recipient, so a retried job
+// adds nothing.
+func (p *Push) scheduleFallback(ctx context.Context, job GatewayJob) error {
+	if !p.fallback(job) {
+		return nil
+	}
+	return p.d.Scheduler.Fallback(ctx, FallbackJob{
+		NotificationID: job.NotificationID, RecipientID: job.RecipientID, ThreadID: job.ThreadID, MessageID: job.MessageID,
+		TargetID: job.TargetID, Kind: job.Kind, Quiet: job.Quiet, Count: job.Count, DueAt: job.DueAt,
+		Registrations: slices.Clone(job.Fallback),
+	}, p.d.Clock.Now().Add(p.cfg.FallbackPushAfter))
 }
 
 // hintPreview builds the preview fields of a gateway hint (M3-22 design note 9 f) after the
@@ -127,18 +155,19 @@ const (
 	jobKindGatewaySend = "notify.gateway_send"
 )
 
-// hintEvent returns notification.created of job with the preview fields f (M3-23 design note 6,
+// hintEvent returns notification.created of job with the preview fields f and, with ack, the
+// request for an acknowledgement (13 4.7) (M3-23 design note 6,
 // M3-22 design note 9 f): no actor (a job without principal), the recipient as audience; a kind with a thread has the thread as resource and the
 // place of info as scope, a kind without one the recipient (user) as resource and an empty scope.
 // The envelope id and occurred_at are set by the gateway at publish.
-func hintEvent(job GatewayJob, info chat.ThreadInfo, f PreviewFields) eventlog.EphemeralEvent {
+func hintEvent(job GatewayJob, info chat.ThreadInfo, f PreviewFields, ack bool) eventlog.EphemeralEvent {
 	ev := eventlog.EphemeralEvent{
 		Type: string(authorize.EventNotificationCreated), SchemaVersion: hintSchemaVersion, Audience: job.RecipientID,
 		Payload: hintPayload{
 			NID: job.NotificationID, Kind: string(job.Kind), ThreadID: job.ThreadID, MessageID: job.MessageID,
 			TargetID: job.TargetID, Quiet: job.Quiet, Count: job.Count,
 			SpaceName: f.SpaceName, ChannelName: f.ChannelName, ThreadTitle: f.ThreadTitle, SenderDisplayName: f.SenderDisplayName,
-			Excerpt: f.Excerpt, AttachmentCount: f.AttachmentCount,
+			Excerpt: f.Excerpt, AttachmentCount: f.AttachmentCount, AckRequested: ack,
 		},
 	}
 	if job.Kind.HasThread() {

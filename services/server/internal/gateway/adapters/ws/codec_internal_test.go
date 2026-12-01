@@ -103,6 +103,7 @@ var frameSamples = map[string]frameSample{
 			"ref": "a"},
 		map[string]any{"run_id": sampleB, "base_version": 2, "ops": []any{map[string]any{"op": "add", "path": "/model", "value": "b"}},
 			"ref": "b"}},
+	"GatewayNotificationAck":  {rest.GatewayNotificationAck{}, map[string]any{"nid": sampleA}, map[string]any{"nid": sampleB}},
 	"GatewayStatsSubscribe":   {rest.GatewayStatsSubscribe{}, map[string]any{"space_id": sampleA}, map[string]any{"space_id": sampleB}},
 	"GatewayStatsUnsubscribe": {rest.GatewayStatsUnsubscribe{}, map[string]any{}, map[string]any{}},
 	"GatewayTyping":           {rest.GatewayTyping{}, map[string]any{"thread_id": sampleA}, map[string]any{"thread_id": sampleB}},

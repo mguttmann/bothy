@@ -52,6 +52,19 @@ func (k Kind) HasThread() bool { return k.Valid() && k != KindSecurity && k != K
 // run_failed, AR-04). Admin has no window at all, so it is not listed there and is not urgent.
 func (k Kind) Urgent() bool { return k.Valid() && k != KindMessage && k != KindAdmin }
 
+// Fallback reports whether a hint of this kind that goes over the gateway gets a fallback push
+// when no client of the recipient acknowledges it within notify.fallback_push_after (13 4.7,
+// docs/decisions.d/V3-NOTIFY-FALLBACK.md): the kinds a person must not miss, mention, dm,
+// run_done, run_failed and input_needed. Every other kind stays at most once on the gateway
+// (D-M3-23-3).
+func (k Kind) Fallback() bool {
+	switch k {
+	case KindMention, KindDM, KindRunDone, KindRunFailed, KindInputNeeded:
+		return true
+	}
+	return false
+}
+
 // Level is a notification level, the schema NotificationLevel and the column
 // notification_preferences.level of 03.
 type Level string

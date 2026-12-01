@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/OWNER/bothy/services/server/internal/notify/domain"
 )
@@ -31,10 +32,12 @@ func NewLiveRoutes(s Scheduler) LiveRoutes { return liveRoutes{s: s} }
 // unique, so the gateway routes of the other connected devices of the same hint add nothing. The
 // job publishes once with the recipient as audience, which reaches every live connection of that
 // person; at decision time those were the devices with a gateway route (M3-17 design note 8).
+// The job carries h.Fallback, the registrations of all those devices for the fallback push of
+// 13 4.7, so whichever route inserts it, the job is the same.
 func (l liveRoutes) Gateway(ctx context.Context, h Hint, _ domain.Route) error {
 	return l.s.Gateway(ctx, GatewayJob{
 		NotificationID: h.NotificationID, RecipientID: h.RecipientID, ThreadID: h.ThreadID, MessageID: h.MessageID,
-		TargetID: h.TargetID, Kind: h.Kind, Quiet: h.Quiet, Count: h.Count, DueAt: h.DueAt,
+		TargetID: h.TargetID, Kind: h.Kind, Quiet: h.Quiet, Count: h.Count, DueAt: h.DueAt, Fallback: slices.Clone(h.Fallback),
 	})
 }
 

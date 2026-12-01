@@ -34,8 +34,9 @@ type PresenceWriterConfig struct {
 	FlushInterval time.Duration
 	// TTL is cluster.presence_ttl: rows of any node older than it are deleted at a flush.
 	TTL time.Duration
-	// KickGap is the least time between two extra flushes after ended connections; zero means a
-	// quarter of FlushInterval. Ends within the gap are written by one flush when it has passed.
+	// KickGap is the least time between two extra flushes after ended or new connections; zero
+	// means a quarter of FlushInterval. Changes within the gap are written by one flush when it
+	// has passed.
 	KickGap time.Duration
 }
 
@@ -49,9 +50,11 @@ type PresenceWriterConfig struct {
 // it writes all its rows, so a row lost outside its knowledge (deleted by a node of an older
 // version during a rolling update) comes back within that bound. It deletes the nodes that stopped
 // refreshing with their rows; a clean shutdown deletes all its rows. A connection that ends starts one extra flush (Hub.OnConnectionGone), so a worker stops
-// routing hints to it without waiting for the interval (AUD-Q01/4): at once when the last extra
-// flush lies at least KickGap back, otherwise one flush when the gap has passed, so a burst of
-// ends costs at most one extra write per gap. A failed write is logged and counted and never blocks a connection: the hub is only read
+// routing hints to it without waiting for the interval (AUD-Q01/4), and so does a connection that
+// goes live (Hub.OnConnectionLive), so a worker routes a hint decided right after the connect to
+// it (V3-NOTIFY-FALLBACK): at once when the last extra flush lies at least KickGap back, otherwise
+// one flush when the gap has passed, so a burst of ends and connects costs at most one extra
+// write per gap. A failed write is logged and counted and never blocks a connection: the hub is only read
 // under its own short locks. It is safe for concurrent use.
 type PresenceWriter struct {
 	cfg     PresenceWriterConfig
@@ -100,9 +103,9 @@ func NewPresenceWriter(cfg PresenceWriterConfig, hub *Hub, store PresenceStore, 
 	return &PresenceWriter{cfg: cfg, hub: hub, store: store, clk: clk, log: log, metrics: metrics, kick: make(chan struct{}, 1)}, nil
 }
 
-// connectionGone asks the loop for one extra flush; it never blocks, and a request while one is
-// pending is the same request.
-func (w *PresenceWriter) connectionGone() {
+// presenceChanged asks the loop for one extra flush after a connection ended or went live; it
+// never blocks, and a request while one is pending is the same request.
+func (w *PresenceWriter) presenceChanged() {
 	select {
 	case w.kick <- struct{}{}:
 	default:
@@ -154,19 +157,20 @@ func (w *PresenceWriter) failed(ctx context.Context) {
 }
 
 // Start runs the flush every cluster.presence_flush_interval until Stop, the first one at once,
-// and one more each time a connection of the hub ends.
+// and one more each time a connection of the hub ends or goes live.
 func (w *PresenceWriter) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	w.mu.Lock()
 	w.cancel, w.done = cancel, done
 	w.mu.Unlock()
-	w.hub.OnConnectionGone(w.connectionGone)
+	w.hub.OnConnectionGone(w.presenceChanged)
+	w.hub.OnConnectionLive(w.presenceChanged)
 	go w.loop(ctx, done)
 }
 
 // loop is the goroutine of Start: a flush at once, then one per tick and the extra flushes of
-// ended connections, at most one per KickGap (the gap is measured on the monotonic clock of the
+// ended and new connections, at most one per KickGap (the gap is measured on the monotonic clock of the
 // ticker, like the interval).
 func (w *PresenceWriter) loop(ctx context.Context, done chan struct{}) {
 	defer close(done)
@@ -206,6 +210,7 @@ func (w *PresenceWriter) Stop(ctx context.Context) error {
 	cancel, done := w.cancel, w.done
 	w.mu.Unlock()
 	w.hub.OnConnectionGone(nil)
+	w.hub.OnConnectionLive(nil)
 	if cancel != nil {
 		cancel()
 		select {

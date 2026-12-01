@@ -141,6 +141,12 @@ func (d *Decoder) Decode(op string, raw json.RawMessage) (any, error) {
 		return app.Typing{ThreadID: ids.ID(f.ThreadId)}, nil
 	case "stats.subscribe", "stats.unsubscribe":
 		return decodeStats(op, raw)
+	case "notification.ack":
+		var f rest.GatewayNotificationAck
+		if err := strictUnmarshal(raw, &f); err != nil {
+			return nil, err
+		}
+		return app.NotificationAck{NID: ids.ID(f.Nid)}, nil
 	}
 	return nil, fmt.Errorf("gateway: no frame type for the op %q", op)
 }
