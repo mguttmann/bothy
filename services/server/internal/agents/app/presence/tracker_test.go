@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package presence_test
 
 import (
 	"bytes"
@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/reports"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/identity"
@@ -95,8 +96,8 @@ type fakeStore struct {
 	rows     map[ids.ID]domain.PresenceRow
 	lockRow  map[ids.ID]domain.PresenceRow // returned by LockPresenceRow instead of rows when set
 	gate     *gate                         // parks a heartbeat in one of its database calls
-	changes  []app.PresenceWrite
-	persists []app.PresenceWrite
+	changes  []presence.Write
+	persists []presence.Write
 	// folders are the stored reported_project_folders (nil: never reported) and folderWrites
 	// the lists written (M4-44).
 	folders      map[ids.ID][]string
@@ -184,7 +185,7 @@ func (s *fakeStore) ListLivePresence(context.Context) ([]domain.PresenceRow, err
 	return out, nil
 }
 
-func (s *fakeStore) WriteReportedChange(_ context.Context, w app.PresenceWrite) error {
+func (s *fakeStore) WriteReportedChange(_ context.Context, w presence.Write) error {
 	s.gate.wait("WriteReportedChange")
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -196,7 +197,7 @@ func (s *fakeStore) WriteReportedChange(_ context.Context, w app.PresenceWrite) 
 	return nil
 }
 
-func (s *fakeStore) PersistHeartbeat(_ context.Context, w app.PresenceWrite) (bool, error) {
+func (s *fakeStore) PersistHeartbeat(_ context.Context, w presence.Write) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.persists = append(s.persists, w)
@@ -357,7 +358,8 @@ func (r *fakeReadiness) count() int {
 // chat.
 type tracker struct {
 	t     *testing.T
-	tr    *app.Tracker
+	tr    *presence.Tracker
+	rp    *reports.Service
 	clk   *clock.Fake
 	tm    *fakeTimers
 	store *fakeStore
@@ -394,15 +396,28 @@ func newTracker(t *testing.T) *tracker {
 		rec: &fakeRecorder{}, pub: &fakePublisher{}, rd: &fakeReadiness{}, log: &lockedLog{}}
 	w.agent = actor.Actor{ID: ids.New(), Kind: actor.KindAgent, TokenID: ids.New()}
 	w.addAgent(w.agent.ID)
-	tr, err := app.NewTracker(app.PresenceConfig{PresenceTimeout: tTimeout, PersistInterval: tPersist, MismatchAlertAfter: tAlert,
-		HeartbeatInterval: tInterval}, app.PresenceDeps{Store: w.store, Principals: w.pr, UoW: runUoW{}, Authorizer: allowAgents{},
-		Audit: w.rec, Publisher: w.pub, Readiness: w.rd, Clock: clk, Timers: w.tm,
+	w.rp = w.reports(t, allowAgents{})
+	tr, err := presence.New(presence.Config{PresenceTimeout: tTimeout, PersistInterval: tPersist, MismatchAlertAfter: tAlert,
+		HeartbeatInterval: tInterval}, presence.Deps{Store: w.store, Principals: w.pr, UoW: runUoW{}, Authorizer: allowAgents{},
+		Audit: w.rec, Publisher: w.pub, Reports: w.rp, Clock: clk, Timers: w.tm,
 		Log: slog.New(slog.NewJSONHandler(w.log, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.tr = tr
 	return w
+}
+
+// reports returns the reports of a new process over the fakes of w with a, the readiness fake
+// bound (package reports, V3-74).
+func (w *tracker) reports(t *testing.T, a authorize.Authorizer) *reports.Service {
+	t.Helper()
+	rp, err := reports.New(reports.Config{PersistInterval: tPersist}, reports.Deps{Store: w.store, UoW: runUoW{}, Authorizer: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp.BindReadiness(w.rd)
+	return rp
 }
 
 // addAgent stores an active agent with the configured values organization and chat.
@@ -870,12 +885,12 @@ func TestPresenceNoTrackerCallWaitsForAHeartbeatInTheDatabase(t *testing.T) {
 
 // node returns a second tracker on the same store, clock, timers and directory as w, with its own
 // publisher: another api node of the same database (M7-17).
-func (w *tracker) node() (*app.Tracker, *fakePublisher) {
+func (w *tracker) node() (*presence.Tracker, *fakePublisher) {
 	w.t.Helper()
 	pub := &fakePublisher{}
-	tr, err := app.NewTracker(app.PresenceConfig{PresenceTimeout: tTimeout, PersistInterval: tPersist, MismatchAlertAfter: tAlert,
-		HeartbeatInterval: tInterval}, app.PresenceDeps{Store: w.store, Principals: w.pr, UoW: runUoW{}, Authorizer: allowAgents{},
-		Audit: w.rec, Publisher: pub, Readiness: w.rd, Clock: w.clk, Timers: w.tm})
+	tr, err := presence.New(presence.Config{PresenceTimeout: tTimeout, PersistInterval: tPersist, MismatchAlertAfter: tAlert,
+		HeartbeatInterval: tInterval}, presence.Deps{Store: w.store, Principals: w.pr, UoW: runUoW{}, Authorizer: allowAgents{},
+		Audit: w.rec, Publisher: pub, Reports: w.reports(w.t, allowAgents{}), Clock: w.clk, Timers: w.tm})
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -905,19 +920,19 @@ func TestPresenceAcrossNodes(t *testing.T) {
 	w := newTracker(t)
 	b, pubB := w.node()
 	ctx := context.Background()
-	for _, tr := range []*app.Tracker{w.tr, b} {
+	for _, tr := range []*presence.Tracker{w.tr, b} {
 		if err := tr.Start(ctx); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = tr.Stop(ctx) })
 	}
-	beatOn := func(tr *app.Tracker, body string) {
+	beatOn := func(tr *presence.Tracker, body string) {
 		t.Helper()
 		if _, err := tr.Heartbeat(actor.WithActor(ctx, w.agent), json.RawMessage(body)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	read := func(tr *app.Tracker) agents.PresenceStatus {
+	read := func(tr *presence.Tracker) agents.PresenceStatus {
 		t.Helper()
 		st, err := tr.Statuses(ctx, []ids.ID{w.agent.ID})
 		if err != nil || len(st) != 1 {
@@ -936,7 +951,7 @@ func TestPresenceAcrossNodes(t *testing.T) {
 		if n, m := offlines(w.pub), offlines(pubB); n != 0 || m != 0 {
 			t.Fatalf("offline announced while the agent heartbeats on b: %d by a, %d by b", n, m)
 		}
-		for name, tr := range map[string]*app.Tracker{"a": w.tr, "b": b} {
+		for name, tr := range map[string]*presence.Tracker{"a": w.tr, "b": b} {
 			if st := read(tr); st.State != agents.StateOnline {
 				t.Fatalf("node %s reads %s while the agent heartbeats on b", name, st.State)
 			}
@@ -949,7 +964,7 @@ func TestPresenceAcrossNodes(t *testing.T) {
 		t.Fatalf("b announced %d offline at its deadline", offlines(pubB))
 	}
 	w.tm.advance(tTimeout + tPersist)
-	for name, tr := range map[string]*app.Tracker{"a": w.tr, "b": b} {
+	for name, tr := range map[string]*presence.Tracker{"a": w.tr, "b": b} {
 		if st := read(tr); st.State != agents.StateOffline {
 			t.Fatalf("node %s reads %s after the agent stopped", name, st.State)
 		}

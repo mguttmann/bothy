@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package presence_test
 
 import (
 	"context"
@@ -42,7 +42,7 @@ func TestHeartbeat_RunWaitsAndSlots(t *testing.T) {
 	t.Parallel()
 	w := newTracker(t)
 	waits := &fakeRunWaits{}
-	w.tr.BindRunWaits(waits)
+	w.rp.BindRunWaits(waits)
 	run := ids.New()
 	st := w.beat(`{"state":"online","run_slots":{"used":2,"total":2}}`)
 	if st.RunSlots == nil || st.RunSlots.Used != 2 || st.RunSlots.Total != 2 {

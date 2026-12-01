@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/OWNER/bothy/services/server/api/rest"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
 	"github.com/OWNER/bothy/services/server/internal/audit/app"
 	"github.com/OWNER/bothy/services/server/internal/gateway/adapters/wstest"
 	"github.com/OWNER/bothy/services/server/internal/identity"
@@ -264,7 +264,7 @@ func TestStart_RestoreNotFinalized_NotReady(t *testing.T) {
 	// presenceStarts counts the starts of the presence tracker (M2-20), whose start rule and flush
 	// loop write the agents table: the lock holds them too (D-M7-04-7).
 	var presenceStarts atomic.Int32
-	gauges := func(func() []agentsapp.GaugeSample) error { presenceStarts.Add(1); return nil }
+	gauges := func(func() []agentspresence.GaugeSample) error { presenceStarts.Add(1); return nil }
 	for _, role := range []wire.Role{wire.RoleAPI, wire.RoleWorker, wire.RoleAll} {
 		p := start(t, role, serveEnv(t, db), wire.Deps{PresenceGauges: gauges})
 		internal := p.waitInternal(t)

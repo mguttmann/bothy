@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package presence
 
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
-	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -28,8 +26,9 @@ import (
 //  2. decode and validate (domain.DecodeHeartbeat): one validation_failed with every field error;
 //  3. read the configured and stored values, every heartbeat, so a value changed in another
 //     process counts at once;
-//  4. project readiness, only when the list changed since this process applied it, in its own
-//     unit of work through chat (D-M2-20-10);
+//  4. the reports of the runner (Deps.Reports, package reports): project readiness and the folder
+//     moves through chat, the project folders and the wait reasons of its queued runs, each only
+//     when its list changed since this process applied it (D-M2-20-10);
 //  5. a change of the reported mode or class: lock the row, compare again, store at once and
 //     audit agent.heartbeat in the same transaction (D-M2-20-3);
 //  6. update the entry (dirty unless step 5 wrote it), reassess, re-arm the deadline;
@@ -61,7 +60,7 @@ func (t *Tracker) Heartbeat(ctx context.Context, body json.RawMessage) (agents.P
 	}
 	e, err := t.lookup(ctx, a.ID)
 	if err != nil {
-		return agents.PresenceStatus{}, internal(err, "agents: the principal of a heartbeat")
+		return agents.PresenceStatus{}, kit.Internal(err, "agents: the principal of a heartbeat")
 	}
 	e.beat.Lock()
 	defer e.beat.Unlock()
@@ -74,16 +73,7 @@ func (t *Tracker) Heartbeat(ctx context.Context, body json.RawMessage) (agents.P
 	}
 	now := t.d.Clock.Now()
 	takeover := t.takeover(e, row, now)
-	if err := t.applyReadiness(ctx, e, report, now); err != nil {
-		return agents.PresenceStatus{}, err
-	}
-	if err := t.applyFolders(ctx, e, report); err != nil {
-		return agents.PresenceStatus{}, err
-	}
-	if err := t.applyWaits(ctx, e, report, now); err != nil {
-		return agents.PresenceStatus{}, err
-	}
-	trash, err := t.applyTrash(ctx, a.ID, report)
+	trash, err := t.d.Reports.Apply(ctx, a.ID, report, now)
 	if err != nil {
 		return agents.PresenceStatus{}, err
 	}
@@ -119,42 +109,6 @@ func (t *Tracker) Heartbeat(ctx context.Context, body json.RawMessage) (agents.P
 	return st, nil
 }
 
-// applyTrash hands the folder move outcomes of r to chat, which stores each once and audits it
-// as channel.project.trash (09 18.15, D-DEL-11), and returns the moves the runner still owes for
-// HeartbeatAck.project_trash. Any error of the port fails the heartbeat with internal_error.
-func (t *Tracker) applyTrash(ctx context.Context, agentID ids.ID, r domain.Report) ([]agents.ProjectTrashRequest, error) {
-	_, port := t.bound()
-	if port == nil {
-		// A tracker without chat (a second node in a test, or before the chat step) owes nothing;
-		// results it cannot hand on fail the heartbeat.
-		if len(r.TrashResults) > 0 {
-			return nil, errs.New(errs.CodeInternalError, "agents: no readiness port bound")
-		}
-		return nil, nil
-	}
-	if len(r.TrashResults) > 0 {
-		results := make([]chat.ProjectTrashResult, 0, len(r.TrashResults))
-		for _, tr := range r.TrashResults {
-			results = append(results, chat.ProjectTrashResult{ChannelID: tr.ChannelID, Result: tr.Result, Reason: tr.Reason})
-		}
-		if err := port.ApplyProjectTrashResults(ctx, agentID, results); err != nil {
-			return nil, internal(err, "agents: applying folder move outcomes")
-		}
-	}
-	reqs, err := port.ProjectTrashRequests(ctx, agentID)
-	if err != nil {
-		return nil, internal(err, "agents: reading the folder moves")
-	}
-	if len(reqs) == 0 {
-		return nil, nil
-	}
-	out := make([]agents.ProjectTrashRequest, 0, len(reqs))
-	for _, req := range reqs {
-		out = append(out, agents.ProjectTrashRequest{ChannelID: req.ChannelID, WorkspaceRef: req.WorkspaceRef})
-	}
-	return out, nil
-}
-
 // takeover fills an unloaded entry from row and reports whether this heartbeat takes the agent
 // over on this node: the entry was not fed here since it was filled, the row holds a newer
 // heartbeat of another node, or the agent comes back from offline or unknown (D-M7-17-10).
@@ -180,11 +134,11 @@ func (t *Tracker) store(ctx context.Context, id ids.ID, row domain.PresenceRow, 
 		return wrote, err
 	}
 	err = t.d.UoW.Do(ctx, func(ctx context.Context) error {
-		_, err := t.d.Store.PersistHeartbeat(ctx, PresenceWrite{ID: id, State: r.State, Report: r, LastHeartbeatAt: now})
+		_, err := t.d.Store.PersistHeartbeat(ctx, Write{ID: id, State: r.State, Report: r, LastHeartbeatAt: now})
 		return err
 	})
 	if err != nil {
-		return false, internal(err, "agents: storing the first heartbeat on this node")
+		return false, kit.Internal(err, "agents: storing the first heartbeat on this node")
 	}
 	return true, nil
 }
@@ -194,7 +148,7 @@ func (t *Tracker) store(ctx context.Context, id ids.ID, row domain.PresenceRow, 
 func (t *Tracker) presenceRow(ctx context.Context, id ids.ID, r domain.Report) (domain.PresenceRow, error) {
 	row, found, err := t.d.Store.GetPresenceRow(ctx, id)
 	if err != nil || !found {
-		return domain.PresenceRow{}, internal(err, "agents: the record of a heartbeat")
+		return domain.PresenceRow{}, kit.Internal(err, "agents: the record of a heartbeat")
 	}
 	return row, hostsAgentsAllowed(row, r)
 }
@@ -213,98 +167,6 @@ func hostsAgentsAllowed(row domain.PresenceRow, r domain.Report) error {
 		WithFields(errs.FieldError{Pointer: pointer, Code: domain.FieldNotAllowed, Detail: "a built-in agent does not host agents"})
 }
 
-// internal wraps a failure of the heartbeat as internal_error; a kernel/errs error of kind
-// internal passes.
-func internal(err error, what string) error {
-	if err == nil {
-		return errs.New(errs.CodeInternalError, what)
-	}
-	return errs.Wrap(errs.CodeInternalError, err, what)
-}
-
-// applyReadiness applies project_readiness of r through chat when the member is present and the
-// list differs from the last one this process applied for the agent, or that application is at
-// least PersistInterval old: a binding change resets the stored readiness (09 section 4.8), and a
-// runner that keeps its list must still reach it, also through another node (the caller holds
-// e.beat, which guards the applied list). Any
-// error of the port fails the heartbeat with internal_error, except the validation error of a
-// duplicate channel, which domain.DecodeHeartbeat already refuses.
-func (t *Tracker) applyReadiness(ctx context.Context, e *entry, r domain.Report, now time.Time) error {
-	if !r.ReadinessGiven || (e.readinessSet && slices.Equal(e.readiness, r.Readiness) && now.Sub(e.readinessAt) < t.cfg.PersistInterval) {
-		return nil
-	}
-	_, port := t.bound()
-	if port == nil {
-		return errs.New(errs.CodeInternalError, "agents: no readiness port bound")
-	}
-	reports := make([]chat.ProjectReadiness, 0, len(r.Readiness))
-	for _, rd := range r.Readiness {
-		pr := chat.ProjectReadiness{ChannelID: rd.ChannelID, Ready: rd.Ready, Reason: rd.Reason}
-		if rd.TrashGiven {
-			pr.TrashCheck = &chat.ProjectTrashCheckReport{OK: rd.TrashOK, Reason: rd.TrashReason}
-		}
-		reports = append(reports, pr)
-	}
-	if err := port.ApplyProjectReadiness(ctx, e.id, reports); err != nil {
-		if errs.KindOf(err) == errs.KindBadRequest {
-			return err
-		}
-		return internal(err, "agents: applying project readiness")
-	}
-	e.readiness, e.readinessSet, e.readinessAt = slices.Clone(r.Readiness), true, now
-	return nil
-}
-
-// applyWaits hands waiting_runs of r to runs when the list (absent counts as empty) differs from
-// the last one this process applied for the agent, or that application is at least
-// PersistInterval old: another node may have applied another list meanwhile (09 4.8, 5.2.1;
-// F-WARTESCHLANGE-GRUND). The caller holds e.beat, which guards the applied list. Without a bound
-// port nothing is applied. Any error of the port fails the heartbeat with internal_error.
-func (t *Tracker) applyWaits(ctx context.Context, e *entry, r domain.Report, now time.Time) error {
-	port := t.boundRunWaits()
-	if port == nil {
-		return nil
-	}
-	list := r.Waiting
-	if list == nil {
-		list = []domain.WaitingRun{}
-	}
-	if e.waitsSet && slices.Equal(e.waits, list) && now.Sub(e.waitsAt) < t.cfg.PersistInterval {
-		return nil
-	}
-	waits := make([]agents.RunWait, 0, len(list))
-	for _, w := range list {
-		waits = append(waits, agents.RunWait{RunID: w.RunID, Reason: w.Reason})
-	}
-	if err := port.ApplyRunWaits(ctx, e.id, waits); err != nil {
-		return internal(err, "agents: applying the waiting runs")
-	}
-	e.waits, e.waitsSet, e.waitsAt = slices.Clone(list), true, now
-	return nil
-}
-
-// applyFolders writes project_folders of r as agents.reported_project_folders when the member is
-// present and the list differs from the last one this process wrote for the agent (09 section
-// 4.8, M4-44), in its own unit of work; the caller holds e.beat, which guards the written list.
-// Any error fails the heartbeat with internal_error.
-func (t *Tracker) applyFolders(ctx context.Context, e *entry, r domain.Report) error {
-	if !r.FoldersGiven || (e.foldersSet && slices.Equal(e.folders, r.Folders)) {
-		return nil
-	}
-	names := slices.Clone(r.Folders)
-	if names == nil {
-		names = []string{}
-	}
-	err := t.d.UoW.Do(ctx, func(ctx context.Context) error {
-		return t.d.Store.WriteProjectFolders(ctx, e.id, names)
-	})
-	if err != nil {
-		return internal(err, "agents: storing the project folders")
-	}
-	e.folders, e.foldersSet = names, true
-	return nil
-}
-
 // storeChange stores and audits a change of the reported mode or class at once (D-M2-20-3): one
 // unit of work locks the row, compares again and, when still different, writes both columns with
 // the whole reported state and records agent.heartbeat allow with the old and new values. wrote
@@ -318,21 +180,21 @@ func (t *Tracker) storeChange(ctx context.Context, id ids.ID, row domain.Presenc
 		wrote = false
 		locked, found, err := t.d.Store.LockPresenceRow(ctx, id)
 		if err != nil || !found {
-			return internal(err, "agents: locking the record of a heartbeat")
+			return kit.Internal(err, "agents: locking the record of a heartbeat")
 		}
 		details, changed := domain.ReportedChange(locked.Stored.Reported(), r.Reported())
 		if !changed {
 			return nil
 		}
-		if err := t.d.Store.WriteReportedChange(ctx, PresenceWrite{ID: id, State: r.State, Report: r, LastHeartbeatAt: now}); err != nil {
+		if err := t.d.Store.WriteReportedChange(ctx, Write{ID: id, State: r.State, Report: r, LastHeartbeatAt: now}); err != nil {
 			return err
 		}
 		wrote = true
 		return t.d.Audit.Record(ctx, auditing.Entry{Action: string(authorize.ActionAgentHeartbeat), Decision: auditing.DecisionAllow,
-			ResourceKind: resourceAgent, ResourceID: id, Attrs: auditAttrs(details)})
+			ResourceKind: kit.ResourceAgent, ResourceID: id, Attrs: auditAttrs(details)})
 	})
 	if err != nil {
-		return false, internal(err, "agents: storing a change of the reported mode")
+		return false, kit.Internal(err, "agents: storing a change of the reported mode")
 	}
 	return wrote, nil
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package presence
 
 import (
 	"context"
@@ -38,7 +38,7 @@ var _ agents.StatusAgents = (*StatusSource)(nil)
 // NewStatusSource returns the source over store and dir with cfg (agent.presence_timeout and
 // agent.heartbeat_persist_interval give the age after which a stored presence is stale); c nil
 // means clock.System(). Errors: a missing collaborator or a period that is not positive.
-func NewStatusSource(store AgentLister, dir Principals, cfg PresenceConfig, c clock.Clock) (*StatusSource, error) {
+func NewStatusSource(store AgentLister, dir Principals, cfg Config, c clock.Clock) (*StatusSource, error) {
 	if store == nil || dir == nil {
 		return nil, errors.New("agents: the status source needs the store and the principals")
 	}

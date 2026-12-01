@@ -14,6 +14,8 @@ import (
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
 	agentscommands "github.com/OWNER/bothy/services/server/internal/agents/app/commands"
 	agentsconsumers "github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
+	agentsreports "github.com/OWNER/bothy/services/server/internal/agents/app/reports"
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
@@ -64,7 +66,11 @@ type Agents struct {
 	// Handlers are the REST handlers.
 	Handlers *agentshttp.Agents
 	// Presence is the presence tracker of the process (M2-20, BindPresence); nil until bound.
-	Presence *agentsapp.Tracker
+	Presence *agentspresence.Tracker
+	// Reports applies the reports of the runners in every heartbeat and answers
+	// listAgentProjectFolders (V3-74, BindPresence); nil until bound. The chat step binds the
+	// readiness port of chat and the wait reasons of runs into it (bindAgentReadiness).
+	Reports *agentsreports.Service
 	// Switch implements authz.AgentPolicySwitch over Service (M2-21); the start steps bind it into
 	// the resolver of authz (AuthzAdmin.BindAgentPolicySwitch).
 	Switch *authzsource.Switch

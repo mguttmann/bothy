@@ -140,3 +140,17 @@ func TestTemplatesAsInterviewCatalogue(t *testing.T) {
 		t.Fatal("a definition that is no stored definition")
 	}
 }
+
+// allowAgents allows agent.heartbeat exactly for agents on themselves and refuses the rest.
+type allowAgents struct{}
+
+func (allowAgents) Authorize(_ context.Context, p authorize.Principal, _ authorize.Action, r authorize.Resource) (authorize.Decision, error) {
+	if pa, ok := p.(actor.Actor); ok && pa.Kind == actor.KindAgent && r.ID == pa.ID {
+		return authorize.Decision{Outcome: authorize.OutcomeAllow}, nil
+	}
+	return authorize.Decision{Outcome: authorize.OutcomeForbidden, Reason: "subject_kind_not_allowed"}, nil
+}
+func (allowAgents) Scope(context.Context, authorize.Principal, authorize.Action) (authorize.Scope, error) {
+	return authorize.Scope{}, nil
+}
+func (allowAgents) Observe(context.Context, authorize.LogEvent) {}

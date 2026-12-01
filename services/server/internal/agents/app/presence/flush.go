@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package presence
 
 import (
 	"context"
 	"log/slog"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -82,7 +83,7 @@ func (t *Tracker) scheduleFlush() {
 			return
 		}
 		if err := t.Flush(context.Background()); err != nil {
-			t.d.Log.LogAttrs(context.Background(), slog.LevelError, "agent presence flush failed", slog.String(logKeyErrorType, errs.Type(err)))
+			t.d.Log.LogAttrs(context.Background(), slog.LevelError, "agent presence flush failed", slog.String(kit.LogKeyErrorType, errs.Type(err)))
 		}
 		t.scheduleFlush()
 	})
@@ -94,12 +95,12 @@ func (t *Tracker) scheduleFlush() {
 // fails the entries are dirty again for the next run. No counter, no NOTIFY, no audit, no event.
 // Errors: the unit of work's.
 func (t *Tracker) Flush(ctx context.Context) error {
-	var writes []PresenceWrite
+	var writes []Write
 	var flushed []*entry
 	for _, e := range t.sorted() {
 		e.mu.Lock()
 		if e.loaded && e.dirty {
-			writes = append(writes, PresenceWrite{ID: e.id, State: e.state, Report: e.report, LastHeartbeatAt: e.last})
+			writes = append(writes, Write{ID: e.id, State: e.state, Report: e.report, LastHeartbeatAt: e.last})
 			flushed = append(flushed, e)
 			e.dirty = false
 		}

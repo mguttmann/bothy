@@ -36,6 +36,8 @@ type Agents struct {
 	// presence and interval serve sendHeartbeat (M2-20, WithPresence).
 	presence agents.Presence
 	interval time.Duration
+	// folders serves listAgentProjectFolders (M4-44, WithPresence).
+	folders agents.ProjectFolderList
 	// definitions serves the definitions of built-in agents (A1-02, WithDefinitions).
 	definitions agents.Definitions
 	// templates serves listAgentTemplates (A1-06, WithTemplates).

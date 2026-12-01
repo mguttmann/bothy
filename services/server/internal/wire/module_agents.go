@@ -8,7 +8,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsreports "github.com/OWNER/bothy/services/server/internal/agents/app/reports"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
@@ -57,18 +57,19 @@ func agentsWiring() moduleWiring {
 	}
 }
 
-// bindAgentReadiness binds chat into the presence of the agents in the chat step: the heartbeat
-// applies project readiness through chat (M2-03, D-M2-20-10).
+// bindAgentReadiness binds chat and runs into the reports of the agents in the chat step: the
+// heartbeat applies project readiness through chat (M2-03, D-M2-20-10) and the wait reasons
+// through runs (F-WARTESCHLANGE-GRUND).
 func (s *server) bindAgentReadiness(context.Context) error {
 	s.mu.Lock()
 	ag, c, rn := s.agents, s.chat, s.runs
 	s.mu.Unlock()
-	if ag != nil && ag.Presence != nil {
-		ag.Presence.BindReadiness(readinessInMaintenance{chat: c.Service})
+	if ag != nil && ag.Reports != nil {
+		ag.Reports.BindReadiness(readinessInMaintenance{chat: c.Service})
 		if rn != nil && rn.Service != nil {
 			// The wait reasons of waiting_runs (09 5.2.1, F-WARTESCHLANGE-GRUND); runs starts in
 			// the same step before this binding (order 1320).
-			ag.Presence.BindRunWaits(runWaitsInMaintenance{runs: rn.Service})
+			ag.Reports.BindRunWaits(runWaitsInMaintenance{runs: rn.Service})
 		}
 	}
 	return nil
@@ -77,9 +78,9 @@ func (s *server) bindAgentReadiness(context.Context) error {
 // runWaitsInMaintenance passes the waiting runs of a heartbeat to runs with
 // txn.WithWriteInMaintenance: the wait reason is runtime state the agent reports, like the
 // project readiness (D-M7-08-9).
-type runWaitsInMaintenance struct{ runs agentsapp.RunWaits }
+type runWaitsInMaintenance struct{ runs agentsreports.RunWaits }
 
-// ApplyRunWaits implements agentsapp.RunWaits.
+// ApplyRunWaits implements agentsreports.RunWaits.
 func (r runWaitsInMaintenance) ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []agents.RunWait) error {
 	return r.runs.ApplyRunWaits(txn.WithWriteInMaintenance(ctx), agentID, waits)
 }
@@ -87,25 +88,25 @@ func (r runWaitsInMaintenance) ApplyRunWaits(ctx context.Context, agentID ids.ID
 // readinessInMaintenance passes the project readiness of a heartbeat to chat with
 // txn.WithWriteInMaintenance: like the stored presence it is runtime state the agent reports and
 // keeps writing in maintenance mode (M7-08, D-M7-08-9); outside the mode the mark changes nothing.
-type readinessInMaintenance struct{ chat agentsapp.Readiness }
+type readinessInMaintenance struct{ chat agentsreports.Readiness }
 
-// ApplyProjectReadiness implements agentsapp.Readiness.
+// ApplyProjectReadiness implements agentsreports.Readiness.
 func (r readinessInMaintenance) ApplyProjectReadiness(ctx context.Context, agentID ids.ID, reports []chat.ProjectReadiness) error {
 	return r.chat.ApplyProjectReadiness(txn.WithWriteInMaintenance(ctx), agentID, reports)
 }
 
-// ApplyProjectTrashResults implements agentsapp.Readiness: the outcomes of folder moves are
+// ApplyProjectTrashResults implements agentsreports.Readiness: the outcomes of folder moves are
 // runtime state of the runner too (D-DEL-11).
 func (r readinessInMaintenance) ApplyProjectTrashResults(ctx context.Context, agentID ids.ID, results []chat.ProjectTrashResult) error {
 	return r.chat.ApplyProjectTrashResults(txn.WithWriteInMaintenance(ctx), agentID, results)
 }
 
-// ProjectTrashRequests implements agentsapp.Readiness; a read.
+// ProjectTrashRequests implements agentsreports.Readiness; a read.
 func (r readinessInMaintenance) ProjectTrashRequests(ctx context.Context, agentID ids.ID) ([]chat.ProjectTrashRequest, error) {
 	return r.chat.ProjectTrashRequests(ctx, agentID)
 }
 
-// BoundProjectFolders implements agentsapp.Readiness; a read, so it needs no mark (M4-44).
+// BoundProjectFolders implements agentsreports.Readiness; a read, so it needs no mark (M4-44).
 func (r readinessInMaintenance) BoundProjectFolders(ctx context.Context, names []string) ([]string, error) {
 	return r.chat.BoundProjectFolders(ctx, names)
 }

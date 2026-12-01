@@ -70,3 +70,22 @@ func WithCaller(ctx context.Context, caller actor.Actor) (context.Context, error
 
 // Invisible is the not_found of a missing agent, the same body as an invisible one.
 func Invisible() error { return errs.New(errs.CodeNotFound, "") }
+
+// Internal wraps a failure as internal_error; a kernel/errs error of kind
+// internal passes.
+func Internal(err error, what string) error {
+	if err == nil {
+		return errs.New(errs.CodeInternalError, what)
+	}
+	return errs.Wrap(errs.CodeInternalError, err, what)
+}
+
+// LogKeyAgentID is the log key of the agent of a failed publish (signals.md 7: IDs only in logs
+// and spans).
+const LogKeyAgentID = "bothy.agent.id"
+
+// LogKeyErrorType is the log key of the class of an error, never its text (errs.Type).
+const LogKeyErrorType = "error.type"
+
+// ResourceAgent is the resource kind of an agent in audit entries and events (05 section 4.10).
+const ResourceAgent = "agent"

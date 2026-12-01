@@ -20,6 +20,7 @@ import (
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
 	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -156,7 +157,7 @@ type world struct {
 	uow txn.UnitOfWork
 	// presence is the presence tracker of M2-20 over the fake clock with fake timers and a
 	// recording publisher; readiness goes to chat.
-	presence *agentsapp.Tracker
+	presence *agentspresence.Tracker
 	timers   *fakeTimers
 	pub      *recPublisher
 	// logs captures every log record of the modules (M2-20 leak checks).
@@ -297,7 +298,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		Directory: w.id.Directory, Resolver: w.resolver}, nil, w.clk)
 	must(t, err)
 	w.chat = c.Service
-	w.presence.BindReadiness(c.Service)
+	ag.Reports.BindReadiness(c.Service)
 	// Messaging, threads and the instance settings serve the search tests of M3-13; messaging
 	// also writes the messages a moved thread carries (M1-62).
 	m, err := wire.NewMessaging(messagingapp.Config{MaxContentBytes: 4096, MaxMentions: 4, EventPayloadMaxBytes: 65536,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package presence_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
@@ -30,7 +30,7 @@ func TestHeartbeatReader(t *testing.T) {
 	store.rows[none] = domain.PresenceRow{ID: none, LastHeartbeatAt: at.Add(2 * time.Second),
 		Stored: domain.Report{State: domain.RuntimeState(agents.StateDegraded)}}
 	store.rows[never] = domain.PresenceRow{ID: never, Stored: domain.Report{State: domain.RuntimeState(agents.StateUnknown)}}
-	r, err := app.NewHeartbeatReader(store)
+	r, err := presence.NewHeartbeatReader(store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,11 +65,11 @@ func TestHeartbeatReader(t *testing.T) {
 // through unchanged.
 func TestHeartbeatReader_Errors(t *testing.T) {
 	t.Parallel()
-	if _, err := app.NewHeartbeatReader(nil); err == nil {
+	if _, err := presence.NewHeartbeatReader(nil); err == nil {
 		t.Fatal("NewHeartbeatReader(nil) succeeded")
 	}
 	boom := errors.New("boom")
-	r, err := app.NewHeartbeatReader(failingRows{err: boom})
+	r, err := presence.NewHeartbeatReader(failingRows{err: boom})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestHeartbeatReader_Errors(t *testing.T) {
 
 // failingRows is a presence store whose GetPresenceRows fails.
 type failingRows struct {
-	app.PresenceStore
+	presence.Store
 	err error
 }
 

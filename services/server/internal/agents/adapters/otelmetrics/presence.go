@@ -16,7 +16,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 )
 
@@ -25,7 +25,7 @@ import (
 // with a known last heartbeat, and the mismatch age per agent (0 without a difference). samples
 // reads only memory, so the callback never blocks (17 rule 4); the registration lives as long as
 // the process. Errors: those of the meter provider.
-func RegisterPresence(mp metric.MeterProvider, samples func() []app.GaugeSample) (metric.Registration, error) {
+func RegisterPresence(mp metric.MeterProvider, samples func() []presence.GaugeSample) (metric.Registration, error) {
 	age, err := metrics.NewObservableGauge(mp, metrics.AgentHeartbeatAge, nil)
 	if err != nil {
 		return nil, fmt.Errorf("otelmetrics: %w", err)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package presence
 
 import (
 	"bytes"
@@ -13,8 +13,9 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/late"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
-	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -25,9 +26,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 )
 
-// PresenceConfig holds the configuration of the presence tracker, bound in internal/wire
-// (wire.PresenceConfig).
-type PresenceConfig struct {
+// Config holds the configuration of the presence tracker, bound in internal/wire
+// (wire.PresenceConfigFrom).
+type Config struct {
 	// PresenceTimeout is agent.presence_timeout: without a heartbeat for this long an agent is
 	// offline.
 	PresenceTimeout time.Duration `config:"agent.presence_timeout"`
@@ -55,24 +56,13 @@ type RealTimers struct{}
 // AfterFunc implements Timers.
 func (RealTimers) AfterFunc(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
 
-// Readiness is the part of chat.ProjectBindings the heartbeat applies project readiness with
-// (M2-03 note 7).
-type Readiness interface {
-	ApplyProjectReadiness(ctx context.Context, agentID ids.ID, reports []chat.ProjectReadiness) error
-	// BoundProjectFolders returns the entries of names that the workspace_ref of a binding
-	// names, compared without case (M4-44).
-	BoundProjectFolders(ctx context.Context, names []string) ([]string, error)
-	// ProjectTrashRequests and ApplyProjectTrashResults are chat.ProjectTrash: the folder moves
-	// of deleted forums the runner owes, and the outcomes it reports (09 18.15, D-DEL-11).
-	ProjectTrashRequests(ctx context.Context, agentID ids.ID) ([]chat.ProjectTrashRequest, error)
-	ApplyProjectTrashResults(ctx context.Context, agentID ids.ID, results []chat.ProjectTrashResult) error
-}
-
-// RunWaits is the port of runs the heartbeat applies waiting_runs with (09 4.8 and 5.2.1,
-// F-WARTESCHLANGE-GRUND): every listed queued run of the agent gets its wait reason, and a queued
-// run of the agent with a runner reason that is not listed gets none.
-type RunWaits interface {
-	ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []agents.RunWait) error
+// Reports applies the members of a heartbeat that belong to the projects of the runner or to
+// another module (package reports, V3-74): project readiness and the folder moves through chat,
+// the project folders and the wait reasons of the queued runs. It returns the folder moves the
+// runner still owes; any error fails the heartbeat. The tracker calls it under the beat lock of the
+// agent, never under its entry lock.
+type Reports interface {
+	Apply(ctx context.Context, agentID ids.ID, r domain.Report, now time.Time) ([]agents.ProjectTrashRequest, error)
 }
 
 // Principals is the part of identity.Directory the tracker reads handle and status with.
@@ -81,18 +71,19 @@ type Principals interface {
 	Principals(ctx context.Context, ids []ids.ID) (map[ids.ID]identity.PrincipalView, error)
 }
 
-// PresenceDeps are the collaborators of the tracker. Publisher and Readiness may be bound later
-// (BindPublisher, BindReadiness), because the gateway and chat are built after agents; they must
-// be bound before the first heartbeat.
-type PresenceDeps struct {
-	Store      PresenceStore
+// Deps are the collaborators of the tracker. Publisher may be nil at construction: the gateway
+// is built after agents, so internal/wire binds it with BindPublisher in the roles api and all, and
+// the start fails while it is unbound there (CheckBound).
+type Deps struct {
+	Store      Store
 	Principals Principals
 	UoW        txn.UnitOfWork
 	Authorizer authorize.Authorizer
 	// Audit records the change of the reported mode or class inside the unit of work.
 	Audit     auditing.Recorder
 	Publisher eventlog.EphemeralPublisher
-	Readiness Readiness
+	// Reports applies the reports of the runner in every heartbeat (package reports).
+	Reports Reports
 	// Clock nil means clock.System(); Timers nil means RealTimers; Log nil means slog.Default().
 	Clock  clock.Clock
 	Timers Timers
@@ -105,14 +96,12 @@ type PresenceDeps struct {
 // reported mode. It implements agents.Presence and is safe for concurrent use. Only the roles api
 // and all start it (Start), because only they receive heartbeats.
 type Tracker struct {
-	cfg PresenceConfig
-	d   PresenceDeps
+	cfg Config
+	d   Deps
 
 	mu        gosync.Mutex
 	entries   map[ids.ID]*entry
-	publisher eventlog.EphemeralPublisher
-	readiness Readiness
-	runWaits  RunWaits
+	publisher *late.Port[eventlog.EphemeralPublisher]
 	stopFlush func() bool
 
 	// stopped is set by the stop step: timers stop and nothing is published any more.
@@ -122,11 +111,11 @@ type Tracker struct {
 // Compile-time check: the tracker is the incoming port.
 var _ agents.Presence = (*Tracker)(nil)
 
-// NewTracker returns the tracker. Errors: a missing collaborator, a window below 1ns or
+// New returns the tracker. Errors: a missing collaborator, a window below 1ns or
 // agent.presence_timeout not above sync.heartbeat_interval.
-func NewTracker(cfg PresenceConfig, d PresenceDeps) (*Tracker, error) {
-	if d.Store == nil || d.Principals == nil || d.UoW == nil || d.Authorizer == nil || d.Audit == nil {
-		return nil, errors.New("agents: NewTracker needs every collaborator")
+func New(cfg Config, d Deps) (*Tracker, error) {
+	if d.Store == nil || d.Principals == nil || d.UoW == nil || d.Authorizer == nil || d.Audit == nil || d.Reports == nil {
+		return nil, errors.New("agents: the presence tracker needs every collaborator")
 	}
 	if cfg.PresenceTimeout <= 0 || cfg.PersistInterval <= 0 || cfg.MismatchAlertAfter <= 0 || cfg.HeartbeatInterval <= 0 {
 		return nil, errors.New("agents: the presence windows must be positive")
@@ -143,52 +132,24 @@ func NewTracker(cfg PresenceConfig, d PresenceDeps) (*Tracker, error) {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &Tracker{cfg: cfg, d: d, entries: map[ids.ID]*entry{}, publisher: d.Publisher, readiness: d.Readiness}, nil
+	t := &Tracker{cfg: cfg, d: d, entries: map[ids.ID]*entry{}, publisher: late.New[eventlog.EphemeralPublisher]("agents presence publisher (gateway)")}
+	t.publisher.Bind(d.Publisher)
+	return t, nil
 }
 
 // BindPublisher binds the ephemeral publisher of the process (the hub of the gateway, M1-66).
-func (t *Tracker) BindPublisher(p eventlog.EphemeralPublisher) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.publisher = p
-}
+func (t *Tracker) BindPublisher(p eventlog.EphemeralPublisher) { t.publisher.Bind(p) }
 
-// BindReadiness binds the readiness port of chat (M2-03).
-func (t *Tracker) BindReadiness(r Readiness) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.readiness = r
-}
-
-// BindRunWaits binds the run waits port of runs (F-WARTESCHLANGE-GRUND); without it a heartbeat
-// applies no waiting_runs.
-func (t *Tracker) BindRunWaits(w RunWaits) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.runWaits = w
-}
-
-// boundRunWaits returns the run waits port, nil while unbound.
-func (t *Tracker) boundRunWaits() RunWaits {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.runWaits
-}
+// CheckBound returns an error naming the publisher while internal/wire has not bound it; the
+// start of the roles api and all fails with it (V3-74).
+func (t *Tracker) CheckBound() error { return late.Check(t.publisher) }
 
 // Interval returns sync.heartbeat_interval, the interval_ms of HeartbeatAck (D-M2-20-11).
 func (t *Tracker) Interval() time.Duration { return t.cfg.HeartbeatInterval }
 
-// bound returns the late-bound collaborators.
-func (t *Tracker) bound() (eventlog.EphemeralPublisher, Readiness) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.publisher, t.readiness
-}
-
-// entry is the presence of one agent in this process. mu guards every field except readiness
-// and readinessSet and is never held across a database call; beat runs the heartbeats of the
-// agent one after the other and guards readiness and readinessSet (D-M2-21-11). loaded is false
-// until the stored row has filled it.
+// entry is the presence of one agent in this process. mu guards every field and is never held
+// across a database call; beat runs the heartbeats of the agent one after the other
+// (D-M2-21-11). loaded is false until the stored row has filled it.
 type entry struct {
 	beat   gosync.Mutex
 	mu     gosync.Mutex
@@ -209,21 +170,6 @@ type entry struct {
 	pubMode  domain.BillingMode
 	// anySince is the start of a difference of any kind, modeSince of kind (a) (note 8).
 	anySince, modeSince time.Time
-
-	// readiness is the last project readiness list this process applied at readinessAt;
-	// readinessSet tells an applied empty list from none.
-	readiness    []domain.Readiness
-	readinessSet bool
-	readinessAt  time.Time
-	// waits is the last waiting_runs list this process applied at waitsAt; waitsSet tells an
-	// applied empty list from none (F-WARTESCHLANGE-GRUND). beat guards them like readiness.
-	waits    []domain.WaitingRun
-	waitsSet bool
-	waitsAt  time.Time
-	// folders is the last project folder list this process wrote; foldersSet tells a written
-	// empty list from none (M4-44). Guarded by beat like readiness.
-	folders    []string
-	foldersSet bool
 
 	// fed is true once this process applied a heartbeat of the agent since the entry was filled
 	// or last adopted another node's row; elsewhere is true while the newest stored heartbeat came
@@ -386,14 +332,14 @@ func (t *Tracker) presenceEvent(e *entry, by *ids.ID) (eventlog.EphemeralEvent, 
 	if t.stopped.Load() || (e.state == e.pubState && e.report.BillingMode == e.pubMode) {
 		return eventlog.EphemeralEvent{}, false
 	}
-	pub, _ := t.bound()
+	_, ok := t.publisher.Get()
 	e.pubState, e.pubMode = e.state, e.report.BillingMode
-	if pub == nil {
+	if !ok {
 		return eventlog.EphemeralEvent{}, false
 	}
 	ev := eventlog.EphemeralEvent{
 		Type: string(authorize.EventAgentPresenceChanged), SchemaVersion: 1,
-		Resource: eventlog.ResourceRef{Kind: resourceAgent, ID: e.id},
+		Resource: eventlog.ResourceRef{Kind: kit.ResourceAgent, ID: e.id},
 		Payload:  presencePayload{AgentID: e.id.String(), State: string(e.state), ReportedBillingMode: string(e.report.BillingMode)},
 	}
 	if by != nil {
@@ -405,22 +351,15 @@ func (t *Tracker) presenceEvent(e *entry, by *ids.ID) (eventlog.EphemeralEvent, 
 // send publishes ev of agent id without holding an entry lock. A publish error is logged with its
 // class and never fails the heartbeat.
 func (t *Tracker) send(ctx context.Context, id ids.ID, ev eventlog.EphemeralEvent) {
-	pub, _ := t.bound()
-	if pub == nil || t.stopped.Load() {
+	pub, ok := t.publisher.Get()
+	if !ok || t.stopped.Load() {
 		return
 	}
 	if err := pub.PublishEphemeral(ctx, ev); err != nil {
-		t.d.Log.LogAttrs(ctx, slog.LevelError, "agent.presence_changed not published", slog.String(logKeyAgentID, id.String()),
-			slog.String(logKeyErrorType, errs.Type(err)))
+		t.d.Log.LogAttrs(ctx, slog.LevelError, "agent.presence_changed not published", slog.String(kit.LogKeyAgentID, id.String()),
+			slog.String(kit.LogKeyErrorType, errs.Type(err)))
 	}
 }
-
-// logKeyAgentID is the log key of the agent of a failed publish (signals.md 7: IDs only in logs
-// and spans).
-const logKeyAgentID = "bothy.agent.id"
-
-// logKeyErrorType is the log key of the class of an error, never its text (errs.Type).
-const logKeyErrorType = "error.type"
 
 // presencePayload is the schema AgentPresencePayload; the last reported mode stays while offline
 // and is left out when not reported (ADR 0053: no null).
@@ -474,7 +413,7 @@ func (t *Tracker) Statuses(ctx context.Context, agentIDs []ids.ID) ([]agents.Pre
 	now := t.d.Clock.Now()
 	found := make(map[ids.ID]agents.PresenceStatus, len(agentIDs))
 	for _, row := range rows {
-		if st, ok := t.memory(row.ID, row.LastHeartbeatAt, now); ok {
+		if st, ok := t.Current(row.ID, row.LastHeartbeatAt, now); ok {
 			found[row.ID] = st
 			continue
 		}
@@ -489,12 +428,12 @@ func (t *Tracker) Statuses(ctx context.Context, agentIDs []ids.ID) ([]agents.Pre
 	return out, nil
 }
 
-// memory returns the status of the loaded entry of id unless stored, the last heartbeat of the
+// Current returns the status of the loaded entry of id unless stored, the last heartbeat of the
 // stored row, is newer than the entry's: then another node fed the agent since and the row
-// decides (D-M7-17-10). The entry lock is never held across a
-// database call (D-M2-21-11), so this read inside a unit that holds the agents row does not wait
-// for a heartbeat.
-func (t *Tracker) memory(id ids.ID, stored, now time.Time) (agents.PresenceStatus, bool) {
+// decides (D-M7-17-10); ok is false then and for an agent this process does not track. The entry
+// lock is never held across a database call (D-M2-21-11), so this read inside a unit that holds
+// the agents row does not wait for a heartbeat.
+func (t *Tracker) Current(id ids.ID, stored, now time.Time) (agents.PresenceStatus, bool) {
 	e := t.tracked(id)
 	if e == nil {
 		return agents.PresenceStatus{}, false
@@ -523,19 +462,21 @@ func storedStatus(row domain.PresenceRow, now time.Time, alertAfter, stale time.
 // lags the real one by at most agent.heartbeat_persist_interval.
 func (t *Tracker) staleAge() time.Duration { return t.cfg.PresenceTimeout + t.cfg.PersistInterval }
 
-// recordStatus is the presence of the record rec for getAgent and listAgents: the entry from
+// RecordStatus is the presence of the record rec for getAgent and listAgents: the entry from
 // memory when this process tracks the agent and rec holds no newer heartbeat, otherwise the
 // stored columns of rec.
-func (t *Tracker) recordStatus(rec domain.Agent) agents.PresenceStatus {
+func (t *Tracker) RecordStatus(rec domain.Agent) agents.PresenceStatus {
 	now := t.d.Clock.Now()
-	if st, ok := t.memory(rec.ID, rec.Reported.LastHeartbeatAt, now); ok {
+	if st, ok := t.Current(rec.ID, rec.Reported.LastHeartbeatAt, now); ok {
 		return st
 	}
-	return recordPresence(rec, now, t.cfg.MismatchAlertAfter, t.staleAge())
+	return RecordPresence(rec, now, t.cfg.MismatchAlertAfter, t.staleAge())
 }
 
-// recordPresence converts the stored reported state of rec (stale as for storedStatus).
-func recordPresence(rec domain.Agent, now time.Time, alertAfter, stale time.Duration) agents.PresenceStatus {
+// RecordPresence converts the stored reported state of rec at now (stale as for storedStatus):
+// alertAfter is billing.mismatch_alert_after, stale the age after which a stored online or
+// degraded state is offline (0 takes the row as stored).
+func RecordPresence(rec domain.Agent, now time.Time, alertAfter, stale time.Duration) agents.PresenceStatus {
 	r := rec.Reported
 	stored := domain.Report{State: r.State, RuntimeVersion: r.RuntimeVersion, BillingMode: r.BillingMode,
 		BillingModesSupported: r.BillingModesSupported, Evidence: r.Evidence, ToolClass: r.ToolClass,

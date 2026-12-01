@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package presence_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -101,22 +101,23 @@ func codeOf(err error) errs.Code {
 	return ""
 }
 
-// useAuthorizer replaces the tracker of w by one over the same fakes with a.
+// useAuthorizer replaces the tracker and the reports of w by ones over the same fakes with a.
 func (w *tracker) useAuthorizer(t *testing.T, a authorize.Authorizer) {
 	t.Helper()
-	tr, err := app.NewTracker(app.PresenceConfig{PresenceTimeout: tTimeout, PersistInterval: tPersist, MismatchAlertAfter: tAlert,
-		HeartbeatInterval: tInterval}, app.PresenceDeps{Store: w.store, Principals: w.pr, UoW: runUoW{}, Authorizer: a,
-		Audit: w.rec, Publisher: w.pub, Readiness: w.rd, Clock: w.clk, Timers: w.tm})
+	w.rp = w.reports(t, a)
+	tr, err := presence.New(presence.Config{PresenceTimeout: tTimeout, PersistInterval: tPersist, MismatchAlertAfter: tAlert,
+		HeartbeatInterval: tInterval}, presence.Deps{Store: w.store, Principals: w.pr, UoW: runUoW{}, Authorizer: a,
+		Audit: w.rec, Publisher: w.pub, Reports: w.rp, Clock: w.clk, Timers: w.tm})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.tr = tr
 }
 
-// listFolders is the tracker with an owner who reads the folders of the agent.
+// listFolders is the reports of w with an owner who reads the folders of the agent.
 func listFolders(t *testing.T, w *tracker, who actor.Actor, agent ids.ID) (agents.ProjectFolders, error) {
 	t.Helper()
-	return w.tr.ProjectFolders(context.Background(), who, agent)
+	return w.rp.ProjectFolders(context.Background(), who, agent)
 }
 
 // TestProjectFolders_LeavesOutBoundNames: the owner gets the stored names without those a

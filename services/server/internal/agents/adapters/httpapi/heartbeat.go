@@ -12,10 +12,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 )
 
-// WithPresence binds the presence port and sync.heartbeat_interval, the interval_ms of
-// HeartbeatAck (M2-20), and returns h.
-func (h *Agents) WithPresence(p agents.Presence, interval time.Duration) *Agents {
-	h.presence, h.interval = p, interval
+// WithPresence binds the presence port, the project folders of the runners (M4-44) and
+// sync.heartbeat_interval, the interval_ms of HeartbeatAck (M2-20), and returns h.
+func (h *Agents) WithPresence(p agents.Presence, f agents.ProjectFolderList, interval time.Duration) *Agents {
+	h.presence, h.folders, h.interval = p, f, interval
 	return h
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/internal/kit"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain/definition"
 	"github.com/OWNER/bothy/services/server/internal/authz"
@@ -102,13 +103,29 @@ type Deps struct {
 	// Presence is the presence tracker of the process (M2-20): getAgent and listAgents show its
 	// presence, and the changes of the configured values notify it after the commit. nil shows the
 	// stored columns and notifies nothing.
-	Presence *Tracker
+	Presence PresenceView
+	// Log receives the errors that do not fail a committed change; nil means slog.Default().
+	Log *slog.Logger
 	// Measure is the own measurement (kernel/measure, M6-13): billing_mode_switches after the
 	// commit; nil records nothing.
 	Measure measure.Recorder
 	// Triggerers answers the allow list of getAgentTriggerers (the Authorizer of authz); nil
 	// answers that operation with internal_error.
 	Triggerers authorize.AgentTriggerers
+}
+
+// PresenceView is the part of the presence tracker (package presence) the records read and
+// notify (M2-20): the presence of a record, the presence in memory after a change, and the change
+// of the configured values.
+type PresenceView interface {
+	// RecordStatus is the presence of rec for getAgent and listAgents.
+	RecordStatus(rec domain.Agent) agents.PresenceStatus
+	// Current is the presence in memory of id unless stored, the last heartbeat of the record, is
+	// newer; ok is false for an agent this process does not track.
+	Current(id ids.ID, stored, now time.Time) (agents.PresenceStatus, bool)
+	// Changed takes the configured values and the status of the agents of list again after a
+	// committed change.
+	Changed(ctx context.Context, list []ids.ID) error
 }
 
 // Service implements agents.Agents. It is safe for concurrent use.
@@ -140,12 +157,15 @@ func New(cfg Config, d Deps) (*Service, error) {
 		d.Clock = clock.System()
 	}
 	d.Measure = measure.OrNop(d.Measure)
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
 	return &Service{cfg: cfg, d: d}, nil
 }
 
 // Values of the audit entries and of agent.updated (05 sections 4.10 and 6, 10 section 14).
 const (
-	resourceAgent    = "agent"
+	resourceAgent    = kit.ResourceAgent
 	resourceInstance = "instance"
 	eventUpdated     = "agent.updated"
 	receiveRead      = "agent.read"
@@ -228,9 +248,9 @@ func (s *Service) view(ctx context.Context, rec domain.Agent) (agents.Agent, err
 // placeholder of M1-63/3), otherwise from the stored columns.
 func (s *Service) presence(rec domain.Agent) agents.PresenceStatus {
 	if s.d.Presence != nil {
-		return s.d.Presence.recordStatus(rec)
+		return s.d.Presence.RecordStatus(rec)
 	}
-	return recordPresence(rec, s.d.Clock.Now(), 0, 0)
+	return presence.RecordPresence(rec, s.d.Clock.Now(), 0, 0)
 }
 
 // agentView converts a record and its principal.
@@ -415,7 +435,7 @@ func (s *Service) presenceChanged(ctx context.Context, out *agents.Agent) {
 		return
 	}
 	s.notifyPresence(ctx, []ids.ID{out.ID})
-	if st, ok := s.d.Presence.memory(out.ID, out.Presence.LastHeartbeatAt, s.d.Clock.Now()); ok {
+	if st, ok := s.d.Presence.Current(out.ID, out.Presence.LastHeartbeatAt, s.d.Clock.Now()); ok {
 		out.Presence = st
 	}
 }
@@ -426,11 +446,11 @@ func (s *Service) notifyPresence(ctx context.Context, list []ids.ID) {
 		return
 	}
 	if err := s.d.Presence.Changed(ctx, list); err != nil {
-		s.d.Presence.d.Log.LogAttrs(ctx, slog.LevelError, "agent presence not reassessed", slog.String(logKeyErrorType, errs.Type(err)))
+		s.d.Log.LogAttrs(ctx, slog.LevelError, "agent presence not reassessed", slog.String(kit.LogKeyErrorType, errs.Type(err)))
 	}
 }
 
 // BindPresence binds the presence tracker of the process (internal/wire, before the routes serve):
 // from then on getAgent and listAgents show its presence and the changes of the configured values
 // notify it.
-func (s *Service) BindPresence(t *Tracker) { s.d.Presence = t }
+func (s *Service) BindPresence(t PresenceView) { s.d.Presence = t }

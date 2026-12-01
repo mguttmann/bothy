@@ -12,13 +12,13 @@ import (
 
 // ListAgentProjectFolders implements rest.StrictServerInterface (GET
 // /agents/{agent_id}/project-folders, M4-44): the folders the runner reported without a binding,
-// from agents.Presence, which authorizes agent.project_folders.read. Errors pass to the problem
+// from agents.ProjectFolderList, which authorizes agent.project_folders.read. Errors pass to the problem
 // writer.
 func (h *Agents) ListAgentProjectFolders(ctx context.Context, req rest.ListAgentProjectFoldersRequestObject) (rest.ListAgentProjectFoldersResponseObject, error) {
-	if h.presence == nil {
-		return nil, errs.New(errs.CodeInternalError, "agents: no presence bound")
+	if h.folders == nil {
+		return nil, errs.New(errs.CodeInternalError, "agents: no project folders bound")
 	}
-	f, err := h.presence.ProjectFolders(ctx, principal(ctx), ids.ID(req.AgentId))
+	f, err := h.folders.ProjectFolders(ctx, principal(ctx), ids.ID(req.AgentId))
 	if err != nil {
 		return nil, err
 	}
