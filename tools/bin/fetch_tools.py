@@ -32,6 +32,9 @@ import stat
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 import zlib
@@ -103,13 +106,52 @@ def asset_url(tool: dict[str, Any], plat: str) -> str:
     return f"https://github.com/{tool['repo']}/releases/download/{tag}/{asset}"
 
 
-def download(url: str) -> bytes:
-    """Download `url` over HTTPS and return the body; raises FetchError for other schemes."""
+# A GitHub release download (and an OpenTofu provider, whose download_url is one) answers
+# with a redirect to a signed link that is valid for a short time only. That link can already
+# be refused when it is used, seen in CI on 2026-12-01 as "HTTP Error 618: jwt:expired" from the
+# signed host; 401 and 403 are the other answers to an expired or rejected signature. Only a new
+# request to the original URL yields a new signature, so these statuses start the whole chain
+# again, a bounded number of times with a pause before each try. 401 and 403 count only when
+# they came from the redirect target: from the original URL they are a real refusal. Nothing is
+# cached between tries, and the caller checks the pinned sha256 of the bytes as before.
+_RESIGN_STATUS = frozenset({401, 403, 618})
+_RESIGN_PAUSES_S = (2.0, 5.0)
+_sleep = time.sleep
+
+
+def _get_with_fresh_signature(url: str, headers: dict[str, str], timeout: float) -> bytes:
+    """GET `url` and follow its redirects; a refused signed link is fetched again from `url`."""
+    for attempt, pause in enumerate((*_RESIGN_PAUSES_S, None), start=1):
+        request = urllib.request.Request(url, headers=headers)  # noqa: S310
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310  # nosec B310
+                data: bytes = resp.read()
+            return data
+        except urllib.error.HTTPError as exc:
+            failed = str(exc.url or url)
+            signed = exc.code == 618 or failed != url
+            if pause is None or exc.code not in _RESIGN_STATUS or not signed:
+                raise
+            exc.close()
+            host = urllib.parse.urlsplit(failed).netloc
+            print(
+                f"fetch_tools: HTTP {exc.code} from {host} for {url}; fetching a fresh "
+                f"signature in {pause:g}s (attempt {attempt + 1} of {len(_RESIGN_PAUSES_S) + 1})",
+                file=sys.stderr,
+            )
+        _sleep(pause)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def download(url: str, headers: dict[str, str] | None = None, timeout: float = _TIMEOUT_S) -> bytes:
+    """Download `url` over HTTPS and return the body; raises FetchError for other schemes.
+
+    An expired or refused signed redirect link is fetched again with a fresh signature
+    (see _RESIGN_STATUS); every other HTTP or network error is raised unchanged.
+    """
     if not url.startswith("https://"):
         raise FetchError(f"refusing non-https download: {url}")
-    with urllib.request.urlopen(url, timeout=_TIMEOUT_S) as resp:  # noqa: S310  # nosec B310
-        data: bytes = resp.read()
-    return data
+    return _get_with_fresh_signature(url, headers or {}, timeout)
 
 
 def _optional_error(module: str, name: str) -> tuple[type[Exception], ...]:
