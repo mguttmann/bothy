@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package records_test
 
 import (
 	"context"
@@ -44,7 +44,7 @@ func TestRunFacts(t *testing.T) {
 	yes := true
 	agentstest.ReportCapabilities(t, w.owner, lotse.ID, domain.Capabilities{VoiceInput: &yes})
 	agentstest.ReportCapabilities(t, w.owner, quiet.ID, domain.Capabilities{VoiceInput: &yes})
-	var facts agents.Facts = w.svc
+	var facts agents.Facts = w.facts
 	got, err := facts.RunFacts(ctx, []ids.ID{lotse.ID, scout.ID, quiet.ID, robin.ID, ids.New()})
 	if err != nil {
 		t.Fatal(err)

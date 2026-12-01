@@ -19,8 +19,8 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
 	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
+	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -279,7 +279,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		Measure: w.measure}
 	w.id, err = wire.NewIdentity(idConfig, pool, uow, w.az, writes, pepper, w.clk, log)
 	must(t, err)
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: reasonMaxChars, MaxConsumers: 16, HostedTokenTTL: time.Hour}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
+	ag, err := wire.NewAgents(agentsrecords.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: reasonMaxChars, MaxConsumers: 16, HostedTokenTTL: time.Hour}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
 	must(t, err)
 	w.resolver.BindSwitch(ag.Switch)
 	w.timers, w.pub = &fakeTimers{clk: w.clk}, &recPublisher{}

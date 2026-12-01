@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package records_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -41,7 +41,7 @@ func TestListTemplates(t *testing.T) {
 		{Slug: "notes", Source: agents.TemplateShipped, Definition: json.RawMessage(`{}`)},
 		{Slug: "own", Source: agents.TemplatePrivate, Definition: json.RawMessage(`{}`)},
 	}
-	svc, err := app.NewTemplates(az, items)
+	svc, err := records.NewTemplates(az, items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestListTemplates(t *testing.T) {
 			t.Fatalf("authorized %s", a)
 		}
 	}
-	if _, err := app.NewTemplates(nil, items); err == nil {
+	if _, err := records.NewTemplates(nil, items); err == nil {
 		t.Fatal("NewTemplates without an Authorizer")
 	}
 }
@@ -85,7 +85,7 @@ func TestListTemplatesErrors(t *testing.T) {
 	t.Parallel()
 	items := []agents.Template{{Slug: "notes", Source: agents.TemplateShipped, Definition: json.RawMessage(`{}`)}}
 	boom := errors.New("authorize down")
-	svc, err := app.NewTemplates(failingAuthorizer{err: boom}, items)
+	svc, err := records.NewTemplates(failingAuthorizer{err: boom}, items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestListTemplatesErrors(t *testing.T) {
 // that is no stored definition is an error.
 func TestTemplatesAsInterviewCatalogue(t *testing.T) {
 	t.Parallel()
-	var _ app.CatalogueSource = (*app.TemplateService)(nil)
+	var _ records.CatalogueSource = (*records.TemplateService)(nil)
 	items := []agents.Template{
 		{Slug: "search", Name: "Search", Description: "Searches", Source: agents.TemplateShipped, Definition: json.RawMessage(
 			`{"instructions":"x","skills":[],"mcp_servers":[{"name":"s","transport":"http","url":"https://search.example.com/mcp",` +
@@ -115,7 +115,7 @@ func TestTemplatesAsInterviewCatalogue(t *testing.T) {
 		{Slug: "notes", Name: "Notes", Description: "Takes notes", Source: agents.TemplatePrivate, Definition: json.RawMessage(
 			`{"instructions":"x","skills":[],"mcp_servers":[],"settings":{"tool_class_wish":"chat"},"origin":{"kind":"template"}}`)},
 	}
-	svc, err := app.NewTemplates(&templateAuthorizer{}, items)
+	svc, err := records.NewTemplates(&templateAuthorizer{}, items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestTemplatesAsInterviewCatalogue(t *testing.T) {
 	if n := got[1]; n.Slug != "notes" || n.ToolClassWish != "chat" || n.MCPServers == nil || len(n.MCPServers) != 0 {
 		t.Fatalf("second entry %+v", n)
 	}
-	bad, err := app.NewTemplates(&templateAuthorizer{}, []agents.Template{{Slug: "bad", Definition: json.RawMessage(`[`)}})
+	bad, err := records.NewTemplates(&templateAuthorizer{}, []agents.Template{{Slug: "bad", Definition: json.RawMessage(`[`)}})
 	if err != nil {
 		t.Fatal(err)
 	}

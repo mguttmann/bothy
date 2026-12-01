@@ -19,7 +19,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/authzsource"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -125,7 +125,7 @@ type world struct {
 	az        authorize.Authorizer
 	id        *wire.Identity
 	admin     *authzapp.AdminService
-	svc       *agentsapp.Service
+	svc       *agentsrecords.Service
 	source    *authzsource.Source
 	// disabled collects the AgentDisabled events a test subscriber saw inside the transactions.
 	disabled *[]agents.AgentDisabled
@@ -207,12 +207,12 @@ func newWorld(t *testing.T) *world {
 	if w.id, err = wire.NewIdentity(idCfg, pool, w.uow, az, writes, testPepper, w.clk, log); err != nil {
 		t.Fatal(err)
 	}
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 2, PageSizeMax: 3, ReasonMaxChars: 200, MaxConsumers: 16}, pool, w.uow, az, hook, writes, w.id, w.clk, log)
+	ag, err := wire.NewAgents(agentsrecords.Config{PageSizeDefault: 2, PageSizeMax: 3, ReasonMaxChars: 200, MaxConsumers: 16}, pool, w.uow, az, hook, writes, w.id, w.clk, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The template catalogue with the default limits of 26 14 and no private folder (A1-06).
-	if err := ag.BindTemplates(agentsapp.Config{
+	if err := ag.BindTemplates(agentsrecords.Config{
 		DefinitionInstructionsMaxBytes: 65536, DefinitionMaxSkills: 32, DefinitionSkillDescriptionMaxChars: 300,
 		DefinitionSkillBodyMaxBytes: 65536, DefinitionMaxSkillFiles: 8, DefinitionMaxMCPServers: 16, DefinitionMaxAllowedTools: 64,
 		DefinitionMaxCostUSDPerRun: 50, MCPStdioRunners: []string{"npx", "uvx"},

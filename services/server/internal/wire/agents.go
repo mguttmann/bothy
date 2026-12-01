@@ -11,10 +11,10 @@ import (
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/templatefs"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/templates"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
 	agentscommands "github.com/OWNER/bothy/services/server/internal/agents/app/commands"
 	agentsconsumers "github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
 	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
+	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	agentsreports "github.com/OWNER/bothy/services/server/internal/agents/app/reports"
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/chat"
@@ -33,10 +33,10 @@ import (
 // audit.reason_max_chars, the definition limits agents.definition.* and agents.mcp_stdio_runners
 // of A1-02, agents.hosted_token_ttl of A1-03 and agents.templates_dir of A1-06).
 // The error names the key whose binding failed, never a value.
-func AgentsConfig(v *config.Values) (agentsapp.Config, error) {
-	var c agentsapp.Config
+func AgentsConfig(v *config.Values) (agentsrecords.Config, error) {
+	var c agentsrecords.Config
 	if err := config.Bind(v, &c); err != nil {
-		return agentsapp.Config{}, err
+		return agentsrecords.Config{}, err
 	}
 	return c, nil
 }
@@ -58,8 +58,11 @@ func newAgentDirectory(pool *pg.Pool) authz.AgentDirectory {
 // handlers of the ten agent operations, and the consumer cursors with the three consumer operations
 // (M2-07).
 type Agents struct {
-	// Service implements agents.Agents.
-	Service *agentsapp.Service
+	// Service implements agents.Agents and agents.Hosting.
+	Service *agentsrecords.Service
+	// Facts answers the reads of other modules about agents: agents.Facts (runs, stats, search),
+	// agents.BackendSource (stats) and identity.HostedAgents (identity).
+	Facts *agentsrecords.Facts
 	// Consumers implements agents.Consumers and agents.ConsumerAPI; the gateway binds its engine as
 	// the feed (mountGateway).
 	Consumers *agentsconsumers.Service
@@ -80,10 +83,10 @@ type Agents struct {
 	CommandHandlers *agentshttp.Commands
 	// Interviewer is the interview of "New agent" (A1-07) and InterviewHandlers its REST handlers;
 	// nil until BindInterview. The gateway step binds its relay (bindInterviewRelay).
-	Interviewer       *agentsapp.Interviewer
+	Interviewer       *agentsrecords.Interviewer
 	InterviewHandlers *agentshttp.Interview
 	// Templates is the template catalogue (A1-06); nil until BindTemplates.
-	Templates *agentsapp.TemplateService
+	Templates *agentsrecords.TemplateService
 
 	// directory is the principal directory of the identity module (Identity.Directory), which
 	// BindPresence passes on.
@@ -93,10 +96,10 @@ type Agents struct {
 // InterviewConfigFrom binds the keys of the interview (agents.builder_agent_id,
 // agents.interview.*, sync.event_payload_max_bytes, docs/spec/26-builtin-agents.md 14). The error
 // names the key whose binding failed, never a value.
-func InterviewConfigFrom(v *config.Values) (agentsapp.InterviewConfig, error) {
-	var c agentsapp.InterviewConfig
+func InterviewConfigFrom(v *config.Values) (agentsrecords.InterviewConfig, error) {
+	var c agentsrecords.InterviewConfig
 	if err := config.Bind(v, &c); err != nil {
-		return agentsapp.InterviewConfig{}, err
+		return agentsrecords.InterviewConfig{}, err
 	}
 	return c, nil
 }
@@ -110,15 +113,15 @@ type InterviewDeps struct {
 	Log        *slog.Logger
 	// Catalogue is the template catalogue of 26 7.4: the start passes the templates of
 	// BindTemplates (A1-06); nil sends an empty catalogue, so every drafted MCP server is refused.
-	Catalogue agentsapp.CatalogueSource
+	Catalogue agentsrecords.CatalogueSource
 }
 
 // BindInterview builds the interview of the agents module (A1-07) with the definition limits of
 // the agents configuration and its REST handlers. Without agents.builder_agent_id every request
 // falls back with builder_not_configured. Errors: a missing collaborator, a builder id that is no
 // UUID or a limit below 1.
-func (ag *Agents) BindInterview(cfg agentsapp.InterviewConfig, limits agentsapp.Config, d InterviewDeps) error {
-	iv, err := agentsapp.NewInterviewer(cfg, agentsapp.InterviewDeps{
+func (ag *Agents) BindInterview(cfg agentsrecords.InterviewConfig, limits agentsrecords.Config, d InterviewDeps) error {
+	iv, err := agentsrecords.NewInterviewer(cfg, agentsrecords.InterviewDeps{
 		Authorizer: d.Authorizer, UoW: d.UoW, Audit: d.Audit, Clock: d.Clock, Log: d.Log, Limits: limits.DefinitionLimits(), Catalogue: d.Catalogue,
 	})
 	if err != nil {
@@ -132,12 +135,12 @@ func (ag *Agents) BindInterview(cfg agentsapp.InterviewConfig, limits agentsapp.
 // (docs/spec/26-builtin-agents.md 7.2) and binds listAgentTemplates, authorized by az. A private
 // template with a taken slug or one that fails is skipped and logged on log. Errors: a shipped
 // template that fails and an agents.templates_dir that is no readable folder (the start stops).
-func (ag *Agents) BindTemplates(cfg agentsapp.Config, az authorize.Authorizer, log *slog.Logger) error {
+func (ag *Agents) BindTemplates(cfg agentsrecords.Config, az authorize.Authorizer, log *slog.Logger) error {
 	items, err := templatefs.Load(templates.FS(), cfg.TemplatesDir, cfg.DefinitionLimits(), log)
 	if err != nil {
 		return err
 	}
-	t, err := agentsapp.NewTemplates(az, items)
+	t, err := agentsrecords.NewTemplates(az, items)
 	if err != nil {
 		return err
 	}
@@ -191,7 +194,7 @@ func (ag *Agents) BindCommands(cfg agentscommands.Config, pool *pg.Pool, d Comma
 // clock.System()) and log. It opens no connection. az must also answer the trigger set of an
 // agent (authorize.AgentTriggerers, getAgentTriggerers). Errors: a missing collaborator, an az
 // without that port or a page size the use cases refuse.
-func NewAgents(cfg agentsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize.Authorizer, rights authz.RightsChanges,
+func NewAgents(cfg agentsrecords.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize.Authorizer, rights authz.RightsChanges,
 	w IdentityWrites, id *Identity, clk clock.Clock, _ *slog.Logger) (*Agents, error) {
 	if id == nil || id.Principals == nil || id.Tokens == nil {
 		return nil, errors.New("wire: the agents module needs the identity module")
@@ -201,11 +204,19 @@ func NewAgents(cfg agentsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az autho
 		return nil, errors.New("wire: the Authorizer of agents does not answer the trigger set of an agent")
 	}
 	repo := agentspg.NewRepository(pool)
-	svc, err := agentsapp.New(cfg, agentsapp.Deps{
+	svc, err := agentsrecords.New(cfg, agentsrecords.Deps{
 		Store: repo, Definitions: repo, Principals: id.Principals, Directory: id.Directory,
 		Tokens: id.Tokens, Hosted: id.Tokens, Rights: rights, UoW: uow, Authorizer: az, Audit: w.Audit, Events: w.Events,
-		Cursors: agentshttp.Cursors{}, Clock: clk, Measure: w.Measure, Triggerers: tr,
+		Cursors: agentshttp.Cursors{}, Clock: clk, Measure: w.Measure,
 	})
+	if err != nil {
+		return nil, err
+	}
+	facts, err := agentsrecords.NewFacts(repo, id.Directory)
+	if err != nil {
+		return nil, err
+	}
+	triggerers, err := agentsrecords.NewTriggerSet(az, tr)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +225,7 @@ func NewAgents(cfg agentsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az autho
 		return nil, err
 	}
 	// createToken asks the agents module whether an agent is built in (A1-03, 26 3.3 item 3).
-	id.Tokens.BindHostedAgents(svc)
-	return &Agents{Service: svc, Consumers: cons, Handlers: agentshttp.New(svc, cons).WithDefinitions(svc), Switch: authzsource.NewSwitch(svc),
-		directory: id.Directory}, nil
+	id.Tokens.BindHostedAgents(facts)
+	return &Agents{Service: svc, Facts: facts, Consumers: cons, Handlers: agentshttp.New(svc, cons).WithDefinitions(svc).WithTriggerers(triggerers),
+		Switch: authzsource.NewSwitch(svc), directory: id.Directory}, nil
 }

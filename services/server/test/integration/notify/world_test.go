@@ -76,7 +76,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -478,7 +478,7 @@ func newEmptyWorld(t *testing.T, o options) *world {
 	writes := wire.IdentityWrites{Audit: w.rec, Events: w.appender, Settings: settings.Admin, Flags: settings.Admin, Search: search}
 	w.id, err = wire.NewIdentity(idConfig, pool, uow, w.az, writes, pepper, w.clk, log)
 	must(t, err)
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200, MaxConsumers: 16}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
+	ag, err := wire.NewAgents(agentsrecords.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200, MaxConsumers: 16}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
 	must(t, err)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: uow, Authorizer: w.az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: w.structure, Hosts: hosts,
@@ -513,7 +513,7 @@ func newEmptyWorld(t *testing.T, o options) *world {
 	runsCfg, err := wire.RunsConfig(w.values)
 	must(t, err)
 	rn, err := wire.NewRuns(runsCfg, pool, uow, w.az, wire.RunsDeps{
-		Events: w.appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service, Metrics: noTransitions{},
+		Events: w.appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts, Metrics: noTransitions{},
 		Expiry: noExpiry{}, Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: w.rec, CancelTimeouts: w.cancels,
 	}, w.clk, log)
 	must(t, err)

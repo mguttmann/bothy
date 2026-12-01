@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package records
 
 import (
 	"context"
@@ -109,9 +109,6 @@ type Deps struct {
 	// Measure is the own measurement (kernel/measure, M6-13): billing_mode_switches after the
 	// commit; nil records nothing.
 	Measure measure.Recorder
-	// Triggerers answers the allow list of getAgentTriggerers (the Authorizer of authz); nil
-	// answers that operation with internal_error.
-	Triggerers authorize.AgentTriggerers
 }
 
 // PresenceView is the part of the presence tracker (package presence) the records read and

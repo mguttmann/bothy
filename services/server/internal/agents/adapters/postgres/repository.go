@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package postgres is the PostgreSQL adapter of the agents module (M1-51): the sqlc queries in
-// queries/, the generated code in sqlcgen/ and Repository, which implements app.Store over the
+// queries/, the generated code in sqlcgen/ and Repository, which implements records.Store over the
 // table agents (docs/spec/03-data-model.md section 4.4) and consumers.Store over
 // agent_consumer_cursors (M2-07). Only this package runs SQL on them (03 principle 12).
 //
 // Example:
 //
 //	repo := postgres.NewRepository(pool)
-//	svc, err := app.New(cfg, app.Deps{Store: repo, ...})
+//	svc, err := records.New(cfg, records.Deps{Store: repo, ...})
 package postgres
 
 import (
@@ -24,22 +24,22 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres/sqlcgen"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
 	"github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 )
 
-// Repository implements app.Store with the generated queries of sqlcgen. It is safe for
+// Repository implements records.Store with the generated queries of sqlcgen. It is safe for
 // concurrent use.
 type Repository struct {
 	pool *pg.Pool
 }
 
 // Compile-time check: Repository is the store of the agents application layer.
-var _ app.Store = (*Repository)(nil)
+var _ records.Store = (*Repository)(nil)
 
 // NewRepository returns the repository over pool. Reads outside a unit of work use pool; reads
 // and writes inside one use its transaction.
@@ -59,13 +59,13 @@ func (r *Repository) write(ctx context.Context) (*sqlcgen.Queries, error) {
 	return sqlcgen.New(tx), nil
 }
 
-// Agent implements app.Store.
+// Agent implements records.Store.
 func (r *Repository) Agent(ctx context.Context, id ids.ID) (domain.Agent, bool, error) {
 	row, err := r.read(ctx).GetAgent(ctx, uuid(id))
 	return one(row, err, "reading an agent")
 }
 
-// LockAgent implements app.Store.
+// LockAgent implements records.Store.
 func (r *Repository) LockAgent(ctx context.Context, id ids.ID) (domain.Agent, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -75,7 +75,7 @@ func (r *Repository) LockAgent(ctx context.Context, id ids.ID) (domain.Agent, bo
 	return one(row, err, "locking an agent")
 }
 
-// LockAgents implements app.Store.
+// LockAgents implements records.Store.
 func (r *Repository) LockAgents(ctx context.Context, list []ids.ID) ([]domain.Agent, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -88,7 +88,7 @@ func (r *Repository) LockAgents(ctx context.Context, list []ids.ID) ([]domain.Ag
 	return many(rows, err, "locking agents")
 }
 
-// Agents implements app.Store: the list is sorted and deduplicated like LockAgents, so the
+// Agents implements records.Store: the list is sorted and deduplicated like LockAgents, so the
 // statement sees each id once.
 func (r *Repository) Agents(ctx context.Context, list []ids.ID) ([]domain.Agent, error) {
 	if len(list) == 0 {
@@ -107,7 +107,7 @@ func sortedKeys(list []ids.ID) []pgtype.UUID {
 	return keys
 }
 
-// LockPersonalAgents implements app.Store.
+// LockPersonalAgents implements records.Store.
 func (r *Repository) LockPersonalAgents(ctx context.Context) ([]domain.Agent, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -117,7 +117,7 @@ func (r *Repository) LockPersonalAgents(ctx context.Context) ([]domain.Agent, er
 	return many(rows, err, "locking the personal agents")
 }
 
-// ListAgents implements app.Store.
+// ListAgents implements records.Store.
 func (r *Repository) ListAgents(ctx context.Context, after ids.ID, limit int) ([]domain.Agent, error) {
 	rows, err := r.read(ctx).ListAgents(ctx, sqlcgen.ListAgentsParams{
 		AfterID: optionalUUID(after), RowLimit: int32(min(max(limit, 1), 1<<30)),
@@ -125,7 +125,7 @@ func (r *Repository) ListAgents(ctx context.Context, after ids.ID, limit int) ([
 	return many(rows, err, "listing agents")
 }
 
-// ListHostedAgents implements app.Store.
+// ListHostedAgents implements records.Store.
 func (r *Repository) ListHostedAgents(ctx context.Context, host, after ids.ID, limit int) ([]domain.Agent, error) {
 	rows, err := r.read(ctx).ListHostedAgents(ctx, sqlcgen.ListHostedAgentsParams{
 		HostedBy: uuid(host), AfterID: optionalUUID(after), RowLimit: int32(min(max(limit, 1), 1<<30)),
@@ -133,19 +133,19 @@ func (r *Repository) ListHostedAgents(ctx context.Context, host, after ids.ID, l
 	return many(rows, err, "listing the hosted agents")
 }
 
-// HostedAgentsOf implements app.Store.
+// HostedAgentsOf implements records.Store.
 func (r *Repository) HostedAgentsOf(ctx context.Context, host ids.ID) ([]domain.Agent, error) {
 	rows, err := r.read(ctx).HostedAgentsOf(ctx, uuid(host))
 	return many(rows, err, "reading the hosted agents of a runner")
 }
 
-// PersonalAgents implements app.Store.
+// PersonalAgents implements records.Store.
 func (r *Repository) PersonalAgents(ctx context.Context) ([]domain.Agent, error) {
 	rows, err := r.read(ctx).ListPersonalAgents(ctx)
 	return many(rows, err, "reading the personal agents")
 }
 
-// InsertAgent implements app.Store.
+// InsertAgent implements records.Store.
 func (r *Repository) InsertAgent(ctx context.Context, a domain.Agent) error {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -159,7 +159,7 @@ func (r *Repository) InsertAgent(ctx context.Context, a domain.Agent) error {
 	return mapError(err, "inserting an agent")
 }
 
-// UpdateAgent implements app.Store.
+// UpdateAgent implements records.Store.
 func (r *Repository) UpdateAgent(ctx context.Context, a domain.Agent) error {
 	q, err := r.write(ctx)
 	if err != nil {

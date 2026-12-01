@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package records_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
@@ -19,7 +19,7 @@ import (
 // TestNewRefusesMissingCollaborators: every collaborator and a valid page size are required.
 func TestNewRefusesMissingCollaborators(t *testing.T) {
 	t.Parallel()
-	if _, err := app.New(app.Config{PageSizeDefault: 1, PageSizeMax: 1}, app.Deps{}); err == nil {
+	if _, err := records.New(records.Config{PageSizeDefault: 1, PageSizeMax: 1}, records.Deps{}); err == nil {
 		t.Fatal("New without collaborators")
 	}
 }

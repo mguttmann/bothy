@@ -18,7 +18,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/httpserver"
@@ -42,23 +42,25 @@ type Agents struct {
 	definitions agents.Definitions
 	// templates serves listAgentTemplates (A1-06, WithTemplates).
 	templates agents.Templates
+	// triggerers serves getAgentTriggerers (WithTriggerers).
+	triggerers agents.Triggerers
 }
 
 // New returns the handlers over the use cases of the records a and of the consumers c.
 func New(a agents.Agents, c agents.ConsumerAPI) *Agents { return &Agents{agents: a, consumers: c} }
 
-// Cursors is the codec of the list cursors (platform/httpserver), the outgoing port app.Cursors.
+// Cursors is the codec of the list cursors (platform/httpserver), the outgoing port records.Cursors.
 type Cursors struct{}
 
 // Compile-time check: the codec is the port of the use cases.
-var _ app.Cursors = Cursors{}
+var _ records.Cursors = Cursors{}
 
-// Encode implements app.Cursors with httpserver.EncodeCursor.
+// Encode implements records.Cursors with httpserver.EncodeCursor.
 func (Cursors) Encode(list string, binding []byte, key any) (string, error) {
 	return httpserver.EncodeCursor(list, binding, key)
 }
 
-// Decode implements app.Cursors with httpserver.DecodeCursor (400 cursor_invalid on a mismatch).
+// Decode implements records.Cursors with httpserver.DecodeCursor (400 cursor_invalid on a mismatch).
 func (Cursors) Decode(list string, binding []byte, s string, key any) error {
 	return httpserver.DecodeCursor(list, binding, s, key)
 }

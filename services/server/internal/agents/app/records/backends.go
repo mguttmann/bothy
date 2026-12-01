@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package records
 
 import (
 	"bytes"
@@ -11,17 +11,14 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
-// Compile-time check: the service is the source of the backend view of stats (M6-14).
-var _ agents.BackendSource = (*Service)(nil)
-
 // BackendStates implements agents.BackendSource with one read of the records, in the ambient
 // transaction of ctx when there is one. It never authorizes and copies no adapter kind, runtime,
 // version, evidence or credential holder (ruling T8, I5).
-func (s *Service) BackendStates(ctx context.Context, agentIDs []ids.ID) ([]agents.BackendState, error) {
+func (s *Facts) BackendStates(ctx context.Context, agentIDs []ids.ID) ([]agents.BackendState, error) {
 	if len(agentIDs) == 0 {
 		return []agents.BackendState{}, nil
 	}
-	recs, err := s.d.Store.Agents(ctx, agentIDs)
+	recs, err := s.store.Agents(ctx, agentIDs)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app
+package records
 
 import (
 	"context"
@@ -24,11 +24,8 @@ import (
 // which built-in agent, the moves between runners, the list a runner reads and the tokens only
 // the hosting runner receives.
 
-// Compile-time checks: the incoming port of hosting and the port identity asks for built-in agents.
-var (
-	_ agents.Hosting        = (*Service)(nil)
-	_ identity.HostedAgents = (*Service)(nil)
-)
+// Compile-time check: the incoming port of hosting.
+var _ agents.Hosting = (*Service)(nil)
 
 // capableHost reads the runner host, with lock under a row lock until the end of the unit of
 // work, and checks that it can host the agent self (domain.CheckHost): the record and the status
@@ -440,14 +437,4 @@ func (s *Service) issueHosted(ctx context.Context, a actor.Actor, id ids.ID) (id
 		attrHostedBy: auditing.ID(a.ID), attrTokenID: auditing.ID(t.ID), attrExpiresAt: auditing.Time(t.ExpiresAt),
 		attrRevokedTokens: auditing.Int(int64(res.Revoked)),
 	})
-}
-
-// IsHostedAgent implements identity.HostedAgents: whether principalID is an agent with the
-// adapter kind claude_agent. createToken refuses a token for it (26 3.3 item 3).
-func (s *Service) IsHostedAgent(ctx context.Context, principalID ids.ID) (bool, error) {
-	rec, found, err := s.d.Store.Agent(ctx, principalID)
-	if err != nil {
-		return false, err
-	}
-	return found && rec.AdapterKind == domain.AdapterClaudeAgent, nil
 }

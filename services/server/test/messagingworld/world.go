@@ -24,7 +24,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -416,7 +416,7 @@ func (w *World) syncReads(so SyncOptions, pool *pg.Pool, uow *pg.UnitOfWork, az 
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200, MaxConsumers: 16}, pool, uow, az, hook, writes, id, w.Clock, log)
+	ag, err := wire.NewAgents(agentsrecords.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200, MaxConsumers: 16}, pool, uow, az, hook, writes, id, w.Clock, log)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -429,7 +429,7 @@ func (w *World) syncReads(so SyncOptions, pool *pg.Pool, uow *pg.UnitOfWork, az 
 		StatusLineMaxChars: 500, SummaryMaxChars: 2000,
 		ComponentDefaultTTL: 24 * time.Hour, ComponentMaxPerMessage: 25, ComponentCustomIDMaxChars: 100, ComponentFormMaxFields: 10,
 		MaxContentBytes: 4096, InvocationHoldMax: 2 * time.Minute, TranscriptHoldMax: 5 * time.Minute}, pool, uow, az,
-		wire.RunsDeps{Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service, Expiry: noExpiry{}}, w.Clock, log)
+		wire.RunsDeps{Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts, Expiry: noExpiry{}}, w.Clock, log)
 	if err != nil {
 		w.t.Fatal(err)
 	}

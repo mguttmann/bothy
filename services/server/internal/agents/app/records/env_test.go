@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package app_test
+package records_test
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/authzsource"
 	agentshttp "github.com/OWNER/bothy/services/server/internal/agents/adapters/httpapi"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -63,8 +63,10 @@ type world struct {
 	owner     *pg.Pool
 	creds     *fake.Credentials
 	structure *fake.Structure
-	svc       *app.Service
-	id        *wire.Identity
+	svc       *records.Service
+	// facts are the reads of other modules about agents (V3-74).
+	facts *records.Facts
+	id    *wire.Identity
 	// uow is the unit of work of the use cases; the tests of the guided flow (M2-21) run
 	// SwitchToOrganization inside it the way authz does.
 	uow txn.UnitOfWork
@@ -155,7 +157,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	w.rec, w.az, w.clk = rec, az, clk
-	w.svc, err = app.New(testConfig(), app.Deps{
+	w.svc, err = records.New(testConfig(), records.Deps{
 		Store: agentspg.NewRepository(pool), Definitions: agentspg.NewRepository(pool), Principals: w.id.Principals, Directory: identityapp.NewDirectory(repo), Tokens: w.id.Tokens,
 		Hosted: w.id.Tokens,
 		Rights: hook, UoW: uow, Authorizer: az, Audit: rec, Events: appender, Cursors: agentshttp.Cursors{}, Clock: clk,
@@ -163,14 +165,17 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.id.Tokens.BindHostedAgents(w.svc)
+	if w.facts, err = records.NewFacts(agentspg.NewRepository(pool), identityapp.NewDirectory(repo)); err != nil {
+		t.Fatal(err)
+	}
+	w.id.Tokens.BindHostedAgents(w.facts)
 	return w
 }
 
 // testConfig is the configuration of the use cases: small pages and the definition limits of
 // docs/spec/26-builtin-agents.md 14 with a small instructions limit, so the tests reach it.
-func testConfig() app.Config {
-	return app.Config{
+func testConfig() records.Config {
+	return records.Config{
 		PageSizeDefault: 2, PageSizeMax: 3, ReasonMaxChars: 40,
 		DefinitionInstructionsMaxBytes: 64, DefinitionMaxSkills: 32, DefinitionSkillDescriptionMaxChars: 300,
 		DefinitionSkillBodyMaxBytes: 65536, DefinitionMaxSkillFiles: 8, DefinitionMaxMCPServers: 16, DefinitionMaxAllowedTools: 64,
