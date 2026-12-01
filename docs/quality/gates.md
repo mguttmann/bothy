@@ -586,7 +586,8 @@ request fails only for vulnerable dependencies the pull request itself adds or c
   have one, for packages of its base image that no published digest of the base image fixes
   yet; the release scans its images by their registry reference, which no file matches, so a
   release still fails on them. `tools/ci/tests/test_trivy_ignores.py` refuses an entry without
-  one advisory id, a statement or a date, and a file for any other image.
+  one advisory id, a statement or a date, a date more than 92 days ahead, and a file for any
+  other image.
 * For a `go.mod`, OSV-Scanner runs its own call analysis whenever `go` is on `PATH` (as in CI
   and in local runs) and then neither reports nor fails for a vulnerability that the module's
   code does not call; only `--all-vulns` lists such findings, under "Uncalled vulnerabilities",

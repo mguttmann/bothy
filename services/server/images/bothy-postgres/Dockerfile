@@ -52,10 +52,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # it over /usr/local/bin/gosu. The source is pinned by the commit of the release tag; the Go module
 # checksum database verifies the module, and the build fails when version.go of that commit names
 # another version. GOSU_VERSION follows the gosu of the base image (GOSU_VERSION in its
-# environment); an update changes both arguments together. The entry point of the base image needs
+# environment); an update changes both arguments together: Renovate raises GOSU_VERSION (the
+# renovate comment), and the build fails until GOSU_COMMIT names the commit of that tag in the same
+# pull request. The entry point of the base image needs
 # gosu only when the container starts as root (bothy-postgres runs as 999).
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9 AS gosu
 ARG TARGETOS TARGETARCH
+# renovate: datasource=github-tags depName=tianon/gosu
 ARG GOSU_VERSION=1.20
 ARG GOSU_COMMIT=29b939aa5bd4dc588af765b8248f6e39150d2565
 WORKDIR /src/gosu

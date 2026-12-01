@@ -20,7 +20,8 @@ the named area reads and takes them along.
 - Not covered by `tools/ci/native_assets.py` (RED-RUNS-2026-12-01/7): the release builds of
   `release.yml` (`make -C apps/client release-*`), which run without `make bootstrap-ci`; the
   jobs `desktop-trial-macos`, `desktop-trial-windows`, `mobile-trial-ios` and
-  `mobile-trial-android` of `ci.yml` and `headless` of `e2e-desktop.yml`, which build the apps
+  `mobile-trial-android` of `ci.yml` and of `build-verify.yml` and `headless` of
+  `e2e-desktop.yml`, which build the apps
   without one of the call sites; a refusal of the release host other than 401, 403 or 618 (a
   5xx, 429 or network error), which `fetch_tools.download` does not try again; `make
   bootstrap-ci` fetches every architecture of the host system, also those the runner does not
@@ -31,3 +32,8 @@ the named area reads and takes them along.
   release host other than the listed ones (a 5xx, 429 or network error), a provisioning outside its
   two callers, and the downloads of uv in other places of the repository, which read only the
   package index today.
+- `apps (Android API 26)` of run 46692560227 failed once in `share_android_mime_test` with "A
+  SemanticsHandle was active at the end of the test" after its last step
+  (RED-RUNS-2026-12-01B/3); the next main run passed. Should it come again, record the binding's
+  semantics state (`SemanticsBinding.instance.semanticsEnabled`) at the start and end of the share
+  tests to show whether the platform's accessibility state changed during the native steps.

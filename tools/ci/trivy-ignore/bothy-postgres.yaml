@@ -8,6 +8,7 @@ vulnerabilities:
     statement: >-
       Information disclosure through an uninitialized buffer in Zstandard (libzstd1 and zstd
       1.5.7+dfsg-1 of Debian 13 in the base image postgres:18.7-trixie; fixed in
-      1.5.7+dfsg-1+deb13u1). Neither the newest postgres:18.7-trixie nor debian:trixie (checked
-      2026-12-01) has the fixed package yet; the next base digest brings it.
+      1.5.7+dfsg-1+deb13u1, which Debian already published in trixie-security). Neither the
+      newest postgres:18.7-trixie nor debian:trixie (checked 2026-12-01) has the fixed package
+      yet; the next base digest brings it.
     expired_at: 2026-12-15

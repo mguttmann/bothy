@@ -180,3 +180,14 @@ def test_a_failed_pub_get_fails_with_a_message(
     )
     assert native_assets.ensure(root, ["linux"]) == 1
     assert "flutter pub get failed (65)" in capsys.readouterr().err
+
+
+def test_a_missing_flutter_fails_with_a_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "ws"
+    root.mkdir()
+    monkeypatch.setattr(native_assets.shutil, "which", lambda name: None)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    assert native_assets.ensure(root, ["linux"]) == 1
+    assert "flutter pub get failed" in capsys.readouterr().err
