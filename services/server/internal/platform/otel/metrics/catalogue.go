@@ -307,6 +307,14 @@ var (
 		Description: "Events in the log after the cursor of a worker consumer.",
 		Attrs:       []Attr{{Key: "bothy.consumer.name", Values: []string{"push", "webhooks", "privacy.journal"}}},
 	}
+	// EventPartitionHeadroom is bothy.event.partition.headroom (4.2, #748): the free sequence
+	// numbers of event_log from the head up to the upper bound of its last partition, in partitions
+	// of sync.event_log_partition_size, as each run of the job sync.partition_maintenance finds them
+	// before it creates partitions; before the first run of a worker it reports nothing.
+	EventPartitionHeadroom = Spec{
+		Name: "bothy.event.partition.headroom", Kind: KindGauge, Unit: "{partition}", Float: true,
+		Description: "Free sequence numbers of event_log above the head, in partitions, found by the last partition maintenance run.",
+	}
 	// EventConsumerPendingAge is bothy.event.consumer.pending_age (4.2, M2-01).
 	EventConsumerPendingAge = Spec{
 		Name: "bothy.event.consumer.pending_age", Kind: KindGauge, Unit: "s", Float: true,
@@ -803,7 +811,7 @@ func All() []Spec {
 		GatewayOutboundQueued, GatewaySessions, GatewayConsumerConnections, GatewayConsumerRESTWindows, GatewayLiveBoxRuns,
 		GatewayLiveBoxPending,
 		MessageCreated, EventAppended, EventSeqLockWait, EventFanoutLag, EventConsumerLag,
-		EventConsumerPendingAge, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
+		EventConsumerPendingAge, EventPartitionHeadroom, DeliveryDuration, WebhookDelivery, WebhookTransition, AgentHeartbeatAge, AgentBillingModeMismatchAge,
 		JobDuration, JobQueue, JobDiscarded, EgressBlocked, FileUploadSize, FileScan, FileScanDuration, FileScanQueue, FilePurgeBacklog, RetentionDeleted,
 		PushSent, PushSendDuration, PushHandoffDuration, PushSkipped, PushRegistrationsActive, PushFetch, SearchDuration,
 		RunActive, RunStartLatency, RunDuration, RunFinished, RunSteps, RunCost, AgentInvocationDenied, AgentBillingModeMismatch,

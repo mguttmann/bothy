@@ -96,7 +96,7 @@ func switchOver(ctx context.Context, o options, force bool, env Env) error {
 		planned = e.PlannedOperator
 	}
 	ready := func(ctx context.Context, s *session) error {
-		r := bothyReads{api: api}
+		r := s.reads
 		if err := switchReady(ctx, r, s.source, id); err != nil {
 			return err
 		}

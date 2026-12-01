@@ -85,6 +85,49 @@ cases:
       - check: runs
         where: {triggering_message_id: $m_answer}
         expect: {count: 0}
+      - note: origin import through the import interface (M8-03, M8-11) - a source whose mapping adopts this space and channel with the lead `bothy`, so the channel stays writable and free-response
+        as: owner
+        call: createImport
+        with:
+          kind: discord
+          name: Example Workshop
+          config:
+            version: 1
+            guild_id: "13000001"
+            defaults: {unmapped_human: placeholder, unmapped_bot: skip, uncategorized_space: skip}
+            spaces: [{discord_category: "13000101", target: {existing: $space.Support}}]
+            channels: [{discord_channel: "13000105", target: {existing: $channel.Support/Eskalation}, lead: bothy}]
+            users: [{discord_user: "13000011", target: "user:alex"}]
+        expect: {status: 201}
+        keep: {source: id}
+      - as: owner
+        call: startImport
+        with: {import_id: $source}
+        expect: {status: 202}
+      - as: owner
+        call: applyImportBatch
+        with:
+          import_id: $source
+          items:
+            - {origin_key: "channel:13000105", item_kind: channel, data: {kind: text, sort_key: a0, existing_channel_id: $channel.Support/Eskalation}}
+            - {origin_key: "user:13000011", item_kind: user, data: {discord_kind: user, username: alex}}
+        expect: {status: 200}
+      - note: the imported message mentions the operator in its free-response channel and still triggers nothing
+        as: owner
+        call: applyImportBatch
+        with:
+          import_id: $source
+          thread_origin_key: "channel:13000105"
+          items:
+            - {origin_key: "message:13000201", item_kind: message, data: {author_origin_key: "user:13000011", content_md: "@lotse the export failed on the old server too", created_at: "2026-03-01T08:00:00.000Z"}}
+        expect: {status: 200, items: [{origin_key: "message:13000201", item_kind: message, state: posted}]}
+        keep: {m_import: items.0.target_id}
+      - check: message
+        id: $m_import
+        expect: {origin: import, author_principal_id: $user.Alex, trigger_state: <absent>}
+      - check: runs
+        where: {triggering_message_id: $m_import}
+        expect: {count: 0}
       - agent: lotse
         do: receive
         with: {type: agent.invocation}
@@ -98,7 +141,3 @@ cases:
       - check: runs
         where: {triggering_message_id: $m_control}
         expect: {count: 1, rows: [{agent_id: $agent.Lotse, state: queued}]}
-deferred:
-  - part: origin=import
-    ticket: M8-03
-    reason: no operation writes a message of origin import into a channel of the world; the import interface writes only into the channels of its own source

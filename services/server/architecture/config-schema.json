@@ -2513,6 +2513,18 @@
       "doc": "Longest pause between two attempts to scan a file while clamd is not reachable."
     },
     {
+      "name": "file.scan.signatures_max_age",
+      "env": "BOTHY_FILE__SCAN__SIGNATURES_MAX_AGE",
+      "kind": "duration",
+      "default": "72h",
+      "required": false,
+      "enum": [],
+      "min": "1h",
+      "max": "",
+      "chapter": "12-files.md",
+      "doc": "Oldest build time of the clamd signatures (VERSION) at which the virus scan status component still passes; older signatures turn it degraded."
+    },
+    {
       "name": "file.scan.timeout",
       "env": "BOTHY_FILE__SCAN__TIMEOUT",
       "kind": "duration",

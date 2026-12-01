@@ -21,6 +21,9 @@ type Scanner interface {
 	Scan(ctx context.Context, r io.Reader) (domain.Verdict, error)
 	// Ping checks that the scanner answers (PING, PONG); any other result is an error.
 	Ping(ctx context.Context) error
+	// Signatures returns the build time of the loaded signatures (VERSION); zero without an error
+	// when the scanner reports no dated signature database.
+	Signatures(ctx context.Context) (time.Time, error)
 }
 
 // TypeDetector detects the media type of a file from its first bytes (12 6.1); adapters/mimetype

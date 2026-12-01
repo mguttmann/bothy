@@ -94,10 +94,13 @@ working and temporary directories.
 3. With `--apply`: the one open source of this server must be `running`, and its stored mapping
    must equal the file apart from the `lead` values; the leads always come from the stored mapping.
    The run takes the lease in the cursor and renews it every `import.follow.poll_interval`,
-   independent of the batches.
+   independent of the batches; a stored cursor of another version ends it with exit `2` before
+   any write (22 7.3). The posted items of the source are read once per command, in pages of up
+   to 1000 that the server caps at `api.page_size_max`.
 4. Structure batches (spaces, channels, forum tags), then per channel the main thread and the
    threads by ascending ID. Before each thread batch the tool posts the user items of its authors.
-   Attachments go through the CDN fetch into memory and `createImportFile` with their upload;
+   Attachments go through the CDN fetch into memory, bounded by `import.attachment_timeout`, and
+   `createImportFile` with their upload;
    one that is too large or fails gives the message a line with file name, size, reason and the
    jump link. The cursor of a thread advances only after a successful batch.
 5. The report (22 11) goes to standard output; its totals are stored in `stats.tool`.

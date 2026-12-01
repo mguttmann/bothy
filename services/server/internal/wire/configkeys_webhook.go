@@ -40,7 +40,7 @@ func webhookConfigKeys() []config.Key {
 			Chapter: chapter11,
 		},
 		{
-			Name: keyWebhookRetryMaxAge, Kind: config.KindDuration, Default: "72h", Min: minDeadline,
+			Name: keyWebhookRetryMaxAge, Kind: config.KindDuration, Default: defaultThreeDays, Min: minDeadline,
 			Doc:     "Time after which a failing delivery is dead and its subscription disabled.",
 			Chapter: chapter11,
 		},

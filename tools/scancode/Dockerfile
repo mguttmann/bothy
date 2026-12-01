@@ -16,6 +16,7 @@
 # changes SCANCODE_VERSION and SCANCODE_SHA256 together (sha256 of the GitHub release asset).
 
 FROM python:3.13-slim-trixie@sha256:70729b46c69b4f1e97c4822c1af3df53a1476cf5ddc6c087c0c10bc3a5678c2f
+# renovate: datasource=github-releases depName=aboutcode-org/scancode-toolkit
 ARG SCANCODE_VERSION=32.5.0
 ARG SCANCODE_SHA256=f9f83ffcf90577a74b61a30ebc4632a1fc89f026b438f597b18206babb964e28
 ADD --checksum=sha256:${SCANCODE_SHA256} \

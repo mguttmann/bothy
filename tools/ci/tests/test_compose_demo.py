@@ -108,7 +108,7 @@ def run_demo(tmp_path: Path, **env: str) -> subprocess.CompletedProcess[str]:
     """Run demo.sh with only the tools it needs before its Docker check."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for tool in ("bash", "dirname", "sed", "tr", "cat"):
+    for tool in ("bash", "dirname", "sed", "tr", "cat", "make"):
         found = shutil.which(tool)
         assert found is not None, tool
         (bin_dir / tool).symlink_to(found)

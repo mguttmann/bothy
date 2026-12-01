@@ -38,6 +38,12 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
+# The functions shared with the other scripts of infra/compose (say, precondition, default_image,
+# version_ge, hex, free_port, remove_tmp, leftovers, exit_code).
+# shellcheck disable=SC2034 # read by lib.sh
+lib_name=e2e
+# shellcheck source=/dev/null # checked on its own by the ShellCheck gate
+. "$here/lib.sh"
 
 # Minimum versions of smoke.sh: Engine 26.0.0 for volume subpath, Compose 2.26.0 for !reset,
 # !override and dockerfile_inline.
@@ -50,22 +56,7 @@ tmp=""
 tmp_made=""
 project=""
 
-say() { printf 'e2e: %s\n' "$*" >&2; }
-announce() { step="$1"; say "$1"; }
-precondition() { say "$*"; exit 2; }
-
 # ---- inputs ----------------------------------------------------------------------------------
-
-# default_image returns the tag `make image` writes: IMAGE_NAME:IMAGE_TAG of the Makefile with
-# SERVER_VERSION from services/server/VERSION (the same function as smoke.sh).
-default_image() {
-	local name tag version
-	name="$(sed -n 's/^IMAGE_NAME ?= //p' "$root/Makefile")"
-	tag="$(sed -n 's/^IMAGE_TAG ?= //p' "$root/Makefile")"
-	version="$(tr -d '[:space:]' <"$root/services/server/VERSION")"
-	tag="${tag//\$(SERVER_VERSION)/$version}"
-	printf '%s:%s' "$name" "$tag"
-}
 
 image="${E2E_SERVER_IMAGE:-$(default_image)}"
 keep="${E2E_KEEP:-0}"
@@ -95,25 +86,6 @@ for name in $(compgen -e); do
 done
 
 # ---- preflight (exit 2) ----------------------------------------------------------------------
-
-# version_ge reports whether version $1 is at least $2 (numeric per component, a leading v and a
-# suffix after the numbers ignored).
-version_ge() {
-	local a b i x y
-	a="${1#v}"
-	b="${2#v}"
-	a="${a%%[!0-9.]*}"
-	b="${b%%[!0-9.]*}"
-	for i in 1 2 3; do
-		x="$(printf '%s' "$a" | cut -d. -f"$i")"
-		y="$(printf '%s' "$b" | cut -d. -f"$i")"
-		x="${x:-0}"
-		y="${y:-0}"
-		if [ "$x" -gt "$y" ]; then return 0; fi
-		if [ "$x" -lt "$y" ]; then return 1; fi
-	done
-	return 0
-}
 
 announce preflight
 command -v docker >/dev/null 2>&1 ||
@@ -147,7 +119,6 @@ fi
 # ---- workspace -------------------------------------------------------------------------------
 announce workspace
 phase=run
-hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 umask 077
 tmp_made="$(mktemp -d "${TMPDIR:-/tmp}/bothy-e2e.XXXXXXXX")"
 tmp="$tmp_made"
@@ -156,12 +127,6 @@ run_id="$(hex 4)"
 project="bothy-e2e-$run_id"
 uid_gid="$(id -u):$(id -g)"
 
-# free_port returns a port of 127.0.0.1 the kernel hands out for port 0 (its ephemeral range, so
-# never a reserved port of the host rules); the stack binds it right after.
-free_port() {
-	uv run --project "$root/tools" --locked --quiet python -c \
-		'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
-}
 port="$(free_port)"
 case "$port" in
 '' | *[!0-9]*) say "could not find a free port"; exit 1 ;;
@@ -194,23 +159,6 @@ diagnose() {
 		say "last $log_tail log lines of $s:"
 		compose logs --no-color --tail "$log_tail" "$s" >&2 || true
 	done
-}
-
-# remove_tmp removes the temp dir, but only the directory mktemp -d created for this run.
-remove_tmp() {
-	if [ -n "$tmp" ] && [ "$tmp" = "$tmp_made" ] && [ -d "$tmp" ]; then
-		case "$tmp" in
-		*/bothy-e2e.*) rm -rf "$tmp" ;;
-		esac
-	fi
-}
-
-# leftovers prints every container, volume and network of the project that still exists.
-leftovers() {
-	local label="label=com.docker.compose.project=$project"
-	docker ps -a --filter "$label" --format '{{.Names}}'
-	docker volume ls --filter "$label" --format '{{.Name}}'
-	docker network ls --filter "$label" --format '{{.Name}}'
 }
 
 cleanup() {
@@ -319,14 +267,6 @@ agent_ready() {
 	case "$logs" in *"e2e-agent: FAIL"*) return 2 ;; esac
 	case "$logs" in *"ready support-agent"*) ;; *) return 1 ;; esac
 	case "$logs" in *"ready stream-agent"*) ;; *) return 1 ;; esac
-}
-
-# exit_code returns the exit code of the one-shot container of service $1.
-exit_code() {
-	local id
-	id="$(compose ps --all --quiet "$1")"
-	[ -n "$id" ] || { say "no container of $1"; return 1; }
-	docker inspect --format '{{.State.ExitCode}}' "$id"
 }
 
 # ---- the run ---------------------------------------------------------------------------------

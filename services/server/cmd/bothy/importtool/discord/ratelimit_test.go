@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/discord/discordtest"
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/internal/sleep"
 )
 
 // urlParseQuery parses a logged query.
@@ -303,14 +304,14 @@ func TestPrivateArchived403KeepsChannel(t *testing.T) {
 // TestSleepCanceled: a canceled context ends a wait with the context error.
 func TestSleepCanceled(t *testing.T) {
 	h := newHarness(t, nil, nil)
-	h.client.sleep = sleepContext
+	h.client.sleep = sleep.Context
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	h.fake.Inject(path("/users/@me"), discordtest.RateLimitBody("1"))
 	if _, err := h.client.Me(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
-	if err := sleepContext(t.Context(), time.Millisecond); err != nil {
+	if err := sleep.Context(t.Context(), time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 }

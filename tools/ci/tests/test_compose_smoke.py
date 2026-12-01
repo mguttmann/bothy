@@ -138,7 +138,7 @@ def run_smoke(
     else:
         # Only the tools the script needs before its docker check, so a docker of the host
         # (CI runners have /usr/bin/docker) cannot be found.
-        for tool in ("bash", "dirname", "sed", "tr", "cat"):
+        for tool in ("bash", "dirname", "sed", "tr", "cat", "make"):
             found = shutil.which(tool)
             assert found is not None, tool
             (bin_dir / tool).symlink_to(found)

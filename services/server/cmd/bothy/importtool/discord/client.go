@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/cmd/bothy/importtool/internal/sleep"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/platform/egress"
 )
@@ -149,7 +150,7 @@ func New(cfg Config, token Token, deps Deps) (*Client, error) {
 		c.logger = slog.New(slog.DiscardHandler)
 	}
 	if c.sleep == nil {
-		c.sleep = sleepContext
+		c.sleep = sleep.Context
 	}
 	clk := deps.Clock
 	if clk == nil {

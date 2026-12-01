@@ -46,6 +46,8 @@ const (
 	defaultFalse = "false"
 	// defaultDay is a default of 24 hours.
 	defaultDay = "24h"
+	// defaultThreeDays is a default of 72 hours.
+	defaultThreeDays = "72h"
 	// defaultNinetyDays is a default of 90 days.
 	defaultNinetyDays = "90d"
 )

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/files/app"
@@ -20,12 +21,20 @@ import (
 // The commands of the client, NUL framed as clamd recommends (12 5.1 item 2, source Q7).
 var (
 	cmdPing     = []byte("zPING\x00")
+	cmdVersion  = []byte("zVERSION\x00")
 	cmdInstream = []byte("zINSTREAM\x00")
 	pong        = []byte("PONG")
 )
 
 // pingReplyMax bounds the reply to zPING; PONG and its NUL fit with room to spare.
 const pingReplyMax = 64
+
+// versionReplyMax bounds the reply to zVERSION, "ClamAV <version>/<database version>/<date>".
+const versionReplyMax = 256
+
+// ErrVersionReply reports a reply to zVERSION that is not "ClamAV <version>", optionally followed
+// by "/<database version>/<date of the signatures>".
+var ErrVersionReply = errors.New("clamd: VERSION reply is not ClamAV <version>[/<database>/<date>]")
 
 // lengthBytes is the size of the length prefix of a chunk (network byte order).
 const lengthBytes = 4
@@ -83,6 +92,55 @@ func (c *Client) Ping(ctx context.Context) error {
 		return ErrNotPong
 	}
 	return nil
+}
+
+// Signatures implements app.Scanner: it sends zVERSION and returns the date of the signatures
+// from the reply "ClamAV <version>/<database version>/<date>" (the build time of the newest
+// loaded database, in the C time format of clamd, read as UTC). A reply without the database part
+// (clamd with only own, undated databases) gives the zero time. Errors: connection errors, the
+// deadline of ctx, and a reply ParseVersion refuses.
+func (c *Client) Signatures(ctx context.Context) (time.Time, error) {
+	ctx, cancel := c.withDeadline(ctx)
+	defer cancel()
+	conn, stop, err := c.connect(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer stop()
+	if _, err := conn.Write(cmdVersion); err != nil {
+		return time.Time{}, c.transport(ctx, "sending VERSION", err)
+	}
+	reply, err := io.ReadAll(io.LimitReader(conn, versionReplyMax))
+	if err != nil {
+		return time.Time{}, c.transport(ctx, "reading the VERSION reply", err)
+	}
+	return ParseVersion(reply)
+}
+
+// ParseVersion returns the date of the signatures of a zVERSION reply (an optional trailing NUL
+// or newline is ignored): the zero time for "ClamAV <version>" alone, the date of
+// "ClamAV <version>/<database version>/<date>" in time.ANSIC as UTC. Any other reply is
+// ErrVersionReply.
+func ParseVersion(reply []byte) (time.Time, error) {
+	if i := bytes.IndexByte(reply, 0); i >= 0 {
+		reply = reply[:i]
+	}
+	text := strings.TrimRight(string(reply), "\n")
+	parts := strings.Split(text, "/")
+	if !strings.HasPrefix(parts[0], "ClamAV ") || len(parts[0]) == len("ClamAV ") {
+		return time.Time{}, ErrVersionReply
+	}
+	switch len(parts) {
+	case 1:
+		return time.Time{}, nil
+	case 3:
+		at, err := time.ParseInLocation(time.ANSIC, parts[2], time.UTC)
+		if err != nil || parts[1] == "" {
+			return time.Time{}, ErrVersionReply
+		}
+		return at, nil
+	}
+	return time.Time{}, ErrVersionReply
 }
 
 // Scan implements app.Scanner with zINSTREAM (12 5.1): it waits for a free slot of
