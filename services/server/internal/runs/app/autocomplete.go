@@ -30,7 +30,7 @@ type AutocompleteConfig struct {
 	// MaxChoices is command.autocomplete_max_choices, the most choices of one answer.
 	MaxChoices int `config:"command.autocomplete_max_choices"`
 	// InteractionTimeout is app.interaction_timeout: an app asked through its interaction address
-	// answers within it, and never later than the end of the person's wait (M2-25 design note 10).
+	// answers within it, and never later than the end of the person's wait (M2-25).
 	InteractionTimeout time.Duration `config:"app.interaction_timeout"`
 }
 
@@ -44,7 +44,7 @@ type AutocompleteDeps struct {
 }
 
 // autocompleteBox is the bound autocompletion: configuration, relay, timer and the in-process
-// registry of open requests (design note 6). mu guards open and every request in it.
+// registry of open requests. mu guards open and every request in it.
 type autocompleteBox struct {
 	cfg   AutocompleteConfig
 	relay runs.AutocompleteRelay
@@ -89,8 +89,8 @@ func (s *cards) BindAutocomplete(cfg AutocompleteConfig, d AutocompleteDeps) err
 // autocompleteState is the atomic holder of the bound autocompletion in Service.
 type autocompleteState = atomic.Pointer[autocompleteBox]
 
-// sweep forgets every request from its expires_at plus command.autocomplete_timeout on (design
-// note 6): every call of Autocomplete and AnswerAutocomplete sweeps, there is no goroutine.
+// sweep forgets every request from its expires_at plus command.autocomplete_timeout on: every call
+// of Autocomplete and AnswerAutocomplete sweeps, there is no goroutine.
 func (b *autocompleteBox) sweep(now time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -101,7 +101,7 @@ func (b *autocompleteBox) sweep(now time.Time) {
 	}
 }
 
-// Autocomplete implements runs.CommandExec (brief M2-17 design note 2). It holds no transaction and
+// Autocomplete implements runs.CommandExec (M2-17). It holds no transaction and
 // no lock across a call, writes nothing and appends no durable event: resolve the command, check
 // the thread, read the channel, decide command.autocomplete at the pinned permission version in
 // request mode, validate the query, answer at once for an app owner or without a target thread,
@@ -133,7 +133,7 @@ func (s *cards) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (run
 		return runs.AutocompleteResult{}, err
 	}
 	if c.OwnerKind == ownerKindApp {
-		// An app is asked over its way, without a token (M2-25 design note 10).
+		// An app is asked over its way, without a token (M2-25).
 		return s.askApp(ctx, b, c, q, ch.SpaceID, target)
 	}
 	if c.OwnerKind != ownerKindAgent || target.IsZero() {
@@ -165,7 +165,7 @@ func (s *cards) autocompletePlace(ctx context.Context, q runs.AutocompleteQuery)
 }
 
 // authorizeAutocomplete decides command.autocomplete on the channel with the target thread as path
-// hint (design note 3), in request mode so authz audits every denial; a denial is mapped as for
+// hint, in request mode so authz audits every denial; a denial is mapped as for
 // invokeCommand (06 section 4 point 6).
 func (s *cards) authorizeAutocomplete(ctx context.Context, c agents.Command, channel, target ids.ID) error {
 	r := authorize.Resource{
@@ -187,8 +187,8 @@ func (s *cards) authorizeAutocomplete(ctx context.Context, c agents.Command, cha
 	return nil
 }
 
-// askOwner builds payload and token of an allowed request for an agent owner (design note 4),
-// registers it, asks the relay and waits (design notes 2 h to j).
+// askOwner builds payload and token of an allowed request for an agent owner,
+// registers it, asks the relay and waits.
 func (s *cards) askOwner(ctx context.Context, b *autocompleteBox, issuer TokenIssuer, c agents.Command, q runs.AutocompleteQuery,
 	space, target ids.ID, version int64) (runs.AutocompleteResult, error) {
 	person := caller(ctx).ID
@@ -248,7 +248,7 @@ func (s *cards) askOwner(ctx context.Context, b *autocompleteBox, issuer TokenIs
 }
 
 // wait waits for the first accepted answer, the end of d (command.autocomplete_timeout, or what is
-// left of it) or the end of ctx (design note 6); every transition is a compare-and-swap under the
+// left of it) or the end of ctx; every transition is a compare-and-swap under the
 // mutex, so a timer that fires after an answer won returns the answer's choices.
 func (b *autocompleteBox) wait(ctx context.Context, e *openRequest, d time.Duration) (runs.AutocompleteResult, error) {
 	fire, stop := b.after(d)
@@ -276,7 +276,7 @@ func (b *autocompleteBox) wait(ctx context.Context, e *openRequest, d time.Durat
 	return emptyResult(), nil
 }
 
-// AnswerAutocomplete implements runs.CommandExec (brief M2-17 design note 7): find the request
+// AnswerAutocomplete implements runs.CommandExec (M2-17): find the request
 // (unknown or forgotten is 404 without authorize), decide command.autocomplete.respond in request
 // mode, validate the choices (the request stays open), then 410 for an expired request, nil
 // without effect for an answered one, and otherwise the compare-and-swap open -> answered that

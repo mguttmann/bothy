@@ -7,7 +7,7 @@
 -- name: EarlierSessionRun :one
 -- Whether the agent's session row was used by a started run of the thread queued before the run
 -- (the difference of resume and bind, 09 9.1), and the triggering message of the latest such run
--- that has one (the floor context_floor_seq, M2-13 design note 5). The thread prefix of
+-- that has one (the floor context_floor_seq, M2-13). The thread prefix of
 -- runs_thread_queued_idx serves both.
 SELECT EXISTS (
     SELECT 1 FROM runs e
@@ -26,8 +26,8 @@ SELECT EXISTS (
 
 -- name: DeliveredFollowupsOfSession :many
 -- The messages among @message_ids that a run of the session row (in the run's thread) received as
--- follow-ups: run_followups in delivered or absorbed (09 4.6 already_delivered, M2-13 design note
--- 9). The unique message_id of run_followups keeps one row per message.
+-- follow-ups: run_followups in delivered or absorbed (09 4.6 already_delivered,
+-- M2-13). The unique message_id of run_followups keeps one row per message.
 SELECT f.message_id FROM run_followups f
 JOIN runs r ON r.id = f.run_id
 WHERE r.thread_id = @thread_id AND r.agent_session_id = @session_id AND f.state IN ('delivered', 'absorbed')

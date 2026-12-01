@@ -17,7 +17,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
-// The audit attributes of cancelRun (M2-09 design note 7 e).
+// The audit attributes of cancelRun (M2-09).
 const (
 	attrStateBefore  = "state_before"
 	attrImmediate    = "immediate"
@@ -34,7 +34,7 @@ type cancelRequestedJSON struct {
 	RequestedBy string `json:"requested_by,omitempty"`
 }
 
-// Cancel implements runs.PersonActions (cancelRun, run.cancel; M2-09 design note 7): the optional reason
+// Cancel implements runs.PersonActions (cancelRun, run.cancel; M2-09): the optional reason
 // is checked and stored nowhere (ruling D-M2-09-11); the run is locked, run.cancel decided with the
 // starter as owner; a queued run ends at once with user_cancelled, a running or waiting run gets a
 // cancel request with the job runs.cancel_timeout, a cancelled run answers without change, and a
@@ -115,7 +115,7 @@ func (s *runLifecycle) cancelByDecision(ctx context.Context, a actor.Actor, row 
 	return attrs, nil
 }
 
-// requestCancel is the one function behind every cancellation of a run (design note 7 g): it
+// requestCancel is the one function behind every cancellation of a run: it
 // appends run.cancel_requested with reason for the run's agent and then either ends the run at
 // once with cancelled and that reason (end true: a queued run a person stops, a disabled agent) or
 // stores the request on the run (cancel_requested_at, cancel_reason) and schedules
@@ -142,7 +142,7 @@ func (s *runLifecycle) requestCancel(ctx context.Context, row RunRow, reason str
 	return s.d.CancelTimeouts.Schedule(ctx, row.ID, s.now().Add(s.cfg.CancelGrace))
 }
 
-// appendCancelRequested appends run.cancel_requested (05 section 6, design note 7 f): a personal
+// appendCancelRequested appends run.cancel_requested (05 section 6): a personal
 // event to the run's agent with the thread scope of now, resource run without version, receive
 // action agent.events.consume and the payload RunCancelRequestedPayload.
 func (s *runLifecycle) appendCancelRequested(ctx context.Context, row RunRow, reason string, requestedBy ids.ID) error {
@@ -166,7 +166,7 @@ func (s *runLifecycle) appendCancelRequested(ctx context.Context, row RunRow, re
 	})
 }
 
-// CancelTimeout is the use case of the job runs.cancel_timeout (design note 7 h) in one unit of
+// CancelTimeout is the use case of the job runs.cancel_timeout in one unit of
 // work: a run that is still queued, running or waiting_input ends cancelled with cancel_timeout
 // through endRun, without an actor; an ended or unknown run is left as it is, so a repeated job is
 // harmless (02 12.4 rule 1). Errors: those of the database.

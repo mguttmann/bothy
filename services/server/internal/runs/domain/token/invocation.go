@@ -27,7 +27,7 @@ const (
 
 // The values of the claims level, billing_mode and tool_class: exactly the enums Level,
 // BillingMode and ToolClass of docs/api/openapi.yaml, kept local so the domain imports no type of
-// the agents module (Design note 1 of M2-06).
+// the agents module (M2-06).
 var (
 	invocationLevels       = []string{"read", "write", "trigger"}
 	invocationBillingModes = []string{string(trigger.BillingPersonal), string(trigger.BillingOrganization)}
@@ -46,7 +46,7 @@ var ErrInvocationExpired = errors.New("runs: invocation token expired")
 
 // InvocationGrant is what the server decided for one delivery to an agent; Issue turns it into
 // the claims. Zero IDs are absent. Which of RunID, MessageID, InteractionID and CommandID must be
-// set follows the table of Design note 2 of M2-06 (05 section 5):
+// set follows the table of M2-06 (05 section 5):
 //
 //	message, followup: RunID and MessageID
 //	interaction:       RunID and InteractionID
@@ -71,7 +71,7 @@ type InvocationGrant struct {
 	BillingMode, ToolClass string
 	// PermissionVersion is the permission version at delivery time; never negative.
 	PermissionVersion int64
-	// Control marks a command.invoked of a control command (M2-16 design note 13 c): only such a
+	// Control marks a command.invoked of a control command (M2-16): only such a
 	// command grant may lack RunID, because the owner has no active run in the thread (R-AZ-25).
 	// Any other trigger kind with Control is refused (fail closed).
 	Control bool
@@ -115,10 +115,9 @@ type InvocationExpectation struct {
 // NewInvocationClaims returns the claims of g with the token id jti, issued at now truncated to
 // whole seconds and valid for ttl (agent.invocation_token_ttl, truncated to whole seconds). The
 // issuer is not part of the grant, because it is the instance and not a decision about the
-// delivery: the app layer sets it with WithIssuer, and Payload refuses claims without one.
-// Errors: ErrInvocationInvalid (wrapped) for a grant that breaks the table of Design note 2 of
-// M2-06, a zero jti or a ttl below one second; a programming error of the caller, so the issuer
-// signs nothing (fail closed).
+// delivery: the app layer sets it with WithIssuer, and Payload refuses claims without one. Errors:
+// ErrInvocationInvalid (wrapped) for a grant that breaks the table of M2-06, a zero jti or a ttl
+// below one second; a programming error of the caller, so the issuer signs nothing (fail closed).
 //
 // Example:
 //
@@ -172,10 +171,10 @@ func (c InvocationClaims) validate(issued bool) error {
 	return c.validateShape(issued)
 }
 
-// validateShape checks the claim rules of Design note 2 apart from iss: every ID canonical, the members of the trigger
-// kind present and no other triggering object, known enums, exp after iat, a permission version
-// that is not negative. issued says whether dev_environment_id must be absent (the issuer never
-// writes it); a verified token may carry it as a canonical ID.
+// validateShape checks the claim rules of 05 section 5 apart from iss: every ID canonical, the
+// members of the trigger kind present and no other triggering object, known enums, exp after iat, a
+// permission version that is not negative. issued says whether dev_environment_id must be absent
+// (the issuer never writes it); a verified token may carry it as a canonical ID.
 func (c InvocationClaims) validateShape(issued bool) error {
 	if err := c.validateIDs(issued); err != nil {
 		return err
@@ -211,8 +210,8 @@ func (c InvocationClaims) validateIDs(issued bool) error {
 	return nil
 }
 
-// validateTrigger checks the table of Design note 2: exactly one triggering object, the one of
-// the trigger kind, and run_id absent exactly for autocomplete.
+// validateTrigger checks the table of trigger kinds of 05 section 5: exactly one triggering object,
+// the one of the trigger kind, and run_id absent exactly for autocomplete.
 func (c InvocationClaims) validateTrigger() error {
 	var object string
 	switch trigger.Kind(c.TriggerKind) {
@@ -258,7 +257,7 @@ type ParsedInvocationToken struct {
 }
 
 // ParseInvocationToken parses token with the JOSE profile of ADR 0067 restricted to EdDSA and the
-// type agent-invocation+jwt (Design note 5a of M2-06): kernel/jose refuses none, HS*, crit, jku,
+// type agent-invocation+jwt (M2-06): kernel/jose refuses none, HS*, crit, jku,
 // x5u, x5c and zip and compares typ without case; this function then compares typ byte for byte
 // (09 4.5 item 2 says "exactly") and requires a non-empty kid. A header jwk is never used. Errors:
 // ErrInvocationInvalid (wrapped); the message never contains the token.
@@ -289,7 +288,7 @@ func (p ParsedInvocationToken) Verify(k jose.JWK) error {
 	return nil
 }
 
-// Claims decodes the payload (Design note 5d): every member of the trigger kind present with its
+// Claims decodes the payload: every member of the trigger kind present with its
 // JSON type (strings for IDs and enums, integers for iat, exp and permission_version), member
 // names matched exactly, enums known. Unknown members are ignored (RFC 7519 section 4, ruling
 // D-M2-06-7), so a token of a newer server stays verifiable during an upgrade. Errors:
@@ -348,7 +347,7 @@ func jsonString(raw json.RawMessage, dst *string) bool {
 	return json.Unmarshal(raw, dst) == nil
 }
 
-// CheckInvocationClaims compares c with e at now (Design note 5 steps e to g of M2-06), leeway
+// CheckInvocationClaims compares c with e at now (M2-06), leeway
 // being auth.clock_leeway: iss equals e.Issuer, aud equals e.Audience, run_id equals e.RunID when
 // set; iat not later than now plus leeway; exp after iat; then, unless e.IgnoreExpiry, now before
 // exp plus leeway. So ErrInvocationExpired comes only when everything else holds (09 4.5: "exp

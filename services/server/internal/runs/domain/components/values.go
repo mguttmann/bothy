@@ -16,7 +16,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/field"
 )
 
-// CheckValues checks the values of createInteraction (Design note 9) against the normalized
+// CheckValues checks the values of createInteraction against the normalized
 // definition of a component of type typ; values nil, empty or "null" means {}. The shapes:
 //
 //   - button: {} only.
@@ -232,7 +232,7 @@ func textValueRule(f formField, raw json.RawMessage) string {
 }
 
 // SameValues reports whether two values documents are equal as JSON, key order ignored ({} for
-// nil, empty or "null"): the replay comparison of createInteraction (Design note 10 d). Numbers
+// nil, empty or "null"): the replay comparison of createInteraction. Numbers
 // compare by value, because the stored jsonb gives back 1e2 as 100. A document that does not
 // decode is never the same.
 func SameValues(a, b json.RawMessage) bool {

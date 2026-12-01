@@ -38,8 +38,8 @@ func (c *Errors) Failed(message string) error {
 	return errs.New(errs.CodeValidationFailed, message).WithFields(slices.Clone(c.List)...)
 }
 
-// The codes of errors[] that the checks of this file and of CheckValues give (Design notes 4
-// and 9; invalid is the generic code next to the codes of 06 5 point 3).
+// The codes of errors[] that the checks of this file and of CheckValues give (invalid is the
+// generic code next to the codes of 06 5 point 3).
 const (
 	// Required: a required member is missing or empty.
 	Required = "required"

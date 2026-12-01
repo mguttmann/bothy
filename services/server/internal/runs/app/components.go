@@ -38,7 +38,7 @@ type ThreadLocker interface {
 }
 
 // ComponentExpiryScheduler inserts the job runs.component_expiry of a card message in the unit of
-// work of ctx, to run at or after at (M2-15 design note 15 a); adapters/jobs implements it over
+// work of ctx, to run at or after at (M2-15); adapters/jobs implements it over
 // jobs.Inserter.InsertTx.
 type ComponentExpiryScheduler interface {
 	ScheduleComponentExpiry(ctx context.Context, messageID ids.ID, at time.Time) error
@@ -61,7 +61,7 @@ func (s *cards) componentsReady() error {
 	return nil
 }
 
-// CheckCard checks the components of a card request without database access (M2-15 design notes 4
+// CheckCard checks the components of a card request without database access (M2-15
 // and 5): component.v1 and the server fields through components.CheckCard. It is the Check of the
 // source port messaging.ComponentWriter (adapters/messagingsource). Errors: 400 validation_failed
 // with one errors[] entry per finding; internal for a service without components.
@@ -96,14 +96,14 @@ func domainInputs(list []messaging.ComponentInput) []components.ComponentInput {
 	return out
 }
 
-// AttachCard stores the components of a new card message in the ambient unit of work (M2-15
-// design note 6 b), after messaging inserted the message row: the request is checked again (the
-// checked form is not trusted across the port), the run of run_id is share-locked and must be an
-// active run of the author in the message's thread (the answers of M2-19, so
-// nothing about other agents' runs leaks), the owner's switch supports_components = false gives
-// 403 feature_disabled, then the rows are inserted and runs.component_expiry is scheduled at the
-// earliest expires_at. It is the Attach of messaging.ComponentWriter. messages.run_id stays NULL:
-// the run of a card lives in message_components.run_id (ruling D-M2-15-6).
+// AttachCard stores the components of a new card message in the ambient unit of work (M2-15), after
+// messaging inserted the message row: the request is checked again (the checked form is not trusted
+// across the port), the run of run_id is share-locked and must be an active run of the author in
+// the message's thread (the answers of M2-19, so nothing about other agents' runs leaks), the
+// owner's switch supports_components = false gives 403 feature_disabled, then the rows are inserted
+// and runs.component_expiry is scheduled at the earliest expires_at. It is the Attach of
+// messaging.ComponentWriter. messages.run_id stays NULL: the run of a card lives in
+// message_components.run_id (ruling D-M2-15-6).
 //
 // Errors: internal outside a unit of work or for an author that is neither agent nor app (an app
 // card has no run and no supports_components, M2-25); 400 and 403 as above;
@@ -152,7 +152,7 @@ func (s *cards) AttachCard(ctx context.Context, messageID ids.ID, card messaging
 
 // componentsAllowed refuses a card of an agent whose owner switched supports_components off (09
 // 2.2, R-AG-01; ruling D-M2-15-5) with 403 feature_disabled. An app has no agent record, and its
-// manifest's components list is only for the consent (11 section 3.1; M2-25 design note 6), so
+// manifest's components list is only for the consent (11 section 3.1; M2-25), so
 // the caller skips the check for apps.
 func (s *cards) componentsAllowed(ctx context.Context, agent ids.ID) error {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{agent})
@@ -181,8 +181,8 @@ func (s *cards) checkCardRun(ctx context.Context, in messaging.CardInput) error 
 		in.AuthorID, in.ThreadID))
 }
 
-// componentRows returns the rows of the checked components of a new card (design note 5: state
-// active, version 1, the card's run) and the earliest expires_at.
+// componentRows returns the rows of the checked components of a new card (state active, version
+// 1, the card's run; M2-15) and the earliest expires_at.
 func componentRows(messageID, run ids.ID, checked []components.CheckedComponent) ([]ComponentRow, time.Time) {
 	rows := make([]ComponentRow, len(checked))
 	var earliest time.Time
@@ -218,9 +218,9 @@ func (s *cards) scheduleComponentExpiry(ctx context.Context, messageID ids.ID, a
 	return s.d.ComponentExpiry.ScheduleComponentExpiry(ctx, messageID, at)
 }
 
-// ForMessages returns the components of the given card messages ordered by position (M2-15 design
-// note 7), in one statement and in the ambient transaction when there is one. It is the
-// messaging.ComponentReader of the source port. A service without components returns none.
+// ForMessages returns the components of the given card messages ordered by position (M2-15), in one
+// statement and in the ambient transaction when there is one. It is the messaging.ComponentReader
+// of the source port. A service without components returns none.
 func (s *cards) ForMessages(ctx context.Context, messageIDs []ids.ID) (map[ids.ID][]messaging.Component, error) {
 	out := map[ids.ID][]messaging.Component{}
 	if len(messageIDs) == 0 {
@@ -271,15 +271,15 @@ func (s *cards) cardOf(ctx context.Context, id ids.ID) (ComponentRow, messaging.
 	return row, m, true, nil
 }
 
-// UpdateComponent implements runs.Interactions (updateComponent, component.update; M2-15 design
-// note 13): authorize on the component path with the card's author as owner (agent-self, app-self),
-// then in one unit of work the card row, for a state change of a single_use component the whole
-// single-use set of the card, else the component row; If-Match on the component version (412
-// version_conflict with the current component); the transitions of components.StateTransition; the
-// definition checked as component.v1 of the component's type. No change answers the current
-// component without a write (06 2 "No effect"); a change raises the component version and, through
-// messaging, the message version with message.updated; a reactivation schedules the expiry job.
-// 428 for a missing If-Match is the HTTP chain's.
+// UpdateComponent implements runs.Interactions (updateComponent, component.update; M2-15):
+// authorize on the component path with the card's author as owner (agent-self, app-self), then in
+// one unit of work the card row, for a state change of a single_use component the whole single-use
+// set of the card, else the component row; If-Match on the component version (412 version_conflict
+// with the current component); the transitions of components.StateTransition; the definition
+// checked as component.v1 of the component's type. No change answers the current component without
+// a write (06 2 "No effect"); a change raises the component version and, through messaging, the
+// message version with message.updated; a reactivation schedules the expiry job. 428 for a missing
+// If-Match is the HTTP chain's.
 func (s *cards) UpdateComponent(ctx context.Context, cmd runs.UpdateComponent) (runs.Component, error) {
 	if err := s.componentsReady(); err != nil {
 		return runs.Component{}, err
@@ -342,7 +342,7 @@ func (s *cards) updateComponent(ctx context.Context, row ComponentRow, cmd runs.
 // writeComponent stores the change w of the locked component cur of the card message: with a new
 // definition the card must keep its size reserve (D-M2-15-26; the unit of work rolls the write
 // back), then the message version rises with message.updated, and a reactivated component is
-// scheduled to expire again (design note 15 a).
+// scheduled to expire again.
 func (s *cards) writeComponent(ctx context.Context, message ids.ID, cur ComponentRow, w ComponentWrite, newDefinition bool) (ComponentRow, error) {
 	updated, err := s.d.Components.SetComponent(ctx, w)
 	if err != nil {
@@ -365,7 +365,7 @@ func (s *cards) writeComponent(ctx context.Context, message ids.ID, cur Componen
 }
 
 // componentChange decides the write of updateComponent for the locked component cur and the
-// locked single-use set (design note 13 c and d): the state through components.StateTransition (a
+// locked single-use set: the state through components.StateTransition (a
 // single_use component may not come back while another one of its card is used), the definition
 // when it differs as JSON. changed is false for no change. Errors: 409 invalid_state_transition.
 func componentChange(cur ComponentRow, set []ComponentRow, state *string, def json.RawMessage, now time.Time) (ComponentWrite, bool, error) {

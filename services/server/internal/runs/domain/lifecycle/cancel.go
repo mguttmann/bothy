@@ -11,7 +11,7 @@ import (
 // CancelOutcome is what cancelRun does to a run in a given state.
 type CancelOutcome uint8
 
-// The outcomes of CancelDecision (brief M2-09 notes 7b to 7d). The zero value is invalid.
+// The outcomes of CancelDecision (M2-09 notes 7b to 7d). The zero value is invalid.
 const (
 	// CancelImmediate: the run is queued; it becomes cancelled with user_cancelled at once, and
 	// run.cancel_requested is written as well, because no delivery marker tells whether an adapter
@@ -42,7 +42,7 @@ func CancelDecision(current State) CancelOutcome {
 }
 
 // CancelReasonFor returns the reason of the cancel requests that a rights change with the audit
-// action action causes (brief M2-09 note 8c): user.disable gives user_disabled (08 11 point 7,
+// action action causes (M2-09c): user.disable gives user_disabled (08 11 point 7,
 // 02 4.3), channel.archive, space.archive and their deletions give channel_read_only (09 5.2
 // "read-only or archived"; a deleted channel or space is archived, D-DEL-2), every other action
 // gives access_revoked.
@@ -113,7 +113,7 @@ type LiveRun struct {
 }
 
 // LostTriggerRuns returns the ids of the runs whose starter lost trigger on the run's place
-// through changes (R-SY-11, brief M2-09 note 8a), in the order of runs. A run is kept when its
+// through changes (R-SY-11, M2-09a), in the order of runs. A run is kept when its
 // state is active and its TriggeredBy has a change that
 //
 //   - removes the run's channel or the run's space, or

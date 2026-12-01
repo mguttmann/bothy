@@ -12,10 +12,10 @@ import (
 )
 
 // ActingFor resolves the Invocation-Token header of a request to the acting-for binding of guard
-// rule SR9 (07, brief M2-14 Design note 3): it verifies the token for the agent of the request
+// rule SR9 (07, M2-14): it verifies the token for the agent of the request
 // and reads the run it names. adapters/actingfor exposes it to the authenticator of identity. It
 // holds no state and caches nothing, so a revocation or the end of a run counts on the next
-// request in every process (Design note 2e). Safe for concurrent use.
+// request in every process. Safe for concurrent use.
 type ActingFor struct {
 	tokens TokenVerifier
 	runs   RunBindings
@@ -37,13 +37,13 @@ func NewActingFor(tokens TokenVerifier, runs RunBindings) (*ActingFor, error) {
 
 // ResolveActingFor resolves token, the one value of the Invocation-Token header, for the agent
 // agentID. It verifies the token with the agent as audience and without its expiry and without a
-// run (Design note 3a and 3e: signature, typ, kid of purpose invocation, iss, aud, iat); every
+// run (M2-14: signature, typ, kid of purpose invocation, iss, aud, iat); every
 // verdict of the verifier gives ActingForInvalid. Claims without a run_id that parses give
 // ActingForInvalid without a read (3b). Otherwise it reads the run on the pool (3c, 3g) and
 // returns token.ActingForVerdict: bound for an active run, run_inactive for an ended one,
 // invalid for a run that does not match the token. Errors: a failure of the key store or the
 // instance row (no verdict about the token) and of the run read, with their kinds; the caller
-// answers 503 and never builds an actor without the binding (Design note 2d). No error contains
+// answers 503 and never builds an actor without the binding. No error contains
 // the token.
 func (a *ActingFor) ResolveActingFor(ctx context.Context, agentID ids.ID, tok string) (token.ActingForResult, error) {
 	invalid := token.ActingForResult{Status: token.ActingForInvalid}

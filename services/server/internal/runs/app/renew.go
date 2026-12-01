@@ -21,7 +21,7 @@ import (
 const stageRenewal = "renewal"
 
 // renewResult is what one attempt of the unit of work of a renewal returns: the grant, or a
-// refusal that commits with the failed run (design note 4 d).
+// refusal that commits with the failed run.
 type renewResult struct {
 	grant     runs.TokenGrant
 	committed error
@@ -31,13 +31,13 @@ type renewResult struct {
 	channel, agent ids.ID
 }
 
-// RenewToken implements runs.Lifecycle (renewInvocationToken, run.token.renew; 09 4.5.1, M2-09 design
-// note 4) in one unit of work with the run row locked: step 1 verifies the token without its
-// expiry, RenewVerdict runs steps 2 and 3, authorize decides run.token.renew on the verdict, step 4
-// repeats the checks before a delivery for the starter with current permissions (a refusal fails
-// the run, is audited and answers 403 agent_invocation_denied after the commit), step 5 issues a
-// fresh token and replaces invocation_jti through the repository function of the delivery. No
-// event and no audit entry on success (Audit denials).
+// RenewToken implements runs.Lifecycle (renewInvocationToken, run.token.renew; 09 4.5.1, M2-09) in
+// one unit of work with the run row locked: step 1 verifies the token without its expiry,
+// RenewVerdict runs steps 2 and 3, authorize decides run.token.renew on the verdict, step 4 repeats
+// the checks before a delivery for the starter with current permissions (a refusal fails the run,
+// is audited and answers 403 agent_invocation_denied after the commit), step 5 issues a fresh token
+// and replaces invocation_jti through the repository function of the delivery. No event and no
+// audit entry on success (Audit denials).
 func (s *delivery) RenewToken(ctx context.Context, cmd runs.RenewToken) (runs.TokenGrant, error) {
 	v, err := s.verifier()
 	if err != nil {
@@ -167,7 +167,7 @@ func (s *delivery) renewChecked(ctx context.Context, row RunRow, c tokenClaims, 
 	return renewResult{grant: runs.TokenGrant{Token: tok.Token.Reveal(), ExpiresAt: tok.ExpiresAt}}, nil
 }
 
-// refuseRenewal applies a denial of step 4 (design note 4 d): the run fails with the reason the
+// refuseRenewal applies a denial of step 4: the run fails with the reason the
 // delivery check maps (AZ-M51), the denial is audited as at delivery, and 403
 // agent_invocation_denied with that reason follows after the commit (ruling D-M2-09-8).
 func (s *delivery) refuseRenewal(ctx context.Context, row RunRow, channel ids.ID, eventType string, tr deliveryTrigger, authzReason string,

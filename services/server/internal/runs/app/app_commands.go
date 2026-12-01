@@ -24,7 +24,8 @@ type appTarget struct {
 }
 
 // appCommandPlace checks the thread of the request against the channel before authorize (a given
-// thread_id must belong to the channel, else 404) and returns the target of design note 5 b.
+// thread_id must belong to the channel, else 404) and returns the target
+// thread: the given thread, else the main thread of a text channel, else none in a forum (M2-25).
 func (s *cards) appCommandPlace(ctx context.Context, channel, thread ids.ID) (appTarget, error) {
 	ch, err := s.d.Channels.TriggerChannel(ctx, channel)
 	if errs.KindOf(err) == errs.KindNotFound {
@@ -45,7 +46,7 @@ func (s *cards) appCommandPlace(ctx context.Context, channel, thread ids.ID) (ap
 	return appTarget{spaceID: ch.SpaceID, threadID: components.AppCommandTarget(thread, ch.Kind, ch.MainThreadID)}, nil
 }
 
-// invokeAppCommand is the app branch of Invoke (brief M2-25 design note 5) inside its unit of
+// invokeAppCommand is the app branch of Invoke (M2-25) inside its unit of
 // work, which joins the unit of the idempotency stage: the target thread, command.invoke in
 // request mode with the app-owner guard (never agent.invoke, R-AZ-18), the option values, then
 // command.invoked with the app as audience and the job runs.app_dispatch. No run, no token, no

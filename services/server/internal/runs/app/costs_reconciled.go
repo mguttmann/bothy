@@ -12,7 +12,7 @@ import (
 )
 
 // OnCostsReconciled is the in-transaction subscriber of billing.CostsReconciled (02 section 4.3;
-// M2-28 design note 7), published by the job billing.reconcile: in ascending id it sets
+// M2-28), published by the job billing.reconcile: in ascending id it sets
 // cost_micros, currency and cost_is_estimate of each run whose values differ, with version + 1,
 // then hands the session totals to agents.Sessions.ApplyCostTotals (lock order runs before
 // agent_sessions, 03 6.3). It writes no durable event: 05 section 6 has no event for costs, so

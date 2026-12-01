@@ -24,14 +24,14 @@ const msgHoldTimeout = "runs: the hold window (file.invocation_hold_max or voice
 	"the held agent.invocation is released with the attachments and the transcript in their current state"
 
 // invokeOrHold opens the run of cmd in the caller's unit of work and writes its first
-// agent.invocation, or holds it (04 15.3 point 1, 12 10, R-FI-09; M3-07 design note 11). It is the
+// agent.invocation, or holds it (04 15.3 point 1, 12 10, R-FI-09; M3-07). It is the
 // last step of every path that opens a run with a triggering message: the acceptance and the
 // follow-on run of M2-11. mayHold is false for a message created without attachments, which costs
 // no files call (M1-56 D9); the follow-on run passes true. When the triggering message is pending
 // (files.Attachments.Pending: an attachment not final, or the server transcript of a voice message
 // pending, R-DM-47), Open stores invocation_held_until = one clock reading plus the window of
 // lifecycle.HoldWindow (voice.transcript_hold_max when only the transcript is pending,
-// file.invocation_hold_max otherwise; M3-09 design note 13), no agent.invocation is written and
+// file.invocation_hold_max otherwise; M3-09), no agent.invocation is written and
 // runs.invocation_hold_timeout is scheduled at that time; the release follows by
 // ReleaseInvocation. Everything else of Open (anchor, run.state_changed, trigger_state received,
 // runs.queued_expiry) is the same either way.
@@ -67,7 +67,7 @@ func (s *acceptance) scheduleHold(ctx context.Context, runID ids.ID, at time.Tim
 }
 
 // ReleaseInvocation writes the held agent.invocation of the run inside the ambient unit of work
-// (04 15.3 point 1, D-K-G6; M3-07 design note 12). The run row is locked first; for ReleaseFinal
+// (04 15.3 point 1, D-K-G6; M3-07). The run row is locked first; for ReleaseFinal
 // Pending of its triggering message is read after the lock, so a finalization committed before
 // the lock was granted is seen. lifecycle.ReleaseVerdict decides: only a queued run whose
 // invocation_held_until is set is released, for ReleaseFinal only when nothing is pending
@@ -142,11 +142,11 @@ func (s *acceptance) releasedReason(ctx context.Context, before, after RunRow) e
 	return s.life.emitReasonChanged(actor.WithActor(s.uncorrelated(ctx), actor.Anonymous()), after)
 }
 
-// InvocationHoldTimeout is the use case of the job runs.invocation_hold_timeout (M3-07 design note
-// 13 b) in one unit of work: the run is locked; not queued or not held, nothing happens; before
-// the stored release time (clock skew between nodes) the job is scheduled again at that time;
-// otherwise ReleaseInvocation with ReleaseTimeout. Repeated execution has no second effect.
-// Errors: those of the database and the scheduler, which make River retry the job.
+// InvocationHoldTimeout is the use case of the job runs.invocation_hold_timeout (M3-07) in one unit
+// of work: the run is locked; not queued or not held, nothing happens; before the stored release
+// time (clock skew between nodes) the job is scheduled again at that time; otherwise
+// ReleaseInvocation with ReleaseTimeout. Repeated execution has no second effect. Errors: those of
+// the database and the scheduler, which make River retry the job.
 func (s *acceptance) InvocationHoldTimeout(ctx context.Context, runID ids.ID) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		row, found, err := s.d.Repo.LockRun(ctx, runID)
@@ -161,7 +161,7 @@ func (s *acceptance) InvocationHoldTimeout(ctx context.Context, runID ids.ID) er
 }
 
 // OnFileFinalized is the in-transaction subscriber of files.FileFinalized (02 section 4.3 row
-// runs, M3-07 design note 13 a). It runs in the finalizing unit of work, so the final state of the
+// runs, M3-07). It runs in the finalizing unit of work, so the final state of the
 // file, its file.updated and a released agent.invocation commit together: for a file attached to
 // a message, the queued held runs of that message are locked in ascending id and each gets
 // ReleaseInvocation with ReleaseFinal. An unattached file and an unbound acceptor do nothing.
@@ -193,11 +193,10 @@ func (s *acceptance) onFileFinalized(ctx context.Context, ev files.FileFinalized
 	return nil
 }
 
-// checkFilesOut enforces the owner's switch supports_files_out (09 section 2.2, M3-07 design note
-// 15): a message of an agent with attachments is refused with feature_disabled when the switch
-// is false, which vetoes the unit of work of the message, so neither message nor attachment rows
-// stay; a missing key allows. The adapter half (heartbeat capabilities.files_out) is not
-// evaluated here.
+// checkFilesOut enforces the owner's switch supports_files_out (09 section 2.2, M3-07): a message
+// of an agent with attachments is refused with feature_disabled when the switch is false, which
+// vetoes the unit of work of the message, so neither message nor attachment rows stay; a missing
+// key allows. The adapter half (heartbeat capabilities.files_out) is not evaluated here.
 func (s *acceptance) checkFilesOut(ctx context.Context, ev messaging.MessagePosted) error {
 	if ev.Origin != originAgent || !ev.HasAttachments {
 		return nil

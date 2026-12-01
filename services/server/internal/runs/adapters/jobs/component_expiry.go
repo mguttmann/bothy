@@ -11,10 +11,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
 
-// KindComponentExpiry is the kind of the job that expires the components of one card (M2-15
-// design note 15 a; 02 12.3): scheduled per card message at its earliest expires_at instead of a
-// periodic job, whose interval component.default_ttl would leave components active for up to a
-// whole period.
+// KindComponentExpiry is the kind of the job that expires the components of one card (M2-15; 02
+// 12.3): scheduled per card message at its earliest expires_at instead of a periodic job, whose
+// interval component.default_ttl would leave components active for up to a whole period.
 const KindComponentExpiry = "runs.component_expiry"
 
 // ComponentExpiry are the arguments of the job: only the card message (02 12.1: IDs only).

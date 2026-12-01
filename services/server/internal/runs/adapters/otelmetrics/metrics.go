@@ -97,7 +97,7 @@ func (m *Metrics) RunTransitioned(ctx context.Context, t app.Transitioned) {
 }
 
 // StepAdded implements app.StepMetrics: bothy.run.steps with bothy.agent.handle and
-// bothy.step.kind, never an id, a value or a text (M2-10 design note 13).
+// bothy.step.kind, never an id, a value or a text (M2-10).
 func (m *Metrics) StepAdded(ctx context.Context, agentHandle, kind string) {
 	m.steps.Add(ctx, 1, agentHandle, kind)
 }

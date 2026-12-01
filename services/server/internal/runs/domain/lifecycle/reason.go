@@ -103,7 +103,7 @@ type ReasonRow struct {
 	// Setter names who may set the code.
 	Setter Setter
 	// AlsoFailed: the server also ends a queued run failed with this cancelled code when
-	// agent.invoke refuses its delivery (M2-08 design note 6, 09 5.2 "failed on denial before
+	// agent.invoke refuses its delivery (M2-08 5.2 "failed on denial before
 	// delivery").
 	AlsoFailed bool
 }

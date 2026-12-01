@@ -16,10 +16,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
-// The audit attribute of the command of a delivery denial (brief M2-16 design note 13 d).
+// The audit attribute of the command of a delivery denial (M2-16).
 const attrCommandID = "command_id"
 
-// resolveInvocationCommand is agent.invocation with trigger_kind command (design note 13 b): the
+// resolveInvocationCommand is agent.invocation with trigger_kind command: the
 // run's trigger, the command of the payload as the triggering object (the payload is immutable,
 // while runs.triggering_command_id may become NULL), the command addresses its owner like a
 // mention, no auto thread and no triggering message, so no trigger_state changes.
@@ -31,7 +31,7 @@ func resolveInvocationCommand(_ *delivery, _ context.Context, run RunRow, in run
 	return deliveryTrigger{person: run.TriggeredBy, object: id, origin: originHuman, mentions: true}, nil
 }
 
-// prepareInvoked is Prepare for command.invoked (design note 13 a, c, d) inside its unit of work:
+// prepareInvoked is Prepare for command.invoked (c, d) inside its unit of work:
 // no run row is locked and no jti is recorded (the M2-08 matrix); agent.invoke is decided in filter
 // mode for the re-check principal of the invoker at the pinned permission version, on the thread
 // of the payload resolved now, with the command as an explicit address and no active run. A denial

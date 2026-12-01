@@ -10,7 +10,7 @@ import (
 )
 
 // ActingForStatus is the outcome of the resolution of the Invocation-Token header (guard rule
-// SR9 of 07, brief M2-14 Design notes 2 and 3). It carries the values of kernel/actor's
+// SR9 of 07, M2-14). It carries the values of kernel/actor's
 // ActingForStatus but is declared here, because the domain imports only kernel-core;
 // adapters/actingfor maps it.
 type ActingForStatus string
@@ -42,16 +42,15 @@ type ActingForResult struct {
 	JTI                     string
 }
 
-// ActingForVerdict decides the binding of verified claims c to run (Design note 3 b to d of
-// M2-14). found reports whether the run of the claim run_id exists; agentID is the agent of the
-// request. Claims without run_id, an unknown run, a run of another agent, a sub other than
-// runs.triggered_by for the trigger kinds that open the run (message, command; an interaction or
-// follow-up token names the person who acted, D-M2-15-30) and a thread_id other than
-// runs.thread_id give ActingForInvalid, because SR9
+// ActingForVerdict decides the binding of verified claims c to run (M2-14). found reports whether
+// the run of the claim run_id exists; agentID is the agent of the request. Claims without run_id,
+// an unknown run, a run of another agent, a sub other than runs.triggered_by for the trigger kinds
+// that open the run (message, command; an interaction or follow-up token names the person who
+// acted, D-M2-15-30) and a thread_id other than runs.thread_id give ActingForInvalid, because SR9
 // binds a run and "run active" cannot hold without one. An active state (queued, running,
 // waiting_input) gives ActingForBound, an end state ActingForRunInactive; any other stored state
-// gives ActingForInvalid (fail closed). Expiry and the currency of the jti are not checked here
-// (Design note 3e): the token never adds a right.
+// gives ActingForInvalid (fail closed). Expiry and the currency of the jti are not checked here:
+// the token never adds a right.
 //
 // Example:
 //

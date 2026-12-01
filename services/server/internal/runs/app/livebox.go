@@ -12,7 +12,7 @@ import (
 // Compile-time check: Service serves the delivery reads of the gateway.
 var _ runs.LiveBox = (*Service)(nil)
 
-// Documents implements runs.LiveBox (M2-10 design note 10): the documents of the active runs of
+// Documents implements runs.LiveBox (M2-10): the documents of the active runs of
 // threadIDs, each built by the projection getRun answers with. It does not authorize: the gateway
 // checked gateway.focus per thread and admits every recipient with run.read before it sends (07
 // section 7.4 rule 1, exception "loading a resource that has already been checked"). The reads

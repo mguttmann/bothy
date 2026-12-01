@@ -41,7 +41,7 @@ const (
 )
 
 // knownDenials are the deny reasons of agent.invoke that 09 3.5 and 05 section 5 name; any other
-// reason is stored unchanged and logged (brief note 6 step 5).
+// reason is stored unchanged and logged.
 var knownDenials = map[string]bool{
 	"level_insufficient": true, "no_grant": true, "agent_not_reachable": true, "billing_mode_personal_not_holder": true,
 	"tool_class_owner_only": true, "project_not_ready": true, "dev_environment_not_ready": true, "run_active_other_agent": true,
@@ -57,10 +57,10 @@ const (
 	reasonTriggerMismatch      = "trigger_decision_mismatch"
 )
 
-// Acceptor is the in-transaction subscriber of messaging.MessagePosted (02 section 4.3, brief note
-// 6). internal/wire creates it with the module objects of the txn registry, before the runs use
-// cases exist, and the start binds it to them (Bind). Until then it writes nothing, so a test
-// world built without the runs module keeps the behaviour of M1 (D-M2-05-19).
+// Acceptor is the in-transaction subscriber of messaging.MessagePosted (02 section 4.3).
+// internal/wire creates it with the module objects of the txn registry, before the runs use cases
+// exist, and the start binds it to them (Bind). Until then it writes nothing, so a test world built
+// without the runs module keeps the behaviour of M1 (D-M2-05-19).
 type Acceptor struct {
 	svc atomic.Pointer[Service]
 }
@@ -78,7 +78,7 @@ func (a *Acceptor) Bind(s *Service) error {
 }
 
 // OnMessagePosted implements the acceptance of 09 3.4 point 7 inside the transaction of the
-// message (brief note 6). Business outcomes never veto; only infrastructure errors return an
+// message. Business outcomes never veto; only infrastructure errors return an
 // error, which rolls the message back (02 section 8.3).
 func (a *Acceptor) OnMessagePosted(ctx context.Context, ev messaging.MessagePosted) error {
 	s := a.svc.Load()
@@ -89,7 +89,7 @@ func (a *Acceptor) OnMessagePosted(ctx context.Context, ev messaging.MessagePost
 }
 
 // OnMessageDeleted handles a deleted message inside the deleting unit of work: it discards the
-// open follow-up of the message (M2-11 design note 9, ruling D-M2-11-7), stops the active run the
+// open follow-up of the message (M2-11, ruling D-M2-11-7), stops the active run the
 // message triggered (stopDeletedTrigger), then deletes the components of a deleted card (M2-15,
 // deleteComponentsOf), in the lock order runs before message_components; unbound it writes
 // nothing. Only infrastructure errors return an error.
@@ -130,7 +130,7 @@ func (s *acceptance) stopDeletedTrigger(ctx context.Context, ev messaging.Messag
 
 // accept is the acceptance of one new message. A copy of a team channel returns at once. The
 // owner's switch supports_files_out comes before every other branch (M3-07); then the answer check
-// of M2-19 (design note 2 f): an agent message that names a run is checked and may veto the unit;
+// of M2-19: an agent message that names a run is checked and may veto the unit;
 // then the hook of the team channels (09 3.9); then every message whose origin is not human, or
 // whose kind is neither text nor voice (M3-09), returns without trigger work (AG-01, 07 SR4).
 func (s *acceptance) accept(ctx context.Context, ev messaging.MessagePosted) error {
@@ -223,9 +223,9 @@ type redecide struct{ run *RunRow }
 
 // trigger gathers the facts of the decision through the ports: thread and channel from chat, the
 // agents from agents, the active run of the thread from this module. The active run is read with
-// its row lock (M2-11 design note 3 a), so it stays active until the commit: a follow-up is never
+// its row lock (M2-11), so it stays active until the commit: a follow-up is never
 // written to a run that ended meanwhile; the end of the run waits for this unit. A voice message
-// adds the facts of 09 section 13 (M3-09 design note 12 b): Voice, the transcription mode of its
+// adds the facts of 09 section 13 (M3-09): Voice, the transcription mode of its
 // author from files, and VoiceInput of every agent (in the facts of the one RunFacts read); a text
 // message makes no extra call.
 func (s *acceptance) trigger(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo) (trigger.MessageTrigger, *RunRow, error) {
@@ -390,7 +390,7 @@ func mentions(in trigger.MessageTrigger, id ids.ID) bool {
 	return false
 }
 
-// settle runs the decision and step 7 for in (brief note 6 steps 3 to 7) with active, the locked
+// settle runs the decision and step 7 for in with active, the locked
 // active run of the thread (nil for none). It returns another round when another path opened a
 // run in the target meanwhile, and nil otherwise.
 func (s *acceptance) settle(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, in trigger.MessageTrigger,
@@ -418,7 +418,7 @@ func (s *acceptance) settle(ctx context.Context, ev messaging.MessagePosted, inf
 		return nil, err
 	}
 	if d.Outcome == trigger.OutcomeReject && (d.Reason == trigger.ReasonVoiceUnsupported || d.Reason == trigger.ReasonOperatorNotInChannel) {
-		// A rejection of the decision function (09 3.5, M3-09 design note 12 c, and 3.4 step 4a):
+		// A rejection of the decision function (09 3.5, M3-09, and 3.4 step 4a):
 		// trigger_state failed without agent.invoke in request mode, so no audit entry; a person
 		// without trigger who did not mention the agent stays unanswered above (R-AG-05).
 		return nil, s.fail(ctx, ev.MessageID, string(d.Reason))
@@ -450,7 +450,7 @@ func authorOf(ctx context.Context, ev messaging.MessagePosted) actor.Actor {
 	return actor.Actor{ID: ev.AuthorID, Kind: actor.Kind(ev.AuthorKind)}
 }
 
-// followup hands a follow-up decision to the follow-up service (M2-11 design note 3). The
+// followup hands a follow-up decision to the follow-up service (M2-11). The
 // decision's run must be the locked active run.
 func (s *acceptance) followup(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, active *RunRow, p actor.Actor) error {
 	if active == nil || active.ID != d.RunID {
@@ -570,15 +570,14 @@ func (s *acceptance) runPerson(ctx context.Context, sum runs.RunSummary, author 
 	return refPayload(ref), nil
 }
 
-// emitInvocation appends agent.invocation as the last write of the acceptance (M2-08 design note
-// 14): audience the agent, receive action agent.events.consume, resource the run without version,
-// the scope of the run's thread and the payload AgentInvocationPayload without a token. The token
-// is a delivery field that Prepare adds per delivery (R-SY-07, R-SY-17). released marks the
-// release of a held invocation (ReleaseInvocation, M3-07): its envelope has no actor and no
-// correlation_id even when ctx carries them, because the writer is a job or a finalizing write
-// without principal (04 section 2.2 row actor); the trigger stays in triggered_by. The payload
-// carries the session of the run (M2-12 design note 9), decided after Open, so the run row is
-// locked before the session rows (03 6.3).
+// emitInvocation appends agent.invocation as the last write of the acceptance (M2-08): audience the
+// agent, receive action agent.events.consume, resource the run without version, the scope of the
+// run's thread and the payload AgentInvocationPayload without a token. The token is a delivery
+// field that Prepare adds per delivery (R-SY-07, R-SY-17). released marks the release of a held
+// invocation (ReleaseInvocation, M3-07): its envelope has no actor and no correlation_id even when
+// ctx carries them, because the writer is a job or a finalizing write without principal (04 section
+// 2.2 row actor); the trigger stays in triggered_by. The payload carries the session of the run
+// (M2-12), decided after Open, so the run row is locked before the session rows (03 6.3).
 func (s *acceptance) emitInvocation(ctx context.Context, sum runs.RunSummary, message ids.ID, mode string, released bool) error {
 	info, err := s.d.Threads.Info(ctx, sum.ThreadID)
 	if err != nil {

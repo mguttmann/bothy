@@ -41,10 +41,10 @@ type Config struct {
 	// agent_unavailable, by the job runs.queued_expiry or at the next delivery (09 5.5, M2-08).
 	QueuedMaxAge time.Duration `config:"run.queued_max_age"`
 	// EventPayloadMaxBytes is sync.event_payload_max_bytes: option values whose command.invoked or
-	// agent.invocation would not fit are refused with /options too_large (M2-16 design note 10 i),
-	// the interaction.created payload with the values must stay below it (04 2.2 rule 2; M2-15
-	// design note 9), and a run.updated whose encoded payload reaches it is published without ops
-	// (04 section 2.2 rule 2, M2-10).
+	// agent.invocation would not fit are refused with /options too_large (M2-16), the
+	// interaction.created payload with the values must stay below it (04 2.2 rule 2; M2-15), and a
+	// run.updated whose encoded payload reaches it is published without ops (04 section 2.2 rule 2,
+	// M2-10).
 	EventPayloadMaxBytes int `config:"sync.event_payload_max_bytes"`
 	// ClockLeeway is auth.clock_leeway, the server's tolerance after exp of an invocation token at
 	// startRun and resumeRun (ruling D-M2-09-4).
@@ -155,7 +155,7 @@ type MessageWriter interface {
 }
 
 // ExpiryScheduler inserts the job runs.queued_expiry of a run in the unit of work of ctx, to run
-// at or after at (M2-08 design note 11); adapters/jobs implements it over jobs.Inserter.InsertTx.
+// at or after at (M2-08); adapters/jobs implements it over jobs.Inserter.InsertTx.
 type ExpiryScheduler interface {
 	ScheduleQueuedExpiry(ctx context.Context, runID ids.ID, at time.Time) error
 }
@@ -313,7 +313,7 @@ func (d Deps) check() error {
 	return nil
 }
 
-// VoiceModes is the part of files.Transcripts the acceptance reads (M3-09 design note 12 b): the
+// VoiceModes is the part of files.Transcripts the acceptance reads (M3-09): the
 // effective transcription mode of a subject, voice.transcription_mode with service reported as off
 // while voice.enabled is off for the subject. internal/wire passes the files module.
 type VoiceModes interface {

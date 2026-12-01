@@ -21,7 +21,7 @@ func HoldUntil(now time.Time, pending bool, holdMax time.Duration) time.Time {
 	return now.Add(holdMax)
 }
 
-// HoldWindow is the length of a hold (03 R-DM-44 and R-DM-47, 12 10; M3-09 design note 13): fileMax
+// HoldWindow is the length of a hold (03 R-DM-44 and R-DM-47, 12 10; M3-09): fileMax
 // (file.invocation_hold_max) while an attachment of the triggering message is not final, voiceMax
 // (voice.transcript_hold_max) when the only reason is a pending server transcript (transcriptOnly).
 // app maps the pending reason of files to the boolean, so the domain stays free of other modules.

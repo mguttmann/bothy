@@ -29,7 +29,7 @@ const (
 // section 12.3); adapters/jobs registers it under this name.
 const JobKindAppDispatch = "runs.app_dispatch"
 
-// The log line of the job (brief M2-25 design note 8): codes only, never a value.
+// The log line of the job (M2-25): codes only, never a value.
 const (
 	msgAppDispatch     = "runs: app dispatch"
 	outcomeNotAnswered = "not_answered"
@@ -42,7 +42,7 @@ const (
 	keyOutcome       = "bothy.outcome"
 )
 
-// DispatchJob is the input of the job runs.app_dispatch (brief M2-25 design note 8): IDs and
+// DispatchJob is the input of the job runs.app_dispatch (M2-25): IDs and
 // codes only (02 section 12.1). It is inserted with every app command and every interaction on an
 // app card, whatever the way of the app.
 type DispatchJob struct {
@@ -51,7 +51,7 @@ type DispatchJob struct {
 	// EventID is the stored command.invoked or interaction.created; AppID its audience.
 	EventID, AppID ids.ID
 	// PersonID is the invoking principal, the principal of the re-check (R-AZ-29), and
-	// PersonInstallationID the installation of an invoking app (design note 5 g). The kind of the
+	// PersonInstallationID the installation of an invoking app. The kind of the
 	// principal is read at the re-check, because the arguments of a job are IDs only (02 12.1).
 	PersonID             ids.ID
 	PersonInstallationID ids.ID
@@ -100,7 +100,7 @@ func (s *cards) scheduleAppDispatch(ctx context.Context, j DispatchJob) error {
 	return s.d.AppDispatches.ScheduleAppDispatch(ctx, j)
 }
 
-// DispatchToApp works the job runs.app_dispatch once (brief M2-25 design note 8): the way of the
+// DispatchToApp works the job runs.app_dispatch once (M2-25): the way of the
 // app; for the interaction address the re-check with the rights of this moment in filter mode
 // (R-SY-02, R-AZ-29), the interaction received -> dispatched, one request outside every
 // transaction and the interaction state of its outcome. It returns nil after the request, whatever
@@ -179,7 +179,7 @@ func eventTypeOf(j DispatchJob) string {
 	return string(authorize.EventCommandInvoked)
 }
 
-// recheckApp decides the re-check of the job (design note 8 step 2) in filter mode without audit
+// recheckApp decides the re-check of the job in filter mode without audit
 // (AZ-P13): command.invoke with the descriptor of the invocation, or interaction.create at stage
 // deliver, for the person as the principal of the check without a request (R-AZ-29). A command or
 // component that is gone counts as denied.
@@ -231,7 +231,7 @@ func (s *cards) appCommandRecheck(ctx context.Context, j DispatchJob) (authorize
 	return appCommandResource(c, j.ChannelID, j.ThreadID), true, nil
 }
 
-// appCommandResource is the descriptor of command.invoke of an app command (design note 5 c): the
+// appCommandResource is the descriptor of command.invoke of an app command: the
 // channel with the target thread as path hint and the facts of the command with its owner.
 func appCommandResource(c agents.Command, channel, thread ids.ID) authorize.Resource {
 	return authorize.Resource{
@@ -240,8 +240,8 @@ func appCommandResource(c agents.Command, channel, thread ids.ID) authorize.Reso
 	}
 }
 
-// appInteractionRecheck builds the descriptor of interaction.create at stage deliver (M2-15 design
-// note 8 c: the state is not checked); ok is false when the component or its card is gone.
+// appInteractionRecheck builds the descriptor of interaction.create at stage deliver (M2-15: the
+// state is not checked); ok is false when the component or its card is gone.
 func (s *cards) appInteractionRecheck(ctx context.Context, j DispatchJob) (authorize.Resource, bool, error) {
 	ix, found, err := s.d.Components.Interaction(ctx, j.InteractionID)
 	if err != nil || !found {
@@ -261,8 +261,8 @@ func (s *cards) appInteractionRecheck(ctx context.Context, j DispatchJob) (autho
 	return appComponentResource(comp, card.ThreadID, card.Author.ID, authorize.InteractionStageDeliver), true, nil
 }
 
-// appComponentResource is the descriptor of interaction.create on a component of an app card
-// (design note 7 a): no trigger facts, because no agent is triggered.
+// appComponentResource is the descriptor of interaction.create on a component of an app card:
+// no trigger facts, because no agent is triggered.
 func appComponentResource(c ComponentRow, thread, author ids.ID, stage string) authorize.Resource {
 	return authorize.Resource{
 		Kind: authorize.ResourceComponent, ID: c.ID, ThreadID: thread, OwnerID: author,
@@ -292,8 +292,9 @@ func (s *cards) failInteraction(ctx context.Context, j DispatchJob) error {
 	})
 }
 
-// markDispatched is step 3 of design note 8: received -> dispatched; a dispatched interaction (a
-// rerun) continues; any final state ends the job without a request (proceed false).
+// markDispatched is step 3 of the job runs.app_dispatch (M2-25): received -> dispatched; a
+// dispatched interaction (a rerun) continues; any final state ends the job without a request
+// (proceed false).
 func (s *cards) markDispatched(ctx context.Context, id ids.ID) (bool, error) {
 	proceed := false
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
@@ -315,8 +316,9 @@ func (s *cards) markDispatched(ctx context.Context, id ids.ID) (bool, error) {
 	return proceed, err
 }
 
-// settleInteraction is step 5 of design note 8: the state of the outcome as a compare-and-swap
-// from dispatched in a short unit of its own; a state respondToInteraction set meanwhile stays.
+// settleInteraction is step 5 of the job runs.app_dispatch (M2-25): the state of the outcome as a
+// compare-and-swap from dispatched in a short unit of its own; a state respondToInteraction set
+// meanwhile stays.
 func (s *cards) settleInteraction(ctx context.Context, id ids.ID, o runs.AppOutcome) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		cur, found, err := s.d.Components.LockInteraction(ctx, id)
@@ -333,7 +335,7 @@ func (s *cards) settleInteraction(ctx context.Context, id ids.ID, o runs.AppOutc
 }
 
 // recheckPrincipal is the principal of the re-check of j: a person as the principal of the check
-// without a request (R-AZ-29); an agent or app that ran an app command (design note 5 g) as itself
+// without a request (R-AZ-29); an agent or app that ran an app command as itself
 // without a credential, so its status, installation and grants of this moment decide. The kind
 // comes from the directory; an unknown principal is checked as a person, which authz refuses.
 func (s *cards) recheckPrincipal(ctx context.Context, j DispatchJob) (actor.Actor, error) {

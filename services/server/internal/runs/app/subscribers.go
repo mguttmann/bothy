@@ -17,12 +17,12 @@ import (
 // section 11 point 7).
 const actionUserDisable = "user.disable"
 
-// OnAccessChanged is the in-transaction subscriber of authorize.AccessChanged (R-SY-11, M2-09
-// design note 8). It runs in phase 3.1 inside the revoking transaction, never calls authorize
-// (the snapshot cache does not see the uncommitted rights) and works only on the diff: the active
-// runs started by an affected principal are locked in ascending id, the runs whose channel the
-// principal lost (every one for user.disable) get run.cancel_requested with the reason of the
-// action and the job runs.cancel_timeout; their states stay. Until Bind it does nothing.
+// OnAccessChanged is the in-transaction subscriber of authorize.AccessChanged (R-SY-11, M2-09). It
+// runs in phase 3.1 inside the revoking transaction, never calls authorize (the snapshot cache does
+// not see the uncommitted rights) and works only on the diff: the active runs started by an
+// affected principal are locked in ascending id, the runs whose channel the principal lost (every
+// one for user.disable) get run.cancel_requested with the reason of the action and the job
+// runs.cancel_timeout; their states stay. Until Bind it does nothing.
 //
 // Errors: those of the database and the scheduler, which roll the revocation back.
 func (a *Acceptor) OnAccessChanged(ctx context.Context, ev authorize.AccessChanged) error {
@@ -33,8 +33,8 @@ func (a *Acceptor) OnAccessChanged(ctx context.Context, ev authorize.AccessChang
 	return s.onAccessChanged(ctx, ev)
 }
 
-// OnAgentDisabled is the in-transaction subscriber of agents.AgentDisabled (09 2.1, M2-09 design
-// note 9): every active run of the agent ends at once with cancelled and agent_disabled and gets
+// OnAgentDisabled is the in-transaction subscriber of agents.AgentDisabled (09 2.1, M2-09): every
+// active run of the agent ends at once with cancelled and agent_disabled and gets
 // run.cancel_requested; no timeout job, because the agent's tokens are revoked in the same
 // transaction. Until Bind it does nothing. Errors: those of the database.
 func (a *Acceptor) OnAgentDisabled(ctx context.Context, ev agents.AgentDisabled) error {
@@ -126,12 +126,12 @@ func (s *acceptance) onAgentDisabled(ctx context.Context, ev agents.AgentDisable
 	return nil
 }
 
-// OnChannelReadOnlySet is the in-transaction subscriber of chat.ChannelReadOnlySet (M8-03, M2-09
-// design note 7 g; 05 channel.read_only.set, 22 13.4): when the channel becomes read-only, every
-// active run in its threads is locked in ascending id and gets run.cancel_requested with reason
-// channel_read_only and the job runs.cancel_timeout through requestCancel; lifting read-only does
-// nothing. Until Bind it does nothing. Errors: those of the database and the scheduler, which roll
-// the change of the flag back.
+// OnChannelReadOnlySet is the in-transaction subscriber of chat.ChannelReadOnlySet (M8-03, M2-09;
+// 05 channel.read_only.set, 22 13.4): when the channel becomes read-only, every active run in its
+// threads is locked in ascending id and gets run.cancel_requested with reason channel_read_only and
+// the job runs.cancel_timeout through requestCancel; lifting read-only does nothing. Until Bind it
+// does nothing. Errors: those of the database and the scheduler, which roll the change of the flag
+// back.
 func (a *Acceptor) OnChannelReadOnlySet(ctx context.Context, ev chat.ChannelReadOnlySet) error {
 	s := a.svc.Load()
 	if s == nil || !ev.ReadOnly {

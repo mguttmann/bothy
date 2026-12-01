@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package actingfor exposes the acting-for resolution of runs (07 guard rule SR9, brief M2-14
-// Design note 3h) to the authenticator of identity: Source has only kernel types in its
-// signature, so it implements identity.ActingForSource structurally without a module edge from
-// runs to identity; internal/wire holds the compile-time assertion.
+// Package actingfor exposes the acting-for resolution of runs (07 guard rule SR9, M2-14) to the
+// authenticator of identity: Source has only kernel types in its signature, so it implements
+// identity.ActingForSource structurally without a module edge from runs to identity; internal/wire
+// holds the compile-time assertion.
 //
 // Example:
 //

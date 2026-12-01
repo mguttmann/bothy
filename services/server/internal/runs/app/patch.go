@@ -52,17 +52,16 @@ type patchOutcome struct {
 	capReached bool
 }
 
-// Patch implements runs.Lifecycle (patchRun and the gateway op run.update, action run.update; M2-10
-// design note 1). The order of the checks: the run is loaded without a lock and run.update is
-// authorized on it (agent-self; authz audits the denials, an allowed patch writes no audit
-// entry); the ops pass the static checks of patch.ParseOps; then, in one unit of work, the row
-// is locked, a run that is not active gives 409 conflict run_not_active, a stale base_version 409
-// base_version_conflict with the document, the dynamic checks of patch.Apply run against the
-// locked state, and the change is written in the lock order of 03 with exactly one version step,
-// stall_warned_at cleared (its normalized ops then end with remove /stall_warned_at) and
-// last_progress_at set to the server time. No event_log row, no event_seq, no audit_seq and no NOTIFY are
-// written. Only after the unit of work returned without error, run.updated is published and
-// bothy.run.steps counted.
+// Patch implements runs.Lifecycle (patchRun and the gateway op run.update, action run.update;
+// M2-10). The order of the checks: the run is loaded without a lock and run.update is authorized on
+// it (agent-self; authz audits the denials, an allowed patch writes no audit entry); the ops pass
+// the static checks of patch.ParseOps; then, in one unit of work, the row is locked, a run that is
+// not active gives 409 conflict run_not_active, a stale base_version 409 base_version_conflict with
+// the document, the dynamic checks of patch.Apply run against the locked state, and the change is
+// written in the lock order of 03 with exactly one version step, stall_warned_at cleared (its
+// normalized ops then end with remove /stall_warned_at) and last_progress_at set to the server
+// time. No event_log row, no event_seq, no audit_seq and no NOTIFY are written. Only after the unit
+// of work returned without error, run.updated is published and bothy.run.steps counted.
 //
 // Errors: see runs.Lifecycle.Patch.
 func (s *runLifecycle) Patch(ctx context.Context, in runs.PatchRun) (runs.PatchResult, error) {
@@ -99,7 +98,8 @@ func (s *runLifecycle) Patch(ctx context.Context, in runs.PatchRun) (runs.PatchR
 	return runs.PatchResult{Version: out.version, AutonomyCapReached: out.capReached}, nil
 }
 
-// patchLocked runs steps c to g of design note 1 inside the unit of work of ctx.
+// patchLocked runs the locked part of Patch inside the unit of work of ctx: the row lock, the
+// state and base_version checks, the dynamic checks and the write.
 func (s *runLifecycle) patchLocked(ctx context.Context, a actor.Actor, in runs.PatchRun, ops []patch.Op) (patchOutcome, error) {
 	row, found, err := s.d.Repo.LockRun(ctx, in.RunID)
 	if err != nil {

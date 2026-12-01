@@ -9,11 +9,11 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
 )
 
-// DisableAuthoredBy implements runs.Interactions (brief M2-25 design note 2 c): in the ambient unit
+// DisableAuthoredBy implements runs.Interactions (M2-25): in the ambient unit
 // of work it finds the cards with active components that belong to no run (an app card never has
 // one), keeps those of authorID through one batched read of the authors (messaging), and then per
 // card in ascending id locks the message, locks its active components in ascending id, disables
-// each with version + 1 and appends one message.updated (the lock order of M2-15 design note 16). It
+// each with version + 1 and appends one message.updated (the lock order of M2-15). It
 // returns the number of disabled components and authorizes nothing: the caller authorized
 // app.suspend or app.uninstall. A service without components disables nothing.
 //

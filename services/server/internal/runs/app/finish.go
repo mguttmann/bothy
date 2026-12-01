@@ -36,7 +36,7 @@ const (
 	attrToolClass           = "tool_class"
 )
 
-// AwaitInput implements runs.Lifecycle (awaitRunInput, run.finish; M2-09 design note 6 a): running ->
+// AwaitInput implements runs.Lifecycle (awaitRunInput, run.finish; M2-09): running ->
 // waiting_input with the status line, cut to run.status_line_max_chars; waiting_input again
 // answers the run without change (06 section 2 "No effect"); every other state gives 409
 // invalid_state_transition.
@@ -80,15 +80,15 @@ func (s *runLifecycle) AwaitInput(ctx context.Context, cmd runs.AwaitInput) (run
 	return doc, nil
 }
 
-// Finish implements runs.Lifecycle (finishRun, run.finish; M2-09 design note 6 b to e, M2-22 design
-// note 5): the reason rules of FinishDecision and the cost reports are checked before the run is
-// read (billing.Costs.ValidateReports, pointers under /costs) and the summary is cut to
+// Finish implements runs.Lifecycle (finishRun, run.finish; M2-09, M2-22): the reason rules of
+// FinishDecision and the cost reports are checked before the run is read
+// (billing.Costs.ValidateReports, pointers under /costs) and the summary is cut to
 // run.summary_max_chars, so no summary keeps a run from ending; the same end state again answers
 // without change and books nothing (06 section 2 "No effect"), otherwise one unit of work ends the
 // run through endRun with the metrics, the summary and, for a non-empty costs, the booking: one
 // clock reading is finished_at and occurred_at of every entry, billing books one entry per report
-// with the copies of the run, the cost columns of the run take the sum in the currency of the
-// first entry in the same update as the transition, and the session of the run adds the sums
+// with the copies of the run, the cost columns of the run take the sum in the currency of the first
+// entry in the same update as the transition, and the session of the run adds the sums
 // (agents.Sessions.AddCost). A run without billing_mode_used (it never started) and a non-empty
 // costs is 400 validation_failed (invalid, /costs). An adapter that reports an I3 mismatch writes
 // one audit entry in the same unit of work and counts bothy.agent.billing_mode_mismatch. After the
@@ -192,11 +192,11 @@ func (s *runLifecycle) finishInUnit(ctx context.Context, a actor.Actor, cmd runs
 	return res, err
 }
 
-// book books the reports of a finishing run at time at inside its unit of work (M2-22 design note
-// 5 b, d and e): nothing without reports; a run without billing_mode_used is 400 invalid on
-// /costs, because a runtime starts only after run.start and cost_entries.billing_mode needs the
-// actual mode (ruling D-M2-22-5); otherwise billing books with the copies of the run and the
-// channel and space of its thread now.
+// book books the reports of a finishing run at time at inside its unit of work (M2-22): nothing
+// without reports; a run without billing_mode_used is 400 invalid on /costs, because a runtime
+// starts only after run.start and cost_entries.billing_mode needs the actual mode (ruling
+// D-M2-22-5); otherwise billing books with the copies of the run and the channel and space of its
+// thread now.
 func (s *runLifecycle) book(ctx context.Context, row RunRow, at time.Time, reports []billing.CostReport) (billing.Booking, error) {
 	if len(reports) == 0 {
 		return billing.Booking{}, nil
@@ -219,7 +219,7 @@ func (s *runLifecycle) book(ctx context.Context, row RunRow, at time.Time, repor
 }
 
 // addSessionCosts adds the sums of a booking to the session of the run, one call per currency,
-// in the unit of work after the run row (03 section 6.3; M2-22 design note 5 g).
+// in the unit of work after the run row (03 section 6.3; M2-22).
 func (s *runLifecycle) addSessionCosts(ctx context.Context, row RunRow, b billing.Booking) error {
 	if row.AgentSessionID.IsZero() || len(b.Sums) == 0 {
 		return nil
@@ -234,7 +234,7 @@ func (s *runLifecycle) addSessionCosts(ctx context.Context, row RunRow, b billin
 }
 
 // countCosts registers bothy.run.cost per booked entry of the run of t for after the commit, never
-// inside: a retried unit would count twice (M2-22 design note 5 h). Next to it every entry is a
+// inside: a retried unit would count twice (M2-22). Next to it every entry is a
 // valid booking of cost in the own measurement: the billing mode as dimension, the currency and
 // the amount in micro-units, with the channel and agent of the run (docs/spec/25-visualization.md
 // 3.2, D-M6-13-4).
@@ -301,8 +301,8 @@ func finishError(err error) error {
 	return err
 }
 
-// lockAgentRun locks the run id and authorizes the agent-self action run.finish on it (design
-// note 1); an unknown or invisible run gives the same not_found.
+// lockAgentRun locks the run id and authorizes the agent-self action run.finish on it; an unknown
+// or invisible run gives the same not_found.
 func (s *runLifecycle) lockAgentRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow, error) {
 	row, found, err := s.d.Repo.LockRun(ctx, id)
 	if err != nil {
@@ -318,7 +318,7 @@ func (s *runLifecycle) lockAgentRun(ctx context.Context, a actor.Actor, id ids.I
 	return row, nil
 }
 
-// endRun is the one end-of-run function (design note 6 f): every end state of a run goes through
+// endRun is the one end-of-run function: every end state of a run goes through
 // it, from the adapter (finishRun), the server (I3 at the start, a refused renewal, a cancel
 // request that ends at once, the jobs runs.cancel_timeout and runs.stall_check). Transition stamps
 // finished_at and duration_ms, sets trigger_state done, failed or cancelled with the reason,
@@ -328,7 +328,7 @@ func (s *runLifecycle) lockAgentRun(ctx context.Context, a actor.Actor, id ids.I
 // (components disabled at the end) add their steps here, after the transition and in the same
 // unit of work, so they see the ended run and commit with it: M2-15 disables the open components
 // of the run at every end state (DisableRunComponents, ruling D-M2-15-21), then the follow-ups are
-// settled by Followups.OnRunEnded (M2-11 design note 7); the delivery's denial of a queued
+// settled by Followups.OnRunEnded (M2-11); the delivery's denial of a queued
 // invocation and runs.queued_expiry end their runs here as well.
 func (s *runLifecycle) endRun(ctx context.Context, row RunRow, to lifecycle.State, reason string, setBy lifecycle.Setter,
 	store TransitionStore) (Transitioned, error) {
@@ -370,9 +370,9 @@ func (s *runLifecycle) endComputerRun(ctx context.Context, row RunRow) error {
 	return s.d.Sessions.EndForComputerUse(ctx, row.ThreadID)
 }
 
-// auditReportedMismatch writes the audit entry of an I3 mismatch the adapter reported (design note
-// 6 e, 10 section 14): action run.finish, decision deny with the mismatch as reason, the configured
-// mode of the run and the configured tool class of the agent as codes; never a token or a jti.
+// auditReportedMismatch writes the audit entry of an I3 mismatch the adapter reported (10 section
+// 14): action run.finish, decision deny with the mismatch as reason, the configured mode of the run
+// and the configured tool class of the agent as codes; never a token or a jti.
 func (s *runLifecycle) auditReportedMismatch(ctx context.Context, a actor.Actor, row RunRow, reason string) error {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{row.AgentID})
 	if err != nil {

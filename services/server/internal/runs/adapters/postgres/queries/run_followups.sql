@@ -57,7 +57,7 @@ SELECT run_id, message_id, state FROM run_followups WHERE message_id = sqlc.arg(
 UPDATE runs SET version = version + 1 WHERE id = sqlc.arg(id) RETURNING version;
 
 -- name: LockActiveRunOfThread :one
--- The active run of a thread with its row lock (M2-11 design note 3 a): a run that ended while
+-- The active run of a thread with its row lock (M2-11): a run that ended while
 -- the statement waited no longer matches and is not returned.
 SELECT * FROM runs
 WHERE thread_id = sqlc.arg(thread_id) AND state IN ('queued', 'running', 'waiting_input')

@@ -11,7 +11,7 @@ import (
 )
 
 // DisableRunComponents disables the active components of a run in the caller's unit of work
-// (M2-15 design note 15 b, 09 8 point 5): the cards with active components of the run in ascending
+// (M2-15 8 point 5): the cards with active components of the run in ascending
 // message id; per card the message row (LockCard), its active components of the run in ascending
 // id, each disabled with version + 1, then one message.updated through messaging. The run row is
 // already locked by the caller (Transition), so the lock order of the README holds. It runs at
@@ -79,7 +79,7 @@ func (s *cards) changeStates(ctx context.Context, card ids.ID, list []ComponentR
 	return err
 }
 
-// deleteComponentsOf is the M2-15 part of Acceptor.OnMessageDeleted (design note 15 d; 03
+// deleteComponentsOf is the M2-15 part of Acceptor.OnMessageDeleted (03
 // messages "Deletion ... deletes ... components"): the components of the deleted message are
 // deleted, their interactions follow by cascade and runs.triggering_interaction_id becomes NULL.
 // No event of its own: message.deleted and the redacted message.* payloads with components []
@@ -91,7 +91,7 @@ func (s *cards) deleteComponentsOf(ctx context.Context, messageID ids.ID) error 
 	return err
 }
 
-// ExpireComponents is the use case of the job runs.component_expiry (M2-15 design note 15 a) in
+// ExpireComponents is the use case of the job runs.component_expiry (M2-15) in
 // one unit of work: the card row (a missing or deleted card is done), its active components whose
 // expires_at has passed in ascending id, each expired with version + 1, one message.updated when
 // any changed, and the job again for the next expires_at of a remaining active component. Repeated

@@ -101,7 +101,7 @@ func (r *Runs) Run(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
 	return one(row, err, "reading a run")
 }
 
-// RunBinding implements app.RunBindings (M2-14 Design note 3c and 3g): the binding columns of
+// RunBinding implements app.RunBindings (M2-14): the binding columns of
 // the run id, read on the pool and never in the ambient transaction, because the authentication
 // of a request runs before its unit of work and takes no lock. found is false for an unknown id.
 func (r *Bindings) RunBinding(ctx context.Context, id ids.ID) (token.RunBinding, bool, error) {

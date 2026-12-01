@@ -44,7 +44,7 @@ const (
 )
 
 // OrphanVerdict decides whether the started run r is orphaned at now, given the last persisted
-// heartbeat hb of its agent (09 4.8 and 5.5, brief M2-09 notes 10a and 10b). Only running and
+// heartbeat hb of its agent (09 4.8 and 5.5, M2-09 notes 10a and 10b). Only running and
 // waiting_input runs with a started_at are checked; every other run is OrphanNone (queued runs
 // that wait too long are runs.queued_expiry of M2-08).
 //

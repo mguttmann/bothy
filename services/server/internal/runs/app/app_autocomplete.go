@@ -17,7 +17,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/field"
 )
 
-// askApp is the app branch of Autocomplete after the check (brief M2-25 design note 10): the
+// askApp is the app branch of Autocomplete after the check (M2-25): the
 // payload and the open request as for an agent, without a token (04 section 2.2), then the way of
 // the app. The interaction address is asked with the earlier of the end of the person's wait and
 // now plus app.interaction_timeout as its deadline: an answer gives the choices, 202 keeps waiting

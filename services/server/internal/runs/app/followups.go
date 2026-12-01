@@ -22,12 +22,11 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
-// FollowupStates is the outgoing port of the follow-up states a patch reads and writes (M2-10
-// design note 7; 04 section 15.4 point 3; 09 section 4.7 row "Acknowledge follow-up"). The path
-// rule and the value check live in runs/domain; the rows are run_followups. Followups implements
-// it with the forward-only rule and trigger_state = followup_delivered (M2-11). Both methods join
-// the unit of work of ctx, in which the caller holds the row lock of the run. Errors are
-// kernel/errs errors.
+// FollowupStates is the outgoing port of the follow-up states a patch reads and writes (M2-10; 04
+// section 15.4 point 3; 09 section 4.7 row "Acknowledge follow-up"). The path rule and the value
+// check live in runs/domain; the rows are run_followups. Followups implements it with the
+// forward-only rule and trigger_state = followup_delivered (M2-11). Both methods join the unit of
+// work of ctx, in which the caller holds the row lock of the run. Errors are kernel/errs errors.
 type FollowupStates interface {
 	// States returns the states of the follow-ups of runID among messageIDs; a message that is no
 	// follow-up of the run is absent from the map.
@@ -48,7 +47,7 @@ const msgUnknownFollowupDenial = "runs: run.followup.create denied with a reason
 // follow-up message and the follow-ups of the run document. Only this service changes a
 // follow-up state (ruling D-M2-11-1). It never opens its own unit of work: every method joins the
 // unit of its caller (the acceptance of createMessage, a patch, a delivery, the end of a run, the
-// deletion of a message), in which the caller holds the locks of design note 12. It is safe for
+// deletion of a message), in which the caller holds the row lock of the run. It is safe for
 // concurrent use.
 type Followups struct {
 	*core
@@ -63,7 +62,7 @@ type Followups struct {
 // Compile-time check: Followups is the port of the patch.
 var _ FollowupStates = (*Followups)(nil)
 
-// mode reads the effective capability followups of agentID now (09 section 2.2, design note 15):
+// mode reads the effective capability followups of agentID now (09 section 2.2):
 // the owner's supports_followups and the adapter's last persisted report; none for an unknown
 // agent.
 func (f *Followups) mode(ctx context.Context, agentID ids.ID) (lifecycle.FollowupMode, error) {
@@ -78,8 +77,8 @@ func (f *Followups) mode(ctx context.Context, agentID ids.ID) (lifecycle.Followu
 	return lifecycle.EffectiveFollowupMode(a.FollowupsPermitted, a.FollowupsReported), nil
 }
 
-// Accept handles a message M that the trigger decision made a follow-up of the active run run
-// (design note 3), inside the unit of work of createMessage with the run row locked: a candidate
+// Accept handles a message M that the trigger decision made a follow-up of the active run run,
+// inside the unit of work of createMessage with the run row locked: a candidate
 // that M does not mention is checked in filter mode first (a person without trigger gets no
 // answer, R-AG-05); then run.followup.create is authorized for p in request mode, so authz audits
 // a denial. A denial sets trigger_state failed with the mapped reason and writes nothing else. An
@@ -98,7 +97,7 @@ func (f *Followups) Accept(ctx context.Context, ev messaging.MessagePosted, info
 	return f.store(ctx, ev.MessageID, run, held)
 }
 
-// authorizeFollowup decides run.followup.create for p (design note 3 c and d): a candidate that M
+// authorizeFollowup decides run.followup.create for p: a candidate that M
 // does not mention is checked in filter mode first and a person without trigger is silent; a
 // denial in request mode sets trigger_state failed with the reason of trigger.Settle. It reports
 // whether the follow-up is allowed.
@@ -130,7 +129,7 @@ func (f *Followups) authorizeFollowup(ctx context.Context, ev messaging.MessageP
 	return false, s.acc.fail(ctx, ev.MessageID, string(st.Reason))
 }
 
-// store writes an allowed follow-up (design note 3 e): the row in queued, one version step of the
+// store writes an allowed follow-up: the row in queued, one version step of the
 // run, trigger_state received, for a run in waiting_input the disabling of its open components
 // (M2-15) and agent.followup when the effective mode asks for it.
 func (f *Followups) store(ctx context.Context, message ids.ID, run RunRow, held bool) error {
@@ -166,7 +165,7 @@ func (f *Followups) store(ctx context.Context, message ids.ID, run RunRow, held 
 	return nil
 }
 
-// emit appends agent.followup for the follow-up message of the run (design note 4): the personal
+// emit appends agent.followup for the follow-up message of the run: the personal
 // event of the run's agent with the receive action agent.events.consume, the resource run
 // without version, the scope of the run's thread now and the payload AgentFollowupPayload, which
 // names the message only by id. The token is a delivery field that Prepare adds per delivery.
@@ -202,7 +201,7 @@ func (f *Followups) States(ctx context.Context, runID ids.ID, messageIDs []ids.I
 	return out, nil
 }
 
-// SetState implements FollowupStates (design note 5): the row is locked and moved forward only
+// SetState implements FollowupStates: the row is locked and moved forward only
 // (lifecycle.AdvanceFollowup); a row that first leaves queued sets trigger_state followup_delivered
 // on its message, which writes message.updated. The same state is no change. Errors:
 // lifecycle.ErrFollowupTransition (409 invalid_state_transition) for every other move; internal for
@@ -230,7 +229,7 @@ func (f *Followups) SetState(ctx context.Context, runID, messageID ids.ID, state
 }
 
 // ForDelivery reports whether the follow-up messageID of the locked run runID may be delivered
-// (design note 6, ruling D-M2-11-4): its row exists for this run in queued or delivered and its
+// (ruling D-M2-11-4): its row exists for this run in queued or delivered and its
 // message is not deleted. Otherwise the delivery sends nothing, without check, token or audit.
 func (f *Followups) ForDelivery(ctx context.Context, runID, messageID ids.ID) (bool, error) {
 	rows, err := f.rows.FollowupStatesOf(ctx, runID, []ids.ID{messageID})
@@ -249,7 +248,7 @@ func (f *Followups) ForDelivery(ctx context.Context, runID, messageID ids.ID) (b
 	return !held, err
 }
 
-// RefuseDelivery settles a follow-up whose delivery agent.invoke refused (design note 6): the row
+// RefuseDelivery settles a follow-up whose delivery agent.invoke refused: the row
 // becomes discarded and runs.version rises by one; the delivery already set trigger_state failed
 // with the reason. The caller holds the row lock of the run.
 func (f *Followups) RefuseDelivery(ctx context.Context, runID, messageID ids.ID) error {
@@ -260,7 +259,7 @@ func (f *Followups) RefuseDelivery(ctx context.Context, runID, messageID ids.ID)
 	return err
 }
 
-// Document returns the follow-ups of runID for its run document (design note 10), in ascending
+// Document returns the follow-ups of runID for its run document, in ascending
 // message id; never nil.
 func (f *Followups) Document(ctx context.Context, runID ids.ID) ([]runs.Followup, error) {
 	if f == nil {
@@ -277,7 +276,7 @@ func (f *Followups) Document(ctx context.Context, runID ids.ID) ([]runs.Followup
 	return out, nil
 }
 
-// OnMessageDeleted discards the open follow-up of a deleted message (design note 9, ruling
+// OnMessageDeleted discards the open follow-up of a deleted message (ruling
 // D-M2-11-7) in the deleting unit of work: the run row is locked, then the follow-up row; an open
 // row becomes discarded and runs.version rises by one. The tombstone keeps its trigger_state. A
 // message that is no open follow-up is nothing. A row that moved to a follow-on run between the
@@ -306,7 +305,7 @@ func (f *Followups) OnMessageDeleted(ctx context.Context, ev messaging.MessageDe
 	return errs.New(errs.CodeConflict, "runs: the follow-up of a deleted message keeps moving")
 }
 
-// OnRunEnded settles the open follow-ups of the run that ended as t (design note 7), in the unit
+// OnRunEnded settles the open follow-ups of the run that ended as t, in the unit
 // of work of the end with the run row locked: the open rows are locked in ascending message_id
 // and split by lifecycle.PlanRunEnd. A deleted message is discarded without a trigger_state change;
 // after a stop by a person the rest is discarded with trigger_state cancelled / user_cancelled;
@@ -351,13 +350,13 @@ func (f *Followups) OnRunEnded(ctx context.Context, t Transitioned) error {
 	return f.followOn(ctx, t.Run, plan.Candidates, facts)
 }
 
-// followOn creates the follow-on run of the deferred candidates of the ended run ended (design
-// note 8): each candidate in order is checked as a trigger with agent.invoke for its author (the
-// re-check principal, filter mode at the pinned permission version, no active run); a refused one
-// is discarded with trigger_state failed and an audit entry of stage run_end; the first allowed
-// one triggers a new run (Open, agent.invocation) and stays deferred on the ended run; the
-// candidates after it move to the new run in queued with trigger_state received and, when
-// FollowupEventNeeded for the mode now, get agent.followup after the new run's agent.invocation.
+// followOn creates the follow-on run of the deferred candidates of the ended run ended: each
+// candidate in order is checked as a trigger with agent.invoke for its author (the re-check
+// principal, filter mode at the pinned permission version, no active run); a refused one is
+// discarded with trigger_state failed and an audit entry of stage run_end; the first allowed one
+// triggers a new run (Open, agent.invocation) and stays deferred on the ended run; the candidates
+// after it move to the new run in queued with trigger_state received and, when FollowupEventNeeded
+// for the mode now, get agent.followup after the new run's agent.invocation.
 func (f *Followups) followOn(ctx context.Context, ended runs.RunSummary, cands []ids.ID, facts map[ids.ID]messaging.TriggerMessage) error {
 	s := f
 	info, err := s.d.Threads.Info(ctx, ended.ThreadID)
@@ -391,7 +390,7 @@ func (f *Followups) followOn(ctx context.Context, ended runs.RunSummary, cands [
 		var exists *ActiveRunExistsError
 		if errors.As(err, &exists) {
 			// The ended run is no longer active and the acceptances of the thread wait at the run
-			// row lock, so an active run here is a programming error (design note 8 f).
+			// row lock, so an active run here is a programming error.
 			return errs.Wrap(errs.CodeInternalError, err, "runs: the follow-on run")
 		}
 		if err != nil {
@@ -403,8 +402,9 @@ func (f *Followups) followOn(ctx context.Context, ended runs.RunSummary, cands [
 }
 
 // checkTrigger decides agent.invoke for the candidate msg of the follow-on run of ended with the
-// facts as (design note 8 a and b; the authority of a team input, 09 3.9.5) and applies a denial: the row becomes discarded, trigger_state failed with the
-// delivery's reason mapping, one audit entry with stage run_end.
+// facts as (the authority of a team input, 09 3.9.5) and applies a denial: the row becomes
+// discarded, trigger_state failed with the delivery's reason mapping, one audit entry with stage
+// run_end.
 func (f *Followups) checkTrigger(ctx context.Context, ended runs.RunSummary, info chat.ThreadInfo, msg messaging.TriggerMessage,
 	as triggerFacts, version int64, agentActive bool) (bool, error) {
 	s := f
@@ -485,9 +485,8 @@ type triggerFacts struct {
 	team     bool
 }
 
-// moveRest moves the remaining candidates of the ended run to the follow-on run sum (design note
-// 8 d, ruling D-M2-11-6) and appends their agent.followup in thread order when the mode asks for
-// it.
+// moveRest moves the remaining candidates of the ended run to the follow-on run sum (ruling
+// D-M2-11-6) and appends their agent.followup in thread order when the mode asks for it.
 func (f *Followups) moveRest(ctx context.Context, endedID ids.ID, sum runs.RunSummary, rest []ids.ID) error {
 	if len(rest) == 0 {
 		return nil

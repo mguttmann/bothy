@@ -20,7 +20,7 @@ type TokenVerifier interface {
 }
 
 // CancelTimeoutScheduler inserts the job runs.cancel_timeout of a run in the unit of work of ctx,
-// to run at or after at (M2-09 design note 7 h); adapters/jobs implements it over
+// to run at or after at (M2-09); adapters/jobs implements it over
 // jobs.Inserter.InsertTx.
 type CancelTimeoutScheduler interface {
 	Schedule(ctx context.Context, runID ids.ID, at time.Time) error

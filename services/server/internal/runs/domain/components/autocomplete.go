@@ -17,10 +17,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
-// The autocompletion of slash command options (docs/spec/09-agents.md section 10.5, brief M2-17
-// design notes 3, 4, 6 and 9): the target thread, the rules of a query and of an answer, the
-// payload of command.autocomplete_requested, the grant of its invocation token and the state of
-// one open request. Pure; the app layer gathers the facts and holds the requests.
+// The autocompletion of slash command options (docs/spec/09-agents.md section 10.5, M2-17): the
+// target thread, the rules of a query and of an answer, the payload of
+// command.autocomplete_requested, the grant of its invocation token and the state of one open
+// request. Pure; the app layer gathers the facts and holds the requests.
 
 // The field error codes of autocompletion (06 section 5 point 3; docs/DECISIONS.md D-M2-17).
 const (
@@ -42,7 +42,7 @@ const channelKindForum = "forum"
 // autocompleteTimestamp is RFC 3339 in UTC with milliseconds (04 section 2.2).
 const autocompleteTimestamp = "2006-01-02T15:04:05.000Z"
 
-// AutocompleteTarget returns the target thread of a request (R-AZ-26, design note 3): the thread
+// AutocompleteTarget returns the target thread of a request (R-AZ-26): the thread
 // of the request; without one the main thread of a text channel; zero in a forum channel, where
 // the server asks nobody. channelKind is text, forum or dm; mainThread is the channel's main
 // thread (zero for a forum).
@@ -60,7 +60,7 @@ func AutocompleteTarget(thread ids.ID, channelKind string, mainThread ids.ID) id
 	return mainThread
 }
 
-// ValidateAutocompleteQuery checks a query against the definition of the command (design note 9):
+// ValidateAutocompleteQuery checks a query against the definition of the command:
 // option must name an option of the command (/option unknown_option) with autocomplete
 // (/option autocomplete_not_enabled); each name in others must name another option of the command
 // (/options/<i>/name unknown_option), at most once and never option itself (duplicate). Values are
@@ -102,7 +102,7 @@ type Choice struct {
 	Name, Value string
 }
 
-// ValidateAutocompleteAnswer checks the owner's choices (design note 9): at most maxChoices
+// ValidateAutocompleteAnswer checks the owner's choices: at most maxChoices
 // (command.autocomplete_max_choices; /choices too_many_items), each name and value non-empty
 // (/choices/<i>/name or /value too_short) and a display text of SEC-IN-4 (the code of the
 // violated rule: invalid_utf8, control_character or bidi_control). No error repeats a value.
@@ -130,8 +130,8 @@ func ValidateAutocompleteAnswer(choices []Choice, maxChoices int) error {
 	return nil
 }
 
-// AutocompleteGrantInput are the facts of the invocation token of one autocomplete request
-// (design note 4): the owner agent, the person, the command, the place with the target thread, the
+// AutocompleteGrantInput are the facts of the invocation token of one autocomplete request:
+// the owner agent, the person, the command, the place with the target thread, the
 // current target billing mode and tool class of the agent and the pinned permission version.
 type AutocompleteGrantInput struct {
 	AgentID, TriggeredBy, CommandID ids.ID
@@ -175,7 +175,7 @@ type autocompletePayload struct {
 	ExpiresAt string                     `json:"expires_at"`
 }
 
-// AutocompletePayload encodes the payload of command.autocomplete_requested (design note 4): no
+// AutocompletePayload encodes the payload of command.autocomplete_requested: no
 // null, options only when the query had some, expires_at in UTC with milliseconds; no message
 // content and no prompt (04 section 2.2 rule 1). Errors: the encoder's (never for valid input).
 func AutocompletePayload(in AutocompletePayloadInput) ([]byte, error) {
@@ -189,7 +189,7 @@ func AutocompletePayload(in AutocompletePayloadInput) ([]byte, error) {
 	return json.Marshal(p)
 }
 
-// AutocompleteState is the state of one open request (design note 6).
+// AutocompleteState is the state of one open request.
 type AutocompleteState uint8
 
 // The states of a request: open until the first valid answer or the end of the wait.
@@ -238,7 +238,7 @@ func (r *AutocompleteRequest) Expire() bool {
 }
 
 // Forgotten reports whether the request may be forgotten at now: from expires_at plus timeout
-// (command.autocomplete_timeout) on (the tombstone rule of design note 6). Until then an answer
+// (command.autocomplete_timeout) on, so a late answer still meets the request. Until then an answer
 // learns 410 gone or 204 instead of 404.
 func (r *AutocompleteRequest) Forgotten(now time.Time, timeout time.Duration) bool {
 	return !now.Before(r.expiresAt.Add(timeout))

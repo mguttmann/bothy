@@ -9,7 +9,7 @@
 SELECT * FROM runs WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: LockRunShared :one
--- The share lock of the run of a new card (M2-15 design note 6 b): a concurrent end of the run
+-- The share lock of the run of a new card (M2-15): a concurrent end of the run
 -- either commits first (the card sees the ended run) or waits for the card's commit and then sees
 -- its components when it disables them.
 SELECT * FROM runs WHERE id = sqlc.arg(id) FOR SHARE;

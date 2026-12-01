@@ -199,7 +199,7 @@ type FollowupWrite struct {
 	State     string
 }
 
-// Change is what one stored patch writes (Design note 1 f): the run columns that change, the
+// Change is what one stored patch writes: the run columns that change, the
 // step rows to delete, update and insert, the follow-up states, and the steps the adapter added
 // (for bothy.run.steps; the summary step is not among them). After is the state at the new
 // version.
@@ -237,7 +237,7 @@ type StepUpdate struct {
 	Ordinal *int
 }
 
-// NormOp is one normalized RFC 6902 operation (Design note 4): Op add, replace or remove, Path
+// NormOp is one normalized RFC 6902 operation: Op add, replace or remove, Path
 // the JSON Pointer, Value the stored value encoded as in the run document of getRun; nil for
 // remove.
 type NormOp struct {

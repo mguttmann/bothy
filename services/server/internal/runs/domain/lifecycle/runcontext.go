@@ -8,7 +8,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
-// The pure rules of the run context run_context.v1 (09 section 4.6, ADR 0054; M2-13 design notes 4
+// The pure rules of the run context run_context.v1 (09 section 4.6, ADR 0054; M2-13
 // to 8). The use case ReadRunContext of runs/app collects the facts through ports and calls these
 // functions; nothing here reads a database or a right.
 
@@ -65,7 +65,7 @@ type RunParties struct {
 	AgentID, TriggeredBy ids.ID
 }
 
-// Classify returns the role and trust of one message (M2-13 design note 4, ruling D-M2-13-3).
+// Classify returns the role and trust of one message (M2-13, ruling D-M2-13-3).
 // The origin decides before the author, so an import authored by a person with trigger stays
 // unverified and a system line authored by a person stays system. holders are the people that
 // authorize.TriggerHolders reported with effective trigger on the channel at request time. An
@@ -104,7 +104,7 @@ type EarlierRun struct {
 	TriggerSeq                  int64
 }
 
-// PlanFacts are the facts of the session decision of a context (M2-13 design note 5): whether the
+// PlanFacts are the facts of the session decision of a context (M2-13): whether the
 // run's agent operates the thread, the thread's current session of that agent (HasSession, its
 // started flag) and the earlier started runs of the agent in that session, newest first.
 type PlanFacts struct {
@@ -121,7 +121,7 @@ type ContextPlan struct {
 	WantChannel bool
 }
 
-// PlanContext returns the plan of a context (09 4.6 and 9.1, M2-13 design note 5, ruling
+// PlanContext returns the plan of a context (09 4.6 and 9.1, M2-13, ruling
 // D-M2-13-5). The mode is DecideSession of the invocation, so delivery and context use one rule: a
 // guest, no session, an unstarted session (new) and a started session no earlier run used (bind)
 // include the agent's own messages, have floor zero and want channel_context; resume leaves the
@@ -155,7 +155,7 @@ func PlanContext(f PlanFacts) ContextPlan {
 }
 
 // CutContent cuts s to the longest valid UTF-8 prefix of at most maxBytes bytes
-// (agent.context_message_max_bytes, M2-13 design note 8). trimmed reports that the result differs
+// (agent.context_message_max_bytes, M2-13). trimmed reports that the result differs
 // from s; an invalid byte sequence ends the prefix, so the result is always valid UTF-8. A
 // negative limit counts as zero.
 //
@@ -178,12 +178,12 @@ func CutContent(s string, maxBytes int) (string, bool) {
 	return s[:end], true
 }
 
-// FitBudget keeps the newest elements of channel then thread (both ascending, channel_context
-// lies before the thread) whose sizes sum to at most maxTotal (agent.context_max_bytes, M2-13
-// design note 8, ruling D-M2-13-8): it walks from the newest backwards and stops at the first
-// element that does not fit, so the kept elements are a contiguous newest suffix and an element
-// larger than the budget drops every older one too ("truncation from old to new", AG-21). The
-// triggering message is never an input. The results are never nil.
+// FitBudget keeps the newest elements of channel then thread (both ascending, channel_context lies
+// before the thread) whose sizes sum to at most maxTotal (agent.context_max_bytes, M2-13, ruling
+// D-M2-13-8): it walks from the newest backwards and stops at the first element that does not fit,
+// so the kept elements are a contiguous newest suffix and an element larger than the budget drops
+// every older one too ("truncation from old to new", AG-21). The triggering message is never an
+// input. The results are never nil.
 //
 // Example:
 //
@@ -211,7 +211,7 @@ func FitBudget[T any](channel, thread []T, size func(T) int, maxTotal int) (kept
 	return append([]T{}, channel[keepCh:]...), append([]T{}, thread...)
 }
 
-// TruncatedBeforeSeq returns truncated_before_seq of a context (M2-13 design note 8, ruling
+// TruncatedBeforeSeq returns truncated_before_seq of a context (M2-13, ruling
 // D-M2-13-9): set when the window of the thread reported older selectable messages (hasOlder) or
 // the budget dropped thread elements (budgetDropped); then it is the thread_seq of the oldest kept
 // thread element (keptSeqs ascending), or triggerSeq when none is kept. set is false otherwise.

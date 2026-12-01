@@ -24,7 +24,7 @@ type ComputerRunFacts struct {
 }
 
 // ComputerFacts reads the facts of runID for SR13 (the read port terminal binds through
-// internal/wire; CU-04 Design note 3), in the ambient transaction of ctx when there is one. found
+// internal/wire; CU-04), in the ambient transaction of ctx when there is one. found
 // is false for an unknown run. A message run whose triggering message cannot be read keeps an
 // empty origin, which SR13 refuses. Errors: those of the repository, the messages and the agents.
 //

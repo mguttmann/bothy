@@ -11,12 +11,12 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
-// Commands and cards owned by apps (docs/spec/11-extensions.md section 9, brief M2-25 design notes
-// 5 and 8): the target thread of an app command, the payload of its command.invoked and the
-// interaction state after a request to the app. An app owns commands and components like an agent
-// but never triggers an agent: no run, no token, no trigger state. Pure.
+// Commands and cards owned by apps (docs/spec/11-extensions.md section 9, M2-25): the target thread
+// of an app command, the payload of its command.invoked and the interaction state after a request
+// to the app. An app owns commands and components like an agent but never triggers an agent: no
+// run, no token, no trigger state. Pure.
 
-// AppCommandTarget returns the target thread of an app command (design note 5 b): the given
+// AppCommandTarget returns the target thread of an app command: the given
 // thread; else the main thread of a text channel (R-DM-11); else zero (a forum without thread).
 // There is no auto thread: it exists to give an agent's run a thread. channelKind is text, forum
 // or dm.
@@ -46,9 +46,9 @@ type AppCommandInvokedInput struct {
 	Options             []token.OptionValue
 }
 
-// AppCommandInvokedPayload encodes the payload of command.invoked for an app owner (design note
-// 13): control as stored, thread_id only with a target thread, never run_id (apps have no runs,
-// 11 section 2), no JSON null (ADR 0053). Errors: a zero ID, an empty name or an empty invoker.
+// AppCommandInvokedPayload encodes the payload of command.invoked for an app owner: control as
+// stored, thread_id only with a target thread, never run_id (apps have no runs, 11 section 2), no
+// JSON null (ADR 0053). Errors: a zero ID, an empty name or an empty invoker.
 func AppCommandInvokedPayload(in AppCommandInvokedInput) ([]byte, error) {
 	if in.InvocationID.IsZero() || in.CommandID.IsZero() || in.ChannelID.IsZero() || in.CommandName == "" || in.InvokedBy.ID == "" ||
 		in.InvokedBy.Kind == "" {
@@ -75,7 +75,7 @@ type AppOutcomeFacts struct {
 }
 
 // InteractionStateAfterOutcome returns the state an interaction takes after the request to its
-// app (design note 8, handler step 5), as a compare-and-swap from dispatched only: answered gives
+// app (handler step 5), as a compare-and-swap from dispatched only: answered gives
 // acknowledged, deferred keeps dispatched (the app answers with respondToInteraction), every other
 // outcome gives failed. change is false when the state stays, and for any current state other than
 // dispatched, so respondToInteraction, which may have left dispatched first, wins.

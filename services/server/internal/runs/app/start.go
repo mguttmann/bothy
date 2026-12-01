@@ -16,7 +16,7 @@ import (
 )
 
 // startResult is what one attempt of the unit of work of a start returns: the run and the replay
-// flag, or a refusal that commits with the failed run (an I3 mismatch, design note 3 d).
+// flag, or a refusal that commits with the failed run (an I3 mismatch).
 type startResult struct {
 	run       runs.Run
 	replay    bool
@@ -25,13 +25,13 @@ type startResult struct {
 }
 
 // Start implements runs.Lifecycle (startRun, run.start): queued -> running with the current invocation
-// token (M2-09 design note 3).
+// token (M2-09).
 func (s *runLifecycle) Start(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
 	return s.start(ctx, cmd, token.StartOpStart)
 }
 
 // Resume implements runs.Lifecycle (resumeRun, run.start): waiting_input -> running with the token of
-// the answer (M2-09 design note 3).
+// the answer (M2-09).
 func (s *runLifecycle) Resume(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
 	return s.start(ctx, cmd, token.StartOpResume)
 }
@@ -40,7 +40,7 @@ func (s *runLifecycle) Resume(ctx context.Context, cmd runs.StartRun) (runs.Star
 // verified (signature, kid, typ, alg, iss, aud, run) without its expiry, StartVerdict decides
 // currency, expiry and endpoint, authorize decides run.start on the verdict and the mode facts, and
 // an allowed transition stores started_jti, the reported mode, the evidence and the model; a start
-// (not a resume) then attaches its agent session (M2-12 design note 10). An I3 mismatch fails the
+// (not a resume) then attaches its agent session (M2-12). An I3 mismatch fails the
 // run in the same unit, which commits, and then answers 409.
 func (s *runLifecycle) start(ctx context.Context, cmd runs.StartRun, op token.StartOp) (runs.StartResult, error) {
 	v, err := s.verifier()
@@ -125,7 +125,7 @@ func (s *runLifecycle) startTx(ctx context.Context, a actor.Actor, cmd runs.Star
 }
 
 // startValues validates the model of a start before the transition stores it (agents
-// Sessions.CheckStartModel, M2-12 design note 13) and returns the JSON of the billing evidence.
+// Sessions.CheckStartModel, M2-12) and returns the JSON of the billing evidence.
 func (s *runLifecycle) startValues(cmd runs.StartRun) ([]byte, error) {
 	if err := s.d.Sessions.CheckStartModel(cmd.Model); err != nil {
 		return nil, err
@@ -200,7 +200,7 @@ func authzVerdict(v token.Verdict) authorize.TokenVerdict {
 	return authorize.TokenVerdictZero
 }
 
-// agentResource describes a run for an agent-self action (design note 1): the thread as the path
+// agentResource describes a run for an agent-self action: the thread as the path
 // hint and the run's agent as owner, plus the token facts of run.start and run.token.renew.
 func agentResource(row RunRow, facts *authorize.TokenFacts) authorize.Resource {
 	return authorize.Resource{Kind: authorize.ResourceRun, ID: row.ID, ThreadID: row.ThreadID, OwnerID: row.AgentID, Token: facts}
@@ -229,7 +229,7 @@ func (s *core) authorizeAgent(ctx context.Context, a actor.Actor, act authorize.
 	return d, nil
 }
 
-// refuseStart applies an I3 mismatch of run.start (design note 3 d, BR-06, AG-30): the run fails
+// refuseStart applies an I3 mismatch of run.start (BR-06, AG-30): the run fails
 // with the mismatch as its reason in this unit of work, which commits, and the 409 follows after
 // the commit. Any other invariant violation is returned at once.
 func (s *runLifecycle) refuseStart(ctx context.Context, row RunRow, d authorize.Decision) (startResult, error) {

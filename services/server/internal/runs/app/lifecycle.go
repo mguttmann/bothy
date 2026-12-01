@@ -117,7 +117,7 @@ type TransitionCmd struct {
 	To     lifecycle.State
 	Reason string
 	// SetBy is the setter of the reason: the server, or the adapter (failed with the reason rules
-	// of 09 5.2, cancelled with a reason of a cancel request, M2-09 design note 6 c, or with
+	// of 09 5.2, cancelled with a reason of a cancel request, M2-09, or with
 	// adapter_stopped, D-AR-1).
 	SetBy lifecycle.Setter
 	// Store are the columns the same swap stores (M2-09); the zero value stores none.
@@ -149,7 +149,7 @@ type CostColumns struct {
 	IsEstimate bool
 }
 
-// Open writes a new run in queued in the caller's unit of work (brief note 5): the run row (ON
+// Open writes a new run in queued in the caller's unit of work: the run row (ON
 // CONFLICT on the active run of the thread DO NOTHING), the live box anchor in the run's thread,
 // run.state_changed, with a triggering message trigger_state received, and the job
 // runs.queued_expiry at queued_at + run.queued_max_age (M2-08). The lock order is
@@ -208,7 +208,7 @@ func (s *runLifecycle) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, 
 }
 
 // afterOpen schedules runs.queued_expiry of the new run row: it fails with agent_unavailable when
-// nobody starts it within run.queued_max_age (M2-08 design note 11), every run of Open gets the
+// nobody starts it within run.queued_max_age (M2-08), every run of Open gets the
 // job. A run of the person that is not a wake run also ends the person's chain of autonomous
 // inputs in the thread (03 run_autonomy, 09 5.8.6), in the transaction that creates it.
 func (s *runLifecycle) afterOpen(ctx context.Context, row RunRow) error {
@@ -252,7 +252,7 @@ func (s *runLifecycle) summarize(ctx context.Context, r RunRow) (runs.RunSummary
 	return summary(r, info.ChannelID, counts[r.ID]), nil
 }
 
-// Transition changes the state of a run in the caller's unit of work (brief note 5): the pair must
+// Transition changes the state of a run in the caller's unit of work: the pair must
 // be one of 03 runs, the reason one of 09 5.2 for its setter, then one compare-and-swap UPDATE on
 // state and version, the status step of a replaced adapter reason, run.state_changed and the
 // trigger_state of the triggering message as 09 6 maps it. The metrics are recorded after the
@@ -323,7 +323,7 @@ func (s *runLifecycle) reasonOf(cmd TransitionCmd) (reason, original string, err
 	case cmd.SetBy == lifecycle.SetterAdapter && cmd.To == lifecycle.StateCompleted && cmd.Reason == "":
 		return "", "", nil
 	case cmd.SetBy == lifecycle.SetterAdapter && cmd.To == lifecycle.StateCancelled && slices.Contains(lifecycle.AdapterCancelReasons(), cmd.Reason):
-		// The adapter confirms a cancel request with its reason (M2-09 design note 6 c), or
+		// The adapter confirms a cancel request with its reason (M2-09), or
 		// reports its own orderly stop (D-AR-1).
 		return cmd.Reason, "", nil
 	}

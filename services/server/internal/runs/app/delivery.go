@@ -28,7 +28,7 @@ type TokenIssuer interface {
 }
 
 // PermissionVersions reads the current permission version (instance.Versions), which a delivery
-// check pins (M2-08 design note 3 d).
+// check pins (M2-08).
 type PermissionVersions interface {
 	PermissionVersion(ctx context.Context) (int64, error)
 }
@@ -56,7 +56,7 @@ const (
 	decisionDeny  = "deny"
 )
 
-// The audit attributes of a denial (M2-08 design note 8).
+// The audit attributes of a denial (M2-08).
 const (
 	attrRunID       = "run_id"
 	attrMessageID   = "message_id"
@@ -78,7 +78,7 @@ const (
 // The trigger state a delivery reads and sets.
 const triggerStateReceived = "received"
 
-// trigger is what a resolver reads for one delivery (M2-08 design note 5).
+// trigger is what a resolver reads for one delivery (M2-08).
 type deliveryTrigger struct {
 	// person is the triggering human; object the triggering object of the token.
 	person, object ids.ID
@@ -95,11 +95,11 @@ type deliveryTrigger struct {
 	// interaction is the interaction of interaction.created whose state the delivery sets
 	// (dispatched on allow, failed on denial; zero for every other event, M2-15).
 	interaction ids.ID
-	// facts are the facts of the component for the check at stage deliver (M2-15 design note 8 c);
+	// facts are the facts of the component for the check at stage deliver (M2-15);
 	// nil when the trigger is no interaction or its interaction was deleted.
 	facts *authorize.InteractionFacts
 	// gone reports an interaction.created whose interaction no longer exists (its card was
-	// deleted): nothing is sent, without a check or an audit entry (design note 11 a).
+	// deleted): nothing is sent, without a check or an audit entry.
 	gone bool
 	// wake is the wake-up of a wake run or a wake input (AR-04); zero for every other trigger.
 	wake ids.ID
@@ -108,10 +108,10 @@ type deliveryTrigger struct {
 // resolver reads the trigger of one delivery of the locked run.
 type resolver func(s *delivery, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error)
 
-// resolvers is the table of design note 5: one entry per event type, for agent.invocation one per
-// runs.trigger_kind; the trigger kind command and command.invoked come with M2-16
-// (delivery_command.go; command.invoked has no run and takes its own path, prepareInvoked);
-// interaction.created and the trigger kind interaction come with M2-15.
+// resolvers is the resolver table of the delivery check (M2-08): one entry per event type, for
+// agent.invocation one per runs.trigger_kind; the trigger kind command and command.invoked come
+// with M2-16 (delivery_command.go; command.invoked has no run and takes its own path,
+// prepareInvoked); interaction.created and the trigger kind interaction come with M2-15.
 var resolvers = map[string]map[string]resolver{
 	token.EventAgentInvocation: {triggerKindMessage: resolveInvocationMessage, triggerKindCommand: resolveInvocationCommand,
 		triggerKindInteraction: resolveInvocationInteraction, triggerKindWake: resolveInvocationWake, triggerKindTeam: resolveInvocationTeam},
@@ -121,7 +121,7 @@ var resolvers = map[string]map[string]resolver{
 	token.EventInteractionCreated: {"": resolveInteraction},
 }
 
-// resolveInteraction is interaction.created (M2-15 design note 11 a): the trigger is the person of
+// resolveInteraction is interaction.created (M2-15): the trigger is the person of
 // the interaction, the triggering object the interaction, the component's facts are read now for
 // stage deliver. An interaction that no longer exists (its card was deleted) is gone.
 func resolveInteraction(s *delivery, ctx context.Context, _ RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
@@ -146,12 +146,12 @@ func resolveInteraction(s *delivery, ctx context.Context, _ RunRow, in runs.Deli
 	return deliveryTrigger{person: ix.PrincipalID, object: ix.ID, origin: originHuman, interaction: ix.ID, facts: f}, nil
 }
 
-// resolveInvocationInteraction is agent.invocation with trigger_kind interaction (M2-15 design
-// note 11 b): the trigger is runs.triggered_by, the triggering object runs.triggering_interaction_id
-// (or, once the card was deleted and the column is NULL, the interaction_id of the stored payload),
-// the facts of the interaction's component at stage deliver; without its interaction the check
-// runs without them (points 1 to 5, 7 and 8 still re-check the person). Without any interaction id
-// the event cannot carry a valid token and is gone.
+// resolveInvocationInteraction is agent.invocation with trigger_kind interaction (M2-15): the
+// trigger is runs.triggered_by, the triggering object runs.triggering_interaction_id (or, once the
+// card was deleted and the column is NULL, the interaction_id of the stored payload), the facts of
+// the interaction's component at stage deliver; without its interaction the check runs without them
+// (points 1 to 5, 7 and 8 still re-check the person). Without any interaction id the event cannot
+// carry a valid token and is gone.
 func resolveInvocationInteraction(s *delivery, ctx context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
 	object := run.TriggeringInteractionID
 	if object.IsZero() {
@@ -181,8 +181,8 @@ func resolveInvocationInteraction(s *delivery, ctx context.Context, run RunRow, 
 }
 
 // deliverFacts reads the facts of a component for the check at stage deliver: state, capability,
-// restriction and the starter of its run, read now (the rights of the moment decide, design note
-// 8 c). found is false for a component that is gone.
+// restriction and the starter of its run, read now (the rights of the moment decide). found is
+// false for a component that is gone.
 func (s *delivery) deliverFacts(ctx context.Context, componentID ids.ID) (*authorize.InteractionFacts, bool, error) {
 	comp, found, err := s.d.Components.Component(ctx, componentID)
 	if err != nil || !found {
@@ -286,7 +286,7 @@ type outcome struct {
 	fedRun, fedBy ids.ID
 }
 
-// Prepare implements runs.Delivery (M2-08 design note 3) in one unit of work: the run row is
+// Prepare implements runs.Delivery (M2-08) in one unit of work: the run row is
 // locked; the delivery matrix decides whether the event is checked; a queued run past
 // run.queued_max_age fails with agent_unavailable; agent.invoke is decided in filter mode for the
 // re-check principal of the trigger at the pinned permission version; a denial applies its
@@ -381,8 +381,8 @@ func (s *delivery) heldInMaintenance(ctx context.Context, in runs.DeliveryInput)
 }
 
 // deliveryRun returns the run of a delivery: the resource of agent.invocation and agent.followup,
-// the run_id of the payload of interaction.created, whose resource is the interaction (M2-15
-// design note 11 a). Errors: internal for a resource or payload that names no run.
+// the run_id of the payload of interaction.created, whose resource is the interaction (M2-15).
+// Errors: internal for a resource or payload that names no run.
 func deliveryRun(in runs.DeliveryInput) (ids.ID, error) {
 	if in.Type == token.EventInteractionCreated {
 		if in.ResourceKind != resourceInteraction {
@@ -401,7 +401,7 @@ func deliveryRun(in runs.DeliveryInput) (ids.ID, error) {
 }
 
 // noResolver logs an invocation-bearing event without a registered resolver; a retry cannot help,
-// so it is not sent (fail closed, design note 3 a).
+// so it is not sent (fail closed).
 func (s *delivery) noResolver(ctx context.Context, typ string) {
 	s.d.Log.LogAttrs(ctx, slog.LevelError, msgNoResolver, slog.String(keyEventType, typ))
 }
@@ -460,8 +460,8 @@ func (s *delivery) prepare(ctx context.Context, in runs.DeliveryInput, issuer To
 
 // deliveryTrigger resolves the trigger of a delivery before the check; ok is false when nothing
 // is checked or sent: a follow-up that is no longer open or whose message is deleted (no check, no
-// token, no audit, M2-11 design note 6), a queued run past run.queued_max_age, which fails without
-// a check (design note 3 c), and an interaction that no longer exists (M2-15 design note 11 a).
+// token, no audit, M2-11), a queued run past run.queued_max_age, which fails without
+// a check, and an interaction that no longer exists (M2-15).
 func (s *delivery) deliveryTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, res resolver) (deliveryTrigger, bool, error) {
 	if in.Type == token.EventAgentFollowup {
 		if ok, err := s.followupDeliverable(ctx, run.ID, in.Payload); err != nil || !ok {
@@ -510,12 +510,12 @@ func (s *delivery) check(ctx context.Context, in runs.DeliveryInput, run RunRow,
 	return s.allow(ctx, in, run, rule, tr, info.ChannelID, info.SpaceID, v, issuer, billingMode, toolClass)
 }
 
-// deny applies the consequence of a denial (design note 3 e to g) and writes its audit entry.
+// deny applies the consequence of a denial and writes its audit entry.
 func (s *delivery) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, reason, authzReason string) error {
 	switch rule.Denial {
 	case token.DenyFailRun:
 		// Through the end-of-run function, so a card bound to the queued run is disabled too
-		// (M2-15 design note 15 b).
+		// (M2-15).
 		if _, err := s.life.endRun(ctx, run, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{}); err != nil {
 			return err
 		}
@@ -538,7 +538,7 @@ func (s *delivery) deny(ctx context.Context, in runs.DeliveryInput, run RunRow, 
 
 // failTrigger applies a denial that keeps the run (token.DenyFailFollowup): the interaction of
 // interaction.created fails (ruling D-M2-15-15), the trigger_state of a human trigger message
-// fails with the reason, and a refused follow-up becomes discarded (M2-11 design note 6).
+// fails with the reason, and a refused follow-up becomes discarded (M2-11).
 func (s *delivery) failTrigger(ctx context.Context, in runs.DeliveryInput, run RunRow, tr deliveryTrigger, reason string) error {
 	if !tr.interaction.IsZero() {
 		if err := s.setInteraction(ctx, tr.interaction, interactionFailed); err != nil {
@@ -560,7 +560,7 @@ func (s *delivery) failTrigger(ctx context.Context, in runs.DeliveryInput, run R
 
 // auditDenial writes the one audit entry of a denial of agent.invoke in the unit of work, with the
 // re-check principal of person as the actor (no device, no session) and the exact authorize
-// reason (design note 8). It never carries a token or a jti.
+// reason. It never carries a token or a jti.
 func (s *delivery) auditDenial(ctx context.Context, person ids.ID, reason string, thread ids.ID, attrs auditing.Attrs) error {
 	return s.d.Audit.Record(actor.WithActor(ctx, actor.Recheck(person)), auditing.Entry{
 		Action: string(authorize.ActionAgentInvoke), Decision: auditing.DecisionDeny, Reason: auditing.Reason(reason),
@@ -583,7 +583,7 @@ func triggerKindOf(typ string, run RunRow) string {
 	return string(trigger.TriggerCommand)
 }
 
-// allow issues the token of an allowed delivery and stores what changes (design note 3 h).
+// allow issues the token of an allowed delivery and stores what changes.
 func (s *delivery) allow(ctx context.Context, in runs.DeliveryInput, run RunRow, rule token.DeliveryRule, tr deliveryTrigger, channel, space ids.ID,
 	version int64, issuer TokenIssuer, billingMode, toolClass string) (outcome, error) {
 	g, err := token.DeliveryGrant(token.DeliveryFacts{
@@ -641,13 +641,13 @@ func (s *delivery) setInteraction(ctx context.Context, id ids.ID, state string) 
 // expire fails a queued run that reached run.queued_max_age with agent_unavailable (09 5.5,
 // D-AG-16); Transition sets trigger_state failed with the same reason.
 // It goes through the end-of-run function, so a card bound to the queued run is disabled too
-// (M2-15 design note 15 b).
+// (M2-15).
 func (s *delivery) expire(ctx context.Context, run RunRow) error {
 	_, err := s.life.endRun(ctx, run, lifecycle.StateFailed, lifecycle.RunReasonAgentUnavailable, lifecycle.SetterServer, TransitionStore{})
 	return err
 }
 
-// ExpireQueued is the use case of the job runs.queued_expiry (design note 11) in one unit of work:
+// ExpireQueued is the use case of the job runs.queued_expiry in one unit of work:
 // the run is locked; still queued and due, it fails with agent_unavailable; queued but not yet due
 // (run.queued_max_age was raised), the job is scheduled again for the new due time; otherwise
 // nothing happens. Errors: those of the database and of the scheduler; an unknown run is nothing.
@@ -666,7 +666,7 @@ func (s *delivery) ExpireQueued(ctx context.Context, runID ids.ID) error {
 
 // scheduleExpiry inserts runs.queued_expiry for run at queued_at + run.queued_max_age in the unit
 // of work of ctx; without a scheduler nothing is inserted and the next Prepare fails the run when
-// it is too old (design note 3 c).
+// it is too old.
 func (s *delivery) scheduleExpiry(ctx context.Context, run RunRow) error {
 	return s.d.Expiry.ScheduleQueuedExpiry(ctx, run.ID, run.QueuedAt.Add(s.cfg.QueuedMaxAge))
 }

@@ -4,7 +4,7 @@ package patch
 
 // The dynamic part of a live-box patch (M2-10): Apply applies the checked operations of ParseOps
 // to the locked state of the run, op by op, and returns what to store (Change) and what to send
-// to clients (the normalized RFC 6902 operations of Design note 4).
+// to clients (the normalized RFC 6902 operations).
 
 import (
 	"bytes"

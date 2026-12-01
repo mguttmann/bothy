@@ -8,7 +8,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
-// AnswerRun is the part of a runs row the answer check reads (M2-19 design note 4): the run an
+// AnswerRun is the part of a runs row the answer check reads (M2-19): the run an
 // agent names in MessageCreate.run_id.
 type AnswerRun struct {
 	ID, ThreadID, AgentID ids.ID

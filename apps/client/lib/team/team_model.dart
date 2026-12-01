@@ -114,7 +114,7 @@ TeamMessageLabel? teamMessageLabel(TeamView team, Message message) {
 
 /// The handles [text] mentions, lower case, in the order of their first mention and without
 /// duplicates: the server's rule of 09 3.9.4 (Go `MentionedHandles` in
-/// services/server/internal/runs/domain/team.go). `@handle` counts at the start or after a
+/// services/server/internal/runs/domain/wake/team.go). `@handle` counts at the start or after a
 /// character that is no ASCII letter, digit, `-`, `_` or `@`, and runs up to the first
 /// character that cannot be part of a handle; text inside a code span or a fenced code block
 /// does not count. The caller keeps only the handles of members.

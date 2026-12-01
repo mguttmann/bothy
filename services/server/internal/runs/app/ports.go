@@ -152,14 +152,14 @@ type Feeder struct {
 }
 
 // DeliveryWrite is the input of Repository.RecordDelivery: the columns an allowed delivery
-// stores (M2-08 design note 3 h). JTI replaces invocation_jti and sets renewed_from_jti to
+// stores (M2-08). JTI replaces invocation_jti and sets renewed_from_jti to
 // RenewedFromJTI (NULL when zero, so a delivery clears it); a zero JTI keeps both (a delivery
 // that may not start the run).
 type DeliveryWrite struct {
 	ID ids.ID
 	// JTI is the jti of the new token when the matrix records it; zero otherwise.
 	JTI ids.ID
-	// RenewedFromJTI is the jti a renewal replaced or kept (M2-09 design note 4 e); zero for a
+	// RenewedFromJTI is the jti a renewal replaced or kept (M2-09); zero for a
 	// delivery.
 	RenewedFromJTI ids.ID
 	// BillingModeExpected is the configured agents.billing_mode now.
@@ -174,7 +174,7 @@ type PatchWrite struct {
 	At time.Time
 }
 
-// StallMark is the input of Repository.MarkRunStalled (09 5.5, M2-51 design note 5).
+// StallMark is the input of Repository.MarkRunStalled (09 5.5, M2-51).
 type StallMark struct {
 	ID ids.ID
 	// Version is the version the job read; another version means the run changed in between.
@@ -267,7 +267,7 @@ type Repository interface {
 	// UPDATE, M2-08); found is false for an unknown id. It needs a unit of work.
 	LockRun(ctx context.Context, id ids.ID) (row RunRow, found bool, err error)
 	// LockRunForAnswer reads thread, agent and state of the run id with a shared row lock for the
-	// rest of the unit of work (SELECT ... FOR SHARE, M2-19 design note 7): an end of the run
+	// rest of the unit of work (SELECT ... FOR SHARE, M2-19): an end of the run
 	// waits for the commit of the answer, or the answer waits and sees the end state. found is
 	// false for an unknown id. It needs a unit of work.
 	LockRunForAnswer(ctx context.Context, id ids.ID) (run lifecycle.AnswerRun, found bool, err error)
@@ -337,7 +337,7 @@ type Repository interface {
 	// (patch.IsSummaryStep), nil for every other step, so a run with many large details is not
 	// read in full on every patch.
 	PatchSteps(ctx context.Context, runID ids.ID) ([]StepRow, error)
-	// WritePatch stores the change of one patch in the lock order of 03 (M2-10 design note 1 f):
+	// WritePatch stores the change of one patch in the lock order of 03 (M2-10):
 	// one UPDATE of the run row with version = version + 1 and stall_warned_at = NULL, then the
 	// deletes, updates and inserts of run_steps; it returns the run row as stored. The caller holds
 	// the row lock. Errors: not_found for an unknown run, internal outside a unit of work.
@@ -365,7 +365,7 @@ type Repository interface {
 	// a unit of work and the row lock.
 	RequestCancel(ctx context.Context, id ids.ID, at time.Time, reason string) (row RunRow, stored bool, err error)
 	// LockActiveRunOfThread reads the run in queued, running or waiting_input of the thread with
-	// its row lock for the rest of the unit of work (M2-11 design note 3 a): a run that ended while
+	// its row lock for the rest of the unit of work (M2-11): a run that ended while
 	// the statement waited is not found. It needs a unit of work.
 	LockActiveRunOfThread(ctx context.Context, threadID ids.ID) (row RunRow, found bool, err error)
 	// LockActiveRunsOfMessage reads the runs in queued, running or waiting_input whose triggering
@@ -373,7 +373,7 @@ type Repository interface {
 	// work.
 	LockActiveRunsOfMessage(ctx context.Context, messageID ids.ID) ([]RunRow, error)
 	// RaiseRunVersion raises runs.version by one for a stored change of the run document outside a
-	// patch (a follow-up accepted, refused or deleted, M2-11 design note 10) and returns the new
+	// patch (a follow-up accepted, refused or deleted, M2-11) and returns the new
 	// version. The caller holds the row lock. Errors: not_found for an unknown run, internal
 	// outside a unit of work.
 	RaiseRunVersion(ctx context.Context, id ids.ID) (int64, error)
@@ -387,15 +387,15 @@ type Repository interface {
 	// the row lock. Errors: internal outside a unit of work.
 	ReleaseHeldInvocation(ctx context.Context, id ids.ID) (row RunRow, released bool, err error)
 	// SetRunSession writes runs.agent_session_id of runID and nothing else: no version change and
-	// no event (M2-12 design notes 10 and 12). It needs a unit of work. Errors: not_found for an
+	// no event (M2-12). It needs a unit of work. Errors: not_found for an
 	// unknown run.
 	SetRunSession(ctx context.Context, runID, sessionID ids.ID) error
 	// SetCostTotal writes cost_micros, currency and cost_is_estimate of the run t.RunID and raises
-	// version by one when one of them differs (M2-28 design note 7); changed is false for an equal
+	// version by one when one of them differs (M2-28); changed is false for an equal
 	// or unknown run, which stays untouched. It needs a unit of work.
 	SetCostTotal(ctx context.Context, t billing.RunCostTotal) (changed bool, err error)
 	// SessionUsed reports whether some run of threadID has runs.agent_session_id = sessionID, the
-	// difference of resume and bind (09 9.1, M2-12 design note 9). A session row belongs to one
+	// difference of resume and bind (09 9.1, M2-12). A session row belongs to one
 	// thread, so the thread bounds the lookup.
 	SessionUsed(ctx context.Context, threadID, sessionID ids.ID) (bool, error)
 }
@@ -433,11 +433,11 @@ type FollowupRepository interface {
 	FollowupOfMessage(ctx context.Context, messageID ids.ID) (row FollowupRow, found bool, err error)
 }
 
-// RunBindings is the outgoing port of the acting-for resolution (07 guard rule SR9, M2-14 Design
-// note 3): one run by primary key with the columns that bind a request to its triggering person.
-// It is separate from Repository because it runs during the authentication of a request, before
-// any unit of work and without a lock (Design note 3g), and reads runs without the visible-channel
-// predicate (Design note 3f); adapters/postgres implements both.
+// RunBindings is the outgoing port of the acting-for resolution (07 guard rule SR9, M2-14): one run
+// by primary key with the columns that bind a request to its triggering person. It is separate from
+// Repository because it runs during the authentication of a request, before any unit of work and
+// without a lock, and reads runs without the visible-channel predicate; adapters/postgres
+// implements both.
 type RunBindings interface {
 	// RunBinding reads the run id; found is false for an unknown id. Errors are kernel/errs
 	// errors (internal for a failed read).
@@ -445,7 +445,7 @@ type RunBindings interface {
 }
 
 // ComputerSessions is the outgoing port of runs to the computer sessions of the module terminal
-// (CU-04 Design note 2; internal/wire binds it to terminal/app.Service). terminal never imports
+// (CU-04; internal/wire binds it to terminal/app.Service). terminal never imports
 // runs internals; runs calls this port inside its own unit of work.
 type ComputerSessions interface {
 	// OnComputerRunEnded ends the run's computer session that is not closed with run_ended in the

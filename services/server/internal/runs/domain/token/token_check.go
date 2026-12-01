@@ -11,7 +11,7 @@ import (
 )
 
 // Verdict is the verdict on an invocation token that runs hands to authorize as a fact
-// (brief M2-09 note 2). It mirrors authorize.TokenVerdict value for value; runs/app converts it,
+// (M2-09). It mirrors authorize.TokenVerdict value for value; runs/app converts it,
 // because this package must not import kernel/authorize.
 type Verdict uint8
 
@@ -30,7 +30,7 @@ const (
 )
 
 // Claims are the claims of an invocation token that the currency rules read. The caller
-// fills them only after the token passed parsing and the signature check (brief M2-09 note 3a);
+// fills them only after the token passed parsing and the signature check (M2-09a);
 // a token that failed there is VerdictInvalid and never reaches StartVerdict or RenewVerdict.
 type Claims struct {
 	// JTI is the claim jti.
@@ -66,7 +66,7 @@ const (
 // StartNext names what follows an allow of authorize for a start or a renewal.
 type StartNext uint8
 
-// The follow-ups of brief M2-09 notes 3b and 4b. The zero value is invalid.
+// The follow-ups of M2-09 notes 3b and 4b. The zero value is invalid.
 const (
 	// NextDeny: the verdict is not valid, so authorize denies; answer by the verdict.
 	NextDeny StartNext = iota + 1
@@ -92,7 +92,7 @@ type StartCheck struct {
 }
 
 // StartVerdict decides a start (StartOpStart) or a resume (StartOpResume) on a token that passed
-// parsing and the signature check, against the run row loaded FOR UPDATE (brief M2-09 note 3b).
+// parsing and the signature check, against the run row loaded FOR UPDATE (M2-09b).
 // The first matching rule wins:
 //
 //  1. jti equals a set started_jti and the run is running: valid, replay. The expiry is not
@@ -148,7 +148,7 @@ type RenewCheck struct {
 
 // RenewVerdict decides steps 2 and 3 of 09 4.5.1 for renewInvocationToken on a token that passed
 // step 1 (parsing and signature, without the expiry), against the run row loaded FOR UPDATE
-// (brief M2-09 note 4b):
+// (M2-09b):
 //
 //   - step 2: the run is neither queued nor waiting_input: valid, then 409 already_started. It
 //     comes before step 3, so a running run answers already_started even for a replaced jti

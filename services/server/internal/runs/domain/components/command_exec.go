@@ -16,9 +16,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
-// The execution of slash commands (docs/spec/09-agents.md section 10.4, brief M2-16 design notes
-// 10 to 13): the option values of an invocation and the payloads of command.invoked and of the
-// command variant of agent.invocation. Pure; the definition comes from the agents port.
+// The execution of slash commands (docs/spec/09-agents.md section 10.4, M2-16): the option values
+// of an invocation and the payloads of command.invoked and of the command variant of
+// agent.invocation. Pure; the definition comes from the agents port.
 
 // The option types of command_options.v1.
 const (
@@ -38,7 +38,7 @@ type OptionDef struct {
 	Choices []string
 }
 
-// ValidateOptionValues checks the submitted values against the definition (design note 10 i) and
+// ValidateOptionValues checks the submitted values against the definition and
 // returns them in the order of the definition: an unknown option is unknown_member, an option twice
 // invalid, a string must be a display text (SEC-IN-4), an integer the canonical decimal form of a
 // signed 64-bit integer, a boolean true or false, a choice one of the static values unless the
@@ -142,8 +142,7 @@ func optionField(pointer, code, detail string) *errs.Error {
 // OptionField returns validation_failed with one field error (too_large of the use case).
 func OptionField(pointer, code, detail string) *errs.Error { return optionField(pointer, code, detail) }
 
-// CommandInvokedInput are the members of CommandInvokedPayload of a control command (design note
-// 11).
+// CommandInvokedInput are the members of CommandInvokedPayload of a control command.
 type CommandInvokedInput struct {
 	InvocationID, CommandID ids.ID
 	CommandName             string
@@ -222,7 +221,7 @@ func invokedOf(payload []byte) (commandInvokedPayload, error) {
 }
 
 // InvocationCommandID reads command_id of an AgentInvocationPayload with trigger_kind command, the
-// triggering object of its delivery (design note 13 b: the payload is immutable, while
+// triggering object of its delivery (the payload is immutable, while
 // runs.triggering_command_id may become NULL). Errors: a payload without a valid command_id.
 func InvocationCommandID(payload []byte) (ids.ID, error) {
 	var p struct {

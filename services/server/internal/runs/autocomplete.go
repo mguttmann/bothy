@@ -40,8 +40,8 @@ type AutocompleteAnswer struct {
 }
 
 // AutocompleteRelay is the source port of runs that hands one autocomplete request to exactly one
-// live gateway connection of the command's owner in this process (04 section 15.7 point 2; brief
-// M2-17 design note 1); the gateway implements it. It never blocks on a connection.
+// live gateway connection of the command's owner in this process (04 section 15.7 point 2; M2-17);
+// the gateway implements it. It never blocks on a connection.
 //
 // Example:
 //

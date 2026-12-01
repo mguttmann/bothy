@@ -28,7 +28,7 @@ func operatorOf(info chat.ThreadInfo, ch chat.TriggerChannel) ids.ID {
 	return ch.EffectiveOperatorID
 }
 
-// invocationSession decides the session of the new run sum (M2-12 design note 9): a guest run has
+// invocationSession decides the session of the new run sum (M2-12): a guest run has
 // none (09 3.6); for the operator ForInvocation applies the rules of 09 9.1 and 9.5 in this unit of
 // work, and the mode follows from the row and whether a run of the thread already used it. Without
 // Sessions every operator run is new without a row.
@@ -49,7 +49,7 @@ func (s *acceptance) invocationSession(ctx context.Context, sum runs.RunSummary,
 		return lifecycle.SessionDecision{}, errs.Wrap(errs.CodeInternalError, err, "runs: the agent_session of agent.invocation")
 	}
 	// The run records the row it is invoked with, so its start keeps it even when a reset or a
-	// bind ends it while the run is queued (09 9.4, design note 8 h); "used" counts only started
+	// bind ends it while the run is queued (09 9.4); "used" counts only started
 	// runs (SessionUsed), so recording it here changes no mode.
 	if err := s.d.Repo.SetRunSession(ctx, sum.ID, got.Row.ID); err != nil {
 		return lifecycle.SessionDecision{}, err
@@ -57,11 +57,11 @@ func (s *acceptance) invocationSession(ctx context.Context, sum runs.RunSummary,
 	return lifecycle.DecideSession(true, &lifecycle.SessionRow{JSON: raw, Started: got.Row.Started, Used: used}), nil
 }
 
-// attachOnStart attaches the session row of a run that moves from queued to running (M2-12 design
-// note 10) in the unit of work of the start, after the token checks and the compare-and-swap:
-// AttachOnStart decides (a guest run and a start without reference and without a current row get
-// none) and runs.agent_session_id stores the row before the document is read. A validation error of
-// the reference is returned unchanged (400 with pointer /external_session_ref). Without Sessions a
+// attachOnStart attaches the session row of a run that moves from queued to running (M2-12) in the
+// unit of work of the start, after the token checks and the compare-and-swap: AttachOnStart decides
+// (a guest run and a start without reference and without a current row get none) and
+// runs.agent_session_id stores the row before the document is read. A validation error of the
+// reference is returned unchanged (400 with pointer /external_session_ref). Without Sessions a
 // reference is ignored.
 func (s *acceptance) attachOnStart(ctx context.Context, row RunRow, cmd runs.StartRun) error {
 	ref := ""
@@ -78,7 +78,7 @@ func (s *acceptance) attachOnStart(ctx context.Context, row RunRow, cmd runs.Sta
 }
 
 // OnSessionAttached is the in-transaction subscriber of agents.SessionAttached (02 section 4.3;
-// M2-12 design notes 11 and 12): a report created the session row of a run or replaced it after
+// M2-12): a report created the session row of a run or replaced it after
 // bind_failed. It stores runs.agent_session_id = ev.SessionID for ev.RunID and, when
 // ev.BindFailed, writes exactly one system line agent_session.resume_failed with the run's agent
 // as author, which never reopens a closed thread (R-DM-42) and never triggers (SR4); the run

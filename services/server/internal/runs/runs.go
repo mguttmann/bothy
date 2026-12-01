@@ -216,7 +216,7 @@ type StartRun struct {
 	BillingEvidence *BillingEvidence
 	// ExternalSessionRef is the reference of the external session the runtime uses, nil when
 	// absent. At startRun of an operator run it attaches the current row of the agent or creates
-	// one with started false (agents.Sessions.AttachOnStart, M2-12 design note 10); an invalid one
+	// one with started false (agents.Sessions.AttachOnStart, M2-12); an invalid one
 	// fails with 400 validation_failed and pointer /external_session_ref. resumeRun and a guest
 	// run ignore it.
 	ExternalSessionRef *string
@@ -497,7 +497,7 @@ type PatchResult struct {
 }
 
 // RunUpdated is the payload of the ephemeral event run.updated as runs publishes it after the
-// commit of a patch (schema RunUpdatedPayload, M2-10 design note 8). Ops are the normalized ops
+// commit of a patch (schema RunUpdatedPayload, M2-10). Ops are the normalized ops
 // with the stored values; Truncated means the ops were left out because the encoded payload
 // exceeds sync.event_payload_max_bytes, and the gateway sends the whole document instead. ThreadID
 // is the run's thread, which the gateway needs for the focus index; it is not a member of the
@@ -535,7 +535,7 @@ func (u RunUpdated) MarshalJSON() ([]byte, error) {
 	return json.Marshal(p)
 }
 
-// LiveBox serves the delivery reads of the gateway (M2-10 design note 10): the whole run
+// LiveBox serves the delivery reads of the gateway (M2-10): the whole run
 // document of active runs for the snapshot after focus and resume and after a dropped frame.
 // They do not authorize: the focus handler checked gateway.focus per thread and the gateway admits
 // every recipient with run.read before it sends (07 section 7.4 rule 1, exception "loading a

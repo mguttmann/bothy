@@ -25,7 +25,7 @@ var cancelReasons = []string{
 }
 
 // adapterCancelReasons are the reasons an adapter may report for cancelled: those of a cancel
-// request (brief M2-09 note 6c) and adapter_stopped, its own orderly stop (D-AR-1).
+// request (M2-09c) and adapter_stopped, its own orderly stop (D-AR-1).
 var adapterCancelReasons = append(slices.Clone(cancelReasons), RunReasonAdapterStopped)
 
 // CancelReasons returns the reasons of a cancel request in this order: user_cancelled,
@@ -69,7 +69,7 @@ type FinishOutcome struct {
 	Original string
 }
 
-// FinishDecision decides finishRun on a run in state current (brief M2-09 notes 6b and 6c). The
+// FinishDecision decides finishRun on a run in state current (M2-09 notes 6b and 6c). The
 // checks run in this order, so a malformed body is refused before any state is read:
 //
 //  1. a target other than completed, failed or cancelled: ErrFinishTarget.

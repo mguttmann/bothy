@@ -52,7 +52,7 @@ const (
 )
 
 // CapabilityApproveActions is the capability of an approval card (09 11.5); it makes
-// run_starter the default of restricted_to (SEC-AI-4) and the allowed use audited (Design note 17).
+// run_starter the default of restricted_to (SEC-AI-4) and the allowed use audited.
 const CapabilityApproveActions = "approve_actions"
 
 // CardLimits are the configuration keys of 09 21 (component.max_per_message,
@@ -84,7 +84,7 @@ type ComponentInput struct {
 	ExpiresAt          *time.Time
 }
 
-// CheckedComponent is a component after CheckCard with the server fields of Design note 5.
+// CheckedComponent is a component after CheckCard with the server fields it gets when stored.
 type CheckedComponent struct {
 	CustomID, Type string
 	// Definition is the normalized definition: the typed form re-encoded in a fixed member order
@@ -98,7 +98,7 @@ type CheckedComponent struct {
 	ExpiresAt          time.Time // never zero
 }
 
-// The lists of component.v1 and of the server fields (Design notes 4 and 5).
+// The lists of component.v1 and of the server fields.
 var (
 	buttonStyles = []string{"primary", "secondary", "success", "danger", "ghost"}
 	fieldTypes   = []string{fieldText, fieldTextarea, fieldNumber, fieldBoolean, fieldChoice}
@@ -109,7 +109,7 @@ var (
 	fieldName    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 )
 
-// The defaults of component.v1 (Design note 4).
+// The defaults of component.v1.
 const (
 	defaultButtonStyle = "secondary"
 	defaultMinValues   = 1
@@ -117,7 +117,7 @@ const (
 )
 
 // The typed definitions. The member order of each struct is the fixed encoding order of both
-// the canonical bytes (Design note 6 c) and the normalized form; a pointer or nil slice is a
+// the canonical bytes and the normalized form; a pointer or nil slice is a
 // member the request did not give.
 type (
 	buttonDefinition struct {
@@ -152,8 +152,8 @@ type (
 	}
 )
 
-// CheckCard checks the components of one card at the request time now (Design notes 4 and 5)
-// and returns them in request order with the canonical bytes of Design note 6 c, the input of
+// CheckCard checks the components of one card at the request time now
+// and returns them in request order with the canonical bytes of the request, the input of
 // the request hash bothy-msg-v2.
 //
 // Every component is checked completely and every finding is reported, with one exception: an
@@ -289,8 +289,8 @@ func restriction(c *field.Errors, in ComponentInput, p string) string {
 // in UTC with milliseconds.
 const canonicalTime = "2006-01-02T15:04:05.000Z"
 
-// CheckDefinition checks a definition of updateComponent for the component type typ (Design
-// note 13 c: it must pass Design note 4) and returns its normalized form, the same bytes
+// CheckDefinition checks a definition of updateComponent for the component type typ (it must
+// pass the rules of CheckCard for one component) and returns its normalized form, the same bytes
 // CheckCard stores; a normalized definition comes back unchanged. Only lim.FormMaxFields is read.
 //
 // Error: one *errs.Error validation_failed with one FieldError per finding, pointers below
@@ -316,8 +316,8 @@ func CheckDefinition(typ string, def json.RawMessage, lim CardLimits) (json.RawM
 }
 
 // SameDefinition reports whether two normalized definitions are equal as JSON (key order and
-// white space ignored, numbers compared by value): the "no change" test of updateComponent
-// (Design note 13 d). A document that does not decode is never the same.
+// white space ignored, numbers compared by value): the "no change" test of updateComponent.
+// A document that does not decode is never the same.
 func SameDefinition(a, b json.RawMessage) bool {
 	va, errA := field.DecodeJSON(a)
 	vb, errB := field.DecodeJSON(b)
@@ -536,7 +536,7 @@ func list(c *field.Errors, obj object, key, p string) []json.RawMessage {
 	return items
 }
 
-// parseButton decodes a button definition (Design note 4).
+// parseButton decodes a button definition.
 func parseButton(c *field.Errors, obj object, p string) *buttonDefinition {
 	closed(c, obj, p, "label", "style", "icon", "value")
 	d := &buttonDefinition{}
@@ -565,7 +565,7 @@ func parseButton(c *field.Errors, obj object, p string) *buttonDefinition {
 	return d
 }
 
-// parseSelect decodes a select definition (Design note 4).
+// parseSelect decodes a select definition.
 func parseSelect(c *field.Errors, obj object, p string) *selectDefinition {
 	closed(c, obj, p, "placeholder", "options", "min_values", "max_values")
 	d := &selectDefinition{Placeholder: text(c, obj, "placeholder", p+"/placeholder", false)}
@@ -628,7 +628,7 @@ func checkBounds(c *field.Errors, d *selectDefinition, options int, p string) {
 	}
 }
 
-// parseForm decodes a form definition (Design note 4); maxFields zero skips the field limit.
+// parseForm decodes a form definition; maxFields zero skips the field limit.
 func parseForm(c *field.Errors, obj object, p string, maxFields int) *formDefinition {
 	closed(c, obj, p, "title", "submit_label", "fields")
 	d := &formDefinition{SubmitLabel: text(c, obj, "submit_label", p+"/submit_label", false)}
@@ -649,7 +649,7 @@ func parseForm(c *field.Errors, obj object, p string, maxFields int) *formDefini
 	return d
 }
 
-// The field types of a form (Design note 4).
+// The field types of a form.
 const (
 	fieldText     = "text"
 	fieldTextarea = "textarea"

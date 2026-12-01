@@ -43,7 +43,7 @@ type stepKey struct {
 	Ordinal int `json:"o"`
 }
 
-// runResource describes a run for authorize (brief note 8): its thread as the path hint and the
+// runResource describes a run for authorize: its thread as the path hint and the
 // person who triggered it as owner; authz resolves the thread's path at decision time.
 func runResource(r RunRow) authorize.Resource {
 	return authorize.Resource{Kind: authorize.ResourceRun, ID: r.ID, ThreadID: r.ThreadID, OwnerID: r.TriggeredBy}
@@ -85,7 +85,7 @@ func (s *reads) readRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow, 
 	return row, nil
 }
 
-// Get implements runs.Reads (getRun, brief note 8): run.read on the run, then the document with
+// Get implements runs.Reads (getRun): run.read on the run, then the document with
 // all steps and the channel of its thread now.
 func (s *reads) Get(ctx context.Context, runID ids.ID) (runs.Run, error) {
 	row, err := s.readRun(ctx, caller(ctx), runID)
@@ -131,7 +131,7 @@ func (s *reads) ListSteps(ctx context.Context, q runs.RunStepsQuery) (runs.RunSt
 	return out, nil
 }
 
-// ListByThread implements runs.Reads (listThreadRuns, brief note 8): Scope(run.read) proves the
+// ListByThread implements runs.Reads (listThreadRuns): Scope(run.read) proves the
 // route action (02 section 9.3); a thread whose channel is not visible gives the same not_found as
 // an unknown one; then the runs of the thread newest first, each checked with run.read in filter
 // mode.
@@ -178,7 +178,7 @@ func (s *reads) ListByThread(ctx context.Context, q runs.ThreadRunsQuery) (runs.
 	return out, nil
 }
 
-// ListActive implements runs.Reads (listActiveRuns, brief note 8, D-M2-05-11): run.overview.read on
+// ListActive implements runs.Reads (listActiveRuns, M2-05, D-M2-05-11): run.overview.read on
 // the instance, Scope(run.read), then batches of active runs in keyset order whose threads are
 // resolved through chat, kept when the channel is visible and run.read allows each in filter mode,
 // until the page is full. next_cursor is the last examined row when the page is full and another
@@ -225,7 +225,7 @@ func (s *reads) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.Ru
 }
 
 // ActiveForActor implements runs.Reads: the pipeline of ListActive without paging and without
-// run.overview.read (the snapshot checked sync.snapshot.read, brief note 9).
+// run.overview.read (the snapshot checked sync.snapshot.read).
 func (s *reads) ActiveForActor(ctx context.Context) ([]runs.RunSummary, error) {
 	a := caller(ctx)
 	sc, err := s.d.Authorizer.Scope(ctx, a, authorize.ActionRunRead)

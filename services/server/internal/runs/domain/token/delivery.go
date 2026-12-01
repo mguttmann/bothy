@@ -28,8 +28,7 @@ const (
 	EventAgentWakeInput = "agent.wake_input"
 )
 
-// DeliveryDenial says what a denial of agent.invoke before a delivery changes (M2-08 design note
-// 3 e to g).
+// DeliveryDenial says what a denial of agent.invoke before a delivery changes (M2-08).
 type DeliveryDenial uint8
 
 // The consequences of a denial before a delivery.
@@ -65,10 +64,10 @@ type DeliveryRule struct {
 // a state outside 09 5.1.
 var ErrUnknownDelivery = errors.New("runs: no delivery rule for this event type and run state")
 
-// DeliveryMatrix returns the rule of a delivery of eventType for a run in state (M2-08 design note
-// 2, ruling D-M2-08-3): terminal runs are skipped without a check; agent.invocation records its
-// jti only while queued, because in waiting_input the original invocation must not resume the run
-// without an answer of a person (D-W-44); agent.followup and interaction.created record it only in
+// DeliveryMatrix returns the rule of a delivery of eventType for a run in state (M2-08, ruling
+// D-M2-08-3): terminal runs are skipped without a check; agent.invocation records its jti only
+// while queued, because in waiting_input the original invocation must not resume the run without an
+// answer of a person (D-W-44); agent.followup and interaction.created record it only in
 // waiting_input, where they may resume the run; command.invoked never records it (09 5.1 lists it
 // under no start).
 //
@@ -136,7 +135,7 @@ const (
 
 // DeliveryReason maps the reason of a denial of agent.invoke before a delivery to the code of
 // runs.state_reason, trigger_state_reason and the counter value of bothy.agent.invocation.denied
-// (M2-08 design note 6, ruling D-M2-08-4). agentActive is whether the agent is active now (the
+// (M2-08, ruling D-M2-08-4). agentActive is whether the agent is active now (the
 // agents port): agent_not_reachable of an inactive agent is agent_disabled. Every other reason,
 // unknown ones included, is access_revoked (AZ-M51). The audit keeps the exact authorize reason.
 //
@@ -166,7 +165,7 @@ func DeliveryReason(authzReason string, agentActive bool) string {
 	return lifecycle.RunReasonAccessRevoked
 }
 
-// DeliveryReasons returns every value DeliveryReason yields, in the order of design note 6: the
+// DeliveryReasons returns every value DeliveryReason yields, in the order of the mapping above: the
 // value list of bothy.reason of bothy.agent.invocation.denied (signals.md).
 func DeliveryReasons() []string {
 	return []string{
@@ -182,11 +181,11 @@ func QueuedTooOld(queuedAt, now time.Time, maxAge time.Duration) bool {
 }
 
 // LevelTrigger is the claim level of every allowed delivery: an allow of agent.invoke implies the
-// effective level trigger, the highest (05 4.10, 07 2.3; M2-08 design note 7).
+// effective level trigger, the highest (05 4.10, 07 2.3; M2-08).
 const LevelTrigger = "trigger"
 
 // DeliveryFacts are the facts of one allowed delivery from which DeliveryGrant builds the grant of
-// the token (M2-08 design note 7).
+// the token (M2-08).
 type DeliveryFacts struct {
 	// EventType is the invocation-bearing type of the event.
 	EventType string
@@ -206,7 +205,7 @@ type DeliveryFacts struct {
 	// PermissionVersion is the version the check pinned.
 	PermissionVersion int64
 	// Control marks the delivery of command.invoked of a control command, whose grant may lack a
-	// run (R-AZ-25, M2-16 design note 13 c).
+	// run (R-AZ-25, M2-16).
 	Control bool
 }
 
@@ -261,8 +260,8 @@ type PrincipalRefPayload struct {
 	AvatarFileID string `json:"avatar_file_id,omitzero"`
 }
 
-// InvocationPayloadInput are the members of AgentInvocationPayload (M2-08 design note 14) of a
-// message trigger, with TriggerKind command of a command run (M2-16 design note 12 c) and with
+// InvocationPayloadInput are the members of AgentInvocationPayload (M2-08) of a
+// message trigger, with TriggerKind command of a command run (M2-16) and with
 // TriggerKind interaction of an interaction trigger (M2-15), except the session, which
 // InvocationPayload takes as its own required argument (M2-12).
 type InvocationPayloadInput struct {
@@ -391,10 +390,10 @@ type invocationPayload struct {
 // InvocationPayload encodes the payload of agent.invocation: IDs, the trigger kind, the triggering
 // person, the billing mode, the session of DecideSession and the settings version, for a message
 // trigger the message, for a command run the invocation, the command and its parsed options, for
-// an interaction trigger the interaction (no message_id; M2-15 design note 11 c), never content, a
+// an interaction trigger the interaction (no message_id; M2-15), never content, a
 // prompt, skills, form values or a project binding (04 2.2 rules 1 and 4), and no JSON null (ADR
 // 0053). The session decision is a required argument, so every writer of agent.invocation decides
-// it (M2-12 design note 9): an operator run carries session_mode and, where a row exists,
+// it (M2-12): an operator run carries session_mode and, where a row exists,
 // agent_session; a guest run carries neither (09 3.6). Errors: a zero ID, an empty person or
 // billing mode, the members of another trigger kind, a session without mode, a guest session with
 // a row, or resume or bind without a row.
@@ -547,7 +546,7 @@ type interactionPayloadIDs struct {
 
 // InteractionDeliveryIDs reads interaction.id and interaction.run_id of an
 // InteractionCreatedPayload, the interaction and the run of a delivery of interaction.created
-// (M2-15 design note 11 a). Errors: a payload that is not the schema or names no valid IDs.
+// (M2-15). Errors: a payload that is not the schema or names no valid IDs.
 func InteractionDeliveryIDs(payload []byte) (interaction, run ids.ID, err error) {
 	var p interactionPayloadIDs
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -565,7 +564,7 @@ func InteractionDeliveryIDs(payload []byte) (interaction, run ids.ID, err error)
 }
 
 // InvocationInteractionID reads interaction_id of an AgentInvocationPayload of trigger_kind
-// interaction (M2-15 design note 11 b); zero when the payload names none. Errors: a payload that
+// interaction (M2-15); zero when the payload names none. Errors: a payload that
 // is not JSON or an interaction_id that is not an ID.
 func InvocationInteractionID(payload []byte) (ids.ID, error) {
 	if len(payload) == 0 {
@@ -588,7 +587,7 @@ func InvocationInteractionID(payload []byte) (ids.ID, error) {
 }
 
 // FollowupMessageID reads message_id of an AgentFollowupPayload, the trigger of agent.followup at
-// delivery (M2-08 design note 5). Errors: a payload that is not the schema or names no valid ID.
+// delivery (M2-08). Errors: a payload that is not the schema or names no valid ID.
 func FollowupMessageID(payload []byte) (ids.ID, error) {
 	var p followupPayload
 	if err := json.Unmarshal(payload, &p); err != nil {

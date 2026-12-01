@@ -12,7 +12,7 @@ import (
 // SessionGuest for a run without a session, which the payload never shows.
 type SessionMode string
 
-// The session modes (09 9.1; M2-12 design note 9).
+// The session modes (09 9.1; M2-12).
 const (
 	// SessionGuest is the run of an agent that does not operate the thread: it has no session
 	// (09 3.6, R-AG-04); the payload carries neither session_mode nor agent_session.
@@ -41,7 +41,7 @@ type SessionDecision struct {
 	Row  json.RawMessage
 }
 
-// DecideSession returns the session of a new run (09 9.1 mode table; M2-12 design note 9):
+// DecideSession returns the session of a new run (09 9.1 mode table; M2-12):
 // a run of an agent that is not the thread's operator is a guest run without session; for the
 // operator no row gives new without agent_session, an unstarted row new with the row (the adapter
 // reuses its reference, REUSE L14), a started row some run used resume, a started row no run used

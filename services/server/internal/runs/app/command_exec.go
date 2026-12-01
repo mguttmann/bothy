@@ -53,7 +53,7 @@ func (s *cards) BindCommands(c CommandRegister) error {
 // commandBox holds the bound register.
 type commandBox struct{ register CommandRegister }
 
-// Invoke implements runs.CommandExec (brief M2-16 design notes 10 to 12) in one unit of work:
+// Invoke implements runs.CommandExec (M2-16) in one unit of work:
 // resolve the command (an app command takes invokeAppCommand, M2-25), find the target thread, lock it for a model command, gather the facts,
 // authorize command.invoke and agent.invoke, check the option values, then append command.invoked
 // for a control command or open the run and append agent.invocation for a model command.
@@ -163,7 +163,7 @@ func (s *cards) commandFacts(ctx context.Context, c agents.Command, tg invocatio
 	return f, err
 }
 
-// openCommandRun opens the run of a model command (design note 12) and appends its
+// openCommandRun opens the run of a model command and appends its
 // agent.invocation. A run another path opened in the thread meanwhile is decided again with the
 // active run, whose refusal (run_active) authz audits; nothing of the unit is written then.
 func (s *cards) openCommandRun(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, mode string,
@@ -186,7 +186,7 @@ func (s *cards) openCommandRun(ctx context.Context, c agents.Command, tg invocat
 	return inv, s.emitCommandInvocation(ctx, c, tg, inv, mode, invoker, values)
 }
 
-// commandTarget resolves the target thread (design note 10 b): the thread of thread_id in the
+// commandTarget resolves the target thread: the thread of thread_id in the
 // channel; without it the main thread of a text channel for a control command, and for a model
 // command only while auto_thread is off; otherwise 400 /thread_id required, after a visibility
 // check of the channel so an invisible channel answers 404 like an unknown one.
@@ -223,10 +223,10 @@ func (s *cards) commandTarget(ctx context.Context, c agents.Command, cmd runs.In
 	return invocationTarget{info: info, ch: ch}, nil
 }
 
-// authorizeCommand decides command.invoke and then agent.invoke in request mode (design note 10 e
-// to g): the command addresses its owner explicitly like a mention, and the active-run rule is
-// command.invoke's, so agent.invoke gets no active run. A denial is mapped to the answer of 06
-// section 4 point 6; authz audits it.
+// authorizeCommand decides command.invoke and then agent.invoke in request mode: the command
+// addresses its owner explicitly like a mention, and the active-run rule is command.invoke's, so
+// agent.invoke gets no active run. A denial is mapped to the answer of 06 section 4 point 6; authz
+// audits it.
 func (s *cards) authorizeCommand(ctx context.Context, c agents.Command, tg invocationTarget, activeRun bool) error {
 	p := caller(ctx)
 	r := authorize.Resource{
@@ -261,7 +261,7 @@ func originOf(a actor.Actor) string {
 	return string(a.Kind)
 }
 
-// mapInvocationDenial maps a refusal (06 section 4 point 6, design note 10 g): not_found stays
+// mapInvocationDenial maps a refusal (06 section 4 point 6): not_found stays
 // 404, a read-only or archived channel stays 403 channel_read_only, every other forbidden is 403
 // agent_invocation_denied with the decision's reason.
 func mapInvocationDenial(d authorize.Decision) error {
@@ -299,7 +299,7 @@ func optionValues(in []runs.OptionValue) []token.OptionValue {
 	return out
 }
 
-// invoker returns the invoker as PrincipalRef (design note 14).
+// invoker returns the invoker as PrincipalRef.
 func (s *cards) invoker(ctx context.Context) (token.PrincipalRefPayload, error) {
 	id := caller(ctx).ID
 	refs, err := s.d.Messages.PrincipalRefs(ctx, []ids.ID{id})
@@ -320,7 +320,7 @@ func refPayload(r messaging.PrincipalRef) token.PrincipalRefPayload {
 }
 
 // fits refuses a payload that is not smaller than sync.event_payload_max_bytes (the rule of the
-// appender) with /options too_large (design note 10 i).
+// appender) with /options too_large.
 func (s *cards) fits(p []byte) error {
 	if len(p) >= s.cfg.EventPayloadMaxBytes {
 		return components.OptionField("/options", field.TooLarge, "the option values are too large for the event")
@@ -328,7 +328,7 @@ func (s *cards) fits(p []byte) error {
 	return nil
 }
 
-// emitCommandInvoked appends command.invoked of a control command (design note 11): scope of the
+// emitCommandInvoked appends command.invoked of a control command: scope of the
 // thread, resource command without version, audience the owner, receive action
 // agent.events.consume, the invoker as actor; nothing else is written.
 func (s *cards) emitCommandInvoked(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, runID ids.ID,
@@ -351,9 +351,9 @@ func (s *cards) emitCommandInvoked(ctx context.Context, c agents.Command, tg inv
 	})
 }
 
-// emitCommandInvocation appends agent.invocation of a command run (design note 12 c) with the
+// emitCommandInvocation appends agent.invocation of a command run with the
 // command, its parsed options and the invocation, without message_id and without a token. The
-// payload carries the session of the run like a message run (M2-12 design note 9), decided after
+// payload carries the session of the run like a message run (M2-12), decided after
 // the run row is written.
 func (s *cards) emitCommandInvocation(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, mode string,
 	invoker token.PrincipalRefPayload, values []token.OptionValue) error {

@@ -24,7 +24,7 @@ type LockRunForAnswerRow struct {
 }
 
 // SPDX-License-Identifier: Apache-2.0
-// The answer check of M2-19 (design notes 4 and 7): the run an agent names in run_id, read by
+// The answer check of M2-19: the run an agent names in run_id, read by
 // primary key inside the unit of work of an authorized message.create, after messaging holds the
 // thread row (thread, then run, as the acceptance of M2-05). FOR SHARE lets an end of the run
 // (finishRun, cancelRun, the cancel timeout, the stall check) wait for the commit of the answer,

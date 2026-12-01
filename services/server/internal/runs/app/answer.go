@@ -11,7 +11,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
-// The answer of a refused run_id (M2-19 design note 4). runMismatchDetail equals
+// The answer of a refused run_id (M2-19). runMismatchDetail equals
 // messaging/domain.RunMismatchDetail, so a person's run_id and every refused run of an agent
 // answer with the same body; the integration test TestAnswer_RunIDMismatch holds both equal.
 const (
@@ -21,8 +21,8 @@ const (
 	reasonRunNotActive = "run_not_active"
 )
 
-// checkAnswer checks the run an agent's message names in run_id (M2-19 design note 4) inside the
-// unit of work of the message: the run row under a shared lock (LockRunForAnswer, design note 7),
+// checkAnswer checks the run an agent's message names in run_id (M2-19) inside the
+// unit of work of the message: the run row under a shared lock (LockRunForAnswer),
 // then lifecycle.AnswerVerdict. It changes nothing on the run and writes no audit entry; the
 // authorization of the message itself (message.create) already ran. Errors: 400
 // validation_failed on /run_id with run_mismatch for an unknown run, a run of another thread or

@@ -168,7 +168,7 @@ func (s *InvocationTokens) issuer(ctx context.Context) (ids.ID, error) {
 	return s.iss, nil
 }
 
-// Issue signs a new token for g (Design note 4 of M2-06) with a new jti and now from the clock,
+// Issue signs a new token for g (M2-06) with a new jti and now from the clock,
 // iss from the instance row and the active key of purpose invocation, read fresh, so a promotion
 // in another process takes effect on the next token. It starts no transaction and takes no lock
 // and may run in the caller's unit of work (M2-08). Errors: kind internal for a grant that breaks
@@ -214,7 +214,7 @@ func invalid(detail string) error {
 	return errs.New(errs.CodeInvocationTokenInvalid, detail).WithReason("invalid")
 }
 
-// Verify checks token for startRun, resumeRun and renewInvocationToken (Design note 5 of M2-06,
+// Verify checks token for startRun, resumeRun and renewInvocationToken (M2-06,
 // used by M2-09) in this order: header (alg, typ byte for byte, kid), the published key of
 // purpose invocation that kid names (next, active or retiring; a retired key, a key of another
 // purpose and an unknown kid fail), signature, payload, iss, aud and run, iat and exp after iat,

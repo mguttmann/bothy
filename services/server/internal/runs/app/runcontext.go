@@ -35,7 +35,7 @@ const (
 	reasonNoRunContext    = "trigger_kind_without_context"
 )
 
-// ContextMessages is the part of messaging.Messages the run context reads (M2-13 design note 3):
+// ContextMessages is the part of messaging.Messages the run context reads (M2-13):
 // the windows and single messages with full content, each checked with message.read in filter
 // mode for the principal of ctx.
 type ContextMessages interface {
@@ -43,7 +43,7 @@ type ContextMessages interface {
 	ContextMessage(ctx context.Context, messageID ids.ID) (messaging.Message, bool, error)
 }
 
-// ContextRepository is the outgoing port of the run-context reads of runs (M2-13 design notes 5
+// ContextRepository is the outgoing port of the run-context reads of runs (M2-13
 // and 9); adapters/postgres implements it next to Repository. Each read names one run, thread or
 // session row of the run whose run.context.read the use case authorized first (07 section 7.4
 // rule 1). Neither returns content.
@@ -61,7 +61,7 @@ type ContextRepository interface {
 	SessionFeeders(ctx context.Context, row RunRow, sessionID ids.ID) ([]ids.ID, error)
 }
 
-// Context implements runs.Lifecycle (getRunContext, run.context.read; M2-13 design note 1). Order: the
+// Context implements runs.Lifecycle (getRunContext, run.context.read; M2-13). Order: the
 // run; authorize with the run's agent as owner (agent-self); an inactive run, a run whose
 // triggering message is gone and a triggering message the agent may not read give the not_found of
 // an unknown run; a trigger that is neither a message nor a team input answers 409 conflict with
@@ -218,7 +218,7 @@ type contextBuild struct {
 }
 
 // contextFacts reads the thread, the channel switches, the session plan, the triggering message
-// and the windows of row (design note 1 steps e to h).
+// and the windows of row.
 func (s *reads) contextFacts(ctx context.Context, row RunRow) (contextBuild, error) {
 	b := contextBuild{row: row}
 	var err error
@@ -262,7 +262,7 @@ func (s *reads) contextFacts(ctx context.Context, row RunRow) (contextBuild, err
 	return b, nil
 }
 
-// contextPlan returns the session plan of row (design note 5) and the session row it is based on
+// contextPlan returns the session plan of row and the session row it is based on
 // (zero for none): whether the agent operates the thread, the session row the run was invoked
 // with (runs.agent_session_id, so a reset or bind during the run does not change the mode the
 // invocation announced, 09 9.4) and the earlier started runs in that session.
@@ -317,7 +317,7 @@ func (s *reads) earlierTrigger(ctx context.Context, threadID, messageID ids.ID) 
 	return lifecycle.EarlierRun{HasTrigger: true, TriggerInThread: tm.ThreadID == threadID, TriggerSeq: tm.ThreadSeq}, nil
 }
 
-// channelWindow reads channel_context (design note 6, ruling D-M2-13-6): only when the plan wants
+// channelWindow reads channel_context (ruling D-M2-13-6): only when the plan wants
 // it and the thread has a parent message that lies in the thread's current channel; the parent
 // itself is not part of it. nil means the part is absent (also after a move, so content of the
 // source channel never reaches the target's readers).
@@ -344,7 +344,7 @@ func (s *reads) channelWindow(ctx context.Context, b contextBuild) (*messaging.C
 }
 
 // buildContext cuts and budgets the windows, sets truncated_before_seq, classifies every element
-// and marks the delivered follow-ups (design note 1 steps i to l).
+// and marks the delivered follow-ups.
 func (s *reads) buildContext(ctx context.Context, b contextBuild) (runs.RunContext, error) {
 	cut := func(list []messaging.Message) []runs.ContextMessage {
 		out := make([]runs.ContextMessage, 0, len(list))
@@ -395,7 +395,7 @@ func contextElement(m messaging.Message) runs.ContextMessage {
 }
 
 // contextAttachments fills the attachments of the elements of out (09 section 4.6, schema
-// RunContextAttachment; M3-09 design note 12 d) with one ForMessages call of files for the
+// RunContextAttachment; M3-09) with one ForMessages call of files for the
 // messages of b flagged with has_attachments that are still elements after the budget; a context
 // without such a message and a service without files make no call. An attachment carries
 // transcript only while its transcript_status is done; it sits inside its element, so the
@@ -456,7 +456,7 @@ func contextElements(out *runs.RunContext) []*runs.ContextMessage {
 
 // contextAttachment converts an attachment of files into an attachment of the run context:
 // transcript only for the attachment of a voice message (voice) with transcript_status done,
-// absent otherwise (09 4.6, M3-09 design note 12 d).
+// absent otherwise (09 4.6, M3-09).
 func contextAttachment(a files.Attachment, voice bool) runs.ContextAttachment {
 	out := runs.ContextAttachment{FileID: a.File.ID, OriginalName: a.File.OriginalName, MimeType: a.File.MIMEType,
 		SizeBytes: a.File.SizeBytes, ScanStatus: a.File.ScanStatus}
@@ -469,7 +469,7 @@ func contextAttachment(a files.Attachment, voice bool) runs.ContextAttachment {
 	return out
 }
 
-// classify sets role and trust of every element (design notes 4 and 7): one TriggerHolders call
+// classify sets role and trust of every element: one TriggerHolders call
 // for the distinct human authors other than the triggering person, on the thread's current
 // channel.
 func (s *reads) classify(ctx context.Context, b contextBuild, out *runs.RunContext) error {
@@ -500,7 +500,7 @@ func (s *reads) classify(ctx context.Context, b contextBuild, out *runs.RunConte
 	return nil
 }
 
-// markDelivered sets already_delivered in mode resume (design note 9).
+// markDelivered sets already_delivered in mode resume.
 func (s *reads) markDelivered(ctx context.Context, b contextBuild, out *runs.RunContext) error {
 	if b.plan.Mode != lifecycle.SessionResume || b.session.IsZero() || len(out.ThreadContext)+len(out.ChannelContext) == 0 {
 		return nil

@@ -13,9 +13,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
-// EffectiveState is the state of a component at now: an active component at or after expiresAt
-// is expired, whether or not the expiry job has run yet (correctness never depends on the job,
-// Design note 15 a); a zero expiresAt never expires. Every other state is returned unchanged.
+// EffectiveState is the state of a component at now: an active component at or after expiresAt is
+// expired, whether or not the expiry job has run yet (correctness never depends on the job); a zero
+// expiresAt never expires. Every other state is returned unchanged.
 func EffectiveState(state string, expiresAt, now time.Time) string {
 	if state == ComponentActive && !expiresAt.IsZero() && !now.Before(expiresAt) {
 		return ComponentExpired
@@ -26,7 +26,7 @@ func EffectiveState(state string, expiresAt, now time.Time) string {
 // componentStates are the stored states of a component.
 var componentStates = []string{ComponentActive, ComponentUsed, ComponentExpired, ComponentDisabled}
 
-// StateTransition decides a state change of updateComponent (Design note 13 c). to is "" when
+// StateTransition decides a state change of updateComponent. to is "" when
 // the request changes no state. groupUsed reports that a single_use component of the same
 // message is used.
 //
@@ -57,7 +57,7 @@ func StateTransition(state string, expiresAt, now time.Time, to string, singleUs
 	return false, errs.New(errs.CodeInvalidStateTransition, "the component cannot change to this state")
 }
 
-// RouteKind is the way an interaction reaches a run (Design note 10 h).
+// RouteKind is the way an interaction reaches a run.
 type RouteKind uint8
 
 // The routes. The zero value is invalid, so a forgotten route never reads as one.
@@ -70,8 +70,7 @@ const (
 	RouteRefused
 )
 
-// The reasons of RouteRefused, the reason codes authorize gives for the same facts (Design note
-// 8 b).
+// The reasons of RouteRefused, the reason codes authorize gives for the same facts.
 const (
 	routeComponentInactive   = "component_inactive"
 	routeRunActive           = "run_active"
@@ -93,7 +92,7 @@ type Route struct {
 	Reason string
 }
 
-// RouteInteraction routes an interaction to a run (Design note 10 h). A component bound to a run
+// RouteInteraction routes an interaction to a run. A component bound to a run
 // goes to that run while it is active (else component_inactive: a component of an ended run is
 // inactive). A run-less component opens a new run when the thread has no active run; the
 // agent's own active run gives run_active (a second run cannot exist, R-DM-14) and another
@@ -113,8 +112,7 @@ func RouteInteraction(f RouteFacts) Route {
 	return Route{Kind: RouteRefused, Reason: routeRunActiveOtherAgent}
 }
 
-// AuditFacts are the facts of an allowed interaction on an approve_actions component (Design
-// note 17).
+// AuditFacts are the facts of an allowed interaction on an approve_actions component.
 type AuditFacts struct {
 	InteractionID, MessageID, RunID  ids.ID // RunID zero without run
 	ComponentType                    string
@@ -134,11 +132,11 @@ type AuditDetails struct {
 // audit names.
 var approvalChoices = []string{"once", "session", "always", "deny"}
 
-// InteractionAuditDetails returns the detail set of Design note 17: the IDs, the component type,
-// required_capability, restricted_to, and choice only for a button whose value is one of once,
-// session, always, deny (09 11.5). It never carries custom_id, a label, a value of another kind
-// or a form value: they are agent or human text (SEC-AUD-5). A definition that does not decode
-// gives no choice.
+// InteractionAuditDetails returns the detail set of the allow audit of an approval card: the IDs,
+// the component type, required_capability, restricted_to, and choice only for a button whose value
+// is one of once, session, always, deny (09 11.5). It never carries custom_id, a label, a value of
+// another kind or a form value: they are agent or human text (SEC-AUD-5). A definition that does
+// not decode gives no choice.
 func InteractionAuditDetails(f AuditFacts) AuditDetails {
 	d := AuditDetails{
 		InteractionID: f.InteractionID, MessageID: f.MessageID, RunID: f.RunID,

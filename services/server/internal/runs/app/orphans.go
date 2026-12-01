@@ -25,16 +25,16 @@ const (
 	reconcileBatch  = 200
 )
 
-// StallCheck is the use case of the periodic job runs.stall_check (M2-09 design note 10). It reads
-// the started active runs in pages of stallCheckBatch and the persisted heartbeat of their agents
-// through the agents port, and every run OrphanVerdict finds interrupted (missing from active_runs
-// of a heartbeat more than agent.presence_timeout after its start) or stale (no heartbeat for
-// longer than run.orphan_timeout) fails with that reason, one unit of work per run with the row
-// locked and the verdict decided again, without an actor. Nothing is retried: no new run, no new
-// invocation (R-AG-17). It marks every run still in running whose last_progress_at is older than
-// run.stall_after and that has no stall notice yet (09 5.5 row "No progress", M2-51 design note
-// 5): one unit of work per run sets stall_warned_at with one version step, and run.updated with
-// add /stall_warned_at goes out after the commit; a run in waiting_input waits for a person and is
+// StallCheck is the use case of the periodic job runs.stall_check (M2-09). It reads the started
+// active runs in pages of stallCheckBatch and the persisted heartbeat of their agents through the
+// agents port, and every run OrphanVerdict finds interrupted (missing from active_runs of a
+// heartbeat more than agent.presence_timeout after its start) or stale (no heartbeat for longer
+// than run.orphan_timeout) fails with that reason, one unit of work per run with the row locked and
+// the verdict decided again, without an actor. Nothing is retried: no new run, no new invocation
+// (R-AG-17). It marks every run still in running whose last_progress_at is older than
+// run.stall_after and that has no stall notice yet (09 5.5 row "No progress", M2-51): one unit of
+// work per run sets stall_warned_at with one version step, and run.updated with add
+// /stall_warned_at goes out after the commit; a run in waiting_input waits for a person and is
 // never marked. A run whose cancel request is older than agent.cancel_grace ends as
 // runs.cancel_timeout would end it. Then it reconciles the deadlines whose job may be lost
 // (reconcile, issue 1048).
