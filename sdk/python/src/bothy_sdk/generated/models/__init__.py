@@ -340,6 +340,7 @@ from .gateway_heartbeat_ack import GatewayHeartbeatAck
 from .gateway_hello import GatewayHello
 from .gateway_identify import GatewayIdentify
 from .gateway_info import GatewayInfo
+from .gateway_notification_ack import GatewayNotificationAck
 from .gateway_ready import GatewayReady
 from .gateway_reauth import GatewayReauth
 from .gateway_reauth_required import GatewayReauthRequired
@@ -1291,6 +1292,7 @@ __all__ = (
     "GatewayHello",
     "GatewayIdentify",
     "GatewayInfo",
+    "GatewayNotificationAck",
     "GatewayReady",
     "GatewayReauth",
     "GatewayReauthRequired",

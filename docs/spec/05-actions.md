@@ -855,6 +855,7 @@ Outgoing webhooks and push use the same receive action (`webhook_out.deliver`,
 | `run.update` | agent to server | `run.update` |
 | `command.autocomplete_result` | agent or app to server | `command.autocomplete.respond` |
 | `stats.subscribe`, `stats.unsubscribe` | client to server | `stats.read` on the instance or space respectively |
+| `notification.ack` | client to server | `gateway.connect` (consumes nothing from `rl.gateway_connect`; counts only a hint the connection received, 13 4.7) |
 | `hello`, `ready`, `resumed`, `cursor`, `catchup.complete`, `resync_required`, `heartbeat_ack`, `reauth_required`, `error` | server to client | none of its own; part of the session from `gateway.connect` |
 | `dispatch` | server to client | receive action of the event type (section 6) |
 <!-- END GENERATED: ws_ops -->

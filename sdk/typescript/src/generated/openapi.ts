@@ -10937,6 +10937,10 @@ export interface components {
             /** Format: int64 */
             seq: number;
         };
+        /** @description The client received the hint `notification.created` with this `nid` and can show it (13 4.7). Clients send it for every hint with `ack_requested`; it stops the push the server would send for that hint after `notify.fallback_push_after` (13 4.7). People only; only a hint with `ack_requested` that the same connection received counts, any other `nid` changes nothing. */
+        GatewayNotificationAck: {
+            nid: components["schemas"]["Uuid"];
+        };
         GatewayRunUpdate: {
             run_id: components["schemas"]["Uuid"];
             /** Format: int64 */
@@ -12259,7 +12263,7 @@ export interface components {
             type: "agent.interview_requested";
             payload: components["schemas"]["AgentInterviewRequestedPayload"];
         };
-        /** @description Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3). */
+        /** @description Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3); a hint with `ack_requested` becomes a push when no client acknowledges it in time (13, 4.7). */
         NotificationCreatedEvent: components["schemas"]["EventEnvelope"] & {
             /** @enum {string} */
             type: "notification.created";
@@ -12290,6 +12294,8 @@ export interface components {
              * @description Fetch ticket for the `small` variant of the first image.
              */
             image_url?: string;
+            /** @description True when the server pushes this hint to the devices of the recipient that had a connection, unless a client of the recipient acknowledges it with the op `notification.ack` within `notify.fallback_push_after` (13 4.7). A client that can show the hint acknowledges it on receipt; the push carries the same `nid`. Absent means false. */
+            ack_requested?: boolean;
         };
         /** @enum {string} */
         NotificationKind: "message" | "mention" | "dm" | "run_done" | "run_failed" | "input_needed" | "security" | "admin" | "wake_ended";
