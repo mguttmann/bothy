@@ -59,13 +59,14 @@ import shutil
 import sys
 import tarfile
 import tempfile
-import urllib.request
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin"))
 import appdist
+import fetch_tools  # the release download with a fresh signature on 618
 import yaml
 from common import (
     CLIENT,
@@ -179,8 +180,9 @@ def require_macos() -> None:
 def _download(url: str, target: Path) -> None:  # pragma: no cover - network
     if not url.startswith("https://github.com/sparkle-project/"):
         raise StepError(f"refusing a download from {url}")
-    with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310  # nosec B310
-        target.write_bytes(resp.read())
+    # The release address redirects to a signed link that can arrive already expired (HTTP 618
+    # jwt:expired); fetch_tools.download fetches it again with a fresh signature.
+    target.write_bytes(fetch_tools.download(url, timeout=120))
 
 
 def fetch_sparkle(cache: Path = CACHE, download: Any = _download) -> Path:

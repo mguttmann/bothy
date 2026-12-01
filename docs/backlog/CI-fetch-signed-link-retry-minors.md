@@ -17,3 +17,8 @@ Collected minors of the review of CI-fetch-signed-link-retry; the next run in th
   `infra/tofu/modules/generic-vm/files/bothy-setup.sh` uses `--retry 5` without
   `--retry-all-errors`, so curl gives up on 618, 401 and 403. `--retry 3 --retry-all-errors`
   would cover them; the sha256 and cosign checks stay as they are.
+- Not covered by `fetch_tools.download`: the `ADD --checksum` of `tools/scancode/Dockerfile`
+  fetches the ScanCode release asset through BuildKit, without a retry on 618 (job `scancode`
+  of `release.yml` only, not the pull request CI). A failure there costs a rerun of that job.
+- The tests of `_download` in portability, android and apple replace `fetch_tools.download`
+  and check the wiring only; the retry itself is tested in `tools/bin/tests`.
