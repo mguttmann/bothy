@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	appsessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
+	appsessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"

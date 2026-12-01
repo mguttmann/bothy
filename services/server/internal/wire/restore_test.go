@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/OWNER/bothy/services/server/api/rest"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/audit/app"
 	"github.com/OWNER/bothy/services/server/internal/gateway/adapters/wstest"
 	"github.com/OWNER/bothy/services/server/internal/identity"
