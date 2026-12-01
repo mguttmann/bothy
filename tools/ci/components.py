@@ -143,7 +143,7 @@ GATE_COMPONENT_INPUTS: dict[str, tuple[str, ...]] = {
 # DOCS_READ (CI-SPLIT-MERGE-QUEUE D-CSMQ-7): a file under docs/ that a test, build or generator
 # of a component reads is an input of that component, so a pull request that changes only it
 # still runs that component's jobs. The specification is read chapter by chapter by name and as
-# a whole (`docs/spec/$name`, the term table of packages/l10n), the operations guides by the
+# a whole (the term table of packages/l10n), the operations guides by the
 # server's tests. tools/ci/tests/test_components.py scans the code of every component for the
 # docs paths it names and fails while one is missing here or in GATE_COMPONENT_INPUTS. Every
 # other file under docs/ (decisions other than the Hermes ones, briefs, design notes,
