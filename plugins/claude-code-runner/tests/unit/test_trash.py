@@ -14,7 +14,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -576,6 +576,35 @@ async def test_a_result_the_server_still_asks_for_is_sent_again(host: Host) -> N
     assert [r.result.value for r in trash.results()] == ["trashed"]
 
 
+async def test_a_result_the_server_stored_leaves_the_record(host: Host) -> None:
+    # Issue 1232: every handled request stayed in trash.json for ever. A result an accepted
+    # heartbeat carried goes once a later answer no longer asks for the folder; a result not
+    # sent yet and one the server still asks for stay.
+    stored, unsent, asked = uuid4(), uuid4(), uuid4()
+    for name in ("a", "b", "c"):
+        (host.root / name).mkdir()
+    trash = make_trash(host)
+    trash.requested(
+        [request(stored, "a"), request(unsent, "b"), request(asked, "c")],
+        stop=Stops(host.root / "a"),
+    )
+    await trash.wait_idle()
+    trash.reported([stored, asked])
+    trash.settled([stored, asked])  # the answer to the heartbeat that carried them
+    assert set(json.loads((host.state / "trash.json").read_text())) == {
+        str(stored),
+        str(unsent),
+        str(asked),
+    }
+    trash.settled([asked])  # the next answer asks only for one of them
+    record = json.loads((host.state / "trash.json").read_text())
+    assert set(record) == {str(unsent), str(asked)}
+    assert {r.channel_id for r in trash.results()} == {unsent}
+    trash.settled([])
+    assert set(json.loads((host.state / "trash.json").read_text())) == {str(unsent)}
+    assert [r.channel_id for r in make_trash(host).results()] == [unsent]
+
+
 async def test_a_move_cut_off_by_a_crash_is_finished_from_the_record(host: Host) -> None:
     channel = uuid4()
     target = host.home / ".Trash" / "notes"
@@ -638,6 +667,68 @@ async def test_the_folder_check_is_computed_at_most_every_interval(host: Host) -
     entry = ProjectReadiness(channel_id=channel, ready=False)
     trash.annotate([entry])
     assert entry.to_dict()["trash_check"] == {"ok": False, "reason": "workspace_missing"}
+
+
+class CountingGit(GitRunner):
+    """The real ``git`` runner that counts its calls."""
+
+    calls: list[str]
+
+    async def run(self, argv: Sequence[str], cwd: Path) -> tuple[int, bytes]:
+        self.calls.append(argv[0])
+        return await super().run(argv, cwd)
+
+
+@needs_git
+async def test_an_idle_bound_folder_starts_no_git_after_its_first_check(host: Host) -> None:
+    # Issue 1236: every interval started five git processes per bound folder, also when nothing
+    # changed. Now only a changed Git state (or the cap of ten intervals) starts git again.
+    channel = uuid4()
+    folder = host.repo("site")
+    git = CountingGit(git_bin=GIT, environ=host.environ, timeout=30.0)
+    object.__setattr__(git, "calls", [])
+    now = [0.0]
+    trash = FolderTrash(
+        projects_root=host.root,
+        state_dir=host.state,
+        git=git,
+        places=host.places("darwin"),
+        interval=60.0,
+        bound=lambda: {channel: "site"},
+        clock=lambda: now[0],
+    )
+    await trash.refresh()
+    assert len(git.calls) == 5
+    for step in range(1, 10):
+        now[0] = 60.0 * step
+        assert await trash.refresh() is False
+    assert len(git.calls) == 5, "an idle folder started git again"
+    # A commit changes the Git state: the next interval checks again and sees it.
+    (folder / "more.txt").write_text("more\n")
+    host.git("add", "more.txt", cwd=folder)
+    host.git("commit", "--quiet", "-m", "more", cwd=folder)
+    now[0] = 600.0
+    assert await trash.refresh() is True
+    entry = ProjectReadiness(channel_id=channel, ready=True)
+    trash.annotate([entry])
+    assert entry.to_dict()["trash_check"] == {"ok": False, "reason": "unpushed_commits"}
+    calls = len(git.calls)
+    assert calls > 5
+    # An edit of a tracked file changes no Git file; the cap checks again after ten intervals.
+    host.git("push", "--quiet", "origin", "main", cwd=folder)
+    now[0] = 660.0
+    await trash.refresh()
+    calls = len(git.calls)
+    (folder / "README.md").write_text("changed\n")
+    now[0] = 660.0 + 60.0 * 9
+    await trash.refresh()
+    assert len(git.calls) == calls
+    now[0] = 660.0 + 60.0 * 10
+    await trash.refresh()
+    assert len(git.calls) > calls
+    entry = ProjectReadiness(channel_id=channel, ready=True)
+    trash.annotate([entry])
+    assert entry.to_dict()["trash_check"] == {"ok": False, "reason": "uncommitted_changes"}
 
 
 async def test_a_changed_binding_never_shows_the_old_check(host: Host) -> None:

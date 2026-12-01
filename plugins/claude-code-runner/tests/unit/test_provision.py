@@ -8,6 +8,7 @@ installed ``git`` when there is one. No test touches the network.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -372,3 +373,55 @@ async def test_close_stops_a_running_creation(root: Path, state: Path, git: Fake
 def test_fake_git_is_not_on_the_path(git: FakeGit) -> None:
     # The fake is reached only through runner.git_bin, never through PATH.
     assert shutil.which("git", path=str(git.dir.parent)) is None
+
+
+@pytest.mark.anyio
+async def test_a_clone_cut_off_by_a_crash_leaves_nothing_after_the_next_start(
+    root: Path, state: Path, git: FakeGit
+) -> None:
+    # Issue 1232: a runner that died in the middle of a clone left .provision-<hex> and the
+    # empty target, and the binding stayed workspace_exists for ever.
+    git.mode("hang")
+    p = make(root, state, str(git.path))
+    channel = uuid4()
+    want = Want("website", "clone", URL, None)
+    p.readiness(channel, want)
+    for _ in range(500):
+        if git.calls():
+            break
+        await asyncio.sleep(0.01)
+    (call,) = git.calls()
+    argv = call["argv"]
+    assert isinstance(argv, list)
+    tmp = Path(argv[-1])
+    (tmp / ".git").mkdir(parents=True)  # what git had written when the runner died
+    record = (state / "provisioned.json").read_text()
+    assert tmp.name in record
+    await p.close()
+    # The crash: the record as it was during the clone, the folders as git left them.
+    (state / "provisioned.json").write_text(record)
+    (tmp / ".git").mkdir(parents=True)
+    (root / "website").mkdir()
+    (root / "notes").mkdir()  # a folder of a person: never touched
+    git.mode("ok")
+    again = make(root, state, str(git.path))
+    assert leftovers(root) == []
+    assert not (root / "website").exists()
+    assert (root / "notes").is_dir()
+    assert "pending" not in json.loads((state / "provisioned.json").read_text())
+    assert again.readiness(channel, want) == (False, "provisioning")
+    await again.wait_idle()
+    assert again.readiness(channel, want) == (True, None)
+
+
+@pytest.mark.anyio
+async def test_a_target_filled_after_a_crash_stays(root: Path, state: Path) -> None:
+    tmp_name = ".provision-" + "a" * 32
+    pending = {"k": {"target": "website", "tmp": tmp_name}}
+    (state / "provisioned.json").write_text(json.dumps({"pending": pending}))
+    (root / "website").mkdir()
+    (root / "website" / "mine.txt").write_text("keep")
+    (root / tmp_name).mkdir()
+    make(root, state, None)
+    assert (root / "website" / "mine.txt").read_text() == "keep"
+    assert leftovers(root) == []

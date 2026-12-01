@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from claude_code_runner.adoption import read_identity
-from claude_code_runner.keeper import NOT_STARTED
+from claude_code_runner.keeper import NOT_STARTED, STATE_FORMAT
 from claude_code_runner.statedir import ensure_private_dir, write_private
 
 __all__ = [
@@ -206,7 +206,7 @@ def prepare_launch(
     if earlier is not None:
         earlier.remove()
     write_private(files.inputs, inputs.decode("utf-8"), atomic=True)
-    write_private(files.spec, json.dumps(dict(spec)), atomic=True)
+    write_private(files.spec, json.dumps({**spec, "format": STATE_FORMAT}), atomic=True)
     with contextlib.suppress(FileNotFoundError):
         files.stdin.unlink()
     os.mkfifo(files.stdin, 0o600)

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 import sys
 import time
@@ -13,6 +14,7 @@ import pytest
 from bothy_sdk.testing._patience import PATIENCE, eventually
 
 from claude_code_runner.locks import LockTimeout, SlotPool, acquire, release
+from claude_code_runner.statedir import sweep
 
 
 @pytest.mark.anyio
@@ -63,6 +65,29 @@ async def test_cancelled_wait_closes_the_descriptor(tmp_path: Path) -> None:
         await waiter
     assert _open_fds() == before
     release(held)
+
+
+@pytest.mark.anyio
+async def test_a_lock_on_a_file_the_sweep_removed_is_not_kept(tmp_path: Path) -> None:
+    # Issue 1232: the retention sweep removes a free lock file. A waiter that opened the file
+    # before must not end up with a lock on the removed file while a new opener locks the new
+    # file under the same name.
+    path = tmp_path / "locks" / "session-s.lock"
+    held = await acquire(path, wait=PATIENCE, poll=0.01)
+    waiter = asyncio.ensure_future(acquire(path, wait=PATIENCE, poll=0.01))
+    await asyncio.sleep(0.05)  # the waiter has opened the file and polls
+    release(held)
+    past = time.time() - 3600
+    os.utime(path, (past, past))
+    assert sweep(tmp_path, 60.0) == 1  # the waiter still holds a descriptor of the old file
+    fd = await waiter
+    try:
+        assert path.exists()
+        assert os.fstat(fd).st_ino == path.stat().st_ino
+        with pytest.raises(LockTimeout):
+            await acquire(path, wait=0.05, poll=0.01)
+    finally:
+        release(fd)
 
 
 @pytest.mark.anyio

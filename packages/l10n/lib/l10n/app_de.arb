@@ -3308,5 +3308,6 @@
   "mentionsUnread": "Ungelesen",
   "commandNewSessionSent": "Neue Sitzung angefordert: Der nächste Lauf beginnt ohne die frühere Sitzung.",
   "commandResumeSent": "Der nächste Lauf setzt die Sitzung {session} fort.",
-  "sessionAgentEarlierPeriod": "{from} bis {to}"
+  "sessionAgentEarlierPeriod": "{from} bis {to}",
+  "newProjectRetryWait": "Der Runner versucht es erst nach seiner Wartezeit erneut, daher kann der alte Fehler einige Minuten stehen bleiben. Dieser Dialog prüft weiter."
 }

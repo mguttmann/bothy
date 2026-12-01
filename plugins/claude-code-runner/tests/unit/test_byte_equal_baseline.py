@@ -14,7 +14,8 @@ lines a turn gets, in their order, and the end of its input) without any key of 
 Values that differ between two runs of the same scenario are replaced by stable names before the
 comparison: the scenario's temporary folder by ``<root>``, the forums, agent and instance by
 their names, every other UUID by ``<id-N>`` in the order of its first appearance, and the
-runner's own release version by ``<runner-version>``. Everything else is compared byte for byte.
+runner's own release version (with the revision of the package) by ``<runner-version>``.
+Everything else is compared byte for byte.
 """
 
 from __future__ import annotations
@@ -64,7 +65,9 @@ def normalized(value: Any, world: World) -> str:
     """``value`` as indented JSON with the varying parts replaced (see the module docstring)."""
     text = json.dumps(value, indent=2) + "\n"
     text = text.replace(str(world.root), "<root>")
-    text = text.replace(f'"version": "{__version__}"', '"version": "<runner-version>"')
+    # The revision is build metadata of the version (issue 1676) and varies like it.
+    version = re.escape(__version__) + r"(\+[0-9a-f]{7,40})?"
+    text = re.sub(f'"version": "{version}"', '"version": "<runner-version>"', text)
     names = _names(world)
     seen: dict[str, str] = {}
 

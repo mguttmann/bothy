@@ -22,6 +22,7 @@ from bothy_sdk.adapter import unexpected_error_summary
 from bothy_sdk.testing._patience import PATIENCE
 from bothy_sdk.testing.faults import Fault
 
+from claude_code_runner.keeper import STATE_FORMAT
 from claude_code_runner.statedir import ensure_private_dir
 
 from .conftest import (
@@ -236,6 +237,55 @@ async def test_a_record_with_a_process_id_out_of_range_does_not_stop_the_start(
         f"session-{session}.lock",
         f"thread-{thread_id}.lock",
     ]
+
+
+@pytest.mark.parametrize("written", ["current", "older"])
+async def test_a_record_of_the_current_format_is_adopted(world: World, written: str) -> None:
+    # Issue 1238: the record carries its format; one without it is a record of an older
+    # runner, of the current format.
+    run_id, pid, gate = await crashed_turn(world)
+    path = record_path(world, run_id)
+    record = json.loads(path.read_text())
+    assert record["format"] == STATE_FORMAT
+    if written == "older":
+        del record["format"]
+        path.write_text(json.dumps(record))
+    second = await world.start()
+    await world.until(lambda: run_id in second.handler.adopted)
+    world.release(gate)
+    assert await world.ended(run_id) == "completed"
+    assert len(world.turns()) == 1
+    await world.until(lambda: not alive(pid))
+
+
+async def test_a_record_of_an_unknown_format_is_left_untouched(
+    world: World, logs: LogLines
+) -> None:
+    # Issue 1238: a record a newer runner wrote is not guessed at. Like an unreadable record
+    # it is left where it is, its process is not signalled and its run is not finished.
+    run_id, pid, gate = await crashed_turn(world)
+    path = record_path(world, run_id)
+    record = json.loads(path.read_text())
+    record["format"] = STATE_FORMAT + 1
+    path.write_text(json.dumps(record))
+    seen = len(world.fake.heartbeats)
+    second = await world.start()
+    await world.until(lambda: len(beats_after(world, seen)) >= 1)  # the start adopted first
+    refused = [json.loads(m) for m in logs.text.splitlines() if "turn_record_format_unknown" in m]
+    assert refused == [
+        {
+            "event": "turn_record_format_unknown",
+            "record": str(run_id),
+            "format": str(STATE_FORMAT + 1),
+        }
+    ]
+    assert run_id not in second.handler.adopted
+    assert alive(pid)
+    assert path.exists()
+    assert finishes(world, run_id) == []
+    world.release(gate)  # the turn ends on its own; the scenario leaves no process behind
+    await world.until(lambda: not alive(pid))
+    assert [c.get("signal") for c in world.calls("turn_end") if c["pid"] == pid] == [None]
 
 
 async def test_crash_orderly_stop_keeps_adopted_record(world: World) -> None:

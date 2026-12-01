@@ -233,6 +233,8 @@ final class NewProjectFlow extends ChangeNotifier {
   bool _ideaSaved = false;
   bool _busy = false;
   bool _slow = false;
+  String? _retried;
+  bool _retrying = false;
   bool _closed = false;
 
   /// The mode; locked once the forum exists.
@@ -362,6 +364,10 @@ final class NewProjectFlow extends ChangeNotifier {
   /// Whether the runner has not reported the project ready within `ui.new_project_wait`.
   bool get slow => _slow;
 
+  /// Whether "Try again" after a failed folder creation still reads the old reason: the runner
+  /// tries the same binding again only after `runner.provision_retry_after` (09 18.12 item 6).
+  bool get retrying => _retrying;
+
   /// Whether every step is done.
   bool get finished =>
       steps.every((s) => stateOf(s) == NewProjectStepState.done);
@@ -420,9 +426,17 @@ final class NewProjectFlow extends ChangeNotifier {
       // The runner refused the binding's values; they may have changed, so bind again.
       _states.remove(NewProjectStep.bindProject);
     }
+    final code = _failure?.code;
+    _retried =
+        _failedStep == NewProjectStep.prepareFolder &&
+            _failure?.kind == ApiFailureKind.notReady &&
+            _retriedReasons.contains(code)
+        ? code
+        : null;
     _failedStep = null;
     _failure = null;
     _slow = false;
+    _retrying = false;
     notifyListeners();
     try {
       for (final step in steps) {
@@ -486,18 +500,60 @@ final class NewProjectFlow extends ChangeNotifier {
     _ideaSaved = true;
   }
 
+  /// The reasons of a failed folder creation, which the runner keeps until its next attempt
+  /// after `runner.provision_retry_after` (09 18.12 item 6).
+  static const _retriedReasons = {
+    'clone_failed',
+    'init_failed',
+    'provision_timeout',
+  };
+
   /// Reads the readiness until ready, a failure reason or the end of the flow (09 18.12): no
-  /// reason and `provisioning` mean the runner has not finished.
+  /// reason and `provisioning` mean the runner has not finished. After "Try again" for a failed
+  /// creation, the same reason is the old one until the runner tries again: it fails the step
+  /// only after `ui.new_project_wait`, and [retrying] says the runner retries meanwhile.
   Future<void> _waitReady() async {
     final start = _now();
     while (!_closed) {
-      if (await _project.ready()) return;
+      final bool ready;
+      try {
+        ready = await _project.ready();
+      } on ApiFailure catch (e) {
+        final retried = _retried;
+        if (retried != null &&
+            e.code == retried &&
+            _now().difference(start) < _wait) {
+          // The old reason: the runner tries the same binding again only later.
+          _setRetrying(true);
+          await _sleep.sleep(_pollInterval);
+          continue;
+        }
+        _retried = null;
+        _setRetrying(false);
+        rethrow;
+      }
+      if (ready) {
+        _retried = null;
+        _setRetrying(false);
+        return;
+      }
+      if (_retried != null) {
+        // Another answer (also provisioning): the next reason is the new attempt's.
+        _retried = null;
+        _setRetrying(false);
+      }
       if (!_slow && _now().difference(start) >= _wait) {
         _slow = true;
         if (!_closed) notifyListeners();
       }
       await _sleep.sleep(_pollInterval);
     }
+  }
+
+  void _setRetrying(bool value) {
+    if (_retrying == value) return;
+    _retrying = value;
+    if (!_closed) notifyListeners();
   }
 
   @override

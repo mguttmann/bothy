@@ -3,7 +3,9 @@
 
 A lock is ``fcntl.flock`` on ``<runner.state_dir>/locks/<name>.lock``. The descriptor is
 inherited by the turn (``pass_fds``), so the lock lives as long as the turn, also when the
-runner dies: no second turn of the same session can start. A hosted agent's locks live under its
+runner dies: no second turn of the same session can start. The retention sweep removes a lock
+file only while its lock is free, and a lock taken on a file removed after it was opened is
+not kept (`acquire`). A hosted agent's locks live under its
 own state folder (docs/spec/26-builtin-agents.md 3.2 item 2), so two agents never share a lock.
 
 `SlotPool` holds the slots of ``runner.max_parallel_runs``; one pool serves every agent of the
@@ -28,7 +30,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from claude_code_runner.statedir import ensure_private_dir
+from claude_code_runner.statedir import ensure_private_dir, holds_path
 
 __all__ = ["LockTimeout", "SlotPool", "acquire", "release"]
 
@@ -56,25 +58,40 @@ async def acquire(
         LockTimeout: The lock was still held after ``wait``.
     """
     ensure_private_dir(path.parent)
-    # A local lock file opens at once; an executor would leak the descriptor on cancel (D-M2-34-14).
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)  # NOSONAR
     deadline = time.monotonic() + wait
+    fd = -1
     try:
         while True:
+            if fd < 0:
+                fd = _open(path)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return fd
             except BlockingIOError:
                 if on_busy is not None:
                     on_busy()
                     on_busy = None
                 if time.monotonic() >= deadline:
                     raise LockTimeout from None
+            else:
+                if holds_path(fd, path):
+                    return fd
+                # The sweep removed the free file after this open (statedir.sweep): a lock on
+                # it protects nothing, so the name is opened again at once.
+                os.close(fd)
+                fd = -1
+                continue
             # Outside the handler: a cancellation during the wait reaches the close below.
             await asyncio.sleep(poll)
     except BaseException:
-        os.close(fd)
+        if fd >= 0:
+            os.close(fd)
         raise
+
+
+def _open(path: Path) -> int:
+    """Open or create the lock file with mode ``0600``, never through a link."""
+    # A local lock file opens at once; an executor would leak the descriptor on cancel (D-M2-34-14).
+    return os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)  # NOSONAR
 
 
 def release(fd: int) -> None:

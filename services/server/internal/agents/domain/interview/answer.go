@@ -89,9 +89,11 @@ type Answer struct {
 }
 
 // InvalidError is the refusal of a whole answer (fallback builder_invalid): its findings name the
-// pointers and codes, never a value.
+// pointers and codes, never a value. Costs are the answer's cost reports when they pass their own
+// checks, so the refusal still records what the builder's call cost (R-BA-09, issue 842).
 type InvalidError struct {
 	Findings []definition.FieldError
+	Costs    []Cost
 }
 
 // Error implements error.
@@ -163,7 +165,11 @@ func ParseAnswer(raw []byte, lim Limits, catalogue []CatalogueEntry) (Answer, er
 		c.add("/kind", definition.CodeInvalidEnum)
 	}
 	if len(c.refuse) > 0 {
-		return Answer{}, &InvalidError{Findings: c.refuse}
+		inv := &InvalidError{Findings: c.refuse}
+		if !slices.ContainsFunc(c.refuse, func(f definition.FieldError) bool { return strings.HasPrefix(f.Pointer, "/costs") }) {
+			inv.Costs = a.Costs
+		}
+		return Answer{}, inv
 	}
 	return a, nil
 }

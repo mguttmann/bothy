@@ -33,7 +33,7 @@ func NewRequest(expiresAt time.Time) Request { return Request{expiresAt: expires
 // State returns the state.
 func (r *Request) State() State { return r.state }
 
-// Answered returns the accepted answer; the zero answer unless answered.
+// Answered returns the accepted answer, for a refused one only its costs; the zero answer otherwise.
 func (r *Request) Answered() Answer { return r.answer }
 
 // Answer moves open -> answered with a; false in any other state.
@@ -45,12 +45,12 @@ func (r *Request) Answer(a Answer) bool {
 	return true
 }
 
-// Refuse moves open -> invalid; false in any other state.
-func (r *Request) Refuse() bool {
+// Refuse moves open -> invalid and keeps the costs of the refused answer; false in any other state.
+func (r *Request) Refuse(costs []Cost) bool {
 	if r.state != StateOpen {
 		return false
 	}
-	r.state = StateInvalid
+	r.state, r.answer = StateInvalid, Answer{Costs: costs}
 	return true
 }
 

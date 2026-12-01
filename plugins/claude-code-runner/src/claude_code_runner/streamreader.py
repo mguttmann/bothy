@@ -4,7 +4,8 @@
 The reader keeps a partial last line until it is complete, skips lines that are not JSON
 objects and messages of a type it does not know (counted per reason in a debug line without
 content), and stops after ``result`` or when the process has exited and the file is read to its
-end. It polls the file every ``runner.poll_interval`` (stream in a file, design note 11).
+end. It polls the file every ``runner.poll_interval`` (stream in a file, design note 11); the
+first poll and each poll after an idle wait run in a worker thread.
 
 Examples:
     >>> sorted(KNOWN_TYPES)
@@ -29,6 +30,9 @@ KNOWN_TYPES = frozenset(
     {"system", "assistant", "user", "tool_progress", "result", "command_lifecycle"}
 )
 """Message types of the stream the runner reads; others are skipped."""
+
+_LOOP_READ = 1024 * 1024
+"""The most a poll on the event loop reads; the rest follows with the next poll."""
 
 
 class StreamReader:
@@ -91,10 +95,19 @@ class StreamReader:
         """
         read_at = self.offset
         partial = b""
+        # The first poll and each poll after an idle wait run in a worker thread: the liveness
+        # check of an adopted turn runs ``ps``, and the first read after an adoption can be the
+        # whole rest of the file (issue 1231). The poll right after lines stays on the loop, as
+        # the caller's next request must follow its lines at once; it reads at most
+        # `_LOOP_READ` bytes.
+        threaded = True
         try:
             while True:
-                running = self.alive()
-                chunk = self._read(read_at)
+                if threaded:
+                    running, chunk = await asyncio.to_thread(self._poll, read_at, None)
+                else:
+                    running, chunk = self._poll(read_at, _LOOP_READ)
+                threaded = not chunk
                 read_at += len(chunk)
                 partial += chunk
                 *lines, partial = partial.split(b"\n")
@@ -116,11 +129,16 @@ class StreamReader:
             if self.skipped:
                 _LOG.debug(json.dumps({"event": "stream_skipped", "counts": dict(self.skipped)}))
 
-    def _read(self, offset: int) -> bytes:
+    def _poll(self, offset: int, limit: int | None) -> tuple[bool, bytes]:
+        """Whether the turn ran before the read, and what the file holds from ``offset`` on."""
+        running = self.alive()
+        return running, self._read(offset, limit)
+
+    def _read(self, offset: int, limit: int | None = None) -> bytes:
         try:
             with self.path.open("rb") as fh:
                 fh.seek(offset)
-                return fh.read()
+                return fh.read() if limit is None else fh.read(limit)
         except FileNotFoundError:
             return b""
 
