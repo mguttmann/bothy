@@ -1341,7 +1341,7 @@ them sends what it configured, but D9 still shows the default of this table (AUD
 | `notify.mobile_delay_when_desktop_active` | `60s` | delay of mobile pushes while the desktop is active |
 | `notify.preview_max_chars` | `240` | length of the excerpt in the preview, between 1 and 1000 code points |
 | `notify.badge_sync_min_interval` | `60s` | smallest interval between badge syncs per person |
-| `notify.fallback_push_after` | `5s` | wait for an acknowledgement of a gateway hint of a kind with a fallback push before it becomes a push (4.7), between 0 and 60 seconds; `0` sends no fallback push |
+| `notify.fallback_push_after` | `5s` | wait for an acknowledgement of a gateway hint of a kind with a fallback push before it becomes a push (4.7), between 0 and 60 seconds and below `push.max_age` (the start refuses another value); `0` sends no fallback push |
 
 ## 18. Sources
 

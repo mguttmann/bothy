@@ -64,7 +64,8 @@ type hintPayload struct {
 //     notify.fallback_push to them, due notify.fallback_push_after from now and unique per hint
 //     and recipient, and the event asks for an acknowledgement (ack_requested);
 //  2. outside any transaction: without a publisher in this process (role worker) the skip
-//     no_registration and one Warn line per process; otherwise notification.created with the
+//     no_registration and one Warn line per process (a fallback push inserted in step 1 still
+//     goes out); otherwise notification.created with the
 //     recipient as audience, published once.
 //
 // Every skip counts bothy.push.skipped; a publish counts nothing new (the gateway records

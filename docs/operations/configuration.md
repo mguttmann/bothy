@@ -719,7 +719,7 @@ Source: [13-push-notifications.md](../spec/13-push-notifications.md), section 17
 | `notify.mobile_delay_when_desktop_active` | `BOTHY_NOTIFY__MOBILE_DELAY_WHEN_DESKTOP_ACTIVE` | Server | duration | `60s` | delay of mobile pushes while the desktop is active | active |
 | `notify.preview_max_chars` | `BOTHY_NOTIFY__PREVIEW_MAX_CHARS` | Server | int | `240` | length of the excerpt in the preview, between 1 and 1000 code points | active |
 | `notify.badge_sync_min_interval` | `BOTHY_NOTIFY__BADGE_SYNC_MIN_INTERVAL` | Server | duration | `60s` | smallest interval between badge syncs per person | active |
-| `notify.fallback_push_after` | `BOTHY_NOTIFY__FALLBACK_PUSH_AFTER` | Server | duration | `5s` | wait for an acknowledgement of a gateway hint of a kind with a fallback push before it becomes a push (4.7), between 0 and 60 seconds; `0` sends no fallback push | active |
+| `notify.fallback_push_after` | `BOTHY_NOTIFY__FALLBACK_PUSH_AFTER` | Server | duration | `5s` | wait for an acknowledgement of a gateway hint of a kind with a fallback push before it becomes a push (4.7), between 0 and 60 seconds and below `push.max_age` (the start refuses another value); `0` sends no fallback push | active |
 
 ### 14 Search
 

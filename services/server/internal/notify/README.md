@@ -253,7 +253,8 @@ that had the gateway route, unless a client of the recipient acknowledged it wit
 - `notify.gateway_send` with fallback registrations inserts `notify.fallback_push` (unique per hint
   and recipient) at now plus `notify.fallback_push_after`, in the unit of work of its checks, and
   publishes the hint with `ack_requested`.
-- `Push.Acknowledge`, which the gateway calls for the op `notification.ack` of a hint the same
+- `Push.Acknowledge`, which the gateway calls for the op `notification.ack` (registered by this
+  module, its handler is the gateway's) of a hint the same
   connection was offered, inserts the marker `notify.hint_ack` (unique per hint and recipient,
   pending for `push.max_age`).
 - `Push.Fallback`, the job: older than `push.max_age` gives `expired`; a pending marker ends it
@@ -557,8 +558,7 @@ Only this module writes and reads these tables by SQL (03-data-model.md, princip
 
 - Durable: `notification_pref.updated`, `quiet_hours.updated`.
 - Ephemeral: `notification.created`.
-- WebSocket ops (client to server): `notification.ack` (registered by this module, handled by the
-  gateway over `Push.Acknowledge`, 13 4.7).
+- WebSocket ops (client to server): `notification.ack`.
 
 ## Background jobs
 

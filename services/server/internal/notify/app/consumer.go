@@ -65,6 +65,9 @@ func (c PushConfig) validate() error {
 		return errors.New("notify: push.max_concurrent_requests must be at least 1")
 	case c.MaxConsecutiveFailures < 0:
 		return errors.New("notify: push.max_consecutive_failures must not be negative")
+	case c.FallbackPushAfter >= c.MaxAge:
+		// A fallback push due after push.max_age would always be dropped as expired (13 4.7).
+		return errors.New("notify: notify.fallback_push_after must be below push.max_age")
 	}
 	return nil
 }

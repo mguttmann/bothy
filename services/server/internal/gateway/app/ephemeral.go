@@ -267,9 +267,15 @@ func (h *Hub) offerEphemeral(ctx context.Context, m *member, ev sync.Event, entr
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.phase == domain.PhaseLive && m.c.conn.Offer(entry) && !ack.IsZero() {
+	if m.phase != domain.PhaseLive {
+		return
+	}
+	// The nid is remembered before the frame is queued, so a client that acknowledges at once
+	// finds it; a frame the full queue drops leaves an entry nobody acknowledges (13 4.7).
+	if !ack.IsZero() {
 		m.c.expectAck(ack)
 	}
+	_ = m.c.conn.Offer(entry)
 }
 
 // live reports whether m is in phase live; an agent consumer connection only once its runner

@@ -216,3 +216,16 @@ func TestFallback_PushUnlessAcknowledged(t *testing.T) {
 		t.Fatalf("expired fallback: %d pushes, skips %v", len(old.sched.sends), old.skips)
 	}
 }
+
+// TestNewPush_FallbackBounds: notify.fallback_push_after must not be negative and must stay
+// below push.max_age, or every fallback push would be dropped as expired (13 4.7).
+func TestNewPush_FallbackBounds(t *testing.T) {
+	t.Parallel()
+	for after, ok := range map[time.Duration]bool{0: true, fallbackAfter: true, -time.Second: false, time.Hour: false} {
+		w := newPushWorld(t)
+		w.cfg.FallbackPushAfter = after
+		if _, err := w.newPush(nil); (err == nil) != ok {
+			t.Errorf("after %v: error %v, want accepted %v", after, err, ok)
+		}
+	}
+}
