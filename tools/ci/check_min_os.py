@@ -29,6 +29,7 @@ from pathlib import Path
 _MH = {0xFEEDFACE: 28, 0xFEEDFACF: 32}  # 32 and 64 bit header sizes, little endian
 _FAT = {0xCAFEBABE: 20, 0xCAFEBABF: 32}  # fat_arch and fat_arch_64 sizes, big endian
 LC_BUILD_VERSION = 0x32
+LC_SEGMENT_64 = 0x19
 LC_VERSION_MIN = {0x24: "macos", 0x25: "ios"}  # LC_VERSION_MIN_MACOSX, LC_VERSION_MIN_IPHONEOS
 # Platforms of LC_BUILD_VERSION (mach-o/loader.h PLATFORM_*): the device and the simulator.
 PLATFORMS = {"macos": {1}, "ios": {2, 7}}
@@ -40,14 +41,33 @@ def _version(encoded: int) -> tuple[int, int, int]:
     return encoded >> 16, (encoded >> 8) & 0xFF, encoded & 0xFF
 
 
+def _text_size(data: bytes, offset: int) -> int | None:
+    """The size of the `__text` section of the LC_SEGMENT_64 `__TEXT` at `offset`, if it has one."""
+    if struct.unpack_from("<16s", data, offset + 8)[0].rstrip(b"\0") != b"__TEXT":
+        return None
+    nsects = struct.unpack_from("<I", data, offset + 64)[0]
+    for index in range(nsects):
+        base = offset + 72 + index * 80
+        if struct.unpack_from("<16s", data, base)[0].rstrip(b"\0") == b"__text":
+            return int(struct.unpack_from("<Q", data, base + 40)[0])
+    return None
+
+
 def _thin(data: bytes, platform: str) -> list[tuple[int, int, int]]:
-    """The minimum versions one thin Mach-O image asks for on `platform`."""
+    """The minimum versions one thin Mach-O image asks for on `platform`.
+
+    An image whose `__TEXT,__text` section is empty runs no code and asks for nothing: Xcode
+    embeds a static Swift package framework (sentry-cocoa) as such an empty dylib, built for
+    iOS 100.0 (CI run 46801647042).
+    """
     magic = struct.unpack_from("<I", data, 0)[0]
     ncmds = struct.unpack_from("<I", data, 16)[0]
     offset = _MH[magic]
     found: list[tuple[int, int, int]] = []
     for _ in range(ncmds):
         cmd, size = struct.unpack_from("<II", data, offset)
+        if cmd == LC_SEGMENT_64 and _text_size(data, offset) == 0:
+            return []
         if cmd == LC_BUILD_VERSION:
             plat, minos = struct.unpack_from("<II", data, offset + 8)
             if plat in PLATFORMS[platform]:

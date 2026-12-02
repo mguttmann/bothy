@@ -30,6 +30,41 @@ def _macho(minos: str, platform: int = 1, legacy: int | None = None) -> bytes:
     return header + command
 
 
+def _with_text(image: bytes, text_size: int) -> bytes:
+    """`image` with a `__TEXT` segment that holds a `__text` section of `text_size` bytes."""
+    section = struct.pack(
+        "<16s16sQQIIIIIIII", b"__text", b"__TEXT", 0, text_size, 0, 0, 0, 0, 0, 0, 0, 0
+    )
+    segment = struct.pack(
+        "<II16sQQQQiiII", 0x19, 72 + len(section), b"__TEXT", 0, 0, 0, 0, 5, 5, 1, 0
+    )
+    ncmds, sizeofcmds = struct.unpack_from("<II", image, 16)
+    header = image[:16] + struct.pack("<II", ncmds + 1, sizeofcmds + len(segment) + len(section))
+    return header + image[24:32] + segment + section + image[32:]
+
+
+def test_an_empty_placeholder_dylib_is_not_judged(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Xcode embeds a static Swift package framework (sentry-cocoa) as an empty dylib built for
+    # iOS 100.0: no code runs from it (CI run 46801647042).
+    placeholder = _fat(_with_text(_macho("100.0", 7), 0), _with_text(_macho("100.0", 7), 0))
+    app = _app(
+        tmp_path,
+        "ios",
+        {
+            "Runner": _with_text(_macho("15.0", 7), 64),
+            "Frameworks/Sentry.framework/Sentry": placeholder,
+        },
+    )
+    assert _run(app, "ios", "15.0") == 0
+    assert "1 Mach-O files run on ios 15.0" in capsys.readouterr().out
+    with_code = _fat(_with_text(_macho("100.0", 7), 8))
+    (app / "Frameworks" / "Sentry.framework" / "Sentry").write_bytes(with_code)
+    assert _run(app, "ios", "15.0") == 1
+    assert "built for ios 100.0, newer than 15.0" in capsys.readouterr().err
+
+
 def _fat(*slices: bytes) -> bytes:
     header = struct.pack(">II", 0xCAFEBABE, len(slices))
     offset = 8 + 20 * len(slices)
