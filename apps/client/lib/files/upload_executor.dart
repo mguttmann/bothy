@@ -509,7 +509,17 @@ final class MessageAttachments {
     this.fileIds = const {},
     this.preview = const [],
     this.requests = const [],
+    this.copies = const {},
   });
+
+  /// The local payload member of a message that names the local copies of its files by key
+  /// (V3-89): kept until the message is confirmed, for "Upload again" after `409
+  /// file_not_attachable`; never sent.
+  static const String copiesMember = 'attachment_copies';
+
+  /// The local copies of the files by key (a thread's composer keeps them after the upload,
+  /// V3-89); empty when the uploads delete them.
+  final Map<String, String> copies;
 
   /// The attachment keys in their order.
   final List<String> keys;
@@ -534,6 +544,7 @@ final class MessageAttachments {
     'attachment_keys': keys,
     'attachment_preview': preview,
     for (final k in keys) UploadOps.slotOf(k): fileIds[k],
+    if (copies.isNotEmpty) copiesMember: copies,
   };
 }
 
@@ -557,11 +568,37 @@ abstract final class AttachmentMessageOps {
     ]) {
       registry.register(
         kind,
-        (e, ctx) => op.send(withFileIds(e, progress), ctx),
+        (e, ctx) async {
+          final response = await op.send(withFileIds(e, progress), ctx);
+          final status = response.status;
+          // Confirmed: the files are attached, their local copies are no longer needed
+          // (V3-89).
+          if (status != null && status >= 200 && status < 300) {
+            await deleteCopies(decodePayload(e.payload));
+          }
+          return response;
+        },
         lane: op.lane,
         followUpEdit: op.followUpEdit,
         followUpRemove: op.followUpRemove,
       );
+    }
+  }
+
+  /// Deletes the folders of the local copies that the message [payload] names
+  /// ([MessageAttachments.copiesMember]): each copy lies alone in `outgoing/<key>/` with its
+  /// note. A folder that cannot be deleted now goes with the instance folder (D-M4-22-5).
+  static Future<void> deleteCopies(Map<String, Object?> payload) async {
+    final copies = payload[MessageAttachments.copiesMember];
+    if (copies is! Map) return;
+    for (final path in copies.values.whereType<String>()) {
+      if (path.isEmpty) continue;
+      try {
+        final dir = File(path).parent;
+        if (dir.existsSync()) await dir.delete(recursive: true);
+      } on FileSystemException {
+        // Goes with the instance folder.
+      }
     }
   }
 
@@ -572,6 +609,7 @@ abstract final class AttachmentMessageOps {
     final p = decodePayload(entry.payload);
     final keys = (p.remove('attachment_keys') as List?)?.cast<String>();
     p.remove('attachment_preview');
+    p.remove(MessageAttachments.copiesMember);
     if (keys == null) return entry;
     p['attachment_file_ids'] = [
       for (final k in keys)

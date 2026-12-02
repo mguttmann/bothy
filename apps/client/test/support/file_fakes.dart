@@ -313,13 +313,16 @@ class UploadHarness {
 
   /// Starts the fake (parts of [partBytes]) and the outbox (not started); [readRetry] is the
   /// read retry of Alex's REST client (none by default). With [posts] the outbox also sends new
-  /// forum posts (`createThread` and the forum's draft writes, as the app registers them).
+  /// forum posts (`createThread` and the forum's draft writes, as the app registers them); with
+  /// [drafts] the draft writes of a thread (`putThreadDraft`). [now] is the fake's clock.
   static Future<UploadHarness> start({
     int partBytes = 4,
     ReadRetryPolicy? readRetry,
     bool posts = false,
+    bool drafts = false,
+    DateTime Function()? now,
   }) async {
-    final server = await FakeServer.start();
+    final server = await FakeServer.start(options: FakeServerOptions(now: now));
     final seed = WorldSeed.standard(server.world);
     server.world.fileSettings.partBytes = partBytes;
     final alex = OtherDevice(server, readRetry: readRetry);
@@ -329,6 +332,7 @@ class UploadHarness {
     final executors = OutboxExecutors();
     MessageOps.register(executors, alex.auth.api);
     if (posts) ThreadOps.register(executors, alex.auth.api, (_) async {});
+    if (drafts) PersonalOps.register(executors, alex.auth.api);
     UploadOps.register(
       executors,
       alex.auth.api,

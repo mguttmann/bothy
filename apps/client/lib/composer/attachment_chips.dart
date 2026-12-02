@@ -34,6 +34,7 @@ String? attachRefusalText(
   ),
   TooManyFiles(:final limit) => l.composerTooManyFiles(limit),
   FileUnreadable(:final name) => l.composerFileUnreadable(dsIsolate(name)),
+  FilesGone(:final count) => l.composerFilesGone(count),
 };
 
 /// The chips of [attach]; [views] are the outbox entries of the composer's thread, or null
@@ -103,9 +104,17 @@ class ComposerAttachmentChips extends ConsumerWidget {
     // A confirmed upload left the outbox: from then on the chip shows the stored file, which
     // file.updated keeps current (12 2, FIX-scan-state-stale). Without a thread the chip
     // follows the progress of the upload until it is confirmed.
-    final fileId = progress.completedFileOf(a.key);
+    final fileId = attach.fileIdOf(a);
+    // A chip restored from the draft without a copy of its file (V3-89) takes its name from
+    // the stored metadata when the server's description was not available.
+    final meta = fileId == null || a.name.isNotEmpty
+        ? null
+        : ref.watch(fileMetaProvider(fileId)).value;
     final AttachmentState state;
-    if (a.entryId == null) {
+    if (a.entryId == null && a.fileId != null) {
+      // Restored from the draft: the upload was confirmed before (V3-89).
+      state = stateAfterUpload(ref.watch(fileMetaProvider(a.fileId!)).value);
+    } else if (a.entryId == null) {
       // A staged file of a new post: nothing is uploaded before the send (FNCA/2), so the chip
       // shows no upload state.
       state = AttachmentState.ready;
@@ -120,8 +129,8 @@ class ComposerAttachmentChips extends ConsumerWidget {
     }
     return UploadChip(
       attachmentKey: a.key,
-      name: a.name,
-      sizeBytes: a.sizeBytes,
+      name: a.name.isEmpty ? meta?.originalName ?? '' : a.name,
+      sizeBytes: a.sizeBytes == 0 ? meta?.sizeBytes ?? 0 : a.sizeBytes,
       state: state,
       percent: ((fraction ?? 0) * 100).round(),
       reason: code == null
@@ -131,7 +140,7 @@ class ComposerAttachmentChips extends ConsumerWidget {
       onRetry: () => unawaited(attach.retry(a.key)),
       onInsertAsText: a.pastedText == null ? null : () => onInsertAsText(a.key),
       // The local preview of a photo before sending (15 14, M5-07).
-      previewPath: a.mimeType.startsWith('image/') ? a.path : null,
+      previewPath: a.mimeType.startsWith('image/') && a.hasCopy ? a.path : null,
     );
   }
 }

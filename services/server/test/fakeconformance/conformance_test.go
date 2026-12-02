@@ -13,6 +13,8 @@ package fakeconformance_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -64,6 +66,13 @@ type step struct {
 	Path   string `json:"path"`
 	// Body is the JSON body, when the request has one.
 	Body json.RawMessage `json:"body,omitempty"`
+	// RawBody is a body sent as application/octet-stream with its Content-Digest (sha-256,
+	// RFC 9530), for the part of an upload; a step has Body or RawBody.
+	RawBody *string `json:"raw_body,omitempty"`
+	// Capture names members of the answer that later steps use: placeholder name to JSON
+	// Pointer. A captured string fills {name} after this step, and a recorded value equal to it
+	// is written as {name}, like an ID of the world.
+	Capture map[string]string `json:"capture,omitempty"`
 	// Observe makes the step an observed one and names what is recorded of its answer.
 	Observe *observe `json:"observe,omitempty"`
 	// Expect is the recorded answer of the real server.
@@ -84,9 +93,11 @@ type observation struct {
 	Events  []map[string]any `json:"events"`
 }
 
-// problem is the part of an RFC 9457 answer that is a rule: its code and the field errors.
+// problem is the part of an RFC 9457 answer that is a rule: its code, its reason and the field
+// errors.
 type problem struct {
 	Code   string       `json:"code"`
+	Reason string       `json:"reason,omitempty"`
 	Errors []fieldError `json:"errors,omitempty"`
 }
 
@@ -143,9 +154,19 @@ func runScenario(t *testing.T, file string) {
 		before := w.head(t)
 		req := harness.Request{Method: st.Method, Path: w.fill(st.Path)}
 		if len(st.Body) > 0 {
-			req.Body = []byte(w.fill(string(st.Body)))
+			req.Body = []byte(w.fillJSON(string(st.Body)))
+		}
+		if st.RawBody != nil {
+			raw := []byte(w.fill(*st.RawBody))
+			sum := sha256.Sum256(raw)
+			req.Body = raw
+			req.Header = http.Header{
+				"Content-Type":   {"application/octet-stream"},
+				"Content-Digest": {"sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"},
+			}
 		}
 		resp := c.Do(t.Context(), req)
+		w.capture(t, st, resp)
 		if st.Observe == nil {
 			if resp.Status < 200 || resp.Status > 299 {
 				t.Fatalf("step %q: %d %s", st.Name, resp.Status, resp.Body)
@@ -212,7 +233,7 @@ func newWorld(t *testing.T) *world {
 		w.people[p.Handle], w.names[p.Handle] = c, c.PrincipalID
 		harness.MustDo(t, o, harness.Request{Method: http.MethodPost, Path: "/grants", Body: map[string]any{
 			"subject_kind": "user", "subject_id": c.PrincipalID, "target_kind": "channel", "target_id": channel.ID,
-			"level": "write", "reason": "conformance world",
+			"level": "write", "capabilities": []string{"upload"}, "reason": "conformance world",
 		}}, http.StatusCreated)
 	}
 	return w
@@ -235,6 +256,42 @@ func (w *world) fill(text string) string {
 		}
 		return m
 	})
+}
+
+// fillJSON is fill for the text of a JSON body: a value is escaped as a JSON string member, so a
+// captured value with quotes (an ETag) stays valid JSON.
+func (w *world) fillJSON(text string) string {
+	return placeholder.ReplaceAllStringFunc(text, func(m string) string {
+		filled := w.fill(m)
+		if filled == m {
+			return m
+		}
+		quoted, err := json.Marshal(filled)
+		if err != nil {
+			return filled
+		}
+		return string(quoted[1 : len(quoted)-1])
+	})
+}
+
+// capture takes the members st.Capture names from the answer resp: each must be a string.
+func (w *world) capture(t *testing.T, st *step, resp harness.Response) {
+	t.Helper()
+	if len(st.Capture) == 0 {
+		return
+	}
+	var body any
+	if err := json.Unmarshal(resp.Body, &body); err != nil {
+		t.Fatalf("step %q: capture from a body that is not JSON: %d %s", st.Name, resp.Status, resp.Body)
+	}
+	for name, pointer := range st.Capture {
+		v, ok := at(body, pointer)
+		text, isText := v.(string)
+		if !ok || !isText {
+			t.Fatalf("step %q: capture %s: no string at %s in %s", st.Name, name, pointer, resp.Body)
+		}
+		w.names[name] = text
+	}
 }
 
 // named replaces every string of v that is an ID of the world by its placeholder, so a recorded
@@ -293,7 +350,7 @@ func (w *world) observed(t *testing.T, sc scenario, o observe, resp harness.Resp
 	return out
 }
 
-// problemOf returns the code and the field errors of a problem body, the errors in the order of
+// problemOf returns the code, the reason and the field errors of a problem body, the errors in the order of
 // their pointers.
 func problemOf(t *testing.T, body []byte) *problem {
 	t.Helper()

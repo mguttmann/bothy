@@ -12765,4 +12765,29 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsAboutDiagnosticsCopied => 'Diagnose kopiert';
+
+  @override
+  String composerFilesGone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count angehängte Dateien sind nicht mehr auf dem Server und wurden entfernt',
+      one:
+          '1 angehängte Datei ist nicht mehr auf dem Server und wurde entfernt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String outboxFilesLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count Dateien haben keine Kopie auf diesem Gerät und wurden weggelassen',
+      one: '1 Datei hat keine Kopie auf diesem Gerät und wurde weggelassen',
+    );
+    return '$_temp0';
+  }
 }

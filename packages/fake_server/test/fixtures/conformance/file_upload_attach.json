@@ -1,0 +1,349 @@
+{
+  "rule": "file_upload_attach",
+  "summary": "An upload in one part is announced, sent and completed; a draft names the file; only its uploader attaches it, once; an attached file cannot be deleted and a deleted one is not attachable (12 3, 12 10, 12 12, 04 section 14)",
+  "events": [
+    "file.updated"
+  ],
+  "event_fields": [
+    "/audience",
+    "/resource/kind",
+    "/scope/thread_id",
+    "/payload/file/upload_state",
+    "/payload/file/scan_status",
+    "/payload/file/original_name"
+  ],
+  "steps": [
+    {
+      "name": "alex announces the upload of notes.txt",
+      "as": "alex",
+      "method": "POST",
+      "path": "/channels/{channel}/uploads",
+      "body": {
+        "name": "notes.txt",
+        "size_bytes": 11,
+        "sha256": "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9",
+        "declared_mime_type": "text/plain"
+      },
+      "capture": {
+        "file": "/file_id"
+      },
+      "observe": {
+        "body": [
+          "/mode",
+          "/part_size_bytes",
+          "/parts/0/part_number"
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "/mode": "direct",
+          "/part_size_bytes": 8388608,
+          "/parts/0/part_number": 1
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "alex sends the only part of notes.txt",
+      "as": "alex",
+      "method": "PUT",
+      "path": "/uploads/{file}/parts/1",
+      "raw_body": "hello world",
+      "capture": {
+        "file_etag": "/etag"
+      },
+      "observe": {
+        "body": [
+          "/part_number"
+        ]
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "/part_number": 1
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "alex completes the upload of notes.txt",
+      "as": "alex",
+      "method": "POST",
+      "path": "/uploads/{file}/complete",
+      "body": {
+        "parts": [
+          {
+            "part_number": 1,
+            "etag": "{file_etag}"
+          }
+        ]
+      },
+      "observe": {
+        "body": [
+          "/id",
+          "/original_name",
+          "/size_bytes",
+          "/purpose",
+          "/scope_channel_id",
+          "/uploaded_by",
+          "/upload_state",
+          "/scan_status",
+          "/mime_type"
+        ]
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "/id": "{file}",
+          "/mime_type": "application/octet-stream",
+          "/original_name": "notes.txt",
+          "/purpose": "attachment",
+          "/scan_status": "pending",
+          "/scope_channel_id": "{channel}",
+          "/size_bytes": 11,
+          "/upload_state": "pending",
+          "/uploaded_by": "{alex}"
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "the draft names the uploaded file",
+      "as": "alex",
+      "method": "PUT",
+      "path": "/threads/{thread}/draft",
+      "body": {
+        "content_md": "With a file",
+        "file_ids": [
+          "{file}"
+        ]
+      },
+      "observe": {
+        "body": [
+          "/draft/content_md",
+          "/draft/file_ids"
+        ]
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "/draft/content_md": "With a file",
+          "/draft/file_ids": [
+            "{file}"
+          ]
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "sam cannot attach a file of alex",
+      "as": "sam",
+      "method": "POST",
+      "path": "/threads/{thread}/messages",
+      "body": {
+        "client_msg_id": "{uuid:m0}",
+        "content_md": "Not mine",
+        "attachment_file_ids": [
+          "{file}"
+        ]
+      },
+      "observe": {
+        "body": [
+          "/content_md",
+          "/attachments/0/position",
+          "/attachments/0/file/id",
+          "/attachments/0/file/original_name",
+          "/attachments/1"
+        ]
+      },
+      "expect": {
+        "status": 409,
+        "problem": {
+          "code": "conflict",
+          "reason": "file_not_attachable"
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "alex attaches the file",
+      "as": "alex",
+      "method": "POST",
+      "path": "/threads/{thread}/messages",
+      "body": {
+        "client_msg_id": "{uuid:m1}",
+        "content_md": "Here it is",
+        "attachment_file_ids": [
+          "{file}"
+        ]
+      },
+      "observe": {
+        "body": [
+          "/content_md",
+          "/attachments/0/position",
+          "/attachments/0/file/id",
+          "/attachments/0/file/original_name",
+          "/attachments/1"
+        ]
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "/attachments/0/file/id": "{file}",
+          "/attachments/0/file/original_name": "notes.txt",
+          "/attachments/0/position": 1,
+          "/content_md": "Here it is"
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "a file attaches only once",
+      "as": "alex",
+      "method": "POST",
+      "path": "/threads/{thread}/messages",
+      "body": {
+        "client_msg_id": "{uuid:m2}",
+        "content_md": "Again",
+        "attachment_file_ids": [
+          "{file}"
+        ]
+      },
+      "observe": {
+        "body": [
+          "/content_md",
+          "/attachments/0/position",
+          "/attachments/0/file/id",
+          "/attachments/0/file/original_name",
+          "/attachments/1"
+        ]
+      },
+      "expect": {
+        "status": 409,
+        "problem": {
+          "code": "conflict",
+          "reason": "file_not_attachable"
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "an attached file cannot be deleted",
+      "as": "alex",
+      "method": "DELETE",
+      "path": "/files/{file}",
+      "observe": {
+        "body": []
+      },
+      "expect": {
+        "status": 409,
+        "problem": {
+          "code": "conflict",
+          "reason": "file_attached"
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "alex announces the upload of draft.txt",
+      "as": "alex",
+      "method": "POST",
+      "path": "/channels/{channel}/uploads",
+      "body": {
+        "name": "draft.txt",
+        "size_bytes": 11,
+        "sha256": "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9",
+        "declared_mime_type": "text/plain"
+      },
+      "capture": {
+        "second": "/file_id"
+      }
+    },
+    {
+      "name": "alex sends the only part of draft.txt",
+      "as": "alex",
+      "method": "PUT",
+      "path": "/uploads/{second}/parts/1",
+      "raw_body": "hello world",
+      "capture": {
+        "second_etag": "/etag"
+      }
+    },
+    {
+      "name": "alex completes the upload of draft.txt",
+      "as": "alex",
+      "method": "POST",
+      "path": "/uploads/{second}/complete",
+      "body": {
+        "parts": [
+          {
+            "part_number": 1,
+            "etag": "{second_etag}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "alex deletes the unattached file",
+      "as": "alex",
+      "method": "DELETE",
+      "path": "/files/{second}",
+      "observe": {
+        "body": []
+      },
+      "expect": {
+        "status": 204,
+        "events": []
+      }
+    },
+    {
+      "name": "the deleted file is gone",
+      "as": "alex",
+      "method": "GET",
+      "path": "/files/{second}",
+      "observe": {
+        "body": [
+          "/id"
+        ]
+      },
+      "expect": {
+        "status": 404,
+        "problem": {
+          "code": "not_found"
+        },
+        "events": []
+      }
+    },
+    {
+      "name": "a deleted file is not attachable, as one the cleanup deleted after file.unattached_ttl",
+      "as": "alex",
+      "method": "POST",
+      "path": "/threads/{thread}/messages",
+      "body": {
+        "client_msg_id": "{uuid:m3}",
+        "content_md": "Too late",
+        "attachment_file_ids": [
+          "{second}"
+        ]
+      },
+      "observe": {
+        "body": [
+          "/content_md",
+          "/attachments/0/position",
+          "/attachments/0/file/id",
+          "/attachments/0/file/original_name",
+          "/attachments/1"
+        ]
+      },
+      "expect": {
+        "status": 409,
+        "problem": {
+          "code": "conflict",
+          "reason": "file_not_attachable"
+        },
+        "events": []
+      }
+    }
+  ]
+}

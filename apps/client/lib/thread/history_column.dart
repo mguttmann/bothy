@@ -222,6 +222,20 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
     }
   }
 
+  /// "Upload again" on a message the server refused with `file_not_attachable` (V3-89): the
+  /// files are uploaded again from their local copies; a notice names the files left out.
+  Future<void> _uploadAgain(String id, ChannelId channel) async {
+    final left = await _actions?.uploadAgain(
+      id,
+      channel: channel,
+      newKey: ref.read(attachmentKeysProvider),
+    );
+    if (!mounted || left == null || left == 0) return;
+    final l = AppLocalizations.of(context);
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(l.outboxFilesLeftOut(left))));
+  }
+
   void _copied(AppLocalizations l) {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)
@@ -557,6 +571,9 @@ class HistoryColumnState extends ConsumerState<HistoryColumn> {
                 uploads: uploads,
                 progress: progress,
                 onRetryUpload: (id) => unawaited(_actions?.retry(id)),
+                onUploadAgain: ThreadActions.canUploadAgain(view)
+                    ? () => unawaited(_uploadAgain(view.id, thread.channelId))
+                    : null,
               ),
       ),
       FailedWriteItem(:final view) => KeyedSubtree(

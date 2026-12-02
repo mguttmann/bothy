@@ -10,6 +10,7 @@ library;
 import 'dart:async';
 
 import 'package:domain/domain.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:sync_engine/sync_engine.dart';
 
@@ -123,8 +124,33 @@ final class ComposerController extends ChangeNotifier {
 
   InstanceLimits? _limits;
 
-  /// The attachments of the composer (M4-22), or null without file support.
-  AttachController? attach;
+  /// The attachments of the composer (M4-22), or null without file support. In a thread the
+  /// draft names their confirmed files (`file_ids`, V3-89): a change of [AttachController.fileIds]
+  /// writes the draft again.
+  AttachController? get attach => _attach;
+  set attach(AttachController? value) {
+    _attach?.removeListener(_onFiles);
+    _attach = value;
+    value?.addListener(_onFiles);
+  }
+
+  AttachController? _attach;
+
+  /// The files the last draft write named, or the stored draft named; a change of the
+  /// attachments' files writes the draft again.
+  List<String> _draftFiles = const [];
+
+  /// Whether the composer has the draft's text: it applied the stored draft or a draft write
+  /// that waits, or the person typed. Before that a change of the files writes no draft, which
+  /// would replace the stored text with an empty field.
+  bool _seenDraft = false;
+
+  void _onFiles() {
+    if (thread == null || _closed || !_seenDraft) return;
+    final files = _attach?.fileIds ?? const <String>[];
+    if (listEquals(files, _draftFiles)) return;
+    unawaited(_writeDraft(text.text));
+  }
 
   /// When a paste becomes a file (`ui.composer_paste_file_chars`,
   /// `ui.composer_paste_file_lines`), or null to keep every paste as text.
@@ -205,6 +231,7 @@ final class ComposerController extends ChangeNotifier {
       }
     }
     _dirty = true;
+    _seenDraft = true;
     error = null;
     _markEditing();
     final typing = _typing;
@@ -256,8 +283,18 @@ final class ComposerController extends ChangeNotifier {
     onChanged(next);
   }
 
-  Future<void> _writeDraft(String value) =>
-      _drafts.write(value, replyTo: replyTo, baseVersion: _draftVersion);
+  Future<void> _writeDraft(String value) {
+    // A thread's draft names the confirmed files of its chips (V3-89); a new post stages its
+    // files and has none on the server before the send (FNCA/2).
+    final files = thread == null ? null : (_attach?.fileIds ?? const []);
+    if (files != null) _draftFiles = files;
+    return _drafts.write(
+      value,
+      replyTo: replyTo,
+      baseVersion: _draftVersion,
+      fileIds: files,
+    );
+  }
 
   void _suggest() {
     final cursor = text.selection.isValid
@@ -292,14 +329,21 @@ final class ComposerController extends ChangeNotifier {
     // A quick switch closed this composer while it read the outbox; the next one takes over.
     if (_closed) return;
     // Nothing unconfirmed and nobody typing: the stored draft, own or not, is the text (a
-    // composer opened again shows the draft this device saved).
+    // composer opened again shows the draft this device saved), and its files are chips again
+    // (V3-89: after a restart, or the files another device attached).
     final next = draft?.contentMd ?? '';
     if (draft != null) _draftVersion = draft.version;
     final reply = draft?.replyToMessageId;
-    if (next == text.text && reply == replyTo) return;
-    if (next != text.text) _setText(next);
-    _setReply(reply);
-    notifyListeners();
+    _seenDraft = true;
+    if (next != text.text || reply != replyTo) {
+      if (next != text.text) _setText(next);
+      _setReply(reply);
+      notifyListeners();
+    }
+    // The text first: a file the server no longer has writes the draft again with it.
+    if (draft != null) {
+      await _restoreFiles([for (final f in draft.fileIds) f.value]);
+    }
   }
 
   /// Takes over the reply reference [reply] of a stored or unsent draft; the name of a
@@ -324,13 +368,35 @@ final class ComposerController extends ChangeNotifier {
 
   /// Puts the text of a draft write that was not confirmed back into the field (the composer
   /// opened again, or the app started again while offline, 04 13); the stored draft is older.
+  ///
+  /// The attachments come back too (V3-89): the files of that draft write, and the upload
+  /// entries of the outbox that no message waits for.
   Future<void> restoreUnsent() async {
     final unsent = await _drafts.restore();
-    if (_closed || unsent == null || _typingNow) return;
-    if (unsent.text == text.text && unsent.replyTo == replyTo) return;
-    if (unsent.text != text.text) _setText(unsent.text);
-    _setReply(unsent.replyTo);
-    notifyListeners();
+    if (_closed) return;
+    if (unsent != null && !_typingNow) {
+      _seenDraft = true;
+      if (unsent.text != text.text || unsent.replyTo != replyTo) {
+        if (unsent.text != text.text) _setText(unsent.text);
+        _setReply(unsent.replyTo);
+        notifyListeners();
+      }
+    }
+    await _restoreFiles(unsent?.fileIds ?? const []);
+  }
+
+  /// Puts the chips of the draft's files [fileIds] back ([AttachController.restore]); the draft
+  /// named them, so they write no draft of their own unless a file is gone.
+  Future<void> _restoreFiles(List<String> fileIds) async {
+    final files = _attach;
+    if (thread == null || files == null) return;
+    final before = files.fileIds;
+    // A chip that comes back is what the draft says already; only a change from it writes.
+    if (listEquals(before, _draftFiles) || _draftFiles.isEmpty) {
+      _draftFiles = [...before, ...fileIds.where((f) => !before.contains(f))];
+    }
+    await files.restore(fileIds);
+    if (!_closed) _onFiles();
   }
 
   /// Accepts the suggestion [suggestion]: the token becomes `@handle `.
@@ -450,6 +516,8 @@ final class ComposerController extends ChangeNotifier {
       }
     }
     final replyAuthor = replyName;
+    // The send ends the draft with its files (`clear_draft`): taking the chips writes none.
+    _draftFiles = const [];
     final held = (stagedFiles?.stages ?? true)
         ? const <PendingAttachment>[]
         : List.of(stagedFiles!.attachments);
@@ -511,6 +579,7 @@ final class ComposerController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    _attach?.removeListener(_onFiles);
     _editing.setEditing(channel, thread, editing: false);
     text.dispose();
     super.dispose();

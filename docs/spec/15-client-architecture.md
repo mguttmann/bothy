@@ -1287,6 +1287,21 @@ not sent with the reason; "Discard" removes the post and its uploads and deletes
 what they created there (an open session or a completed file, `deleteFile`, [12](12-files.md)
 12), and "Try again" releases the failed session before the upload goes again.
 
+The attachments of a thread's composer live in its draft, not only in memory (addendum of
+2026-12-02, docs/decisions.d/V3-APP-FILES.md): every draft write names the files whose upload is
+confirmed in `file_ids` ([04](04-sync-protocol.md) 14, [03](03-data-model.md) `drafts.file_ids`),
+in the order of the chips, so the server keeps them past `file.unattached_ttl`
+([12](12-files.md) 12, row "Never attached"). The local copy of such a file stays in the outgoing
+folder of the instance after its upload, with a note that names the thread and the file, until
+the message that carries it is confirmed, its chip is removed, or a send of the thread no longer
+names it. After a restart, and on another device, the composer restores the chips: from the
+stored draft (from the local copy where there is one, otherwise from the server's description of
+the file, `getFile`; a file the server no longer has is dropped with a notice) and from the upload
+entries of the outbox that no message waits for. A send that the server refuses with `409
+conflict` and `reason` `file_not_attachable` ([12](12-files.md) 10) offers "Upload again": the
+files with a local copy go as new uploads and the message waits for them; a file without a copy
+is left out with a notice.
+
 On the phone the photo library picker is multi-select: one opening picks several photos, limited
 to the free slots of `message_max_attachments` (the limit minus the attachments already in the
 composer; with no free slot the picker does not open and the composer shows the count refusal).

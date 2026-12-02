@@ -74,12 +74,14 @@ void main() {
 
       Message? shared;
       await untilInBackgroundAsync(
-        'the shared image for Sam in general',
+        'the shared image for Sam in general, scanned',
         () async {
           shared = (await withImage())
               .where((m) => !before.contains(m.id))
               .firstOrNull;
-          return shared != null;
+          // The stack scans uploads (V3-90): the type is detected in the scan pass, so the
+          // file says `application/octet-stream` until the scan ended (12 3.4).
+          return shared?.attachments.single.file.scanStatus.name == 'clean';
         },
       );
       final file = shared!.attachments.single.file;

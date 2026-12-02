@@ -108,18 +108,24 @@ final class DraftWriter {
           ];
   }
 
-  /// Saves [text] (with [replyTo] and [baseVersion], the version of the draft this device
-  /// last saw) as the draft; writes run one after another in the order of the calls. The draft
-  /// of a new post has no reply.
+  /// Saves [text] (with [replyTo], [fileIds] and [baseVersion], the version of the draft this
+  /// device last saw) as the draft; writes run one after another in the order of the calls. The
+  /// draft of a new post has no reply. [fileIds] are the files of the composer whose upload is
+  /// confirmed, in the order of the chips (03 `drafts.file_ids`, V3-89): the server keeps a file
+  /// a draft of its uploader names past `file.unattached_ttl` (12 12), and the composer restores
+  /// the chips from them after a restart or on another device. Null leaves `file_ids` out,
+  /// which the server takes as none.
   Future<void> write(
     String text, {
     MessageId? replyTo,
     ResourceVersion? baseVersion,
+    List<String>? fileIds,
   }) => _serial(() async {
     final payload = <String, Object?>{
       'channel_id': ?forum?.value,
       'content_md': text,
       if (forum == null) 'reply_to_message_id': ?replyTo?.value,
+      'file_ids': ?fileIds,
       'base_version': ?baseVersion?.value,
     };
     final waiting = await _waitingEntry();
@@ -128,6 +134,7 @@ final class DraftWriter {
         // The full payload replaces what waits, so a dropped reply reference goes too.
         await _outbox.edit(waiting.id, {
           if (forum == null) 'reply_to_message_id': null,
+          'file_ids': null,
           'base_version': null,
           ...payload,
         });
@@ -163,14 +170,15 @@ final class DraftWriter {
   /// than what the person typed here (the next local write wins, 04 14).
   Future<bool> hasUnsent() async => (await _unsent()).isNotEmpty;
 
-  /// The text and the reply reference of the newest draft write that waits or is in flight,
-  /// or null; a write that was
+  /// The text, the reply reference and the files of the newest draft write that waits or is in
+  /// flight, or null; a write that was
   /// not attempted becomes the one that later changes update (a composer opened again, or the
   /// app started again while offline).
   ///
   /// A message of the thread (or a new post of the forum) queued after that write was sent
   /// with `clear_draft`, so the draft ended there and nothing is restored.
-  Future<({String text, MessageId? replyTo})?> restore() async {
+  Future<({String text, MessageId? replyTo, List<String> fileIds})?>
+  restore() async {
     final all = await _entries();
     final unsent = [
       for (final e in all)
@@ -189,9 +197,11 @@ final class DraftWriter {
     final text = payload['content_md'];
     if (text is! String) return null;
     final reply = payload['reply_to_message_id'];
+    final files = payload['file_ids'];
     return (
       text: text,
       replyTo: reply is String ? MessageId.parse(reply) : null,
+      fileIds: files is List ? files.whereType<String>().toList() : <String>[],
     );
   }
 

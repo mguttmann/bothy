@@ -4,11 +4,15 @@
 /// 13.3; brief M4-20 Design notes 2 to 5).
 library;
 
+import 'dart:io';
+
 import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
 
+import '../files/attach_controller.dart' show noteMimeType;
 import '../files/upload_executor.dart';
+import '../files/upload_planner.dart';
 import '../sync/message_ops_app.dart';
 import '../sync/thread_ops.dart';
 
@@ -217,8 +221,138 @@ final class ThreadActions {
   /// Sends the failed entry [id] again with a new ID (04 13.2 item 5).
   Future<String> retry(String id) => _outbox.retry(id);
 
-  /// Discards the failed entry [id] (04 13.2 item 5).
-  Future<void> discard(String id) => _outbox.discard(id);
+  /// Discards the failed entry [id] (04 13.2 item 5); the local copies of the files of a
+  /// message go with it (V3-89).
+  Future<void> discard(String id) async {
+    final dao = outboxDao;
+    final entry = await dao?.byId(id);
+    await _outbox.discard(id);
+    if (dao == null || entry == null) return;
+    final payload = decodePayload(entry.payload);
+    final copies = payload[MessageAttachments.copiesMember];
+    if (copies is! Map || copies.isEmpty) return;
+    // A copy an upload entry still reads stays; it goes with that upload's chip or message.
+    final read = {
+      for (final e in await dao.entriesFor(entry.threadId))
+        if (e.kind == UploadOps.upload) decodePayload(e.payload)['path'],
+    };
+    await AttachmentMessageOps.deleteCopies({
+      MessageAttachments.copiesMember: {
+        for (final MapEntry(:key, :value) in copies.entries)
+          if (!read.contains(value)) key: value,
+      },
+    });
+  }
+
+  /// "Upload again" on the message [id] that the server refused with `409 conflict` and
+  /// `file_not_attachable` (12 10): a file of it is no longer attachable, typically because the
+  /// server deleted it after `file.unattached_ttl` (V3-89). Each file with a local copy is
+  /// uploaded again as a new entry of [channel]'s upload lane under a new key from [newKey], and
+  /// a new message with the same text, reply and `clear_draft` waits for those uploads; a file
+  /// without a copy (attached on another device) is left out. The failed entry goes. Returns how
+  /// many files were left out; a message left with neither text nor files is not sent again.
+  Future<int> uploadAgain(
+    String id, {
+    required ChannelId channel,
+    required String Function() newKey,
+  }) async {
+    final dao = outboxDao;
+    if (dao == null) return 0;
+    return uploadAgainOn(_outbox, dao, id, channel: channel, newKey: newKey);
+  }
+
+  /// [uploadAgain] on [outbox] and its table [dao].
+  static Future<int> uploadAgainOn(
+    Outbox outbox,
+    OutboxDao dao,
+    String id, {
+    required ChannelId channel,
+    required String Function() newKey,
+  }) async {
+    final entry = await dao.byId(id);
+    final thread = entry?.threadId;
+    if (entry == null || thread == null) return 0;
+    final p = decodePayload(entry.payload);
+    final keys = (p['attachment_keys'] as List?)?.cast<String>() ?? const [];
+    final preview = {
+      for (final item
+          in (p['attachment_preview'] as List?)
+                  ?.whereType<Map<String, Object?>>() ??
+              const <Map<String, Object?>>[])
+        item['key']: item,
+    };
+    final copies =
+        (p[MessageAttachments.copiesMember] as Map?)?.cast<String, Object?>() ??
+        const <String, Object?>{};
+    final uploads = <OutboxRequest>[];
+    final kept = <String>[];
+    final keptPreview = <Map<String, Object?>>[];
+    final keptCopies = <String, String>{};
+    var dropped = 0;
+    for (final key in keys) {
+      final path = copies[key];
+      final name = preview[key]?['name'] as String?;
+      if (path is! String || !File(path).existsSync()) {
+        dropped++;
+        continue;
+      }
+      final fresh = newKey();
+      final source = await prepareUpload(
+        path,
+        name: name,
+        mimeType: noteMimeType(path),
+      );
+      uploads.add(
+        UploadOps.request(
+          threadId: thread,
+          channelId: channel,
+          source: source,
+          key: fresh,
+          id: fresh,
+        ),
+      );
+      kept.add(fresh);
+      keptPreview.add({
+        'key': fresh,
+        'name': source.name,
+        'size_bytes': source.sizeBytes,
+      });
+      keptCopies[fresh] = path;
+    }
+    final text = p['content_md'] as String? ?? '';
+    final reply = p['reply_to_message_id'];
+    if (kept.isEmpty && text.trim().isEmpty) {
+      await outbox.discard(id);
+      return dropped;
+    }
+    await outbox.enqueueAll([
+      ...uploads,
+      messageRequest(
+        thread,
+        text,
+        replyTo: reply is String ? MessageId.parse(reply) : null,
+        attachments: kept.isEmpty
+            ? null
+            : MessageAttachments(
+                keys: kept,
+                uploads: [for (final u in uploads) u.id!],
+                preview: keptPreview,
+                copies: keptCopies,
+              ),
+        clearDraft: p['clear_draft'] == true,
+      ),
+    ]);
+    // The copies now belong to the new message; only the failed entry goes.
+    await outbox.discard(id);
+    return dropped;
+  }
+
+  /// Whether the refused message [view] can be uploaded again ([uploadAgain]): the server
+  /// answered `409 conflict` with `file_not_attachable` (12 10).
+  static bool canUploadAgain(OutboxEntryView view) =>
+      view.failureCode == 'conflict' &&
+      view.failureReason == 'file_not_attachable' &&
+      view.entry.kind == MessageOps.createMessage;
 
   /// Keeps the person's text of the conflicting edit [id]: a new entry on the version of the
   /// current revision (04 13.3, docs/DECISIONS.md D-M4-20-3).

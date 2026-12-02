@@ -24,7 +24,7 @@ together.
 | `compose.console-e2e-admin.yaml` | overlay of phase 2 of the console E2E test (M6-04, M6-08): `api` serves the bundle of the patrol suites with a step-up of 3 s; `api` and `worker` list the receiver in `webhook.allowed_hosts` and `egress.allowed_hosts` (`webhook-receiver:8443;allow_private`) and trust the test CA through `SSL_CERT_FILE` (the system roots of the server image plus the test CA, written by the runner); the release image and the installation bundle stay unchanged |
 | `compose.console-e2e-terminal.yaml` | overlay of phase 3 of the console E2E test (M6-18, section "Console E2E test, phase 3" below): `api` serves the bundle of the terminal test and joins the internal network `consolehosts`; the host service container `console-host` of the host image of M2-48; `E2E_MODE` and the test CA for `console-browser` |
 | `compose.alert-e2e.yaml`, `alert-e2e/rules.yaml` | overlay of the alert path test (M7-20, `make alert-e2e`, `tools/observability/alert_e2e.py`): Prometheus with a configuration derived from the real one plus the test rules (one `page`, one `ticket` alert), Alertmanager unchanged without a published port, the stub `alert-stub` for the external receivers and the metric of the test rules, the probe `alert-probe` in the network namespace of `api` ([alerting.md](../../../docs/observability/alerting.md) 5) |
-| `compose.e2e.yaml`, `e2e.env`, `e2e/Caddyfile` | overlay of the desktop E2E stack (M4-34, `infra/compose/e2e.sh`, section "Desktop E2E stack (M4-34)" below): the TLS front `e2e-tls`, the world job `e2e-world` (`bothy-smoke e2e-world`) and the Fake-Agent `e2e-agent`, all in the network namespace of `api`; the only published port is the front on `127.0.0.1`; its variables (read after `smoke.env`) and the configuration of the front |
+| `compose.e2e.yaml`, `e2e.env`, `e2e/Caddyfile`, `e2e/clamd.conf`, `e2e/clamav-db/` | overlay of the desktop E2E stack (M4-34, `infra/compose/e2e.sh`, section "Desktop E2E stack (M4-34)" below): the TLS front `e2e-tls`, the world job `e2e-world` (`bothy-smoke e2e-world`) and the Fake-Agent `e2e-agent`, all in the network namespace of `api`, and clamd of the profile `scan` with a test signature (V3-90); the only published port is the front on `127.0.0.1`; its variables (read after `smoke.env`) and the configuration of the front and of clamd |
 | `compose.id-t16.yaml` | overlay of ID-T16 with the real Share Extension (M5-06, `tools/e2e/id_t16.sh`): `infra/compose/e2e.sh` adds it after `compose.e2e.yaml` (input `E2E_OVERLAY`); it sets `auth.access_token_ttl` of `api` to a short lifetime, which the runner reads from this file and hands to the test |
 | `compose.e2e-mobile.yaml` | overlay of the mobile device E2E test (M5-11, `tools/e2e/mobile_e2e.py`, section "Mobile E2E push path (M5-11)" below): `infra/compose/e2e.sh` adds it after `compose.e2e.yaml` (input `E2E_OVERLAY`); `api` and `worker` run the E2E server build (target `e2e-server`, Go build tag `e2e`) with push to the fake provider `fakepush` (target `fakepush`: Fake-APNs on `fakepush:8443`, Fake-FCM on `fakepush:8444`, both only on the Compose network), whose capture API is the only published port, `127.0.0.1:MOBILE_E2E_FAKEPUSH_PORT` |
 | `otel/file.yaml` | collector overlay `file`: the three signals as OTLP JSON lines into the volume `otel-smoke-out`, shorter `tail_sampling` and `batch` waits |
@@ -297,8 +297,13 @@ against it. The app runs on the host, outside Compose. **Test only, never for an
 - **Fake-Agent.** `e2e-agent` runs `tools/ci/desktop_e2e_agent.py` with the Fake-Agent of
   `sdk/python` (an image built from a pinned Python base, requirements with `--require-hashes`)
   and plays both agents over REST until the run ends; the script waits for its readiness line.
-- **Server keys.** The overlay turns off the file scan and raises the rate limits of every class
-  for `api` and `worker`, so the suite measures the app and not the limiter; every key exists in
+- **Virus scan.** The stack scans every upload as an installation does (`file.scan.mode`
+  `required`, V3-90): `e2e.env` adds the profile `scan`, and the overlay starts the service
+  `clamav` on the image pinned for the server's clamd tests with `e2e/clamd.conf` and the one test
+  signature of `e2e/clamav-db` instead of the image's `/init`, so freshclam never runs and nothing
+  is downloaded; the worker reaches it through the socket volume of `compose.yaml`.
+- **Server keys.** The overlay raises the rate limits of every class for `api` and `worker`, so
+  the suite measures the app and not the limiter; every key exists in
   [configuration.md](../../../docs/operations/configuration.md) (a test holds that).
 - **Cleanup.** The run removes the project with its volumes and local images, the images
   `bothy-smoke:<run>` and `bothy-e2e-agent:<run>` and its temp directory; `E2E_KEEP=1` keeps

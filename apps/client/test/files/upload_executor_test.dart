@@ -400,20 +400,34 @@ void main() {
     });
 
     test('an attached file is copied, so the upload does not need the '
-        'original (macOS sandbox after a restart)', () async {
+        'original (macOS sandbox after a restart); the copy stays until its '
+        'message is confirmed (V3-89)', () async {
       final original = await picked('a.bin', 5);
       expect(await attach.add([original]), isTrue);
       final entry = (await h.db.outboxDao.allEntries()).single;
       final path = decodePayload(entry.payload)['path']! as String;
       expect(path, startsWith('${h.folder.path}/outgoing'));
-      expect(decodePayload(entry.payload)['delete_after'], isTrue);
+      expect(decodePayload(entry.payload)['delete_after'], isNull);
       await File(original.path).delete();
       await h.outbox.start();
       await eventually('upload confirmed', () => gone(entry.id));
       expect(
         File(path).existsSync(),
+        isTrue,
+        reason: 'kept for Upload again until the message is confirmed',
+      );
+      final message = await h.outbox.enqueue(
+        ThreadActions.messageRequest(
+          thread(),
+          'with a file',
+          attachments: attach.take(),
+        ),
+      );
+      await eventually('message confirmed', () => gone(message.id));
+      expect(
+        File(path).parent.existsSync(),
         isFalse,
-        reason: 'deleted after the upload',
+        reason: 'deleted with the confirmed message',
       );
     });
 

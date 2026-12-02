@@ -18,6 +18,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:local_store/local_store.dart';
 import 'package:sync_engine/sync_engine.dart';
 
 import '../voice/recorder.dart';
@@ -62,8 +63,44 @@ final class FileUnreadable extends AttachRefusal {
   final String name;
 }
 
+/// [count] files of the stored draft are no longer on the server (deleted after
+/// `file.unattached_ttl`, or by another device), so their chips were dropped (V3-89).
+final class FilesGone extends AttachRefusal {
+  /// Creates the notice.
+  const FilesGone(this.count);
+
+  /// How many chips were dropped, at least 1.
+  final int count;
+}
+
+/// What the server says about a file of a stored draft that this device has no copy of
+/// (`getFile`, 12 2): its name, size and type for the chip.
+final class DraftFile {
+  /// Creates the description.
+  const DraftFile({
+    required this.name,
+    required this.sizeBytes,
+    required this.mimeType,
+  });
+
+  /// The file name (a foreign name).
+  final String name;
+
+  /// The size in bytes.
+  final int sizeBytes;
+
+  /// The type the server detected.
+  final String mimeType;
+}
+
+/// Reads the description of the file [fileId] of a stored draft from the server; null when the
+/// server no longer has it for the person (`404`), so the chip goes. Any other failure throws,
+/// and the chip is shown with what the device knows.
+typedef DescribeDraftFile = Future<DraftFile?> Function(String fileId);
+
 /// A file attached in the composer: its upload entry is in the outbox, or it is staged until the
-/// send ([entryId] null; the first message of a new post, FNCA/2).
+/// send ([entryId] null; the first message of a new post, FNCA/2), or its upload was confirmed
+/// before the composer was restored from the draft ([entryId] null, [fileId] set; V3-89).
 final class PendingAttachment {
   /// Creates the attachment.
   const PendingAttachment({
@@ -74,6 +111,7 @@ final class PendingAttachment {
     required this.path,
     required this.mimeType,
     this.pastedText,
+    this.fileId,
   });
 
   /// The attachment key: the message's slot `file:<key>` and the upload's `attachment_key`.
@@ -88,8 +126,17 @@ final class PendingAttachment {
   /// The size.
   final int sizeBytes;
 
-  /// The local file; the preview before sending shows it (15 14).
+  /// The local file; the preview before sending shows it (15 14). Empty for a file of a stored
+  /// draft that another device attached: this device has no copy of it.
   final String path;
+
+  /// Whether this device has the local copy [path]; "Upload again" after `409
+  /// file_not_attachable` reads it (V3-89).
+  bool get hasCopy => path.isNotEmpty;
+
+  /// The file of the confirmed upload when the chip was restored from a stored draft, or null;
+  /// a chip of this run takes it from the upload progress.
+  final String? fileId;
 
   /// The declared type.
   final String mimeType;
@@ -107,7 +154,31 @@ final class PendingAttachment {
     path: path,
     mimeType: mimeType,
     pastedText: pastedText,
+    fileId: fileId,
   );
+}
+
+/// The name of the note next to the local copy of an attachment whose upload was confirmed
+/// (`outgoing/<key>/.attachment.json`): the thread, the file and what the chip shows, so a
+/// composer restored from its draft finds the copy of a file again (V3-89).
+const String attachmentNoteName = '.attachment.json';
+
+/// The type the note next to the local copy [path] names, or null without a note (the type is
+/// then guessed from the name again).
+String? noteMimeType(String path) {
+  try {
+    final note = File(
+      '${File(path).parent.path}${Platform.pathSeparator}$attachmentNoteName',
+    );
+    if (!note.existsSync()) return null;
+    final json = jsonDecode(note.readAsStringSync());
+    final type = json is Map ? json['mime_type'] : null;
+    return type is String && type.isNotEmpty ? type : null;
+  } on FileSystemException {
+    return null;
+  } on FormatException {
+    return null;
+  }
 }
 
 /// The attachments of the composer of [thread] in [channel]; without a thread, of the first
@@ -130,6 +201,12 @@ final class AttachController extends ChangeNotifier {
   /// Creates the controller; [newKey] makes the attachment keys, [limits] are the instance's
   /// (null while unknown: the server checks then), and `staging` is the folder the files of a
   /// new post wait in until the send (null: every file goes to the outbox at once).
+  ///
+  /// A composer of a thread keeps the local copies of its files after their upload until the
+  /// message that carries them is confirmed (V3-89): [restore] puts the chips of the stored
+  /// draft and of the upload entries of [_dao] back, and "Upload again" after `409
+  /// file_not_attachable` reads the copy. [_describe] names a file of the draft that this device
+  /// has no copy of.
   AttachController({
     required this.thread,
     required this.channel,
@@ -139,7 +216,18 @@ final class AttachController extends ChangeNotifier {
     required this._outgoing,
     this.limits,
     this._staging,
-  });
+    this._dao,
+    this._describe,
+  }) {
+    _progress.addListener(_onProgress);
+  }
+
+  final OutboxDao? _dao;
+  final DescribeDraftFile? _describe;
+
+  /// Whether the composer keeps the copies of its files after the upload and restores from
+  /// the draft: a thread's composer, not the staging one of a new post (FNCA/2).
+  bool get _keepsCopies => thread != null && !stages;
 
   /// The thread, or null for the first message of a new post.
   final ThreadId? thread;
@@ -189,6 +277,60 @@ final class AttachController extends ChangeNotifier {
 
   /// The attachments in their order.
   List<PendingAttachment> get attachments => List.unmodifiable(_items);
+
+  /// The file of the confirmed upload of [a], or null while it uploads.
+  String? fileIdOf(PendingAttachment a) =>
+      a.fileId ?? _progress.completedFileOf(a.key);
+
+  /// The files of the attachments whose upload is confirmed, in their order: what the draft
+  /// names (`file_ids`, V3-89).
+  List<String> get fileIds => [for (final a in _items) ?fileIdOf(a)];
+
+  /// The keys whose confirmed upload this controller has seen.
+  final Set<String> _confirmed = {};
+
+  /// Follows the upload progress: an upload of an attachment that is confirmed changes
+  /// [fileIds], so the listeners hear of it (the composer writes the draft again), and its
+  /// local copy gets the note that finds it after a restart.
+  void _onProgress() {
+    var changed = false;
+    for (final a in _items) {
+      if (a.fileId != null || _confirmed.contains(a.key)) continue;
+      final file = _progress.completedFileOf(a.key);
+      if (file == null) continue;
+      _confirmed.add(a.key);
+      changed = true;
+      if (_keepsCopies && a.hasCopy) unawaited(_writeNote(a, file));
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Writes the note of the copy of [a], whose upload became [fileId].
+  Future<void> _writeNote(PendingAttachment a, String fileId) async {
+    try {
+      await File(
+        '${File(a.path).parent.path}${Platform.pathSeparator}$attachmentNoteName',
+      ).writeAsString(
+        jsonEncode({
+          'thread_id': thread!.value,
+          'file_id': fileId,
+          'name': a.name,
+          'size_bytes': a.sizeBytes,
+          'mime_type': a.mimeType,
+          'pasted_text': ?a.pastedText,
+        }),
+        flush: true,
+      );
+    } on FileSystemException {
+      // Without the note the chip comes back from the server's description instead.
+    }
+  }
+
+  @override
+  void dispose() {
+    _progress.removeListener(_onProgress);
+    super.dispose();
+  }
 
   /// How many more files this message takes under `message_max_attachments`, or null while the
   /// limits are unknown (the server checks then).
@@ -362,7 +504,8 @@ final class AttachController extends ChangeNotifier {
     UploadSource source, {
     required String key,
   }) async {
-    if (!stages) return _enqueue(source, key: key, owned: true);
+    // A thread's composer keeps the copy until its message is confirmed (V3-89).
+    if (!stages) return _enqueue(source, key: key, owned: !_keepsCopies);
     _staged[key] = source;
     return PendingAttachment(
       key: key,
@@ -442,6 +585,15 @@ final class AttachController extends ChangeNotifier {
           ),
         );
       }
+    } else if (item.fileId case final restored?) {
+      // A chip restored from the draft: its file is on the server and no message takes it.
+      await _outbox.enqueue(
+        UploadOps.releaseRequest(
+          channelId: channel.value,
+          key: key,
+          fileId: restored,
+        ),
+      );
     }
     try {
       final copy = Directory(
@@ -478,15 +630,218 @@ final class AttachController extends ChangeNotifier {
   }
 
   /// Hands the attachments to a message and clears the composer; null without attachments.
-  /// Staged files go through [takeStaged] instead.
+  /// Staged files go through [takeStaged] instead. The send ends the draft, so a copy of this
+  /// thread that the message does not take (its chip went on another device) is deleted.
   MessageAttachments? take() {
     assert(!stages, 'staged files are taken with takeStaged');
-    if (_items.isEmpty) return null;
     final taken = List.of(_items);
+    if (_keepsCopies) {
+      unawaited(_sweepNotes(keep: {for (final a in taken) a.key}));
+    }
+    if (_items.isEmpty) return null;
     _items.clear();
     refusal = null;
     notifyListeners();
     return _attachmentsOf(taken);
+  }
+
+  /// Whether [restore] put the upload entries of the outbox back already; they are read once
+  /// per controller, which lives while the app runs.
+  bool _entriesRestored = false;
+
+  /// Puts back what a restart (or another device) took from the chips (V3-89): once, the upload
+  /// entries of the thread in the outbox that no message waits for; then every file of
+  /// [draftFileIds] (the stored draft, or the draft write that waits) that no chip shows, from
+  /// its local copy when this device has one (the note of the copy) or from the server's
+  /// description ([DescribeDraftFile]). A file the server no longer has is dropped and
+  /// [refusal] becomes [FilesGone]. A chip is never removed here. Runs after an [add] that is
+  /// under way.
+  Future<void> restore(List<String> draftFileIds) async {
+    if (!_keepsCopies) return;
+    await _serial(() async {
+      var changed = false;
+      if (!_entriesRestored) {
+        _entriesRestored = true;
+        changed = await _restoreEntries();
+      }
+      final shown = {for (final a in _items) ?fileIdOf(a)};
+      final missing = [
+        for (final id in draftFileIds)
+          if (!shown.contains(id)) id,
+      ];
+      if (missing.isEmpty) {
+        if (changed) notifyListeners();
+        return changed;
+      }
+      final notes = await _notes();
+      var gone = 0;
+      for (final id in missing) {
+        final note = notes[id];
+        if (note != null) {
+          _items.add(note);
+          changed = true;
+          continue;
+        }
+        final DraftFile? described;
+        try {
+          described = await _describe?.call(id);
+        } on Object {
+          // Unknown for now: the chip shows the stored file's state and the name the file's
+          // metadata gives, so the draft keeps the file.
+          _items.add(
+            PendingAttachment(
+              key: _newKey(),
+              entryId: null,
+              name: '',
+              sizeBytes: 0,
+              path: '',
+              mimeType: '',
+              fileId: id,
+            ),
+          );
+          changed = true;
+          continue;
+        }
+        if (described == null) {
+          gone++;
+          continue;
+        }
+        _items.add(
+          PendingAttachment(
+            key: _newKey(),
+            entryId: null,
+            name: described.name,
+            sizeBytes: described.sizeBytes,
+            path: '',
+            mimeType: described.mimeType,
+            fileId: id,
+          ),
+        );
+        changed = true;
+      }
+      if (gone > 0) {
+        refusal = FilesGone(gone);
+        changed = true;
+      }
+      if (changed) notifyListeners();
+      return changed;
+    });
+  }
+
+  /// Adds a chip for every upload entry of the thread that no message names; returns whether
+  /// one was added.
+  Future<bool> _restoreEntries() async {
+    final dao = _dao;
+    if (dao == null) return false;
+    final entries = await dao.entriesFor(thread);
+    final named = <String>{
+      for (final e in entries)
+        if (e.kind != UploadOps.upload)
+          ...?e.dependsOn?.split(',').where((String d) => d.isNotEmpty),
+    };
+    final known = {for (final a in _items) a.entryId};
+    var added = false;
+    for (final e in entries) {
+      if (e.kind != UploadOps.upload ||
+          e.state == OutboxState.confirmed ||
+          named.contains(e.id) ||
+          known.contains(e.id)) {
+        continue;
+      }
+      final p = decodePayload(e.payload);
+      if (p['channel_id'] != channel.value) continue;
+      final key = p['attachment_key'];
+      final path = p['path'];
+      if (key is! String || path is! String) continue;
+      _items.add(
+        PendingAttachment(
+          key: key,
+          entryId: e.id,
+          name: p['name'] as String? ?? '',
+          sizeBytes: p['size_bytes'] as int? ?? 0,
+          path: path,
+          mimeType: p['declared_mime_type'] as String? ?? '',
+        ),
+      );
+      added = true;
+    }
+    return added;
+  }
+
+  /// The local copies of this thread whose upload was confirmed, by file, from their notes.
+  Future<Map<String, PendingAttachment>> _notes() async {
+    final out = <String, PendingAttachment>{};
+    for (final (dir, note) in await _readNotes()) {
+      final file = note['file_id'];
+      final name = note['name'];
+      if (file is! String || name is! String) continue;
+      final copy = File(
+        '${dir.path}${Platform.pathSeparator}${FileCache.safeFileName(name)}',
+      );
+      if (!copy.existsSync()) continue;
+      out[file] = PendingAttachment(
+        key: dir.uri.pathSegments.where((s) => s.isNotEmpty).last,
+        entryId: null,
+        name: name,
+        sizeBytes: note['size_bytes'] as int? ?? copy.lengthSync(),
+        path: copy.path,
+        mimeType: note['mime_type'] as String? ?? '',
+        pastedText: note['pasted_text'] as String?,
+        fileId: file,
+      );
+    }
+    return out;
+  }
+
+  /// The folders of the outgoing folder with a note of this thread, and the note.
+  Future<List<(Directory, Map<String, Object?>)>> _readNotes() async {
+    final out = <(Directory, Map<String, Object?>)>[];
+    final root = await _outgoing();
+    if (!root.existsSync()) return out;
+    try {
+      await for (final e in root.list()) {
+        if (e is! Directory) continue;
+        final note = File(
+          '${e.path}${Platform.pathSeparator}$attachmentNoteName',
+        );
+        if (!note.existsSync()) continue;
+        try {
+          final json = jsonDecode(await note.readAsString());
+          if (json is Map<String, Object?> &&
+              json['thread_id'] == thread!.value) {
+            out.add((e, json));
+          }
+        } on FormatException {
+          // A note cut off by a crash: the copy is found by nobody and goes with the folder.
+        }
+      }
+    } on FileSystemException {
+      // The folder went meanwhile.
+    }
+    return out;
+  }
+
+  /// Deletes the copies of this thread with a note whose key is not in [keep] and that no entry
+  /// of the outbox names (an upload, or a message that waits with its copies).
+  Future<void> _sweepNotes({required Set<String> keep}) async {
+    final notes = await _readNotes();
+    if (notes.isEmpty) return;
+    final named = <String>{};
+    for (final e in await _dao?.entriesFor(thread) ?? const <OutboxEntry>[]) {
+      final p = decodePayload(e.payload);
+      if (p['path'] case final String path) named.add(File(path).parent.path);
+      if (p[MessageAttachments.copiesMember]
+          case final Map<String, Object?> c) {
+        for (final path in c.values.whereType<String>()) {
+          named.add(File(path).parent.path);
+        }
+      }
+    }
+    for (final (dir, _) in notes) {
+      final key = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+      if (keep.contains(key) || named.contains(dir.path)) continue;
+      await _deleteFolder(dir);
+    }
   }
 
   /// Puts [items] that [take] handed to a send back in front of the attachments, because the
@@ -572,10 +927,14 @@ final class AttachController extends ChangeNotifier {
       MessageAttachments(
         keys: [for (final a in items) a.key],
         uploads: [for (final a in items) ?a.entryId],
-        fileIds: {
-          for (final a in items) a.key: ?_progress.completedFileOf(a.key),
-        },
+        fileIds: {for (final a in items) a.key: ?fileIdOf(a)},
         preview: _previewOf(items),
+        copies: _keepsCopies
+            ? {
+                for (final a in items)
+                  if (a.hasCopy) a.key: a.path,
+              }
+            : const {},
       );
 
   /// The upload entry of the recording [file] (`audio/mp4`, 12 8.1) and the attachments of
