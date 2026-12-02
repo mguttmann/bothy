@@ -219,7 +219,7 @@ async def _last_user_text(rig: HermesRig) -> str:
     """The text of the last user message of Hermes's last turn request.
 
     Hermes names a new session with a request of its own (no tools, the opening message cut to
-    about a thousand characters) that runs beside the turn and may arrive before or after the
+    Hermes's ``MAX_TITLE_INPUT_CHARS``) that runs beside the turn and may arrive before or after the
     end of the run (FLAKE-HERMES-MEDIA). The helper waits for that request, so every run has the
     order that once failed only under load, and reads the last request that offers tools.
     """
