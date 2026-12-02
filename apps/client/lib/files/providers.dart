@@ -234,8 +234,9 @@ Future<DraftFile?> describeDraftFile(ApiClient api, String fileId) async {
 /// FNCA/2): `<instance folder>/staged`, one subfolder per forum, which the wipe deletes with
 /// the instance (D-M4-22-5).
 ///
-/// Staged files live while the app runs, as the attachments of a thread's composer do (brief
-/// M4-22 Design note 2); nothing of them is in the outbox or on the server. So what an earlier
+/// Staged files live while the app runs (brief M4-22 Design note 2); unlike the attachments of a
+/// thread's composer, which come back from its draft (V3-89), nothing of them is in the outbox,
+/// on the server or in a draft. So what an earlier
 /// run left there is deleted when the folder is first used in a run, before any file of this
 /// run is staged. Without an instance folder (tests) it lies in the temporary folder, as the
 /// outgoing folder does, and is not emptied.
