@@ -5,7 +5,8 @@
 # advisory for a dependency that main already has no longer stops every landing at once. This
 # run and the push to main (ci.yml) scan every lock file and Go module in full; when either
 # fails, a maintainer opens the update pull request (docs/quality/gates.md, "Red runs", says how
-# a red run reaches one: this workflow reports nothing itself).
+# a red run reaches one: this workflow reports nothing itself). It also reports the lock entries
+# that pub.dev marks discontinued or npm deprecated (`make discontinued`, #752).
 
 name: advisories
 
@@ -48,3 +49,8 @@ jobs:
           key: advisories-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json') }}
       - name: make osv
         run: make osv COMPONENTS=all
+      # Lock entries that pub.dev marks discontinued or npm deprecated (#752); after osv, so a
+      # failed advisory scan still shows, and run even then.
+      - name: make discontinued
+        if: ${{ !cancelled() }}
+        run: make discontinued

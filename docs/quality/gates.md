@@ -568,6 +568,14 @@ request fails only for vulnerable dependencies the pull request itself adds or c
 * A push to `main` (`ci.yml`) and the daily workflow `advisories.yml` run the full scan without
   `OSV_BASE`; local runs scan in full too. When either fails on a new advisory, a maintainer
   opens the update pull request at once (section "Red runs" says how a red run reaches one).
+* The daily workflow `advisories.yml` also runs `make discontinued` (`tools/ci/discontinued.py`,
+  tests `tools/ci/tests/test_discontinued.py`; issue #752): it asks pub.dev and the npm
+  registry about every package of the tracked `pubspec.lock` and `package-lock.json` files and
+  fails for a package pub.dev marks discontinued or npm deprecated, unless
+  `quality/discontinued-allowed.txt` names it with a reason; an entry there that no lock file
+  holds abandoned any more fails too, and so does a registry without an answer. It needs the
+  network, so it is not part of `make check`; a finding is fixed by an update or a replacement
+  of the package, or recorded in the allow list with its reason.
 * The daily workflow `images.yml` scans the operating system packages and binaries of the
   images an instance runs, which no lock file names: it builds bothy-server and bothy-postgres
   from `main` for the runner's platform and runs `make trivy-image` (HIGH and CRITICAL with a
