@@ -14,6 +14,9 @@ import org.junit.runner.RunWith
  * task (no Play services, no network) gives no token instead of throwing inside the listener,
  * so [PushBackend.token] reports `unavailable` and the app keeps running.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class PushBackendTest {
     @Test

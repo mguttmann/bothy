@@ -32,6 +32,9 @@ import java.util.Locale
  *
  * It runs only in the build of the audit entry; tool/run_android_tests.sh leaves it out.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class AccessibilityChecksTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

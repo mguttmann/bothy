@@ -16,6 +16,9 @@ import org.xmlpull.v1.XmlPullParser
  * the device transfer (API 31 and later) and the full backup (API 30 and earlier), so neither
  * the database nor the secrets leave the device (15 6.3; brief M5-03 Design note 1).
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class BackupExclusionTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext

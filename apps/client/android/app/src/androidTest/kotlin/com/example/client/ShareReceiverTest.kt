@@ -33,6 +33,9 @@ import java.util.concurrent.Executors
  * The share receiver of the Android runner (brief M5-06 Design note 6): the copies into the
  * app's cache, the names, the refused items and the one pending share that the app takes once.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class ShareReceiverTest {
     private lateinit var cache: File

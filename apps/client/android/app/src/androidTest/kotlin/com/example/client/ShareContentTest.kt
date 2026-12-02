@@ -34,6 +34,9 @@ import java.util.concurrent.Executors
  * The Android side of a share on the device (brief M5-06 Design note 6): reading the intent
  * extras, and [ContentResolverSource] with the real `ContentResolver` and `PackageManager`.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class ShareContentTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
