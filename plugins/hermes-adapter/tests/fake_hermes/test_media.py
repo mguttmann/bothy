@@ -215,9 +215,18 @@ def _paste(size: int, tail: str) -> bytes:
     return head + (b"line of the paste\n" * (filler // 18 + 1))[:filler] + body
 
 
-def _last_user_text(rig: HermesRig) -> str:
-    """The text of the last user message of the last model request (Hermes's turn)."""
-    request = rig.model.raw[-1]
+async def _last_user_text(rig: HermesRig) -> str:
+    """The text of the last user message of Hermes's last turn request.
+
+    Hermes names a new session with a request of its own (no tools, the opening message cut to
+    about a thousand characters) that runs beside the turn and may arrive before or after the
+    end of the run (FLAKE-HERMES-MEDIA). The helper waits for that request, so every run has the
+    order that once failed only under load, and reads the last request that offers tools.
+    """
+    await rig.until(
+        lambda: any(not body.get("tools") for body in rig.model.raw), "Hermes's title request"
+    )
+    request = [body for body in rig.model.raw if body.get("tools")][-1]
     users = [m for m in request.get("messages", []) if m.get("role") == "user"]
     content = users[-1]["content"]
     if isinstance(content, list):
@@ -238,7 +247,7 @@ async def test_text_attachment_reaches_the_turn_inline(world: HermesWorld) -> No
         paste = ContextFile(uuid7(), "paste.txt", "text/plain", data)
         triggered = await rig.fake.trigger("Summarise this.", files=(paste,))
         await _done(rig, triggered.run_id)
-        turn = _last_user_text(rig)
+        turn = await _last_user_text(rig)
         # The whole text is in the turn, as data of the user, behind Hermes's own note.
         assert data.decode() in turn, gateway_log(rig)
         assert "[Content of paste.txt]:" in turn
@@ -263,7 +272,7 @@ async def test_too_large_text_attachment_keeps_the_file_note(world: HermesWorld)
         paste = ContextFile(uuid7(), "paste.txt", "text/plain", _paste(5000, tail))
         triggered = await rig.fake.trigger("Read it.", files=(paste,))
         await _done(rig, triggered.run_id)
-        turn = _last_user_text(rig)
+        turn = await _last_user_text(rig)
         # The text is not inlined into the turn; it may still stand in the user side's data
         # block (the context after the person's text), which has its own limits.
         own = turn.partition("Read it.")[0]
@@ -284,7 +293,7 @@ async def test_references_in_an_inlined_text_are_not_expanded(world: HermesWorld
         paste = ContextFile(uuid7(), "paste.txt", "text/plain", body)
         triggered = await rig.fake.trigger("Summarise this.", files=(paste,))
         await _done(rig, triggered.run_id)
-        turn = _last_user_text(rig)
+        turn = await _last_user_text(rig)
         assert "[Content of paste.txt]:" in turn, gateway_log(rig)
         assert secret not in json.dumps(rig.model.raw)
         assert "--- Attached Context" not in turn
@@ -296,7 +305,7 @@ async def test_binary_attachment_is_not_inlined(world: HermesWorld) -> None:
         blob = ContextFile(uuid7(), "data.bin", "application/octet-stream", b"\x00\x01binary\xff")
         triggered = await rig.fake.trigger("What is it?", files=(blob,))
         await _done(rig, triggered.run_id)
-        turn = _last_user_text(rig)
+        turn = await _last_user_text(rig)
         assert "The user sent a document: 'data.bin'" in turn, gateway_log(rig)
         assert "[Content of" not in turn
         assert "<<<DATA " not in turn
@@ -309,7 +318,7 @@ async def test_two_text_attachments_reach_the_turn_inline(world: HermesWorld) ->
         config = ContextFile(uuid7(), "trip.json", "application/json", b'{"boat": "Saturday"}\n')
         triggered = await rig.fake.trigger("", files=(notes, config))
         await _done(rig, triggered.run_id)
-        turn = _last_user_text(rig)
+        turn = await _last_user_text(rig)
         assert "[Content of notes.md]:" in turn, gateway_log(rig)
         assert "# Packing list\n- tent" in turn
         assert "[Content of trip.json]:" in turn
