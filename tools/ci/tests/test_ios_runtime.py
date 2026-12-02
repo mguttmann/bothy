@@ -224,6 +224,42 @@ def test_a_runtime_that_never_shows_up_fails(
     assert "iOS 15.0: not available 300 s after the install" in capsys.readouterr().err
 
 
+def test_the_simulator_service_rescans_after_a_package_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CoreSimulator reads the runtimes folder when it starts; the first CI install (run
+    # 46789505671) was never listed while the running service kept its old list.
+    fake = Fake(installed=False)
+    assert _main(tmp_path, monkeypatch, fake) == 0
+    installer = next(i for i, c in enumerate(fake.calls) if c[:2] == ["sudo", "installer"])
+    restart = next(i for i, c in enumerate(fake.calls) if c[:1] == ["killall"])
+    assert fake.calls[restart] == ["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"]
+    assert installer < restart
+
+
+def test_a_runtime_listed_as_unavailable_names_its_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = Fake(installed=False)
+    original = fake.__call__
+
+    def unavailable(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        if argv[:4] == ["xcrun", "simctl", "list", "runtimes"] and fake.installed:
+            entry = {"name": "iOS 15.0", "isAvailable": False, "availabilityError": "too old"}
+            fake.calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"runtimes": [entry]}), "")
+        return original(argv)
+
+    clock = iter(range(0, 10_000, 100))
+    monkeypatch.setattr(ios_runtime, "_monotonic", lambda: next(clock))
+    monkeypatch.setattr(ios_runtime, "_run", unavailable)
+    monkeypatch.setattr(ios_runtime.shutil, "disk_usage", lambda _: Usage(0, 0, 10**12))
+    monkeypatch.setattr(ios_runtime, "_sleep", lambda _: None)
+    args = ["--runtime", "iOS 15.0", "--device", "iPhone 13", "--download-dir", str(tmp_path)]
+    assert ios_runtime.main(args) == 1
+    assert "listed as unavailable: too old" in capsys.readouterr().err
+
+
 def test_a_device_type_the_runtime_lacks_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -137,6 +137,9 @@ def _install_package(image: Path, folder: Path, name: str) -> None:
     shutil.rmtree(expanded)
     _step(["sudo", "installer", "-pkg", str(package), "-target", "/"])
     package.unlink()
+    # CoreSimulator reads RUNTIMES_DIR when it starts; a running service keeps its old list
+    # (CI run 46789505671). It starts again on the next simctl call.
+    _run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"])
 
 
 def with_location(package_info: str, name: str) -> str:
@@ -195,7 +198,13 @@ def wait_for_runtime(name: str) -> dict[str, Any]:
         if runtime is not None:
             return runtime
         if _monotonic() >= deadline:
-            raise InstallError(f"{name}: not available {READY_SECONDS} s after the install")
+            listed = [
+                str(r.get("availabilityError") or "no reason given")
+                for r in _json(["xcrun", "simctl", "list", "runtimes", "-j"])["runtimes"]
+                if r.get("name") == name
+            ]
+            reason = f"; listed as unavailable: {', '.join(listed)}" if listed else "; not listed"
+            raise InstallError(f"{name}: not available {READY_SECONDS} s after the install{reason}")
         _sleep(POLL_SECONDS)
 
 
