@@ -8,7 +8,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsreports "github.com/OWNER/bothy/services/server/internal/agents/app/reports"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
@@ -57,29 +57,34 @@ func agentsWiring() moduleWiring {
 	}
 }
 
-// bindAgentReadiness binds chat into the presence of the agents in the chat step: the heartbeat
-// applies project readiness through chat (M2-03, D-M2-20-10).
+// bindAgentReadiness binds chat and runs into the reports of the agents in the chat step: the
+// heartbeat applies project readiness through chat (M2-03, D-M2-20-10) and the wait reasons
+// through runs (F-WARTESCHLANGE-GRUND). It fails the start when a port the agents module needs in
+// every role is still unbound (Agents.CheckBound).
 func (s *server) bindAgentReadiness(context.Context) error {
 	s.mu.Lock()
 	ag, c, rn := s.agents, s.chat, s.runs
 	s.mu.Unlock()
-	if ag != nil && ag.Presence != nil {
-		ag.Presence.BindReadiness(readinessInMaintenance{chat: c.Service})
-		if rn != nil && rn.Service != nil {
-			// The wait reasons of waiting_runs (09 5.2.1, F-WARTESCHLANGE-GRUND); runs starts in
-			// the same step before this binding (order 1320).
-			ag.Presence.BindRunWaits(runWaitsInMaintenance{runs: rn.Service})
-		}
+	if ag == nil || c == nil {
+		return errors.New("wire: the readiness of the agents needs the agents module and chat")
 	}
-	return nil
+	ag.Reports.BindReadiness(readinessInMaintenance{chat: c.Service})
+	if rn != nil && rn.Service != nil {
+		// The wait reasons of waiting_runs (09 5.2.1, F-WARTESCHLANGE-GRUND); runs starts in
+		// the same step before this binding (order 1320).
+		ag.Reports.BindRunWaits(runWaitsInMaintenance{runs: rn.Service})
+	}
+	// The last agents part of the chat step: chat, runs and the command register (order 1320)
+	// are bound now in every role, or the start fails here (V3-74).
+	return ag.CheckBound(false)
 }
 
 // runWaitsInMaintenance passes the waiting runs of a heartbeat to runs with
 // txn.WithWriteInMaintenance: the wait reason is runtime state the agent reports, like the
 // project readiness (D-M7-08-9).
-type runWaitsInMaintenance struct{ runs agentsapp.RunWaits }
+type runWaitsInMaintenance struct{ runs agentsreports.RunWaits }
 
-// ApplyRunWaits implements agentsapp.RunWaits.
+// ApplyRunWaits implements agentsreports.RunWaits.
 func (r runWaitsInMaintenance) ApplyRunWaits(ctx context.Context, agentID ids.ID, waits []agents.RunWait) error {
 	return r.runs.ApplyRunWaits(txn.WithWriteInMaintenance(ctx), agentID, waits)
 }
@@ -87,25 +92,25 @@ func (r runWaitsInMaintenance) ApplyRunWaits(ctx context.Context, agentID ids.ID
 // readinessInMaintenance passes the project readiness of a heartbeat to chat with
 // txn.WithWriteInMaintenance: like the stored presence it is runtime state the agent reports and
 // keeps writing in maintenance mode (M7-08, D-M7-08-9); outside the mode the mark changes nothing.
-type readinessInMaintenance struct{ chat agentsapp.Readiness }
+type readinessInMaintenance struct{ chat agentsreports.Readiness }
 
-// ApplyProjectReadiness implements agentsapp.Readiness.
+// ApplyProjectReadiness implements agentsreports.Readiness.
 func (r readinessInMaintenance) ApplyProjectReadiness(ctx context.Context, agentID ids.ID, reports []chat.ProjectReadiness) error {
 	return r.chat.ApplyProjectReadiness(txn.WithWriteInMaintenance(ctx), agentID, reports)
 }
 
-// ApplyProjectTrashResults implements agentsapp.Readiness: the outcomes of folder moves are
+// ApplyProjectTrashResults implements agentsreports.Readiness: the outcomes of folder moves are
 // runtime state of the runner too (D-DEL-11).
 func (r readinessInMaintenance) ApplyProjectTrashResults(ctx context.Context, agentID ids.ID, results []chat.ProjectTrashResult) error {
 	return r.chat.ApplyProjectTrashResults(txn.WithWriteInMaintenance(ctx), agentID, results)
 }
 
-// ProjectTrashRequests implements agentsapp.Readiness; a read.
+// ProjectTrashRequests implements agentsreports.Readiness; a read.
 func (r readinessInMaintenance) ProjectTrashRequests(ctx context.Context, agentID ids.ID) ([]chat.ProjectTrashRequest, error) {
 	return r.chat.ProjectTrashRequests(ctx, agentID)
 }
 
-// BoundProjectFolders implements agentsapp.Readiness; a read, so it needs no mark (M4-44).
+// BoundProjectFolders implements agentsreports.Readiness; a read, so it needs no mark (M4-44).
 func (r readinessInMaintenance) BoundProjectFolders(ctx context.Context, names []string) ([]string, error) {
 	return r.chat.BoundProjectFolders(ctx, names)
 }
@@ -115,44 +120,23 @@ func (r readinessInMaintenance) BoundProjectFolders(ctx context.Context, names [
 // and the identity module; it binds the switch of the module into the guided flow of authz
 // (M2-21, bindGuidedFlow).
 func (s *server) startAgents(context.Context) error {
-	cfg, err := AgentsConfig(s.values)
+	cfg, err := AgentsConfigsFrom(s.values)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
-	pool, a, az, sy, id := s.pool, s.audit, s.authorizer, s.sync, s.identity
+	pool, a, az, sy, id, admin := s.pool, s.audit, s.authorizer, s.sync, s.identity, s.authzAdmin
 	s.mu.Unlock()
 	if a == nil || az == nil || sy == nil || id == nil {
 		return errors.New("wire: the agents step needs audit, sync, the Authorizer and identity")
 	}
-	ag, err := NewAgents(cfg, pool, a.UoW(), az, a.RightsHook(), IdentityWrites{Audit: a.Recorder(), Events: sy.Appender(),
-		Measure: s.measureRecorder()}, id, s.deps.Clock, s.logger())
+	ag, err := NewAgents(cfg, pool, AgentsDeps{UoW: a.UoW(), Authorizer: az, Rights: a.RightsHook(),
+		Writes: IdentityWrites{Audit: a.Recorder(), Events: sy.Appender(), Measure: s.measureRecorder()}, Identity: id, Clock: s.deps.Clock,
+		Log: s.logger()})
 	if err != nil {
 		return err
 	}
-	if err := ag.BindTemplates(cfg, az, s.logger()); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	admin := s.authzAdmin
-	s.mu.Unlock()
 	if err := bindGuidedFlow(admin, ag); err != nil {
-		return err
-	}
-	icfg, err := InterviewConfigFrom(s.values)
-	if err != nil {
-		return err
-	}
-	if err := ag.BindInterview(icfg, cfg, InterviewDeps{UoW: a.UoW(), Authorizer: az, Audit: a.Recorder(), Clock: s.deps.Clock,
-		Log: s.logger(), Catalogue: ag.Templates}); err != nil {
-		return err
-	}
-	pcfg, err := PresenceConfigFrom(s.values)
-	if err != nil {
-		return err
-	}
-	if err := ag.BindPresence(pcfg, pool, PresenceDeps{UoW: a.UoW(), Authorizer: az, Audit: a.Recorder(), Clock: s.deps.Clock,
-		Log: s.logger()}); err != nil {
 		return err
 	}
 	if s.api() {
@@ -182,10 +166,15 @@ func bindGuidedFlow(admin *AuthzAdmin, ag *Agents) error {
 }
 
 // startPresence starts the presence tracker of the agents in the roles api and all (M2-20): the
-// start rule, the flush loop and the presence gauges.
+// start rule, the flush loop and the presence gauges. It runs after the routes and the gateway
+// (orders 2000 and the mount of the gateway), so it first fails the start when a port the gateway
+// binds into the agents module is still unbound (Agents.CheckBound, V3-74).
 func (s *server) startPresence(ctx context.Context) error {
 	s.mu.Lock()
 	ag := s.agents
 	s.mu.Unlock()
+	if err := ag.CheckBound(true); err != nil {
+		return err
+	}
 	return ag.StartPresence(ctx, s.deps.PresenceGauges)
 }

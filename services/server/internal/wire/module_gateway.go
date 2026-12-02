@@ -114,7 +114,7 @@ func (s *server) mountGateway(mux Mux, chain *httpserver.Chain, limiter *ratelim
 	}
 	if gw.Engine != nil {
 		// The REST consumer operations read through the engine (agents.ConsumerFeed, M2-07).
-		ag.Consumers.SetFeed(gw.Engine)
+		ag.Consumers.BindFeed(gw.Engine)
 	}
 	if rn != nil {
 		// run.updated goes through the hub of this process (M2-10 design note 8).
