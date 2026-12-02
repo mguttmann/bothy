@@ -231,3 +231,6 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       on the old parent; a `bind` run that compresses and then calls a computer tool could report
       `bind_failed` `session_missing` (red team round 2, not reproduced end to end). Set
       `_parents[thread]` to the recorded session first.
+    - `test_an_answer_that_is_no_json_is_a_failure_not_a_refusal` (`sdk/python/tests/test_computer.py`)
+      also passes on the code before the fix of `server_call`; no test throws a `ValueError` from
+      `call_detailed` and expects `request_failed` through `RequestFolder` (red team round 6).
