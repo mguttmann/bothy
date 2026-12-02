@@ -41,7 +41,7 @@ import json
 import logging
 import queue
 import shutil
-import subprocess
+import subprocess  # nosec B404 - an argument list, never a shell: the configured MCP server
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -202,7 +202,7 @@ class McpClient:
     def __init__(self, command: list[str], env: Mapping[str, str]) -> None:
         """Start the process; nothing is sent before `initialize`."""
         try:
-            self._process = subprocess.Popen(
+            self._process = subprocess.Popen(  # nosec B603 - argument list, no shell
                 command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
