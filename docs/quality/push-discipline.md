@@ -78,7 +78,8 @@ for this public repository (ADR 0039):
    of the build branch is fine, it is no shared branch). The pre-push hook sees the build
    branch (`tools/hooks/build_push.py`) and runs only the fast gates: `denylist` with the
    private list, `gitleaks`, `commitlint`, `codegen-check` when a generator input changed and
-   `lint`, both for the components the diff against `origin/main` touches. It needs no review
+   `lint`, both for the components the diff against `origin/main` touches (`lint` of the apps
+   and Dart packages runs ktlint, so it needs a JDK 17, as CONTRIBUTING.md lists). It needs no review
    report (`tools/hooks/review_gate.py`). A ticket branch on an integration head pushes its
    base ref first ("Base ref" below).
 2. **Wait.** The push starts `.github/workflows/build-verify.yml`, which calls `ci.yml` with

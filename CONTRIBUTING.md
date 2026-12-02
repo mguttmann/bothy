@@ -32,7 +32,7 @@ checks only uv and Node.js, the gates check the rest when they run:
 |---|---|---|
 | documentation, the tools under `tools/`, workflows | | nothing more |
 | server and host service (`services/`) | `server` | Go; a Docker-compatible runtime for every server gate; for the terminal suite in `make test` also buildx, privileged containers and cgroup version 2 ([gates](docs/quality/gates.md#skipping-and-failing)) |
-| apps and Dart packages (`apps/`, `packages/`) | `apps` | Flutter; for `make test` a JDK 17 and the Android SDK (`ANDROID_HOME`) for the JVM tests of the Android code and a C++ compiler (`CXX`, default `c++`) for the tests of the Windows runner code; macOS or Windows for `make apps-platform` |
+| apps and Dart packages (`apps/`, `packages/`) | `apps` | Flutter; for `make lint` (ktlint) and `make test` a JDK 17 (`JAVA_HOME` or `java` on the `PATH`), for `make test` also the Android SDK (`ANDROID_HOME`) for the JVM tests of the Android code and a C++ compiler (`CXX`, default `c++`) for the tests of the Windows runner code; macOS or Windows for `make apps-platform` |
 | SDKs and plugins (`sdk/`, `plugins/`) | `sdk-python`, `sdk-typescript`, `plugins` | nothing more: uv and npm install their locked dependencies |
 | server image (`make image`, `make image-test`) | | Docker with buildx and a builder for several platforms |
 

@@ -1,0 +1,22 @@
+# Minors of V3-CI-MANIFESTS (toolchain action, pinned Xcode, native linters)
+
+Collected, not fixed on their own; the next run in `.github/workflows`, `tools/ci` or
+`tools/lint` reads and takes them along.
+
+- `apps-ios-minimum` downloads the iOS 15.0 simulator runtime (about 5.3 GB) from Apple on every
+  run that plans it, without a cache and without a free disk step on the macOS runner;
+  `tools/ci/ios_runtime.py` checks for 2.5 times the size of free space first. A cache keyed on
+  the runtime's identifier would save the download.
+- `tools/ci/check_min_os.py` raises an uncaught `struct.error` on a truncated Mach-O file; the run
+  still fails, but with a traceback instead of the file name.
+- `tools/ci/ios_runtime.py` checks the signature of a runtime in the `package` form only; the
+  `diskImage` form goes to `simctl runtime add` without a check of its own. The iOS 15.0 entry is
+  a package, so the path is unused today.
+- No guard test holds the warnings-as-errors flags (`allWarningsAsErrors` in the Gradle builds,
+  `OTHER_SWIFT_FLAGS` in the two Xcode projects); removing one stays green.
+- `tools/ci/suppression_reasons.py` does not check SwiftLint (`swiftlint:disable`) or ktlint
+  (`ktlint-disable`, `@Suppress`) suppressions for a reason.
+- `tools/e2e/mobile_e2e.py` creates its own simulator for the local target `e2e-mobile` and does
+  not use `tools/ci/ios_simulator.sh` (ruling V3-CI-MANIFESTS/11).
+- The planted-finding tests of `tools/lint/tests/test_native_lint.py` call `native_lint.py`
+  directly, not `make lint`, which runs the same script.
