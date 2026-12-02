@@ -50,6 +50,7 @@ vulnerabilities:
     statement: >-
       Denial of service through memory kept for rejected QUIC streams in OpenSSL (libcrypto3 and
       libssl3 of Alpine 3.24 before 3.5.9-r2, a fix newer than the image). The newest
-      image of Grafana 13.2.7 (checked 2026-12-01) has the old packages; Grafana is a Go program
-      with its own TLS code and serves no QUIC.
+      images of Grafana 13.2.7 and of the next minor line, 13.3.2 (both checked 2026-12-01),
+      have the old packages; Grafana is a Go program with its own TLS code, serves no QUIC and
+      publishes its port on 127.0.0.1 only.
     expired_at: 2026-12-15

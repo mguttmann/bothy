@@ -106,11 +106,11 @@
       "groupName": "Compose-Images"
     },
     {
-      "description": "Versions with a checksum next to them (restic and ScanCode in their Dockerfiles): Renovate raises only the version, so the download check fails the build until a maintainer raises the checksums in the same pull request",
+      "description": "Versions with a checksum or commit next to them (restic, gosu and ScanCode in their Dockerfiles): Renovate raises only the version, so the download or version check fails the build until a maintainer raises the checksums or the commit in the same pull request",
       "matchFileNames": ["services/server/images/bothy-postgres/Dockerfile", "tools/scancode/Dockerfile"],
-      "matchDepNames": ["restic/restic", "aboutcode-org/scancode-toolkit"],
+      "matchDepNames": ["restic/restic", "tianon/gosu", "aboutcode-org/scancode-toolkit"],
       "prBodyNotes": [
-        "Renovate raised only the version. Raise the SHA-256 values next to it before merging: `RESTIC_SHA256_AMD64` and `RESTIC_SHA256_ARM64` from the release's `SHA256SUMS` (and `RESTIC_LICENSE_SHA256` when restic changed its LICENSE), or `SCANCODE_SHA256` of the release asset."
+        "Renovate raised only the version. Raise the SHA-256 values next to it before merging: `RESTIC_SHA256_AMD64` and `RESTIC_SHA256_ARM64` from the release's `SHA256SUMS` (and `RESTIC_LICENSE_SHA256` when restic changed its LICENSE), or `SCANCODE_SHA256` of the release asset, or `GOSU_COMMIT`, the commit of the new gosu tag (it must still match `GOSU_VERSION` of the base image)."
       ]
     },
     {
@@ -226,7 +226,7 @@
     },
     {
       "customType": "regex",
-      "description": "Versions pinned as ARG in the Dockerfiles (pgBackRest and restic of bothy-postgres, ScanCode), each marked with a renovate comment directly above; the built-in dockerfile manager reads only the FROM lines",
+      "description": "Versions pinned as ARG in the Dockerfiles (pgBackRest, restic and gosu of bothy-postgres, ScanCode), each marked with a renovate comment directly above; the built-in dockerfile manager reads only the FROM lines",
       "managerFilePatterns": ["/(^|/)Dockerfile$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\nARG [A-Z0-9_]+=(?<currentValue>\\S+)"

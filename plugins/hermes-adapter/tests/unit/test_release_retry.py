@@ -92,6 +92,40 @@ def test_another_failure_is_raised_at_once(tmp_path: Path, pauses: list[float]) 
     assert roots.made == [first]
 
 
+@pytest.mark.parametrize("error", [OSError("disk full"), KeyboardInterrupt()])
+def test_any_other_error_after_a_retry_removes_the_fresh_root(
+    tmp_path: Path, pauses: list[float], error: BaseException
+) -> None:
+    roots = _Roots(tmp_path)
+    first = roots()
+    attempts = _attempt([BROKEN])
+
+    def attempt(root: Path) -> str:
+        if root == first:
+            return attempts(root)
+        attempts(root)
+        raise error
+
+    with pytest.raises(type(error)):
+        release_retry.with_release_retry(attempt, first, roots)
+    assert pauses == [release_retry.RELEASE_RETRY_PAUSES_S[0]]
+    assert [p for p in roots.made if p.exists()] == []
+
+
+def test_another_error_in_the_callers_root_leaves_it_to_the_caller(
+    tmp_path: Path, pauses: list[float]
+) -> None:
+    roots = _Roots(tmp_path)
+    first = roots()
+
+    def attempt(root: Path) -> str:
+        raise OSError("disk full")
+
+    with pytest.raises(OSError, match="disk full"):
+        release_retry.with_release_retry(attempt, first, roots)
+    assert first.exists()
+
+
 @pytest.mark.parametrize(
     ("message", "broken"),
     [

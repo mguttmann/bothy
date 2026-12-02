@@ -200,7 +200,13 @@ def ensure(root: Path, systems: list[str]) -> int:
     if not (root / ".dart_tool" / "package_config.json").is_file():
         # shutil.which finds flutter.bat on Windows, which a bare name does not run.
         flutter = shutil.which("flutter") or "flutter"
-        got = subprocess.run([flutter, "pub", "get", "--enforce-lockfile"], cwd=root, check=False)
+        try:
+            got = subprocess.run(
+                [flutter, "pub", "get", "--enforce-lockfile"], cwd=root, check=False
+            )
+        except OSError as exc:
+            print(f"native_assets: flutter pub get failed ({exc})", file=sys.stderr)
+            return 1
         if got.returncode != 0:
             print(f"native_assets: flutter pub get failed ({got.returncode})", file=sys.stderr)
             return 1

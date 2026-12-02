@@ -141,7 +141,9 @@ Future<void> _shareNewestPhoto(PatrolIntegrationTester $) async {
   // maybe without photos on screen: a Library tab in some versions; on iOS 18 one scrolling view
   // (with the "Library" element all_photos_grid) that opens scrolled down to the collections,
   // below the grid, so the walk swipes it down towards the grid. The viewer may show the photo
-  // without its bars, so without the Share button; a tap in its middle shows them.
+  // without its bars, so without the Share button; a tap in its middle shows them. A tip of
+  // Photos (TipView, "Sort by Recents") may cover the library in a popover; its Close button is
+  // tapped first.
   //
   // Each round takes one snapshot of the tree Photos shows and tells PhotosWalk what it saw
   // (photos_walk.dart: readPhotosView, then when to tap a photo or the viewer, and that a walk
@@ -175,6 +177,8 @@ Future<void> _shareNewestPhoto(PatrolIntegrationTester $) async {
           case PhotosStep.tapShare:
             await ios.tapAt(view.share!, appId: photosApp);
             done = true;
+          case PhotosStep.closeTip:
+            await ios.tapAt(view.tipClose!, appId: photosApp);
           case PhotosStep.tapPhoto:
             await ios.tapAt(view.newest!, appId: photosApp);
           case PhotosStep.showBars:
