@@ -1653,6 +1653,7 @@ class ServerPlatform(BasePlatformAdapter):
         if moved and thread is not None and _compression_tip(str(recorded)) == session_id:
             self._sessions[thread] = session_id
             recorded = session_id
+            self._post(self._persist_session, thread)
         if thread is None or not session_id or recorded != session_id:
             _LOG.info("thread %s: computer tool refused code=not_own_session", thread)
             return computer.NOT_OWNER_RUN

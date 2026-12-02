@@ -216,3 +216,14 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - The switch of the thread's Hermes session by a compression in the middle of a turn
       (`_compression_tip` in `platform.py`) is run against the pinned Hermes only as the API
       probe of `tests/fake_hermes/test_computer_use.py`, not with a real compression.
+    - `ServerPlatform.computer_tool` (platform, thread, `session_id`, compression tip) has no test
+      in the repo; the red team's probe with stubbed Hermes modules showed every refusal and the
+      compression case (2026-12-02). A Fake-Hermes test with a subagent and a second thread would
+      hold it.
+    - Hermes' fallback paths may write a raw tool result with its image: the gateway transcript
+      write when the agent did not persist (`gateway/run_turn_persistence.py`) and the spool of a
+      broken session database (`gateway/shutdown_flush.py`); the adapter removes nothing there.
+    - The sweep of left request folders runs only with `hermes_adapter.computer_use` on; folders a
+      crash left stay when the key is switched off afterwards (their attach tokens are single use
+      and short-lived).
+    - ADR 0079 (consequences) still names the Hermes adapter as a later ticket; the ADR is history.

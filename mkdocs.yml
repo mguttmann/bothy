@@ -582,3 +582,4 @@ nav:
           - "CU-05: MCP server bothy-computer-mcp": briefs/CU-05-computer-mcp-server.md
           - "CU-06: Runner integration and end to end": briefs/CU-06-runner-computer-use.md
           - "CU-07: Clients: status, stop and desktops": briefs/CU-07-computer-use-clients.md
+          - "CU-09: Computer use in Hermes runs (express draft)": briefs/CU-09-hermes-computer-use.md

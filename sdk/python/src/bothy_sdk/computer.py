@@ -196,6 +196,8 @@ def _write_private(path: Path, text: str, *, atomic: bool = False) -> None:
         try:
             with os.fdopen(fd, "wb") as file:
                 file.write(raw)
+                file.flush()
+                os.fsync(file.fileno())
             Path(tmp).replace(path)
         except BaseException:
             with contextlib.suppress(OSError):
