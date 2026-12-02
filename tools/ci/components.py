@@ -256,8 +256,9 @@ COMPONENT_TEST_JOBS: dict[str, tuple[str, ...]] = {
     # own services/server/) and every change of the API contract run them.
     "test-adapters-e2e": ("sdk-python", "plugins"),
 }
-# The platform jobs of the desktop hosts; apps-ios runs the iOS simulator entries on macOS (PL/44).
-DESKTOP_JOBS = ("apps-macos", "apps-ios", "apps-windows")
+# The platform jobs of the desktop hosts; apps-ios runs the iOS simulator entries on macOS (PL/44),
+# apps-ios-minimum the entries of the oldest iOS version the app supports (V3-86).
+DESKTOP_JOBS = ("apps-macos", "apps-ios", "apps-ios-minimum", "apps-windows")
 # The emulator jobs run only while the repository is public (docs/DECISIONS.md D-M5-01-5).
 ANDROID_JOBS = ("apps-android-26", "apps-android-36")
 POSTGRES_IMAGE_JOBS = ("postgres-image-amd64", "postgres-image-arm64")
@@ -387,13 +388,13 @@ STAGES = ("full", "pr", "queue")
 NATIVE_FOLDER_JOBS: dict[str, tuple[str, ...]] = {
     "windows": ("apps-windows",),
     "macos": ("apps-macos",),
-    "ios": ("apps-ios", "apps-macos"),
-    "darwin": ("apps-macos", "apps-ios"),
+    "ios": ("apps-ios", "apps-ios-minimum", "apps-macos"),
+    "darwin": ("apps-macos", "apps-ios", "apps-ios-minimum"),
     "android": (*ANDROID_JOBS, "test-apps"),
 }
 # One desktop and one mobile platform job for a Dart change in the stage `pr`: in a public
 # repository neither needs a macOS runner, of which GitHub gives few; the mobile one is iOS while
-# the repository is private (no Android emulator jobs then). The merge queue runs all five.
+# the repository is private (no Android emulator jobs then). The merge queue runs all six.
 SMOKE_DESKTOP_JOB = "apps-windows"
 SMOKE_MOBILE_JOB = "apps-android-36"
 SMOKE_MOBILE_JOB_PRIVATE = "apps-ios"

@@ -18,9 +18,12 @@ device or a run in which no Android command ran fails (R-QA-02: a missing precon
 error, never a skip), so the emulator jobs cannot pass without a test. The system `ios`
 (the iOS simulator) is no host either: its commands need a macOS host with Xcode and run with
 `--system ios`, or on a Mac without `--system` after the `macos` ones; `--system macos` skips them
-(PL/44). The CI jobs `apps-macos` (`--system macos`), `apps-ios` (`--system ios`, both macos-15),
-`apps-windows` (windows-2025) and `apps-android` (ubuntu-24.04 with an emulator) call it; it is not
-part of `make gates`, because it needs a desktop session or a device.
+(PL/44). The system `ios-minimum` holds the commands for the simulator of the oldest iOS version
+the app supports; they run only with `--system ios-minimum` on a macOS host, never otherwise,
+because that runtime must be installed first (plan row V3-86). The CI jobs `apps-macos`
+(`--system macos`), `apps-ios` (`--system ios`), `apps-ios-minimum` (`--system ios-minimum`, all
+three macos-15), `apps-windows` (windows-2025) and `apps-android` (ubuntu-24.04 with an emulator)
+call it; it is not part of `make gates`, because it needs a desktop session or a device.
 
 Before the first command, the SQLite libraries of the system that the build hook of `sqlite3` would
 download without a check go into the hook's cache (tools/ci/native_assets.py,
@@ -46,7 +49,7 @@ ANDROID_LOG_LINES lines and the last ADB_SERVER_LOG_LINES lines of the adb serve
 command `ANDROID_START_ATTEMPTS` times, because the adb connection to the emulator drops now and
 then while the app starts (FAPS/1). A failed test never runs again.
 
-Usage: apps_platform.py [--root <repository>] [--system macos|windows|android|ios]
+Usage: apps_platform.py [--root <repository>] [--system macos|windows|android|ios|ios-minimum]
 Exit 0 when every command that was to run passed (or nothing was to run), 1 when one failed or
 the Android target is ambiguous, 2 when a `platform-tests.json` is invalid.
 """
@@ -71,11 +74,15 @@ from typing import Any
 
 import native_assets
 
-SYSTEMS = ("macos", "windows", "android", "ios")
-# Systems that are a host; `android` runs on any host with one attached device, `ios` on macOS.
+SYSTEMS = ("macos", "windows", "android", "ios", "ios-minimum")
+# Systems that are a host; `android` runs on any host with one attached device, `ios` and
+# `ios-minimum` on macOS.
 HOSTS = ("macos", "windows")
 ANDROID = "android"
 IOS = "ios"
+# The entries that run on the simulator of the minimum iOS version (V3-86): only with
+# `--system ios-minimum`, in the job apps-ios-minimum, which installs that runtime first.
+IOS_MINIMUM = "ios-minimum"
 _PLATFORMS = {"darwin": "macos", "win32": "windows"}
 
 
@@ -472,6 +479,38 @@ def _members(root: Path) -> list[Path]:
     return sorted(f for f in files if (f.parent / "pubspec.yaml").is_file())
 
 
+def _simulators(
+    name: str,
+    folder: Path,
+    tests: dict[str, list[list[str]]],
+    system: str,
+    explicit: bool,
+    root: Path,
+) -> bool | None:
+    """Run the iOS simulator entries a run of `system` takes; None when one failed.
+
+    Returns whether an `ios-minimum` command ran. `ios` runs with `--system ios` or on a Mac
+    without `--system`; `ios-minimum` only with `--system ios-minimum` (V3-86).
+    """
+    host = host_system()
+    if IOS in tests:
+        if system != IOS and (explicit or host != "macos"):
+            if system == "macos":
+                print(f"SKIP apps-platform {name} {IOS}: own job (--system ios)")
+        elif host != "macos":
+            print(f"SKIP apps-platform {name} {IOS}: needs a macOS host")
+        elif not _run(name, folder, IOS, tests[IOS], root):
+            return None
+    if IOS_MINIMUM not in tests or system != IOS_MINIMUM:
+        return False
+    if host != "macos":
+        print(f"SKIP apps-platform {name} {IOS_MINIMUM}: needs a macOS host")
+        return False
+    if not _run(name, folder, IOS_MINIMUM, tests[IOS_MINIMUM], root):
+        return None
+    return bool(tests[IOS_MINIMUM])
+
+
 def main(argv: list[str] | None = None) -> int:
     """Command line entry point; see the module documentation."""
     parser = argparse.ArgumentParser(description="Run the platform tests of the host system.")
@@ -497,11 +536,14 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     # The libraries the sqlite3 build hook would download unchecked (RED-RUNS-2026-12-01/7).
     if native_assets.locked(args.root):
-        target = system if system in native_assets.SYSTEMS else native_assets.host_system()
+        target = IOS if system == IOS_MINIMUM else system
+        if target not in native_assets.SYSTEMS:
+            target = native_assets.host_system()
         if native_assets.ensure(args.root, [target]) != 0:
             return 1
     devices: int | None = None
     android_ran = False
+    minimum_ran = False
     for name, folder, tests in plans:
         for other in (s for s in HOSTS if s in tests and s != system):
             print(f"SKIP apps-platform {name} {other}: other host")
@@ -509,15 +551,11 @@ def main(argv: list[str] | None = None) -> int:
             name, folder, system, tests.get(system, []) if system in HOSTS else [], args.root
         ):
             return 1
-        if IOS in tests:
-            if system != IOS and (args.system is not None or host != "macos"):
-                if system == "macos":
-                    print(f"SKIP apps-platform {name} {IOS}: own job (--system ios)")
-            elif host != "macos":
-                print(f"SKIP apps-platform {name} {IOS}: needs a macOS host")
-            elif not _run(name, folder, IOS, tests[IOS], args.root):
-                return 1
-        if ANDROID not in tests or system == IOS:
+        simulators = _simulators(name, folder, tests, system, args.system is not None, args.root)
+        if simulators is None:
+            return 1
+        minimum_ran = minimum_ran or simulators
+        if ANDROID not in tests or system in (IOS, IOS_MINIMUM):
             continue
         if devices is None:
             devices = android_devices()
@@ -538,6 +576,9 @@ def main(argv: list[str] | None = None) -> int:
             android_ran = android_ran or bool(tests[ANDROID])
     if system == ANDROID and not android_ran:
         print("apps-platform android: no Android command ran", file=sys.stderr)
+        return 1
+    if system == IOS_MINIMUM and host == "macos" and not minimum_ran:
+        print(f"apps-platform {IOS_MINIMUM}: no command ran", file=sys.stderr)
         return 1
     return 0
 

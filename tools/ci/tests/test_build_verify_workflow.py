@@ -28,6 +28,7 @@ PLATFORM_JOBS = (
     "console-e2e",
     "apps-macos",
     "apps-ios",
+    "apps-ios-minimum",
     "apps-windows",
     "apps-android-26",
     "apps-android-36",

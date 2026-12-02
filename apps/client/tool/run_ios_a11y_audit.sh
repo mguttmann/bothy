@@ -3,7 +3,7 @@
 #
 # Runs the accessibility audit of Xcode on the phone screens (brief M5-10 Design note 3;
 # platform-tests.json): builds the app with the audit entry
-# integration_test/a11y_audit/audit_app.dart for the first available iPhone simulator and runs
+# integration_test/a11y_audit/audit_app.dart for the named simulator of tools/ci/ios_simulator.sh and runs
 # the UI tests ios/RunnerUITests/AccessibilityAuditTests.swift, which start that build once per
 # screen and call `performAccessibilityAudit`. A simulator this script booted is shut down
 # again by its UDID. Without Xcode there is no simulator: the script prints a SKIP line and
@@ -16,11 +16,7 @@ if ! xcrun --find simctl >/dev/null 2>&1 || ! xcrun --find xcodebuild >/dev/null
   [ -z "${CI:-}" ] || exit 1
   exit 0
 fi
-udid=$(xcrun simctl list devices available | sed -n 's/^ *iPhone[^(]*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
-if [ -z "$udid" ]; then
-  echo "client ios-a11y-audit: no available iPhone simulator (xcrun simctl list devices available)" >&2
-  exit 1
-fi
+udid=$(sh ../../tools/ci/ios_simulator.sh "client ios-a11y-audit") || exit 1
 booted=0
 if ! xcrun simctl list devices | grep "$udid" | grep -q "(Booted)"; then
   xcrun simctl boot "$udid"

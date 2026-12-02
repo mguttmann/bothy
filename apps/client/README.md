@@ -266,9 +266,12 @@ Tests: the widget and golden tests of `test/phone/` and `test/goldens/phone/` ru
 (text scale 2 without overflow, the iOS tap target guideline, the privacy cover, the live box and
 the cards, the onboarding rules). The integration tests of `integration_test/phone/` run alone in
 the Flutter tester (`flutter test integration_test/phone/<file> -d flutter-tester`) and, through
-`tool/run_ios_integration_tests.sh` in the `ios` entry of `platform-tests.json`, on the first available iPhone
-simulator in one build (`integration_test/phone_suite_test.dart`); without Xcode the script
-prints its SKIP line. The simulator keeps no protection class, so the attribute of the database
+`tool/run_ios_integration_tests.sh` in the `ios` entry of `platform-tests.json`, on the named
+simulator of `tools/ci/ios_simulator.sh` (`IOS_SIMULATOR_DEVICE` on `IOS_SIMULATOR_RUNTIME`) in
+one build (`integration_test/phone_suite_test.dart`); without Xcode the script prints its SKIP
+line. The `ios-minimum` entry runs the same suite on iOS 15.0, the deployment target (CI job
+`apps-ios-minimum`), and checks every Mach-O file of that build against it
+(`tools/ci/check_min_os.py`); the `macos` entry checks the macOS build against 12.0. The simulator keeps no protection class, so the attribute of the database
 file is read back only on a device.
 
 ## App lock

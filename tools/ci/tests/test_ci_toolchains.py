@@ -31,7 +31,14 @@ GO_VERSION_FILE = (
 FLUTTER_IF = "hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''"
 # The root pubspec.yaml of the workspace carries the pin (docs/DECISIONS.md D-M4-01-1).
 FLUTTER_VERSION_FILE = "pubspec.yaml"
-APPS_JOBS = ("apps-macos", "apps-ios", "apps-windows", "apps-android-26", "apps-android-36")
+APPS_JOBS = (
+    "apps-macos",
+    "apps-ios",
+    "apps-ios-minimum",
+    "apps-windows",
+    "apps-android-26",
+    "apps-android-36",
+)
 # The JVM tests of the Android core run in `make test` (brief M5-01): gates installs a JDK and
 # the Android SDK when a Gradle project of a member is tracked.
 ANDROID_IF = "hashFiles('packages/*/android/gradlew') != ''"
@@ -117,6 +124,7 @@ def test_flutter_covers_every_dart_package(job: str) -> None:
         (WORKFLOW, "sonar"),
         (WORKFLOW, "apps-macos"),
         (WORKFLOW, "apps-ios"),
+        (WORKFLOW, "apps-ios-minimum"),
         (DOCS_WORKFLOW, "build"),
     ],
 )
@@ -398,7 +406,7 @@ def test_flutter_pin_step_fails_without_a_pin(tmp_path: Path) -> None:
 SWIFTPM_CACHE = "~/Library/Caches/org.swift.swiftpm"
 
 
-@pytest.mark.parametrize("job", ["apps-macos", "apps-ios"])
+@pytest.mark.parametrize("job", ["apps-macos", "apps-ios", "apps-ios-minimum"])
 def test_mac_app_jobs_restore_the_swiftpm_cache(job: str) -> None:
     steps = _steps(job)
     caches = [
@@ -443,3 +451,240 @@ def test_bootstrap_requires_the_highest_node_of_every_package() -> None:
             assert int(version) >= highest[0], (
                 f"{workflow.name}: node-version {version} is below {highest}"
             )
+
+
+# ---- Pinned Xcode, named simulators and the minimum platforms (plan row V3-86) -----------------
+WORKFLOWS = REPO / ".github" / "workflows"
+TOOLCHAIN_DOC = REPO / "docs" / "quality" / "toolchain.md"
+RUNTIMES_SECTION = "Supported runtimes and minimum platforms"
+XCODE_DIR = re.compile(
+    r"/Applications/Xcode_(?P<version>\d+\.\d+(?:\.\d+)?)\.app/Contents/Developer"
+)
+SIMULATOR_HELPER = REPO / "tools" / "ci" / "ios_simulator.sh"
+# The Apple code of the client app: the Xcode projects and configurations of its runners and
+# extensions, and the Swift packages it links (ClientKit, the device_key plugin and its core).
+APPLE_PACKAGES = (
+    "apps/client/ios/ClientKit/Package.swift",
+    "packages/device_key/darwin/device_key/Package.swift",
+    "packages/device_key/darwin/device_key/DeviceKeyCore/Package.swift",
+)
+
+
+def _macos_jobs() -> list[tuple[str, str, dict[str, Any]]]:
+    """Every job of every workflow that runs on a macOS runner, also as one leg of a matrix."""
+    found = []
+    for workflow in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in _jobs(workflow).items():
+            runner = f"{job.get('runs-on', '')} {json.dumps(job.get('strategy', {}))}"
+            if "macos" in runner:
+                found.append((workflow.name, name, job))
+    return found
+
+
+def _pinned_xcode() -> str:
+    """The one Xcode version of the DEVELOPER_DIR of the macOS jobs."""
+    versions = set()
+    for _, _, job in _macos_jobs():
+        match = XCODE_DIR.fullmatch(str((job.get("env") or {}).get("DEVELOPER_DIR", "")))
+        if match:
+            versions.add(match.group("version"))
+    assert len(versions) == 1, f"one Xcode for the repository, found {sorted(versions)}"
+    return versions.pop()
+
+
+def test_the_macos_jobs_are_found() -> None:
+    names = {(w, j) for w, j, _ in _macos_jobs()}
+    for expected in [
+        ("ci.yml", "apps-macos"),
+        ("ci.yml", "apps-ios"),
+        ("ci.yml", "apps-ios-minimum"),
+        ("ci.yml", "mobile-trial-ios"),
+        ("release.yml", "build-apple"),
+        ("host-platform.yml", "platform"),
+        ("e2e-desktop.yml", "build"),
+    ]:
+        assert expected in names, expected
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job", "spec"), _macos_jobs(), ids=lambda v: v if isinstance(v, str) else ""
+)
+def test_every_macos_job_selects_the_pinned_xcode(
+    workflow: str, job: str, spec: dict[str, Any]
+) -> None:
+    """The runner image's default Xcode changes with the image; DEVELOPER_DIR names one (V3-86).
+
+    The job-level variable reaches every step, `xcrun` and `xcodebuild` included; no step may
+    choose another Xcode.
+    """
+    developer_dir = str((spec.get("env") or {}).get("DEVELOPER_DIR", ""))
+    assert XCODE_DIR.fullmatch(developer_dir), f"{workflow} {job}: no pinned DEVELOPER_DIR"
+    assert XCODE_DIR.fullmatch(developer_dir).group("version") == _pinned_xcode()  # type: ignore[union-attr]
+    for step in spec.get("steps", []):
+        assert "DEVELOPER_DIR" not in (step.get("env") or {}), f"{workflow} {job}: {step}"
+        assert "xcode-select -s" not in str(step.get("run", ""))
+        assert "xcode-select --switch" not in str(step.get("run", ""))
+        assert "setup-xcode" not in str(step.get("uses", ""))
+
+
+def _simulator(job: str) -> tuple[str, str]:
+    env = _jobs()[job].get("env") or {}
+    return env.get("IOS_SIMULATOR_DEVICE", ""), env.get("IOS_SIMULATOR_RUNTIME", "")
+
+
+def _helper_defaults() -> tuple[str, str]:
+    text = SIMULATOR_HELPER.read_text(encoding="utf-8")
+    device = re.search(r"^device=\$\{IOS_SIMULATOR_DEVICE:-(.+)\}$", text, re.MULTILINE)
+    runtime = re.search(r"^runtime=\$\{IOS_SIMULATOR_RUNTIME:-(.+)\}$", text, re.MULTILINE)
+    assert device, "tools/ci/ios_simulator.sh has no default device"
+    assert runtime, "tools/ci/ios_simulator.sh has no default runtime"
+    return device.group(1), runtime.group(1)
+
+
+def test_the_ios_jobs_name_their_simulator() -> None:
+    """apps-ios runs on the named simulator of the pinned Xcode, the helper's default (V3-86)."""
+    device, runtime = _simulator("apps-ios")
+    assert (device, runtime) == _helper_defaults()
+    assert re.fullmatch(r"iPhone [\w ()-]+", device), device
+    assert re.fullmatch(r"iOS \d+\.\d+", runtime), runtime
+    for _, name, spec in _macos_jobs():
+        env = spec.get("env") or {}
+        if "IOS_SIMULATOR_DEVICE" in env or "IOS_SIMULATOR_RUNTIME" in env:
+            assert name in ("apps-ios", "apps-ios-minimum"), name
+
+
+def _deployment_targets(setting: str, swift: str, folder: str) -> dict[str, str]:
+    found: dict[str, str] = {}
+    pattern = re.compile(rf"^\s*{setting} = ([0-9.]+);?\s*$", re.MULTILINE)
+    for rel in _tracked(f"{folder}/*.pbxproj", f"{folder}/*.xcconfig"):
+        for value in pattern.findall((REPO / rel).read_text(encoding="utf-8")):
+            found[f"{rel}: {value}"] = value
+    for rel in APPLE_PACKAGES:
+        text = (REPO / rel).read_text(encoding="utf-8")
+        match = re.search(rf"\.{swift}\((?:\.v(\d+)|\"([0-9.]+)\")\)", text)
+        assert match, f"{rel}: no {swift} platform"
+        value = match.group(2) or f"{match.group(1)}.0"
+        found[f"{rel}: {value}"] = value
+    assert len(found) > len(APPLE_PACKAGES), found
+    assert len(set(found.values())) == 1, f"{setting} differs: {sorted(found)}"
+    return found
+
+
+def _ios_minimum() -> str:
+    return next(
+        iter(_deployment_targets("IPHONEOS_DEPLOYMENT_TARGET", "iOS", "apps/client/ios").values())
+    )
+
+
+def _macos_minimum() -> str:
+    return next(
+        iter(_deployment_targets("MACOSX_DEPLOYMENT_TARGET", "macOS", "apps/client/macos").values())
+    )
+
+
+def test_apps_ios_minimum_runs_on_the_deployment_target() -> None:
+    """The job installs the runtime of the iOS deployment target, then runs its entries."""
+    spec = _jobs()["apps-ios-minimum"]
+    assert spec["name"] == "apps (iOS minimum)"
+    assert spec["runs-on"] == "macos-15"
+    assert spec["needs"] == "plan"
+    assert spec["permissions"] == {"contents": "read"}
+    assert spec["if"] == "contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-ios-minimum ')"
+    device, runtime = _simulator("apps-ios-minimum")
+    assert runtime == f"iOS {_ios_minimum()}"
+    assert device
+    assert (device, runtime) != _simulator("apps-ios")
+    steps = spec["steps"]
+    install = next(
+        i for i, s in enumerate(steps) if "tools/ci/ios_runtime.py" in str(s.get("run", ""))
+    )
+    assert steps[install]["run"] == (
+        "uv run --project tools --locked --quiet python tools/ci/ios_runtime.py"
+        ' --runtime "$IOS_SIMULATOR_RUNTIME" --device "$IOS_SIMULATOR_DEVICE"'
+    )
+    platform = next(i for i, s in enumerate(steps) if "apps_platform.py" in str(s.get("run", "")))
+    assert install < platform
+    assert steps[platform]["run"] == (
+        "uv run --project tools --locked --quiet python tools/ci/apps_platform.py"
+        " --system ios-minimum"
+    )
+
+
+def test_the_built_apps_are_checked_against_the_deployment_targets() -> None:
+    """check_min_os.py runs on the macOS build and on the build of the minimum iOS job (V3-86)."""
+    tests = json.loads(
+        (REPO / "apps" / "client" / "platform-tests.json").read_text(encoding="utf-8")
+    )
+    for system, platform, minimum in (
+        ("macos", "macos", _macos_minimum()),
+        ("ios-minimum", "ios", _ios_minimum()),
+    ):
+        checks = [c for c in tests[system] if "../../tools/ci/check_min_os.py" in c]
+        assert len(checks) == 1, system
+        [check] = checks
+        assert check[check.index("--platform") + 1] == platform
+        assert check[check.index("--minimum") + 1] == minimum
+        # After the builds: the last command of its system.
+        assert tests[system][-1] == check, system
+
+
+_TABLE_ROW = re.compile(r"^\| (?P<name>[^|`]+?) \| `(?P<value>[^`]+)` \|", re.MULTILINE)
+
+
+def _runtime_table() -> dict[str, str]:
+    text = TOOLCHAIN_DOC.read_text(encoding="utf-8")
+    assert f"## {RUNTIMES_SECTION}\n" in text
+    part = text.split(f"## {RUNTIMES_SECTION}\n", 1)[1].split("\n## ", 1)[0]
+    return {m.group("name"): m.group("value") for m in _TABLE_ROW.finditer(part)}
+
+
+def _one(values: list[str], what: str) -> str:
+    assert values, f"no {what}"
+    assert len(set(values)) == 1, f"{what} differs: {sorted(set(values))}"
+    return values[0]
+
+
+def _expected_runtimes() -> dict[str, str]:
+    text = {w.name: w.read_text(encoding="utf-8") for w in sorted(WORKFLOWS.glob("*.yml"))}
+    node = _one([v for t in text.values() for v in re.findall(r'node-version: "(\d+)"', t)], "Node")
+    jdk = _one([v for t in text.values() for v in re.findall(r'java-version: "(\d+)"', t)], "JDK")
+    gradle = [REPO / p for p in _tracked("apps/*build.gradle.kts", "packages/*build.gradle.kts")]
+    min_sdk = _one(
+        [v for p in gradle for v in re.findall(r"^\s*minSdk = (\d+)$", p.read_text("utf-8"), re.M)],
+        "minSdk",
+    )
+    levels = sorted(
+        int(s["with"]["api-level"])
+        for name, spec in _jobs().items()
+        if name.startswith("apps-android-")
+        for s in spec["steps"]
+        if _uses(s, "reactivecircus/android-emulator-runner")
+    )
+    client = (REPO / "apps/client/ios/ClientKit/Package.swift").read_text(encoding="utf-8")
+    modes = re.search(r"swiftLanguageModes: \[\.v(\d+)\]", client)
+    assert modes, "ClientKit names no Swift language mode"
+    tested_device, tested_runtime = _simulator("apps-ios")
+    minimum_device, minimum_runtime = _simulator("apps-ios-minimum")
+    return {
+        "Xcode": _pinned_xcode(),
+        "iOS deployment target": _ios_minimum(),
+        "iOS simulator of the tests": f"{tested_device} on {tested_runtime}",
+        "iOS simulator of the minimum": f"{minimum_device} on {minimum_runtime}",
+        "macOS deployment target": _macos_minimum(),
+        "macOS of the tests": _jobs()["apps-macos"]["runs-on"],
+        "Android minSdk": min_sdk,
+        "Android API levels of the tests": ", ".join(str(level) for level in levels),
+        "Node major version": node,
+        "JDK major version (Temurin)": jdk,
+        "Go": _directive("services/server/go.mod", "toolchain").removeprefix("go"),
+        "Flutter": str(_pubspec("pubspec.yaml")["environment"]["flutter"]),
+        "Swift language mode of ClientKit": modes.group(1),
+    }
+
+
+def test_the_runtime_table_names_the_pins() -> None:
+    """docs/quality/toolchain.md names each supported runtime as the workflows and projects pin it.
+
+    A row that differs from its source, a missing row and a row without a source fail (V3-86).
+    """
+    assert _runtime_table() == _expected_runtimes()
