@@ -156,13 +156,17 @@ def test_a_package_without_apples_signature_is_not_installed(
     assert fake.ran("hdiutil", "detach")
 
 
-def test_a_download_of_another_size_is_not_installed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_download_of_another_size_than_the_index_names_is_checked_by_its_signature(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Apple's index names a size that is not the served file's (CI run 46780713891); the
+    # signature decides.
     fake = Fake(installed=False, image=IMAGE + b"x")
-    assert _main(tmp_path, monkeypatch, fake) == 1
-    assert "11 bytes downloaded, the index names 10" in capsys.readouterr().err
-    assert not fake.ran("hdiutil")
+    assert _main(tmp_path, monkeypatch, fake) == 0
+    assert fake.ran("pkgutil", "--check-signature")
+    unsigned = Fake(installed=False, image=IMAGE + b"x", signed=False)
+    assert _main(tmp_path, monkeypatch, unsigned) == 1
+    assert not unsigned.ran("sudo")
 
 
 @pytest.mark.parametrize(

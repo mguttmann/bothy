@@ -10,8 +10,10 @@ creating that device when it is missing, so tools/ci/ios_simulator.sh finds it b
 1. `xcrun simctl list runtimes -j`: an available runtime of that name needs nothing else.
 2. Otherwise the runtime comes from Apple's index of simulator downloads (INDEX_URL, the one Xcode
    reads): the entry `<runtime> Simulator` of the iOS platform, from DOWNLOAD_HOST only. Its size
-   must fit the free disk space (with room for the installed runtime), the download must have
-   exactly the size the index names, and a runtime of the old `package` form is installed only
+   must fit the free disk space (with room for the installed runtime). The index's `fileSize`
+   is not the exact size of the file Apple serves (iOS 15.0: 5320553831 named, 5304795932
+   served, CI run 46780713891), so the download is not compared with it: curl fails a transfer
+   shorter than its Content-Length, and a runtime of the old `package` form is installed only
    when `pkgutil --check-signature` reports Apple's signature, into RUNTIMES_DIR (with
    `sudo installer`; the runner has sudo without a password); a `diskImage` goes to
    `xcrun simctl runtime add`. The download is removed afterwards.
@@ -177,10 +179,6 @@ def install(name: str, download_dir: Path) -> None:
             file=sys.stderr,
         )
         _curl(str(entry["source"]), image)
-        if image.stat().st_size != size:
-            raise InstallError(
-                f"{name}: {image.stat().st_size} bytes downloaded, the index names {size}"
-            )
         if entry["contentType"] == "package":
             _install_package(image, folder, name)
         else:
