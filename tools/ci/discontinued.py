@@ -144,7 +144,7 @@ def http_fetch(ecosystem: str, name: str, version: str) -> dict[str, Any]:
     request = urllib.request.Request(  # noqa: S310
         url, headers={"Accept": "application/json", "User-Agent": USER_AGENT}
     )
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310  # nosec B310
         return _document(json.loads(response.read()))
 
 
