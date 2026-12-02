@@ -3,14 +3,6 @@
 package com.example.client
 
 import androidx.test.runner.AndroidJUnit4
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.FileNotFoundException
-import java.io.InputStream
-import java.nio.file.Files
-import java.security.MessageDigest
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +20,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 /**
  * The share receiver of the Android runner (brief M5-06 Design note 6): the copies into the
@@ -97,10 +97,10 @@ class ShareReceiverTest {
             ShareRequest(
                 text = "Look, Sam",
                 streams =
-                    listOf(
-                        SharedStream("content://photos.example.com/a", "image/*"),
-                        SharedStream("content://photos.example.com/b", "image/*"),
-                    ),
+                listOf(
+                    SharedStream("content://photos.example.com/a", "image/*"),
+                    SharedStream("content://photos.example.com/b", "image/*"),
+                ),
             ),
         )
         val share = receiver.takePendingShare()!!
@@ -136,13 +136,13 @@ class ShareReceiverTest {
             ShareRequest(
                 text = null,
                 streams =
-                    listOf(
-                        SharedStream("content://files.example.com/tool", "*/*"),
-                        // No type from the resolver and only a wildcard from the intent.
-                        SharedStream("content://files.example.com/raw", "*/*"),
-                        SharedStream("file:///data/data/com.example.chat/shared_prefs/secrets.xml", "text/plain"),
-                        SharedStream("content://files.example.com/ok", "*/*"),
-                    ),
+                listOf(
+                    SharedStream("content://files.example.com/tool", "*/*"),
+                    // No type from the resolver and only a wildcard from the intent.
+                    SharedStream("content://files.example.com/raw", "*/*"),
+                    SharedStream("file:///data/data/com.example.chat/shared_prefs/secrets.xml", "text/plain"),
+                    SharedStream("content://files.example.com/ok", "*/*"),
+                ),
             ),
         )
         val share = receiver.takePendingShare()!!
@@ -166,11 +166,11 @@ class ShareReceiverTest {
             ShareRequest(
                 text = null,
                 streams =
-                    listOf(
-                        SharedStream("content://com.example.chat.files/databases/app.db", "application/pdf"),
-                        SharedStream("content://missing.example.com/1", "application/pdf"),
-                        SharedStream("content://docs.example.com/2", "application/pdf"),
-                    ),
+                listOf(
+                    SharedStream("content://com.example.chat.files/databases/app.db", "application/pdf"),
+                    SharedStream("content://missing.example.com/1", "application/pdf"),
+                    SharedStream("content://docs.example.com/2", "application/pdf"),
+                ),
             ),
         )
         val share = receiver.takePendingShare()!!
@@ -190,10 +190,10 @@ class ShareReceiverTest {
             ShareRequest(
                 text = null,
                 streams =
-                    listOf(
-                        SharedStream("content://files.example.com/gone", "application/pdf"),
-                        SharedStream("content://files.example.com/broken", "application/pdf"),
-                    ),
+                listOf(
+                    SharedStream("content://files.example.com/gone", "application/pdf"),
+                    SharedStream("content://files.example.com/broken", "application/pdf"),
+                ),
             ),
         )
 
@@ -246,7 +246,10 @@ class ShareReceiverTest {
     fun theAppIsToldOnlyAfterItAskedOnce() = runBlocking {
         val receiver = receiver()
         var told = 0
-        val first = { told++; Unit }
+        val first = {
+            told++
+            Unit
+        }
         receiver.attach(first)
 
         // A share before the app asked: the app takes it when it starts.
@@ -258,7 +261,10 @@ class ShareReceiverTest {
         assertEquals(1, told)
 
         // A new engine has not asked yet; the late detach of the old one keeps the new one.
-        val second = { told += 10; Unit }
+        val second = {
+            told += 10
+            Unit
+        }
         receiver.attach(second)
         receiver.receive(ShareRequest(text = "again", streams = emptyList()))
         assertEquals(1, told)

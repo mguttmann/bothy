@@ -10,12 +10,12 @@ import android.os.Build
 import android.os.Parcelable
 import android.provider.OpenableColumns
 import android.util.Log
-import java.io.File
-import java.io.FileNotFoundException
-import java.io.InputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.InputStream
 
 /**
  * The Android side of sharing into the app (brief M5-06 Design note 6): reads a share intent

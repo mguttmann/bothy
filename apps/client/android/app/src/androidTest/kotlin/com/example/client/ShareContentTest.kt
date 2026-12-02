@@ -12,9 +12,6 @@ import android.os.Parcelable
 import android.provider.MediaStore
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
-import java.io.File
-import java.util.UUID
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -29,6 +26,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
  * The Android side of a share on the device (brief M5-06 Design note 6): reading the intent

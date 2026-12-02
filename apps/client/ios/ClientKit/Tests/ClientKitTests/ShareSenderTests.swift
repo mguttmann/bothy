@@ -164,6 +164,7 @@ private func millis(_ uuid: String) -> Int64? {
     let entry = try #require(world.inbox.entries().first)
     let folder = world.root.appendingPathComponent("ShareInbox").appendingPathComponent(entry.clientMsgID)
     let manifest = try Data(contentsOf: folder.appendingPathComponent("manifest.json"))
+    // swiftlint:disable:next optional_data_string_conversion - invalid bytes must still be searched
     let text = String(decoding: manifest, as: UTF8.self)
     for secret in [childAccess, childRefresh, "child_access", "child_refresh", "access_token", "refresh_token"] {
         #expect(!text.contains(secret))

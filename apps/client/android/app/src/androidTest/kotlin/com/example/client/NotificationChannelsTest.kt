@@ -5,8 +5,8 @@ package com.example.client
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.SystemClock
-import androidx.test.runner.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test

@@ -29,6 +29,7 @@ func markedElement(pid: pid_t, marker: String) -> AXUIElement? {
   guard let focused = attribute(app, kAXFocusedUIElementAttribute),
     CFGetTypeID(focused) == AXUIElementGetTypeID()
   else { return nil }
+  // swiftlint:disable:next force_cast - a CoreFoundation cast after the CFGetTypeID check above
   let element = focused as! AXUIElement
   guard attribute(element, kAXValueAttribute) as? String == marker else { return nil }
   return element

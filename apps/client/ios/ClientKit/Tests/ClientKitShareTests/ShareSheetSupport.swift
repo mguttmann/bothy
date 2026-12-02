@@ -180,6 +180,7 @@ func runMemoryProbe(_ file: URL, staging folder: URL) throws -> ProbeFigures {
     probe.waitUntilExit()
     guard probe.terminationStatus == 0 else { throw FixtureError.cannotWrite("probe exit \(probe.terminationStatus)") }
     var values: [String: String] = [:]
+    // swiftlint:disable:next optional_data_string_conversion - the probe prints ASCII key=value pairs
     for pair in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace) {
         let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
         if parts.count == 2 { values[parts[0]] = parts[1] }

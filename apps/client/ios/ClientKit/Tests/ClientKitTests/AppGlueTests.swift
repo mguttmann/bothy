@@ -54,6 +54,7 @@ private final class OtherDelegate: NSObject, UNUserNotificationCenterDelegate {}
 private func profile(_ entitlements: [String: Any]?) -> Data {
     var plist: [String: Any] = ["Name": "Example profile"]
     if let entitlements { plist["Entitlements"] = entitlements }
+    // swiftlint:disable:next force_try - a fixed dictionary of plist types always serializes
     let xml = try! PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
     // The plist sits inside a CMS envelope; binary bytes around it, as in a real profile.
     return Data([0x30, 0x82, 0x01, 0x00, 0xff]) + xml + Data([0x00, 0xa0, 0x82])

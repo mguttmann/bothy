@@ -26,8 +26,8 @@ private func base64URLDecode(_ text: String) -> Data? {
     return Data(base64Encoded: base)
 }
 
-/// The key of the vector: the P-256 generator point, private scalar 1.
-private let vectorKey = try! P256.Signing.PrivateKey(rawRepresentation: Data(repeating: 0, count: 31) + Data([1]))
+/// The key of the vector: the P-256 generator point, private scalar 1, a valid key.
+private let vectorKey = try! P256.Signing.PrivateKey(rawRepresentation: Data(repeating: 0, count: 31) + Data([1])) // swiftlint:disable:this force_try
 
 @Test func testProofMatchesDartProfile() throws {
     let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/dpop_vector.json")

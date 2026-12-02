@@ -76,9 +76,12 @@ private class StringObjectReader(private val text: String) {
             val c = text[at++]
             when {
                 c == '"' -> return out.toString()
+
                 c == '\\' -> out.append(escape() ?: return null)
+
                 // Control characters must be escaped inside a JSON string.
                 c < ' ' -> return null
+
                 else -> out.append(c)
             }
         }

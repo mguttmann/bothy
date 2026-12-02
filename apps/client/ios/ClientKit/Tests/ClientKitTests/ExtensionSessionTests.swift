@@ -76,6 +76,7 @@ private let shareAccount = SharedKeychain.account(instanceID: instanceID, name: 
     #expect(!world.secrets.reads.isEmpty)
     #expect(world.secrets.all.allSatisfy { $0 == shareAccount })
     for request in world.chat.requests {
+        // swiftlint:disable:next optional_data_string_conversion - invalid bytes must still be searched
         let text = "\(request.allHTTPHeaderFields ?? [:])\(String(decoding: request.httpBody ?? Data(), as: UTF8.self))"
         #expect(!text.contains("SECRET"))
     }

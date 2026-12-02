@@ -18,5 +18,6 @@ import org.junit.runner.RunWith
  */
 @RunWith(FlutterTestRunner::class)
 class PhoneSuiteTest {
-    @Rule @JvmField val rule = ActivityTestRule(MainActivity::class.java, true, false)
+    @Rule @JvmField
+    val rule = ActivityTestRule(MainActivity::class.java, true, false)
 }
