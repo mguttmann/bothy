@@ -120,9 +120,11 @@ func testSharedKeychainRealRoundTrip() throws {
     // per push.
     let first = NotificationEnvironment.production(bundle: .main).transport as AnyObject
     let second = NotificationEnvironment.production(bundle: .main).transport as AnyObject
-    // Erased before the macro: the Swift 6.2 compiler of the pinned Xcode crashes while it
-    // erases the Sendable class inside the expectation's closure (CI run 46789505671).
-    let shared = URLSessionTransport.shared as AnyObject
-    #expect(first === shared)
-    #expect(second === first)
+    // Compared before the macro: the Swift 6.2 compiler of the pinned Xcode crashes while it
+    // emits the expectation of an identity comparison of two `AnyObject` (CI runs 46789505671
+    // and 46797720120).
+    let sharesTheProcessTransport = first === URLSessionTransport.shared
+    let sharesOneTransport = second === first
+    #expect(sharesTheProcessTransport)
+    #expect(sharesOneTransport)
 }
