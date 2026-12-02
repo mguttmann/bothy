@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -95,3 +96,25 @@ async def test_a_run_operates_the_desktop_through_the_adapters_tools(world: Herm
         # The run left the adapter: its MCP server and request folder are gone.
         folder = rig.home / PLATFORM_KEY / "computer-requests" / str(triggered.run_id)
         await rig.until(lambda: not folder.exists(), "the removal of the request folder")
+
+
+def test_the_pinned_hermes_tells_the_compression_tip(world: HermesWorld, tmp_path: Path) -> None:
+    """The call that the adapter makes when a compression moved the session (27 10.6 item 2)."""
+    home = tmp_path / "h"
+    home.mkdir()
+    script = (
+        "import json\n"
+        "from persistence_assembly import open_persistence, profile_scope\n"
+        "with open_persistence(profile_scope()) as store:\n"
+        "    print(json.dumps(str(store.lineage.tip('20261202_000000_abcdef'))))\n"
+    )
+    out = subprocess.run(
+        [str(world.python), "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"HOME": str(tmp_path), "HERMES_HOME": str(home), "PATH": "/usr/bin:/bin"},
+    )
+    assert out.returncode == 0, out.stderr[-3000:]
+    # A session without a compression is its own tip.
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == "20261202_000000_abcdef"

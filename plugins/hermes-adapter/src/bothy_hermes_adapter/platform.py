@@ -239,6 +239,31 @@ def _stored_session(session_id: str, *, title_only: bool) -> tuple[bool, str | N
     return True, str(title) if title else None
 
 
+def _compression_tip(session_id: str) -> str | None:
+    """The live end of the compression chain of ``session_id`` (itself without a compression).
+
+    Hermes' context compression gives a turn's agent a new session ID in the middle of the turn
+    and fires no plugin hook for it; the chain follows compression only, never a subagent's
+    session (Hermes' ``lineage.tip`` of its storage interface).
+
+    Returns:
+        The tip, or ``None`` when the store cannot be read or this Hermes has no storage
+        interface (the caller refuses then).
+    """
+    try:
+        from persistence_assembly import (  # noqa: PLC0415 - only for a computer call
+            open_persistence,
+            profile_scope,
+        )
+
+        with open_persistence(profile_scope()) as store:
+            tip = store.lineage.tip(session_id)
+    except Exception as exc:  # unreadable: the call is refused (fail closed)
+        _LOG.info("session chain not readable: %s", type(exc).__name__)
+        return None
+    return str(tip) if tip else None
+
+
 def _clarify_timeout() -> int | None:
     """Seconds Hermes waits for a clarify answer; ``None`` without limit or when unreadable.
 
@@ -1621,7 +1646,14 @@ class ServerPlatform(BasePlatformAdapter):
             return computer.NOT_OWNER_RUN
         thread = _uuid_of(get_session_env(_THREAD_VAR, ""))
         session_id = str(kwargs.get("session_id") or "")
-        if thread is None or not session_id or self._sessions.get(thread) != session_id:
+        recorded = self._sessions.get(thread) if thread is not None else None
+        # A compression in the middle of the turn moves the thread's session on (no hook tells
+        # it); a subagent's session is never on that chain.
+        moved = recorded is not None and session_id not in ("", recorded)
+        if moved and thread is not None and _compression_tip(str(recorded)) == session_id:
+            self._sessions[thread] = session_id
+            recorded = session_id
+        if thread is None or not session_id or recorded != session_id:
             _LOG.info("thread %s: computer tool refused code=not_own_session", thread)
             return computer.NOT_OWNER_RUN
         bound = handler.computer_binding(thread)

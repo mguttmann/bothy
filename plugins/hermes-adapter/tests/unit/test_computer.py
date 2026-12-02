@@ -378,3 +378,28 @@ async def test_the_computer_toolset_raises_the_class_only_with_computer_use(
     keys = ComputerKeys(Path("/opt/bothy/bin/bothy-computer-mcp"), 30.0, 300.0)
     async with rig(tmp_path / "on", runtime=rt, computer=keys) as r:
         assert r.handler.actual_tool_class().value == "host"
+
+
+async def test_a_c1_that_does_not_answer_the_handshake_is_ended(tmp_path: Path) -> None:
+    closed: list[bool] = []
+
+    class _Silent:
+        def initialize(self, timeout: float) -> None:
+            raise computer.McpError("timeout")
+
+        def close(self) -> None:
+            closed.append(True)
+
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    tools = computer.ComputerTools(
+        ComputerKeys(Path("/opt/bothy/bin/bothy-computer-mcp"), 5.0, 5.0),
+        state,
+        "https://chat.example.com/api/v1",
+        asyncio.get_running_loop(),
+        starter=lambda command, env: _Silent(),  # type: ignore[arg-type,return-value]
+    )
+    run = uuid4()
+    assert await _call(tools, run, _Client({}), "env") == computer.HOST_OFFLINE
+    assert closed == [True]
+    assert not (state / "computer-requests" / str(run)).exists()

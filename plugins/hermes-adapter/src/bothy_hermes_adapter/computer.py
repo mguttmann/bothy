@@ -94,6 +94,10 @@ waits at most ``hermes_adapter.computer_request_timeout``."""
 _STOP_WAIT: Final = 2.0
 """Seconds C1 gets to end after its input closed before it is killed."""
 
+_ENDED_KEPT: Final = 4096
+"""How many ended runs `ComputerTools` remembers; a call reaches it only within moments of the
+end (the platform refuses a call of an ended run before)."""
+
 _PROTOCOL: Final = "2025-06-18"
 """The MCP revision the adapter speaks with ``initialize``; C1 accepts it (27 7, CU-05)."""
 
@@ -358,7 +362,9 @@ class ComputerTools:
         self.ca_file = str(ca_file) if ca_file is not None else None
         self.starter = starter
         self._bridges: dict[UUID, _Bridge] = {}
-        self._ended: set[UUID] = set()
+        # Runs that left the adapter, newest last, at most `_ENDED_KEPT`: a late call of one
+        # starts nothing.
+        self._ended: dict[UUID, None] = {}
         self._lock = threading.Lock()
 
     def call(self, run_id: UUID, binding: Binding, name: str, args: Mapping[str, Any]) -> Any:
@@ -426,10 +432,13 @@ class ComputerTools:
             self.origin,
             ca_file=self.ca_file,
         )
+        mcp: McpClient | None = None
         try:
             mcp = self.starter([str(self.settings.mcp_bin)], env)
             mcp.initialize(self.settings.request_timeout)
         except McpError:
+            if mcp is not None:
+                mcp.close()  # a C1 that started but did not answer must not stay
             serving.cancel()
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -450,7 +459,9 @@ class ComputerTools:
         with self._lock:
             bridge = self._bridges.pop(run_id, None)
             if forget:
-                self._ended.add(run_id)
+                self._ended[run_id] = None
+                while len(self._ended) > _ENDED_KEPT:
+                    del self._ended[next(iter(self._ended))]
         if bridge is None:
             return
         bridge.serving.cancel()

@@ -835,7 +835,7 @@ the tools itself and keeps the contract of 10.1 to 10.4:
    toolset raises no tool class. With it the run's class is `host` (SR2).
 2. **Binding to the run.** A call counts only when it comes from the platform's session of a
    thread (Hermes' session variables of the turn), its `session_id` is the thread's own Hermes
-   session and the thread has an open run of the adapter; anything else (another platform, a
+   session (or the live end of its compression chain) and the thread has an open run of the adapter; anything else (another platform, a
    cron job, a subagent, a thread without an open run, a run that ends) answers `not_owner_run`
    and starts nothing. The server decides SR13 for that run.
 3. **One C1 per run.** The first call of a run starts `hermes_adapter.computer_mcp_bin` as a child
