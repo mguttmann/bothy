@@ -13,22 +13,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres/sqlcgen"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/reports"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
 // Compile-time check: Repository is the presence store of the agents application layer (M2-20).
-var _ app.PresenceStore = (*Repository)(nil)
+// Compile-time checks: the presence store and the folder store of the reports.
+var (
+	_ presence.Store      = (*Repository)(nil)
+	_ reports.FolderStore = (*Repository)(nil)
+)
 
-// GetPresenceRow implements app.PresenceStore.
+// GetPresenceRow implements presence.Store.
 func (r *Repository) GetPresenceRow(ctx context.Context, id ids.ID) (domain.PresenceRow, bool, error) {
 	row, err := r.read(ctx).GetPresenceRow(ctx, uuid(id))
 	return onePresence(sqlcgen.ListLivePresenceRow(row), err, "reading the presence of an agent")
 }
 
-// LockPresenceRow implements app.PresenceStore.
+// LockPresenceRow implements presence.Store.
 func (r *Repository) LockPresenceRow(ctx context.Context, id ids.ID) (domain.PresenceRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -38,7 +43,7 @@ func (r *Repository) LockPresenceRow(ctx context.Context, id ids.ID) (domain.Pre
 	return onePresence(sqlcgen.ListLivePresenceRow(row), err, "locking the presence of an agent")
 }
 
-// GetPresenceRows implements app.PresenceStore.
+// GetPresenceRows implements presence.Store.
 func (r *Repository) GetPresenceRows(ctx context.Context, list []ids.ID) ([]domain.PresenceRow, error) {
 	if len(list) == 0 {
 		return nil, nil
@@ -62,7 +67,7 @@ func (r *Repository) GetPresenceRows(ctx context.Context, list []ids.ID) ([]doma
 	return out, nil
 }
 
-// ListLivePresence implements app.PresenceStore.
+// ListLivePresence implements presence.Store.
 func (r *Repository) ListLivePresence(ctx context.Context) ([]domain.PresenceRow, error) {
 	rows, err := r.read(ctx).ListLivePresence(ctx)
 	if err != nil {
@@ -79,8 +84,8 @@ func (r *Repository) ListLivePresence(ctx context.Context) ([]domain.PresenceRow
 	return out, nil
 }
 
-// WriteReportedChange implements app.PresenceStore.
-func (r *Repository) WriteReportedChange(ctx context.Context, w app.PresenceWrite) error {
+// WriteReportedChange implements presence.Store.
+func (r *Repository) WriteReportedChange(ctx context.Context, w presence.Write) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
@@ -93,8 +98,8 @@ func (r *Repository) WriteReportedChange(ctx context.Context, w app.PresenceWrit
 	return mapError(err, "storing a change of the reported mode")
 }
 
-// PersistHeartbeat implements app.PresenceStore.
-func (r *Repository) PersistHeartbeat(ctx context.Context, w app.PresenceWrite) (bool, error) {
+// PersistHeartbeat implements presence.Store.
+func (r *Repository) PersistHeartbeat(ctx context.Context, w presence.Write) (bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return false, err
@@ -109,7 +114,7 @@ func (r *Repository) PersistHeartbeat(ctx context.Context, w app.PresenceWrite) 
 	return n > 0, nil
 }
 
-// WriteProjectFolders implements app.PresenceStore (M4-44).
+// WriteProjectFolders implements reports.FolderStore (M4-44).
 func (r *Repository) WriteProjectFolders(ctx context.Context, id ids.ID, names []string) error {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -122,7 +127,7 @@ func (r *Repository) WriteProjectFolders(ctx context.Context, id ids.ID, names [
 		"storing the project folders")
 }
 
-// GetProjectFolders implements app.PresenceStore (M4-44).
+// GetProjectFolders implements reports.FolderStore (M4-44).
 func (r *Repository) GetProjectFolders(ctx context.Context, id ids.ID) ([]string, bool, bool, error) {
 	row, err := r.read(ctx).GetProjectFolders(ctx, uuid(id))
 	if errors.Is(err, pgx.ErrNoRows) {

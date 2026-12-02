@@ -13,7 +13,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	appsessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
@@ -77,7 +77,7 @@ func newSessionEnv(t *testing.T) sessionEnv {
 }
 
 // insert inserts s in a unit of work and returns the row and whether it was inserted.
-func (e sessionEnv) insert(t *testing.T, s app.NewSession) (agents.Session, bool) {
+func (e sessionEnv) insert(t *testing.T, s appsessions.NewSession) (agents.Session, bool) {
 	t.Helper()
 	var row agents.Session
 	var inserted bool
@@ -101,7 +101,7 @@ func TestSessionStore_InsertAndRead(t *testing.T) {
 	if rows, err := e.store.ThreadSessions(ctx, e.threadA); err != nil || len(rows) != 0 {
 		t.Fatalf("ThreadSessions of an empty thread = %+v, %v", rows, err)
 	}
-	first := app.NewSession{
+	first := appsessions.NewSession{
 		ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse, ExternalSessionRef: "sess-1", Model: "vendor/model-1",
 		Started: true, IsCurrent: true, CostBaselineMicros: 1500, CreatedAt: e.baseTime,
 	}
@@ -121,17 +121,17 @@ func TestSessionStore_InsertAndRead(t *testing.T) {
 	}
 	// A second current row of the thread and the same reference current in another thread are
 	// refused without an error.
-	if _, inserted := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse,
+	if _, inserted := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse,
 		ExternalSessionRef: "sess-2", IsCurrent: true, CreatedAt: e.baseTime}); inserted {
 		t.Fatal("a second current row of the thread was inserted")
 	}
-	if _, inserted := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse,
+	if _, inserted := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse,
 		ExternalSessionRef: "sess-1", IsCurrent: true, CreatedAt: e.baseTime}); inserted {
 		t.Fatal("a reference current in another thread was inserted")
 	}
 	// An ended row of the same reference in another thread, with its own currency; then a newer
 	// one. Equal created_at orders by id descending.
-	ended := app.NewSession{
+	ended := appsessions.NewSession{
 		ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-1", Started: true, CostBaselineMicros: 700,
 		Currency: "EUR", CreatedAt: e.baseTime.Add(time.Minute), EndedAt: e.baseTime.Add(time.Minute), EndReason: agents.EndImport,
 	}
@@ -200,27 +200,27 @@ func TestSessionStore_EndAndUpdate(t *testing.T) {
 	t.Parallel()
 	e := newSessionEnv(t)
 	ctx := context.Background()
-	a, _ := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse, ExternalSessionRef: "sess-a",
+	a, _ := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse, ExternalSessionRef: "sess-a",
 		IsCurrent: true, CreatedAt: e.baseTime})
-	if _, inserted := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-b",
+	if _, inserted := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-b",
 		IsCurrent: true, CreatedAt: e.baseTime}); !inserted {
 		t.Fatal("fixture sess-b")
 	}
-	if _, _, err := e.store.EndSession(ctx, app.SessionEnd{ID: a.ID, Version: 1, Reason: agents.EndReset, At: e.baseTime}); err == nil {
+	if _, _, err := e.store.EndSession(ctx, appsessions.SessionEnd{ID: a.ID, Version: 1, Reason: agents.EndReset, At: e.baseTime}); err == nil {
 		t.Fatal("EndSession outside a unit of work")
 	}
-	if _, _, err := e.store.UpdateSession(ctx, app.SessionChange{ID: a.ID, Version: 1, ExternalSessionRef: "x"}); err == nil {
+	if _, _, err := e.store.UpdateSession(ctx, appsessions.SessionChange{ID: a.ID, Version: 1, ExternalSessionRef: "x"}); err == nil {
 		t.Fatal("UpdateSession outside a unit of work")
 	}
 
 	var updated agents.Session
 	if err := e.uow.Do(ctx, func(ctx context.Context) error {
-		if _, changed, err := e.store.UpdateSession(ctx, app.SessionChange{ID: a.ID, Version: 2, ExternalSessionRef: "x"}); err != nil || changed {
+		if _, changed, err := e.store.UpdateSession(ctx, appsessions.SessionChange{ID: a.ID, Version: 2, ExternalSessionRef: "x"}); err != nil || changed {
 			t.Errorf("UpdateSession at a stale version = %v, %v", changed, err)
 		}
 		var changed bool
 		var err error
-		updated, changed, err = e.store.UpdateSession(ctx, app.SessionChange{ID: a.ID, Version: 1, ExternalSessionRef: "sess-a2",
+		updated, changed, err = e.store.UpdateSession(ctx, appsessions.SessionChange{ID: a.ID, Version: 1, ExternalSessionRef: "sess-a2",
 			Model: "vendor/model-2", Started: true})
 		if err != nil || !changed {
 			t.Errorf("UpdateSession = %v, %v", changed, err)
@@ -234,7 +234,7 @@ func TestSessionStore_EndAndUpdate(t *testing.T) {
 	}
 	// Model "" writes NULL; started false is written as given (the use case keeps it monotone).
 	if err := e.uow.Do(ctx, func(ctx context.Context) error {
-		row, changed, err := e.store.UpdateSession(ctx, app.SessionChange{ID: a.ID, Version: 2, ExternalSessionRef: "sess-a2"})
+		row, changed, err := e.store.UpdateSession(ctx, appsessions.SessionChange{ID: a.ID, Version: 2, ExternalSessionRef: "sess-a2"})
 		if err != nil || !changed || row.Model != "" || row.Started || row.Version != 3 {
 			t.Errorf("UpdateSession clearing the model = %+v, %v, %v", row, changed, err)
 		}
@@ -243,26 +243,26 @@ func TestSessionStore_EndAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := e.uow.Do(ctx, func(ctx context.Context) error {
-		_, _, err := e.store.UpdateSession(ctx, app.SessionChange{ID: a.ID, Version: 3, ExternalSessionRef: "sess-b"})
+		_, _, err := e.store.UpdateSession(ctx, appsessions.SessionChange{ID: a.ID, Version: 3, ExternalSessionRef: "sess-b"})
 		return err
 	})
-	if !errors.Is(err, app.ErrSessionRefTaken) {
+	if !errors.Is(err, appsessions.ErrSessionRefTaken) {
 		t.Fatalf("UpdateSession to a reference current elsewhere = %v, want ErrSessionRefTaken", err)
 	}
 
-	end := app.SessionEnd{ID: a.ID, Version: 3, Reason: agents.EndRebind, At: e.baseTime.Add(time.Hour)}
+	end := appsessions.SessionEnd{ID: a.ID, Version: 3, Reason: agents.EndRebind, At: e.baseTime.Add(time.Hour)}
 	if err := e.uow.Do(ctx, func(ctx context.Context) error {
-		if _, changed, err := e.store.EndSession(ctx, app.SessionEnd{ID: a.ID, Version: 1, Reason: agents.EndReset, At: end.At}); err != nil || changed {
+		if _, changed, err := e.store.EndSession(ctx, appsessions.SessionEnd{ID: a.ID, Version: 1, Reason: agents.EndReset, At: end.At}); err != nil || changed {
 			t.Errorf("EndSession at a stale version = %v, %v", changed, err)
 		}
 		row, changed, err := e.store.EndSession(ctx, end)
 		if err != nil || !changed || row.IsCurrent || !row.EndedAt.Equal(end.At) || row.EndReason != agents.EndRebind || row.Version != 4 {
 			t.Errorf("EndSession = %+v, %v, %v", row, changed, err)
 		}
-		if _, changed, err := e.store.EndSession(ctx, app.SessionEnd{ID: a.ID, Version: 4, Reason: agents.EndReset, At: end.At}); err != nil || changed {
+		if _, changed, err := e.store.EndSession(ctx, appsessions.SessionEnd{ID: a.ID, Version: 4, Reason: agents.EndReset, At: end.At}); err != nil || changed {
 			t.Errorf("EndSession of an ended row = %v, %v", changed, err)
 		}
-		if _, changed, err := e.store.EndSession(ctx, app.SessionEnd{ID: ids.New(), Version: 1, Reason: agents.EndReset, At: end.At}); err != nil || changed {
+		if _, changed, err := e.store.EndSession(ctx, appsessions.SessionEnd{ID: ids.New(), Version: 1, Reason: agents.EndReset, At: end.At}); err != nil || changed {
 			t.Errorf("EndSession of an unknown row = %v, %v", changed, err)
 		}
 		return nil
@@ -271,7 +271,7 @@ func TestSessionStore_EndAndUpdate(t *testing.T) {
 	}
 	// The ended reference is free: another thread may make it current, here at a given first
 	// version (the replacement row after bind_failed starts above the replaced one).
-	if row, inserted := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadC, AgentID: e.lotse, ExternalSessionRef: "sess-a2",
+	if row, inserted := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadC, AgentID: e.lotse, ExternalSessionRef: "sess-a2",
 		IsCurrent: true, CreatedAt: e.baseTime, Version: 5}); !inserted || row.Version != 5 {
 		t.Fatalf("an ended reference made current in another thread at version 5 = %+v, %v", row, inserted)
 	}
@@ -284,9 +284,9 @@ func TestSessionStore_LockSessions(t *testing.T) {
 	t.Parallel()
 	e := newSessionEnv(t)
 	ctx := context.Background()
-	x, _ := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse, ExternalSessionRef: "sess-x",
+	x, _ := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse, ExternalSessionRef: "sess-x",
 		IsCurrent: true, CreatedAt: e.baseTime})
-	y, _ := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-y",
+	y, _ := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-y",
 		IsCurrent: true, CreatedAt: e.baseTime})
 	low, high := x, y
 	if bytes.Compare(x.ID[:], y.ID[:]) > 0 {

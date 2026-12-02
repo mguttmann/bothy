@@ -1,6 +1,6 @@
 # Module `agents`
 
-Status: agent records, backend policy, credential holder and tool class built (M1-51); consumer cursors with fencing, the op `ack` and the REST consumer operations built (M2-07); presence and heartbeat built (M2-20); the read of persisted heartbeats for the stall check built (M2-09); the slash command register built (M2-16) and extended for apps (M2-25: the port `OwnedCommands`, app commands listed and resolved through the app-owner guard of `authz`); agent sessions per thread built (M2-12); the session sum of a booking built (M2-22); the allow list of the adapter (`getAgentTriggerers`) built; the definitions of built-in agents built (A1-02); the template catalogue built (A1-06); dev environments follow with the tickets of the milestone.
+Status: agent records, backend policy, credential holder and tool class built (M1-51); consumer cursors with fencing, the op `ack` and the REST consumer operations built (M2-07); presence and heartbeat built (M2-20); the read of persisted heartbeats for the stall check built (M2-09); the slash command register built (M2-16) and extended for apps (M2-25: the port `OwnedCommands`, app commands listed and resolved through the app-owner guard of `authz`); agent sessions per thread built (M2-12); the session sum of a booking built (M2-22); the allow list of the adapter (`getAgentTriggerers`) built; the definitions of built-in agents built (A1-02); the template catalogue built (A1-06); the package split by subject area with start-checked late bindings built (V3-74); dev environments follow with the tickets of the milestone.
 The normative source is [docs/spec/02-architecture.md](../../../../docs/spec/02-architecture.md); if this file differs, the chapter applies.
 
 ## Purpose
@@ -21,12 +21,37 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   `authz/domain.EffectiveToolClass`), the schema `agent_operator_config.v1` (`ParseOperatorConfig`,
   `OperatorConfigFromStore`, which ignores keys it does not know, upgrade.md rule M8, `Allows`;
   09 section 2.2) and the checks of `adapter_kind`, description and reason.
-- `app/`: `Service`, one use case per operation (load, `authorize` with the action of 05 section
-  4.10, unit of work, domain, repository, `agent.updated`, audit), and the outgoing ports `Store`,
-  `Cursors` and `TokenRevoker`. `Config` binds `api.page_size_default` and `api.page_size_max`
-  (`wire.AgentsConfig`).
+- `app/`: one package per subject area (V3-74, docs/decisions.d/V3-AGENTS-SPLIT.md), each with
+  complete constructors:
+  - `app/records`: `Service`, one use case per operation of the records and of hosting (load,
+    `authorize` with the action of 05 section 4.10, unit of work, domain, repository,
+    `agent.updated`, audit; `agents.Agents`, `agents.Hosting`), `Facts` (the reads of other
+    modules without authorization: `agents.Facts`, `agents.BackendSource`,
+    `identity.HostedAgents`), `TriggerSet` (`agents.Triggerers`), and the outgoing ports `Store`,
+    `DefinitionStore`, `Cursors`, `TokenRevoker` and `PresenceView` (the tracker). `Config` binds
+    the shared keys of the module (`api.page_size_default`, `api.page_size_max`,
+    `audit.reason_max_chars`, `agents.definition.*`, `agents.mcp_stdio_runners`,
+    `agents.hosted_token_ttl`, `agents.templates_dir`, `agent.max_consumers`;
+    `wire.AgentsConfig`).
+  - `app/builtin`: the definitions (`Definitions`, writing the agents row through the port
+    `Records` of `records.Service`), the template catalogue and the interview of built-in agents.
+  - `app/presence`: the presence tracker, the reader of stored heartbeats and the status source.
+  - `app/reports`: the members of a heartbeat that another module or the project folders own
+    (readiness, project folders, folder moves, wait reasons) and `listAgentProjectFolders`.
+  - `app/sessions`, `app/commands`, `app/consumers`: the agent sessions, the command register
+    and the consumer cursors.
+  - `app/internal/kit` (shared helpers) and `app/internal/late` (the one mechanism of a port bound
+    after construction, with `Check`).
+  - Start bindings: `wire.NewAgents` builds every package at once (the presence before the
+    records, which take it at construction). The ports that exist only after the agents step use
+    `app/internal/late`: the readiness port of `chat` and the wait reasons of `runs` (bound in the
+    chat step), the publisher of the presence, the consumer feed and the interview relay (bound by
+    the gateway). `wire.Agents.CheckBound` fails the start while one is missing: the last agents
+    part of the chat step checks those of every role and the command register, the presence step
+    of the roles `api` and `all` those of the gateway before the tracker starts.
 - `adapters/postgres/`: `queries/agents.sql`, the sqlc output in `sqlcgen/` (entry in
-  `services/server/sqlc.yaml`) and `Repository` (implements `app.Store`). Locks and writes run
+  `services/server/sqlc.yaml`) and `Repository` (implements `records.Store` and the stores of the
+  other `app` packages). Locks and writes run
   only inside a unit of work. Error mapping: the kind trigger and the checks and foreign keys of
   `agents` become `validation_failed` with the field; no error carries SQL text, constraint names
   or values; a stored JSON value outside its schema is an internal error.
@@ -42,7 +67,7 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   `23514`). `bothy_app` may read, insert and update, not delete.
 
 - Restore cursors (M7-04): the port `RestoreCursors` (`restore.go`) with `MoveCursorsTo(ctx,
-  headSeq)`, implemented by `app.NewRestoreCursors` over the outgoing port `CursorMoveStore`
+  headSeq)`, implemented by `consumers.NewRestoreCursors` over the outgoing port `CursorMoveStore`
   (`adapters/postgres`, query `MoveAllConsumers`): it sets `agent_consumer_cursors.acked_seq` of every row to the
   head of the restored log inside the caller's unit of work and refuses to run outside one.
   `bothy restore finalize` calls it through `internal/wire` (`RestoreCursors`) in the transaction
@@ -58,7 +83,7 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
 - `domain/consumer.go`: `DefaultConsumer`, `ValidConsumerName` (the pattern of `ConsumerPath`),
   `CheckAck` (below 0 or above the head is `validation_failed` on `/seq`, at or below the
   acknowledgement no change).
-- `app/consumers.go`: `ConsumerService` implements `Consumers` and `ConsumerAPI`. Every call of an
+- `app/consumers/consumers.go`: `Service` implements `Consumers` and `ConsumerAPI`. Every call of an
   actor authorizes `agent.events.consume` on the agent itself (agent-self, class
   `rl.agent_runtime`, no audit of allows): an owner who is a person gets `403 forbidden` with reason
   `subject_kind_not_allowed`, any other person or app `404` (visibility first). `Take` creates the
@@ -99,7 +124,7 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
 - Port `RunSessions` (`sessions.go`, M2-13): `RunSession(ctx, threadID, sessionID)` reads one row of
   a thread (current or ended, through `ThreadSessions`) without authorization and without a lock,
   for the session mode of the run context over `runs.agent_session_id` (`runs` authorized
-  `run.context.read` first); `SessionService` implements it.
+  `run.context.read` first); `sessions.Service` implements it.
 
 - Port (`sessions.go`): `Sessions` with seven methods. For people and adapters through
   `adapters/httpapi` (`AgentSessions`): `List` (`listAgentSessions`, `agent_session.read`, every
@@ -171,7 +196,7 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   is not `import` (22 9 step 6). `validation_failed` at `/agent_id` (not the thread's operator),
   `/external_session_ref` (the reference rules above), `/cost_baseline_micros` (outside 0 to
   2^53 - 1) and `/currency` (not ISO 4217, or missing for a baseline above 0).
-  `SessionService` implements it (`app/earlier.go`) over the existing `InsertSession` query; the
+  `sessions.Service` implements it (`app/sessions/earlier.go`) over the existing `InsertSession` query; the
   rules are `domain.CheckEarlier` and `domain.EarlierOutcome`.
 - The cost baseline reaches the adapter: `SessionJSON` (the payload of `agent_session.changed` and
   the session object of `agent.invocation`) and the REST `AgentSession` show
@@ -188,7 +213,7 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   added only in the row's currency, another currency is skipped (no conversion, 10 12.1). The
   version rises by one only when a value changed. Outside a unit of work, for an unknown row, an
   empty currency, a negative amount or a sum at or above 2^53: `500 internal_error`.
-- Implementation in `app/sessions_cost.go`; the store write `SetSessionCost` (query
+- Implementation in `app/sessions/cost.go`; the store write `SetSessionCost` (query
   `SetSessionCost`) is a compare-and-swap over `version`.
 
 ### Reconciled session totals (M2-28)
@@ -233,33 +258,41 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   unequal, (b) configured mode not supported, (c) `key_type` unknown, and `Warnings`
   (`billing_mode_mismatch` only after `billing.mismatch_alert_after`, the others at once, nothing
   while `offline` or `unknown`).
-- `app/presence.go`: `Tracker`, the process-wide presence in the roles `api` and `all`: one entry
-  per agent with its lock, the last report, the state, a deadline timer, the last published pair
-  and the start times of a difference. Timers run on the port `app.Timers` (`RealTimers` over
-  `time.AfterFunc`, a fake in tests); the publisher (`kernel/eventlog.EphemeralPublisher`, the
-  hub) and the readiness port of `chat` are bound late (`BindPublisher`, `BindReadiness`).
-  `NewTracker` refuses `agent.presence_timeout` not above `sync.heartbeat_interval`.
-- `app/heartbeat.go`: the use case `Heartbeat`: `authorize` `agent.heartbeat` on the actor's own
+- `app/presence/tracker.go`: `Tracker`, the process-wide presence in the roles `api` and `all`: one
+  entry per agent with its lock, the last report, the state, a deadline timer, the last published
+  pair and the start times of a difference. Timers run on the port `presence.Timers`
+  (`RealTimers` over `time.AfterFunc`, a fake in tests); the publisher
+  (`kernel/eventlog.EphemeralPublisher`, the hub) is bound late (`BindPublisher`) and the start
+  of the roles `api` and `all` fails while it is unbound (`CheckBound`). `presence.New` refuses
+  `agent.presence_timeout` not above `sync.heartbeat_interval` and takes the port `Reports` (the
+  package `reports`), which applies the members of a heartbeat that do not belong to the presence.
+- `app/presence/heartbeat.go`: the use case `Heartbeat`: `authorize` `agent.heartbeat` on the actor's own
   agent (the owner gets `forbidden` `subject_kind_not_allowed`, any other person or app
   `not_found`, D-M2-20-0), decode (one
   `validation_failed` with every field error), under the entry lock read `GetPresenceRow` on every
   heartbeat (a configured value changed in another process counts at once), project readiness
-  (with the optional `reason` of M4-43: a code of at most 64 characters, only with `ready` false)
-  only when the list changed since this process applied it (`ApplyProjectReadiness` of `chat` in
-  its own unit of work), the project folders of M4-44 (`project_folders`, written to
-  `agents.reported_project_folders` with `WriteProjectFolders` in its own unit of work only when
-  the list differs from the last one this process wrote; absent means unchanged), the waiting
-  runs of F-WARTESCHLANGE-GRUND (`waiting_runs`, absent counts as empty, handed to the port
-  `RunWaits` of `runs`, bound late with `BindRunWaits`, when the list differs from the last one
-  this process applied or that application is at least `agent.heartbeat_persist_interval` old),
+  (with the optional `reason` of M4-43: a code of at most 64 characters, only with `ready` false),
+  the project folders, the waiting runs and the folder moves through `Reports.Apply` (below),
   then the change path, the entry update, the reassessment, the re-armed deadline and the event.
   `run_slots` is part of the reported state (`reported_details.run_slots`,
   `AgentRuntimeStatus.run_slots`, 09 4.8).
   `degraded_reasons` too (`reported_details.degraded_reasons`, `Reported.DegradedReasons`): the
   status carries them as `AgentRuntimeStatus.degraded_reasons` only while the state is
   `degraded`, from memory or the stored row; `agent.presence_changed` stays state and mode.
-- `app/project_folders.go` (M4-44, migration `00084`): `ProjectFolders`, the use case of
-  `listAgentProjectFolders`: `authorize` `agent.project_folders.read` (owner) on the agent,
+- `app/reports/reports.go` (V3-74): `Service.Apply`, called by the heartbeat under the beat lock of
+  the agent, in this order: project readiness only when the list changed since this process
+  applied it or that application is at least `agent.heartbeat_persist_interval` old
+  (`ApplyProjectReadiness` of `chat` in its own unit of work), the project folders of M4-44
+  (`project_folders`, written to `agents.reported_project_folders` with `WriteProjectFolders` in
+  its own unit of work only when the list differs from the last one this process wrote; absent
+  means unchanged), the waiting runs of F-WARTESCHLANGE-GRUND (`waiting_runs`, absent counts as
+  empty, handed to the port `RunWaits` of `runs` when the list differs from the last one this
+  process applied or that application is at least `agent.heartbeat_persist_interval` old), and
+  the folder moves of D-DEL-11. The readiness port of `chat` and `RunWaits` are bound late
+  (`BindReadiness`, `BindRunWaits`) and the start fails in every role while one is unbound
+  (`CheckBound`).
+- `app/reports/folders.go` (M4-44, migration `00084`): `ProjectFolders`, the use case of
+  `listAgentProjectFolders` behind the port `agents.ProjectFolderList`: `authorize` `agent.project_folders.read` (owner) on the agent,
   `GetProjectFolders` (`reported` false while the column is NULL, `not_found` for an unknown
   agent), and the names the readiness port of `chat` answers as bound (`BoundProjectFolders`,
   compared without case) left out, so this module never reads `project_bindings` (R-DM-56). The rate limit `rl.agent_runtime` runs before, in the chain or the
@@ -272,7 +305,7 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   `WriteReportedChange` (mode and class at once with the whole reported state and
   `last_heartbeat_at` from the clock) and the audit entry `agent.heartbeat` `allow` in the same
   transaction; equal after the lock writes nothing. Only this path writes the two audited
-  columns. Every other heartbeat marks the entry dirty; the flush loop (`app/presence_flush.go`)
+  columns. Every other heartbeat marks the entry dirty; the flush loop (`app/presence/flush.go`)
   writes the dirty entries at most once per `agent.heartbeat_persist_interval`, ascending agent
   id, in one unit of work, with the monotone `PersistHeartbeat` (`last_heartbeat_at IS NULL OR
   last_heartbeat_at <= $hb`), so a fresher heartbeat stored by another process is never
@@ -293,7 +326,8 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   last reported mode stays while `offline`. A publish error is logged and never fails the
   heartbeat.
 - Configured values changed: after the commit of `SetBillingMode`, `SetBillingModeAll`,
-  `SetToolClass`, `Disable` and `Enable` the service calls `Tracker.Changed`, which reads
+  `SetToolClass`, `Disable` and `Enable` the records service calls `Tracker.Changed` (through its
+  port `PresenceView`), which reads
   `GetPresenceRows` for the tracked agents and reassesses; `Disable` makes the entry inactive (no
   series, the deadline keeps running), `Enable` active again. No event: `agent.updated` is
   already written. `getAgent` and `listAgents` show the tracker's presence.
@@ -309,10 +343,10 @@ Agents, backend policy and tool class (configured), reported state, consumer cur
   checked body again and hands it to `Presence.Heartbeat`; it answers `HeartbeatAck` with
   `interval_ms` = `sync.heartbeat_interval`.
 - Configuration keys: `agent.presence_timeout`, `agent.heartbeat_persist_interval`,
-  `billing.mismatch_alert_after`, `sync.heartbeat_interval` (`app.PresenceConfig`).
+  `billing.mismatch_alert_after`, `sync.heartbeat_interval` (`presence.Config`).
 - Tests: `domain/heartbeat_test.go` and `domain/presence_test.go` (decoder, forms, change,
-  boundary, start rule, assessment, fuzz seed corpus), `app/presence_test.go` (the tracker over
-  fakes and the fake timers), `adapters/otelmetrics/presence_test.go` (the gauges with an
+  boundary, start rule, assessment, fuzz seed corpus), `app/presence/tracker_test.go` (the tracker
+  with the reports over fakes and the fake timers), `adapters/otelmetrics/presence_test.go` (the gauges with an
   in-process reader).
 - Rulings: docs/DECISIONS.md M2-20.
 
@@ -323,15 +357,17 @@ The heartbeat decodes `ProjectReadiness.trash_check` (ok, a reason only with ok 
 tracker hands the check to chat with the readiness entry (applied only when different, like
 readiness), hands the results to `chat.ProjectTrash` on every heartbeat that carries them (chat
 stores each once and audits it) and returns the moves the runner owes as
-`HeartbeatAck.project_trash`. The gateway heartbeat takes the results too, but its acknowledgement
+`HeartbeatAck.project_trash`; since V3-74 the reports of the runner do this (`app/reports`), not the
+tracker. The gateway heartbeat takes the results too, but its acknowledgement
 carries no `project_trash`.
 
 ## Allow list of the adapter (getAgentTriggerers)
 
-`triggerers.go` holds the port `Triggerers`; `app/triggerers.go` implements it on `Service`:
-`authorize` `agent.triggerers.read` (agent-self, no audit entry for an allow) on the calling agent,
-then the set of `authorize.AgentTriggerers`, which the `Authorizer` of `authz` implements
-(`Deps.Triggerers`, bound by `wire.NewAgents`, which refuses an `Authorizer` without the port).
+`triggerers.go` holds the port `Triggerers`; `app/records/triggerers.go` implements it as
+`TriggerSet`: `authorize` `agent.triggerers.read` (agent-self, no audit entry for an allow) on the
+calling agent, then the set of `authorize.AgentTriggerers`, which the `Authorizer` of `authz`
+implements (both required by `NewTriggerSet`; `wire.NewAgents` refuses an `Authorizer` without the
+port).
 This module never derives a level. `adapters/httpapi/triggerers.go` serves `GET
 /api/v1/agents/me/triggerers` as `AgentTriggerers` (`principal_ids` ascending, `permission_version`
 of the request). The adapters keep it as allow list (09 17.7). Tests:
@@ -344,7 +380,7 @@ of the request). The adapters keep it as allow list (09 17.7). Tests:
   mode, credential holder exactly for personal, target tool class) for the trigger decision and
   the run metrics of runs. It never authorizes and never opens a unit of work: it reads in the
   ambient transaction of ctx.
-- `app/facts.go`: `Service` implements it (compile-time check `var _ agents.Facts`), with one
+- `app/records/facts.go`: `Facts` implements it (compile-time check `var _ agents.Facts`), with one
   read of the records (`Store.Agents`, query `GetAgents`, `principal_id = ANY` ascending, no
   lock) and one `identity.Directory.Principals` call; people, apps and unknown ids are absent.
 - The effective capability `followups` (M2-11, 09 section 2.2, D-M2-11-12): `RunFacts` carries
@@ -371,7 +407,7 @@ of the request). The adapters keep it as allow list (09 17.7). Tests:
   ids absent, in the ambient transaction of `ctx` when there is one; no authorization (the caller
   is the job `runs.stall_check` of `runs`). `ActiveRunsReported` is false when the stored heartbeat
   carried no `active_runs`, so no run counts as missing from it.
-- `app/heartbeats.go`: `HeartbeatReader`, built with `NewHeartbeatReader(store PresenceStore)`
+- `app/presence/heartbeats.go`: `HeartbeatReader`, built with `NewHeartbeatReader(store presence.Store)`
   over the postgres repository. It is separate from the `Tracker`, because the role `worker`
   starts no tracker and must see the same persisted state in every process (lagging the live
   heartbeat by up to `agent.heartbeat_persist_interval`). It reuses `GetPresenceRows` and the
@@ -380,7 +416,7 @@ of the request). The adapters keep it as allow list (09 17.7). Tests:
   heartbeat into the agents row as given (nil `activeRuns` stores none, an empty slice a reported
   empty list), for the integration tests of the stall check. Only tests import it;
   `TestAgentstest_NotInBinary` keeps it out of `cmd/bothy`.
-- Tests: `app/heartbeats_test.go` (reader over the fake store), `adapters/agentstest/agentstest_test.go`
+- Tests: `app/presence/heartbeats_test.go` (reader over the fake store), `adapters/agentstest/agentstest_test.go`
   (helper and reader against PostgreSQL through `pgtest`).
 
 ## The use cases (M1-51)
@@ -437,7 +473,7 @@ Rulings: docs/DECISIONS.md M1-51.
 
 ### Switch to organization (M2-21)
 
-`applySwitchToOrganization` (`app/switch.go`) is the one apply step of every switch to
+`applySwitchToOrganization` (`app/records/switch.go`) is the one apply step of every switch to
 `organization`: `SetBillingMode`, `SetBillingModeAll` and `SwitchToOrganization` write the same row
 (holder NULL, `billing_mode_changed_at`, `billing_mode_changed_by`, version + 1) and the same
 `agent.updated`; each caller keeps its own audit entry (one per agent for the single switch and the
@@ -454,7 +490,7 @@ mode changed by the guided flow with the agent's next heartbeat; `billing_mode_m
 ### Tests
 
 `domain/domain_test.go` (operator config, policy transitions, tool class, presence),
-`app/facts_test.go` (`TestRunFacts`), `app/service_test.go` (the use cases on the fake-source harness of authz, AZ-M22 with Assistent
+`app/records/facts_test.go` (`TestRunFacts`), `app/records/service_test.go` (the use cases on the fake-source harness of authz, AZ-M22 with Assistent
 serving Research and Notizen), `adapters/postgres/repository_test.go`,
 `adapters/authzsource/source_test.go` (`TestAgentPolicySourceContract` against the authz fake and
 this source), `adapters/httpapi/*_test.go` over PostgreSQL 18 with the full chain and response
@@ -463,7 +499,7 @@ If-Match, tokens, visibility, badge) and `migrations/agents_test.go`.
 
 ## Slash command register (M2-16)
 
-`Commands` (`commands.go`, implemented by `app/commands.go`, `CommandService`) is the register of
+`Commands` (`commands.go`, implemented by `app/commands/commands.go`, `commands.Service`) is the register of
 09 section 10 over the table `commands` (migration `00057`, queries `adapters/postgres/queries/commands.sql`).
 The handlers of `registerCommand`, `updateCommand`, `removeCommand`, `getCommand` and
 `listChannelCommands` are `adapters/httpapi/commands.go`.
@@ -499,7 +535,7 @@ The handlers of `registerCommand`, `updateCommand`, `removeCommand`, `getCommand
   the channel. Until M2-25 app commands were neither listed nor resolved (D-M2-16-20); the guard
   of `authz` replaces that filter.
 - The owner kind is read from `agents`: an owner with an agents row is an agent, any other an app.
-- `OwnedCommands` (M2-25, implemented by `CommandService` in `app/commands.go`) serves the owner
+- `OwnedCommands` (M2-25, implemented by `commands.Service` in `app/commands/owned.go`) serves the owner
   actions of `apps` on the commands of an app's manifest. `apps` authorized the action, so its
   methods call no `authorize` and write no audit entry of their own (the owner action is audited
   by `apps`); they join the ambient unit of work:
@@ -524,20 +560,21 @@ definition, schema `agent_definition.v1` of
   version, `NeedsHost` (a `stdio` MCP server), `Parts` and `AllParts` (the changed top-level
   parts for the audit) and `Intersect` (26 4.4 item 2, for the runner). Every limit comes from
   `Limits`, bound from `agents.definition.*` and `agents.mcp_stdio_runners`
-  (`app.Config.DefinitionLimits`). The shared corpus `tests/agent-definitions` holds the same
+  (`records.Config.DefinitionLimits`). The shared corpus `tests/agent-definitions` holds the same
   rules for the runner, the template gate and the interview.
-- `app/definitions.go`: `PutDefinition` (`agent.update`: owner, step-up, audit; the agents row is
+- `app/builtin/definitions.go`: `Definitions` with `PutDefinition` (`agent.update`: owner, step-up, audit; the agents row is
   locked first, `If-Match` of the current definition version, absent only for the first;
   `409 conflict` `not_a_builtin_agent` for another agent; then insert, `agents.version` raised with
   `agent.updated`, the audit entry with `definition_version` and `changed_parts`, and the durable
   personal event `agent.definition_changed {definition_version}` to the agent, all in one unit of
   work), `GetDefinition` (`agent.definition.read`: owner or agent-self; owners may read an older
   version for undo) and `ListDefinitionVersions` (newest first, keyset cursor, no text). The port
-  is `agents.Definitions`, the store `app.DefinitionStore` (`adapters/postgres/definitions.go`,
-  `queries/definitions.sql`), the handlers `adapters/httpapi/definitions.go`
-  (`getAgentDefinition`, `listAgentDefinitionVersions`, `putAgentDefinition`, bound with
-  `WithDefinitions`).
-- `SetToolClass` refuses a class below `host` while the current definition has a `stdio` server
+  is `agents.Definitions`, the store `records.DefinitionStore` (`adapters/postgres/definitions.go`,
+  `queries/definitions.sql`), the agents row is read, locked and written through the port
+  `builtin.Records` of `records.Service`, the handlers are `adapters/httpapi/definitions.go`
+  (`getAgentDefinition`, `listAgentDefinitionVersions`, `putAgentDefinition`).
+- `SetToolClass` (`app/records/policy.go`, through the narrow `records.DefinitionReader`) refuses a
+  class below `host` while the current definition has a `stdio` server
   with `409 conflict`, `definition_needs_host`, and an audit `deny` of that reason (R-BA-06).
 - A definition never appears in an event, a log line, telemetry or an audit entry; only owners
   and the agent itself read it, and the canary test carries it as the class `definition`. The
@@ -547,7 +584,7 @@ definition, schema `agent_definition.v1` of
 
 Built-in agents (`adapter_kind` `claude_agent`, [26-builtin-agents.md](../../../../docs/spec/26-builtin-agents.md)
 3) are hosted by a Claude Code runner named in `agents.hosted_by` (R-DM-58, migrations 00094 to
-00096). The rules live in `domain/hosting.go`, the use cases in `app/hosting.go` behind the port
+00096). The rules live in `domain/hosting.go`, the use cases in `app/records/hosting.go` behind the port
 `agents.Hosting`, the handlers in `adapters/httpapi/hosting.go`.
 
 - **Create.** `createAgent` takes `hosted_by` exactly with `claude_agent` (else `400` on
@@ -606,7 +643,7 @@ Built-in agents (`adapter_kind` `claude_agent`, [26-builtin-agents.md](../../../
   in between is locked later, and a lock cycle there ends with `40P01` and a repeated unit in
   `platform/pg` (docs/decisions.d/AUD-PKG-Q01-server-runs-agents.md AUD-Q01/10).
 
-Tests: `domain/hosting_test.go`, `app/hosting_test.go`, `test/integration/hosting_test.go` (also
+Tests: `domain/hosting_test.go`, `app/records/hosting_test.go`, `test/integration/hosting_test.go` (also
 the lock order against the flush),
 `internal/wire/serve_hosted_test.go` (the `4012` closes) and `migrations/agents_hosted_by_test.go`.
 
@@ -625,7 +662,7 @@ stored.
   `domain/definition` for the class of its `settings.tool_class_wish` and against the catalogue
   with `SameServer`), `Estimate` and the state machine `Request` (open, answered, invalid,
   expired).
-- `app/interview.go`: `Interviewer` implements `agents.Interviewer`. `Interview` authorizes
+- `app/builtin/interview.go`: `Interviewer` implements `agents.Interviewer`. `Interview` authorizes
   `agent.interview` (owner, effect `write`: "view as" and the maintenance mode refuse it), checks
   the turns, sends `agent.interview_requested` through the bound `agents.InterviewRelay` to one live
   connection of the builder and waits at most `agents.interview.timeout`. `AnswerInterview`
@@ -642,11 +679,12 @@ stored.
   turns, the payload size) writes no allow entry and no such log line and reaches no builder (the
   Authorizer records its own denial).
 - `adapters/httpapi/interview.go`: `interviewAgent` and `answerAgentInterview` (`Interview`
-  handlers). internal/wire builds the interviewer in the agents step (`BindInterview`), binds the
-  relay in the gateway step and gives `interviewAgent` the deadline `agents.interview.timeout`
+  handlers). internal/wire builds the interviewer in the agents step (`NewAgents`), binds the
+  relay in the gateway step (the start of the roles `api` and `all` fails while it is unbound) and
+  gives `interviewAgent` the deadline `agents.interview.timeout`
   plus `http.request_timeout` (`InterviewDeadline`). The template catalogue is the
-  `app.CatalogueSource` of the templates of A1-06: the agents step passes the `TemplateService` of
-  `BindTemplates`, so a drafted MCP server passes when it equals a server of a shipped or private
+  `builtin.CatalogueSource` of the templates of A1-06: the agents step passes its `TemplateService`,
+  so a drafted MCP server passes when it equals a server of a shipped or private
   template except its name; without a source the catalogue is empty and every drafted MCP server
   is `mcp_not_in_catalogue`.
 - The rulings are [decisions.d/A1-07.md](../../../../docs/decisions.d/A1-07.md).
@@ -676,16 +714,16 @@ holds them generic and closed ([26-builtin-agents.md](../../../../docs/spec/26-b
   folder that cannot be read stops the start naming `agents.templates_dir`. The folder is read once at start; a change needs a restart. The gate's
   content rules (hosts, paths, names, secret-looking values, deny lists) run in the repository
   only.
-- `app/templates.go`: `TemplateService` implements the port `agents.Templates`:
+- `app/builtin/templates.go`: `TemplateService` implements the port `agents.Templates`:
   `ListTemplates` authorizes `agent.templates.read` on the instance (owner, no step-up, no audit
   of an allow) and returns a copy of the catalogue, shipped by slug, then private by slug.
-- `adapters/httpapi/templates.go`: `listAgentTemplates` (`GET /api/v1/agent-templates`, bound with
-  `WithTemplates`); `wire.Agents.BindTemplates` loads and binds the catalogue at start. The
+- `adapters/httpapi/templates.go`: `listAgentTemplates` (`GET /api/v1/agent-templates`);
+  `wire.NewAgents` loads the catalogue at start. The
   rulings are [decisions.d/A1-06.md](../../../../docs/decisions.d/A1-06.md).
 
 ## Port (root package `internal/agents`)
 
-- Inbound: `Agents` (administration, policy, tool class; M1-51), `Definitions` (definitions of built-in agents; A1-02), `Templates` (the template catalogue; A1-06), `Interviewer` (the interview of "New agent"; A1-07), `Facts` (run facts of runs; M2-05), `Presence` (heartbeat and presence; M2-20), `Consumers` (cursor, ack, takeover with fencing), `Commands` (register), `OwnedCommands` (the commands of an app for the owner actions of `apps`; M2-25), `Sessions`, `StatusAgents` (M7-09: the active agents with their stored presence for the status page, `app.StatusSource`; a stored online or degraded state older than `agent.presence_timeout` plus `agent.heartbeat_persist_interval` counts as offline; never authorized).
+- Inbound: `Agents` (administration, policy, tool class; M1-51), `Definitions` (definitions of built-in agents; A1-02), `Templates` (the template catalogue; A1-06), `Interviewer` (the interview of "New agent"; A1-07), `Facts` (run facts of runs; M2-05), `Presence` (heartbeat and presence; M2-20), `ProjectFolderList` (`listAgentProjectFolders`; M4-44, implemented by the reports since V3-74), `Consumers` (cursor, ack, takeover with fencing), `Commands` (register), `OwnedCommands` (the commands of an app for the owner actions of `apps`; M2-25), `Sessions`, `StatusAgents` (M7-09: the active agents with their stored presence for the status page, `presence.StatusSource`; a stored online or degraded state older than `agent.presence_timeout` plus `agent.heartbeat_persist_interval` counts as offline; never authorized).
 - Declares the source ports `ConsumerFeed` (M2-07), `InterviewRelay` (A1-07, implemented by `gateway/adapters/interviewrelay`) and `RunSource` (M2-12).
 - Emits in-tx events: `AgentDisabled`, `SessionAttached` (M2-12).
 - Subscribes to in-tx events: none.
@@ -737,7 +775,7 @@ Only this module writes and reads these tables by SQL (03-data-model.md, princip
 
 ## Backend source of stats (M6-14)
 
-`agents.BackendSource` (`backends.go`), implemented by `app.Service.BackendStates`: for a set of
+`agents.BackendSource` (`backends.go`), implemented by `records.Facts.BackendStates`: for a set of
 agent IDs the configured mode, the reported mode, the supported modes and the stored `rate_limit`
 of `reported_details`, read from the rows (they lag the live heartbeat by up to
 `agent.heartbeat_persist_interval`). It never authorizes and carries no adapter kind, runtime

@@ -14,33 +14,14 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/httpserver"
 )
 
-// WithDefinitions binds the definitions of built-in agents (A1-02): getAgentDefinition,
-// listAgentDefinitionVersions and putAgentDefinition answer internal_error until it is bound.
-func (h *Agents) WithDefinitions(d agents.Definitions) *Agents {
-	h.definitions = d
-	return h
-}
-
-// defs returns the bound port or the internal error of a missing binding.
-func (h *Agents) defs() (agents.Definitions, error) {
-	if h.definitions == nil {
-		return nil, errs.New(errs.CodeInternalError, "agents: no definitions bound")
-	}
-	return h.definitions, nil
-}
-
 // GetAgentDefinition implements rest.StrictServerInterface (GET /agents/{agent_id}/definition).
 // ETag is the version of the answer.
 func (h *Agents) GetAgentDefinition(ctx context.Context, req rest.GetAgentDefinitionRequestObject) (rest.GetAgentDefinitionResponseObject, error) {
-	d, err := h.defs()
-	if err != nil {
-		return nil, err
-	}
 	var version int64
 	if req.Params.Version != nil {
 		version = *req.Params.Version
 	}
-	v, err := d.GetDefinition(ctx, principal(ctx), ids.ID(req.AgentId), version)
+	v, err := h.definitions.GetDefinition(ctx, principal(ctx), ids.ID(req.AgentId), version)
 	if err != nil {
 		return nil, err
 	}
@@ -55,10 +36,6 @@ func (h *Agents) GetAgentDefinition(ctx context.Context, req rest.GetAgentDefini
 // The chain checked the body against the closed schema; the use case checks the rules of 26 4.3
 // on the JSON form of the decoded body, which holds exactly the members the request sent.
 func (h *Agents) PutAgentDefinition(ctx context.Context, req rest.PutAgentDefinitionRequestObject) (rest.PutAgentDefinitionResponseObject, error) {
-	d, err := h.defs()
-	if err != nil {
-		return nil, err
-	}
 	if req.Body == nil {
 		return nil, errs.New(errs.CodeValidationFailed, "the body is required").
 			WithFields(errs.FieldError{Pointer: "", Code: "required", Detail: "The body is required."})
@@ -71,7 +48,7 @@ func (h *Agents) PutAgentDefinition(ctx context.Context, req rest.PutAgentDefini
 	if req.Params.IfMatch != nil {
 		match = *req.Params.IfMatch
 	}
-	v, err := d.PutDefinition(ctx, principal(ctx), ids.ID(req.AgentId), agents.PutDefinitionCmd{Definition: raw, IfMatch: precondition(match)})
+	v, err := h.definitions.PutDefinition(ctx, principal(ctx), ids.ID(req.AgentId), agents.PutDefinitionCmd{Definition: raw, IfMatch: precondition(match)})
 	if err != nil {
 		return nil, err
 	}
@@ -85,10 +62,6 @@ func (h *Agents) PutAgentDefinition(ctx context.Context, req rest.PutAgentDefini
 // ListAgentDefinitionVersions implements rest.StrictServerInterface (GET
 // /agents/{agent_id}/definition/versions).
 func (h *Agents) ListAgentDefinitionVersions(ctx context.Context, req rest.ListAgentDefinitionVersionsRequestObject) (rest.ListAgentDefinitionVersionsResponseObject, error) {
-	d, err := h.defs()
-	if err != nil {
-		return nil, err
-	}
 	var p agents.Page
 	if req.Params.Cursor != nil {
 		p.Cursor = *req.Params.Cursor
@@ -96,7 +69,7 @@ func (h *Agents) ListAgentDefinitionVersions(ctx context.Context, req rest.ListA
 	if req.Params.Limit != nil {
 		p.Limit = *req.Params.Limit
 	}
-	page, err := d.ListDefinitionVersions(ctx, principal(ctx), ids.ID(req.AgentId), p)
+	page, err := h.definitions.ListDefinitionVersions(ctx, principal(ctx), ids.ID(req.AgentId), p)
 	if err != nil {
 		return nil, err
 	}

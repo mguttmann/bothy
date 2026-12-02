@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/otelmetrics"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics/metricstest"
 )
 
@@ -16,12 +16,12 @@ import (
 func TestRegisterPresence(t *testing.T) {
 	metricstest.Strict(t)
 	mp, reader := metricstest.Provider(t)
-	samples := []app.GaugeSample{
+	samples := []presence.GaugeSample{
 		{Handle: "support-agent", HasHeartbeat: true, HeartbeatAge: 4 * time.Second, MismatchAge: 301 * time.Second},
 		{Handle: "runner", HasHeartbeat: true, HeartbeatAge: 1500 * time.Millisecond},
 		{Handle: "fresh"},
 	}
-	if _, err := otelmetrics.RegisterPresence(mp, func() []app.GaugeSample { return samples }); err != nil {
+	if _, err := otelmetrics.RegisterPresence(mp, func() []presence.GaugeSample { return samples }); err != nil {
 		t.Fatal(err)
 	}
 	got := metricstest.Collect(t, reader)
