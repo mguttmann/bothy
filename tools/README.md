@@ -24,6 +24,7 @@ versions run as in CI. Setup once per clone: `make bootstrap`.
 | `ci/license_check.py` | license text and SPDX headers | `licenses` | `ci/tests/` |
 | `ci/dep_licenses.py` | licenses of the dependencies of shipped components: OSV-Scanner's JSON report, failing only for license violations, never for an advisory (PL/32) | `licenses` | `ci/tests/test_dep_licenses.py` |
 | `ci/advisories.py` | advisory gate: in a pull request only what it adds or changes (PL/25), for the Gradle lock files also the full scan | `osv` | `ci/tests/test_advisories.py`, `ci/tests/test_lock_file_gates.py` |
+| `ci/discontinued.py` | lock entries that pub.dev marks discontinued or npm deprecated, with the allow list `quality/discontinued-allowed.txt`; needs the network, daily in `advisories.yml` (#752) | `discontinued` | `ci/tests/test_discontinued.py` |
 | `ci/gradle_locks.py` | which packages of a Gradle lock file ship (release runtime classpath, desugaring library); read by `ci/advisories.py` and `ci/dep_licenses.py` | `osv`, `licenses` | `ci/tests/test_gradle_lock_scope.py` |
 | `ci/shell_scripts.py` | the tracked shell scripts, by suffix or first line, and ShellCheck over all of them | `lint` | `ci/tests/test_lint_scope.py` |
 | `ci/labels.py` | check labels and create them on GitHub | `labels-check`, `labels-sync` | `ci/tests/` |
