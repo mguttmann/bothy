@@ -341,6 +341,17 @@ class _Turn:
     stages_closed: bool = False
 
 
+def _open(turn: _Turn) -> bool:
+    """Whether a run's turn is open for tool calls (R-AG-44): not dropped, waiting or ending."""
+    return (
+        not turn.dropped
+        and not turn.waiting
+        and not turn.ended
+        and turn.abort_reason is None
+        and not turn.handle.finished
+    )
+
+
 class HermesHandler(AgentHandler):
     """The Hermes side of the adapter.
 
@@ -2725,14 +2736,7 @@ class HermesHandler(AgentHandler):
         if thread_id is None:
             return False
         turn = self._turns.get(thread_id)
-        return (
-            turn is not None
-            and not turn.dropped
-            and not turn.waiting
-            and not turn.ended
-            and turn.abort_reason is None
-            and not turn.handle.finished
-        )
+        return turn is not None and _open(turn)
 
     def computer_binding(self, thread_id: UUID | None) -> tuple[UUID, Binding] | None:
         """The open run of a thread with its SDK client and binding, for a computer tool call.
@@ -2747,10 +2751,12 @@ class HermesHandler(AgentHandler):
             The run ID and ``(client, bound)`` of the run's handle, or ``None`` without an open
             run.
         """
-        if not self.tool_allowed(thread_id) or thread_id is None:
+        if thread_id is None:
             return None
+        # One read of the thread's turn: a run that ends meanwhile never hands over the binding
+        # of the thread's next run.
         turn = self._turns.get(thread_id)
-        if turn is None:
+        if turn is None or not _open(turn):
             return None
         handle = turn.handle
         return turn.run_id, (handle.client, handle.bound)

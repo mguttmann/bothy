@@ -259,7 +259,13 @@ def parse_request(  # noqa: PLR0911 - one refusal per check of 27 10.2
     if not isinstance(body, dict) or body.get("v") != 1 or type(body.get("v")) is not int:
         return None
     given = body.get("nonce")
-    if not isinstance(given, str) or not secrets.compare_digest(given.encode(), nonce.encode()):
+    if not isinstance(given, str):
+        return None
+    try:
+        same = secrets.compare_digest(given.encode(), nonce.encode())
+    except UnicodeEncodeError:  # a lone surrogate JSON allows: never the run's nonce
+        return None
+    if not same:
         return None
     op = body.get("op")
     if op == "list" and set(body) == {"v", "nonce", "op"}:
@@ -343,23 +349,26 @@ def server_call(client: Any, bound: Callable[[], contextlib.AbstractContextManag
     from bothy_sdk.generated.models import ComputerSessionOpen  # noqa: PLC0415
 
     async def call(request: ComputerRequest) -> dict[str, Any]:
+        body: ComputerSessionOpen | None = None
+        if request.op != "list":
+            try:
+                body = ComputerSessionOpen(
+                    host_id=UUID(str(request.host_id)),
+                    client_ephemeral_key_hash=str(request.client_ephemeral_key_hash),
+                    pin_changed=request.pin_changed,
+                )
+            except ValueError:  # a host id that is no UUID: never sent
+                return dict(REFUSED_ANSWER)
         try:
             with bound():
-                if request.op == "list":
+                if body is None:
                     response = await client.call_detailed(list_computer_desktops.asyncio_detailed)
                 else:
-                    body = ComputerSessionOpen(
-                        host_id=UUID(str(request.host_id)),
-                        client_ephemeral_key_hash=str(request.client_ephemeral_key_hash),
-                        pin_changed=request.pin_changed,
-                    )
                     response = await client.call_detailed(
                         open_computer_session.asyncio_detailed, body=body
                     )
         except ProblemError as err:
             return answer_of_problem(err.status, err.code, err.reason)
-        except ValueError:  # a host id that is no UUID: never sent
-            return dict(REFUSED_ANSWER)
         result = project_result(request.op, json.loads(response.content))
         return {"v": 1, "ok": True, "result": result}
 

@@ -14,6 +14,7 @@ import pytest
 
 from bothy_sdk import computer
 from bothy_sdk.errors import ProblemError
+from bothy_sdk.testing._patience import eventually
 
 NONCE = "n" * 43
 HOST = "0192d3a0-0000-7000-8000-0000000000d1"
@@ -124,12 +125,13 @@ async def test_the_folder_answers_each_request_once_with_the_runs_binding(tmp_pa
     (folder / f"{other}.request.json").write_text('{"v": 1}', encoding="utf-8")
     task = asyncio.ensure_future(service.serve())
     try:
-        for _ in range(500):
-            if (folder / f"{RID}.answer.json").exists() and (
-                folder / f"{other}.answer.json"
-            ).exists():
-                break
-            await asyncio.sleep(0.01)
+        await eventually(
+            lambda: (
+                (folder / f"{RID}.answer.json").exists()
+                and (folder / f"{other}.answer.json").exists()
+            ),
+            "both answers",
+        )
     finally:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -158,3 +160,26 @@ async def test_a_refusal_and_a_failure_of_the_server(tmp_path: Path) -> None:
     bad_host = computer.server_call(_Client({}), bound)
     request = computer.ComputerRequest(RID, "open", "not-a-uuid", "h", False)
     assert await bad_host(request) == computer.REFUSED_ANSWER
+
+
+def test_a_nonce_that_is_no_utf8_text_is_refused() -> None:
+    body = b'{"v": 1, "nonce": "\\ud800", "op": "list"}'
+    assert computer.parse_request(RID, body, NONCE) is None
+
+
+@pytest.mark.anyio
+async def test_an_answer_that_is_no_json_is_a_failure_not_a_refusal() -> None:
+    @contextlib.contextmanager
+    def bound() -> Any:
+        yield True
+
+    class _Broken:
+        async def call_detailed(self, operation: Any, **kwargs: Any) -> Any:
+            class _R:
+                content = b"not json"
+
+            return _R()
+
+    call = computer.server_call(_Broken(), bound)
+    with pytest.raises(ValueError, match=r"Expecting value"):
+        await call(computer.ComputerRequest(RID, "list"))
