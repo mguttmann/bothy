@@ -305,8 +305,9 @@ tool and its tests together.
 - Proper names, listed in [tools/docs/language-allow.txt](../tools/docs/language-allow.txt).
 - The verdict tokens of the review gate, `Urteil: JA` and `Urteil: NEIN <reason>` ("verdict:
   yes", "verdict: no"). The reviewer tooling writes them and
-  [tools/hooks/review_gate.py](../tools/hooks/review_gate.py) compares the last line of the
-  report exactly (D-W-32).
+  [tools/hooks/review_gate.py](../tools/hooks/review_gate.py) compares the first line of the
+  report exactly (older reports: the last line) and refuses a contradicting verdict line
+  (D-W-32, REVIEW-GATE-FIRST-LINE/1).
 - Product strings of the `de` locale that a test holds verbatim, such as the German golden texts
   of the permission change preview (07 section 9.3, brief M1-49) and the German column of the
   term table in 01 section 9. They stand between `<!-- language-check: off -->` and

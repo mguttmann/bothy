@@ -55,7 +55,7 @@ decision of 2026-11-21, AGENTS.md).
    first, specification first, `make check` green, review and red team before the merge, which goes
    through a pull request as `AGENTS.md` describes ("How work lands on `main`"; it takes precedence
    over the local merge that the plan names). The red team report is stored as `.review/<sha>.md` of the
-   commit to merge, last line `Urteil: JA` (PLAN 3.9, D-W-32).
+   commit to merge, first line `Urteil: JA` (PLAN 3.9, D-W-32, REVIEW-GATE-FIRST-LINE/1).
 5. A brief that finds a gap in the core contract (chapters 00, 03, 04, 05) stops with
    `Verdict: BLOCKED` instead of building a deviation.
    Every brief has the title line `# <ticket>: <title>`, the status line
