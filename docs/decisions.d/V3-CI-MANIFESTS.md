@@ -23,10 +23,8 @@ Plan rows V3-82 (#635), V3-86 (#753) and V3-81 (#632), built in one package (own
 
 ## Open
 
-- The Swift packages `ClientKit`, `DeviceKeyCore` and `device_key` (their `Package.swift`) build
-  without warnings as errors: `ClientKit` has eight Swift 6 concurrency warnings (`Sendable`
-  closures in `ExtensionSession.swift`, `NotificationCenterRouter.swift`,
-  `NotificationProcessor.swift`, `PreviewClient.swift`, `ShareEnvironment.swift`,
-  `ShareSender.swift` and `ShareSheetFactory.swift`), seen in the macOS build with Xcode 27.2.
+- The Swift packages `DeviceKeyCore` and `device_key` (their `Package.swift`) build without
+  warnings as errors; `ClientKit` builds in the Swift 6 language mode (V3-CI-MANIFESTS/14), where
+  the concurrency checks are errors.
 - clang-tidy for the C++ of the Windows runner and the plugins on a Windows runner (/8), with a
   compilation database from a Ninja build of the runner.
