@@ -81,7 +81,7 @@ HOSTS = ("macos", "windows")
 ANDROID = "android"
 IOS = "ios"
 # The entries that run on the simulator of the minimum iOS version (V3-86): only with
-# `--system ios-minimum`, in the job apps-ios-minimum, which installs that runtime first.
+# `--system ios-minimum`, in the job apps-ios-minimum, which selects that runtime first.
 IOS_MINIMUM = "ios-minimum"
 _PLATFORMS = {"darwin": "macos", "win32": "windows"}
 

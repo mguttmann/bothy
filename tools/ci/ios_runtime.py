@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Install an older iOS simulator runtime and its named device (job apps-ios-minimum, V3-86).
+"""Select or install an older iOS simulator runtime and its named device (apps-ios-minimum, V3-86).
 
-The app promises iOS 15.0 (IPHONEOS_DEPLOYMENT_TARGET), and the runner image brings only the
-runtimes of its Xcode versions (iOS 18.5 and newer on macos-15). The pinned Xcode runs the iOS 15
-simulator ("Simulator: iOS 15 or later", Apple's Xcode support page). This step makes the runtime
+The app promises iOS 15.0 (IPHONEOS_DEPLOYMENT_TARGET), but CoreSimulator refuses the iOS 15
+runtimes on hosts after macOS 14.99 (CI run 46797720120), so the job runs on the oldest runtime
+a hosted runner runs, today iOS 18.5 of the image (docs/decisions.d/V3-CI-MANIFESTS.md,
+V3-CI-MANIFESTS/12); a runtime the image lacks comes from Apple's index. This step makes the runtime
 named by `--runtime` available and prints the UDID of the device named by `--device` on it,
 creating that device when it is missing, so tools/ci/ios_simulator.sh finds it by its names:
 

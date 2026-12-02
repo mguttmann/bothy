@@ -3,10 +3,9 @@
 Collected, not fixed on their own; the next run in `.github/workflows`, `tools/ci` or
 `tools/lint` reads and takes them along.
 
-- `apps-ios-minimum` downloads the iOS 15.0 simulator runtime (about 5.3 GB) from Apple on every
-  run that plans it, without a cache and without a free disk step on the macOS runner;
-  `tools/ci/ios_runtime.py` checks for 2.5 times the size of free space first. A cache keyed on
-  the runtime's identifier would save the download.
+- `tools/ci/ios_runtime.py` can still download a runtime from Apple's index (about 5 GB, without
+  a cache or a free disk step); the job uses the image's iOS 18.5 today, so the path runs only
+  when the pinned runtime leaves the image.
 - `tools/ci/check_min_os.py` raises an uncaught `struct.error` on a truncated Mach-O file; the run
   still fails, but with a traceback instead of the file name.
 - `tools/ci/ios_runtime.py` checks the signature of a runtime in the `package` form only; the

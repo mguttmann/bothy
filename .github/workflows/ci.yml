@@ -1018,13 +1018,15 @@ jobs:
         shell: bash
         run: uv run --project tools --locked --quiet python tools/ci/apps_platform.py --system ios
 
-  # The app on the oldest iOS version it supports (plan row V3-86). The simulator runtime of
-  # IPHONEOS_DEPLOYMENT_TARGET is no part of the runner image: tools/ci/ios_runtime.py installs it
-  # from Apple's index of simulator downloads (about 5 GiB, Apple's signature checked) and creates
-  # the named device; then the `ios-minimum` entries of platform-tests.json run the phone suite on
-  # it and check every Mach-O file of that build against the deployment target
-  # (tools/ci/check_min_os.py). No runner runs macOS 12 (docs/decisions.d/V3-CI-MANIFESTS.md,
-  # V3-CI-MANIFESTS/12); apps (macOS) checks its build against 12.0 the same way.
+  # The app on the oldest iOS a hosted runner runs (plan row V3-86): the deployment target iOS
+  # 15.0 cannot run on a macOS 15 host ("not supported on hosts after macOS 14.99.0", CI run
+  # 46797720120), and the runtimes of iOS 16 and 17 need an Apple developer sign-in to download,
+  # so the job takes iOS 18.5, the oldest runtime of the image (docs/decisions.d/V3-CI-MANIFESTS.md,
+  # V3-CI-MANIFESTS/12). tools/ci/ios_runtime.py finds it (or installs a runtime of Apple's index
+  # that a host may run) and creates the named device; then the `ios-minimum` entries of
+  # platform-tests.json run the phone suite on it and check every Mach-O file of that build
+  # against the deployment target (tools/ci/check_min_os.py). No runner runs macOS 12; apps
+  # (macOS) checks its build against 12.0 the same way.
   apps-ios-minimum:
     name: apps (iOS minimum)
     needs: plan
@@ -1034,10 +1036,10 @@ jobs:
     # "Supported runtimes and minimum platforms").
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      IOS_SIMULATOR_DEVICE: iPhone 13
-      IOS_SIMULATOR_RUNTIME: iOS 15.0
-    # The download of the runtime, one build and run of the phone suite; a stalled start runs once
-    # more (PL/57), as in apps (iOS), whose limit this is.
+      IOS_SIMULATOR_DEVICE: iPhone 16
+      IOS_SIMULATOR_RUNTIME: iOS 18.5
+    # One build and run of the phone suite; a stalled start runs once more (PL/57), as in apps
+    # (iOS), whose limit this is.
     timeout-minutes: 120
     permissions:
       contents: read
@@ -1060,7 +1062,7 @@ jobs:
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock') }}
-      - name: Install the iOS simulator runtime of the deployment target
+      - name: Select the iOS simulator of the minimum
         shell: bash
         run: uv run --project tools --locked --quiet python tools/ci/ios_runtime.py --runtime "$IOS_SIMULATOR_RUNTIME" --device "$IOS_SIMULATOR_DEVICE"
       - name: make apps-platform (iOS minimum)

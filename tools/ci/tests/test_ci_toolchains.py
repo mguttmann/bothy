@@ -587,8 +587,14 @@ def _macos_minimum() -> str:
     )
 
 
-def test_apps_ios_minimum_runs_on_the_deployment_target() -> None:
-    """The job installs the runtime of the iOS deployment target, then runs its entries."""
+# The oldest iOS simulator runtime a hosted macOS runner runs without an Apple developer sign-in
+# (V3-CI-MANIFESTS/12): iOS 15 refuses hosts after macOS 14.99, the runtimes of iOS 16 and 17
+# are behind the sign-in, and iOS 18.5 is the oldest of the macos-15 image.
+OLDEST_HOSTED_IOS = "iOS 18.5"
+
+
+def test_apps_ios_minimum_runs_on_the_oldest_hosted_runtime() -> None:
+    """The job selects the oldest runtime a hosted runner runs, then runs its entries."""
     spec = _jobs()["apps-ios-minimum"]
     assert spec["name"] == "apps (iOS minimum)"
     assert spec["runs-on"] == "macos-15"
@@ -596,7 +602,8 @@ def test_apps_ios_minimum_runs_on_the_deployment_target() -> None:
     assert spec["permissions"] == {"contents": "read"}
     assert spec["if"] == "contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-ios-minimum ')"
     device, runtime = _simulator("apps-ios-minimum")
-    assert runtime == f"iOS {_ios_minimum()}"
+    assert runtime == OLDEST_HOSTED_IOS
+    assert _ios_minimum() == "15.0", "a new deployment target: check whether a runner runs it"
     assert device
     assert (device, runtime) != _simulator("apps-ios")
     steps = spec["steps"]
