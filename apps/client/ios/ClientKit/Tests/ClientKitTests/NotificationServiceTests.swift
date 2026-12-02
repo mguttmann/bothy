@@ -15,11 +15,13 @@ import UserNotifications
 @testable import ClientKit
 
 /// The content the extension delivered; waits for the delivery as an event.
-final class Delivery {
+/// `@unchecked Sendable`: `lock` guards `content`, `count` and `waiters`. The waiters get no
+/// content (UNNotificationContent is not Sendable); `value` reads it under the lock.
+final class Delivery: @unchecked Sendable {
     private let lock = NSLock()
     private var content: UNNotificationContent?
     private var count = 0
-    private var waiters: [CheckedContinuation<UNNotificationContent, Never>] = []
+    private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func handler(_ delivered: UNNotificationContent) {
         lock.lock()
@@ -28,7 +30,7 @@ final class Delivery {
         let all = waiters
         waiters = []
         lock.unlock()
-        all.forEach { $0.resume(returning: delivered) }
+        all.forEach { $0.resume() }
     }
 
     var deliveries: Int {
@@ -38,16 +40,17 @@ final class Delivery {
     }
 
     func value() async -> UNNotificationContent {
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             lock.lock()
-            if let content {
+            if content != nil {
                 lock.unlock()
-                continuation.resume(returning: content)
+                continuation.resume()
                 return
             }
             waiters.append(continuation)
             lock.unlock()
         }
+        return lock.withLock { content! }
     }
 }
 
@@ -62,11 +65,14 @@ final class TestNotificationService: ClientKitNotificationService {
     override func makeEnvironment() -> NotificationEnvironment { world.environment }
 }
 
-private let fullPreview: [String: Any] = [
-    "kind": "mention", "thread_id": "0192f1d2-7c4e-7a10-9a3b-2f6c1e0d4a11", "message_id": "0192f1d3-0a44-7f00-b1c2-d3e4f5a6b7c8",
-    "badge": 4, "space_name": "Support", "channel_name": "tickets", "thread_title": "Invoice export fails",
-    "sender_display_name": "Alex", "excerpt": "Sam can you check the export?", "attachment_count": 1,
-]
+// A computed value: a global `[String: Any]` is no Sendable constant in the Swift 6 mode.
+private var fullPreview: [String: Any] {
+    [
+        "kind": "mention", "thread_id": "0192f1d2-7c4e-7a10-9a3b-2f6c1e0d4a11", "message_id": "0192f1d3-0a44-7f00-b1c2-d3e4f5a6b7c8",
+        "badge": 4, "space_name": "Support", "channel_name": "tickets", "thread_title": "Invoice export fails",
+        "sender_display_name": "Alex", "excerpt": "Sam can you check the export?", "attachment_count": 1,
+    ]
+}
 
 /// Paths the extension must never call: refresh, login and session endpoints (R-CL-07).
 private func touchesSession(_ request: URLRequest) -> Bool {
