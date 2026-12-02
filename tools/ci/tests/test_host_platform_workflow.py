@@ -135,10 +135,10 @@ def _windows_unit_packages(workflow: Path, job: str, step: str) -> list[str]:
 
 
 def test_the_windows_unit_test_lists_are_equal() -> None:
-    # AUD-PKG-Q21/6: one list of host packages that pass on Windows, in three workflows.
+    # AUD-PKG-Q21/6: one list of host packages that pass on Windows, in two workflows
+    # (build-verify.yml runs the trial of ci.yml by calling it, V3-82).
     flows = REPO / ".github" / "workflows"
     trial = "Unit tests of the host service (Windows)"
     ci = _windows_unit_packages(flows / "ci.yml", "host-trial-windows", trial)
-    assert ci == _windows_unit_packages(flows / "build-verify.yml", "host-trial-windows", trial)
     assert ci == _windows_unit_packages(WORKFLOW, "platform", "Unit tests (Windows, runner user)")
     assert ci == sorted(set(ci))

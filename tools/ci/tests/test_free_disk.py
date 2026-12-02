@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The heavy Linux jobs of ci.yml and build-verify.yml free disk space first.
+"""The heavy Linux jobs of ci.yml (also run by build-verify.yml) free disk space first.
 
 The GitHub-hosted ubuntu runners ship toolchains that no job of this repository uses (.NET,
 GHC, Swift, Boost, CodeQL bundles, Docker images). With them, the runner's disk ran full in
@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import workflow_steps
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
@@ -24,10 +25,8 @@ WORKFLOWS = REPO / ".github" / "workflows"
 SCRIPT = REPO / "tools" / "ci" / "free_disk.sh"
 STEP_NAME = "Free disk space"
 # Per workflow, the Linux jobs that only plan, scan or report: short, no toolchains, no builds.
-# build-verify.yml mirrors the jobs of ci.yml (test_build_verify_workflow.py).
 LIGHT_JOBS = {
     "ci.yml": {"plan", "denylist", "denylist-fork", "ci-ok", "test-server-coverage", "sonar"},
-    "build-verify.yml": {"plan", "denylist", "test-server-coverage", "build-verify-ok"},
 }
 # Actions after which a job needs the runner's Android SDK.
 ANDROID_USERS = ("setup-android", "setup-java", "flutter-action", "android-emulator-runner")
@@ -65,7 +64,8 @@ def test_every_linux_job_is_light_or_frees_disk_first(workflow: str) -> None:
         if len(steps) < 2 or _action(steps[0]) != "checkout" or steps[1].get("name") != STEP_NAME:
             wrong.append(f"{name}: the step after checkout is not {STEP_NAME!r}")
             continue
-        keeps = any(_action(step) in ANDROID_USERS for step in steps)
+        expanded = workflow_steps.job_steps(REPO, job)
+        keeps = any(_action(step) in ANDROID_USERS for step in expanded)
         want = "sh tools/ci/free_disk.sh" + (" --keep-android" if keeps else "")
         if steps[1].get("run", "").strip() != want:
             wrong.append(f"{name}: run {steps[1].get('run')!r}, want {want!r}")

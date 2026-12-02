@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for ci-ok of ci.yml and build-verify-ok of build-verify.yml (tools/ci/ci_ok.py).
+"""Tests for ci-ok of ci.yml (tools/ci/ci_ok.py), which build-verify.yml calls for build branches.
 
 Both are the last job of their run: they need every other job, run with `always()` and decide
 from the results of their `needs` and the plan of the run. So the required check always reports,
@@ -26,7 +26,6 @@ import yaml
 REPO = Path(__file__).resolve().parents[3]
 CI = REPO / ".github" / "workflows" / "ci.yml"
 RELEASE = REPO / ".github" / "workflows" / "release.yml"
-BUILD_VERIFY = REPO / ".github" / "workflows" / "build-verify.yml"
 # Every conditional job needed: a push to main, or a change of a shared input.
 ALL = frozenset(components.CONDITIONAL_JOBS)
 
@@ -43,17 +42,10 @@ GREEN = {
     **dict.fromkeys(components.CONDITIONAL_JOBS, "success"),
     **dict.fromkeys(ci_ok.FOLLOWS, "success"),
 }
-# The results of the `needs` of build-verify-ok in a green run.
-GREEN_BUILD = {
-    "plan": "success",
-    "static": "success",
-    "test-tools": "success",
-    "docs": "success",
-    "security": "success",
-    "denylist": "success",
-    **dict.fromkeys(components.CONDITIONAL_JOBS, "success"),
-    **dict.fromkeys(ci_ok.FOLLOWS, "success"),
-}
+
+# The results of the `needs` of ci-ok in a green run of a build branch (build-verify.yml calls
+# ci.yml without secrets): the generic deny rules ran, the private list and sonar were skipped.
+GREEN_BUILD = {**GREEN, "denylist": "skipped", "denylist-fork": "success", "sonar": "skipped"}
 
 
 def _load(path: Path) -> dict[Any, Any]:
@@ -140,20 +132,6 @@ def test_a_plan_without_conditional_jobs_accepts_their_skips() -> None:
 def test_every_other_job_must_pass(job: str, result: str) -> None:
     problems = ci_ok.check_needs({**GREEN, job: result}, ALL)
     assert f"{job}: {result}" in problems
-
-
-@pytest.mark.parametrize(
-    ("job", "result"),
-    [
-        ("static", "skipped"),
-        ("test-tools", "skipped"),
-        ("docs", "failure"),
-        ("security", "cancelled"),
-        ("denylist", "skipped"),
-    ],
-)
-def test_every_other_build_verify_job_must_pass(job: str, result: str) -> None:
-    assert ci_ok.check_needs({**GREEN_BUILD, job: result}, ALL) == [f"{job}: {result}"]
 
 
 def test_sonar_may_be_skipped() -> None:
@@ -273,11 +251,11 @@ def test_cli(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 def test_cli_names_the_job(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("GITHUB_JOB", "build-verify-ok")
-    monkeypatch.setenv("RESULTS", _needs({**GREEN_BUILD, "docs": "failure"}))
+    monkeypatch.setenv("GITHUB_JOB", "ci-ok")
+    monkeypatch.setenv("RESULTS", _needs({**GREEN, "gates-docs": "failure"}))
     monkeypatch.setenv("CI_JOBS", "none")
     assert ci_ok.main(["needs"]) == 1
-    assert "build-verify-ok: docs: failure" in capsys.readouterr().out
+    assert "ci-ok: gates-docs: failure" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("value", ["", "nope"])
@@ -304,11 +282,10 @@ def test_cli_rejects_other_arguments() -> None:
 
 def _ok_job(path: Path) -> tuple[str, dict[str, Any], dict[str, Any]]:
     jobs = _load(path)["jobs"]
-    name = "ci-ok" if path == CI else "build-verify-ok"
-    return name, jobs[name], jobs
+    return "ci-ok", jobs["ci-ok"], jobs
 
 
-@pytest.mark.parametrize("path", [CI, BUILD_VERIFY])
+@pytest.mark.parametrize("path", [CI])
 def test_the_result_job_is_last_and_always_reports(path: Path) -> None:
     """It needs every other job, so it cannot start before they end, and runs with always(), so
     it reports after a failure, a skip or a cancellation too: the check never stays missing."""
@@ -321,7 +298,7 @@ def test_the_result_job_is_last_and_always_reports(path: Path) -> None:
     assert int(job["timeout-minutes"]) <= 10
 
 
-@pytest.mark.parametrize("path", [CI, BUILD_VERIFY])
+@pytest.mark.parametrize("path", [CI])
 def test_the_result_job_checks_the_needs_against_the_plan(path: Path) -> None:
     _, job, _ = _ok_job(path)
     [check] = [s for s in job["steps"] if "ci_ok.py needs" in str(s.get("run", ""))]
@@ -444,14 +421,14 @@ def test_release_grants_the_called_workflow_its_check_permission() -> None:
     }
 
 
-# --- the plan of ci.yml and build-verify.yml -------------------------------------------------
+# --- the plan of ci.yml (also of build branches) -------------------------------------------------
 
 
 def _condition(job: str) -> str:
     return f"contains(format(' {{0}} ', needs.plan.outputs.jobs), ' {job} ')"
 
 
-@pytest.mark.parametrize("path", [CI, BUILD_VERIFY])
+@pytest.mark.parametrize("path", [CI])
 def test_each_conditional_job_runs_exactly_when_the_plan_lists_it(path: Path) -> None:
     """The only reason a conditional job is skipped is the plan; other jobs run always."""
     workflow = _load(path)["jobs"]
@@ -464,10 +441,7 @@ def test_each_conditional_job_runs_exactly_when_the_plan_lists_it(path: Path) ->
     assert workflow["test-server-coverage"]["needs"] == ["plan", "test-server"]
     assert workflow["test-server-contract"]["needs"] == "plan"
     others = {job for job, spec in workflow.items() if "if" in spec} - ALL - set(ci_ok.FOLLOWS)
-    expected = (
-        {"denylist", "denylist-fork", "sonar", "ci-ok"} if path == CI else {"build-verify-ok"}
-    )
-    assert others == expected
+    assert others == {"denylist", "denylist-fork", "sonar", "ci-ok"}
 
 
 def test_the_plan_writes_the_jobs_output() -> None:
@@ -475,17 +449,6 @@ def test_the_plan_writes_the_jobs_output() -> None:
     assert "components.py ci-plan" in _plan_step(plan, "jobs")["run"]
     assert plan["outputs"]["jobs"] == "${{ steps.jobs.outputs.jobs }}"
     assert plan["outputs"]["components"] == "${{ steps.jobs.outputs.components }}"
-
-
-def test_build_verify_plans_with_the_same_command() -> None:
-    plan = _load(BUILD_VERIFY)["jobs"]["plan"]
-    run = _plan_step(plan, "jobs")["run"]
-    assert "components.py ci-plan" in run
-    assert plan["outputs"]["jobs"] == "${{ steps.jobs.outputs.jobs }}"
-    assert (
-        _plan_step(plan, "jobs")["env"]["PUBLIC"]
-        == _plan_step(_load(CI)["jobs"]["plan"], "jobs")["env"]["PUBLIC"]
-    )
 
 
 # --- concurrency --------------------------------------------------------------------

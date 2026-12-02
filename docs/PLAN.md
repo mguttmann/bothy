@@ -1675,6 +1675,10 @@ V3-184 to V3-186 come from the audit package Q21 of 2026-11-30: each needs a new
 new test infrastructure or test work of several days on another system; the issues are closed with
 a reference to their row ([decisions.d/AUD-PKG-Q21-host-and-crosscut.md](decisions.d/AUD-PKG-Q21-host-and-crosscut.md)).
 
+V3-81, V3-82 and V3-86 are built in V3-CI-MANIFESTS: the toolchain action, `build-verify.yml` as a
+caller of `ci.yml`, the pinned Xcode with the minimum Apple platforms and the native linters with
+CodeQL for Swift and Kotlin ([decisions.d/V3-CI-MANIFESTS.md](decisions.d/V3-CI-MANIFESTS.md)).
+
 ## 18. Coverage
 
 ### 18.1 Requirements of the owner

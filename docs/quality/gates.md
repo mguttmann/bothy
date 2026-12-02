@@ -45,7 +45,17 @@ sources (the list `TOOLS_SOURCE_TESTS` of the `Makefile`) run in each test job a
 targets of the three `gates` rows above are held equal to the `make` lines of their jobs in
 `ci.yml` by `tools/ci/tests/test_ci_parallel_gates.py`.
 
-Disk space: every Linux job of `ci.yml` and `build-verify.yml` except the short ones that only
+Toolchain and build branches (plan row V3-82): the make jobs of `ci.yml` install uv, Node, Go,
+Flutter, the JDK and the Android SDK, restore the cache of the pinned binaries and run `make
+bootstrap-ci` through one local composite action, `.github/actions/toolchain` (inputs `jvm`,
+`gradle-cache`, `binaries-cache`, `pub-get`); the guard tests read its steps in place of the job's
+(`tools/ci/workflow_steps.py`), and `make runners-check` checks its pins like a workflow's.
+`build-verify.yml` has no jobs of its own besides its sum: it calls `ci.yml` with
+`build-verify: true`, as `release.yml` calls it for a tag, so a build branch runs the same jobs
+with the same limits; in that mode the plan measures from the build base, the deny list runs with
+the generic rules and `sonar` is skipped (no secrets).
+
+Disk space: every Linux job of `ci.yml` (also run by `build-verify.yml`) except the short ones that only
 plan, scan or report runs `tools/ci/free_disk.sh` right after checkout. The ubuntu runner image
 ships toolchains that no job uses, and with them the disk ran full on main ("No space left on
 device" in `gates`, `test (tools)` and `console-e2e`, FIX-main-red-2026-10-31). The script
@@ -56,7 +66,7 @@ or is listed as short in `tools/ci/tests/test_free_disk.py`.
 
 Gradle downloads: Maven Central refused downloads with HTTP 429 in `test (apps)` and
 `mobile trial (Android)`. Every job that runs Gradle (`test (apps)`, `mobile trial (Android)`,
-`apps (Android API 26)`, `apps (Android API 36)` in `ci.yml` and `build-verify.yml`, and the
+`apps (Android API 26)`, `apps (Android API 36)` in `ci.yml`, and the
 Android job of `e2e-mobile.yml`) restores `~/.gradle/caches/modules-2` and
 `~/.gradle/wrapper/dists` with `actions/cache` right after the JDK, keyed on the job, the Gradle
 build scripts, the Gradle lock files, the wrapper properties under `apps/*/android/` and
@@ -101,8 +111,8 @@ lists `test-server` for all shards together; the result of the matrix fails when
 fails. `test (server coverage)` merges the profiles as one `go test ./...` writes them (one mode
 line, then the blocks of every test binary; the same coverage, with fewer repeated count-0
 copies), after checking that every shard ran, every package or part ran in exactly
-one shard and the filters of the parts run each top-level test once, and runs the coverage threshold on the merged profile; `ci-ok` and `build-verify-ok`
-require the shards, `test (server coverage)` and `test (server contract)` (`FOLLOWS` in `tools/ci/ci_ok.py`). To refresh the durations, run
+one shard and the filters of the parts run each top-level test once, and runs the coverage threshold on the merged profile; `ci-ok`
+requires the shards, `test (server coverage)` and `test (server contract)` (`FOLLOWS` in `tools/ci/ci_ok.py`). To refresh the durations, run
 `tools/ci/go_shards.py timings` on the logs of the shards. A shard that runs an e2e package of
 the terminal suite (`test/terminal/e2e/...`) first builds the server and host images of the
 suite once (`PREBUILD`, `test/terminal/cmd/termsuite-images`), so the builds in their TestMain
@@ -118,7 +128,7 @@ it faster, or refresh the durations when its shard was overloaded.
 
 One plan decides which jobs a change needs: `tools/ci/components.py ci-plan`, the component map
 that the gates (`COMPONENTS`) and the pre-push plan (`tools/hooks/push_plan.py`) use. The job
-`plan` of `ci.yml` and of `build-verify.yml` runs it and writes `components` and `jobs`; each
+`plan` of `ci.yml` (also for a build branch) runs it and writes `components` and `jobs`; each
 conditional job runs exactly when `jobs` lists its id, and no other condition skips it
 (`tools/ci/tests/test_ci_ok.py`). The other jobs (`plan`, the three `gates` jobs, `test (tools)`,
 the deny list, `sonar`, `ci-ok`) run on every change: the tools tests read workflows, the
@@ -173,14 +183,14 @@ paths it names and fails while one does not select its reader. A pull request of
 architecture, this file) runs no conditional job: no component test, platform, image or
 end-to-end job, only the jobs of every change. The plan reads the diff
 without rename detection, so a moved file counts for its old and its new path. A build branch
-(`build-verify.yml`) measures from the merge base with `build-base/<ticket>` when the build team
+(`build-verify.yml`, which calls `ci.yml` with `build-verify: true`) measures from the merge base with `build-base/<ticket>` when the build team
 pushed that ref before it (the integration head the ticket branch was built on), else from the
 merge base with `main`; without either merge base it runs every job (`tools/ci/build_base.py`;
 push-discipline.md, "Build branches").
 
-A skip never hides a failure: `ci-ok` and `build-verify-ok` are the last job of their run, need
-every other job and run with `always()`, and `tools/ci/ci_ok.py needs` checks the results of their
-`needs` against the plan of the run. A skipped conditional job passes only when the plan did not
+A skip never hides a failure: `ci-ok` is the last job of its run, needs every other job and runs
+with `always()`, and `tools/ci/ci_ok.py needs` checks the results of its `needs` against the plan
+of the run; `build-verify-ok` passes only when the call of `ci.yml`, whose `ci-ok` decides, passed. A skipped conditional job passes only when the plan did not
 list it; a job that ran must pass, listed or not; a missing, empty or unknown plan fails
 (docs/DECISIONS.md PL/14, PL/15). `sonar` and the deny-list pair keep their own rules: `sonar` is skipped without
 the secrets and after a failed or cancelled test job, which fails `ci-ok` through that job. In a

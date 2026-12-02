@@ -21,7 +21,7 @@ Usage:
   components.py ci-plan (--base <sha> --head <sha> | --files <path>... | --components <names>)
                         --public true|false [--stage full|pr|queue]
                                                     print `components=` and `jobs=` for the
-                                                    plan of ci.yml and build-verify.yml; the
+                                                    plan of ci.yml (also for build-verify.yml); the
                                                     stages pr and queue need a diff
   components.py release --tag <tag> [--github-output]
                                                     print release info as JSON, or as
@@ -245,7 +245,7 @@ COMPONENT_DIRS = ("services/", "apps/", "packages/", "sdk/", "plugins/")
 SOURCE_SUFFIXES = (".go", ".dart", ".ts", ".tsx", ".kt", ".swift", ".py")
 
 # ---- CI jobs a change needs (docs/quality/gates.md, "Jobs a change needs") -----------------
-# Job ids, the same in ci.yml and build-verify.yml. Every other job runs on every change, test
+# Job ids of ci.yml (build-verify.yml calls it). Every other job runs on every change, test
 # (tools) included.
 COMPONENT_TEST_JOBS: dict[str, tuple[str, ...]] = {
     "test-server": ("server",),

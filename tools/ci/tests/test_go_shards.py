@@ -349,7 +349,8 @@ def test_the_checked_in_timings_are_package_and_test_durations() -> None:
 # --- the workflows -------------------------------------------------------------------------
 
 REPO = Path(__file__).resolve().parents[3]
-WORKFLOWS = [REPO / ".github" / "workflows" / n for n in ("ci.yml", "build-verify.yml")]
+# build-verify.yml runs these jobs by calling ci.yml (V3-82).
+WORKFLOWS = [REPO / ".github" / "workflows" / "ci.yml"]
 
 
 def _jobs(path: Path) -> dict[str, Any]:
@@ -382,11 +383,6 @@ def test_the_matrix_runs_every_shard_once(path: Path) -> None:
     assert upload["with"]["if-no-files-found"] == "error"
 
 
-def test_both_workflows_split_alike() -> None:
-    first, second = (_jobs(p) for p in WORKFLOWS)
-    assert _shard_count(first["test-server"]) == _shard_count(second["test-server"])
-
-
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
 def test_the_coverage_job_merges_every_shard_before_the_threshold(path: Path) -> None:
     jobs = _jobs(path)
@@ -398,8 +394,7 @@ def test_the_coverage_job_merges_every_shard_before_the_threshold(path: Path) ->
     [merge] = [i for i, s in enumerate(steps) if "go_shards.py merge" in str(s.get("run"))]
     [gate] = [i for i, s in enumerate(steps) if "make -o test coverage" in str(s.get("run"))]
     assert download < merge < gate
-    ok = "ci-ok" if path.name == "ci.yml" else "build-verify-ok"
-    assert {"test-server", "test-server-coverage"} <= set(jobs[ok]["needs"])
+    assert {"test-server", "test-server-coverage"} <= set(jobs["ci-ok"]["needs"])
 
 
 _FAKE_UV = """#!/bin/sh

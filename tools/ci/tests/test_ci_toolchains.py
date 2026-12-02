@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import workflow_steps
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
@@ -55,9 +56,8 @@ def _jobs(workflow: Path = WORKFLOW) -> dict[str, Any]:
 
 
 def _steps(job: str, workflow: Path = WORKFLOW) -> list[dict[str, Any]]:
-    steps = _jobs(workflow)[job]["steps"]
-    assert isinstance(steps, list)
-    return steps
+    """The steps the job runs, its local composite actions expanded (tools/ci/workflow_steps.py)."""
+    return workflow_steps.job_steps(REPO, _jobs(workflow)[job])
 
 
 def _uses(step: dict[str, Any], action: str) -> bool:
@@ -78,6 +78,11 @@ def test_every_job_installs_the_same_exact_uv() -> None:
                 if _uses(step, "astral-sh/setup-uv"):
                     version = (step.get("with") or {}).get("version")
                     found.setdefault(f"{workflow.name}: {job_id}", set()).add(version)
+    for action in sorted((REPO / ".github" / "actions").glob("*/action.yml")):
+        for step in yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]:
+            if _uses(step, "astral-sh/setup-uv"):
+                version = (step.get("with") or {}).get("version")
+                found.setdefault(f"{action.parent.name} action", set()).add(version)
     assert found, "no workflow installs uv: drop this test"
     versions = set().union(*found.values())
     floating = sorted(
