@@ -142,10 +142,12 @@ class PreviewJob(private val runtime: PushRuntime) {
         val result =
             when {
                 timeout == null || left == null || left <= 0 -> null
+
                 registration == null || messageId == null || mode == null || mode == NONE -> {
                     reason = PushDiagnostics.placeholderBeforeFetch(messageId != null, mode, timeout, registration != null)
                     PreviewResult.Failed
                 }
+
                 else -> {
                     val signer = runtime.signer(hint.instanceId)
                     if (signer == null) {
@@ -180,11 +182,13 @@ class PreviewJob(private val runtime: PushRuntime) {
                 store.record(seconds, placeholder = false)
                 PreviewOutcome.TEXT
             }
+
             PreviewResult.NotAvailable -> {
                 poster.postNotAvailable(hint, request.receivedAtMillis)
                 store.record(seconds, placeholder = false)
                 PreviewOutcome.NOT_AVAILABLE
             }
+
             PreviewResult.Failed -> {
                 store.record(seconds, placeholder = true)
                 PushDiagnostics.record(reason ?: "placeholder: fetch")

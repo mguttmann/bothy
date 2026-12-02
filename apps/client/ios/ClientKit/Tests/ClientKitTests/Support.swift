@@ -191,6 +191,7 @@ struct World {
             state.writeSettings(instanceID: instanceID, previewMode: mode, fetchTimeoutMillis: 20_000)
         }
         if credentials {
+            // swiftlint:disable:next force_try - the in-memory secret store of the tests does not fail
             try! SharedKeychain(store: secrets).save(
                 PushCredentials(previewToken: previewToken, registrationID: "0192f4a0-7b1c-72f6-893c-a890548910a3", serverURL: server),
                 instanceID: instanceID)
@@ -228,5 +229,6 @@ final class RecordingDiagnostics: DiagnosticSink {
 
 /// A JSON body.
 func json(_ object: [String: Any]) -> Data {
+    // swiftlint:disable:next force_try - the tests pass JSON dictionaries only
     try! JSONSerialization.data(withJSONObject: object)
 }

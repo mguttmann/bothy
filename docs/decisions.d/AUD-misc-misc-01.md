@@ -81,6 +81,10 @@ Native code:
 - A linter or formatter gate per native language, and warnings as errors for the Swift and Kotlin
   builds (today only the Windows targets, `/W4 /WX`).
 - `c-cpp` on a Windows runner, where the platform headers exist.
+- Current state (2026-12-02): CodeQL for Swift and Kotlin, a linter per native language for Swift
+  and Kotlin and warnings as errors for their builds are built in V3-CI-MANIFESTS
+  ([V3-CI-MANIFESTS.md](V3-CI-MANIFESTS.md), L1 to L6); `c-cpp` on a Windows runner and a C++
+  linter stay open (V3-CI-MANIFESTS/L5).
 
 CI manifests:
 

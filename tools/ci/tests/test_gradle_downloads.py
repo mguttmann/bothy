@@ -53,6 +53,10 @@ NO_GRADLE_JOBS = {
 }
 # Jobs that run Gradle without a cache: a release job restores nothing.
 UNCACHED_GRADLE_JOBS = {"release.yml": ("build-android",)}
+# Jobs that run Gradle without a cache but with the mirror: the CodeQL analysis trusts no state
+# written by another run, and its Kotlin entry builds the Android app in every pull request, so
+# it asks the mirror like the cached jobs (V3-CI-MANIFESTS).
+MIRRORED_UNCACHED_GRADLE_JOBS = {"codeql.yml": ("analyze",)}
 
 GRADLE_PATHS = ["~/.gradle/caches/modules-2", "~/.gradle/wrapper/dists"]
 GRADLE_KEY = (
@@ -109,7 +113,12 @@ def test_every_job_with_a_jdk_is_classified() -> None:
     """A new job with a JDK must say whether it runs Gradle, so it cannot miss the cache."""
     known = {
         (wf, job)
-        for table in (GRADLE_JOBS, NO_GRADLE_JOBS, UNCACHED_GRADLE_JOBS)
+        for table in (
+            GRADLE_JOBS,
+            NO_GRADLE_JOBS,
+            UNCACHED_GRADLE_JOBS,
+            MIRRORED_UNCACHED_GRADLE_JOBS,
+        )
         for wf, jobs in table.items()
         for job in jobs
     }
@@ -147,7 +156,7 @@ def test_a_gradle_job_restores_its_own_gradle_cache(workflow: str, job: str) -> 
     ("workflow", "job"),
     [
         (wf, job)
-        for table in (NO_GRADLE_JOBS, UNCACHED_GRADLE_JOBS)
+        for table in (NO_GRADLE_JOBS, UNCACHED_GRADLE_JOBS, MIRRORED_UNCACHED_GRADLE_JOBS)
         for wf, jobs in table.items()
         for job in jobs
     ],
@@ -210,6 +219,23 @@ def test_a_gradle_job_asks_the_mirror_before_its_first_gradle_run(workflow: str,
 )
 def test_other_jobs_install_no_mirror(workflow: str, job: str) -> None:
     assert _mirror_steps(_steps(workflow, job)) == []
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"),
+    [(wf, job) for wf, jobs in MIRRORED_UNCACHED_GRADLE_JOBS.items() for job in jobs],
+)
+def test_an_uncached_job_with_the_mirror_asks_it_before_its_gradle_build(
+    workflow: str, job: str
+) -> None:
+    steps = _jobs(workflow)[job]["steps"]
+    [mirror] = _mirror_steps(steps)
+    assert "$HOME/.gradle/init.d/" in steps[mirror]["run"]
+    [java] = [i for i, s in enumerate(steps) if _uses(s, "actions/setup-java")]
+    assert steps[mirror].get("if") == steps[java].get("if")
+    # The Gradle run of the CodeQL job is the Flutter build of the Android app.
+    gradle = next(i for i, s in enumerate(steps) if "flutter build apk" in str(s.get("run", "")))
+    assert java < mirror < gradle
 
 
 def test_every_build_of_the_tree_gets_maven_central_from_the_mirror() -> None:

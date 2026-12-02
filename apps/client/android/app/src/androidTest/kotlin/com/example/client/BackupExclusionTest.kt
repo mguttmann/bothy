@@ -3,8 +3,8 @@
 package com.example.client
 
 import android.content.pm.ApplicationInfo
-import androidx.test.runner.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,8 +50,11 @@ class BackupExclusionTest {
                     result.getOrPut(section) { mutableSetOf() }
                         .add(parser.getAttributeValue(null, "domain"))
                 }
+
                 "include" -> throw AssertionError("the rules include ${parser.getAttributeValue(null, "domain")}")
+
                 "data-extraction-rules" -> Unit
+
                 else -> section = parser.name
             }
         }

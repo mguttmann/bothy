@@ -34,7 +34,9 @@ import kotlinx.coroutines.launch
  * [RichClipboardChannel] (brief M4-48). A debug build also connects the text input probe of the
  * phone integration tests ([TextInputProbe], DICTATION-MOBILE).
  */
-class MainActivity : FlutterFragmentActivity(), PermissionAsker {
+class MainActivity :
+    FlutterFragmentActivity(),
+    PermissionAsker {
     private val login = CustomTabsLogin { this }
     private val recents = RecentsProtection()
     private var deepLinks: DeepLinkChannel? = null

@@ -2,8 +2,6 @@
 
 package devicekey.core
 
-import java.security.MessageDigest
-import java.security.Signature
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.security.MessageDigest
+import java.security.Signature
 
 /** The core against the in-memory KeyStoreAccess (brief M5-01, tests in src/test). */
 class DeviceKeyCoreTest {

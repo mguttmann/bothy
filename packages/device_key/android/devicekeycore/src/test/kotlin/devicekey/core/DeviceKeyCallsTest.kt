@@ -2,15 +2,15 @@
 
 package devicekey.core
 
-import java.security.interfaces.ECPublicKey
-import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.interfaces.ECPublicKey
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The calls of the plugin channel that create, read or delete keys (docs/decisions.d/
@@ -21,8 +21,7 @@ class DeviceKeyCallsTest {
     private val scope = "https://chat.example.com"
 
     /** A store whose key generation takes a while, as StrongBox does. */
-    private class SlowStore(private val inner: InMemoryKeyStoreAccess = InMemoryKeyStoreAccess()) :
-        KeyStoreAccess by inner {
+    private class SlowStore(private val inner: InMemoryKeyStoreAccess = InMemoryKeyStoreAccess()) : KeyStoreAccess by inner {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val generated: MutableList<String> = Collections.synchronizedList(mutableListOf<String>())
@@ -83,10 +82,22 @@ class DeviceKeyCallsTest {
         store.release.countDown()
         val order: MutableList<String> = Collections.synchronizedList(mutableListOf<String>())
         val done = CountDownLatch(4)
-        calls.ensureKey(scope, KeyPurpose.DPOP) { order += "ensure dpop ${it.isSuccess}"; done.countDown() }
-        calls.keyInfo(scope, KeyPurpose.DPOP) { order += "info ${it.getOrNull() != null}"; done.countDown() }
-        calls.deleteKeys(scope) { order += "delete ${it.isSuccess}"; done.countDown() }
-        calls.keyInfo(scope, KeyPurpose.DPOP) { order += "info ${it.getOrNull() != null}"; done.countDown() }
+        calls.ensureKey(scope, KeyPurpose.DPOP) {
+            order += "ensure dpop ${it.isSuccess}"
+            done.countDown()
+        }
+        calls.keyInfo(scope, KeyPurpose.DPOP) {
+            order += "info ${it.getOrNull() != null}"
+            done.countDown()
+        }
+        calls.deleteKeys(scope) {
+            order += "delete ${it.isSuccess}"
+            done.countDown()
+        }
+        calls.keyInfo(scope, KeyPurpose.DPOP) {
+            order += "info ${it.getOrNull() != null}"
+            done.countDown()
+        }
         assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals(listOf("ensure dpop true", "info true", "delete true", "info false"), order)
     }
@@ -97,11 +108,17 @@ class DeviceKeyCallsTest {
         val done = CountDownLatch(2)
         var attestation: Result<ByteArray?>? = null
         var failure: Result<DeviceKeyInfo>? = null
-        calls.attestation(scope, KeyPurpose.DPOP, ByteArray(16)) { attestation = it; done.countDown() }
+        calls.attestation(scope, KeyPurpose.DPOP, ByteArray(16)) {
+            attestation = it
+            done.countDown()
+        }
         val unavailable = DeviceKeyCalls(
             DeviceKeyCore(store, StepUpSigner(NoPrompt, 34), stepUpAvailable = { false }, prefix = "test.device_key"),
         )
-        unavailable.ensureKey(scope, KeyPurpose.STEP_UP) { failure = it; done.countDown() }
+        unavailable.ensureKey(scope, KeyPurpose.STEP_UP) {
+            failure = it
+            done.countDown()
+        }
         assertTrue(done.await(5, TimeUnit.SECONDS))
         // The in-memory store attests nothing: the key is created, the chain is empty.
         assertNull(attestation!!.getOrThrow())

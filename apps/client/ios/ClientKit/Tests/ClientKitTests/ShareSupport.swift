@@ -362,9 +362,11 @@ final class ShareWorld {
 
     init(session: Bool = true, accessIn: TimeInterval = 900) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
+        // swiftlint:disable:next force_try - a test without its temporary folder cannot run
         try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         state.writeShareSettings(ShareSettings(instanceID: instanceID, recentMax: 3, maxUploadBytes: 1_000_000, maxAttachments: 10))
         if session {
+            // swiftlint:disable:next force_try - the in-memory secret store of the tests does not fail
             try! keychain.save(childTokens(clock, accessIn: accessIn), instanceID: instanceID)
         }
     }

@@ -234,6 +234,7 @@ private func run(_ world: World, _ content: UNNotificationContent) async -> UNNo
         let proof = request.value(forHTTPHeaderField: "DPoP")!
         var base = String(proof.split(separator: ".")[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         base += String(repeating: "=", count: (4 - base.count % 4) % 4)
+        // swiftlint:disable:next force_try force_cast - a proof without a JSON claims object fails the test
         let object = try! JSONSerialization.jsonObject(with: Data(base64Encoded: base)!) as! [String: Any]
         return object["nonce"] as? String
     }
@@ -273,6 +274,7 @@ private func run(_ world: World, _ content: UNNotificationContent) async -> UNNo
     for key in world.state.store.keys {
         #expect(allowed.contains(key) || key.hasPrefix("clientkit.nonce."), "unexpected key \(key)")
     }
+    // swiftlint:disable:next force_cast - the test world always holds a MemoryStore
     let dump = "\((world.state.store as! MemoryStore).values)"
     for content in ["tickets", "Alex", "Invoice", "Sam can", "Support", "0192f1d2", previewToken] {
         #expect(!dump.contains(content))

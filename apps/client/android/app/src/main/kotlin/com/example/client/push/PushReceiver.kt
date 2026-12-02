@@ -21,15 +21,15 @@ class PushReceiver(private val runtime: PushRuntime) {
      *
      * @return what was done, for the tests.
      */
-    fun onMessage(data: Map<String, String>): Handled {
-        return when (val payload = PushPayload.parse(data)) {
-            null -> Handled.IGNORED
-            is PushSync -> {
-                runtime.poster().sync(payload, runtime.store)
-                Handled.SYNCED
-            }
-            is PushHint -> onHint(payload)
+    fun onMessage(data: Map<String, String>): Handled = when (val payload = PushPayload.parse(data)) {
+        null -> Handled.IGNORED
+
+        is PushSync -> {
+            runtime.poster().sync(payload, runtime.store)
+            Handled.SYNCED
         }
+
+        is PushHint -> onHint(payload)
     }
 
     private fun onHint(hint: PushHint): Handled {
@@ -47,7 +47,9 @@ class PushReceiver(private val runtime: PushRuntime) {
         if (!fetch) {
             store.record((runtime.clock() - receivedAt) / 1000.0, placeholder = true)
             PushDiagnostics.placeholderBeforeFetch(
-                hasMessage = true, mode = mode, timeoutMillis = store.fetchTimeoutMillis(),
+                hasMessage = true,
+                mode = mode,
+                timeoutMillis = store.fetchTimeoutMillis(),
                 hasRegistration = store.registration(hint.instanceId) != null,
             )?.let(PushDiagnostics::record)
             return Handled.POSTED

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""CodeQL guard: the matrix covers every tracked language CodeQL supports, but named exceptions.
+"""CodeQL guard: the matrix covers every tracked language CodeQL supports, with the builds it needs.
 
 `.github/workflows/codeql.yml` analyses the repository in the public phase (ADR 0039 rule 1).
 A language the repository ships but the matrix lacks would go unanalysed, and no gate would
@@ -8,10 +8,11 @@ discovery of the root Makefile, docs/spec/23-quality.md "Component contract") an
 native sources of the apps and plugins (NATIVE_SOURCES), and checks the build CodeQL needs
 for Go: Go has no build-free mode, so every tracked Go module (each Go pattern of
 LANGUAGE_SOURCES, today the Makefile pathspec `services/*go.mod`) gets its Go toolchain and a
-manual `go build ./...` between the CodeQL `init` and `analyze` steps. A language CodeQL can
-analyse only with a build of the apps is listed in NOT_ANALYSED with its reason; the header of
-the workflow names each one, and a test drops an exception that is no longer needed
-(docs/decisions.d/AUD-misc-misc-01.md).
+manual `go build ./...` between the CodeQL `init` and `analyze` steps. Kotlin and Swift are
+extracted only from a build of the apps: their entries build manually with the fixed steps of
+LANGUAGE_STEPS (the Gradle build of the Android app; the Xcode builds of the macOS and iOS apps
+and the Swift package of the desktop helper on a macOS runner). Each entry names its runner
+(RUNNERS), and the job runs on it (docs/decisions.d/V3-CI-MANIFESTS.md).
 
 The synthetic tests prove each rule against one compliant fixture, so a negative test cannot
 pass for a wrong reason; the last tests apply the rules to the real workflow, the real
@@ -74,16 +75,91 @@ LANGUAGE_SOURCES: dict[str, str] = {
     **COMPONENT_MANIFESTS,
     **NATIVE_SOURCES,
 }
-# Tracked languages the matrix leaves out on purpose: the name the header of the workflow uses
-# and the reason. CodeQL extracts Swift and Kotlin only while it watches a build (build modes
-# `autobuild` and `manual`, see the link at ALLOWED_BUILD_MODES, retrieved 2026-11-11): Swift
-# through an Xcode build on a macOS runner, Kotlin through the Gradle build of the Android app,
-# each with the Flutter toolchain, in every pull request. Both are analysed by SonarQube Cloud
-# in every pull request (quality/sonar/profiles.json). An entry here ends with the matrix entry
-# of its language, its build steps in this guard and its build mode in ALLOWED_BUILD_MODES.
-NOT_ANALYSED: dict[str, tuple[str, str]] = {
-    "swift": ("Swift", "needs an Xcode build of the apps on a macOS runner"),
-    "java-kotlin": ("Kotlin", "needs the Gradle build of the Android app"),
+# The runner of each matrix entry: CodeQL analyses Swift only on macOS ([supported languages and
+# frameworks](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/),
+# retrieved 2026-12-02), every other language runs on Linux. The labels are fixed GitHub-hosted
+# ones (tools/ci/check_runners.py).
+RUNNERS: dict[str, str] = {"swift": "macos-15"}
+DEFAULT_RUNNER = "ubuntu-24.04"
+MATRIX_RUNNER = "matrix.runner"
+ENTRY_KEYS = frozenset({"language", "build-mode", "runner"})
+# Any value of an input: the version of uv is held by tools/ci/tests/test_ci_toolchains.py.
+ANY = "<any>"
+# The fixed steps of a language with a build of the apps, each with `if: matrix.language ==
+# '<language>'`: `setup` steps come before init, `build` steps between init and analyze, each
+# group in this order. A step matches when it has exactly these keys (besides `name` and `id`):
+# `uses` up to the `@` of its pin, `with` and `env` with exactly these inputs and values (ANY:
+# any value; false also as a string), `run` with its whitespace collapsed. Caches stay off: an
+# analysis must not trust state written by another run. The native assets of the sqlite3 build
+# hook are fetched with a check first (tools/ci/native_assets.py), as in the platform jobs.
+LANGUAGE_STEPS: dict[str, tuple[tuple[str, dict[str, Any]], ...]] = {
+    "java-kotlin": (
+        # The runner image ships toolchains no job uses; the app build needs the room.
+        ("setup", {"run": "sh tools/ci/free_disk.sh --keep-android"}),
+        (
+            "setup",
+            {
+                "uses": "actions/setup-java",
+                "with": {"distribution": "temurin", "java-version": "17"},
+            },
+        ),
+        # Maven Central answers shared runners with HTTP 429; Gradle asks Google's mirror of it
+        # (tools/ci/tests/test_gradle_downloads.py, docs/quality/gates.md "Gradle downloads").
+        (
+            "setup",
+            {
+                "run": "install -D -m 0644 tools/ci/gradle/maven-central-mirror.init.gradle "
+                '"$HOME/.gradle/init.d/maven-central-mirror.gradle"'
+            },
+        ),
+        (
+            "setup",
+            {
+                "uses": "subosito/flutter-action",
+                "with": {
+                    "channel": "stable",
+                    "flutter-version-file": "pubspec.yaml",
+                    "cache": False,
+                },
+            },
+        ),
+        ("setup", {"uses": "astral-sh/setup-uv", "with": {"version": ANY, "enable-cache": False}}),
+        (
+            "setup",
+            {
+                "run": "uv run --project tools --locked --quiet python "
+                "tools/ci/native_assets.py prefetch --os android"
+            },
+        ),
+        ("build", {"working-directory": "apps/client", "run": "flutter build apk --debug"}),
+    ),
+    "swift": (
+        (
+            "setup",
+            {
+                "uses": "subosito/flutter-action",
+                "with": {
+                    "channel": "stable",
+                    "flutter-version-file": "pubspec.yaml",
+                    "cache": False,
+                },
+            },
+        ),
+        ("setup", {"uses": "astral-sh/setup-uv", "with": {"version": ANY, "enable-cache": False}}),
+        (
+            "setup",
+            {
+                "run": "uv run --project tools --locked --quiet python "
+                "tools/ci/native_assets.py prefetch --os macos --os ios"
+            },
+        ),
+        ("build", {"working-directory": "apps/client", "run": "flutter build macos --debug"}),
+        (
+            "build",
+            {"working-directory": "apps/client", "run": "flutter build ios --debug --simulator"},
+        ),
+        ("build", {"working-directory": "services/host/desktop/macos", "run": "swift build"}),
+    ),
 }
 # Component discovery variables of the Makefile to the CodeQL language of their manifests;
 # None where CodeQL has none: Dart (`pubspec.yaml`) is covered by flutter analyze and
@@ -113,12 +189,16 @@ _REDIRECT = re.compile(r"[0-9]*>&?\s*\S*")
 # build `make typecheck` runs.
 # C and C++ run without a build: CodeQL infers the compilation units from the source files, and
 # a build of the Windows runner would need Flutter and MSVC steps this guard does not know.
+# Kotlin and Swift have no `none` mode; `autobuild` would pick a Gradle or Xcode project by its
+# own heuristics, so they build manually with the steps of LANGUAGE_STEPS.
 ALLOWED_BUILD_MODES: dict[str, frozenset[str]] = {
     "actions": frozenset({"none"}),
     "c-cpp": frozenset({"none"}),
     "python": frozenset({"none"}),
     "javascript-typescript": frozenset({"none"}),
     "go": frozenset({"manual"}),
+    "java-kotlin": frozenset({"manual"}),
+    "swift": frozenset({"manual"}),
 }
 GO_ONLY = "matrix.language == 'go'"
 GO_BUILD = "go build ./..."
@@ -246,15 +326,15 @@ def codeql_findings(doc: dict[str, Any], tracked: Iterable[str]) -> list[str]:
 
     Rules: the workflow sets only the top-level keys of WORKFLOW_OPTIONS, has no job but
     `analyze` and runs on pull requests to main (no filter but `branches`, which names main
-    and has no `!` pattern); the job `analyze` keeps the public guard; its matrix is an
-    `include` list whose entries name `language` and an allowed `build-mode`, with every
-    required language but those of NOT_ANALYSED, none of which the matrix lists; `init`
-    passes the matrix language and build mode and runs
-    `security-extended`; `analyze` uploads per language; every tracked Go module gets a
-    setup-go step (its go.mod, no cache) before `init` and a `go build ./...` (in the
-    module, `CGO_ENABLED` the string "0") between `init` and `analyze`, both only for Go;
-    there is no other step, and the job and every step set only the options of JOB_OPTIONS
-    and STEP_OPTIONS.
+    and has no `!` pattern); the job `analyze` keeps the public guard and runs on
+    `${{ matrix.runner }}`; its matrix is an `include` list whose entries name `language`, an
+    allowed `build-mode` and the runner of RUNNERS (no other key), with every required
+    language; `init` passes the matrix language and build mode and runs `security-extended`;
+    `analyze` uploads per language; every tracked Go module gets a setup-go step (its go.mod,
+    no cache) before `init` and a `go build ./...` (in the module, `CGO_ENABLED` the string
+    "0") between `init` and `analyze`, both only for Go; every language of LANGUAGE_STEPS in
+    the matrix gets its setup and build steps in their places; there is no other step, and the
+    job and every step set only the options of JOB_OPTIONS and STEP_OPTIONS.
 
     Args:
         doc: the parsed workflow (`check_runners.load_yaml`, so `on` stays a string).
@@ -273,8 +353,9 @@ def codeql_findings(doc: dict[str, Any], tracked: Iterable[str]) -> list[str]:
     if not cr.has_public_guard(job.get("if")):
         findings.append("the condition of job 'analyze' is not the public guard (ADR 0039 rule 1)")
     findings += _unknown_options("the analyze job", job, JOB_OPTIONS)
-    findings += _matrix_findings(job, required_languages(paths) - set(NOT_ANALYSED))
-    findings += _exception_findings(job)
+    if _expr(job.get("runs-on")) != MATRIX_RUNNER:
+        findings.append("the analyze job does not run on ${{ matrix.runner }}")
+    findings += _matrix_findings(job, required_languages(paths))
     # Every Go pattern counts, so a further Go pathspec of the Makefile brings its modules too.
     go_manifests = [pattern for pattern, language in LANGUAGE_SOURCES.items() if language == "go"]
     modules = sorted(
@@ -284,8 +365,15 @@ def codeql_findings(doc: dict[str, Any], tracked: Iterable[str]) -> list[str]:
             if any(fnmatch.fnmatchcase(p, pattern) for pattern in go_manifests)
         }
     )
-    findings += _step_findings(_steps(job), modules)
+    findings += _step_findings(_steps(job), modules, _matrix_languages(job))
     return findings
+
+
+def _matrix_languages(job: dict[str, Any]) -> list[str]:
+    """Return the languages of the include entries of the job's matrix, in their order."""
+    include = _mapping(_mapping(job.get("strategy")).get("matrix")).get("include")
+    entries = include if isinstance(include, list) else []
+    return [str(_mapping(e)["language"]) for e in entries if _mapping(e).get("language")]
 
 
 def _expr(value: Any) -> str:
@@ -394,9 +482,17 @@ def _matrix_findings(job: dict[str, Any], required: set[str]) -> list[str]:
         language, mode = entry.get("language"), entry.get("build-mode")
         if language:
             present.add(str(language))
+        findings += [
+            f"matrix entry {number} sets {key}; allowed are {', '.join(sorted(ENTRY_KEYS))}"
+            for key in sorted(str(k) for k in entry)
+            if key not in ENTRY_KEYS
+        ]
         if not language or not mode:
             findings.append(f"matrix entry {number} lacks language or build-mode")
             continue
+        runner = RUNNERS.get(str(language), DEFAULT_RUNNER)
+        if entry.get("runner") != runner:
+            findings.append(f"{language}: runner {entry.get('runner')} is not {runner}")
         allowed = ALLOWED_BUILD_MODES.get(str(language))
         if allowed is None:
             known = ", ".join(sorted(ALLOWED_BUILD_MODES))
@@ -410,19 +506,87 @@ def _matrix_findings(job: dict[str, Any], required: set[str]) -> list[str]:
     return findings
 
 
-def _exception_findings(job: dict[str, Any]) -> list[str]:
-    """Findings for a language of NOT_ANALYSED that the matrix lists after all."""
-    include = _mapping(_mapping(job.get("strategy")).get("matrix")).get("include")
-    entries = include if isinstance(include, list) else []
-    present = {str(_mapping(entry).get("language")) for entry in entries}
-    return [
-        f"{language} is in the matrix and in NOT_ANALYSED; remove the exception with its reason"
-        for language in sorted(present & set(NOT_ANALYSED))
-    ]
+def _value_matches(value: Any, wanted: Any) -> bool:
+    """Whether an input value is the wanted one (ANY: every value; False also as a string)."""
+    if wanted == ANY:
+        return value is not None
+    if wanted is False:
+        return value is False or value in _FALSE_INPUTS
+    return isinstance(value, str) and value == wanted
 
 
-def _step_findings(steps: list[dict[str, Any]], modules: list[str]) -> list[str]:
-    """Findings for the CodeQL steps and the Go steps of every module."""
+def _language_step_matches(step: dict[str, Any], language: str, spec: dict[str, Any]) -> bool:
+    """Whether `step` is the step `spec` of LANGUAGE_STEPS for `language`."""
+    if _expr(step.get("if")) != f"matrix.language == '{language}'":
+        return False
+    if {k for k in step if k not in ("id", "name", "if")} != set(spec):
+        return False
+    for key, wanted in spec.items():
+        value = step.get(key)
+        if key == "uses":
+            if not _uses(step, f"{wanted}@"):
+                return False
+        elif key == "run":
+            if " ".join(str(value).split()) != wanted:
+                return False
+        elif isinstance(wanted, dict):
+            inputs = _mapping(value)
+            if set(inputs) != set(wanted) or not all(
+                _value_matches(inputs[k], w) for k, w in wanted.items()
+            ):
+                return False
+        elif value != wanted:
+            return False
+    return True
+
+
+def _describe(spec: dict[str, Any]) -> str:
+    """Return a short name of a step of LANGUAGE_STEPS for a finding."""
+    if "uses" in spec:
+        return str(spec["uses"])
+    where = f" in {spec['working-directory']}" if "working-directory" in spec else ""
+    return f"'{spec['run']}'{where}"
+
+
+def _language_findings(
+    steps: list[dict[str, Any]], language: str, init: int | None, analyze: int | None
+) -> tuple[list[str], dict[int, str]]:
+    """Return the findings for the steps of LANGUAGE_STEPS of one language and their indexes."""
+    findings: list[str] = []
+    found: dict[int, str] = {}
+    last = -1
+    for phase, spec in LANGUAGE_STEPS[language]:
+        index = next(
+            (
+                i
+                for i, s in enumerate(steps)
+                if i not in found and _language_step_matches(s, language, spec)
+            ),
+            None,
+        )
+        if index is None:
+            findings.append(
+                f"{language}: no {phase} step {_describe(spec)} "
+                f"with if: matrix.language == '{language}'"
+            )
+            continue
+        found[index] = f"{language} {phase}"
+        if index < last:
+            findings.append(f"{language}: the {phase} step {_describe(spec)} is out of order")
+        last = max(last, index)
+        if phase == "setup" and init is not None and index > init:
+            findings.append(f"{language}: the setup step {_describe(spec)} is not before init")
+        if phase == "build" and (init is None or analyze is None or not init < index < analyze):
+            findings.append(
+                f"{language}: the build step {_describe(spec)} is not after init and before analyze"
+            )
+    return findings, found
+
+
+def _step_findings(
+    steps: list[dict[str, Any]], modules: list[str], languages: Iterable[str] = ()
+) -> list[str]:
+    """Findings for the CodeQL steps, the Go steps of every module and the language steps."""
     findings: list[str] = []
     init = next((i for i, s in enumerate(steps) if _uses(s, INIT)), None)
     analyze = next((i for i, s in enumerate(steps) if _uses(s, ANALYZE)), None)
@@ -454,6 +618,11 @@ def _step_findings(steps: list[dict[str, Any]], modules: list[str]) -> list[str]
         kinds.update(
             {i: kind for i, kind in ((setup, "setup-go"), (build, "Go build")) if i is not None}
         )
+    language_steps: dict[int, str] = {}
+    for language in sorted(set(languages) & set(LANGUAGE_STEPS)):
+        language_findings, found = _language_findings(steps, language, init, analyze)
+        findings += language_findings
+        language_steps.update(found)
     checkout = next((i for i, s in enumerate(steps) if _uses(s, CHECKOUT)), None)
     kinds.update(
         {
@@ -464,6 +633,9 @@ def _step_findings(steps: list[dict[str, Any]], modules: list[str]) -> list[str]
     )
     for i, step in enumerate(steps):
         kind = kinds.get(i)
+        if i in language_steps:
+            # LANGUAGE_STEPS fixes every key of these steps.
+            continue
         if kind is not None:
             keys, inner, inner_keys = STEP_OPTIONS[kind]
             findings += _unknown_options(f"the {kind} step", step, keys)
@@ -480,7 +652,7 @@ def _step_findings(steps: list[dict[str, Any]], modules: list[str]) -> list[str]
             # Another step could change the code under analysis before init or the build.
             findings.append(
                 f"step {i + 1} is none of checkout, the Go setup of a module, init, "
-                "the Go build of a module and analyze"
+                "the Go build of a module, the steps of a language in LANGUAGE_STEPS and analyze"
             )
     return findings
 
@@ -547,10 +719,13 @@ INCLUDE = """\
         include:
           - language: actions
             build-mode: none
+            runner: ubuntu-24.04
           - language: go
             build-mode: manual
+            runner: ubuntu-24.04
           - language: python
             build-mode: none
+            runner: ubuntu-24.04
 """
 HEADER = """\
 name: codeql
@@ -566,7 +741,7 @@ jobs:
   analyze:
     name: analyze (${{ matrix.language }})
     if: <guard>
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -616,6 +791,90 @@ STEPS["setup-go-stable"] = """
       uses: actions/setup-go@<sha>
       with:
         go-version: stable
+"""
+# The steps of the Kotlin and Swift entries (LANGUAGE_STEPS), each under its condition.
+STEPS["kotlin-disk"] = """
+    - if: matrix.language == 'java-kotlin'
+      run: sh tools/ci/free_disk.sh --keep-android
+"""
+STEPS["kotlin-java"] = """
+    - if: matrix.language == 'java-kotlin'
+      uses: actions/setup-java@<sha>
+      with:
+        distribution: temurin
+        java-version: "17"
+"""
+STEPS["kotlin-mirror"] = """
+    - name: Get Maven Central from its mirror in Gradle
+      if: matrix.language == 'java-kotlin'
+      run: >-
+        install -D -m 0644 tools/ci/gradle/maven-central-mirror.init.gradle
+        "$HOME/.gradle/init.d/maven-central-mirror.gradle"
+"""
+STEPS["kotlin-flutter"] = """
+    - if: matrix.language == 'java-kotlin'
+      uses: subosito/flutter-action@<sha>
+      with:
+        channel: stable
+        flutter-version-file: pubspec.yaml
+        cache: false
+      # kotlin
+"""
+STEPS["kotlin-uv"] = """
+    - if: matrix.language == 'java-kotlin'
+      uses: astral-sh/setup-uv@<sha>
+      with:
+        version: "0.13.7"
+        enable-cache: false
+"""
+STEPS["kotlin-assets"] = """
+    - name: Fetch the SQLite libraries of the Android build
+      if: matrix.language == 'java-kotlin'
+      run: >-
+        uv run --project tools --locked --quiet python tools/ci/native_assets.py prefetch
+        --os android
+"""
+STEPS["kotlin-build"] = """
+    - name: Build the Android app for CodeQL
+      if: matrix.language == 'java-kotlin'
+      working-directory: apps/client
+      run: flutter build apk --debug
+"""
+STEPS["swift-flutter"] = """
+    - if: matrix.language == 'swift'
+      uses: subosito/flutter-action@<sha>
+      with:
+        channel: stable
+        flutter-version-file: pubspec.yaml
+        cache: "false"
+"""
+STEPS["swift-uv"] = """
+    - if: ${{ matrix.language == 'swift' }}
+      uses: astral-sh/setup-uv@<sha>
+      with:
+        version: "0.13.7"
+        enable-cache: false
+"""
+STEPS["swift-assets"] = """
+    - if: matrix.language == 'swift'
+      run: >-
+        uv run --project tools --locked --quiet python tools/ci/native_assets.py prefetch
+        --os macos --os ios
+"""
+STEPS["swift-macos"] = """
+    - if: matrix.language == 'swift'
+      working-directory: apps/client
+      run: flutter build macos --debug
+"""
+STEPS["swift-ios"] = """
+    - if: matrix.language == 'swift'
+      working-directory: apps/client
+      run: flutter build ios --debug --simulator
+"""
+STEPS["swift-helper"] = """
+    - if: matrix.language == 'swift'
+      working-directory: services/host/desktop/macos
+      run: swift build
 """
 STEPS["cleanup"] = """
     - run: rm -rf services/server/internal
@@ -668,7 +927,7 @@ def unknown_step(position: int) -> str:
     """Return the finding for a step at `position` (1-based) that is none of the known steps."""
     return (
         f"step {position} is none of checkout, the Go setup of a module, init, "
-        "the Go build of a module and analyze"
+        "the Go build of a module, the steps of a language in LANGUAGE_STEPS and analyze"
     )
 
 
@@ -936,15 +1195,22 @@ def test_go_autobuild_is_rejected() -> None:
     assert check(text) == ["go: build-mode autobuild is not allowed (allowed: manual)"]
 
 
+def entry(language: str, mode: str, runner: str = "ubuntu-24.04") -> str:
+    """Return one include entry of the fixture matrix."""
+    return (
+        f"          - language: {language}\n            build-mode: {mode}\n"
+        f"            runner: {runner}\n"
+    )
+
+
 def test_unknown_language_is_rejected() -> None:
-    text = workflow(include=INCLUDE + "          - language: ruby\n            build-mode: none\n")
-    assert check(text) == [
+    assert check(workflow(include=INCLUDE + entry("ruby", "none"))) == [
         "ruby: no build mode is allowed for this language "
-        "(known: actions, c-cpp, go, javascript-typescript, python)"
+        "(known: actions, c-cpp, go, java-kotlin, javascript-typescript, python, swift)"
     ]
 
 
-CPP_ENTRY = "          - language: c-cpp\n            build-mode: none\n"
+CPP_ENTRY = entry("c-cpp", "none")
 NATIVE = [
     "apps/client/windows/runner/main.cpp",
     "apps/client/ios/Runner/AppDelegate.swift",
@@ -967,22 +1233,233 @@ def test_c_cpp_runs_only_without_a_build(mode: str) -> None:
     ]
 
 
-def test_languages_not_analysed_need_no_matrix_entry() -> None:
-    # Swift and Kotlin have no build-free mode (NOT_ANALYSED names the reason and the gate
-    # that covers them); every other native language still needs its entry.
-    assert check(workflow(include=INCLUDE + CPP_ENTRY), [*TRACKED, *NATIVE]) == []
-    assert check(workflow(), [*TRACKED, *NATIVE]) == ["c-cpp missing from the matrix"]
+KOTLIN_ENTRY = entry("java-kotlin", "manual")
+SWIFT_ENTRY = entry("swift", "manual", "macos-15")
+NATIVE_INCLUDE = INCLUDE + CPP_ENTRY + KOTLIN_ENTRY + SWIFT_ENTRY
+KOTLIN_SETUP = (
+    "kotlin-disk",
+    "kotlin-java",
+    "kotlin-mirror",
+    "kotlin-flutter",
+    "kotlin-uv",
+    "kotlin-assets",
+)
+SWIFT_SETUP = ("swift-flutter", "swift-uv", "swift-assets")
+SWIFT_BUILD = ("swift-macos", "swift-ios", "swift-helper")
+NATIVE_ORDER = (
+    "checkout",
+    *KOTLIN_SETUP,
+    *SWIFT_SETUP,
+    "setup-go",
+    "init",
+    "build",
+    "kotlin-build",
+    *SWIFT_BUILD,
+    "analyze",
+)
+NATIVE_TRACKED = [*TRACKED, *NATIVE]
 
 
-@pytest.mark.parametrize("language", ["swift", "java-kotlin"])
-def test_a_language_in_the_matrix_is_no_exception_any_more(language: str) -> None:
-    # The entry needs a build this guard does not know, and the exception would then lie.
-    entry = f"          - language: {language}\n            build-mode: manual\n"
-    known = ", ".join(sorted(ALLOWED_BUILD_MODES))
-    assert check(workflow(include=INCLUDE + entry)) == [
-        f"{language}: no build mode is allowed for this language (known: {known})",
-        f"{language} is in the matrix and in NOT_ANALYSED; remove the exception with its reason",
+def native(order: Iterable[str] = NATIVE_ORDER, include: str = NATIVE_INCLUDE) -> str:
+    """Return the fixture workflow with the Kotlin and Swift entries and their steps."""
+    return workflow(order, include)
+
+
+def no_step(language: str, phase: str, what: str) -> str:
+    """Return the finding for a missing step of LANGUAGE_STEPS."""
+    return f"{language}: no {phase} step {what} with if: matrix.language == '{language}'"
+
+
+def test_tracked_swift_and_kotlin_need_their_matrix_entries() -> None:
+    # Plan row V3-81: Swift and Kotlin are no exception any more; their sources need entries.
+    assert check(workflow(include=INCLUDE + CPP_ENTRY), NATIVE_TRACKED) == [
+        "java-kotlin missing from the matrix",
+        "swift missing from the matrix",
     ]
+    assert check(workflow(), NATIVE_TRACKED) == [
+        "c-cpp missing from the matrix",
+        "java-kotlin missing from the matrix",
+        "swift missing from the matrix",
+    ]
+
+
+def test_native_entries_with_their_builds_pass() -> None:
+    assert check(native(), NATIVE_TRACKED) == []
+
+
+@pytest.mark.parametrize(
+    ("language", "mode"),
+    [
+        ("java-kotlin", "none"),
+        ("java-kotlin", "autobuild"),
+        ("swift", "none"),
+        ("swift", "autobuild"),
+    ],
+)
+def test_kotlin_and_swift_build_only_manually(language: str, mode: str) -> None:
+    # No build-free mode exists for them, and autobuild would pick a project by heuristics.
+    old = entry(language, "manual", RUNNERS.get(language, DEFAULT_RUNNER))
+    new = entry(language, mode, RUNNERS.get(language, DEFAULT_RUNNER))
+    text = native(include=NATIVE_INCLUDE.replace(old, new))
+    assert check(text, NATIVE_TRACKED) == [
+        f"{language}: build-mode {mode} is not allowed (allowed: manual)"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        (
+            "kotlin-disk",
+            no_step("java-kotlin", "setup", "'sh tools/ci/free_disk.sh --keep-android'"),
+        ),
+        ("kotlin-java", no_step("java-kotlin", "setup", "actions/setup-java")),
+        (
+            "kotlin-mirror",
+            no_step(
+                "java-kotlin",
+                "setup",
+                "'install -D -m 0644 tools/ci/gradle/maven-central-mirror.init.gradle "
+                '"$HOME/.gradle/init.d/maven-central-mirror.gradle"\'',
+            ),
+        ),
+        ("kotlin-flutter", no_step("java-kotlin", "setup", "subosito/flutter-action")),
+        ("kotlin-uv", no_step("java-kotlin", "setup", "astral-sh/setup-uv")),
+        (
+            "kotlin-assets",
+            no_step(
+                "java-kotlin",
+                "setup",
+                "'uv run --project tools --locked --quiet python tools/ci/native_assets.py "
+                "prefetch --os android'",
+            ),
+        ),
+        (
+            "kotlin-build",
+            no_step("java-kotlin", "build", "'flutter build apk --debug' in apps/client"),
+        ),
+        ("swift-flutter", no_step("swift", "setup", "subosito/flutter-action")),
+        ("swift-macos", no_step("swift", "build", "'flutter build macos --debug' in apps/client")),
+        (
+            "swift-ios",
+            no_step("swift", "build", "'flutter build ios --debug --simulator' in apps/client"),
+        ),
+        ("swift-helper", no_step("swift", "build", "'swift build' in services/host/desktop/macos")),
+    ],
+)
+def test_every_language_step_is_required(name: str, expected: str) -> None:
+    # Without its build CodeQL sees no source of the language and the entry fails or is empty.
+    assert check(native(tuple(n for n in NATIVE_ORDER if n != name)), NATIVE_TRACKED) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "missing", "position"),
+    [
+        # Another input, a cache or a changed command is no longer the step the guard knows.
+        (
+            "flutter-version-file: pubspec.yaml\n          cache: false\n        # kotlin",
+            "flutter-version-file: pubspec.yaml\n          cache: true\n        # kotlin",
+            no_step("java-kotlin", "setup", "subosito/flutter-action"),
+            5,
+        ),
+        (
+            'java-version: "17"\n',
+            'java-version: "17"\n          check-latest: true\n',
+            no_step("java-kotlin", "setup", "actions/setup-java"),
+            3,
+        ),
+        (
+            "run: flutter build apk --debug",
+            "run: flutter build apk --debug --target-platform android-arm64",
+            no_step("java-kotlin", "build", "'flutter build apk --debug' in apps/client"),
+            14,
+        ),
+        (
+            "working-directory: services/host/desktop/macos\n",
+            "working-directory: services/host/desktop/macos\n        continue-on-error: true\n",
+            no_step("swift", "build", "'swift build' in services/host/desktop/macos"),
+            17,
+        ),
+        # A step of one language under the condition of another runs where it builds nothing.
+        (
+            "if: matrix.language == 'swift'\n        working-directory: apps/client\n"
+            "        run: flutter build macos --debug",
+            "if: matrix.language == 'java-kotlin'\n        working-directory: apps/client\n"
+            "        run: flutter build macos --debug",
+            no_step("swift", "build", "'flutter build macos --debug' in apps/client"),
+            15,
+        ),
+    ],
+)
+def test_a_changed_language_step_is_rejected(
+    old: str, new: str, missing: str, position: int
+) -> None:
+    assert check(edit(old, new, native()), NATIVE_TRACKED) == [missing, unknown_step(position)]
+
+
+def test_language_steps_must_sit_in_their_phase() -> None:
+    order = list(NATIVE_ORDER)
+    order.remove("swift-assets")
+    order.insert(order.index("init") + 1, "swift-assets")
+    order.remove("kotlin-build")
+    order.insert(order.index("init"), "kotlin-build")
+    assert check(native(tuple(order)), NATIVE_TRACKED) == [
+        "java-kotlin: the build step 'flutter build apk --debug' in apps/client "
+        "is not after init and before analyze",
+        "swift: the setup step 'uv run --project tools --locked --quiet python "
+        "tools/ci/native_assets.py prefetch --os macos --os ios' is not before init",
+    ]
+
+
+def test_language_steps_keep_their_order() -> None:
+    order = [n for n in NATIVE_ORDER if n != "swift-macos"]
+    order.insert(order.index("swift-helper") + 1, "swift-macos")
+    assert check(native(tuple(order)), NATIVE_TRACKED) == [
+        "swift: the build step 'flutter build ios --debug --simulator' in apps/client "
+        "is out of order",
+        "swift: the build step 'swift build' in services/host/desktop/macos is out of order",
+    ]
+
+
+def test_language_steps_without_their_entry_are_unknown() -> None:
+    # Without the entry no job runs the steps; the guard does not keep them as known steps.
+    text = native(include=INCLUDE + CPP_ENTRY + SWIFT_ENTRY)
+    expected = [unknown_step(i) for i in (2, 3, 4, 5, 6, 7, 14)]
+    assert check(text, [*TRACKED, NATIVE[0], NATIVE[1]]) == expected
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (SWIFT_ENTRY, entry("swift", "manual"), ["swift: runner ubuntu-24.04 is not macos-15"]),
+        (
+            KOTLIN_ENTRY,
+            entry("java-kotlin", "manual", "macos-15"),
+            ["java-kotlin: runner macos-15 is not ubuntu-24.04"],
+        ),
+        (
+            KOTLIN_ENTRY,
+            "          - language: java-kotlin\n            build-mode: manual\n",
+            ["java-kotlin: runner None is not ubuntu-24.04"],
+        ),
+        (
+            KOTLIN_ENTRY,
+            KOTLIN_ENTRY + "            os: linux\n",
+            ["matrix entry 5 sets os; allowed are build-mode, language, runner"],
+        ),
+    ],
+)
+def test_every_entry_names_the_runner_of_its_language(
+    old: str, new: str, expected: list[str]
+) -> None:
+    text = native(include=NATIVE_INCLUDE.replace(old, new))
+    assert check(text, NATIVE_TRACKED) == expected
+
+
+@pytest.mark.parametrize("runs_on", ["ubuntu-24.04", "${{ matrix.os }}", "[macos-15]"])
+def test_the_job_runs_on_the_runner_of_the_entry(runs_on: str) -> None:
+    text = edit("runs-on: ${{ matrix.runner }}", f"runs-on: {runs_on}")
+    assert check(text) == ["the analyze job does not run on ${{ matrix.runner }}"]
 
 
 def test_missing_required_language_is_rejected() -> None:
@@ -1397,30 +1874,29 @@ def test_repository_codeql_workflow_has_no_findings() -> None:
     assert found == [], "codeql.yml:\n" + "\n".join(found)
 
 
-def test_every_language_not_analysed_is_tracked_and_absent_from_the_matrix() -> None:
-    """An exception lives only while the repository ships the language without its entry."""
+def test_every_native_language_is_tracked_and_in_the_matrix() -> None:
+    """Plan row V3-81: Kotlin and Swift are analysed with their builds, C and C++ without one."""
     needed = required_languages(tracked_files())
     doc = cr.load_yaml(WORKFLOW.read_text(encoding="utf-8"))
     include = doc["jobs"]["analyze"]["strategy"]["matrix"]["include"]
     present = {entry["language"] for entry in include}
-    for language in NOT_ANALYSED:
-        assert language in needed, f"no tracked source needs {language}; remove the exception"
-        assert language not in present, f"{language} is analysed; remove the exception"
-    assert "c-cpp" in needed
-    assert "c-cpp" in present
+    for language in ("c-cpp", "java-kotlin", "swift"):
+        assert language in needed, f"no tracked source needs {language}"
+        assert language in present, f"{language} is not in the matrix"
 
 
-def test_workflow_header_names_what_the_matrix_leaves_out() -> None:
-    """The header claims no more than the matrix holds: it names every exception."""
+def test_workflow_header_names_every_matrix_language() -> None:
+    """The header claims no more and no less than the matrix holds."""
     text = WORKFLOW.read_text(encoding="utf-8")
     header = " ".join(
         line.lstrip("# ") for line in text.split("\nname:", 1)[0].splitlines() if line.strip()
     )
-    for language, (name, _reason) in NOT_ANALYSED.items():
-        assert re.search(rf"\b{re.escape(name)}\b[^.]*\bnot analysed\b", header), (
-            f"the header of codeql.yml does not say that {name} ({language}) is not analysed"
+    doc = cr.load_yaml(text)
+    for entry in doc["jobs"]["analyze"]["strategy"]["matrix"]["include"]:
+        assert f"`{entry['language']}`" in header, (
+            f"the header of codeql.yml does not name `{entry['language']}`"
         )
-    assert "every tracked language CodeQL supports" not in header
+    assert "not analysed" not in header
 
 
 def test_runbook_step_ends_at_the_next_item_heading_or_blank_line() -> None:
