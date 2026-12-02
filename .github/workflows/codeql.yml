@@ -3,17 +3,19 @@
 # CodeQL code scanning, only while the repository is public (ADR 0039 rule 1): code scanning
 # is free for public repositories. Semgrep, SonarQube, golangci-lint (gosec) and bandit cover
 # static analysis in every pull request and locally.
-# Languages: the matrix lists the tracked languages CodeQL analyses without a build of the apps,
-# found through the workflows, tools/, the component manifests the root Makefile discovers and
-# the native sources of the apps and plugins; tools/ci/tests/test_codeql_workflow.py enforces
-# it. `javascript-typescript` covers the TypeScript SDK (sdk/typescript) and needs no build. Go
-# uses `build-mode: manual` because CodeQL has no `none` mode for Go and its autobuilder would
-# run the root Makefile first; the manual build runs `go build ./...` in the module, as
-# `make typecheck` does. `c-cpp` covers the C++ of the Windows runner and of the plugins
-# without a build; on this Linux runner the Windows headers are missing, so the result is less
-# exact than one of a build. Swift and Kotlin are not analysed here: CodeQL extracts them only
-# while it watches the Xcode or Gradle build of the apps; SonarQube Cloud analyses both in every
-# pull request (docs/decisions.d/AUD-misc-misc-01.md). Dart is not supported by CodeQL.
+# Languages: the matrix lists every tracked language CodeQL supports, found through the
+# workflows, tools/, the component manifests the root Makefile discovers and the native sources
+# of the apps and plugins; tools/ci/tests/test_codeql_workflow.py enforces it, with the steps
+# and the runner of each entry. `actions` and `python` need no build. `javascript-typescript`
+# covers the TypeScript SDK (sdk/typescript) and needs no build. `go` uses `build-mode: manual`
+# because CodeQL has no `none` mode for Go and its autobuilder would run the root Makefile
+# first; the manual build runs `go build ./...` in the module, as `make typecheck` does. `c-cpp`
+# covers the C++ of the Windows runner and of the plugins without a build; on this Linux runner
+# the Windows headers are missing, so the result is less exact than one of a build.
+# `java-kotlin` and `swift` are extracted only while CodeQL watches a build of the apps
+# (docs/decisions.d/V3-CI-MANIFESTS.md): Kotlin through the Gradle build of the Android app,
+# Swift on a macOS runner through the Xcode builds of the macOS and iOS apps and the Swift
+# package of the desktop helper. Caches stay off, as for Go. Dart is not supported by CodeQL.
 
 name: codeql
 
@@ -35,8 +37,9 @@ jobs:
   analyze:
     name: analyze (${{ matrix.language }})
     if: github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: ${{ matrix.runner }}
+    # The app builds of the Kotlin and Swift entries take the longest.
+    timeout-minutes: 90
     permissions:
       contents: read
       security-events: write # upload the CodeQL results to code scanning
@@ -46,18 +49,74 @@ jobs:
         include:
           - language: actions
             build-mode: none
+            runner: ubuntu-24.04
           - language: c-cpp
             build-mode: none
+            runner: ubuntu-24.04
           - language: go
             build-mode: manual
+            runner: ubuntu-24.04
+          - language: java-kotlin
+            build-mode: manual
+            runner: ubuntu-24.04
           - language: javascript-typescript
             build-mode: none
+            runner: ubuntu-24.04
           - language: python
             build-mode: none
+            runner: ubuntu-24.04
+          - language: swift
+            build-mode: manual
+            runner: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The runner image ships toolchains no job uses; the Android build needs the room
+      # (tools/ci/free_disk.sh).
+      - name: Free disk space
+        if: matrix.language == 'java-kotlin'
+        run: sh tools/ci/free_disk.sh --keep-android
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Maven Central answers shared runners with HTTP 429 (docs/quality/gates.md, "Gradle
+      # downloads"); no Gradle cache here, an analysis trusts no state of another run.
+      - name: Get Maven Central from its mirror in Gradle
+        if: matrix.language == 'java-kotlin'
+        run: install -D -m 0644 tools/ci/gradle/maven-central-mirror.init.gradle "$HOME/.gradle/init.d/maven-central-mirror.gradle"
+      # Flutter from the pin of the root pubspec.yaml, as in the platform jobs.
+      - if: matrix.language == 'java-kotlin'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: false
+      - if: matrix.language == 'java-kotlin'
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      # The sqlite3 build hook downloads its library without a check; fetch it with one first.
+      - name: Fetch the SQLite libraries of the Android build
+        if: matrix.language == 'java-kotlin'
+        run: uv run --project tools --locked --quiet python tools/ci/native_assets.py prefetch --os android
+      - if: matrix.language == 'swift'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: false
+      - if: matrix.language == 'swift'
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      - name: Fetch the SQLite libraries of the Apple builds
+        if: matrix.language == 'swift'
+        run: uv run --project tools --locked --quiet python tools/ci/native_assets.py prefetch --os macos --os ios
       - if: matrix.language == 'go'
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -91,6 +150,22 @@ jobs:
           # bothy-host ships without cgo (docs/DECISIONS-FOUNDATION.md D-M2-38-6).
           CGO_ENABLED: "0"
         run: go build ./...
+      - name: Build the Android app for CodeQL
+        if: matrix.language == 'java-kotlin'
+        working-directory: apps/client
+        run: flutter build apk --debug
+      - name: Build the macOS app for CodeQL
+        if: matrix.language == 'swift'
+        working-directory: apps/client
+        run: flutter build macos --debug
+      - name: Build the iOS app for CodeQL
+        if: matrix.language == 'swift'
+        working-directory: apps/client
+        run: flutter build ios --debug --simulator
+      - name: Build the desktop helper for CodeQL
+        if: matrix.language == 'swift'
+        working-directory: services/host/desktop/macos
+        run: swift build
       - uses: github/codeql-action/analyze@24c54180a607b1449ed407dd24f251e4e9147c8d # v4.38.3
         with:
           category: /language:${{ matrix.language }}
