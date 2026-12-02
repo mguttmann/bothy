@@ -8,23 +8,12 @@ import (
 	"slices"
 
 	"github.com/OWNER/bothy/services/server/api/rest"
-	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 )
-
-// WithTemplates binds the template catalogue (A1-06): listAgentTemplates answers internal_error
-// until it is bound.
-func (h *Agents) WithTemplates(t agents.Templates) *Agents {
-	h.templates = t
-	return h
-}
 
 // ListAgentTemplates implements rest.StrictServerInterface (GET /agent-templates): the shipped
 // and private templates with their definition drafts (26 7.2).
 func (h *Agents) ListAgentTemplates(ctx context.Context, _ rest.ListAgentTemplatesRequestObject) (rest.ListAgentTemplatesResponseObject, error) {
-	if h.templates == nil {
-		return nil, errs.New(errs.CodeInternalError, "agents: no template catalogue bound")
-	}
 	items, err := h.templates.ListTemplates(ctx, principal(ctx))
 	if err != nil {
 		return nil, err

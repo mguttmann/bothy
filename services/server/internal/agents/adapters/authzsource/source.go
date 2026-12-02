@@ -15,7 +15,7 @@ package authzsource
 import (
 	"context"
 
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	"github.com/OWNER/bothy/services/server/internal/authz"
 	"github.com/OWNER/bothy/services/server/internal/identity"
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -26,7 +26,7 @@ import (
 // there is one, so the rights hook sees the policy a unit of work just wrote. It is safe for
 // concurrent use when its collaborators are.
 type Source struct {
-	store app.Store
+	store records.Store
 	dir   identity.Directory
 }
 
@@ -34,7 +34,7 @@ type Source struct {
 var _ authz.AgentPolicySource = (*Source)(nil)
 
 // New returns the source over the records of store and the principals of dir.
-func New(store app.Store, dir identity.Directory) *Source {
+func New(store records.Store, dir identity.Directory) *Source {
 	return &Source{store: store, dir: dir}
 }
 
@@ -120,18 +120,18 @@ func (s *Source) DevEnvironmentReady(context.Context, ids.ID, ids.ID) (bool, err
 // agents module writes its rows, agent.updated and the audit entries of agent.billing_mode.set.
 // internal/wire binds it into the resolver of authz. It is safe for concurrent use.
 type Switch struct {
-	svc *app.Service
+	svc *records.Service
 }
 
 // Compile-time check: Switch is the source port of authz.
 var _ authz.AgentPolicySwitch = (*Switch)(nil)
 
 // NewSwitch returns the switch over the use cases svc.
-func NewSwitch(svc *app.Service) *Switch {
+func NewSwitch(svc *records.Service) *Switch {
 	return &Switch{svc: svc}
 }
 
-// SwitchToOrganization implements authz.AgentPolicySwitch (app.Service.SwitchToOrganization).
+// SwitchToOrganization implements authz.AgentPolicySwitch (records.Service.SwitchToOrganization).
 func (s *Switch) SwitchToOrganization(ctx context.Context, by actor.Actor, agentIDs []ids.ID, reason string) error {
 	return s.svc.SwitchToOrganization(ctx, by, agentIDs, reason)
 }

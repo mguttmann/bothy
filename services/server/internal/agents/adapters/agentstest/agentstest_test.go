@@ -13,7 +13,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/agentstest"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
@@ -74,7 +74,7 @@ func TestPersistHeartbeat(t *testing.T) {
 	// row as given, unlike the monotone flush of the tracker.
 	agentstest.PersistHeartbeat(t, pool, lotse, at.Add(-time.Minute), []ids.ID{run2})
 
-	reader, err := app.NewHeartbeatReader(repo)
+	reader, err := presence.NewHeartbeatReader(repo)
 	if err != nil {
 		t.Fatal(err)
 	}

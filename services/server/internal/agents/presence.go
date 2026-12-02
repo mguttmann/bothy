@@ -130,6 +130,12 @@ type Presence interface {
 	// others from their stored row; unknown ids are left out. It does not authorize: callers pass
 	// only agents the caller may read. Errors: a database error.
 	Statuses(ctx context.Context, agentIDs []ids.ID) ([]PresenceStatus, error)
+}
+
+// ProjectFolderList is the incoming port of listAgentProjectFolders (M4-44): the project folders
+// a runner reported with its heartbeat. The reports of the runner implement it (agents/app/reports),
+// not the presence tracker (V3-74).
+type ProjectFolderList interface {
 	// ProjectFolders returns the folders the runner agentID reported under its projects root
 	// (heartbeat member project_folders, 09 section 18.13) without the names a project binding
 	// names, compared without case (listAgentProjectFolders, M4-44). It authorizes
@@ -140,12 +146,12 @@ type Presence interface {
 	//
 	// Example:
 	//
-	//	f, err := presence.ProjectFolders(ctx, owner, runnerID)
+	//	f, err := folders.ProjectFolders(ctx, owner, runnerID)
 	//	// f.Names == []string{"docs-site", "website"}, f.Reported == true
 	ProjectFolders(ctx context.Context, a actor.Actor, agentID ids.ID) (ProjectFolders, error)
 }
 
-// ProjectFolders is the answer of Presence.ProjectFolders (schema ProjectFolderList).
+// ProjectFolders is the answer of ProjectFolderList.ProjectFolders (schema ProjectFolderList).
 type ProjectFolders struct {
 	// Names are the reported folder names without a binding, in the reported order; never nil.
 	Names []string

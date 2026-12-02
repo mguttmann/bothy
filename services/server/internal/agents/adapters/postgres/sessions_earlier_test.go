@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	appsessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
@@ -20,7 +20,7 @@ import (
 // with the operator op; CreateEarlier reads nothing else of chat.
 type operatorThreads struct{ op ids.ID }
 
-// Info implements app.ThreadInfos.
+// Info implements appsessions.ThreadInfos.
 func (o operatorThreads) Info(_ context.Context, threadID ids.ID) (chat.ThreadInfo, error) {
 	return chat.ThreadInfo{ID: threadID, Kind: "thread", OperatorAgentID: o.op}, nil
 }
@@ -35,7 +35,7 @@ func TestCreateEarlier(t *testing.T) {
 	e := newSessionEnv(t)
 	ctx := context.Background()
 	clk := clock.NewFake(e.baseTime)
-	svc, err := app.NewSessions(app.SessionConfig{SessionRefMaxBytes: 64}, app.SessionDeps{
+	svc, err := appsessions.New(appsessions.Config{SessionRefMaxBytes: 64}, appsessions.Deps{
 		Store: e.store, Threads: operatorThreads{op: e.lotse}, Channels: unusedChannels{}, UoW: e.uow, Authorizer: unusedAuthorizer{},
 		Audit: unusedAudit{}, Events: unusedEvents{}, Clock: clk,
 	})
@@ -95,10 +95,10 @@ func TestCreateEarlier(t *testing.T) {
 	}
 
 	// A reset row: the thread had a current session since the import.
-	reset, _ := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-live-b",
+	reset, _ := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-live-b",
 		Started: true, CreatedAt: e.baseTime, EndedAt: e.baseTime, EndReason: domain.EndReset})
 	// A current row.
-	e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadC, AgentID: e.lotse, ExternalSessionRef: "sess-live-c", IsCurrent: true,
+	e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadC, AgentID: e.lotse, ExternalSessionRef: "sess-live-c", IsCurrent: true,
 		CreatedAt: e.baseTime})
 	for _, thread := range []ids.ID{e.threadB, e.threadC} {
 		before := rows(thread)
