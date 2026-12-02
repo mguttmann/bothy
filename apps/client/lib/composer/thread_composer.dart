@@ -192,7 +192,11 @@ class ThreadComposerState extends ConsumerState<ThreadComposer> {
     unawaited(composer.restoreUnsent());
     ref.listenManual(
       threadDraftProvider(widget.channelId.value, thread),
-      (_, next) => unawaited(composer.applyStored(next.value)),
+      // While the stored draft loads there is no value: "no draft" would drop the chips the
+      // draft restored (V3-89).
+      (_, next) {
+        if (next.hasValue) unawaited(composer.applyStored(next.value));
+      },
       fireImmediately: true,
     );
     ref.listenManual(syncNoticesProvider, (_, next) {

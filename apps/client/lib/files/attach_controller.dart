@@ -112,6 +112,7 @@ final class PendingAttachment {
     required this.mimeType,
     this.pastedText,
     this.fileId,
+    this.fromDraft = false,
   });
 
   /// The attachment key: the message's slot `file:<key>` and the upload's `attachment_key`.
@@ -138,6 +139,23 @@ final class PendingAttachment {
   /// a chip of this run takes it from the upload progress.
   final String? fileId;
 
+  /// Whether the chip came back because the stored draft named its file; such a chip goes
+  /// again when the stored draft no longer names it (`AttachController.forgetRestored`).
+  final bool fromDraft;
+
+  /// A copy marked as restored from the stored draft.
+  PendingAttachment asFromDraft() => PendingAttachment(
+    key: key,
+    entryId: entryId,
+    name: name,
+    sizeBytes: sizeBytes,
+    path: path,
+    mimeType: mimeType,
+    pastedText: pastedText,
+    fileId: fileId,
+    fromDraft: true,
+  );
+
   /// The declared type.
   final String mimeType;
 
@@ -155,13 +173,9 @@ final class PendingAttachment {
     mimeType: mimeType,
     pastedText: pastedText,
     fileId: fileId,
+    fromDraft: fromDraft,
   );
 }
-
-/// The name of the note next to the local copy of an attachment whose upload was confirmed
-/// (`outgoing/<key>/.attachment.json`): the thread, the file and what the chip shows, so a
-/// composer restored from its draft finds the copy of a file again (V3-89).
-const String attachmentNoteName = '.attachment.json';
 
 /// The type the note next to the local copy [path] names, or null without a note (the type is
 /// then guessed from the name again).
@@ -290,40 +304,18 @@ final class AttachController extends ChangeNotifier {
   final Set<String> _confirmed = {};
 
   /// Follows the upload progress: an upload of an attachment that is confirmed changes
-  /// [fileIds], so the listeners hear of it (the composer writes the draft again), and its
-  /// local copy gets the note that finds it after a restart.
+  /// [fileIds], so the listeners hear of it (the composer writes the draft again). The note of
+  /// its local copy is written by the upload itself ([UploadOps], `keep_copy`), also while no
+  /// composer of the thread is open.
   void _onProgress() {
     var changed = false;
     for (final a in _items) {
       if (a.fileId != null || _confirmed.contains(a.key)) continue;
-      final file = _progress.completedFileOf(a.key);
-      if (file == null) continue;
+      if (_progress.completedFileOf(a.key) == null) continue;
       _confirmed.add(a.key);
       changed = true;
-      if (_keepsCopies && a.hasCopy) unawaited(_writeNote(a, file));
     }
     if (changed) notifyListeners();
-  }
-
-  /// Writes the note of the copy of [a], whose upload became [fileId].
-  Future<void> _writeNote(PendingAttachment a, String fileId) async {
-    try {
-      await File(
-        '${File(a.path).parent.path}${Platform.pathSeparator}$attachmentNoteName',
-      ).writeAsString(
-        jsonEncode({
-          'thread_id': thread!.value,
-          'file_id': fileId,
-          'name': a.name,
-          'size_bytes': a.sizeBytes,
-          'mime_type': a.mimeType,
-          'pasted_text': ?a.pastedText,
-        }),
-        flush: true,
-      );
-    } on FileSystemException {
-      // Without the note the chip comes back from the server's description instead.
-    }
   }
 
   @override
@@ -480,7 +472,7 @@ final class AttachController extends ChangeNotifier {
     } on FileSystemException {
       return _refuse(FileUnreadable(name));
     }
-    final item = await _hold(source, key: key);
+    final item = await _hold(source, key: key, pastedText: pastedText);
     _items.add(
       pastedText == null
           ? item
@@ -503,9 +495,18 @@ final class AttachController extends ChangeNotifier {
   Future<PendingAttachment> _hold(
     UploadSource source, {
     required String key,
+    String? pastedText,
   }) async {
     // A thread's composer keeps the copy until its message is confirmed (V3-89).
-    if (!stages) return _enqueue(source, key: key, owned: !_keepsCopies);
+    if (!stages) {
+      return _enqueue(
+        source,
+        key: key,
+        owned: !_keepsCopies,
+        keepCopy: _keepsCopies,
+        pastedText: pastedText,
+      );
+    }
     _staged[key] = source;
     return PendingAttachment(
       key: key,
@@ -521,6 +522,8 @@ final class AttachController extends ChangeNotifier {
     UploadSource source, {
     String? key,
     bool owned = false,
+    bool keepCopy = false,
+    String? pastedText,
   }) async {
     final attachmentKey = key ?? _newKey();
     final entry = await _outbox.enqueue(
@@ -530,6 +533,8 @@ final class AttachController extends ChangeNotifier {
         source: source,
         key: attachmentKey,
         owned: owned,
+        keepCopy: keepCopy,
+        pastedText: pastedText,
       ),
     );
     return PendingAttachment(
@@ -654,8 +659,8 @@ final class AttachController extends ChangeNotifier {
   /// [draftFileIds] (the stored draft, or the draft write that waits) that no chip shows, from
   /// its local copy when this device has one (the note of the copy) or from the server's
   /// description ([DescribeDraftFile]). A file the server no longer has is dropped and
-  /// [refusal] becomes [FilesGone]. A chip is never removed here. Runs after an [add] that is
-  /// under way.
+  /// [refusal] becomes [FilesGone]. A chip is never removed here ([forgetRestored] does that).
+  /// Runs after an [add] that is under way.
   Future<void> restore(List<String> draftFileIds) async {
     if (!_keepsCopies) return;
     await _serial(() async {
@@ -678,7 +683,7 @@ final class AttachController extends ChangeNotifier {
       for (final id in missing) {
         final note = notes[id];
         if (note != null) {
-          _items.add(note);
+          _items.add(note.asFromDraft());
           changed = true;
           continue;
         }
@@ -697,6 +702,7 @@ final class AttachController extends ChangeNotifier {
               path: '',
               mimeType: '',
               fileId: id,
+              fromDraft: true,
             ),
           );
           changed = true;
@@ -715,6 +721,7 @@ final class AttachController extends ChangeNotifier {
             path: '',
             mimeType: described.mimeType,
             fileId: id,
+            fromDraft: true,
           ),
         );
         changed = true;
@@ -728,8 +735,24 @@ final class AttachController extends ChangeNotifier {
     });
   }
 
-  /// Adds a chip for every upload entry of the thread that no message names; returns whether
-  /// one was added.
+  /// Drops the chips restored from a draft (no upload entry of this device, a known file) whose
+  /// file the stored draft [draftFileIds] no longer names: another device sent it or removed its
+  /// chip (V3-89). Nothing is released on the server and no copy is deleted: the file is that
+  /// device's now, and a copy without a chip goes with the next send of the thread. Returns
+  /// whether a chip went.
+  bool forgetRestored(List<String> draftFileIds) {
+    if (!_keepsCopies) return false;
+    final named = draftFileIds.toSet();
+    final before = _items.length;
+    _items.removeWhere((a) => a.fromDraft && !named.contains(a.fileId));
+    if (_items.length == before) return false;
+    notifyListeners();
+    return true;
+  }
+
+  /// Adds a chip for every upload entry of the thread that no message names, and for every
+  /// local copy with a note that no outbox entry names (an upload confirmed while no composer of
+  /// the thread was open, so no draft named its file yet); returns whether one was added.
   Future<bool> _restoreEntries() async {
     final dao = _dao;
     if (dao == null) return false;
@@ -765,7 +788,31 @@ final class AttachController extends ChangeNotifier {
       );
       added = true;
     }
+    final read = <String>{
+      for (final e in entries) ..._copyFolders(decodePayload(e.payload)),
+    };
+    final shown = {for (final a in _items) ?fileIdOf(a)};
+    for (final MapEntry(key: file, value: note) in (await _notes()).entries) {
+      if (shown.contains(file) || read.contains(File(note.path).parent.path)) {
+        continue;
+      }
+      _items.add(note);
+      added = true;
+    }
     return added;
+  }
+
+  /// The folders of the local copies an outbox entry's payload [p] reads: an upload's file and
+  /// the copies of a waiting message.
+  static Set<String> _copyFolders(Map<String, Object?> p) {
+    final out = <String>{};
+    if (p['path'] case final String path) out.add(File(path).parent.path);
+    if (p[MessageAttachments.copiesMember] case final Map<String, Object?> c) {
+      for (final path in c.values.whereType<String>()) {
+        out.add(File(path).parent.path);
+      }
+    }
+    return out;
   }
 
   /// The local copies of this thread whose upload was confirmed, by file, from their notes.
@@ -826,17 +873,10 @@ final class AttachController extends ChangeNotifier {
   Future<void> _sweepNotes({required Set<String> keep}) async {
     final notes = await _readNotes();
     if (notes.isEmpty) return;
-    final named = <String>{};
-    for (final e in await _dao?.entriesFor(thread) ?? const <OutboxEntry>[]) {
-      final p = decodePayload(e.payload);
-      if (p['path'] case final String path) named.add(File(path).parent.path);
-      if (p[MessageAttachments.copiesMember]
-          case final Map<String, Object?> c) {
-        for (final path in c.values.whereType<String>()) {
-          named.add(File(path).parent.path);
-        }
-      }
-    }
+    final named = <String>{
+      for (final e in await _dao?.entriesFor(thread) ?? const <OutboxEntry>[])
+        ..._copyFolders(decodePayload(e.payload)),
+    };
     for (final (dir, _) in notes) {
       final key = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
       if (keep.contains(key) || named.contains(dir.path)) continue;

@@ -340,10 +340,18 @@ final class ComposerController extends ChangeNotifier {
       _setReply(reply);
       notifyListeners();
     }
-    // The text first: a file the server no longer has writes the draft again with it.
-    if (draft != null) {
-      await _restoreFiles([for (final f in draft.fileIds) f.value]);
+    // A chip restored from the draft goes when the stored draft no longer names its file
+    // (another device sent it or removed it); the stored draft says so already, so nothing is
+    // written for it. The text first: a file the server no longer has writes the draft again.
+    final files = [for (final f in draft?.fileIds ?? const <FileId>[]) f.value];
+    final attach = _attach;
+    if (thread != null && attach != null && attach.forgetRestored(files)) {
+      _draftFiles = attach.fileIds;
     }
+    if (draft != null) await _restoreFiles(files);
+    // Chips that came back before the draft was known (an upload confirmed while no composer
+    // was open) are named now that the composer has the draft's text.
+    _onFiles();
   }
 
   /// Takes over the reply reference [reply] of a stored or unsent draft; the name of a

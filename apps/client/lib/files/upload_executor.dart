@@ -93,6 +93,11 @@ final class UploadProgress extends ChangeNotifier {
   }
 }
 
+/// The name of the note next to the local copy of an attachment whose upload was confirmed
+/// (`outgoing/<key>/.attachment.json`): the thread, the file and what the chip shows, so a
+/// composer restored from its draft finds the copy of a file again (V3-89).
+const String attachmentNoteName = '.attachment.json';
+
 /// The upload operation of the outbox and the payload members of a message with attachments.
 ///
 /// | Kind | Payload | Lane |
@@ -137,6 +142,10 @@ abstract final class UploadOps {
   /// [threadId] is null for the files of a new forum post, whose thread does not exist yet;
   /// [id] is the entry ID a share derives from its `client_msg_id` (brief M5-06), else the
   /// outbox makes one.
+  ///
+  /// [keepCopy] (a thread's composer, V3-89) keeps the local copy after the upload and writes the
+  /// note [attachmentNoteName] next to it once the upload is confirmed, with [pastedText] of a
+  /// long paste; the composer restored from the draft finds the copy by it.
   static OutboxRequest request({
     required ThreadId? threadId,
     required ChannelId channelId,
@@ -144,6 +153,8 @@ abstract final class UploadOps {
     required String key,
     bool owned = false,
     String? id,
+    bool keepCopy = false,
+    String? pastedText,
   }) => OutboxRequest(
     kind: upload,
     id: id,
@@ -158,8 +169,43 @@ abstract final class UploadOps {
       'attachment_key': key,
       // A file the app wrote (a recording, a pasted image) goes after its upload.
       if (owned) 'delete_after': true,
+      if (keepCopy && threadId != null) keepCopyMember: true,
+      if (keepCopy && threadId != null) 'pasted_text': ?pastedText,
     },
   );
+
+  /// The payload member of an upload whose local copy stays for the draft (V3-89).
+  static const String keepCopyMember = 'keep_copy';
+
+  /// Writes the note of the kept copy of the confirmed upload [e] (payload [p]) as [fileId]:
+  /// the thread, the file and what the chip shows. A note that cannot be written leaves the
+  /// chip to the server's description.
+  static Future<void> _writeNote(
+    OutboxEntry e,
+    Map<String, Object?> p,
+    String fileId,
+  ) async {
+    final thread = e.threadId;
+    final path = p['path'];
+    if (p[keepCopyMember] != true || thread == null || path is! String) return;
+    try {
+      await File(
+        '${File(path).parent.path}${Platform.pathSeparator}$attachmentNoteName',
+      ).writeAsString(
+        jsonEncode({
+          'thread_id': thread.value,
+          'file_id': fileId,
+          'name': p['name'],
+          'size_bytes': p['size_bytes'],
+          'mime_type': p['declared_mime_type'],
+          'pasted_text': ?p['pasted_text'],
+        }),
+        flush: true,
+      );
+    } on FileSystemException {
+      // Without the note the chip comes back from the server's description.
+    }
+  }
 
   /// The entry that deletes on the server the file of the upload of attachment [key] in
   /// [channelId]: [fileId] when the discarded entry kept its session, else the file the upload
@@ -432,6 +478,7 @@ abstract final class UploadOps {
         ),
       );
     }
+    await _writeNote(e, p, fileId);
     progress._complete(key, fileId);
     if (p['delete_after'] == true) {
       try {

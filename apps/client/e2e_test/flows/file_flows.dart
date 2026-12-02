@@ -229,7 +229,9 @@ void fileFlows(E2eContext c) {
         return voiceId != null;
       });
       final voice = await scannedClean(app, voiceId!);
-      expect(voice.mimeType, 'audio/mp4');
+      // The server's detection names MP4 audio of brand `M4A ` `audio/x-m4a`, a voice format
+      // (12 8.1; TestIsVoiceFormat).
+      expect(voice.mimeType, 'audio/x-m4a');
       expect(voice.durationMs, 2000);
       // The stack transcribes through agents (`voice.transcription_mode = agent`): the file
       // keeps `none` and the app offers no request of the server's transcription (12 8.2).

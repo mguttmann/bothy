@@ -370,4 +370,60 @@ void main() {
       files.dispose();
     },
   );
+
+  test('an upload confirmed after a restart before the thread opens comes back '
+      'as a chip and the draft names it', () async {
+    final (composer, attach) = composerOf(h.progress);
+    expect(await attach.add([await picked('notes.txt', 'some notes')]), isTrue);
+    final copy = attach.attachments.single.path;
+    composer.dispose();
+    attach.dispose();
+    // The next start: the outbox sends the waiting upload before any composer of the thread.
+    await h.outbox.start();
+    await eventually('the upload is confirmed', () async {
+      final all = await h.db.outboxDao.allEntries();
+      return !all.any((e) => e.kind == UploadOps.upload);
+    });
+    final fileId = h.server.world.files.keys.single;
+
+    final (again, files) = composerOf(UploadProgress());
+    await again.restoreUnsent();
+    await again.applyStored(null);
+    final chip = files.attachments.single;
+    expect(chip.fileId, fileId);
+    expect(chip.path, copy);
+    await eventually(
+      'the draft names the file',
+      () => (storedDraft()?['file_ids'] as List?)?.contains(fileId) ?? false,
+    );
+    again.dispose();
+    files.dispose();
+  });
+
+  test('a chip restored on a second device goes when the first device sent '
+      'its file', () async {
+    await h.outbox.start();
+    final (composer, attach) = composerOf(h.progress);
+    await attachAndSave(composer, attach, 'report.txt');
+    final other = Directory('${h.folder.path}/other-device');
+    final (second, files) = composerOf(UploadProgress(), folder: other);
+    await second.applyStored(serverDraft());
+    expect(files.attachments, hasLength(1));
+
+    // The first device sends (its composer goes with the send, as ComposerController.send
+    // takes the chips without a draft write); the server attaches the file and deletes the
+    // draft.
+    final typed = composer.text.text;
+    composer.dispose();
+    final message = await h.outbox.enqueue(
+      ThreadActions.messageRequest(thread(), typed, attachments: attach.take()),
+    );
+    await eventually('the message is confirmed', () => gone(message.id));
+    expect(storedDraft(), isNull);
+    await second.applyStored(null);
+    expect(files.attachments, isEmpty);
+    attach.dispose();
+    second.dispose();
+    files.dispose();
+  });
 }

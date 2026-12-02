@@ -309,6 +309,7 @@ final class ThreadActions {
           source: source,
           key: fresh,
           id: fresh,
+          keepCopy: true,
         ),
       );
       kept.add(fresh);
