@@ -22,3 +22,10 @@ Collected, not fixed on their own; the next run in `.github/workflows`, `tools/c
   directly, not `make lint`, which runs the same script.
 - `tools/ci/apps_platform.py` passes over the `ios-minimum` entries on a Mac without `--system` without a SKIP line (the `ios` entries print one); CI is not affected, `--system ios-minimum` fails when nothing ran.
 - `tools/ci/workflow_steps.py` applies only conditions of the form `inputs.<x> == 'true'`; a step guarded by `== 'false'` would stay in the expanded steps of every job. None exists today.
+- The Android instrumented test classes suppress `DEPRECATION` at class level for the runner's
+  `AndroidJUnit4`, so another deprecated API in them would not fail the build; moving to
+  `androidx.test.ext:junit` (as `devicekeycore` does) needs a lock file change of the app.
+- The two classes under `src/androidTestFirebase` compile only with a Firebase configuration, so
+  no CI run proves their suppression.
+- The module text of `tools/ci/ios_runtime.py` does not say that the `diskImage` form has no
+  integrity check of its own besides curl and `simctl runtime add`.
