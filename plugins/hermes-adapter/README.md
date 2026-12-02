@@ -398,10 +398,25 @@ connects), `hermes_adapter.turn_check_interval` (`30s`, how often a wait for the
 looks whether Hermes still processes the session; idle twice in a row fails the turn),
 `hermes_adapter.mode_check_timeout` (`30s`, the longest determination of the mode, after which
 it counts as unknown), `hermes_adapter.mirror_channel` and `hermes_adapter.mirror_platforms` (the session mirror, off
-by default, set by hand), and the SDK keys
+by default, set by hand), the computer keys (off by default, set by hand, see "Computer use"), and the SDK keys
 `adapter.invocation_token_leeway`, `adapter.jwks_refresh_min_interval`, `sdk.http_timeout`,
 `sdk.retry_max_attempts`, `sdk.retry_backoff_base`, `sdk.retry_backoff_cap`. The adapter never
 reads the process environment.
+
+## Computer use
+
+With `hermes_adapter.computer_use: true` and `hermes_adapter.computer_mcp_bin` (the absolute path of
+`bothy-computer-mcp`) the agent operates a desktop of the owner in a run the owner started with an
+own message (docs/spec/27-computer-use.md 10.6). The plugin registers the Hermes tools
+`bothy_computer_<name>` (toolset `bothy_computer`, schemas from `computer_tools.json`, the
+`tools/list` answer of `bothy-computer-mcp`); Hermes offers them only with the key on. The first
+call of a run starts `bothy-computer-mcp` with the run's request folder
+`<state>/computer-requests/<run_id>/`; the adapter answers its requests with the run's token and
+binding and ends it with the run. Further keys: `hermes_adapter.computer_request_timeout` (`30s`),
+`hermes_adapter.computer_call_timeout` (`5m`) and `hermes_adapter.computer_ca_file` (a CA file the
+MCP server trusts beside the system roots). Set the keys by hand in the platform section and
+restart the gateway. Not covered: removing screenshots from the memory of the thread's Hermes
+session before its next run, and the tools show (and refuse) on the profile's other platforms.
 
 ## Billing mode
 

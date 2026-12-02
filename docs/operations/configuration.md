@@ -1121,6 +1121,11 @@ Source: [27-computer-use.md](../spec/27-computer-use.md), section 18.
 | `runner.computer_use` |  | Runner |  | `false` | load `bothy-computer-mcp` in `host` turns (10.1) |  |
 | `runner.computer_mcp_bin` |  | Runner |  | empty | absolute path of `bothy-computer-mcp`; required with `runner.computer_use` (10.1) |  |
 | `runner.computer_request_timeout` |  | Runner |  | `30s` | longest wait of the MCP server for the runner's answer, passed as `BOTHY_COMPUTER_TIMEOUT_MS` (10.1, 10.2) |  |
+| `hermes_adapter.computer_use` |  | Hermes adapter |  | `false` | offer the computer tools in the platform's runs (10.6) |  |
+| `hermes_adapter.computer_mcp_bin` |  | Hermes adapter |  | empty | absolute path of `bothy-computer-mcp`; required with `hermes_adapter.computer_use` (10.6) |  |
+| `hermes_adapter.computer_request_timeout` |  | Hermes adapter |  | `30s` | longest wait of the MCP server for the adapter's answer, passed as `BOTHY_COMPUTER_TIMEOUT_MS` (10.6) |  |
+| `hermes_adapter.computer_call_timeout` |  | Hermes adapter |  | `5m` | longest wait of the adapter for one tool call of the MCP server; past it the call answers `host_offline` (10.6) |  |
+| `hermes_adapter.computer_ca_file` |  | Hermes adapter |  | empty | absolute path of a CA file the MCP server trusts beside the system roots, passed as `BOTHY_COMPUTER_CA_FILE` (10.6) |  |
 | `host_service.computer_use` |  | Host service |  | `false` | open the helper channel and accept computer sessions (4, 9.4); refused together with `host_service.owner_account` |  |
 | `host_service.computer_test_peer` |  | Host service |  | empty | Linux only, tests only: the user whose process may act as the helper (9.4); empty admits nobody |  |
 <!-- config-reference:end -->

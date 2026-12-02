@@ -19,6 +19,12 @@ target (the platform's home channel), ``parse_target_ref_fn`` reads the explicit
 (`parse_target_ref`), and ``standalone_sender_fn`` sends a report from a process that runs no
 gateway (``hermes cron run``, ``hermes send``).
 
+Computer use (27 10.6): ``register`` adds one Hermes tool ``bothy_computer_<name>`` per tool of
+``bothy-computer-mcp`` in the toolset ``bothy_computer``, with the schemas of
+``computer_tools.json`` (read as a file, no import). The tools show only while the platform runs
+with ``hermes_adapter.computer_use`` (``check_fn``); each call goes to
+`bothy_hermes_adapter.platform.dispatch_computer`, which binds it to the calling thread's run.
+
 Examples:
     >>> callable(make_register("bothy"))
     True
@@ -26,14 +32,21 @@ Examples:
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
+from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
 
-from bothy_hermes_adapter.defaults import NO_SPLIT_LENGTH
+from bothy_hermes_adapter.defaults import (
+    COMPUTER_NOT_OWNER_RUN,
+    COMPUTER_TOOL_PREFIX,
+    COMPUTER_TOOLSET,
+    NO_SPLIT_LENGTH,
+)
 
-__all__ = ["HOOKS", "make_register", "parse_target_ref", "standalone_send"]
+__all__ = ["HOOKS", "computer_schemas", "make_register", "parse_target_ref", "standalone_send"]
 
 HOOKS: Final = (
     "pre_llm_call",
@@ -54,6 +67,33 @@ _MIRROR_ONLY: Final = frozenset({"post_llm_call", "post_tool_call"})
 mirror tells its sessions apart by their ID."""
 
 _PLATFORM_MODULE: Final = "bothy_hermes_adapter.platform"
+_COMPUTER_TOOLS: Final = Path(__file__).with_name("computer_tools.json")
+
+
+def computer_schemas() -> list[tuple[str, dict[str, Any]]]:
+    """The computer tools as Hermes registers them: C1's name and the Hermes schema.
+
+    Returns:
+        ``(name, {"name", "description", "parameters"})`` per tool of ``computer_tools.json``.
+
+    Examples:
+        >>> computer_schemas()[0][1]["name"]
+        'bothy_computer_list_desktops'
+    """
+    document = json.loads(_COMPUTER_TOOLS.read_text(encoding="utf-8"))
+    return [
+        (
+            tool["name"],
+            {
+                "name": f"{COMPUTER_TOOL_PREFIX}{tool['name']}",
+                "description": tool["description"],
+                "parameters": tool["inputSchema"],
+            },
+        )
+        for tool in document["tools"]
+    ]
+
+
 _MIRROR_MODULE: Final = "bothy_hermes_adapter.mirror"
 
 
@@ -122,7 +162,7 @@ def make_register(platform_key: str) -> Any:
         platform_key: `hermes_adapter.platform_key`.
 
     Returns:
-        ``register(ctx)``: registers the platform and the hooks.
+        ``register(ctx)``: registers the platform, the hooks and the computer tools.
     """
 
     def factory(config: Any) -> Any:
@@ -153,6 +193,21 @@ def make_register(platform_key: str) -> Any:
 
         return callback
 
+    def computer_on() -> bool:
+        # Hermes asks this before it offers the tools; no platform module, no tools.
+        # While the gateway still imports the platform module, it has no function yet.
+        enabled = getattr(sys.modules.get(_PLATFORM_MODULE), "computer_enabled", None)
+        return enabled is not None and bool(enabled(platform_key))
+
+    def computer_tool(tool: str) -> Any:
+        def handle(args: dict[str, Any], **kwargs: Any) -> Any:
+            dispatch = getattr(sys.modules.get(_PLATFORM_MODULE), "dispatch_computer", None)
+            if dispatch is None:
+                return COMPUTER_NOT_OWNER_RUN
+            return dispatch(platform_key, tool, args or {}, kwargs)
+
+        return handle
+
     def register(ctx: Any) -> None:
         ctx.register_platform(
             name=platform_key,
@@ -169,5 +224,22 @@ def make_register(platform_key: str) -> Any:
         )
         for name in HOOKS:
             ctx.register_hook(name, hook(name))
+        register_tool = getattr(ctx, "register_tool", None)
+        if register_tool is None:
+            return  # a Hermes without plugin tools: no computer use (27 10.6)
+        for tool, schema in computer_schemas():
+            register_tool(
+                name=schema["name"],
+                toolset=COMPUTER_TOOLSET,
+                schema=schema,
+                handler=computer_tool(tool),
+                check_fn=computer_on,
+            )
+        # Hermes caches a check for 30 s, and its first answer comes before the platform connects;
+        # the check only reads the platform's state, so it runs uncached (Hermes' own mark for a
+        # config-backed check; the registry is loaded once a tool is registered).
+        uncached = getattr(sys.modules.get("tools.registry"), "no_cache_check_fn", None)
+        if uncached is not None:
+            uncached(computer_on)
 
     return register

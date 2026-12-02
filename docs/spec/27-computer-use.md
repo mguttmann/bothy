@@ -44,7 +44,7 @@ answers `os_refused` or `secure_desktop`, and the agent tells the owner in the t
 
 Not in this stage (PLAN section 23 "Later"): dragging, holding a key or a button, more than one
 screen in one image or one session acting on several screens at once (CU-08; one screen at a
-time, chosen by the agent, is in this stage since FIX-CU-MONITOR, 6.5); the Hermes adapter (CU-09); a live view (CU-10); a background mode without the pointer
+time, chosen by the agent, is in this stage since FIX-CU-MONITOR, 6.5); a live view (CU-10); a background mode without the pointer
 (CU-11); persons other than the owner (CU-12); a Windows system service for the secure desktop
 (CU-13); screenshots in the thread (F3, D-CU-01-11).
 
@@ -69,7 +69,7 @@ time, chosen by the agent, is in this stage since FIX-CU-MONITOR, 6.5); the Herm
 | C4 | Computer helper | `services/host/desktop/macos/` (Swift), `services/host/desktop/windows/` (C++, Win32) | capture, input, app identity, lock state, Esc tap, indicator with a stop button and a pointer mark, keeping the display awake, the enablement switch in its settings window |
 | C5 | Enablement | C4 (switch), C3 (report), C2 (mirror and remote disable) | section 4 |
 | C6 | Client views | `apps/client/lib/computer/`, tray in `apps/client/lib/desktop/tray.dart` | status chip in the thread, stop on every device, list of desktops with "Switch enablement off" (section 11) |
-| C7 | Runner integration | `plugins/claude-code-runner/src/claude_code_runner/` | per-turn MCP file, request folder, system prompt block, end of the Claude Code session after a computer run (section 10) |
+| C7 | Runner integration | `plugins/claude-code-runner/src/claude_code_runner/`, `plugins/hermes-adapter/src/bothy_hermes_adapter/computer.py`, the shared request folder in `sdk/python/src/bothy_sdk/computer.py` | per-turn MCP file, request folder, system prompt block, end of the Claude Code session after a computer run (section 10); the Hermes adapter's tools and MCP server per run (10.6) |
 | C8 | Frames | `services/host/internal/frame/frame.go` | the computer frame types and their directions (section 6.3) |
 
 ```mermaid
@@ -822,6 +822,49 @@ thread's next run tries again and names it in its status line (D-CU-06-4).
 `bothy-computer-mcp` writes nothing to disk except the pin file and its request files, and logs only
 action kinds, codes and durations.
 
+### 10.6 Hermes adapter (CU-09)
+
+Built as an express ticket on 2026-12-02 (rulings in [decisions.d/CU-09.md](../decisions.d/CU-09.md)).
+Hermes starts its own MCP servers once per gateway, so none of them knows a run; the adapter offers
+the tools itself and keeps the contract of 10.1 to 10.4:
+
+1. **Tools.** The plugin registers one Hermes tool `bothy_computer_<name>` per tool of section 7
+   in the toolset `bothy_computer`, with C1's descriptions and schemas (the file
+   `computer_tools.json` of the adapter, held equal to C1's `tools/list` by a test of C1). Hermes
+   offers them only while the platform runs with `hermes_adapter.computer_use`; without it the
+   toolset raises no tool class. With it the run's class is `host` (SR2).
+2. **Binding to the run.** A call counts only when it comes from the platform's session of a
+   thread (Hermes' session variables of the turn), its `session_id` is the thread's own Hermes
+   session and the thread has an open run of the adapter; anything else (another platform, a
+   cron job, a subagent, a thread without an open run, a run that ends) answers `not_owner_run`
+   and starts nothing. The server decides SR13 for that run.
+3. **One C1 per run.** The first call of a run starts `hermes_adapter.computer_mcp_bin` as a child
+   of the gateway with exactly the variables of 10.1 (`BOTHY_COMPUTER_SERVER` is the origin of
+   `hermes_adapter.server_url`; `BOTHY_COMPUTER_CA_FILE` from `hermes_adapter.computer_ca_file`),
+   no per-turn file, and the adapter is its MCP client. The request folder
+   `<adapter state>/computer-requests/<run_id>/` with a fresh nonce is served as in 10.2 by the
+   same code as the runner's (`bothy_sdk.computer`), with the run's SDK client and binding; the
+   pin file is `<adapter state>/computer/pins.json`. A call that C1 does not answer within
+   `hermes_adapter.computer_call_timeout`, or a C1 that ends, answers `host_offline` and ends that
+   C1; the next call of the run starts a new one.
+4. **Results.** A text block is the tool's text; an image block reaches the model as an image of
+   the tool result (Hermes' multimodal tool result). Hermes sends images only to a model it knows
+   as a vision model (models.dev or `model.supports_vision`); to any other it sends the text.
+5. **Prompt.** The section of 10.3, with the Hermes tool names, joins the rules on the user side of
+   every turn of the run.
+6. **End.** When the run leaves the adapter, C1 is ended and the request folder removed; a start of
+   the platform removes every folder a crashed process left. The server ends the thread's agent
+   session as in 10.5 item 1, so the thread's next run starts a new Hermes session. Hermes stores
+   a tool result durably as text only (an image becomes a placeholder), so no image of the normal
+   path lies on disk; the images stay in the gateway's memory of the old session until the new
+   session replaces it.
+
+Not built in the express ticket: removing the images from Hermes' memory at the run's end; Hermes'
+fallback paths that may write a raw tool result (the gateway's transcript write when the agent did
+not persist, the spool of a broken session database); hiding the tools on the profile's other
+platforms (every call there answers `not_owner_run`); a Compose end-to-end test with Hermes; a run
+against the real Hermes gateway of an installation.
+
 ## 11. Clients
 
 1. **Status chip** in the thread of the run while its session is not closed: "Controls <desktop> ·
@@ -941,6 +984,8 @@ text, key names, window titles, URLs.
 - Host: images live only in memory and are never written to disk.
 - Server: sees neither images nor actions; `computer_sessions` holds metadata with retention class
   `security` (20, `retention.security_after_end`).
+- Hermes host: images are in the memory of the thread's Hermes session until the next run of the
+  thread starts a new one; Hermes' session database keeps the text of each result only (10.6).
 - Runner host: images and typed text are in the transcript of the Claude Code session until the
   run ends (10.5); C1 writes no image.
 - LLM provider: every screenshot goes to the provider of the run's agent; 20 6 names this flow.
@@ -983,6 +1028,7 @@ the thread (the agent reports it).
 | CU-T24 | End to end in Compose with the Linux test backend (Xvfb, XTest) and a fixture app: open, click, type, zoom, pixel check, a simulated lock with pause and resume, stop | green without a model, scripted agent; built in `services/server/test/terminal/e2e/computer` (build tag `computere2e`), run by `make computer-e2e` in the CI job `test-adapters-e2e` (D-CU-06-8) |
 | CU-T25 | A follow-up of another person into a run before it opens a session, and while it holds one (`followups = steer`); an interaction of another person while it holds one; a message of another person only in the run's context | open refused with `computer_not_owner_run`; the follow-up is not delivered and stays `deferred`; the interaction is refused; the context message refuses nothing |
 | CU-T26 | Proof of a switch-on (section 4 item 1): a state file rewritten to on and the helper restarted; an older helper that reports on from its file; a click, a restart of the helper and of the host service; a switch-off at the machine the host service missed; a remote disable without a helper; `bothy-host computer enable` and `disable` with and without administrator rights; an `enable` of the host service alone against a state file that says off | the helper starts off and stays off without a record that says on; the older helper gets `disable`; the click is restored after every restart; the missed switch-off and the remote disable hold; the administrator's request switches on once and is refused without administrator rights; the lone `enable` is refused (`services/host/internal/computer/enablement_test.go`, `services/host/cmd/bothy-host/computercmd_test.go`, the `HelperCoreTests` of the macOS helper, `test_controller.cpp` of the Windows helper) |
+| CU-T27 | Hermes adapter (10.6): the variables of C1, a request with another nonce, each run its own C1 and folder, an image as a multimodal result, a call outside the thread's open run, the end of the run, a C1 that ends or hangs; a run of the pinned Hermes that lists the desktops and takes a screenshot | exactly the variables of 10.1, no credential; `request_refused`; `not_owner_run`; folder and C1 gone after the run; `host_offline`; the image in the model's request (`plugins/hermes-adapter/tests/unit/test_computer.py`, `tests/fake_hermes/test_computer_use.py`) |
 
 ## 16. Points the build probes
 
@@ -1046,5 +1092,10 @@ Claude Code runner; Host service = configuration of `bothy-host` on the host.
 | `runner.computer_use` | Runner | `false` | load `bothy-computer-mcp` in `host` turns (10.1) |
 | `runner.computer_mcp_bin` | Runner | empty | absolute path of `bothy-computer-mcp`; required with `runner.computer_use` (10.1) |
 | `runner.computer_request_timeout` | Runner | `30s` | longest wait of the MCP server for the runner's answer, passed as `BOTHY_COMPUTER_TIMEOUT_MS` (10.1, 10.2) |
+| `hermes_adapter.computer_use` | Hermes adapter | `false` | offer the computer tools in the platform's runs (10.6) |
+| `hermes_adapter.computer_mcp_bin` | Hermes adapter | empty | absolute path of `bothy-computer-mcp`; required with `hermes_adapter.computer_use` (10.6) |
+| `hermes_adapter.computer_request_timeout` | Hermes adapter | `30s` | longest wait of the MCP server for the adapter's answer, passed as `BOTHY_COMPUTER_TIMEOUT_MS` (10.6) |
+| `hermes_adapter.computer_call_timeout` | Hermes adapter | `5m` | longest wait of the adapter for one tool call of the MCP server; past it the call answers `host_offline` (10.6) |
+| `hermes_adapter.computer_ca_file` | Hermes adapter | empty | absolute path of a CA file the MCP server trusts beside the system roots, passed as `BOTHY_COMPUTER_CA_FILE` (10.6) |
 | `host_service.computer_use` | Host service | `false` | open the helper channel and accept computer sessions (4, 9.4); refused together with `host_service.owner_account` |
 | `host_service.computer_test_peer` | Host service | empty | Linux only, tests only: the user whose process may act as the helper (9.4); empty admits nobody |

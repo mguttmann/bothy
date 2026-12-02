@@ -117,7 +117,7 @@ except ImportError:  # a Hermes before the module moves of main 68a579f098e5 (co
         is_stt_enabled,
     )
 
-from bothy_hermes_adapter import __version__, cards, hermes_config
+from bothy_hermes_adapter import __version__, cards, computer, hermes_config
 from bothy_hermes_adapter.config import (
     AdapterSettings,
     ConfigError,
@@ -413,6 +413,12 @@ class ServerPlatform(BasePlatformAdapter):
             stages=stages,
             on_ready=self._source_ready,
         )
+        if settings.computer is not None:
+            # No MCP server outlives its gateway process: every request folder is left over.
+            computer.sweep(state_dir)
+            self.handler.computer = computer.ComputerTools(
+                settings.computer, state_dir, settings.server_url, self._loop
+            )
         config = AdapterConfig(
             base_url=settings.server_url,
             instance_id=settings.instance_id,
@@ -538,6 +544,8 @@ class ServerPlatform(BasePlatformAdapter):
         self._closing = True
         if self._sdk is not None:
             await self._sdk.stop()
+        if self.handler is not None and self.handler.computer is not None:
+            await asyncio.to_thread(self.handler.computer.close_all)
         if self._serve_task is not None:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._serve_task
@@ -705,7 +713,14 @@ class ServerPlatform(BasePlatformAdapter):
         (D-FHUSC-3).
         """
         prompt = resolve_channel_prompt(self._extra(), str(turn.thread_id), str(turn.channel_id))
-        return turn.user_side.compose(prompt or "", hermes_config.hook_context_limit())
+        limit = hermes_config.hook_context_limit()
+        if self.settings is None or self.settings.computer is None:
+            return turn.user_side.compose(prompt or "", limit)
+        # With computer use the section of 27 10.3 joins the rules of every turn (27 10.6).
+        extra = computer.COMPUTER_INSTRUCTIONS.strip()
+        room = None if limit is None else limit - len(extra) - 2
+        side = turn.user_side.compose(prompt or "", room)
+        return ComposedUserSide(f"{side.instructions}\n\n{extra}", side.context)
 
     def _user_side_context(self, thread: uuid.UUID) -> dict[str, str] | None:
         """``pre_llm_call``'s answer: the run's first turn gets the context, each turn the rules."""
@@ -1582,6 +1597,40 @@ class ServerPlatform(BasePlatformAdapter):
         _LOG.info("thread %s: tool call refused code=no_active_run", thread)
         return {"action": "block", "message": TOOL_REFUSED}
 
+    def computer_tool(self, name: str, args: Mapping[str, Any], kwargs: Mapping[str, Any]) -> Any:
+        """Run a computer tool for the calling session (27 10.6); Hermes' agent thread calls it.
+
+        The call belongs to a run only when it comes from this platform's session of a thread
+        (the session variables of the turn, as `_tool_gate` reads them), its ``session_id`` is
+        the thread's own Hermes session (so a subagent, a cron job or another platform's session
+        never acts) and the thread has an open run; the server then decides SR13 for that run.
+
+        Args:
+            name: The tool of ``bothy-computer-mcp`` (without the Hermes prefix).
+            args: The tool's arguments.
+            kwargs: Hermes' context arguments of the call (``session_id`` among them).
+
+        Returns:
+            Hermes' tool result, or the text of ``not_owner_run``.
+        """
+        handler = self.handler
+        tools = handler.computer if handler is not None else None
+        if handler is None or tools is None:
+            return computer.NOT_OWNER_RUN
+        if str(get_session_env(_PLATFORM_VAR, "")) != self.platform_key:
+            return computer.NOT_OWNER_RUN
+        thread = _uuid_of(get_session_env(_THREAD_VAR, ""))
+        session_id = str(kwargs.get("session_id") or "")
+        if thread is None or not session_id or self._sessions.get(thread) != session_id:
+            _LOG.info("thread %s: computer tool refused code=not_own_session", thread)
+            return computer.NOT_OWNER_RUN
+        bound = handler.computer_binding(thread)
+        if bound is None:
+            _LOG.info("thread %s: computer tool refused code=no_active_run", thread)
+            return computer.NOT_OWNER_RUN
+        run_id, binding = bound
+        return tools.call(run_id, binding, name, args)
+
     def _persist_session(self, thread: uuid.UUID) -> None:
         """Keep the thread's session across restarts (09 9.1): a new process must know it."""
         store, session_id = self._store, self._sessions.get(thread)
@@ -1750,6 +1799,40 @@ def _state_dir(platform_key: str) -> Path:
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     path.chmod(0o700)
     return path
+
+
+def computer_enabled(platform_key: str) -> bool:
+    """Whether the platform of the key runs with ``hermes_adapter.computer_use`` (27 10.6).
+
+    Args:
+        platform_key: `hermes_adapter.platform_key`.
+
+    Returns:
+        True while the platform is connected with its computer tools.
+    """
+    platform = _PLATFORMS.get(platform_key)
+    handler = platform.handler if platform is not None else None
+    return handler is not None and handler.computer is not None
+
+
+def dispatch_computer(
+    platform_key: str, name: str, args: Mapping[str, Any], kwargs: Mapping[str, Any]
+) -> Any:
+    """Pass a computer tool call to the platform of the key (`bothy_hermes_adapter.entry`).
+
+    Args:
+        platform_key: `hermes_adapter.platform_key`.
+        name: The tool of ``bothy-computer-mcp``.
+        args: The tool's arguments.
+        kwargs: Hermes' context arguments of the call.
+
+    Returns:
+        The tool result; ``not_owner_run`` while the platform is not connected.
+    """
+    platform = _PLATFORMS.get(platform_key)
+    if platform is None:
+        return computer.NOT_OWNER_RUN
+    return platform.computer_tool(name, args, kwargs)
 
 
 def dispatch_hook(platform_key: str, name: str, kwargs: Mapping[str, Any]) -> Any:
