@@ -220,8 +220,12 @@ RUNBOOK_STEP = "Trial run"
 WORKFLOW_OPTIONS = frozenset({"name", "on", "permissions", "concurrency", "jobs"})
 PULL_REQUEST_OPTIONS = frozenset({"branches"})
 JOB_OPTIONS = frozenset(
-    {"name", "if", "runs-on", "timeout-minutes", "permissions", "strategy", "steps"}
+    {"name", "if", "runs-on", "timeout-minutes", "permissions", "strategy", "env", "steps"}
 )
+# The job's `env` may only select the one Xcode of the repository (V3-86,
+# tools/ci/tests/test_ci_toolchains.py holds its version); any other variable could change a
+# build under analysis (GOFLAGS, GOTOOLCHAIN, build tags).
+JOB_ENV = frozenset({"DEVELOPER_DIR"})
 STEP_OPTIONS: dict[str, tuple[frozenset[str], str, frozenset[str]]] = {
     "checkout": (
         frozenset({"id", "name", "uses", "with"}),
@@ -353,6 +357,14 @@ def codeql_findings(doc: dict[str, Any], tracked: Iterable[str]) -> list[str]:
     if not cr.has_public_guard(job.get("if")):
         findings.append("the condition of job 'analyze' is not the public guard (ADR 0039 rule 1)")
     findings += _unknown_options("the analyze job", job, JOB_OPTIONS)
+    env = job.get("env") or {}
+    if not isinstance(env, dict):
+        findings.append("the env of the analyze job is no mapping")
+    else:
+        findings += [
+            f"the analyze job sets {name} in its env; only {', '.join(sorted(JOB_ENV))} is allowed"
+            for name in sorted(set(env) - JOB_ENV)
+        ]
     if _expr(job.get("runs-on")) != MATRIX_RUNNER:
         findings.append("the analyze job does not run on ${{ matrix.runner }}")
     findings += _matrix_findings(job, required_languages(paths))
@@ -1556,11 +1568,24 @@ def test_options_outside_the_guard_are_rejected(old: str, new: str, expected: st
     assert check(edit(old, new)) == [expected]
 
 
-@pytest.mark.parametrize("key", ["continue-on-error: true", "env:\n      GOFLAGS: -tags=example"])
-def test_analyze_job_options_outside_the_guard_are_rejected(key: str) -> None:
-    text = edit("    timeout-minutes: 30\n", f"    timeout-minutes: 30\n    {key}\n")
-    allowed = "if, name, permissions, runs-on, steps, strategy, timeout-minutes"
-    assert check(text) == [option("the analyze job", key.split(":", maxsplit=1)[0], allowed)]
+def test_analyze_job_options_outside_the_guard_are_rejected() -> None:
+    text = edit(
+        "    timeout-minutes: 30\n", "    timeout-minutes: 30\n    continue-on-error: true\n"
+    )
+    allowed = "env, if, name, permissions, runs-on, steps, strategy, timeout-minutes"
+    assert check(text) == [option("the analyze job", "continue-on-error", allowed)]
+
+
+def test_the_job_env_selects_only_the_xcode() -> None:
+    text = edit(
+        "    timeout-minutes: 30\n", "    timeout-minutes: 30\n    env:\n      GOFLAGS: -tags=x\n"
+    )
+    assert check(text) == ["the analyze job sets GOFLAGS in its env; only DEVELOPER_DIR is allowed"]
+    xcode = "      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer\n"
+    assert (
+        check(edit("    timeout-minutes: 30\n", f"    timeout-minutes: 30\n    env:\n{xcode}"))
+        == []
+    )
 
 
 @pytest.mark.parametrize(

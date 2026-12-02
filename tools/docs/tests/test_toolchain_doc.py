@@ -223,7 +223,12 @@ def pinned_tools() -> dict[str, str]:
 
 def pinned_actions() -> dict[str, str]:
     found: dict[str, set[str]] = {}
-    for wf in (REPO / ".github" / "workflows").glob("*.yml"):
+    # The workflows and the local composite actions they use (.github/actions, V3-82).
+    sources = [
+        *(REPO / ".github" / "workflows").glob("*.yml"),
+        *(REPO / ".github" / "actions").glob("*/action.yml"),
+    ]
+    for wf in sources:
         for m in _USES.finditer(wf.read_text()):
             found.setdefault(m.group("name"), set()).add(m.group("version"))
     inconsistent = {k: v for k, v in found.items() if len(v) > 1}

@@ -42,6 +42,10 @@ jobs:
     name: platform suite (${{ matrix.os }})
     if: (github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public')) && github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"); only the macOS leg reads it.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -170,6 +174,10 @@ jobs:
     name: computer helper (macOS)
     if: github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public')
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 45
     outputs:
       capture: ${{ steps.probe.outputs.capture }}
@@ -253,6 +261,10 @@ jobs:
     needs: helper-macos
     if: (github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public')) && needs.helper-macos.outputs.capture == 'true' && needs.helper-macos.outputs.input == 'true'
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

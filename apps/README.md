@@ -27,6 +27,6 @@ Shared rules (checked by `make arch`, `tools/arch-check/rules.yaml`):
 
 Platform tests (native code, integration tests on a device or a desktop) are listed per member
 in `platform-tests.json` and run with `make apps-platform` on the host system and an attached
-Android device (CI jobs `apps-macos`, `apps-ios`, `apps-windows`, `apps-android-26` and
-`apps-android-36`). The members with platform tests are `client`, `packages/device_key` and
+Android device (CI jobs `apps-macos`, `apps-ios`, `apps-ios-minimum` on the oldest supported iOS,
+`apps-windows`, `apps-android-26` and `apps-android-36`). The members with platform tests are `client`, `packages/device_key` and
 `packages/bothy_viz/harness`.

@@ -799,6 +799,10 @@ jobs:
     if: needs.resolve.outputs.component == 'client' || needs.resolve.outputs.component == 'host'
     environment: release-apple
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     # Room for App Store Connect's processing of the build (PROCESSING_PATIENCE_SECONDS, 90
     # minutes) after the macOS app with its notarization and the iOS build and upload, and the host
     # packages after them; the 90 minutes before equalled the processing wait alone (#1478). Each

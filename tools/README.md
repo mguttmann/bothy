@@ -80,11 +80,14 @@ versions run as in CI. Setup once per clone: `make bootstrap`.
 | `ci/android_sdk.py` | install the emulator packages of an Android CI job with retries | CI jobs `apps-android-*`, workflow `e2e-mobile.yml` | `ci/tests/` |
 | `ci/apps_platform.py` | platform tests of the apps and packages | `apps-platform` | `ci/tests/` |
 | `ci/check_extension_links.py` | the app extensions of the Apple builds link no Flutter framework | `apps-platform` | `ci/tests/` |
+| `ci/check_min_os.py` | no Mach-O file of a built Apple app asks for a newer system than the deployment target, and the executable is built for exactly that (V3-86) | `apps-platform` | `ci/tests/` |
 | `ci/dart_sdk_denylist.py` | no Dart package depends on an OpenTelemetry or analytics SDK | `licenses` | `ci/tests/` |
 | `ci/desktop_e2e_agent.py` | the scripted agents of the desktop end to end test (Fake-Agent of the Python SDK) | desktop end to end tests | `ci/tests/` |
 | `ci/dockerfile_pins.py` | every base image of a tracked Dockerfile is pinned by digest | `lint` | `ci/tests/` |
 | `ci/fragments.py` | changelog and ruling fragments: one file per ticket, their form, the merge at release | `fragments-check`, MkDocs | `ci/tests/` |
 | `ci/info_plist_strings.py` | the localized permission texts of the iOS app from the ARB files | `codegen-check` | `ci/tests/` |
+| `ci/ios_runtime.py` | installs the iOS simulator runtime of the deployment target from Apple's index and creates its named device (V3-86) | CI job `apps-ios-minimum` | `ci/tests/` |
+| `ci/ios_simulator.sh` | prints the UDID of the named iOS simulator the iOS scripts run on (V3-86) | the iOS scripts of `apps/client/tool` and `packages/device_key` | `ci/tests/` |
 | `ci/l10n_check.py` | `flutter gen-l10n` in a temporary copy of a Dart member | `codegen-check` | `ci/tests/` |
 | `ci/lcov_filter.py` | drop the records of generated Dart files from an lcov report | `test`, `coverage` | `ci/tests/` |
 | `ci/merge_queue.py` | the merge queue of `main`: repository ruleset and the variable that switches the CI stages | by hand (maintainers) | `ci/tests/` |

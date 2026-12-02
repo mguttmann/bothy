@@ -97,6 +97,15 @@ def java_home(tmp_path: Path) -> dict[str, str]:
     return {"JAVA_HOME": str(tmp_path / "jdk"), "PATH": "/usr/bin:/bin"}
 
 
+def test_a_java_that_fails_its_version_counts_as_none(tmp_path: Path) -> None:
+    # The macOS stub /usr/bin/java exits non-zero and asks to install a JDK.
+    java = tmp_path / "jdk" / "bin" / "java"
+    java.parent.mkdir(parents=True)
+    java.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    java.chmod(0o755)
+    assert nl.java_binary({"JAVA_HOME": str(tmp_path / "jdk"), "PATH": "/usr/bin:/bin"}) is None
+
+
 # ---- file selection ----------------------------------------------------------------------
 
 

@@ -39,6 +39,10 @@ jobs:
     if: github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public')
     runs-on: ${{ matrix.runner }}
     # The app builds of the Kotlin and Swift entries take the longest.
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"); only the swift entry on macOS reads it.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 90
     permissions:
       contents: read

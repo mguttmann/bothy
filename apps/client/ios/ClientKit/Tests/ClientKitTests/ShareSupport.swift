@@ -28,7 +28,8 @@ func childTokens(_ clock: TestClock, accessIn: TimeInterval = 900, access: Strin
 }
 
 /// A `SecretStore` that records every account it is asked for, over a memory store.
-final class RecordingSecretStore: SecretStore {
+/// `@unchecked Sendable`: `lock` guards `log`.
+final class RecordingSecretStore: SecretStore, @unchecked Sendable {
     let inner = MemorySecretStore()
     private let lock = NSLock()
     private var log: [(op: String, account: String)] = []
@@ -71,7 +72,8 @@ final class RecordingSecretStore: SecretStore {
 }
 
 /// Opens once; every `wait` before and after returns when it is open. An event, not a time.
-final class Latch {
+/// `@unchecked Sendable`: `lock` guards `isOpen` and `waiters`.
+final class Latch: @unchecked Sendable {
     private let lock = NSLock()
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -101,7 +103,8 @@ final class Latch {
 
 /// A `FileReading` that records the size of every read, so a test can prove that no read is
 /// larger than a part.
-final class RecordingReader: FileReading {
+/// `@unchecked Sendable`: `lock` guards `sizes`.
+final class RecordingReader: FileReading, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var sizes: [Int] = []
     let inner = FileHandleReader()
@@ -174,7 +177,9 @@ func problem(_ status: Int, _ code: String) -> StubTransport.Reply {
 /// `override` answers a request before the normal routes (failure injection); returning nil
 /// lets the route answer. Every request is recorded with its body; `bodies` holds the bytes of
 /// every request body for the memory check.
-final class FakeChat: HTTPTransport {
+/// `@unchecked Sendable`: `lock` guards the recorded requests and the server state; `override`
+/// is a test's closure, set before the requests.
+final class FakeChat: HTTPTransport, @unchecked Sendable {
     typealias Reply = StubTransport.Reply
 
     private let lock = NSLock()

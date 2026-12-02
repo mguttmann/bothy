@@ -4,8 +4,8 @@
 # Runs ID-T16 (e2e_test/share/id_t16_test.dart, brief M5-06) on an iOS simulator against the
 # stack that infra/compose/e2e.sh prepared; tools/e2e/id_t16.sh calls it as the command of e2e.sh
 # and it never starts a stack itself. Inputs from e2e.sh: E2E_CONFIG and E2E_CA (files), and
-# ID_T16_ACCESS_TOKEN_TTL_S and ID_T16_CLOCK_LEEWAY_S from tools/e2e/id_t16.sh. The first available iPhone simulator is
-# used: the test CA becomes a trusted root there (the Share Extension talks to the TLS front
+# ID_T16_ACCESS_TOKEN_TTL_S and ID_T16_CLOCK_LEEWAY_S from tools/e2e/id_t16.sh. The named simulator of
+# tools/ci/ios_simulator.sh is used: the test CA becomes a trusted root there (the Share Extension talks to the TLS front
 # with the system's trust), the sample photo goes to Photos, and the app is built with the
 # simulator groups (CLIENTKIT_SIMULATOR_GROUPS=YES, docs/decisions.d/M5-06.md). A simulator this
 # script booted is shut down again by its UDID. Exit codes: patrol's, 2 for a missing input.
@@ -28,11 +28,7 @@ if ! xcrun --find simctl >/dev/null 2>&1; then
   echo "id_t16: Xcode with the iOS simulator is needed" >&2
   exit 2
 fi
-udid=$(xcrun simctl list devices available | sed -n 's/^ *iPhone[^(]*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
-if [ -z "$udid" ]; then
-  echo "id_t16: no available iPhone simulator (xcrun simctl list devices available)" >&2
-  exit 2
-fi
+udid=$(sh ../../tools/ci/ios_simulator.sh "id_t16") || exit 2
 booted=0
 if ! xcrun simctl list devices | grep "$udid" | grep -q "(Booted)"; then
   xcrun simctl boot "$udid"

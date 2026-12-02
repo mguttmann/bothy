@@ -83,12 +83,24 @@ def tracked(root: Path, packages: Sequence[str], patterns: Sequence[str]) -> lis
 
 
 def java_binary(env: dict[str, str]) -> str | None:
-    """Return the `java` of JAVA_HOME, else the one on the PATH, else None."""
+    """Return the `java` of JAVA_HOME, else the one on the PATH, else None.
+
+    A `java` that fails `java -version` counts as none: macOS ships `/usr/bin/java` as a stub
+    that only asks to install a JDK, and ktlint would then fail as if it had findings.
+    """
     home = env.get("JAVA_HOME")
     if home:
         candidate = Path(home) / "bin" / "java"
-        return str(candidate) if candidate.is_file() else None
-    return shutil.which("java", path=env.get("PATH"))
+        found = str(candidate) if candidate.is_file() else None
+    else:
+        found = shutil.which("java", path=env.get("PATH"))
+    if found is None:
+        return None
+    # A fixed argument list, the binary found above; no shell.
+    probe = subprocess.run(  # nosec B603
+        [found, "-version"], env=env, capture_output=True, check=False, timeout=60
+    )
+    return found if probe.returncode == 0 else None
 
 
 def pinned(name: str) -> Path:
