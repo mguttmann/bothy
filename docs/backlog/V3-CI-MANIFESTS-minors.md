@@ -14,9 +14,11 @@ Collected, not fixed on their own; the next run in `.github/workflows`, `tools/c
   a package, so the path is unused today.
 - No guard test holds the warnings-as-errors flags (`allWarningsAsErrors` in the Gradle builds,
   `OTHER_SWIFT_FLAGS` in the two Xcode projects); removing one stays green.
-- `tools/ci/suppression_reasons.py` does not check SwiftLint (`swiftlint:disable`) or ktlint
+- `tools/lint/suppression_reasons.py` does not check SwiftLint (`swiftlint:disable`) or ktlint
   (`ktlint-disable`, `@Suppress`) suppressions for a reason.
 - `tools/e2e/mobile_e2e.py` creates its own simulator for the local target `e2e-mobile` and does
   not use `tools/ci/ios_simulator.sh` (ruling V3-CI-MANIFESTS/11).
 - The planted-finding tests of `tools/lint/tests/test_native_lint.py` call `native_lint.py`
   directly, not `make lint`, which runs the same script.
+- `tools/ci/apps_platform.py` passes over the `ios-minimum` entries on a Mac without `--system` without a SKIP line (the `ios` entries print one); CI is not affected, `--system ios-minimum` fails when nothing ran.
+- `tools/ci/workflow_steps.py` applies only conditions of the form `inputs.<x> == 'true'`; a step guarded by `== 'false'` would stay in the expanded steps of every job. None exists today.
