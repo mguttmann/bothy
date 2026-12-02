@@ -8,8 +8,6 @@ Collected, not fixed on their own; the next run in `apps/client/lib/composer` or
 - `ThreadActions.uploadAgainOn` takes over `clear_draft` of the refused message, so text typed
   after the refusal is cleared on the server with the new send (the same as "Send again").
 - `_sweepNotes` reads every note of the outgoing folder on every send of a thread.
-- A chip of this device's own upload stays when another device removed it from the draft; the next
-  draft write of this device names the file again.
 - A message confirmed by its echo while the request's answer was lost keeps its local copies until
   the instance folder is wiped (`AttachmentMessageOps` deletes them only on a `2xx` answer).
 - A voice message refused with `file_not_attachable` offers "Upload again", which only discards

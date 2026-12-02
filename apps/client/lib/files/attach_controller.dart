@@ -744,10 +744,53 @@ final class AttachController extends ChangeNotifier {
     if (!_keepsCopies) return false;
     final named = draftFileIds.toSet();
     final before = _items.length;
-    _items.removeWhere((a) => a.fromDraft && !named.contains(a.fileId));
+    _items.removeWhere((a) {
+      final file = fileIdOf(a);
+      if (file == null || named.contains(file)) return false;
+      // A chip of this device's own upload goes only once a stored draft named its file: an
+      // upload confirmed a moment ago, whose draft write is not out yet, stays.
+      return a.fromDraft || _inDraft.contains(file);
+    });
     if (_items.length == before) return false;
     notifyListeners();
     return true;
+  }
+
+  /// The files a stored draft of this thread named while this controller lived.
+  final Set<String> _inDraft = {};
+
+  /// Records that a stored draft named [draftFileIds], so [forgetRestored] drops their chips once
+  /// a later stored draft no longer names them; the note of a kept copy gets `in_draft`, so a
+  /// restart brings that copy back only through the draft.
+  void noteDraftFiles(List<String> draftFileIds) {
+    if (!_keepsCopies) return;
+    for (final a in _items) {
+      final file = fileIdOf(a);
+      if (file == null || !draftFileIds.contains(file) || !_inDraft.add(file)) {
+        continue;
+      }
+      if (a.hasCopy) unawaited(_markInDraft(a.path));
+    }
+    _inDraft.addAll(draftFileIds);
+  }
+
+  static Future<void> _markInDraft(String copy) async {
+    final note = File(
+      '${File(copy).parent.path}${Platform.pathSeparator}$attachmentNoteName',
+    );
+    try {
+      if (!note.existsSync()) return;
+      final json = jsonDecode(await note.readAsString());
+      if (json is! Map<String, Object?> || json['in_draft'] == true) return;
+      await note.writeAsString(
+        jsonEncode({...json, 'in_draft': true}),
+        flush: true,
+      );
+    } on FileSystemException {
+      // The copy went meanwhile.
+    } on FormatException {
+      // A cut note finds nobody.
+    }
   }
 
   /// Adds a chip for every upload entry of the thread that no message names, and for every
@@ -793,7 +836,9 @@ final class AttachController extends ChangeNotifier {
     };
     final shown = {for (final a in _items) ?fileIdOf(a)};
     for (final MapEntry(key: file, value: note) in (await _notes()).entries) {
-      if (shown.contains(file) || read.contains(File(note.path).parent.path)) {
+      if (shown.contains(file) ||
+          read.contains(File(note.path).parent.path) ||
+          _notedInDraft.contains(file)) {
         continue;
       }
       _items.add(note);
@@ -815,6 +860,10 @@ final class AttachController extends ChangeNotifier {
     return out;
   }
 
+  /// The files whose notes say a stored draft named them, as of the last [_notes]; such a copy
+  /// comes back only through the draft.
+  final Set<String> _notedInDraft = {};
+
   /// The local copies of this thread whose upload was confirmed, by file, from their notes.
   Future<Map<String, PendingAttachment>> _notes() async {
     final out = <String, PendingAttachment>{};
@@ -822,6 +871,7 @@ final class AttachController extends ChangeNotifier {
       final file = note['file_id'];
       final name = note['name'];
       if (file is! String || name is! String) continue;
+      if (note['in_draft'] == true) _notedInDraft.add(file);
       final copy = File(
         '${dir.path}${Platform.pathSeparator}${FileCache.safeFileName(name)}',
       );

@@ -426,4 +426,38 @@ void main() {
     second.dispose();
     files.dispose();
   });
+
+  test('the chip of a device\'s own upload goes when another device sent its '
+      'file, also after a restart', () async {
+    await h.outbox.start();
+    final (composer, attach) = composerOf(h.progress);
+    final fileId = await attachAndSave(composer, attach, 'report.txt');
+    // The answer of its draft write, as the sync engine hands it to the composer.
+    await composer.applyStored(serverDraft());
+    final other = Directory('${h.folder.path}/other-device');
+    final (second, files) = composerOf(UploadProgress(), folder: other);
+    await second.applyStored(serverDraft());
+    final typed = second.text.text;
+    second.dispose();
+    final message = await h.outbox.enqueue(
+      ThreadActions.messageRequest(thread(), typed, attachments: files.take()),
+    );
+    await eventually('the message is confirmed', () => gone(message.id));
+    expect(storedDraft(), isNull);
+
+    // The person left the field; a stored draft applies only then (04 14).
+    composer.setFocused(false);
+    await composer.applyStored(null);
+    expect(attach.attachments, isEmpty, reason: 'the file is attached now');
+    composer.dispose();
+    attach.dispose();
+    // After a restart the kept copy does not come back either.
+    final (again, restored) = composerOf(UploadProgress());
+    await again.restoreUnsent();
+    await again.applyStored(null);
+    expect(restored.attachments.where((a) => a.fileId == fileId), isEmpty);
+    again.dispose();
+    restored.dispose();
+    files.dispose();
+  });
 }

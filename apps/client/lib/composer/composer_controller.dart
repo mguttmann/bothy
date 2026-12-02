@@ -318,6 +318,10 @@ final class ComposerController extends ChangeNotifier {
   /// version is taken over only with the text, or when the text is already the field's.
   Future<void> applyStored(Draft? draft) async {
     final call = ++_applyCalls;
+    // The files a stored draft named: a later draft without one of them drops its chip.
+    if (draft != null && thread != null) {
+      _attach?.noteDraftFiles([for (final f in draft.fileIds) f.value]);
+    }
     // The answer of this device's own write: the next write builds on its version even while
     // the person types; the text is the person's own and stays as it is.
     final own = draft != null && _isOwn(draft);

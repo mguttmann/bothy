@@ -1299,8 +1299,9 @@ names it. After a restart, and on another device, the composer restores the chip
 stored draft (from the local copy where there is one, otherwise from the server's description of
 the file, `getFile`; a file the server no longer has is dropped with a notice), from the upload
 entries of the outbox that no message waits for, and from kept copies whose upload was confirmed
-while no composer of the thread was open; a chip that came back from the draft goes again when
-the stored draft no longer names its file (another device sent or removed it). A send that the server refuses with `409
+while no composer of the thread was open; a chip goes again when a stored draft no longer names
+a file that came back from the draft or that a stored draft named before (another device sent or
+removed it). A send that the server refuses with `409
 conflict` and `reason` `file_not_attachable` ([12](12-files.md) 10) offers "Upload again": the
 files with a local copy go as new uploads and the message waits for them; a file without a copy
 is left out with a notice.
