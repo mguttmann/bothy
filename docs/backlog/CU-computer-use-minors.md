@@ -227,3 +227,7 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       crash left stay when the key is switched off afterwards (their attach tokens are single use
       and short-lived).
     - ADR 0079 (consequences) still names the Hermes adapter as a later ticket; the ADR is history.
+    - After a compression `computer_tool` sets the thread's new session but leaves `_parents[thread]`
+      on the old parent; a `bind` run that compresses and then calls a computer tool could report
+      `bind_failed` `session_missing` (red team round 2, not reproduced end to end). Set
+      `_parents[thread]` to the recorded session first.
