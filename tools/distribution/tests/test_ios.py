@@ -255,7 +255,13 @@ def build_tools(seen: dict[str, Any]) -> dict[str, Any]:
         team = branding.get("development_team", "")
         for relative, ent in built_entitlements(team, branding["bundle_id"]).items():
             folder = "Runner" if not relative else relative.split("/")[1].removesuffix(".appex")
-            _plist(common.CLIENT / "ios" / folder / "Branding.entitlements", ent if team else {})
+            # The tool writes the native branding into build/branding/ (V3-87); the tracked
+            # files keep the neutral defaults, which a release must never read.
+            _plist(
+                common.CLIENT / "build" / "branding" / "ios" / folder / "Branding.entitlements",
+                ent if team else {},
+            )
+            _plist(common.CLIENT / "ios" / folder / "Branding.entitlements", {})
 
     def flutter(args: list[str], opts: dict[str, Any]) -> None:
         seen["flutter"] = args

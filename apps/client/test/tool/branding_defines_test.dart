@@ -499,6 +499,32 @@ void main() {
     }
   });
 
+  test('every reader of the native branding takes build/branding/ first', () {
+    // V3-87: a script or release step that read only a tracked default would see the neutral
+    // values in a build with the branding of an instance. Each file that names a native branding
+    // file also names the folder (a line-level check is the business of each reader's own test,
+    // as tools/distribution/tests/test_ios.py for the release entitlements).
+    final readers = [
+      for (final dir in [
+        '${app.path}/tool',
+        '${app.path}/../../tools/distribution',
+      ])
+        for (final f in Directory(dir).listSync().whereType<File>())
+          if (f.path.endsWith('.sh') || f.path.endsWith('.py')) f,
+    ];
+    final names = RegExp(
+      r'branding\.properties|Branding\.xcconfig|Branding\.entitlements|branding\.h\b',
+    );
+    var checked = 0;
+    for (final f in readers) {
+      final text = f.readAsStringSync();
+      if (!names.hasMatch(text)) continue;
+      checked++;
+      expect(text, contains('build/branding'), reason: f.path);
+    }
+    expect(checked, greaterThan(4));
+  });
+
   test(
     'the native builds take build/branding/ before the tracked defaults',
     () {

@@ -171,7 +171,11 @@ bool DesktopShell::ShowIcon(const std::wstring& tooltip) {
   data.uID = kIconId;
   data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
   data.uCallbackMessage = kTrayMessage;
-  data.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  // The small size of the runner's icon, as the notification area shows it (shared, so the
+  // system frees it).
+  data.hIcon = static_cast<HICON>(LoadImageW(GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON),
+                                             IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                             GetSystemMetrics(SM_CYSMICON), LR_SHARED));
   wcsncpy_s(data.szTip, tooltip.c_str(), _TRUNCATE);
   tooltip_ = tooltip;
   if (icon_added_ && Shell_NotifyIconW(NIM_MODIFY, &data)) return true;
