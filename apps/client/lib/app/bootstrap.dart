@@ -470,10 +470,10 @@ AppPorts productionPorts({
             guid: LocalNotificationPresenter.guidFor(branding.bundleId),
             log: log.sink('notifications'),
           ),
-    window: phone ? const NoDesktopWindow() : WindowManagerWindow(),
+    window: phone ? const NoDesktopWindow() : ChannelDesktopWindow(),
     // macOS: the menu bar icon only while a computer session is live (D-CU-07-4).
     tray: Platform.isWindows || Platform.isMacOS
-        ? TrayManagerTray(menuOnClick: Platform.isMacOS)
+        ? ChannelTray(menuOnClick: Platform.isMacOS)
         : const NoTray(),
     startAtLogin: phone
         ? AppPorts._noStartAtLogin
