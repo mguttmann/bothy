@@ -38,6 +38,8 @@ from bothy_hermes_adapter.defaults import (
     DEFAULT_BACKGROUND_POLL_INTERVAL,
     DEFAULT_BACKGROUND_PROGRESS_INTERVAL,
     DEFAULT_BACKGROUND_SETTLE,
+    DEFAULT_COMPUTER_CALL_TIMEOUT,
+    DEFAULT_COMPUTER_REQUEST_TIMEOUT,
     DEFAULT_FOLLOWUP_FILE_WAIT,
     DEFAULT_INBOUND_FILE_MAX_BYTES,
     DEFAULT_MAX_MESSAGE_BYTES,
@@ -52,6 +54,7 @@ __all__ = [
     "DEFAULT_MAX_MESSAGE_BYTES",
     "KNOWN_KEYS",
     "AdapterSettings",
+    "ComputerKeys",
     "ConfigError",
     "load_settings",
     "load_token",
@@ -87,6 +90,11 @@ _OWN_KEYS: Final = (
     "hermes_adapter.mirror_channel",
     "hermes_adapter.mirror_platforms",
     "hermes_adapter.cron_channel",
+    "hermes_adapter.computer_use",
+    "hermes_adapter.computer_mcp_bin",
+    "hermes_adapter.computer_request_timeout",
+    "hermes_adapter.computer_call_timeout",
+    "hermes_adapter.computer_ca_file",
 )
 KNOWN_KEYS: Final = frozenset((*_OWN_KEYS, *_SDK_KEYS))
 """Every dotted key the adapter reads from ``PlatformConfig.extra``."""
@@ -98,6 +106,25 @@ _REQUIRED: Final = (
     "hermes_adapter.instance_id",
     "hermes_adapter.token_file",
 )
+
+
+@dataclass(frozen=True)
+class ComputerKeys:
+    """The computer keys (docs/spec/27-computer-use.md 10.6, 18), set only with computer use on.
+
+    Attributes:
+        mcp_bin: ``hermes_adapter.computer_mcp_bin``, the absolute path of
+            ``bothy-computer-mcp``.
+        request_timeout: ``hermes_adapter.computer_request_timeout`` in seconds.
+        call_timeout: ``hermes_adapter.computer_call_timeout`` in seconds.
+        ca_file: ``hermes_adapter.computer_ca_file``, a CA file ``bothy-computer-mcp`` trusts
+            beside the system roots (``BOTHY_COMPUTER_CA_FILE``), ``None`` for the system roots.
+    """
+
+    mcp_bin: Path
+    request_timeout: float
+    call_timeout: float
+    ca_file: Path | None = None
 
 
 class ConfigError(ValueError):
@@ -137,6 +164,8 @@ class AdapterSettings:
             delivery goes where Hermes names, one new forum post per run (09 17.9).
         cron_channel: ``hermes_adapter.cron_channel``, the channel that collects every cron
             delivery; ``None`` looks for the channel named ``Cronjobs`` (09 17.9).
+        computer: The computer keys with ``hermes_adapter.computer_use`` on, else ``None``
+            (27 10.6).
         sdk: The SDK settings of ``adapter.*`` and ``sdk.*``.
     """
 
@@ -160,6 +189,7 @@ class AdapterSettings:
     mirror_platforms: frozenset[str] = frozenset()
     cron_collect: bool = True
     cron_channel: UUID | None = None
+    computer: ComputerKeys | None = None
     sdk: SdkSettings = field(default_factory=SdkSettings)
 
 
@@ -243,6 +273,36 @@ def _cron(extra: Mapping[str, Any]) -> tuple[bool, UUID | None]:
         raise ConfigError(f"{key}: must be a UUID or off") from None
 
 
+def _computer(extra: Mapping[str, Any]) -> ComputerKeys | None:
+    """``hermes_adapter.computer_use`` and its keys (27 10.6); off unless set to ``true``."""
+    key = "hermes_adapter.computer_use"
+    raw = extra.get(key, False)
+    if isinstance(raw, str) and raw.strip().lower() in ("true", "false"):
+        raw = raw.strip().lower() == "true"
+    if not isinstance(raw, bool):
+        raise ConfigError(f"{key}: must be true or false")
+    if not raw:
+        return None
+    bin_key = "hermes_adapter.computer_mcp_bin"
+    mcp_bin = Path(_text(extra, bin_key))
+    if not mcp_bin.is_absolute():
+        raise ConfigError(f"{bin_key}: must be an absolute path")
+    ca_key = "hermes_adapter.computer_ca_file"
+    ca_file = Path(_text(extra, ca_key)) if extra.get(ca_key) else None
+    if ca_file is not None and not ca_file.is_absolute():
+        raise ConfigError(f"{ca_key}: must be an absolute path")
+    return ComputerKeys(
+        mcp_bin=mcp_bin,
+        ca_file=ca_file,
+        request_timeout=_duration(
+            extra, "hermes_adapter.computer_request_timeout", DEFAULT_COMPUTER_REQUEST_TIMEOUT
+        ),
+        call_timeout=_duration(
+            extra, "hermes_adapter.computer_call_timeout", DEFAULT_COMPUTER_CALL_TIMEOUT
+        ),
+    )
+
+
 def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
     """Validate the adapter's keys of ``PlatformConfig.extra``.
 
@@ -322,6 +382,7 @@ def load_settings(extra: Mapping[str, Any]) -> AdapterSettings:
         mirror_platforms=mirror_platforms,
         cron_collect=cron_collect,
         cron_channel=cron_channel,
+        computer=_computer(extra),
         sdk=sdk,
     )
 
