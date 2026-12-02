@@ -230,7 +230,7 @@ type AddSessionCost struct {
 // M2-13 design note 5): the row runs.agent_session_id names, current or ended, so the context
 // follows the session the run was invoked with (a reset or bind during the run leaves the run on
 // its row, 09 9.4). It never authorizes, because runs decided run.context.read on the run of the
-// thread first, and it never writes. SessionService implements it next to Sessions.
+// thread first, and it never writes. sessions.Service (app/sessions) implements it next to Sessions.
 type RunSessions interface {
 	// RunSession returns the row sessionID of the thread threadID; found is false when the thread
 	// has no such row. It reads inside the ambient transaction of ctx, or on the pool outside one.
@@ -359,7 +359,7 @@ type EarlierSession struct {
 }
 
 // ImportedSessions is the incoming port of the importer into the agent sessions (M8-06 design note
-// 2): the earlier row of an imported thread. SessionService implements it next to Sessions.
+// 2): the earlier row of an imported thread. sessions.Service (app/sessions) implements it next to Sessions.
 type ImportedSessions interface {
 	// CreateEarlier writes, in the caller's unit of work, the earlier agent_sessions row of e
 	// (is_current false, started true, ended_at the clock time, end_reason import, model NULL,

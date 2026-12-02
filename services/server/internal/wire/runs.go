@@ -9,7 +9,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	authztelemetry "github.com/OWNER/bothy/services/server/internal/authz/adapters/telemetry"
 	"github.com/OWNER/bothy/services/server/internal/billing"
 	"github.com/OWNER/bothy/services/server/internal/chat"
@@ -274,7 +274,7 @@ func NewRuns(cfg runsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize
 	scheds := defaultSchedulers(&d)
 	sched, cancels, holds, dispatches := scheds.expiry, scheds.cancels, scheds.holds, scheds.dispatches
 	if d.Heartbeats == nil {
-		hb, err := agentsapp.NewHeartbeatReader(agentspg.NewRepository(pool))
+		hb, err := agentspresence.NewHeartbeatReader(agentspg.NewRepository(pool))
 		if err != nil {
 			return nil, err
 		}

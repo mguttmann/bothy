@@ -13,7 +13,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres/sqlcgen"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	appsessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 )
@@ -23,14 +23,14 @@ import (
 // (agent_id, external_session_ref) WHERE is_current).
 const sessionRefConstraint = "agent_sessions_agent_ref_current_key"
 
-// SessionStore implements app.SessionStore over agent_sessions (03, M2-12) with the generated
+// SessionStore implements appsessions.Store over agent_sessions (03, M2-12) with the generated
 // queries of sqlcgen. It is safe for concurrent use.
 type SessionStore struct {
 	pool *pg.Pool
 }
 
 // Compile-time check: SessionStore is the session store of the agents application layer.
-var _ app.SessionStore = (*SessionStore)(nil)
+var _ appsessions.Store = (*SessionStore)(nil)
 
 // NewSessionStore returns the session store over pool. Reads outside a unit of work use pool;
 // reads inside one, the locks and the writes use its transaction.
@@ -54,19 +54,19 @@ func (s *SessionStore) write(ctx context.Context) (*sqlcgen.Queries, error) {
 	return sqlcgen.New(tx), nil
 }
 
-// ThreadSessions implements app.SessionStore.
+// ThreadSessions implements appsessions.Store.
 func (s *SessionStore) ThreadSessions(ctx context.Context, threadID ids.ID) ([]agents.Session, error) {
 	rows, err := s.read(ctx).ThreadSessions(ctx, uuid(threadID))
 	return sessions(rows, err, "reading the sessions of a thread")
 }
 
-// CurrentSession implements app.SessionStore.
+// CurrentSession implements appsessions.Store.
 func (s *SessionStore) CurrentSession(ctx context.Context, threadID ids.ID) (agents.Session, bool, error) {
 	row, err := s.read(ctx).CurrentSession(ctx, uuid(threadID))
 	return session(row, err, "reading the current session")
 }
 
-// LockCurrentSession implements app.SessionStore.
+// LockCurrentSession implements appsessions.Store.
 func (s *SessionStore) LockCurrentSession(ctx context.Context, threadID ids.ID) (agents.Session, bool, error) {
 	q, err := s.write(ctx)
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *SessionStore) LockCurrentSession(ctx context.Context, threadID ids.ID) 
 	return session(row, err, "locking the current session")
 }
 
-// LockSessions implements app.SessionStore: the ids are sorted and deduplicated, and the query
+// LockSessions implements appsessions.Store: the ids are sorted and deduplicated, and the query
 // orders by id, so the locks are taken in ascending id (03 section 6.3).
 func (s *SessionStore) LockSessions(ctx context.Context, list []ids.ID) ([]agents.Session, error) {
 	q, err := s.write(ctx)
@@ -90,19 +90,19 @@ func (s *SessionStore) LockSessions(ctx context.Context, list []ids.ID) ([]agent
 	return sessions(rows, err, "locking sessions")
 }
 
-// CurrentByRef implements app.SessionStore.
+// CurrentByRef implements appsessions.Store.
 func (s *SessionStore) CurrentByRef(ctx context.Context, agentID ids.ID, ref string) (agents.Session, bool, error) {
 	row, err := s.read(ctx).CurrentByRef(ctx, sqlcgen.CurrentByRefParams{AgentID: uuid(agentID), ExternalSessionRef: ref})
 	return session(row, err, "reading the current session of a reference")
 }
 
-// LatestByRef implements app.SessionStore.
+// LatestByRef implements appsessions.Store.
 func (s *SessionStore) LatestByRef(ctx context.Context, agentID ids.ID, ref string) (agents.Session, bool, error) {
 	row, err := s.read(ctx).LatestByRef(ctx, sqlcgen.LatestByRefParams{AgentID: uuid(agentID), ExternalSessionRef: ref})
 	return session(row, err, "reading the latest session of a reference")
 }
 
-// LatestInThreadByRef implements app.SessionStore.
+// LatestInThreadByRef implements appsessions.Store.
 func (s *SessionStore) LatestInThreadByRef(ctx context.Context, threadID, agentID ids.ID, ref string) (agents.Session, bool, error) {
 	row, err := s.read(ctx).LatestInThreadByRef(ctx, sqlcgen.LatestInThreadByRefParams{
 		ThreadID: uuid(threadID), AgentID: uuid(agentID), ExternalSessionRef: ref,
@@ -110,10 +110,10 @@ func (s *SessionStore) LatestInThreadByRef(ctx context.Context, threadID, agentI
 	return session(row, err, "reading the latest session of a reference in a thread")
 }
 
-// InsertSession implements app.SessionStore: ON CONFLICT DO NOTHING returns no row when a
+// InsertSession implements appsessions.Store: ON CONFLICT DO NOTHING returns no row when a
 // partial unique index refused it, which is inserted false and never an error. Version 0 is the
 // column default 1 of 03.
-func (s *SessionStore) InsertSession(ctx context.Context, n app.NewSession) (agents.Session, bool, error) {
+func (s *SessionStore) InsertSession(ctx context.Context, n appsessions.NewSession) (agents.Session, bool, error) {
 	q, err := s.write(ctx)
 	if err != nil {
 		return agents.Session{}, false, err
@@ -131,8 +131,8 @@ func (s *SessionStore) InsertSession(ctx context.Context, n app.NewSession) (age
 	return session(row, err, "inserting a session")
 }
 
-// EndSession implements app.SessionStore.
-func (s *SessionStore) EndSession(ctx context.Context, e app.SessionEnd) (agents.Session, bool, error) {
+// EndSession implements appsessions.Store.
+func (s *SessionStore) EndSession(ctx context.Context, e appsessions.SessionEnd) (agents.Session, bool, error) {
 	q, err := s.write(ctx)
 	if err != nil {
 		return agents.Session{}, false, err
@@ -144,10 +144,10 @@ func (s *SessionStore) EndSession(ctx context.Context, e app.SessionEnd) (agents
 	return session(row, err, "ending a session")
 }
 
-// UpdateSession implements app.SessionStore. The unique violation of a reference current in
+// UpdateSession implements appsessions.Store. The unique violation of a reference current in
 // another thread fails the statement and with it the transaction, so the caller ends the unit
 // of work with its conflict.
-func (s *SessionStore) UpdateSession(ctx context.Context, c app.SessionChange) (agents.Session, bool, error) {
+func (s *SessionStore) UpdateSession(ctx context.Context, c appsessions.SessionChange) (agents.Session, bool, error) {
 	q, err := s.write(ctx)
 	if err != nil {
 		return agents.Session{}, false, err
@@ -157,13 +157,13 @@ func (s *SessionStore) UpdateSession(ctx context.Context, c app.SessionChange) (
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == sqlstateUniqueViolation && pgErr.ConstraintName == sessionRefConstraint {
-		return agents.Session{}, false, fmt.Errorf("%w", app.ErrSessionRefTaken)
+		return agents.Session{}, false, fmt.Errorf("%w", appsessions.ErrSessionRefTaken)
 	}
 	return session(row, err, "updating a session")
 }
 
-// SetSessionCost implements app.SessionStore.
-func (s *SessionStore) SetSessionCost(ctx context.Context, c app.SessionCost) (agents.Session, bool, error) {
+// SetSessionCost implements appsessions.Store.
+func (s *SessionStore) SetSessionCost(ctx context.Context, c appsessions.SessionCost) (agents.Session, bool, error) {
 	q, err := s.write(ctx)
 	if err != nil {
 		return agents.Session{}, false, err
@@ -174,8 +174,8 @@ func (s *SessionStore) SetSessionCost(ctx context.Context, c app.SessionCost) (a
 	return session(row, err, "writing the cost of a session")
 }
 
-// SetSessionTotal implements app.SessionStore.
-func (s *SessionStore) SetSessionTotal(ctx context.Context, t app.SessionTotal) (agents.Session, bool, error) {
+// SetSessionTotal implements appsessions.Store.
+func (s *SessionStore) SetSessionTotal(ctx context.Context, t appsessions.SessionTotal) (agents.Session, bool, error) {
 	q, err := s.write(ctx)
 	if err != nil {
 		return agents.Session{}, false, err

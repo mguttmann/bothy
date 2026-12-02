@@ -26,7 +26,7 @@ import (
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentscommands "github.com/OWNER/bothy/services/server/internal/agents/app/commands"
 	appshttp "github.com/OWNER/bothy/services/server/internal/apps/adapters/httpapi"
 	appspg "github.com/OWNER/bothy/services/server/internal/apps/adapters/postgres"
 	appsapp "github.com/OWNER/bothy/services/server/internal/apps/app"
@@ -305,9 +305,9 @@ func (w *World) buildApps(o Options, pool *pg.Pool, hook *authzapp.RightsHook, a
 	// The commands of a manifest go through the command register of agents (M2-25); the world has
 	// no runs, so the components of an app's cards are disabled by noComponents, which finds none
 	// (no test of this world posts a card).
-	cmds, err := agentsapp.NewCommands(agentsapp.CommandConfig{MaxPerPrincipal: appsCfg.CommandMax,
+	cmds, err := agentscommands.New(agentscommands.Config{MaxPerPrincipal: appsCfg.CommandMax,
 		DescriptionMaxChars: appsCfg.CommandDescriptionMaxChars, MaxChoices: 25, EventPayloadMaxBytes: 65536},
-		agentsapp.CommandDeps{Store: agentspg.NewRepository(pool), UoW: w.uow, Authorizer: az, Audit: w.rec, Events: w.appender,
+		agentscommands.Deps{Store: agentspg.NewRepository(pool), UoW: w.uow, Authorizer: az, Audit: w.rec, Events: w.appender,
 			Principals: w.id.Principals, Channels: ch.Service})
 	Must(t, err)
 	w.apps, err = wire.NewApps(cfg, pool, wire.AppsDeps{UoW: w.uow, Rights: hook, Authorizer: az, Audit: w.rec, Identity: w.id, Grants: w.admin,

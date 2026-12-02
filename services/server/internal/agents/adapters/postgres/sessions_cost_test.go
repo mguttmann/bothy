@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	appsessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -18,7 +18,7 @@ import (
 // The collaborators AddCost must never call: each embeds its nil interface, so a call panics and
 // fails the test (no authorization, no event, no audit entry; M2-22 design note 5 g).
 type (
-	unusedThreads    struct{ app.ThreadInfos }
+	unusedThreads    struct{ appsessions.ThreadInfos }
 	unusedChannels   struct{ chat.TriggerFacts }
 	unusedAuthorizer struct{ authorize.Authorizer }
 	unusedAudit      struct{ auditing.Recorder }
@@ -33,7 +33,7 @@ func TestSessionStore_AddCost(t *testing.T) {
 	t.Parallel()
 	e := newSessionEnv(t)
 	ctx := context.Background()
-	svc, err := app.NewSessions(app.SessionConfig{SessionRefMaxBytes: 64}, app.SessionDeps{
+	svc, err := appsessions.New(appsessions.Config{SessionRefMaxBytes: 64}, appsessions.Deps{
 		Store: e.store, Threads: unusedThreads{}, Channels: unusedChannels{}, UoW: e.uow, Authorizer: unusedAuthorizer{},
 		Audit: unusedAudit{}, Events: unusedEvents{},
 	})
@@ -55,7 +55,7 @@ func TestSessionStore_AddCost(t *testing.T) {
 		return row
 	}
 
-	fresh, _ := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse, ExternalSessionRef: "sess-a",
+	fresh, _ := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadA, AgentID: e.lotse, ExternalSessionRef: "sess-a",
 		IsCurrent: true, CreatedAt: e.baseTime})
 	add(agents.AddSessionCost{SessionID: fresh.ID, AmountMicros: 1500, Currency: "EUR"})
 	add(agents.AddSessionCost{SessionID: fresh.ID, AmountMicros: 2500, Currency: "EUR"})
@@ -70,7 +70,7 @@ func TestSessionStore_AddCost(t *testing.T) {
 		t.Fatalf("another currency changed the row: %+v, was %+v", after, got)
 	}
 
-	based, _ := e.insert(t, app.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-b",
+	based, _ := e.insert(t, appsessions.NewSession{ID: ids.New(), ThreadID: e.threadB, AgentID: e.lotse, ExternalSessionRef: "sess-b",
 		IsCurrent: true, CostBaselineMicros: 700, Currency: "EUR", CreatedAt: e.baseTime})
 	add(agents.AddSessionCost{SessionID: based.ID, AmountMicros: 900, Currency: "USD"})
 	if after := read(e.threadB); after != based {
@@ -83,11 +83,11 @@ func TestSessionStore_AddCost(t *testing.T) {
 		t.Fatal("AddCost for an unknown session")
 	}
 
-	if _, _, err := e.store.SetSessionCost(ctx, app.SessionCost{ID: based.ID, Version: based.Version, Currency: "EUR"}); err == nil {
+	if _, _, err := e.store.SetSessionCost(ctx, appsessions.SessionCost{ID: based.ID, Version: based.Version, Currency: "EUR"}); err == nil {
 		t.Fatal("SetSessionCost outside a unit of work")
 	}
 	if err := e.uow.Do(ctx, func(ctx context.Context) error {
-		row, changed, err := e.store.SetSessionCost(ctx, app.SessionCost{ID: based.ID, Version: based.Version + 1, CumulativeCostMicros: 5, Currency: "EUR"})
+		row, changed, err := e.store.SetSessionCost(ctx, appsessions.SessionCost{ID: based.ID, Version: based.Version + 1, CumulativeCostMicros: 5, Currency: "EUR"})
 		if err != nil || changed {
 			t.Errorf("SetSessionCost at a stale version = %+v, %v, %v", row, changed, err)
 		}

@@ -103,7 +103,7 @@ func (s *server) startRuns(context.Context) error {
 		return err
 	}
 	rn, err := NewRuns(cfg, pool, a.UoW(), az, RunsDeps{
-		Events: sy.Appender(), Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service,
+		Events: sy.Appender(), Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts,
 		Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: a.Recorder(), Sessions: ss.Service,
 		Components: comps, Cards: m.Service, ThreadLocks: c.Service, Files: f.Service, Costs: bl.Service,
 		Measure:     s.measureRecorder(),

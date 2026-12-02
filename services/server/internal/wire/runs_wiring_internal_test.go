@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsrecords "github.com/OWNER/bothy/services/server/internal/agents/app/records"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
 	authzapp "github.com/OWNER/bothy/services/server/internal/authz/app"
 	chatapp "github.com/OWNER/bothy/services/server/internal/chat/app"
@@ -27,7 +27,7 @@ import (
 func fullRunsDeps() RunsDeps {
 	return RunsDeps{
 		Events: (*syncapp.Appender)(nil), Messages: (*messagingapp.Service)(nil), Threads: (*chatapp.Service)(nil),
-		Channels: (*chatapp.Service)(nil), Agents: (*agentsapp.Service)(nil), Versions: instanceapp.NewVersions(instancepg.NewRepository(nil)),
+		Channels: (*chatapp.Service)(nil), Agents: (*agentsrecords.Facts)(nil), Versions: instanceapp.NewVersions(instancepg.NewRepository(nil)),
 		Audit: (*auditapp.Recorder)(nil), Files: runstest.NoFiles{}, Transcripts: runstest.VoiceOff{}, Sessions: runstest.NoSessions{},
 		Costs: runstest.NoCosts{},
 	}
