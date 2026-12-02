@@ -2,7 +2,7 @@
 
 Owner order of 2026-12-02: the screen control of [chapter 27](../spec/27-computer-use.md) also in
 chat runs with Hermes as the operator, as the minimum that works and keeps the security rules of
-chapter 27. This draft holds the decisions; it is no brief of the index (no launcher starts it).
+chapter 27. This express draft (CU-09) holds the decisions; it is no brief of the build index.
 
 ## Way
 

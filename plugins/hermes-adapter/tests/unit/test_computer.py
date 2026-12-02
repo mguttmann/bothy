@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Computer use in Hermes runs (docs/spec/27-computer-use.md 10.6, CU-09).
+"""Computer use in Hermes runs (docs/spec/27-computer-use.md 10.6, CU-09, test CU-T27).
 
 The adapter's MCP client and run bridge against a stand-in for ``bothy-computer-mcp``
 (`fake_computer_mcp`), with an SDK client double for the two server operations; the binding of a

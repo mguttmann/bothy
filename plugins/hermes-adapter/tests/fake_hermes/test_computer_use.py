@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Computer use in a run of the pinned Hermes (docs/spec/27-computer-use.md 10.6, CU-09).
+"""Computer use in a run of the pinned Hermes (docs/spec/27-computer-use.md 10.6, CU-09, CU-T27).
 
 The gateway loads the adapter with ``hermes_adapter.computer_use`` and a stand-in for
 ``bothy-computer-mcp`` (`fake_computer_mcp`). The model calls the Hermes tools the plugin

@@ -220,6 +220,7 @@ nav:
       - Claude Code runner on background sessions: design/runner-background-sessions.md
       - "Team channels: agents of several projects": design/cross-project-handoff.md
       - Computer use: design/computer-use.md
+      - Computer use in Hermes runs: design/computer-use-hermes.md
       - "Computer use: where the time goes": design/cu-speed-2026-11-28.md
       - Computer use on several monitors: design/cu-monitors.md
   - Operations:
@@ -582,4 +583,3 @@ nav:
           - "CU-05: MCP server bothy-computer-mcp": briefs/CU-05-computer-mcp-server.md
           - "CU-06: Runner integration and end to end": briefs/CU-06-runner-computer-use.md
           - "CU-07: Clients: status, stop and desktops": briefs/CU-07-computer-use-clients.md
-          - "CU-09: Computer use in Hermes runs (express draft)": briefs/CU-09-hermes-computer-use.md
