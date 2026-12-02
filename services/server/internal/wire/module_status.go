@@ -7,7 +7,7 @@ import (
 	"errors"
 
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/files"
 	filesapp "github.com/OWNER/bothy/services/server/internal/files/app"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
@@ -98,7 +98,7 @@ func (s *server) statusSources(cfg StatusConfig, f *Files, sr search.Probe) (sta
 	if id == nil {
 		return statusapp.Sources{}, errors.New("wire: status needs the identity step")
 	}
-	agentsSrc, err := agentsapp.NewStatusSource(agentspg.NewRepository(pool), id.Directory,
+	agentsSrc, err := agentspresence.NewStatusSource(agentspg.NewRepository(pool), id.Directory,
 		presence, s.deps.Clock)
 	if err != nil {
 		return statusapp.Sources{}, err

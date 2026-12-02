@@ -13,14 +13,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres/sqlcgen"
-	"github.com/OWNER/bothy/services/server/internal/agents/app"
+	"github.com/OWNER/bothy/services/server/internal/agents/app/commands"
 	"github.com/OWNER/bothy/services/server/internal/agents/domain"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
 // Compile-time check: Repository is the command store of the agents application layer.
-var _ app.CommandStore = (*Repository)(nil)
+var _ commands.Store = (*Repository)(nil)
 
 // sqlstateUniqueViolation is unique_violation (the unique partial index of commands).
 const sqlstateUniqueViolation = "23505"
@@ -105,7 +105,7 @@ func toCommand(c sqlcgen.Command, ownerIsAgent bool) (domain.Command, error) {
 	return out, nil
 }
 
-// Command implements app.CommandStore.
+// Command implements commands.Store.
 func (r *Repository) Command(ctx context.Context, id ids.ID) (domain.Command, bool, error) {
 	row, err := r.read(ctx).GetCommand(ctx, uuid(id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -118,7 +118,7 @@ func (r *Repository) Command(ctx context.Context, id ids.ID) (domain.Command, bo
 	return c, err == nil, err
 }
 
-// CountLiveCommands implements app.CommandStore.
+// CountLiveCommands implements commands.Store.
 func (r *Repository) CountLiveCommands(ctx context.Context, owner ids.ID) (int, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -131,8 +131,8 @@ func (r *Repository) CountLiveCommands(ctx context.Context, owner ids.ID) (int, 
 	return int(n), nil
 }
 
-// InsertCommand implements app.CommandStore: a violation of the unique partial index is
-// app.ErrCommandTaken.
+// InsertCommand implements commands.Store: a violation of the unique partial index is
+// commands.ErrCommandTaken.
 func (r *Repository) InsertCommand(ctx context.Context, c domain.Command) (domain.Command, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -154,8 +154,8 @@ func (r *Repository) InsertCommand(ctx context.Context, c domain.Command) (domai
 	return c, nil
 }
 
-// UpdateCommand implements app.CommandStore: changed is false when no live row has the id and
-// version; a violation of the unique partial index is app.ErrCommandTaken.
+// UpdateCommand implements commands.Store: changed is false when no live row has the id and
+// version; a violation of the unique partial index is commands.ErrCommandTaken.
 func (r *Repository) UpdateCommand(ctx context.Context, id ids.ID, version int64, def domain.CommandDefinition) (int64, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
@@ -179,7 +179,7 @@ func (r *Repository) UpdateCommand(ctx context.Context, id ids.ID, version int64
 	return v, true, nil
 }
 
-// RemoveCommand implements app.CommandStore: changed is false when no live row has the id and
+// RemoveCommand implements commands.Store: changed is false when no live row has the id and
 // version.
 func (r *Repository) RemoveCommand(ctx context.Context, id ids.ID, version int64) (int64, bool, error) {
 	q, err := r.write(ctx)
@@ -196,8 +196,8 @@ func (r *Repository) RemoveCommand(ctx context.Context, id ids.ID, version int64
 	return row.Version, true, nil
 }
 
-// CoveringCommands implements app.CommandStore.
-func (r *Repository) CoveringCommands(ctx context.Context, q app.CoveringQuery) ([]domain.Command, error) {
+// CoveringCommands implements commands.Store.
+func (r *Repository) CoveringCommands(ctx context.Context, q commands.CoveringQuery) ([]domain.Command, error) {
 	p := sqlcgen.ListCoveringCommandsParams{SpaceID: optionalUUID(q.SpaceID), ChannelID: uuid(q.ChannelID),
 		OwnerPrincipalID: optionalUUID(q.OwnerID)}
 	if q.Name != "" {
@@ -218,16 +218,16 @@ func (r *Repository) CoveringCommands(ctx context.Context, q app.CoveringQuery) 
 	return out, nil
 }
 
-// commandWriteError maps a unique violation of commands to app.ErrCommandTaken.
+// commandWriteError maps a unique violation of commands to commands.ErrCommandTaken.
 func commandWriteError(err error, what string) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == sqlstateUniqueViolation {
-		return app.ErrCommandTaken
+		return commands.ErrCommandTaken
 	}
 	return mapError(err, what)
 }
 
-// LiveCommandsOfOwner implements app.CommandStore (M2-25): the live commands of owner, ascending by
+// LiveCommandsOfOwner implements commands.Store (M2-25): the live commands of owner, ascending by
 // id.
 func (r *Repository) LiveCommandsOfOwner(ctx context.Context, owner ids.ID) ([]domain.Command, error) {
 	rows, err := r.read(ctx).ListLiveCommandsOfOwner(ctx, uuid(owner))

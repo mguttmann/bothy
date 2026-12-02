@@ -17,7 +17,7 @@ import (
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -305,7 +305,12 @@ func newEmptyWorldWithChat(t *testing.T, search searchlang.Map, chatCfg chatapp.
 	writes := wire.IdentityWrites{Audit: w.rec, Events: appender, Settings: settings.Admin, Flags: settings.Admin, Search: search}
 	w.id, err = wire.NewIdentity(idConfig, pool, uow, w.az, writes, pepper, w.clk, log)
 	must(t, err)
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200, MaxConsumers: 16}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
+	agentsCfg := wire.DefaultAgentsConfigs()
+	agentsCfg.Agents.PageSizeDefault = 20
+	agentsCfg.Agents.PageSizeMax = 50
+	agentsCfg.Agents.ReasonMaxChars = 200
+	agentsCfg.Agents.MaxConsumers = 16
+	ag, err := wire.NewAgents(agentsCfg, pool, wire.AgentsDeps{UoW: uow, Authorizer: w.az, Rights: hook, Writes: writes, Identity: w.id, Clock: w.clk, Log: log})
 	must(t, err)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: uow, Authorizer: w.az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: structure, Hosts: hosts,
@@ -331,7 +336,7 @@ func newEmptyWorldWithChat(t *testing.T, search searchlang.Map, chatCfg chatapp.
 	personal, err := wire.NewPersonal(syncapp.PersonalConfig{MaxContentBytes: 4096, MaxAttachments: 3, EventPayloadMaxBytes: 65536},
 		pool, uow, w.az, appender, c.Service, m.Service, w.clk)
 	must(t, err)
-	hb, err := agentsapp.NewHeartbeatReader(agentspg.NewRepository(pool))
+	hb, err := agentspresence.NewHeartbeatReader(agentspg.NewRepository(pool))
 	must(t, err)
 	w.heartbeats.reader = hb
 	rn, err := wire.NewRuns(runsapp.Config{PageSizeDefault: 3, PageSizeMax: 5, StepDetailMaxBytes: 256, QueuedMaxAge: 48 * time.Hour,
@@ -342,7 +347,7 @@ func newEmptyWorldWithChat(t *testing.T, search searchlang.Map, chatCfg chatapp.
 		InvocationHoldMax: 2 * time.Minute, TranscriptHoldMax: 5 * time.Minute,
 		// The run context serves the feeder tests of FEAT-TEAM-CHANNEL-SERVER (run_feeders, source context).
 		ContextMaxBytes: 65536, ContextMessageMaxBytes: 4096}, pool, uow, w.az, wire.RunsDeps{
-		Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service, Metrics: w.metrics,
+		Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts, Metrics: w.metrics,
 		Expiry: noExpiry{}, Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: w.rec, CancelTimeouts: w.cancels,
 		Heartbeats: w.heartbeats,
 		Components: components, Cards: m.Service, ThreadLocks: c.Service, ComponentExpiry: w.expiries, Measure: w.measure,

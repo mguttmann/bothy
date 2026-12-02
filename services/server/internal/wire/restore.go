@@ -10,7 +10,7 @@ import (
 	"log/slog"
 
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentsconsumers "github.com/OWNER/bothy/services/server/internal/agents/app/consumers"
 	appspg "github.com/OWNER/bothy/services/server/internal/apps/adapters/postgres"
 	appsapp "github.com/OWNER/bothy/services/server/internal/apps/app"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
@@ -82,7 +82,7 @@ func (s *server) checkRestoreGuard(ctx context.Context, st instance.State) error
 // consumers (sync).
 func RestoreCursors(pool *pg.Pool) []instanceapp.CursorMover {
 	return []instanceapp.CursorMover{
-		agentsapp.NewRestoreCursors(agentspg.NewRepository(pool)),
+		agentsconsumers.NewRestoreCursors(agentspg.NewRepository(pool)),
 		appsapp.NewRestoreCursors(appspg.NewRepository(pool)),
 		syncapp.NewRestoreCursors(syncpg.NewRepository(pool, nil)),
 	}

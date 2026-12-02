@@ -128,9 +128,9 @@ func bindAssistRelay(sr *Search, gw *Gateway, ag *Agents) error {
 	if sr == nil || sr.Assistant == nil || gw == nil || gw.Hub == nil {
 		return nil
 	}
-	if ag != nil && ag.Service != nil {
+	if ag != nil && ag.Facts != nil {
 		// Only an organization agent gets the questions.
-		if err := sr.Assistant.BindPolicy(assistPolicy{facts: ag.Service}); err != nil {
+		if err := sr.Assistant.BindPolicy(assistPolicy{facts: ag.Facts}); err != nil {
 			return err
 		}
 	}

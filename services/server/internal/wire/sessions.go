@@ -8,7 +8,7 @@ import (
 
 	agentshttp "github.com/OWNER/bothy/services/server/internal/agents/adapters/httpapi"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentssessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/chat"
 	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
@@ -22,10 +22,10 @@ import (
 
 // SessionsConfig binds the key of the agent sessions (agent.session_ref_max_bytes, M2-12). The
 // error names the key whose binding failed, never a value.
-func SessionsConfig(v *config.Values) (agentsapp.SessionConfig, error) {
-	var c agentsapp.SessionConfig
+func SessionsConfig(v *config.Values) (agentssessions.Config, error) {
+	var c agentssessions.Config
 	if err := config.Bind(v, &c); err != nil {
-		return agentsapp.SessionConfig{}, err
+		return agentssessions.Config{}, err
 	}
 	return c, nil
 }
@@ -42,7 +42,7 @@ type SessionWrites struct {
 // handlers of listAgentSessions, resetAgentSession, bindAgentSession and reportAgentSession.
 type AgentSessions struct {
 	// Service implements agents.Sessions.
-	Service *agentsapp.SessionService
+	Service *agentssessions.Service
 	// Handlers are the REST handlers.
 	Handlers *agentshttp.AgentSessions
 }
@@ -56,12 +56,12 @@ type AgentSessions struct {
 // Example:
 //
 //	ss, err := wire.NewAgentSessions(cfg, pool, uow, az, wire.SessionWrites{Audit: rec, Events: appender}, c.Service, c.Service, clk, log)
-func NewAgentSessions(cfg agentsapp.SessionConfig, pool *pg.Pool, uow txn.UnitOfWork, az authorize.Authorizer, w SessionWrites,
-	threads agentsapp.ThreadInfos, channels chat.TriggerFacts, clk clock.Clock, log *slog.Logger) (*AgentSessions, error) {
+func NewAgentSessions(cfg agentssessions.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize.Authorizer, w SessionWrites,
+	threads agentssessions.ThreadInfos, channels chat.TriggerFacts, clk clock.Clock, log *slog.Logger) (*AgentSessions, error) {
 	if pool == nil {
 		return nil, errors.New("wire: the agent sessions need the database pool")
 	}
-	svc, err := agentsapp.NewSessions(cfg, agentsapp.SessionDeps{
+	svc, err := agentssessions.New(cfg, agentssessions.Deps{
 		Store: agentspg.NewSessionStore(pool), Threads: threads, Channels: channels, Runs: runspg.NewRunSource(pool), UoW: uow,
 		Authorizer: az, Audit: w.Audit, Events: w.Events, Clock: clk, Log: log,
 	})

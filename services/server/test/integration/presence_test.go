@@ -15,7 +15,8 @@ import (
 	"github.com/OWNER/bothy/services/server/api/routes"
 	agentsmetrics "github.com/OWNER/bothy/services/server/internal/agents/adapters/otelmetrics"
 	agentspg "github.com/OWNER/bothy/services/server/internal/agents/adapters/postgres"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
+	agentsreports "github.com/OWNER/bothy/services/server/internal/agents/app/reports"
 	"github.com/OWNER/bothy/services/server/internal/authz/adapters/fake"
 	azdomain "github.com/OWNER/bothy/services/server/internal/authz/domain"
 	identitypg "github.com/OWNER/bothy/services/server/internal/identity/adapters/postgres"
@@ -35,7 +36,7 @@ import (
 // The windows of the presence tests of M2-20 (short and unequal; no test depends on a default):
 // agent.presence_timeout, agent.heartbeat_persist_interval, billing.mismatch_alert_after and
 // sync.heartbeat_interval.
-var presenceConfig = agentsapp.PresenceConfig{
+var presenceConfig = agentspresence.Config{
 	PresenceTimeout: 30 * time.Second, PersistInterval: 10 * time.Second, MismatchAlertAfter: 60 * time.Second, HeartbeatInterval: 5 * time.Second,
 }
 
@@ -166,19 +167,23 @@ func (w *world) keepAlive(name, body string, total time.Duration) {
 
 // secondTracker is the tracker of another server process on the same database, with its own
 // timers on the shared fake clock and its own publisher.
-func (w *world) secondTracker() (*agentsapp.Tracker, *fakeTimers) {
+func (w *world) secondTracker() (*agentspresence.Tracker, *fakeTimers) {
 	w.t.Helper()
 	ft := &fakeTimers{clk: w.clk}
-	tr, err := agentsapp.NewTracker(presenceConfig, agentsapp.PresenceDeps{
+	// The reports of that process have no chat and no runs bound, as before the chat step.
+	rp, err := agentsreports.New(agentsreports.Config{PersistInterval: presenceConfig.PersistInterval},
+		agentsreports.Deps{Store: agentspg.NewRepository(w.pool), UoW: w.uow, Authorizer: w.az})
+	must(w.t, err)
+	tr, err := agentspresence.New(presenceConfig, agentspresence.Deps{
 		Store: agentspg.NewRepository(w.pool), Principals: identityapp.NewDirectory(identitypg.NewRepository(w.pool)), UoW: w.uow,
-		Authorizer: w.az, Audit: w.rec, Publisher: &recPublisher{}, Clock: w.clk, Timers: ft,
+		Authorizer: w.az, Audit: w.rec, Publisher: &recPublisher{}, Reports: rp, Clock: w.clk, Timers: ft,
 	})
 	must(w.t, err)
 	return tr, ft
 }
 
 // heartbeatAs calls the tracker tr directly as the agent name (the use case both transports share).
-func (w *world) heartbeatAs(tr *agentsapp.Tracker, name, body string) error {
+func (w *world) heartbeatAs(tr *agentspresence.Tracker, name, body string) error {
 	_, err := tr.Heartbeat(actor.WithActor(context.Background(), w.actor(name)), json.RawMessage(body))
 	return err
 }
@@ -428,7 +433,7 @@ func TestHeartbeatAuditOnActualChange(t *testing.T) {
 	var wg sync.WaitGroup
 	errsOf := make([]error, 2)
 	body := `{"state":"online","reported_billing_mode":"personal","reported_tool_class":"scoped"}`
-	for i, tr := range []*agentsapp.Tracker{w.presence, b} {
+	for i, tr := range []*agentspresence.Tracker{w.presence, b} {
 		wg.Go(func() { errsOf[i] = w.heartbeatAs(tr, "support-agent", body) })
 	}
 	wg.Wait()
