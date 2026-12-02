@@ -49,7 +49,8 @@ only becomes visible in the interplay of several tickets.
    unchanged at `.review/<sha>.md` (`<sha>` from `git rev-parse HEAD`); nobody but the
    reviewer writes a verdict line. The pre-push hook accepts `Urteil: JA` as the first line
    (or, for older reports, the last line) and refuses a report with another line that states
-   a different verdict.
+   a different verdict with the word `Urteil` outside inline code; a second verdict in other
+   words (for example `Verdict: NO`) is not detected (REVIEW-GATE-FIRST-LINE/1).
 4. On `NEIN`: fix, tests for every finding, then the reviewer checks only the delta
    again. If the same `NEIN` comes again, the owner decides, not another round.
 5. On `JA`: merge or close of the milestone, respectively. The report per push stays local in

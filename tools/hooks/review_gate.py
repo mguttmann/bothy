@@ -40,7 +40,9 @@ VERDICT_YES = "Urteil: JA"
 # A line that starts with the verdict word after Markdown markers, or names it and then NEIN.
 VERDICT_START = re.compile(r"^[\s#*_>-]*urteil", re.IGNORECASE)
 VERDICT_NO = re.compile(r"urteil.*\bnein\b", re.IGNORECASE)
-CODE_SPAN = re.compile(r"`[^`]*`")
+# An inline code span: a run of backticks not escaped by a backslash, up to the next run of
+# the same length (CommonMark).
+CODE_SPAN = re.compile(r"(?<![\\`])(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
 
 def pushed_sha(repo: Path) -> str:

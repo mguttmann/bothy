@@ -179,7 +179,8 @@ analyzes Dart; locally, `flutter analyze` with `custom_lint` covers Dart. ADR 00
 ## 9. Red-team gate
 
 Before every push and every local merge, an independent, read-only reviewer checks the
-diff; their report `.review/<sha>.md` starts with `Urteil: JA` (verdict: yes), otherwise the
+diff; their report `.review/<sha>.md` starts with `Urteil: JA` (verdict: yes; an older report
+may end with it instead) and states no other verdict, otherwise the
 pre-push hook blocks (R-QA-13). Every milestone also ends with a red-team review of the
 whole milestone with the verdict `Urteil: JA` or `Urteil: NEIN` (no). On NEIN, the findings are
 fixed and the delta is checked again; the threat model (chapter 19) is updated. Procedure: [red-team-gate.md](../quality/red-team-gate.md).

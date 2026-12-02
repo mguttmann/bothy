@@ -122,6 +122,17 @@ def test_a_finding_may_quote_the_tokens_as_code(repo: Path) -> None:
     assert review_gate.main(["--repo", str(repo)]) == 0
 
 
+def test_a_finding_may_quote_the_tokens_in_a_double_backtick_span(repo: Path) -> None:
+    write_report(repo, head(repo), "- Minor: docs quote ``Urteil: NEIN``.\n\nUrteil: JA")
+    assert review_gate.main(["--repo", str(repo)]) == 0
+
+
+def test_escaped_backticks_open_no_code_span(repo: Path) -> None:
+    # \` is a literal backtick in Markdown: the addendum states NEIN outside any code span.
+    write_raw(repo, head(repo), "Urteil: JA\n\nAddendum: \\`Urteil: NEIN\\`\n")
+    assert review_gate.main(["--repo", str(repo)]) == 1
+
+
 def test_a_repeated_yes_passes(repo: Path) -> None:
     write_raw(repo, head(repo), "Urteil: JA\n\nFindings: none.\n\nUrteil: JA\n")
     assert review_gate.main(["--repo", str(repo)]) == 0
