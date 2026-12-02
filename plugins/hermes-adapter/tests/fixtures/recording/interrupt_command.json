@@ -107,6 +107,26 @@
     },
     {
       "args": {
+        "is_first_turn": null,
+        "kwargs": [
+          "completed",
+          "failed",
+          "interrupted",
+          "model",
+          "platform",
+          "session_id",
+          "task_id",
+          "telemetry_schema_version",
+          "turn_exit_reason",
+          "turn_id"
+        ],
+        "session_id": "<id:4>",
+        "user_message": null
+      },
+      "method": "hook:on_session_end"
+    },
+    {
+      "args": {
         "chat_id": "<id:2>",
         "content": "sha256:250b972eb9e2a2a7f571653e353149f976557f093a3c7022b385111a626ff3ff:41",
         "message_id": "<id:6>",
@@ -134,29 +154,9 @@
         }
       },
       "method": "on_processing_complete"
-    },
-    {
-      "args": {
-        "is_first_turn": null,
-        "kwargs": [
-          "completed",
-          "failed",
-          "interrupted",
-          "model",
-          "platform",
-          "session_id",
-          "task_id",
-          "telemetry_schema_version",
-          "turn_exit_reason",
-          "turn_id"
-        ],
-        "session_id": "<id:4>",
-        "user_message": null
-      },
-      "method": "hook:on_session_end"
     }
   ],
-  "inputs_sha256": "2821cb2aef3ac0b8d2aaac8058c327846042d57ba3df5a592e2b5c3c2ff4c6dc",
+  "inputs_sha256": "14b3002d16cebb17422565652c4b55f99426a2d35bbc7ae27052ebcbc28c28cf",
   "model_requests": [
     {
       "credential": "none",
@@ -168,7 +168,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:92135f4ee584b1e8963cce7c9f27bb6ee45e68b6a45c38dbd7c4d99069a2a482:5008",
+        "sha256:923c579c2ea350b632982d30e0d103f171fbfc0fd16edb70bfade7379c9e0b35:5008",
         "sha256:266d5c8789166e7a74817866b97360a713aee0852f2b0b617fe1125397f43594:40"
       ],
       "roles": [
@@ -281,7 +281,7 @@
     }
   ],
   "pin": {
-    "commit": "68a579f098e57b22e4b7d768735af81cd8246059",
+    "commit": "2a99d9c5d74357b4085048b92a92abb23fc2a48e",
     "tag": null
   },
   "scenario": "interrupt_command"
