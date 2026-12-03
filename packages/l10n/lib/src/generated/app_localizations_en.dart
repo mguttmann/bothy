@@ -12697,4 +12697,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAboutBuildCommit => 'Build commit';
+
+  @override
+  String composerFilesGone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count attached files are no longer on the server and were removed',
+      one: '1 attached file is no longer on the server and was removed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String outboxFilesLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files have no copy on this device and were left out',
+      one: '1 file has no copy on this device and was left out',
+    );
+    return '$_temp0';
+  }
 }

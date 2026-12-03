@@ -14,14 +14,16 @@
 # No other port is published.
 
 # Server keys of the test, only in this overlay (existing keys, docs/operations/configuration.md):
-# - file.scan.mode off: the stack has no clamd (profile scan); the file flow needs a ready file,
-#   and the virus scan has its own tests (M3-04);
+# - file.scan.mode required (V3-90): the stack runs clamd of the profile scan (test/e2e.env) with
+#   the test signature database of test/e2e/clamav-db instead of freshclam (service clamav below),
+#   so the file flows see the scan states of a real installation up to clean; the worker reaches
+#   clamd at the default file.scan.clamd_address through the volume clamav-socket of compose.yaml;
 # - the rate limits far above what a run sends: every app, actor and agent of a run reaches the
 #   server from the one address of the TLS front and as the same few principals, which a real
 #   installation never does; the performance level sends a backlog of messages as Sam. The
 #   limits themselves have their own tests.
 x-e2e-env: &e2e-env
-  BOTHY_FILE__SCAN__MODE: "off"
+  BOTHY_FILE__SCAN__MODE: "required"
   BOTHY_RATELIMIT__RL__PUBLIC_AUTH__PER_MINUTE: "100000"
   BOTHY_RATELIMIT__RL__PUBLIC_AUTH__BURST: "10000"
   BOTHY_RATELIMIT__RL__GATEWAY_CONNECT__PER_MINUTE: "100000"
@@ -58,6 +60,23 @@ services:
   worker:
     environment:
       <<: *e2e-env
+
+  # clamd of the profile scan with the test configuration (test/e2e/clamd.conf): the pinned image
+  # of the server's clamd tests (clamdtest.Image in services/server), started without the image's
+  # /init, so freshclam never runs and the stack needs no network for signatures; the one test
+  # signature of test/e2e/clamav-db is enough to start and loads in a moment. The socket and the
+  # healthcheck are the installation's (clamav/clamd.conf names the same socket); the healthcheck
+  # polls often, so the worker starts as soon as clamd answers.
+  clamav:
+    image: clamav/clamav-debian:1.5.5@sha256:5d5e5c417136d53eb326985c8cb7b39427e8cd70f1d8d1ab039622d80322e7cf
+    entrypoint: ["/bin/sh", "-c", "install -d -o clamav -g clamav -m 0755 /run/clamav && exec clamd --foreground --config-file=/etc/bothy-e2e/clamd.conf"]
+    volumes:
+      - ./test/e2e/clamd.conf:/etc/bothy-e2e/clamd.conf:ro
+      - ./test/e2e/clamav-db:/etc/bothy-e2e/clamav-db:ro
+    healthcheck:
+      interval: 2s
+      retries: 90
+      start_period: 3m
 
   # TLS front with the per-run leaf of the test CA (test/e2e/Caddyfile); the image and hardening
   # of the TLS sidecar of the console test.

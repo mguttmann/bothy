@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:auth/auth.dart' show LoginSignedIn;
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:fake_server/testing.dart';
 import 'package:test/test.dart';
@@ -34,6 +35,9 @@ class ConformanceWorld {
   static Future<ConformanceWorld> start() async {
     final server = await FakeServer.start();
     final world = server.world;
+    // The server scans a completed upload in the background, after its answer (12 3.4); the
+    // server of the scenarios has no clamd, so no scan ends while a scenario runs.
+    world.fileSettings.holdScan = true;
     final people = {
       for (final handle in ['alex', 'sam'])
         handle: world.addPerson(
@@ -109,24 +113,65 @@ class ConformanceWorld {
     _ => value,
   };
 
+  /// [fill] for the text of a JSON body: a value is escaped as a JSON string member, so a
+  /// captured value with quotes (an ETag) stays valid JSON.
+  String fillJson(String text) => text.replaceAllMapped(_placeholder, (m) {
+    final filled = fill(m[0]!);
+    if (filled == m[0]) return filled;
+    final quoted = jsonEncode(filled);
+    return quoted.substring(1, quoted.length - 1);
+  });
+
+  /// Takes the members the `capture` of [step] names from [response]: each a string, which
+  /// fills `{name}` in later steps and is recorded as `{name}`.
+  void capture(Map<String, Object?> step, Response<Object?> response) {
+    final wanted = (step['capture'] as Map?)?.cast<String, String>();
+    if (wanted == null) return;
+    for (final MapEntry(key: name, value: pointer) in wanted.entries) {
+      final value = _at(response.data, pointer);
+      if (value == null || value.$1 is! String) {
+        throw StateError(
+          'step "${step['name']}": capture $name: no string at $pointer in '
+          '${response.data}',
+        );
+      }
+      names[name] = value.$1! as String;
+    }
+  }
+
   /// Sends the request of [step] as its person and returns the answer, whatever its status.
   Future<Response<Object?>> send(Map<String, Object?> step) async {
     final device = devices[step['as']];
     if (device == null) throw StateError('unknown person ${step['as']}');
     final method = step['method']! as String;
     final body = step['body'];
+    final raw = step['raw_body'] as String?;
+    final bytes = raw == null ? null : utf8.encode(fill(raw));
     try {
       return await device.api.dio.request<Object?>(
         fill(step['path']! as String),
-        data: body == null ? null : jsonDecode(fill(jsonEncode(body))),
+        data: bytes != null
+            ? Stream.value(bytes)
+            : body == null
+            ? null
+            : jsonDecode(fillJson(jsonEncode(body))),
         options: Options(
           method: method,
           // 401 stays an error, so the auth interceptors answer a nonce or a refresh.
           validateStatus: (status) => status != 401,
-          contentType: body == null ? null : Headers.jsonContentType,
+          contentType: bytes != null
+              ? 'application/octet-stream'
+              : body == null
+              ? null
+              : Headers.jsonContentType,
           headers: {
             if (method == 'POST' || method == 'PATCH')
               'Idempotency-Key': server.world.nextId(),
+            if (bytes != null) ...{
+              Headers.contentLengthHeader: bytes.length,
+              'Content-Digest':
+                  'sha-256=:${base64.encode(sha256.convert(bytes).bytes)}:',
+            },
           },
           // As the generated operations mark a request that needs the person's token.
           extra: {
@@ -182,7 +227,12 @@ class ConformanceWorld {
               .cast<Map<Object?, Object?>>())
         {'pointer': e['pointer'], 'code': e['code']},
     ]..sort((a, b) => _key(a).compareTo(_key(b)));
-    return {'code': map['code'], if (errors.isNotEmpty) 'errors': errors};
+    final reason = map['reason'];
+    return {
+      'code': map['code'],
+      if (reason is String && reason.isNotEmpty) 'reason': reason,
+      if (errors.isNotEmpty) 'errors': errors,
+    };
   }
 
   static String _key(Map<String, Object?> e) => '${e['pointer']} ${e['code']}';
@@ -270,6 +320,7 @@ void main() {
         final name = step['name'];
         final before = world.server.world.log.length;
         final response = await world.send(step);
+        world.capture(step, response);
         final observe = step['observe'];
         if (observe == null) {
           expect(

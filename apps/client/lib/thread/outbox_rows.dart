@@ -56,10 +56,15 @@ class PendingRow extends StatelessWidget {
     this.uploads = const {},
     this.progress,
     this.onRetryUpload,
+    this.onUploadAgain,
   });
 
   /// The entry.
   final OutboxEntryView view;
+
+  /// "Upload again" of a message the server refused because a file is no longer attachable
+  /// (`409 conflict` with `file_not_attachable`, V3-89), or null when it does not apply.
+  final VoidCallback? onUploadAgain;
 
   /// The upload entries of the thread by attachment key (M4-22).
   final Map<String, OutboxEntryView> uploads;
@@ -115,7 +120,27 @@ class PendingRow extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final delivery = deliveryOf(view);
     final files = _files(context, l);
-    final message = _message(l, delivery);
+    final again = onUploadAgain;
+    final message = again == null || delivery != DsDelivery.failed
+        ? _message(l, delivery)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _message(l, delivery),
+              Padding(
+                padding: EdgeInsets.only(
+                  left: context.dsDensity.messageGutter + DsSpace.s8,
+                ),
+                child: DsButton(
+                  key: const ValueKey('outbox.uploadAgain'),
+                  label: l.fileUploadAgain,
+                  style: DsButtonStyle.ghost,
+                  onPressed: again,
+                ),
+              ),
+            ],
+          );
     if (files == null) return message;
     final live = progress;
     return Column(

@@ -1006,14 +1006,18 @@ final class CachedBytesFamily extends $Family
 
 /// The attachments of the composer of [threadId] in [channelId], or null without an engine.
 /// They last while the app runs, so files attached and not sent yet are still there when the
-/// person comes back to the thread (brief M4-22 Design note 2).
+/// person comes back to the thread (brief M4-22 Design note 2); after a restart, and on another
+/// device, the composer restores them from the stored draft and the outbox (V3-89), with the
+/// description of a file it has no copy of from `getFile` ([describeDraftFile]).
 
 @ProviderFor(composerAttachments)
 final composerAttachmentsProvider = ComposerAttachmentsFamily._();
 
 /// The attachments of the composer of [threadId] in [channelId], or null without an engine.
 /// They last while the app runs, so files attached and not sent yet are still there when the
-/// person comes back to the thread (brief M4-22 Design note 2).
+/// person comes back to the thread (brief M4-22 Design note 2); after a restart, and on another
+/// device, the composer restores them from the stored draft and the outbox (V3-89), with the
+/// description of a file it has no copy of from `getFile` ([describeDraftFile]).
 
 final class ComposerAttachmentsProvider
     extends
@@ -1025,7 +1029,9 @@ final class ComposerAttachmentsProvider
     with $Provider<AttachController?> {
   /// The attachments of the composer of [threadId] in [channelId], or null without an engine.
   /// They last while the app runs, so files attached and not sent yet are still there when the
-  /// person comes back to the thread (brief M4-22 Design note 2).
+  /// person comes back to the thread (brief M4-22 Design note 2); after a restart, and on another
+  /// device, the composer restores them from the stored draft and the outbox (V3-89), with the
+  /// description of a file it has no copy of from `getFile` ([describeDraftFile]).
   ComposerAttachmentsProvider._({
     required ComposerAttachmentsFamily super.from,
     required (String, String) super.argument,
@@ -1079,11 +1085,13 @@ final class ComposerAttachmentsProvider
 }
 
 String _$composerAttachmentsHash() =>
-    r'102e5a9857964edc98fb3437487964f3403f3630';
+    r'f7d03583af66e679eca9d2d5bb185bda824fe39b';
 
 /// The attachments of the composer of [threadId] in [channelId], or null without an engine.
 /// They last while the app runs, so files attached and not sent yet are still there when the
-/// person comes back to the thread (brief M4-22 Design note 2).
+/// person comes back to the thread (brief M4-22 Design note 2); after a restart, and on another
+/// device, the composer restores them from the stored draft and the outbox (V3-89), with the
+/// description of a file it has no copy of from `getFile` ([describeDraftFile]).
 
 final class ComposerAttachmentsFamily extends $Family
     with $FunctionalFamilyOverride<AttachController?, (String, String)> {
@@ -1098,7 +1106,9 @@ final class ComposerAttachmentsFamily extends $Family
 
   /// The attachments of the composer of [threadId] in [channelId], or null without an engine.
   /// They last while the app runs, so files attached and not sent yet are still there when the
-  /// person comes back to the thread (brief M4-22 Design note 2).
+  /// person comes back to the thread (brief M4-22 Design note 2); after a restart, and on another
+  /// device, the composer restores them from the stored draft and the outbox (V3-89), with the
+  /// description of a file it has no copy of from `getFile` ([describeDraftFile]).
 
   ComposerAttachmentsProvider call(String threadId, String channelId) =>
       ComposerAttachmentsProvider._(
@@ -1114,8 +1124,9 @@ final class ComposerAttachmentsFamily extends $Family
 /// FNCA/2): `<instance folder>/staged`, one subfolder per forum, which the wipe deletes with
 /// the instance (D-M4-22-5).
 ///
-/// Staged files live while the app runs, as the attachments of a thread's composer do (brief
-/// M4-22 Design note 2); nothing of them is in the outbox or on the server. So what an earlier
+/// Staged files live while the app runs (brief M4-22 Design note 2); unlike the attachments of a
+/// thread's composer, which come back from its draft (V3-89), nothing of them is in the outbox,
+/// on the server or in a draft. So what an earlier
 /// run left there is deleted when the folder is first used in a run, before any file of this
 /// run is staged. Without an instance folder (tests) it lies in the temporary folder, as the
 /// outgoing folder does, and is not emptied.
@@ -1127,8 +1138,9 @@ final stagedFolderProvider = StagedFolderProvider._();
 /// FNCA/2): `<instance folder>/staged`, one subfolder per forum, which the wipe deletes with
 /// the instance (D-M4-22-5).
 ///
-/// Staged files live while the app runs, as the attachments of a thread's composer do (brief
-/// M4-22 Design note 2); nothing of them is in the outbox or on the server. So what an earlier
+/// Staged files live while the app runs (brief M4-22 Design note 2); unlike the attachments of a
+/// thread's composer, which come back from its draft (V3-89), nothing of them is in the outbox,
+/// on the server or in a draft. So what an earlier
 /// run left there is deleted when the folder is first used in a run, before any file of this
 /// run is staged. Without an instance folder (tests) it lies in the temporary folder, as the
 /// outgoing folder does, and is not emptied.
@@ -1145,8 +1157,9 @@ final class StagedFolderProvider
   /// FNCA/2): `<instance folder>/staged`, one subfolder per forum, which the wipe deletes with
   /// the instance (D-M4-22-5).
   ///
-  /// Staged files live while the app runs, as the attachments of a thread's composer do (brief
-  /// M4-22 Design note 2); nothing of them is in the outbox or on the server. So what an earlier
+  /// Staged files live while the app runs (brief M4-22 Design note 2); unlike the attachments of a
+  /// thread's composer, which come back from its draft (V3-89), nothing of them is in the outbox,
+  /// on the server or in a draft. So what an earlier
   /// run left there is deleted when the folder is first used in a run, before any file of this
   /// run is staged. Without an instance folder (tests) it lies in the temporary folder, as the
   /// outgoing folder does, and is not emptied.

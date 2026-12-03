@@ -3324,5 +3324,7 @@
   "settingsAboutDiagnosticsHint": "Eine Aufzeichnung der Fehler auf diesem Gerät, ohne Nachrichtentexte, Namen oder Adressen. Nichts wird gesendet.",
   "settingsAboutCopyDiagnostics": "Diagnose kopieren",
   "settingsAboutDiagnosticsCopied": "Diagnose kopiert",
-  "settingsAboutBuildCommit": "Build-Commit"
+  "settingsAboutBuildCommit": "Build-Commit",
+  "composerFilesGone": "{count, plural, =1{1 angehängte Datei ist nicht mehr auf dem Server und wurde entfernt} other{{count} angehängte Dateien sind nicht mehr auf dem Server und wurden entfernt}}",
+  "outboxFilesLeftOut": "{count, plural, =1{1 Datei hat keine Kopie auf diesem Gerät und wurde weggelassen} other{{count} Dateien haben keine Kopie auf diesem Gerät und wurden weggelassen}}"
 }

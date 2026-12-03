@@ -18924,5 +18924,25 @@
   "settingsAboutBuildCommit": "Build commit",
   "@settingsAboutBuildCommit": {
     "description": "Label of the commit this build was made from (shown only when the build carries one)."
+  },
+  "composerFilesGone": "{count, plural, =1{1 attached file is no longer on the server and was removed} other{{count} attached files are no longer on the server and were removed}}",
+  "@composerFilesGone": {
+    "description": "Notice in the composer when files of a restored draft were deleted on the server (V3-89).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "outboxFilesLeftOut": "{count, plural, =1{1 file has no copy on this device and was left out} other{{count} files have no copy on this device and were left out}}",
+  "@outboxFilesLeftOut": {
+    "description": "Notice after Upload again on a refused message when files without a local copy were left out of it (V3-89).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
   }
 }

@@ -93,6 +93,11 @@ final class UploadProgress extends ChangeNotifier {
   }
 }
 
+/// The name of the note next to the local copy of an attachment whose upload was confirmed
+/// (`outgoing/<key>/.attachment.json`): the thread, the file and what the chip shows, so a
+/// composer restored from its draft finds the copy of a file again (V3-89).
+const String attachmentNoteName = '.attachment.json';
+
 /// The upload operation of the outbox and the payload members of a message with attachments.
 ///
 /// | Kind | Payload | Lane |
@@ -137,6 +142,10 @@ abstract final class UploadOps {
   /// [threadId] is null for the files of a new forum post, whose thread does not exist yet;
   /// [id] is the entry ID a share derives from its `client_msg_id` (brief M5-06), else the
   /// outbox makes one.
+  ///
+  /// [keepCopy] (a thread's composer, V3-89) keeps the local copy after the upload and writes the
+  /// note [attachmentNoteName] next to it once the upload is confirmed, with [pastedText] of a
+  /// long paste; the composer restored from the draft finds the copy by it.
   static OutboxRequest request({
     required ThreadId? threadId,
     required ChannelId channelId,
@@ -144,6 +153,8 @@ abstract final class UploadOps {
     required String key,
     bool owned = false,
     String? id,
+    bool keepCopy = false,
+    String? pastedText,
   }) => OutboxRequest(
     kind: upload,
     id: id,
@@ -158,8 +169,43 @@ abstract final class UploadOps {
       'attachment_key': key,
       // A file the app wrote (a recording, a pasted image) goes after its upload.
       if (owned) 'delete_after': true,
+      if (keepCopy && threadId != null) keepCopyMember: true,
+      if (keepCopy && threadId != null) 'pasted_text': ?pastedText,
     },
   );
+
+  /// The payload member of an upload whose local copy stays for the draft (V3-89).
+  static const String keepCopyMember = 'keep_copy';
+
+  /// Writes the note of the kept copy of the confirmed upload [e] (payload [p]) as [fileId]:
+  /// the thread, the file and what the chip shows. A note that cannot be written leaves the
+  /// chip to the server's description.
+  static Future<void> _writeNote(
+    OutboxEntry e,
+    Map<String, Object?> p,
+    String fileId,
+  ) async {
+    final thread = e.threadId;
+    final path = p['path'];
+    if (p[keepCopyMember] != true || thread == null || path is! String) return;
+    try {
+      await File(
+        '${File(path).parent.path}${Platform.pathSeparator}$attachmentNoteName',
+      ).writeAsString(
+        jsonEncode({
+          'thread_id': thread.value,
+          'file_id': fileId,
+          'name': p['name'],
+          'size_bytes': p['size_bytes'],
+          'mime_type': p['declared_mime_type'],
+          'pasted_text': ?p['pasted_text'],
+        }),
+        flush: true,
+      );
+    } on FileSystemException {
+      // Without the note the chip comes back from the server's description.
+    }
+  }
 
   /// The entry that deletes on the server the file of the upload of attachment [key] in
   /// [channelId]: [fileId] when the discarded entry kept its session, else the file the upload
@@ -432,6 +478,7 @@ abstract final class UploadOps {
         ),
       );
     }
+    await _writeNote(e, p, fileId);
     progress._complete(key, fileId);
     if (p['delete_after'] == true) {
       try {
@@ -509,7 +556,17 @@ final class MessageAttachments {
     this.fileIds = const {},
     this.preview = const [],
     this.requests = const [],
+    this.copies = const {},
   });
+
+  /// The local payload member of a message that names the local copies of its files by key
+  /// (V3-89): kept until the message is confirmed, for "Upload again" after `409
+  /// file_not_attachable`; never sent.
+  static const String copiesMember = 'attachment_copies';
+
+  /// The local copies of the files by key (a thread's composer keeps them after the upload,
+  /// V3-89); empty when the uploads delete them.
+  final Map<String, String> copies;
 
   /// The attachment keys in their order.
   final List<String> keys;
@@ -534,6 +591,7 @@ final class MessageAttachments {
     'attachment_keys': keys,
     'attachment_preview': preview,
     for (final k in keys) UploadOps.slotOf(k): fileIds[k],
+    if (copies.isNotEmpty) copiesMember: copies,
   };
 }
 
@@ -557,11 +615,37 @@ abstract final class AttachmentMessageOps {
     ]) {
       registry.register(
         kind,
-        (e, ctx) => op.send(withFileIds(e, progress), ctx),
+        (e, ctx) async {
+          final response = await op.send(withFileIds(e, progress), ctx);
+          final status = response.status;
+          // Confirmed: the files are attached, their local copies are no longer needed
+          // (V3-89).
+          if (status != null && status >= 200 && status < 300) {
+            await deleteCopies(decodePayload(e.payload));
+          }
+          return response;
+        },
         lane: op.lane,
         followUpEdit: op.followUpEdit,
         followUpRemove: op.followUpRemove,
       );
+    }
+  }
+
+  /// Deletes the folders of the local copies that the message [payload] names
+  /// ([MessageAttachments.copiesMember]): each copy lies alone in `outgoing/<key>/` with its
+  /// note. A folder that cannot be deleted now goes with the instance folder (D-M4-22-5).
+  static Future<void> deleteCopies(Map<String, Object?> payload) async {
+    final copies = payload[MessageAttachments.copiesMember];
+    if (copies is! Map) return;
+    for (final path in copies.values.whereType<String>()) {
+      if (path.isEmpty) continue;
+      try {
+        final dir = File(path).parent;
+        if (dir.existsSync()) await dir.delete(recursive: true);
+      } on FileSystemException {
+        // Goes with the instance folder.
+      }
     }
   }
 
@@ -572,6 +656,7 @@ abstract final class AttachmentMessageOps {
     final p = decodePayload(entry.payload);
     final keys = (p.remove('attachment_keys') as List?)?.cast<String>();
     p.remove('attachment_preview');
+    p.remove(MessageAttachments.copiesMember);
     if (keys == null) return entry;
     p['attachment_file_ids'] = [
       for (final k in keys)
