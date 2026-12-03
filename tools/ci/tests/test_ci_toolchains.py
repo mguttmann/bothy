@@ -640,6 +640,27 @@ def test_the_built_apps_are_checked_against_the_deployment_targets() -> None:
         assert tests[system][-1] == check, system
 
 
+def test_the_swift_packages_treat_warnings_as_errors() -> None:
+    """Every target of the three Swift packages fails on a warning but a deprecation (V3-81).
+
+    The Xcode projects do the same through OTHER_SWIFT_FLAGS (V3-CI-MANIFESTS/7); a package takes
+    its settings from its Package.swift (V3-CI-MANIFESTS/17).
+    """
+    for rel in APPLE_PACKAGES:
+        text = (REPO / rel).read_text(encoding="utf-8")
+        tools = re.match(r"// swift-tools-version: ?(\d+)\.(\d+)", text)
+        assert tools, rel
+        assert (int(tools.group(1)), int(tools.group(2))) >= (6, 2), f"{rel}: SE-0480 needs 6.2"
+        assert ".treatAllWarnings(as: .error)" in text, rel
+        assert '.treatWarning("DeprecatedDeclaration", as: .warning)' in text, rel
+        targets = re.findall(r"\.(?:target|testTarget|executableTarget)\(", text)
+        settings = text.count("swiftSettings: warningsAsErrors") + len(
+            re.findall(r"swiftSettings: \[\s*\.treatAllWarnings\(as: \.error\)", text)
+        )
+        assert targets, rel
+        assert settings == len(targets), f"{rel}: {settings} of {len(targets)} targets"
+
+
 _TABLE_ROW = re.compile(r"^\| (?P<name>[^|`]+?) \| `(?P<value>[^`]+)` \|", re.MULTILINE)
 
 
