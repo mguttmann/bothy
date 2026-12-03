@@ -207,8 +207,10 @@ final class DesktopShell: NSObject, NSWindowDelegate {
     ]
     for (name, event) in events {
       observers.append(
-        NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) {
-          [weak self] _ in self?.windowEvent(event)
+        NotificationCenter.default.addObserver(
+          forName: name, object: window, queue: .main
+        ) { [weak self] _ in
+          self?.windowEvent(event)
         })
     }
     let windowChannel = FlutterMethodChannel(
