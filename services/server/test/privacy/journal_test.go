@@ -43,7 +43,8 @@ var journalServers = make(chan struct{}, 3)
 
 // journalWorld is a server of the matrix world behind a switch proxy, so it stops and starts again
 // on the same address (a backup, a restore and bothy restore finalize run while it is stopped).
-// River never runs the privacy jobs: the test runs the deletion itself. It reads the database
+// River never runs the privacy jobs nor the retention jobs: the test runs the deletion and the
+// retention itself. It reads the database
 // through short superuser connections, because a restore ends every session of the database.
 type journalWorld struct {
 	t   *testing.T
@@ -151,12 +152,22 @@ func newJournalWorld(t *testing.T, mode string, cfg map[string]string) *journalW
 }
 
 // take keeps the use cases of the privacy jobs and the participants of the retention jobs, and
-// gives River no-ops for the privacy jobs.
+// gives River no-ops for the privacy jobs and the retention jobs: the retention jobs run over an
+// empty registry. River starts every retention.<class> on its own (RunOnStart) a few seconds after
+// each start of the server, on the server's clock; after a restart on a clock the test moved
+// forward, that run removed journal objects the test still reads (FLAKES-1203). The test runs the
+// participants itself (journalRetention, requestRetention).
 func (w *journalWorld) take(m *wire.JobModules) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.jobs, w.retention = m.Privacy, m.RetentionParticipants
 	m.Privacy = noJobs{}
+	none, err := wire.NewRetentionJobs(retention.NewRegistry(), m.RetentionConfig, w.clk)
+	if err != nil {
+		w.t.Errorf("retention jobs without participants: %v", err)
+		return
+	}
+	m.Retention = none
 }
 
 // conn opens a superuser connection to the database of the server for one query.
