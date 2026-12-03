@@ -82,7 +82,8 @@ planning basis names River (MPL-2.0) for background jobs.
    Firebase free of them), and `desugar_jdk_libs` (GPL-2.0 with the Classpath Exception), which
    has no ADR yet: its entry ends on a date, and the question is open as
    [OQ-27](../OPEN-QUESTIONS.md#oq-27-gpl-with-the-classpath-exception-in-the-android-app).
-   The Swift packages of the Apple apps are not covered: no `Package.resolved` is tracked
+   The Swift packages of the Apple apps are not covered: their `Package.resolved` files reach
+   only the advisory gate, because deps.dev has no license data for Swift packages
    ([what the gates do not cover](gates.md#what-the-gates-do-not-cover)).
 4. Before every release and before going public: ScanCode over the whole tree
    (license texts and copyright notices in files), result in the release record. ScanCode

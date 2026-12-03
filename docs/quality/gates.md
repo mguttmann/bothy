@@ -617,13 +617,19 @@ request fails only for vulnerable dependencies the pull request itself adds or c
   id, a reason or a TOML date as expiry, because OSV-Scanner ignores an entry without
   `ignoreUntil` forever.
 
-Gradle lock files (`*.lockfile`: `gradle.lockfile`, a variant such as
-`gradle-firebase.lockfile`, `buildscript-gradle.lockfile`) list every package a build resolves,
+The app's Android build checks the sha256 of every Maven artifact it downloads against
+`apps/client/android/gradle/verification-metadata.xml`, and the CI job `test (apps)` resolves the
+release configurations against both of its lock files, the second time with the fake Firebase
+configuration (`apps/client/tool/android_locks.sh`, plan row V3-83,
+docs/decisions.d/V3-NATIVE-LOCKS.md; tests `tools/ci/tests/test_gradle_verification.py`).
+
+Gradle lock files (`*.lockfile`: `gradle.lockfile`, a variant such as `gradle-firebase.lockfile`,
+`buildscript-gradle.lockfile`, `settings-gradle.lockfile`) list every package a build resolves,
 each with the configurations that resolve it, and OSV-Scanner reads them as a flat list. Most of
 these packages never reach a device: the test platform of the Android Gradle Plugin, lint, the
-Kotlin compiler, the classpaths of unit and instrumented tests, the debug and profile variants
-and the build script classpath. `osv` and `licenses` therefore judge a package of a Gradle lock
-file only when it ships (`tools/ci/gradle_locks.py`, tests
+Kotlin compiler, the classpaths of unit and instrumented tests, the debug and profile variants and
+the build and settings script classpaths. `osv` and `licenses` therefore judge a package of a
+Gradle lock file only when it ships (`tools/ci/gradle_locks.py`, tests
 `tools/ci/tests/test_gradle_lock_scope.py`; ruling AUD-ROOT-01/2):
 
 * on the runtime classpath of a release build (`releaseRuntimeClasspath`, with product flavors
@@ -892,12 +898,12 @@ example a JSON report), `DENYLIST_FLAGS` (for example `--reveal` locally).
   compiler, test libraries, plugins of the debug and profile variants) fails no gate; such
   packages follow the updates of the Gradle plugins that Renovate proposes once it is active, by
   hand until then ([toolchain](toolchain.md#updates), SEC-ALERTS/9).
-* The Swift packages of the Apple apps are outside `osv` and `licenses`: no `Package.resolved`
-  is tracked. Two plugins of `pubspec.lock` name a remote Swift package today: `sentry_flutter`
-  pins sentry-cocoa to an exact version, so the lock file decides it; `patrol`, the runner of the
-  device tests and a dev dependency, asks for CocoaAsyncSocket by a version range, which nothing
-  in the repository fixes. A Swift package that a plugin under `packages/*/darwin` adds would be
-  seen by no gate either (ruling AUD-ROOT-01/6).
+* The Swift packages of the Apple apps are outside `licenses`: deps.dev has no license data for
+  them. `osv` reads their locks, the `Package.resolved` of the iOS and the macOS workspace
+  (`SWIFT_LOCKS`), which pin the remote packages of the plugins (sentry-cocoa, CocoaAsyncSocket)
+  by revision; the macOS and iOS jobs resolve the workspaces from them without automatic package
+  resolution and fail when a build rewrote them (`apps/client/tool/swiftpm_locked.sh`, plan row
+  V3-84, docs/decisions.d/V3-NATIVE-LOCKS.md).
 * The equality of local SonarQube and the cloud is checked by `make sonar-config-check`, not by
   every run (sonarqube-local.md). The plan of the SonarQube Cloud organization does not allow
   assigning the gate and profiles of `quality/sonar/` to the project, so the `sonar` job of

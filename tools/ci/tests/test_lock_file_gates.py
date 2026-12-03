@@ -46,6 +46,7 @@ SCANNER_NAMES = {
     "go.mod",
     "gradle.lockfile",
     "buildscript-gradle.lockfile",
+    "Package.resolved",
 }
 _DROPPED = {"MAKEFLAGS", "MAKELEVEL", "MFLAGS", "COMPONENTS", "OSV_BASE"}
 
@@ -128,6 +129,15 @@ def test_the_repository_tracks_lock_files_of_every_kind() -> None:
     names = {Path(p).name for p in tracked_lock_files()}
     assert {"uv.lock", "package-lock.json", "pubspec.lock", "go.mod", "gradle.lockfile"} <= names
     assert "gradle-firebase.lockfile" in names, "the variant lock file of the Firebase build"
+    # The Swift package locks of both Apple workspaces (plan row V3-84).
+    paths = set(tracked_lock_files())
+    for system in ("ios", "macos"):
+        assert (
+            f"apps/client/{system}/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+            in paths
+        )
+    # The settings classpath of the app's Android build (plan row V3-83).
+    assert "apps/client/android/settings-gradle.lockfile" in paths
 
 
 @pytest.mark.parametrize("base", [None, "HEAD"], ids=["full-scan", "pull-request"])

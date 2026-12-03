@@ -30,8 +30,10 @@ xcrun simctl bootstatus "$udid" -b >/dev/null
 # the one build of the test run below compiles that entry, not lib/main.dart.
 flutter build ios --config-only --simulator --debug --target integration_test/a11y_audit/audit_app.dart
 # The target also holds the bridge of the patrol device tests (RunnerUITests.m), whose macro
-# needs the two settings `patrol test` passes; this run selects only the audit.
+# needs the two settings `patrol test` passes; this run selects only the audit. The Swift packages
+# come from the tracked Package.resolved only (plan row V3-84, tool/swiftpm_locked.sh).
 xcodebuild test \
+  -disableAutomaticPackageResolution \
   -workspace ios/Runner.xcworkspace \
   -scheme Runner \
   -configuration Debug \

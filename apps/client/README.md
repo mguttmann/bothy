@@ -357,11 +357,22 @@ glue lies in `android/app/src/main/kotlin/com/example/client/` behind the Pigeon
 Gradle dependencies of the app are locked in `android/gradle.lockfile` (D-M5-03-8), those of a
 build with a Firebase configuration in `android/gradle-firebase.lockfile` (D-M5-05-5): after a
 change of a dependency or of the Flutter version run
-`./gradlew --write-locks :app:dependencies :app:assembleDebug :app:assembleDebugAndroidTest` in
-`android/`, once without and once with `app/google-services.json` (copy
-`android/fixtures/google-services.json` there and remove it afterwards). The run also rewrites
+`./gradlew --write-locks --write-verification-metadata sha256 :app:dependencies :app:assembleDebug :app:assembleDebugAndroidTest`
+in `android/`, once without and once with `app/google-services.json` (copy
+`android/fixtures/google-services.json` there and remove it afterwards). The run also writes
+`android/settings-gradle.lockfile` (the Gradle plugins of the settings classpath) and the sha256
+of every downloaded artifact into `android/gradle/verification-metadata.xml`, which the build
+checks every artifact against (plan row V3-83, docs/decisions.d/V3-NATIVE-LOCKS.md); a run on
+macOS records the macOS artifact of `aapt2` only, so add the Linux one of the same version by
+hand (the ruling names how). `tool/android_locks.sh` resolves the release configurations against
+both lock files, as the CI job `test (apps)` does. The run also rewrites
 the lock files of the plugin `device_key` under `packages/device_key/android/`, which belong to
 that plugin's own build: restore them with `git checkout -- packages/device_key/android`.
+The remote Swift packages of the plugins (sentry-cocoa, CocoaAsyncSocket) are pinned by
+revision in `ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved` and the macOS
+counterpart; the macOS and iOS jobs resolve from them without automatic package resolution
+(`tool/swiftpm_locked.sh`, plan row V3-84), and the script's header names how to write them
+again after a plugin update.
 `make osv` and `make licenses` read both lock files of the app and judge the packages on the
 release runtime classpath and `coreLibraryDesugaring`; a vulnerable one gets a fixed version
 through `constraints` in `android/app/build.gradle.kts`, a license that deps.dev does not know

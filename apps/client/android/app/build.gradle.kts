@@ -83,6 +83,37 @@ dependencyLocking {
     ignoredDependencies.add("org.jetbrains.kotlin:kotlin-stdlib-common")
 }
 
+// The release configurations against the lock file in use (plan row V3-83,
+// docs/decisions.d/V3-NATIVE-LOCKS.md): resolving a locked configuration fails when it resolves a
+// version the lock does not hold or no longer resolves a module the lock holds, and fetching a
+// file whose sha256 differs from gradle/verification-metadata.xml fails too. The CI step
+// tool/android_locks.sh runs this task once without and once with the fake Firebase configuration
+// of fixtures/google-services.json, so a gradle-firebase.lockfile that differs from what the
+// push-capable build resolves fails before a release.
+tasks.register("resolveReleaseLocks") {
+    group = "verification"
+    description = "Resolves every release configuration and coreLibraryDesugaring against the lock file."
+    val locked =
+        configurations.matching {
+            it.isCanBeResolved && (it.name.startsWith("release") || it.name == "coreLibraryDesugaring")
+        }
+    doLast {
+        val names = locked.map { it.name }.sorted()
+        if (names.isEmpty()) throw GradleException("resolveReleaseLocks: no release configuration found")
+        locked.forEach { configuration ->
+            configuration.resolvedConfiguration.rethrowFailure()
+            // The files of the external modules too, so Gradle checks each against
+            // gradle/verification-metadata.xml (the projects' own outputs need their builds).
+            configuration.incoming
+                .artifactView {
+                    componentFilter { it is org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+                }.files
+                .files
+        }
+        logger.lifecycle("resolveReleaseLocks: ${names.size} configurations resolved against ${dependencyLocking.lockFile.get().asFile.name}")
+    }
+}
+
 // Release signing (brief M7-13; docs/decisions.d/M7-13.md): the upload key of the publisher,
 // named by the Gradle properties uploadStoreFile, uploadStorePassword, uploadKeyAlias and
 // uploadKeyPassword, which tools/distribution/android.py passes as ORG_GRADLE_PROJECT_<name>
@@ -277,7 +308,8 @@ dependencies {
         implementation("com.google.firebase:firebase-messaging:26.0.1")
     }
 
-    testImplementation("junit:junit:4.12")
+    // The version of the core (packages/device_key/android/devicekeycore, plan row V3-83).
+    testImplementation("junit:junit:4.13.2")
 
     // The version the integration_test plugin brings into the app (Gradle's consistent
     // resolution holds the test APK to it); its runner has everything the tests use.
