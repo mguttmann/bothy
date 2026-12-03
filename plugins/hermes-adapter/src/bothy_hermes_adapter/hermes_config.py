@@ -11,7 +11,7 @@ uses Hermes's own code so the adapter and the installer see what Hermes sees (09
   version, 17.8, RK-12). It returns only the provider and the key type; the value stays in this
   function and is never logged, formatted, stored or returned.
 * `busy_input_mode` and `enabled_toolsets` read the profile configuration, `hook_context_limit`
-  Hermes' limit for a hook's context (``tools.hook_output_spill.get_spill_config``).
+  Hermes' limit for a hook's context (``agent.hook_output_spill.get_spill_config``).
 * The installer functions read and write ``config.yaml`` and ``.env`` of a profile home with
   Hermes's own reader and writer (``hermes_cli.config``), under a context-local home override.
 
@@ -43,7 +43,13 @@ from hermes_constants import (
     reset_hermes_home_override,
     set_hermes_home_override,
 )
-from tools.hook_output_spill import get_spill_config
+
+try:
+    from agent.hook_output_spill import get_spill_config
+except ImportError:  # a Hermes before the module move of main 2a99d9c5d743 (compat/moves.py)
+    from tools.hook_output_spill import (  # type: ignore[import-not-found,no-redef]
+        get_spill_config,
+    )
 
 from bothy_hermes_adapter.runtime import ResolvedCredential
 
