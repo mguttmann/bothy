@@ -1,0 +1,589 @@
+{
+  "tools": [
+    {
+      "description": "List the desktops of the run's owner: name, host ID, platform, online, locked, busy. Pass the host ID to open_session.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_desktops",
+      "title": "List desktops"
+    },
+    {
+      "description": "Open the computer session of this run on a desktop, named by its host ID from list_desktops (a unique name works too). Returns the overview of the monitors with the apps on each (as screens) and the first screenshot. Look where the app you need is before the first click, and choose its monitor with screenshot monitor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "desktop": {
+            "description": "the desktop's name or host ID",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "desktop"
+        ],
+        "type": "object"
+      },
+      "name": "open_session",
+      "title": "Open a computer session"
+    },
+    {
+      "description": "List the monitors (numbered left to right, then top to bottom, the main one marked) and the app windows on each, front to back, with the frontmost window and whether a window is minimized or covered by another. Call it before the first action on a desktop with several monitors and whenever an app is not where you expected it. Choose the monitor of the app with screenshot monitor; never move a window to another monitor (win+shift+arrow keys, dragging a window) unless the owner asked for exactly that.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "screens",
+      "title": "screens"
+    },
+    {
+      "description": "Take a screenshot of one monitor. Without monitor it shows the monitor of the frontmost window, or the one shown last while that window is minimized or hidden. monitor (a number from screens) shows that monitor and keeps it for the following images and actions until monitor 0 follows the frontmost window again. The text of every image names its monitor and where the frontmost window is.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "monitor": {
+            "description": "the monitor number from screens: shows that monitor and keeps it for the following images and actions; 0 follows the frontmost window again",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "screenshot",
+      "title": "screenshot"
+    },
+    {
+      "description": "Show a region of the screenshot in native resolution as PNG; coordinates of later actions stay in the screenshot's space.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "region": {
+            "description": "[x0, y0, x1, y1] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "region"
+        ],
+        "type": "object"
+      },
+      "name": "zoom",
+      "title": "zoom"
+    },
+    {
+      "description": "Click the left button at a point.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinate": {
+            "description": "[x, y] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "modifiers": {
+            "description": "keys held during the click",
+            "items": {
+              "enum": [
+                "shift",
+                "ctrl",
+                "alt",
+                "cmd",
+                "win"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coordinate"
+        ],
+        "type": "object"
+      },
+      "name": "left_click",
+      "title": "left_click"
+    },
+    {
+      "description": "Click the right button at a point.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinate": {
+            "description": "[x, y] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "modifiers": {
+            "description": "keys held during the click",
+            "items": {
+              "enum": [
+                "shift",
+                "ctrl",
+                "alt",
+                "cmd",
+                "win"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coordinate"
+        ],
+        "type": "object"
+      },
+      "name": "right_click",
+      "title": "right_click"
+    },
+    {
+      "description": "Click the middle button at a point.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinate": {
+            "description": "[x, y] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "modifiers": {
+            "description": "keys held during the click",
+            "items": {
+              "enum": [
+                "shift",
+                "ctrl",
+                "alt",
+                "cmd",
+                "win"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coordinate"
+        ],
+        "type": "object"
+      },
+      "name": "middle_click",
+      "title": "middle_click"
+    },
+    {
+      "description": "Double-click the left button at a point.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinate": {
+            "description": "[x, y] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "modifiers": {
+            "description": "keys held during the click",
+            "items": {
+              "enum": [
+                "shift",
+                "ctrl",
+                "alt",
+                "cmd",
+                "win"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coordinate"
+        ],
+        "type": "object"
+      },
+      "name": "double_click",
+      "title": "double_click"
+    },
+    {
+      "description": "Triple-click the left button at a point.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinate": {
+            "description": "[x, y] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "modifiers": {
+            "description": "keys held during the click",
+            "items": {
+              "enum": [
+                "shift",
+                "ctrl",
+                "alt",
+                "cmd",
+                "win"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coordinate"
+        ],
+        "type": "object"
+      },
+      "name": "triple_click",
+      "title": "triple_click"
+    },
+    {
+      "description": "Move the pointer to a point.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinate": {
+            "description": "[x, y] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coordinate"
+        ],
+        "type": "object"
+      },
+      "name": "mouse_move",
+      "title": "mouse_move"
+    },
+    {
+      "description": "Return the position of the pointer in pixels of the last screenshot.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "cursor_position",
+      "title": "cursor_position"
+    },
+    {
+      "description": "Scroll at a point. To move through a page, Page_Down or space with key is often faster.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "scroll steps",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "coordinate": {
+            "description": "[x, y] in pixels of the screenshot named by scale_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "direction": {
+            "enum": [
+              "up",
+              "down",
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "scale_id": {
+            "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount",
+          "coordinate",
+          "direction"
+        ],
+        "type": "object"
+      },
+      "name": "scroll",
+      "title": "scroll"
+    },
+    {
+      "description": "Type text. To open a page, type its full address (a search page with the search words in its address) into the address bar instead of clicking through a start page.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "text typed as Unicode input, whatever the keyboard layout",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "type",
+      "title": "type"
+    },
+    {
+      "description": "Press and release a key or a key combination. Prefer keys to the pointer in every program: cmd+l (ctrl+l on Windows) for the address bar, cmd+f (ctrl+f) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to close a dialog or menu, the program's own shortcuts (alt opens the menu bar on Windows), Page_Down or space to scroll. Never use keys that move a window to another monitor (win+shift+left or right) unless the owner asked for exactly that; choose the monitor with screenshot monitor instead.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "description": "a key or combination, for example cmd+shift+t, Return or F5",
+            "minLength": 1,
+            "type": "string"
+          },
+          "repeat": {
+            "description": "how often to press; the host caps it",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "name": "key",
+      "title": "key"
+    },
+    {
+      "description": "Wait until the screen is quiet, at most duration_ms, then take a screenshot. It ends about 0.3 s after the screen stopped changing (1.5 s when nothing changes at all); a screen that keeps moving (a video, an animation) waits the full duration_ms. Give the time the step usually needs, for example 1500 for a page, more only for a step you expect to be slow. After an action that loads something, put the wait last into the same batch instead of calling it alone. A wait before the last item of a batch waits its full time: use it where the screen can stay still before it is ready, for example while a program starts, before the steps that need it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "description": "the longest wait in milliseconds; as the last item it ends earlier once the screen is quiet, before it the full time; the host caps it",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "duration_ms"
+        ],
+        "type": "object"
+      },
+      "name": "wait",
+      "title": "wait"
+    },
+    {
+      "description": "Run a list of actions in order, each an object with action and its arguments. Put every step up to the next decision that needs a look at the screen into one batch, with the wait that follows it as the last item: for example key cmd+l, type the address, key Return, wait 1500; or a whole form: click the first field, type, key Tab, type, key Return, wait 1500. The last wait ends as soon as the screen is quiet; a wait before the last item waits its full time (for a program that starts: key to open it, wait 3000, then the steps in it). Only the last item waits for the screen to settle and returns the one image; the items before it run back to back without images. The first failure stops the batch.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "screens",
+                    "screenshot",
+                    "zoom",
+                    "left_click",
+                    "right_click",
+                    "middle_click",
+                    "double_click",
+                    "triple_click",
+                    "mouse_move",
+                    "cursor_position",
+                    "scroll",
+                    "type",
+                    "key",
+                    "wait"
+                  ],
+                  "type": "string"
+                },
+                "amount": {
+                  "description": "scroll steps",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "coordinate": {
+                  "description": "[x, y] in pixels of the screenshot named by scale_id",
+                  "items": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "direction": {
+                  "enum": [
+                    "up",
+                    "down",
+                    "left",
+                    "right"
+                  ],
+                  "type": "string"
+                },
+                "duration_ms": {
+                  "description": "the longest wait in milliseconds; as the last item it ends earlier once the screen is quiet, before it the full time; the host caps it",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "keys": {
+                  "description": "a key or combination, for example cmd+shift+t, Return or F5",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "modifiers": {
+                  "description": "keys held during the click",
+                  "items": {
+                    "enum": [
+                      "shift",
+                      "ctrl",
+                      "alt",
+                      "cmd",
+                      "win"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "monitor": {
+                  "description": "the monitor number from screens: shows that monitor and keeps it for the following images and actions; 0 follows the frontmost window again",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "region": {
+                  "description": "[x0, y0, x1, y1] in pixels of the screenshot named by scale_id",
+                  "items": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "repeat": {
+                  "description": "how often to press; the host caps it",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "scale_id": {
+                  "description": "the scale_id of the screenshot the coordinates refer to; default: the last image of this session",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "text": {
+                  "description": "text typed as Unicode input, whatever the keyboard layout",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "actions"
+        ],
+        "type": "object"
+      },
+      "name": "batch",
+      "title": "Run several actions"
+    },
+    {
+      "description": "End the computer session of this run.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "done",
+      "title": "End the computer session"
+    }
+  ]
+}

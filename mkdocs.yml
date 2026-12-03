@@ -220,6 +220,7 @@ nav:
       - Claude Code runner on background sessions: design/runner-background-sessions.md
       - "Team channels: agents of several projects": design/cross-project-handoff.md
       - Computer use: design/computer-use.md
+      - Computer use in Hermes runs: design/computer-use-hermes.md
       - "Computer use: where the time goes": design/cu-speed-2026-11-28.md
       - Computer use on several monitors: design/cu-monitors.md
       - Structure of the runs module: design/runs-structure.md
