@@ -48,6 +48,7 @@ would only repeat that.
 | `heartbeat` | The heartbeat building block for `agent_heartbeat.v1`. |
 | `uploads` | One part of an upload in mode `direct`, with its `Content-Digest`. |
 | `search_assist` | The agent's side of a search assist request. |
+| `computer` | The agent runtime's side of the request folder of computer use (27 10.2), shared by the runner and the Hermes adapter. |
 | `message_format` | The format rules for replies an adapter hands to its runtime. |
 | `tolerance` | Tolerance of the generated core for what a newer server may send (gate G5). |
 | `webhooks` | Standard Webhooks verification for apps: `verify_webhook` and the key cache (M2-50). |
@@ -127,6 +128,8 @@ keep the gateway on that route as well, name the server's host in `NO_PROXY`.
 ::: bothy_sdk.commands
 
 ::: bothy_sdk.search_assist
+
+::: bothy_sdk.computer
 
 ::: bothy_sdk.agent_interview
 

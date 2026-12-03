@@ -52,10 +52,18 @@ def test_no_environment_access() -> None:
     assert offenders == []
 
 
+# The one exception: the MCP server of a run's computer use is a child of the gateway by design
+# (27 10.6, D-CU-09-2); every other module, the installer included, starts no process.
+PROCESS_STARTERS = {"computer.py"}
+
+
 def test_no_module_starts_a_process() -> None:
-    for path in _modules():
-        roots = _imported_roots(ast.parse(path.read_text(encoding="utf-8")))
-        assert "subprocess" not in roots, path.name
+    starters = {
+        path.name
+        for path in _modules()
+        if "subprocess" in _imported_roots(ast.parse(path.read_text(encoding="utf-8")))
+    }
+    assert starters == PROCESS_STARTERS
 
 
 def test_version_matches_version_file() -> None:
