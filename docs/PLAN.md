@@ -2134,8 +2134,8 @@ SR13, 03 `computer_sessions` and the computer columns of `hosts`, 01 3.9, 05 R-A
 ### Out of scope
 
 Later tickets: CU-08 dragging, holding a key or button, several screens at once (one screen at a
-time, chosen by the agent, came with FIX-CU-MONITOR); CU-09 the Hermes adapter
-(an MCP toolset counts as `host` there already, `tool_class.py`; taken along in CU-06 if trivial);
+time, chosen by the agent, came with FIX-CU-MONITOR); CU-09 the Hermes adapter was built
+as an express ticket on 2026-12-02 (27 10.6, [decisions.d/CU-09.md](decisions.d/CU-09.md));
 CU-10 a live view for the owner; CU-11 a background mode without the pointer (unverified that one
 exists); CU-12 persons other than the owner (own ADR, consent rule and codetermination check);
 CU-13 a Windows system service for the secure desktop, only if the owner asks (F14). Not at all: a
