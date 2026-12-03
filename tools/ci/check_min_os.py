@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check the minimum OS of every Mach-O file of a built app bundle (plan row V3-86).
 
-The app promises iOS 15.0 and macOS 12.0 (IPHONEOS_DEPLOYMENT_TARGET and
+The app promises iOS 15.0 and macOS 13.0 (IPHONEOS_DEPLOYMENT_TARGET and
 MACOSX_DEPLOYMENT_TARGET of the Xcode projects). A framework, plugin or Swift package that is
-built for a newer system makes the app fail to load there, and no runner runs macOS 12. This
+built for a newer system makes the app fail to load there, and no runner runs macOS 13. This
 reads the load commands of every Mach-O file of the bundle (fat files per architecture):
 `LC_BUILD_VERSION` (its `minos`) and the older `LC_VERSION_MIN_*`, for the platform of the
 bundle. It fails when a file asks for a newer system than `--minimum`, and when the main

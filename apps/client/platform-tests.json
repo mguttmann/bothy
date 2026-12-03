@@ -34,7 +34,7 @@
     ["flutter", "test", "integration_test/viz/live_test.dart", "-d", "macos"],
     ["flutter", "test", "integration_test/desktop_suite_test.dart", "-d", "macos"],
     ["uv", "run", "--project", "../../tools", "--locked", "--quiet", "python", "../../tools/ci/check_extension_links.py", "--app", "build/macos/Build/Products/Debug/*.app", "--expect", "NotificationService", "--expect", "ShareExtension"],
-    ["uv", "run", "--project", "../../tools", "--locked", "--quiet", "python", "../../tools/ci/check_min_os.py", "--app", "build/macos/Build/Products/Debug/*.app", "--platform", "macos", "--minimum", "12.0"]
+    ["uv", "run", "--project", "../../tools", "--locked", "--quiet", "python", "../../tools/ci/check_min_os.py", "--app", "build/macos/Build/Products/Debug/*.app", "--platform", "macos", "--minimum", "13.0"]
   ],
   "ios": [
     ["sh", "tool/run_ios_integration_tests.sh"],

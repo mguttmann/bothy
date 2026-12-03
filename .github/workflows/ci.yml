@@ -1025,8 +1025,8 @@ jobs:
   # V3-CI-MANIFESTS/12). tools/ci/ios_runtime.py finds it (or installs a runtime of Apple's index
   # that a host may run) and creates the named device; then the `ios-minimum` entries of
   # platform-tests.json run the phone suite on it and check every Mach-O file of that build
-  # against the deployment target (tools/ci/check_min_os.py). No runner runs macOS 12; apps
-  # (macOS) checks its build against 12.0 the same way.
+  # against the deployment target (tools/ci/check_min_os.py). No runner runs macOS 13; apps
+  # (macOS) checks its build against 13.0 the same way.
   apps-ios-minimum:
     name: apps (iOS minimum)
     needs: plan

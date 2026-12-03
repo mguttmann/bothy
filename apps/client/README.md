@@ -272,7 +272,7 @@ one build (`integration_test/phone_suite_test.dart`); without Xcode the script p
 line. The `ios-minimum` entry runs the same suite on iOS 18.5, the oldest runtime a hosted runner runs
 (CI job `apps-ios-minimum`; the deployment target iOS 15.0 refuses macOS 15 hosts), and checks
 every Mach-O file of that build against iOS 15.0
-(`tools/ci/check_min_os.py`); the `macos` entry checks the macOS build against 12.0. The simulator keeps no protection class, so the attribute of the database
+(`tools/ci/check_min_os.py`); the `macos` entry checks the macOS build against 13.0. The simulator keeps no protection class, so the attribute of the database
 file is read back only on a device.
 
 ## App lock

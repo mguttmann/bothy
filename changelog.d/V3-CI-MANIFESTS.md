@@ -7,6 +7,8 @@
   the apps (V3-CI-MANIFESTS, issue #632).
 - The Apple builds of the app use Xcode 26.3 with the iOS 26.2 and macOS 26.2 SDKs, the same
   Xcode in every CI job and in the release; App Store Connect takes only builds of Xcode 26 or
-  later. The minimum systems stay iOS 15.0 and macOS 12.0: CI now checks every binary of the
-  iOS and macOS builds against them and runs the phone tests on iOS 18.5, the oldest simulator
-  a hosted runner runs.
+  later. The minimum iOS stays 15.0; the minimum macOS rises from 12.0 to 13.0, because Flutter
+  builds the native libraries of the app's packages (SQLite among them) for macOS 13 only, so the
+  app could not open its database on macOS 12. CI now checks every binary of the iOS and macOS
+  builds against these minimums and runs the phone tests on iOS 18.5, the oldest simulator a
+  hosted runner runs.
