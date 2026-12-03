@@ -125,11 +125,12 @@ defines, `macos/Branding.xcconfig`, `ios/Branding.xcconfig` with the three iOS
 `Branding.entitlements`, `windows/branding.h` and `android/branding.properties`. The tracked
 native files (`macos/Runner/Configs/Branding.xcconfig`, `ios/Runner/Configs/Branding.xcconfig`,
 the `Branding.entitlements` of `ios/Runner`, `ios/NotificationService` and `ios/ShareExtension`,
-`windows/runner/branding.h`, `android/branding.properties`) keep the neutral defaults, and the
-builds take the generated files first: the tracked xcconfig includes its generated twin with
-`#include?` (the generated iOS one also points `CODE_SIGN_ENTITLEMENTS` of every target at the
-generated entitlements), the Windows runner finds `<branding.h>` in `build/branding/windows`
-first, and Gradle reads the generated properties (or the file of the Gradle property
+`windows/runner/branding_default/branding.h`, `android/branding.properties`) keep the neutral
+defaults, and the builds take the generated files first: the tracked xcconfig includes its
+generated twin with `#include?` (the generated iOS one also points `CODE_SIGN_ENTITLEMENTS` of
+every target at the generated entitlements), the Windows runner finds `<branding.h>` in
+`build/branding/windows` first (the default lies in a folder of its own because the resource
+compiler searches the folder of `Runner.rc` before its include path), and Gradle reads the generated properties (or the file of the Gradle property
 `brandingProperties`). A build with the branding of an instance therefore leaves `git status`
 clean. `--check` fails when a tracked default differs from `branding.example.yaml`, and
 `--defaults` writes them from it (and from no other file).

@@ -33,11 +33,13 @@
 /// The native builds take these files when they exist: the tracked `Branding.xcconfig` of iOS and
 /// macOS includes its generated twin with `#include?` (and the generated iOS one points
 /// `CODE_SIGN_ENTITLEMENTS` at the generated entitlements), `windows/runner/CMakeLists.txt` puts
-/// `build/branding/windows` first on the include path of `<branding.h>`, and
+/// `build/branding/windows` first on the include path of `<branding.h>` (and the tracked default
+/// in `windows/runner/branding_default/` after it, never next to `Runner.rc`, whose folder the
+/// resource compiler searches first; docs/decisions.d/BRANDING-WIN-RC.md), and
 /// `android/app/build.gradle.kts` reads the generated properties (or the file of the Gradle
 /// property `brandingProperties`). Without them a build has the neutral defaults that stay
 /// tracked (`macos/Runner/Configs/Branding.xcconfig`, `ios/Runner/Configs/Branding.xcconfig`, the
-/// three `Branding.entitlements` of `ios/`, `windows/runner/branding.h`,
+/// three `Branding.entitlements` of `ios/`, `windows/runner/branding_default/branding.h`,
 /// `android/branding.properties`). With `--check` it writes nothing and exits with 1 when a
 /// tracked default differs from what branding.example.yaml gives; `--defaults` writes the tracked
 /// defaults from branding.example.yaml (and from no other file).
@@ -411,7 +413,7 @@ final class Branding {
     'ios/ShareExtension/Branding.entitlements': iosExtensionEntitlements(
       tracked: true,
     ),
-    'windows/runner/branding.h': windowsHeader(tracked: true),
+    'windows/runner/branding_default/branding.h': windowsHeader(tracked: true),
     'android/branding.properties': androidProperties(tracked: true),
   };
 }
