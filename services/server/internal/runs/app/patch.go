@@ -244,15 +244,15 @@ func (s *runLifecycle) patchSteps(ctx context.Context, runID ids.ID, ops []patch
 	var named []ids.ID
 	adds := 0
 	for _, o := range ops {
-		switch o.Target {
-		case patch.TargetStep:
+		if o.Target == patch.TargetStepMember {
+			named = append(named, o.ID)
+		}
+		if o.Target == patch.TargetStep {
 			adds++
 			named = append(named, o.ID)
 			if in, ok := o.Value.(patch.StepInput); ok && !in.ParentStepID.IsZero() {
 				named = append(named, in.ParentStepID)
 			}
-		case patch.TargetStepMember:
-			named = append(named, o.ID)
 		}
 	}
 	slices.SortFunc(named, func(x, y ids.ID) int { return bytes.Compare(x[:], y[:]) })
