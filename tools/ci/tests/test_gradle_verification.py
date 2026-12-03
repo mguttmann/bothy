@@ -75,7 +75,7 @@ def test_every_locked_package_has_a_checksum(lock: str) -> None:
 
 
 def test_the_ci_step_resolves_both_lock_files() -> None:
-    """tools/android_locks.sh runs the release configurations without and with Firebase."""
+    """apps/client/tool/android_locks.sh resolves the release configurations twice."""
     script = (REPO / "apps" / "client" / "tool" / "android_locks.sh").read_text(encoding="utf-8")
     lines = script.splitlines()
     runs = [i for i, line in enumerate(lines) if line.startswith("./gradlew ")]
@@ -88,3 +88,17 @@ def test_the_ci_step_resolves_both_lock_files() -> None:
     assert runs[0] < fixture < runs[1]
     workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "run: sh apps/client/tool/android_locks.sh" in workflow
+
+
+def test_the_release_lint_and_the_linux_aapt2_have_checksums() -> None:
+    """Artifacts outside the locked configurations that the CI builds fetch (review of V3-83).
+
+    A release build runs `lintVitalAnalyzeRelease`, whose lint artifacts come from a detached
+    configuration that no lock file names, and the Linux CI jobs fetch the Linux `aapt2`.
+    """
+    names = {
+        artifact.get("name", "")
+        for artifact in _root().iterfind("v:components/v:component/v:artifact", NS)
+    }
+    assert any(n.startswith("lint-gradle-") and n.endswith(".jar") for n in names)
+    assert any(n.startswith("aapt2-") and n.endswith("-linux.jar") for n in names)

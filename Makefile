@@ -154,7 +154,8 @@ LOCK_NAMES := uv.lock package-lock.json pnpm-lock.yaml pubspec.lock go.mod
 # buildscript-gradle.lockfile). They also list what only the build and its tests resolve, so
 # `osv` and `licenses` read them through tools/ci/advisories.py and tools/ci/dep_licenses.py,
 # which judge the packages that ship (tools/ci/gradle_locks.py).
-# tools/ci/tests/test_lock_file_gates.py holds every tracked lock file to one of the two lists.
+# tools/ci/tests/test_lock_file_gates.py holds every tracked lock file to one of the lists (with
+# SWIFT_LOCKS below).
 GRADLE_LOCKS := '*.lockfile'
 # Those of the Dart members (the Android builds of the apps and plugins), for `licenses`.
 DART_GRADLE_LOCKS := 'apps/*.lockfile' 'packages/*.lockfile'

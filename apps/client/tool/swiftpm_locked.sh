@@ -8,7 +8,7 @@
 #                          and resolves the workspace with -disableAutomaticPackageResolution, so
 #                          a remote package without a pin, or a pin the manifests do not accept,
 #                          fails before any build;
-#   unchanged <ios|macos>  fails when a build of the run rewrote the tracked file.
+#   unchanged <ios|macos>  fails when a build of the run changed the pins of the tracked file.
 # platform-tests.json runs `resolve` first and `unchanged` last in its macos, ios and ios-minimum
 # lists. After a change of a plugin that names a remote Swift package, write the file again on a
 # Mac: `flutter build ios --config-only --simulator --debug` (or `flutter build macos
@@ -82,11 +82,27 @@ PY
   echo "client swiftpm $platform: resolved from $lock"
   ;;
 unchanged)
-  if ! git diff --exit-code -- "$lock"; then
-    echo "client swiftpm $platform: the run rewrote $lock; resolve it again and commit it" >&2
-    exit 1
-  fi
-  echo "client swiftpm $platform: $lock unchanged"
+  # The pins count, not the layout: another Xcode may write the same pins in a newer file format.
+  mkdir -p build
+  git show "HEAD:apps/client/$lock" >"build/swiftpm-tracked-$platform.json"
+  python3 - "build/swiftpm-tracked-$platform.json" "$lock" <<'PY'
+import json
+import sys
+
+
+def pins(path):
+    with open(path, encoding="utf-8") as fh:
+        return sorted(
+            (p["identity"], p["location"], p["state"].get("revision"), p["state"].get("version"))
+            for p in json.load(fh)["pins"]
+        )
+
+
+tracked, current = sys.argv[1], sys.argv[2]
+if pins(tracked) != pins(current):
+    sys.exit(f"client swiftpm: the run changed the pins of {current}; resolve it again and commit it")
+PY
+  echo "client swiftpm $platform: the pins of $lock are unchanged"
   ;;
 *)
   echo "usage: tool/swiftpm_locked.sh resolve|unchanged ios|macos" >&2

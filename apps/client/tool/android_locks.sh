@@ -23,8 +23,8 @@ cd android
 ./gradlew --no-daemon --console=plain :app:resolveReleaseLocks
 # The fake configuration names the branding's application ID, as tool/run_android_tests.sh does.
 app_id=$(sed -n 's/^applicationId=//p' branding.properties)
+trap 'rm -f app/google-services.json' EXIT
 sed "s/\"package_name\": \"com.example.chat\"/\"package_name\": \"$app_id\"/" \
   fixtures/google-services.json >app/google-services.json
-trap 'rm -f app/google-services.json' EXIT
 ./gradlew --no-daemon --console=plain :app:resolveReleaseLocks
 echo "client android locks: both lock files match the release configurations"

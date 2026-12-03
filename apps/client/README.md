@@ -362,7 +362,10 @@ in `android/`, once without and once with `app/google-services.json` (copy
 `android/fixtures/google-services.json` there and remove it afterwards). The run also writes
 `android/settings-gradle.lockfile` (the Gradle plugins of the settings classpath) and the sha256
 of every downloaded artifact into `android/gradle/verification-metadata.xml`, which the build
-checks every artifact against (plan row V3-83, docs/decisions.d/V3-NATIVE-LOCKS.md); a run on
+checks every artifact against (plan row V3-83, docs/decisions.d/V3-NATIVE-LOCKS.md). The
+artifacts the release lint and the unit tests fetch outside the locked configurations need
+`./gradlew --write-verification-metadata sha256 :app:lintVitalAnalyzeRelease :app:testDebugUnitTest`
+after `flutter build apk --release --config-only`. A run on
 macOS records the macOS artifact of `aapt2` only, so add the Linux one of the same version by
 hand (the ruling names how). `tool/android_locks.sh` resolves the release configurations against
 both lock files, as the CI job `test (apps)` does. The run also rewrites
