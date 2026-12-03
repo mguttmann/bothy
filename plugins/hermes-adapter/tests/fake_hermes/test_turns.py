@@ -387,20 +387,28 @@ async def test_session_title_and_bind_check_read_the_pinned_store(world: HermesW
 _OLD_MODULE_NAMES = """
 import json, sys, types
 
-# A Hermes before the module moves of main 68a579f098e5: the new modules are missing, the old
-# ones carry the names. The process registry of the pinned Hermes imports the new delegation
-# module itself, so it is loaded first; a None entry in sys.modules then fails the import.
+# A Hermes before the module moves of main 68a579f098e5 and 2a99d9c5d743: the new modules are
+# missing, the old ones carry the names. The process registry of the pinned Hermes imports the
+# new delegation module itself, so it is loaded first; a None entry in sys.modules then fails
+# the import.
 import tools.process_registry
-for name in ("agent.subagents.background", "speech.transcription.transcriber"):
+for name in (
+    "agent.subagents.background",
+    "speech.transcription.transcriber",
+    "agent.hook_output_spill",
+):
     sys.modules[name] = None
 delegation = types.ModuleType("tools.async_delegation")
 transcription = types.ModuleType("tools.transcription_tools")
+spill = types.ModuleType("tools.hook_output_spill")
+spill.get_spill_config = lambda: {}
 for name in ("get_durable_delegation", "interrupt_for_session", "list_async_delegations"):
     setattr(delegation, name, lambda *args, _name=name, **kwargs: _name)
 for name in ("_get_provider", "_load_stt_config", "is_stt_enabled"):
     setattr(transcription, name, lambda *args, _name=name, **kwargs: _name)
 sys.modules["tools.async_delegation"] = delegation
 sys.modules["tools.transcription_tools"] = transcription
+sys.modules["tools.hook_output_spill"] = spill
 import bothy_hermes_adapter.platform as module
 print(json.dumps({
     "delegation": module.list_async_delegations is delegation.list_async_delegations
@@ -409,15 +417,17 @@ print(json.dumps({
     "transcription": module.is_stt_enabled is transcription.is_stt_enabled
     and module._get_provider is transcription._get_provider
     and module._load_stt_config is transcription._load_stt_config,
+    "spill": module.hermes_config.get_spill_config is spill.get_spill_config,
 }))
 """
 
 
 async def test_platform_binds_the_old_module_names_of_an_older_hermes(world: HermesWorld) -> None:
-    """The platform imports the delegation units and speech-to-text under their old names
-    (``tools.async_delegation``, ``tools.transcription_tools``) on a Hermes before the module
-    moves of main 68a579f098e5, which has no ``agent.subagents.background`` and no
-    ``speech.transcription.transcriber``."""
+    """The platform imports the delegation units, speech-to-text and the hook spill limit under
+    their old names (``tools.async_delegation``, ``tools.transcription_tools``,
+    ``tools.hook_output_spill``) on a Hermes before the module moves of main 68a579f098e5 and
+    2a99d9c5d743, which has no ``agent.subagents.background``, no
+    ``speech.transcription.transcriber`` and no ``agent.hook_output_spill``."""
     import asyncio
     import json
     import subprocess
@@ -436,4 +446,5 @@ async def test_platform_binds_the_old_module_names_of_an_older_hermes(world: Her
     assert json.loads(done.stdout.strip().splitlines()[-1]) == {
         "delegation": True,
         "transcription": True,
+        "spill": True,
     }

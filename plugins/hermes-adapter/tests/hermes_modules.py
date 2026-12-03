@@ -14,7 +14,9 @@ HERMES_TOP_LEVEL: Final = frozenset(
     [
         "acp_adapter",
         "agent",
+        "approval",
         "batch_runner",
+        "bots",
         "browser",
         "cli",
         "cron",
@@ -56,6 +58,7 @@ HERMES_TOP_LEVEL: Final = frozenset(
         "storage_errors",
         "storage_limits",
         "storage_user_copy",
+        "terminal_backends",
         "tools",
         "toolset_distributions",
         "toolsets",
