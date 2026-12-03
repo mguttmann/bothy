@@ -21,8 +21,11 @@ fi
 flutter build apk --debug --config-only
 cd android
 ./gradlew --no-daemon --console=plain :app:resolveReleaseLocks
-# The fake configuration names the branding's application ID, as tool/run_android_tests.sh does.
-app_id=$(sed -n 's/^applicationId=//p' branding.properties)
+# The fake configuration names the branding's application ID, as tool/run_android_tests.sh does:
+# the generated file of tool/branding_defines.dart first, else the tracked default.
+props=../build/branding/android/branding.properties
+[ -f "$props" ] || props=branding.properties
+app_id=$(sed -n 's/^applicationId=//p' "$props")
 trap 'rm -f app/google-services.json' EXIT
 sed "s/\"package_name\": \"com.example.chat\"/\"package_name\": \"$app_id\"/" \
   fixtures/google-services.json >app/google-services.json
