@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The Android app (brief M5-03 Design note 1; docs/decisions.d/M5-03.md D-M5-03-1, D-M5-03-2).
-// The application ID, the label, the URL scheme and the App Links host come from
-// ../branding.properties, which tool/branding_defines.dart writes from the build branding
-// (neutral example.com values in the checked-in file).
+// The application ID, the label, the URL scheme and the App Links host come from the build
+// branding: the file the Gradle property `brandingProperties` names, else
+// ../../build/branding/android/branding.properties, which tool/branding_defines.dart writes
+// (ignored by git), else the neutral example.com defaults of the tracked ../branding.properties
+// (V3-87).
 //
 // Push (brief M5-05; docs/decisions.d/M5-05.md D-M5-05-5, ADR 0072): only a build whose
 // configuration provides app/google-services.json (the Firebase project of the instance, never
@@ -100,13 +102,18 @@ fun uploadValue(key: String): String =
     findProperty(key)?.toString()?.takeIf { it.isNotEmpty() }
         ?: throw GradleException("uploadStoreFile is set, so $key must be set too")
 
+val brandingFile: File =
+    findProperty("brandingProperties")?.toString()?.takeIf { it.isNotEmpty() }?.let { file(it) }
+        ?: rootProject.file("../build/branding/android/branding.properties").takeIf { it.isFile }
+        ?: rootProject.file("branding.properties")
+
 val branding =
     Properties().apply {
-        rootProject.file("branding.properties").inputStream().use { load(it) }
+        brandingFile.inputStream().use { load(it) }
     }
 
 fun brandingValue(key: String): String =
-    requireNotNull(branding.getProperty(key)) { "branding.properties lacks $key" }
+    requireNotNull(branding.getProperty(key)) { "$brandingFile lacks $key" }
 
 val appLinksHost = brandingValue("appLinksHost")
 

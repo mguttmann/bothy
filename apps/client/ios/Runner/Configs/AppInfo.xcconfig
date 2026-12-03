@@ -2,8 +2,9 @@
 // Application-level settings of the Runner target on iOS.
 //
 // Display name, bundle identifier, URL scheme and signing team come from the build branding:
-// Branding.xcconfig and Branding.entitlements are written by `dart run tool/branding_defines.dart`
-// from branding.example.yaml (or the branding.yaml of an instance), the same file the Dart side
-// reads through --dart-define-from-file (docs/DECISIONS.md D-M4-18-7, docs/decisions.d/M5-02.md
+// Branding.xcconfig holds the neutral defaults and includes build/branding/ios/Branding.xcconfig,
+// which `dart run tool/branding_defines.dart` writes with the Branding.entitlements of each target
+// from branding.example.yaml (or the branding.yaml of an instance, V3-87), the same file the Dart
+// side reads through --dart-define-from-file (docs/DECISIONS.md D-M4-18-7, docs/decisions.d/M5-02.md
 // D-M5-02-2). The project file refers to these values; it holds no name of its own.
 #include "Branding.xcconfig"

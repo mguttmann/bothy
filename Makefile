@@ -180,7 +180,7 @@ TOOLS_SOURCE_TESTS := ci/tests/test_product_name_places.py docs/tests/test_confi
   ci/tests/test_integration_tests_run.py
 
 .PHONY: help bootstrap bootstrap-ci check gates fmt fmt-check lint typecheck test coverage \
-        sonar sonar-scan sonar-up sonar-down sonar-config sonar-config-check sonar-main-branch sonar-visibility sonar-new-code semgrep trivy osv gitleaks \
+        sonar sonar-scan sonar-up sonar-down sonar-config sonar-config-check sonar-main-branch sonar-visibility sonar-new-code semgrep trivy osv discontinued gitleaks \
         gitleaks-staged denylist denylist-history licenses docs adr-index config-reference config-doc-check app-config event-catalog contract-documents apple-strings catalog catalog-check linkcheck \
         trivy-image portability portability-trial load-capacity console-e2e console-web-test alert-e2e adapters-e2e computer-e2e runner-real-cli linkcheck-external diagrams tokens api-lint api-checks api-breaking api-tables api-clients \
         runners-check release-pins install-options tofu-check tofu-vm-test templates-check commitlint fragments-check changelog-preview \
@@ -866,6 +866,12 @@ osv: ## Known vulnerabilities: every lock file (OSV-Scanner), Go call graphs (go
 	  $(UVRUN) python tools/ci/advisories.py --osv-scanner "$$osv" "$${args[@]}" || exit 1; fi
 	@if [ -n "$${OSV_BASE:-}" ]; then :; elif [ -z "$(GO_ON)" ]; then $(call skip,govulncheck,no Go module selected); \
 	else for m in $(GO_MODS); do (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...) || exit 1; done; fi
+
+discontinued: ## Abandoned packages: lock entries pub.dev marks discontinued or npm deprecated (needs the network; daily in advisories.yml)
+	@# Not part of `make check`: it asks pub.dev and the npm registry about every package of the
+	@# tracked pubspec.lock and package-lock.json files (tools/ci/discontinued.py, issue #752).
+	@# quality/discontinued-allowed.txt names the ones that stay, each with its reason.
+	$(UVRUN) python tools/ci/discontinued.py
 
 licenses: ## License gate: LICENSE text, SPDX headers, dependency licenses of shipped components
 	$(UVRUN) python tools/ci/license_check.py

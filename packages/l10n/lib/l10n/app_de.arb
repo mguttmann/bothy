@@ -3323,5 +3323,6 @@
   "settingsAboutDiagnostics": "Diagnose",
   "settingsAboutDiagnosticsHint": "Eine Aufzeichnung der Fehler auf diesem Gerät, ohne Nachrichtentexte, Namen oder Adressen. Nichts wird gesendet.",
   "settingsAboutCopyDiagnostics": "Diagnose kopieren",
-  "settingsAboutDiagnosticsCopied": "Diagnose kopiert"
+  "settingsAboutDiagnosticsCopied": "Diagnose kopiert",
+  "settingsAboutBuildCommit": "Build-Commit"
 }

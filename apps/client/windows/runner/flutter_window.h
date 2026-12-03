@@ -12,12 +12,14 @@
 #include <string>
 #include <vector>
 
+#include "desktop_shell.h"
 #include "win32_window.h"
 
 // A window that hosts a Flutter view, forwards deep links to Dart over the channel
 // `bothy/deep_links` (deep_link.h) and serves the clipboard of block copies over the channel
-// `bothy/clipboard` (rich_clipboard.h) and passkeys over Windows Hello over the channel
-// `bothy/webauthn` (webauthn_bridge.h).
+// `bothy/clipboard` (rich_clipboard.h), passkeys over Windows Hello over the channel
+// `bothy/webauthn` (webauthn_bridge.h) and the window in the notification area over the
+// channels `bothy/desktop_window` and `bothy/tray` (desktop_shell.h).
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|; |link| is the deep
@@ -49,6 +51,9 @@ class FlutterWindow : public Win32Window {
 
   // The channel of passkeys over Windows Hello.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> webauthn_;
+
+  // The window and its icon in the notification area.
+  std::unique_ptr<DesktopShell> desktop_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

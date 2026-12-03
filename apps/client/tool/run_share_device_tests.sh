@@ -69,7 +69,10 @@ android)
     exit 0
   fi
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/share-samples.XXXXXX")
-  app_id=$(sed -n 's/^applicationId=//p' android/branding.properties)
+  # The branding of the build: the generated file of tool/branding_defines.dart, else the default.
+  props=build/branding/android/branding.properties
+  [ -f "$props" ] || props=android/branding.properties
+  app_id=$(sed -n 's/^applicationId=//p' "$props")
   trap 'rm -rf "$tmp"; for f in share-sample.jpg share-sample.txt share-sample.pdf share-sample.bin; do adb -s "$serial" shell rm -f "/sdcard/Download/$f"; done; adb -s "$serial" uninstall "$app_id" >/dev/null 2>&1; adb -s "$serial" uninstall "$app_id.test" >/dev/null 2>&1; true' EXIT
   printf 'Share sample text\n' >"$tmp/share-sample.txt"
   printf 'not a known type\n' >"$tmp/share-sample.bin"

@@ -20071,6 +20071,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Diagnostics copied'**
   String get settingsAboutDiagnosticsCopied;
+
+  /// Label of the commit this build was made from (shown only when the build carries one).
+  ///
+  /// In en, this message translates to:
+  /// **'Build commit'**
+  String get settingsAboutBuildCommit;
 }
 
 class _AppLocalizationsDelegate

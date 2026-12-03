@@ -63,7 +63,14 @@ void main() {
       'default_server: https://team.example.com\n',
     );
     final out = StringBuffer();
-    expect(tool.run(['--input', 'b.yaml'], appDir: dir, out: out), 0);
+    expect(
+      tool.run(
+        ['--input', 'b.yaml', '--commit', '0123456789abcdef0123'],
+        appDir: dir,
+        out: out,
+      ),
+      0,
+    );
     final defines = jsonDecode(
       File('${dir.path}/build/branding/dart_defines.json').readAsStringSync(),
     ) as Map<String, Object?>;
@@ -75,28 +82,49 @@ void main() {
       'BRANDING_ASSOCIATED_DOMAIN': '',
       'BRANDING_APPLICATION_ID': 'com.example.team',
       'BRANDING_UPDATE_URL': '',
+      // V3-88: the commit of the build.
+      'BRANDING_BUILD_COMMIT': '0123456789abcdef0123',
     });
     expect(
-      File('${dir.path}/macos/Runner/Configs/Branding.xcconfig')
+      tool.run(
+        ['--input', 'b.yaml', '--commit', 'main'],
+        appDir: dir,
+        out: out,
+      ),
+      1,
+      reason: 'a branch name is no commit ID',
+    );
+    expect(
+      File('${dir.path}/build/branding/macos/Branding.xcconfig')
           .readAsStringSync(),
       contains('BRANDING_URL_SCHEME = team-chat'),
     );
     expect(
-      File('${dir.path}/windows/runner/branding.h').readAsStringSync(),
+      File('${dir.path}/build/branding/windows/branding.h').readAsStringSync(),
       allOf(
         contains('#define BRANDING_APP_NAME_W L"Team Chat"'),
         contains('#define BRANDING_APP_NAME "Team Chat"'),
       ),
     );
+    // V3-87: nothing outside build/branding/ is written for a branding of its own.
+    expect(
+      dir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((f) => f.path.substring(dir.path.length + 1))
+          .where((p) => !p.startsWith('build/branding/')),
+      ['b.yaml'],
+    );
+    // --check and --defaults hold the tracked defaults of branding.example.yaml only.
     expect(
       tool.run(['--input', 'b.yaml', '--check'], appDir: dir, out: out),
-      0,
+      2,
     );
-    File('${dir.path}/windows/runner/branding.h').writeAsStringSync('x');
     expect(
-      tool.run(['--input', 'b.yaml', '--check'], appDir: dir, out: out),
-      1,
+      tool.run(['--input', 'b.yaml', '--defaults'], appDir: dir, out: out),
+      2,
     );
+    expect(tool.run(['--check', '--defaults'], appDir: dir, out: out), 2);
     expect(tool.run(['--bogus'], appDir: dir, out: out), 2);
   });
 
@@ -107,7 +135,7 @@ void main() {
       // line names the license as the macOS runner does.
       final rc = File('${app.path}/windows/runner/Runner.rc')
           .readAsStringSync();
-      expect(rc, contains('#include "branding.h"'));
+      expect(rc, contains('#include <branding.h>'));
       expect(rc, isNot(contains('com.example')));
       expect(rc, isNot(contains('All rights reserved')));
       for (final key in ['CompanyName', 'FileDescription', 'ProductName']) {
@@ -138,14 +166,15 @@ void main() {
     File('${dir.path}/plain.yaml').writeAsStringSync(base);
     final out = StringBuffer();
     expect(tool.run(['--input', 'b.yaml'], appDir: dir, out: out), 0);
-    final xcconfig = File('${dir.path}/ios/Runner/Configs/Branding.xcconfig')
+    final xcconfig = File('${dir.path}/build/branding/ios/Branding.xcconfig')
         .readAsStringSync();
     expect(xcconfig, contains('BRANDING_APP_NAME = Team Chat'));
     expect(xcconfig, contains('BRANDING_BUNDLE_ID = com.example.team'));
     expect(xcconfig, contains('BRANDING_URL_SCHEME = team-chat'));
     expect(xcconfig, contains('BRANDING_DEVELOPMENT_TEAM = ABCDE12345'));
-    final entitlements = File('${dir.path}/ios/Runner/Branding.entitlements')
-        .readAsStringSync();
+    final entitlements = File(
+      '${dir.path}/build/branding/ios/Runner/Branding.entitlements',
+    ).readAsStringSync();
     expect(entitlements, contains('com.apple.developer.associated-domains'));
     expect(
       entitlements,
@@ -163,7 +192,7 @@ void main() {
       'ios/NotificationService/Branding.entitlements',
       'ios/ShareExtension/Branding.entitlements',
     ]) {
-      final text = File('${dir.path}/$file').readAsStringSync();
+      final text = File('${dir.path}/build/branding/$file').readAsStringSync();
       expect(text, contains('<string>group.com.example.team</string>'));
       expect(
         text,
@@ -175,6 +204,20 @@ void main() {
     // simulator, so it never needs the simulator groups.
     expect(xcconfig, contains('CLIENTKIT_ENTITLEMENTS = Branding\n'));
     expect(xcconfig, isNot(contains('CLIENTKIT_SIMULATOR')));
+    // V3-87: the conditions of the tracked default never reach a signed build.
+    expect(
+      xcconfig,
+      allOf(
+        contains(
+          'CLIENTKIT_APP_GROUP[sdk=iphonesimulator*] = group.com.example.team\n',
+        ),
+        contains(
+          'CLIENTKIT_KEYCHAIN_GROUP[sdk=iphonesimulator*] = '
+          'ABCDE12345.com.example.team.shared\n',
+        ),
+        contains('CLIENTKIT_ENTITLEMENTS[sdk=iphonesimulator*] = Branding\n'),
+      ),
+    );
     expect(
       entitlements,
       contains('<string>ABCDE12345.com.example.team</string>'),
@@ -189,17 +232,18 @@ void main() {
     // (15 8; D-M5-02-5); without a team the build is unsigned.
     expect(tool.run(['--input', 'plain.yaml'], appDir: dir, out: out), 0);
     expect(
-      File('${dir.path}/ios/Runner/Branding.entitlements').readAsStringSync(),
+      File('${dir.path}/build/branding/ios/Runner/Branding.entitlements')
+          .readAsStringSync(),
       isNot(contains('associated-domains')),
     );
     expect(
-      File('${dir.path}/ios/Runner/Configs/Branding.xcconfig')
+      File('${dir.path}/build/branding/ios/Branding.xcconfig')
           .readAsStringSync(),
       contains('BRANDING_DEVELOPMENT_TEAM =\n'),
     );
     // Without a team there is no App Group, no keychain group and no push.
     expect(
-      File('${dir.path}/ios/Runner/Configs/Branding.xcconfig')
+      File('${dir.path}/build/branding/ios/Branding.xcconfig')
           .readAsStringSync(),
       allOf(
         contains('CLIENTKIT_APP_GROUP =\n'),
@@ -211,7 +255,7 @@ void main() {
       'ios/ShareExtension/Branding.entitlements',
     ]) {
       expect(
-        File('${dir.path}/$file').readAsStringSync(),
+        File('${dir.path}/build/branding/$file').readAsStringSync(),
         allOf(
           isNot(contains('application-groups')),
           isNot(contains('aps-environment')),
@@ -221,7 +265,7 @@ void main() {
     // M5-06: an unsigned simulator build gets the groups only when the share device tests ask
     // for them with CLIENTKIT_SIMULATOR_GROUPS=YES in the environment; the simulator checks no
     // signature, a device build stays without groups.
-    final unsigned = File('${dir.path}/ios/Runner/Configs/Branding.xcconfig')
+    final unsigned = File('${dir.path}/build/branding/ios/Branding.xcconfig')
         .readAsStringSync();
     for (final line in [
       'CLIENTKIT_ENTITLEMENTS = Branding\n',
@@ -244,15 +288,6 @@ void main() {
     ]) {
       expect(unsigned, contains(line));
     }
-    expect(
-      tool.run(['--input', 'plain.yaml', '--check'], appDir: dir, out: out),
-      0,
-    );
-    expect(
-      tool.run(['--input', 'b.yaml', '--check'], appDir: dir, out: out),
-      1,
-      reason: 'the iOS files of the other branding differ',
-    );
   });
 
   test('the Android build gets application ID, name, scheme and App Links host', () async {
@@ -267,7 +302,8 @@ void main() {
     final out = StringBuffer();
     expect(tool.run(['--input', 'b.yaml'], appDir: dir, out: out), 0);
     String properties() =>
-        File('${dir.path}/android/branding.properties').readAsStringSync();
+        File('${dir.path}/build/branding/android/branding.properties')
+            .readAsStringSync();
     expect(properties(), contains('applicationId=com.example.teamchat\n'));
     expect(properties(), contains('appName=Team Chat\n'));
     expect(properties(), contains('urlScheme=team-chat\n'));
@@ -281,11 +317,6 @@ void main() {
     // Without a public domain the build has no App Links (D-M5-03-2).
     expect(tool.run(['--input', 'plain.yaml'], appDir: dir, out: out), 0);
     expect(properties(), contains('appLinksHost=\n'));
-    expect(
-      tool.run(['--input', 'b.yaml', '--check'], appDir: dir, out: out),
-      1,
-      reason: 'the Android file of the other branding differs',
-    );
   });
 
   test('the update path of a release reaches the defines (M7-13)', () {
@@ -373,4 +404,213 @@ void main() {
     );
     expect(reason('${ok}application_id: com.example.ab\n'), isNull);
   });
+
+  test(
+    'a build with the branding of an instance leaves git status clean',
+    () async {
+      // V3-87 (#1272): a copy of the app's tracked native files in a repository of its own with
+      // the ignore rules of this repository; the tool runs with an instance branding.
+      final dir = await Directory.systemTemp.createTemp('branding');
+      addTearDown(() => dir.delete(recursive: true));
+      final copy = Directory('${dir.path}/apps/client')
+        ..createSync(recursive: true);
+      final example = tool.Branding.parse(
+        File('${app.path}/$exampleFile').readAsStringSync(),
+      );
+      for (final path in [exampleFile, ...example.trackedFiles().keys]) {
+        File('${copy.path}/$path')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(File('${app.path}/$path').readAsBytesSync());
+      }
+      File('${dir.path}/.gitignore').writeAsBytesSync(
+        File('${app.path}/../../.gitignore').readAsBytesSync(),
+      );
+      File('${copy.path}/instance.yaml').writeAsStringSync(
+        'app_name: Team Chat\nurl_scheme: team-chat\nbundle_id: com.example.team\n'
+        'default_server: https://team.example.com\n'
+        'associated_domain: team.example.com\ndevelopment_team: ABCDE12345\n',
+      );
+      String git(List<String> args) {
+        final r = Process.runSync('git', [
+          '-c',
+          'user.name=Alex',
+          '-c',
+          'user.email=alex@example.com',
+          ...args,
+        ], workingDirectory: dir.path);
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+        return r.stdout as String;
+      }
+
+      git(['init', '-q']);
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'tracked']);
+      final out = StringBuffer();
+      expect(
+        tool.run(['--input', 'instance.yaml'], appDir: copy, out: out),
+        0,
+        reason: '$out',
+      );
+      expect(git(['status', '--porcelain', '--untracked-files=all']), isEmpty);
+      // V3-88: without --commit the defines carry the commit checked out.
+      expect(
+        (jsonDecode(
+          File('${copy.path}/build/branding/dart_defines.json')
+              .readAsStringSync(),
+        ) as Map)['BRANDING_BUILD_COMMIT'],
+        git(['rev-parse', 'HEAD']).trim(),
+      );
+      expect(
+        File('${copy.path}/build/branding/ios/Branding.xcconfig')
+            .readAsStringSync(),
+        contains('BRANDING_DEVELOPMENT_TEAM = ABCDE12345'),
+      );
+      expect(
+        tool.run(['--check'], appDir: copy, out: out),
+        0,
+        reason: '$out',
+      );
+    },
+  );
+
+  test('the generated iOS xcconfig sets every setting of the tracked default again', () {
+    // The tracked default includes the generated file last; a setting the generated file left
+    // out (a simulator condition, for example) would keep the neutral value.
+    Set<String> keys(String xcconfig) => {
+      for (final line in xcconfig.split('\n'))
+        if (line.contains(' =') && !line.startsWith('//'))
+          line.substring(0, line.indexOf(' =')),
+    };
+    final tracked = keys(
+      tool.Branding.parse(File('${app.path}/$exampleFile').readAsStringSync())
+          .iosXcconfig(tracked: true),
+    );
+    const base =
+        'app_name: A\nurl_scheme: a-b\nbundle_id: com.example.a\n'
+        'default_server: https://a.example.com\n';
+    for (final yaml in [base, '${base}development_team: ABCDE12345\n']) {
+      final generated = keys(tool.Branding.parse(yaml).iosXcconfig());
+      expect(
+        generated.containsAll(tracked.difference(_unsignedOnly)),
+        isTrue,
+        reason: '${tracked.difference(generated)}',
+      );
+      expect(generated, contains('CLIENTKIT_ENTITLEMENTS_DIR_Branding'));
+    }
+  });
+
+  test('every reader of the native branding takes build/branding/ first', () {
+    // V3-87: a script or release step that read only a tracked default would see the neutral
+    // values in a build with the branding of an instance. Each file that names a native branding
+    // file also names the folder (a line-level check is the business of each reader's own test,
+    // as tools/distribution/tests/test_ios.py for the release entitlements).
+    final readers = [
+      for (final dir in [
+        '${app.path}/tool',
+        '${app.path}/../../tools/distribution',
+      ])
+        for (final f in Directory(dir).listSync().whereType<File>())
+          if (f.path.endsWith('.sh') || f.path.endsWith('.py')) f,
+    ];
+    final names = RegExp(
+      r'branding\.properties|Branding\.xcconfig|Branding\.entitlements|branding\.h\b',
+    );
+    var checked = 0;
+    for (final f in readers) {
+      final text = f.readAsStringSync();
+      if (!names.hasMatch(text)) continue;
+      checked++;
+      expect(text, contains('build/branding'), reason: f.path);
+    }
+    expect(checked, greaterThan(4));
+  });
+
+  test(
+    'the native builds take build/branding/ before the tracked defaults',
+    () {
+      final b = tool.Branding.parse(
+        File('${app.path}/$exampleFile').readAsStringSync(),
+      );
+      String read(String path) => File('${app.path}/$path').readAsStringSync();
+      // xcconfig: `#include?` is relative to the including file.
+      for (final (tracked, generated) in [
+        ('macos/Runner/Configs/Branding.xcconfig', 'macos/Branding.xcconfig'),
+        ('ios/Runner/Configs/Branding.xcconfig', 'ios/Branding.xcconfig'),
+      ]) {
+        final include = RegExp(
+          r'^#include\? "([^"]+)"$',
+          multiLine: true,
+        ).firstMatch(read(tracked))!.group(1)!;
+        expect(
+          Uri.file(tracked).resolve(include).toFilePath(),
+          'build/branding/$generated',
+        );
+        expect(b.generatedFiles(), contains(generated));
+      }
+      // Entitlements: every target signs with the generated file of its folder when the generated
+      // xcconfig names the folder (relative to SRCROOT, the ios folder).
+      final dirLine = RegExp(
+        r'^CLIENTKIT_ENTITLEMENTS_DIR_Branding = \$\(SRCROOT\)/(.+)$',
+        multiLine: true,
+      ).firstMatch(b.iosXcconfig())!.group(1)!;
+      expect(
+        Uri.file('ios/').resolve(dirLine).toFilePath(),
+        'build/branding/ios/',
+      );
+      const dir = r'$(CLIENTKIT_ENTITLEMENTS_DIR_$(CLIENTKIT_ENTITLEMENTS))';
+      final settings = [
+        ...RegExp(r'CODE_SIGN_ENTITLEMENTS = "?([^";\n]+)')
+            .allMatches(read('ios/Runner.xcodeproj/project.pbxproj')),
+        ...RegExp(r'CODE_SIGN_ENTITLEMENTS = (.+)').allMatches(
+          read('ios/NotificationService/NotificationService.xcconfig') +
+              read('ios/ShareExtension/ShareExtension.xcconfig'),
+        ),
+      ].map((m) => m.group(1)!).toList();
+      expect(settings, hasLength(5));
+      for (final setting in settings) {
+        expect(setting, startsWith(dir));
+        final target = setting
+            .substring(dir.length)
+            .replaceFirst(r'$(CLIENTKIT_ENTITLEMENTS)', 'Branding');
+        expect(b.generatedFiles(), contains('ios/$target'));
+        expect(File('${app.path}/ios/$target').existsSync(), isTrue);
+      }
+      // Windows: the generated folder comes first on the include path of <branding.h>.
+      final cmake = read('windows/runner/CMakeLists.txt');
+      expect(
+        cmake,
+        contains(
+          'target_include_directories(\${BINARY_NAME} BEFORE PRIVATE\n'
+          '  "\${CMAKE_CURRENT_SOURCE_DIR}/../../build/branding/windows")',
+        ),
+      );
+      for (final source in ['main.cpp', 'deep_link.cpp', 'Runner.rc']) {
+        final text = read('windows/runner/$source');
+        expect(text, contains('#include <branding.h>'), reason: source);
+        expect(text, isNot(contains('#include "branding.h"')), reason: source);
+      }
+      // Android: the generated properties before the tracked default.
+      expect(
+        read('android/app/build.gradle.kts'),
+        contains(
+          'rootProject.file("../build/branding/android/branding.properties")',
+        ),
+      );
+    },
+  );
 }
+
+/// The settings of the tracked iOS default that only an unsigned build has.
+const Set<String> _unsignedOnly = {
+  'CLIENTKIT_SIMULATOR_APP_GROUP_YES',
+  'CLIENTKIT_SIMULATOR_KEYCHAIN_GROUP_YES',
+  'CLIENTKIT_SIMULATOR_APP_GROUP_PUSH',
+  'CLIENTKIT_SIMULATOR_KEYCHAIN_GROUP_PUSH',
+  'CLIENTKIT_SIMULATOR_ENTITLEMENTS_',
+  'CLIENTKIT_SIMULATOR_ENTITLEMENTS_NO',
+  'CLIENTKIT_SIMULATOR_ENTITLEMENTS_YES',
+  'CLIENTKIT_SIMULATOR_ENTITLEMENTS_PUSH',
+};
+
+/// The branding of the tracked defaults.
+const String exampleFile = tool.exampleBranding;

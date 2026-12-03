@@ -200,7 +200,7 @@ def build_archive(
     """Build the unsigned archive of `version` for the publisher of `cfg` (step 2).
 
     The entitlements are read from the files the build branding writes
-    (`ios/<target>/Branding.entitlements`) while the tree carries it.
+    (`build/branding/ios/<target>/Branding.entitlements`, V3-87) while they carry it.
 
     Raises:
         StepError: the build fails or does not produce exactly one app.
@@ -211,10 +211,11 @@ def build_archive(
     release_branding.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     shutil.rmtree(ARCHIVE, ignore_errors=True)
     with branded_tree(run, branding, release_branding):
-        entitlements = {"": _plist(CLIENT / "ios" / "Runner" / "Branding.entitlements")}
+        generated = CLIENT / "build" / "branding" / "ios"
+        entitlements = {"": _plist(generated / "Runner" / "Branding.entitlements")}
         for name in EXTENSIONS:
             entitlements[f"PlugIns/{name}.appex"] = _plist(
-                CLIENT / "ios" / name / "Branding.entitlements"
+                generated / name / "Branding.entitlements"
             )
         run(
             [

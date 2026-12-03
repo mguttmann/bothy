@@ -437,6 +437,7 @@ AppPorts productionPorts({
     discovery: ApiDiscoveryClient(
       platform: platform.name,
       appVersion: branding.appVersion,
+      userAgent: branding.userAgent(platform.name),
       log: log.sink('discovery'),
     ),
     dataRoot: getApplicationSupportDirectory,
@@ -469,10 +470,10 @@ AppPorts productionPorts({
             guid: LocalNotificationPresenter.guidFor(branding.bundleId),
             log: log.sink('notifications'),
           ),
-    window: phone ? const NoDesktopWindow() : WindowManagerWindow(),
+    window: phone ? const NoDesktopWindow() : ChannelDesktopWindow(),
     // macOS: the menu bar icon only while a computer session is live (D-CU-07-4).
     tray: Platform.isWindows || Platform.isMacOS
-        ? TrayManagerTray(menuOnClick: Platform.isMacOS)
+        ? ChannelTray(menuOnClick: Platform.isMacOS)
         : const NoTray(),
     startAtLogin: phone
         ? AppPorts._noStartAtLogin
@@ -698,6 +699,8 @@ final class InstanceServices {
       authInterceptors: interceptors,
       connectTimeout: ports.config.httpConnectTimeout,
       receiveTimeout: ports.config.httpReceiveTimeout,
+      // 06 2 "Client identifier" with the build state (V3-88).
+      userAgent: ports.branding.userAgent(ports.platform.name),
     );
     final auth = AuthSession(
       serverUrl: instance.address,
@@ -709,7 +712,8 @@ final class InstanceServices {
       device: DeviceDescription(
         name: ports.deviceName,
         platform: ports.platform.name,
-        appVersion: ports.branding.appVersion,
+        // The device entry shows the build state (V3-88).
+        appVersion: ports.branding.buildVersion,
       ),
       stepUpPrompt: ports.stepUpPrompt,
       buildClient: client,

@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
   The Android app (brief M5-03; docs/decisions.d/M5-03.md). The placeholders come from
-  ../branding.properties through app/build.gradle.kts: the label, the URL scheme of deep links
+  the build branding through app/build.gradle.kts (V3-87): the label, the URL scheme of deep links
   (15 11), the scheme of the OIDC redirect (the application ID, 08 2.2) and the App Links host.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">

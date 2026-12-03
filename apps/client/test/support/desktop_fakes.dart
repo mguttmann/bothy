@@ -54,7 +54,6 @@ class FakeTray implements TrayPort {
 
   @override
   Future<void> show({
-    required String iconAsset,
     required String tooltip,
     required String openLabel,
     required String quitLabel,

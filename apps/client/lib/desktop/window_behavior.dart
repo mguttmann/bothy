@@ -7,11 +7,11 @@ library;
 
 import 'dart:async';
 
-import 'package:window_manager/window_manager.dart';
+import 'package:flutter/services.dart';
 
 import 'tray.dart' show TrayWindow;
 
-/// What the window reports (the events of `window_manager`).
+/// What the window reports (the events of the runner's channel `bothy/desktop_window`).
 enum DesktopWindowEvent {
   /// The person asked to close the window (only reported while closing is prevented).
   close,
@@ -53,7 +53,7 @@ abstract interface class DesktopWindow {
   Future<void> destroy();
 }
 
-/// A window without a platform behind it: tests and hosts without `window_manager`.
+/// A window without a platform behind it: tests and phones.
 final class NoDesktopWindow implements DesktopWindow {
   /// Creates the window.
   const NoDesktopWindow();
@@ -74,71 +74,46 @@ final class NoDesktopWindow implements DesktopWindow {
   Future<void> destroy() async {}
 }
 
-/// [DesktopWindow] over `window_manager` (publisher leanflutter.dev, 15 10.3).
+/// [DesktopWindow] over the runner's channel `bothy/desktop_window` (brief M4-30, 15 10.3; the
+/// Windows runner's `desktop_shell.h`, `DesktopShell` of the macOS runner; V3-APP-BUILD, which
+/// replaced the package window_manager).
 ///
-/// Example: `final window = WindowManagerWindow(); await window.start(preventClose: true);`
-final class WindowManagerWindow with WindowListener implements DesktopWindow {
-  /// Creates the window on [manager] (the plugin's instance by default).
-  WindowManagerWindow({WindowManager? manager})
-    : _manager = manager ?? windowManager;
+/// Example: `final window = ChannelDesktopWindow(); await window.start(preventClose: true);`
+final class ChannelDesktopWindow implements DesktopWindow {
+  /// Creates the window on the channel `bothy/desktop_window`.
+  ChannelDesktopWindow({
+    this._channel = const MethodChannel('bothy/desktop_window'),
+  });
 
-  final WindowManager _manager;
+  final MethodChannel _channel;
   final StreamController<DesktopWindowEvent> _events =
       StreamController<DesktopWindowEvent>.broadcast();
 
   @override
   Future<void> start({required bool preventClose}) async {
-    await _manager.ensureInitialized();
-    _manager.addListener(this);
-    await _manager.setPreventClose(preventClose);
+    _channel.setMethodCallHandler(_onCall);
+    await _channel.invokeMethod<void>('start', {'preventClose': preventClose});
   }
 
   @override
   Stream<DesktopWindowEvent> get events => _events.stream;
 
   @override
-  Future<void> hide() => _manager.hide();
+  Future<void> hide() => _channel.invokeMethod<void>('hide');
 
   @override
-  Future<void> show() async {
-    if (await _manager.isMinimized()) await _manager.restore();
-    await _manager.show();
-    await _manager.focus();
-  }
+  Future<void> show() => _channel.invokeMethod<void>('show');
 
   @override
   Future<void> destroy() async {
-    _manager.removeListener(this);
-    await _manager.destroy();
+    _channel.setMethodCallHandler(null);
+    await _channel.invokeMethod<void>('destroy');
   }
 
-  void _add(DesktopWindowEvent e) {
-    if (!_events.isClosed) _events.add(e);
-  }
-
-  @override
-  void onWindowClose() => _add(DesktopWindowEvent.close);
-
-  @override
-  void onWindowFocus() => _add(DesktopWindowEvent.focus);
-
-  @override
-  void onWindowBlur() => _add(DesktopWindowEvent.blur);
-
-  @override
-  void onWindowMinimize() => _add(DesktopWindowEvent.minimize);
-
-  @override
-  void onWindowRestore() => _add(DesktopWindowEvent.restore);
-
-  @override
-  void onWindowEvent(String eventName) {
-    switch (eventName) {
-      case 'hide':
-        _add(DesktopWindowEvent.hide);
-      case 'show':
-        _add(DesktopWindowEvent.show);
-    }
+  Future<void> _onCall(MethodCall call) async {
+    if (call.method != 'event') return;
+    final event = DesktopWindowEvent.values.asNameMap()[call.arguments];
+    if (event != null && !_events.isClosed) _events.add(event);
   }
 }
 

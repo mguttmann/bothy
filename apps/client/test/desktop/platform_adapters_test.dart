@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The platform adapters of M4-30 over their method channels (brief M4-30 Scope, 15 10.3): the
-// window of `window_manager`, the tray of `tray_manager`, the macOS login item over the runner
-// channel and the fallbacks without a platform part.
+// window and the tray icon over the runner's channels `bothy/desktop_window` and `bothy/tray`
+// (V3-APP-BUILD replaced the packages window_manager and tray_manager with them), the macOS
+// login item over the runner channel and the fallbacks without a platform part.
 
 import 'package:client/desktop/start_at_login.dart';
 import 'package:client/desktop/tray.dart';
 import 'package:client/desktop/window_behavior.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tray_manager/tray_manager.dart';
-import 'package:window_manager/window_manager.dart';
 
 /// Records the calls on [channel] and answers with [answers] by method name.
 List<MethodCall> record(
@@ -36,28 +35,50 @@ List<String> methods(List<MethodCall> calls) => [
   for (final c in calls) c.method,
 ];
 
+/// Sends [method] with [arguments] from the runner to the Dart side of [channel].
+Future<void> fromRunner(
+  String channel,
+  String method, [
+  Object? arguments,
+]) async {
+  const codec = StandardMethodCodec();
+  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .handlePlatformMessage(
+        channel,
+        codec.encodeMethodCall(MethodCall(method, arguments)),
+        (_) {},
+      );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('WindowManagerWindow', () {
+  group('ChannelDesktopWindow', () {
+    const channel = 'bothy/desktop_window';
+
     test('start prevents the close and forwards the window events', () async {
-      final calls = record('window_manager', {'isMinimized': true});
-      final window = WindowManagerWindow(manager: windowManager);
+      final calls = record(channel);
+      final window = ChannelDesktopWindow();
       final events = <DesktopWindowEvent>[];
       final sub = window.events.listen(events.add);
       await window.start(preventClose: true);
-      expect(methods(calls), ['ensureInitialized', 'setPreventClose']);
-      expect(calls.last.arguments, {'isPreventClose': true});
+      expect(methods(calls), ['start']);
+      expect(calls.last.arguments, {'preventClose': true});
 
-      window
-        ..onWindowClose()
-        ..onWindowFocus()
-        ..onWindowBlur()
-        ..onWindowMinimize()
-        ..onWindowRestore()
-        ..onWindowEvent('hide')
-        ..onWindowEvent('show')
-        ..onWindowEvent('resize');
+      for (final name in [
+        'close',
+        'focus',
+        'blur',
+        'minimize',
+        'restore',
+        'hide',
+        'show',
+        // An event the app does not know is dropped.
+        'resize',
+      ]) {
+        await fromRunner(channel, 'event', name);
+      }
+      await fromRunner(channel, 'other', 'close');
       await pumpEventQueue();
       expect(events, [
         DesktopWindowEvent.close,
@@ -71,14 +92,9 @@ void main() {
 
       calls.clear();
       await window.show();
-      expect(
-        methods(calls),
-        containsAllInOrder(['isMinimized', 'restore', 'show', 'focus']),
-      );
-      calls.clear();
       await window.hide();
       await window.destroy();
-      expect(methods(calls), ['hide', 'destroy']);
+      expect(methods(calls), ['show', 'hide', 'destroy']);
       await sub.cancel();
     });
 
@@ -92,33 +108,38 @@ void main() {
     });
   });
 
-  group('TrayManagerTray', () {
-    test('shows icon, tooltip and menu; clicks become actions', () async {
-      final calls = record('tray_manager');
-      final tray = TrayManagerTray(manager: trayManager);
+  group('ChannelTray', () {
+    const channel = 'bothy/tray';
+
+    test('shows tooltip and menu; clicks become actions', () async {
+      final calls = record(channel);
+      final tray = ChannelTray();
       final actions = <TrayAction>[];
       final sub = tray.actions.listen(actions.add);
       await tray.show(
-        iconAsset: trayIconAsset,
         tooltip: 'ExampleChat',
         openLabel: 'Open',
         quitLabel: 'Quit',
       );
-      expect(methods(calls), ['setIcon', 'setToolTip', 'setContextMenu']);
-      expect(
-        (calls.first.arguments as Map)['iconPath'] as String,
-        endsWith(trayIconAsset),
-      );
+      expect(methods(calls), ['show']);
+      expect(calls.single.arguments, {
+        'tooltip': 'ExampleChat',
+        'items': [
+          {'key': 'open', 'label': 'Open'},
+          {'separator': true},
+          {'key': 'quit', 'label': 'Quit'},
+        ],
+      });
 
-      tray
-        ..onTrayIconMouseDown()
-        ..onTrayMenuItemClick(MenuItem(key: 'open', label: 'Open'))
-        ..onTrayMenuItemClick(MenuItem(key: 'quit', label: 'Quit'))
-        ..onTrayMenuItemClick(MenuItem(key: 'other', label: 'Other'))
-        ..onTrayIconRightMouseDown();
+      calls.clear();
+      await fromRunner(channel, 'iconClick');
+      await fromRunner(channel, 'itemClick', 'open');
+      await fromRunner(channel, 'itemClick', 'quit');
+      await fromRunner(channel, 'itemClick', 'other');
+      await fromRunner(channel, 'iconRightClick');
       await pumpEventQueue();
       expect(actions, [TrayAction.open, TrayAction.open, TrayAction.quit]);
-      expect(methods(calls), contains('popUpContextMenu'));
+      expect(methods(calls), ['popUpMenu']);
 
       await sub.cancel();
       await tray.dispose();
@@ -128,27 +149,35 @@ void main() {
     test(
       'macOS: a click opens the menu with the computer entry (CU-07)',
       () async {
-        final calls = record('tray_manager');
-        final tray = TrayManagerTray(manager: trayManager, menuOnClick: true);
+        final calls = record(channel);
+        final tray = ChannelTray(menuOnClick: true);
         final actions = <TrayAction>[];
         final sub = tray.actions.listen(actions.add);
         await tray.show(
-          iconAsset: trayIconAsset,
           tooltip: 'ExampleChat',
           openLabel: 'Open',
           quitLabel: 'Quit',
         );
         await tray.setComputerEntry('Stop computer control (Desk)');
+        expect(
+          (calls.last.arguments as Map)['items'],
+          containsAllInOrder([
+            {'key': 'stop_computer', 'label': 'Stop computer control (Desk)'},
+            {'separator': true},
+            {'key': 'open', 'label': 'Open'},
+          ]),
+        );
         calls.clear();
-        tray.onTrayIconMouseDown();
+        await fromRunner(channel, 'iconClick');
         await pumpEventQueue();
         expect(actions, isEmpty);
-        expect(methods(calls), ['popUpContextMenu']);
-        tray.onTrayMenuItemClick(
-          MenuItem(key: 'stop_computer', label: 'Stop computer control'),
-        );
+        expect(methods(calls), ['popUpMenu']);
+        await fromRunner(channel, 'itemClick', 'stop_computer');
         await pumpEventQueue();
         expect(actions, [TrayAction.stopComputer]);
+        calls.clear();
+        await tray.hide();
+        expect(methods(calls), ['destroy']);
         await sub.cancel();
         await tray.dispose();
       },
@@ -157,7 +186,6 @@ void main() {
     test('the no-op tray does nothing', () async {
       const t = NoTray();
       await t.show(
-        iconAsset: trayIconAsset,
         tooltip: 'ExampleChat',
         openLabel: 'Open',
         quitLabel: 'Quit',

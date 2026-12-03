@@ -19,6 +19,7 @@ from uuid import UUID
 import httpx
 import pytest
 
+import bothy_sdk
 from bothy_sdk import errors
 from bothy_sdk.auth import Credentials, Secret
 from bothy_sdk.client import IDEMPOTENCY_KEY_HEADER, INVOCATION_TOKEN_HEADER
@@ -124,7 +125,12 @@ def test_user_agent_names_the_adapter() -> None:
     recorder = _Recorder(httpx.Response(200, json=DISCOVERY))
     with _sync(recorder, user_agent="example-adapter/1.2.3") as client:
         client.discover()
-    assert recorder.requests[0].headers["User-Agent"].startswith("example-adapter/1.2.3 bothy-sdk/")
+    # The SDK's own part names its version (the VERSION file, test_generated_core; V3-88).
+    assert (
+        recorder.requests[0]
+        .headers["User-Agent"]
+        .startswith(f"example-adapter/1.2.3 bothy-sdk/{bothy_sdk.__version__} (")
+    )
 
 
 @pytest.mark.parametrize(

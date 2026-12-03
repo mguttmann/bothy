@@ -1034,8 +1034,9 @@ As built (M5-05, docs/decisions.d/M5-05.md, ADR 0072):
 
 ### 10.3 Windows
 
-When the window is closed, the app keeps running in the notification area (packages `tray_manager` and
-`window_manager`, publisher leanflutter.dev) and keeps the gateway connection. Notifications are local
+When the window is closed, the app keeps running in the notification area (the runner's own
+channels `bothy/desktop_window` and `bothy/tray` over the Win32 window and `Shell_NotifyIcon`;
+V3-85 replaced the packages `tray_manager` and `window_manager`) and keeps the gateway connection. Notifications are local
 toasts (`flutter_local_notifications`, publisher dexterx.dev); they need package identity from
 MSIX, otherwise `cancel` and `getActiveNotifications` do not work
 (https://pub.dev/packages/flutter_local_notifications, retrieved 2026-10-10 [verified]). Start at
@@ -1119,7 +1120,9 @@ the local database nor returned by REST (`404`, `403`) show "Not found or no acc
 distribution of M7 reads `branding.yaml`, a desktop build takes its URL scheme, app name, bundle
 identifier and default server from `apps/client/branding.example.yaml` (neutral values under
 `example.com`, scheme `chat-example`) through `tool/branding_defines.dart`, which writes the
-`--dart-define-from-file` input and the native settings: macOS registers the scheme as a URL type
+`--dart-define-from-file` input and the native settings into `build/branding/` (ignored by git;
+the tracked native files keep the neutral defaults and the builds take the generated ones first,
+so a build with the branding of an instance leaves the tree clean, V3-87): macOS registers the scheme as a URL type
 in `Info.plist` and the app delegate hands links to Dart; the Windows runner registers it under
 `HKEY_CURRENT_USER\Software\Classes` and a second start with a link hands it to the running window
 (`WM_COPYDATA`); both forward over the method channel `bothy/deep_links`.

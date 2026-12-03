@@ -17,7 +17,8 @@ import 'bundled_licenses.dart';
 import 'settings_providers.dart';
 import 'settings_shell.dart';
 
-/// The About section: app version of the build, `spec_version` of `getInstance`, Flutter's
+/// The About section: app version of the build, the commit it was made from when the build
+/// carries one (V3-88), `spec_version` of `getInstance`, Flutter's
 /// license page (`LicenseRegistry`, with the bundled licenses of [registerBundledLicenses]) and
 /// "Copy diagnostics", which puts the content-free diagnostic log with the app version and
 /// platform on the clipboard on every platform.
@@ -41,6 +42,13 @@ class AboutSection extends ConsumerWidget {
             key: const ValueKey('settings.appVersion'),
           ),
         ),
+        if (branding.buildCommit case final commit when commit.isNotEmpty)
+          SettingRow(
+            label: l.settingsAboutBuildCommit,
+            // The full commit, so it can be compared with the repository; "Copy diagnostics"
+            // carries its first twelve characters in the version.
+            control: Text(commit, key: const ValueKey('settings.buildCommit')),
+          ),
         SettingRow(
           label: l.settingsAboutServerVersion,
           control: Text(
@@ -59,7 +67,7 @@ class AboutSection extends ConsumerWidget {
               showLicensePage(
                 context: context,
                 applicationName: name ?? branding.appName,
-                applicationVersion: branding.appVersion,
+                applicationVersion: branding.buildVersion,
               );
             },
             child: Text(l.settingsAboutLicenses),
@@ -88,7 +96,7 @@ class AboutSection extends ConsumerWidget {
     final done = AppLocalizations.of(context).settingsAboutDiagnosticsCopied;
     final text = await ports.diagnostics.export(
       header:
-          '${ports.branding.appName} ${ports.branding.appVersion} '
+          '${ports.branding.appName} ${ports.branding.buildVersion} '
           '${ports.platform.name}',
     );
     await Clipboard.setData(ClipboardData(text: text));

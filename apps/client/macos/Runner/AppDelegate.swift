@@ -175,6 +175,152 @@ enum RichClipboardChannel {
   }
 }
 
+/// The window and its menu bar icon for Dart (brief M4-30, brief CU-07; docs/spec/
+/// 15-client-architecture.md 10.3), as `desktop_shell.h` of the Windows runner (V3-APP-BUILD
+/// replaced the packages window_manager and tray_manager with it):
+///
+/// - `bothy/desktop_window`: `start` with `preventClose` (a close then only reports `close`),
+///   `hide`, `show` (brings the app and its window to the front) and `destroy` (ends the app);
+///   the runner calls `event` with `close`, `focus`, `blur`, `minimize`, `restore`, `show` or
+///   `hide`.
+/// - `bothy/tray`: `show` with `tooltip` and `items` (maps with `key` and `label`, or
+///   `separator`) puts the app icon into the menu bar or changes its menu, `popUpMenu` opens the
+///   menu under the icon, `destroy` removes the icon; the runner calls `iconClick`,
+///   `iconRightClick` and `itemClick` with the key of the chosen entry.
+final class DesktopShell: NSObject, NSWindowDelegate {
+  /// The one instance of the app.
+  static let shared = DesktopShell()
+
+  private weak var window: NSWindow?
+  private var windowChannel: FlutterMethodChannel?
+  private var trayChannel: FlutterMethodChannel?
+  private var observers: [NSObjectProtocol] = []
+  private var preventClose = false
+  private var statusItem: NSStatusItem?
+  private var menu = NSMenu()
+
+  /// Connects both channels to the engine of [window], the main window.
+  func attach(messenger: FlutterBinaryMessenger, window: NSWindow) {
+    self.window = window
+    window.delegate = self
+    let events: [(NSNotification.Name, String)] = [
+      (NSWindow.didBecomeKeyNotification, "focus"),
+      (NSWindow.didResignKeyNotification, "blur"),
+      (NSWindow.didMiniaturizeNotification, "minimize"),
+      (NSWindow.didDeminiaturizeNotification, "restore"),
+    ]
+    for (name, event) in events {
+      observers.append(
+        NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) {
+          [weak self] _ in self?.windowEvent(event)
+        })
+    }
+    let windowChannel = FlutterMethodChannel(
+      name: "bothy/desktop_window", binaryMessenger: messenger)
+    windowChannel.setMethodCallHandler { [weak self] call, result in
+      self?.handleWindow(call, result)
+    }
+    self.windowChannel = windowChannel
+    let trayChannel = FlutterMethodChannel(name: "bothy/tray", binaryMessenger: messenger)
+    trayChannel.setMethodCallHandler { [weak self] call, result in
+      self?.handleTray(call, result)
+    }
+    self.trayChannel = trayChannel
+  }
+
+  private func handleWindow(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    switch call.method {
+    case "start":
+      preventClose = (call.arguments as? [String: Any])?["preventClose"] as? Bool ?? false
+      result(nil)
+    case "hide":
+      window?.orderOut(nil)
+      windowEvent("hide")
+      result(nil)
+    case "show":
+      if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+      NSApp.activate(ignoringOtherApps: true)
+      window?.makeKeyAndOrderFront(nil)
+      windowEvent("show")
+      result(nil)
+    case "destroy":
+      result(nil)
+      DispatchQueue.main.async { NSApp.terminate(nil) }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func handleTray(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    switch call.method {
+    case "show":
+      guard let args = call.arguments as? [String: Any],
+        let tooltip = args["tooltip"] as? String, let items = args["items"] as? [[String: Any]]
+      else {
+        result(FlutterError(code: "tray", message: "tooltip and items expected", details: nil))
+        return
+      }
+      let menu = NSMenu()
+      for item in items {
+        if let key = item["key"] as? String, let label = item["label"] as? String {
+          let entry = NSMenuItem(
+            title: label, action: #selector(itemClicked(_:)), keyEquivalent: "")
+          entry.target = self
+          entry.representedObject = key
+          menu.addItem(entry)
+        } else {
+          menu.addItem(.separator())
+        }
+      }
+      self.menu = menu
+      let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+      if statusItem == nil, let button = item.button {
+        let image = NSApp.applicationIconImage.copy() as? NSImage
+        image?.size = NSSize(width: 18, height: 18)
+        button.image = image
+        button.target = self
+        button.action = #selector(iconClicked(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+      }
+      item.button?.toolTip = tooltip
+      statusItem = item
+      result(nil)
+    case "popUpMenu":
+      result(nil)
+      guard let item = statusItem else { return }
+      // A menu set on the item opens on the next click; this click is that one.
+      item.menu = menu
+      item.button?.performClick(nil)
+      item.menu = nil
+    case "destroy":
+      if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
+      statusItem = nil
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  @objc private func iconClicked(_ sender: Any?) {
+    let right = NSApp.currentEvent?.type == .rightMouseUp
+    trayChannel?.invokeMethod(right ? "iconRightClick" : "iconClick", arguments: nil)
+  }
+
+  @objc private func itemClicked(_ sender: NSMenuItem) {
+    trayChannel?.invokeMethod("itemClick", arguments: sender.representedObject as? String)
+  }
+
+  private func windowEvent(_ name: String) {
+    windowChannel?.invokeMethod("event", arguments: name)
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    guard preventClose else { return true }
+    windowEvent("close")
+    return false
+  }
+}
+
 /// Automatic updates of the Developer ID edition with Sparkle 2 (docs/spec/18-release.md 8,
 /// docs/decisions.d/M7-12.md D-M7-12-3).
 ///

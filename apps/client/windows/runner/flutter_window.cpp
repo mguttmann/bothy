@@ -98,6 +98,8 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         webauthn_bridge::Handle(GetHandle(), call, std::move(result));
       });
+  desktop_ = std::make_unique<DesktopShell>(flutter_controller_->engine()->messenger(),
+                                            GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -116,6 +118,7 @@ void FlutterWindow::OnDestroy() {
   deep_links_ = nullptr;
   clipboard_ = nullptr;
   webauthn_ = nullptr;
+  desktop_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -127,6 +130,14 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // The window in the notification area sees every message first; it consumes only a prevented
+  // close, the icon's messages and its own end (desktop_shell.h).
+  if (desktop_) {
+    if (std::optional<LRESULT> result = desktop_->HandleMessage(hwnd, message, wparam, lparam)) {
+      return *result;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
