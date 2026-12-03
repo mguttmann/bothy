@@ -8,6 +8,7 @@ desktop-trial-windows; these tests hold the package layout, the commands and the
 from __future__ import annotations
 
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -172,7 +173,7 @@ def test_release_step(
     def version_info(args: list[str], _: dict[str, Any]) -> subprocess.CompletedProcess[str]:
         assert "VersionInfo" in args[-1]
         assert str(client / "build" / "windows" / "x64" / "runner" / "Release") in args[-1]
-        return ok(f"{exe_name}\r\n{exe_name}\r\n")
+        return ok(json.dumps([exe_name, exe_name]) + "\r\n")
 
     code: bytes | None = None
     exe_name = "ExampleChat"
@@ -228,6 +229,27 @@ def test_release_step(
         "dart",
         "powershell.exe",
     ]
+
+
+def test_version_resource_keeps_the_spaces_of_the_app_name(tmp_path: Path) -> None:
+    # The branding allows spaces anywhere in app_name and Runner.rc takes it verbatim, so the
+    # check compares the names exactly as the resource holds them (BRANDING-WIN-RC).
+    output = tmp_path / "Release"
+    output.mkdir()
+    (output / "client.exe").write_bytes(b"")
+    names: list[str] = []
+
+    def version_info(args: list[str], _: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+        return ok(json.dumps(names) + "\r\n")
+
+    run = FakeRun({"powershell.exe": version_info})
+    names[:] = [" Example Chat ", " Example Chat "]
+    windows.check_version_resource(run, output, " Example Chat ")
+    names[:] = ["Example Chat", "Example Chat"]
+    with pytest.raises(common.StepError, match="the version resource names"):
+        windows.check_version_resource(run, output, " Example Chat ")
+    with pytest.raises(common.StepError, match="the version resource names"):
+        windows.check_version_resource(run, output, "Example Chat ")
 
 
 def test_build_without_output_fails(

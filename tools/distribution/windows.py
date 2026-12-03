@@ -267,11 +267,17 @@ def check_version_resource(run: Runner, output: Path, app_name: str) -> None:
     if len(executables) != 1:
         raise StepError(f"expected one executable in {output}, found {executables}")
     path = str(executables[0]).replace("'", "''")
+    # JSON keeps the names exactly: app_name may start or end with a space, which the line
+    # output of PowerShell and its stripping would lose.
     found = powershell(
         run,
-        f"$v = (Get-Item -LiteralPath '{path}').VersionInfo; $v.CompanyName; $v.ProductName",
-    ).splitlines()
-    names = [n.strip() for n in found]
+        f"$v = (Get-Item -LiteralPath '{path}').VersionInfo; "
+        "ConvertTo-Json -Compress -InputObject @($v.CompanyName, $v.ProductName)",
+    )
+    try:
+        names = json.loads(found)
+    except json.JSONDecodeError:
+        names = found
     if names != [app_name, app_name]:
         raise StepError(
             f"{executables[0].name}: the version resource names {names} as company and "
