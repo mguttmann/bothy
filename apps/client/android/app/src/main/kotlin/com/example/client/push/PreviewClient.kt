@@ -138,11 +138,14 @@ class PreviewClient(
             answer.nonce?.let { store.rememberNonce(origin, it) }
             when {
                 answer.status == 200 -> return PushPreview.decode(answer.body)?.let { PreviewResult.Content(it) } ?: failed("decode")
+
                 answer.status == 404 -> return PreviewResult.NotAvailable
+
                 answer.status == 401 && attempt == 0 && answer.asksForNonce() -> {
                     if (answer.nonce == null || answer.nonce == nonce) return failed("nonce")
                     nonce = answer.nonce
                 }
+
                 else -> return failed("status ${answer.status}")
             }
         }

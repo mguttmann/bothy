@@ -34,7 +34,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 	"github.com/OWNER/bothy/services/server/internal/wire"
 	mw "github.com/OWNER/bothy/services/server/test/messagingworld"
 )
@@ -192,9 +193,9 @@ func (x *world) process() *proc {
 }
 
 // grant is the grant of a delivery of the run to Lotse.
-func (x *world) grant() domain.InvocationGrant {
-	return domain.InvocationGrant{
-		AgentID: x.lotse, TriggeredBy: x.alex, TriggerKind: domain.TriggerMessage, RunID: x.run, MessageID: x.message,
+func (x *world) grant() token.InvocationGrant {
+	return token.InvocationGrant{
+		AgentID: x.lotse, TriggeredBy: x.alex, TriggerKind: trigger.TriggerMessage, RunID: x.run, MessageID: x.message,
 		ThreadID: x.thread, ChannelID: x.channel, SpaceID: x.space, Level: "trigger", BillingMode: "organization",
 		ToolClass: "chat", PermissionVersion: 1,
 	}
@@ -272,11 +273,11 @@ func (x *world) activeKID() string {
 }
 
 // leaks reports whether s contains the token or one of its segments.
-func leaks(s, token string) bool {
-	if strings.Contains(s, token) {
+func leaks(s, tokx string) bool {
+	if strings.Contains(s, tokx) {
 		return true
 	}
-	for _, p := range strings.Split(token, ".") {
+	for _, p := range strings.Split(tokx, ".") {
 		if len(p) >= 8 && strings.Contains(s, p) {
 			return true
 		}

@@ -121,6 +121,7 @@ func TestGatewayOpsEnableList(t *testing.T) {
 		"focus":                       authorize.ActionGatewayFocus, "heartbeat": authorize.ActionGatewayConnect, "identify": authorize.ActionGatewayConnect,
 		"reauth": authorize.ActionGatewayConnect, "resume": authorize.ActionGatewayConnect, "typing.start": authorize.ActionTypingStart,
 		"typing.stop": authorize.ActionTypingStart, "stats.subscribe": authorize.ActionStatsRead, "stats.unsubscribe": authorize.ActionStatsRead,
+		"notification.ack": authorize.ActionGatewayConnect,
 	}
 	var want []string
 	for _, op := range routes.GatewayOps() {
@@ -130,7 +131,7 @@ func TestGatewayOpsEnableList(t *testing.T) {
 		}
 	}
 	if got := gw.App.Dispatcher().Ops(); !slices.Equal(got, want) ||
-		!slices.Equal(want, []string{"ack", "command.autocomplete_result", "focus", "heartbeat", "identify", "reauth", "resume", "run.update",
+		!slices.Equal(want, []string{"ack", "command.autocomplete_result", "focus", "heartbeat", "identify", "notification.ack", "reauth", "resume", "run.update",
 			"stats.subscribe", "stats.unsubscribe", "typing.start", "typing.stop"}) {
 		t.Errorf("registered %v, enabled %v", got, want)
 	}

@@ -269,11 +269,13 @@ def branding_for(branding: Path, cfg: dict[str, Any], out: Path, platform: str) 
 def branded_tree(run: Runner, branding: Path, release_branding: Path) -> Iterator[None]:
     """Write the native branding files of `release_branding`; restore those of `branding`.
 
-    `tool/branding_defines.dart` writes the checked-in native files (Branding.xcconfig,
-    branding.h, ...) and build/branding/dart_defines.json; the release build needs them for the
-    publisher's identity, and the tree goes back to the given branding afterwards, also after a
-    failure. When the restore fails after a failure of the build, the build's error is raised
-    with the restore's error as a note, so neither hides the other (#1601).
+    `tool/branding_defines.dart` writes the native files (Branding.xcconfig, branding.h, ...) and
+    dart_defines.json into build/branding/ of the app, which git ignores, so no tracked file
+    changes (V3-87, #1272). The release build needs them for the publisher's identity;
+    afterwards, also after a failure, build/branding/ goes back to the given branding, so a later
+    build in the same checkout that does not run the tool gets no publisher identity. When the
+    restore fails after a failure of the build, the build's error is raised with the restore's
+    error as a note, so neither hides the other (#1601).
     """
 
     def restore() -> None:

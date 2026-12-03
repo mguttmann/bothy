@@ -12,7 +12,7 @@ import (
 )
 
 // KindAppDispatch is the kind of the job that hands an app its command or interaction after the
-// commit (brief M2-25 design note 8; 02 sections 8.5 and 12.3).
+// commit (M2-25; 02 sections 8.5 and 12.3).
 const KindAppDispatch = app.JobKindAppDispatch
 
 // AppDispatch are the arguments of the job: IDs only (02 12.1). The kind follows from the ID that

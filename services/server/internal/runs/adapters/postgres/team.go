@@ -14,14 +14,21 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
-// Compile-time check: the repository serves the team channels (FEAT-TEAM-CHANNEL-SERVER).
-var _ app.TeamRepository = (*Repository)(nil)
+// Teams implements app.TeamRepository: the rows of the team channels, their members, inputs and
+// mirrors (FEAT-TEAM-CHANNEL-SERVER). It is safe for concurrent use.
+type Teams struct{ store }
+
+// NewTeams returns the team store over pool, a pool of bothy_app.
+func NewTeams(pool *pg.Pool) *Teams { return &Teams{store{pool: pool}} }
+
+// Compile-time check: Teams is the outgoing port of the team channels.
+var _ app.TeamRepository = (*Teams)(nil)
 
 // UpsertTeam implements app.TeamRepository.
-func (r *Repository) UpsertTeam(ctx context.Context, channelID, sponsorID ids.ID, at time.Time) (app.TeamRow, error) {
+func (r *Teams) UpsertTeam(ctx context.Context, channelID, sponsorID ids.ID, at time.Time) (app.TeamRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.TeamRow{}, err
@@ -34,13 +41,13 @@ func (r *Repository) UpsertTeam(ctx context.Context, channelID, sponsorID ids.ID
 }
 
 // Team implements app.TeamRepository.
-func (r *Repository) Team(ctx context.Context, channelID ids.ID) (app.TeamRow, bool, error) {
+func (r *Teams) Team(ctx context.Context, channelID ids.ID) (app.TeamRow, bool, error) {
 	row, err := r.read(ctx).GetTeamChannel(ctx, pg.UUID(channelID))
 	return oneTeam(row, err, "reading a team")
 }
 
 // LockTeam implements app.TeamRepository.
-func (r *Repository) LockTeam(ctx context.Context, channelID ids.ID) (app.TeamRow, bool, error) {
+func (r *Teams) LockTeam(ctx context.Context, channelID ids.ID) (app.TeamRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.TeamRow{}, false, err
@@ -50,7 +57,7 @@ func (r *Repository) LockTeam(ctx context.Context, channelID ids.ID) (app.TeamRo
 }
 
 // DeleteTeam implements app.TeamRepository.
-func (r *Repository) DeleteTeam(ctx context.Context, channelID ids.ID) (bool, error) {
+func (r *Teams) DeleteTeam(ctx context.Context, channelID ids.ID) (bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return false, err
@@ -60,7 +67,7 @@ func (r *Repository) DeleteTeam(ctx context.Context, channelID ids.ID) (bool, er
 }
 
 // SaveTeamBrake implements app.TeamRepository.
-func (r *Repository) SaveTeamBrake(ctx context.Context, channelID ids.ID, b domain.TeamBrake, at time.Time) (app.TeamRow, error) {
+func (r *Teams) SaveTeamBrake(ctx context.Context, channelID ids.ID, b wake.TeamBrake, at time.Time) (app.TeamRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.TeamRow{}, err
@@ -76,7 +83,7 @@ func (r *Repository) SaveTeamBrake(ctx context.Context, channelID ids.ID, b doma
 }
 
 // InsertTeamMember implements app.TeamRepository.
-func (r *Repository) InsertTeamMember(ctx context.Context, m app.TeamMemberRow) error {
+func (r *Teams) InsertTeamMember(ctx context.Context, m app.TeamMemberRow) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
@@ -89,7 +96,7 @@ func (r *Repository) InsertTeamMember(ctx context.Context, m app.TeamMemberRow) 
 }
 
 // TeamMembers implements app.TeamRepository.
-func (r *Repository) TeamMembers(ctx context.Context, channelID ids.ID) ([]app.TeamMemberRow, error) {
+func (r *Teams) TeamMembers(ctx context.Context, channelID ids.ID) ([]app.TeamMemberRow, error) {
 	rows, err := r.read(ctx).TeamMembers(ctx, pg.UUID(channelID))
 	if err != nil {
 		return nil, mapError(err, "reading the members of a team")
@@ -102,7 +109,7 @@ func (r *Repository) TeamMembers(ctx context.Context, channelID ids.ID) ([]app.T
 }
 
 // TeamMemberByWorkThread implements app.TeamRepository.
-func (r *Repository) TeamMemberByWorkThread(ctx context.Context, threadID ids.ID) (app.TeamMemberRow, bool, error) {
+func (r *Teams) TeamMemberByWorkThread(ctx context.Context, threadID ids.ID) (app.TeamMemberRow, bool, error) {
 	row, err := r.read(ctx).TeamMemberByWorkThread(ctx, pg.UUID(threadID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return app.TeamMemberRow{}, false, nil
@@ -114,7 +121,7 @@ func (r *Repository) TeamMemberByWorkThread(ctx context.Context, threadID ids.ID
 }
 
 // DeleteTeamMember implements app.TeamRepository.
-func (r *Repository) DeleteTeamMember(ctx context.Context, channelID, memberID ids.ID) (bool, error) {
+func (r *Teams) DeleteTeamMember(ctx context.Context, channelID, memberID ids.ID) (bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return false, err
@@ -124,7 +131,7 @@ func (r *Repository) DeleteTeamMember(ctx context.Context, channelID, memberID i
 }
 
 // InsertTeamInput implements app.TeamRepository.
-func (r *Repository) InsertTeamInput(ctx context.Context, in app.TeamInputRow) (bool, error) {
+func (r *Teams) InsertTeamInput(ctx context.Context, in app.TeamInputRow) (bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return false, err
@@ -137,7 +144,7 @@ func (r *Repository) InsertTeamInput(ctx context.Context, in app.TeamInputRow) (
 }
 
 // TeamInput implements app.TeamRepository.
-func (r *Repository) TeamInput(ctx context.Context, messageID ids.ID) (app.TeamInputRow, bool, error) {
+func (r *Teams) TeamInput(ctx context.Context, messageID ids.ID) (app.TeamInputRow, bool, error) {
 	row, err := r.read(ctx).GetTeamInput(ctx, pg.UUID(messageID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return app.TeamInputRow{}, false, nil
@@ -152,13 +159,13 @@ func (r *Repository) TeamInput(ctx context.Context, messageID ids.ID) (app.TeamI
 }
 
 // TeamInputDelivered implements app.TeamRepository.
-func (r *Repository) TeamInputDelivered(ctx context.Context, sourceMessageID, memberID ids.ID) (bool, error) {
+func (r *Teams) TeamInputDelivered(ctx context.Context, sourceMessageID, memberID ids.ID) (bool, error) {
 	ok, err := r.read(ctx).TeamInputDelivered(ctx, sqlcgen.TeamInputDeliveredParams{SourceMessageID: pg.UUID(sourceMessageID), MemberID: pg.UUID(memberID)})
 	return ok, mapError(err, "reading whether a source reached a member")
 }
 
 // InsertTeamMirror implements app.TeamRepository.
-func (r *Repository) InsertTeamMirror(ctx context.Context, sourceMessageID, mirrorMessageID, memberID ids.ID, at time.Time) (bool, error) {
+func (r *Teams) InsertTeamMirror(ctx context.Context, sourceMessageID, mirrorMessageID, memberID ids.ID, at time.Time) (bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return false, err
@@ -170,7 +177,7 @@ func (r *Repository) InsertTeamMirror(ctx context.Context, sourceMessageID, mirr
 }
 
 // TeamMirrored implements app.TeamRepository.
-func (r *Repository) TeamMirrored(ctx context.Context, sourceMessageID ids.ID) (bool, error) {
+func (r *Teams) TeamMirrored(ctx context.Context, sourceMessageID ids.ID) (bool, error) {
 	_, err := r.read(ctx).GetTeamMirror(ctx, pg.UUID(sourceMessageID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -179,7 +186,7 @@ func (r *Repository) TeamMirrored(ctx context.Context, sourceMessageID ids.ID) (
 }
 
 // TeamHistory implements app.TeamRepository.
-func (r *Repository) TeamHistory(ctx context.Context, threadID ids.ID, beforeSeq int64, maxRows int) ([]app.TeamHistoryRow, error) {
+func (r *Teams) TeamHistory(ctx context.Context, threadID ids.ID, beforeSeq int64, maxRows int) ([]app.TeamHistoryRow, error) {
 	rows, err := r.read(ctx).TeamHistory(ctx, sqlcgen.TeamHistoryParams{ThreadID: pg.UUID(threadID), BeforeSeq: beforeSeq, MaxRows: count32(maxRows)})
 	if err != nil {
 		return nil, mapError(err, "reading the history of a team channel")
@@ -221,7 +228,7 @@ func oneTeam(row sqlcgen.TeamChannel, err error, what string) (app.TeamRow, bool
 func toTeam(row sqlcgen.TeamChannel) app.TeamRow {
 	return app.TeamRow{
 		ChannelID: pg.IDOf(row.ChannelID), SponsorID: pg.IDOf(row.SponsorID),
-		Brake: domain.TeamBrake{
+		Brake: wake.TeamBrake{
 			MemberTurns: int(row.MemberTurns), From: pg.IDOf(row.PingpongFrom), To: pg.IDOf(row.PingpongTo), PingpongCount: int(row.PingpongCount),
 			PauseReason: textOf(row.PauseReason),
 		},

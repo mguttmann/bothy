@@ -953,3 +953,41 @@ def test_a_missing_adb_server_log_is_named(
     assert f"apps-platform apps/client android: no adb server log at {missing}" in (
         capsys.readouterr().err
     )
+
+
+def test_ios_minimum_runs_only_in_its_own_job(
+    tmp_path: Path,
+    fake_flutter: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The entries of the minimum iOS version need a runtime their job installs first (V3-86):
+    # neither --system ios nor a Mac without --system runs them.
+    root = tmp_path / "repo"
+    tests = {
+        "macos": [["flutter", "mac"]],
+        "ios": [["flutter", "sim"]],
+        "ios-minimum": [["flutter", "min"]],
+    }
+    _member(root, "apps/client", tests)
+    monkeypatch.setattr(apps_platform, "host_system", lambda: "macos")
+    assert apps_platform.main(["--root", str(root), "--system", "ios"]) == 0
+    assert apps_platform.main(["--root", str(root)]) == 0
+    assert [c["args"] for c in _calls(fake_flutter)] == [["sim"], ["mac"], ["sim"]]
+    assert apps_platform.main(["--root", str(root), "--system", "ios-minimum"]) == 0
+    assert [c["args"] for c in _calls(fake_flutter)][3:] == [["min"]]
+    assert "apps/client ios-minimum: 1 commands ok" in capsys.readouterr().out
+
+
+def test_ios_minimum_fails_when_no_command_ran(
+    tmp_path: Path,
+    fake_flutter: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "repo"
+    _member(root, "apps/client", {"ios": [["flutter", "sim"]]})
+    monkeypatch.setattr(apps_platform, "host_system", lambda: "macos")
+    assert apps_platform.main(["--root", str(root), "--system", "ios-minimum"]) == 1
+    assert _calls(fake_flutter) == []
+    assert "apps-platform ios-minimum: no command ran" in capsys.readouterr().err

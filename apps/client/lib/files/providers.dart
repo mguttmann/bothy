@@ -9,6 +9,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:api_client/api_client.dart' show ApiClient;
+import 'package:dio/dio.dart' show DioException;
 import 'package:domain/domain.dart';
 import 'package:local_store/local_store.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -186,7 +188,9 @@ Future<Uint8List> cachedBytes(Ref ref, String path) => File(path).readAsBytes();
 
 /// The attachments of the composer of [threadId] in [channelId], or null without an engine.
 /// They last while the app runs, so files attached and not sent yet are still there when the
-/// person comes back to the thread (brief M4-22 Design note 2).
+/// person comes back to the thread (brief M4-22 Design note 2); after a restart, and on another
+/// device, the composer restores them from the stored draft and the outbox (V3-89), with the
+/// description of a file it has no copy of from `getFile` ([describeDraftFile]).
 @Riverpod(keepAlive: true)
 AttachController? composerAttachments(
   Ref ref,
@@ -202,17 +206,37 @@ AttachController? composerAttachments(
     progress: ref.watch(uploadProgressProvider),
     newKey: ref.watch(attachmentKeysProvider),
     outgoing: () async => ref.read(outgoingFolderProvider),
+    dao: ref.watch(localDatabaseProvider)?.outboxDao,
+    describe: (fileId) => describeDraftFile(engine.api, fileId),
   );
   ref.onDispose(attach.dispose);
   return attach;
+}
+
+/// The description of the file [fileId] of a stored draft (`getFile`, 12 2) for its chip; null
+/// when the server answers `404` (the file was deleted, or is no longer the person's to read).
+/// Any other failure throws.
+Future<DraftFile?> describeDraftFile(ApiClient api, String fileId) async {
+  try {
+    final file = (await api.getFilesApi().getFile(fileId: fileId)).data!;
+    return DraftFile(
+      name: file.originalName,
+      sizeBytes: file.sizeBytes,
+      mimeType: file.mimeType,
+    );
+  } on DioException catch (e) {
+    if (e.response?.statusCode == 404) return null;
+    rethrow;
+  }
 }
 
 /// The folder the files of new posts wait in until their send (FEAT-NEW-CHAT-ATTACH, ruling
 /// FNCA/2): `<instance folder>/staged`, one subfolder per forum, which the wipe deletes with
 /// the instance (D-M4-22-5).
 ///
-/// Staged files live while the app runs, as the attachments of a thread's composer do (brief
-/// M4-22 Design note 2); nothing of them is in the outbox or on the server. So what an earlier
+/// Staged files live while the app runs (brief M4-22 Design note 2); unlike the attachments of a
+/// thread's composer, which come back from its draft (V3-89), nothing of them is in the outbox,
+/// on the server or in a draft. So what an earlier
 /// run left there is deleted when the folder is first used in a run, before any file of this
 /// run is staged. Without an instance folder (tests) it lies in the temporary folder, as the
 /// outgoing folder does, and is not emptied.

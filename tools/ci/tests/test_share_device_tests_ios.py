@@ -16,10 +16,12 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "apps/client/tool/run_share_device_tests.sh"
 
+# The listing has the named simulator of tools/ci/ios_simulator.sh (its defaults) booted.
 _XCRUN = """#!/bin/sh
 case "$*" in
 "simctl list devices"*)
-  echo "    iPhone 16 Pro (0A1B2C3D-0000-4000-8000-00000000000A) (Booted)" ;;
+  echo "-- iOS 26.2 --"
+  echo "    iPhone 16 (0A1B2C3D-0000-4000-8000-00000000000A) (Booted)" ;;
 esac
 exit 0
 """
@@ -41,7 +43,8 @@ def test_every_ios_patrol_run_is_verbose(tmp_path: Path) -> None:
     _tool(bin_dir, "xcrun", _XCRUN)
     _tool(bin_dir, "patrol", _PATROL)
     args = tmp_path / "patrol-args.txt"
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("IOS_SIMULATOR_")}
+    env["PATH"] = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
     env["PATROL_ARGS"] = str(args)
     subprocess.run(["sh", str(SCRIPT), "ios"], env=env, check=True, capture_output=True)
     runs = args.read_text(encoding="utf-8").splitlines()

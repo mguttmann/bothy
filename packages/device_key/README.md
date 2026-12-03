@@ -235,7 +235,7 @@ dart run pigeon --input pigeons/device_key_api.dart && dart format lib/src/gener
   process runs `testUnentitledProcessUsesTheLoginKeychain` instead (the login keychain path
   against the real keychain, skipped when the login keychain is locked), and
   `KeychainFallbackTests.swift` checks the choice of the keychain against a fake one.
-- `darwin/run_ios_sim_tests.sh`: the same tests in the iOS simulator (the first available iPhone),
+- `darwin/run_ios_sim_tests.sh`: the same tests in the named iOS simulator of `tools/ci/ios_simulator.sh`,
   which proves the fallback without an enclave; without Xcode it prints a SKIP line.
 
 The CI jobs `apps-macos` (the core tests) and `apps-ios` (the simulator tests, both `macos-15`) run them.

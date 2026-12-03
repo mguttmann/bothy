@@ -41,7 +41,7 @@ const (
 	// nodes check their connections of the agent against the cursor row and close with 4015.
 	SignalConsumer SignalKind = "gateway.consumer"
 	// SignalHint is notification.created (recipient_id, nid, hint_kind, quiet, count, and
-	// thread_id, message_id and target_id when present).
+	// thread_id, message_id, target_id and ack_requested when present).
 	SignalHint SignalKind = "gateway.hint"
 )
 
@@ -69,6 +69,9 @@ type Signal struct {
 	// Quiet and Count are the members of the same name of NotificationCreatedPayload.
 	Quiet bool
 	Count int64
+	// AckRequested is ack_requested of NotificationCreatedPayload (13 4.7); a signal carries the
+	// member only when it is true.
+	AckRequested bool
 }
 
 // ErrMalformedSignal is a gateway payload that is no valid signal: the receiver drops it with one
@@ -97,6 +100,7 @@ type wireSignal struct {
 	TargetID       *ids.ID    `json:"target_id,omitempty"`
 	Quiet          *bool      `json:"quiet,omitempty"`
 	Count          *int64     `json:"count,omitempty"`
+	AckRequested   *bool      `json:"ack_requested,omitempty"`
 }
 
 // The members of a signal: kind and node in every one, the others by kind.
@@ -121,6 +125,7 @@ const (
 	mTarget    = "target_id"
 	mQuiet     = "quiet"
 	mCount     = "count"
+	mAck       = "ack_requested"
 )
 
 // shape is the members a kind requires and those it may carry.
@@ -135,7 +140,7 @@ var signalShapes = map[SignalKind]shape{
 	SignalAgentPresence: {required: []string{mAgent, mState}, optional: []string{mBilling, mActor}},
 	SignalDevice:        {required: []string{mDevice, mSession, mBind}},
 	SignalConsumer:      {required: []string{mAgent, mSession}},
-	SignalHint:          {required: []string{mRecipient, mNID, mHintKind, mQuiet, mCount}, optional: []string{mThread, mMessage, mTarget}},
+	SignalHint:          {required: []string{mRecipient, mNID, mHintKind, mQuiet, mCount}, optional: []string{mThread, mMessage, mTarget, mAck}},
 }
 
 // codePattern is the form of an enumeration code a signal may carry: a lower-case code of a 05
@@ -217,6 +222,10 @@ func (w *wireSignal) members(s Signal) map[string]bool {
 	if s.Version != 0 {
 		v := s.Version
 		w.Version, set[mVersion] = &v, true
+	}
+	if s.AckRequested {
+		t := true
+		w.AckRequested, set[mAck] = &t, true
 	}
 	if s.Kind != SignalHint {
 		// quiet and count belong to hints only; a hint always carries both.
@@ -306,6 +315,10 @@ func decodeMembers(raw map[string]json.RawMessage) (Signal, bool) {
 	d.number(mCount, &s.Count, 0)
 	if v, present := raw[mQuiet]; present && d.ok {
 		d.ok = json.Unmarshal(v, &s.Quiet) == nil
+	}
+	if v, present := raw[mAck]; present && d.ok {
+		// Present only when true, as EncodeSignal writes it.
+		d.ok = json.Unmarshal(v, &s.AckRequested) == nil && s.AckRequested
 	}
 	return s, d.ok
 }

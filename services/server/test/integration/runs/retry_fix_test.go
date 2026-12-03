@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // retry sends retryRun of run as name.
@@ -24,7 +24,7 @@ func TestRetry_FailedRunStartsAgain(t *testing.T) {
 	t.Parallel()
 	w := runsWorld(t)
 	r, msg := w.openRun()
-	w.mustTransition(r.ID, domain.StateQueued, domain.StateFailed, 1, "agent_unavailable", domain.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateFailed, 1, "agent_unavailable", lifecycle.SetterServer)
 	before := w.maxSeq()
 	body := w.retry("alex", r.ID)
 	rows := w.runsWhere(`triggering_message_id = $1`, msg)
@@ -50,10 +50,10 @@ func TestRetry_FailedRunStartsAgain(t *testing.T) {
 func TestRetry_Refusals(t *testing.T) {
 	t.Parallel()
 	w := runsWorld(t)
-	done := w.runIn(domain.StateCompleted)
+	done := w.runIn(lifecycle.StateCompleted)
 	w.want(w.do("alex", http.MethodPost, "/api/v1/runs/"+done.ID+"/retry", "", key()...), http.StatusConflict, "invalid_state_transition")
 
-	failed := w.runIn(domain.StateFailed)
+	failed := w.runIn(lifecycle.StateFailed)
 	w.person("stranger", false)
 	w.want(w.do("stranger", http.MethodPost, "/api/v1/runs/"+failed.ID+"/retry", "", key()...), http.StatusNotFound, "not_found")
 	if n := len(w.runsWhere(`thread_id = $1`, failed.Thread)); n != 1 {
@@ -69,7 +69,7 @@ func TestThreadOperatorOutsideChannel(t *testing.T) {
 	t.Parallel()
 	w := runsWorld(t)
 	r, _ := w.openRun()
-	w.mustTransition(r.ID, domain.StateQueued, domain.StateFailed, 1, "agent_unavailable", domain.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateFailed, 1, "agent_unavailable", lifecycle.SetterServer)
 	w.sql(`UPDATE threads SET operator_agent_id = $1 WHERE id = $2`, w.texter.String(), r.Thread)
 	w.sql(`UPDATE runs SET agent_id = $1 WHERE id = $2`, w.texter.String(), r.ID)
 

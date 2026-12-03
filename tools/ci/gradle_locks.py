@@ -14,7 +14,9 @@ Gradle lock file only when it ships (docs/decisions.d/AUD-root-01.md):
   `<flavor>ReleaseRuntimeClasspath`, and `runtimeClasspath` of a module without build variants;
 - as `coreLibraryDesugaring`, the library the build compiles into the app.
 
-A lock file of a build script classpath (`buildscript-gradle.lockfile`) ships nothing. Any other
+A lock file of a build script classpath (`buildscript-gradle.lockfile`) or of the settings
+script classpath (`settings-gradle.lockfile`, the Gradle plugins of the app build, plan row
+V3-83) ships nothing. Any other
 lock file that names none of these configurations, neither for a package nor in its `empty=`
 line, fails: with another variant layout the gates would read nothing of the file.
 
@@ -35,6 +37,9 @@ Package = tuple[str, str]
 
 GRADLE_LOCK = "gradle.lockfile"
 BUILDSCRIPT_LOCK = "buildscript-gradle.lockfile"
+SETTINGS_LOCK = "settings-gradle.lockfile"
+# Lock files of script classpaths: only the build resolves them.
+BUILD_ONLY_LOCKS = frozenset({BUILDSCRIPT_LOCK, SETTINGS_LOCK})
 _SUFFIX = ".lockfile"
 _SHIPS = re.compile(r"^(?:\w*[rR]elease)?[rR]untimeClasspath$")
 _DESUGARING = "coreLibraryDesugaring"
@@ -99,14 +104,14 @@ def shipped(path: Path) -> set[Package]:
     """The packages of the lock file `path` that ship.
 
     Raises:
-        LockError: the file cannot be read, or it is no build script lock file and names no
+        LockError: the file cannot be read, or it is no script classpath lock file and names no
             configuration that ships.
     """
     try:
         lock = parse(path.read_text(encoding="utf-8"), str(path))
     except OSError as err:
         raise LockError(f"{path}: {err}") from err
-    if path.name == BUILDSCRIPT_LOCK:
+    if path.name in BUILD_ONLY_LOCKS:
         return set()
     names = set(lock.empty).union(*lock.packages.values())
     if lock.packages and not any(ships(name) for name in names):

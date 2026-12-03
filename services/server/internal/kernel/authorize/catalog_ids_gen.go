@@ -1343,6 +1343,8 @@ const (
 	OpHello Op = "hello"
 	// OpIdentify is the WebSocket op identify.
 	OpIdentify Op = "identify"
+	// OpNotificationAck is the WebSocket op notification.ack.
+	OpNotificationAck Op = "notification.ack"
 	// OpReady is the WebSocket op ready.
 	OpReady Op = "ready"
 	// OpReauth is the WebSocket op reauth.
@@ -1380,6 +1382,7 @@ var opByID = map[string]Op{
 	"heartbeat_ack":               OpHeartbeatAck,
 	"hello":                       OpHello,
 	"identify":                    OpIdentify,
+	"notification.ack":            OpNotificationAck,
 	"ready":                       OpReady,
 	"reauth":                      OpReauth,
 	"reauth_required":             OpReauthRequired,
@@ -1406,6 +1409,7 @@ var opList = []Op{
 	OpHeartbeatAck,
 	OpHello,
 	OpIdentify,
+	OpNotificationAck,
 	OpReady,
 	OpReauth,
 	OpReauthRequired,

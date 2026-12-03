@@ -17,7 +17,10 @@ if [ -z "$serial" ]; then
   exit 0
 fi
 entry="$(pwd)/integration_test/a11y_audit/audit_app.dart"
-app_id=$(sed -n 's/^applicationId=//p' android/branding.properties)
+# The branding of the build: the generated file of tool/branding_defines.dart, else the default.
+props=build/branding/android/branding.properties
+[ -f "$props" ] || props=android/branding.properties
+app_id=$(sed -n 's/^applicationId=//p' "$props")
 # Under `set -e` a failing command ends the trap with its status, so each one ignores its own.
 # shellcheck disable=SC2154 # status is set at the start of the trap text
 trap 'status=$?; adb -s "$serial" uninstall "$app_id" >/dev/null 2>&1 || true; adb -s "$serial" uninstall "$app_id.test" >/dev/null 2>&1 || true; exit $status' EXIT

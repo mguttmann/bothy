@@ -399,6 +399,7 @@ gateway_ops:
     - focus
     - heartbeat
     - identify
+    - notification.ack
     - reauth
     - resume
     - run.update

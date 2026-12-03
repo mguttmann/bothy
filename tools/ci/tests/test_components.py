@@ -286,7 +286,7 @@ def test_cli_pins(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
 
 TESTS_SERVER = {"test-server"}
 POSTGRES = {"postgres-image-amd64", "postgres-image-arm64"}
-DESKTOP = {"apps-macos", "apps-ios", "apps-windows"}
+DESKTOP = {"apps-macos", "apps-ios", "apps-ios-minimum", "apps-windows"}
 ANDROID = {"apps-android-26", "apps-android-36"}
 PLATFORM = DESKTOP | ANDROID
 CONSOLE = {"console-e2e"}
@@ -721,8 +721,14 @@ SMOKE_PRIVATE = {"apps-windows", "apps-ios"}
         (["apps/client/windows/runner/flutter_window.cpp"], {"apps-windows"}),
         (["apps/client/macos/Runner/Notifications.swift"], {"apps-macos"}),
         # The macOS job runs the tests of ios/ClientKit, which both apps share.
-        (["apps/client/ios/ClientKit/Sources/x.swift"], {"apps-ios", "apps-macos"}),
-        (["packages/device_key/darwin/Sources/core.swift"], {"apps-ios", "apps-macos"} | CONSOLE),
+        (
+            ["apps/client/ios/ClientKit/Sources/x.swift"],
+            {"apps-ios", "apps-ios-minimum", "apps-macos"},
+        ),
+        (
+            ["packages/device_key/darwin/Sources/core.swift"],
+            {"apps-ios", "apps-ios-minimum", "apps-macos"} | CONSOLE,
+        ),
         (["packages/device_key/windows/core/core.cpp"], {"apps-windows"} | CONSOLE),
         # The JVM tests of the Android code run in test (apps).
         (["packages/device_key/android/core/src/main/x.kt"], {"test-apps"} | ANDROID | CONSOLE),

@@ -268,6 +268,66 @@ void main() {
     },
   );
 
+  test('the cleanup deletes a never attached file after file.unattached_ttl '
+      'unless a draft of its uploader names it (12 12, V3-89)', () async {
+    var clock = DateTime.utc(2026, 12, 2, 8);
+    final timed = FakeWorld(now: () => clock);
+    final seed = WorldSeed.standard(timed);
+    timed.fileSettings.partBytes = 64;
+    String uploaded(String name) {
+      final s = timed.createUploadSession(seed.alex.id, seed.general, {
+        'name': name,
+        'size_bytes': bytes.length,
+        'sha256': sha256.convert(bytes).toString(),
+        'declared_mime_type': 'text/plain',
+      });
+      final id = s['file_id']! as String;
+      final etag = timed.putPart(
+        seed.alex.id,
+        id,
+        1,
+        digest(bytes),
+        Uint8List.fromList(bytes),
+      )['etag'];
+      timed.completeUpload(seed.alex.id, id, {
+        'parts': [
+          {'part_number': 1, 'etag': etag},
+        ],
+      });
+      return id;
+    }
+
+    final held = uploaded('held.txt');
+    final loose = uploaded('loose.txt');
+    timed.putDraft(seed.alex.id, seed.releaseNotes, {
+      'content_md': 'with a file',
+      'file_ids': [held],
+    });
+    clock = clock.add(const Duration(hours: 23));
+    expect(timed.cleanupUnattached(), isEmpty);
+    clock = clock.add(const Duration(hours: 1));
+    expect(timed.cleanupUnattached(), [loose]);
+    expect(timed.files.keys, contains(held));
+    expect(
+      () => timed.createMessage(seed.alex.id, seed.releaseNotes, {
+        'client_msg_id': timed.nextId(),
+        'attachment_file_ids': [loose],
+      }),
+      throwsA(
+        isA<FakeProblem>().having(
+          (p) => p.reason,
+          'reason',
+          'file_not_attachable',
+        ),
+      ),
+    );
+    final m = timed.createMessage(seed.alex.id, seed.releaseNotes, {
+      'client_msg_id': timed.nextId(),
+      'attachment_file_ids': [held],
+    }).message;
+    expect((m['attachments']! as List).single, containsPair('position', 1));
+  });
+
   test('a file attaches once, and others read it only after that', () async {
     final id = world.addReadyFile(
       uploaderId: h.seed.alex.id,

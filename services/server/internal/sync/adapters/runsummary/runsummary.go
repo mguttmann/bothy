@@ -2,7 +2,7 @@
 
 // Package runsummary is the binding of the outgoing port app.RunSummarySource of the snapshot to
 // the runs module (M2-05, 04 section 6.3 step 4): the running runs the caller may read come from
-// runs.Runs.ActiveForActor, which applies the visibility pipeline of listActiveRuns (Scope of
+// runs.Reads.ActiveForActor, which applies the visibility pipeline of listActiveRuns (Scope of
 // run.read, the threads through chat, run.read per run in filter mode) without paging. It replaced
 // the empty M1 binding noruns.
 //
@@ -23,14 +23,14 @@ import (
 
 // Source implements app.RunSummarySource over the read port of runs.
 type Source struct {
-	runs runs.Runs
+	runs runs.Reads
 }
 
 // Compile-time check: Source is the outgoing port.
 var _ app.RunSummarySource = (*Source)(nil)
 
 // New returns the source over r.
-func New(r runs.Runs) *Source { return &Source{runs: r} }
+func New(r runs.Reads) *Source { return &Source{runs: r} }
 
 // ActiveRuns implements app.RunSummarySource: the active runs a may read, as the schema
 // RunSummary of the snapshot; never nil. channelIDs are the channels the snapshot lists; runs

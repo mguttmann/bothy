@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Packages of the lock files that pub.dev marks discontinued or npm deprecated and that stay for
+# now, each with its reason (tools/ci/discontinued.py, `make discontinued`, the daily
+# advisories workflow; docs/quality/gates.md "Advisories"). Format: `<pub|npm> <name> <reason>`.
+# An entry no lock file holds abandoned any more fails the check, so this list stays current.
+npm eslint The linter of the TypeScript components (a dev dependency, in the Grafana plugin also a peer of its lint config); npm deprecated the 9 line, and the move to eslint 10 is listed in docs/backlog/AUD-PKG-Q06-minors.md.
+npm intersection-observer Imported by the Jest setup of the Grafana plugin (.config/jest-setup.js, a dev dependency); it never reaches the built panel.
+npm node-abort-controller Pulled in by fork-ts-checker-webpack-plugin of the Grafana plugin's webpack build (a dev dependency); it never reaches the built panel.
+npm raw-body Version 1 through body and tiny-lr, the live reload of the Grafana plugin's `npm run dev` (a dev dependency); it never reaches the built panel.
+npm whatwg-encoding Pulled in by jsdom of the Grafana plugin's Jest environment (a dev dependency); it never reaches the built panel.

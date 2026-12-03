@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Merge gate for pull requests to main, and the gate stage of release.yml.
+# Merge gate for pull requests to main, the gate stage of release.yml and the verification of
+# build branches (build-verify.yml calls it with `build-verify: true`, plan row V3-82). The make
+# jobs install their toolchains through the local action .github/actions/toolchain.
 # Runs exactly the make targets of `make check`: gates, denylist, sonar
 # (docs/quality/gates.md). The only required status check is "ci-ok".
 # Two stages while the repository variable BOTHY_MERGE_QUEUE is true (docs/quality/gates.md,
@@ -39,6 +41,13 @@ on:
         description: Gate components (tools/ci/components.py) or "all"
         type: string
         default: all
+      # build-verify.yml calls ci.yml for a push to build/<ticket> (plan row V3-82): the plan
+      # measures the diff from the build base, and the run has no secrets (generic deny rules,
+      # no sonar; tools/ci/pr_mode.py).
+      build-verify:
+        description: Verify a build branch (true only from build-verify.yml)
+        type: boolean
+        default: false
     secrets:
       SONAR_TOKEN:
         required: false
@@ -77,6 +86,7 @@ jobs:
       checks: write # mark ci-ok pending for the head commit
       contents: read
     outputs:
+      base: ${{ steps.jobs.outputs.base }}
       components: ${{ steps.jobs.outputs.components }}
       jobs: ${{ steps.jobs.outputs.jobs }}
       marker: ${{ steps.mark.outputs.marker }}
@@ -121,8 +131,12 @@ jobs:
       # ci-plan, docs/quality/gates.md "Jobs a change needs"): a pull request by its diff (the
       # fast stage pr while the repository has a merge queue, BOTHY_MERGE_QUEUE), the merge
       # queue every job of a push to main plus the trials of its diff (stage queue), a push to
-      # main and a manual run everything, a release the components of its tag. ci-ok accepts a
-      # skipped job only when this plan left it out (tools/ci/ci_ok.py).
+      # main and a manual run everything, a release the components of its tag. A build branch
+      # (build-verify.yml) measures from the merge base with build-base/<ticket> when the build
+      # team pushed that ref before the build branch (the integration head it built on), else
+      # from the merge base with main, as a pull request shows it; without one every job runs
+      # (tools/ci/build_base.py), and `base` names that commit for commitlint and the deny list.
+      # ci-ok accepts a skipped job only when this plan left it out (tools/ci/ci_ok.py).
       - id: jobs
         name: Select the components and jobs this change needs
         env:
@@ -133,12 +147,25 @@ jobs:
           QUEUE_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           MERGE_QUEUE: ${{ vars.BOTHY_MERGE_QUEUE }}
           INPUT_COMPONENTS: ${{ inputs.components }}
+          BUILD_VERIFY: ${{ inputs.build-verify }}
+          BRANCH: ${{ github.ref_name }}
+          PUSH_SHA: ${{ github.sha }}
           PUBLIC: ${{ github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public') }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             stage=full
             if [ "$MERGE_QUEUE" = true ]; then stage="pr"; fi
             plan=$(uv run --no-project --python 3.14 tools/ci/components.py ci-plan --base "$BASE_SHA" --head "$HEAD_SHA" --public "$PUBLIC" --stage "$stage")
+          elif [ "$BUILD_VERIFY" = true ]; then
+            out=$(mktemp)
+            uv run --no-project --python 3.14 tools/ci/build_base.py --branch "$BRANCH" --head "$PUSH_SHA" --github-output "$out"
+            base=$(sed -n 's/^base=//p' "$out")
+            echo "base=$base" >> "$GITHUB_OUTPUT"
+            if [ -n "$base" ]; then
+              plan=$(uv run --no-project --python 3.14 tools/ci/components.py ci-plan --base "$base" --head "$PUSH_SHA" --public "$PUBLIC")
+            else
+              plan=$(uv run --no-project --python 3.14 tools/ci/components.py ci-plan --components all --public "$PUBLIC")
+            fi
           elif [ "$EVENT" = merge_group ]; then
             plan=$(uv run --no-project --python 3.14 tools/ci/components.py ci-plan --base "$QUEUE_BASE_SHA" --head "$QUEUE_HEAD_SHA" --public "$PUBLIC" --stage queue)
           else
@@ -146,9 +173,9 @@ jobs:
           fi
           echo "$plan"
           echo "$plan" >> "$GITHUB_OUTPUT"
-      # private_checks=false (fork pull request, or a dependency bot's run, which GitHub
-      # gives no secrets): generic deny rules instead of the private list, sonar skipped,
-      # with a notice on the run (tools/ci/pr_mode.py, D-DEPS-3).
+      # private_checks=false (fork pull request, a dependency bot's run, which GitHub gives no
+      # secrets, or a build branch, whose caller passes none): generic deny rules instead of the
+      # private list, sonar skipped, with a notice on the run (tools/ci/pr_mode.py, D-DEPS-3).
       - id: plan
         name: Select the checks that need secrets
         env:
@@ -157,9 +184,11 @@ jobs:
           REPO: ${{ github.repository }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           ACTOR: ${{ github.actor }}
+          BUILD_VERIFY: ${{ inputs.build-verify }}
         run: |
           uv run --no-project --python 3.14 tools/ci/pr_mode.py --event "$EVENT" --repo "$REPO" \
             --head-repo "$HEAD_REPO" --author "$AUTHOR" --actor "$ACTOR" \
+            --build-verify "${BUILD_VERIFY:-false}" \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
   # The gates of `make gates` run in parallel jobs (docs/quality/gates.md, "CI jobs"); together
@@ -179,52 +208,13 @@ jobs:
       # (tools/ci/free_disk.sh).
       - name: Free disk space
         run: sh tools/ci/free_disk.sh --keep-android
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
       - name: make fmt-check codegen-check lint typecheck arch register-check migrations-lint sql-visibility flag-check commitlint fragments-check runners-check labels-check release-pins install-options tofu-check templates-check
         env:
           COMPONENTS: ${{ needs.plan.outputs.components }}
-          COMMIT_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '' }}
+          # A build branch: the commits since its build base (empty: no commit range).
+          COMMIT_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || needs.plan.outputs.base && format('{0}..{1}', needs.plan.outputs.base, github.sha) || '' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           # The body becomes the squash commit on main and needs a sign-off (#872).
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -248,48 +238,8 @@ jobs:
       # (tools/ci/free_disk.sh).
       - name: Free disk space
         run: sh tools/ci/free_disk.sh --keep-android
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
       - name: make docs config-doc-check linkcheck diagrams catalog-check api-lint api-checks api-breaking ops-check signal-check api-clients tokens
         env:
           MMDC_PUPPETEER_CONFIG: tools/node/puppeteer-ci.json
@@ -325,48 +275,8 @@ jobs:
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           min-wrapper-count: 2
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
       # In a pull request and in the merge queue a vulnerability that the base has too (a new
       # advisory) does not fail; a push to main and the daily advisories.yml scan everything
       # (PL/25), so a new advisory never stops the queue for unrelated pull requests.
@@ -392,48 +302,8 @@ jobs:
       # (tools/ci/free_disk.sh).
       - name: Free disk space
         run: sh tools/ci/free_disk.sh --keep-android
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
       - name: make test coverage
         env:
           # Chromium's sandbox can be blocked where user namespaces are restricted; the
@@ -470,48 +340,8 @@ jobs:
       # (tools/ci/free_disk.sh).
       - name: Free disk space
         run: sh tools/ci/free_disk.sh --keep-android
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
       - name: make test
         env:
           # As every step that reaches `make test` (docs/quality/gates.md, "Individual gates").
@@ -561,48 +391,8 @@ jobs:
       # (tools/ci/free_disk.sh).
       - name: Free disk space
         run: sh tools/ci/free_disk.sh --keep-android
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
       - name: make contract-test
         env:
           # As every step that reaches `make test` (docs/quality/gates.md, "Individual gates").
@@ -719,61 +509,15 @@ jobs:
       # (tools/ci/free_disk.sh).
       - name: Free disk space
         run: sh tools/ci/free_disk.sh --keep-android
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
         with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      # Gradle's downloads, one cache per job (Maven Central answered HTTP 429; docs/quality/gates.md,
-      # "Gradle downloads"; tools/ci/tests/test_gradle_downloads.py).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        name: Restore the Gradle dependency cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper/dists
-          key: gradle-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('apps/*/android/**/*.gradle.kts', 'apps/*/android/**/*.lockfile', 'apps/*/android/gradle/wrapper/gradle-wrapper.properties', 'packages/*/android/**/*.gradle.kts', 'packages/*/android/**/*.lockfile', 'packages/*/android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        name: Get Maven Central from its mirror in Gradle
-        run: install -D -m 0644 tools/ci/gradle/maven-central-mirror.init.gradle "$HOME/.gradle/init.d/maven-central-mirror.gradle"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+          gradle-cache: "true"
+      # Both lock files of the app's Android build against its release configurations, the
+      # second with the fake Firebase configuration, and every artifact against
+      # gradle/verification-metadata.xml (plan row V3-83, docs/quality/gates.md "Advisories").
+      - name: Android locks of the app
+        run: sh apps/client/tool/android_locks.sh
       - name: make test coverage
         env:
           # As every step that reaches `make test` (docs/quality/gates.md, "Individual gates").
@@ -847,48 +591,8 @@ jobs:
       # (tools/ci/free_disk.sh).
       - name: Free disk space
         run: sh tools/ci/free_disk.sh --keep-android
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
-      # One Go for every tracked module: all modules share the go and toolchain lines
-      # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
-      # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
-      # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - if: hashFiles('packages/*/android/gradlew') != ''
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Restore pinned binaries and hook environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/tools
-            ~/.cache/pre-commit
-          key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
-      - run: make bootstrap-ci
+      # uv, Node, Go, Flutter, the JDK and the Android SDK, then make bootstrap-ci.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
       - name: make test coverage
         env:
           MMDC_PUPPETEER_CONFIG: tools/node/puppeteer-ci.json
@@ -1014,6 +718,8 @@ jobs:
           export BOTHY_DENYLIST_FILE="$dir/denylist.txt"
           make denylist
 
+  # Also the deny list of a build branch (build-verify.yml): its name, and the commits since the
+  # build base.
   denylist-fork:
     name: denylist (generic rules, fork)
     needs: plan
@@ -1031,8 +737,8 @@ jobs:
           enable-cache: false
       - name: make denylist (generic rules only)
         env:
-          BOTHY_DENYLIST_NAMES: ${{ github.head_ref }}
-          DENYLIST_RANGE: ${{ format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) }}
+          BOTHY_DENYLIST_NAMES: ${{ github.head_ref || github.ref_name }}
+          DENYLIST_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || needs.plan.outputs.base && format('{0}..{1}', needs.plan.outputs.base, github.sha) || '' }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: make denylist DENYLIST_FLAGS=--allow-missing
@@ -1059,33 +765,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.13.7"
-          enable-cache: true
-          cache-dependency-glob: tools/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/node/package-lock.json
       # Go and Flutter as the scan saw them when it followed `make test` in this job: the Go
-      # toolchain on the PATH and the Dart workspace resolved (docs/DECISIONS-FOUNDATION.md D-M2-38-1,
-      # D-M4-01-1). No JDK or Android SDK: those only served the JVM tests.
-      - if: hashFiles('services/*/go.mod') != ''
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      # toolchain on the PATH and the Dart workspace resolved (docs/DECISIONS-FOUNDATION.md
+      # D-M2-38-1, D-M4-01-1). No JDK or Android SDK: those only served the JVM tests.
+      - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
         with:
-          go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
-          cache-dependency-path: services/*/go.sum
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
-      - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
-        run: flutter pub get --enforce-lockfile
-      - run: make bootstrap-ci
+          jvm: "false"
+          binaries-cache: "false"
+          pub-get: "true"
       - name: Download the coverage reports of the test jobs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1252,6 +939,10 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-macos ')
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     # The desktop integration tests (one app build per file, and one for the files of
     # integration_test/desktop_suite_test.dart) and the native tests of the Mac; the iOS
     # simulator entries run in apps-ios (PL/44). The limit holds the job as measured for
@@ -1290,6 +981,14 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-ios ')
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      # The named simulator of the iOS tests (tools/ci/ios_simulator.sh), on the iOS runtime of
+      # the pinned Xcode.
+      IOS_SIMULATOR_DEVICE: iPhone 16
+      IOS_SIMULATOR_RUNTIME: iOS 26.2
     # The iOS simulator entries of platform-tests.json (--system ios, PL/44): one build and run of
     # the phone tests and the native simulator tests; a command that stalls is stopped by
     # tools/ci/apps_platform.py (SILENCE_SECONDS, APP_START_SILENCE_SECONDS while the app starts)
@@ -1323,6 +1022,57 @@ jobs:
       - name: make apps-platform (iOS)
         shell: bash
         run: uv run --project tools --locked --quiet python tools/ci/apps_platform.py --system ios
+
+  # The app on the oldest iOS a hosted runner runs (plan row V3-86): the deployment target iOS
+  # 15.0 cannot run on a macOS 15 host ("not supported on hosts after macOS 14.99.0", CI run
+  # 46797720120), and the runtimes of iOS 16 and 17 need an Apple developer sign-in to download,
+  # so the job takes iOS 18.5, the oldest runtime of the image (docs/decisions.d/V3-CI-MANIFESTS.md,
+  # V3-CI-MANIFESTS/12). tools/ci/ios_runtime.py finds it (or installs a runtime of Apple's index
+  # that a host may run) and creates the named device; then the `ios-minimum` entries of
+  # platform-tests.json run the phone suite on it and check every Mach-O file of that build
+  # against the deployment target (tools/ci/check_min_os.py). No runner runs macOS 13; apps
+  # (macOS) checks its build against 13.0 the same way.
+  apps-ios-minimum:
+    name: apps (iOS minimum)
+    needs: plan
+    if: contains(format(' {0} ', needs.plan.outputs.jobs), ' apps-ios-minimum ')
+    runs-on: macos-15
+    # The one Xcode of the repository and the device of the minimum (docs/quality/toolchain.md,
+    # "Supported runtimes and minimum platforms").
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      IOS_SIMULATOR_DEVICE: iPhone 16
+      IOS_SIMULATOR_RUNTIME: iOS 18.5
+    # One build and run of the phone suite; a stalled start runs once more (PL/57), as in apps
+    # (iOS), whose limit this is.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      # As in apps (iOS): the binary targets of the Swift packages come from this cache.
+      - name: Restore the Swift package cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock') }}
+      - name: Select the iOS simulator of the minimum
+        shell: bash
+        run: uv run --project tools --locked --quiet python tools/ci/ios_runtime.py --runtime "$IOS_SIMULATOR_RUNTIME" --device "$IOS_SIMULATOR_DEVICE"
+      - name: make apps-platform (iOS minimum)
+        shell: bash
+        run: uv run --project tools --locked --quiet python tools/ci/apps_platform.py --system ios-minimum
 
   apps-windows:
     name: apps (Windows)
@@ -1368,6 +1118,10 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' desktop-trial-macos ')
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1433,6 +1187,10 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' mobile-trial-ios ')
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1507,6 +1265,10 @@ jobs:
     needs: plan
     if: contains(format(' {0} ', needs.plan.outputs.jobs), ' host-trial-macos ')
     runs-on: macos-15
+    # The one Xcode of the repository (docs/quality/toolchain.md, "Supported runtimes and
+    # minimum platforms"): the default of the runner image changes with the image.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 30
     permissions:
       contents: read
@@ -1701,7 +1463,7 @@ jobs:
     # job must succeed, a job that ran must pass, a missing plan fails. It then completes the
     # pending check run that the plan job created, or in a later attempt creates its own
     # (docs/quality/push-discipline.md).
-    needs: [plan, gates, gates-docs, gates-security, test-tools, test-server, test-server-coverage, test-server-contract, test-apps, test-sdk-plugins, test-adapters-e2e, denylist, denylist-fork, sonar, postgres-image-amd64, postgres-image-arm64, console-e2e, apps-macos, apps-ios, apps-windows, apps-android-26, apps-android-36, desktop-trial-macos, desktop-trial-windows, mobile-trial-ios, mobile-trial-android, host-trial-macos, host-trial-windows]
+    needs: [plan, gates, gates-docs, gates-security, test-tools, test-server, test-server-coverage, test-server-contract, test-apps, test-sdk-plugins, test-adapters-e2e, denylist, denylist-fork, sonar, postgres-image-amd64, postgres-image-arm64, console-e2e, apps-macos, apps-ios, apps-ios-minimum, apps-windows, apps-android-26, apps-android-36, desktop-trial-macos, desktop-trial-windows, mobile-trial-ios, mobile-trial-android, host-trial-macos, host-trial-windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

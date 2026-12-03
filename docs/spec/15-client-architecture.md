@@ -54,12 +54,13 @@ Flutter 3.47 is the current stable version (https://docs.flutter.dev/release/rel
 retrieved 2026-10-10 [verified]). Supported minimum versions according to
 https://docs.flutter.dev/reference/supported-platforms (retrieved 2026-10-10 [verified]): Android
 API 24, iOS 15, macOS 12, Windows 10 and 11.
+The product's own minimums are in the table below.
 
 | Target | Minimum version of the product | Reason |
 |---|---|---|
 | iOS | 15 | Flutter minimum |
 | Android | API 26 | `sentry_flutter` 10 requires API 26 (https://pub.dev/packages/sentry_flutter, retrieved 2026-10-10 [verified]) |
-| macOS | 12 | Flutter minimum |
+| macOS | 13 | Flutter 3.47 builds the code assets of the packages' build hooks (`sqlite3`, `objective_c`) for macOS 13 whatever the app's deployment target is (`targetMacOSVersion` in `packages/flutter_tools/lib/src/isolated/native_assets/macos/native_assets.dart` of the Flutter 3.47.7 SDK, https://github.com/flutter/flutter/issues/145104, retrieved 2026-12-03 [verified]; V3-CI-MANIFESTS/16) |
 | Windows | 10 version 2004 (build 19041) | Share Target with `ShareTargetActivatedEventArgs` and package identity for notifications require 10.0.19041 (https://learn.microsoft.com/windows/apps/develop/windows-integration/integrate-sharesheet-receive, https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps, retrieved 2026-10-10 [verified]) |
 | Web (console only) | current Chromium, Firefox, Safari versions | JavaScript build; Wasm usable only in Chromium (https://docs.flutter.dev/platform-integration/web/wasm, retrieved 2026-10-10 [verified]) |
 | Linux | not a target | not required; Flutter could do it later |
@@ -892,7 +893,11 @@ in `focus` of a connection with `idle: true` counts for live box patches and typ
 "Active in the thread".
 
 **In front on a phone (13 4.6 item 1).** While the app of a phone is in front it is connected,
-so the server sends it `notification.created` and no push. The app shows the event as a banner
+so the server sends it `notification.created` and no push. The sync engine acknowledges a hint with
+`ack_requested` on receipt (`notification.ack`, 13 4.7) only while the app is in front, so a hint
+that reaches a phone in the background becomes its push; the desktop acknowledges always. The app
+reports the `nid` of every such hint it showed to the push runner, so the push of the same `nid`
+shows no second notification while the app runs (V3-NOTIFY-FALLBACK/5). The app shows the event as a banner
 over its content, at the top inside the safe area (`InAppBannerHost` of
 `apps/client/lib/notifications/in_app_banner.dart`): title and text as 01 10.2 says, with the
 rules of the local notifications of the desktop (no banner for the thread that is on screen;
@@ -1030,8 +1035,9 @@ As built (M5-05, docs/decisions.d/M5-05.md, ADR 0072):
 
 ### 10.3 Windows
 
-When the window is closed, the app keeps running in the notification area (packages `tray_manager` and
-`window_manager`, publisher leanflutter.dev) and keeps the gateway connection. Notifications are local
+When the window is closed, the app keeps running in the notification area (the runner's own
+channels `bothy/desktop_window` and `bothy/tray` over the Win32 window and `Shell_NotifyIcon`;
+V3-85 replaced the packages `tray_manager` and `window_manager`) and keeps the gateway connection. Notifications are local
 toasts (`flutter_local_notifications`, publisher dexterx.dev); they need package identity from
 MSIX, otherwise `cancel` and `getActiveNotifications` do not work
 (https://pub.dev/packages/flutter_local_notifications, retrieved 2026-10-10 [verified]). Start at
@@ -1115,7 +1121,9 @@ the local database nor returned by REST (`404`, `403`) show "Not found or no acc
 distribution of M7 reads `branding.yaml`, a desktop build takes its URL scheme, app name, bundle
 identifier and default server from `apps/client/branding.example.yaml` (neutral values under
 `example.com`, scheme `chat-example`) through `tool/branding_defines.dart`, which writes the
-`--dart-define-from-file` input and the native settings: macOS registers the scheme as a URL type
+`--dart-define-from-file` input and the native settings into `build/branding/` (ignored by git;
+the tracked native files keep the neutral defaults and the builds take the generated ones first,
+so a build with the branding of an instance leaves the tree clean, V3-87): macOS registers the scheme as a URL type
 in `Info.plist` and the app delegate hands links to Dart; the Windows runner registers it under
 `HKEY_CURRENT_USER\Software\Classes` and a second start with a link hands it to the running window
 (`WM_COPYDATA`); both forward over the method channel `bothy/deep_links`.
@@ -1286,6 +1294,25 @@ after every upload was confirmed. A post that waits for an upload that failed fo
 not sent with the reason; "Discard" removes the post and its uploads and deletes on the server
 what they created there (an open session or a completed file, `deleteFile`, [12](12-files.md)
 12), and "Try again" releases the failed session before the upload goes again.
+
+The attachments of a thread's composer live in its draft, not only in memory (addendum of
+2026-12-02, docs/decisions.d/V3-APP-FILES.md): every draft write names the files whose upload is
+confirmed in `file_ids` ([04](04-sync-protocol.md) 14, [03](03-data-model.md) `drafts.file_ids`),
+in the order of the chips, so the server keeps them past `file.unattached_ttl`
+([12](12-files.md) 12, row "Never attached"). The local copy of such a file stays in the outgoing
+folder of the instance after its upload, with a note that names the thread and the file (written
+by the upload when it is confirmed), until
+the message that carries it is confirmed, its chip is removed, or a send of the thread no longer
+names it. After a restart, and on another device, the composer restores the chips: from the
+stored draft (from the local copy where there is one, otherwise from the server's description of
+the file, `getFile`; a file the server no longer has is dropped with a notice), from the upload
+entries of the outbox that no message waits for, and from kept copies whose upload was confirmed
+while no composer of the thread was open; a chip goes again when a stored draft no longer names
+a file that came back from the draft or that a stored draft named before (another device sent or
+removed it). A send that the server refuses with `409
+conflict` and `reason` `file_not_attachable` ([12](12-files.md) 10) offers "Upload again": the
+files with a local copy go as new uploads and the message waits for them; a file without a copy
+is left out with a notice.
 
 On the phone the photo library picker is multi-select: one opening picks several photos, limited
 to the free slots of `message_max_attachments` (the limit minus the attachments already in the

@@ -59,6 +59,8 @@ channels:
         $ref: '#/components/messages/op.stats.subscribe'
       op.stats.unsubscribe:
         $ref: '#/components/messages/op.stats.unsubscribe'
+      op.notification.ack:
+        $ref: '#/components/messages/op.notification.ack'
       op.hello:
         $ref: '#/components/messages/op.hello'
       op.ready:
@@ -711,6 +713,15 @@ operations:
     - $ref: '#/channels/gateway/messages/op.stats.unsubscribe'
     x-authz-action: stats.read
     x-rate-limit-class: rl.read
+  receive.notification.ack:
+    action: receive
+    channel:
+      $ref: '#/channels/gateway'
+    summary: 'People only: the client received the hint `notification.created` with this `nid`, so the server sends no push of it (13 4.7). Sent on receipt of every hint with `ack_requested` that the client can show. Only a hint with `ack_requested` that this connection received counts; any other `nid` changes nothing. No reply. Does not consume the `rl.gateway_connect` bucket (05 section 3).'
+    messages:
+    - $ref: '#/channels/gateway/messages/op.notification.ack'
+    x-authz-action: gateway.connect
+    x-rate-limit-class: rl.gateway_connect
   send.hello:
     action: send
     channel:
@@ -1361,6 +1372,20 @@ components:
             enum: [stats.unsubscribe]
           d:
             $ref: ./openapi.yaml#/components/schemas/GatewayStatsUnsubscribe
+    op.notification.ack:
+      name: notification.ack
+      title: notification.ack
+      summary: 'People only: acknowledge the hint `notification.created` with this `nid` (13 4.7).'
+      payload:
+        type: object
+        additionalProperties: false
+        required: [op, d]
+        properties:
+          op:
+            type: string
+            enum: [notification.ack]
+          d:
+            $ref: ./openapi.yaml#/components/schemas/GatewayNotificationAck
     op.command.autocomplete_result:
       name: command.autocomplete_result
       title: command.autocomplete_result
@@ -2439,7 +2464,7 @@ components:
       name: notification.created
       title: dispatch notification.created
       summary: Ephemeral event, at most once.
-      description: Only to connections of the recipient, instead of a push to this device (docs/spec/13-push-notifications.md, section 6.3). A hint without a thread (kinds `security` and `admin`) is checked with the recipient rule of R-AZ-30 instead of `push.deliver` (docs/spec/05-actions.md, section 6).
+      description: Only to connections of the recipient, instead of a push to this device (docs/spec/13-push-notifications.md, section 6.3). A hint with `ack_requested` becomes a push of the same `nid` when no client of the recipient acknowledges it with `notification.ack` within `notify.fallback_push_after` (section 4.7). A hint without a thread (kinds `security` and `admin`) is checked with the recipient rule of R-AZ-30 instead of `push.deliver` (docs/spec/05-actions.md, section 6).
       x-event-kind: ephemeral
       x-receive-action: push.deliver
       payload:

@@ -11,10 +11,14 @@ import (
 // of this chapter"): notify.user_default_level, the last step of the effective level (M3-18), and
 // the keys of the push path (M3-19): the bundling window, the mobile delay, the defaults of the
 // personal switches and the interval of the badge sync; the keys of the preview (M3-22): the
-// default preview mode and the length of the excerpt.
+// default preview mode and the length of the excerpt; the deadline of the fallback push
+// (V3-NOTIFY-FALLBACK).
 // notifyIntervalDefault is the default of the bundling window, the mobile delay and the smallest
 // badge sync interval (13 "Configuration values of this chapter").
 const notifyIntervalDefault = "60s"
+
+// notifyFallbackMax is the upper bound of notify.fallback_push_after (13 17).
+const notifyFallbackMax = "1m"
 
 func notifyConfigKeys() []config.Key {
 	return []config.Key{
@@ -30,6 +34,9 @@ func notifyConfigKeys() []config.Key {
 			Doc: "Default of the personal switch notify.input_needed_breaks_quiet_hours."},
 		{Name: "notify.badge_sync_min_interval", Kind: config.KindDuration, Default: notifyIntervalDefault, Min: "0s", Chapter: chapter13,
 			Doc: "Smallest interval between two badge syncs of one person."},
+		// The fallback push of a gateway hint no client acknowledged (13 4.7, V3-NOTIFY-FALLBACK).
+		{Name: "notify.fallback_push_after", Kind: config.KindDuration, Default: "5s", Min: "0s", Max: notifyFallbackMax, Chapter: chapter13,
+			Doc: "Wait for an acknowledgement of a gateway hint of mention, dm, run_done, run_failed or input_needed before it becomes a push; zero sends no fallback push."},
 		// The preview of a push and of notification.created (13 6.3 and 6.4, M3-22).
 		{Name: "notify.default_preview_mode", Kind: config.KindEnum, Default: string(domain.PreviewFull),
 			Enum: []string{string(domain.PreviewFull), string(domain.PreviewNames), string(domain.PreviewNone)}, Chapter: chapter13,

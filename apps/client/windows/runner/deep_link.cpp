@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cctype>
 
-#include "branding.h"
+#include <branding.h>
 
 namespace deep_link {
 

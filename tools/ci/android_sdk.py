@@ -25,7 +25,7 @@ from pathlib import Path
 # How often a CI job tries the install and how long it waits between two tries.
 ATTEMPTS = 3
 PAUSE_SECONDS = 20
-# The image the emulator jobs run (ci.yml and build-verify.yml: target google_apis, x86_64).
+# The image the emulator jobs of ci.yml run (also for build-verify.yml: google_apis, x86_64).
 TARGET = "google_apis"
 ARCH = "x86_64"
 

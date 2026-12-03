@@ -17,6 +17,9 @@ import org.junit.runner.RunWith
  * later the app switches the recent apps picture off from the start; below, moving to the
  * background sets `FLAG_SECURE` on the window and coming back clears it.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class RecentsProtectionTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

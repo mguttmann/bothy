@@ -307,7 +307,7 @@ type MarkRunStalledParams struct {
 	StalledBefore pgtype.Timestamptz
 }
 
-// The stall marking of runs.stall_check (09 5.5, M2-51 design note 5): the locked run is still
+// The stall marking of runs.stall_check (09 5.5, M2-51): the locked run is still
 // running at the version the job read, made no progress since stalled_before and has no notice
 // yet; it gets the notice and one version step. No row: the run changed in between and is skipped.
 func (q *Queries) MarkRunStalled(ctx context.Context, arg MarkRunStalledParams) (Run, error) {

@@ -20,7 +20,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // sessions is the fake agents.Sessions of the runs side: ForInvocation answers row (nil for none)
@@ -182,7 +183,7 @@ func TestInvocationSession(t *testing.T) {
 			w.withSessions(&sessions{row: row})
 			if c.used {
 				w.repo.runs = append(w.repo.runs, app.RunRow{ID: ids.New(), ThreadID: w.thread, AgentID: w.lotse, AgentSessionID: row.ID,
-					State: domain.StateCompleted, Version: 3, QueuedAt: t0})
+					State: lifecycle.StateCompleted, Version: 3, QueuedAt: t0})
 			}
 			w.mustPost(w.posted(w.thread))
 			p := w.invocationPayload()
@@ -267,7 +268,7 @@ func (w *deliveryWorld) withSessions(s *sessions) {
 // startAs runs Start for the run of w as Lotse with the token of a delivery.
 func (w *deliveryWorld) startAs(ref *string, model string) (runs.StartResult, error) {
 	w.t.Helper()
-	out := w.prepare(w.input(domain.EventAgentInvocation))
+	out := w.prepare(w.input(token.EventAgentInvocation))
 	ctx := actor.WithActor(context.Background(), actor.Actor{ID: w.lotse, Kind: actor.KindAgent})
 	return w.svc.Start(ctx, runs.StartRun{RunID: w.run.ID, Token: out.InvocationToken, BillingModeUsed: "organization", ToolClassUsed: "chat",
 		Model: model, ExternalSessionRef: ref})
@@ -340,7 +341,7 @@ func TestResume_NeverAttaches(t *testing.T) {
 	if _, err := w.startAs(nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	w.setState(domain.StateWaitingInput)
+	w.setState(lifecycle.StateWaitingInput)
 	// The token of a follow-up delivery resumes a waiting run (AG-31).
 	follow := ids.New()
 	w.msgFacts.m[follow] = messaging.TriggerMessage{ID: follow, ThreadID: w.thread, Origin: "human", Kind: "text",
@@ -349,11 +350,11 @@ func TestResume_NeverAttaches(t *testing.T) {
 	if err := w.fus.InsertFollowup(context.Background(), w.run.ID, follow); err != nil {
 		t.Fatal(err)
 	}
-	p, err := domain.FollowupPayload(w.run.ID, w.thread, follow)
+	p, err := token.FollowupPayload(w.run.ID, w.thread, follow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := w.input(domain.EventAgentFollowup)
+	in := w.input(token.EventAgentFollowup)
 	in.Payload = p
 	out := w.prepare(in)
 	ctx := actor.WithActor(context.Background(), actor.Actor{ID: w.lotse, Kind: actor.KindAgent})

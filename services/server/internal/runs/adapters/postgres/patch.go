@@ -12,12 +12,12 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
 )
 
 // PatchSteps implements app.Repository: every step of the run by ordinal, the detail only for the
 // summary step. Errors: internal outside a unit of work (the caller holds the run row lock).
-func (r *Repository) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRow, error) {
+func (r *Runs) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (r *Repository) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRo
 // then the deleted, updated and inserted steps (03 "Lock order": the runs row, then run_steps).
 // Deletes come before the updates and inserts, because the summary step takes the ordinal of a
 // removed step. Errors: not_found for an unknown run, internal outside a unit of work.
-func (r *Repository) WritePatch(ctx context.Context, w app.PatchWrite) (app.RunRow, error) {
+func (r *Runs) WritePatch(ctx context.Context, w app.PatchWrite) (app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, err
@@ -72,7 +72,7 @@ func (r *Repository) WritePatch(ctx context.Context, w app.PatchWrite) (app.RunR
 }
 
 // writeSteps deletes, updates and inserts the steps of ch for run, in that order.
-func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch domain.Change) error {
+func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch patch.Change) error {
 	if len(ch.DeleteSteps) > 0 {
 		in := pg.UUIDs(ch.DeleteSteps)
 		if err := q.DeletePatchSteps(ctx, sqlcgen.DeletePatchStepsParams{RunID: pg.UUID(run), Ids: in}); err != nil {
@@ -106,7 +106,7 @@ func writeSteps(ctx context.Context, q *sqlcgen.Queries, run ids.ID, ch domain.C
 
 // stepUpdate converts the change of one step; unset members are NULL and keep their column.
 // Errors: internal for an ordinal outside 1 to maxInt32, as for an inserted step.
-func stepUpdate(runID ids.ID, u domain.StepUpdate) (sqlcgen.UpdatePatchStepParams, error) {
+func stepUpdate(runID ids.ID, u patch.StepUpdate) (sqlcgen.UpdatePatchStepParams, error) {
 	p := sqlcgen.UpdatePatchStepParams{RunID: pg.UUID(runID), ID: pg.UUID(u.ID), Detail: u.Detail}
 	if u.Status != nil {
 		p.Status = pgtype.Text{String: *u.Status, Valid: true}
@@ -135,7 +135,7 @@ func detailOf(d []byte) []byte {
 }
 
 // ActiveRunsOfThreads implements app.Repository.
-func (r *Repository) ActiveRunsOfThreads(ctx context.Context, threadIDs []ids.ID) ([]app.RunRow, error) {
+func (r *Runs) ActiveRunsOfThreads(ctx context.Context, threadIDs []ids.ID) ([]app.RunRow, error) {
 	in := pg.UUIDs(threadIDs)
 	rows, err := r.read(ctx).ActiveRunsOfThreads(ctx, in)
 	return runs(rows, err, "reading the active runs of threads")

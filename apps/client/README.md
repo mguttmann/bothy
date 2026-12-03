@@ -120,6 +120,26 @@ flutter build windows --dart-define-from-file=build/branding/dart_defines.json
 The build branding comes from `branding.example.yaml` (neutral values under `example.com`);
 `--input <file>` takes the `branding.yaml` of an instance instead (ADR 0044; the release builds
 take the bundle identifier from `distribution.yaml`, section "Release builds"). Without the defines a build uses the values of `branding.example.yaml`.
+The tool writes everything into `build/branding/`, which git ignores (V3-87, #1272): the
+defines, `macos/Branding.xcconfig`, `ios/Branding.xcconfig` with the three iOS
+`Branding.entitlements`, `windows/branding.h` and `android/branding.properties`. The tracked
+native files (`macos/Runner/Configs/Branding.xcconfig`, `ios/Runner/Configs/Branding.xcconfig`,
+the `Branding.entitlements` of `ios/Runner`, `ios/NotificationService` and `ios/ShareExtension`,
+`windows/runner/branding.h`, `android/branding.properties`) keep the neutral defaults, and the
+builds take the generated files first: the tracked xcconfig includes its generated twin with
+`#include?` (the generated iOS one also points `CODE_SIGN_ENTITLEMENTS` of every target at the
+generated entitlements), the Windows runner finds `<branding.h>` in `build/branding/windows`
+first, and Gradle reads the generated properties (or the file of the Gradle property
+`brandingProperties`). A build with the branding of an instance therefore leaves `git status`
+clean. `--check` fails when a tracked default differs from `branding.example.yaml`, and
+`--defaults` writes them from it (and from no other file).
+
+The defines also carry the commit of the build (`BRANDING_BUILD_COMMIT`: `--commit <sha>`, else
+`git rev-parse HEAD` of the checkout, else empty; V3-88, #1685). About shows it, the device entry
+(`app_version`) names the version with its first twelve characters as SemVer build metadata
+(`0.4.0+0123456789ab`), and every API request sends `User-Agent: <app name>/<that version>
+(<platform>)` (docs/spec/06-api.md 2, "Client identifier"; spaces of the app name become
+hyphens). The version gate compares the bare version.
 The app shows `branding.product_name` of the instance after E1, never a name of its own.
 
 A release build on macOS needs a team signature: the release entitlements carry the keychain
@@ -236,7 +256,7 @@ The iOS runner (`flutter create --platforms=ios`) is iPhone only until the iPad 
 (iOS 15). Build and run on macOS with Xcode:
 
 ```sh
-dart run tool/branding_defines.dart          # also ios/Runner/Configs/Branding.xcconfig and Branding.entitlements
+dart run tool/branding_defines.dart          # also build/branding/ios/Branding.xcconfig and Branding.entitlements
 flutter build ios --simulator --dart-define-from-file=build/branding/dart_defines.json
 flutter run -d <iPhone simulator> --dart-define-from-file=build/branding/dart_defines.json
 ```
@@ -266,9 +286,13 @@ Tests: the widget and golden tests of `test/phone/` and `test/goldens/phone/` ru
 (text scale 2 without overflow, the iOS tap target guideline, the privacy cover, the live box and
 the cards, the onboarding rules). The integration tests of `integration_test/phone/` run alone in
 the Flutter tester (`flutter test integration_test/phone/<file> -d flutter-tester`) and, through
-`tool/run_ios_integration_tests.sh` in the `ios` entry of `platform-tests.json`, on the first available iPhone
-simulator in one build (`integration_test/phone_suite_test.dart`); without Xcode the script
-prints its SKIP line. The simulator keeps no protection class, so the attribute of the database
+`tool/run_ios_integration_tests.sh` in the `ios` entry of `platform-tests.json`, on the named
+simulator of `tools/ci/ios_simulator.sh` (`IOS_SIMULATOR_DEVICE` on `IOS_SIMULATOR_RUNTIME`) in
+one build (`integration_test/phone_suite_test.dart`); without Xcode the script prints its SKIP
+line. The `ios-minimum` entry runs the same suite on iOS 18.5, the oldest runtime a hosted runner runs
+(CI job `apps-ios-minimum`; the deployment target iOS 15.0 refuses macOS 15 hosts), and checks
+every Mach-O file of that build against iOS 15.0
+(`tools/ci/check_min_os.py`); the `macos` entry checks the macOS build against 13.0. The simulator keeps no protection class, so the attribute of the database
 file is read back only on a device.
 
 ## App lock
@@ -310,13 +334,14 @@ The Android runner (`flutter create --platforms=android`) needs API 26 or later 
 the JDK 17 and the Android SDK (`ANDROID_HOME`):
 
 ```sh
-dart run tool/branding_defines.dart          # also android/branding.properties
+dart run tool/branding_defines.dart          # also build/branding/android/branding.properties
 flutter build apk --debug --dart-define-from-file=build/branding/dart_defines.json
 flutter run -d <device or emulator> --dart-define-from-file=build/branding/dart_defines.json
 ```
 
 Configuration (docs/decisions.d/M5-03.md D-M5-03-1, D-M5-03-2): `android/app/build.gradle.kts`
-reads `android/branding.properties`, which the tool writes from the branding: the application ID
+reads `build/branding/android/branding.properties`, which the tool writes from the branding (else
+the neutral `android/branding.properties`, V3-87): the application ID
 (`application_id`, else `bundle_id`; lower-case letters and digits per segment, because it is also
 the scheme of the OIDC redirect `<application ID>:/oidc/callback`, which the operator lists in
 `app_redirect_uris`), the label, the URL scheme of deep links and the App Links host
@@ -353,11 +378,25 @@ glue lies in `android/app/src/main/kotlin/com/example/client/` behind the Pigeon
 Gradle dependencies of the app are locked in `android/gradle.lockfile` (D-M5-03-8), those of a
 build with a Firebase configuration in `android/gradle-firebase.lockfile` (D-M5-05-5): after a
 change of a dependency or of the Flutter version run
-`./gradlew --write-locks :app:dependencies :app:assembleDebug :app:assembleDebugAndroidTest` in
-`android/`, once without and once with `app/google-services.json` (copy
-`android/fixtures/google-services.json` there and remove it afterwards). The run also rewrites
+`./gradlew --write-locks --write-verification-metadata sha256 :app:dependencies :app:assembleDebug :app:assembleDebugAndroidTest`
+in `android/`, once without and once with `app/google-services.json` (copy
+`android/fixtures/google-services.json` there and remove it afterwards). The run also writes
+`android/settings-gradle.lockfile` (the Gradle plugins of the settings classpath) and the sha256
+of every downloaded artifact into `android/gradle/verification-metadata.xml`, which the build
+checks every artifact against (plan row V3-83, docs/decisions.d/V3-NATIVE-LOCKS.md). The
+artifacts the release lint and the unit tests fetch outside the locked configurations need
+`./gradlew --write-verification-metadata sha256 :app:lintVitalAnalyzeRelease :app:testDebugUnitTest`
+after `flutter build apk --release --config-only`. A run on
+macOS records the macOS artifact of `aapt2` only, so add the Linux one of the same version by
+hand (the ruling names how). `tool/android_locks.sh` resolves the release configurations against
+both lock files, as the CI job `test (apps)` does. The run also rewrites
 the lock files of the plugin `device_key` under `packages/device_key/android/`, which belong to
 that plugin's own build: restore them with `git checkout -- packages/device_key/android`.
+The remote Swift packages of the plugins (sentry-cocoa, CocoaAsyncSocket) are pinned by
+revision in `ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved` and the macOS
+counterpart; the macOS and iOS jobs resolve from them without automatic package resolution
+(`tool/swiftpm_locked.sh`, plan row V3-84), and the script's header names how to write them
+again after a plugin update.
 `make osv` and `make licenses` read both lock files of the app and judge the packages on the
 release runtime classpath and `coreLibraryDesugaring`; a vulnerable one gets a fixed version
 through `constraints` in `android/app/build.gradle.kts`, a license that deps.dev does not know
@@ -401,6 +440,10 @@ A tapped notification opens `/t/<thread>?m=<message>`; the runner is the notific
 delegate only for pushes and hands every other notification to the delegate it replaced, so the
 local notifications of the desktop keep working (D-M5-04-9). At start the app takes the extension's
 display counters into `client.push_display.duration` and `client.push.placeholder`.
+A gateway hint with `ack_requested` that the app showed itself (a local notification or an
+in-app banner) goes to the runner (`PushPlatform.hintShown`, `ShownHints` of ClientKit), and
+while the app is in front the runner presents no push of the same `nid`: the fallback push of a
+hint whose acknowledgement was lost shows once (13 4.7, V3-NOTIFY-FALLBACK/5).
 
 Entitlements and the shared container (docs/decisions.d/M5-04.md D-M5-04-1): App Groups and
 keychain sharing need a team signature, so only a signed build has push.
@@ -409,9 +452,10 @@ keychain sharing need a team signature, so only a signed build has push.
   `aps-environment` (`development`; the export for distribution re-signs with `production`, and
   the app registers the environment of its embedded profile, D-M5-04-10), the App Group
   `group.<bundle_id>` and the keychain groups `<team>.<bundle_id>` (the app's own, first) and
-  `<team>.<bundle_id>.shared` into `ios/Runner/Branding.entitlements`, the two shared groups into
-  `ios/NotificationService/Branding.entitlements`, and `CLIENTKIT_APP_GROUP` and
-  `CLIENTKIT_KEYCHAIN_GROUP` into `Branding.xcconfig`. Without a team all are empty.
+  `<team>.<bundle_id>.shared` into `build/branding/ios/Runner/Branding.entitlements`, the two
+  shared groups into `build/branding/ios/NotificationService/Branding.entitlements`, and
+  `CLIENTKIT_APP_GROUP` and `CLIENTKIT_KEYCHAIN_GROUP` into `build/branding/ios/Branding.xcconfig`.
+  Without a team all are empty.
 - macOS: a Release build has `com.apple.developer.aps-environment` (as on iOS), the App Group
   `<team>.<bundle_id>` and the keychain group `<team>.<bundle_id>.shared`; Debug and Profile
   are unsigned and have none.
@@ -466,6 +510,9 @@ stored registration or disabled it with `repeated_failures`, as on iOS; logout c
 `unregisterPush`, and every end of the account deletes the store's entries and the shown
 push notifications. A tap opens `/t/<thread>?m=<message>`. At start the app takes the service's
 display counters into `client.push_display.duration` and `client.push.placeholder`.
+A gateway hint with `ack_requested` that the app showed as an in-app banner goes to the runner
+(`PushPlatform.hintShown`, `ShownHints`), and `PushReceiver` posts no notification for a push of
+the same `nid` while the app process runs (13 4.7, V3-NOTIFY-FALLBACK/5).
 
 Firebase configuration (D-M5-05-5, ADR 0072): push needs the instance operator's Firebase
 project as `android/app/google-services.json` in the build (from the operator's build branding;
@@ -538,9 +585,10 @@ thread or a new post of a forum (01 5.3 M6, 5.4; 15 12; docs/decisions.d/M5-06.m
   person's own messages, keeps only writable channels, writes them to the App Group and deletes
   them at every end of the account; the display paths are the only names in the shared container.
 - **Builds.** The App Group and the keychain group exist only in a signed build (D-M5-04-1); the
-  branding tool writes `ios/ShareExtension/Branding.entitlements` like the extension of push. For
-  the device tests, `CLIENTKIT_SIMULATOR_GROUPS=YES` in the environment of a build gives an
-  unsigned simulator build the groups (`SimulatorGroups.entitlements`, D-M5-06-8).
+  branding tool writes `build/branding/ios/ShareExtension/Branding.entitlements` like the
+  extension of push. For the device tests, `CLIENTKIT_SIMULATOR_GROUPS=YES` in the environment of
+  a build gives an unsigned simulator build the groups (`SimulatorGroups.entitlements`,
+  D-M5-06-8).
 
 Tests: `sh ios/ClientKit/run_tests.sh` runs the Swift tests of the share core and the sheet
 (among them `testExtensionRefreshesOnlyChildFamily`, `testSingleFlightRefresh`,
@@ -1462,8 +1510,11 @@ statuses through `os.Logger` (`ClientKit/Diagnostics.swift`), the Android push s
 
 ## Notification area and local notifications
 
-On Windows, closing the window hides it to the notification area (`window_manager`): the app keeps
-running and keeps its gateway connection there. The tray icon (`tray_manager`, the runner's icon)
+On Windows, closing the window hides it to the notification area: the app keeps running and
+keeps its gateway connection there. The runner serves the window and its icon over its own
+channels `bothy/desktop_window` and `bothy/tray` (`windows/runner/desktop_shell.h`, on macOS
+`DesktopShell` in `macos/Runner/AppDelegate.swift`; V3-85 replaced the packages `window_manager`
+and `tray_manager`, which pulled in discontinued packages). The tray icon (the runner's icon)
 has the menu Open and Quit; a click on the icon opens the window. Quit closes the services of the
 instance (sync engine and local database) and then ends the app, so the device has no gateway
 connection any more and the server creates no notification for it (13 4.6 item 3). A second start

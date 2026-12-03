@@ -12,7 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // runsWorld is the world of 07 11.1 with the extensions of the brief M2-05 ("Tests"): Robin with
@@ -181,7 +181,7 @@ func (w *world) transition(cmd app.TransitionCmd) error {
 }
 
 // mustTransition is transition that fails the test on an error.
-func (w *world) mustTransition(id string, from, to domain.State, version int64, reason string, by domain.Setter) {
+func (w *world) mustTransition(id string, from, to lifecycle.State, version int64, reason string, by lifecycle.Setter) {
 	w.t.Helper()
 	if err := w.transition(app.TransitionCmd{RunID: ids.MustParse(id), From: from, Version: version, To: to, Reason: reason, SetBy: by}); err != nil {
 		w.t.Fatal(err)

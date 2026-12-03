@@ -17,7 +17,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // The wake-ups of stage AR (docs/spec/09-agents.md 5.8, ADR 0077): the operations of 5.8.2, the
@@ -64,7 +66,7 @@ type wakeBox struct {
 // Example:
 //
 //	err := svc.BindWakes(cfg, app.WakeDeps{Repo: repo, Schedule: jobs, Notes: messages, Owners: az})
-func (s *Service) BindWakes(cfg WakeConfig, d WakeDeps) error {
+func (s *wakeOps) BindWakes(cfg WakeConfig, d WakeDeps) error {
 	if d.Repo == nil || d.Schedule == nil || d.Notes == nil || d.Owners == nil {
 		return errors.New("runs: BindWakes needs the repository, the scheduler, the notes and the owners")
 	}
@@ -81,7 +83,7 @@ func (s *Service) BindWakes(cfg WakeConfig, d WakeDeps) error {
 }
 
 // wakeBox returns the bound wake-ups. Errors: internal before BindWakes.
-func (s *Service) wakeBox() (*wakeBox, error) {
+func (s *wakeOps) wakeBox() (*wakeBox, error) {
 	b := s.wakes.Load()
 	if b == nil {
 		return nil, errs.New(errs.CodeInternalError, "runs: the wake-ups are not bound")
@@ -90,24 +92,24 @@ func (s *Service) wakeBox() (*wakeBox, error) {
 }
 
 // limits returns the field limits of the wake-ups.
-func (s *Service) wakeLimits(b *wakeBox) domain.WakeLimits {
-	return domain.WakeLimits{LabelMaxChars: b.cfg.LabelMaxChars, TextMaxBytes: s.cfg.MaxContentBytes, MinDelay: b.cfg.MinDelay, MaxWait: b.cfg.MaxWait}
+func (s *wakeOps) wakeLimits(b *wakeBox) wake.Limits {
+	return wake.Limits{LabelMaxChars: b.cfg.LabelMaxChars, TextMaxBytes: s.cfg.MaxContentBytes, MinDelay: b.cfg.MinDelay, MaxWait: b.cfg.MaxWait}
 }
 
 // autonomyLimits returns the caps of 5.8.6.
-func (b *wakeBox) autonomyLimits() domain.AutonomyLimits {
-	return domain.AutonomyLimits{ChainMax: b.cfg.ChainMax, IdleMax: b.cfg.IdleMax}
+func (b *wakeBox) autonomyLimits() wake.AutonomyLimits {
+	return wake.AutonomyLimits{ChainMax: b.cfg.ChainMax, IdleMax: b.cfg.IdleMax}
 }
 
 // Wakes implements runs.Wakes over the Service (the names Cancel and the reads would collide with
 // runs.Runs on one type).
-type Wakes struct{ s *Service }
+type Wakes struct{ s *wakeOps }
 
 // Compile-time check: Wakes is the incoming port.
 var _ runs.Wakes = (*Wakes)(nil)
 
 // Wakes returns the wake-up operations of the service.
-func (s *Service) Wakes() *Wakes { return &Wakes{s: s} }
+func (s *wakeOps) Wakes() *Wakes { return &Wakes{s: s} }
 
 // wakeResult is the outcome of a unit of work of a wake-up operation: the wake-up, whether it was
 // created, and an error that follows only after the commit (a refusal whose audit entry, note and
@@ -137,11 +139,11 @@ func (w *Wakes) Create(ctx context.Context, in runs.CreateWake) (runs.WakeResult
 	if err != nil {
 		return runs.WakeResult{}, err
 	}
-	req := domain.WakeRequest{
-		Kind: domain.WakeKind(in.Kind), Reason: domain.WakeReason(in.Reason), Label: in.Label, Condition: conditionOf(in.Condition),
+	req := wake.Request{
+		Kind: wake.Kind(in.Kind), Reason: wake.Reason(in.Reason), Label: in.Label, Condition: conditionOf(in.Condition),
 		NotBefore: in.NotBefore, Deadline: in.Deadline, Outage: in.Outage,
 	}
-	if err := domain.CheckWakeRequest(req, s.wakeLimits(b)); err != nil {
+	if err := wake.CheckWakeRequest(req, s.wakeLimits(b)); err != nil {
 		return runs.WakeResult{}, err
 	}
 	a := caller(ctx)
@@ -173,14 +175,14 @@ func (r wakeResult) answer(ctx context.Context, err error) (runs.WakeResult, err
 }
 
 // createTx is Create inside its unit of work.
-func (w *Wakes) createTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs.CreateWake, req domain.WakeRequest) (wakeResult, error) {
+func (w *Wakes) createTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs.CreateWake, req wake.Request) (wakeResult, error) {
 	s := w.s
 	run, err := s.lockOwnRun(ctx, a, authorize.ActionRunWakeCreate, in.RunID)
 	if err != nil {
 		return wakeResult{}, err
 	}
 	now := s.now()
-	if req.Reason == domain.WakeReasonUsageLimit {
+	if req.Reason == wake.WakeReasonUsageLimit {
 		ex, found, err := b.d.Repo.WakeByOutage(ctx, run.ID, req.Outage)
 		if err != nil {
 			return wakeResult{}, err
@@ -189,13 +191,13 @@ func (w *Wakes) createTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs
 			return w.repeatOutage(ctx, b, a, ex, req, now)
 		}
 	}
-	nb, dl, err := domain.WakeWindow(now, req.NotBefore, req.Deadline, req.Reason, s.wakeLimits(b))
+	nb, dl, err := wake.Window(now, req.NotBefore, req.Deadline, req.Reason, s.wakeLimits(b))
 	if err != nil {
 		return wakeResult{}, err
 	}
 	nw := NewWake{
 		ID: ids.New(), AgentID: run.AgentID, ThreadID: run.ThreadID, SourceRunID: run.ID, TriggeredBy: run.TriggeredBy, Kind: req.Kind,
-		Reason: req.Reason, State: domain.WakePending, Condition: domain.EncodeCondition(req.Condition), Label: req.Label,
+		Reason: req.Reason, State: wake.WakePending, Condition: wake.EncodeCondition(req.Condition), Label: req.Label,
 		Outage: req.Outage, NotBefore: nb, Deadline: dl, CreatedAt: now,
 	}
 	refusal, err := w.createRefusal(ctx, b, run, req)
@@ -205,7 +207,7 @@ func (w *Wakes) createTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs
 	if refusal != "" {
 		// A deferred request and usage_wake_max are stored refused, so the person sees them (09
 		// 5.8.2, 18.19.10); every other refusal stores nothing.
-		return w.refuse(ctx, b, a, authorize.ActionRunWakeCreate, nw, refusal, in.Deferred || refusal == domain.WakeCodeUsageWakeMax)
+		return w.refuse(ctx, b, a, authorize.ActionRunWakeCreate, nw, refusal, in.Deferred || refusal == wake.WakeCodeUsageWakeMax)
 	}
 	return w.insertPending(ctx, b, a, authorize.ActionRunWakeCreate, nw, func(ctx context.Context) (WakeRow, bool, error) {
 		return b.d.Repo.WakeByOutage(ctx, run.ID, req.Outage)
@@ -214,7 +216,7 @@ func (w *Wakes) createTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs
 
 // lockOwnRun locks the run id and authorizes act for the agent a on it (agent-self of the run's
 // agent). Errors: 404 for an unknown or another agent's run, the denial of authorize.
-func (s *Service) lockOwnRun(ctx context.Context, a actor.Actor, act authorize.Action, id ids.ID) (RunRow, error) {
+func (s *wakeOps) lockOwnRun(ctx context.Context, a actor.Actor, act authorize.Action, id ids.ID) (RunRow, error) {
 	run, found, err := s.d.Repo.LockRun(ctx, id)
 	if err != nil {
 		return RunRow{}, err
@@ -273,24 +275,24 @@ func (w *Wakes) insertPending(ctx context.Context, b *wakeBox, a actor.Actor, ac
 // refusal again, any other end answers itself. Every answer is audited (actions.yaml audit:
 // always): the refusal again as a deny, a moved wake-up as an allow, an answer without effect as an
 // allow with no_change.
-func (w *Wakes) repeatOutage(ctx context.Context, b *wakeBox, a actor.Actor, ex WakeRow, req domain.WakeRequest, now time.Time) (wakeResult, error) {
+func (w *Wakes) repeatOutage(ctx context.Context, b *wakeBox, a actor.Actor, ex WakeRow, req wake.Request, now time.Time) (wakeResult, error) {
 	s := w.s
 	switch ex.State {
-	case domain.WakeRefused:
+	case wake.WakeRefused:
 		return wakeResult{committed: conflict(ex.StateReason)},
 			s.auditWake(ctx, a, authorize.ActionRunWakeCreate, ex.StateReason, ex.SourceRunID, ex.ID, ex.Kind, ex.Reason, "")
-	case domain.WakePending:
-	case domain.WakeFired, domain.WakeCancelled, domain.WakeExpired, domain.WakeFailed:
+	case wake.WakePending:
+	case wake.WakeFired, wake.WakeCancelled, wake.WakeExpired, wake.WakeFailed:
 		return wakeResult{wake: ex}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeCreate, ex.SourceRunID, ex)
 	}
-	nb, dl, err := domain.WakeWindow(now, req.NotBefore, req.Deadline, req.Reason, s.wakeLimits(b))
+	nb, dl, err := wake.Window(now, req.NotBefore, req.Deadline, req.Reason, s.wakeLimits(b))
 	if err != nil {
 		return wakeResult{}, err
 	}
 	if !nb.After(ex.NotBefore) {
 		return wakeResult{wake: ex}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeCreate, ex.SourceRunID, ex)
 	}
-	row, changed, err := b.d.Repo.UpdateWake(ctx, WakeWrite{ID: ex.ID, Version: ex.Version, State: domain.WakePending, StateReason: ex.StateReason,
+	row, changed, err := b.d.Repo.UpdateWake(ctx, WakeWrite{ID: ex.ID, Version: ex.Version, State: wake.WakePending, StateReason: ex.StateReason,
 		NotBefore: nb, Deadline: dl})
 	if err != nil {
 		return wakeResult{}, err
@@ -307,7 +309,7 @@ func (w *Wakes) repeatOutage(ctx context.Context, b *wakeBox, a actor.Actor, ex 
 // afterInsert schedules runs.wake_due of a pending wake-up at not_before (at) and at its deadline
 // (every kind) and appends run.wake_changed.
 func (w *Wakes) afterInsert(ctx context.Context, b *wakeBox, r WakeRow) error {
-	if r.Kind == domain.WakeAt {
+	if r.Kind == wake.WakeAt {
 		if err := b.d.Schedule.ScheduleWakeDue(ctx, r.ID, r.NotBefore); err != nil {
 			return err
 		}
@@ -322,10 +324,10 @@ func (w *Wakes) afterInsert(ctx context.Context, b *wakeBox, r WakeRow) error {
 // none: the run is active; the autonomy rule (owner or allow_autonomous_runs); pr_checks only for
 // an owner; command only for an agent of tool class host; agent.invoke of the person (trigger,
 // reachability, channel, I2, SR2); the pending cap of the thread; usage_wake_max per run.
-func (w *Wakes) createRefusal(ctx context.Context, b *wakeBox, run RunRow, req domain.WakeRequest) (string, error) {
+func (w *Wakes) createRefusal(ctx context.Context, b *wakeBox, run RunRow, req wake.Request) (string, error) {
 	s := w.s
 	if !run.State.Active() {
-		return domain.WakeCodeRunNotActive, nil
+		return wake.WakeCodeRunNotActive, nil
 	}
 	if r, err := s.kindRefusal(ctx, b, run.AgentID, run.ThreadID, run.TriggeredBy, req.Kind, true); err != nil || r != "" {
 		return r, err
@@ -338,21 +340,21 @@ func (w *Wakes) createRefusal(ctx context.Context, b *wakeBox, run RunRow, req d
 }
 
 // capRefusal applies the pending cap of the thread and usage_wake_max of the source run.
-func (w *Wakes) capRefusal(ctx context.Context, b *wakeBox, threadID, runID ids.ID, reason domain.WakeReason) (string, error) {
+func (w *Wakes) capRefusal(ctx context.Context, b *wakeBox, threadID, runID ids.ID, reason wake.Reason) (string, error) {
 	n, err := b.d.Repo.CountPendingWakes(ctx, threadID)
 	if err != nil {
 		return "", err
 	}
 	if n >= b.cfg.MaxPending {
-		return domain.WakeCodeMaxPending, nil
+		return wake.WakeCodeMaxPending, nil
 	}
-	if reason == domain.WakeReasonUsageLimit {
+	if reason == wake.WakeReasonUsageLimit {
 		u, err := b.d.Repo.CountUsageWakes(ctx, runID)
 		if err != nil {
 			return "", err
 		}
 		if u >= b.cfg.UsageWakeMax {
-			return domain.WakeCodeUsageWakeMax, nil
+			return wake.WakeCodeUsageWakeMax, nil
 		}
 	}
 	return "", nil
@@ -361,28 +363,28 @@ func (w *Wakes) capRefusal(ctx context.Context, b *wakeBox, threadID, runID ids.
 // kindRefusal applies the autonomy rule and the rules of the kind (5.8.1): autonomous inputs need
 // an owner or the channel switch; pr_checks needs an owner; command needs an agent of tool class
 // host where hostNeeded (at create and before every execution, not at the fire).
-func (s *Service) kindRefusal(ctx context.Context, b *wakeBox, agentID, threadID, person ids.ID, kind domain.WakeKind, hostNeeded bool) (string, error) {
+func (s *wakeOps) kindRefusal(ctx context.Context, b *wakeBox, agentID, threadID, person ids.ID, kind wake.Kind, hostNeeded bool) (string, error) {
 	owner, refusal, err := s.autonomyRule(ctx, b, threadID, person)
 	if err != nil || refusal != "" {
 		return refusal, err
 	}
 	switch kind {
-	case domain.WakePRChecks:
+	case wake.WakePRChecks:
 		if !owner {
-			return domain.WakeCodePRChecksOwnerOnly, nil
+			return wake.WakeCodePRChecksOwnerOnly, nil
 		}
-	case domain.WakeCommand:
+	case wake.WakeCommand:
 		if hostNeeded {
 			return s.hostRefusal(ctx, agentID)
 		}
-	case domain.WakeAt:
+	case wake.WakeAt:
 	}
 	return "", nil
 }
 
 // autonomyRule reports whether person is an active owner and refuses an autonomous input of a
 // person who is no owner in a channel without allow_autonomous_runs (07 2.14 item 1).
-func (s *Service) autonomyRule(ctx context.Context, b *wakeBox, threadID, person ids.ID) (owner bool, refusal string, err error) {
+func (s *wakeOps) autonomyRule(ctx context.Context, b *wakeBox, threadID, person ids.ID) (owner bool, refusal string, err error) {
 	if owner, err = b.d.Owners.IsActiveOwner(ctx, person); err != nil || owner {
 		return owner, "", err
 	}
@@ -395,19 +397,19 @@ func (s *Service) autonomyRule(ctx context.Context, b *wakeBox, threadID, person
 		return false, "", err
 	}
 	if !ch.AllowAutonomousRuns {
-		return false, domain.WakeCodeAutonomousNotAllowed, nil
+		return false, wake.WakeCodeAutonomousNotAllowed, nil
 	}
 	return false, "", nil
 }
 
 // hostRefusal refuses a command wake-up of an agent whose configured tool class is not host.
-func (s *Service) hostRefusal(ctx context.Context, agentID ids.ID) (string, error) {
+func (s *wakeOps) hostRefusal(ctx context.Context, agentID ids.ID) (string, error) {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{agentID})
 	if err != nil {
 		return "", err
 	}
 	if facts[agentID].ToolClass != toolClassHost {
-		return domain.WakeCodeToolClassMismatch, nil
+		return wake.WakeCodeToolClassMismatch, nil
 	}
 	return "", nil
 }
@@ -418,13 +420,10 @@ func (s *Service) hostRefusal(ctx context.Context, agentID ids.ID) (string, erro
 // person, like the component of its card), the active run's agent for point 8. It returns the
 // authorize reason of a denial, "" for an allow; it writes no audit entry (filter mode), the caller
 // audits.
-func (s *Service) wakeInvokeDenial(ctx context.Context, agentID, threadID, person, activeAgent ids.ID) (string, error) {
+func (s *wakeOps) wakeInvokeDenial(ctx context.Context, agentID, threadID, person, activeAgent ids.ID) (string, error) {
 	info, err := s.d.Threads.Info(ctx, threadID)
 	if err != nil {
 		return "", err
-	}
-	if s.d.Versions == nil {
-		return "", errs.New(errs.CodeInternalError, "runs: the wake-ups need the permission versions")
 	}
 	v, err := s.d.Versions.PermissionVersion(ctx)
 	if err != nil {
@@ -451,7 +450,7 @@ func (s *Service) wakeInvokeDenial(ctx context.Context, agentID, threadID, perso
 // usage_wake_max, a refused recovery; 09 5.8.2), with the note and run.wake_changed, so the person
 // sees it and is notified (5.8.4).
 func (w *Wakes) storeRefused(ctx context.Context, b *wakeBox, nw NewWake, reason string) error {
-	nw.State, nw.StateReason = domain.WakeRefused, reason
+	nw.State, nw.StateReason = wake.WakeRefused, reason
 	if nw.NotBefore.After(nw.Deadline) {
 		nw.Deadline = nw.NotBefore
 	}
@@ -464,7 +463,7 @@ func (w *Wakes) storeRefused(ctx context.Context, b *wakeBox, nw NewWake, reason
 
 // endWake ends the locked wake-up r in state with reason: the compare-and-swap, the note of 5.8.4
 // for every end other than fired, run.wake_changed and the metric after the commit.
-func (s *Service) endWake(ctx context.Context, b *wakeBox, r WakeRow, state domain.WakeState, reason string, w WakeWrite) (WakeRow, error) {
+func (s *wakeOps) endWake(ctx context.Context, b *wakeBox, r WakeRow, state wake.State, reason string, w WakeWrite) (WakeRow, error) {
 	w.ID, w.Version, w.State, w.StateReason, w.At = r.ID, r.Version, state, reason, s.now()
 	row, changed, err := b.d.Repo.UpdateWake(ctx, w)
 	if err != nil {
@@ -478,7 +477,7 @@ func (s *Service) endWake(ctx context.Context, b *wakeBox, r WakeRow, state doma
 
 // afterEnd writes the note of an end other than fired, appends run.wake_changed and records the
 // end after the commit.
-func (s *Service) afterEnd(ctx context.Context, b *wakeBox, row WakeRow) error {
+func (s *wakeOps) afterEnd(ctx context.Context, b *wakeBox, row WakeRow) error {
 	var note noteRef
 	info, err := s.d.Threads.Info(ctx, row.ThreadID)
 	if err != nil {
@@ -486,8 +485,8 @@ func (s *Service) afterEnd(ctx context.Context, b *wakeBox, row WakeRow) error {
 	}
 	// A deleted thread takes no new message (D-DEL-3); its wake-ups end without a note, which
 	// nobody could read.
-	if row.State != domain.WakeFired && !info.Deleted {
-		if note.id, note.seq, err = b.d.Notes.AppendSystemNote(ctx, row.ThreadID, row.AgentID, domain.WakeNoteText(row.Label, row.State, row.StateReason)); err != nil {
+	if row.State != wake.WakeFired && !info.Deleted {
+		if note.id, note.seq, err = b.d.Notes.AppendSystemNote(ctx, row.ThreadID, row.AgentID, wake.NoteText(row.Label, row.State, row.StateReason)); err != nil {
 			return err
 		}
 	}
@@ -520,7 +519,7 @@ type wakeChangedJSON struct {
 // emitWakeChanged appends run.wake_changed for r (09 5.8.2): resource the thread without version,
 // receive action run.wake.read, so the clients that may read the thread and the agent of the
 // wake-up (operator rule, 07 2.9) receive it; the payload carries ids and codes only.
-func (s *Service) emitWakeChanged(ctx context.Context, r WakeRow, note noteRef) error {
+func (s *wakeOps) emitWakeChanged(ctx context.Context, r WakeRow, note noteRef) error {
 	info, err := s.d.Threads.Info(ctx, r.ThreadID)
 	if err != nil {
 		return err
@@ -545,11 +544,8 @@ func (s *Service) emitWakeChanged(ctx context.Context, r WakeRow, note noteRef) 
 // auditWake writes the audit entry of a wake-up operation: allow without reason, deny with the
 // reason of the refusal, the run and the wake-up as attributes, check naming the failed check of
 // run.wake.check. The actor is the caller, or the check principal of the person for the job.
-func (s *Service) auditWake(ctx context.Context, a actor.Actor, act authorize.Action, reason string, runID, wakeID ids.ID,
-	kind domain.WakeKind, wr domain.WakeReason, check string) error {
-	if s.d.Audit == nil {
-		return errs.New(errs.CodeInternalError, "runs: the wake-ups have no audit recorder")
-	}
+func (s *wakeOps) auditWake(ctx context.Context, a actor.Actor, act authorize.Action, reason string, runID, wakeID ids.ID,
+	kind wake.Kind, wr wake.Reason, check string) error {
 	attrs := auditing.Attrs{attrWakeID: auditing.ID(wakeID), attrWakeKind: auditing.Code(string(kind)), attrWakeReason: auditing.Code(string(wr))}
 	if check != "" {
 		attrs[attrCheck] = auditing.Code(check)
@@ -564,10 +560,7 @@ func (s *Service) auditWake(ctx context.Context, a actor.Actor, act authorize.Ac
 // auditWakeUnchanged writes the allow entry of a wake-up operation that answers the wake-up r
 // without changing it, with no_change (06 2 "No effect", R-API-27); runID is the run the
 // operation names.
-func (s *Service) auditWakeUnchanged(ctx context.Context, a actor.Actor, act authorize.Action, runID ids.ID, r WakeRow) error {
-	if s.d.Audit == nil {
-		return errs.New(errs.CodeInternalError, "runs: the wake-ups have no audit recorder")
-	}
+func (s *wakeOps) auditWakeUnchanged(ctx context.Context, a actor.Actor, act authorize.Action, runID ids.ID, r WakeRow) error {
 	attrs := auditing.Attrs{attrWakeID: auditing.ID(r.ID), attrWakeKind: auditing.Code(string(r.Kind)),
 		attrWakeReason: auditing.Code(string(r.Reason)), attrNoChange: auditing.Bool(true)}
 	return s.d.Audit.Record(actor.WithActor(ctx, a), auditing.Entry{
@@ -587,11 +580,11 @@ func (w *Wakes) Recover(ctx context.Context, in runs.RecoverWake) (runs.WakeResu
 	if err != nil {
 		return runs.WakeResult{}, err
 	}
-	reason := domain.WakeReason(in.Reason)
-	if reason != domain.WakeReasonRecovery && reason != domain.WakeReasonUsageLimit {
+	reason := wake.Reason(in.Reason)
+	if reason != wake.WakeReasonRecovery && reason != wake.WakeReasonUsageLimit {
 		return runs.WakeResult{}, fieldError("/reason", "invalid", "the reason is recovery or usage_limit")
 	}
-	if err := domain.CheckLabel(in.Label, b.cfg.LabelMaxChars); err != nil {
+	if err := wake.CheckLabel(in.Label, b.cfg.LabelMaxChars); err != nil {
 		return runs.WakeResult{}, err
 	}
 	a := caller(ctx)
@@ -605,16 +598,16 @@ func (w *Wakes) Recover(ctx context.Context, in runs.RecoverWake) (runs.WakeResu
 }
 
 // recoverTx is Recover inside its unit of work.
-func (w *Wakes) recoverTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs.RecoverWake, reason domain.WakeReason) (wakeResult, error) {
+func (w *Wakes) recoverTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs.RecoverWake, reason wake.Reason) (wakeResult, error) {
 	s := w.s
 	run, err := s.lockOwnRun(ctx, a, authorize.ActionRunWakeRecover, in.RunID)
 	if err != nil {
 		return wakeResult{}, err
 	}
 	if !run.State.Ended() {
-		return wakeResult{}, conflict(domain.WakeCodeRunNotEnded)
+		return wakeResult{}, conflict(wake.WakeCodeRunNotEnded)
 	}
-	if reason == domain.WakeReasonUsageLimit {
+	if reason == wake.WakeReasonUsageLimit {
 		// One outage gets one wake-up: while the outage's wake-up of run.wake.create is pending,
 		// a recovery after a restart changes nothing and answers it, whatever end the source run
 		// reached (5.8.2, 18.19.10, issue 567 item 4).
@@ -639,20 +632,20 @@ func (w *Wakes) recoverTx(ctx context.Context, b *wakeBox, a actor.Actor, in run
 		return wakeResult{wake: ex}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeRecover, run.ID, ex)
 	}
 	now := s.now()
-	nb, dl, err := domain.WakeWindow(now, in.NotBefore, time.Time{}, reason, s.wakeLimits(b))
+	nb, dl, err := wake.Window(now, in.NotBefore, time.Time{}, reason, s.wakeLimits(b))
 	if err != nil {
 		return wakeResult{}, err
 	}
 	nw := NewWake{
-		ID: ids.New(), AgentID: run.AgentID, ThreadID: run.ThreadID, SourceRunID: run.ID, TriggeredBy: run.TriggeredBy, Kind: domain.WakeAt,
-		Reason: reason, State: domain.WakePending, Condition: domain.EncodeCondition(domain.WakeCondition{}), Label: in.Label,
+		ID: ids.New(), AgentID: run.AgentID, ThreadID: run.ThreadID, SourceRunID: run.ID, TriggeredBy: run.TriggeredBy, Kind: wake.WakeAt,
+		Reason: reason, State: wake.WakePending, Condition: wake.EncodeCondition(wake.Condition{}), Label: in.Label,
 		NotBefore: nb, Deadline: dl, CreatedAt: now,
 	}
-	if run.State != domain.StateFailed {
+	if run.State != lifecycle.StateFailed {
 		// A run that ended cancelled or completed gets no recovery run (its end was asked for or
 		// reached); its lost work still shows: the wake-up is stored refused with the note and
 		// the notification (18.19.9, issue 567 item 7).
-		return w.refuse(ctx, b, a, authorize.ActionRunWakeRecover, nw, domain.WakeCodeRunNotFailed, true)
+		return w.refuse(ctx, b, a, authorize.ActionRunWakeRecover, nw, wake.WakeCodeRunNotFailed, true)
 	}
 	refusal, err := w.recoverRefusal(ctx, b, run, reason)
 	if err != nil {
@@ -667,9 +660,9 @@ func (w *Wakes) recoverTx(ctx context.Context, b *wakeBox, a actor.Actor, in run
 
 // recoverRefusal applies the autonomy rule, agent.invoke of the person (with the thread's active
 // run for point 8), the pending cap and usage_wake_max to a recovery or usage-limit wake-up.
-func (w *Wakes) recoverRefusal(ctx context.Context, b *wakeBox, run RunRow, reason domain.WakeReason) (string, error) {
+func (w *Wakes) recoverRefusal(ctx context.Context, b *wakeBox, run RunRow, reason wake.Reason) (string, error) {
 	s := w.s
-	if r, err := s.kindRefusal(ctx, b, run.AgentID, run.ThreadID, run.TriggeredBy, domain.WakeAt, false); err != nil || r != "" {
+	if r, err := s.kindRefusal(ctx, b, run.AgentID, run.ThreadID, run.TriggeredBy, wake.WakeAt, false); err != nil || r != "" {
 		return r, err
 	}
 	var activeAgent ids.ID
@@ -721,7 +714,7 @@ func (w *Wakes) ListPending(ctx context.Context) ([]runs.Wake, error) {
 // lockWake locks the wake-up id and authorizes act for the agent a on it (agent-self of the
 // wake-up's agent; resource the source run with the wake-up's agent as owner). An unknown
 // wake-up answers the same not_found as one of another agent.
-func (s *Service) lockWake(ctx context.Context, b *wakeBox, a actor.Actor, act authorize.Action, id ids.ID) (WakeRow, error) {
+func (s *wakeOps) lockWake(ctx context.Context, b *wakeBox, a actor.Actor, act authorize.Action, id ids.ID) (WakeRow, error) {
 	r, found, err := b.d.Repo.LockWake(ctx, id)
 	if err != nil {
 		return WakeRow{}, err
@@ -783,10 +776,10 @@ func (w *Wakes) checkTx(ctx context.Context, b *wakeBox, a actor.Actor, wakeID i
 		return wakeResult{}, err
 	}
 	switch {
-	case r.State != domain.WakePending:
-		return wakeResult{}, conflict(domain.WakeCodeNotPending)
+	case r.State != wake.WakePending:
+		return wakeResult{}, conflict(wake.WakeCodeNotPending)
 	case s.now().Before(r.NotBefore):
-		return wakeResult{}, conflict(domain.WakeCodeNotDue)
+		return wakeResult{}, conflict(wake.WakeCodeNotDue)
 	}
 	reason, err := s.checkRefusal(ctx, b, r)
 	if err != nil {
@@ -799,14 +792,14 @@ func (w *Wakes) checkTx(ctx context.Context, b *wakeBox, a actor.Actor, wakeID i
 	if err := s.auditWake(ctx, a, authorize.ActionRunWakeCheck, reason, r.SourceRunID, r.ID, r.Kind, r.Reason, reason); err != nil {
 		return wakeResult{}, err
 	}
-	if _, err := s.endWake(ctx, b, r, domain.WakeRefused, reason, WakeWrite{}); err != nil {
+	if _, err := s.endWake(ctx, b, r, wake.WakeRefused, reason, WakeWrite{}); err != nil {
 		return wakeResult{}, err
 	}
 	return wakeResult{committed: conflict(reason)}, nil
 }
 
 // configured returns the configured tool class and billing mode of the agent (compare_actual).
-func (s *Service) configured(ctx context.Context, agentID ids.ID) (runs.WakeCheck, error) {
+func (s *wakeOps) configured(ctx context.Context, agentID ids.ID) (runs.WakeCheck, error) {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{agentID})
 	if err != nil {
 		return runs.WakeCheck{}, err
@@ -819,7 +812,7 @@ func (s *Service) configured(ctx context.Context, agentID ids.ID) (runs.WakeChec
 // the autonomy rule and the rules of the kind (command: tool class host; pr_checks: an owner), then
 // agent.invoke of the person without the active run (trigger, reachability, archived or read-only
 // channel, SR2), with the reasons of ignoredAtCheck left to the fire.
-func (s *Service) checkRefusal(ctx context.Context, b *wakeBox, r WakeRow) (string, error) {
+func (s *wakeOps) checkRefusal(ctx context.Context, b *wakeBox, r WakeRow) (string, error) {
 	if reason, err := s.kindRefusal(ctx, b, r.AgentID, r.ThreadID, r.TriggeredBy, r.Kind, true); err != nil || reason != "" {
 		return reason, err
 	}
@@ -840,17 +833,17 @@ func (w *Wakes) Fire(ctx context.Context, in runs.FireWake) (runs.Wake, error) {
 	if err != nil {
 		return runs.Wake{}, err
 	}
-	outcome := domain.FireOutcome(in.Outcome)
+	outcome := wake.FireOutcome(in.Outcome)
 	switch {
 	case !outcome.Valid():
 		return runs.Wake{}, fieldError("/outcome", "invalid", "unknown outcome")
-	case outcome == domain.FireInputSkipped && in.RunID.IsZero():
+	case outcome == wake.FireInputSkipped && in.RunID.IsZero():
 		return runs.Wake{}, fieldError("/run_id", "required", "a skipped wake input names its run")
-	case outcome == domain.FireFired:
-		if err := domain.CheckResultText(in.ResultText, s.cfg.MaxContentBytes); err != nil {
+	case outcome == wake.FireFired:
+		if err := wake.CheckResultText(in.ResultText, s.cfg.MaxContentBytes); err != nil {
 			return runs.Wake{}, err
 		}
-	case outcome == domain.FireFailed, outcome == domain.FireInputSkipped:
+	case outcome == wake.FireFailed, outcome == wake.FireInputSkipped:
 	}
 	a := caller(ctx)
 	var res wakeResult
@@ -871,7 +864,7 @@ func (w *Wakes) Fire(ctx context.Context, in runs.FireWake) (runs.Wake, error) {
 // fireTx is Fire inside its unit of work. The thread's active run is locked before the wake-up
 // (lock order of 03 6.3: runs before run_wakes), so a fire never waits on a delivery that holds
 // the run and waits on the wake-up.
-func (w *Wakes) fireTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs.FireWake, outcome domain.FireOutcome) (wakeResult, error) {
+func (w *Wakes) fireTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs.FireWake, outcome wake.FireOutcome) (wakeResult, error) {
 	s := w.s
 	active, err := s.lockThreadRunOfWake(ctx, b, in.WakeID)
 	if err != nil {
@@ -881,36 +874,36 @@ func (w *Wakes) fireTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs.F
 	if err != nil {
 		return wakeResult{}, err
 	}
-	if outcome == domain.FireInputSkipped {
+	if outcome == wake.FireInputSkipped {
 		return w.returnSkipped(ctx, b, a, r, in.RunID)
 	}
 	switch {
-	case r.State != domain.WakePending:
-		return wakeResult{}, conflict(domain.WakeCodeNotPending)
-	case r.Kind == domain.WakeAt:
-		return wakeResult{}, conflict(domain.WakeCodeFiredByServer)
-	case outcome == domain.FireFailed:
+	case r.State != wake.WakePending:
+		return wakeResult{}, conflict(wake.WakeCodeNotPending)
+	case r.Kind == wake.WakeAt:
+		return wakeResult{}, conflict(wake.WakeCodeFiredByServer)
+	case outcome == wake.FireFailed:
 		reason := in.Reason
 		if reason == "" {
-			reason = domain.WakeCodeCheckFailed
+			reason = wake.WakeCodeCheckFailed
 		}
 		if err := s.auditWake(ctx, a, authorize.ActionRunWakeFire, "", r.SourceRunID, r.ID, r.Kind, r.Reason, reason); err != nil {
 			return wakeResult{}, err
 		}
-		row, err := s.endWake(ctx, b, r, domain.WakeFailed, reason, WakeWrite{})
+		row, err := s.endWake(ctx, b, r, wake.WakeFailed, reason, WakeWrite{})
 		return wakeResult{wake: row}, err
 	case s.now().Before(r.NotBefore):
-		return wakeResult{}, conflict(domain.WakeCodeNotDue)
+		return wakeResult{}, conflict(wake.WakeCodeNotDue)
 	}
 	// The condition holds: the result and the mark stay with the pending wake-up, so a fire that
 	// must wait for another person's run still fires later with the result (job runs.wake_due). A
 	// wake-up returned by a skipped input keeps wake_input_skipped, so a later fire of the runner's
 	// check waits for the end of that run instead of firing into it again (09 5.8.3).
-	reason := domain.WakeCodeConditionMet
-	if r.StateReason == domain.WakeCodeInputSkipped {
-		reason = domain.WakeCodeInputSkipped
+	reason := wake.WakeCodeConditionMet
+	if r.StateReason == wake.WakeCodeInputSkipped {
+		reason = wake.WakeCodeInputSkipped
 	}
-	row, changed, err := b.d.Repo.UpdateWake(ctx, WakeWrite{ID: r.ID, Version: r.Version, State: domain.WakePending,
+	row, changed, err := b.d.Repo.UpdateWake(ctx, WakeWrite{ID: r.ID, Version: r.Version, State: wake.WakePending,
 		StateReason: reason, ResultText: in.ResultText})
 	if err != nil {
 		return wakeResult{}, err
@@ -934,7 +927,7 @@ type threadRun struct {
 
 // lockThreadRunOfWake reads the wake-up id without a lock and locks the active run of its
 // thread; an unknown wake-up gives no run (the locked read that follows answers it).
-func (s *Service) lockThreadRunOfWake(ctx context.Context, b *wakeBox, id ids.ID) (threadRun, error) {
+func (s *wakeOps) lockThreadRunOfWake(ctx context.Context, b *wakeBox, id ids.ID) (threadRun, error) {
 	r, found, err := b.d.Repo.Wake(ctx, id)
 	if err != nil || !found {
 		return threadRun{}, err
@@ -949,20 +942,20 @@ func (s *Service) lockThreadRunOfWake(ctx context.Context, b *wakeBox, id ids.ID
 // changes it once.
 func (w *Wakes) returnSkipped(ctx context.Context, b *wakeBox, a actor.Actor, r WakeRow, runID ids.ID) (wakeResult, error) {
 	s := w.s
-	if r.State != domain.WakeFired || r.FiredIntoRunID != runID {
+	if r.State != wake.WakeFired || r.FiredIntoRunID != runID {
 		return wakeResult{wake: r}, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeFire, r.SourceRunID, r)
 	}
-	row, err := s.reopenWake(ctx, b, r, domain.WakeCodeInputSkipped)
+	row, err := s.reopenWake(ctx, b, r, wake.WakeCodeInputSkipped)
 	if err != nil {
 		return wakeResult{}, err
 	}
-	return wakeResult{wake: row}, s.auditWake(ctx, a, authorize.ActionRunWakeFire, "", r.SourceRunID, r.ID, r.Kind, r.Reason, domain.WakeCodeInputSkipped)
+	return wakeResult{wake: row}, s.auditWake(ctx, a, authorize.ActionRunWakeFire, "", r.SourceRunID, r.ID, r.Kind, r.Reason, wake.WakeCodeInputSkipped)
 }
 
 // reopenWake puts the locked wake-up r back to pending with reason, clears the fired columns,
 // appends run.wake_changed and schedules runs.wake_due now.
-func (s *Service) reopenWake(ctx context.Context, b *wakeBox, r WakeRow, reason string) (WakeRow, error) {
-	row, changed, err := b.d.Repo.UpdateWake(ctx, WakeWrite{ID: r.ID, Version: r.Version, State: domain.WakePending, StateReason: reason, ClearFired: true})
+func (s *wakeOps) reopenWake(ctx context.Context, b *wakeBox, r WakeRow, reason string) (WakeRow, error) {
+	row, changed, err := b.d.Repo.UpdateWake(ctx, WakeWrite{ID: r.ID, Version: r.Version, State: wake.WakePending, StateReason: reason, ClearFired: true})
 	if err != nil {
 		return WakeRow{}, err
 	}
@@ -980,16 +973,16 @@ func (s *Service) reopenWake(ctx context.Context, b *wakeBox, r WakeRow, reason 
 // the wake-up was not returned by a skipped input, and stays pending otherwise (the end of that run
 // schedules runs.wake_due); without one it starts a wake run. Both paths run the checks of a new
 // run and the caps first.
-func (s *Service) fireLocked(ctx context.Context, b *wakeBox, r WakeRow, active threadRun) (WakeRow, error) {
+func (s *wakeOps) fireLocked(ctx context.Context, b *wakeBox, r WakeRow, active threadRun) (WakeRow, error) {
 	if !s.now().Before(r.Deadline) {
-		return s.endWake(ctx, b, r, domain.WakeExpired, domain.WakeCodeDeadline, WakeWrite{})
+		return s.endWake(ctx, b, r, wake.WakeExpired, wake.WakeCodeDeadline, WakeWrite{})
 	}
 	if !active.found {
 		return s.fireRun(ctx, b, r)
 	}
 	run := active.row
-	if run.State != domain.StateRunning || run.TriggeredBy != r.TriggeredBy || run.AgentID != r.AgentID ||
-		r.StateReason == domain.WakeCodeInputSkipped {
+	if run.State != lifecycle.StateRunning || run.TriggeredBy != r.TriggeredBy || run.AgentID != r.AgentID ||
+		r.StateReason == wake.WakeCodeInputSkipped {
 		return r, nil
 	}
 	return s.fireInput(ctx, b, r, run)
@@ -998,20 +991,20 @@ func (s *Service) fireLocked(ctx context.Context, b *wakeBox, r WakeRow, active 
 // fireRefusal applies the checks of a fire (09 5.8.3, 5.8.6): the autonomy rule and pr_checks for
 // an owner, agent.invoke of the person with the active run's agent, then the caps of the person in
 // the thread. It returns the reason and the counts read under their row lock.
-func (s *Service) fireRefusal(ctx context.Context, b *wakeBox, r WakeRow, activeAgent ids.ID) (string, domain.Autonomy, error) {
+func (s *wakeOps) fireRefusal(ctx context.Context, b *wakeBox, r WakeRow, activeAgent ids.ID) (string, wake.Autonomy, error) {
 	if reason, err := s.kindRefusal(ctx, b, r.AgentID, r.ThreadID, r.TriggeredBy, r.Kind, false); err != nil || reason != "" {
-		return reason, domain.Autonomy{}, err
+		return reason, wake.Autonomy{}, err
 	}
 	denial, err := s.wakeInvokeDenial(ctx, r.AgentID, r.ThreadID, r.TriggeredBy, activeAgent)
 	if err != nil || denial != "" {
-		return denial, domain.Autonomy{}, err
+		return denial, wake.Autonomy{}, err
 	}
 	a, _, err := b.d.Repo.LockAutonomy(ctx, r.ThreadID, r.TriggeredBy)
 	if err != nil {
-		return "", domain.Autonomy{}, err
+		return "", wake.Autonomy{}, err
 	}
-	if reason := domain.AutonomyRefusal(a, b.autonomyLimits()); reason != "" {
-		if reason == domain.WakeCodeChainMax {
+	if reason := wake.AutonomyRefusal(a, b.autonomyLimits()); reason != "" {
+		if reason == wake.WakeCodeChainMax {
 			m := b.d.Metrics
 			txn.AfterCommit(ctx, func() { m.AutonomyCapReached(context.WithoutCancel(ctx), reason) })
 		}
@@ -1022,18 +1015,18 @@ func (s *Service) fireRefusal(ctx context.Context, b *wakeBox, r WakeRow, active
 
 // refuseFire ends the wake-up refused with the reason of a failed fire check, audited with the
 // check principal of the person (07 2.14 item 3), with note and notification.
-func (s *Service) refuseFire(ctx context.Context, b *wakeBox, r WakeRow, reason string) (WakeRow, error) {
+func (s *wakeOps) refuseFire(ctx context.Context, b *wakeBox, r WakeRow, reason string) (WakeRow, error) {
 	if err := s.auditWake(ctx, actor.Recheck(r.TriggeredBy), authorize.ActionRunWakeFire, reason, r.SourceRunID, r.ID, r.Kind, r.Reason, reason); err != nil {
 		return WakeRow{}, err
 	}
-	return s.endWake(ctx, b, r, domain.WakeRefused, reason, WakeWrite{})
+	return s.endWake(ctx, b, r, wake.WakeRefused, reason, WakeWrite{})
 }
 
 // fireRun starts the wake run of r (09 5.8.3): the checks, then Open with trigger_kind wake and the
 // wake-up's person, agent.invocation with the wake-up's facts, one more autonomous input, and the
 // wake-up fired with fired_run_id. A thread that got an active run meanwhile keeps the wake-up
 // pending.
-func (s *Service) fireRun(ctx context.Context, b *wakeBox, r WakeRow) (WakeRow, error) {
+func (s *wakeOps) fireRun(ctx context.Context, b *wakeBox, r WakeRow) (WakeRow, error) {
 	reason, a, err := s.fireRefusal(ctx, b, r, ids.ID{})
 	if err != nil {
 		return WakeRow{}, err
@@ -1045,7 +1038,7 @@ func (s *Service) fireRun(ctx context.Context, b *wakeBox, r WakeRow) (WakeRow, 
 	if err != nil {
 		return WakeRow{}, err
 	}
-	sum, err := s.Open(ctx, OpenCmd{
+	sum, err := s.life.Open(ctx, OpenCmd{
 		ThreadID: r.ThreadID, AgentID: r.AgentID, TriggeredBy: r.TriggeredBy, TriggeringWakeID: r.ID, TriggerKind: triggerKindWake,
 		BillingModeExpected: cfg.BillingMode,
 	})
@@ -1059,17 +1052,17 @@ func (s *Service) fireRun(ctx context.Context, b *wakeBox, r WakeRow) (WakeRow, 
 	if err := s.emitWakeInvocation(ctx, sum, r, cfg.BillingMode); err != nil {
 		return WakeRow{}, err
 	}
-	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a), s.now()); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, wake.AfterInput(a), s.now()); err != nil {
 		return WakeRow{}, err
 	}
-	return s.endWake(ctx, b, r, domain.WakeFired, "", WakeWrite{FiredRunID: sum.ID, ResultText: r.ResultText})
+	return s.endWake(ctx, b, r, wake.WakeFired, "", WakeWrite{FiredRunID: sum.ID, ResultText: r.ResultText})
 }
 
 // fireInput delivers r as a wake input into the running run of its person (09 5.8.3, 04 15.9):
 // the checks with the run's agent, then agent.invoke's durable personal event agent.wake_input to
 // the agent (the delivery adds the token of trigger kind wake), one more autonomous input, and the
 // wake-up fired with fired_into_run_id.
-func (s *Service) fireInput(ctx context.Context, b *wakeBox, r WakeRow, active RunRow) (WakeRow, error) {
+func (s *wakeOps) fireInput(ctx context.Context, b *wakeBox, r WakeRow, active RunRow) (WakeRow, error) {
 	reason, a, err := s.fireRefusal(ctx, b, r, active.AgentID)
 	if err != nil {
 		return WakeRow{}, err
@@ -1081,7 +1074,7 @@ func (s *Service) fireInput(ctx context.Context, b *wakeBox, r WakeRow, active R
 	if err != nil {
 		return WakeRow{}, err
 	}
-	p, err := domain.WakeInputPayload(active.ID, active.ThreadID, wakeFacts(r))
+	p, err := token.WakeInputPayload(active.ID, active.ThreadID, wakeFacts(r))
 	if err != nil {
 		return WakeRow{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.wake_input")
 	}
@@ -1093,15 +1086,15 @@ func (s *Service) fireInput(ctx context.Context, b *wakeBox, r WakeRow, active R
 	}); err != nil {
 		return WakeRow{}, err
 	}
-	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, domain.AfterInput(a), s.now()); err != nil {
+	if err := b.d.Repo.SaveAutonomy(ctx, r.ThreadID, r.TriggeredBy, wake.AfterInput(a), s.now()); err != nil {
 		return WakeRow{}, err
 	}
-	return s.endWake(ctx, b, r, domain.WakeFired, "", WakeWrite{FiredIntoRunID: active.ID, ResultText: r.ResultText})
+	return s.endWake(ctx, b, r, wake.WakeFired, "", WakeWrite{FiredIntoRunID: active.ID, ResultText: r.ResultText})
 }
 
 // wakeFacts returns the members of the wake-up in the payloads of a wake run and a wake input.
-func wakeFacts(r WakeRow) domain.WakeFacts {
-	return domain.WakeFacts{ID: r.ID, Kind: r.Kind, Reason: r.Reason, Label: r.Label, ResultText: r.ResultText}
+func wakeFacts(r WakeRow) token.WakeFacts {
+	return token.WakeFacts{ID: r.ID, Kind: r.Kind, Reason: r.Reason, Label: r.Label, ResultText: r.ResultText}
 }
 
 // Cancel implements runs.Wakes (cancelRunWake, run.wake.cancel; 09 5.8.2): the agent of the
@@ -1113,7 +1106,7 @@ func (w *Wakes) Cancel(ctx context.Context, in runs.CancelWake) (runs.Wake, erro
 	if err != nil {
 		return runs.Wake{}, err
 	}
-	if in.Reason != "" && !domain.IsReasonCode(in.Reason) {
+	if in.Reason != "" && !wake.IsReasonCode(in.Reason) {
 		return runs.Wake{}, fieldError("/reason", "invalid", "the reason is not a code")
 	}
 	a := caller(ctx)
@@ -1146,10 +1139,10 @@ func (w *Wakes) cancelTx(ctx context.Context, b *wakeBox, a actor.Actor, in runs
 	if !d.Allowed() {
 		return WakeRow{}, d.Err()
 	}
-	if r.State != domain.WakePending {
+	if r.State != wake.WakePending {
 		return r, s.auditWakeUnchanged(ctx, a, authorize.ActionRunWakeCancel, r.SourceRunID, r)
 	}
-	out, err := s.endWake(ctx, b, r, domain.WakeCancelled, cancelReason(a, in.Reason), WakeWrite{})
+	out, err := s.endWake(ctx, b, r, wake.WakeCancelled, cancelReason(a, in.Reason), WakeWrite{})
 	if err != nil {
 		return WakeRow{}, err
 	}
@@ -1174,10 +1167,10 @@ func cancelResource(a actor.Actor, r WakeRow, found bool, id ids.ID) authorize.R
 // cancelled_by_person for a person.
 func cancelReason(a actor.Actor, reason string) string {
 	if a.Kind != actor.KindAgent {
-		return domain.WakeCodeCancelledByPerson
+		return wake.WakeCodeCancelledByPerson
 	}
 	if reason == "" {
-		return domain.WakeCodeCancelledByAgent
+		return wake.WakeCodeCancelledByAgent
 	}
 	return reason
 }
@@ -1231,7 +1224,7 @@ func (w *Wakes) ListByThread(ctx context.Context, q runs.ThreadWakesQuery) (runs
 
 // visibleThread returns the thread id when its channel is in the Scope of act for a and it is not
 // deleted; an unknown, invisible or deleted thread is the same not_found.
-func (s *Service) visibleThread(ctx context.Context, a actor.Actor, act authorize.Action, id ids.ID) (ids.ID, error) {
+func (s *wakeOps) visibleThread(ctx context.Context, a actor.Actor, act authorize.Action, id ids.ID) (ids.ID, error) {
 	sc, err := s.d.Authorizer.Scope(ctx, a, act)
 	if err != nil {
 		return ids.ID{}, err
@@ -1250,7 +1243,7 @@ func (s *Service) visibleThread(ctx context.Context, a actor.Actor, act authoriz
 }
 
 // wakeCursor decodes the cursor of listThreadWakes; nil for the first page.
-func (s *Service) wakeCursor(binding []byte, cursor string) (*WakeKey, error) {
+func (s *wakeOps) wakeCursor(binding []byte, cursor string) (*WakeKey, error) {
 	if cursor == "" {
 		return nil, nil
 	}
@@ -1291,8 +1284,8 @@ func (w *Wakes) launchTx(ctx context.Context, a actor.Actor, runID ids.ID) (wake
 	if !d.Allowed() {
 		return wakeResult{}, d.Err()
 	}
-	reason := domain.WakeCodeRunNotRunning
-	if run.State == domain.StateRunning {
+	reason := wake.WakeCodeRunNotRunning
+	if run.State == lifecycle.StateRunning {
 		if reason, err = s.wakeInvokeDenial(ctx, run.AgentID, run.ThreadID, run.TriggeredBy, run.AgentID); err != nil {
 			return wakeResult{}, err
 		}
@@ -1300,9 +1293,6 @@ func (w *Wakes) launchTx(ctx context.Context, a actor.Actor, runID ids.ID) (wake
 	if reason == "" {
 		check, err := s.configured(ctx, run.AgentID)
 		return wakeResult{check: check}, err
-	}
-	if s.d.Audit == nil {
-		return wakeResult{}, errs.New(errs.CodeInternalError, "runs: the launch check has no audit recorder")
 	}
 	return wakeResult{committed: conflict(reason)}, s.d.Audit.Record(actor.WithActor(ctx, a), auditing.Entry{
 		Action: string(authorize.ActionRunLaunchCheck), Decision: auditing.DecisionDeny, Reason: auditing.Reason(reason),
@@ -1318,7 +1308,7 @@ func (w *Wakes) launchTx(ctx context.Context, a actor.Actor, runID ids.ID) (wake
 // jobs (issue 1048); a pr_checks or command wake-up fires only after its runner reported the
 // condition (condition_met) or a skipped wake input returned it; then fireLocked. Errors: those of
 // the database and of the collaborators; an unknown wake-up is nothing.
-func (s *Service) WakeDue(ctx context.Context, wakeID ids.ID, at time.Time) error {
+func (s *wakeOps) WakeDue(ctx context.Context, wakeID ids.ID, at time.Time) error {
 	b, err := s.wakeBox()
 	if err != nil {
 		return err
@@ -1329,28 +1319,28 @@ func (s *Service) WakeDue(ctx context.Context, wakeID ids.ID, at time.Time) erro
 }
 
 // wakeDueTx is the unit of work of WakeDue: the thread's run before the wake-up (03 6.3).
-func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID, at time.Time) error {
+func (s *wakeOps) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID, at time.Time) error {
 	active, err := s.lockThreadRunOfWake(ctx, b, wakeID)
 	if err != nil {
 		return err
 	}
 	r, found, err := b.d.Repo.LockWake(ctx, wakeID)
-	if err != nil || !found || r.State != domain.WakePending {
+	if err != nil || !found || r.State != wake.WakePending {
 		return err
 	}
 	now := s.now()
 	if !now.Before(r.Deadline) {
-		_, err := s.endWake(ctx, b, r, domain.WakeExpired, domain.WakeCodeDeadline, WakeWrite{})
+		_, err := s.endWake(ctx, b, r, wake.WakeExpired, wake.WakeCodeDeadline, WakeWrite{})
 		return err
 	}
 	if now.Before(r.NotBefore) {
-		if r.Kind == domain.WakeAt && (at.IsZero() || at.Equal(r.NotBefore)) {
+		if r.Kind == wake.WakeAt && (at.IsZero() || at.Equal(r.NotBefore)) {
 			return b.d.Schedule.ScheduleWakeDue(ctx, r.ID, r.NotBefore)
 		}
 		return nil
 	}
-	if r.Kind != domain.WakeAt && r.StateReason != domain.WakeCodeConditionMet && r.StateReason != domain.WakeCodeInputSkipped &&
-		r.StateReason != domain.WakeCodeRunNotRunning {
+	if r.Kind != wake.WakeAt && r.StateReason != wake.WakeCodeConditionMet && r.StateReason != wake.WakeCodeInputSkipped &&
+		r.StateReason != wake.WakeCodeRunNotRunning {
 		return nil
 	}
 	_, err = s.fireLocked(ctx, b, r, active)
@@ -1360,7 +1350,7 @@ func (s *Service) wakeDueTx(ctx context.Context, b *wakeBox, wakeID ids.ID, at t
 // onThreadFree schedules runs.wake_due now for every pending wake-up of the thread that could fire
 // (an ended run frees the thread, 09 5.8.3: a wake-up that waited for another person's run, or a
 // skipped wake input, fires after it). Without bound wake-ups nothing happens.
-func (s *Service) onThreadFree(ctx context.Context, threadID ids.ID) error {
+func (s *wakeOps) onThreadFree(ctx context.Context, threadID ids.ID) error {
 	b := s.wakes.Load()
 	if b == nil {
 		return nil
@@ -1380,7 +1370,7 @@ func (s *Service) onThreadFree(ctx context.Context, threadID ids.ID) error {
 
 // resetAutonomy sets the counts of the person in the thread to 0 (03 run_autonomy): a run of the
 // person that is not a wake run, or a follow-up of the person, in the transaction that creates it.
-func (s *Service) resetAutonomy(ctx context.Context, threadID, personID ids.ID) error {
+func (s *wakeOps) resetAutonomy(ctx context.Context, threadID, personID ids.ID) error {
 	b := s.wakes.Load()
 	if b == nil {
 		return nil
@@ -1392,16 +1382,16 @@ func (s *Service) resetAutonomy(ctx context.Context, threadID, personID ids.ID) 
 // input counts once in the idle count of the run's thread and person; reaching
 // run.autonomous_idle_max ends the chain with autonomous_idle_max and a note. It reports whether
 // the chain is ended after the report (the answer's autonomy_cap_reached).
-func (s *Service) idleReport(ctx context.Context, row RunRow, before, after []byte) (bool, error) {
+func (s *wakeOps) idleReport(ctx context.Context, row RunRow, before, after []byte) (bool, error) {
 	b := s.wakes.Load()
 	if b == nil {
 		return false, nil
 	}
-	last, ok := domain.AutonomyLastOf(after)
+	last, ok := wake.AutonomyLastOf(after)
 	if !ok {
 		return false, nil
 	}
-	if prev, had := domain.AutonomyLastOf(before); had && prev.Input == last.Input {
+	if prev, had := wake.AutonomyLastOf(before); had && prev.Input == last.Input {
 		a, _, err := b.d.Repo.LockAutonomy(ctx, row.ThreadID, row.TriggeredBy)
 		return a.EndedReason != "", err
 	}
@@ -1409,29 +1399,29 @@ func (s *Service) idleReport(ctx context.Context, row RunRow, before, after []by
 	if err != nil {
 		return false, err
 	}
-	next, reached := domain.AfterIdleReport(a, last.Idle, b.autonomyLimits())
+	next, reached := wake.AfterIdleReport(a, last.Idle, b.autonomyLimits())
 	if err := b.d.Repo.SaveAutonomy(ctx, row.ThreadID, row.TriggeredBy, next, s.now()); err != nil {
 		return false, err
 	}
 	if reached {
-		if _, _, err := b.d.Notes.AppendSystemNote(ctx, row.ThreadID, row.AgentID, domain.AutonomyNoteText(domain.WakeCodeIdleMax)); err != nil {
+		if _, _, err := b.d.Notes.AppendSystemNote(ctx, row.ThreadID, row.AgentID, wake.AutonomyNoteText(wake.WakeCodeIdleMax)); err != nil {
 			return false, err
 		}
 		m := b.d.Metrics
-		txn.AfterCommit(ctx, func() { m.AutonomyCapReached(context.WithoutCancel(ctx), domain.WakeCodeIdleMax) })
+		txn.AfterCommit(ctx, func() { m.AutonomyCapReached(context.WithoutCancel(ctx), wake.WakeCodeIdleMax) })
 	}
 	return next.EndedReason != "", nil
 }
 
 // conditionOf converts the condition of the port.
-func conditionOf(c runs.WakeCondition) domain.WakeCondition {
-	return domain.WakeCondition{Repository: c.Repository, Number: c.Number, HeadCommit: c.HeadCommit, CommandLine: c.CommandLine}
+func conditionOf(c runs.WakeCondition) wake.Condition {
+	return wake.Condition{Repository: c.Repository, Number: c.Number, HeadCommit: c.HeadCommit, CommandLine: c.CommandLine}
 }
 
 // wakeView converts a row (schema RunWake). Errors: internal for a stored condition that does not
 // decode.
 func wakeView(r WakeRow) (runs.Wake, error) {
-	c, err := domain.DecodeCondition(r.Condition)
+	c, err := wake.DecodeCondition(r.Condition)
 	if err != nil {
 		return runs.Wake{}, errs.Wrap(errs.CodeInternalError, err, "runs: reading a wake-up")
 	}
@@ -1450,7 +1440,7 @@ func wakeView(r WakeRow) (runs.Wake, error) {
 // facts instead of a message, the wake-up's person as triggered_by and the session of the run (the
 // runner resumes the thread's session, 09 section 9). The token is a delivery field that Prepare
 // adds per delivery.
-func (s *Service) emitWakeInvocation(ctx context.Context, sum runs.RunSummary, r WakeRow, mode string) error {
+func (s *wakeOps) emitWakeInvocation(ctx context.Context, sum runs.RunSummary, r WakeRow, mode string) error {
 	info, err := s.d.Threads.Info(ctx, sum.ThreadID)
 	if err != nil {
 		return err
@@ -1467,14 +1457,14 @@ func (s *Service) emitWakeInvocation(ctx context.Context, sum runs.RunSummary, r
 	if !ok {
 		return errs.New(errs.CodeInternalError, "runs: the person of a wake-up is unknown")
 	}
-	session, err := s.invocationSession(ctx, sum, operatorOf(info, ch))
+	session, err := s.acc.invocationSession(ctx, sum, operatorOf(info, ch))
 	if err != nil {
 		return err
 	}
 	facts := wakeFacts(r)
-	p, err := domain.InvocationPayload(domain.InvocationPayloadInput{
+	p, err := token.InvocationPayload(token.InvocationPayloadInput{
 		RunID: sum.ID, ThreadID: sum.ThreadID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, TriggerKind: triggerKindWake, Wake: &facts,
-		TriggeredBy: domain.PrincipalRefPayload{
+		TriggeredBy: token.PrincipalRefPayload{
 			ID: ref.ID.String(), Kind: ref.Kind, Handle: ref.Handle, DisplayName: ref.DisplayName, AvatarFileID: optionalID(ref.AvatarFileID),
 		},
 		BillingMode: mode, SettingsVersion: ch.SettingsVersion,
@@ -1494,55 +1484,55 @@ func (s *Service) emitWakeInvocation(ctx context.Context, sum runs.RunSummary, r
 // wake-up's person (runs.triggered_by), the triggering object the wake-up, the agent counted as
 // addressed; a wake run whose wake-up was deleted with its thread cannot carry a valid token and is
 // gone.
-func resolveInvocationWake(_ *Service, _ context.Context, run RunRow, _ runs.DeliveryInput) (trigger, error) {
+func resolveInvocationWake(_ *delivery, _ context.Context, run RunRow, _ runs.DeliveryInput) (deliveryTrigger, error) {
 	if run.TriggeringWakeID.IsZero() {
-		return trigger{gone: true}, nil
+		return deliveryTrigger{gone: true}, nil
 	}
-	return trigger{person: run.TriggeredBy, object: run.TriggeringWakeID, origin: originHuman, mentions: true, wake: run.TriggeringWakeID}, nil
+	return deliveryTrigger{person: run.TriggeredBy, object: run.TriggeringWakeID, origin: originHuman, mentions: true, wake: run.TriggeringWakeID}, nil
 }
 
 // resolveWakeInput is agent.wake_input (09 5.8.3): the trigger is the run's person, which the fire
 // required to be the wake-up's person, the triggering object the wake-up of the payload.
-func resolveWakeInput(_ *Service, _ context.Context, run RunRow, in runs.DeliveryInput) (trigger, error) {
-	id, err := domain.WakeInputWakeID(in.Payload)
+func resolveWakeInput(_ *delivery, _ context.Context, run RunRow, in runs.DeliveryInput) (deliveryTrigger, error) {
+	id, err := token.WakeInputWakeID(in.Payload)
 	if err != nil {
-		return trigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.wake_input")
+		return deliveryTrigger{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.wake_input")
 	}
-	return trigger{person: run.TriggeredBy, object: id, origin: originHuman, mentions: true, wake: id}, nil
+	return deliveryTrigger{person: run.TriggeredBy, object: id, origin: originHuman, mentions: true, wake: id}, nil
 }
 
 // returnWakeInput puts the wake-up of an agent.wake_input whose run no longer runs at its delivery
 // back to pending (09 5.8.3): it fired into that run, so it fires after it as a wake run. Nothing
 // happens without bound wake-ups or when the wake-up moved on.
-func (s *Service) returnWakeInput(ctx context.Context, run RunRow, payload []byte) error {
+func (s *wakeOps) returnWakeInput(ctx context.Context, run RunRow, payload []byte) error {
 	b := s.wakes.Load()
 	if b == nil {
 		return nil
 	}
-	id, err := domain.WakeInputWakeID(payload)
+	id, err := token.WakeInputWakeID(payload)
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "runs: the payload of agent.wake_input")
 	}
 	r, found, err := b.d.Repo.LockWake(ctx, id)
-	if err != nil || !found || r.State != domain.WakeFired || r.FiredIntoRunID != run.ID {
+	if err != nil || !found || r.State != wake.WakeFired || r.FiredIntoRunID != run.ID {
 		return err
 	}
-	_, err = s.reopenWake(ctx, b, r, domain.WakeCodeRunNotRunning)
+	_, err = s.reopenWake(ctx, b, r, wake.WakeCodeRunNotRunning)
 	return err
 }
 
 // refuseWakeInput ends the wake-up of a wake input whose delivery agent.invoke refused (domain.
 // DenyRefuseWake): refused with the mapped reason, the note and the notification; the run is
 // unchanged. The denial's audit entry follows in deny.
-func (s *Service) refuseWakeInput(ctx context.Context, wakeID ids.ID, reason string) error {
+func (s *wakeOps) refuseWakeInput(ctx context.Context, wakeID ids.ID, reason string) error {
 	b := s.wakes.Load()
 	if b == nil {
 		return nil
 	}
 	r, found, err := b.d.Repo.LockWake(ctx, wakeID)
-	if err != nil || !found || r.State != domain.WakeFired {
+	if err != nil || !found || r.State != wake.WakeFired {
 		return err
 	}
-	_, err = s.endWake(ctx, b, r, domain.WakeRefused, reason, WakeWrite{})
+	_, err = s.endWake(ctx, b, r, wake.WakeRefused, reason, WakeWrite{})
 	return err
 }

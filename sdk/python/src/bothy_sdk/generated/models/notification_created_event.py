@@ -25,7 +25,7 @@ T = TypeVar("T", bound="NotificationCreatedEvent")
 @_attrs_define
 class NotificationCreatedEvent:
     """Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a
-    push (13, 6.3).
+    push (13, 6.3); a hint with `ack_requested` becomes a push when no client acknowledges it in time (13, 4.7).
 
         Attributes:
             id (UUID): UUIDv7 (RFC 9562), lowercase canonical form.

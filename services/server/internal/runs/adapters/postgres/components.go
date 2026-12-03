@@ -18,15 +18,22 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
 
-// Compile-time check: Repository is the outgoing port of components and interactions (M2-15).
-var _ app.ComponentRepository = (*Repository)(nil)
+// Components implements app.ComponentRepository: the rows of message_components and interactions
+// (M2-15). It is safe for concurrent use.
+type Components struct{ store }
+
+// NewComponents returns the components store over pool, a pool of bothy_app.
+func NewComponents(pool *pg.Pool) *Components { return &Components{store{pool: pool}} }
+
+// Compile-time check: Components is the outgoing port of components and interactions.
+var _ app.ComponentRepository = (*Components)(nil)
 
 // clientInteractionConstraint is the unique key (principal_id, client_interaction_id) of 00062.
 const clientInteractionConstraint = "interactions_principal_id_client_interaction_id_key"
 
 // InsertComponents implements app.ComponentRepository: one INSERT per component inside the unit
 // of work of the card (at most component.max_per_message rows).
-func (r *Repository) InsertComponents(ctx context.Context, rows []app.ComponentRow) error {
+func (r *Components) InsertComponents(ctx context.Context, rows []app.ComponentRow) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
@@ -50,7 +57,7 @@ func (r *Repository) InsertComponents(ctx context.Context, rows []app.ComponentR
 const maxInt16 = 1<<15 - 1
 
 // ComponentsOfMessages implements app.ComponentRepository; an empty list reads nothing.
-func (r *Repository) ComponentsOfMessages(ctx context.Context, messageIDs []ids.ID) ([]app.ComponentRow, error) {
+func (r *Components) ComponentsOfMessages(ctx context.Context, messageIDs []ids.ID) ([]app.ComponentRow, error) {
 	if len(messageIDs) == 0 {
 		return nil, nil
 	}
@@ -60,13 +67,13 @@ func (r *Repository) ComponentsOfMessages(ctx context.Context, messageIDs []ids.
 }
 
 // Component implements app.ComponentRepository.
-func (r *Repository) Component(ctx context.Context, id ids.ID) (app.ComponentRow, bool, error) {
+func (r *Components) Component(ctx context.Context, id ids.ID) (app.ComponentRow, bool, error) {
 	row, err := r.read(ctx).GetComponent(ctx, pg.UUID(id))
 	return oneComponent(row, err, "reading a component")
 }
 
 // LockComponent implements app.ComponentRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockComponent(ctx context.Context, id ids.ID) (app.ComponentRow, bool, error) {
+func (r *Components) LockComponent(ctx context.Context, id ids.ID) (app.ComponentRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.ComponentRow{}, false, err
@@ -76,7 +83,7 @@ func (r *Repository) LockComponent(ctx context.Context, id ids.ID) (app.Componen
 }
 
 // LockSingleUseGroup implements app.ComponentRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockSingleUseGroup(ctx context.Context, messageID ids.ID) ([]app.ComponentRow, error) {
+func (r *Components) LockSingleUseGroup(ctx context.Context, messageID ids.ID) ([]app.ComponentRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -86,7 +93,7 @@ func (r *Repository) LockSingleUseGroup(ctx context.Context, messageID ids.ID) (
 }
 
 // LockSingleUseSet implements app.ComponentRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockSingleUseSet(ctx context.Context, messageID ids.ID) ([]app.ComponentRow, error) {
+func (r *Components) LockSingleUseSet(ctx context.Context, messageID ids.ID) ([]app.ComponentRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -96,7 +103,7 @@ func (r *Repository) LockSingleUseSet(ctx context.Context, messageID ids.ID) ([]
 }
 
 // LockDueComponents implements app.ComponentRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockDueComponents(ctx context.Context, messageID ids.ID, now time.Time) ([]app.ComponentRow, error) {
+func (r *Components) LockDueComponents(ctx context.Context, messageID ids.ID, now time.Time) ([]app.ComponentRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -106,7 +113,7 @@ func (r *Repository) LockDueComponents(ctx context.Context, messageID ids.ID, no
 }
 
 // NextComponentExpiry implements app.ComponentRepository.
-func (r *Repository) NextComponentExpiry(ctx context.Context, messageID ids.ID) (time.Time, bool, error) {
+func (r *Components) NextComponentExpiry(ctx context.Context, messageID ids.ID) (time.Time, bool, error) {
 	at, err := r.read(ctx).NextComponentExpiry(ctx, pg.UUID(messageID))
 	if err != nil {
 		return time.Time{}, false, mapError(err, "reading the next component expiry")
@@ -116,7 +123,7 @@ func (r *Repository) NextComponentExpiry(ctx context.Context, messageID ids.ID) 
 
 // SetComponent implements app.ComponentRepository. Errors: not_found for a component that is gone,
 // internal outside a unit of work.
-func (r *Repository) SetComponent(ctx context.Context, w app.ComponentWrite) (app.ComponentRow, error) {
+func (r *Components) SetComponent(ctx context.Context, w app.ComponentWrite) (app.ComponentRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.ComponentRow{}, err
@@ -132,7 +139,7 @@ func (r *Repository) SetComponent(ctx context.Context, w app.ComponentWrite) (ap
 }
 
 // ActiveComponentMessagesOfRun implements app.ComponentRepository.
-func (r *Repository) ActiveComponentMessagesOfRun(ctx context.Context, runID ids.ID) ([]ids.ID, error) {
+func (r *Components) ActiveComponentMessagesOfRun(ctx context.Context, runID ids.ID) ([]ids.ID, error) {
 	rows, err := r.read(ctx).ActiveComponentMessagesOfRun(ctx, pg.UUID(runID))
 	if err != nil {
 		return nil, mapError(err, "reading the cards of a run")
@@ -146,7 +153,7 @@ func (r *Repository) ActiveComponentMessagesOfRun(ctx context.Context, runID ids
 
 // LockActiveRunComponents implements app.ComponentRepository. Errors: internal outside a unit of
 // work.
-func (r *Repository) LockActiveRunComponents(ctx context.Context, runID, messageID ids.ID) ([]app.ComponentRow, error) {
+func (r *Components) LockActiveRunComponents(ctx context.Context, runID, messageID ids.ID) ([]app.ComponentRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -156,7 +163,7 @@ func (r *Repository) LockActiveRunComponents(ctx context.Context, runID, message
 }
 
 // ActiveUnboundComponentMessages implements app.ComponentRepository.
-func (r *Repository) ActiveUnboundComponentMessages(ctx context.Context) ([]ids.ID, error) {
+func (r *Components) ActiveUnboundComponentMessages(ctx context.Context) ([]ids.ID, error) {
 	rows, err := r.read(ctx).ActiveUnboundComponentMessages(ctx)
 	if err != nil {
 		return nil, mapError(err, "reading the cards with active components without a run")
@@ -170,7 +177,7 @@ func (r *Repository) ActiveUnboundComponentMessages(ctx context.Context) ([]ids.
 
 // LockActiveComponentsOfMessage implements app.ComponentRepository. Errors: internal outside a
 // unit of work.
-func (r *Repository) LockActiveComponentsOfMessage(ctx context.Context, messageID ids.ID) ([]app.ComponentRow, error) {
+func (r *Components) LockActiveComponentsOfMessage(ctx context.Context, messageID ids.ID) ([]app.ComponentRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -181,7 +188,7 @@ func (r *Repository) LockActiveComponentsOfMessage(ctx context.Context, messageI
 
 // DeleteComponentsOfMessage implements app.ComponentRepository. Errors: internal outside a unit
 // of work.
-func (r *Repository) DeleteComponentsOfMessage(ctx context.Context, messageID ids.ID) (int64, error) {
+func (r *Components) DeleteComponentsOfMessage(ctx context.Context, messageID ids.ID) (int64, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return 0, err
@@ -195,7 +202,7 @@ func (r *Repository) DeleteComponentsOfMessage(ctx context.Context, messageID id
 
 // InsertInteraction implements app.ComponentRepository. The unique key of (principal,
 // client_interaction_id) gives app.ErrInteractionTaken. Errors: internal outside a unit of work.
-func (r *Repository) InsertInteraction(ctx context.Context, n app.NewInteraction) (app.InteractionRow, error) {
+func (r *Components) InsertInteraction(ctx context.Context, n app.NewInteraction) (app.InteractionRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.InteractionRow{}, err
@@ -219,7 +226,7 @@ func (r *Repository) InsertInteraction(ctx context.Context, n app.NewInteraction
 }
 
 // InteractionByClientID implements app.ComponentRepository.
-func (r *Repository) InteractionByClientID(ctx context.Context, principal, clientID ids.ID) (app.InteractionRow, bool, error) {
+func (r *Components) InteractionByClientID(ctx context.Context, principal, clientID ids.ID) (app.InteractionRow, bool, error) {
 	row, err := r.read(ctx).InteractionByClientID(ctx, sqlcgen.InteractionByClientIDParams{
 		PrincipalID: pg.UUID(principal), ClientInteractionID: pg.UUID(clientID),
 	})
@@ -227,13 +234,13 @@ func (r *Repository) InteractionByClientID(ctx context.Context, principal, clien
 }
 
 // Interaction implements app.ComponentRepository.
-func (r *Repository) Interaction(ctx context.Context, id ids.ID) (app.InteractionRow, bool, error) {
+func (r *Components) Interaction(ctx context.Context, id ids.ID) (app.InteractionRow, bool, error) {
 	row, err := r.read(ctx).GetInteraction(ctx, pg.UUID(id))
 	return oneInteraction(row, err, "reading an interaction")
 }
 
 // LockInteraction implements app.ComponentRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockInteraction(ctx context.Context, id ids.ID) (app.InteractionRow, bool, error) {
+func (r *Components) LockInteraction(ctx context.Context, id ids.ID) (app.InteractionRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.InteractionRow{}, false, err
@@ -244,7 +251,7 @@ func (r *Repository) LockInteraction(ctx context.Context, id ids.ID) (app.Intera
 
 // SetInteractionState implements app.ComponentRepository. Errors: not_found for an interaction
 // that is gone, internal outside a unit of work.
-func (r *Repository) SetInteractionState(ctx context.Context, id ids.ID, state string, response []byte, at time.Time) (app.InteractionRow, error) {
+func (r *Components) SetInteractionState(ctx context.Context, id ids.ID, state string, response []byte, at time.Time) (app.InteractionRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.InteractionRow{}, err
@@ -258,7 +265,7 @@ func (r *Repository) SetInteractionState(ctx context.Context, id ids.ID, state s
 }
 
 // RunOfInteraction implements app.ComponentRepository.
-func (r *Repository) RunOfInteraction(ctx context.Context, id ids.ID) (ids.ID, bool, error) {
+func (r *Components) RunOfInteraction(ctx context.Context, id ids.ID) (ids.ID, bool, error) {
 	run, err := r.read(ctx).RunOfInteraction(ctx, pg.UUID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ids.ID{}, false, nil
@@ -270,7 +277,7 @@ func (r *Repository) RunOfInteraction(ctx context.Context, id ids.ID) (ids.ID, b
 }
 
 // LockRunShared implements app.ComponentRepository. Errors: internal outside a unit of work.
-func (r *Repository) LockRunShared(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
+func (r *Components) LockRunShared(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err

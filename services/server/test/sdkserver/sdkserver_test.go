@@ -46,7 +46,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/secrets"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 	"github.com/OWNER/bothy/services/server/test/harness"
 )
 
@@ -583,7 +583,7 @@ func (p *program) restart(req request) (answer, error) {
 
 // forgeToken writes a forged invocation token of variant for the run into the dir of start.
 // The base is a token of the issuer of M2-06 (runs app InvocationTokens) over the real signing
-// key of the server and the grant of a delivery of the run (domain.DeliveryGrant), so only the
+// key of the server and the grant of a delivery of the run (token.DeliveryGrant), so only the
 // variant is wrong: bad_signature keeps header and payload and signs with a foreign key;
 // alg_hs256 sets alg HS256 and an HMAC over the raw public key (algorithm confusion); typ_access
 // sets typ at+jwt, signed with the real key; aud_other_agent is a real token for Texter. The
@@ -625,9 +625,9 @@ func (p *program) forgeToken(req request) (answer, error) {
 }
 
 // grantOf returns the grant of a delivery of agent.invocation of the run now: the facts M2-08
-// reads, through domain.DeliveryGrant.
-func (p *program) grantOf(ctx context.Context, run string) (domain.InvocationGrant, error) {
-	var f domain.DeliveryFacts
+// reads, through token.DeliveryGrant.
+func (p *program) grantOf(ctx context.Context, run string) (token.InvocationGrant, error) {
+	var f token.DeliveryFacts
 	var runID, agent, by, msg, thread, channel, space string
 	err := p.db.QueryRow(ctx, `SELECT r.id::text, r.agent_id::text, r.triggered_by::text, r.trigger_kind, coalesce(r.triggering_message_id::text, ''),
 			r.thread_id::text, t.channel_id::text, c.space_id::text, a.billing_mode, a.tool_class,
@@ -636,20 +636,20 @@ func (p *program) grantOf(ctx context.Context, run string) (domain.InvocationGra
 		WHERE r.id = $1`, run).Scan(&runID, &agent, &by, &f.RunTriggerKind, &msg, &thread, &channel, &space, &f.BillingMode, &f.ToolClass,
 		&f.PermissionVersion)
 	if err != nil {
-		return domain.InvocationGrant{}, fmt.Errorf("run %s: %w", run, err)
+		return token.InvocationGrant{}, fmt.Errorf("run %s: %w", run, err)
 	}
-	f.EventType = domain.EventAgentInvocation
+	f.EventType = token.EventAgentInvocation
 	parsed := make([]ids.ID, 0, 7)
 	for _, s := range []string{runID, agent, by, msg, thread, channel, space} {
 		id, err := ids.Parse(s)
 		if err != nil {
-			return domain.InvocationGrant{}, fmt.Errorf("run %s: %w", run, err)
+			return token.InvocationGrant{}, fmt.Errorf("run %s: %w", run, err)
 		}
 		parsed = append(parsed, id)
 	}
 	f.RunID, f.AgentID, f.TriggeredBy, f.ObjectID, f.ThreadID, f.ChannelID, f.SpaceID = parsed[0], parsed[1], parsed[2], parsed[3], parsed[4],
 		parsed[5], parsed[6]
-	return domain.DeliveryGrant(f)
+	return token.DeliveryGrant(f)
 }
 
 // bindIssuer builds the issuer of M2-06 over the server's key store, once: the active key of

@@ -43,6 +43,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg/pgtest"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
+	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 	syncpg "github.com/OWNER/bothy/services/server/internal/sync/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/sync/adapters/telemetry"
@@ -355,6 +356,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts, Metrics: w.metrics,
 		Expiry: noExpiry{}, Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: w.rec, CancelTimeouts: w.cancels,
 		Sessions: ss.Service, Costs: bl.Service, Measure: w.measure,
+		Files: runstest.NoFiles{}, Transcripts: runstest.VoiceOff{},
 	}, w.clk, log)
 	must(t, err)
 	must(t, mods.RunsAcceptor.Bind(rn.Service))

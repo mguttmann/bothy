@@ -29,6 +29,7 @@ NotificationCreated hint({
   HintKind kind = HintKind.message,
   bool quiet = false,
   int count = 1,
+  bool ackRequested = false,
 }) => NotificationCreated(
   nid: '01890a5d-ac96-774b-bcce-b302099a8059',
   kind: kind,
@@ -40,6 +41,7 @@ NotificationCreated hint({
   threadTitle: 'Release notes',
   senderDisplayName: 'Sam',
   excerpt: 'Build is green',
+  ackRequested: ackRequested,
 );
 
 void main() {
@@ -48,6 +50,7 @@ void main() {
   late Map<ThreadId, int> unread;
   late List<String> paths;
   late List<String> logs;
+  late List<String> shownAcks;
   late NotificationRouter router;
 
   setUp(() {
@@ -56,6 +59,7 @@ void main() {
     unread = {};
     paths = [];
     logs = [];
+    shownAcks = [];
     router = NotificationRouter(
       presenter: presenter,
       texts: () => en,
@@ -65,9 +69,22 @@ void main() {
       navigate: paths.add,
       localChannelName: (_) async => 'general',
       log: logs.add,
+      onShown: (n) => shownAcks.add(n.nid),
     );
   });
   tearDown(() => presenter.dispose());
+
+  test('a shown hint with ack_requested is reported, a dropped one or one without is not (13 4.7)', () async {
+    openFocused.add(ThreadId.parse(t1));
+    await router.onEvent(hint(ackRequested: true));
+    expect(shownAcks, isEmpty, reason: 'nothing shown for the open thread');
+    await router.onEvent(hint(thread: t2));
+    expect(shownAcks, isEmpty, reason: 'no ack_requested');
+    await router.onEvent(
+      hint(thread: t2, kind: HintKind.mention, ackRequested: true),
+    );
+    expect(shownAcks, ['01890a5d-ac96-774b-bcce-b302099a8059']);
+  });
 
   test('the thread open in the focused window gets no toast', () async {
     openFocused.add(ThreadId.parse(t1));

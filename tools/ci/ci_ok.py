@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The result jobs ci-ok of ci.yml and build-verify-ok of build-verify.yml.
+"""The result job ci-ok of ci.yml, also when build-verify.yml calls ci.yml (V3-82).
 
-Both are the last job of their run: they need every other job and run with `always()`, so they
-start only when the others have ended, hold no runner while the others run, and report on every
+It is the last job of its run: it needs every other job and runs with `always()`, so it
+starts only when the others have ended, holds no runner while the others run, and reports on every
 run, also after a failed, skipped or cancelled job. `ci_ok.py needs` reads the results of the
 `needs` (RESULTS, `toJSON(needs)`) and the plan of the run (CI_JOBS, the `jobs` output of the
 job plan) and fails when a job did not pass:
@@ -117,7 +117,7 @@ def check_needs(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point of ci-ok and build-verify-ok (`ci_ok.py needs`); returns the exit code."""
+    """Entry point of ci-ok (`ci_ok.py needs`); returns the exit code."""
     args = sys.argv[1:] if argv is None else argv
     if args != ["needs"]:
         raise SystemExit("usage: ci_ok.py needs")

@@ -9,7 +9,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // TestInsertWake_ConflictTargets: a repeated request under an idempotency key of 03 run_wakes (an
@@ -21,10 +21,10 @@ func TestInsertWake_ConflictTargets(t *testing.T) {
 	w := e.world(t)
 	t0 := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 	run := e.insert(t, newRun(w, w.thread, w.robin, t0), true)
-	wake := func(reason domain.WakeReason, outage int) app.NewWake {
+	wk := func(reason wake.Reason, outage int) app.NewWake {
 		return app.NewWake{
-			ID: ids.New(), AgentID: w.robin, ThreadID: w.thread, SourceRunID: run.ID, TriggeredBy: w.alex, Kind: domain.WakeAt,
-			Reason: reason, State: domain.WakePending, Condition: []byte(`{}`), Label: "later", Outage: outage,
+			ID: ids.New(), AgentID: w.robin, ThreadID: w.thread, SourceRunID: run.ID, TriggeredBy: w.alex, Kind: wake.WakeAt,
+			Reason: reason, State: wake.WakePending, Condition: []byte(`{}`), Label: "later", Outage: outage,
 			NotBefore: t0.Add(time.Hour), Deadline: t0.Add(2 * time.Hour), CreatedAt: t0,
 		}
 	}
@@ -38,8 +38,8 @@ func TestInsertWake_ConflictTargets(t *testing.T) {
 		return inserted, err
 	}
 	for name, first := range map[string]app.NewWake{
-		"outage":   wake(domain.WakeReasonUsageLimit, 7),
-		"recovery": wake(domain.WakeReasonRecovery, 0),
+		"outage":   wk(wake.WakeReasonUsageLimit, 7),
+		"recovery": wk(wake.WakeReasonRecovery, 0),
 	} {
 		if ok, err := insert(first); err != nil || !ok {
 			t.Fatalf("%s: first insert %v %v", name, ok, err)
@@ -49,16 +49,16 @@ func TestInsertWake_ConflictTargets(t *testing.T) {
 		if ok, err := insert(again); err != nil || ok {
 			t.Errorf("%s: repeated key inserted %v, %v; want false without an error", name, ok, err)
 		}
-		other := wake(first.Reason, first.Outage+1)
+		other := wk(first.Reason, first.Outage+1)
 		other.ID = first.ID
-		if first.Reason == domain.WakeReasonRecovery {
-			other.Reason = domain.WakeReasonAgent
+		if first.Reason == wake.WakeReasonRecovery {
+			other.Reason = wake.WakeReasonAgent
 		}
 		if ok, err := insert(other); err == nil {
 			t.Errorf("%s: a colliding id inserted %v without an error", name, ok)
 		}
 	}
-	agent := wake(domain.WakeReasonAgent, 0)
+	agent := wk(wake.WakeReasonAgent, 0)
 	if ok, err := insert(agent); err != nil || !ok {
 		t.Fatalf("agent: first insert %v %v", ok, err)
 	}

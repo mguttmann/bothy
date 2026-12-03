@@ -42,14 +42,14 @@ type historyKey struct {
 // endStates are the states of the history filter (schema parameter state of listRunHistory).
 var endStates = []string{"completed", "failed", "cancelled"}
 
-// ListHistory implements runs.Runs (listRunHistory, docs/spec/25-visualization.md 6.7): the
+// ListHistory implements runs.Reads (listRunHistory, docs/spec/25-visualization.md 6.7): the
 // pipeline of ListActive over the finished runs. run.overview.read on the instance and
 // Scope(run.read) come first; the visible channels, narrowed to the channels of q.SpaceID, are
 // resolved to their threads through chat, the repository reads the finished runs of those threads
 // in batches by finished_at descending, and every row is resolved again through chat.Locate, kept
 // when its channel is visible and authorized with run.read in filter mode until the page is full.
 // run.read on a run is the read right on its thread, so the entry names its chat (25 4 rule 6).
-func (s *Service) ListHistory(ctx context.Context, q runs.HistoryQuery) (runs.HistoryPage, error) {
+func (s *reads) ListHistory(ctx context.Context, q runs.HistoryQuery) (runs.HistoryPage, error) {
 	a := caller(ctx)
 	sc, err := s.historyScope(ctx, a, q)
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *Service) ListHistory(ctx context.Context, q runs.HistoryQuery) (runs.Hi
 // historyScope checks run.overview.read on the instance and the state filter, then returns
 // Scope(run.read). Errors: the refusal of authorize, 400 validation_failed for a state that is
 // not an end state, internal without the chat places.
-func (s *Service) historyScope(ctx context.Context, a actor.Actor, q runs.HistoryQuery) (authorize.Scope, error) {
+func (s *reads) historyScope(ctx context.Context, a actor.Actor, q runs.HistoryQuery) (authorize.Scope, error) {
 	d, err := s.d.Authorizer.Authorize(ctx, a, authorize.ActionRunOverviewRead, authorize.Resource{Kind: authorize.ResourceInstance})
 	if err != nil {
 		return authorize.Scope{}, err
@@ -97,15 +97,12 @@ func (s *Service) historyScope(ctx context.Context, a actor.Actor, q runs.Histor
 	if q.State != "" && !slices.Contains(endStates, q.State) {
 		return authorize.Scope{}, errs.New(errs.CodeValidationFailed, "runs: the history lists only ended runs")
 	}
-	if s.d.History == nil {
-		return authorize.Scope{}, errs.New(errs.CodeInternalError, "runs: the run history has no chat places")
-	}
 	return s.d.Authorizer.Scope(ctx, a, authorize.ActionRunRead)
 }
 
 // historyThreads returns the visible channels, narrowed to spaceID unless it is zero, and their
 // threads; both empty when nothing is visible.
-func (s *Service) historyThreads(ctx context.Context, scope []ids.ID, spaceID ids.ID) (visible, threads []ids.ID, err error) {
+func (s *reads) historyThreads(ctx context.Context, scope []ids.ID, spaceID ids.ID) (visible, threads []ids.ID, err error) {
 	visible, err = s.historyChannels(ctx, scope, spaceID)
 	if err != nil || len(visible) == 0 {
 		return nil, nil, err
@@ -115,7 +112,7 @@ func (s *Service) historyThreads(ctx context.Context, scope []ids.ID, spaceID id
 }
 
 // historyCursor decodes the history cursor; nil for none. Errors: 400 cursor_invalid.
-func (s *Service) historyCursor(binding []byte, cursor string) (*RunKey, error) {
+func (s *reads) historyCursor(binding []byte, cursor string) (*RunKey, error) {
 	if cursor == "" {
 		return nil, nil
 	}
@@ -131,7 +128,7 @@ func (s *Service) historyCursor(binding []byte, cursor string) (*RunKey, error) 
 
 // historyChannels returns the visible channels in the order of Scope.ChannelIDs, narrowed to the
 // channels of spaceID unless it is zero; an unknown or invisible space gives none.
-func (s *Service) historyChannels(ctx context.Context, visible []ids.ID, spaceID ids.ID) ([]ids.ID, error) {
+func (s *reads) historyChannels(ctx context.Context, visible []ids.ID, spaceID ids.ID) ([]ids.ID, error) {
 	if spaceID.IsZero() || len(visible) == 0 {
 		return visible, nil
 	}
@@ -149,7 +146,7 @@ func (s *Service) historyChannels(ctx context.Context, visible []ids.ID, spaceID
 }
 
 // historyEntries converts the kept rows with the step counts and the chats of the page.
-func (s *Service) historyEntries(ctx context.Context, kept []located, visible []ids.ID) ([]runs.HistoryEntry, error) {
+func (s *reads) historyEntries(ctx context.Context, kept []located, visible []ids.ID) ([]runs.HistoryEntry, error) {
 	sums, err := s.summaries(ctx, kept)
 	if err != nil {
 		return nil, err
@@ -171,9 +168,9 @@ func (s *Service) historyEntries(ctx context.Context, kept []located, visible []
 
 // historyChats names the chats of the kept rows through Chats, restricted to the visible
 // channels; none without Chats.
-func (s *Service) historyChats(ctx context.Context, kept []located, visible []ids.ID) (map[ids.ID]chat.StatsRunChat, error) {
+func (s *reads) historyChats(ctx context.Context, kept []located, visible []ids.ID) (map[ids.ID]chat.StatsRunChat, error) {
 	out := map[ids.ID]chat.StatsRunChat{}
-	if s.d.Chats == nil || len(kept) == 0 {
+	if len(kept) == 0 {
 		return out, nil
 	}
 	threads := make([]ids.ID, 0, len(kept))

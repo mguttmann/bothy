@@ -19,7 +19,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/otelmetrics"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // The instrument names of signals.md 4.3.
@@ -31,7 +31,7 @@ const (
 )
 
 // transition returns a committed transition of a run of the agent alex-bot.
-func transition(from, to domain.State, reason string) app.Transitioned {
+func transition(from, to lifecycle.State, reason string) app.Transitioned {
 	return app.Transitioned{
 		Run:         runs.RunSummary{State: string(to), StateReason: reason, BillingModeExpected: "organization"},
 		From:        from,
@@ -80,17 +80,17 @@ func equalAttrs(have, want map[string]string) bool {
 
 func TestRunTransitioned_StartLatency(t *testing.T) {
 	cases := []struct {
-		to      domain.State
+		to      lifecycle.State
 		reason  string
 		outcome string
 	}{
-		{domain.StateRunning, "", "started"},
-		{domain.StateFailed, domain.RunReasonStale, "failed"},
-		{domain.StateCancelled, domain.RunReasonUserCancelled, "cancelled"},
+		{lifecycle.StateRunning, "", "started"},
+		{lifecycle.StateFailed, lifecycle.RunReasonStale, "failed"},
+		{lifecycle.StateCancelled, lifecycle.RunReasonUserCancelled, "cancelled"},
 	}
 	for _, c := range cases {
 		t.Run(string(c.to), func(t *testing.T) {
-			tr := transition(domain.StateQueued, c.to, c.reason)
+			tr := transition(lifecycle.StateQueued, c.to, c.reason)
 			tr.QueuedFor = 1500 * time.Millisecond
 			got := record(t, tr)
 			p := only(t, got, startLatency)
@@ -110,7 +110,7 @@ func TestRunTransitioned_StartLatency(t *testing.T) {
 }
 
 func TestRunTransitioned_BillingModeUsedWins(t *testing.T) {
-	tr := transition(domain.StateQueued, domain.StateRunning, "")
+	tr := transition(lifecycle.StateQueued, lifecycle.StateRunning, "")
 	tr.Run.BillingModeUsed = "personal"
 	p := only(t, record(t, tr), startLatency)
 	if p.Attrs["bothy.billing_mode"] != "personal" {
@@ -120,15 +120,15 @@ func TestRunTransitioned_BillingModeUsedWins(t *testing.T) {
 
 func TestRunTransitioned_EndStates(t *testing.T) {
 	cases := []struct {
-		from   domain.State
-		to     domain.State
+		from   lifecycle.State
+		to     lifecycle.State
 		reason string
 	}{
-		{domain.StateRunning, domain.StateCompleted, ""},
-		{domain.StateRunning, domain.StateFailed, domain.RunReasonRuntimeError},
-		{domain.StateRunning, domain.StateCancelled, domain.RunReasonUserDisabled},
-		{domain.StateWaitingInput, domain.StateFailed, domain.RunReasonInterrupted},
-		{domain.StateWaitingInput, domain.StateCancelled, domain.RunReasonUserCancelled},
+		{lifecycle.StateRunning, lifecycle.StateCompleted, ""},
+		{lifecycle.StateRunning, lifecycle.StateFailed, lifecycle.RunReasonRuntimeError},
+		{lifecycle.StateRunning, lifecycle.StateCancelled, lifecycle.RunReasonUserDisabled},
+		{lifecycle.StateWaitingInput, lifecycle.StateFailed, lifecycle.RunReasonInterrupted},
+		{lifecycle.StateWaitingInput, lifecycle.StateCancelled, lifecycle.RunReasonUserCancelled},
 	}
 	for _, c := range cases {
 		t.Run(string(c.from)+"->"+string(c.to), func(t *testing.T) {
@@ -159,7 +159,7 @@ func TestRunTransitioned_EndStates(t *testing.T) {
 }
 
 func TestRunTransitioned_QueuedToEndCountsFinishedWithoutDuration(t *testing.T) {
-	tr := transition(domain.StateQueued, domain.StateFailed, domain.RunReasonAgentUnavailable)
+	tr := transition(lifecycle.StateQueued, lifecycle.StateFailed, lifecycle.RunReasonAgentUnavailable)
 	tr.QueuedFor = 2 * time.Second
 	got := record(t, tr)
 	f := only(t, got, finished)
@@ -173,8 +173,8 @@ func TestRunTransitioned_QueuedToEndCountsFinishedWithoutDuration(t *testing.T) 
 
 func TestRunTransitioned_NonEndTransitionRecordsNothing(t *testing.T) {
 	got := record(t,
-		transition(domain.StateRunning, domain.StateWaitingInput, ""),
-		transition(domain.StateWaitingInput, domain.StateRunning, ""),
+		transition(lifecycle.StateRunning, lifecycle.StateWaitingInput, ""),
+		transition(lifecycle.StateWaitingInput, lifecycle.StateRunning, ""),
 	)
 	for name, m := range got {
 		if n := len(metricstest.Points(m)); n != 0 {
@@ -192,7 +192,7 @@ func TestRunTransitioned_HandleOutsideThePatternIsOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, h := range []string{"Sam Example", ""} {
-		tr := transition(domain.StateRunning, domain.StateCompleted, "")
+		tr := transition(lifecycle.StateRunning, lifecycle.StateCompleted, "")
 		tr.AgentHandle = h
 		m.RunTransitioned(context.Background(), tr)
 	}
@@ -204,7 +204,7 @@ func TestRunTransitioned_HandleOutsideThePatternIsOther(t *testing.T) {
 
 func TestRunFinished_ReasonsMatchTheDomain(t *testing.T) {
 	var codes []string
-	for _, r := range domain.ReasonTable() {
+	for _, r := range lifecycle.ReasonTable() {
 		codes = append(codes, r.Code)
 	}
 	var declared []string
@@ -233,9 +233,9 @@ func TestRunActiveGauge(t *testing.T) {
 	metricstest.Strict(t)
 	mp, reader := metricstest.Provider(t)
 	src := &fakeActive{groups: []app.ActiveGroup{
-		{AgentHandle: "alex-bot", State: domain.StateQueued, Count: 2},
-		{AgentHandle: "alex-bot", State: domain.StateRunning, Count: 1},
-		{AgentHandle: "sam-bot", State: domain.StateWaitingInput, Count: 3},
+		{AgentHandle: "alex-bot", State: lifecycle.StateQueued, Count: 2},
+		{AgentHandle: "alex-bot", State: lifecycle.StateRunning, Count: 1},
+		{AgentHandle: "sam-bot", State: lifecycle.StateWaitingInput, Count: 3},
 	}}
 	var logs bytes.Buffer
 	reg, err := otelmetrics.RegisterActiveGauge(mp, src, slog.New(slog.NewJSONHandler(&logs, nil)))

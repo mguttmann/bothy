@@ -304,12 +304,14 @@ For every active device of r (`devices.state = 'active'`):
    As built (M3-23): the round inserts one job `notify.gateway_send` per hint and recipient (unique,
    however many devices are connected); after the commit it checks the rights of that moment and
    publishes `notification.created` once to every live connection of the recipient. A connection
-   that ended in between gets nothing and no fallback push (at most once; docs/DECISIONS.md
-   D-M3-23-3). With separate roles the api node writes the end of a closed connection into
-   `gateway_presence` at once, not only at the next `cluster.presence_flush_interval`, so a hint
-   decided after a clean close goes to the push route (AUD-Q01/4); a connection that broke
-   without a close still counts until the heartbeat limit, and its hint is lost (open owner
-   question of AUD-SN01/7).
+   that ended in between gets nothing (at most once; docs/DECISIONS.md D-M3-23-3), except for the
+   kinds with a fallback push of 4.7. With separate roles the api node writes the end of a closed
+   connection into `gateway_presence` at once, not only at the next
+   `cluster.presence_flush_interval`, so a hint decided after a clean close goes to the push route
+   (AUD-Q01/4), and so it writes a connection that went live, so a hint decided right after a
+   connect goes to the gateway (V3-NOTIFY-FALLBACK/6). A connection that broke without a close
+   still counts until the heartbeat limit: a hint of a kind with a fallback push becomes a push
+   (4.7), any other is lost.
    As built (AUD-client-app-01): the desktop shows the event as a local notification (5.3). A
    phone is connected only while its app is in front
    ([15-client-architecture.md](15-client-architecture.md) 7.2), so it shows the event as a banner
@@ -321,6 +323,36 @@ For every active device of r (`devices.state = 'active'`):
    nothing is created. Unread counters show it on the next opening.
 4. If no active device has a route, there is no notification at all, and it opens no coalescing
    window (docs/DECISIONS.md D-M3-17-6).
+
+### 4.7 Fallback push for hints no client acknowledged
+
+A hint of the kinds a person must not miss, `mention`, `dm`, `run_done`, `run_failed` and
+`input_needed`, that goes over the gateway (4.6 item 1) to devices that also have active push
+registrations gets a fallback push (owner go of 2026-12-01,
+[decisions.d/V3-NOTIFY-FALLBACK.md](../decisions.d/V3-NOTIFY-FALLBACK.md)):
+
+1. `notification.created` carries `ack_requested: true` (6.3). A client that can show the hint
+   acknowledges it on receipt with the op `notification.ack {nid}`
+   ([04-sync-protocol.md](04-sync-protocol.md) 6.2): the desktop always, a phone only in the
+   foreground. The gateway counts an acknowledgement only for a `nid` it offered to the same
+   connection with `ack_requested`, once.
+2. When no client of the recipient acknowledged the hint within `notify.fallback_push_after`
+   after it went out, the same hint (the same `nid`, kind, pointers, quiet flag, count and t0 of
+   section 9) goes as a push to the registrations of the devices that had the gateway route. The
+   push is checked at send time like every push (7.3); one older than `push.max_age` is dropped.
+3. One acknowledgement by any client of the person stops the push to every device. Every other
+   kind keeps the rule of 4.6 item 1: at most once on the gateway.
+4. A device that showed the hint itself and then gets the push too (the acknowledgement was lost
+   or late) shows the `nid` once where the platform lets the app decide: the iOS and macOS app does
+   not present the push while it is in front, the Android app posts none while its process runs.
+   Otherwise the push replaces the notification of its thread (collapse ID and tag of section 5).
+   A client without the acknowledgement gets the push in addition.
+
+As built (V3-NOTIFY-FALLBACK): `notify.gateway_send` inserts the job `notify.fallback_push` (02
+12.3) at now plus `notify.fallback_push_after`, unique per hint and recipient, in the unit of work
+of its checks; the op on an api node inserts the marker `notify.hint_ack` of the hint, pending for
+`push.max_age`, and the fallback job sends nothing while it is pending. `notify.fallback_push_after`
+`0` turns the fallback off.
 
 ## 5. Delivery paths per platform
 
@@ -580,8 +612,8 @@ limit 8 states for iOS: the list is complete or absent, never partial.
 ### 6.3 Gateway event `notification.created`
 
 Ephemeral, only to connections of the recipient (`audience = self`), receive action `push.deliver`
-([05-actions.md](05-actions.md) section 6, ephemeral events). Payload: `nid`, `kind`, `thread_id`, `message_id`, `quiet`, `count` and the
-preview fields from 6.4. The preview may come along here because the connection is authenticated and
+([05-actions.md](05-actions.md) section 6, ephemeral events). Payload: `nid`, `kind`, `thread_id`, `message_id`, `quiet`, `count`, the
+preview fields from 6.4 and `ack_requested` when the hint has a fallback push (4.7). The preview may come along here because the connection is authenticated and
 `message.read` has already been checked; there is no third party on the way.
 
 As built (M3-23): the envelope resource is the thread; for a hint without a thread (`security`,
@@ -624,8 +656,8 @@ same rule with the thread and the message of its own arguments.
 A failed read of the preview fields on that node cannot be run again, because a signal is at most
 once: the hint goes out with its IDs, and one log record names the failure without a name or a
 text. That holds for the preview fields only: when the node cannot read the place of the thread
-for the scope of the event, the hint is lost as before, with the log record
-`gateway signal not applied`.
+for the scope of the event, the hint is lost with the log record `gateway signal not applied`;
+a hint of a kind with a fallback push then comes as its push (4.7).
 
 ### 6.4 Preview endpoint and preview token
 
@@ -1236,6 +1268,7 @@ alike; Windows has no push (5.3).
 | Quiet hours in `Europe/Berlin` on both clock change days, across midnight, weekday bits | section 3.4 |
 | Ten messages in one thread within one window | at most two pushes, the second with a count |
 | Thread in focus on the desktop | no push to the phone |
+| A mention sent to a connected device that does not acknowledge it; a second one it acknowledges (`TestServeAll_FallbackPush`) | the first arrives as a push with the same `nid` after `notify.fallback_push_after`, the second sends no push (4.7) |
 | Desktop active, message read there before the delay expires | no push to the phone |
 | Run with three agent messages | exactly one `run_done` to the triggering person |
 | `input_needed` with `mute` | push arrives, silent during quiet hours |
@@ -1258,6 +1291,7 @@ alike; Windows has no push (5.3).
 | R-PN-10 | Central push relay later; every instance uses its own keys. | No collection point for metadata, no service to run in the first milestones. |
 | R-PN-11 | No notification through editing. | Simple, no abuse through mentioning after the fact. |
 | R-PN-12 | The person of a wake-up gets `wake_ended` when the wake-up ends `refused`, `expired` or `failed` and when a run of the person ends `usage_limited`; a usage-limited run gets no second `run_failed` (2, addendum of 2026-11-06). | Autonomous work that stops must reach the person who started it; one notification per end. |
+| R-PN-13 | Hints of `mention`, `dm`, `run_done`, `run_failed` and `input_needed` over the gateway become a push of the same `nid` when no client acknowledges them in time (4.7, V3-NOTIFY-FALLBACK). | A connection that ended a moment before must not swallow a hint the person must not miss. |
 
 ## 16. Alignment with the core contract
 
@@ -1307,6 +1341,7 @@ them sends what it configured, but D9 still shows the default of this table (AUD
 | `notify.mobile_delay_when_desktop_active` | `60s` | delay of mobile pushes while the desktop is active |
 | `notify.preview_max_chars` | `240` | length of the excerpt in the preview, between 1 and 1000 code points |
 | `notify.badge_sync_min_interval` | `60s` | smallest interval between badge syncs per person |
+| `notify.fallback_push_after` | `5s` | wait for an acknowledgement of a gateway hint of a kind with a fallback push before it becomes a push (4.7), between 0 and 60 seconds and below `push.max_age` (the start refuses another value); `0` sends no fallback push |
 
 ## 18. Sources
 

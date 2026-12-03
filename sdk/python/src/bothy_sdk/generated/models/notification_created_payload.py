@@ -31,6 +31,10 @@ class NotificationCreatedPayload:
         excerpt (str | Unset): Plain text, at most `notify.preview_max_chars`; only with `notify.preview_mode = full`.
         attachment_count (int | Unset):
         image_url (str | Unset): Fetch ticket for the `small` variant of the first image.
+        ack_requested (bool | Unset): True when the server pushes this hint to the devices of the recipient that had a
+            connection, unless a client of the recipient acknowledges it with the op `notification.ack` within
+            `notify.fallback_push_after` (13 4.7). A client that can show the hint acknowledges it on receipt; the push
+            carries the same `nid`. Absent means false.
     """
 
     nid: UUID
@@ -47,6 +51,7 @@ class NotificationCreatedPayload:
     excerpt: str | Unset = UNSET
     attachment_count: int | Unset = UNSET
     image_url: str | Unset = UNSET
+    ack_requested: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -84,6 +89,8 @@ class NotificationCreatedPayload:
 
         image_url = self.image_url
 
+        ack_requested = self.ack_requested
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -114,6 +121,8 @@ class NotificationCreatedPayload:
             field_dict["attachment_count"] = attachment_count
         if image_url is not UNSET:
             field_dict["image_url"] = image_url
+        if ack_requested is not UNSET:
+            field_dict["ack_requested"] = ack_requested
 
         return field_dict
 
@@ -163,6 +172,8 @@ class NotificationCreatedPayload:
 
         image_url = d.pop("image_url", UNSET)
 
+        ack_requested = d.pop("ack_requested", UNSET)
+
         notification_created_payload = cls(
             nid=nid,
             kind=kind,
@@ -178,6 +189,7 @@ class NotificationCreatedPayload:
             excerpt=excerpt,
             attachment_count=attachment_count,
             image_url=image_url,
+            ack_requested=ack_requested,
         )
 
         notification_created_payload.additional_properties = d

@@ -16,6 +16,7 @@ from typing import Any
 import ci_ok
 import components as component_map
 import pytest
+import workflow_steps
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
@@ -154,7 +155,8 @@ def test_repository_gates_follow_the_plan(job: str) -> None:
 # test-server-coverage only merges profiles and reads them with `go tool cover`.
 @pytest.mark.parametrize("job", sorted(set(GATE_JOBS) - {"test-server-coverage"}))
 def test_gate_jobs_install_every_toolchain_with_caches(job: str) -> None:
-    steps = _jobs()[job]["steps"]
+    # The steps that run, with the local toolchain action expanded (V3-82).
+    steps = workflow_steps.job_steps(REPO, _jobs()[job])
 
     def step(action: str) -> dict[str, Any]:
         [found] = [s for s in steps if str(s.get("uses", "")).startswith(action + "@")]

@@ -16,7 +16,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/field"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // CommandRegister is the part of agents.Commands the execution uses: the live command usable in a
@@ -39,7 +42,7 @@ var _ runs.CommandExec = (*Service)(nil)
 
 // BindCommands sets the command register the execution resolves commands through; internal/wire
 // calls it once the agents register exists. Errors: a nil register.
-func (s *Service) BindCommands(c CommandRegister) error {
+func (s *cards) BindCommands(c CommandRegister) error {
 	if c == nil {
 		return errors.New("runs: BindCommands needs the command register")
 	}
@@ -50,11 +53,11 @@ func (s *Service) BindCommands(c CommandRegister) error {
 // commandBox holds the bound register.
 type commandBox struct{ register CommandRegister }
 
-// Invoke implements runs.CommandExec (brief M2-16 design notes 10 to 12) in one unit of work:
+// Invoke implements runs.CommandExec (M2-16) in one unit of work:
 // resolve the command (an app command takes invokeAppCommand, M2-25), find the target thread, lock it for a model command, gather the facts,
 // authorize command.invoke and agent.invoke, check the option values, then append command.invoked
 // for a control command or open the run and append agent.invocation for a model command.
-func (s *Service) Invoke(ctx context.Context, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
+func (s *cards) Invoke(ctx context.Context, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
 	box := s.commands.Load()
 	if box == nil {
 		return runs.CommandInvocation{}, errs.New(errs.CodeInternalError, "runs: Invoke without the command register")
@@ -75,7 +78,7 @@ type invocationTarget struct {
 }
 
 // invokeCommand is Invoke inside its unit of work.
-func (s *Service) invokeCommand(ctx context.Context, reg CommandRegister, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
+func (s *cards) invokeCommand(ctx context.Context, reg CommandRegister, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
 	c, err := reg.Resolve(ctx, cmd.CommandID, cmd.ChannelID)
 	if err != nil {
 		return runs.CommandInvocation{}, err
@@ -98,14 +101,14 @@ func (s *Service) invokeCommand(ctx context.Context, reg CommandRegister, cmd ru
 	if err := s.authorizeCommand(ctx, c, tg, f.found); err != nil {
 		return runs.CommandInvocation{}, err
 	}
-	if f.decision.Outcome == domain.OutcomeReject {
+	if f.decision.Outcome == trigger.OutcomeReject {
 		// The decision and authorize disagree: fail closed (same rule as D-M2-05-14).
 		s.d.Log.LogAttrs(ctx, slog.LevelError, msgCommandMismatch, slog.String(keyAction, string(authorize.ActionCommandInvoke)),
 			slog.String(keyReason, reasonDecisionCommand))
 		s.d.Errors.CountError(ctx, reasonDecisionCommand)
-		return runs.CommandInvocation{}, invocationDenied(string(domain.ReasonRunActive))
+		return runs.CommandInvocation{}, invocationDenied(string(trigger.ReasonRunActive))
 	}
-	values, err := domain.ValidateOptionValues(optionDefs(c), optionValues(cmd.Options))
+	values, err := components.ValidateOptionValues(optionDefs(c), optionValues(cmd.Options))
 	if err != nil {
 		return runs.CommandInvocation{}, err
 	}
@@ -130,13 +133,13 @@ type commandFacts struct {
 	active   RunRow
 	found    bool
 	mode     string
-	decision domain.Decision
+	decision trigger.Decision
 }
 
 // commandFacts locks the target thread for a model command (the order of locks of the message
 // acceptance: thread, then runs, 03 section 6.3), reads the active run and the owner's facts and
 // decides with DecideCommand.
-func (s *Service) commandFacts(ctx context.Context, c agents.Command, tg invocationTarget) (commandFacts, error) {
+func (s *cards) commandFacts(ctx context.Context, c agents.Command, tg invocationTarget) (commandFacts, error) {
 	if !c.Control {
 		if err := s.d.Threads.LockForMessageChange(ctx, tg.info.ID); err != nil {
 			return commandFacts{}, err
@@ -152,20 +155,20 @@ func (s *Service) commandFacts(ctx context.Context, c agents.Command, tg invocat
 		return commandFacts{}, err
 	}
 	f.mode = facts[c.OwnerPrincipalID].BillingMode
-	trig := domain.CommandTrigger{CommandID: c.ID, ThreadID: tg.info.ID, Owner: *agentFacts(facts, c.OwnerPrincipalID), Control: c.Control}
+	trig := trigger.CommandTrigger{CommandID: c.ID, ThreadID: tg.info.ID, Owner: *agentFacts(facts, c.OwnerPrincipalID), Control: c.Control}
 	if f.found {
-		trig.ActiveRun = &domain.ActiveRun{RunID: f.active.ID, AgentID: f.active.AgentID}
+		trig.ActiveRun = &trigger.ActiveRun{RunID: f.active.ID, AgentID: f.active.AgentID}
 	}
-	f.decision, err = domain.DecideCommand(trig)
+	f.decision, err = trigger.DecideCommand(trig)
 	return f, err
 }
 
-// openCommandRun opens the run of a model command (design note 12) and appends its
+// openCommandRun opens the run of a model command and appends its
 // agent.invocation. A run another path opened in the thread meanwhile is decided again with the
 // active run, whose refusal (run_active) authz audits; nothing of the unit is written then.
-func (s *Service) openCommandRun(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, mode string,
-	invoker domain.PrincipalRefPayload, values []domain.OptionValue) (runs.CommandInvocation, error) {
-	sum, err := s.Open(ctx, OpenCmd{
+func (s *cards) openCommandRun(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, mode string,
+	invoker token.PrincipalRefPayload, values []token.OptionValue) (runs.CommandInvocation, error) {
+	sum, err := s.life.Open(ctx, OpenCmd{
 		ThreadID: tg.info.ID, AgentID: c.OwnerPrincipalID, TriggeredBy: caller(ctx).ID, TriggerKind: triggerKindCommand,
 		TriggeringCommandID: c.ID, BillingModeExpected: mode,
 	})
@@ -174,7 +177,7 @@ func (s *Service) openCommandRun(ctx context.Context, c agents.Command, tg invoc
 		if err := s.authorizeCommand(ctx, c, tg, true); err != nil {
 			return runs.CommandInvocation{}, err
 		}
-		return runs.CommandInvocation{}, invocationDenied(string(domain.ReasonRunActive))
+		return runs.CommandInvocation{}, invocationDenied(string(trigger.ReasonRunActive))
 	}
 	if err != nil {
 		return runs.CommandInvocation{}, err
@@ -183,11 +186,11 @@ func (s *Service) openCommandRun(ctx context.Context, c agents.Command, tg invoc
 	return inv, s.emitCommandInvocation(ctx, c, tg, inv, mode, invoker, values)
 }
 
-// commandTarget resolves the target thread (design note 10 b): the thread of thread_id in the
+// commandTarget resolves the target thread: the thread of thread_id in the
 // channel; without it the main thread of a text channel for a control command, and for a model
 // command only while auto_thread is off; otherwise 400 /thread_id required, after a visibility
 // check of the channel so an invisible channel answers 404 like an unknown one.
-func (s *Service) commandTarget(ctx context.Context, c agents.Command, cmd runs.InvokeCommand) (invocationTarget, error) {
+func (s *cards) commandTarget(ctx context.Context, c agents.Command, cmd runs.InvokeCommand) (invocationTarget, error) {
 	ch, err := s.d.Channels.TriggerChannel(ctx, cmd.ChannelID)
 	if err != nil {
 		return invocationTarget{}, err
@@ -203,7 +206,7 @@ func (s *Service) commandTarget(ctx context.Context, c agents.Command, cmd runs.
 			if !d.Allowed() {
 				return invocationTarget{}, invisible()
 			}
-			return invocationTarget{}, domain.OptionField("/thread_id", "required", "the command needs a thread here")
+			return invocationTarget{}, components.OptionField("/thread_id", "required", "the command needs a thread here")
 		}
 		thread = ch.MainThreadID
 	}
@@ -220,11 +223,11 @@ func (s *Service) commandTarget(ctx context.Context, c agents.Command, cmd runs.
 	return invocationTarget{info: info, ch: ch}, nil
 }
 
-// authorizeCommand decides command.invoke and then agent.invoke in request mode (design note 10 e
-// to g): the command addresses its owner explicitly like a mention, and the active-run rule is
-// command.invoke's, so agent.invoke gets no active run. A denial is mapped to the answer of 06
-// section 4 point 6; authz audits it.
-func (s *Service) authorizeCommand(ctx context.Context, c agents.Command, tg invocationTarget, activeRun bool) error {
+// authorizeCommand decides command.invoke and then agent.invoke in request mode: the command
+// addresses its owner explicitly like a mention, and the active-run rule is command.invoke's, so
+// agent.invoke gets no active run. A denial is mapped to the answer of 06 section 4 point 6; authz
+// audits it.
+func (s *cards) authorizeCommand(ctx context.Context, c agents.Command, tg invocationTarget, activeRun bool) error {
 	p := caller(ctx)
 	r := authorize.Resource{
 		Kind: authorize.ResourceThread, ID: tg.info.ID, ChannelID: tg.info.ChannelID, SpaceID: tg.info.SpaceID, OwnerID: tg.info.CreatedBy,
@@ -258,7 +261,7 @@ func originOf(a actor.Actor) string {
 	return string(a.Kind)
 }
 
-// mapInvocationDenial maps a refusal (06 section 4 point 6, design note 10 g): not_found stays
+// mapInvocationDenial maps a refusal (06 section 4 point 6): not_found stays
 // 404, a read-only or archived channel stays 403 channel_read_only, every other forbidden is 403
 // agent_invocation_denied with the decision's reason.
 func mapInvocationDenial(d authorize.Decision) error {
@@ -275,10 +278,10 @@ func invocationDenied(reason string) error {
 }
 
 // optionDefs converts the options of c.
-func optionDefs(c agents.Command) []domain.OptionDef {
-	out := make([]domain.OptionDef, 0, len(c.Options))
+func optionDefs(c agents.Command) []components.OptionDef {
+	out := make([]components.OptionDef, 0, len(c.Options))
 	for _, o := range c.Options {
-		d := domain.OptionDef{Name: o.Name, Type: o.Type, Required: o.Required, Autocomplete: o.Autocomplete}
+		d := components.OptionDef{Name: o.Name, Type: o.Type, Required: o.Required, Autocomplete: o.Autocomplete}
 		for _, ch := range o.Choices {
 			d.Choices = append(d.Choices, ch.Value)
 		}
@@ -288,49 +291,49 @@ func optionDefs(c agents.Command) []domain.OptionDef {
 }
 
 // optionValues converts the submitted values.
-func optionValues(in []runs.OptionValue) []domain.OptionValue {
-	out := make([]domain.OptionValue, 0, len(in))
+func optionValues(in []runs.OptionValue) []token.OptionValue {
+	out := make([]token.OptionValue, 0, len(in))
 	for _, v := range in {
-		out = append(out, domain.OptionValue(v))
+		out = append(out, token.OptionValue(v))
 	}
 	return out
 }
 
-// invoker returns the invoker as PrincipalRef (design note 14).
-func (s *Service) invoker(ctx context.Context) (domain.PrincipalRefPayload, error) {
+// invoker returns the invoker as PrincipalRef.
+func (s *cards) invoker(ctx context.Context) (token.PrincipalRefPayload, error) {
 	id := caller(ctx).ID
 	refs, err := s.d.Messages.PrincipalRefs(ctx, []ids.ID{id})
 	if err != nil {
-		return domain.PrincipalRefPayload{}, err
+		return token.PrincipalRefPayload{}, err
 	}
 	ref, ok := refs[id]
 	if !ok {
-		return domain.PrincipalRefPayload{}, errs.New(errs.CodeInternalError, "runs: the invoker is not in the directory")
+		return token.PrincipalRefPayload{}, errs.New(errs.CodeInternalError, "runs: the invoker is not in the directory")
 	}
 	return refPayload(ref), nil
 }
 
 // refPayload converts a PrincipalRef of messaging.
-func refPayload(r messaging.PrincipalRef) domain.PrincipalRefPayload {
-	return domain.PrincipalRefPayload{ID: r.ID.String(), Kind: r.Kind, Handle: r.Handle, DisplayName: r.DisplayName,
+func refPayload(r messaging.PrincipalRef) token.PrincipalRefPayload {
+	return token.PrincipalRefPayload{ID: r.ID.String(), Kind: r.Kind, Handle: r.Handle, DisplayName: r.DisplayName,
 		AvatarFileID: optionalID(r.AvatarFileID)}
 }
 
 // fits refuses a payload that is not smaller than sync.event_payload_max_bytes (the rule of the
-// appender) with /options too_large (design note 10 i).
-func (s *Service) fits(p []byte) error {
+// appender) with /options too_large.
+func (s *cards) fits(p []byte) error {
 	if len(p) >= s.cfg.EventPayloadMaxBytes {
-		return domain.OptionField("/options", domain.FieldTooLarge, "the option values are too large for the event")
+		return components.OptionField("/options", field.TooLarge, "the option values are too large for the event")
 	}
 	return nil
 }
 
-// emitCommandInvoked appends command.invoked of a control command (design note 11): scope of the
+// emitCommandInvoked appends command.invoked of a control command: scope of the
 // thread, resource command without version, audience the owner, receive action
 // agent.events.consume, the invoker as actor; nothing else is written.
-func (s *Service) emitCommandInvoked(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, runID ids.ID,
-	invoker domain.PrincipalRefPayload, values []domain.OptionValue) error {
-	p, err := domain.CommandInvokedPayload(domain.CommandInvokedInput{
+func (s *cards) emitCommandInvoked(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, runID ids.ID,
+	invoker token.PrincipalRefPayload, values []token.OptionValue) error {
+	p, err := components.CommandInvokedPayload(components.CommandInvokedInput{
 		InvocationID: inv.InvocationID, CommandID: c.ID, CommandName: c.Name, ChannelID: tg.info.ChannelID, ThreadID: tg.info.ID,
 		RunID: runID, InvokedBy: invoker, Options: values,
 	})
@@ -348,22 +351,22 @@ func (s *Service) emitCommandInvoked(ctx context.Context, c agents.Command, tg i
 	})
 }
 
-// emitCommandInvocation appends agent.invocation of a command run (design note 12 c) with the
+// emitCommandInvocation appends agent.invocation of a command run with the
 // command, its parsed options and the invocation, without message_id and without a token. The
-// payload carries the session of the run like a message run (M2-12 design note 9), decided after
+// payload carries the session of the run like a message run (M2-12), decided after
 // the run row is written.
-func (s *Service) emitCommandInvocation(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, mode string,
-	invoker domain.PrincipalRefPayload, values []domain.OptionValue) error {
+func (s *cards) emitCommandInvocation(ctx context.Context, c agents.Command, tg invocationTarget, inv runs.CommandInvocation, mode string,
+	invoker token.PrincipalRefPayload, values []token.OptionValue) error {
 	invokerID, err := ids.Parse(invoker.ID)
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, err, "runs: the invoker of a command run")
 	}
 	sum := runs.RunSummary{ID: inv.RunID, ThreadID: tg.info.ID, AgentID: c.OwnerPrincipalID, TriggeredBy: invokerID}
-	session, err := s.invocationSession(ctx, sum, operatorOf(tg.info, tg.ch))
+	session, err := s.acc.invocationSession(ctx, sum, operatorOf(tg.info, tg.ch))
 	if err != nil {
 		return err
 	}
-	p, err := domain.InvocationPayload(domain.InvocationPayloadInput{
+	p, err := token.InvocationPayload(token.InvocationPayloadInput{
 		RunID: inv.RunID, ThreadID: tg.info.ID, ChannelID: tg.info.ChannelID, SpaceID: tg.info.SpaceID, TriggeredBy: invoker,
 		BillingMode: mode, SettingsVersion: tg.ch.SettingsVersion, TriggerKind: triggerKindCommand, CommandInvocationID: inv.InvocationID,
 		CommandID: c.ID, CommandName: c.Name, Options: values,

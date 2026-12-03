@@ -83,6 +83,10 @@ type Hint struct {
 	// message.created, the last agent message of a run, the newest message of a flush); zero for
 	// a hint without a message. A delayed push carries it as PushJob.ReleaseSeq (M3-23).
 	MessageSeq int64
+	// Fallback are the push registrations of the devices with a gateway route of a hint of a
+	// fallback kind (domain.FallbackRegistrations, 13 4.7); empty when notify.fallback_push_after
+	// is zero, for every other kind and when no such device has a registration.
+	Fallback []ids.ID
 }
 
 // GatewayJob is the content of one job notify.gateway_send (M3-23 design note 4): one per hint
@@ -100,6 +104,29 @@ type GatewayJob struct {
 	Count int64
 	// DueAt is t0 of 13 9.
 	DueAt time.Time
+	// Fallback are the registrations of Hint.Fallback: when not empty, the job asks the clients
+	// for an acknowledgement (ack_requested) and schedules notify.fallback_push to them (13 4.7).
+	Fallback []ids.ID
+}
+
+// FallbackJob is the content of one job notify.fallback_push (13 4.7): unique per hint and
+// recipient, due notify.fallback_push_after after the gateway hint went out. Unless a client of
+// the recipient acknowledged the nid by then, it inserts one notify.push_send of the same hint per
+// registration. It holds only IDs, the kind, flags, a count and t0 (ADR 0031, T-PU-01).
+type FallbackJob struct {
+	// NotificationID is the nid of the gateway hint, which the pushes carry too; RecipientID the
+	// person; ThreadID, MessageID and TargetID are zero when absent.
+	NotificationID, RecipientID, ThreadID, MessageID, TargetID ids.ID
+	// Kind is the kind of the hint, one with domain.Kind.Fallback.
+	Kind domain.Kind
+	// Quiet delivers without sound.
+	Quiet bool
+	// Count is 1, or the unread count of a flush.
+	Count int64
+	// DueAt is t0 of 13 9, the same as that of the gateway hint: push.max_age counts from it.
+	DueAt time.Time
+	// Registrations are the push registrations of GatewayJob.Fallback.
+	Registrations []ids.ID
 }
 
 // LiveRoutes receives the routes gateway and push_delayed of a decision (13 4.6). The default of
@@ -165,6 +192,13 @@ type Scheduler interface {
 	// Hold inserts notify.badge_sync_hold of user unique per end at at, so the hold of an
 	// interval that River still runs never stops it.
 	Hold(ctx context.Context, user ids.ID, at time.Time) error
+	// Fallback inserts notify.fallback_push of job at at, unique per hint and recipient (13 4.7).
+	Fallback(ctx context.Context, job FallbackJob, at time.Time) error
+	// Acknowledge inserts the marker notify.hint_ack of the nid and user, unique per both and
+	// pending until until (13 4.7); a second acknowledgement of the same hint adds nothing.
+	Acknowledge(ctx context.Context, nid, user ids.ID, until time.Time) error
+	// Acknowledged reports whether the marker notify.hint_ack of the nid and user is pending.
+	Acknowledged(ctx context.Context, nid, user ids.ID) (bool, error)
 }
 
 // RegistrationStore is the outgoing port of the job notify.push_send over push_registrations

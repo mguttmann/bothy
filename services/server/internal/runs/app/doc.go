@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package app holds the use cases of the runs module (M2-05): the acceptance of a triggering
-// message (Acceptor, the in-transaction subscriber of messaging.MessagePosted), the lifecycle of a
-// run (Open and Transition, the compare-and-swap of 03 runs on state and version), the delivery
-// with its invocation tokens, follow-ups, cards and interactions, commands, wake-ups, team runs,
-// the reads of runs.Runs and the source of the gauge bothy.run.active. It depends on the ports of
-// chat, agents, messaging, files, billing and instance and on the kernel; the tables are reached
-// through Repository and the other store ports (adapters/postgres). The lock order is the one of
-// the README section "Lock order".
+// Package app holds the use cases of the runs module. Service composes sub-services along the
+// themes of the module (docs/design/runs-structure.md): acceptance (the trigger decision and the
+// acceptance of a triggering message, the hold of an invocation, retrigger and retry), runLifecycle
+// (Open and Transition, the compare-and-swap of 03 runs on state and version, start, wait, finish,
+// cancel, the stall check and the patch), delivery (the check before every hand-over and its
+// invocation token), cards (components, interactions, commands, autocompletion and the app
+// dispatch), reads (the reads, the run history, the live box, the run context and the gauge
+// bothy.run.active), Followups, wakeOps and teamOps. Each sub-service holds the collaborators it
+// uses in its own dependency struct and names the sub-services it calls; New requires every field
+// of Deps. Acceptor is the in-transaction subscriber of the events of other modules. The tables are
+// reached through Repository and the other store ports (adapters/postgres); the lock order is the
+// one of the README section "Concepts".
 //
 // Example:
 //
-//	svc, err := app.New(cfg, app.Deps{Repo: repo, UoW: uow, Authorizer: az, Events: events, Messages: msgs,
-//		Threads: threads, Channels: threads, Agents: agentFacts, Cursors: cursors})
+//	svc, err := app.New(cfg, app.Deps{Repo: repo, UoW: uow, Authorizer: az, ...}) // every field set
 package app

@@ -17,7 +17,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // The values of MessagePosted that can trigger (09 section 3.2).
@@ -39,7 +41,7 @@ const (
 )
 
 // knownDenials are the deny reasons of agent.invoke that 09 3.5 and 05 section 5 name; any other
-// reason is stored unchanged and logged (brief note 6 step 5).
+// reason is stored unchanged and logged.
 var knownDenials = map[string]bool{
 	"level_insufficient": true, "no_grant": true, "agent_not_reachable": true, "billing_mode_personal_not_holder": true,
 	"tool_class_owner_only": true, "project_not_ready": true, "dev_environment_not_ready": true, "run_active_other_agent": true,
@@ -55,10 +57,10 @@ const (
 	reasonTriggerMismatch      = "trigger_decision_mismatch"
 )
 
-// Acceptor is the in-transaction subscriber of messaging.MessagePosted (02 section 4.3, brief note
-// 6). internal/wire creates it with the module objects of the txn registry, before the runs use
-// cases exist, and the start binds it to them (Bind). Until then it writes nothing, so a test
-// world built without the runs module keeps the behaviour of M1 (D-M2-05-19).
+// Acceptor is the in-transaction subscriber of messaging.MessagePosted (02 section 4.3).
+// internal/wire creates it with the module objects of the txn registry, before the runs use cases
+// exist, and the start binds it to them (Bind). Until then it writes nothing, so a test world built
+// without the runs module keeps the behaviour of M1 (D-M2-05-19).
 type Acceptor struct {
 	svc atomic.Pointer[Service]
 }
@@ -76,7 +78,7 @@ func (a *Acceptor) Bind(s *Service) error {
 }
 
 // OnMessagePosted implements the acceptance of 09 3.4 point 7 inside the transaction of the
-// message (brief note 6). Business outcomes never veto; only infrastructure errors return an
+// message. Business outcomes never veto; only infrastructure errors return an
 // error, which rolls the message back (02 section 8.3).
 func (a *Acceptor) OnMessagePosted(ctx context.Context, ev messaging.MessagePosted) error {
 	s := a.svc.Load()
@@ -87,7 +89,7 @@ func (a *Acceptor) OnMessagePosted(ctx context.Context, ev messaging.MessagePost
 }
 
 // OnMessageDeleted handles a deleted message inside the deleting unit of work: it discards the
-// open follow-up of the message (M2-11 design note 9, ruling D-M2-11-7), stops the active run the
+// open follow-up of the message (M2-11, ruling D-M2-11-7), stops the active run the
 // message triggered (stopDeletedTrigger), then deletes the components of a deleted card (M2-15,
 // deleteComponentsOf), in the lock order runs before message_components; unbound it writes
 // nothing. Only infrastructure errors return an error.
@@ -96,10 +98,8 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 	if s == nil {
 		return nil
 	}
-	if s.fu != nil {
-		if err := s.fu.OnMessageDeleted(ctx, ev); err != nil {
-			return err
-		}
+	if err := s.fu.OnMessageDeleted(ctx, ev); err != nil {
+		return err
 	}
 	if err := s.stopDeletedTrigger(ctx, ev); err != nil {
 		return err
@@ -114,14 +114,14 @@ func (a *Acceptor) OnMessageDeleted(ctx context.Context, ev messaging.MessageDel
 // held) ends at once cancelled with user_cancelled; a running or waiting run gets
 // run.cancel_requested with user_cancelled and the job runs.cancel_timeout (requestCancel). The
 // event names the deleting principal in requested_by. Any other message is nothing.
-func (s *Service) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDeleted) error {
+func (s *acceptance) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDeleted) error {
 	rows, err := s.d.Repo.LockActiveRunsOfMessage(ctx, ev.MessageID)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
-		end := domain.CancelDecision(row.State) == domain.CancelImmediate
-		if err := s.requestCancel(ctx, row, domain.RunReasonUserCancelled, ev.DeletedBy, end); err != nil {
+		end := lifecycle.CancelDecision(row.State) == lifecycle.CancelImmediate
+		if err := s.life.requestCancel(ctx, row, lifecycle.RunReasonUserCancelled, ev.DeletedBy, end); err != nil {
 			return err
 		}
 	}
@@ -130,10 +130,10 @@ func (s *Service) stopDeletedTrigger(ctx context.Context, ev messaging.MessageDe
 
 // accept is the acceptance of one new message. A copy of a team channel returns at once. The
 // owner's switch supports_files_out comes before every other branch (M3-07); then the answer check
-// of M2-19 (design note 2 f): an agent message that names a run is checked and may veto the unit;
+// of M2-19: an agent message that names a run is checked and may veto the unit;
 // then the hook of the team channels (09 3.9); then every message whose origin is not human, or
 // whose kind is neither text nor voice (M3-09), returns without trigger work (AG-01, 07 SR4).
-func (s *Service) accept(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *acceptance) accept(ctx context.Context, ev messaging.MessagePosted) error {
 	if ev.Relay {
 		// A copy of a team channel (09 3.9.2): the team use case that wrote it decided it.
 		return nil
@@ -146,7 +146,7 @@ func (s *Service) accept(ctx context.Context, ev messaging.MessagePosted) error 
 	}
 	// In a team channel 3.4 decides nothing; an owner's message and a member's reply go to the job
 	// runs.team_input (09 3.9.3, 3.9.4).
-	if team, err := s.teamHook(ctx, ev); err != nil || team {
+	if team, err := s.tm.teamHook(ctx, ev); err != nil || team {
 		return err
 	}
 	if ev.Origin != originHuman || (ev.Kind != kindText && ev.Kind != kindVoice) {
@@ -158,7 +158,7 @@ func (s *Service) accept(ctx context.Context, ev messaging.MessagePosted) error 
 // acceptTrigger is the trigger part of the acceptance of a message of a person: the facts, then
 // at most two rounds of the decision and step 7. retriggerMessage runs it again for a stored
 // message (09 3.8).
-func (s *Service) acceptTrigger(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *acceptance) acceptTrigger(ctx context.Context, ev messaging.MessagePosted) error {
 	info, err := s.d.Threads.Info(ctx, ev.ThreadID)
 	if err != nil {
 		return err
@@ -179,7 +179,7 @@ func (s *Service) acceptTrigger(ctx context.Context, ev messaging.MessagePosted)
 		active = next.run
 		in.ActiveRun = nil
 		if active != nil {
-			in.ActiveRun = &domain.ActiveRun{RunID: active.ID, AgentID: active.AgentID}
+			in.ActiveRun = &trigger.ActiveRun{RunID: active.ID, AgentID: active.AgentID}
 		}
 	}
 	return nil
@@ -192,7 +192,7 @@ func (s *Service) acceptTrigger(ctx context.Context, ev messaging.MessagePosted)
 // a concurrent run of the thread, so an answer without that token is accepted without a link and
 // speaks for no person in a later run context and for no run in a team channel (09 3.9.4); every
 // other message passes.
-func (s *Service) answer(ctx context.Context, ev messaging.MessagePosted) error {
+func (s *acceptance) answer(ctx context.Context, ev messaging.MessagePosted) error {
 	if ev.RunID == nil {
 		return nil
 	}
@@ -207,7 +207,7 @@ func (s *Service) answer(ctx context.Context, ev messaging.MessagePosted) error 
 	if ev.Kind == kindSystem {
 		return nil
 	}
-	if err := s.checkAnswer(ctx, ev); err != nil {
+	if err := s.life.checkAnswer(ctx, ev); err != nil {
 		return err
 	}
 	if ev.ActingRunID == nil || *ev.ActingRunID != *ev.RunID {
@@ -223,15 +223,15 @@ type redecide struct{ run *RunRow }
 
 // trigger gathers the facts of the decision through the ports: thread and channel from chat, the
 // agents from agents, the active run of the thread from this module. The active run is read with
-// its row lock (M2-11 design note 3 a), so it stays active until the commit: a follow-up is never
+// its row lock (M2-11), so it stays active until the commit: a follow-up is never
 // written to a run that ended meanwhile; the end of the run waits for this unit. A voice message
-// adds the facts of 09 section 13 (M3-09 design note 12 b): Voice, the transcription mode of its
+// adds the facts of 09 section 13 (M3-09): Voice, the transcription mode of its
 // author from files, and VoiceInput of every agent (in the facts of the one RunFacts read); a text
 // message makes no extra call.
-func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo) (domain.MessageTrigger, *RunRow, error) {
+func (s *acceptance) trigger(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo) (trigger.MessageTrigger, *RunRow, error) {
 	ch, err := s.d.Channels.TriggerChannel(ctx, info.ChannelID)
 	if err != nil {
-		return domain.MessageTrigger{}, nil, err
+		return trigger.MessageTrigger{}, nil, err
 	}
 	want := append([]ids.ID{}, ev.MentionedIDs...)
 	if !info.OperatorAgentID.IsZero() {
@@ -242,27 +242,27 @@ func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info 
 	}
 	facts, err := s.d.Agents.RunFacts(ctx, want)
 	if err != nil {
-		return domain.MessageTrigger{}, nil, err
+		return trigger.MessageTrigger{}, nil, err
 	}
-	in := domain.MessageTrigger{
-		MessageID: ev.MessageID, ThreadID: ev.ThreadID, ChannelID: info.ChannelID, Origin: domain.Origin(ev.Origin),
-		ChannelKind: domain.ChannelKind(info.ChannelKind), ThreadKind: domain.ThreadKind(info.Kind),
-		Switches: domain.Switches{
+	in := trigger.MessageTrigger{
+		MessageID: ev.MessageID, ThreadID: ev.ThreadID, ChannelID: info.ChannelID, Origin: trigger.Origin(ev.Origin),
+		ChannelKind: trigger.ChannelKind(info.ChannelKind), ThreadKind: trigger.ThreadKind(info.Kind),
+		Switches: trigger.Switches{
 			RequireMention: ch.RequireMention, ThreadRequireMention: ch.ThreadRequireMention, FreeResponse: ch.FreeResponse,
 			AutoThread: ch.AutoThread, AllowMentionedAgents: ch.AllowMentionedAgents,
 		},
 		// The trigger right and the agent's own write level are decided by agent.invoke (filter
 		// mode first for a candidate without mention, then request mode), which also writes the
 		// audit of a denial; Decide has no input for them (D-M2-05-20, AUD-Q01/27).
-		VoiceMode: domain.VoiceOff,
+		VoiceMode: trigger.VoiceOff,
 	}
 	if ev.Kind == kindVoice {
 		in.Voice = true
 		if in.VoiceMode, err = s.voiceMode(ctx, ev); err != nil {
-			return domain.MessageTrigger{}, nil, err
+			return trigger.MessageTrigger{}, nil, err
 		}
 	}
-	if info.Kind == string(domain.ThreadThread) && !info.OperatorAgentID.IsZero() {
+	if info.Kind == string(trigger.ThreadThread) && !info.OperatorAgentID.IsZero() {
 		in.ThreadOperator = agentFacts(facts, info.OperatorAgentID)
 	}
 	if !ch.EffectiveOperatorID.IsZero() {
@@ -275,7 +275,7 @@ func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info 
 	}
 	locked, err := s.activeFacts(ctx, &in, info, ch.EffectiveOperatorID)
 	if err != nil {
-		return domain.MessageTrigger{}, nil, err
+		return trigger.MessageTrigger{}, nil, err
 	}
 	return in, locked, nil
 }
@@ -283,14 +283,14 @@ func (s *Service) trigger(ctx context.Context, ev messaging.MessagePosted, info 
 // activeFacts adds the facts that depend on the runs of the thread to in: the active run, read
 // with its row lock (returned, nil for none), and whether the fixed thread operator is outside
 // the channel whose effective operator is channelOp (09 3.4 step 4a).
-func (s *Service) activeFacts(ctx context.Context, in *domain.MessageTrigger, info chat.ThreadInfo, channelOp ids.ID) (*RunRow, error) {
+func (s *acceptance) activeFacts(ctx context.Context, in *trigger.MessageTrigger, info chat.ThreadInfo, channelOp ids.ID) (*RunRow, error) {
 	active, found, err := s.d.Repo.LockActiveRunOfThread(ctx, info.ID)
 	if err != nil {
 		return nil, err
 	}
 	var locked *RunRow
 	if found {
-		in.ActiveRun = &domain.ActiveRun{RunID: active.ID, AgentID: active.AgentID}
+		in.ActiveRun = &trigger.ActiveRun{RunID: active.ID, AgentID: active.AgentID}
 		locked = &active
 	}
 	if in.ThreadOperator != nil {
@@ -307,7 +307,7 @@ func (s *Service) activeFacts(ctx context.Context, in *domain.MessageTrigger, in
 // channel (a grant: thread.create on the channel decided for the agent in filter mode, which the
 // operator rule of the thread does not reach, 07 2.9), and it never completed a run in the
 // thread. The check and the read run only when the first two do not decide.
-func (s *Service) operatorOutside(ctx context.Context, info chat.ThreadInfo, channelOp ids.ID, active *RunRow) (bool, error) {
+func (s *acceptance) operatorOutside(ctx context.Context, info chat.ThreadInfo, channelOp ids.ID, active *RunRow) (bool, error) {
 	op := info.OperatorAgentID
 	if op.IsZero() || op == channelOp || (active != nil && active.AgentID == op) {
 		return false, nil
@@ -323,52 +323,49 @@ func (s *Service) operatorOutside(ctx context.Context, info chat.ThreadInfo, cha
 
 // voiceMode returns the transcription mode of the author of the voice message ev (12 8.2): the
 // effective mode of files, mode off without the port (Deps.Transcripts).
-func (s *Service) voiceMode(ctx context.Context, ev messaging.MessagePosted) (domain.VoiceMode, error) {
-	if s.d.Transcripts == nil {
-		return domain.VoiceOff, nil
-	}
+func (s *acceptance) voiceMode(ctx context.Context, ev messaging.MessagePosted) (trigger.VoiceMode, error) {
 	m, err := s.d.Transcripts.Mode(ctx, ev.AuthorID, ev.AuthorKind)
 	if err != nil {
 		return "", err
 	}
 	// Decide refuses a value outside off, agent and service as invalid input (D-M2-04-5).
-	return domain.VoiceMode(m), nil
+	return trigger.VoiceMode(m), nil
 }
 
 // agentFacts converts the agent facts of id; an agent unknown to agents is inactive and of
 // organization mode, which the guard refuses as not reachable. VoiceInput is the effective
 // feature voice_input (owner's supports_voice and the adapter's report, 09 2.2); Decide reads it
 // only for a voice message.
-func agentFacts(facts map[ids.ID]agents.RunFacts, id ids.ID) *domain.AgentFacts {
+func agentFacts(facts map[ids.ID]agents.RunFacts, id ids.ID) *trigger.AgentFacts {
 	f, ok := facts[id]
-	mode := domain.BillingMode(f.BillingMode)
-	if !ok || (mode != domain.BillingPersonal && mode != domain.BillingOrganization) {
-		mode = domain.BillingOrganization
+	mode := trigger.BillingMode(f.BillingMode)
+	if !ok || (mode != trigger.BillingPersonal && mode != trigger.BillingOrganization) {
+		mode = trigger.BillingOrganization
 	}
-	return &domain.AgentFacts{ID: id, Active: ok && f.Status == agentActive, BillingMode: mode,
-		VoiceInput: ok && domain.EffectiveVoiceInput(f.VoicePermitted, f.VoiceReported)}
+	return &trigger.AgentFacts{ID: id, Active: ok && f.Status == agentActive, BillingMode: mode,
+		VoiceInput: ok && lifecycle.EffectiveVoiceInput(f.VoicePermitted, f.VoiceReported)}
 }
 
 // candidate is the agent a decision names and whether M mentions it.
 type candidate struct {
-	facts     domain.AgentFacts
+	facts     trigger.AgentFacts
 	mentioned bool
 }
 
 // candidateOf returns the agent a decision names: the candidate of an invocation, follow-up or
 // rejection by the active run, or the one mentioned agent of agent_not_allowed_here. ok is false
 // for no trigger and for multiple_agents_mentioned.
-func candidateOf(in domain.MessageTrigger, d domain.Decision) (candidate, bool, error) {
+func candidateOf(in trigger.MessageTrigger, d trigger.Decision) (candidate, bool, error) {
 	if d.Agent != nil {
 		return candidate{facts: *d.Agent, mentioned: d.Mentioned}, true, nil
 	}
-	if d.Outcome != domain.OutcomeReject || d.Reason == domain.ReasonMultipleAgentsMentioned {
+	if d.Outcome != trigger.OutcomeReject || d.Reason == trigger.ReasonMultipleAgentsMentioned {
 		return candidate{}, false, nil
 	}
-	if d.Reason == domain.ReasonAgentNotAllowedHere && len(in.Mentioned) > 0 {
+	if d.Reason == trigger.ReasonAgentNotAllowedHere && len(in.Mentioned) > 0 {
 		return candidate{facts: in.Mentioned[0], mentioned: true}, true, nil
 	}
-	if d.Reason == domain.ReasonOperatorNotInChannel && in.ThreadOperator != nil {
+	if d.Reason == trigger.ReasonOperatorNotInChannel && in.ThreadOperator != nil {
 		// The fixed operator of the thread (09 3.4 step 4a), mentioned or by the mention rule.
 		return candidate{facts: *in.ThreadOperator, mentioned: mentions(in, in.ThreadOperator.ID)}, true, nil
 	}
@@ -376,7 +373,7 @@ func candidateOf(in domain.MessageTrigger, d domain.Decision) (candidate, bool, 
 	// run and the message were text (the voice rule rejects before the target, 09 3.4).
 	free := in
 	free.ActiveRun, free.Voice = nil, false
-	fd, err := domain.Decide(free)
+	fd, err := trigger.Decide(free)
 	if err != nil || fd.Agent == nil {
 		return candidate{}, false, err
 	}
@@ -384,7 +381,7 @@ func candidateOf(in domain.MessageTrigger, d domain.Decision) (candidate, bool, 
 }
 
 // mentions reports whether the message of in mentions the agent id.
-func mentions(in domain.MessageTrigger, id ids.ID) bool {
+func mentions(in trigger.MessageTrigger, id ids.ID) bool {
 	for _, m := range in.Mentioned {
 		if m.ID == id {
 			return true
@@ -393,22 +390,22 @@ func mentions(in domain.MessageTrigger, id ids.ID) bool {
 	return false
 }
 
-// settle runs the decision and step 7 for in (brief note 6 steps 3 to 7) with active, the locked
+// settle runs the decision and step 7 for in with active, the locked
 // active run of the thread (nil for none). It returns another round when another path opened a
 // run in the target meanwhile, and nil otherwise.
-func (s *Service) settle(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, in domain.MessageTrigger,
+func (s *acceptance) settle(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, in trigger.MessageTrigger,
 	active *RunRow) (*redecide, error) {
-	d, err := domain.Decide(in)
+	d, err := trigger.Decide(in)
 	if err != nil {
 		return nil, err
 	}
 	p := authorOf(ctx, ev)
 	switch {
-	case d.Outcome == domain.OutcomeNone:
+	case d.Outcome == trigger.OutcomeNone:
 		return nil, nil
-	case d.Outcome == domain.OutcomeFollowUp:
+	case d.Outcome == trigger.OutcomeFollowUp:
 		return nil, s.followup(ctx, ev, info, d, active, p)
-	case d.Outcome == domain.OutcomeReject && d.Reason == domain.ReasonMultipleAgentsMentioned:
+	case d.Outcome == trigger.OutcomeReject && d.Reason == trigger.ReasonMultipleAgentsMentioned:
 		// No single agent to check: no authorize and no audit (D-M2-05-12).
 		return nil, s.fail(ctx, ev.MessageID, string(d.Reason))
 	}
@@ -420,8 +417,8 @@ func (s *Service) settle(ctx context.Context, ev messaging.MessagePosted, info c
 	if silent, err := s.withoutTriggerRight(ctx, p, res, cand); err != nil || silent {
 		return nil, err
 	}
-	if d.Outcome == domain.OutcomeReject && (d.Reason == domain.ReasonVoiceUnsupported || d.Reason == domain.ReasonOperatorNotInChannel) {
-		// A rejection of the decision function (09 3.5, M3-09 design note 12 c, and 3.4 step 4a):
+	if d.Outcome == trigger.OutcomeReject && (d.Reason == trigger.ReasonVoiceUnsupported || d.Reason == trigger.ReasonOperatorNotInChannel) {
+		// A rejection of the decision function (09 3.5, M3-09, and 3.4 step 4a):
 		// trigger_state failed without agent.invoke in request mode, so no audit entry; a person
 		// without trigger who did not mention the agent stays unanswered above (R-AG-05).
 		return nil, s.fail(ctx, ev.MessageID, string(d.Reason))
@@ -433,7 +430,7 @@ func (s *Service) settle(ctx context.Context, ev messaging.MessagePosted, info c
 	if !v.Allowed() {
 		return nil, s.denied(ctx, ev.MessageID, cand, string(v.Reason))
 	}
-	if d.Outcome == domain.OutcomeReject {
+	if d.Outcome == trigger.OutcomeReject {
 		// The decision and authorize disagree: fail closed (D-M2-05-14), counted in
 		// bothy.authz.errors, whose alert BothyAuthzError pages (AUD-Q01/27).
 		s.d.Log.LogAttrs(ctx, slog.LevelError, msgTriggerDecisionMismatch,
@@ -453,12 +450,9 @@ func authorOf(ctx context.Context, ev messaging.MessagePosted) actor.Actor {
 	return actor.Actor{ID: ev.AuthorID, Kind: actor.Kind(ev.AuthorKind)}
 }
 
-// followup hands a follow-up decision to the follow-up service (M2-11 design note 3); without it
-// nothing is written (D-M2-05-12). The decision's run must be the locked active run.
-func (s *Service) followup(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d domain.Decision, active *RunRow, p actor.Actor) error {
-	if s.fu == nil {
-		return nil
-	}
+// followup hands a follow-up decision to the follow-up service (M2-11). The
+// decision's run must be the locked active run.
+func (s *acceptance) followup(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, active *RunRow, p actor.Actor) error {
 	if active == nil || active.ID != d.RunID {
 		return errs.New(errs.CodeInternalError, "runs: a follow-up decision without the locked active run")
 	}
@@ -467,13 +461,13 @@ func (s *Service) followup(ctx context.Context, ev messaging.MessagePosted, info
 	}
 	// A follow-up of the person ends the person's chain of autonomous inputs in the thread (03
 	// run_autonomy, 09 5.8.6), in the transaction that accepts it.
-	return s.resetAutonomy(ctx, active.ThreadID, ev.AuthorID)
+	return s.wk.resetAutonomy(ctx, active.ThreadID, ev.AuthorID)
 }
 
 // withoutTriggerRight checks a candidate that M does not mention in filter mode first: a person
 // without trigger gets no answer and no audit entry (R-AG-05, D-M2-05-13). It reports true when
 // the acceptance writes nothing.
-func (s *Service) withoutTriggerRight(ctx context.Context, p actor.Actor, res authorize.Resource, c candidate) (bool, error) {
+func (s *acceptance) withoutTriggerRight(ctx context.Context, p actor.Actor, res authorize.Resource, c candidate) (bool, error) {
 	if c.mentioned {
 		return false, nil
 	}
@@ -486,9 +480,9 @@ func (s *Service) withoutTriggerRight(ctx context.Context, p actor.Actor, res au
 
 // invokeResource is the descriptor of agent.invoke: always the thread of M, also when the target
 // is a new auto thread (D-M2-05-2, D-M2-04-4), with the active run of that thread.
-func (s *Service) invokeResource(info chat.ThreadInfo, in domain.MessageTrigger, c candidate) authorize.Resource {
+func (s *acceptance) invokeResource(info chat.ThreadInfo, in trigger.MessageTrigger, c candidate) authorize.Resource {
 	facts := &authorize.InvokeFacts{AgentID: c.facts.ID, TriggerOrigin: originHuman, MentionsAgent: c.mentioned}
-	if in.ActiveRun != nil && (info.Kind != string(domain.ThreadMain) || !in.Switches.AutoThread) {
+	if in.ActiveRun != nil && (info.Kind != string(trigger.ThreadMain) || !in.Switches.AutoThread) {
 		facts.ActiveRunAgentID = in.ActiveRun.AgentID
 	}
 	return authorize.Resource{
@@ -498,13 +492,13 @@ func (s *Service) invokeResource(info chat.ThreadInfo, in domain.MessageTrigger,
 }
 
 // denied stores the trigger state of a denial of agent.invoke with the reason a person sees.
-func (s *Service) denied(ctx context.Context, message ids.ID, c candidate, reason string) error {
+func (s *acceptance) denied(ctx context.Context, message ids.ID, c candidate, reason string) error {
 	if !knownDenials[reason] {
 		s.d.Log.LogAttrs(ctx, slog.LevelError, msgUnknownDenial, slog.String(keyAction, string(authorize.ActionAgentInvoke)))
 	}
-	st, err := domain.Settle(domain.Decision{
-		Outcome: domain.OutcomeInvoke, TriggerKind: domain.TriggerKindMessage, Agent: &c.facts, Check: domain.CheckInvoke,
-	}, domain.Verdict{Reason: reason})
+	st, err := trigger.Settle(trigger.Decision{
+		Outcome: trigger.OutcomeInvoke, TriggerKind: trigger.TriggerKindMessage, Agent: &c.facts, Check: trigger.CheckInvoke,
+	}, trigger.Verdict{Reason: reason})
 	if err != nil {
 		return err
 	}
@@ -512,14 +506,14 @@ func (s *Service) denied(ctx context.Context, message ids.ID, c candidate, reaso
 }
 
 // fail sets trigger_state failed with reason on the message.
-func (s *Service) fail(ctx context.Context, message ids.ID, reason string) error {
-	return s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: message, State: string(domain.TriggerStateFailed), Reason: reason})
+func (s *acceptance) fail(ctx context.Context, message ids.ID, reason string) error {
+	return s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: message, State: string(trigger.TriggerStateFailed), Reason: reason})
 }
 
 // invoke is step 7 on allow: the auto thread, then Open in the target with the invocation or its
 // hold (invokeOrHold, M3-07). When another path opened a
 // run in the target meanwhile, it returns that run, locked, for another round of the decision.
-func (s *Service) invoke(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d domain.Decision, p actor.Actor) (*redecide, error) {
+func (s *acceptance) invoke(ctx context.Context, ev messaging.MessagePosted, info chat.ThreadInfo, d trigger.Decision, p actor.Actor) (*redecide, error) {
 	target := info.ID
 	if d.NewThread != nil {
 		th, err := s.d.Threads.Create(ctx, p, chat.CreateThreadCmd{
@@ -561,31 +555,30 @@ func (s *Service) invoke(ctx context.Context, ev messaging.MessagePosted, info c
 // runPerson returns triggered_by of agent.invocation: the person of the run (runs.triggered_by),
 // which the token and run.state_changed name too. It is the author of the triggering message
 // except for a retry by another person (retryRun, 09 5.7 point 3), whose name is then read.
-func (s *Service) runPerson(ctx context.Context, sum runs.RunSummary, author messaging.PrincipalRef) (domain.PrincipalRefPayload, error) {
+func (s *acceptance) runPerson(ctx context.Context, sum runs.RunSummary, author messaging.PrincipalRef) (token.PrincipalRefPayload, error) {
 	if sum.TriggeredBy.IsZero() || sum.TriggeredBy == author.ID {
 		return refPayload(author), nil
 	}
 	refs, err := s.d.Messages.PrincipalRefs(ctx, []ids.ID{sum.TriggeredBy})
 	if err != nil {
-		return domain.PrincipalRefPayload{}, err
+		return token.PrincipalRefPayload{}, err
 	}
 	ref, ok := refs[sum.TriggeredBy]
 	if !ok {
-		return domain.PrincipalRefPayload{}, errs.New(errs.CodeInternalError, "runs: the person of a run is not in the directory")
+		return token.PrincipalRefPayload{}, errs.New(errs.CodeInternalError, "runs: the person of a run is not in the directory")
 	}
 	return refPayload(ref), nil
 }
 
-// emitInvocation appends agent.invocation as the last write of the acceptance (M2-08 design note
-// 14): audience the agent, receive action agent.events.consume, resource the run without version,
-// the scope of the run's thread and the payload AgentInvocationPayload without a token. The token
-// is a delivery field that Prepare adds per delivery (R-SY-07, R-SY-17). released marks the
-// release of a held invocation (ReleaseInvocation, M3-07): its envelope has no actor and no
-// correlation_id even when ctx carries them, because the writer is a job or a finalizing write
-// without principal (04 section 2.2 row actor); the trigger stays in triggered_by. The payload
-// carries the session of the run (M2-12 design note 9), decided after Open, so the run row is
-// locked before the session rows (03 6.3).
-func (s *Service) emitInvocation(ctx context.Context, sum runs.RunSummary, message ids.ID, mode string, released bool) error {
+// emitInvocation appends agent.invocation as the last write of the acceptance (M2-08): audience the
+// agent, receive action agent.events.consume, resource the run without version, the scope of the
+// run's thread and the payload AgentInvocationPayload without a token. The token is a delivery
+// field that Prepare adds per delivery (R-SY-07, R-SY-17). released marks the release of a held
+// invocation (ReleaseInvocation, M3-07): its envelope has no actor and no correlation_id even when
+// ctx carries them, because the writer is a job or a finalizing write without principal (04 section
+// 2.2 row actor); the trigger stays in triggered_by. The payload carries the session of the run
+// (M2-12), decided after Open, so the run row is locked before the session rows (03 6.3).
+func (s *acceptance) emitInvocation(ctx context.Context, sum runs.RunSummary, message ids.ID, mode string, released bool) error {
 	info, err := s.d.Threads.Info(ctx, sum.ThreadID)
 	if err != nil {
 		return err
@@ -606,7 +599,7 @@ func (s *Service) emitInvocation(ctx context.Context, sum runs.RunSummary, messa
 	if err != nil {
 		return err
 	}
-	p, err := domain.InvocationPayload(domain.InvocationPayloadInput{
+	p, err := token.InvocationPayload(token.InvocationPayloadInput{
 		RunID: sum.ID, ThreadID: sum.ThreadID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, MessageID: message,
 		TriggeredBy: by,
 		BillingMode: mode, SettingsVersion: ch.SettingsVersion,

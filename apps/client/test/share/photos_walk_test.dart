@@ -135,26 +135,26 @@ void main() {
 
   // Main run 46681351342: Photos opened with a tip ("Sort by Recents") in a popover over the
   // library; the tree showed only the tip, and the walk swiped and looked until its bound.
-  test('a tip is closed before any other step and counted', () {
+  test('an overlay is closed before any other step and counted', () {
     final walk = PhotosWalk(idleRounds: 2);
     const tip = PhotosView(
-      tipClose: Offset(0.8, 0.8),
+      dismiss: Offset(0.8, 0.8),
       newest: Offset(0.9, 0.7),
       libraryAbove: true,
     );
-    expect(walk.next(tip), [PhotosStep.closeTip]);
-    expect(walk.next(tip), [PhotosStep.closeTip]);
+    expect(walk.next(tip), [PhotosStep.dismissOverlay]);
+    expect(walk.next(tip), [PhotosStep.dismissOverlay]);
     expect(walk.next(const PhotosView(newest: Offset(0.9, 0.7))), isEmpty);
     expect(walk.next(const PhotosView(newest: Offset(0.9, 0.7))), [
       PhotosStep.tapPhoto,
     ]);
-    expect(walk.described, 'tip x2, photo x1');
+    expect(walk.described, 'overlay x2, photo x1');
   });
 
-  test('a header shown after a tip is still closed', () {
+  test('a header shown after an overlay is still closed', () {
     final walk = PhotosWalk();
-    expect(walk.next(const PhotosView(tipClose: Offset(0.8, 0.8))), [
-      PhotosStep.closeTip,
+    expect(walk.next(const PhotosView(dismiss: Offset(0.8, 0.8))), [
+      PhotosStep.dismissOverlay,
     ]);
     expect(walk.next(const PhotosView(headerClose: true, libraryTab: true)), [
       PhotosStep.closeHeader,
@@ -399,28 +399,32 @@ void main() {
     test('the close button of a tip is read with its center', () {
       for (final inTip in [true, false]) {
         final view = readPhotosView(app(tipTree(buttonInTip: inTip)));
-        expect(view.tipClose, const Offset(317 / 402, 707 / 874));
+        expect(view.dismiss, const Offset(317 / 402, 707 / 874));
         expect(view.newestExists, isFalse);
       }
     });
 
-    test('a close button outside a tip or off screen is no tip', () {
+    test('a close button outside a tip or off screen closes nothing', () {
       expect(
         readPhotosView(
-          app(const [
-            PhotosElement(
+          app([
+            grid,
+            const PhotosElement(
               type: 'button',
               label: 'Close',
               frame: Rect.fromLTRB(295, 685, 339, 729),
             ),
           ]),
-        ).tipClose,
+        ).dismiss,
         isNull,
       );
       expect(
         readPhotosView(
-          app(tipTree(close: const Rect.fromLTRB(295, 100, 339, 144))),
-        ).tipClose,
+          app([
+            grid,
+            ...tipTree(close: const Rect.fromLTRB(295, 100, 339, 144)),
+          ]),
+        ).dismiss,
         isNull,
       );
       // A tip that reaches below the screen, with its close button off screen.
@@ -439,9 +443,105 @@ void main() {
               ],
             ),
           ]),
-        ).tipClose,
+        ).dismiss,
         isNull,
       );
+    });
+
+    // The tree of run 46812817352 (apps (iOS), share_image_from_photos_test), as the failure
+    // printed it: after the tap on Share, Photos showed its welcome sheet over everything.
+    List<PhotosElement> welcomeTree({String button = 'Continue'}) => [
+      PhotosElement(
+        frame: screen,
+        children: [
+          const PhotosElement(
+            type: 'staticText',
+            label: 'What’s New in Photos',
+            frame: Rect.fromLTRB(24, 151, 378, 191),
+          ),
+          const PhotosElement(
+            label:
+                'All-New Design, Find your photos and videos faster with '
+                'automatic organization and a familiar grid layout.',
+            frame: Rect.fromLTRB(24, 221, 378, 299),
+          ),
+          const PhotosElement(
+            label:
+                'New Collections, Browse your library by recent days and your '
+                'favorite groups of people, trips, and more.',
+            frame: Rect.fromLTRB(24, 325, 378, 403),
+          ),
+          const PhotosElement(
+            label:
+                'Fully Customizable, Organize the Photos app by reordering '
+                'collections and pinning items for easy access.',
+            frame: Rect.fromLTRB(24, 429, 378, 507),
+          ),
+          const PhotosElement(
+            label: 'Vertical scroll bar, 1 page',
+            frame: Rect.fromLTRB(369, 72, 399, 711),
+          ),
+          const PhotosElement(
+            label: 'Horizontal scroll bar, 1 page',
+            frame: Rect.fromLTRB(0, 678, 402, 708),
+          ),
+          PhotosElement(
+            type: 'button',
+            label: button,
+            frame: const Rect.fromLTRB(24, 735, 378, 785),
+            children: [
+              PhotosElement(
+                type: 'staticText',
+                label: button,
+                frame: const Rect.fromLTRB(165, 750, 237, 770),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+
+    test('the welcome sheet of Photos is closed by its button', () {
+      final view = readPhotosView(app(welcomeTree()));
+      expect(view.dismiss, const Offset(201 / 402, 760 / 874));
+      expect(view.share, isNull);
+      expect(view.newestExists, isFalse);
+    });
+
+    test('the only button of a screen without the walk\'s views closes it', () {
+      // The shape counts, not the text: a sheet with a label the walk does not know.
+      final view = readPhotosView(app(welcomeTree(button: 'Start Exploring')));
+      expect(view.dismiss, const Offset(201 / 402, 760 / 874));
+    });
+
+    test('a single unknown button beside the walk\'s views closes nothing', () {
+      final view = readPhotosView(
+        app([grid, ...welcomeTree(button: 'Start Exploring')]),
+      );
+      expect(view.dismiss, isNull);
+      expect(view.newest, const Offset(362.5 / 402, 740.5 / 874));
+    });
+
+    test('a closing label over the viewer comes before its Share button', () {
+      final view = readPhotosView(
+        app([grid, viewer(bars: true), ...welcomeTree()]),
+      );
+      expect(view.share, isNotNull);
+      expect(view.dismiss, const Offset(201 / 402, 760 / 874));
+      expect(PhotosWalk().next(view), [PhotosStep.dismissOverlay]);
+    });
+
+    test('a button off screen closes nothing', () {
+      final view = readPhotosView(
+        app(const [
+          PhotosElement(
+            type: 'button',
+            label: 'Continue',
+            frame: Rect.fromLTRB(24, 900, 378, 950),
+          ),
+        ]),
+      );
+      expect(view.dismiss, isNull);
     });
 
     test('a tree without a frame shows nothing', () {
@@ -451,4 +551,24 @@ void main() {
       expect(view.newest, isNull);
     });
   });
+
+  // Run 46812817352: the welcome sheet came after the tap on Share and hid the share sheet.
+  test(
+    'after the tap on Share an overlay is closed and Share tapped again',
+    () {
+      const overlay = PhotosView(
+        dismiss: Offset(0.5, 0.87),
+        share: Offset(0.14, 0.94),
+      );
+      const viewer = PhotosView(share: Offset(0.14, 0.94), viewer: true);
+      expect(
+        shareSheetStep(overlay, afterDismiss: false),
+        PhotosStep.dismissOverlay,
+      );
+      expect(shareSheetStep(viewer, afterDismiss: true), PhotosStep.tapShare);
+      // Without a close before, a Share button on screen means the sheet is still on its way.
+      expect(shareSheetStep(viewer, afterDismiss: false), isNull);
+      expect(shareSheetStep(const PhotosView(), afterDismiss: true), isNull);
+    },
+  );
 }

@@ -34,6 +34,44 @@ void main() {
       expect(n.senderDisplayName, 'Sam');
       expect(n.excerpt, 'Alex, see above');
       expect(server.violations, isEmpty);
+      expect(n.ackRequested, isFalse);
+      expect(server.world.hintAcks, isEmpty);
+      await sub.cancel();
+    });
+  });
+
+  test('a hint with ack_requested is acknowledged on receipt, one without is not (13 4.7)', () async {
+    await scenario.withScenario((server, w, client) async {
+      server.world
+        ..notifyOnMessages = true
+        ..requestHintAcks = true;
+      await client.start();
+      final received = <NotificationCreated>[];
+      final sub = client.engine.notifications.listen(received.add);
+      client.engine.focus.setVisible({}, idle: true);
+      server.world.setNotificationPref(
+        w.alex.id,
+        'thread',
+        w.releaseNotes,
+        'all',
+      );
+      w.post(w.sam, w.releaseNotes, 'A plain message');
+      await waitFor('the plain hint', () => received.isNotEmpty);
+      server.world.createMessage(w.sam.id, w.releaseNotes, {
+        'client_msg_id': server.world.nextId(),
+        'content_md': 'Alex, see above',
+        'mention_ids': [w.alex.id],
+      });
+      await waitFor('the mention', () => received.length == 2);
+      await waitFor(
+        'the acknowledgement',
+        () => server.world.hintAcks.isNotEmpty,
+      );
+      expect(received.first.ackRequested, isFalse);
+      expect(received.last.ackRequested, isTrue);
+      expect(server.world.hintAcks.single.nid, received.last.nid);
+      expect(server.world.hintAcks.single.userId, w.alex.id);
+      expect(server.violations, isEmpty);
       await sub.cancel();
     });
   });

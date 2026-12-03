@@ -99,7 +99,10 @@ if [ -e app/google-services.json ]; then
   exit 0
 fi
 # The fake configuration names the branding's application ID, so a changed one still matches.
-app_id=$(sed -n 's/^applicationId=//p' branding.properties)
+# The branding of the build: the generated file of tool/branding_defines.dart, else the default.
+props=../build/branding/android/branding.properties
+[ -f "$props" ] || props=branding.properties
+app_id=$(sed -n 's/^applicationId=//p' "$props")
 sed "s/\"package_name\": \"com.example.chat\"/\"package_name\": \"$app_id\"/" \
   fixtures/google-services.json > app/google-services.json
 trap 'rm -f app/google-services.json' EXIT

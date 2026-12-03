@@ -32,6 +32,9 @@ import java.util.Base64
  * and the preview comes from a TLS fake server on the device's loopback (no Flutter engine
  * starts; no other network call is made).
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class PushServiceTest {
     private val fixture = PushFixture()

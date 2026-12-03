@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# SwiftLint for the hand-written Swift of the client app and of the plugin `device_key`
+# (plan row V3-81, docs/decisions.d/V3-CI-MANIFESTS.md). `make lint` runs the pinned binary
+# (tools/bin/tools.lock.json) through tools/lint/native_lint.py with `--strict`, so every
+# finding fails the gate. The default rules apply; the exceptions below each give their reason.
+
+disabled_rules:
+  # Needs SourceKit, which the Linux gates job does not have; native_lint.py runs SwiftLint
+  # with SWIFTLINT_DISABLE_SOURCEKIT=1 everywhere, so the result is the same on every host.
+  - statement_position
+  # Size and complexity measures, not defects: SonarQube Cloud gates complexity of the Swift
+  # code in every pull request (quality/sonar/profiles.json), and two thresholds for the same
+  # property would disagree. The Kotlin and Dart code has no line length limit either.
+  - line_length
+  - file_length
+  - type_body_length
+  - function_body_length
+  - cyclomatic_complexity
+  - function_parameter_count
+  - large_tuple
+
+# Multi-line collection literals and argument lists end with a comma, as in the Kotlin and Dart
+# code: adding an element changes one line.
+trailing_comma:
+  mandatory_comma: true
+
+identifier_name:
+  # Short names are the terms of their domain: the coordinates `x` and `y` of a P-256 key,
+  # `a` and `b` of a comparison, `vm` for a view model.
+  min_length: 1
+  # Snake case names are the field names of a wire format (JSON keys, JWT claims).
+  allowed_symbols: ["_"]
+
+opening_brace:
+  # A condition, signature or type header over several lines puts its brace on a line of its
+  # own, so the body does not start at the indentation of the condition.
+  ignore_multiline_statement_conditions: true
+  ignore_multiline_function_signatures: true
+  ignore_multiline_type_headers: true

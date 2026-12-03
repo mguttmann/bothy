@@ -18,7 +18,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // deliveryWorld is the app world with bound tokens and one queued run of Lotse in the thread T,
@@ -85,11 +87,11 @@ func claimsOf(t *testing.T, tok string) map[string]any {
 }
 
 // setState moves the run to state through Transition.
-func (w *deliveryWorld) setState(to domain.State) {
+func (w *deliveryWorld) setState(to lifecycle.State) {
 	w.t.Helper()
 	cur := w.current()
 	if err := uow.Do(uow{}, context.Background(), func(ctx context.Context) error {
-		_, err := w.svc.Transition(ctx, app.TransitionCmd{RunID: cur.ID, From: cur.State, Version: cur.Version, To: to, SetBy: domain.SetterAdapter})
+		_, err := w.svc.Transition(ctx, app.TransitionCmd{RunID: cur.ID, From: cur.State, Version: cur.Version, To: to, SetBy: lifecycle.SetterAdapter})
 		return err
 	}); err != nil {
 		w.t.Fatal(err)
@@ -113,7 +115,7 @@ func (w *deliveryWorld) triggerStates(message ids.ID) []string {
 func TestPrepare_AllowCarriesFreshToken(t *testing.T) {
 	t.Parallel()
 	w := newDeliveryWorld(t)
-	out := w.prepare(w.input(domain.EventAgentInvocation))
+	out := w.prepare(w.input(token.EventAgentInvocation))
 	if !out.Send {
 		t.Fatal("not sent")
 	}
@@ -135,7 +137,7 @@ func TestPrepare_AllowCarriesFreshToken(t *testing.T) {
 	if !reflect.DeepEqual(p, actor.Recheck(w.alex)) || w.authz.pins[len(w.authz.pins)-1] != 9 {
 		t.Fatalf("principal %+v pin %v", p, w.authz.pins)
 	}
-	again := w.prepare(w.input(domain.EventAgentInvocation))
+	again := w.prepare(w.input(token.EventAgentInvocation))
 	c2 := claimsOf(t, again.InvocationToken)
 	if c2["jti"] == c["jti"] || c2["jti"] != w.current().InvocationJTI.String() {
 		t.Fatalf("second jti %v, first %v, stored %s", c2["jti"], c["jti"], w.current().InvocationJTI)
@@ -159,12 +161,12 @@ func TestPrepare_DenialFailsQueuedRun(t *testing.T) {
 	} {
 		w := newDeliveryWorld(t)
 		w.deny(c.authz)
-		out := w.prepare(w.input(domain.EventAgentInvocation))
+		out := w.prepare(w.input(token.EventAgentInvocation))
 		if out.Send {
 			t.Fatalf("%s: sent", c.authz)
 		}
 		run := w.current()
-		if run.State != domain.StateFailed || run.StateReason != c.want {
+		if run.State != lifecycle.StateFailed || run.StateReason != c.want {
 			t.Fatalf("%s: run %+v", c.authz, run)
 		}
 		if got := w.triggerStates(w.message); strings.Join(got, " ") != "received: failed:"+c.want {
@@ -195,7 +197,7 @@ func TestPrepare_DenialFailsQueuedRun(t *testing.T) {
 	w := newDeliveryWorld(t)
 	w.agents[w.lotse] = agents.RunFacts{ID: w.lotse, Handle: "lotse", Status: "disabled", BillingMode: "organization", ToolClass: "chat"}
 	w.deny("agent_not_reachable")
-	w.prepare(w.input(domain.EventAgentInvocation))
+	w.prepare(w.input(token.EventAgentInvocation))
 	if r := w.current(); r.StateReason != "agent_disabled" {
 		t.Fatalf("run %+v", r)
 	}
@@ -205,19 +207,19 @@ func TestPrepare_DenialFailsQueuedRun(t *testing.T) {
 // fresh token, invocation_jti stays; a denial sends nothing and leaves the run unchanged.
 func TestPrepare_StartedRunNotRecorded(t *testing.T) {
 	t.Parallel()
-	for _, st := range []domain.State{domain.StateRunning, domain.StateWaitingInput} {
+	for _, st := range []lifecycle.State{lifecycle.StateRunning, lifecycle.StateWaitingInput} {
 		w := newDeliveryWorld(t)
-		w.setState(domain.StateRunning)
-		if st == domain.StateWaitingInput {
-			w.setState(domain.StateWaitingInput)
+		w.setState(lifecycle.StateRunning)
+		if st == lifecycle.StateWaitingInput {
+			w.setState(lifecycle.StateWaitingInput)
 		}
 		before := w.current()
-		out := w.prepare(w.input(domain.EventAgentInvocation))
+		out := w.prepare(w.input(token.EventAgentInvocation))
 		if !out.Send || !reflect.DeepEqual(w.current(), before) {
 			t.Fatalf("%s: send %v, run %+v -> %+v", st, out.Send, before, w.current())
 		}
 		w.deny("no_grant")
-		if out := w.prepare(w.input(domain.EventAgentInvocation)); out.Send || !reflect.DeepEqual(w.current(), before) {
+		if out := w.prepare(w.input(token.EventAgentInvocation)); out.Send || !reflect.DeepEqual(w.current(), before) {
 			t.Fatalf("%s: denial changed the run or sent", st)
 		}
 		if es, _ := w.audit.list(); len(es) != 1 {
@@ -232,15 +234,15 @@ func TestPrepare_StartedRunNotRecorded(t *testing.T) {
 func TestPrepare_FollowupJtiRules(t *testing.T) {
 	t.Parallel()
 	w := newDeliveryWorld(t)
-	w.setState(domain.StateRunning)
+	w.setState(lifecycle.StateRunning)
 	follow := ids.New()
 	w.msgFacts.m[follow] = messaging.TriggerMessage{ID: follow, ThreadID: w.thread, Origin: "human", Kind: "text",
 		Author: messaging.PrincipalRef{ID: w.alex, Kind: "user", Handle: "alex", DisplayName: "Alex"}}
-	p, err := domain.FollowupPayload(w.run.ID, w.thread, follow)
+	p, err := token.FollowupPayload(w.run.ID, w.thread, follow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := w.input(domain.EventAgentFollowup)
+	in := w.input(token.EventAgentFollowup)
 	in.Payload = p
 	if err := w.fus.InsertFollowup(context.Background(), w.run.ID, follow); err != nil {
 		t.Fatal(err)
@@ -251,7 +253,7 @@ func TestPrepare_FollowupJtiRules(t *testing.T) {
 	if !out.Send || c["trigger_kind"] != "followup" || c["message_id"] != follow.String() || w.current().InvocationJTI != before.InvocationJTI {
 		t.Fatalf("running: claims %v run %+v", c, w.current())
 	}
-	w.setState(domain.StateWaitingInput)
+	w.setState(lifecycle.StateWaitingInput)
 	out = w.prepare(in)
 	if run := w.current(); !out.Send || run.InvocationJTI.String() != claimsOf(t, out.InvocationToken)["jti"] || !run.RenewedFromJTI.IsZero() {
 		t.Fatalf("waiting: run %+v", run)
@@ -262,7 +264,7 @@ func TestPrepare_FollowupJtiRules(t *testing.T) {
 	if out := w.prepare(in); out.Send || !reflect.DeepEqual(w.current(), cur) {
 		t.Fatalf("denied follow-up: sent %v or changed the run beyond its version", out.Send)
 	}
-	if rows, _ := w.fus.RunFollowups(context.Background(), w.run.ID); len(rows) != 1 || rows[0].State != domain.FollowupDiscarded {
+	if rows, _ := w.fus.RunFollowups(context.Background(), w.run.ID); len(rows) != 1 || rows[0].State != lifecycle.FollowupDiscarded {
 		t.Fatalf("follow-up rows %+v", rows)
 	}
 	if got := w.triggerStates(follow); strings.Join(got, " ") != "failed:access_revoked" {
@@ -277,10 +279,10 @@ func TestPrepare_FollowupJtiRules(t *testing.T) {
 func TestPrepare_TerminalRunSkipped(t *testing.T) {
 	t.Parallel()
 	w := newDeliveryWorld(t)
-	w.setState(domain.StateRunning)
-	w.setState(domain.StateCompleted)
+	w.setState(lifecycle.StateRunning)
+	w.setState(lifecycle.StateCompleted)
 	calls := w.j.count("authz:agent.invoke:filter")
-	if out := w.prepare(w.input(domain.EventAgentInvocation)); out.Send || w.j.count("authz:agent.invoke:filter") != calls {
+	if out := w.prepare(w.input(token.EventAgentInvocation)); out.Send || w.j.count("authz:agent.invoke:filter") != calls {
 		t.Fatal("an ended run was checked or sent")
 	}
 	if es, _ := w.audit.list(); len(es) != 0 {
@@ -297,9 +299,9 @@ func TestPrepare_UnregisteredResolverFailsClosed(t *testing.T) {
 	w := newDeliveryWorld(t)
 	for name, in := range map[string]runs.DeliveryInput{
 		"type":    w.input("run.cancel_requested"),
-		"foreign": {AgentID: w.texter, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: w.run.ID},
-		"unknown": {AgentID: w.lotse, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: ids.New()},
-		"invoked": w.input(domain.EventCommandInvoked),
+		"foreign": {AgentID: w.texter, Type: token.EventAgentInvocation, ResourceKind: "run", ResourceID: w.run.ID},
+		"unknown": {AgentID: w.lotse, Type: token.EventAgentInvocation, ResourceKind: "run", ResourceID: ids.New()},
+		"invoked": w.input(token.EventCommandInvoked),
 	} {
 		if _, err := w.svc.Prepare(context.Background(), in); errs.KindOf(err) != errs.KindInternal {
 			t.Fatalf("%s: err %v", name, err)
@@ -314,10 +316,10 @@ func TestPrepare_QueuedTooOld(t *testing.T) {
 	w := newDeliveryWorld(t)
 	w.clk.Advance(queuedMaxAge)
 	calls := w.j.count("authz:agent.invoke:filter")
-	if out := w.prepare(w.input(domain.EventAgentInvocation)); out.Send {
+	if out := w.prepare(w.input(token.EventAgentInvocation)); out.Send {
 		t.Fatal("sent")
 	}
-	if r := w.current(); r.State != domain.StateFailed || r.StateReason != "agent_unavailable" || w.j.count("authz:agent.invoke:filter") != calls {
+	if r := w.current(); r.State != lifecycle.StateFailed || r.StateReason != "agent_unavailable" || w.j.count("authz:agent.invoke:filter") != calls {
 		t.Fatalf("run %+v", r)
 	}
 	if got := w.triggerStates(w.message); strings.Join(got, " ") != "received: failed:agent_unavailable" {
@@ -342,14 +344,14 @@ func TestQueuedExpiry_Job(t *testing.T) {
 	if len(jobs) != 1 || jobs[0].run != w.run.ID || !jobs[0].at.Equal(w.run.QueuedAt.Add(queuedMaxAge)) {
 		t.Fatalf("jobs %+v", jobs)
 	}
-	if err := w.svc.ExpireQueued(context.Background(), w.run.ID); err != nil || w.current().State != domain.StateQueued || w.j.count("expiry") != 2 {
+	if err := w.svc.ExpireQueued(context.Background(), w.run.ID); err != nil || w.current().State != lifecycle.StateQueued || w.j.count("expiry") != 2 {
 		t.Fatalf("not due: err %v run %+v jobs %d", err, w.current(), w.j.count("expiry"))
 	}
 	w.clk.Advance(queuedMaxAge)
 	if err := w.svc.ExpireQueued(context.Background(), w.run.ID); err != nil {
 		t.Fatal(err)
 	}
-	if r := w.current(); r.State != domain.StateFailed || r.StateReason != "agent_unavailable" {
+	if r := w.current(); r.State != lifecycle.StateFailed || r.StateReason != "agent_unavailable" {
 		t.Fatalf("run %+v", r)
 	}
 	if err := w.svc.ExpireQueued(context.Background(), w.run.ID); err != nil || w.j.count("expiry") != 2 {
@@ -368,7 +370,7 @@ func TestPrepare_NewThreadAndOrigin(t *testing.T) {
 	f := w.msgFacts.m[w.message]
 	f.ThreadID, f.Origin = w.main, "agent"
 	w.msgFacts.m[w.message] = f
-	w.prepare(w.input(domain.EventAgentInvocation))
+	w.prepare(w.input(token.EventAgentInvocation))
 	var r authorize.Resource
 	for _, c := range w.j.list() {
 		if c.what == "authz:agent.invoke:filter" {
@@ -394,22 +396,22 @@ func TestPrepare_RecordsTheFeederOfEveryAllowedDelivery(t *testing.T) {
 	sam := ids.New()
 	command := func(w *deliveryWorld, run ids.ID) runs.DeliveryInput {
 		cmd := ids.New()
-		p, err := domain.CommandInvokedPayload(domain.CommandInvokedInput{
+		p, err := components.CommandInvokedPayload(components.CommandInvokedInput{
 			InvocationID: ids.New(), CommandID: cmd, CommandName: "stop", ChannelID: w.channel, ThreadID: w.thread, RunID: run,
-			InvokedBy: domain.PrincipalRefPayload{ID: sam.String(), Kind: "user", Handle: "sam", DisplayName: "Sam"}, Options: nil,
+			InvokedBy: token.PrincipalRefPayload{ID: sam.String(), Kind: "user", Handle: "sam", DisplayName: "Sam"}, Options: nil,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return runs.DeliveryInput{AgentID: w.lotse, Type: domain.EventCommandInvoked, ResourceKind: "command",
+		return runs.DeliveryInput{AgentID: w.lotse, Type: token.EventCommandInvoked, ResourceKind: "command",
 			ResourceID: cmd, Payload: p}
 	}
 	t.Run("agent.invocation", func(t *testing.T) {
 		t.Parallel()
 		w := newDeliveryWorld(t)
-		w.prepare(w.input(domain.EventAgentInvocation))
+		w.prepare(w.input(token.EventAgentInvocation))
 		got, _ := w.repo.Feeders(context.Background(), w.run.ID)
-		if want := []app.Feeder{{PrincipalID: w.alex, Source: domain.FeedTrigger}}; !reflect.DeepEqual(got, want) {
+		if want := []app.Feeder{{PrincipalID: w.alex, Source: token.FeedTrigger}}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("feeders %+v, want %+v", got, want)
 		}
 	})
@@ -420,7 +422,7 @@ func TestPrepare_RecordsTheFeederOfEveryAllowedDelivery(t *testing.T) {
 			t.Fatalf("outcome %+v", out)
 		}
 		got, _ := w.repo.Feeders(context.Background(), w.run.ID)
-		if !slices.Contains(got, app.Feeder{PrincipalID: sam, Source: domain.FeedCommand}) {
+		if !slices.Contains(got, app.Feeder{PrincipalID: sam, Source: token.FeedCommand}) {
 			t.Fatalf("feeders %+v lack Sam's command", got)
 		}
 	})
@@ -430,7 +432,7 @@ func TestPrepare_RecordsTheFeederOfEveryAllowedDelivery(t *testing.T) {
 		w.prepare(command(w, ids.ID{}))
 		for run, fs := range w.repo.feeders {
 			for _, f := range fs {
-				if f.Source == domain.FeedCommand {
+				if f.Source == token.FeedCommand {
 					t.Fatalf("a command without a run recorded %+v for %s", f, run)
 				}
 			}
@@ -442,7 +444,7 @@ func TestPrepare_RecordsTheFeederOfEveryAllowedDelivery(t *testing.T) {
 		w.deny("no_grant")
 		w.prepare(command(w, w.run.ID))
 		got, _ := w.repo.Feeders(context.Background(), w.run.ID)
-		if slices.ContainsFunc(got, func(f app.Feeder) bool { return f.Source == domain.FeedCommand }) {
+		if slices.ContainsFunc(got, func(f app.Feeder) bool { return f.Source == token.FeedCommand }) {
 			t.Fatalf("a denied command was recorded: %+v", got)
 		}
 	})
@@ -453,13 +455,13 @@ func TestPrepare_RecordsTheFeederOfEveryAllowedDelivery(t *testing.T) {
 // this test holds the two lists equal.
 func TestInvocationBearing_PortAndDomainAgree(t *testing.T) {
 	t.Parallel()
-	for _, typ := range domain.InvocationBearingTypes() {
+	for _, typ := range token.InvocationBearingTypes() {
 		if !runs.InvocationBearing(typ) {
 			t.Errorf("runs.InvocationBearing(%q) is false, the domain bears an invocation", typ)
 		}
 	}
 	for _, typ := range []string{"run.cancel_requested", "run.state_changed", "run.wake_changed", "message.created", ""} {
-		if runs.InvocationBearing(typ) != domain.InvocationBearing(typ) {
+		if runs.InvocationBearing(typ) != token.InvocationBearing(typ) {
 			t.Errorf("%q: the port and the domain disagree", typ)
 		}
 	}

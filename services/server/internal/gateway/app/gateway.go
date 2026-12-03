@@ -134,6 +134,9 @@ type Deps struct {
 	// answers stats.subscribe with error feature_disabled. Delivery must implement
 	// OfferEphemeralTo (the hub) for frames to reach a connection.
 	Live stats.Live
+	// HintAcks records the acknowledgements of notification.ack (notify, 13 4.7); nil records
+	// none, so every hint with ack_requested becomes its fallback push.
+	HintAcks HintAcknowledger
 	// Clock is the time of deadlines and frames; nil means clock.System().
 	Clock clock.Clock
 	// Log receives the errors of ops; nil means slog.Default(). It never receives tokens,
@@ -171,7 +174,8 @@ type Gateway struct {
 
 // New returns the gateway over d with the configuration cfg. Every collaborator the wiring of a
 // process always passes is required, so no branch of the production path runs only without one
-// (AUD-Q12); Autocomplete, Cluster and Live stay optional with the meaning their fields state.
+// (AUD-Q12); Autocomplete, Cluster, Live and HintAcks stay optional with the meaning their fields
+// state.
 // Errors: an invalid value of cfg or a missing collaborator.
 func New(cfg Config, d Deps) (*Gateway, error) {
 	if err := cfg.validate(); err != nil {
@@ -194,7 +198,8 @@ func New(cfg Config, d Deps) (*Gateway, error) {
 		open: map[*Connection]struct{}{}, gone: make(chan struct{}), liveSubs: map[*Connection]*liveSub{}}
 	g.handlers = map[string]OpHandler{opIdentify: g.identify, opResume: g.resume, "heartbeat": g.heartbeat, "reauth": g.reauth,
 		opFocus: g.focus, opTypingStart: g.typingStart, opTypingStop: g.typingStop,
-		opStatsSubscribe: g.statsSubscribe, opStatsUnsubscribe: g.statsUnsubscribe, "ack": g.ack, opRunUpdate: g.runUpdate}
+		opStatsSubscribe: g.statsSubscribe, opStatsUnsubscribe: g.statsUnsubscribe, "ack": g.ack, opRunUpdate: g.runUpdate,
+		opNotificationAck: g.notificationAck}
 	if d.Autocomplete != nil {
 		g.handlers[opAutocompleteResult] = g.autocompleteResult
 	}

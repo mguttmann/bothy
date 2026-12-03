@@ -109,6 +109,17 @@ def test_a_build_script_lock_file_ships_nothing(tmp_path: Path) -> None:
     assert gradle_locks.shipped(lock) == set()
 
 
+def test_a_settings_lock_file_ships_nothing(tmp_path: Path) -> None:
+    """The settings classpath of the app build holds the Gradle plugins (plan row V3-83)."""
+    lock = _write(
+        tmp_path,
+        "android/settings-gradle.lockfile",
+        "com.android.tools.build:gradle:9.1.0=classpath\nempty=\n",
+    )
+    assert gradle_locks.shipped(lock) == set()
+    assert gradle_locks.scan_arg(str(lock)) == f"gradle.lockfile:{lock}"
+
+
 def test_a_lock_file_without_a_configuration_that_ships_cannot_be_judged(tmp_path: Path) -> None:
     """Another variant layout would make the gates read nothing of the file, so it fails."""
     lock = _write(
@@ -191,7 +202,7 @@ def test_the_repository_has_gradle_lock_files() -> None:
 def test_every_tracked_gradle_lock_file_can_be_judged(lock: str) -> None:
     """Each tracked lock file parses, and each but the build script ones names what ships."""
     shipped = gradle_locks.shipped(REPO / lock)
-    if Path(lock).name == gradle_locks.BUILDSCRIPT_LOCK:
+    if Path(lock).name in gradle_locks.BUILD_ONLY_LOCKS:
         assert shipped == set()
     else:
         assert shipped, f"{lock} ships no package"

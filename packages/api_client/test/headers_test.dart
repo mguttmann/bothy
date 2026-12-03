@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Idempotency-Key from the caller, traceparent on every request, Correlation-Id exposed
-// (docs/spec/06-api.md 2 "Correlation" and 7, 15 17).
+// (docs/spec/06-api.md 2 "Correlation" and 7, 15 17), the User-Agent of the caller on every
+// request (06 2 "Client identifier", V3-88).
 
 import 'package:api_client/api_client.dart';
 import 'package:dio/dio.dart';
@@ -232,4 +233,37 @@ void main() {
       );
     },
   );
+
+  test('every request carries the User-Agent of the caller', () async {
+    const agent = 'ExampleChat/1.4.0+0123456789ab (macos)';
+    final adapter = FakeAdapter()
+      ..json(201, message())
+      // A read that fails once is sent again with the same header.
+      ..socketError()
+      ..json(200, message());
+    final client = fakeClient(adapter, userAgent: agent);
+
+    await send(client, key: _key);
+    await client.getMessagesApi().getMessage(
+      messageId: '0192f4a0-7b1c-7353-8d8c-dea659467151',
+    );
+
+    expect(adapter.requests, hasLength(3));
+    for (final r in adapter.requests) {
+      expect(r.options.headers['user-agent'], agent);
+    }
+  });
+
+  test('without a User-Agent the client sets none of its own', () async {
+    final adapter = FakeAdapter()..json(200, message());
+
+    await fakeClient(adapter)
+        .getMessagesApi()
+        .getMessage(messageId: '0192f4a0-7b1c-7353-8d8c-dea659467151');
+
+    expect(
+      adapter.requests.single.options.headers.containsKey('user-agent'),
+      isFalse,
+    );
+  });
 }

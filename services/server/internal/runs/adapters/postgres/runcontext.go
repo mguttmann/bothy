@@ -13,12 +13,19 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
 
-// Compile-time check: Repository is the outgoing port of the run-context reads as well (M2-13).
-var _ app.ContextRepository = (*Repository)(nil)
+// Contexts implements app.ContextRepository: the run-context reads of runs (M2-13). It is safe for
+// concurrent use.
+type Contexts struct{ store }
+
+// NewContexts returns the run-context reads over pool, a pool of bothy_app.
+func NewContexts(pool *pg.Pool) *Contexts { return &Contexts{store{pool: pool}} }
+
+// Compile-time check: Contexts is the outgoing port of the run-context reads.
+var _ app.ContextRepository = (*Contexts)(nil)
 
 // EarlierSessionRun implements app.ContextRepository with the one statement EarlierSessionRun;
 // outside a unit of work it reads on the pool.
-func (r *Repository) EarlierSessionRun(ctx context.Context, row app.RunRow, sessionID ids.ID) (bool, ids.ID, error) {
+func (r *Contexts) EarlierSessionRun(ctx context.Context, row app.RunRow, sessionID ids.ID) (bool, ids.ID, error) {
 	got, err := r.read(ctx).EarlierSessionRun(ctx, sqlcgen.EarlierSessionRunParams{ThreadID: pg.UUID(row.ThreadID), AgentID: pg.UUID(row.AgentID),
 		SessionID: pg.UUID(sessionID), RunID: pg.UUID(row.ID), QueuedAt: pgtype.Timestamptz{Time: row.QueuedAt, Valid: true}})
 	if err != nil {
@@ -28,7 +35,7 @@ func (r *Repository) EarlierSessionRun(ctx context.Context, row app.RunRow, sess
 }
 
 // DeliveredFollowups implements app.ContextRepository; an empty list reads nothing.
-func (r *Repository) DeliveredFollowups(ctx context.Context, threadID, sessionID ids.ID, messageIDs []ids.ID) ([]ids.ID, error) {
+func (r *Contexts) DeliveredFollowups(ctx context.Context, threadID, sessionID ids.ID, messageIDs []ids.ID) ([]ids.ID, error) {
 	if len(messageIDs) == 0 {
 		return []ids.ID{}, nil
 	}
@@ -45,7 +52,7 @@ func (r *Repository) DeliveredFollowups(ctx context.Context, threadID, sessionID
 }
 
 // SessionFeeders implements app.ContextRepository; a NULL principal is the zero ID.
-func (r *Repository) SessionFeeders(ctx context.Context, row app.RunRow, sessionID ids.ID) ([]ids.ID, error) {
+func (r *Contexts) SessionFeeders(ctx context.Context, row app.RunRow, sessionID ids.ID) ([]ids.ID, error) {
 	rows, err := r.read(ctx).SessionFeeders(ctx, sqlcgen.SessionFeedersParams{ThreadID: pg.UUID(row.ThreadID), AgentID: pg.UUID(row.AgentID),
 		SessionID: pg.UUID(sessionID), RunID: pg.UUID(row.ID), QueuedAt: pgtype.Timestamptz{Time: row.QueuedAt, Valid: true}})
 	if err != nil {

@@ -6,7 +6,7 @@
 // the post asks for the notification permission, which the system dialog grants (patrol's native
 // automation), and the app registers its push token with the server. The app goes to the
 // background, which closes its gateway connection, so the server routes Sam's next message in
-// that thread as a push: to the fake provider of the stack (fake FCM or fake APNs), whose
+// that thread, which mentions Alex, as a push: to the fake provider of the stack (fake FCM or fake APNs), whose
 // capture the runner's push relay hands to the device (an `adb` broadcast into the debug-only
 // receiver on Android, `xcrun simctl push` on iOS). The push carries IDs only; the native part
 // (the preview worker on Android, the Notification Service Extension on iOS) fetches the text
@@ -26,22 +26,17 @@ import '../../integration_test/share/support/share_flow.dart' show nativeWait;
 import '../support/e2e_keys.dart';
 import 'support/phone_run.dart';
 
-/// How long the suite waits for the notification of Sam's message before Sam writes again.
+/// Sam writes exactly once. The message mentions Alex, a kind with a fallback push (13 4.7): if the
+/// server still counted the app's closed connection and sent the hint over the gateway, no client
+/// acknowledges it, and the same hint comes as a push after `notify.fallback_push_after`
+/// (docs/decisions.d/V3-NOTIFY-FALLBACK.md). So the first message proves the notification.
 ///
-/// The server learns that a connection closed only at the next flush of its presence state
-/// (`cluster.presence_flush_interval`), so a message that comes right after the app went to the
-/// background may still be routed to the closed connection and never become a push (13 4.6,
-/// D-M3-23-3). Sam then writes again; a message inside the coalescing window of the first one
-/// goes out at the window's end (13 4.5). This is the pace of that repetition, never the bound
-/// of the test: the wait ends at the first notification and fails only after `patience`.
-const Duration _writeAgainAfter = Duration(seconds: 30);
-
 /// The text an iOS simulator shows for Sam's push: the body of the payload's `loc-key`
-/// (`PUSH_BODY_MESSAGE` of `ios/Localizations/en.lproj/Localizable.strings`). `xcrun simctl push`
+/// (`PUSH_BODY_MENTION` of `ios/Localizations/en.lproj/Localizable.strings`). `xcrun simctl push`
 /// hands the notification to the system without running the Notification Service Extension
 /// (Xcode 27), so the simulator cannot show the fetched text; the fetch of the extension is
 /// proven by the ClientKit tests of M5-04, not by this suite (docs/decisions.d/M5-11.md).
-const String _iosPlaceholder = 'New message';
+const String _iosPlaceholder = 'You were mentioned';
 
 void main() {
   patrolTest(
@@ -95,15 +90,9 @@ void main() {
       );
       await $.platform.mobile.openNotifications();
 
-      // Sam's messages by their text; each text is unique in the run.
-      final sent = <String, String>{};
-      Future<void> write() async {
-        final text = 'Push check ${sent.length + 1} for $nonce';
-        sent[text] = (await run.sam.post(thread, text)).id;
-      }
-
-      await write();
-      var since = Stopwatch()..start();
+      // Sam's one message, which mentions Alex; its text is unique in the run.
+      final text = '@${world.alex.handle} push check for $nonce';
+      final message = (await run.sam.post(thread, text)).id;
       var onScreen = 0;
       String? shown;
       await untilInBackgroundAsync(
@@ -113,29 +102,22 @@ void main() {
           onScreen = notifications.length;
           for (final n in notifications) {
             // iOS names the notification only in its accessibility label (`raw`).
-            final text = Platform.isIOS
+            final seen = Platform.isIOS
                 ? n.raw ?? ''
                 : '${n.title}\n${n.content}';
-            if (Platform.isIOS && text.contains(_iosPlaceholder)) {
+            if (Platform.isIOS && seen.contains(_iosPlaceholder)) {
               shown = _iosPlaceholder;
               return true;
             }
-            for (final candidate in sent.keys) {
-              if (text.contains(candidate)) {
-                shown = candidate;
-                return true;
-              }
+            if (seen.contains('push check for $nonce')) {
+              shown = 'push check for $nonce';
+              return true;
             }
-          }
-          if (since.elapsed >= _writeAgainAfter) {
-            await write();
-            since = Stopwatch()..start();
           }
           return false;
         },
         // Names no content: the texts on screen stay out of the log.
-        detail: () =>
-            '($onScreen notifications on screen, ${sent.length} messages of Sam)',
+        detail: () => '($onScreen notifications on screen)',
       );
 
       await $.platform.mobile.tapOnNotificationBySelector(
@@ -146,9 +128,8 @@ void main() {
         'the app in the foreground after the tap',
         () async => run.resumed,
       );
-      // On Android the notification names its message; on the iOS simulator it shows the
-      // payload's own text, so the thread opens at the message of the last push of Sam.
-      final messages = Platform.isIOS ? sent.values.toList() : [sent[shown]!];
+      // Sam wrote once, so the notification is that message's on both platforms.
+      final messages = [message];
       Finder highlighted(String message) => find.descendant(
         of: find.byKey(ValueKey('message.$message')),
         matching: find.byKey(const ValueKey('history.highlight')),

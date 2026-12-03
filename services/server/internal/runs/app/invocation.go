@@ -16,7 +16,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/jose"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // InvocationTokenConfig holds the configuration of the invocation tokens, bound in internal/wire
@@ -168,15 +168,15 @@ func (s *InvocationTokens) issuer(ctx context.Context) (ids.ID, error) {
 	return s.iss, nil
 }
 
-// Issue signs a new token for g (Design note 4 of M2-06) with a new jti and now from the clock,
+// Issue signs a new token for g (M2-06) with a new jti and now from the clock,
 // iss from the instance row and the active key of purpose invocation, read fresh, so a promotion
 // in another process takes effect on the next token. It starts no transaction and takes no lock
 // and may run in the caller's unit of work (M2-08). Errors: kind internal for a grant that breaks
 // the table of 05 section 5 or a signer that is not EdDSA (nothing is signed); the errors of the
 // instance row and of the key store with their kinds (unavailable when the store is unusable).
-func (s *InvocationTokens) Issue(ctx context.Context, g domain.InvocationGrant) (IssuedInvocationToken, error) {
+func (s *InvocationTokens) Issue(ctx context.Context, g token.InvocationGrant) (IssuedInvocationToken, error) {
 	jti := s.ids.New()
-	c, err := domain.NewInvocationClaims(g, jti, s.clk.Now(), s.cfg.TTL)
+	c, err := token.NewInvocationClaims(g, jti, s.clk.Now(), s.cfg.TTL)
 	if err != nil {
 		return IssuedInvocationToken{}, errs.Wrap(errs.CodeInternalError, err, "runs: incomplete invocation grant")
 	}
@@ -192,11 +192,11 @@ func (s *InvocationTokens) Issue(ctx context.Context, g domain.InvocationGrant) 
 	if err != nil {
 		return IssuedInvocationToken{}, err
 	}
-	if sg.Alg() != domain.InvocationAlg {
+	if sg.Alg() != token.InvocationAlg {
 		return IssuedInvocationToken{}, errs.New(errs.CodeInternalError, "runs: the signer of purpose invocation is not EdDSA")
 	}
 	sign := jose.SignerFunc{Algorithm: sg.Alg(), Fn: func(in []byte) ([]byte, error) { return sg.Sign(ctx, in) }}
-	raw, err := jose.SignCompact(sign, jose.Header{Alg: domain.InvocationAlg, Kid: sg.KeyID(), Typ: domain.InvocationTyp}, payload)
+	raw, err := jose.SignCompact(sign, jose.Header{Alg: token.InvocationAlg, Kid: sg.KeyID(), Typ: token.InvocationTyp}, payload)
 	if err != nil {
 		if _, ok := errs.As(err); ok {
 			return IssuedInvocationToken{}, err
@@ -214,7 +214,7 @@ func invalid(detail string) error {
 	return errs.New(errs.CodeInvocationTokenInvalid, detail).WithReason("invalid")
 }
 
-// Verify checks token for startRun, resumeRun and renewInvocationToken (Design note 5 of M2-06,
+// Verify checks token for startRun, resumeRun and renewInvocationToken (M2-06,
 // used by M2-09) in this order: header (alg, typ byte for byte, kid), the published key of
 // purpose invocation that kid names (next, active or retiring; a retired key, a key of another
 // purpose and an unknown kid fail), signature, payload, iss, aud and run, iat and exp after iat,
@@ -223,43 +223,43 @@ func invalid(detail string) error {
 // invocation_token_invalid with reason invalid for every failed check, with reason expired when
 // only exp has passed; the error of the key store when it cannot be read (no verdict about the
 // token). No error contains the token or a segment of it.
-func (s *InvocationTokens) Verify(ctx context.Context, token string, v VerifyInvocation) (domain.InvocationClaims, error) {
-	p, err := domain.ParseInvocationToken(token)
+func (s *InvocationTokens) Verify(ctx context.Context, tok string, v VerifyInvocation) (token.InvocationClaims, error) {
+	p, err := token.ParseInvocationToken(tok)
 	if err != nil {
-		return domain.InvocationClaims{}, invalid("runs: invocation token header")
+		return token.InvocationClaims{}, invalid("runs: invocation token header")
 	}
 	key, err := s.keys.VerificationKey(ctx, instance.PurposeInvocation, p.KeyID())
 	if errs.KindOf(err) == errs.KindNotFound {
-		return domain.InvocationClaims{}, invalid("runs: invocation token key unknown")
+		return token.InvocationClaims{}, invalid("runs: invocation token key unknown")
 	}
 	if err != nil {
-		return domain.InvocationClaims{}, err
+		return token.InvocationClaims{}, err
 	}
-	if key.Purpose != instance.PurposeInvocation || key.Alg != domain.InvocationAlg || key.State == instance.KeyRetired {
-		return domain.InvocationClaims{}, invalid("runs: invocation token key unknown")
+	if key.Purpose != instance.PurposeInvocation || key.Alg != token.InvocationAlg || key.State == instance.KeyRetired {
+		return token.InvocationClaims{}, invalid("runs: invocation token key unknown")
 	}
 	jwk, err := jose.JWKFromPublicKey(key.Key)
 	if err != nil {
-		return domain.InvocationClaims{}, invalid("runs: invocation token key unusable")
+		return token.InvocationClaims{}, invalid("runs: invocation token key unusable")
 	}
 	if err := p.Verify(jwk); err != nil {
-		return domain.InvocationClaims{}, invalid("runs: invocation token signature")
+		return token.InvocationClaims{}, invalid("runs: invocation token signature")
 	}
 	c, err := p.Claims()
 	if err != nil {
-		return domain.InvocationClaims{}, invalid("runs: invocation token claims")
+		return token.InvocationClaims{}, invalid("runs: invocation token claims")
 	}
 	iss, err := s.issuer(ctx)
 	if err != nil {
-		return domain.InvocationClaims{}, err
+		return token.InvocationClaims{}, err
 	}
-	err = domain.CheckInvocationClaims(c, domain.InvocationExpectation{Issuer: iss, Audience: v.Audience, RunID: v.RunID,
+	err = token.CheckInvocationClaims(c, token.InvocationExpectation{Issuer: iss, Audience: v.Audience, RunID: v.RunID,
 		IgnoreExpiry: v.IgnoreExpiry}, s.clk.Now(), s.cfg.ClockLeeway)
 	switch {
-	case errors.Is(err, domain.ErrInvocationExpired):
-		return domain.InvocationClaims{}, errs.New(errs.CodeInvocationTokenInvalid, "runs: invocation token expired").WithReason("expired")
+	case errors.Is(err, token.ErrInvocationExpired):
+		return token.InvocationClaims{}, errs.New(errs.CodeInvocationTokenInvalid, "runs: invocation token expired").WithReason("expired")
 	case err != nil:
-		return domain.InvocationClaims{}, invalid("runs: invocation token iss, aud, run or time")
+		return token.InvocationClaims{}, invalid("runs: invocation token iss, aud, run or time")
 	}
 	return c, nil
 }

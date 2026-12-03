@@ -129,4 +129,6 @@ class PushAndroidHost(
 
     override fun takePendingTaps(): List<AndroidPushTap> =
         PushTaps.take { tap -> scope.launch { runCatching { flutter.onTap(tap) } } }
+
+    override fun hintShown(nid: String) = ShownHints.record(nid)
 }

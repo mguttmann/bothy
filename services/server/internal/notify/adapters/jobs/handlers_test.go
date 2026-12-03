@@ -20,6 +20,7 @@ type recordingUseCases struct {
 	err   error
 	sent  []app.PushJob
 	gw    []app.GatewayJob
+	fb    []app.FallbackJob
 	flush []string
 	syncs []int64
 }
@@ -31,6 +32,11 @@ func (r *recordingUseCases) Send(_ context.Context, job app.PushJob) error {
 
 func (r *recordingUseCases) GatewaySend(_ context.Context, job app.GatewayJob) error {
 	r.gw = append(r.gw, job)
+	return r.err
+}
+
+func (r *recordingUseCases) Fallback(_ context.Context, job app.FallbackJob) error {
+	r.fb = append(r.fb, job)
 	return r.err
 }
 
@@ -90,6 +96,18 @@ func TestHandlers_RunTheUseCases(t *testing.T) {
 	if err := (nothing[CoalesceWindow]{}).Work(ctx, jobs.Job[CoalesceWindow]{}); err != nil {
 		t.Fatalf("window marker: %v", err)
 	}
+	if err := (nothing[HintAck]{}).Work(ctx, jobs.Job[HintAck]{}); err != nil {
+		t.Fatalf("ack marker: %v", err)
+	}
+	reg := ids.New()
+	fargs := FallbackPush{NotificationID: job.NotificationID, RecipientID: user, ThreadID: thread, KindCode: 2, Count: 1,
+		DueAtUnixMicro: end.UnixMicro(), Registrations: []ids.ID{reg}}
+	if err := (fallbackHandler{uc}).Work(ctx, jobs.Job[FallbackPush]{Args: fargs}); err != nil {
+		t.Fatalf("fallback: %v", err)
+	}
+	if len(uc.fb) != 1 || uc.fb[0].Kind != domain.KindMention || uc.fb[0].Registrations[0] != reg || !uc.fb[0].DueAt.Equal(end) {
+		t.Fatalf("fallback %+v", uc.fb)
+	}
 
 	failing := &recordingUseCases{err: errors.New("boom")}
 	if err := (sendHandler{failing}).Work(ctx, jobs.Job[PushSend]{Args: args}); err == nil {
@@ -101,6 +119,9 @@ func TestHandlers_RunTheUseCases(t *testing.T) {
 	if err := (badgeHandler{failing}).Work(ctx, jobs.Job[BadgeSync]{}); err == nil {
 		t.Error("badge swallowed the use case error")
 	}
+	if err := (fallbackHandler{failing}).Work(ctx, jobs.Job[FallbackPush]{Args: fargs}); err == nil {
+		t.Error("fallback swallowed the use case error")
+	}
 }
 
 // TestHandlers_RefuseWithoutUseCasesOrKind: a registry built without use cases fails each job
@@ -109,9 +130,10 @@ func TestHandlers_RefuseWithoutUseCasesOrKind(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	for name, err := range map[string]error{
-		"send":  (sendHandler{}).Work(ctx, jobs.Job[PushSend]{}),
-		"flush": (flushHandler{}).Work(ctx, jobs.Job[CoalesceFlush]{}),
-		"badge": (badgeHandler{}).Work(ctx, jobs.Job[BadgeSync]{}),
+		"send":     (sendHandler{}).Work(ctx, jobs.Job[PushSend]{}),
+		"flush":    (flushHandler{}).Work(ctx, jobs.Job[CoalesceFlush]{}),
+		"badge":    (badgeHandler{}).Work(ctx, jobs.Job[BadgeSync]{}),
+		"fallback": (fallbackHandler{}).Work(ctx, jobs.Job[FallbackPush]{}),
 	} {
 		if errs.KindOf(err) != errs.KindInternal {
 			t.Errorf("%s without use cases = %v, want kind internal", name, err)
@@ -141,7 +163,10 @@ func TestScheduler_UnboundIsInternal(t *testing.T) {
 	_, _, e6 := s.HoldEnd(ctx, u)
 	e7 := s.ScheduleBadgeSync(ctx, u, 1, now)
 	e8 := s.Hold(ctx, u, now)
-	for i, err := range []error{e1, e2, e3, e4, e5, e6, e7, e8} {
+	e9 := s.Fallback(ctx, app.FallbackJob{Kind: domain.KindDM}, now)
+	e10 := s.Acknowledge(ctx, ids.New(), u, now)
+	_, e11 := s.Acknowledged(ctx, ids.New(), u)
+	for i, err := range []error{e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11} {
 		if errs.KindOf(err) != errs.KindInternal {
 			t.Errorf("method %d unbound = %v, want kind internal", i+1, err)
 		}

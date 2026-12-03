@@ -13,7 +13,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // Team channels (docs/spec/09-agents.md 3.9, FEAT-TEAM-CHANNEL-SERVER): the operations of the
@@ -75,7 +75,7 @@ type teamBox struct {
 
 // BindTeams binds the team channels (FEAT-TEAM-CHANNEL-SERVER); internal/wire calls it once after
 // the runs use cases exist. Errors: a missing collaborator or a limit below 1.
-func (s *Service) BindTeams(cfg TeamConfig, d TeamDeps) error {
+func (s *teamOps) BindTeams(cfg TeamConfig, d TeamDeps) error {
 	if d.Repo == nil || d.Messages == nil || d.Readers == nil || d.Owners == nil || d.Schedule == nil {
 		return errors.New("runs: BindTeams needs the repository, messages, readers, owners and scheduler")
 	}
@@ -87,7 +87,7 @@ func (s *Service) BindTeams(cfg TeamConfig, d TeamDeps) error {
 }
 
 // teamBox returns the bound team channels or internal_error.
-func (s *Service) teamBox() (*teamBox, error) {
+func (s *teamOps) teamBox() (*teamBox, error) {
 	b := s.teams.Load()
 	if b == nil {
 		return nil, errs.New(errs.CodeInternalError, "runs: the team channels are not bound")
@@ -96,10 +96,10 @@ func (s *Service) teamBox() (*teamBox, error) {
 }
 
 // Teams returns the operations of the team channels (runs.Teams).
-func (s *Service) Teams() *Teams { return &Teams{s: s} }
+func (s *teamOps) Teams() *Teams { return &Teams{s: s} }
 
 // Teams implements runs.Teams over the use cases.
-type Teams struct{ s *Service }
+type Teams struct{ s *teamOps }
 
 // Compile-time check: Teams is the port of the team operations.
 var _ runs.Teams = (*Teams)(nil)
@@ -111,7 +111,7 @@ func teamConflict(reason string) error {
 
 // authorizeChannel decides act on the channel for a in request mode: not_found for a channel the
 // caller cannot read, the error of the decision for every other denial.
-func (s *Service) authorizeChannel(ctx context.Context, a actor.Actor, act authorize.Action, channelID ids.ID) error {
+func (s *teamOps) authorizeChannel(ctx context.Context, a actor.Actor, act authorize.Action, channelID ids.ID) error {
 	d, err := s.d.Authorizer.Authorize(ctx, a, act, authorize.Resource{Kind: authorize.ResourceChannel, ID: channelID})
 	if err != nil {
 		return err
@@ -127,10 +127,7 @@ func (s *Service) authorizeChannel(ctx context.Context, a actor.Actor, act autho
 
 // auditTeam writes the allow entry of a team operation or a pause, resource the team channel, as
 // the actor a; the denials of the operations are audited by authz.
-func (s *Service) auditTeam(ctx context.Context, a actor.Actor, act authorize.Action, channelID ids.ID, attrs auditing.Attrs) error {
-	if s.d.Audit == nil {
-		return errs.New(errs.CodeInternalError, "runs: the team channels have no audit recorder")
-	}
+func (s *teamOps) auditTeam(ctx context.Context, a actor.Actor, act authorize.Action, channelID ids.ID, attrs auditing.Attrs) error {
 	return s.d.Audit.Record(actor.WithActor(ctx, a), auditing.Entry{
 		Action: string(act), Decision: auditing.DecisionAllow, ResourceKind: resourceChannel, ResourceID: channelID, Attrs: attrs,
 	})
@@ -163,7 +160,7 @@ func (t *Teams) Get(ctx context.Context, channelID ids.ID) (runs.Team, error) {
 }
 
 // teamView returns the API form of the team row with its members.
-func (s *Service) teamView(ctx context.Context, b *teamBox, row TeamRow) (runs.Team, error) {
+func (s *teamOps) teamView(ctx context.Context, b *teamBox, row TeamRow) (runs.Team, error) {
 	members, err := b.d.Repo.TeamMembers(ctx, row.ChannelID)
 	if err != nil {
 		return runs.Team{}, err
@@ -205,7 +202,7 @@ func (t *Teams) Enable(ctx context.Context, channelID ids.ID) (runs.Team, error)
 }
 
 // enableTx is Enable inside its unit of work.
-func (s *Service) enableTx(ctx context.Context, b *teamBox, a actor.Actor, channelID ids.ID) (runs.Team, error) {
+func (s *teamOps) enableTx(ctx context.Context, b *teamBox, a actor.Actor, channelID ids.ID) (runs.Team, error) {
 	if err := s.authorizeChannel(ctx, a, authorize.ActionTeamUpdate, channelID); err != nil {
 		return runs.Team{}, err
 	}
@@ -221,7 +218,7 @@ func (s *Service) enableTx(ctx context.Context, b *teamBox, a actor.Actor, chann
 		return runs.Team{}, err
 	}
 	if !only {
-		return runs.Team{}, teamConflict(domain.TeamRefusalReaders)
+		return runs.Team{}, teamConflict(wake.TeamRefusalReaders)
 	}
 	row, err := b.d.Repo.UpsertTeam(ctx, channelID, a.ID, s.now())
 	if err != nil {
@@ -280,7 +277,7 @@ func (t *Teams) AddMember(ctx context.Context, in runs.AddTeamMember) (runs.Team
 	if err != nil {
 		return runs.TeamMember{}, err
 	}
-	if !domain.ValidHandle(in.Handle, b.cfg.HandleMaxChars) {
+	if !wake.ValidHandle(in.Handle, b.cfg.HandleMaxChars) {
 		return runs.TeamMember{}, fieldError("/handle", "invalid",
 			"a handle has lower-case letters, digits, '-' and '_', starts with a letter or digit and is at most team.handle_max_chars long")
 	}
@@ -298,7 +295,7 @@ func (t *Teams) AddMember(ctx context.Context, in runs.AddTeamMember) (runs.Team
 }
 
 // addMemberTx is AddMember inside its unit of work.
-func (s *Service) addMemberTx(ctx context.Context, b *teamBox, a actor.Actor, in runs.AddTeamMember) (TeamMemberRow, error) {
+func (s *teamOps) addMemberTx(ctx context.Context, b *teamBox, a actor.Actor, in runs.AddTeamMember) (TeamMemberRow, error) {
 	if err := s.authorizeChannel(ctx, a, authorize.ActionTeamUpdate, in.ChannelID); err != nil {
 		return TeamMemberRow{}, err
 	}
@@ -359,7 +356,7 @@ func memberRefusal(members []TeamMemberRow, in runs.AddTeamMember, maxMembers in
 // homeChannel checks the agent and its home channel for a new member (09 3.9.1): an active agent,
 // a channel that is no DM, not archived or read-only, no team channel, operated by the agent, and
 // whose readers are those of the team channel.
-func (s *Service) homeChannel(ctx context.Context, b *teamBox, team TeamRow, in runs.AddTeamMember) (chat.TriggerChannel, error) {
+func (s *teamOps) homeChannel(ctx context.Context, b *teamBox, team TeamRow, in runs.AddTeamMember) (chat.TriggerChannel, error) {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{in.AgentID})
 	if err != nil {
 		return chat.TriggerChannel{}, err
@@ -392,7 +389,7 @@ func (s *Service) homeChannel(ctx context.Context, b *teamBox, team TeamRow, in 
 		return chat.TriggerChannel{}, err
 	}
 	if !same {
-		return chat.TriggerChannel{}, teamConflict(domain.TeamRefusalReaders)
+		return chat.TriggerChannel{}, teamConflict(wake.TeamRefusalReaders)
 	}
 	return home, nil
 }
@@ -402,7 +399,7 @@ func (s *Service) homeChannel(ctx context.Context, b *teamBox, team TeamRow, in 
 // an active owner. Owners read every channel that is no DM, so the channels then have the same
 // readers, and no text crosses to a person who could not read it at its source. A person with a
 // grant on a channel, who could steer a member's agent there, makes the rule fail.
-func (s *Service) sameReaders(ctx context.Context, b *teamBox, channels ...ids.ID) (bool, error) {
+func (s *teamOps) sameReaders(ctx context.Context, b *teamBox, channels ...ids.ID) (bool, error) {
 	for _, ch := range channels {
 		readers, err := b.d.Readers.Readers(ctx, ch)
 		if err != nil {
@@ -424,7 +421,7 @@ const workThreadNote = "Work thread of a team channel member"
 // createWorkThread creates the member's work thread in its home channel as the owner a: a forum
 // post in a forum, a thread on a system note of the main thread in a text channel. Its operator
 // is the channel's effective operator, the agent (R-DM-12).
-func (s *Service) createWorkThread(ctx context.Context, a actor.Actor, home chat.TriggerChannel, agentID ids.ID, handle string) (ids.ID, error) {
+func (s *teamOps) createWorkThread(ctx context.Context, a actor.Actor, home chat.TriggerChannel, agentID ids.ID, handle string) (ids.ID, error) {
 	b, err := s.teamBox()
 	if err != nil {
 		return ids.ID{}, err
@@ -499,7 +496,7 @@ func (t *Teams) Stop(ctx context.Context, channelID ids.ID) ([]ids.ID, error) {
 }
 
 // stopTx is Stop inside its unit of work.
-func (s *Service) stopTx(ctx context.Context, b *teamBox, a actor.Actor, channelID ids.ID) ([]ids.ID, error) {
+func (s *teamOps) stopTx(ctx context.Context, b *teamBox, a actor.Actor, channelID ids.ID) ([]ids.ID, error) {
 	if err := s.authorizeChannel(ctx, a, authorize.ActionTeamStop, channelID); err != nil {
 		return nil, err
 	}
@@ -523,13 +520,13 @@ func (s *Service) stopTx(ctx context.Context, b *teamBox, a actor.Actor, channel
 		if !found {
 			continue
 		}
-		if _, err := s.cancelTx(ctx, a, active.ID); err != nil {
+		if _, err := s.life.cancelTx(ctx, a, active.ID); err != nil {
 			return nil, err
 		}
 		stopped = append(stopped, active.ID)
 	}
 	brake := team.Brake
-	brake.PauseReason = domain.TeamPauseStopped
+	brake.PauseReason = wake.TeamPauseStopped
 	if _, err := b.d.Repo.SaveTeamBrake(ctx, channelID, brake, s.now()); err != nil {
 		return nil, err
 	}
@@ -541,7 +538,7 @@ func (s *Service) stopTx(ctx context.Context, b *teamBox, a actor.Actor, channel
 
 // teamNote posts a system note in the main thread of the team channel (09 3.9.5 to 3.9.7),
 // authored by authorID.
-func (s *Service) teamNote(ctx context.Context, b *teamBox, channelID, authorID ids.ID, text string) error {
+func (s *teamOps) teamNote(ctx context.Context, b *teamBox, channelID, authorID ids.ID, text string) error {
 	ch, err := s.d.Channels.TriggerChannel(ctx, channelID)
 	if err != nil {
 		return err

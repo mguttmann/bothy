@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/test/harness"
 )
 
@@ -67,7 +68,7 @@ func (sc *Scenario) errorPaths() {
 }
 
 // gatewayOps sends every client gateway op M1 registers: identify, heartbeat, focus,
-// typing.start and typing.stop on a connection of Alex, reauth and resume on further ones,
+// typing.start, typing.stop and notification.ack on a connection of Alex, reauth and resume on further ones,
 // stats.subscribe and stats.unsubscribe on a connection of the Owner (M6-15), and ack and
 // command.autocomplete_result on a connection of the agent Lotse.
 func (sc *Scenario) gatewayOps() {
@@ -88,6 +89,8 @@ func (sc *Scenario) gatewayOps() {
 		{"focus", map[string]any{"thread_ids": []string{thread}}},
 		{"typing.start", map[string]any{"thread_id": thread}},
 		{"typing.stop", map[string]any{"thread_id": thread}},
+		// A nid this connection was never offered changes nothing (13 4.7).
+		{"notification.ack", map[string]any{"nid": ids.New().String()}},
 	} {
 		if err := g.Send(f.op, f.d); err != nil {
 			sc.T.Errorf("send %s: %v", f.op, err)

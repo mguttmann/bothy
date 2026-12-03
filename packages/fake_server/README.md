@@ -109,7 +109,7 @@ M4-22 `rest/file_handlers.dart` serves the files of 12 over `FilesWorld` (`world
 `presigned`; presigned parts go to `PUT /objectstore/<file_id>/<n>` without `Authorization`,
 recorded in `server.objectStorePuts`), `uploadPart` with the length and `Content-Digest` checks
 and `part_conflict`, `getUpload` with the confirmed parts, `completeUpload` with the SHA-256
-check and the scan, `abortUpload`, `getFile`, `downloadFile` and `downloadThumbnail` with the
+check and the scan (the type is detected in the scan, as on the server), `abortUpload`, `getFile`, `downloadFile` and `downloadThumbnail` with the
 headers of 12 9.3 (`Repr-Digest`, one byte range), `createFileTicket` (a ticket download needs
 no DPoP and answers `404` for another file, variant or a revoked session),
 `getTranscript`, `requestTranscription` and `deleteFile`. `world.fileSettings` holds the
@@ -120,7 +120,10 @@ with `complete` and its thumbnails, and an attached file's event names the threa
 message, FIX-scan-state-stale), `scanResult` (`infected`: "blocked", `error`: "Check failed",
 both `409 file_blocked`), `wrongDigest` (a damaged
 `Repr-Digest`) and `transcriptionMode`. `world.addReadyFile` seeds a checked file,
-`world.setTranscript` reports a transcript, `world.limits` is what `getInstance` reports, and
+`world.setTranscript` reports a transcript, `world.cleanupUnattached` runs the cleanup row
+"Never attached" of 12 12 (a completed, unattached file that no draft of its uploader names in
+`file_ids` goes once the clock is `file.unattached_ttl` past its completion; tests move the clock
+first), `world.limits` is what `getInstance` reports, and
 `createMessage` attaches `attachment_file_ids` by the rules of 12 10 (`409 conflict` with
 `file_not_attachable`); a voice message answers `409 file_not_ready` with `Retry-After` or `409
 file_blocked` until its file is ready, as the server does (12 8.1). Other
@@ -179,7 +182,10 @@ preference with `muted_until` in the future is `mute`. `notify(messageId)` picks
 connections of the recipient's active devices (13 4.6). `world.notifications` records the hints,
 `world.notificationSkips` the refusals (`level`, `no_route`); `world.quietHours` lists the people
 inside quiet hours (no quiet hour rules), and `world.notifyOnMessages` makes `createMessage`
-decide for every new message (off by default). Simplified: no runs, no bundling, no pushes.
+decide for every new message (off by default). `world.requestHintAcks` marks the hints of
+`mention` and `dm` with `ack_requested` (13 4.7), and the gateway records every
+`notification.ack` in `world.hintAcks` (no reply). Simplified: no runs, no bundling, no pushes,
+so no fallback push either.
 
 The live statistics (M6-16): `stats.subscribe` and `stats.unsubscribe` on the gateway with the
 denials of 25 5.1 (`forbidden`, `not_found`, `feature_disabled` when
@@ -259,10 +265,16 @@ The fake copies rules of the server by hand. A rule with a scenario file in
   the event types of the rule (`events`) and the pointers into their envelopes
   (`event_fields`). A step without `observe` prepares the world and must answer `2xx`.
   Placeholders: `{alex}`, `{sam}`, `{space}`, `{channel}`, `{thread}` for the IDs of the world
-  (both people with `write` on one text channel and a thread of it) and `{uuid:<name>}` for a
-  UUID that is new in every run and the same for every use of the name.
+  (both people with `write` on one text channel and a thread of it; on the server also the
+  capability `upload`, which the fake does not check) and `{uuid:<name>}` for a UUID that is new
+  in every run and the same for every use of the name. `capture` of a step names members of its
+  answer (placeholder name to JSON Pointer) that later steps use as `{name}`, such as the file of
+  an upload or the ETag of a part; inside a JSON body a filled value is escaped as a string member.
+  `raw_body` sends a text as `application/octet-stream` with its `Content-Digest` (the part of an
+  upload). The world of both sides holds the scan of a completed upload: the server's has no
+  clamd, so the type stays `application/octet-stream` and the state `pending` until the scan.
 - `expect` of a step is what the real server showed: the status, the problem code with its
-  field errors, the picked members and the events of the rule's types the step appended, in
+  reason and its field errors, the picked members and the events of the rule's types the step appended, in
   order. `TestFakeConformance` of `services/server/test/fakeconformance` records it from the
   server of the tree and fails when the server answers differently
   ([README](../../services/server/test/fakeconformance/README.md)).
@@ -272,8 +284,11 @@ The fake copies rules of the server by hand. A rule with a scenario file in
 A new rule, or a rule of the fake that is changed: write the scenario file without `expect`,
 record it with `go test -tags contract_validate ./test/fakeconformance/ -update-conformance` in
 `services/server`, then
-make the fake pass. Held today: `read_state_advance` (`putReadState`, R-SY-13) and
-`thread_draft_put` (`putThreadDraft`). Every other rule below is a copy no test compares with
+make the fake pass. Held today: `read_state_advance` (`putReadState`, R-SY-13),
+`thread_draft_put` (`putThreadDraft`) and `file_upload_attach` (V3-90: `createUpload`,
+`uploadPart`, `completeUpload`, a draft with `file_ids`, `createMessage` with
+`attachment_file_ids` and its refusals `file_not_attachable`, `deleteFile` with `file_attached`,
+`getFile` of a deleted file). Every other rule below is a copy no test compares with
 the server; the form covers REST requests and durable events, not gateway frames.
 
 ## What the fake simplifies

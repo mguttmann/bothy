@@ -54,6 +54,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics/metricstest"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg"
 	"github.com/OWNER/bothy/services/server/internal/platform/pg/pgtest"
+	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 	syncpg "github.com/OWNER/bothy/services/server/internal/sync/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/sync/adapters/telemetry"
@@ -433,7 +434,8 @@ func (w *World) syncReads(so SyncOptions, pool *pg.Pool, uow *pg.UnitOfWork, az 
 		StatusLineMaxChars: 500, SummaryMaxChars: 2000,
 		ComponentDefaultTTL: 24 * time.Hour, ComponentMaxPerMessage: 25, ComponentCustomIDMaxChars: 100, ComponentFormMaxFields: 10,
 		MaxContentBytes: 4096, InvocationHoldMax: 2 * time.Minute, TranscriptHoldMax: 5 * time.Minute}, pool, uow, az,
-		wire.RunsDeps{Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts, Expiry: noExpiry{}}, w.Clock, log)
+		wire.RunsDeps{Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts, Expiry: noExpiry{},
+			Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: rec, Files: runstest.NoFiles{}, Transcripts: runstest.VoiceOff{}, Sessions: runstest.NoSessions{}, Costs: runstest.NoCosts{}}, w.Clock, log)
 	if err != nil {
 		w.t.Fatal(err)
 	}

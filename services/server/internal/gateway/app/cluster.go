@@ -163,7 +163,7 @@ func signalOf(ev eventlog.EphemeralEvent) (domain.Signal, bool) {
 			return domain.Signal{}, false
 		}
 		return domain.Signal{Kind: domain.SignalHint, RecipientID: ev.Audience, NotificationID: p.NID, HintKind: p.Kind, ThreadID: p.ThreadID,
-			MessageID: p.MessageID, TargetID: p.TargetID, Quiet: p.Quiet, Count: p.Count}, true
+			MessageID: p.MessageID, TargetID: p.TargetID, Quiet: p.Quiet, Count: p.Count, AckRequested: p.AckRequested}, true
 	}
 	return domain.Signal{}, false
 }
@@ -183,7 +183,7 @@ type agentPresenceBody struct {
 }
 
 // hintBody is NotificationCreatedPayload as M3-23 fills it (notify): the nid, the kind, the
-// pointers, the quiet flag and the count; absent members are omitted, never null (ADR 0053). It
+// pointers, the quiet flag, the count and the request for an acknowledgement; absent members are omitted, never null (ADR 0053). It
 // names exactly the members a signal carries, so the preview fields of the event never cross
 // nodes (signalOf).
 type hintBody struct {
@@ -194,6 +194,9 @@ type hintBody struct {
 	TargetID  ids.ID `json:"target_id,omitzero"`
 	Quiet     bool   `json:"quiet"`
 	Count     int64  `json:"count"`
+	// AckRequested is ack_requested (13 4.7): the hint has a fallback push, so the receiving
+	// connection may acknowledge it.
+	AckRequested bool `json:"ack_requested,omitempty"`
 }
 
 // hintPreviewBody holds the preview members of NotificationCreatedPayload (13 6.3 and 6.4), each
@@ -382,7 +385,7 @@ func (c *Cluster) applyHint(ctx context.Context, s domain.Signal) error {
 	}
 	ev.Payload = rebuiltHint{
 		hintBody: hintBody{NID: s.NotificationID, Kind: s.HintKind, ThreadID: s.ThreadID, MessageID: s.MessageID, TargetID: s.TargetID,
-			Quiet: s.Quiet, Count: s.Count},
+			Quiet: s.Quiet, Count: s.Count, AckRequested: s.AckRequested},
 		hintPreviewBody: c.hintPreview(ctx, s),
 	}
 	return c.hub.PublishEphemeral(ctx, ev)

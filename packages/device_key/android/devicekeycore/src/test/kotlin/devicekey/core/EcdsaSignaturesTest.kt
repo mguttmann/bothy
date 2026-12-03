@@ -2,14 +2,14 @@
 
 package devicekey.core
 
-import java.math.BigInteger
-import java.security.KeyPairGenerator
-import java.security.Signature
-import java.security.spec.ECGenParameterSpec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.math.BigInteger
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
 
 /** The DER to `R || S` conversion of RFC 7518 3.4 (brief M5-01, Design note 4). */
 class EcdsaSignaturesTest {

@@ -134,6 +134,11 @@ same limit after the visible ones) and
   at `sync.typing_ttl`, presence seeded from `ready`), raw to `onRunUpdated`, or as a
   `NotificationCreated` to the `notifications` stream (13 6.3, never stored). Ephemeral events
   inside a catch-up page run after the commit of the page.
+- A hint with `ack_requested` is acknowledged on receipt with `notification.ack {nid}` before the
+  app sees it, while the app can show it: the desktop (`keepConnectedInBackground`) always, a phone
+  only in the foreground, because a phone in the background shows no banner and the hint must
+  become its fallback push (13 4.7, `GatewayConnection.acknowledgeHint`,
+  `test/connection/hint_ack_test.dart`).
 - `resync_required` (any reason) keeps the connection: `getSnapshot`, then in one transaction
   `clearMirror` (outbox, drafts and share inbox stay) and the snapshot with its cursor and epoch;
   the threads in focus load their newest page and each forum its open posts, as on the first

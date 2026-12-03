@@ -26,7 +26,8 @@ final class TestSigner: ProofSigner {
 
 /// The fake server: records every request and answers with the handler's response, or waits
 /// until the task is cancelled when the handler returns nil (a server that never answers).
-final class StubTransport: HTTPTransport {
+/// `@unchecked Sendable`: `lock` guards `recorded`; the handler is a test's closure, set once.
+final class StubTransport: HTTPTransport, @unchecked Sendable {
     struct Reply {
         var status: Int
         var headers: [String: String] = [:]
@@ -73,7 +74,8 @@ final class StubTransport: HTTPTransport {
 }
 
 /// Keeps the continuations of hanging requests so they can be released at the end of a test.
-final class Hang {
+/// `@unchecked Sendable`: `lock` guards `parked`.
+final class Hang: @unchecked Sendable {
     private let lock = NSLock()
     private var parked: [CheckedContinuation<Void, Never>] = []
 
@@ -93,7 +95,8 @@ final class Hang {
 }
 
 /// A timer that ends only when the test fires it.
-final class ManualSleeper: Sleeper {
+/// `@unchecked Sendable`: `lock` guards `waiting`, `started` and `requested`.
+final class ManualSleeper: Sleeper, @unchecked Sendable {
     private let lock = NSLock()
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var started: [CheckedContinuation<Void, Never>] = []
@@ -136,7 +139,8 @@ final class ManualSleeper: Sleeper {
 }
 
 /// A clock that moves only when the test moves it.
-final class TestClock {
+/// `@unchecked Sendable`: `lock` guards `current`.
+final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
     private var current = Date(timeIntervalSince1970: 1_760_000_000)
 
@@ -191,6 +195,7 @@ struct World {
             state.writeSettings(instanceID: instanceID, previewMode: mode, fetchTimeoutMillis: 20_000)
         }
         if credentials {
+            // swiftlint:disable:next force_try - the in-memory secret store of the tests does not fail
             try! SharedKeychain(store: secrets).save(
                 PushCredentials(previewToken: previewToken, registrationID: "0192f4a0-7b1c-72f6-893c-a890548910a3", serverURL: server),
                 instanceID: instanceID)
@@ -209,7 +214,8 @@ struct World {
 }
 
 /// A `DiagnosticSink` that keeps the lines.
-final class RecordingDiagnostics: DiagnosticSink {
+/// `@unchecked Sendable`: `lock` guards `recorded`.
+final class RecordingDiagnostics: DiagnosticSink, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [String] = []
 
@@ -228,5 +234,6 @@ final class RecordingDiagnostics: DiagnosticSink {
 
 /// A JSON body.
 func json(_ object: [String: Any]) -> Data {
+    // swiftlint:disable:next force_try - the tests pass JSON dictionaries only
     try! JSONSerialization.data(withJSONObject: object)
 }

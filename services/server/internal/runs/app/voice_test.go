@@ -12,7 +12,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // postVoice accepts a voice message of Alex with its one attachment in the thread of the world that
@@ -68,7 +69,7 @@ func TestVoice_Routing(t *testing.T) {
 			w.modes.set(c.mode)
 			withVoiceInput(w, c.permitted, c.reported)
 			postVoice(t, w, files.PendingNone)
-			failedWith(t, w, string(domain.ReasonVoiceUnsupported))
+			failedWith(t, w, string(trigger.ReasonVoiceUnsupported))
 			if w.j.count("authz:agent.invoke:request") != 0 || len(w.audit.entries) != 0 || len(invocations(w)) != 0 {
 				t.Fatalf("a voice rejection authorized or audited: %v, audit %+v", w.j.whats(), w.audit.entries)
 			}
@@ -166,11 +167,11 @@ func TestVoice_HoldWindowAndRelease(t *testing.T) {
 		ev := postVoice(t, w, files.PendingFiles)
 		run := w.repo.runs[0]
 		w.files.setReason(ev.MessageID, files.PendingTranscript)
-		if err := release(w, run.ID, domain.ReleaseFinal); err != nil || len(invocations(w)) != 0 {
+		if err := release(w, run.ID, lifecycle.ReleaseFinal); err != nil || len(invocations(w)) != 0 {
 			t.Fatalf("final with a pending transcript: %v %d", err, len(invocations(w)))
 		}
 		w.files.setReason(ev.MessageID, files.PendingNone)
-		if err := release(w, run.ID, domain.ReleaseFinal); err != nil || len(invocations(w)) != 1 {
+		if err := release(w, run.ID, lifecycle.ReleaseFinal); err != nil || len(invocations(w)) != 1 {
 			t.Fatalf("final: %v %d", err, len(invocations(w)))
 		}
 	})

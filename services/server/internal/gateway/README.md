@@ -6,7 +6,8 @@ the ephemeral publisher built (M1-66); agent consumers with the op `ack` built (
 autocomplete requests and the op `command.autocomplete_result` built (M2-17); frame
 conformance, gate G9, built (M1-67); several api nodes (signals on the channel `ephemeral`,
 `4017` and `4015` across nodes, the shared presence `gateway_presence`) built (M7-17); the ops
-`stats.subscribe` and `stats.unsubscribe` with the direct delivery of `stats.live` built (M6-15).
+`stats.subscribe` and `stats.unsubscribe` with the direct delivery of `stats.live` built (M6-15);
+the op `notification.ack` and the presence flush on a new connection built (V3-NOTIFY-FALLBACK).
 Normative are [docs/spec/04-sync-protocol.md](../../../../docs/spec/04-sync-protocol.md) section 6
 and [docs/spec/02-architecture.md](../../../../docs/spec/02-architecture.md); on any difference the
 chapters win. Rulings: [DECISIONS.md](../../../../docs/DECISIONS.md) M1-64, M1-65, M1-66 and M1-67.
@@ -236,6 +237,14 @@ D-M2-20-9. Tests: `app/heartbeat_agent_test.go`.
   skips them and the presence view and `gateway_presence` leave them out (13 4.4); a thread in
   both lists counts as in `thread_ids`, and both lists together count against
   `sync.max_focused_threads`.
+- `notification.ack {nid}` (V3-NOTIFY-FALLBACK, 13 4.7; registered by module `notify`, the handler
+  is `app/notificationack.go`): `gateway.connect` again from the authorizer's cache, consuming
+  nothing of `rl.gateway_connect`; then only a `nid` the hub offered to this connection as a
+  `notification.created` with `ack_requested` and that is not acknowledged yet counts
+  (`Connection.expectAck` and `takeAck`, a bounded set per connection, oldest out first), and the
+  port `HintAcknowledger` (`notify`'s `Push.Acknowledge`) records it. No reply; a failed record
+  answers `error` with its code and keeps the connection. A hint signal from another node carries
+  `ack_requested` as an optional member, so the receiving node offers it the same way.
 - `typing.start {thread_id}` and `typing.stop {thread_id}`: `rl.typing` keyed by the connection,
   then `typing.start` on the thread (people with `write` only; read-only channels deny everyone);
   a denial answers `error` with the code of the decision (`not_found`, `forbidden`,
@@ -310,14 +319,14 @@ coalescer `app.Coalescer` (`app/runpatches.go`), which `internal/wire` binds wit
 
 ### Op `run.update`
 
-The handler is `app/runupdate.go` over `Deps.Runs` (the `runs` use case `runs.Runs.Patch`, the
+The handler is `app/runupdate.go` over `Deps.Runs` (the `runs` use case `runs.Lifecycle.Patch`, the
 same as REST `patchRun`):
 
 1. `rl.agent_runtime` keyed by the agent before anything else; exhausted answers
    `error {op: "run.update", code: "rate_limited", detail: "retry_after=<seconds>", ref}`.
 2. The body `GatewayRunUpdate` is decoded strictly (`4002` on a malformed `d`); the values of the
    ops stay raw JSON (D-M2-10-17).
-3. `runs.Runs.Patch` with the actor of the connection authorizes `run.update` (agent-self, denials
+3. `runs.Lifecycle.Patch` with the actor of the connection authorizes `run.update` (agent-self, denials
    audited by authz) and applies the patch.
 
 A success sends no frame (asyncapi defines no reply; the adapter's next base is
@@ -389,8 +398,9 @@ docs/spec/02-architecture.md 11.6 and 16, docs/decisions.d/M7-17.md.
   ones; all its rows when the node row was missing (first flush, a crash of the database) and
   every `app.FullFlushEvery` flushes; the node rows older than `cluster.presence_ttl` go with the
   rows of their nodes (AUD-Q12). It flushes once more
-  when a connection ends (`Hub.OnConnectionGone`, at most once per `KickGap`, a quarter of the
-  interval; AUD-Q01/4) and deletes the node's rows
+  when a connection ends (`Hub.OnConnectionGone`; AUD-Q01/4) or a person's connection goes live
+  (`Hub.OnConnectionLive`; V3-NOTIFY-FALLBACK), at most once per `KickGap`, a quarter of the
+  interval, and deletes the node's rows
   in its stop step; a failed write is logged and counted
   (`bothy.gateway.presence.write_failures`). `adapters/postgres` holds the store, the
   table-backed `presence.View` (`PresenceView`, the newest fresh row per device) and the
@@ -433,7 +443,8 @@ Enabled (section `gateway_ops` of `api/operations.yaml`): `identify`, `resume`, 
 it, the handler is `app/ack.go`, M2-07); `command.autocomplete_result` with
 `command.autocomplete.respond` (module `runs` registers it, the handler is `app/autocomplete.go`,
 M2-17); `run.update` with `run.update` (the handler is `app/runupdate.go` over the `runs` use
-case, M2-10); `stats.subscribe` and `stats.unsubscribe` with `stats.read` (module `stats`
+case, M2-10); `notification.ack` with `gateway.connect` (module `notify` registers it, the handler
+is `app/notificationack.go`, V3-NOTIFY-FALLBACK); `stats.subscribe` and `stats.unsubscribe` with `stats.read` (module `stats`
 registers them, the handlers are `app/statsops.go`, M6-15). Every other client op of the channel
 is unknown (`4001`) until its ticket enables it.
 

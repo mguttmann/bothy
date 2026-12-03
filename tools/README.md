@@ -9,12 +9,12 @@ versions run as in CI. Setup once per clone: `make bootstrap`.
 | `pyproject.toml`, `uv.lock`, `.python-version` | pinned Python toolchain (ruff, mypy, bandit, pytest, pre-commit, MkDocs, zizmor, check-jsonschema) | `bootstrap` | |
 | `node/` | pinned Node tools (mermaid-cli, Redocly CLI, SonarScanner); install scripts of npm packages are disabled | `bootstrap` | |
 | `bin/fetch_tools.py`, `bin/tools.lock.json` | download release binaries (actionlint, amtool, gitleaks, go-arch-lint, golangci-lint, gotestsum, loki, lychee, osv-scanner, otelcol-contrib, promtool, shellcheck, sloth, sqlc, tempo, tofu, trivy) with a sha256 pin; the asset as a binary, tar.gz, tar.xz or zip | `bootstrap`, `tools-lock` | `bin/tests/` |
-| `ci/check_runners.py` | workflow rules: GitHub-hosted runners, triggers, SHA pinning, timeouts, permissions (no `actions: write`), environments without case and only literal | `runners-check` | `ci/tests/` |
+| `ci/check_runners.py` | workflow rules: GitHub-hosted runners, triggers, SHA pinning (also in the composite actions of `.github/actions`), timeouts, permissions (no `actions: write`), environments without case and only literal | `runners-check` | `ci/tests/` |
 | `ci/tests/test_codeql_workflow.py` | CodeQL guard: the matrix of `.github/workflows/codeql.yml` covers every language that CodeQL supports and that the workflows, `tools/pyproject.toml`, the component manifests (the same manifests as the component discovery of the Makefile) or the native sources of the apps and plugins show, but the named exceptions that need a build of the apps (Swift, Kotlin), which the header of the workflow names; Go with a manual build per module, C and C++ without a build; workflow, job and steps only with options from closed lists; step "Trial run" in `docs/quality/public-switch.md` names every check | `test` | |
-| `ci/ci_ok.py` | the last jobs `ci-ok` of `ci.yml` and `build-verify-ok` of `build-verify.yml`: check the results of their `needs` against the plan of the run | CI jobs `ci-ok` and `build-verify-ok` | `ci/tests/test_ci_ok.py` |
+| `ci/ci_ok.py` | the last job `ci-ok` of `ci.yml` (also when `build-verify.yml` calls it): check the results of its `needs` against the plan of the run | CI job `ci-ok` | `ci/tests/test_ci_ok.py` |
 | `ci/go_shards.py`, `ci/go_test_timings.json` | the Go test shards: assign every package of every Go module to exactly one shard by measured duration, merge the shards' coverage profiles after checking that every package ran once, refresh the durations from `go test` logs | `test GO_TEST_SHARD=I/N`, CI jobs `test (server, shard I of N)` and `test (server coverage)` | `ci/tests/test_go_shards.py` |
 | `ci/native_assets.py` | the SQLite libraries of the `sqlite3` build hook: fetches the pinned libraries of the locked package through `fetch_tools.download`, checks their SHA-256 and puts them into the hook's cache before Flutter runs, so the hook downloads nothing (RED-RUNS-2026-12-01/7) | `bootstrap-ci`, `ci/apps_platform.py`, the build steps of `e2e-desktop.yml` and `e2e-mobile.yml` | `ci/tests/test_native_assets.py` |
-| `ci/build_base.py` | base of the change plan of a build branch: the merge base with `build-base/<ticket>` when that ref was pushed, else with `origin/main` | CI job `plan` of `build-verify.yml` | `ci/tests/test_build_base.py` |
+| `ci/build_base.py` | base of the change plan of a build branch: the merge base with `build-base/<ticket>` when that ref was pushed, else with `origin/main` | CI job `plan` of `ci.yml` when `build-verify.yml` calls it | `ci/tests/test_build_base.py` |
 | `ci/components.py` | component map: path filters in CI, resolution of release tags; `pins` checks the server version that the product bundle pins | `release-pins` (otherwise CI) | `ci/tests/` |
 | `ci/product_release.py` | release build of the product: bundle and `install.sh` (docs/spec/18-release.md 2.1) | `release-build` | `ci/tests/test_release_build_bothy.py` |
 | `ci/install_options_check.py` | options of the portability test, the documented install command (brief M7-29) and the release status of README and docs index (DOCS-README-HONEST) | `install-options` | `ci/tests/test_install_options_check.py` |
@@ -24,12 +24,14 @@ versions run as in CI. Setup once per clone: `make bootstrap`.
 | `ci/license_check.py` | license text and SPDX headers | `licenses` | `ci/tests/` |
 | `ci/dep_licenses.py` | licenses of the dependencies of shipped components: OSV-Scanner's JSON report, failing only for license violations, never for an advisory (PL/32) | `licenses` | `ci/tests/test_dep_licenses.py` |
 | `ci/advisories.py` | advisory gate: in a pull request only what it adds or changes (PL/25), for the Gradle lock files also the full scan | `osv` | `ci/tests/test_advisories.py`, `ci/tests/test_lock_file_gates.py` |
+| `ci/discontinued.py` | lock entries that pub.dev marks discontinued or npm deprecated, with the allow list `quality/discontinued-allowed.txt`; needs the network, daily in `advisories.yml` (#752) | `discontinued` | `ci/tests/test_discontinued.py` |
 | `ci/gradle_locks.py` | which packages of a Gradle lock file ship (release runtime classpath, desugaring library); read by `ci/advisories.py` and `ci/dep_licenses.py` | `osv`, `licenses` | `ci/tests/test_gradle_lock_scope.py` |
 | `ci/shell_scripts.py` | the tracked shell scripts, by suffix or first line, and ShellCheck over all of them | `lint` | `ci/tests/test_lint_scope.py` |
 | `ci/labels.py` | check labels and create them on GitHub | `labels-check`, `labels-sync` | `ci/tests/` |
 | `ci/tracked_tree.py` | copy tracked and non-ignored files into a folder, so that scanners that walk folders see only the repository | `trivy`, test `ci/tests/test_gitleaks_rules.py` | `ci/tests/` |
 | `ci/migrations_lint.py` | migration rules of the Go modules (ADR 0007, chapter 14): consecutive numbers, checksum file `migrations.sha256`, `STORED`, `NO TRANSACTION`; `lock` only adds new checksums | `migrations-lint`, `migrations-lock` | `ci/tests/` |
 | `lint/suppression_reasons.py` | every Python `# noqa` and Dart `// ignore` names its rule and a reason, as nolintlint asks of Go ([README](lint/README.md)) | `lint` | `lint/tests/` |
+| `lint/native_lint.py` | plan row V3-81: the pinned ktlint and SwiftLint over the hand-written Kotlin and Swift of the Dart packages, rules in `.editorconfig` and `.swiftlint.yml` ([README](lint/README.md)) | `lint` | `lint/tests/` |
 | `lint/sql_visibility.py`, `lint/sql_visibility.yaml` | AZ-P12: every reading sqlc query on a content table carries the visibility predicate `channel_id = ANY(...)` or `space_id = ANY(...)` or stands on the reviewed exception list ([README](lint/README.md)) | `sql-visibility` | `lint/tests/` |
 | `ci/codegen_check.py` | run the generator and report drift of generated code through snapshots before and after the run | `codegen-check` | `ci/tests/` |
 | `ci/computer_fixture.py` | fixture window of the computer helper probe: a Tk window of a known color with an entry, logs clicks, keys and text (CU-02) | `host-platform.yml` jobs `helper-macos`, `helper-windows` and their native jobs | `ci/tests/` |
@@ -79,16 +81,20 @@ versions run as in CI. Setup once per clone: `make bootstrap`.
 | `ci/android_sdk.py` | install the emulator packages of an Android CI job with retries | CI jobs `apps-android-*`, workflow `e2e-mobile.yml` | `ci/tests/` |
 | `ci/apps_platform.py` | platform tests of the apps and packages | `apps-platform` | `ci/tests/` |
 | `ci/check_extension_links.py` | the app extensions of the Apple builds link no Flutter framework | `apps-platform` | `ci/tests/` |
+| `ci/check_min_os.py` | no Mach-O file of a built Apple app asks for a newer system than the deployment target, and the executable is built for exactly that (V3-86) | `apps-platform` | `ci/tests/` |
 | `ci/dart_sdk_denylist.py` | no Dart package depends on an OpenTelemetry or analytics SDK | `licenses` | `ci/tests/` |
 | `ci/desktop_e2e_agent.py` | the scripted agents of the desktop end to end test (Fake-Agent of the Python SDK) | desktop end to end tests | `ci/tests/` |
 | `ci/dockerfile_pins.py` | every base image of a tracked Dockerfile is pinned by digest | `lint` | `ci/tests/` |
 | `ci/fragments.py` | changelog and ruling fragments: one file per ticket, their form, the merge at release | `fragments-check`, MkDocs | `ci/tests/` |
 | `ci/info_plist_strings.py` | the localized permission texts of the iOS app from the ARB files | `codegen-check` | `ci/tests/` |
+| `ci/ios_runtime.py` | installs the iOS simulator runtime of the deployment target from Apple's index and creates its named device (V3-86) | CI job `apps-ios-minimum` | `ci/tests/` |
+| `ci/ios_simulator.sh` | prints the UDID of the named iOS simulator the iOS scripts run on (V3-86) | the iOS scripts of `apps/client/tool` and `packages/device_key` | `ci/tests/` |
 | `ci/l10n_check.py` | `flutter gen-l10n` in a temporary copy of a Dart member | `codegen-check` | `ci/tests/` |
 | `ci/lcov_filter.py` | drop the records of generated Dart files from an lcov report | `test`, `coverage` | `ci/tests/` |
 | `ci/merge_queue.py` | the merge queue of `main`: repository ruleset and the variable that switches the CI stages | by hand (maintainers) | `ci/tests/` |
 | `ci/plugin_release.py` | release ZIP of the Grafana panel plugin | `make -C plugins/grafana-bothy-live` | `ci/tests/` |
-| `ci/pr_mode.py` | whether a `ci.yml` run gets the checks that need repository secrets | CI job of `ci.yml` | `ci/tests/` |
+| `ci/pr_mode.py` | whether a `ci.yml` run gets the checks that need repository secrets (not a fork, a dependency bot or a build branch) | CI job of `ci.yml` | `ci/tests/` |
+| `ci/workflow_steps.py` | the steps a workflow job runs, with its local composite actions (`.github/actions/<name>`) expanded and their `inputs.<x> == 'true'` conditions applied | the guard tests of the workflows | `ci/tests/test_workflow_steps.py` |
 | `ci/release_chain.py` | supply-chain steps of a component release: join, SBOM, sign, verify, tag | workflow `release.yml` | `ci/tests/` |
 | `ci/compose_images.py` | the third-party images of the Compose files at their default versions, for the daily image scan | workflow `images.yml` | `ci/tests/test_compose_images.py` |
 | `ci/release_prep.py` | release preparation of one component | `release-prep` | `ci/tests/` |

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // WakeConfig holds the configuration of the wake-ups (09 21, stage AR), bound in internal/wire
@@ -34,9 +34,9 @@ type WakeConfig struct {
 // WakeRow is one row of run_wakes (03 4.8). Zero values are NULL, except the text columns.
 type WakeRow struct {
 	ID, AgentID, ThreadID, SourceRunID, TriggeredBy ids.ID
-	Kind                                            domain.WakeKind
-	Reason                                          domain.WakeReason
-	State                                           domain.WakeState
+	Kind                                            wake.Kind
+	Reason                                          wake.Reason
+	State                                           wake.State
 	// StateReason is "" for NULL.
 	StateReason string
 	// Condition is the stored run_wake_condition.v1.
@@ -56,9 +56,9 @@ type WakeRow struct {
 // deferred request that the checks refused) with version 1.
 type NewWake struct {
 	ID, AgentID, ThreadID, SourceRunID, TriggeredBy ids.ID
-	Kind                                            domain.WakeKind
-	Reason                                          domain.WakeReason
-	State                                           domain.WakeState
+	Kind                                            wake.Kind
+	Reason                                          wake.Reason
+	State                                           wake.State
 	StateReason                                     string
 	Condition                                       []byte
 	Label                                           string
@@ -72,7 +72,7 @@ type NewWake struct {
 type WakeWrite struct {
 	ID      ids.ID
 	Version int64
-	State   domain.WakeState
+	State   wake.State
 	// StateReason is stored as given ("" stores NULL).
 	StateReason string
 	// At is ended_at for an end state; a pending state stores NULL.
@@ -107,7 +107,7 @@ type WakeRepository interface {
 	// WakeByOutage locks the wake-up of the source run's outage; found is false for none.
 	WakeByOutage(ctx context.Context, sourceRunID ids.ID, outage int) (row WakeRow, found bool, err error)
 	// WakeBySourceReason locks the wake-up of run.wake.recover of the source run and reason.
-	WakeBySourceReason(ctx context.Context, sourceRunID ids.ID, reason domain.WakeReason) (row WakeRow, found bool, err error)
+	WakeBySourceReason(ctx context.Context, sourceRunID ids.ID, reason wake.Reason) (row WakeRow, found bool, err error)
 	// PendingUsageWakeOfRun locks the pending usage_limit wake-up of an outage of the source run
 	// (run.wake.create); found is false for none.
 	PendingUsageWakeOfRun(ctx context.Context, sourceRunID ids.ID) (row WakeRow, found bool, err error)
@@ -133,12 +133,12 @@ type WakeRepository interface {
 	// run, the oldest not_before first (the reconciliation of runs.stall_check).
 	DueAtWakes(ctx context.Context, now time.Time, limit int) ([]ids.ID, error)
 	// PendingWakeCounts counts the pending wake-ups by kind for the gauge bothy.run.wake.pending.
-	PendingWakeCounts(ctx context.Context) (map[domain.WakeKind]int64, error)
+	PendingWakeCounts(ctx context.Context) (map[wake.Kind]int64, error)
 	// LockAutonomy reads the counts of the thread and person with the row lock; found is false
 	// for none.
-	LockAutonomy(ctx context.Context, threadID, personID ids.ID) (a domain.Autonomy, found bool, err error)
+	LockAutonomy(ctx context.Context, threadID, personID ids.ID) (a wake.Autonomy, found bool, err error)
 	// SaveAutonomy inserts or replaces the counts of the thread and person.
-	SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a domain.Autonomy, at time.Time) error
+	SaveAutonomy(ctx context.Context, threadID, personID ids.ID, a wake.Autonomy, at time.Time) error
 	// ResetAutonomy sets both counts of the thread and person to 0 and clears ended_reason; a
 	// missing row stays missing.
 	ResetAutonomy(ctx context.Context, threadID, personID ids.ID, at time.Time) error
@@ -167,7 +167,7 @@ type Owners interface {
 // WakeMetrics records the signals of wake-ups (signals.md 4.3, 17 section 3): every end by state
 // and reason, and every cap a chain reached. nil records nothing.
 type WakeMetrics interface {
-	WakeEnded(ctx context.Context, state domain.WakeState, reason domain.WakeReason)
+	WakeEnded(ctx context.Context, state wake.State, reason wake.Reason)
 	AutonomyCapReached(ctx context.Context, code string)
 }
 
@@ -175,7 +175,7 @@ type WakeMetrics interface {
 type noWakeMetrics struct{}
 
 // WakeEnded implements WakeMetrics without effect.
-func (noWakeMetrics) WakeEnded(context.Context, domain.WakeState, domain.WakeReason) {}
+func (noWakeMetrics) WakeEnded(context.Context, wake.State, wake.Reason) {}
 
 // AutonomyCapReached implements WakeMetrics without effect.
 func (noWakeMetrics) AutonomyCapReached(context.Context, string) {}

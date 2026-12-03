@@ -10,7 +10,7 @@ workflow with this action has a successful run on the head of main.
 
 The step is a gate of the merge, not of the run (AUD-CG1/3): the jobs of the same run that call
 `./gradlew` do not wait for it, and a pull request runs its own build scripts in them anyway.
-The job `security` of build-verify.yml carries the same step, and the one job that runs a
+build-verify.yml runs the same job by calling ci.yml (V3-82), and the one job that runs a
 wrapper with a signing key, in release.yml, waits for the gate stage with the step.
 """
 
@@ -28,7 +28,7 @@ WORKFLOWS = REPO / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "ci.yml"
 ACTION = "gradle/actions/wrapper-validation@"
 # The job with the supply chain gates of each workflow that runs every gate.
-SECURITY_JOBS = {"ci.yml": "gates-security", "build-verify.yml": "security"}
+SECURITY_JOBS = {"ci.yml": "gates-security"}
 
 
 def _tracked_wrappers() -> list[str]:

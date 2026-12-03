@@ -34,6 +34,7 @@ final class BuildBranding {
     this.crashEnvironment = 'production',
     this.associatedDomain = '',
     this.updateUrl = '',
+    this.buildCommit = '',
     String? applicationId,
   }) : applicationId = applicationId ?? bundleId;
 
@@ -63,6 +64,7 @@ final class BuildBranding {
     ),
     associatedDomain: String.fromEnvironment('BRANDING_ASSOCIATED_DOMAIN'),
     updateUrl: String.fromEnvironment('BRANDING_UPDATE_URL'),
+    buildCommit: String.fromEnvironment('BRANDING_BUILD_COMMIT'),
     applicationId: String.fromEnvironment(
       'BRANDING_APPLICATION_ID',
       defaultValue: 'com.example.chat',
@@ -108,6 +110,26 @@ final class BuildBranding {
   /// the appcast's archives on macOS and `stable.appinstaller` on Windows, written by the
   /// release steps from `distribution.yaml` (brief M7-13; see `UpdatePath`).
   final String updateUrl;
+
+  /// The commit the build was made from (the define `BRANDING_BUILD_COMMIT` that
+  /// `tool/branding_defines.dart` writes), or "" for a build without it (V3-88, #1685).
+  final String buildCommit;
+
+  /// The version with the build state: [appVersion], and with a [buildCommit] its first twelve
+  /// characters as SemVer build metadata (`0.4.0+0123456789ab`). About, the device entry
+  /// (`app_version`) and the `User-Agent` show it; the version gate of E1 compares [appVersion]
+  /// alone (SemVer ignores build metadata anyway).
+  String get buildVersion => switch (buildCommit) {
+    '' => appVersion,
+    final c when c.length > 12 => '$appVersion+${c.substring(0, 12)}',
+    final c => '$appVersion+$c',
+  };
+
+  /// The `User-Agent` of the app's API requests on [platform] (06 section 2 "Client
+  /// identifier": `<app>/<version> (<platform>)`): [appName] with its spaces as hyphens (a
+  /// product token has none) and [buildVersion].
+  String userAgent(String platform) =>
+      '${appName.replaceAll(' ', '-')}/$buildVersion ($platform)';
 
   /// Whether the build names a crash report target (15 16): only then Settings offers
   /// `privacy.crash_reports` and the crash path can start (briefs M4-25 Design note 4, M4-31).

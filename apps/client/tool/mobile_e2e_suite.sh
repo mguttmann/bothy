@@ -219,7 +219,10 @@ android)
     echo "mobile-e2e: $serial is not a device in state 'device' (adb devices)" >&2
     exit 2
   fi
-  app_id=$(sed -n 's/^applicationId=//p' android/branding.properties)
+  # The branding of the build: the generated file of tool/branding_defines.dart, else the default.
+  props=build/branding/android/branding.properties
+  [ -f "$props" ] || props=android/branding.properties
+  app_id=$(sed -n 's/^applicationId=//p' "$props")
   name=$(basename "$sample")
   # set +e: under errexit the first failing step (the app is gone already) would end the trap,
   # skip the steps after it and turn the result of the suites into 1.

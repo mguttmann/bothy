@@ -31,7 +31,7 @@ type CommandExec interface {
 	// and appends no durable event. It answers an empty list at once when the owner has no live
 	// gateway connection in this process, when an app owner is not active, and for an agent owner
 	// in a forum channel without thread_id after the check (R-AZ-26); an app with an interaction
-	// address is asked there with the deadline of M2-25 design note 10. Errors: 400 validation_failed for an option
+	// address is asked there with the deadline of M2-25. Errors: 400 validation_failed for an option
 	// without autocomplete or a payload that does not fit sync.event_payload_max_bytes, 403
 	// agent_invocation_denied with the reason of the refusal, 403 channel_read_only in a read-only
 	// or archived channel, 404 for an unknown, invisible or not covered command, an unknown thread

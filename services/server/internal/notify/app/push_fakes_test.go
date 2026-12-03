@@ -672,11 +672,21 @@ type fakeScheduler struct {
 	syncs    map[ids.ID]time.Time
 	syncArg  map[ids.ID]int64
 	holds    map[ids.ID]time.Time
+	// fallbacks are the inserted notify.fallback_push jobs with their time, unique per hint and
+	// recipient; acks the pending markers notify.hint_ack by hint and recipient with their end.
+	fallbacks []scheduledFallback
+	acks      map[[2]ids.ID]time.Time
+}
+
+// scheduledFallback is one notify.fallback_push with its time.
+type scheduledFallback struct {
+	job app.FallbackJob
+	at  time.Time
 }
 
 func newFakeScheduler() *fakeScheduler {
 	return &fakeScheduler{windows: map[[2]ids.ID]time.Time{}, flushes: map[string]time.Time{}, syncs: map[ids.ID]time.Time{},
-		syncArg: map[ids.ID]int64{}, holds: map[ids.ID]time.Time{}}
+		syncArg: map[ids.ID]int64{}, holds: map[ids.ID]time.Time{}, acks: map[[2]ids.ID]time.Time{}}
 }
 
 func flushKey(u, t ids.ID, end time.Time) string {
@@ -767,6 +777,43 @@ func (s *fakeScheduler) Hold(_ context.Context, u ids.ID, at time.Time) error {
 		s.holds[u] = at
 	}
 	return nil
+}
+
+func (s *fakeScheduler) Fallback(ctx context.Context, job app.FallbackJob, at time.Time) error {
+	if !inTx(ctx) {
+		return errs.New(errs.CodeInternalError, "insert outside a unit of work")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.fallbacks {
+		if f.job.NotificationID == job.NotificationID && f.job.RecipientID == job.RecipientID {
+			return nil
+		}
+	}
+	s.fallbacks = append(s.fallbacks, scheduledFallback{job: job, at: at})
+	return nil
+}
+
+func (s *fakeScheduler) Acknowledge(ctx context.Context, nid, user ids.ID, until time.Time) error {
+	if !inTx(ctx) {
+		return errs.New(errs.CodeInternalError, "insert outside a unit of work")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.acks[[2]ids.ID{nid, user}]; !ok {
+		s.acks[[2]ids.ID{nid, user}] = until
+	}
+	return nil
+}
+
+func (s *fakeScheduler) Acknowledged(ctx context.Context, nid, user ids.ID) (bool, error) {
+	if !inTx(ctx) {
+		return false, errs.New(errs.CodeInternalError, "read outside a unit of work")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.acks[[2]ids.ID{nid, user}]
+	return ok, nil
 }
 
 // fakeRegStore is the registration store in memory.

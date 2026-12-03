@@ -154,10 +154,15 @@ LOCK_NAMES := uv.lock package-lock.json pnpm-lock.yaml pubspec.lock go.mod
 # buildscript-gradle.lockfile). They also list what only the build and its tests resolve, so
 # `osv` and `licenses` read them through tools/ci/advisories.py and tools/ci/dep_licenses.py,
 # which judge the packages that ship (tools/ci/gradle_locks.py).
-# tools/ci/tests/test_lock_file_gates.py holds every tracked lock file to one of the two lists.
+# tools/ci/tests/test_lock_file_gates.py holds every tracked lock file to one of the lists (with
+# SWIFT_LOCKS below).
 GRADLE_LOCKS := '*.lockfile'
 # Those of the Dart members (the Android builds of the apps and plugins), for `licenses`.
 DART_GRADLE_LOCKS := 'apps/*.lockfile' 'packages/*.lockfile'
+# The Swift package locks of the Apple apps (plan row V3-84): `osv` reads them with the other
+# lock files; `licenses` does not, because deps.dev has no license data for Swift packages
+# (docs/decisions.d/V3-NATIVE-LOCKS.md).
+SWIFT_LOCKS := '*/Package.resolved'
 PRODUCT_SOURCES := $(shell git ls-files -- 'services/*.go' 'apps/*.dart' 'packages/*.dart' 'sdk/*.py' 'sdk/*.ts' 'plugins/*.py' 'plugins/*.ts' 2>/dev/null | head -n 1)
 # Go modules with performance targets (docs/spec/02-architecture.md "Performance targets", R-AR-20);
 # the host service has none (docs/spec/24-terminal.md), so `make perf` skips it
@@ -180,7 +185,7 @@ TOOLS_SOURCE_TESTS := ci/tests/test_product_name_places.py docs/tests/test_confi
   ci/tests/test_integration_tests_run.py
 
 .PHONY: help bootstrap bootstrap-ci check gates fmt fmt-check lint typecheck test coverage \
-        sonar sonar-scan sonar-up sonar-down sonar-config sonar-config-check sonar-main-branch sonar-visibility sonar-new-code semgrep trivy osv gitleaks \
+        sonar sonar-scan sonar-up sonar-down sonar-config sonar-config-check sonar-main-branch sonar-visibility sonar-new-code semgrep trivy osv discontinued gitleaks \
         gitleaks-staged denylist denylist-history licenses docs adr-index config-reference config-doc-check app-config event-catalog contract-documents apple-strings catalog catalog-check linkcheck \
         trivy-image portability portability-trial load-capacity console-e2e console-web-test alert-e2e adapters-e2e computer-e2e runner-real-cli linkcheck-external diagrams tokens api-lint api-checks api-breaking api-tables api-clients \
         runners-check release-pins install-options tofu-check tofu-vm-test templates-check commitlint fragments-check changelog-preview \
@@ -286,8 +291,8 @@ lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint,
 	@# Every tracked shell script, by its name (*.sh) or its first line (tools/ci/shell_scripts.py);
 	@# each file's shebang selects the dialect.
 	sc=$(call tool,shellcheck) || exit 1; $(UVRUN) python tools/ci/shell_scripts.py --shellcheck "$$sc"
-	@if [ -n "$${GH_TOKEN:-}" ]; then $(UVRUN) zizmor --min-severity low .github/workflows; \
-	else echo "  zizmor: offline (set GH_TOKEN for the online audits)"; $(UVRUN) zizmor --offline --min-severity low .github/workflows; fi
+	@if [ -n "$${GH_TOKEN:-}" ]; then $(UVRUN) zizmor --min-severity low .github/workflows .github/actions; \
+	else echo "  zizmor: offline (set GH_TOKEN for the online audits)"; $(UVRUN) zizmor --offline --min-severity low .github/workflows .github/actions; fi
 	@# Pins are looked up in the repository root: the lookup command uses paths relative to it.
 	@if [ -z "$(GO_ON)" ]; then $(call skip,go-lint,no Go module selected); \
 	else gl=$(call tool,golangci-lint) || exit 1; \
@@ -299,6 +304,10 @@ lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint,
 	@if [ -z "$(DART_ON)" ]; then $(call skip,dart-lint,no Dart package selected); \
 	else $(FLUTTER) pub get --enforce-lockfile && $(FLUTTER) analyze --fatal-infos || exit 1; \
 	  for p in $(DART_PKGS); do if grep -q '^ *custom_lint:' $$p/pubspec.yaml; then (cd $$p && dart run custom_lint) || exit 1; fi; done; fi
+	@# The hand-written Kotlin and Swift of the Dart packages: pinned ktlint (needs a JDK 17) and
+	@# SwiftLint, rules in .editorconfig and .swiftlint.yml (plan row V3-81).
+	@if [ -z "$(DART_ON)" ]; then $(call skip,native-lint,no Dart package selected); \
+	else $(UVRUN) python tools/lint/native_lint.py $(DART_PKGS); fi
 	@# bandit skips the project's virtual environment, generated code (docs/DECISIONS.md M2-23/7)
 	@# and the tests of examples (docs/decisions.d/M2-37.md).
 	@if [ -z "$(PY_ON)" ]; then $(call skip,py-lint,no Python project selected); \
@@ -851,7 +860,7 @@ osv: ## Known vulnerabilities: every lock file (OSV-Scanner), Go call graphs (go
 	@# do not fail (tools/ci/advisories.py); without it the full scan, as on main and daily.
 	@# The Gradle lock files go through tools/ci/advisories.py in the full scan too: it fails for
 	@# the vulnerable packages that ship and counts the others (tools/ci/gradle_locks.py).
-	@locks=$$(git ls-files -- $(foreach n,$(LOCK_NAMES),'*$(n)')) || exit 1; \
+	@locks=$$(git ls-files -- $(foreach n,$(LOCK_NAMES),'*$(n)') $(SWIFT_LOCKS)) || exit 1; \
 	gradle=$$(git ls-files -- $(GRADLE_LOCKS)) || exit 1; \
 	if [ -n "$${OSV_BASE:-}" ]; then osv=$(call tool,osv-scanner) || exit 1; args=(); \
 	  for l in $$locks $$gradle; do args+=(--lock "$$l"); done; \
@@ -866,6 +875,12 @@ osv: ## Known vulnerabilities: every lock file (OSV-Scanner), Go call graphs (go
 	  $(UVRUN) python tools/ci/advisories.py --osv-scanner "$$osv" "$${args[@]}" || exit 1; fi
 	@if [ -n "$${OSV_BASE:-}" ]; then :; elif [ -z "$(GO_ON)" ]; then $(call skip,govulncheck,no Go module selected); \
 	else for m in $(GO_MODS); do (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...) || exit 1; done; fi
+
+discontinued: ## Abandoned packages: lock entries pub.dev marks discontinued or npm deprecated (needs the network; daily in advisories.yml)
+	@# Not part of `make check`: it asks pub.dev and the npm registry about every package of the
+	@# tracked pubspec.lock and package-lock.json files (tools/ci/discontinued.py, issue #752).
+	@# quality/discontinued-allowed.txt names the ones that stay, each with its reason.
+	$(UVRUN) python tools/ci/discontinued.py
 
 licenses: ## License gate: LICENSE text, SPDX headers, dependency licenses of shipped components
 	$(UVRUN) python tools/ci/license_check.py

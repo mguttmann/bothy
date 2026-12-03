@@ -9,7 +9,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/billing"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // RunRow is one row of runs as this module reads it. Zero values are NULL, except DurationMS,
@@ -26,7 +28,7 @@ type RunRow struct {
 	TriggeringMessageID, TriggeringCommandID, TriggeringInteractionID, TriggeringWakeID ids.ID
 	// TriggeredBy is the person who triggered.
 	TriggeredBy ids.ID
-	State       domain.State
+	State       lifecycle.State
 	// StateReason is a reason of 09 5.2; "" for NULL.
 	StateReason string
 	Version     int64
@@ -67,7 +69,7 @@ type RunRow struct {
 // 1067): the verdicts of OrphanVerdict, the stall marking and an overdue cancel request.
 type StallCandidate struct {
 	ID, ThreadID, AgentID, TriggeredBy ids.ID
-	State                              domain.State
+	State                              lifecycle.State
 	Version                            int64
 	// QueuedAt is never zero; StartedAt, StallWarnedAt, LastProgressAt and CancelRequestedAt are
 	// zero for NULL.
@@ -124,10 +126,10 @@ type NewRun struct {
 type TransitionWrite struct {
 	ID ids.ID
 	// From and Version are the expected current state and version.
-	From    domain.State
+	From    lifecycle.State
 	Version int64
 	// To is the new state; Reason the stored state_reason ("" for NULL).
-	To     domain.State
+	To     lifecycle.State
 	Reason string
 	// At is the time of the change: started_at = COALESCE(started_at, At) for running, finished_at
 	// = At and duration_ms = At - started_at (NULL when never started) for an end state.
@@ -142,7 +144,7 @@ type TransitionWrite struct {
 	Cost *CostColumns
 }
 
-// Feeder is one row of 03 run_feeders: a principal who fed a run through source (domain.Feed*);
+// Feeder is one row of 03 run_feeders: a principal who fed a run through source (token.Feed*);
 // PrincipalID is zero for an input that speaks for no person.
 type Feeder struct {
 	PrincipalID ids.ID
@@ -150,29 +152,29 @@ type Feeder struct {
 }
 
 // DeliveryWrite is the input of Repository.RecordDelivery: the columns an allowed delivery
-// stores (M2-08 design note 3 h). JTI replaces invocation_jti and sets renewed_from_jti to
+// stores (M2-08). JTI replaces invocation_jti and sets renewed_from_jti to
 // RenewedFromJTI (NULL when zero, so a delivery clears it); a zero JTI keeps both (a delivery
 // that may not start the run).
 type DeliveryWrite struct {
 	ID ids.ID
 	// JTI is the jti of the new token when the matrix records it; zero otherwise.
 	JTI ids.ID
-	// RenewedFromJTI is the jti a renewal replaced or kept (M2-09 design note 4 e); zero for a
+	// RenewedFromJTI is the jti a renewal replaced or kept (M2-09); zero for a
 	// delivery.
 	RenewedFromJTI ids.ID
 	// BillingModeExpected is the configured agents.billing_mode now.
 	BillingModeExpected string
 }
 
-// PatchWrite is the input of Repository.WritePatch: the run and the change domain.Apply computed.
+// PatchWrite is the input of Repository.WritePatch: the run and the change patch.Apply computed.
 type PatchWrite struct {
 	ID     ids.ID
-	Change domain.Change
+	Change patch.Change
 	// At is the server time of the patch, stored as runs.last_progress_at (09 5.5, M2-51).
 	At time.Time
 }
 
-// StallMark is the input of Repository.MarkRunStalled (09 5.5, M2-51 design note 5).
+// StallMark is the input of Repository.MarkRunStalled (09 5.5, M2-51).
 type StallMark struct {
 	ID ids.ID
 	// Version is the version the job read; another version means the run changed in between.
@@ -241,7 +243,7 @@ type StepsRead struct {
 // in one state.
 type ActiveCount struct {
 	AgentID ids.ID
-	State   domain.State
+	State   lifecycle.State
 	Count   int64
 }
 
@@ -265,10 +267,10 @@ type Repository interface {
 	// UPDATE, M2-08); found is false for an unknown id. It needs a unit of work.
 	LockRun(ctx context.Context, id ids.ID) (row RunRow, found bool, err error)
 	// LockRunForAnswer reads thread, agent and state of the run id with a shared row lock for the
-	// rest of the unit of work (SELECT ... FOR SHARE, M2-19 design note 7): an end of the run
+	// rest of the unit of work (SELECT ... FOR SHARE, M2-19): an end of the run
 	// waits for the commit of the answer, or the answer waits and sees the end state. found is
 	// false for an unknown id. It needs a unit of work.
-	LockRunForAnswer(ctx context.Context, id ids.ID) (run domain.AnswerRun, found bool, err error)
+	LockRunForAnswer(ctx context.Context, id ids.ID) (run lifecycle.AnswerRun, found bool, err error)
 	// RecordFeeders records the principals of one source of 03 run_feeders for the run, a zero
 	// principal for an input that speaks for no person; a row already stored changes nothing. The
 	// rows are append-only: nothing the server does removes them except the run's deletion.
@@ -332,10 +334,10 @@ type Repository interface {
 	LockActiveRunsByAgent(ctx context.Context, agentID ids.ID) ([]RunRow, error)
 	// PatchSteps reads every step of a run in ordinal order for a patch (M2-10): the caller holds
 	// the row lock of the run (LockRun). Detail is loaded only for the summary step
-	// (domain.IsSummaryStep), nil for every other step, so a run with many large details is not
+	// (patch.IsSummaryStep), nil for every other step, so a run with many large details is not
 	// read in full on every patch.
 	PatchSteps(ctx context.Context, runID ids.ID) ([]StepRow, error)
-	// WritePatch stores the change of one patch in the lock order of 03 (M2-10 design note 1 f):
+	// WritePatch stores the change of one patch in the lock order of 03 (M2-10):
 	// one UPDATE of the run row with version = version + 1 and stall_warned_at = NULL, then the
 	// deletes, updates and inserts of run_steps; it returns the run row as stored. The caller holds
 	// the row lock. Errors: not_found for an unknown run, internal outside a unit of work.
@@ -363,7 +365,7 @@ type Repository interface {
 	// a unit of work and the row lock.
 	RequestCancel(ctx context.Context, id ids.ID, at time.Time, reason string) (row RunRow, stored bool, err error)
 	// LockActiveRunOfThread reads the run in queued, running or waiting_input of the thread with
-	// its row lock for the rest of the unit of work (M2-11 design note 3 a): a run that ended while
+	// its row lock for the rest of the unit of work (M2-11): a run that ended while
 	// the statement waited is not found. It needs a unit of work.
 	LockActiveRunOfThread(ctx context.Context, threadID ids.ID) (row RunRow, found bool, err error)
 	// LockActiveRunsOfMessage reads the runs in queued, running or waiting_input whose triggering
@@ -371,7 +373,7 @@ type Repository interface {
 	// work.
 	LockActiveRunsOfMessage(ctx context.Context, messageID ids.ID) ([]RunRow, error)
 	// RaiseRunVersion raises runs.version by one for a stored change of the run document outside a
-	// patch (a follow-up accepted, refused or deleted, M2-11 design note 10) and returns the new
+	// patch (a follow-up accepted, refused or deleted, M2-11) and returns the new
 	// version. The caller holds the row lock. Errors: not_found for an unknown run, internal
 	// outside a unit of work.
 	RaiseRunVersion(ctx context.Context, id ids.ID) (int64, error)
@@ -385,15 +387,15 @@ type Repository interface {
 	// the row lock. Errors: internal outside a unit of work.
 	ReleaseHeldInvocation(ctx context.Context, id ids.ID) (row RunRow, released bool, err error)
 	// SetRunSession writes runs.agent_session_id of runID and nothing else: no version change and
-	// no event (M2-12 design notes 10 and 12). It needs a unit of work. Errors: not_found for an
+	// no event (M2-12). It needs a unit of work. Errors: not_found for an
 	// unknown run.
 	SetRunSession(ctx context.Context, runID, sessionID ids.ID) error
 	// SetCostTotal writes cost_micros, currency and cost_is_estimate of the run t.RunID and raises
-	// version by one when one of them differs (M2-28 design note 7); changed is false for an equal
+	// version by one when one of them differs (M2-28); changed is false for an equal
 	// or unknown run, which stays untouched. It needs a unit of work.
 	SetCostTotal(ctx context.Context, t billing.RunCostTotal) (changed bool, err error)
 	// SessionUsed reports whether some run of threadID has runs.agent_session_id = sessionID, the
-	// difference of resume and bind (09 9.1, M2-12 design note 9). A session row belongs to one
+	// difference of resume and bind (09 9.1, M2-12). A session row belongs to one
 	// thread, so the thread bounds the lookup.
 	SessionUsed(ctx context.Context, threadID, sessionID ids.ID) (bool, error)
 }
@@ -401,7 +403,7 @@ type Repository interface {
 // FollowupRow is one row of run_followups (M2-11).
 type FollowupRow struct {
 	RunID, MessageID ids.ID
-	State            domain.FollowupState
+	State            lifecycle.FollowupState
 }
 
 // FollowupRepository is the outgoing port of the run_followups rows (M2-11); adapters/postgres
@@ -423,7 +425,7 @@ type FollowupRepository interface {
 	// when the message is no follow-up of the run.
 	LockFollowup(ctx context.Context, runID, messageID ids.ID) (row FollowupRow, found bool, err error)
 	// SetFollowupStates stores state for the follow-ups messageIDs of runID.
-	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state domain.FollowupState, at time.Time) error
+	SetFollowupStates(ctx context.Context, runID ids.ID, messageIDs []ids.ID, state lifecycle.FollowupState, at time.Time) error
 	// MoveFollowups moves the follow-ups messageIDs of fromRunID to toRunID in queued.
 	MoveFollowups(ctx context.Context, fromRunID, toRunID ids.ID, messageIDs []ids.ID, at time.Time) error
 	// FollowupOfMessage reads the follow-up of messageID without a lock; found is false when the
@@ -431,19 +433,19 @@ type FollowupRepository interface {
 	FollowupOfMessage(ctx context.Context, messageID ids.ID) (row FollowupRow, found bool, err error)
 }
 
-// RunBindings is the outgoing port of the acting-for resolution (07 guard rule SR9, M2-14 Design
-// note 3): one run by primary key with the columns that bind a request to its triggering person.
-// It is separate from Repository because it runs during the authentication of a request, before
-// any unit of work and without a lock (Design note 3g), and reads runs without the visible-channel
-// predicate (Design note 3f); adapters/postgres implements both.
+// RunBindings is the outgoing port of the acting-for resolution (07 guard rule SR9, M2-14): one run
+// by primary key with the columns that bind a request to its triggering person. It is separate from
+// Repository because it runs during the authentication of a request, before any unit of work and
+// without a lock, and reads runs without the visible-channel predicate; adapters/postgres
+// implements both.
 type RunBindings interface {
 	// RunBinding reads the run id; found is false for an unknown id. Errors are kernel/errs
 	// errors (internal for a failed read).
-	RunBinding(ctx context.Context, id ids.ID) (binding domain.RunBinding, found bool, err error)
+	RunBinding(ctx context.Context, id ids.ID) (binding token.RunBinding, found bool, err error)
 }
 
 // ComputerSessions is the outgoing port of runs to the computer sessions of the module terminal
-// (CU-04 Design note 2; internal/wire binds it to terminal/app.Service). terminal never imports
+// (CU-04; internal/wire binds it to terminal/app.Service). terminal never imports
 // runs internals; runs calls this port inside its own unit of work.
 type ComputerSessions interface {
 	// OnComputerRunEnded ends the run's computer session that is not closed with run_ended in the

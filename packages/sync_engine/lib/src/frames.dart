@@ -99,6 +99,15 @@ final class TypingStopFrame extends ModelFrame<GatewayTyping> {
   String get op => 'typing.stop';
 }
 
+/// `notification.ack`: the client received the hint `notification.created` with this `nid`
+/// and can show it, so the server sends no fallback push of it (13 4.7).
+final class NotificationAckFrame extends ModelFrame<GatewayNotificationAck> {
+  /// Wraps [model].
+  const NotificationAckFrame(super.model);
+  @override
+  String get op => 'notification.ack';
+}
+
 /// `stats.subscribe`: subscribe to `stats.live` of the instance or one space (04 6.2; 25 5.1).
 final class StatsSubscribeFrame extends ModelFrame<GatewayStatsSubscribe> {
   /// Wraps [model].
@@ -246,6 +255,7 @@ final Map<String, _Decoder> _decoders = {
   'focus': _model<GatewayFocus>(FocusFrame.new),
   'typing.start': _model<GatewayTyping>(TypingStartFrame.new),
   'typing.stop': _model<GatewayTyping>(TypingStopFrame.new),
+  'notification.ack': _model<GatewayNotificationAck>(NotificationAckFrame.new),
   'stats.subscribe': _model<GatewayStatsSubscribe>(StatsSubscribeFrame.new),
   'stats.unsubscribe': (d) {
     if (d is! Map<String, Object?>) {

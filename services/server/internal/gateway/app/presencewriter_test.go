@@ -245,6 +245,40 @@ func TestPresenceWriter_EndedConnectionIsWrittenAtOnce(t *testing.T) {
 	}
 }
 
+// TestPresenceWriter_NewConnectionIsWrittenAtOnce (V3-NOTIFY-FALLBACK): a person's connection
+// that goes live starts one flush at once, without waiting for cluster.presence_flush_interval,
+// and that flush holds its row, so a worker routes a hint decided right after the connect to the
+// gateway; after Stop a new connection starts nothing.
+func TestPresenceWriter_NewConnectionIsWrittenAtOnce(t *testing.T) {
+	t.Parallel()
+	e := newFocusEnv(t)
+	store := newFakePresenceStore()
+	w, err := app.NewPresenceWriter(app.PresenceWriterConfig{Node: ids.New(), FlushInterval: presenceFlush, TTL: presenceTTL}, e.hub, store, e.clk, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Start()
+	testkit.Receive(t, "the first flush", store.flushed)
+	alex := e.newPerson()
+	e.join(alex)
+	testkit.Receive(t, "the flush after the connection went live", store.flushed)
+	store.mu.Lock()
+	n, last := len(store.flushes), store.flushes[len(store.flushes)-1]
+	store.mu.Unlock()
+	if n != 2 || len(last.rows) != 1 || last.rows[0].PrincipalID != alex.ID {
+		t.Fatalf("%d flushes, last %+v", n, last)
+	}
+	if err := w.Stop(testkit.Context(t)); err != nil {
+		t.Fatal(err)
+	}
+	e.join(e.newPerson())
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if len(store.flushes) != 2 {
+		t.Fatalf("%d flushes after Stop", len(store.flushes))
+	}
+}
+
 // TestPresenceWriter_BurstOfEndsIsBounded (AUD-Q01/4): a burst of ended connections within
 // KickGap costs one extra flush, not one per connection.
 func TestPresenceWriter_BurstOfEndsIsBounded(t *testing.T) {

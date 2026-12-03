@@ -31,7 +31,9 @@ Every finding names a rule:
                                 portability.yml: the call from release.yml and
                                 workflow_dispatch; build-verify.yml: push)
   schedule-without-public-guard a scheduled workflow with a job lacking PUBLIC_GUARD
-  unpinned-action               `uses:` not pinned to a full commit SHA (or image digest)
+  unpinned-action               `uses:` not pinned to a full commit SHA (or image digest), also
+                                in a local composite action next to the workflows
+                                (`.github/actions/<name>/action.yml`, V3-82)
   missing-timeout               a job without timeout-minutes (reusable calls excepted)
   runner-not-github-hosted      a runner other than a fixed GitHub-hosted label: a list, a
                                 group, an expression other than a matrix value, a `-latest`
@@ -519,8 +521,27 @@ def check_workflow(file: str, text: str) -> list[Finding]:
     return out
 
 
+def check_action(file: str, text: str) -> list[Finding]:
+    """Return the findings of one composite action (`file` relative to `.github/actions`)."""
+    try:
+        doc = load_yaml(text)
+    except yaml.YAMLError as exc:
+        return [Finding(file, "file", "invalid-yaml", str(exc).splitlines()[0])]
+    runs = doc.get("runs") if isinstance(doc, dict) else None
+    if not isinstance(runs, dict) or runs.get("using") != "composite":
+        return [Finding(file, "file", "invalid-yaml", "not a composite action")]
+    out: list[Finding] = []
+    for index, step in enumerate(runs.get("steps") or [], start=1):
+        if isinstance(step, dict):
+            _check_uses(file, f"step {index}", step.get("uses"), out)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Check every workflow in the directory; exit code 0 clean, 1 findings, 2 no files."""
+    """Check every workflow in the directory and the composite actions in `../actions`.
+
+    Exit code 0 clean, 1 findings, 2 no workflow files.
+    """
     parser = argparse.ArgumentParser(description="Check workflow runner and trigger policy.")
     parser.add_argument("directory", type=Path, nargs="?", default=Path(".github/workflows"))
     args = parser.parse_args(argv)
@@ -531,6 +552,10 @@ def main(argv: list[str] | None = None) -> int:
     findings = [
         f for path in files for f in check_workflow(path.name, path.read_text(encoding="utf-8"))
     ]
+    actions_dir = args.directory.parent / "actions"
+    for path in sorted(actions_dir.glob("*/action.y*ml")):
+        name = path.relative_to(actions_dir).as_posix()
+        findings += check_action(name, path.read_text(encoding="utf-8"))
     for f in findings:
         print(f"{f.file}: {f.where}: {f.rule} ({f.detail})")
     if findings:

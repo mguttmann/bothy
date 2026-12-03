@@ -512,6 +512,7 @@ func TestConfigPrintShowsSourcePerKey(t *testing.T) {
 		"notify.default_admin_enabled = true  # default\n" +
 		"notify.default_input_needed_breaks_quiet_hours = false  # default\n" +
 		"notify.default_preview_mode = full  # default\n" +
+		"notify.fallback_push_after = 5s  # default\n" +
 		"notify.mobile_delay_when_desktop_active = 1m  # default\n" +
 		"notify.preview_max_chars = 240  # default\n" +
 		"notify.user_default_level = mentions  # default\n" +

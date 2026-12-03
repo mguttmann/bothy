@@ -246,7 +246,8 @@ abstract interface class DiscoveryClient {
 /// [DiscoveryClient] over the generated API client without authentication.
 ///
 /// [platform] is the `DevicePlatform` of this build (`macos`, `windows`, `ios`, `android`),
-/// [appVersion] its version; only [allowPlainHttp] (the integration test entry) accepts an
+/// [appVersion] its version, [userAgent] the `User-Agent` of its requests (06 2; none sets the
+/// platform's default); only [allowPlainHttp] (the integration test entry) accepts an
 /// `http` address. [adapter] replaces the HTTP adapter in tests. A version rule that is no
 /// SemVer counts as absent (decideClientVersion) and goes to [log] once per key and value.
 final class ApiDiscoveryClient implements DiscoveryClient {
@@ -254,6 +255,7 @@ final class ApiDiscoveryClient implements DiscoveryClient {
   ApiDiscoveryClient({
     required this.platform,
     required this.appVersion,
+    this.userAgent,
     this.allowPlainHttp = false,
     this._adapter,
     this._connectTimeout,
@@ -265,6 +267,9 @@ final class ApiDiscoveryClient implements DiscoveryClient {
 
   /// The version of this build.
   final String appVersion;
+
+  /// The `User-Agent` of the requests, or null for the platform's default.
+  final String? userAgent;
 
   /// Whether `http` addresses are accepted (tests only).
   final bool allowPlainHttp;
@@ -287,6 +292,7 @@ final class ApiDiscoveryClient implements DiscoveryClient {
     ),
     adapter: _adapter,
     connectTimeout: _connectTimeout,
+    userAgent: userAgent,
   );
 
   /// The decision of the version gate for this build under the rules of [discovery].

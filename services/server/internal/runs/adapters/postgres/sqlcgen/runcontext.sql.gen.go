@@ -26,8 +26,8 @@ type DeliveredFollowupsOfSessionParams struct {
 }
 
 // The messages among @message_ids that a run of the session row (in the run's thread) received as
-// follow-ups: run_followups in delivered or absorbed (09 4.6 already_delivered, M2-13 design note
-// 9). The unique message_id of run_followups keeps one row per message.
+// follow-ups: run_followups in delivered or absorbed (09 4.6 already_delivered,
+// M2-13). The unique message_id of run_followups keeps one row per message.
 func (q *Queries) DeliveredFollowupsOfSession(ctx context.Context, arg DeliveredFollowupsOfSessionParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, deliveredFollowupsOfSession, arg.ThreadID, arg.SessionID, arg.MessageIds)
 	if err != nil {
@@ -86,7 +86,7 @@ type EarlierSessionRunRow struct {
 // tools/lint/sql_visibility.yaml). Neither returns content.
 // Whether the agent's session row was used by a started run of the thread queued before the run
 // (the difference of resume and bind, 09 9.1), and the triggering message of the latest such run
-// that has one (the floor context_floor_seq, M2-13 design note 5). The thread prefix of
+// that has one (the floor context_floor_seq, M2-13). The thread prefix of
 // runs_thread_queued_idx serves both.
 func (q *Queries) EarlierSessionRun(ctx context.Context, arg EarlierSessionRunParams) (EarlierSessionRunRow, error) {
 	row := q.db.QueryRow(ctx, earlierSessionRun,

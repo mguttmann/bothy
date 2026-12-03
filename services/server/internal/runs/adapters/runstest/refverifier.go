@@ -40,7 +40,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 )
 
-// The results of Check besides success, in the precedence of Design note 6 of M2-06.
+// The results of Check besides success, in the precedence of M2-06.
 var (
 	// ErrRefInvalid: points 1, 2, 4 or 6 fail (alg, typ, crit, signature, iss, aud, run, thread,
 	// triggering object, payload shape), or iat lies after now plus the leeway. The adapter
@@ -155,14 +155,13 @@ func (v *ReferenceVerifier) Refresh(ctx context.Context) error {
 	return v.fetch(ctx)
 }
 
-// Check runs the adapter check of 09 4.5 on token against e, in the precedence of Design note 6
-// of M2-06: points 1 and 2 (alg exactly EdDSA, typ exactly agent-invocation+jwt, no crit), 3 (kid
-// known after at most one forced reload, else ErrRefUnknownKey), 4 (signature, iss, aud) and 6
-// (run_id, thread_id, triggering object) as ErrRefInvalid; then 8 (ErrRefBillingModeMismatch) and
-// 10 (ErrRefToolClassMismatch); then 5 (ErrRefExpired, or ErrRefInvalid for an iat in the future);
-// then 7 (ErrRefReplay). Point 9 (allow list of triggerers) is not part of it. A token that
-// passes is remembered until exp plus the leeway. Errors: those above, or the error of a JWKS
-// fetch.
+// Check runs the adapter check of 09 4.5 on token against e, in the precedence of M2-06: points 1
+// and 2 (alg exactly EdDSA, typ exactly agent-invocation+jwt, no crit), 3 (kid known after at most
+// one forced reload, else ErrRefUnknownKey), 4 (signature, iss, aud) and 6 (run_id, thread_id,
+// triggering object) as ErrRefInvalid; then 8 (ErrRefBillingModeMismatch) and 10
+// (ErrRefToolClassMismatch); then 5 (ErrRefExpired, or ErrRefInvalid for an iat in the future);
+// then 7 (ErrRefReplay). Point 9 (allow list of triggerers) is not part of it. A token that passes
+// is remembered until exp plus the leeway. Errors: those above, or the error of a JWKS fetch.
 func (v *ReferenceVerifier) Check(ctx context.Context, token string, e ReferenceExpectation) (ReferenceClaims, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {

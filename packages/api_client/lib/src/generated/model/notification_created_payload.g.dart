@@ -35,6 +35,8 @@ class _$NotificationCreatedPayload extends NotificationCreatedPayload {
   final int? attachmentCount;
   @override
   final String? imageUrl;
+  @override
+  final bool? ackRequested;
 
   factory _$NotificationCreatedPayload([
     void Function(NotificationCreatedPayloadBuilder)? updates,
@@ -55,6 +57,7 @@ class _$NotificationCreatedPayload extends NotificationCreatedPayload {
     this.excerpt,
     this.attachmentCount,
     this.imageUrl,
+    this.ackRequested,
   }) : super._();
   @override
   NotificationCreatedPayload rebuild(
@@ -82,7 +85,8 @@ class _$NotificationCreatedPayload extends NotificationCreatedPayload {
         senderDisplayName == other.senderDisplayName &&
         excerpt == other.excerpt &&
         attachmentCount == other.attachmentCount &&
-        imageUrl == other.imageUrl;
+        imageUrl == other.imageUrl &&
+        ackRequested == other.ackRequested;
   }
 
   @override
@@ -102,6 +106,7 @@ class _$NotificationCreatedPayload extends NotificationCreatedPayload {
     _$hash = $jc(_$hash, excerpt.hashCode);
     _$hash = $jc(_$hash, attachmentCount.hashCode);
     _$hash = $jc(_$hash, imageUrl.hashCode);
+    _$hash = $jc(_$hash, ackRequested.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -122,7 +127,8 @@ class _$NotificationCreatedPayload extends NotificationCreatedPayload {
           ..add('senderDisplayName', senderDisplayName)
           ..add('excerpt', excerpt)
           ..add('attachmentCount', attachmentCount)
-          ..add('imageUrl', imageUrl))
+          ..add('imageUrl', imageUrl)
+          ..add('ackRequested', ackRequested))
         .toString();
   }
 }
@@ -190,6 +196,10 @@ class NotificationCreatedPayloadBuilder
   String? get imageUrl => _$this._imageUrl;
   set imageUrl(String? imageUrl) => _$this._imageUrl = imageUrl;
 
+  bool? _ackRequested;
+  bool? get ackRequested => _$this._ackRequested;
+  set ackRequested(bool? ackRequested) => _$this._ackRequested = ackRequested;
+
   NotificationCreatedPayloadBuilder() {
     NotificationCreatedPayload._defaults(this);
   }
@@ -211,6 +221,7 @@ class NotificationCreatedPayloadBuilder
       _excerpt = $v.excerpt;
       _attachmentCount = $v.attachmentCount;
       _imageUrl = $v.imageUrl;
+      _ackRequested = $v.ackRequested;
       _$v = null;
     }
     return this;
@@ -263,6 +274,7 @@ class NotificationCreatedPayloadBuilder
           excerpt: excerpt,
           attachmentCount: attachmentCount,
           imageUrl: imageUrl,
+          ackRequested: ackRequested,
         );
     replace(_$result);
     return _$result;

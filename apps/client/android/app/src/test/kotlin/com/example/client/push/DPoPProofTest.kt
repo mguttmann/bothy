@@ -50,7 +50,10 @@ class DPoPProofTest {
                 override val y = coordinate(public.w.affineY)
 
                 override fun sign(data: ByteArray): ByteArray {
-                    val der = Signature.getInstance("SHA256withECDSA").apply { initSign(pair.private) ; update(data) }.sign()
+                    val der = Signature.getInstance("SHA256withECDSA").apply {
+                        initSign(pair.private)
+                        update(data)
+                    }.sign()
                     return derToRaw(der)
                 }
             }
@@ -64,7 +67,10 @@ class DPoPProofTest {
             payload,
         )
         val key = rebuild(signer.x, signer.y)
-        val verifier = Signature.getInstance("SHA256withECDSA").apply { initVerify(key); update("${parts[0]}.${parts[1]}".toByteArray()) }
+        val verifier = Signature.getInstance("SHA256withECDSA").apply {
+            initVerify(key)
+            update("${parts[0]}.${parts[1]}".toByteArray())
+        }
         assertTrue(verifier.verify(rawToDer(Base64.getUrlDecoder().decode(parts[2]))))
     }
 

@@ -16,10 +16,13 @@ against the server of this tree, started through [`test/harness`](../harness/REA
 real wire graph on a disposable PostgreSQL, real HTTP with DPoP):
 
 - It builds the world of the scenarios through the public API: a space with one text channel,
-  Alex and Sam with a grant of level `write` on it, and the main thread of the channel.
+  Alex and Sam with a grant of level `write` and the capability `upload` on it, and the main
+  thread of the channel. The server has no clamd: a completed upload stays `pending`.
+- A step can capture members of its answer for later steps (`capture`) and send a part of an
+  upload (`raw_body`, with its `Content-Digest`).
 - It sends the requests of the file in order. A step without `observe` prepares the world and
-  must answer `2xx`. For an observed step it records the status, the code and field errors of a
-  problem, the members of the body the step names, and every event of the rule's types that the
+  must answer `2xx`. For an observed step it records the status, the code, reason and field
+  errors of a problem, the members of the body the step names, and every event of the rule's types that the
   request appended, read from `event_log` as the envelope the gateway delivers
   (`sync.Event.Envelope`). IDs of the world appear as placeholders.
 - It fails when the file differs from what the server showed, also in its form: the file is

@@ -15,7 +15,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	runspg "github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // The helpers of the wake-up tests (AR-04, docs/spec/09-agents.md 5.8): the world of the runs
@@ -50,12 +50,12 @@ func (j *wakeJobs) ScheduleWakeDue(_ context.Context, id ids.ID, at time.Time) e
 }
 
 // of returns the times the job of wake was scheduled at.
-func (j *wakeJobs) of(wake string) []time.Time {
+func (j *wakeJobs) of(wk string) []time.Time {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	var out []time.Time
 	for _, x := range j.list {
-		if x.Wake.String() == wake {
+		if x.Wake.String() == wk {
 			out = append(out, x.At)
 		}
 	}
@@ -70,7 +70,7 @@ type wakeCounts struct {
 }
 
 // WakeEnded implements runsapp.WakeMetrics.
-func (c *wakeCounts) WakeEnded(_ context.Context, state domain.WakeState, reason domain.WakeReason) {
+func (c *wakeCounts) WakeEnded(_ context.Context, state wake.State, reason wake.Reason) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ended = append(c.ended, string(state)+"/"+string(reason))
@@ -95,7 +95,7 @@ func newWakeWorld(t *testing.T, cfg runsapp.WakeConfig) *wakeWorld {
 	t.Helper()
 	w := runsWorld(t)
 	ww := &wakeWorld{world: w, jobs: &wakeJobs{}, counts: &wakeCounts{}}
-	must(t, w.runs.BindWakes(cfg, runsapp.WakeDeps{Repo: runspg.NewRepository(w.pool), Schedule: ww.jobs, Notes: w.msgs, Owners: w.az, Metrics: ww.counts}))
+	must(t, w.runs.BindWakes(cfg, runsapp.WakeDeps{Repo: runspg.NewWakes(w.pool), Schedule: ww.jobs, Notes: w.msgs, Owners: w.az, Metrics: ww.counts}))
 	w.rn.Handlers.BindWakes(w.runs.Wakes())
 	return ww
 }
@@ -209,9 +209,9 @@ func (w *wakeWorld) unchanged(action string) int64 {
 }
 
 // due runs the job runs.wake_due of wake now.
-func (w *wakeWorld) due(wake string) {
+func (w *wakeWorld) due(wk string) {
 	w.t.Helper()
-	must(w.t, w.runs.WakeDue(context.Background(), ids.MustParse(wake), time.Time{}))
+	must(w.t, w.runs.WakeDue(context.Background(), ids.MustParse(wk), time.Time{}))
 }
 
 // deliverWakeInput prepares the delivery of the newest agent.wake_input to the run's agent and

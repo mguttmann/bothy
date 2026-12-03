@@ -325,6 +325,7 @@ Serializers _$serializers =
           ..add(GatewayHello.serializer)
           ..add(GatewayIdentify.serializer)
           ..add(GatewayInfo.serializer)
+          ..add(GatewayNotificationAck.serializer)
           ..add(GatewayReady.serializer)
           ..add(GatewayReauth.serializer)
           ..add(GatewayReauthRequired.serializer)

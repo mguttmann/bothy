@@ -185,6 +185,10 @@ final class PushApple: NSObject, PushAppleHostApi {
         return taps
     }
 
+    func hintShown(nid: String) throws {
+        ShownHints.shared.record(nid)
+    }
+
     private static let unavailable = PushApplePigeonError(code: "unavailable", message: nil, details: nil)
 
     // MARK: Taps

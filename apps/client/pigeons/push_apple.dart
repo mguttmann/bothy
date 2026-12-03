@@ -130,6 +130,11 @@ abstract class PushAppleHostApi {
   /// Returns the taps that arrived before the app listened; afterwards taps go to
   /// [PushAppleFlutterApi.onTap].
   List<PushTap> takePendingTaps();
+
+  /// The app showed the gateway hint [nid] (an in-app banner or a local notification): a push
+  /// of the same `nid`, the fallback push of 13 4.7, is not presented while the app is in
+  /// front.
+  void hintShown(String nid);
 }
 
 /// Calls from the runner into the app.

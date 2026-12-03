@@ -26,7 +26,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // The values of these tests: agent.invocation_token_ttl, adapter.invocation_token_leeway,
@@ -142,7 +143,7 @@ type env struct {
 	clk   *clock.Fake
 	iss   ids.ID
 	svc   *app.InvocationTokens
-	grant domain.InvocationGrant
+	grant token.InvocationGrant
 }
 
 func newEnv(t *testing.T) *env {
@@ -154,8 +155,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e.svc = svc
-	e.grant = domain.InvocationGrant{
-		AgentID: ids.New(), TriggeredBy: ids.New(), TriggerKind: domain.TriggerMessage, RunID: ids.New(), MessageID: ids.New(),
+	e.grant = token.InvocationGrant{
+		AgentID: ids.New(), TriggeredBy: ids.New(), TriggerKind: trigger.TriggerMessage, RunID: ids.New(), MessageID: ids.New(),
 		ThreadID: ids.New(), ChannelID: ids.New(), SpaceID: ids.New(), Level: "trigger", BillingMode: "organization",
 		ToolClass: "scoped", PermissionVersion: 4,
 	}
@@ -176,7 +177,7 @@ func (e *env) verifier(t *testing.T) *runstest.ReferenceVerifier {
 }
 
 // issue issues a token for g through the server path.
-func (e *env) issue(t *testing.T, g domain.InvocationGrant) string {
+func (e *env) issue(t *testing.T, g token.InvocationGrant) string {
 	t.Helper()
 	got, err := e.svc.Issue(context.Background(), g)
 	if err != nil {
@@ -230,13 +231,13 @@ func TestReferenceVerifier_AcceptsValidToken(t *testing.T) {
 	}
 	// An autocomplete token without run passes with the command expectation.
 	g := e.grant
-	g.TriggerKind, g.RunID, g.MessageID, g.CommandID = domain.TriggerAutocomplete, ids.ID{}, ids.ID{}, ids.New()
+	g.TriggerKind, g.RunID, g.MessageID, g.CommandID = trigger.TriggerAutocomplete, ids.ID{}, ids.ID{}, ids.New()
 	if _, err := v.Check(context.Background(), e.issue(t, g), runstest.ReferenceExpectation{CommandID: g.CommandID, ThreadID: g.ThreadID}); err != nil {
 		t.Fatalf("autocomplete: %v", err)
 	}
 	// A wake token (a wake run or agent.wake_input, AR-04) passes with its wake-up and carries it.
 	g = e.grant
-	g.TriggerKind, g.MessageID, g.WakeID = domain.TriggerWake, ids.ID{}, ids.New()
+	g.TriggerKind, g.MessageID, g.WakeID = trigger.TriggerWake, ids.ID{}, ids.New()
 	c, err = v.Check(context.Background(), e.issue(t, g), runstest.ReferenceExpectation{RunID: g.RunID, ThreadID: g.ThreadID, WakeID: g.WakeID})
 	if err != nil || c.WakeID != g.WakeID.String() {
 		t.Fatalf("wake: %+v %v", c, err)
@@ -373,7 +374,7 @@ func TestReferenceVerifier_Points(t *testing.T) {
 		},
 		"wake_id of a wake token": func() (string, runstest.ReferenceExpectation) {
 			g := e.grant
-			g.TriggerKind, g.MessageID, g.WakeID = domain.TriggerWake, ids.ID{}, ids.New()
+			g.TriggerKind, g.MessageID, g.WakeID = trigger.TriggerWake, ids.ID{}, ids.New()
 			return e.issue(t, g), runstest.ReferenceExpectation{RunID: g.RunID, ThreadID: g.ThreadID, WakeID: ids.New()}
 		},
 		"iat in the future": func() (string, runstest.ReferenceExpectation) {

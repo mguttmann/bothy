@@ -95,6 +95,10 @@ final class FakeFile {
   /// The message the file is attached to, or null (12 10 item 3).
   String? attachedTo;
 
+  /// When the upload was completed (the world's clock), or null before; the age of a never
+  /// attached file for [FilesWorld.cleanupUnattached].
+  DateTime? completedAt;
+
   /// The file ID.
   String get id => json['id']! as String;
 
@@ -384,6 +388,7 @@ extension FilesWorld on FakeWorld {
     final bytes = joined.takeBytes();
     f
       ..sessionState = 'completed'
+      ..completedAt = now()
       ..parts.clear()
       ..bytes = bytes;
     if (sha256.convert(bytes).toString() != f.declaredSha256) {
@@ -391,7 +396,8 @@ extension FilesWorld on FakeWorld {
       _fileUpdated(f);
       return f.json;
     }
-    f.json['mime_type'] = _detect(f.declaredMime, bytes);
+    // The type is detected in the scan pass, as on the server: until it ran the file says
+    // `application/octet-stream` (12 3.4; conformance scenario `file_upload_attach`).
     if (!fileSettings.holdScan) finishScan(fileId);
     return f.json;
   }
@@ -403,6 +409,7 @@ extension FilesWorld on FakeWorld {
   /// `complete` with its thumbnails (a second one; 12 7.1, FIX-scan-state-stale).
   void finishScan(String fileId, {String? result}) {
     final f = files[fileId]!;
+    f.json['mime_type'] = _detect(f.declaredMime, f.bytes!);
     final status = result ?? fileSettings.scanResult;
     final mime = f.json['mime_type']! as String;
     if ((status == 'clean' || status == 'skipped') &&
@@ -472,11 +479,43 @@ extension FilesWorld on FakeWorld {
     _fileUpdated(f);
   }
 
-  /// `deleteFile`: deletes an own file that is not attached; `409 conflict` for an attached
-  /// one.
+  /// The cleanup row "Never attached" of 12 12 (`files.cleanup_pending`): deletes every file of
+  /// purpose `attachment` with a completed upload that no message attaches and no draft of its
+  /// uploader names (`drafts.file_ids`), completed at least [ttl] (`file.unattached_ttl`) before
+  /// the world's clock, or before [at], the time the job runs; without an event, as on the
+  /// server. Returns the IDs it deleted. Tests move the clock (or pass a later [at]) and call it
+  /// where the server's job would run.
+  List<String> cleanupUnattached({
+    Duration ttl = const Duration(hours: 24),
+    DateTime? at,
+  }) {
+    final time = at ?? now();
+    final held = <String>{
+      for (final MapEntry(:key, :value) in drafts.entries)
+        for (final id in (value['file_ids'] as List<Object?>? ?? const []))
+          '${key.split('|').first}|$id',
+    };
+    final gone = [
+      for (final f in files.values)
+        if (f.json['purpose'] == 'attachment' &&
+            f.sessionState == 'completed' &&
+            f.attachedTo == null &&
+            !held.contains('${f.uploadedBy}|${f.id}') &&
+            f.completedAt != null &&
+            !time.isBefore(f.completedAt!.add(ttl)))
+          f.id,
+    ];
+    gone.forEach(files.remove);
+    return gone;
+  }
+
+  /// `deleteFile`: deletes an own file that is not attached; `409 conflict` with `reason`
+  /// `file_attached` for an attached one (12 12).
   void deleteOwnFile(String principalId, String fileId) {
     final f = _ownFile(principalId, fileId);
-    if (f.attachedTo != null) throw const FakeProblem(409, 'conflict');
+    if (f.attachedTo != null) {
+      throw const FakeProblem(409, 'conflict', reason: 'file_attached');
+    }
     files.remove(fileId);
   }
 

@@ -15,3 +15,20 @@ vulnerabilities:
       (checked 2026-12-01) has the fixed packages; the Tailscale programs are Go binaries with
       their own TLS and QUIC code, and the sidecar publishes no host port.
     expired_at: 2026-12-15
+  - id: CVE-2026-107494
+    statement: >-
+      Denial of service through QUIC frames that OpenSSL queues without a bound (libcrypto3 and
+      libssl3 of Alpine 3.22 at 3.5.9-r0; fixed in 3.5.10-r0, a build newer than the image). No
+      image of Tailscale up to v1.106.3 (checked 2026-12-03) has the fixed packages. The sidecar of
+      the `tailscale` profile (infra/compose/compose.yaml) joins the instance to the tailnet and
+      forwards it to the api with `tailscale serve`; `tailscaled`, `tailscale` and `containerboot`
+      are statically linked Go programs with their own TLS code that load no OpenSSL library, so no
+      QUIC frame reaches this OpenSSL, and the sidecar publishes no host port.
+    expired_at: 2026-12-17
+  - id: CVE-2026-140044
+    statement: >-
+      Information disclosure through the httpd applet of BusyBox without a configured document root
+      (busybox, busybox-binsh and ssl_client 1.37.0-r20; fixed in 1.37.0-r21). No image of Tailscale
+      up to v1.106.3 (checked 2026-12-03) has the fixed packages; the sidecar runs `containerboot`
+      and `tailscaled`, not the httpd applet of BusyBox, which the image does not contain.
+    expired_at: 2026-12-17

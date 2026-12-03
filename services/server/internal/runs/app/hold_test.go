@@ -16,7 +16,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/reqmeta"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // invocations returns the agent.invocation events of the journal.
@@ -68,7 +68,7 @@ func postWithAttachment(t *testing.T, w *world, pending bool) (messaging.Message
 
 // release runs ReleaseInvocation in a unit of work whose context carries the actor Alex and a
 // request correlation id, which the released event must not take over.
-func release(w *world, run ids.ID, cause domain.ReleaseCause) error {
+func release(w *world, run ids.ID, cause lifecycle.ReleaseCause) error {
 	ctx := actor.WithActor(context.Background(), actor.Actor{ID: w.alex, Kind: actor.KindUser})
 	ctx = reqmeta.WithCorrelationID(ctx, ids.New().String())
 	return uow{}.Do(ctx, func(ctx context.Context) error { return w.svc.ReleaseInvocation(ctx, run, cause) })
@@ -102,11 +102,11 @@ func TestHold_PendingHoldsAtAcceptance(t *testing.T) {
 	w := newWorld(t)
 	ev, run := postWithAttachment(t, w, true)
 	want := t0.Add(holdMax)
-	if len(invocations(w)) != 0 || run.State != domain.StateQueued || !run.InvocationHeldUntil.Equal(want) {
+	if len(invocations(w)) != 0 || run.State != lifecycle.StateQueued || !run.InvocationHeldUntil.Equal(want) {
 		t.Fatalf("run %+v invocations %d", run, len(invocations(w)))
 	}
 	// The held run says why it waits (09 5.2.1), also in the run.state_changed of the acceptance.
-	if run.StateReason != domain.WaitInvocationHeld {
+	if run.StateReason != lifecycle.WaitInvocationHeld {
 		t.Fatalf("state_reason %q, want invocation_held", run.StateReason)
 	}
 	if ev := stateChanged(w); len(ev) != 1 || !strings.Contains(ev[0], `"state_reason":"invocation_held"`) {
@@ -137,7 +137,7 @@ func TestReleaseInvocation(t *testing.T) {
 		ev, run := postWithAttachment(t, w, true)
 		triggers := w.j.count("trigger")
 		changes := len(stateChanged(w))
-		if err := release(w, run.ID, domain.ReleaseFinal); err != nil || len(invocations(w)) != 0 || w.repo.runs[0].Version != run.Version {
+		if err := release(w, run.ID, lifecycle.ReleaseFinal); err != nil || len(invocations(w)) != 0 || w.repo.runs[0].Version != run.Version {
 			t.Fatalf("pending: %v %+v", err, w.repo.runs[0])
 		}
 		moved := ids.New()
@@ -151,11 +151,11 @@ func TestReleaseInvocation(t *testing.T) {
 		f.BillingMode = "personal"
 		w.agents[w.lotse] = f
 		w.files.setPending(ev.MessageID, false)
-		if err := release(w, run.ID, domain.ReleaseFinal); err != nil {
+		if err := release(w, run.ID, lifecycle.ReleaseFinal); err != nil {
 			t.Fatal(err)
 		}
 		got := w.repo.runs[0]
-		if got.Version != run.Version+1 || !got.InvocationHeldUntil.IsZero() || got.State != domain.StateQueued || got.StateReason != "" {
+		if got.Version != run.Version+1 || !got.InvocationHeldUntil.IsZero() || got.State != lifecycle.StateQueued || got.StateReason != "" {
 			t.Fatalf("run %+v", got)
 		}
 		// The cleared wait reason reaches the clients (09 5.2.1).
@@ -177,10 +177,10 @@ func TestReleaseInvocation(t *testing.T) {
 		if !strings.Contains(string(e.Payload), `"billing_mode":"personal"`) || !strings.Contains(string(e.Payload), `"settings_version":7`) {
 			t.Fatalf("payload %s", e.Payload)
 		}
-		if err := release(w, run.ID, domain.ReleaseFinal); err != nil || len(invocations(w)) != 1 || w.repo.runs[0].Version != run.Version+1 {
+		if err := release(w, run.ID, lifecycle.ReleaseFinal); err != nil || len(invocations(w)) != 1 || w.repo.runs[0].Version != run.Version+1 {
 			t.Fatalf("second release: %v %d", err, len(invocations(w)))
 		}
-		if err := release(w, run.ID, domain.ReleaseTimeout); err != nil || len(invocations(w)) != 1 {
+		if err := release(w, run.ID, lifecycle.ReleaseTimeout); err != nil || len(invocations(w)) != 1 {
 			t.Fatalf("timeout after release: %v %d", err, len(invocations(w)))
 		}
 		if w.j.count("trigger") != triggers {
@@ -191,7 +191,7 @@ func TestReleaseInvocation(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		_, run := postWithAttachment(t, w, true)
-		if err := release(w, run.ID, domain.ReleaseTimeout); err != nil || len(invocations(w)) != 1 || !w.repo.runs[0].InvocationHeldUntil.IsZero() {
+		if err := release(w, run.ID, lifecycle.ReleaseTimeout); err != nil || len(invocations(w)) != 1 || !w.repo.runs[0].InvocationHeldUntil.IsZero() {
 			t.Fatalf("timeout: %v %d %+v", err, len(invocations(w)), w.repo.runs[0])
 		}
 		if w.j.count("files:pending") != 1 {
@@ -206,9 +206,9 @@ func TestReleaseInvocation(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		ev, run := postWithAttachment(t, w, true)
-		w.repo.runs[0].State = domain.StateFailed
+		w.repo.runs[0].State = lifecycle.StateFailed
 		w.files.setPending(ev.MessageID, false)
-		for _, c := range []domain.ReleaseCause{domain.ReleaseFinal, domain.ReleaseTimeout} {
+		for _, c := range []lifecycle.ReleaseCause{lifecycle.ReleaseFinal, lifecycle.ReleaseTimeout} {
 			if err := release(w, run.ID, c); err != nil || len(invocations(w)) != 0 || w.repo.runs[0].InvocationHeldUntil.IsZero() {
 				t.Fatalf("%v: %v %+v", c, err, w.repo.runs[0])
 			}
@@ -217,10 +217,10 @@ func TestReleaseInvocation(t *testing.T) {
 	t.Run("unknown run and outside a unit", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		if err := release(w, ids.New(), domain.ReleaseTimeout); err != nil {
+		if err := release(w, ids.New(), lifecycle.ReleaseTimeout); err != nil {
 			t.Fatal(err)
 		}
-		if err := w.svc.ReleaseInvocation(context.Background(), ids.New(), domain.ReleaseTimeout); errs.KindOf(err) != errs.KindInternal {
+		if err := w.svc.ReleaseInvocation(context.Background(), ids.New(), lifecycle.ReleaseTimeout); errs.KindOf(err) != errs.KindInternal {
 			t.Fatalf("outside a unit: %v", err)
 		}
 	})

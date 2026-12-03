@@ -9,13 +9,16 @@ Instead of failing on the missing secret, it runs the generic deny rules and ski
 with a visible note, like a fork (R-QA-02). Renovate is treated the same way, so both
 dependency bots follow one rule.
 
+A run of build-verify.yml (a push to `build/<ticket>`, which calls ci.yml with `build-verify:
+true` and no secrets, plan row V3-82) is reduced the same way, whoever pushed.
+
 A bot run is one where both the pull request author and the actor are a bot of BOT_LOGINS.
 When a person starts the run (an edit of title or body, a push to the bot branch), it gets
 every check with the secrets; a secret that is missing then fails closed.
 
 Usage:
   pr_mode.py --event E --repo R --head-repo H --author A --actor C
-             [--github-output PATH] [--summary PATH]
+             [--build-verify true|false] [--github-output PATH] [--summary PATH]
 
 Writes `private_checks=true|false` to --github-output and, for a reduced run, a notice
 annotation on standard output and a line in the step summary.
@@ -41,8 +44,17 @@ class Mode:
     note: str = ""
 
 
-def decide(*, event: str, repo: str, head_repo: str, author: str, actor: str) -> Mode:
+def decide(
+    *, event: str, repo: str, head_repo: str, author: str, actor: str, build_verify: bool = False
+) -> Mode:
     """Return the mode of a run from the event payload fields."""
+    if build_verify:
+        return Mode(
+            private_checks=False,
+            note="build branch verification: build-verify.yml passes no secrets, so the deny "
+            "list runs with the generic rules only and sonar is skipped; the pull request "
+            'runs every check (docs/quality/push-discipline.md, "Build branches")',
+        )
     if event != "pull_request":
         return Mode(private_checks=True)
     if head_repo != repo:
@@ -72,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head-repo", default="")
     parser.add_argument("--author", default="")
     parser.add_argument("--actor", default="")
+    parser.add_argument("--build-verify", choices=("true", "false"), default="false")
     parser.add_argument("--github-output", type=Path)
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
@@ -81,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         head_repo=args.head_repo,
         author=args.author,
         actor=args.actor,
+        build_verify=args.build_verify == "true",
     )
     line = f"private_checks={'true' if mode.private_checks else 'false'}\n"
     if args.github_output is not None:

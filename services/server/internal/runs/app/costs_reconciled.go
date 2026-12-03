@@ -9,11 +9,10 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/billing"
-	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 )
 
 // OnCostsReconciled is the in-transaction subscriber of billing.CostsReconciled (02 section 4.3;
-// M2-28 design note 7), published by the job billing.reconcile: in ascending id it sets
+// M2-28), published by the job billing.reconcile: in ascending id it sets
 // cost_micros, currency and cost_is_estimate of each run whose values differ, with version + 1,
 // then hands the session totals to agents.Sessions.ApplyCostTotals (lock order runs before
 // agent_sessions, 03 6.3). It writes no durable event: 05 section 6 has no event for costs, so
@@ -28,7 +27,7 @@ func (a *Acceptor) OnCostsReconciled(ctx context.Context, ev billing.CostsReconc
 }
 
 // onCostsReconciled is OnCostsReconciled with the bound use cases.
-func (s *Service) onCostsReconciled(ctx context.Context, ev billing.CostsReconciled) error {
+func (s *acceptance) onCostsReconciled(ctx context.Context, ev billing.CostsReconciled) error {
 	if err := needUnit(ctx, "OnCostsReconciled"); err != nil {
 		return err
 	}
@@ -41,9 +40,6 @@ func (s *Service) onCostsReconciled(ctx context.Context, ev billing.CostsReconci
 	}
 	if len(ev.Sessions) == 0 {
 		return nil
-	}
-	if s.d.Sessions == nil {
-		return errs.New(errs.CodeInternalError, "runs: reconciled session totals without the sessions of agents")
 	}
 	out := make([]agents.SessionCostTotal, len(ev.Sessions))
 	for i, t := range ev.Sessions {

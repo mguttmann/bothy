@@ -8,7 +8,7 @@ library;
 
 import 'dart:async';
 
-import 'package:tray_manager/tray_manager.dart';
+import 'package:flutter/services.dart';
 
 /// The entries of the tray menu.
 enum TrayAction {
@@ -33,10 +33,9 @@ abstract interface class TrayWindow {
 
 /// The tray icon of the platform, the port [DesktopTray] drives.
 abstract interface class TrayPort {
-  /// Shows the icon [iconAsset] (a Flutter asset path) with [tooltip] and the menu entries
-  /// [openLabel] and [quitLabel].
+  /// Shows the icon of the app with [tooltip] and the menu entries [openLabel] and
+  /// [quitLabel].
   Future<void> show({
-    required String iconAsset,
     required String tooltip,
     required String openLabel,
     required String quitLabel,
@@ -62,7 +61,6 @@ final class NoTray implements TrayPort {
 
   @override
   Future<void> show({
-    required String iconAsset,
     required String tooltip,
     required String openLabel,
     required String quitLabel,
@@ -81,17 +79,22 @@ final class NoTray implements TrayPort {
   Future<void> dispose() async {}
 }
 
-/// [TrayPort] over `tray_manager` (publisher leanflutter.dev, 15 10.3).
+/// [TrayPort] over the runner's channel `bothy/tray` (brief M4-30, 15 10.3): the icon of the
+/// app in the Windows notification area or the macOS menu bar with its menu (the Windows runner's
+/// `desktop_shell.h`, `DesktopShell` of the macOS runner; V3-APP-BUILD, which replaced the
+/// package tray_manager).
 ///
-/// Example: `await TrayManagerTray().show(iconAsset: trayIconAsset, ...);`
-final class TrayManagerTray with TrayListener implements TrayPort {
-  /// Creates the tray on [manager] (the plugin's instance by default); with [menuOnClick] a
-  /// click on the icon opens the menu instead of the window (macOS, where the icon exists only
-  /// for the computer entry, D-CU-07-4).
-  TrayManagerTray({TrayManager? manager, this.menuOnClick = false})
-    : _manager = manager ?? trayManager;
+/// Example: `await ChannelTray().show(tooltip: 'ExampleChat', openLabel: 'Open', ...);`
+final class ChannelTray implements TrayPort {
+  /// Creates the tray on the channel `bothy/tray`; with [menuOnClick] a click on the icon opens the menu
+  /// instead of the window (macOS, where the icon exists only for the computer entry,
+  /// D-CU-07-4).
+  ChannelTray({
+    this._channel = const MethodChannel('bothy/tray'),
+    this.menuOnClick = false,
+  });
 
-  final TrayManager _manager;
+  final MethodChannel _channel;
 
   /// Whether a click on the icon opens the menu.
   final bool menuOnClick;
@@ -101,6 +104,7 @@ final class TrayManagerTray with TrayListener implements TrayPort {
   bool _listening = false;
 
   /// The labels of the last [show] and the computer entry, so either change rebuilds the menu.
+  String _tooltip = '';
   String _openLabel = '';
   String _quitLabel = '';
   String? _computerLabel;
@@ -111,45 +115,42 @@ final class TrayManagerTray with TrayListener implements TrayPort {
 
   @override
   Future<void> show({
-    required String iconAsset,
     required String tooltip,
     required String openLabel,
     required String quitLabel,
   }) async {
-    // A second call only changes the texts (the language changed); one listener stays.
+    // A second call only changes the texts (the language changed); one handler stays.
     if (!_listening) {
-      _manager.addListener(this);
+      _channel.setMethodCallHandler(_onCall);
       _listening = true;
     }
+    _tooltip = tooltip;
     _openLabel = openLabel;
     _quitLabel = quitLabel;
-    await _manager.setIcon(iconAsset);
-    await _manager.setToolTip(tooltip);
-    await _menu();
+    await _show();
   }
 
   @override
   Future<void> setComputerEntry(String? label) async {
     _computerLabel = label;
-    await _menu();
+    if (_listening) await _show();
   }
 
   @override
-  Future<void> hide() => _manager.destroy();
+  Future<void> hide() => _channel.invokeMethod<void>('destroy');
 
-  Future<void> _menu() => _manager.setContextMenu(
-    Menu(
-      items: [
-        if (_computerLabel case final stop?) ...[
-          MenuItem(key: _stopComputer, label: stop),
-          MenuItem.separator(),
-        ],
-        MenuItem(key: _open, label: _openLabel),
-        MenuItem.separator(),
-        MenuItem(key: _quit, label: _quitLabel),
+  Future<void> _show() => _channel.invokeMethod<void>('show', {
+    'tooltip': _tooltip,
+    'items': [
+      if (_computerLabel case final stop?) ...[
+        {'key': _stopComputer, 'label': stop},
+        {'separator': true},
       ],
-    ),
-  );
+      {'key': _open, 'label': _openLabel},
+      {'separator': true},
+      {'key': _quit, 'label': _quitLabel},
+    ],
+  });
 
   @override
   Stream<TrayAction> get actions => _actions.stream;
@@ -158,37 +159,36 @@ final class TrayManagerTray with TrayListener implements TrayPort {
     if (!_actions.isClosed) _actions.add(a);
   }
 
-  @override
-  void onTrayIconMouseDown() => menuOnClick
-      ? unawaited(_manager.popUpContextMenu())
-      : _add(TrayAction.open);
-
-  @override
-  void onTrayIconRightMouseDown() => unawaited(_manager.popUpContextMenu());
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    switch (menuItem.key) {
-      case _open:
-        _add(TrayAction.open);
-      case _quit:
-        _add(TrayAction.quit);
-      case _stopComputer:
-        _add(TrayAction.stopComputer);
+  Future<void> _onCall(MethodCall call) async {
+    switch (call.method) {
+      case 'iconClick':
+        if (menuOnClick) {
+          await _channel.invokeMethod<void>('popUpMenu');
+        } else {
+          _add(TrayAction.open);
+        }
+      case 'iconRightClick':
+        await _channel.invokeMethod<void>('popUpMenu');
+      case 'itemClick':
+        switch (call.arguments) {
+          case _open:
+            _add(TrayAction.open);
+          case _quit:
+            _add(TrayAction.quit);
+          case _stopComputer:
+            _add(TrayAction.stopComputer);
+        }
     }
   }
 
   @override
   Future<void> dispose() async {
-    _manager.removeListener(this);
-    await _manager.destroy();
+    if (_listening) _channel.setMethodCallHandler(null);
+    _listening = false;
+    await _channel.invokeMethod<void>('destroy');
     await _actions.close();
   }
 }
-
-/// The Flutter asset of the tray icon: the icon of the Windows runner (`Runner.rc`), so the
-/// notification area shows the same icon as the taskbar.
-const String trayIconAsset = 'windows/runner/resources/app_icon.ico';
 
 /// Connects the tray menu to the window: Open shows it, Quit ends the app, and the computer
 /// entry stops the owner's live computer sessions.
@@ -198,7 +198,7 @@ const String trayIconAsset = 'windows/runner/resources/app_icon.ico';
 ///
 /// Example:
 /// ```dart
-/// final tray = DesktopTray(port: TrayManagerTray(), behavior: behavior);
+/// final tray = DesktopTray(port: ChannelTray(), behavior: behavior);
 /// await tray.start(tooltip: 'ExampleChat', openLabel: l.trayOpen, quitLabel: l.trayQuit);
 /// await tray.setComputerEntry(l.trayComputerStop('Desk'), onStop: stopAll);
 /// ```
@@ -268,7 +268,6 @@ final class DesktopTray {
     final labels = _labels!;
     _shown = true;
     await port.show(
-      iconAsset: trayIconAsset,
       tooltip: labels.tooltip,
       openLabel: labels.openLabel,
       quitLabel: labels.quitLabel,

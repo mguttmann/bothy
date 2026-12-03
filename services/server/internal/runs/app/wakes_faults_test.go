@@ -16,14 +16,15 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // wakeRepo is the fake WakeRepository: the wake-ups and the autonomy counts in memory.
 type wakeRepo struct {
 	mu       sync.Mutex
 	wakes    []app.WakeRow
-	autonomy map[[2]ids.ID]domain.Autonomy
+	autonomy map[[2]ids.ID]wake.Autonomy
 }
 
 func (r *wakeRepo) find(keep func(app.WakeRow) bool) (app.WakeRow, bool) {
@@ -68,14 +69,14 @@ func (r *wakeRepo) WakeByOutage(_ context.Context, run ids.ID, outage int) (app.
 	return w, ok, nil
 }
 
-func (r *wakeRepo) WakeBySourceReason(_ context.Context, run ids.ID, reason domain.WakeReason) (app.WakeRow, bool, error) {
+func (r *wakeRepo) WakeBySourceReason(_ context.Context, run ids.ID, reason wake.Reason) (app.WakeRow, bool, error) {
 	w, ok := r.find(func(w app.WakeRow) bool { return w.SourceRunID == run && w.Reason == reason && w.Outage == 0 })
 	return w, ok, nil
 }
 
 func (r *wakeRepo) PendingUsageWakeOfRun(_ context.Context, run ids.ID) (app.WakeRow, bool, error) {
 	w, ok := r.find(func(w app.WakeRow) bool {
-		return w.SourceRunID == run && w.Reason == domain.WakeReasonUsageLimit && w.Outage != 0 && w.State == domain.WakePending
+		return w.SourceRunID == run && w.Reason == wake.WakeReasonUsageLimit && w.Outage != 0 && w.State == wake.WakePending
 	})
 	return w, ok, nil
 }
@@ -91,7 +92,7 @@ func (r *wakeRepo) UpdateWake(_ context.Context, u app.WakeWrite) (app.WakeRow, 
 			return app.WakeRow{}, false, nil
 		}
 		w.State, w.StateReason, w.Version = u.State, u.StateReason, w.Version+1
-		if w.State != domain.WakePending {
+		if w.State != wake.WakePending {
 			w.EndedAt = u.At
 		}
 		if !u.NotBefore.IsZero() {
@@ -121,11 +122,11 @@ func (r *wakeRepo) count(keep func(app.WakeRow) bool) int {
 }
 
 func (r *wakeRepo) CountPendingWakes(_ context.Context, thread ids.ID) (int, error) {
-	return r.count(func(w app.WakeRow) bool { return w.ThreadID == thread && w.State == domain.WakePending }), nil
+	return r.count(func(w app.WakeRow) bool { return w.ThreadID == thread && w.State == wake.WakePending }), nil
 }
 
 func (r *wakeRepo) CountUsageWakes(_ context.Context, run ids.ID) (int, error) {
-	return r.count(func(w app.WakeRow) bool { return w.SourceRunID == run && w.Reason == domain.WakeReasonUsageLimit }), nil
+	return r.count(func(w app.WakeRow) bool { return w.SourceRunID == run && w.Reason == wake.WakeReasonUsageLimit }), nil
 }
 
 func (r *wakeRepo) all(keep func(app.WakeRow) bool) []app.WakeRow {
@@ -141,7 +142,7 @@ func (r *wakeRepo) all(keep func(app.WakeRow) bool) []app.WakeRow {
 }
 
 func (r *wakeRepo) PendingWakesOfAgent(_ context.Context, agent ids.ID) ([]app.WakeRow, error) {
-	return r.all(func(w app.WakeRow) bool { return w.AgentID == agent && w.State == domain.WakePending }), nil
+	return r.all(func(w app.WakeRow) bool { return w.AgentID == agent && w.State == wake.WakePending }), nil
 }
 
 func (r *wakeRepo) ThreadWakes(_ context.Context, thread ids.ID, after *app.WakeKey, limit int) ([]app.WakeRow, error) {
@@ -156,8 +157,8 @@ func (r *wakeRepo) ThreadWakes(_ context.Context, thread ids.ID, after *app.Wake
 
 func (r *wakeRepo) ReadyWakesOfThread(_ context.Context, thread ids.ID, now time.Time) ([]ids.ID, error) {
 	var out []ids.ID
-	for _, w := range r.all(func(w app.WakeRow) bool { return w.ThreadID == thread && w.State == domain.WakePending }) {
-		if (w.Kind == domain.WakeAt && !now.Before(w.NotBefore)) || w.ResultText != "" {
+	for _, w := range r.all(func(w app.WakeRow) bool { return w.ThreadID == thread && w.State == wake.WakePending }) {
+		if (w.Kind == wake.WakeAt && !now.Before(w.NotBefore)) || w.ResultText != "" {
 			out = append(out, w.ID)
 		}
 	}
@@ -166,7 +167,7 @@ func (r *wakeRepo) ReadyWakesOfThread(_ context.Context, thread ids.ID, now time
 
 func (r *wakeRepo) OverdueWakes(_ context.Context, now time.Time, limit int) ([]ids.ID, error) {
 	var out []ids.ID
-	for _, w := range r.all(func(w app.WakeRow) bool { return w.State == domain.WakePending && !w.Deadline.After(now) }) {
+	for _, w := range r.all(func(w app.WakeRow) bool { return w.State == wake.WakePending && !w.Deadline.After(now) }) {
 		if len(out) < limit {
 			out = append(out, w.ID)
 		}
@@ -179,7 +180,7 @@ func (r *wakeRepo) OverdueWakes(_ context.Context, now time.Time, limit int) ([]
 func (r *wakeRepo) DueAtWakes(_ context.Context, now time.Time, limit int) ([]ids.ID, error) {
 	var out []ids.ID
 	for _, w := range r.all(func(w app.WakeRow) bool {
-		return w.State == domain.WakePending && w.Kind == domain.WakeAt && !w.NotBefore.After(now)
+		return w.State == wake.WakePending && w.Kind == wake.WakeAt && !w.NotBefore.After(now)
 	}) {
 		if len(out) < limit {
 			out = append(out, w.ID)
@@ -188,26 +189,26 @@ func (r *wakeRepo) DueAtWakes(_ context.Context, now time.Time, limit int) ([]id
 	return out, nil
 }
 
-func (r *wakeRepo) PendingWakeCounts(context.Context) (map[domain.WakeKind]int64, error) {
-	m := map[domain.WakeKind]int64{}
-	for _, w := range r.all(func(w app.WakeRow) bool { return w.State == domain.WakePending }) {
+func (r *wakeRepo) PendingWakeCounts(context.Context) (map[wake.Kind]int64, error) {
+	m := map[wake.Kind]int64{}
+	for _, w := range r.all(func(w app.WakeRow) bool { return w.State == wake.WakePending }) {
 		m[w.Kind]++
 	}
 	return m, nil
 }
 
-func (r *wakeRepo) LockAutonomy(_ context.Context, thread, person ids.ID) (domain.Autonomy, bool, error) {
+func (r *wakeRepo) LockAutonomy(_ context.Context, thread, person ids.ID) (wake.Autonomy, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	a, ok := r.autonomy[[2]ids.ID{thread, person}]
 	return a, ok, nil
 }
 
-func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a domain.Autonomy, _ time.Time) error {
+func (r *wakeRepo) SaveAutonomy(_ context.Context, thread, person ids.ID, a wake.Autonomy, _ time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.autonomy == nil {
-		r.autonomy = map[[2]ids.ID]domain.Autonomy{}
+		r.autonomy = map[[2]ids.ID]wake.Autonomy{}
 	}
 	r.autonomy[[2]ids.ID{thread, person}] = a
 	return nil
@@ -217,7 +218,7 @@ func (r *wakeRepo) ResetAutonomy(_ context.Context, thread, person ids.ID, _ tim
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.autonomy[[2]ids.ID{thread, person}]; ok {
-		r.autonomy[[2]ids.ID{thread, person}] = domain.Autonomy{}
+		r.autonomy[[2]ids.ID{thread, person}] = wake.Autonomy{}
 	}
 	return nil
 }
@@ -278,7 +279,7 @@ func (r gatedWakeRepo) WakeByOutage(ctx context.Context, run ids.ID, outage int)
 	return r.WakeRepository.WakeByOutage(ctx, run, outage)
 }
 
-func (r gatedWakeRepo) WakeBySourceReason(ctx context.Context, run ids.ID, reason domain.WakeReason) (app.WakeRow, bool, error) {
+func (r gatedWakeRepo) WakeBySourceReason(ctx context.Context, run ids.ID, reason wake.Reason) (app.WakeRow, bool, error) {
 	if err := r.g.hit(); err != nil {
 		return app.WakeRow{}, false, err
 	}
@@ -334,14 +335,14 @@ func (r gatedWakeRepo) ReadyWakesOfThread(ctx context.Context, thread ids.ID, no
 	return r.WakeRepository.ReadyWakesOfThread(ctx, thread, now)
 }
 
-func (r gatedWakeRepo) LockAutonomy(ctx context.Context, thread, person ids.ID) (domain.Autonomy, bool, error) {
+func (r gatedWakeRepo) LockAutonomy(ctx context.Context, thread, person ids.ID) (wake.Autonomy, bool, error) {
 	if err := r.g.hit(); err != nil {
-		return domain.Autonomy{}, false, err
+		return wake.Autonomy{}, false, err
 	}
 	return r.WakeRepository.LockAutonomy(ctx, thread, person)
 }
 
-func (r gatedWakeRepo) SaveAutonomy(ctx context.Context, thread, person ids.ID, a domain.Autonomy, at time.Time) error {
+func (r gatedWakeRepo) SaveAutonomy(ctx context.Context, thread, person ids.ID, a wake.Autonomy, at time.Time) error {
 	if err := r.g.hit(); err != nil {
 		return err
 	}
@@ -412,7 +413,7 @@ func (ww *wakeWorld) agentCtx() context.Context {
 }
 
 // running opens the run of Lotse in the thread in state.
-func (ww *wakeWorld) running(t *testing.T, state domain.State) app.RunRow {
+func (ww *wakeWorld) running(t *testing.T, state lifecycle.State) app.RunRow {
 	t.Helper()
 	openThreadRun(t, ww.world)
 	ww.repo.runs[0].State = state
@@ -420,11 +421,11 @@ func (ww *wakeWorld) running(t *testing.T, state domain.State) app.RunRow {
 }
 
 // pending stores a pending wake-up of run with the given kind, due now.
-func (ww *wakeWorld) pending(run app.RunRow, kind domain.WakeKind, mut func(*app.WakeRow)) app.WakeRow {
+func (ww *wakeWorld) pending(run app.RunRow, kind wake.Kind, mut func(*app.WakeRow)) app.WakeRow {
 	now := ww.clk.Now()
 	w := app.WakeRow{
 		ID: ids.New(), AgentID: run.AgentID, ThreadID: run.ThreadID, SourceRunID: run.ID, TriggeredBy: run.TriggeredBy, Kind: kind,
-		Reason: domain.WakeReasonAgent, State: domain.WakePending, Condition: []byte("{}"), Label: "wake",
+		Reason: wake.WakeReasonAgent, State: wake.WakePending, Condition: []byte("{}"), Label: "wake",
 		NotBefore: now.Add(-time.Minute), Deadline: now.Add(time.Hour), CreatedAt: now.Add(-2 * time.Minute), Version: 1,
 	}
 	if mut != nil {
@@ -458,7 +459,7 @@ func TestWakes_InfrastructureErrorsReachTheCaller(t *testing.T) {
 	}
 	cases := []wakeCase{
 		{name: "create", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateRunning)
+			run := ww.running(t, lifecycle.StateRunning)
 			return func() error {
 				_, err := ww.svc.Wakes().Create(ww.agentCtx(), runs.CreateWake{RunID: run.ID, Kind: "at", Reason: "agent", Label: "later",
 					NotBefore: ww.clk.Now().Add(10 * time.Minute)})
@@ -466,8 +467,8 @@ func TestWakes_InfrastructureErrorsReachTheCaller(t *testing.T) {
 			}
 		}},
 		{name: "create of a known outage", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateRunning)
-			ww.pending(run, domain.WakeAt, func(w *app.WakeRow) { w.Reason, w.Outage = domain.WakeReasonUsageLimit, 1 })
+			run := ww.running(t, lifecycle.StateRunning)
+			ww.pending(run, wake.WakeAt, func(w *app.WakeRow) { w.Reason, w.Outage = wake.WakeReasonUsageLimit, 1 })
 			return func() error {
 				_, err := ww.svc.Wakes().Create(ww.agentCtx(), runs.CreateWake{RunID: run.ID, Kind: "at", Reason: "usage_limit", Label: "limit",
 					Outage: 1, NotBefore: ww.clk.Now().Add(3 * time.Hour)})
@@ -475,7 +476,7 @@ func TestWakes_InfrastructureErrorsReachTheCaller(t *testing.T) {
 			}
 		}},
 		{name: "create refused and stored", notOwner: true, setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateRunning)
+			run := ww.running(t, lifecycle.StateRunning)
 			return func() error {
 				_, err := ww.svc.Wakes().Create(ww.agentCtx(), runs.CreateWake{RunID: run.ID, Kind: "at", Reason: "agent", Label: "later",
 					Deferred: true})
@@ -483,74 +484,74 @@ func TestWakes_InfrastructureErrorsReachTheCaller(t *testing.T) {
 			}
 		}},
 		{name: "recover", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateFailed)
+			run := ww.running(t, lifecycle.StateFailed)
 			return func() error {
 				_, err := ww.svc.Wakes().Recover(ww.agentCtx(), runs.RecoverWake{RunID: run.ID, Reason: "recovery", Label: "lost work"})
 				return err
 			}
 		}},
 		{name: "recover refused", notOwner: true, setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateFailed)
+			run := ww.running(t, lifecycle.StateFailed)
 			return func() error {
 				_, err := ww.svc.Wakes().Recover(ww.agentCtx(), runs.RecoverWake{RunID: run.ID, Reason: "recovery", Label: "lost work"})
 				return refusalOK(err)
 			}
 		}},
 		{name: "check", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			w := ww.pending(ww.running(t, domain.StateCompleted), domain.WakePRChecks, nil)
+			w := ww.pending(ww.running(t, lifecycle.StateCompleted), wake.WakePRChecks, nil)
 			return func() error { _, err := ww.svc.Wakes().Check(ww.agentCtx(), w.ID); return err }
 		}},
 		{name: "check refused", notOwner: true, setup: func(t *testing.T, ww *wakeWorld) func() error {
-			w := ww.pending(ww.running(t, domain.StateCompleted), domain.WakePRChecks, nil)
+			w := ww.pending(ww.running(t, lifecycle.StateCompleted), wake.WakePRChecks, nil)
 			return func() error { _, err := ww.svc.Wakes().Check(ww.agentCtx(), w.ID); return refusalOK(err) }
 		}},
 		{name: "fire as a wake run", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			w := ww.pending(ww.running(t, domain.StateCompleted), domain.WakePRChecks, nil)
+			w := ww.pending(ww.running(t, lifecycle.StateCompleted), wake.WakePRChecks, nil)
 			return func() error {
 				_, err := ww.svc.Wakes().Fire(ww.agentCtx(), runs.FireWake{WakeID: w.ID, Outcome: "fired", ResultText: "checks green"})
 				return err
 			}
 		}},
 		{name: "fire as a wake input", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			w := ww.pending(ww.running(t, domain.StateRunning), domain.WakePRChecks, nil)
+			w := ww.pending(ww.running(t, lifecycle.StateRunning), wake.WakePRChecks, nil)
 			return func() error {
 				_, err := ww.svc.Wakes().Fire(ww.agentCtx(), runs.FireWake{WakeID: w.ID, Outcome: "fired", ResultText: "checks green"})
 				return err
 			}
 		}},
 		{name: "fire refused", notOwner: true, setup: func(t *testing.T, ww *wakeWorld) func() error {
-			w := ww.pending(ww.running(t, domain.StateCompleted), domain.WakeCommand, nil)
+			w := ww.pending(ww.running(t, lifecycle.StateCompleted), wake.WakeCommand, nil)
 			return func() error {
 				_, err := ww.svc.Wakes().Fire(ww.agentCtx(), runs.FireWake{WakeID: w.ID, Outcome: "fired", ResultText: "done"})
 				return err
 			}
 		}},
 		{name: "fire failed", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			w := ww.pending(ww.running(t, domain.StateCompleted), domain.WakeCommand, nil)
+			w := ww.pending(ww.running(t, lifecycle.StateCompleted), wake.WakeCommand, nil)
 			return func() error {
 				_, err := ww.svc.Wakes().Fire(ww.agentCtx(), runs.FireWake{WakeID: w.ID, Outcome: "failed"})
 				return err
 			}
 		}},
 		{name: "fire input skipped", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateRunning)
-			w := ww.pending(run, domain.WakeCommand, func(w *app.WakeRow) { w.State, w.FiredIntoRunID = domain.WakeFired, run.ID })
+			run := ww.running(t, lifecycle.StateRunning)
+			w := ww.pending(run, wake.WakeCommand, func(w *app.WakeRow) { w.State, w.FiredIntoRunID = wake.WakeFired, run.ID })
 			return func() error {
 				_, err := ww.svc.Wakes().Fire(ww.agentCtx(), runs.FireWake{WakeID: w.ID, Outcome: "input_skipped", RunID: run.ID})
 				return err
 			}
 		}},
 		{name: "cancel", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			w := ww.pending(ww.running(t, domain.StateRunning), domain.WakeAt, nil)
+			w := ww.pending(ww.running(t, lifecycle.StateRunning), wake.WakeAt, nil)
 			return func() error {
 				_, err := ww.svc.Wakes().Cancel(ww.agentCtx(), runs.CancelWake{WakeID: w.ID})
 				return err
 			}
 		}},
 		{name: "lists", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateRunning)
+			run := ww.running(t, lifecycle.StateRunning)
 			for range 4 {
-				ww.pending(run, domain.WakeAt, nil)
+				ww.pending(run, wake.WakeAt, nil)
 			}
 			return func() error {
 				if _, err := ww.svc.Wakes().ListPending(ww.agentCtx()); err != nil {
@@ -565,18 +566,18 @@ func TestWakes_InfrastructureErrorsReachTheCaller(t *testing.T) {
 			}
 		}},
 		{name: "launch check", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateRunning)
+			run := ww.running(t, lifecycle.StateRunning)
 			return func() error { _, err := ww.svc.Wakes().LaunchCheck(ww.agentCtx(), run.ID); return err }
 		}},
 		{name: "launch check refused", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateQueued)
+			run := ww.running(t, lifecycle.StateQueued)
 			return func() error { _, err := ww.svc.Wakes().LaunchCheck(ww.agentCtx(), run.ID); return refusalOK(err) }
 		}},
 		{name: "job runs.wake_due", setup: func(t *testing.T, ww *wakeWorld) func() error {
-			run := ww.running(t, domain.StateCompleted)
-			due := ww.pending(run, domain.WakeAt, nil)
-			late := ww.pending(run, domain.WakeAt, func(w *app.WakeRow) { w.Deadline = ww.clk.Now().Add(-time.Second) })
-			early := ww.pending(run, domain.WakeAt, func(w *app.WakeRow) {
+			run := ww.running(t, lifecycle.StateCompleted)
+			due := ww.pending(run, wake.WakeAt, nil)
+			late := ww.pending(run, wake.WakeAt, func(w *app.WakeRow) { w.Deadline = ww.clk.Now().Add(-time.Second) })
+			early := ww.pending(run, wake.WakeAt, func(w *app.WakeRow) {
 				w.NotBefore = ww.clk.Now().Add(time.Hour)
 				w.Deadline = w.NotBefore.Add(time.Hour)
 			})

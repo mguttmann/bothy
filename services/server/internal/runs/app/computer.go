@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // ComputerRunFacts are the facts of a run that the guard rule SR13 of computer use reads (07,
@@ -24,21 +24,21 @@ type ComputerRunFacts struct {
 }
 
 // ComputerFacts reads the facts of runID for SR13 (the read port terminal binds through
-// internal/wire; CU-04 Design note 3), in the ambient transaction of ctx when there is one. found
+// internal/wire; CU-04), in the ambient transaction of ctx when there is one. found
 // is false for an unknown run. A message run whose triggering message cannot be read keeps an
 // empty origin, which SR13 refuses. Errors: those of the repository, the messages and the agents.
 //
 // Example:
 //
 //	f, found, err := runsSvc.ComputerFacts(ctx, runID)
-func (s *Service) ComputerFacts(ctx context.Context, runID ids.ID) (ComputerRunFacts, bool, error) {
+func (s *runLifecycle) ComputerFacts(ctx context.Context, runID ids.ID) (ComputerRunFacts, bool, error) {
 	row, found, err := s.d.Repo.Run(ctx, runID)
 	if err != nil || !found {
 		return ComputerRunFacts{}, found, err
 	}
 	f := ComputerRunFacts{RunID: row.ID, ThreadID: row.ThreadID, AgentID: row.AgentID, TriggeredBy: row.TriggeredBy, Active: row.State.Active(),
 		TriggerKind: row.TriggerKind, TriggeringCommand: !row.TriggeringCommandID.IsZero()}
-	if row.TriggerKind == string(domain.TriggerMessage) && !row.TriggeringMessageID.IsZero() {
+	if row.TriggerKind == string(trigger.TriggerMessage) && !row.TriggeringMessageID.IsZero() {
 		m, err := s.d.Messages.TriggerMessageOf(ctx, row.TriggeringMessageID)
 		if err != nil {
 			return ComputerRunFacts{}, false, err

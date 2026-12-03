@@ -364,6 +364,7 @@ extension _NotifyWorld on FakeWorld {
         'quiet': quiet,
         'count': 1,
         ..._preview(userId, m, thread, channel),
+        if (requestHintAcks && kind != 'message') 'ack_requested': true,
       };
       final event = publishEphemeral(
         'notification.created',

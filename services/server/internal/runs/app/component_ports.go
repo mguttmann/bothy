@@ -67,7 +67,7 @@ type NewInteraction struct {
 
 // ErrInteractionTaken is the error of ComponentRepository.InsertInteraction when the principal
 // already has an interaction with the client_interaction_id (04 section 5.1 point 4): a concurrent
-// twin committed first although the locks of the card should have ordered both (Design note 10 d).
+// twin committed first although the locks of the card should have ordered both.
 var ErrInteractionTaken = errors.New("runs: the principal already used this client_interaction_id")
 
 // ComponentRepository is the outgoing port of message_components and interactions (M2-15);
@@ -128,6 +128,6 @@ type ComponentRepository interface {
 	// the interaction opened none.
 	RunOfInteraction(ctx context.Context, id ids.ID) (run ids.ID, found bool, err error)
 	// LockRunShared reads the run id with a share lock (FOR SHARE) for the rest of the unit of
-	// work: the lock of a new card on its run (Design note 6 b).
+	// work: the lock of a new card on its run.
 	LockRunShared(ctx context.Context, id ids.ID) (row RunRow, found bool, err error)
 }

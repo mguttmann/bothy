@@ -326,6 +326,12 @@ func (jsonDecoder) Decode(op string, d json.RawMessage) (any, error) {
 			return nil, err
 		}
 		v = f
+	case "notification.ack":
+		var f app.NotificationAck
+		if err := json.Unmarshal(d, &f); err != nil {
+			return nil, err
+		}
+		v = f
 	case "run.update":
 		var f struct {
 			RunID       ids.ID `json:"run_id"`

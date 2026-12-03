@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The Android app (brief M5-03 Design note 1; docs/decisions.d/M5-03.md D-M5-03-1, D-M5-03-2).
-// The application ID, the label, the URL scheme and the App Links host come from
-// ../branding.properties, which tool/branding_defines.dart writes from the build branding
-// (neutral example.com values in the checked-in file).
+// The application ID, the label, the URL scheme and the App Links host come from the build
+// branding: the file the Gradle property `brandingProperties` names, else
+// ../../build/branding/android/branding.properties, which tool/branding_defines.dart writes
+// (ignored by git), else the neutral example.com defaults of the tracked ../branding.properties
+// (V3-87).
 //
 // Push (brief M5-05; docs/decisions.d/M5-05.md D-M5-05-5, ADR 0072): only a build whose
 // configuration provides app/google-services.json (the Firebase project of the instance, never
@@ -83,6 +85,37 @@ dependencyLocking {
     ignoredDependencies.add("org.jetbrains.kotlin:kotlin-stdlib-common")
 }
 
+// The release configurations against the lock file in use (plan row V3-83,
+// docs/decisions.d/V3-NATIVE-LOCKS.md): resolving a locked configuration fails when it resolves a
+// version the lock does not hold or no longer resolves a module the lock holds, and fetching a
+// file whose sha256 differs from gradle/verification-metadata.xml fails too. The CI step
+// tool/android_locks.sh runs this task once without and once with the fake Firebase configuration
+// of fixtures/google-services.json, so a gradle-firebase.lockfile that differs from what the
+// push-capable build resolves fails before a release.
+tasks.register("resolveReleaseLocks") {
+    group = "verification"
+    description = "Resolves every release configuration and coreLibraryDesugaring against the lock file."
+    val locked =
+        configurations.matching {
+            it.isCanBeResolved && (it.name.startsWith("release") || it.name == "coreLibraryDesugaring")
+        }
+    doLast {
+        val names = locked.map { it.name }.sorted()
+        if (names.isEmpty()) throw GradleException("resolveReleaseLocks: no release configuration found")
+        locked.forEach { configuration ->
+            configuration.resolvedConfiguration.rethrowFailure()
+            // The files of the external modules too, so Gradle checks each against
+            // gradle/verification-metadata.xml (the projects' own outputs need their builds).
+            configuration.incoming
+                .artifactView {
+                    componentFilter { it is org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+                }.files
+                .files
+        }
+        logger.lifecycle("resolveReleaseLocks: ${names.size} configurations resolved against ${dependencyLocking.lockFile.get().asFile.name}")
+    }
+}
+
 // Release signing (brief M7-13; docs/decisions.d/M7-13.md): the upload key of the publisher,
 // named by the Gradle properties uploadStoreFile, uploadStorePassword, uploadKeyAlias and
 // uploadKeyPassword, which tools/distribution/android.py passes as ORG_GRADLE_PROJECT_<name>
@@ -100,13 +133,18 @@ fun uploadValue(key: String): String =
     findProperty(key)?.toString()?.takeIf { it.isNotEmpty() }
         ?: throw GradleException("uploadStoreFile is set, so $key must be set too")
 
+val brandingFile: File =
+    findProperty("brandingProperties")?.toString()?.takeIf { it.isNotEmpty() }?.let { file(it) }
+        ?: rootProject.file("../build/branding/android/branding.properties").takeIf { it.isFile }
+        ?: rootProject.file("branding.properties")
+
 val branding =
     Properties().apply {
-        rootProject.file("branding.properties").inputStream().use { load(it) }
+        brandingFile.inputStream().use { load(it) }
     }
 
 fun brandingValue(key: String): String =
-    requireNotNull(branding.getProperty(key)) { "branding.properties lacks $key" }
+    requireNotNull(branding.getProperty(key)) { "$brandingFile lacks $key" }
 
 val appLinksHost = brandingValue("appLinksHost")
 
@@ -254,6 +292,8 @@ androidComponents {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        // A compiler warning fails the build (plan row V3-81).
+        allWarningsAsErrors = true
     }
 }
 
@@ -275,7 +315,8 @@ dependencies {
         implementation("com.google.firebase:firebase-messaging:26.0.1")
     }
 
-    testImplementation("junit:junit:4.12")
+    // The version of the core (packages/device_key/android/devicekeycore, plan row V3-83).
+    testImplementation("junit:junit:4.13.2")
 
     // The version the integration_test plugin brings into the app (Gradle's consistent
     // resolution holds the test APK to it); its runner has everything the tests use.

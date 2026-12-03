@@ -448,6 +448,11 @@ interface PushAndroidHostApi {
    * [PushAndroidFlutterApi.onTap].
    */
   fun takePendingTaps(): List<AndroidPushTap>
+  /**
+   * The app showed the gateway hint [nid] (an in-app banner): a push of the same `nid`, the
+   * fallback push of 13 4.7, posts no notification while the app process runs.
+   */
+  fun hintShown(nid: String)
 
   companion object {
     /** The codec used by PushAndroidHostApi. */
@@ -631,6 +636,24 @@ interface PushAndroidHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.takePendingTaps())
+            } catch (exception: Throwable) {
+              PushAndroidApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.client.PushAndroidHostApi.hintShown$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val nidArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.hintShown(nidArg)
+              listOf(null)
             } catch (exception: Throwable) {
               PushAndroidApiPigeonUtils.wrapError(exception)
             }

@@ -107,6 +107,9 @@ final class AndroidPush extends NativePush implements PushAndroidFlutterApi {
       _host.deleteRegistration(instanceId);
 
   @override
+  Future<void> hostHintShown(String nid) => _host.hintShown(nid);
+
+  @override
   Future<void> hostWriteSettings(
     String instanceId,
     String previewMode,

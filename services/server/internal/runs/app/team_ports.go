@@ -9,7 +9,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // TeamConfig holds the configuration of the team channels (09 21, FEAT-TEAM-CHANNEL-SERVER), bound
@@ -35,14 +35,14 @@ func (c TeamConfig) check() error {
 }
 
 // limits returns the limits of the brake.
-func (c TeamConfig) limits() domain.TeamLimits {
-	return domain.TeamLimits{TurnBudget: c.TurnBudget, PingpongMax: c.PingpongMax}
+func (c TeamConfig) limits() wake.TeamLimits {
+	return wake.TeamLimits{TurnBudget: c.TurnBudget, PingpongMax: c.PingpongMax}
 }
 
 // TeamRow is one row of team_channels (03 4.8).
 type TeamRow struct {
 	ChannelID, SponsorID ids.ID
-	Brake                domain.TeamBrake
+	Brake                wake.TeamBrake
 	CreatedAt            time.Time
 	Version              int64
 }
@@ -87,7 +87,7 @@ type TeamRepository interface {
 	// DeleteTeam removes the team of the channel with its members; deleted is false for none.
 	DeleteTeam(ctx context.Context, channelID ids.ID) (bool, error)
 	// SaveTeamBrake stores the brake state of the team.
-	SaveTeamBrake(ctx context.Context, channelID ids.ID, b domain.TeamBrake, at time.Time) (TeamRow, error)
+	SaveTeamBrake(ctx context.Context, channelID ids.ID, b wake.TeamBrake, at time.Time) (TeamRow, error)
 	// InsertTeamMember inserts a member; the caller checked handle and pair under the team lock.
 	InsertTeamMember(ctx context.Context, m TeamMemberRow) error
 	// TeamMembers reads the members of the team in the order they were added.

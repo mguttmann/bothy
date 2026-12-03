@@ -2,12 +2,12 @@
 
 package devicekey.core
 
-import java.security.GeneralSecurityException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
+import java.security.GeneralSecurityException
 
 /** Errors leave the core with a stable code and a fixed text only (brief M5-01, Design note 4). */
 class DeviceKeyErrorTest {

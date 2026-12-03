@@ -131,6 +131,10 @@ abstract class PushAndroidHostApi {
   /// Returns the taps that arrived before the app listened; afterwards taps go to
   /// [PushAndroidFlutterApi.onTap].
   List<AndroidPushTap> takePendingTaps();
+
+  /// The app showed the gateway hint [nid] (an in-app banner): a push of the same `nid`, the
+  /// fallback push of 13 4.7, posts no notification while the app process runs.
+  void hintShown(String nid);
 }
 
 /// Calls from the runner into the app.

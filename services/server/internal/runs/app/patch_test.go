@@ -17,7 +17,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // runningRun inserts a run of Lotse in thread T in state running at version 3 and returns it.
@@ -31,7 +31,7 @@ func (w *world) runningRun() app.RunRow {
 	w.repo.mu.Lock()
 	for i := range w.repo.runs {
 		if w.repo.runs[i].ID == row.ID {
-			w.repo.runs[i].State, w.repo.runs[i].Version, w.repo.runs[i].StartedAt = domain.StateRunning, 3, t0
+			w.repo.runs[i].State, w.repo.runs[i].Version, w.repo.runs[i].StartedAt = lifecycle.StateRunning, 3, t0
 			row = w.repo.runs[i]
 		}
 	}
@@ -40,7 +40,7 @@ func (w *world) runningRun() app.RunRow {
 }
 
 // setState sets the state of run in the fake repository.
-func (w *world) setState(run ids.ID, s domain.State) {
+func (w *world) setState(run ids.ID, s lifecycle.State) {
 	w.repo.mu.Lock()
 	defer w.repo.mu.Unlock()
 	for i := range w.repo.runs {
@@ -148,7 +148,7 @@ func TestPatchOrderOfChecks(t *testing.T) {
 		t.Fatalf("rolled back patch left %q at version %d", got.StatusLine, got.Version)
 	}
 	// An ended run with a stale base gives run_not_active: the state comes first.
-	w.setState(run.ID, domain.StateCancelled)
+	w.setState(run.ID, lifecycle.StateCancelled)
 	_, err = w.svc.Patch(as(w.lotse, actor.KindAgent), runs.PatchRun{RunID: run.ID, BaseVersion: 1, Ops: []runs.PatchOp{op("replace", "/status_line", `"Reading"`)}})
 	c, reason, _ := codeOf(t, err)
 	if c != errs.CodeConflict || reason != "run_not_active" {

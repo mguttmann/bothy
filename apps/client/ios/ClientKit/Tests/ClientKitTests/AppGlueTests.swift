@@ -51,9 +51,32 @@ private final class OtherDelegate: NSObject, UNUserNotificationCenterDelegate {}
     #expect(NotificationCenterRouter.push([:]) == nil)
 }
 
+/// 13 4.7: a push whose `nid` the app showed itself (the fallback push after a lost
+/// acknowledgement) is not presented in front; any other push is, and a local notification is the
+/// previous delegate's.
+@Test func testRouterHidesAPushTheAppShowed() {
+    let shown = ShownHints()
+    let router = NotificationCenterRouter(shown: shown) { _ in }
+    let push = pushContent().userInfo
+    #expect(router.presentation(of: push) == [.banner, .list, .sound, .badge])
+    shown.record("0192f1d3-0a55-7b21-8c4d-5e6f7a8b9c0d")
+    #expect(router.presentation(of: push) == [])
+    #expect(router.presentation(of: ["payload": "/t/x"]) == nil)
+}
+
+@Test func testShownHintsKeepTheNewest() {
+    let shown = ShownHints()
+    for i in 0...ShownHints.limit { shown.record("n-\(i)") }
+    #expect(!shown.contains("n-0"))
+    #expect(shown.contains("n-1") && shown.contains("n-\(ShownHints.limit)"))
+    shown.record("")
+    #expect(!shown.contains(""))
+}
+
 private func profile(_ entitlements: [String: Any]?) -> Data {
     var plist: [String: Any] = ["Name": "Example profile"]
     if let entitlements { plist["Entitlements"] = entitlements }
+    // swiftlint:disable:next force_try - a fixed dictionary of plist types always serializes
     let xml = try! PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
     // The plist sits inside a CMS envelope; binary bytes around it, as in a real profile.
     return Data([0x30, 0x82, 0x01, 0x00, 0xff]) + xml + Data([0x00, 0xa0, 0x82])

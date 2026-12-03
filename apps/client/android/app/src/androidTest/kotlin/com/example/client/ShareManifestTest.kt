@@ -17,6 +17,9 @@ import org.junit.runner.RunWith
  * The installed app takes shares exactly for [ShareTypes.MIME_TYPES], at [ShareActivity]
  * (docs/spec/15-client-architecture.md 12; brief M5-06 Design note 6 and fixed requirement 17).
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class ShareManifestTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext

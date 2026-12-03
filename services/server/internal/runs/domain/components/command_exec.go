@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package components
+
+import (
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
+	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/kernel/textcheck"
+
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/field"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+)
+
+// The execution of slash commands (docs/spec/09-agents.md section 10.4, M2-16): the option values
+// of an invocation and the payloads of command.invoked and of the command variant of
+// agent.invocation. Pure; the definition comes from the agents port.
+
+// The option types of command_options.v1.
+const (
+	optionString  = "string"
+	optionInteger = "integer"
+	optionBoolean = "boolean"
+	optionChoice  = "choice"
+	optionUser    = "user"
+	optionFile    = "file"
+)
+
+// OptionDef is one option of the invoked command as its definition states it.
+type OptionDef struct {
+	Name, Type             string
+	Required, Autocomplete bool
+	// Choices are the static values.
+	Choices []string
+}
+
+// ValidateOptionValues checks the submitted values against the definition and
+// returns them in the order of the definition: an unknown option is unknown_member, an option twice
+// invalid, a string must be a display text (SEC-IN-4), an integer the canonical decimal form of a
+// signed 64-bit integer, a boolean true or false, a choice one of the static values unless the
+// option has autocomplete (then any display text: the owner validates), a user a UUID in canonical
+// form (existence is not checked, because the check would reveal accounts), a file not_enabled
+// until files arrive; a required option missing is required on /options with the option named.
+// No error repeats a value. Errors: validation_failed with one field error.
+//
+// Example:
+//
+//	vals, err := ValidateOptionValues(defs, []token.OptionValue{{Name: "ticket", Value: "T-1"}})
+func ValidateOptionValues(defs []OptionDef, values []token.OptionValue) ([]token.OptionValue, error) {
+	byName := make(map[string]int, len(defs))
+	for i, d := range defs {
+		byName[d.Name] = i
+	}
+	got := make(map[string]string, len(values))
+	for i, v := range values {
+		p := "/options/" + strconv.Itoa(i)
+		di, ok := byName[v.Name]
+		switch {
+		case !ok:
+			return nil, optionField(p+"/name", field.UnknownMember, "the command has no such option")
+		case hasKey(got, v.Name):
+			return nil, optionField(p+"/name", field.Invalid, "the option is given twice")
+		}
+		if code := valueCode(defs[di], v.Value); code != "" {
+			return nil, optionField(p+"/value", code, "the value does not fit the option type")
+		}
+		got[v.Name] = v.Value
+	}
+	out := make([]token.OptionValue, 0, len(values))
+	for _, d := range defs {
+		v, ok := got[d.Name]
+		if !ok {
+			if d.Required {
+				return nil, optionField("/options", field.Required, "the option "+d.Name+" is required")
+			}
+			continue
+		}
+		out = append(out, token.OptionValue{Name: d.Name, Value: v})
+	}
+	return out, nil
+}
+
+// hasKey reports whether m has k.
+func hasKey(m map[string]string, k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
+// valueCode returns the code of a value that does not fit d, "" for a valid one.
+func valueCode(d OptionDef, v string) string {
+	switch d.Type {
+	case optionString:
+		if textcheck.DisplayText(v) != nil {
+			return field.Invalid
+		}
+	case optionInteger:
+		if n, err := strconv.ParseInt(v, 10, 64); err != nil || strconv.FormatInt(n, 10) != v {
+			return field.InvalidFormat
+		}
+	case optionBoolean:
+		if v != "true" && v != "false" {
+			return field.InvalidEnum
+		}
+	case optionChoice:
+		return choiceCode(d, v)
+	case optionUser:
+		if id, err := ids.Parse(v); err != nil || id.String() != v || strings.ToLower(v) != v {
+			return field.InvalidFormat
+		}
+	case optionFile:
+		return field.NotEnabled
+	default:
+		return field.Invalid
+	}
+	return ""
+}
+
+// choiceCode is the rule of a choice value: one of the static values, or with autocomplete any
+// display text.
+func choiceCode(d OptionDef, v string) string {
+	if d.Autocomplete {
+		if textcheck.DisplayText(v) != nil {
+			return field.InvalidEnum
+		}
+		return ""
+	}
+	if slices.Contains(d.Choices, v) {
+		return ""
+	}
+	return field.InvalidEnum
+}
+
+// optionField returns validation_failed with one field error on pointer.
+func optionField(pointer, code, detail string) *errs.Error {
+	return errs.New(errs.CodeValidationFailed, detail).WithFields(errs.FieldError{Pointer: pointer, Code: code, Detail: detail})
+}
+
+// OptionField returns validation_failed with one field error (too_large of the use case).
+func OptionField(pointer, code, detail string) *errs.Error { return optionField(pointer, code, detail) }
+
+// CommandInvokedInput are the members of CommandInvokedPayload of a control command.
+type CommandInvokedInput struct {
+	InvocationID, CommandID ids.ID
+	CommandName             string
+	ChannelID, ThreadID     ids.ID
+	// RunID is the owner's active run in the thread; zero when the owner has none (R-AZ-25).
+	RunID     ids.ID
+	InvokedBy token.PrincipalRefPayload
+	Options   []token.OptionValue
+}
+
+// commandInvokedPayload is CommandInvokedPayload in schema order.
+type commandInvokedPayload struct {
+	InvocationID string                     `json:"invocation_id"`
+	CommandID    string                     `json:"command_id"`
+	CommandName  string                     `json:"command_name"`
+	Control      bool                       `json:"control"`
+	ChannelID    string                     `json:"channel_id"`
+	ThreadID     string                     `json:"thread_id,omitzero"`
+	RunID        string                     `json:"run_id,omitzero"`
+	InvokedBy    token.PrincipalRefPayload  `json:"invoked_by"`
+	Options      []token.OptionValuePayload `json:"options"`
+}
+
+// CommandInvokedPayload encodes the payload of command.invoked: control true, run_id exactly when
+// the owner has an active run in the thread, no JSON null (ADR 0053), never a prompt. Errors: a
+// zero ID, an empty name or an empty invoker.
+func CommandInvokedPayload(in CommandInvokedInput) ([]byte, error) {
+	if in.InvocationID.IsZero() || in.CommandID.IsZero() || in.ChannelID.IsZero() || in.ThreadID.IsZero() || in.CommandName == "" ||
+		in.InvokedBy.ID == "" || in.InvokedBy.Kind == "" {
+		return nil, field.ErrPayload
+	}
+	return json.Marshal(commandInvokedPayload{
+		InvocationID: in.InvocationID.String(), CommandID: in.CommandID.String(), CommandName: in.CommandName, Control: true,
+		ChannelID: in.ChannelID.String(), ThreadID: in.ThreadID.String(), RunID: field.IDText(in.RunID), InvokedBy: in.InvokedBy,
+		Options: token.OptionPayloads(in.Options),
+	})
+}
+
+// InvokedFacts are the members of a CommandInvokedPayload a delivery reads.
+type InvokedFacts struct {
+	CommandID, ThreadID, RunID, InvokedBy ids.ID
+}
+
+// InvokedFactsOf reads the command, thread, run and invoker of a CommandInvokedPayload. Errors: a
+// payload that is not the schema or names no valid IDs.
+func InvokedFactsOf(payload []byte) (InvokedFacts, error) {
+	p, err := invokedOf(payload)
+	if err != nil {
+		return InvokedFacts{}, err
+	}
+	var f InvokedFacts
+	for _, x := range []struct {
+		s   string
+		dst *ids.ID
+		opt bool
+	}{{p.CommandID, &f.CommandID, false}, {p.ThreadID, &f.ThreadID, false}, {p.RunID, &f.RunID, true}, {p.InvokedBy.ID, &f.InvokedBy, false}} {
+		if x.s == "" && x.opt {
+			continue
+		}
+		id, err := ids.Parse(x.s)
+		if err != nil || id.IsZero() {
+			return InvokedFacts{}, field.ErrPayload
+		}
+		*x.dst = id
+	}
+	return f, nil
+}
+
+// invokedOf decodes a CommandInvokedPayload.
+func invokedOf(payload []byte) (commandInvokedPayload, error) {
+	var p commandInvokedPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return commandInvokedPayload{}, field.ErrPayload
+	}
+	return p, nil
+}
+
+// InvocationCommandID reads command_id of an AgentInvocationPayload with trigger_kind command, the
+// triggering object of its delivery (the payload is immutable, while
+// runs.triggering_command_id may become NULL). Errors: a payload without a valid command_id.
+func InvocationCommandID(payload []byte) (ids.ID, error) {
+	var p struct {
+		CommandID string `json:"command_id"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return ids.ID{}, field.ErrPayload
+	}
+	id, err := ids.Parse(p.CommandID)
+	if err != nil || id.IsZero() {
+		return ids.ID{}, field.ErrPayload
+	}
+	return id, nil
+}

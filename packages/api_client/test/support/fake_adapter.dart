@@ -143,6 +143,7 @@ ApiClient fakeClient(
   FakeClock? clock,
   List<Interceptor> authInterceptors = const [],
   TraceContext Function() trace = fixedTrace,
+  String? userAgent,
 }) => createApiClient(
   baseUrl: Uri.parse('https://chat.example.com'),
   traceContext: trace,
@@ -153,4 +154,5 @@ ApiClient fakeClient(
   ),
   authInterceptors: authInterceptors,
   adapter: adapter,
+  userAgent: userAgent,
 );

@@ -14,7 +14,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // The run context run_context.v1 (09 section 4.6, ADR 0054; M2-13). A context read opens no unit
@@ -33,7 +35,7 @@ const (
 	reasonNoRunContext    = "trigger_kind_without_context"
 )
 
-// ContextMessages is the part of messaging.Messages the run context reads (M2-13 design note 3):
+// ContextMessages is the part of messaging.Messages the run context reads (M2-13):
 // the windows and single messages with full content, each checked with message.read in filter
 // mode for the principal of ctx.
 type ContextMessages interface {
@@ -41,8 +43,8 @@ type ContextMessages interface {
 	ContextMessage(ctx context.Context, messageID ids.ID) (messaging.Message, bool, error)
 }
 
-// ContextRepository is the outgoing port of the run-context reads of runs (M2-13 design notes 5
-// and 9); adapters/postgres implements it next to Repository. Each read names one run, thread or
+// ContextRepository is the outgoing port of the run-context reads of runs (M2-13);
+// adapters/postgres implements it next to Repository. Each read names one run, thread or
 // session row of the run whose run.context.read the use case authorized first (07 section 7.4
 // rule 1). Neither returns content.
 type ContextRepository interface {
@@ -59,7 +61,7 @@ type ContextRepository interface {
 	SessionFeeders(ctx context.Context, row RunRow, sessionID ids.ID) ([]ids.ID, error)
 }
 
-// Context implements runs.Runs (getRunContext, run.context.read; M2-13 design note 1). Order: the
+// Context implements runs.Lifecycle (getRunContext, run.context.read; M2-13). Order: the
 // run; authorize with the run's agent as owner (agent-self); an inactive run, a run whose
 // triggering message is gone and a triggering message the agent may not read give the not_found of
 // an unknown run; a trigger that is neither a message nor a team input answers 409 conflict with
@@ -68,9 +70,8 @@ type ContextRepository interface {
 // authorize.TriggerHolders, and already_delivered; before the answer the writers of its messages
 // are recorded in run_feeders (recordContextFeeders). Any source error ends the request with its
 // kind and never turns into a context with weaker trust (fail closed, 09 1 point 4).
-func (s *Service) Context(ctx context.Context, runID ids.ID) (runs.RunContext, error) {
-	if s.d.ContextMessages == nil || s.d.TriggerHolders == nil || s.d.ContextRows == nil ||
-		s.cfg.ContextMaxBytes < 1 || s.cfg.ContextMessageMaxBytes < 1 {
+func (s *reads) Context(ctx context.Context, runID ids.ID) (runs.RunContext, error) {
+	if s.cfg.ContextMaxBytes < 1 || s.cfg.ContextMessageMaxBytes < 1 {
 		return runs.RunContext{}, errs.New(errs.CodeInternalError, "runs: the run context is not configured")
 	}
 	a := caller(ctx)
@@ -90,7 +91,7 @@ func (s *Service) Context(ctx context.Context, runID ids.ID) (runs.RunContext, e
 	if !row.State.Active() {
 		return runs.RunContext{}, invisible()
 	}
-	if row.TriggerKind != string(domain.TriggerMessage) && row.TriggerKind != string(domain.TriggerTeam) {
+	if row.TriggerKind != string(trigger.TriggerMessage) && row.TriggerKind != string(trigger.TriggerTeam) {
 		s.d.Log.LogAttrs(ctx, slog.LevelInfo, msgContextTriggerKind, slog.String(logKeyRunID, row.ID.String()),
 			slog.String(logKeyTriggerKind, row.TriggerKind))
 		return runs.RunContext{}, errs.New(errs.CodeConflict, "a run of this trigger kind has no run context").WithReason(reasonNoRunContext)
@@ -115,14 +116,14 @@ func (s *Service) Context(ctx context.Context, runID ids.ID) (runs.RunContext, e
 // recordContextFeeders records in run_feeders, source context, who wrote the messages the context
 // gives the run (09 3.9.4), in its own unit of work, also in maintenance mode, because the context
 // belongs to running the run. Every element (trigger, thread and channel window; any origin and
-// author, the run's own agent included) is recorded by domain.ContextFeeders: a team input with
+// author, the run's own agent included) is recorded by token.ContextFeeders: a team input with
 // its authority, a person's message with its author, an agent's answer with the record of the run
 // it answers (contextAnswer), every other message as an input that speaks for no person, so the
 // owner check refuses the run. An agent's text has passed no check of who steered it except
 // through the run it answers (red team rounds 5 and 6). The session the run takes over is recorded
 // too (sessionFeeders), because resume leaves its inputs and the agent's own messages out of the
 // context while the model still holds them.
-func (s *Service) recordContextFeeders(ctx context.Context, b contextBuild, out runs.RunContext) error {
+func (s *reads) recordContextFeeders(ctx context.Context, b contextBuild, out runs.RunContext) error {
 	runID := b.row.ID
 	elements := append([]runs.ContextMessage{out.TriggerMessage}, out.ThreadContext...)
 	elements = append(elements, out.ChannelContext...)
@@ -140,15 +141,15 @@ func (s *Service) recordContextFeeders(ctx context.Context, b contextBuild, out 
 			return err
 		}
 		by = append(by, carried...)
-		return s.d.Repo.RecordFeeders(ctx, out.RunID, domain.FeedContext, by)
+		return s.d.Repo.RecordFeeders(ctx, out.RunID, token.FeedContext, by)
 	})
 }
 
 // elementFeeders returns the principals one element of the context of runID records
-// (domain.ContextFeeders); none for an answer of runID itself, whose record is being written.
-func (s *Service) elementFeeders(ctx context.Context, runID ids.ID, m runs.ContextMessage) ([]ids.ID, error) {
-	e := domain.ContextElement{AuthorID: m.Author.ID, AuthorKind: m.Author.Kind, Edited: m.Edited}
-	in, team, err := s.teamInputOf(ctx, m.MessageID)
+// (token.ContextFeeders); none for an answer of runID itself, whose record is being written.
+func (s *reads) elementFeeders(ctx context.Context, runID ids.ID, m runs.ContextMessage) ([]ids.ID, error) {
+	e := token.ContextElement{AuthorID: m.Author.ID, AuthorKind: m.Author.Kind, Edited: m.Edited}
+	in, team, err := s.tm.teamInputOf(ctx, m.MessageID)
 	if err != nil {
 		return nil, err
 	}
@@ -159,23 +160,23 @@ func (s *Service) elementFeeders(ctx context.Context, runID ids.ID, m runs.Conte
 			return nil, err
 		}
 	}
-	return domain.ContextFeeders(e), nil
+	return token.ContextFeeders(e), nil
 }
 
 // sessionFeeders returns what the run takes over with its session (09 3.9.4, red team round 6):
 // in mode resume the record of every earlier run of the session row in the thread; in mode bind
 // a zero principal, because a bound session holds history from outside the thread that no record
 // names; nothing for a new session and a guest.
-func (s *Service) sessionFeeders(ctx context.Context, b contextBuild) ([]ids.ID, error) {
+func (s *reads) sessionFeeders(ctx context.Context, b contextBuild) ([]ids.ID, error) {
 	switch b.plan.Mode {
-	case domain.SessionResume:
+	case lifecycle.SessionResume:
 		if b.session.IsZero() {
 			return []ids.ID{{}}, nil
 		}
 		return s.d.ContextRows.SessionFeeders(ctx, b.row, b.session)
-	case domain.SessionBind:
+	case lifecycle.SessionBind:
 		return []ids.ID{{}}, nil
-	case domain.SessionNew, domain.SessionGuest:
+	case lifecycle.SessionNew, lifecycle.SessionGuest:
 		return nil, nil
 	}
 	return []ids.ID{{}}, nil
@@ -184,7 +185,7 @@ func (s *Service) sessionFeeders(ctx context.Context, b contextBuild) ([]ids.ID,
 // contextAnswer fills the answer part of e for the message messageID with the record of the run
 // it answers (03 run_answers); self reports an answer of runID itself, whose record is the one
 // being written.
-func (s *Service) contextAnswer(ctx context.Context, runID, messageID ids.ID, e *domain.ContextElement) (self bool, err error) {
+func (s *reads) contextAnswer(ctx context.Context, runID, messageID ids.ID, e *token.ContextElement) (self bool, err error) {
 	answered, found, err := s.d.Repo.AnswerRun(ctx, messageID)
 	if err != nil || !found {
 		return false, err
@@ -199,7 +200,7 @@ func (s *Service) contextAnswer(ctx context.Context, runID, messageID ids.ID, e 
 	e.Answer = true
 	for _, f := range feeders {
 		e.AnswerRecord = append(e.AnswerRecord, f.PrincipalID)
-		e.AnswerTriggered = e.AnswerTriggered || f.Source == domain.FeedTrigger
+		e.AnswerTriggered = e.AnswerTriggered || f.Source == token.FeedTrigger
 	}
 	return false, nil
 }
@@ -209,7 +210,7 @@ type contextBuild struct {
 	row     RunRow
 	info    chat.ThreadInfo
 	limit   int
-	plan    domain.ContextPlan
+	plan    lifecycle.ContextPlan
 	session ids.ID
 	trigger messaging.Message
 	thread  messaging.ContextPage
@@ -217,8 +218,8 @@ type contextBuild struct {
 }
 
 // contextFacts reads the thread, the channel switches, the session plan, the triggering message
-// and the windows of row (design note 1 steps e to h).
-func (s *Service) contextFacts(ctx context.Context, row RunRow) (contextBuild, error) {
+// and the windows of row.
+func (s *reads) contextFacts(ctx context.Context, row RunRow) (contextBuild, error) {
 	b := contextBuild{row: row}
 	var err error
 	if b.info, err = s.d.Threads.Info(ctx, row.ThreadID); err != nil {
@@ -261,66 +262,66 @@ func (s *Service) contextFacts(ctx context.Context, row RunRow) (contextBuild, e
 	return b, nil
 }
 
-// contextPlan returns the session plan of row (design note 5) and the session row it is based on
+// contextPlan returns the session plan of row and the session row it is based on
 // (zero for none): whether the agent operates the thread, the session row the run was invoked
 // with (runs.agent_session_id, so a reset or bind during the run does not change the mode the
 // invocation announced, 09 9.4) and the earlier started runs in that session.
-func (s *Service) contextPlan(ctx context.Context, row RunRow, operator ids.ID) (domain.ContextPlan, ids.ID, error) {
-	f := domain.PlanFacts{Operator: !operator.IsZero() && operator == row.AgentID}
-	if !f.Operator || row.AgentSessionID.IsZero() || s.d.RunSessions == nil {
-		return domain.PlanContext(f), ids.ID{}, nil
+func (s *reads) contextPlan(ctx context.Context, row RunRow, operator ids.ID) (lifecycle.ContextPlan, ids.ID, error) {
+	f := lifecycle.PlanFacts{Operator: !operator.IsZero() && operator == row.AgentID}
+	if !f.Operator || row.AgentSessionID.IsZero() {
+		return lifecycle.PlanContext(f), ids.ID{}, nil
 	}
 	sess, found, err := s.d.RunSessions.RunSession(ctx, row.ThreadID, row.AgentSessionID)
 	if err != nil {
-		return domain.ContextPlan{}, ids.ID{}, err
+		return lifecycle.ContextPlan{}, ids.ID{}, err
 	}
 	if !found || sess.AgentID != row.AgentID {
-		return domain.PlanContext(f), ids.ID{}, nil
+		return lifecycle.PlanContext(f), ids.ID{}, nil
 	}
 	f.HasSession, f.Started = true, sess.Started
 	if f.Earlier, err = s.earlierRuns(ctx, row, sess.ID); err != nil {
-		return domain.ContextPlan{}, ids.ID{}, err
+		return lifecycle.ContextPlan{}, ids.ID{}, err
 	}
-	return domain.PlanContext(f), sess.ID, nil
+	return lifecycle.PlanContext(f), sess.ID, nil
 }
 
 // earlierRuns returns the earlier started runs of row's agent in the session row, as PlanFacts
 // needs them: none, or the latest one with a triggering message (or one without, when no earlier
 // run has one).
-func (s *Service) earlierRuns(ctx context.Context, row RunRow, sessionID ids.ID) ([]domain.EarlierRun, error) {
-	used, trigger, err := s.d.ContextRows.EarlierSessionRun(ctx, row, sessionID)
+func (s *reads) earlierRuns(ctx context.Context, row RunRow, sessionID ids.ID) ([]lifecycle.EarlierRun, error) {
+	used, trig, err := s.d.ContextRows.EarlierSessionRun(ctx, row, sessionID)
 	if err != nil || !used {
 		return nil, err
 	}
-	e, err := s.earlierTrigger(ctx, row.ThreadID, trigger)
+	e, err := s.earlierTrigger(ctx, row.ThreadID, trig)
 	if err != nil {
 		return nil, err
 	}
-	return []domain.EarlierRun{e}, nil
+	return []lifecycle.EarlierRun{e}, nil
 }
 
 // earlierTrigger describes the triggering message of the latest earlier run of the session: its
 // position, and whether it lies in the thread (TriggerMessageOf reads no content). A missing
 // message counts as none.
-func (s *Service) earlierTrigger(ctx context.Context, threadID, messageID ids.ID) (domain.EarlierRun, error) {
+func (s *reads) earlierTrigger(ctx context.Context, threadID, messageID ids.ID) (lifecycle.EarlierRun, error) {
 	if messageID.IsZero() {
-		return domain.EarlierRun{}, nil
+		return lifecycle.EarlierRun{}, nil
 	}
 	tm, err := s.d.Messages.TriggerMessageOf(ctx, messageID)
 	if errs.KindOf(err) == errs.KindNotFound {
-		return domain.EarlierRun{}, nil
+		return lifecycle.EarlierRun{}, nil
 	}
 	if err != nil {
-		return domain.EarlierRun{}, err
+		return lifecycle.EarlierRun{}, err
 	}
-	return domain.EarlierRun{HasTrigger: true, TriggerInThread: tm.ThreadID == threadID, TriggerSeq: tm.ThreadSeq}, nil
+	return lifecycle.EarlierRun{HasTrigger: true, TriggerInThread: tm.ThreadID == threadID, TriggerSeq: tm.ThreadSeq}, nil
 }
 
-// channelWindow reads channel_context (design note 6, ruling D-M2-13-6): only when the plan wants
+// channelWindow reads channel_context (ruling D-M2-13-6): only when the plan wants
 // it and the thread has a parent message that lies in the thread's current channel; the parent
 // itself is not part of it. nil means the part is absent (also after a move, so content of the
 // source channel never reaches the target's readers).
-func (s *Service) channelWindow(ctx context.Context, b contextBuild) (*messaging.ContextPage, error) {
+func (s *reads) channelWindow(ctx context.Context, b contextBuild) (*messaging.ContextPage, error) {
 	if !b.plan.WantChannel || b.info.ParentMessageID.IsZero() {
 		return nil, nil
 	}
@@ -343,13 +344,13 @@ func (s *Service) channelWindow(ctx context.Context, b contextBuild) (*messaging
 }
 
 // buildContext cuts and budgets the windows, sets truncated_before_seq, classifies every element
-// and marks the delivered follow-ups (design note 1 steps i to l).
-func (s *Service) buildContext(ctx context.Context, b contextBuild) (runs.RunContext, error) {
+// and marks the delivered follow-ups.
+func (s *reads) buildContext(ctx context.Context, b contextBuild) (runs.RunContext, error) {
 	cut := func(list []messaging.Message) []runs.ContextMessage {
 		out := make([]runs.ContextMessage, 0, len(list))
 		for _, m := range list {
 			e := contextElement(m)
-			e.ContentMD, e.Truncated = domain.CutContent(m.ContentMD, s.cfg.ContextMessageMaxBytes)
+			e.ContentMD, e.Truncated = lifecycle.CutContent(m.ContentMD, s.cfg.ContextMessageMaxBytes)
 			out = append(out, e)
 		}
 		return out
@@ -360,13 +361,13 @@ func (s *Service) buildContext(ctx context.Context, b contextBuild) (runs.RunCon
 	}
 	thread := cut(b.thread.Items)
 	size := func(m runs.ContextMessage) int { return len(m.ContentMD) }
-	keptCh, keptTh := domain.FitBudget(channel, thread, size, s.cfg.ContextMaxBytes)
+	keptCh, keptTh := lifecycle.FitBudget(channel, thread, size, s.cfg.ContextMaxBytes)
 	seqs := make([]int64, 0, len(keptTh))
 	for _, m := range keptTh {
 		seqs = append(seqs, m.ThreadSeq)
 	}
 	out := runs.RunContext{RunID: b.row.ID, ContextFloorSeq: b.plan.FloorSeq, TriggerMessage: contextElement(b.trigger), ThreadContext: keptTh}
-	out.TruncatedBeforeSeq, out.HasTruncatedBeforeSeq = domain.TruncatedBeforeSeq(b.thread.HasOlder, len(keptTh) < len(thread), seqs, b.trigger.ThreadSeq)
+	out.TruncatedBeforeSeq, out.HasTruncatedBeforeSeq = lifecycle.TruncatedBeforeSeq(b.thread.HasOlder, len(keptTh) < len(thread), seqs, b.trigger.ThreadSeq)
 	if b.channel != nil {
 		out.ChannelContext = keptCh
 	}
@@ -394,16 +395,13 @@ func contextElement(m messaging.Message) runs.ContextMessage {
 }
 
 // contextAttachments fills the attachments of the elements of out (09 section 4.6, schema
-// RunContextAttachment; M3-09 design note 12 d) with one ForMessages call of files for the
+// RunContextAttachment; M3-09) with one ForMessages call of files for the
 // messages of b flagged with has_attachments that are still elements after the budget; a context
 // without such a message and a service without files make no call. An attachment carries
 // transcript only while its transcript_status is done; it sits inside its element, so the
 // transcript has the trust of its message (the words of its author, ADR 0054 point 4), while the
 // file contents stay marked data that the adapter fetches with file.read.
-func (s *Service) contextAttachments(ctx context.Context, b contextBuild, out *runs.RunContext) error {
-	if s.d.Files == nil {
-		return nil
-	}
+func (s *reads) contextAttachments(ctx context.Context, b contextBuild, out *runs.RunContext) error {
 	flagged := flaggedMessages(b)
 	all := contextElements(out)
 	var want []ids.ID
@@ -458,7 +456,7 @@ func contextElements(out *runs.RunContext) []*runs.ContextMessage {
 
 // contextAttachment converts an attachment of files into an attachment of the run context:
 // transcript only for the attachment of a voice message (voice) with transcript_status done,
-// absent otherwise (09 4.6, M3-09 design note 12 d).
+// absent otherwise (09 4.6, M3-09).
 func contextAttachment(a files.Attachment, voice bool) runs.ContextAttachment {
 	out := runs.ContextAttachment{FileID: a.File.ID, OriginalName: a.File.OriginalName, MimeType: a.File.MIMEType,
 		SizeBytes: a.File.SizeBytes, ScanStatus: a.File.ScanStatus}
@@ -471,11 +469,11 @@ func contextAttachment(a files.Attachment, voice bool) runs.ContextAttachment {
 	return out
 }
 
-// classify sets role and trust of every element (design notes 4 and 7): one TriggerHolders call
+// classify sets role and trust of every element: one TriggerHolders call
 // for the distinct human authors other than the triggering person, on the thread's current
 // channel.
-func (s *Service) classify(ctx context.Context, b contextBuild, out *runs.RunContext) error {
-	parties := domain.RunParties{AgentID: b.row.AgentID, TriggeredBy: b.row.TriggeredBy}
+func (s *reads) classify(ctx context.Context, b contextBuild, out *runs.RunContext) error {
+	parties := lifecycle.RunParties{AgentID: b.row.AgentID, TriggeredBy: b.row.TriggeredBy}
 	all := contextElements(out)
 	seen := map[ids.ID]bool{}
 	var people []ids.ID
@@ -496,15 +494,15 @@ func (s *Service) classify(ctx context.Context, b contextBuild, out *runs.RunCon
 		}
 	}
 	for _, m := range all {
-		role, trust := domain.Classify(domain.AuthorFacts{AuthorID: m.Author.ID, Origin: m.Origin}, parties, holders)
+		role, trust := lifecycle.Classify(lifecycle.AuthorFacts{AuthorID: m.Author.ID, Origin: m.Origin}, parties, holders)
 		m.Role, m.Trust = string(role), string(trust)
 	}
 	return nil
 }
 
-// markDelivered sets already_delivered in mode resume (design note 9).
-func (s *Service) markDelivered(ctx context.Context, b contextBuild, out *runs.RunContext) error {
-	if b.plan.Mode != domain.SessionResume || b.session.IsZero() || len(out.ThreadContext)+len(out.ChannelContext) == 0 {
+// markDelivered sets already_delivered in mode resume.
+func (s *reads) markDelivered(ctx context.Context, b contextBuild, out *runs.RunContext) error {
+	if b.plan.Mode != lifecycle.SessionResume || b.session.IsZero() || len(out.ThreadContext)+len(out.ChannelContext) == 0 {
 		return nil
 	}
 	list := make([]ids.ID, 0, len(out.ThreadContext)+len(out.ChannelContext))

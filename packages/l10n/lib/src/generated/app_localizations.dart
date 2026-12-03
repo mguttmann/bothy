@@ -20071,6 +20071,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Diagnostics copied'**
   String get settingsAboutDiagnosticsCopied;
+
+  /// Label of the commit this build was made from (shown only when the build carries one).
+  ///
+  /// In en, this message translates to:
+  /// **'Build commit'**
+  String get settingsAboutBuildCommit;
+
+  /// Notice in the composer when files of a restored draft were deleted on the server (V3-89).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 attached file is no longer on the server and was removed} other{{count} attached files are no longer on the server and were removed}}'**
+  String composerFilesGone(int count);
+
+  /// Notice after Upload again on a refused message when files without a local copy were left out of it (V3-89).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file has no copy on this device and was left out} other{{count} files have no copy on this device and were left out}}'**
+  String outboxFilesLeftOut(int count);
 }
 
 class _AppLocalizationsDelegate

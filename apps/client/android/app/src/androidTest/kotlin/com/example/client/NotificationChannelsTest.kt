@@ -5,8 +5,8 @@ package com.example.client
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.SystemClock
-import androidx.test.runner.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
@@ -17,6 +17,9 @@ import org.junit.runner.RunWith
  * stable IDs, the names in the device language and the importance of brief M5-03 Design note 4
  * (PLAN row M5-03: visible in the system settings before the first push).
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class NotificationChannelsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

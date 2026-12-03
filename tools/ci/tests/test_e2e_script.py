@@ -371,7 +371,33 @@ def test_e2e_env_adds_the_profile_and_no_secret() -> None:
         for line in E2E_ENV.read_text(encoding="utf-8").splitlines()
         if line and not line.startswith("#")
     ]
-    assert lines == ["COMPOSE_PROFILES=direct,smoke,e2e"]
+    assert lines == ["COMPOSE_PROFILES=direct,smoke,e2e,scan"]
+
+
+def test_overlay_scans_with_the_test_clamd() -> None:
+    # V3-90: the stack scans every upload with clamd of the profile scan, started with the test
+    # configuration and signature database instead of freshclam, on the image the server's clamd
+    # tests pin (clamdtest.Image), so the two cannot drift apart.
+    services = load(OVERLAY)["services"]
+    assert services["api"]["environment"]["BOTHY_FILE__SCAN__MODE"] == "required"
+    clamav = services["clamav"]
+    container_go = (
+        REPO / "services/server/internal/files/adapters/clamd/clamdtest/container.go"
+    ).read_text(encoding="utf-8")
+    pinned = re.search(r'^const Image = "([^"]+)"$', container_go, re.M)
+    assert pinned is not None
+    assert clamav["image"] == pinned.group(1)
+    assert "exec clamd --foreground --config-file=/etc/bothy-e2e/clamd.conf" in " ".join(
+        clamav["entrypoint"]
+    )
+    assert "/init" not in " ".join(clamav["entrypoint"]), "freshclam must not run"
+    conf = (COMPOSE_DIR / "test" / "e2e" / "clamd.conf").read_text(encoding="utf-8")
+    assert "DatabaseDirectory /etc/bothy-e2e/clamav-db" in conf
+    assert "LocalSocket /run/clamav/clamd.sock" in conf
+    assert "TCPSocket" not in conf
+    db = list((COMPOSE_DIR / "test" / "e2e" / "clamav-db").iterdir())
+    assert [p.name for p in db] == ["bothy-e2e.hdb"]
+    assert re.fullmatch(r"[0-9a-f]{32}:[0-9]+:[A-Za-z0-9.]+\n", db[0].read_text(encoding="utf-8"))
 
 
 def test_script_is_executable_and_bash_32_compatible() -> None:
