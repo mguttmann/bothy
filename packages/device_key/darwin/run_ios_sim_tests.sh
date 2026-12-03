@@ -24,4 +24,4 @@ xcodebuild test \
   -destination "id=$udid" \
   -derivedDataPath "$derived" \
   -quiet \
-  'OTHER_SWIFT_FLAGS=$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration'
+  "OTHER_SWIFT_FLAGS=\$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration"

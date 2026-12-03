@@ -686,7 +686,7 @@ def test_the_swift_packages_treat_warnings_as_errors() -> None:
     assert core.count('"$@"') == 3, "every swift test call takes the flags"
     sim = (darwin / "run_ios_sim_tests.sh").read_text(encoding="utf-8")
     assert (
-        "'OTHER_SWIFT_FLAGS=$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration'"
+        '"OTHER_SWIFT_FLAGS=\\$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration"'
         in sim
     )
 
