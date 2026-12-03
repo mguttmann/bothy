@@ -640,51 +640,36 @@ def test_the_built_apps_are_checked_against_the_deployment_targets() -> None:
         assert tests[system][-1] == check, system
 
 
-# The packages Xcode builds as a root (a local package of the Runner projects) and those it builds
-# only as a dependency (of ClientKit or of Flutter's generated plugin package). Xcode 26.3 passes
-# `-suppress-warnings` to a dependency and refuses it next to the flags of `treatAllWarnings`
-# ("conflicting options '-warnings-as-errors' and '-suppress-warnings'", CI run 47035550798).
-ROOT_PACKAGES = ("apps/client/ios/ClientKit/Package.swift",)
-DEPENDENCY_PACKAGES = (
-    "packages/device_key/darwin/device_key/Package.swift",
-    "packages/device_key/darwin/device_key/DeviceKeyCore/Package.swift",
+# Xcode 26.3 passes `-suppress-warnings` to every Swift package of an app build, a local root
+# package of the Runner projects (ClientKit) as well as a dependency (DeviceKeyCore, `device_key`),
+# and refuses it next to the flags of `treatAllWarnings` ("conflicting options
+# '-warnings-as-errors' and '-suppress-warnings'", CI runs 47035550798 and 47042888903). So no
+# manifest sets warning settings; the packages' own test runs pass the flags.
+SWIFTPM_FLAGS = (
+    'set -- -Xswiftc -warnings-as-errors -Xswiftc -Wwarning -Xswiftc DeprecatedDeclaration "$@"'
+)
+PACKAGE_RUNS = (
+    "apps/client/ios/ClientKit/run_tests.sh",
+    "packages/device_key/darwin/run_core_tests.sh",
 )
 
 
 def test_the_swift_packages_treat_warnings_as_errors() -> None:
-    """Every target fails on a warning but a deprecation (V3-81), each where Xcode allows it.
+    """The Swift packages fail on a warning but a deprecation (V3-81) in their own runs.
 
-    The Xcode projects do this through OTHER_SWIFT_FLAGS (V3-CI-MANIFESTS/7); a root package takes
-    its settings from its Package.swift, a package Xcode builds only as a dependency gets the flags
-    in its own test scripts instead (V3-CI-MANIFESTS/17).
+    The Xcode projects do this through OTHER_SWIFT_FLAGS (V3-CI-MANIFESTS/7); the packages get the
+    flags in their test scripts, never in their Package.swift (V3-CI-MANIFESTS/17).
     """
-    assert set(ROOT_PACKAGES) | set(DEPENDENCY_PACKAGES) == set(APPLE_PACKAGES)
-    for rel in ROOT_PACKAGES:
+    for rel in APPLE_PACKAGES:
         text = (REPO / rel).read_text(encoding="utf-8")
-        tools = re.match(r"// swift-tools-version: ?(\d+)\.(\d+)", text)
-        assert tools, rel
-        assert (int(tools.group(1)), int(tools.group(2))) >= (6, 2), f"{rel}: SE-0480 needs 6.2"
-        assert ".treatAllWarnings(as: .error)" in text, rel
-        assert '.treatWarning("DeprecatedDeclaration", as: .warning)' in text, rel
-        targets = re.findall(r"\.(?:target|testTarget|executableTarget)\(", text)
-        settings = text.count("swiftSettings: warningsAsErrors") + len(
-            re.findall(r"swiftSettings: \[\s*\.treatAllWarnings\(as: \.error\)", text)
-        )
-        assert targets, rel
-        assert settings == len(targets), f"{rel}: {settings} of {len(targets)} targets"
-    for rel in DEPENDENCY_PACKAGES:
-        text = (REPO / rel).read_text(encoding="utf-8")
-        assert ".treatAllWarnings(" not in text, f"{rel}: Xcode 26.3 refuses it in a dependency"
-        assert ".treatWarning(" not in text, f"{rel}: Xcode 26.3 refuses it in a dependency"
+        assert ".treatAllWarnings(" not in text, f"{rel}: Xcode 26.3 refuses it in an app build"
+        assert ".treatWarning(" not in text, f"{rel}: Xcode 26.3 refuses it in an app build"
         assert "unsafeFlags" not in text, rel
-    darwin = REPO / "packages/device_key/darwin"
-    core = (darwin / "run_core_tests.sh").read_text(encoding="utf-8")
-    assert (
-        "set -- -Xswiftc -warnings-as-errors -Xswiftc -Wwarning -Xswiftc DeprecatedDeclaration"
-        ' "$@"' in core
-    )
-    assert core.count('"$@"') == 3, "every swift test call takes the flags"
-    sim = (darwin / "run_ios_sim_tests.sh").read_text(encoding="utf-8")
+    for rel in PACKAGE_RUNS:
+        run = (REPO / rel).read_text(encoding="utf-8")
+        assert SWIFTPM_FLAGS in run, rel
+        assert run.count('"$@"') == 3, f"{rel}: every swift test call takes the flags"
+    sim = (REPO / "packages/device_key/darwin/run_ios_sim_tests.sh").read_text(encoding="utf-8")
     assert (
         '"OTHER_SWIFT_FLAGS=\\$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration"'
         in sim
