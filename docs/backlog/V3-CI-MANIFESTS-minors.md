@@ -28,3 +28,6 @@ Collected, not fixed on their own; the next run in `.github/workflows`, `tools/c
   no CI run proves their suppression.
 - The module text of `tools/ci/ios_runtime.py` does not say that the `diskImage` form has no
   integrity check of its own besides curl and `simctl runtime add`.
+- `MINIMUM_MACOS` of `tools/distribution/appdist.py` (the Sparkle `minimumSystemVersion`) is not held to
+  `MACOSX_DEPLOYMENT_TARGET` by `test_the_runtime_table_names_the_pins`; a later change of the target
+  could leave the update feed behind without a failing test.
