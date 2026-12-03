@@ -86,3 +86,36 @@ def test_one_oldest_python_everywhere() -> None:
     assert data["tool"]["ruff"]["target-version"] == "py" + oldest.replace(".", "")
     assert data["tool"]["mypy"]["python_version"] == oldest
     assert (COMPONENT / ".python-version").read_text(encoding="utf-8").strip() == oldest
+
+
+def _raw_index_reads(tree: ast.AST) -> list[int]:
+    """Lines that index or slice ``<x>.model.raw`` (the fake model's request bodies)."""
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Attribute)
+        and node.value.attr == "raw"
+        and isinstance(node.value.value, ast.Attribute)
+        and node.value.value.attr == "model"
+    ]
+
+
+def test_raw_index_reads_are_found() -> None:
+    tree = ast.parse(
+        "a = rig.model.raw[-1]\nb = rig.model.raw[1:]\nc = [x for x in rig.model.raw]\n"
+    )
+    assert _raw_index_reads(tree) == [1, 2]
+
+
+def test_no_fake_hermes_test_reads_a_model_request_by_its_position() -> None:
+    # Hermes sends requests of its own beside a turn (the session title, compression), whose
+    # order against the turn depends on timing: a test that takes the last or n-th body read
+    # the title request under load (FLAKE-HERMES-MEDIA). Tests pick bodies by what they are,
+    # for example the ones that offer tools.
+    offenders = [
+        f"{path.name}:{line}"
+        for path in sorted((COMPONENT / "tests").rglob("*.py"))
+        for line in _raw_index_reads(ast.parse(path.read_text(encoding="utf-8")))
+    ]
+    assert offenders == []
