@@ -58,6 +58,11 @@ type PrincipalFacts struct {
 	// events to apps, where the facts of the owner, not of a request, decide. Ignored for other
 	// kinds.
 	AppGrantedScopes []string
+	// AppCardsCutoffID is apps.cards_cutoff_id of an app with an active installation (zero for
+	// none): app.suspend and app.uninstall set it and apps.cards_disable clears it after it
+	// disabled the app's older cards; until then a component of such a card is inactive
+	// (V3-RUNS-BOUNDS/8). Ignored for other kinds.
+	AppCardsCutoffID ids.ID
 }
 
 // GrantsInEffect reports whether the grants of the principal take effect: status active or

@@ -119,6 +119,32 @@ func (r *Repository) LockApp(ctx context.Context, id ids.ID) (app.StoredApp, boo
 	return one(row, err, func(x sqlcgen.LockAppRow) app.StoredApp { return toApp(x.App) }, "locking an app")
 }
 
+// RaiseCardsCutoff implements app.Repository (V3-RUNS-BOUNDS/8). Errors: internal outside a unit
+// of work.
+func (r *Repository) RaiseCardsCutoff(ctx context.Context, appID, cutoffID ids.ID) error {
+	q, err := r.write(ctx)
+	if err != nil {
+		return err
+	}
+	if err := q.RaiseCardsCutoff(ctx, sqlcgen.RaiseCardsCutoffParams{PrincipalID: uuid(appID), CutoffID: uuid(cutoffID)}); err != nil {
+		return mapError(err, "raising the cards cutoff of an app")
+	}
+	return nil
+}
+
+// ClearCardsCutoff implements app.Repository (V3-RUNS-BOUNDS/8). Errors: internal outside a unit
+// of work.
+func (r *Repository) ClearCardsCutoff(ctx context.Context, appID, cutoffID ids.ID) error {
+	q, err := r.write(ctx)
+	if err != nil {
+		return err
+	}
+	if err := q.ClearCardsCutoff(ctx, sqlcgen.ClearCardsCutoffParams{PrincipalID: uuid(appID), CutoffID: uuid(cutoffID)}); err != nil {
+		return mapError(err, "clearing the cards cutoff of an app")
+	}
+	return nil
+}
+
 // InsertApp implements app.Repository.
 func (r *Repository) InsertApp(ctx context.Context, a app.StoredApp) (app.StoredApp, error) {
 	q, err := r.write(ctx)
@@ -174,8 +200,13 @@ func (r *Repository) LockLiveInstallation(ctx context.Context, appID ids.ID) (ap
 // ActiveInstallation implements app.Repository.
 func (r *Repository) ActiveInstallation(ctx context.Context, appID ids.ID) (app.InstallationRecord, bool, error) {
 	row, err := r.read(ctx).ActiveInstallation(ctx, uuid(appID))
-	return one(row, err, func(x sqlcgen.ActiveInstallationRow) app.InstallationRecord { return toInstallation(x.AppInstallation) },
-		"reading the active installation")
+	return one(row, err, func(x sqlcgen.ActiveInstallationRow) app.InstallationRecord {
+		r := toInstallation(x.AppInstallation)
+		if x.CardsCutoffID.Valid {
+			r.CardsCutoffID = ids.ID(x.CardsCutoffID.Bytes)
+		}
+		return r
+	}, "reading the active installation")
 }
 
 // ShareActiveInstallation implements app.Repository.

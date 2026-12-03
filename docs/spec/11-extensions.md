@@ -241,12 +241,15 @@ button is worse than a new card. An invocation or interaction committed before t
 reaches the app on no way: the job `runs.app_dispatch` finds the installation not `active` and sets
 an interaction `failed` (section 9), and the delivery check refuses the event
 (`app_not_installed`). The components are disabled after the commit by the job
-`apps.cards_disable` in bounded pages (02 "Job catalogue", V3-80); until it reached a card, its
-components already answer `component_inactive` because the installation is not `active` (09
-"Components of apps"). The job carries a cutoff, a UUIDv7 drawn in the unit of the suspension or
-uninstallation, and disables only cards with a smaller message ID; it runs to its last page also
-after an `app.resume`, so every card from before the suspension ends `disabled`, and a card the
-app posts after the resume has a greater ID and is never touched. The audit entries of `app.suspend` and
+`apps.cards_disable` in bounded pages (02 "Job catalogue", V3-80). The transaction of the
+suspension or uninstallation draws a cutoff, a UUIDv7, stores it on the app
+(`apps.cards_cutoff_id`, raised only, never lowered) and gives it to the job. While the cutoff is
+set, a component of a card of the app whose message ID is below it answers `component_inactive`
+at acceptance and at delivery, whatever the installation state, so a card from before the
+suspension stays unusable after an `app.resume` until the job reached it (09 "Components of
+apps"). The job disables only cards with a smaller message ID, runs to its last page also after
+an `app.resume` and then clears the cutoff if it is still its own; a card the app posts after the
+resume has a greater ID and is never touched. The audit entries of `app.suspend` and
 `app.uninstall` carry `components_disable_scheduled` (the count is not known at the commit), that
 of `app.uninstall` also `commands_removed`.
 

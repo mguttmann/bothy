@@ -909,6 +909,7 @@ Purpose: additional data for app principals (integrations) with a manifest. Modu
 | `homepage_url` | `text` | yes | | |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | |
+| `cards_cutoff_id` | `uuid` | yes | | a UUIDv7 that `app.suspend` and `app.uninstall` write in their transaction and that only grows; while it is set, a component of a card of the app whose message ID is below it is `component_inactive` whatever the installation state; the job `apps.cards_disable` clears it after it disabled those components, only while it still holds the job's own cutoff ([11-extensions.md](11-extensions.md) 4.3, V3-80) |
 
 PK: `principal_id`. FK: `principal_id` -> `principals(id)` ON DELETE RESTRICT.
 Unique: `lower(slug)`. Indexes: covered by the unique index. Retention: `account`.

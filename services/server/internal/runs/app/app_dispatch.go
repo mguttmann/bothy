@@ -268,7 +268,7 @@ func appComponentResource(c ComponentRow, thread, author ids.ID, stage string) a
 		Kind: authorize.ResourceComponent, ID: c.ID, ThreadID: thread, OwnerID: author,
 		Interaction: &authorize.InteractionFacts{
 			Stage: stage, OwnerKind: principalKindApp, ComponentState: c.State, ExpiresAt: c.ExpiresAt,
-			RequiredCapability: c.RequiredCapability, RestrictedTo: c.RestrictedTo,
+			RequiredCapability: c.RequiredCapability, RestrictedTo: c.RestrictedTo, MessageID: c.MessageID,
 		},
 	}
 }

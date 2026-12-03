@@ -38,6 +38,9 @@ type InstallationRecord struct {
 	// UninstalledAt is zero and UninstalledBy the zero id until the uninstall.
 	UninstalledAt time.Time
 	UninstalledBy ids.ID
+	// CardsCutoffID is apps.cards_cutoff_id of the app (V3-RUNS-BOUNDS/8), zero for none; only
+	// ActiveInstallation reads it.
+	CardsCutoffID ids.ID
 }
 
 // ListedApp is one row of the app list: the app with its live installation.
@@ -59,6 +62,12 @@ type Repository interface {
 	LockAppBySlug(ctx context.Context, slug string) (StoredApp, bool, error)
 	// LockApp is App with FOR UPDATE.
 	LockApp(ctx context.Context, id ids.ID) (StoredApp, bool, error)
+	// RaiseCardsCutoff sets apps.cards_cutoff_id of appID to cutoffID unless it already holds a
+	// greater one (V3-RUNS-BOUNDS/8); only in a unit of work, after LockApp.
+	RaiseCardsCutoff(ctx context.Context, appID, cutoffID ids.ID) error
+	// ClearCardsCutoff clears apps.cards_cutoff_id of appID while it equals cutoffID (the job
+	// apps.cards_disable after its last page, V3-RUNS-BOUNDS/8); only in a unit of work.
+	ClearCardsCutoff(ctx context.Context, appID, cutoffID ids.ID) error
 	// InsertApp inserts r and returns it with the times of the database.
 	InsertApp(ctx context.Context, r StoredApp) (StoredApp, error)
 	// UpdateApp replaces the manifest columns of r and sets updated_at to at.

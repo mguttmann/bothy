@@ -5,6 +5,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"slices"
 	"testing"
 
@@ -64,11 +65,30 @@ func (p *pagedCards) DisableAuthoredPage(_ context.Context, author, after, befor
 	return cards[len(cards)-1], n, len(cards) < p.batch, nil
 }
 
-// installations is the part of the repository a resume changes; DisableCards must not read it.
+// installations is the part of the repository a resume changes and the cards cutoff of the app
+// (apps.cards_cutoff_id); DisableCards must not read the state.
 type installations struct {
 	Repository
-	state domain.State
+	state  domain.State
+	cutoff ids.ID
 }
+
+func (r *installations) RaiseCardsCutoff(_ context.Context, _, cutoff ids.ID) error {
+	if r.cutoff.IsZero() || bytes.Compare(r.cutoff[:], cutoff[:]) < 0 {
+		r.cutoff = cutoff
+	}
+	return nil
+}
+
+func (r *installations) ClearCardsCutoff(_ context.Context, _, cutoff ids.ID) error {
+	if r.cutoff == cutoff {
+		r.cutoff = ids.ID{}
+	}
+	return nil
+}
+
+// discard is the logger of the tests.
+var discard = slog.New(slog.DiscardHandler)
 
 // recordingScheduler records the apps and cutoffs it scheduled apps.cards_disable for.
 type recordingScheduler struct{ apps, cutoffs []ids.ID }
@@ -97,9 +117,13 @@ func TestDisableCards_SeveralUnitsNoneLeft(t *testing.T) {
 	cutoff := ids.New()
 	newer := ids.New() // a card the app posted after the cutoff (after a resume)
 	cards.active[newer] = app
-	s := &Service{d: Deps{UoW: unit, Components: cards}}
+	repo := &installations{cutoff: cutoff}
+	s := &Service{d: Deps{UoW: unit, Repo: repo, Components: cards, Logger: discard}}
 	if err := s.DisableCards(context.Background(), app, cutoff); err != nil {
 		t.Fatal(err)
+	}
+	if !repo.cutoff.IsZero() {
+		t.Fatal("the finished job kept its cutoff on the app")
 	}
 	for c, a := range cards.active {
 		if a == app && c != newer {
@@ -129,7 +153,7 @@ func TestDisableCards_ResumeDoesNotStop(t *testing.T) {
 	for range 6 {
 		cards.active[ids.New()] = app
 	}
-	s := &Service{d: Deps{UoW: unit, Repo: repo, Components: cards}}
+	s := &Service{d: Deps{UoW: unit, Repo: repo, Components: cards, Logger: discard}}
 	if err := s.DisableCards(context.Background(), app, ids.New()); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +171,8 @@ func TestSuspendParts_SchedulesOnly(t *testing.T) {
 	before := ids.New()
 	sched := &recordingScheduler{}
 	cards := &pagedCards{batch: 2, active: map[ids.ID]ids.ID{before: app}, unit: &countingUnit{}, units: map[int]bool{}}
-	s := &Service{d: Deps{CardsDisable: sched, Components: cards}}
+	repo := &installations{}
+	s := &Service{d: Deps{CardsDisable: sched, Components: cards, Repo: repo}}
 	attrs := auditing.Attrs{}
 	if err := s.suspendParts(context.Background(), app, attrs); err != nil {
 		t.Fatal(err)
@@ -159,7 +184,39 @@ func TestSuspendParts_SchedulesOnly(t *testing.T) {
 	if c := sched.cutoffs[0]; bytes.Compare(c[:], before[:]) <= 0 || bytes.Compare(c[:], after[:]) >= 0 {
 		t.Fatalf("cutoff %v not between %v and %v", c, before, after)
 	}
+	if repo.cutoff != sched.cutoffs[0] {
+		t.Fatalf("the app's cutoff %v is not the job's %v", repo.cutoff, sched.cutoffs[0])
+	}
 	if _, ok := attrs[attrComponentsDisableScheduled]; !ok {
 		t.Fatalf("audit attrs %v lack %s", attrs, attrComponentsDisableScheduled)
+	}
+}
+
+// TestCardsCutoff_OnlyGrows (V3-RUNS-BOUNDS/8): a second suspension raises the cutoff; the job of
+// the first leaves the greater one when it finishes, and the job of the second clears it.
+func TestCardsCutoff_OnlyGrows(t *testing.T) {
+	t.Parallel()
+	app := ids.New()
+	sched := &recordingScheduler{}
+	repo := &installations{}
+	cards := &pagedCards{batch: 2, active: map[ids.ID]ids.ID{}, unit: &countingUnit{}, units: map[int]bool{}}
+	s := &Service{d: Deps{CardsDisable: sched, Components: cards, Repo: repo, UoW: cards.unit, Logger: discard}}
+	for range 2 {
+		if err := s.suspendParts(context.Background(), app, auditing.Attrs{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := sched.cutoffs[0], sched.cutoffs[1]
+	if repo.cutoff != second {
+		t.Fatalf("cutoff %v, want the second %v", repo.cutoff, second)
+	}
+	if err := repo.RaiseCardsCutoff(context.Background(), app, first); err != nil || repo.cutoff != second {
+		t.Fatalf("a smaller cutoff lowered it to %v", repo.cutoff)
+	}
+	if err := s.DisableCards(context.Background(), app, first); err != nil || repo.cutoff != second {
+		t.Fatalf("the first job cleared the second cutoff: %v %v", repo.cutoff, err)
+	}
+	if err := s.DisableCards(context.Background(), app, second); err != nil || !repo.cutoff.IsZero() {
+		t.Fatalf("the second job left the cutoff %v: %v", repo.cutoff, err)
 	}
 }

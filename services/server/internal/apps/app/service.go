@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -72,6 +73,9 @@ type Deps struct {
 	SpecVersion string
 	// Clock is the time of the writes; nil means clock.System().
 	Clock clock.Clock
+	// Logger receives the end line and the failure line of apps.cards_disable (V3-80); nil
+	// discards them.
+	Logger *slog.Logger
 }
 
 // Service implements apps.Apps. It is safe for concurrent use.
@@ -102,6 +106,9 @@ func New(cfg Config, d Deps) (*Service, error) {
 	}
 	if d.Clock == nil {
 		d.Clock = clock.System()
+	}
+	if d.Logger == nil {
+		d.Logger = slog.New(slog.DiscardHandler)
 	}
 	cfg.AllowedHosts = slices.Clone(cfg.AllowedHosts)
 	hosts, err := domain.ParseAllowedHosts(cfg.AllowedHosts)

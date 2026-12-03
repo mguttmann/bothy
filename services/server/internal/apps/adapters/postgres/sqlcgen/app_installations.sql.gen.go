@@ -12,16 +12,19 @@ import (
 )
 
 const activeInstallation = `-- name: ActiveInstallation :one
-SELECT i.id, i.app_id, i.granted_scopes, i.event_subscriptions, i.state, i.installed_by, i.installed_at, i.uninstalled_at, i.uninstalled_by FROM app_installations i
+SELECT i.id, i.app_id, i.granted_scopes, i.event_subscriptions, i.state, i.installed_by, i.installed_at, i.uninstalled_at, i.uninstalled_by, a.cards_cutoff_id FROM app_installations i
+JOIN apps a ON a.principal_id = i.app_id
 WHERE i.app_id = $1 AND i.state = 'active'
 `
 
 type ActiveInstallationRow struct {
 	AppInstallation AppInstallation
+	CardsCutoffID   pgtype.UUID
 }
 
 // Read by identity on every request of an app token and for the rights snapshot (M2-24 design
-// notes 10 and 11).
+// notes 10 and 11), with the cards cutoff of the app for the app-owner guard of its cards
+// (V3-RUNS-BOUNDS/8).
 func (q *Queries) ActiveInstallation(ctx context.Context, appID pgtype.UUID) (ActiveInstallationRow, error) {
 	row := q.db.QueryRow(ctx, activeInstallation, appID)
 	var i ActiveInstallationRow
@@ -35,6 +38,7 @@ func (q *Queries) ActiveInstallation(ctx context.Context, appID pgtype.UUID) (Ac
 		&i.AppInstallation.InstalledAt,
 		&i.AppInstallation.UninstalledAt,
 		&i.AppInstallation.UninstalledBy,
+		&i.CardsCutoffID,
 	)
 	return i, err
 }

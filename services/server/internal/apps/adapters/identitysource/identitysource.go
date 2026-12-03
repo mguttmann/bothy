@@ -50,5 +50,5 @@ func active(r app.InstallationRecord, found bool, err error) (identity.ActiveApp
 	if err != nil || !found {
 		return identity.ActiveAppInstallation{}, false, err
 	}
-	return identity.ActiveAppInstallation{ID: r.ID, GrantedScopes: slices.Clone(r.GrantedScopes)}, true, nil
+	return identity.ActiveAppInstallation{ID: r.ID, GrantedScopes: slices.Clone(r.GrantedScopes), CardsCutoffID: r.CardsCutoffID}, true, nil
 }

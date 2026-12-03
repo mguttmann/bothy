@@ -3,6 +3,7 @@
 package domain
 
 import (
+	"bytes"
 	"slices"
 	"time"
 
@@ -74,6 +75,8 @@ type InteractionFacts struct {
 	// ComputerHeld reports that that run has a computer session that is not closed (CU-04, 07
 	// SR13 item 5).
 	ComputerHeld bool
+	// MessageID is the card of the component; zero when unknown (V3-RUNS-BOUNDS/8).
+	MessageID ids.ID
 }
 
 // interactionGuard is the guard of interaction.create: the agent.invoke guard with the interaction
@@ -154,6 +157,19 @@ func componentRules(in *Input, f *InteractionFacts) Reason {
 	return ""
 }
 
+// belowCardsCutoff reports a card of the app older than its cards cutoff (V3-RUNS-BOUNDS/8):
+// app.suspend and app.uninstall store the cutoff, and apps.cards_disable clears it only after it
+// disabled every such card, so until then such a component is inactive at both stages whatever
+// the installation state, also after an app.resume. Message IDs are UUIDv7 and ordered by time,
+// so a card posted after the cutoff is greater. A card whose message is unknown counts as below a
+// set cutoff (fail closed).
+func belowCardsCutoff(o *AppOwnerFacts, f *InteractionFacts) bool {
+	if o.CardsCutoffID.IsZero() {
+		return false
+	}
+	return f.MessageID.IsZero() || bytes.Compare(f.MessageID[:], o.CardsCutoffID[:]) < 0
+}
+
 // componentActive reports an active component that has not expired at now and whose run, if it
 // has one, is still active.
 func componentActive(f *InteractionFacts, now time.Time) bool {
@@ -191,7 +207,7 @@ func appInteractionGuard(in *Input) (Decision, error) {
 	if err := checkInteraction(f); err != nil {
 		return Decision{}, err
 	}
-	if !AppOwnerReachable(*in.AppOwner, ScopeComponentsWrite) {
+	if !AppOwnerReachable(*in.AppOwner, ScopeComponentsWrite) || belowCardsCutoff(in.AppOwner, f) {
 		return deny(OutcomeForbidden, ReasonComponentInactive), nil
 	}
 	if r := componentRules(in, f); r != "" {

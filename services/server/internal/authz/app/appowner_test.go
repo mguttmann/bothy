@@ -229,3 +229,26 @@ func TestRecheckPrincipal_AppActions(t *testing.T) {
 		t.Errorf("command.read with the re-check principal: %v, want internal", err)
 	}
 }
+
+// TestInteractionCreate_AppCardBelowCutoff (V3-RUNS-BOUNDS/8): while the app has a cards cutoff
+// (set by app.suspend and app.uninstall until apps.cards_disable finished), a component of a card
+// whose message ID is below it is component_inactive at both stages, whatever the installation
+// state; a card above the cutoff and an app without one pass.
+func TestInteractionCreate_AppCardBelowCutoff(t *testing.T) {
+	w := newWorld(t)
+	old := ids.New()
+	cutoff := ids.New()
+	fresh := ids.New()
+	w.principals.Put(authz.PrincipalFacts{ID: w.tracker, Kind: actor.KindApp, Status: authz.PrincipalActive, AppInstallationActive: true,
+		AppGrantedScopes: appScopes, AppCardsCutoffID: cutoff})
+	w.versions.Bump()
+	card := func(msg ids.ID) func(*authorize.InteractionFacts) {
+		return func(f *authorize.InteractionFacts) { f.MessageID = msg }
+	}
+	for _, stage := range []string{authorize.InteractionStageAccept, authorize.InteractionStageDeliver} {
+		w.expect(t, w.user(w.alex), authorize.ActionInteractionCreate, w.appComponent(w.eskalation, stage, card(old)), forbidden, "component_inactive")
+		w.allow(t, w.user(w.alex), authorize.ActionInteractionCreate, w.appComponent(w.eskalation, stage, card(fresh)))
+	}
+	w.setTracker(true, appScopes...)
+	w.allow(t, w.user(w.alex), authorize.ActionInteractionCreate, w.appComponent(w.eskalation, authorize.InteractionStageAccept, card(old)))
+}

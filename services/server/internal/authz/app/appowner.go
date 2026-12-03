@@ -51,6 +51,7 @@ func (a *Authorizer) appOwnerFacts(ctx context.Context, s *actingPrincipal, spec
 	out.Active = pf.Status == authz.PrincipalActive
 	out.InstallationActive = pf.AppInstallationActive
 	out.GrantedScopes = slices.Clone(pf.AppGrantedScopes)
+	out.CardsCutoffID = pf.AppCardsCutoffID
 	offered := r.Command != nil && !r.Command.OfferedInChannelID.IsZero()
 	if res.path.Kind != domain.PathChannel || (spec.ID == string(authorize.ActionCommandRead) && !offered) {
 		return out, nil

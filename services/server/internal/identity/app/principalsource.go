@@ -65,6 +65,7 @@ func (s *PrincipalSource) Principal(ctx context.Context, id ids.ID) (authz.Princ
 		f.AppInstallationActive = active
 		if active {
 			f.AppGrantedScopes = slices.Clone(inst.GrantedScopes)
+			f.AppCardsCutoffID = inst.CardsCutoffID
 		}
 	}
 	return f, true, nil

@@ -585,6 +585,48 @@ func TestApps(t *testing.T) {
 		w.wantProblem(w.click(alex, comps["go"], ""), http.StatusConflict, "component_used", "")
 	})
 
+	t.Run("TestResumeBeforeTheJobKeepsOldCardsInactive", func(t *testing.T) {
+		w.t = t
+		// Red team repro of V3-RUNS-BOUNDS/8: after app.resume a card from before the suspension
+		// must not accept an interaction, also while apps.cards_disable has not reached it yet.
+		cardA, _, resp := w.postCard(w.linkerC, w.mainThread("Support/Allgemein"), "Old A", oneButton)
+		w.want(resp, http.StatusCreated)
+		_, compsB, resp := w.postCard(w.linkerC, w.mainThread("Support/Allgemein"), "Old B", oneButton)
+		w.want(resp, http.StatusCreated)
+		// Hold the row of card A, so the job (ascending ids) stalls before card B; this stands for
+		// a busy maintenance queue or a worker that is down.
+		tx, err := w.s.AdminDB().Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM messages WHERE id = $1 FOR UPDATE`, cardA); err != nil {
+			t.Fatal(err)
+		}
+		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/suspend"}), http.StatusNoContent)
+		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/resume"}), http.StatusNoContent)
+		if w.text(`SELECT state FROM message_components WHERE id = $1`, compsB["go"]) != "active" {
+			t.Fatal("the job passed the held card; the window is not under test")
+		}
+		// A component the job has not reached is refused like a disabled one (component_inactive
+		// answers 409 component_used, kernel/authorize).
+		w.wantProblem(w.click(alex, compsB["go"], ""), http.StatusConflict, "component_used", "")
+		// A card posted after the resume is above the cutoff and works.
+		_, fresh, resp := w.postCard(w.linkerC, w.mainThread("Support/Allgemein"), "New C", oneButton)
+		w.want(resp, http.StatusCreated)
+		w.want(w.click(alex, fresh["go"], ""), http.StatusCreated)
+		_ = tx.Rollback(context.Background())
+		w.until("apps.cards_disable finished", func() bool {
+			return w.count(`SELECT count(*) FROM jobs.river_job WHERE kind = 'apps.cards_disable' AND state NOT IN ('completed', 'discarded', 'cancelled')`) == 0
+		})
+		if w.text(`SELECT state FROM message_components WHERE id = $1`, compsB["go"]) != "disabled" {
+			t.Fatal("the job did not disable the old card")
+		}
+		if w.count(`SELECT count(*) FROM apps WHERE principal_id = $1 AND cards_cutoff_id IS NOT NULL`, w.linker) != 0 {
+			t.Fatal("the finished job left the cutoff of the app")
+		}
+	})
+
 	t.Run("TestLifecycleRacesInvoke", func(t *testing.T) {
 		w.t = t
 		start := make(chan struct{})
