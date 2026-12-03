@@ -7,6 +7,8 @@
 # plan row V3-86), which fails when that simulator is missing.
 # Without Xcode there is no simulator: the script prints a SKIP line and exits 0; the apps-ios
 # CI job (macos-15 with Xcode) runs it for real (docs/DECISIONS.md D-M4-10-5, PL/44).
+# A warning fails the build, a deprecation stays a warning (OTHER_SWIFT_FLAGS below), as in
+# run_core_tests.sh (docs/decisions.d/V3-CI-MANIFESTS.md, V3-CI-MANIFESTS/17).
 set -eu
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$(dirname "$0")/device_key/DeviceKeyCore"
@@ -21,4 +23,5 @@ xcodebuild test \
   -scheme DeviceKeyCore \
   -destination "id=$udid" \
   -derivedDataPath "$derived" \
-  -quiet
+  -quiet \
+  'OTHER_SWIFT_FLAGS=$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration'
