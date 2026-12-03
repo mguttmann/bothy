@@ -386,7 +386,10 @@ of every downloaded artifact into `android/gradle/verification-metadata.xml`, wh
 checks every artifact against (plan row V3-83, docs/decisions.d/V3-NATIVE-LOCKS.md). The
 artifacts the release lint and the unit tests fetch outside the locked configurations need
 `./gradlew --write-verification-metadata sha256 :app:lintVitalAnalyzeRelease :app:testDebugUnitTest`
-after `flutter build apk --release --config-only`. A run on
+after `flutter build apk --release --config-only`. Run all three with the Maven Central mirror of
+CI (`tools/ci/gradle/maven-central-mirror.init.gradle` in the `init.d` of the Gradle home, best
+a fresh one): the Gradle Plugin Portal serves other POM files for some plugin markers than Maven
+Central, and Gradle then keeps both checksums (`also-trust`, RED-RUNS-2026-12-03B/2). A run on
 macOS records the macOS artifact of `aapt2` only, so add the Linux one of the same version by
 hand (the ruling names how). `tool/android_locks.sh` resolves the release configurations against
 both lock files, as the CI job `test (apps)` does. The run also rewrites

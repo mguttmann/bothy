@@ -649,7 +649,6 @@ DEPENDENCY_PACKAGES = (
     "packages/device_key/darwin/device_key/Package.swift",
     "packages/device_key/darwin/device_key/DeviceKeyCore/Package.swift",
 )
-WARNING_FLAGS = ("-warnings-as-errors", "-Wwarning", "DeprecatedDeclaration")
 
 
 def test_the_swift_packages_treat_warnings_as_errors() -> None:

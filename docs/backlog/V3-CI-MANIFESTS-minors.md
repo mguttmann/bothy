@@ -31,3 +31,8 @@ Collected, not fixed on their own; the next run in `.github/workflows`, `tools/c
 - `MINIMUM_MACOS` of `tools/distribution/appdist.py` (the Sparkle `minimumSystemVersion`) is not held to
   `MACOSX_DEPLOYMENT_TARGET` by `test_the_runtime_table_names_the_pins`; a later change of the target
   could leave the update feed behind without a failing test.
+- The Swift of the plugin target `device_key` (`packages/device_key/darwin/device_key/Sources`)
+  fails on no warning: Xcode builds it only as a dependency of Flutter's generated plugin
+  package, which gets no warning flags, and its manifest may not set them (V3-CI-MANIFESTS/17,
+  RED-RUNS-2026-12-03B/1). A `swift build` of the package with the warning flags needs a stand-in
+  for `../FlutterFramework`.
