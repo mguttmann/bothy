@@ -11,9 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearCardsCutoff = `-- name: ClearCardsCutoff :exec
+UPDATE apps SET cards_cutoff_id = NULL
+WHERE principal_id = $1 AND cards_cutoff_id = $2
+`
+
+type ClearCardsCutoffParams struct {
+	PrincipalID pgtype.UUID
+	CutoffID    pgtype.UUID
+}
+
+// apps.cards_disable after its last page: clears the cutoff only while it is the job's own, so a
+// later suspension keeps its greater cutoff until its own job finished (V3-RUNS-BOUNDS/8).
+func (q *Queries) ClearCardsCutoff(ctx context.Context, arg ClearCardsCutoffParams) error {
+	_, err := q.db.Exec(ctx, clearCardsCutoff, arg.PrincipalID, arg.CutoffID)
+	return err
+}
+
 const getApp = `-- name: GetApp :one
 
-SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at FROM apps a WHERE a.principal_id = $1
+SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at, a.cards_cutoff_id FROM apps a WHERE a.principal_id = $1
 `
 
 type GetAppRow struct {
@@ -35,12 +52,13 @@ func (q *Queries) GetApp(ctx context.Context, principalID pgtype.UUID) (GetAppRo
 		&i.App.HomepageUrl,
 		&i.App.CreatedAt,
 		&i.App.UpdatedAt,
+		&i.App.CardsCutoffID,
 	)
 	return i, err
 }
 
 const getAppBySlug = `-- name: GetAppBySlug :one
-SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at FROM apps a WHERE lower(a.slug) = lower($1)
+SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at, a.cards_cutoff_id FROM apps a WHERE lower(a.slug) = lower($1)
 `
 
 type GetAppBySlugRow struct {
@@ -60,6 +78,7 @@ func (q *Queries) GetAppBySlug(ctx context.Context, slug string) (GetAppBySlugRo
 		&i.App.HomepageUrl,
 		&i.App.CreatedAt,
 		&i.App.UpdatedAt,
+		&i.App.CardsCutoffID,
 	)
 	return i, err
 }
@@ -67,7 +86,7 @@ func (q *Queries) GetAppBySlug(ctx context.Context, slug string) (GetAppBySlugRo
 const insertApp = `-- name: InsertApp :one
 INSERT INTO apps (principal_id, slug, manifest, manifest_version, manifest_sha256, publisher, homepage_url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING principal_id, slug, manifest, manifest_version, manifest_sha256, publisher, homepage_url, created_at, updated_at
+RETURNING principal_id, slug, manifest, manifest_version, manifest_sha256, publisher, homepage_url, created_at, updated_at, cards_cutoff_id
 `
 
 type InsertAppParams struct {
@@ -101,12 +120,13 @@ func (q *Queries) InsertApp(ctx context.Context, arg InsertAppParams) (App, erro
 		&i.HomepageUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CardsCutoffID,
 	)
 	return i, err
 }
 
 const listLiveApps = `-- name: ListLiveApps :many
-SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at, i.id, i.app_id, i.granted_scopes, i.event_subscriptions, i.state, i.installed_by, i.installed_at, i.uninstalled_at, i.uninstalled_by
+SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at, a.cards_cutoff_id, i.id, i.app_id, i.granted_scopes, i.event_subscriptions, i.state, i.installed_by, i.installed_at, i.uninstalled_at, i.uninstalled_by
 FROM apps a
 JOIN app_installations i ON i.app_id = a.principal_id AND i.state <> 'uninstalled'
 WHERE (lower(a.slug), a.principal_id) > ($1::text, $2::uuid)
@@ -146,6 +166,7 @@ func (q *Queries) ListLiveApps(ctx context.Context, arg ListLiveAppsParams) ([]L
 			&i.App.HomepageUrl,
 			&i.App.CreatedAt,
 			&i.App.UpdatedAt,
+			&i.App.CardsCutoffID,
 			&i.AppInstallation.ID,
 			&i.AppInstallation.AppID,
 			&i.AppInstallation.GrantedScopes,
@@ -167,7 +188,7 @@ func (q *Queries) ListLiveApps(ctx context.Context, arg ListLiveAppsParams) ([]L
 }
 
 const lockApp = `-- name: LockApp :one
-SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at FROM apps a WHERE a.principal_id = $1 FOR UPDATE
+SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at, a.cards_cutoff_id FROM apps a WHERE a.principal_id = $1 FOR UPDATE
 `
 
 type LockAppRow struct {
@@ -187,12 +208,13 @@ func (q *Queries) LockApp(ctx context.Context, principalID pgtype.UUID) (LockApp
 		&i.App.HomepageUrl,
 		&i.App.CreatedAt,
 		&i.App.UpdatedAt,
+		&i.App.CardsCutoffID,
 	)
 	return i, err
 }
 
 const lockAppBySlug = `-- name: LockAppBySlug :one
-SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at FROM apps a WHERE lower(a.slug) = lower($1) FOR UPDATE
+SELECT a.principal_id, a.slug, a.manifest, a.manifest_version, a.manifest_sha256, a.publisher, a.homepage_url, a.created_at, a.updated_at, a.cards_cutoff_id FROM apps a WHERE lower(a.slug) = lower($1) FOR UPDATE
 `
 
 type LockAppBySlugRow struct {
@@ -212,15 +234,33 @@ func (q *Queries) LockAppBySlug(ctx context.Context, slug string) (LockAppBySlug
 		&i.App.HomepageUrl,
 		&i.App.CreatedAt,
 		&i.App.UpdatedAt,
+		&i.App.CardsCutoffID,
 	)
 	return i, err
+}
+
+const raiseCardsCutoff = `-- name: RaiseCardsCutoff :exec
+UPDATE apps SET cards_cutoff_id = $1
+WHERE principal_id = $2 AND (cards_cutoff_id IS NULL OR cards_cutoff_id < $1)
+`
+
+type RaiseCardsCutoffParams struct {
+	CutoffID    pgtype.UUID
+	PrincipalID pgtype.UUID
+}
+
+// app.suspend and app.uninstall in their unit, after LockApp: the cards cutoff only grows, so a
+// later suspension never lowers the cutoff of an earlier job still running (V3-RUNS-BOUNDS/8).
+func (q *Queries) RaiseCardsCutoff(ctx context.Context, arg RaiseCardsCutoffParams) error {
+	_, err := q.db.Exec(ctx, raiseCardsCutoff, arg.CutoffID, arg.PrincipalID)
+	return err
 }
 
 const updateApp = `-- name: UpdateApp :one
 UPDATE apps SET manifest = $1, manifest_version = $2, manifest_sha256 = $3,
     publisher = $4, homepage_url = $5, updated_at = $6
 WHERE principal_id = $7
-RETURNING principal_id, slug, manifest, manifest_version, manifest_sha256, publisher, homepage_url, created_at, updated_at
+RETURNING principal_id, slug, manifest, manifest_version, manifest_sha256, publisher, homepage_url, created_at, updated_at, cards_cutoff_id
 `
 
 type UpdateAppParams struct {
@@ -255,6 +295,7 @@ func (q *Queries) UpdateApp(ctx context.Context, arg UpdateAppParams) (App, erro
 		&i.HomepageUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CardsCutoffID,
 	)
 	return i, err
 }

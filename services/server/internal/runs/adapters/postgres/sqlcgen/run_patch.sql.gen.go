@@ -235,6 +235,27 @@ func (q *Queries) PatchRun(ctx context.Context, arg PatchRunParams) (Run, error)
 	return i, err
 }
 
+const patchStepFacts = `-- name: PatchStepFacts :one
+SELECT count(*)::bigint AS step_count, COALESCE(max(ordinal), 0)::bigint AS max_ordinal
+FROM run_steps
+WHERE run_id = $1
+`
+
+type PatchStepFactsRow struct {
+	StepCount  int64
+	MaxOrdinal int64
+}
+
+// The number of steps of the locked run and its highest ordinal (0 without steps), over the
+// unique index (run_id, ordinal): a patch that adds steps decides with them whether it can apply
+// to the named steps alone (V3-80).
+func (q *Queries) PatchStepFacts(ctx context.Context, runID pgtype.UUID) (PatchStepFactsRow, error) {
+	row := q.db.QueryRow(ctx, patchStepFacts, runID)
+	var i PatchStepFactsRow
+	err := row.Scan(&i.StepCount, &i.MaxOrdinal)
+	return i, err
+}
+
 const patchSteps = `-- name: PatchSteps :many
 
 SELECT id, run_id, ordinal, parent_step_id, kind, name, title, status,
@@ -276,6 +297,68 @@ func (q *Queries) PatchSteps(ctx context.Context, runID pgtype.UUID) ([]PatchSte
 	var items []PatchStepsRow
 	for rows.Next() {
 		var i PatchStepsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RunID,
+			&i.Ordinal,
+			&i.ParentStepID,
+			&i.Kind,
+			&i.Name,
+			&i.Title,
+			&i.Status,
+			&i.Detail,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const patchStepsByID = `-- name: PatchStepsByID :many
+SELECT id, run_id, ordinal, parent_step_id, kind, name, title, status,
+    CASE WHEN kind = 'status' AND name = 'steps_summarized' AND detail ? 'summarized' THEN detail END::jsonb AS detail,
+    started_at, finished_at
+FROM run_steps
+WHERE run_id = $1 AND id = ANY ($2::uuid[])
+ORDER BY ordinal
+`
+
+type PatchStepsByIDParams struct {
+	RunID pgtype.UUID
+	Ids   []pgtype.UUID
+}
+
+type PatchStepsByIDRow struct {
+	ID           pgtype.UUID
+	RunID        pgtype.UUID
+	Ordinal      int32
+	ParentStepID pgtype.UUID
+	Kind         string
+	Name         string
+	Title        string
+	Status       string
+	Detail       []byte
+	StartedAt    pgtype.Timestamptz
+	FinishedAt   pgtype.Timestamptz
+}
+
+// The steps of the locked run that a patch names, in ordinal order, with the detail rule of
+// PatchSteps (V3-80); at most the number of ids.
+func (q *Queries) PatchStepsByID(ctx context.Context, arg PatchStepsByIDParams) ([]PatchStepsByIDRow, error) {
+	rows, err := q.db.Query(ctx, patchStepsByID, arg.RunID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PatchStepsByIDRow
+	for rows.Next() {
+		var i PatchStepsByIDRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.RunID,

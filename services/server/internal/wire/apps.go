@@ -269,6 +269,7 @@ func NewApps(cfg appsapp.Config, pool *pg.Pool, d AppsDeps) (*Apps, error) {
 		Principals: appsapp.IdentityPrincipals{Directory: d.Identity.Directory, Writes: d.Identity.PrincipalWrites},
 		Tokens:     d.Identity.Tokens, Grants: d.Grants, Rights: d.Rights, Scopes: authzapp.ScopeTable{}, Cursors: appshttp.Cursors{},
 		Webhooks: hooks, Incoming: in, SpecVersion: routes.SpecVersion, Clock: d.Clock, Commands: d.Commands, Components: d.Components,
+		CardsDisable: sched, Logger: d.Webhooks.Logger,
 	})
 	if err != nil {
 		return nil, err

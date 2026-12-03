@@ -4,7 +4,8 @@
 // internal/wire in role all through test/harness on a fake clock, PostgreSQL from pgtest. The test
 // takes the participant registry and the runner of the jobs retention.<class> from the job
 // modules and runs the classes itself with a controlled clock (DP-T05, DP-T06); River never runs
-// them within a test, because their interval is retention.job_interval.
+// them within a test, because their interval is retention.job_interval. The test also takes the
+// job audit.chain_verify and runs it itself; River gets a no-op in its place.
 package retention_test
 
 import (
@@ -60,19 +61,27 @@ func newWorld(t *testing.T, cfg map[string]string) *world {
 }
 
 // take keeps the participant registry, the runner and the chain verification of the server and
-// gives River a no-op for files.purge_objects, so the purge a deleted attachment queues never
-// runs during an assertion.
+// gives River no-ops for files.purge_objects and audit.chain_verify, so neither runs during an
+// assertion: the purge a deleted attachment queues, and the run of audit.chain_verify that River
+// starts on its own (RunOnStart) a few seconds after the server came up, which signs and exports
+// a newer checkpoint and so moves the bound of the audit trim (FLAKES-1203). The test runs the
+// chain verification itself through w.chain.
 func (w *world) take(m *wire.JobModules) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.reg, w.jobs, w.chain = m.RetentionParticipants, m.Retention, m.ChainVerify
-	m.FilesPurge = noPurge{}
+	m.FilesPurge, m.ChainVerify = noPurge{}, noChainVerify{}
 }
 
 // noPurge is a files.purge_objects that does nothing.
 type noPurge struct{}
 
 func (noPurge) Run(context.Context, ids.ID) error { return nil }
+
+// noChainVerify is an audit.chain_verify that does nothing.
+type noChainVerify struct{}
+
+func (noChainVerify) RunCheckpoint(context.Context) error { return nil }
 
 // run runs the job of class c with the clock at now, batches of two rows, and returns the rows
 // it removed.

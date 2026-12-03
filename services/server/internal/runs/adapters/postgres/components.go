@@ -163,8 +163,12 @@ func (r *Components) LockActiveRunComponents(ctx context.Context, runID, message
 }
 
 // ActiveUnboundComponentMessages implements app.ComponentRepository.
-func (r *Components) ActiveUnboundComponentMessages(ctx context.Context) ([]ids.ID, error) {
-	rows, err := r.read(ctx).ActiveUnboundComponentMessages(ctx)
+func (r *Components) ActiveUnboundComponentMessages(ctx context.Context, afterID, beforeID ids.ID, limit int) ([]ids.ID, error) {
+	n, err := rowLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).ActiveUnboundComponentMessages(ctx, sqlcgen.ActiveUnboundComponentMessagesParams{AfterID: pg.UUID(afterID), BeforeID: pg.UUID(beforeID), RowLimit: n})
 	if err != nil {
 		return nil, mapError(err, "reading the cards with active components without a run")
 	}

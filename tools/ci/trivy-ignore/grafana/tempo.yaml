@@ -14,3 +14,14 @@ vulnerabilities:
       go-jose 4.1.6. No Tempo release up to v3.1.1 (checked 2026-12-01) is built with it. Tempo
       is only on the internal network of the stack and publishes no port.
     expired_at: 2026-12-15
+  - id: GHSA-vf52-ppm4-c35w
+    statement: >-
+      Memory exhaustion before authentication in the zstd decoder of the gRPC and HTTP servers of
+      the OpenTelemetry Collector libraries (configgrpc and confighttp); fixed in 1.71.0,
+      published 2026-12-02. No Tempo release up to v3.1.1 (checked 2026-12-03) is built with it.
+      Tempo publishes no host port and is only on the internal network of the stack, so only
+      services of the stack reach it, and none of them forwards a request body from outside to
+      its OTLP receiver: only the collector sends to it, traces it decoded and encoded again
+      itself (from the server and from adapters on the same host through its port on 127.0.0.1);
+      the server sends OTLP to the collector, not to Tempo, and Grafana uses Tempo's query API.
+    expired_at: 2026-12-17

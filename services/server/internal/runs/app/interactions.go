@@ -365,6 +365,7 @@ func interactionResource(l lockedCard) authorize.Resource {
 	ix := &authorize.InteractionFacts{
 		Stage: authorize.InteractionStageAccept, OwnerKind: l.facts.AuthorKind, ComponentState: l.cur.State, ExpiresAt: l.cur.ExpiresAt,
 		RequiredCapability: l.cur.RequiredCapability, RestrictedTo: l.cur.RestrictedTo, ComponentRunID: l.cur.RunID,
+		MessageID: l.cur.MessageID,
 	}
 	if !l.cur.RunID.IsZero() && l.compRun.ID == l.cur.RunID {
 		ix.ComponentRunActive, ix.RunStarterID = l.compRun.State.Active(), l.compRun.TriggeredBy

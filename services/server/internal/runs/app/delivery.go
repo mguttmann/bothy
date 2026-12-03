@@ -189,7 +189,7 @@ func (s *delivery) deliverFacts(ctx context.Context, componentID ids.ID) (*autho
 	}
 	f := &authorize.InteractionFacts{
 		Stage: authorize.InteractionStageDeliver, OwnerKind: ownerKindAgent, ComponentState: comp.State, ExpiresAt: comp.ExpiresAt,
-		RequiredCapability: comp.RequiredCapability, RestrictedTo: comp.RestrictedTo, ComponentRunID: comp.RunID,
+		RequiredCapability: comp.RequiredCapability, RestrictedTo: comp.RestrictedTo, ComponentRunID: comp.RunID, MessageID: comp.MessageID,
 	}
 	if !comp.RunID.IsZero() {
 		r, found, err := s.d.Repo.Run(ctx, comp.RunID)

@@ -2491,8 +2491,13 @@ that is not `active` or has expired, or whose app has no active installation, no
 a missing `required_capability` is `capability_missing`; `restricted_to = owner` and
 `restricted_to = run_starter` let only effective owners pass, because an app card has no run
 (`component_restricted`). `app.suspend` and `app.uninstall` set the active components of the
-app's cards `disabled`; after `app.resume` they stay `disabled` until the app reactivates them with
-`updateComponent` ([11-extensions.md](11-extensions.md) section 4.3).
+app's cards `disabled` through the job `apps.cards_disable` after their commit, in bounded pages
+(V3-80). They write a cutoff (`apps.cards_cutoff_id`, a UUIDv7 that only grows) in the same
+transaction; while it is set, a component of a card of the app whose message ID is below it is
+`component_inactive` at acceptance and at delivery whatever the installation state, also after
+`app.resume`, until the job disabled those components and cleared the cutoff. After `app.resume`
+they stay `disabled` until the app reactivates them with `updateComponent`
+([11-extensions.md](11-extensions.md) section 4.3).
 
 **Check at delivery.** Before `interaction.created`, and `agent.invocation` of a run that an
 interaction opened, are handed to the agent, `runs.Delivery` decides `agent.invoke` again for the

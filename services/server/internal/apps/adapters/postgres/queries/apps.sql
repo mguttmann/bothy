@@ -34,3 +34,15 @@ JOIN app_installations i ON i.app_id = a.principal_id AND i.state <> 'uninstalle
 WHERE (lower(a.slug), a.principal_id) > (@after_slug::text, @after_id::uuid)
 ORDER BY lower(a.slug), a.principal_id
 LIMIT @lim;
+
+-- name: RaiseCardsCutoff :exec
+-- app.suspend and app.uninstall in their unit, after LockApp: the cards cutoff only grows, so a
+-- later suspension never lowers the cutoff of an earlier job still running (V3-RUNS-BOUNDS/8).
+UPDATE apps SET cards_cutoff_id = @cutoff_id
+WHERE principal_id = @principal_id AND (cards_cutoff_id IS NULL OR cards_cutoff_id < @cutoff_id);
+
+-- name: ClearCardsCutoff :exec
+-- apps.cards_disable after its last page: clears the cutoff only while it is the job's own, so a
+-- later suspension keeps its greater cutoff until its own job finished (V3-RUNS-BOUNDS/8).
+UPDATE apps SET cards_cutoff_id = NULL
+WHERE principal_id = @principal_id AND cards_cutoff_id = @cutoff_id;

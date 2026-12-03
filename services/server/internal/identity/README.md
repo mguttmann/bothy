@@ -1017,7 +1017,8 @@ of work without changing it; the command register serializes the registrations o
   the installation id stays zero and authorize answers `app_not_installed`. `Revalidate` fails with
   `app_not_installed` once the installation is no longer active or no longer grants a scope of the
   actor. `PrincipalSource.WithApps` sets `authz.PrincipalFacts.AppInstallationActive`, so an app
-  without an active installation has an empty rights snapshot. Rulings: docs/DECISIONS.md
+  without an active installation has an empty rights snapshot, and `AppCardsCutoffID` from
+  `ActiveAppInstallation.CardsCutoffID` (`apps.cards_cutoff_id`, V3-RUNS-BOUNDS/8). Rulings: docs/DECISIONS.md
   D-M2-24-10 and D-M2-24-11.
 - Tests: `app/apptokens_test.go` (`TestCreateToken_AppScopes`, `TestAuthenticateAPIToken_AppInstallation`,
   `TestPrincipalWrites`); the HTTP cases run in `apps/adapters/httpapi`.

@@ -328,6 +328,9 @@ type InteractionFacts struct {
 	// ComputerHeld reports that the run of ComponentRunID has a computer session that is not
 	// closed (CU-04): only RunStarterID may then operate its components (07 SR13 item 5).
 	ComputerHeld bool
+	// MessageID is the card the component belongs to; authz compares it with the cards cutoff of
+	// an app that owns the card (V3-RUNS-BOUNDS/8). Zero when unknown.
+	MessageID ids.ID
 }
 
 // CommandFacts describes a slash command for command.read, command.register and command.invoke

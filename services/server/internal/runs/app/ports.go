@@ -224,6 +224,11 @@ type ActiveRunsRead struct {
 	Limit int
 }
 
+// StepFacts are the number of steps of a run and its highest ordinal (Repository.PatchStepFacts).
+type StepFacts struct {
+	Count, MaxOrdinal int
+}
+
 // RunThread is a run and its thread (Repository.RunsWithoutChannel, V3-79).
 type RunThread struct {
 	ID, ThreadID ids.ID
@@ -365,6 +370,12 @@ type Repository interface {
 	// (patch.IsSummaryStep), nil for every other step, so a run with many large details is not
 	// read in full on every patch.
 	PatchSteps(ctx context.Context, runID ids.ID) ([]StepRow, error)
+	// PatchStepFacts reads the number of steps of a run and its highest ordinal (0 without steps)
+	// for a patch that adds steps (V3-80); the caller holds the row lock of the run.
+	PatchStepFacts(ctx context.Context, runID ids.ID) (StepFacts, error)
+	// PatchStepsByID reads the steps of stepIDs of a run in ordinal order with the detail rule of
+	// PatchSteps (V3-80); an id the run does not have is absent. The caller holds the row lock.
+	PatchStepsByID(ctx context.Context, runID ids.ID, stepIDs []ids.ID) ([]StepRow, error)
 	// WritePatch stores the change of one patch in the lock order of 03 (M2-10):
 	// one UPDATE of the run row with version = version + 1 and stall_warned_at = NULL, then the
 	// deletes, updates and inserts of run_steps; it returns the run row as stored. The caller holds

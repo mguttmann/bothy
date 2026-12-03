@@ -158,9 +158,14 @@ type DocumentState struct {
 	// items.
 	Plan json.RawMessage
 	Cost Money
-	// Steps are all steps of the run in ordinal order. The use case loads them only when the
-	// patch has an op on /steps; Apply never reads them otherwise.
+	// Steps are the steps of the run in ordinal order. The use case loads them only when the
+	// patch has an op on /steps; Apply never reads them otherwise. They are all steps, or (V3-80)
+	// only the steps the ops name when the run plus the adds of the patch stays within
+	// MaxStepsPersisted, so no summarization runs; MaxOrdinal then carries the highest ordinal.
 	Steps []DocStep
+	// MaxOrdinal is the highest ordinal of the run's steps when Steps holds only the named ones; 0
+	// when Steps holds all steps (the highest of Steps counts then).
+	MaxOrdinal int
 	// Followups are the states of the follow-ups of the run the patch names (message id to
 	// state); an id that is absent is a follow-up the run does not have.
 	Followups map[ids.ID]string

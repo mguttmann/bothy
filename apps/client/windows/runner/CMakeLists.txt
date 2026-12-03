@@ -41,12 +41,17 @@ target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # The Win32 WebAuthn API of the passkeys over Windows Hello (webauthn_bridge.h).
 target_link_libraries(${BINARY_NAME} PRIVATE "webauthn.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # The build branding (`#include <branding.h>` in the sources and Runner.rc, which the resource
 # compiler gets the same include path for): build/branding/windows/branding.h of the app when
-# tool/branding_defines.dart wrote it, else the neutral default in this folder (V3-87).
+# tool/branding_defines.dart wrote it, else the neutral default in branding_default/ (V3-87).
+# No branding.h may sit next to Runner.rc or in CMAKE_SOURCE_DIR: rc.exe searches the current
+# directory before its include path and took a header there over the generated one
+# (docs/decisions.d/BRANDING-WIN-RC.md).
 target_include_directories(${BINARY_NAME} BEFORE PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/../../build/branding/windows")
-target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(${BINARY_NAME} PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/branding_default")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

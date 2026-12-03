@@ -6,7 +6,9 @@
 1. the build branding with the publisher's bundle identifier (`branding_for`), then
    `flutter build windows --release` with the version and build number of
    `appdist.app_version`; the Dart code of the build must report that version
-   (`check_dart_version`);
+   (`check_dart_version`), and the version resource of the executable must name the app of
+   the branding as company and product (`check_version_resource`), which also names the data
+   folder of the app (docs/decisions.d/BRANDING-WIN-RC.md);
 2. the package directory: the build output, the Visual C++ runtime the app loads (copied next
    to it, so the package needs no framework dependency), `AppxManifest.xml` from
    `appdist.appx_manifest` (identity, toast activator, URL scheme) and the logos taken from
@@ -26,7 +28,9 @@ step stops before the build, and template placeholders stop it too.
 `make -C apps/client trial-windows` runs the same steps with a test publisher (D-W-127, brief
 Design note 1 and 2): a self-signed certificate whose subject is the template's
 `windows.publisher`, trusted in the machine's TrustedPeople and Root stores for the run only,
-and the update host on 127.0.0.1. It builds the two versions of TRIAL_VERSIONS and then:
+the update host on 127.0.0.1, and an app name that differs from the given branding's
+(`trial_branding`), so a build that falls back to the neutral default fails the version
+resource check. It builds the two versions of TRIAL_VERSIONS and then:
 
 - installs the older build through `beta.appinstaller` (`Add-AppxPackage -AppInstallerFile`);
 - refuses an MSIX of the newer build with a changed signature that `beta.appinstaller` points
@@ -80,6 +84,7 @@ from common import (
     require_env,
     serve,
     trial_identity,
+    write_native_branding,
 )
 
 WINDOWS_SECRETS = ("WINDOWS_SIGNING_PFX", "WINDOWS_SIGNING_PFX_PASSWORD")
@@ -247,6 +252,60 @@ def build_app(
     return output, doc
 
 
+def check_version_resource(run: Runner, output: Path, app_name: str) -> None:
+    """Check that the executable of the build `output` names `app_name` as company and product.
+
+    The runner's `Runner.rc` takes both from `BRANDING_APP_NAME` of `<branding.h>`, and
+    path_provider_windows puts the data folder of the app under them; a build that took the
+    neutral default header instead of the generated one would look for its data elsewhere
+    (docs/decisions.d/BRANDING-WIN-RC.md).
+
+    Raises:
+        StepError: the output has not exactly one executable, or a name differs.
+    """
+    executables = sorted(output.glob("*.exe"))
+    if len(executables) != 1:
+        raise StepError(f"expected one executable in {output}, found {executables}")
+    path = str(executables[0]).replace("'", "''")
+    # JSON keeps the names exactly: app_name may start or end with a space, which the line
+    # output of PowerShell and its stripping would lose.
+    found = powershell(
+        run,
+        f"$v = (Get-Item -LiteralPath '{path}').VersionInfo; "
+        "ConvertTo-Json -Compress -InputObject @($v.CompanyName, $v.ProductName)",
+    )
+    try:
+        names = json.loads(found)
+    except json.JSONDecodeError:
+        names = found
+    if names != [app_name, app_name]:
+        raise StepError(
+            f"{executables[0].name}: the version resource names {names} as company and "
+            f"product, the branding {app_name!r}"
+        )
+    print(f"version resource: {executables[0].name} names {app_name!r}", flush=True)
+
+
+def trial_branding(branding: Path, out: Path) -> Path:
+    """Write `branding` with the app name `<app_name> Trial` to `out` and return it.
+
+    The trial builds with an app name that no tracked default holds, so the version resource
+    check of `release_step` sees a build that fell back to the neutral default header.
+
+    Raises:
+        StepError: the branding file is missing or no mapping.
+    """
+    try:
+        doc = yaml.safe_load(branding.read_text(encoding="utf-8"))
+    except OSError as err:
+        raise StepError(f"branding file {branding}: {err.strerror}") from err
+    if not isinstance(doc, dict):
+        raise StepError(f"branding file {branding} is no mapping")
+    doc["app_name"] = f"{doc.get('app_name', '')} Trial".strip()
+    out.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return out
+
+
 def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(p) for p in version.split(".") if p.isdigit())
 
@@ -370,6 +429,7 @@ def release_step(run: Runner, plan: Plan, workdir: Path) -> Release:
     plan.out.mkdir(parents=True, exist_ok=True)
     output, branding = build_app(run, plan.cfg, plan.version, plan.branding, workdir)
     check_dart_version([output / DART_CODE], plan.version.short)
+    check_version_resource(run, output, str(branding["app_name"]))
     package = stage(output, plan.cfg, plan.version, branding, workdir / "package")
     msix = plan.out / appdist.msix_name(plan.cfg, plan.version)
     pack(run, package, msix)
@@ -626,20 +686,28 @@ def trial(run: Runner, *, out: Path, branding: Path) -> list[str]:
                 base_url, appdist.load(appdist.TEMPLATE)["apple"]["sparkle"]["public_ed_key"]
             )
             name = cfg["windows"]["package_name"]
+            renamed = trial_branding(branding, workdir / "trial-branding.yaml")
             with trial_certificate(run, cfg["windows"]["publisher"], workdir) as cert:
                 releases = []
-                for version in TRIAL_VERSIONS:
-                    step = workdir / f"build-{version}"
-                    step.mkdir()
-                    plan = Plan(
-                        cfg=cfg,
-                        version=appdist.app_version(version),
-                        out=out / version,
-                        branding=branding,
-                        certificate=cert,
-                    )
-                    releases.append(release_step(run, plan, step))
-                checks = ["signtool verify /pa passes for both builds"]
+                try:
+                    for version in TRIAL_VERSIONS:
+                        step = workdir / f"build-{version}"
+                        step.mkdir()
+                        plan = Plan(
+                            cfg=cfg,
+                            version=appdist.app_version(version),
+                            out=out / version,
+                            branding=renamed,
+                            certificate=cert,
+                        )
+                        releases.append(release_step(run, plan, step))
+                finally:
+                    # release_step leaves build/branding/ at the renamed branding.
+                    write_native_branding(run, branding)
+                checks = [
+                    "signtool verify /pa passes for both builds",
+                    "the version resource of both builds names the trial app name",
+                ]
                 try:
                     checks += update_test(run, cfg, releases[0], releases[1], www, base_url)
                 finally:

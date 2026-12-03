@@ -542,10 +542,10 @@ exceptions:
     reason: "the end of a run locks the active components of that run on one of its cards to disable them; nothing of the rows leaves the server except through message.updated (M2-15)"
   - query: runs.ActiveUnboundComponentMessages
     category: system_job
-    reason: "the suspension or uninstallation of an app reads the cards with active components without a run to keep those of the app; only message ids, no content (M2-25)"
+    reason: "the job apps.cards_disable after the suspension or uninstallation of an app reads one bounded page of the cards with active components without a run below the cutoff of the job to keep those of the app; only message ids, no content (M2-25, V3-80)"
   - query: runs.LockActiveComponentsOfMessage
     category: system_job
-    reason: "the suspension or uninstallation of an app locks the active components of one of its cards to disable them; nothing of the rows leaves the server except through message.updated (M2-25)"
+    reason: "the job apps.cards_disable after the suspension or uninstallation of an app locks the active components of one of its cards to disable them; nothing of the rows leaves the server except through message.updated (M2-25, V3-80)"
   - query: runs.LockRunShared
     category: after_authorize
     reason: "the share lock of the run of a new card of the author, whose message.create authorize allowed; the row is only compared with the author and the thread (M2-15)"
@@ -564,6 +564,12 @@ exceptions:
   - query: runs.PatchSteps
     category: after_authorize
     reason: "the steps of the one run whose run.update authorize allowed and whose row the patch locked; the details stay in the server apart from the summary step (M2-10)"
+  - query: runs.PatchStepFacts
+    category: after_authorize
+    reason: "the number of steps and the highest ordinal of the one run whose run.update authorize allowed and whose row the patch locked; only two numbers (V3-80)"
+  - query: runs.PatchStepsByID
+    category: after_authorize
+    reason: "the steps a patch names of the one run whose run.update authorize allowed and whose row the patch locked; the details stay in the server apart from the summary step (V3-80)"
   - query: runs.ActiveRunsOfThreads
     category: after_authorize
     reason: "the delivery reads of the live box: the active runs of threads the gateway checked with gateway.focus; every recipient passes run.read before a frame is sent (07 7.4 rule 1, loading a checked resource; M2-10)"

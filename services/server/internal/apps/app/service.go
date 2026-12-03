@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -62,14 +63,19 @@ type Deps struct {
 	// Commands writes the commands of the manifest at install and upgrade and removes them at
 	// uninstall (agents, M2-25 design note 11).
 	Commands Commands
-	// Components disables the components of the app's cards at suspend and uninstall (runs,
-	// M2-25 design note 11).
+	// Components disables the components of the app's cards in the job apps.cards_disable (runs,
+	// M2-25 design note 11, V3-80).
 	Components Components
+	// CardsDisable schedules apps.cards_disable at suspend and uninstall (V3-80).
+	CardsDisable CardsScheduler
 	// SpecVersion is the version of the API contract (routes.SpecVersion) min_api_version is
 	// compared with.
 	SpecVersion string
 	// Clock is the time of the writes; nil means clock.System().
 	Clock clock.Clock
+	// Logger receives the end line and the failure line of apps.cards_disable (V3-80); nil
+	// discards them.
+	Logger *slog.Logger
 }
 
 // Service implements apps.Apps. It is safe for concurrent use.
@@ -88,7 +94,7 @@ var _ apps.Apps = (*Service)(nil)
 func New(cfg Config, d Deps) (*Service, error) {
 	if d.Repo == nil || d.UoW == nil || d.Authorizer == nil || d.Audit == nil || d.Principals == nil || d.Tokens == nil ||
 		d.Grants == nil || d.Rights == nil || d.Scopes == nil || d.Cursors == nil || d.Webhooks == nil || d.Incoming == nil ||
-		d.Commands == nil || d.Components == nil {
+		d.Commands == nil || d.Components == nil || d.CardsDisable == nil {
 		return nil, errors.New("apps: New needs every collaborator")
 	}
 	if cfg.ManifestMaxBytes < 1 || cfg.CommandMax < 1 || cfg.CommandDescriptionMaxChars < 1 || cfg.HandleMaxChars < 1 ||
@@ -100,6 +106,9 @@ func New(cfg Config, d Deps) (*Service, error) {
 	}
 	if d.Clock == nil {
 		d.Clock = clock.System()
+	}
+	if d.Logger == nil {
+		d.Logger = slog.New(slog.DiscardHandler)
 	}
 	cfg.AllowedHosts = slices.Clone(cfg.AllowedHosts)
 	hosts, err := domain.ParseAllowedHosts(cfg.AllowedHosts)

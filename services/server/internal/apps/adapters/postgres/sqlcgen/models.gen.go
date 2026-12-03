@@ -18,6 +18,7 @@ type App struct {
 	HomepageUrl     pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	CardsCutoffID   pgtype.UUID
 }
 
 type AppInstallation struct {

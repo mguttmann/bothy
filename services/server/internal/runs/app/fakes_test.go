@@ -52,6 +52,11 @@ type repo struct {
 	answerLocks int
 	// patches counts the stored patches (WritePatch).
 	patches int
+	// fullStepReads counts PatchSteps, stepFactReads PatchStepFacts and namedStepRows the rows
+	// PatchStepsByID returned (V3-80).
+	fullStepReads, stepFactReads, namedStepRows int
+	// stepFactsErr, when set, is the error of PatchStepFacts.
+	stepFactsErr error
 	// locks counts the row locks (LockRun).
 	locks int
 	// feeders is run_feeders: InsertRun records the trigger as the database trigger of 00108 does;
@@ -778,6 +783,9 @@ func (r *repo) LiveSteps(_ context.Context, runIDs []ids.ID) (map[ids.ID][]runs.
 }
 
 func (r *repo) PatchSteps(ctx context.Context, run ids.ID) ([]app.StepRow, error) {
+	r.mu.Lock()
+	r.fullStepReads++
+	r.mu.Unlock()
 	all, err := r.AllSteps(ctx, run)
 	for i := range all {
 		if all[i].Name != patch.SummaryStepName {
@@ -785,6 +793,45 @@ func (r *repo) PatchSteps(ctx context.Context, run ids.ID) ([]app.StepRow, error
 		}
 	}
 	return all, err
+}
+
+// PatchStepFacts implements app.Repository like adapters/postgres; it counts the call.
+func (r *repo) PatchStepFacts(_ context.Context, run ids.ID) (app.StepFacts, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.stepFactReads++
+	if r.stepFactsErr != nil {
+		return app.StepFacts{}, r.stepFactsErr
+	}
+	var f app.StepFacts
+	for _, st := range r.steps {
+		if st.RunID == run {
+			f.Count++
+			f.MaxOrdinal = max(f.MaxOrdinal, st.Ordinal)
+		}
+	}
+	return f, nil
+}
+
+// PatchStepsByID implements app.Repository like adapters/postgres; it counts the rows it returns.
+func (r *repo) PatchStepsByID(ctx context.Context, run ids.ID, stepIDs []ids.ID) ([]app.StepRow, error) {
+	all, err := r.AllSteps(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	out := []app.StepRow{}
+	for _, st := range all {
+		if st.Name != patch.SummaryStepName {
+			st.Detail = nil
+		}
+		if slices.Contains(stepIDs, st.ID) {
+			out = append(out, st)
+		}
+	}
+	r.mu.Lock()
+	r.namedStepRows += len(out)
+	r.mu.Unlock()
+	return out, nil
 }
 
 // WritePatch applies the change like adapters/postgres: one version step, stall_warned_at

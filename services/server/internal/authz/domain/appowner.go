@@ -29,6 +29,10 @@ type AppOwnerFacts struct {
 	Active, InstallationActive bool
 	// GrantedScopes are app_installations.granted_scopes.
 	GrantedScopes []string
+	// CardsCutoffID is apps.cards_cutoff_id of an app with an active installation: the cards
+	// below it are not usable until apps.cards_disable cleared it (V3-RUNS-BOUNDS/8); zero for
+	// none.
+	CardsCutoffID ids.ID
 	// OnChannel reports that a channel is resolved for the check (list items, command.invoke,
 	// command.autocomplete, interaction.create); Level is then the app's own effective level there
 	// and DM whether the channel is a dm channel, which apps never reach (05 section 2.2).

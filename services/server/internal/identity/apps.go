@@ -13,6 +13,9 @@ import (
 type ActiveAppInstallation struct {
 	ID            ids.ID
 	GrantedScopes []string
+	// CardsCutoffID is apps.cards_cutoff_id (V3-RUNS-BOUNDS/8), zero for none; ActiveInstallation
+	// sets it, LockActiveInstallation leaves it zero.
+	CardsCutoffID ids.ID
 }
 
 // AppInstallations is the consumer port through which identity reads the installation of an app

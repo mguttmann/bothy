@@ -24,7 +24,7 @@ import (
 // decided.
 type CardMessages interface {
 	LockCard(ctx context.Context, messageID ids.ID) (messaging.CardFacts, error)
-	// Authors reads the authors of messages (M2-25, DisableAuthoredBy).
+	// Authors reads the authors of messages (M2-25, DisableAuthoredPage).
 	Authors(ctx context.Context, messageIDs []ids.ID) (map[ids.ID]ids.ID, error)
 	ComponentsChanged(ctx context.Context, messageID ids.ID) (int64, error)
 	CardFits(ctx context.Context, messageID ids.ID) error

@@ -38,6 +38,9 @@ type InstallationRecord struct {
 	// UninstalledAt is zero and UninstalledBy the zero id until the uninstall.
 	UninstalledAt time.Time
 	UninstalledBy ids.ID
+	// CardsCutoffID is apps.cards_cutoff_id of the app (V3-RUNS-BOUNDS/8), zero for none; only
+	// ActiveInstallation reads it.
+	CardsCutoffID ids.ID
 }
 
 // ListedApp is one row of the app list: the app with its live installation.
@@ -59,6 +62,12 @@ type Repository interface {
 	LockAppBySlug(ctx context.Context, slug string) (StoredApp, bool, error)
 	// LockApp is App with FOR UPDATE.
 	LockApp(ctx context.Context, id ids.ID) (StoredApp, bool, error)
+	// RaiseCardsCutoff sets apps.cards_cutoff_id of appID to cutoffID unless it already holds a
+	// greater one (V3-RUNS-BOUNDS/8); only in a unit of work, after LockApp.
+	RaiseCardsCutoff(ctx context.Context, appID, cutoffID ids.ID) error
+	// ClearCardsCutoff clears apps.cards_cutoff_id of appID while it equals cutoffID (the job
+	// apps.cards_disable after its last page, V3-RUNS-BOUNDS/8); only in a unit of work.
+	ClearCardsCutoff(ctx context.Context, appID, cutoffID ids.ID) error
 	// InsertApp inserts r and returns it with the times of the database.
 	InsertApp(ctx context.Context, r StoredApp) (StoredApp, error)
 	// UpdateApp replaces the manifest columns of r and sets updated_at to at.
@@ -148,8 +157,15 @@ type Commands interface {
 }
 
 // Components is the consumer port of runs for the components of an app's cards
-// (runs.Interactions.DisableAuthoredBy, M2-25 design note 11): app.suspend and app.uninstall
-// disable them; the messages stay.
+// (runs.Interactions.DisableAuthoredPage, M2-25 design note 11, V3-80): the job
+// apps.cards_disable after app.suspend and app.uninstall disables them page by page; the messages
+// stay.
 type Components interface {
-	DisableAuthoredBy(ctx context.Context, authorID ids.ID) (int, error)
+	DisableAuthoredPage(ctx context.Context, authorID, afterID, beforeID ids.ID) (next ids.ID, disabled int, last bool, err error)
+}
+
+// CardsScheduler inserts the job apps.cards_disable of an app with its cutoff in the ambient unit
+// of work (V3-80); adapters/jobs implements it over jobs.Inserter.InsertTx.
+type CardsScheduler interface {
+	ScheduleCardsDisable(ctx context.Context, appID, cutoffID ids.ID) error
 }

@@ -30,7 +30,7 @@ Apps and manifests, installations, scopes, outgoing webhooks with consumer and d
 - `adapters/postgres/` (M2-27): `queries/incoming_webhooks.sql` and `incoming.go`, the `IncomingStore` of `Repository`.
 - `adapters/httpapi/` (M2-27): `Incoming` (`incoming.go`), the strict-server handlers of the five incoming webhook operations, and `TokenStage` with `CredentialGuard` and `VerifiedWebhook` (`incoming_stage.go`).
 - `domain/` (M2-25): `commands.go` (`DiffCommands`, the difference of the manifest commands by case-insensitive name), `reply.go` (the strict decoding of the answers of an interaction address and the table from status to outcome; the fuzz target `FuzzDecodeAppReply` sits next to it).
-- `app/` (M2-25): the hooks of commands and components in `Install`, `Upgrade`, `Suspend` and `Uninstall` over `agents.OwnedCommands` and `runs.Interactions.DisableAuthoredBy`.
+- `app/` (M2-25): the hooks of commands and components in `Install`, `Upgrade`, `Suspend` and `Uninstall` over `agents.OwnedCommands`, and the job `apps.cards_disable` (V3-80) over `runs.Interactions.DisableAuthoredPage`.
 - `adapters/appdispatch/` (M2-25): the implementation of `runs.AppDispatcher` over one egress client of purpose `app_interaction`.
 - `adapters/appstest/` (M2-24): `Install` and `Manifest` for the tests of M2-24 to M2-28; only `_test.go` files import it.
 - `services/server/test/appsworld/` (M2-24): the integration world (PostgreSQL, the real modules, the full HTTP chain); the integration tests of `app`, `adapters/httpapi` and `adapters/postgres` share it, so each package is measured by its own tests (D-M2-24-23).
@@ -290,7 +290,7 @@ section 5. Rulings: docs/decisions.d/M2-25.md. The execution, the job and the st
 check and the receive rule live in `authz`.
 
 - **Edge `apps` to `runs`.** `runs` declares the source port `runs.AppDispatcher` and
-  `runs.Interactions.DisableAuthoredBy`; `apps` implements the first and calls the second.
+  `runs.Interactions.DisableAuthoredPage`; `apps` implements the first and calls the second from the job `apps.cards_disable`.
   `runs` cannot read the manifest, the event log or the egress client of `apps`, and `apps`
   neither decides rights nor writes `interactions`.
 - **Manifest commands.** The rules of the manifest (section "Apps (M2-24)") refuse a violation in
@@ -305,13 +305,13 @@ check and the receive rule live in `authz`.
 | `installApp` | `agents.OwnedCommands.UpsertOwned` per manifest command after the installation row, before grants and tokens (11 4.1) | none | `commands_added` |
 | `upgradeAppManifest` | `domain.DiffCommands(old, new)` by case-insensitive name: added and changed commands (description, options, `required_level`, `control`) through `UpsertOwned`, removed ones through `RemoveOwned`; commands the app registered through the API that neither manifest names stay | none | `commands_added`, `commands_changed`, `commands_removed` |
 | `setAppScopes` | no row changes; a removed `commands:write` hides the commands at once through the app-owner guard of `authz` | a removed `components:write` makes them inactive at once through the guard | none new |
-| `suspendApp` | hidden through the guard (installation not `active`) | `runs.Interactions.DisableAuthoredBy(app)` | `components_disabled` |
+| `suspendApp` | hidden through the guard (installation not `active`) | stores a cutoff (a UUIDv7 drawn in the unit) in `apps.cards_cutoff_id` (raised only), which makes the app's older cards `component_inactive` in the guard of `authz` whatever the installation state, and schedules `apps.cards_disable` with it, which after the commit calls `runs.Interactions.DisableAuthoredPage(app, after, cutoff)` one page per unit to the last page, also after an `app.resume`; cards posted after the cutoff stay; then it clears the cutoff while it is still its own and logs the app and the number of disabled components (`Service.DisableCards`, V3-80, V3-RUNS-BOUNDS/8) | `components_disable_scheduled` |
 | `resumeApp` | visible again | stay `disabled`; the app may reactivate them with `updateComponent` | none new |
-| `uninstallApp` | `agents.OwnedCommands.RemoveAllOwned(app)` | `DisableAuthoredBy(app)`; the messages keep the app as author | `commands_removed`, `components_disabled` |
+| `uninstallApp` | `agents.OwnedCommands.RemoveAllOwned(app)` | schedules `apps.cards_disable` like `suspendApp`; the messages keep the app as author | `commands_removed`, `components_disable_scheduled` |
 
 - **Audit of the hooks.** The owner's action is audited as before (step-up); `commands_added`,
-  `commands_changed` and `commands_removed` are lists of command UUIDs, `components_disabled` an
-  integer (SEC-AUD-5). There are no `command.register` or `command.remove` entries of their own,
+  `commands_changed` and `commands_removed` are lists of command UUIDs, `components_disable_scheduled`
+  a boolean (SEC-AUD-5; a count until V3-80). There are no `command.register` or `command.remove` entries of their own,
   because the app did not act. `command.changed` is written only when a row changes (install,
   upgrade, uninstall), never when only the reachability changes (suspend, resume, scopes): clients
   see that at their next `listChannelCommands`, and an invocation answers `404` (spec gap

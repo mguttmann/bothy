@@ -28,13 +28,53 @@ func (r *Runs) PatchSteps(ctx context.Context, runID ids.ID) ([]app.StepRow, err
 	}
 	out := make([]app.StepRow, len(rows))
 	for i, row := range rows {
-		out[i] = app.StepRow{
-			ID: pg.IDOf(row.ID), RunID: pg.IDOf(row.RunID), Ordinal: int(row.Ordinal), ParentStepID: pg.IDOf(row.ParentStepID),
-			Kind: row.Kind, Name: row.Name, Title: row.Title, Status: row.Status, Detail: row.Detail,
-			StartedAt: pg.TimeOf(row.StartedAt), FinishedAt: pg.TimeOf(row.FinishedAt),
-		}
+		out[i] = patchStepRow(sqlcgen.PatchStepsByIDRow(row))
 	}
 	return out, nil
+}
+
+// PatchStepFacts implements app.Repository: the number of steps of the locked run and its highest
+// ordinal (V3-80). Errors: internal outside a unit of work.
+func (r *Runs) PatchStepFacts(ctx context.Context, runID ids.ID) (app.StepFacts, error) {
+	q, err := r.write(ctx)
+	if err != nil {
+		return app.StepFacts{}, err
+	}
+	row, err := q.PatchStepFacts(ctx, pg.UUID(runID))
+	if err != nil {
+		return app.StepFacts{}, mapError(err, "reading the step facts of a patch")
+	}
+	return app.StepFacts{Count: int(row.StepCount), MaxOrdinal: int(row.MaxOrdinal)}, nil
+}
+
+// PatchStepsByID implements app.Repository: the named steps of the locked run by ordinal, the
+// detail only for the summary step (V3-80). Errors: internal outside a unit of work.
+func (r *Runs) PatchStepsByID(ctx context.Context, runID ids.ID, stepIDs []ids.ID) ([]app.StepRow, error) {
+	if len(stepIDs) == 0 {
+		return []app.StepRow{}, nil
+	}
+	q, err := r.write(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.PatchStepsByID(ctx, sqlcgen.PatchStepsByIDParams{RunID: pg.UUID(runID), Ids: pg.UUIDs(stepIDs)})
+	if err != nil {
+		return nil, mapError(err, "reading the named steps of a patch")
+	}
+	out := make([]app.StepRow, len(rows))
+	for i, row := range rows {
+		out[i] = patchStepRow(row)
+	}
+	return out, nil
+}
+
+// patchStepRow converts a step row of a patch read.
+func patchStepRow(row sqlcgen.PatchStepsByIDRow) app.StepRow {
+	return app.StepRow{
+		ID: pg.IDOf(row.ID), RunID: pg.IDOf(row.RunID), Ordinal: int(row.Ordinal), ParentStepID: pg.IDOf(row.ParentStepID),
+		Kind: row.Kind, Name: row.Name, Title: row.Title, Status: row.Status, Detail: row.Detail,
+		StartedAt: pg.TimeOf(row.StartedAt), FinishedAt: pg.TimeOf(row.FinishedAt),
+	}
 }
 
 // WritePatch implements app.Repository: the run row first (version + 1, stall_warned_at NULL,

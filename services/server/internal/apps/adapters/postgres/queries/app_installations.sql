@@ -14,8 +14,10 @@ FOR UPDATE;
 
 -- name: ActiveInstallation :one
 -- Read by identity on every request of an app token and for the rights snapshot (M2-24 design
--- notes 10 and 11).
-SELECT sqlc.embed(i) FROM app_installations i
+-- notes 10 and 11), with the cards cutoff of the app for the app-owner guard of its cards
+-- (V3-RUNS-BOUNDS/8).
+SELECT sqlc.embed(i), a.cards_cutoff_id FROM app_installations i
+JOIN apps a ON a.principal_id = i.app_id
 WHERE i.app_id = @app_id AND i.state = 'active';
 
 -- name: ShareActiveInstallation :one

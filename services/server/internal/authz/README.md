@@ -503,6 +503,12 @@ Rulings: docs/decisions.d/M2-25.md.
   the target thread. An app card names its author in `Resource.OwnerID`, with
   `InteractionFacts.OwnerKind = app`. The guard reads the facts and the snapshot of the owner (its
   effective level on the resolved path), never those of the principal of the request.
+- **Cards cutoff (V3-RUNS-BOUNDS/8).** `PrincipalFacts.AppCardsCutoffID` is `apps.cards_cutoff_id`
+  of an app with an active installation, filled by the identity principal source next to the
+  scopes. While it is set, `appInteractionGuard` refuses a component whose card
+  (`InteractionFacts.MessageID`) is below it, or unknown, with `component_inactive` at both stages,
+  so the cards from before an `app.suspend` stay unusable after `app.resume` until
+  `apps.cards_disable` disabled them and cleared the cutoff.
 - **Guard `AppOwnerReachable(scope)`.** True when the owner's installation is `active`, `scope` is
   among its granted scopes and the owner's effective level on the resolved path is at least
   `write` (apps hold at most `write`, 07 2.1 and 2.10; a dm channel is never reached, 05 2.2).

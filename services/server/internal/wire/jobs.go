@@ -118,6 +118,8 @@ type JobModules struct {
 	ChainVerifyInterval time.Duration
 	// Deliveries is the use case of apps.webhook_deliver (M2-26).
 	Deliveries appsjobs.Deliverer
+	// CardsDisable is the use case of apps.cards_disable (V3-80).
+	CardsDisable appsjobs.CardsDisabler
 	// DeliveriesTimeout is the River timeout of apps.webhook_deliver, the lease of an attempt
 	// (app.WebhookConfig.Lease); zero means River's default.
 	DeliveriesTimeout time.Duration
@@ -267,7 +269,7 @@ func NewJobRegistry(m *JobModules) (*jobs.Registry, error) {
 	if err := auditjobs.Register(reg, m.ChainVerify, m.ChainVerifyInterval); err != nil {
 		return nil, err
 	}
-	if err := appsjobs.Register(reg, m.Deliveries, m.DeliveriesTimeout); err != nil {
+	if err := appsjobs.Register(reg, m.Deliveries, m.DeliveriesTimeout, m.CardsDisable); err != nil {
 		return nil, err
 	}
 	if err := billingjobs.Register(reg, m.Reconciliation); err != nil {

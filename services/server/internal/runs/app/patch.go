@@ -3,6 +3,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"slices"
@@ -210,10 +211,11 @@ func (s *runLifecycle) patchState(ctx context.Context, row RunRow, ops []patch.O
 		}
 	}
 	if steps {
-		rows, err := s.d.Repo.PatchSteps(ctx, row.ID)
+		rows, maxOrdinal, err := s.patchSteps(ctx, row.ID, ops)
 		if err != nil {
 			return patch.DocumentState{}, err
 		}
+		st.MaxOrdinal = maxOrdinal
 		st.Steps = make([]patch.DocStep, 0, len(rows))
 		for _, r := range rows {
 			st.Steps = append(st.Steps, patch.DocStep{
@@ -230,6 +232,45 @@ func (s *runLifecycle) patchState(ctx context.Context, row RunRow, ops []patch.O
 		st.Followups = states
 	}
 	return st, nil
+}
+
+// patchSteps reads the steps a patch applies to (V3-80). A patch without step adds reads only the
+// steps its ops name. A patch with adds reads the number of steps and the highest ordinal first:
+// while the run plus the adds stays within run.max_steps_persisted no summarization runs, so the
+// named steps (the step ids of the ops and the parents of the adds) and the highest ordinal
+// suffice; above it every step is read (at most run.max_steps_persisted plus the adds) for the
+// summarization. maxOrdinal is 0 when every step is read.
+func (s *runLifecycle) patchSteps(ctx context.Context, runID ids.ID, ops []patch.Op) ([]StepRow, int, error) {
+	var named []ids.ID
+	adds := 0
+	for _, o := range ops {
+		if o.Target == patch.TargetStepMember {
+			named = append(named, o.ID)
+		}
+		if o.Target == patch.TargetStep {
+			adds++
+			named = append(named, o.ID)
+			if in, ok := o.Value.(patch.StepInput); ok && !in.ParentStepID.IsZero() {
+				named = append(named, in.ParentStepID)
+			}
+		}
+	}
+	slices.SortFunc(named, func(x, y ids.ID) int { return bytes.Compare(x[:], y[:]) })
+	named = slices.Compact(named)
+	maxOrdinal := 0
+	if adds > 0 {
+		facts, err := s.d.Repo.PatchStepFacts(ctx, runID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if facts.Count+adds > s.cfg.MaxStepsPersisted {
+			rows, err := s.d.Repo.PatchSteps(ctx, runID)
+			return rows, 0, err
+		}
+		maxOrdinal = facts.MaxOrdinal
+	}
+	rows, err := s.d.Repo.PatchStepsByID(ctx, runID, named)
+	return rows, maxOrdinal, err
 }
 
 // afterPatch publishes run.updated, records the tool_call steps the patch finished in tool_calls of

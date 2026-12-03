@@ -33,6 +33,7 @@ func TestMigrations_AppsTables(t *testing.T) {
 		{"homepage_url", "text", true, ""},
 		{"created_at", ts, false, "now()"},
 		{"updated_at", ts, false, "now()"},
+		{"cards_cutoff_id", "uuid", true, ""},
 	}
 	installs := []principalColumn{
 		{"id", "uuid", false, ""},

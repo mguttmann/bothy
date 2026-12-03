@@ -580,7 +580,7 @@ type Messages interface {
 	// a unit of work; not_found for an unknown message (a tombstone is returned with Deleted).
 	LockCard(ctx context.Context, messageID ids.ID) (CardFacts, error)
 	// Authors returns author_principal_id of the known messages among messageIDs for runs (M2-25:
-	// DisableAuthoredBy keeps the cards of a suspended or uninstalled app); an unknown id is
+	// DisableAuthoredPage keeps the cards of a suspended or uninstalled app); an unknown id is
 	// absent. It reads only the author, checks nothing and never authorizes: the owner authorized
 	// app.suspend or app.uninstall. Errors: the database error.
 	Authors(ctx context.Context, messageIDs []ids.ID) (map[ids.ID]ids.ID, error)

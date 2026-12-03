@@ -589,6 +589,9 @@ void main() {
         expect(text, contains('#include <branding.h>'), reason: source);
         expect(text, isNot(contains('#include "branding.h"')), reason: source);
       }
+      // Windows: no header of that name where the resource compiler looks before its include
+      // path (BRANDING-WIN-RC/1).
+      _expectWindowsBrandingOrder(app, b);
       // Android: the generated properties before the tracked default.
       expect(
         read('android/app/build.gradle.kts'),
@@ -598,6 +601,61 @@ void main() {
       );
     },
   );
+}
+
+/// Holds the order in which the Windows build finds `<branding.h>` (BRANDING-WIN-RC/1).
+///
+/// rc.exe searches the current directory before its `/I` directories, and on a Windows 11 build
+/// it took the header next to Runner.rc although CMake put the generated folder first. So no
+/// folder of an `.rc` file of the runner may hold a `branding.h`, the include path of the runner
+/// starts with `build/branding/windows`, and the tracked default is reachable only through a
+/// later entry of that path.
+void _expectWindowsBrandingOrder(Directory app, tool.Branding b) {
+  final windows = Directory('${app.path}/windows');
+  String rel(String path) => path.substring(app.path.length + 1);
+  final rcFolders = {
+    for (final f in windows.listSync(recursive: true).whereType<File>())
+      if (f.path.toLowerCase().endsWith('.rc')) f.parent.path,
+  };
+  expect(rcFolders, isNotEmpty);
+  // windows/ is CMAKE_SOURCE_DIR, also an include directory of the runner.
+  for (final folder in {...rcFolders, windows.path}) {
+    expect(
+      File('$folder/branding.h').existsSync(),
+      isFalse,
+      reason: '${rel(folder)} holds a branding.h that rc.exe finds first',
+    );
+  }
+  // The effective include path of the runner: BEFORE entries go to the front in their order.
+  final cmake = File('${app.path}/windows/runner/CMakeLists.txt')
+      .readAsStringSync();
+  final before = <String>[];
+  final after = <String>[];
+  for (final m in RegExp(
+    r'target_include_directories\(\$\{BINARY_NAME\}((?:\s+BEFORE)?)\s+PRIVATE\s+"([^"]+)"\)',
+  ).allMatches(cmake)) {
+    final dir = Uri.file('windows/runner/x')
+        .resolve(
+          m
+              .group(2)!
+              .replaceAll(r'${CMAKE_CURRENT_SOURCE_DIR}', '.')
+              .replaceAll(r'${CMAKE_SOURCE_DIR}', '..'),
+        )
+        .toFilePath();
+    (m.group(1)!.isEmpty ? after : before).add(
+      dir.replaceAll(RegExp(r'/$'), ''),
+    );
+  }
+  final path = [...before.reversed, ...after];
+  expect(path.first, 'build/branding/windows');
+  expect(b.generatedFiles(), contains('windows/branding.h'));
+  final tracked = b.trackedFiles().keys.where((p) => p.endsWith('branding.h'));
+  expect(tracked, hasLength(1));
+  final holders = [
+    for (final dir in path.skip(1))
+      if (File('${app.path}/$dir/branding.h').existsSync()) '$dir/branding.h',
+  ];
+  expect(holders, [tracked.single]);
 }
 
 /// The settings of the tracked iOS default that only an unsigned build has.

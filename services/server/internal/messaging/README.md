@@ -408,9 +408,9 @@ Port methods for runs (none authorizes; runs decided):
   interaction opened (D-M2-15-23).
 - `Authors(ctx, messageIDs)` (M2-25) returns the author principal of each given message as a map
   from message ID to author ID, in one batched read of `author_principal_id` in the ambient unit
-  of work; it checks nothing and has no visibility predicate. runs' `Interactions.DisableAuthoredBy`
-  reads the cards with active components and no run (`run_id IS NULL`) and keeps those of one
-  author through it, when `app.suspend` or `app.uninstall` disables the components of an app.
+  of work; it checks nothing and has no visibility predicate. runs' `Interactions.DisableAuthoredPage`
+  reads a page of the cards with active components and no run (`run_id IS NULL`) and keeps those of
+  one author through it, when the job `apps.cards_disable` disables the components of an app.
 
 Representation: a new card's `201` answer and its `message.created` carry the components that
 `Attach` returned; every other builder of `Message` (a replay of `createMessage`, `getMessage`,

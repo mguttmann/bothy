@@ -28,7 +28,7 @@ func TestWebhookDeliverJob(t *testing.T) {
 	t.Parallel()
 	reg := jobs.NewRegistry()
 	d := &deliverer{}
-	if err := appsjobs.Register(reg, d, time.Minute); err != nil {
+	if err := appsjobs.Register(reg, d, time.Minute, nil); err != nil {
 		t.Fatal(err)
 	}
 	if q, ok := reg.Queue(appsjobs.KindWebhookDeliver); !ok || q != jobs.QueueDelivery {
@@ -44,6 +44,29 @@ func TestWebhookDeliverJob(t *testing.T) {
 	}
 	var s appsjobs.Scheduler
 	if err := s.Schedule(context.Background(), sub, time.Now()); errs.KindOf(err) != errs.KindInternal {
+		t.Fatalf("unbound scheduler: %v", err)
+	}
+}
+
+// TestRegister_RejectedDelivery (V3-80): a rejected registration of apps.webhook_deliver is the
+// error of Register, and apps.cards_disable is not added after it.
+func TestRegister_RejectedDelivery(t *testing.T) {
+	t.Parallel()
+	reg := jobs.NewRegistry()
+	if err := appsjobs.Register(reg, &deliverer{}, -time.Second, nil); err == nil {
+		t.Fatal("a negative timeout was registered")
+	}
+	if _, ok := reg.Queue(appsjobs.KindCardsDisable); ok {
+		t.Fatal("apps.cards_disable was registered after the rejected delivery")
+	}
+}
+
+// TestScheduleCardsDisable_Unbound (V3-80): a scheduler without a job runtime refuses
+// apps.cards_disable with internal_error instead of dropping it.
+func TestScheduleCardsDisable_Unbound(t *testing.T) {
+	t.Parallel()
+	var s appsjobs.Scheduler
+	if err := s.ScheduleCardsDisable(context.Background(), ids.New(), ids.New()); errs.KindOf(err) != errs.KindInternal {
 		t.Fatalf("unbound scheduler: %v", err)
 	}
 }

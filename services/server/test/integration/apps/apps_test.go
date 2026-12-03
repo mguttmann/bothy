@@ -562,19 +562,69 @@ func TestApps(t *testing.T) {
 		version := w.count(`SELECT version FROM messages WHERE id = $1`, card)
 		updates := w.count(`SELECT count(*) FROM event_log WHERE type = 'message.updated' AND resource_id = $1`, card)
 		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/suspend"}), http.StatusNoContent)
+		w.want(w.invoke(alex, "Support/Allgemein", w.link, "", nil), http.StatusNotFound)
+		w.wantProblem(w.do(w.linkerC, harness.Request{Method: http.MethodGet, Path: "/events?after=0&limit=5"}), http.StatusUnauthorized, "unauthenticated", "")
+		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/resume"}), http.StatusNoContent)
+		w.want(w.invoke(alex, "Support/Allgemein", w.link, "", nil), http.StatusAccepted)
+		// A card the app posts after the resume is newer than the cutoff of the job (V3-80).
+		_, fresh, resp := w.postCard(w.linkerC, w.mainThread("Support/Allgemein"), "After the resume", oneButton)
+		w.want(resp, http.StatusCreated)
+		// The job apps.cards_disable disables the card after the commit, also when the resume came
+		// first, and runs to its last page (V3-80).
+		w.until("apps.cards_disable finished", func() bool {
+			return w.count(`SELECT count(*) FROM jobs.river_job WHERE kind = 'apps.cards_disable' AND state NOT IN ('completed', 'discarded', 'cancelled')`) == 0
+		})
 		if w.text(`SELECT state FROM message_components WHERE id = $1`, comps["go"]) != "disabled" ||
 			w.count(`SELECT version FROM messages WHERE id = $1`, card) != version+1 ||
 			w.count(`SELECT count(*) FROM event_log WHERE type = 'message.updated' AND resource_id = $1`, card) != updates+1 {
 			t.Fatal("the card of the suspended app is not disabled with one message.updated")
 		}
-		w.want(w.invoke(alex, "Support/Allgemein", w.link, "", nil), http.StatusNotFound)
-		w.wantProblem(w.do(w.linkerC, harness.Request{Method: http.MethodGet, Path: "/events?after=0&limit=5"}), http.StatusUnauthorized, "unauthenticated", "")
-		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/resume"}), http.StatusNoContent)
-		w.want(w.invoke(alex, "Support/Allgemein", w.link, "", nil), http.StatusAccepted)
-		if w.text(`SELECT state FROM message_components WHERE id = $1`, comps["go"]) != "disabled" {
-			t.Fatal("resume brought a component back")
+		if w.text(`SELECT state FROM message_components WHERE id = $1`, fresh["go"]) != "active" {
+			t.Fatal("the job disabled a card posted after the resume")
 		}
 		w.wantProblem(w.click(alex, comps["go"], ""), http.StatusConflict, "component_used", "")
+	})
+
+	t.Run("TestResumeBeforeTheJobKeepsOldCardsInactive", func(t *testing.T) {
+		w.t = t
+		// Red team repro of V3-RUNS-BOUNDS/8: after app.resume a card from before the suspension
+		// must not accept an interaction, also while apps.cards_disable has not reached it yet.
+		cardA, _, resp := w.postCard(w.linkerC, w.mainThread("Support/Allgemein"), "Old A", oneButton)
+		w.want(resp, http.StatusCreated)
+		_, compsB, resp := w.postCard(w.linkerC, w.mainThread("Support/Allgemein"), "Old B", oneButton)
+		w.want(resp, http.StatusCreated)
+		// Hold the row of card A, so the job (ascending ids) stalls before card B; this stands for
+		// a busy maintenance queue or a worker that is down.
+		tx, err := w.s.AdminDB().Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM messages WHERE id = $1 FOR UPDATE`, cardA); err != nil {
+			t.Fatal(err)
+		}
+		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/suspend"}), http.StatusNoContent)
+		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/resume"}), http.StatusNoContent)
+		if w.text(`SELECT state FROM message_components WHERE id = $1`, compsB["go"]) != "active" {
+			t.Fatal("the job passed the held card; the window is not under test")
+		}
+		// A component the job has not reached is refused like a disabled one (component_inactive
+		// answers 409 component_used, kernel/authorize).
+		w.wantProblem(w.click(alex, compsB["go"], ""), http.StatusConflict, "component_used", "")
+		// A card posted after the resume is above the cutoff and works.
+		_, fresh, resp := w.postCard(w.linkerC, w.mainThread("Support/Allgemein"), "New C", oneButton)
+		w.want(resp, http.StatusCreated)
+		w.want(w.click(alex, fresh["go"], ""), http.StatusCreated)
+		_ = tx.Rollback(context.Background())
+		w.until("apps.cards_disable finished", func() bool {
+			return w.count(`SELECT count(*) FROM jobs.river_job WHERE kind = 'apps.cards_disable' AND state NOT IN ('completed', 'discarded', 'cancelled')`) == 0
+		})
+		if w.text(`SELECT state FROM message_components WHERE id = $1`, compsB["go"]) != "disabled" {
+			t.Fatal("the job did not disable the old card")
+		}
+		if w.count(`SELECT count(*) FROM apps WHERE principal_id = $1 AND cards_cutoff_id IS NOT NULL`, w.linker) != 0 {
+			t.Fatal("the finished job left the cutoff of the app")
+		}
 	})
 
 	t.Run("TestLifecycleRacesInvoke", func(t *testing.T) {
@@ -604,6 +654,9 @@ func TestApps(t *testing.T) {
 		w.want(resp, http.StatusCreated)
 		w.want(w.do(w.s.Owner, harness.Request{Method: http.MethodPost, Path: "/apps/" + w.linker + "/uninstall", Body: map[string]any{"reason": "test"}}),
 			http.StatusNoContent)
+		w.until("the card of the uninstalled app disabled", func() bool {
+			return w.text(`SELECT state FROM message_components WHERE id = $1`, comps["go"]) == "disabled"
+		})
 		if w.count(`SELECT count(*) FROM commands WHERE id = $1 AND removed_at IS NOT NULL`, w.link) != 1 {
 			t.Fatal("link was not removed")
 		}
@@ -612,7 +665,7 @@ func TestApps(t *testing.T) {
 			t.Fatal("the card is not disabled or lost its author")
 		}
 		details := w.text(`SELECT details::text FROM audit_events WHERE action = 'app.uninstall' AND resource_id = $1 ORDER BY occurred_at DESC LIMIT 1`, w.linker)
-		if !strings.Contains(details, w.link) || !strings.Contains(details, "components_disabled") {
+		if !strings.Contains(details, w.link) || !strings.Contains(details, "components_disable_scheduled") {
 			t.Fatalf("audit details of the uninstall lack the command or the count")
 		}
 	})

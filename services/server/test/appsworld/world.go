@@ -329,8 +329,10 @@ func (w *World) buildApps(o Options, pool *pg.Pool, hook *authzapp.RightsHook, a
 // noComponents is the component port of apps in a world without runs: there are no cards.
 type noComponents struct{}
 
-// DisableAuthoredBy implements appsapp.Components: nothing to disable.
-func (noComponents) DisableAuthoredBy(context.Context, ids.ID) (int, error) { return 0, nil }
+// DisableAuthoredPage implements appsapp.Components: nothing to disable.
+func (noComponents) DisableAuthoredPage(_ context.Context, _, after, _ ids.ID) (ids.ID, int, bool, error) {
+	return after, 0, true, nil
+}
 
 // Must fails t on err.
 func Must(t testing.TB, err error) {
