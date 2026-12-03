@@ -160,9 +160,11 @@ following [docs/quality/red-team-gate.md](docs/quality/red-team-gate.md). The re
 `.review/<sha>.md`, where `<sha>` is the commit you push (`git rev-parse HEAD`); the folder
 is git-ignored and the report stays local: in the section "Review" of the pull request,
 name the reviewed commit and the verdict in your own words, never the raw report (the body
-becomes the commit message on `main`). The last line of the report is `Urteil: JA` or
-`Urteil: NEIN <reason>`. The pre-push hook refuses a push without a report or with any other
-last line. If you change the commit after the review, the reviewer checks the delta and
+becomes the commit message on `main`). Store the report as the reviewer wrote it, never add
+or edit a verdict line yourself. Its first line is the verdict, `Urteil: JA` or
+`Urteil: NEIN <reason>` (older reports with the verdict as the last line still count). The
+pre-push hook refuses a push without a report, without `Urteil: JA` as the first or last line,
+or with another line that states a different verdict. If you change the commit after the review, the reviewer checks the delta and
 writes the report for the new commit. `make review` creates the folder, prints the expected
 file name and, with `BOTHY_CODERABBIT=1`, also runs the CodeRabbit CLI.
 

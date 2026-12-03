@@ -1237,6 +1237,24 @@ func TestInstanceConfig_Defaults(t *testing.T) {
 	}
 }
 
+// TestAgentsConfigs_Defaults (V3-74): DefaultAgentsConfigs, the configuration of the test worlds
+// that build the agents module by hand, equals the schema defaults of the three agents
+// configurations.
+func TestAgentsConfigs_Defaults(t *testing.T) {
+	t.Parallel()
+	v, err := config.Load(schema(t), config.Sources{Env: testEnv()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := wire.AgentsConfigsFrom(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := wire.DefaultAgentsConfigs(); !reflect.DeepEqual(c, d) {
+		t.Errorf("DefaultAgentsConfigs %+v, schema defaults %+v", d, c)
+	}
+}
+
 // TestTelemetryDashboardURLIsHTTP (M6-06): telemetry.dashboard_url is empty or an http or https
 // URL with a host, because the administration opens it in the system browser; any other value
 // stops the start with a problem that names the key and never repeats the value.

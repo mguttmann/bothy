@@ -21,7 +21,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentspresence "github.com/OWNER/bothy/services/server/internal/agents/app/presence"
 	authzapp "github.com/OWNER/bothy/services/server/internal/authz/app"
 	filesapp "github.com/OWNER/bothy/services/server/internal/files/app"
 	"github.com/OWNER/bothy/services/server/internal/identity/domain/trustedheader"
@@ -124,7 +124,7 @@ type Deps struct {
 	// PresenceGauges registers the presence gauges of the agents in the roles api and all (M2-20)
 	// over the samples of the tracker; nil means agents/adapters/otelmetrics.RegisterPresence on the
 	// global meter provider of otel.Setup. Tests read the gauges through their own meter provider.
-	PresenceGauges func(samples func() []agentsapp.GaugeSample) error
+	PresenceGauges func(samples func() []agentspresence.GaugeSample) error
 	// EgressDenyAll makes every outgoing client of the process (OIDC providers and the audit
 	// checkpoint sink) refuse every target before resolution (egress.Deps.DenyAll). Only
 	// test servers set it (the contract server of G7, M1-71); production leaves it false.

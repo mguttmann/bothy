@@ -17,7 +17,7 @@ import (
 var errLimitReached = errors.New("limit_reached")
 
 // limitedCommands is a register of one owner's live commands that refuses a new name at max,
-// like agents.CommandService.UpsertOwned with command.max_per_principal.
+// like commands.Service.UpsertOwned of the agents module with command.max_per_principal.
 type limitedCommands struct {
 	max  int
 	live map[string]ids.ID

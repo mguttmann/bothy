@@ -471,7 +471,7 @@ make check
 - Local review: `make review` and a code review over the whole diff; every finding fixed with a
   test.
 - Red team: a fresh, read-only reviewer runs `docs/quality/red-team-gate.md` over
-  `git diff <base>...HEAD`; record its last line (`Urteil: JA` or `Urteil: NEIN <reason>`). On
+  `git diff <base>...HEAD`; record its first line (`Urteil: JA` or `Urteil: NEIN <reason>`). On
   `NEIN` fix, add a test per finding and have the delta checked again.
 - Merge locally into the base branch only if review and red team are green and `make check` is
   green; then `git worktree remove` the worktree.

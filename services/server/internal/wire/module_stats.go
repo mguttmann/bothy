@@ -149,7 +149,7 @@ func (s *server) startStatistics(context.Context) error {
 	if err != nil {
 		return err
 	}
-	v, err := NewStatsViews(vcfg, StatsViewsDeps{Statistics: q, Agents: ag.Service, Places: ch.Service, Pool: pool, Clock: s.deps.Clock})
+	v, err := NewStatsViews(vcfg, StatsViewsDeps{Statistics: q, Agents: ag.Facts, Places: ch.Service, Pool: pool, Clock: s.deps.Clock})
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func (s *server) startLive(st *Stats) error {
 	if rn == nil || ch == nil || ag == nil || ag.Presence == nil {
 		return errors.New("wire: the live stream needs runs, chat, agents and the presence of the agents")
 	}
-	live, err := NewStatsLive(cfg, StatsLiveDeps{Authorizer: az, Runs: rn.Service, Places: ch.Service, Facts: ag.Service, Presence: ag.Presence,
+	live, err := NewStatsLive(cfg, StatsLiveDeps{Authorizer: az, Runs: rn.Service, Places: ch.Service, Facts: ag.Facts, Presence: ag.Presence,
 		Pool: pool, Clock: s.deps.Clock, Log: s.logger()})
 	if err != nil {
 		return err

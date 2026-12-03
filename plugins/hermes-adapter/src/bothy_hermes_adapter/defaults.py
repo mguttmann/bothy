@@ -9,10 +9,15 @@ re-exports these values.
 from typing import Final
 
 __all__ = [
+    "COMPUTER_NOT_OWNER_RUN",
+    "COMPUTER_TOOLSET",
+    "COMPUTER_TOOL_PREFIX",
     "DEFAULT_ATTACHMENT_TEXT_MAX_BYTES",
     "DEFAULT_BACKGROUND_POLL_INTERVAL",
     "DEFAULT_BACKGROUND_PROGRESS_INTERVAL",
     "DEFAULT_BACKGROUND_SETTLE",
+    "DEFAULT_COMPUTER_CALL_TIMEOUT",
+    "DEFAULT_COMPUTER_REQUEST_TIMEOUT",
     "DEFAULT_FOLLOWUP_FILE_WAIT",
     "DEFAULT_INBOUND_FILE_MAX_BYTES",
     "DEFAULT_MAX_MESSAGE_BYTES",
@@ -72,3 +77,27 @@ DEFAULT_INBOUND_FILE_MAX_BYTES: Final = 104857600
 """Default of `hermes_adapter.inbound_file_max_bytes`: the default of ``file.max_upload_bytes``.
 The adapter's own limit of one attachment it loads into the gateway's memory (audio too), also
 when Hermes' ``gateway.max_inbound_media_bytes`` is ``0``."""
+
+DEFAULT_COMPUTER_REQUEST_TIMEOUT: Final = 30.0
+"""Default of `hermes_adapter.computer_request_timeout` in seconds: the longest wait of
+``bothy-computer-mcp`` for the adapter's answer in the request folder, passed as
+``BOTHY_COMPUTER_TIMEOUT_MS`` (docs/spec/27-computer-use.md 10.2, 10.6)."""
+
+DEFAULT_COMPUTER_CALL_TIMEOUT: Final = 300.0
+"""Default of `hermes_adapter.computer_call_timeout` in seconds: the adapter's longest wait for
+the answer of one computer tool call of ``bothy-computer-mcp`` (a `batch` with waits included);
+past it the call answers ``host_offline`` and the run's MCP server is ended (27 10.6)."""
+
+COMPUTER_TOOLSET: Final = "bothy_computer"
+"""The Hermes toolset of the computer tools (27 10.6); the tool class table counts it as
+``host``."""
+
+COMPUTER_TOOL_PREFIX: Final = "bothy_computer_"
+"""Hermes tool ``bothy_computer_<name>`` calls the tool ``<name>`` of ``bothy-computer-mcp``."""
+
+COMPUTER_NOT_OWNER_RUN: Final = (
+    "not_owner_run: this run may not control a desktop; only a run the owner started with an own "
+    "message may"
+)
+"""The answer of a computer tool call outside an open run of the calling thread's own Hermes
+session (the code of 27 7 with C1's sentence)."""

@@ -1214,7 +1214,8 @@ review: ## Local AI review before a push (CodeRabbit CLI only with BOTHY_CODERAB
 	@mkdir -p .review
 	@echo "  independent review: a fresh read-only reviewer checks the diff against $(REVIEW_BASE)"
 	@echo "  (docs/quality/red-team-gate.md) and writes .review/$$(git rev-parse HEAD).md;"
-	@echo "  the pre-push hook requires its last line to be 'Urteil: JA'. The report stays local;"
+	@echo "  the pre-push hook requires 'Urteil: JA' as its first line (older reports: last line)"
+	@echo "  and no other verdict line. The report stays local;"
 	@echo "  the pull request names the reviewed commit and the verdict in fresh words"
 	$(UVRUN) python tools/hooks/review_gate.py || true
 

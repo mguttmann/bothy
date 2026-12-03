@@ -17,14 +17,15 @@ commit per feature, signed and linear.
    diff of the squashed branch against `main` according to
    [red-team-gate.md](red-team-gate.md) and writes the report to
    `.review/<sha>.md` (git-ignored; `<sha>` is the commit that is pushed). The report
-   stays local; the pull request names the reviewed commit and the verdict (step 6). The last
-   line is `Urteil: JA` or `Urteil: NEIN <reason>`. If a finding changes the state, the
+   stays local; the pull request names the reviewed commit and the verdict (step 6). The first
+   line is `Urteil: JA` or `Urteil: NEIN <reason>`, stored as the reviewer wrote it. If a finding changes the state, the
    reviewer checks the delta, and the report applies to the new commit. `make review` creates the
    folder, shows the expected file name and optionally starts the CodeRabbit CLI (only
    with `BOTHY_CODERABBIT=1`, see below). At the end of a milestone, the overall review
    over the whole milestone is added.
 5. **Push.** The pre-push hook first checks the report (`tools/hooks/review_gate.py`:
-   file present, last line `Urteil: JA`), then it runs `make check` for the parts the push
+   file present, first line `Urteil: JA` or, for older reports, last line, no other verdict
+   line), then it runs `make check` for the parts the push
    touches (section "Affected-only pre-push"; a push to a build branch `build/**` runs only
    the fast gates, section "Build branches"). Red means: fix, do not bypass.
    `git push --no-verify` is a process failure. Contributors from forks set

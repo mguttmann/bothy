@@ -112,6 +112,7 @@ from bothy_sdk.sources import Envelope
 
 from bothy_hermes_adapter import cards
 from bothy_hermes_adapter.actual_mode import UNKNOWN, ActualMode, determine
+from bothy_hermes_adapter.computer import Binding, ComputerTools
 from bothy_hermes_adapter.config import AdapterSettings
 from bothy_hermes_adapter.context_format import (
     BuiltContext,
@@ -120,6 +121,7 @@ from bothy_hermes_adapter.context_format import (
     cut_utf8,
     cut_with_note,
 )
+from bothy_hermes_adapter.defaults import COMPUTER_TOOLSET
 from bothy_hermes_adapter.hermes_commands import (
     BUILT_IN,
     COMMAND_CLASSES,
@@ -339,6 +341,17 @@ class _Turn:
     stages_closed: bool = False
 
 
+def _open(turn: _Turn) -> bool:
+    """Whether a run's turn is open for tool calls (R-AG-44): not dropped, waiting or ending."""
+    return (
+        not turn.dropped
+        and not turn.waiting
+        and not turn.ended
+        and turn.abort_reason is None
+        and not turn.handle.finished
+    )
+
+
 class HermesHandler(AgentHandler):
     """The Hermes side of the adapter.
 
@@ -408,6 +421,9 @@ class HermesHandler(AgentHandler):
         self._detecting: asyncio.Future[tuple[ActualMode, str, bool]] | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self._client: Client | None = None
+        # The computer tools of the platform (27 10.6), ``None`` with computer use off; a run
+        # that leaves the handler ends its MCP server and request folder (`_forget`).
+        self.computer: ComputerTools | None = None
 
     async def on_ready(self) -> None:
         """The SDK's event source is ready: tell the platform (09 17.3)."""
@@ -426,7 +442,12 @@ class HermesHandler(AgentHandler):
 
     def _read_tool_class(self) -> str:
         try:
-            return classify(frozenset(self.runtime.loaded_toolsets()))
+            toolsets = frozenset(self.runtime.loaded_toolsets())
+            if self.settings.computer is None:
+                # The plugin registers its computer tools always; without computer use they never
+                # show and never run, so they raise no class (27 10.6).
+                toolsets -= {COMPUTER_TOOLSET}
+            return classify(toolsets)
         except Exception as exc:  # an unreadable toolset list is the highest class
             _LOG.warning("toolsets not readable: %s", type(exc).__name__)
             return "host"
@@ -1757,6 +1778,10 @@ class HermesHandler(AgentHandler):
     def _forget(self, turn: _Turn) -> None:
         turn.ended = True
         turn.settled.set()
+        if self.computer is not None:
+            # Ending C1 waits for its process; off the loop. No call starts it again: the turn
+            # counts as ended for `computer_binding` from here on.
+            self._spawn(asyncio.to_thread(self.computer.end_run, turn.run_id))
         if turn.stage_task is not None:
             turn.stage_task.cancel()
         if self._turns.get(turn.thread_id) is turn:
@@ -2711,14 +2736,30 @@ class HermesHandler(AgentHandler):
         if thread_id is None:
             return False
         turn = self._turns.get(thread_id)
-        return (
-            turn is not None
-            and not turn.dropped
-            and not turn.waiting
-            and not turn.ended
-            and turn.abort_reason is None
-            and not turn.handle.finished
-        )
+        return turn is not None and _open(turn)
+
+    def computer_binding(self, thread_id: UUID | None) -> tuple[UUID, Binding] | None:
+        """The open run of a thread with its SDK client and binding, for a computer tool call.
+
+        Hermes calls it from its agent thread (through the platform), so it only reads; the
+        conditions are those of `tool_allowed` (27 10.6).
+
+        Args:
+            thread_id: The thread of the tool call, ``None`` when it cannot be told.
+
+        Returns:
+            The run ID and ``(client, bound)`` of the run's handle, or ``None`` without an open
+            run.
+        """
+        if thread_id is None:
+            return None
+        # One read of the thread's turn: a run that ends meanwhile never hands over the binding
+        # of the thread's next run.
+        turn = self._turns.get(thread_id)
+        if turn is None or not _open(turn):
+            return None
+        handle = turn.handle
+        return turn.run_id, (handle.client, handle.bound)
 
     # ---- for tests and the platform ----------------------------------------------------------
 

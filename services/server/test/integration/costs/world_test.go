@@ -15,7 +15,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/api/rest"
 	"github.com/OWNER/bothy/services/server/api/routes"
-	agentsapp "github.com/OWNER/bothy/services/server/internal/agents/app"
+	agentssessions "github.com/OWNER/bothy/services/server/internal/agents/app/sessions"
 	"github.com/OWNER/bothy/services/server/internal/audit/adapters/logs"
 	auditpg "github.com/OWNER/bothy/services/server/internal/audit/adapters/postgres"
 	auditapp "github.com/OWNER/bothy/services/server/internal/audit/app"
@@ -186,7 +186,7 @@ type world struct {
 	// lifecycle tests call Open and Transition on it.
 	runs *runsapp.Service
 	// sessions are the agent sessions of M2-12.
-	sessions *agentsapp.SessionService
+	sessions *agentssessions.Service
 	// metrics records the committed transitions of runs.
 	metrics *transitions
 	// measure keeps the own measurement of runs (cost, M6-13).
@@ -307,7 +307,12 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 	writes := wire.IdentityWrites{Audit: w.rec, Events: appender, Settings: settings.Admin, Flags: settings.Admin, Search: search}
 	w.id, err = wire.NewIdentity(idConfig, pool, uow, w.az, writes, pepper, w.clk, log)
 	must(t, err)
-	ag, err := wire.NewAgents(agentsapp.Config{PageSizeDefault: 20, PageSizeMax: 50, ReasonMaxChars: 200, MaxConsumers: 16}, pool, uow, w.az, hook, writes, w.id, w.clk, log)
+	agentsCfg := wire.DefaultAgentsConfigs()
+	agentsCfg.Agents.PageSizeDefault = 20
+	agentsCfg.Agents.PageSizeMax = 50
+	agentsCfg.Agents.ReasonMaxChars = 200
+	agentsCfg.Agents.MaxConsumers = 16
+	ag, err := wire.NewAgents(agentsCfg, pool, wire.AgentsDeps{UoW: uow, Authorizer: w.az, Rights: hook, Writes: writes, Identity: w.id, Clock: w.clk, Log: log})
 	must(t, err)
 	w.admin, err = authzapp.NewAdminService(authzapp.AdminDeps{
 		UoW: uow, Authorizer: w.az, Store: authzpg.NewRepository(pool), Principals: principals, Structure: structure, Hosts: hosts,
@@ -331,7 +336,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		pool, uow, w.az, appender, c.Service, m.Service, w.clk)
 	must(t, err)
 	// The agent sessions of M2-12 with the runs implementation of agents.RunSource.
-	ss, err := wire.NewAgentSessions(agentsapp.SessionConfig{SessionRefMaxBytes: sessionRefMaxBytes}, pool, uow, w.az,
+	ss, err := wire.NewAgentSessions(agentssessions.Config{SessionRefMaxBytes: sessionRefMaxBytes}, pool, uow, w.az,
 		wire.SessionWrites{Audit: w.rec, Events: appender}, c.Service, c.Service, w.clk, log)
 	must(t, err)
 	w.sessions = ss.Service
@@ -347,7 +352,7 @@ func newEmptyWorldWith(t *testing.T, search searchlang.Map) *world {
 		StatusLineMaxChars: 500, SummaryMaxChars: 2000,
 		ComponentDefaultTTL: 24 * time.Hour, ComponentMaxPerMessage: 25, ComponentCustomIDMaxChars: 100, ComponentFormMaxFields: 10, EventPayloadMaxBytes: 65536, MaxContentBytes: 4096,
 		InvocationHoldMax: 2 * time.Minute, TranscriptHoldMax: 5 * time.Minute}, pool, uow, w.az, wire.RunsDeps{
-		Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Service, Metrics: w.metrics,
+		Events: appender, Messages: m.Service, Threads: c.Service, Channels: c.Service, Agents: ag.Facts, Metrics: w.metrics,
 		Expiry: noExpiry{}, Versions: instanceapp.NewVersions(instancepg.NewRepository(pool)), Audit: w.rec, CancelTimeouts: w.cancels,
 		Sessions: ss.Service, Costs: bl.Service, Measure: w.measure,
 	}, w.clk, log)
