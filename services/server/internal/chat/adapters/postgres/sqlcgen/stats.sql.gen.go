@@ -116,7 +116,7 @@ type StatsThreadsRow struct {
 }
 
 // The threads of the channel set created before the end of the range, with their current channel:
-// the runs of these threads count for the statistics (runs has no channel_id, D-M2-05-9).
+// the runs of these threads count for the statistics (runs has no trusted channel_id, D-M2-05-9, V3-79).
 func (q *Queries) StatsThreads(ctx context.Context, arg StatsThreadsParams) ([]StatsThreadsRow, error) {
 	rows, err := q.db.Query(ctx, statsThreads, arg.ChannelIds, arg.BeforeAt)
 	if err != nil {

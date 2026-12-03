@@ -46,7 +46,7 @@ func (q *Queries) ActiveCounts(ctx context.Context) ([]ActiveCountsRow, error) {
 }
 
 const activeRunOfThread = `-- name: ActiveRunOfThread :one
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id FROM runs
 WHERE thread_id = $1 AND state IN ('queued', 'running', 'waiting_input')
 `
 
@@ -93,31 +93,37 @@ func (q *Queries) ActiveRunOfThread(ctx context.Context, threadID pgtype.UUID) (
 		&i.TriggeringWakeID,
 		&i.CancelRequestedAt,
 		&i.CancelReason,
+		&i.ChannelID,
 	)
 	return i, err
 }
 
 const activeRuns = `-- name: ActiveRuns :many
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id FROM runs
 WHERE state IN ('queued', 'running', 'waiting_input')
-  AND ($1::uuid IS NULL OR agent_id = $1::uuid)
-  AND ($2::timestamptz IS NULL
-       OR (queued_at, id) < ($2::timestamptz, $3::uuid))
+  AND ($1::uuid[] IS NULL OR channel_id = ANY ($1::uuid[]) OR channel_id IS NULL)
+  AND ($2::uuid IS NULL OR agent_id = $2::uuid)
+  AND ($3::timestamptz IS NULL
+       OR (queued_at, id) < ($3::timestamptz, $4::uuid))
 ORDER BY queued_at DESC, id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ActiveRunsParams struct {
-	AgentID  pgtype.UUID
-	AfterAt  pgtype.Timestamptz
-	AfterID  pgtype.UUID
-	RowLimit int32
+	ChannelIds []pgtype.UUID
+	AgentID    pgtype.UUID
+	AfterAt    pgtype.Timestamptz
+	AfterID    pgtype.UUID
+	RowLimit   int32
 }
 
-// The active runs of all threads, optionally of one agent, in batches for "Running now"; the use
-// case keeps only rows whose thread is in its Scope and authorizes each (D-M2-05-9).
+// The active runs, optionally of one agent, in batches for "Running now" and the snapshot: of the
+// channels channel_ids plus the rows without a channel, or of all channels when channel_ids is
+// NULL (the base frame of the live stream). The use case resolves every thread through chat
+// again, keeps only rows whose channel is in its Scope and authorizes each (D-M2-05-9, V3-79).
 func (q *Queries) ActiveRuns(ctx context.Context, arg ActiveRunsParams) ([]Run, error) {
 	rows, err := q.db.Query(ctx, activeRuns,
+		arg.ChannelIds,
 		arg.AgentID,
 		arg.AfterAt,
 		arg.AfterID,
@@ -169,6 +175,7 @@ func (q *Queries) ActiveRuns(ctx context.Context, arg ActiveRunsParams) ([]Run, 
 			&i.TriggeringWakeID,
 			&i.CancelRequestedAt,
 			&i.CancelReason,
+			&i.ChannelID,
 		); err != nil {
 			return nil, err
 		}
@@ -202,8 +209,30 @@ func (q *Queries) CompletedRunOfAgent(ctx context.Context, arg CompletedRunOfAge
 	return exists, err
 }
 
+const fillRunChannels = `-- name: FillRunChannels :execrows
+UPDATE runs r SET channel_id = v.channel_id
+FROM (SELECT unnest($1::uuid[]) AS id, unnest($2::uuid[]) AS channel_id) AS v
+WHERE r.id = v.id AND r.channel_id IS NULL
+`
+
+type FillRunChannelsParams struct {
+	RunIds     []pgtype.UUID
+	ChannelIds []pgtype.UUID
+}
+
+// runs.channel_backfill (V3-79): sets the channel of each run of run_ids to the channel at the
+// same position of channel_ids, only where it is still NULL, so a concurrent thread.move that
+// already wrote the new channel wins.
+func (q *Queries) FillRunChannels(ctx context.Context, arg FillRunChannelsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, fillRunChannels, arg.RunIds, arg.ChannelIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getRun = `-- name: GetRun :one
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs WHERE id = $1
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id FROM runs WHERE id = $1
 `
 
 func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
@@ -248,38 +277,61 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (Run, error) {
 		&i.TriggeringWakeID,
 		&i.CancelRequestedAt,
 		&i.CancelReason,
+		&i.ChannelID,
 	)
 	return i, err
 }
 
 const historyRuns = `-- name: HistoryRuns :many
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
-WHERE thread_id = ANY ($1::uuid[])
-  AND state IN ('completed', 'failed', 'cancelled')
-  AND ($2::text IS NULL OR state = $2::text)
-  AND ($3::uuid IS NULL OR agent_id = $3::uuid)
-  AND ($4::timestamptz IS NULL
-       OR (finished_at, id) < ($4::timestamptz, $5::uuid))
-ORDER BY finished_at DESC, id DESC
+SELECT h.id, h.thread_id, h.agent_id, h.agent_session_id, h.trigger_kind, h.triggering_message_id, h.triggering_command_id, h.triggering_interaction_id, h.triggered_by, h.state, h.state_reason, h.version, h.billing_mode_expected, h.billing_mode_used, h.billing_evidence, h.invocation_jti, h.started_jti, h.renewed_from_jti, h.dev_environment_id, h.model, h.status_line, h.last_text_excerpt, h.plan, h.metrics, h.cost_micros, h.currency, h.cost_is_estimate, h.summary, h.stall_warned_at, h.queued_at, h.invocation_held_until, h.started_at, h.finished_at, h.duration_ms, h.last_progress_at, h.triggering_wake_id, h.cancel_requested_at, h.cancel_reason, h.channel_id FROM (
+    SELECT r.id, r.thread_id, r.agent_id, r.agent_session_id, r.trigger_kind, r.triggering_message_id, r.triggering_command_id, r.triggering_interaction_id, r.triggered_by, r.state, r.state_reason, r.version, r.billing_mode_expected, r.billing_mode_used, r.billing_evidence, r.invocation_jti, r.started_jti, r.renewed_from_jti, r.dev_environment_id, r.model, r.status_line, r.last_text_excerpt, r.plan, r.metrics, r.cost_micros, r.currency, r.cost_is_estimate, r.summary, r.stall_warned_at, r.queued_at, r.invocation_held_until, r.started_at, r.finished_at, r.duration_ms, r.last_progress_at, r.triggering_wake_id, r.cancel_requested_at, r.cancel_reason, r.channel_id FROM unnest($1::uuid[]) AS c(channel_id)
+    CROSS JOIN LATERAL (
+        SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id FROM runs
+        WHERE runs.channel_id = c.channel_id
+          AND state IN ('completed', 'failed', 'cancelled')
+          AND ($2::text IS NULL OR state = $2::text)
+          AND ($3::uuid IS NULL OR agent_id = $3::uuid)
+          AND ($4::timestamptz IS NULL
+               OR (finished_at, id) < ($4::timestamptz, $5::uuid))
+        ORDER BY finished_at DESC, id DESC
+        LIMIT $6
+    ) AS r
+    UNION ALL
+    (SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id FROM runs
+     WHERE channel_id IS NULL
+       AND state IN ('completed', 'failed', 'cancelled')
+       AND ($2::text IS NULL OR state = $2::text)
+       AND ($3::uuid IS NULL OR agent_id = $3::uuid)
+       AND ($4::timestamptz IS NULL
+            OR (finished_at, id) < ($4::timestamptz, $5::uuid))
+     ORDER BY finished_at DESC, id DESC
+     LIMIT $6)
+) AS h
+ORDER BY h.finished_at DESC, h.id DESC
 LIMIT $6
 `
 
 type HistoryRunsParams struct {
-	ThreadIds []pgtype.UUID
-	EndState  pgtype.Text
-	AgentID   pgtype.UUID
-	AfterAt   pgtype.Timestamptz
-	AfterID   pgtype.UUID
-	RowLimit  int32
+	ChannelIds []pgtype.UUID
+	EndState   pgtype.Text
+	AgentID    pgtype.UUID
+	AfterAt    pgtype.Timestamptz
+	AfterID    pgtype.UUID
+	RowLimit   int32
 }
 
-// The finished runs of the thread set the use case resolved from the channels of its Scope, newest
-// end first, in batches for the run history (listRunHistory, F-LAUFHISTORIE); keyset (finished_at
-// DESC, id DESC) over runs_finished_idx. The use case resolves every thread through chat again,
-// keeps only threads whose channel is in Scope.ChannelIDs and authorizes each row (D-M2-05-9).
+// The finished runs of the visible channels channel_ids plus the rows without a channel, newest
+// end first, in batches for the run history (listRunHistory, F-LAUFHISTORIE, V3-79), for a caller
+// who sees at most historyPerChannelMax channels (HistoryRunsWide otherwise). Each
+// channel reads at most row_limit rows in keyset order (finished_at DESC, id DESC) over
+// runs_channel_finished_idx, the rows without a channel at most row_limit over runs_finished_idx,
+// and the outer sort keeps row_limit of them: a page reads at most (channels + 1) * row_limit index
+// rows, whatever the number of threads or runs of those channels. The use case resolves every thread through chat
+// again, keeps only threads whose channel is in Scope.ChannelIDs and authorizes each row
+// (D-M2-05-9).
 func (q *Queries) HistoryRuns(ctx context.Context, arg HistoryRunsParams) ([]Run, error) {
 	rows, err := q.db.Query(ctx, historyRuns,
-		arg.ThreadIds,
+		arg.ChannelIds,
 		arg.EndState,
 		arg.AgentID,
 		arg.AfterAt,
@@ -332,6 +384,101 @@ func (q *Queries) HistoryRuns(ctx context.Context, arg HistoryRunsParams) ([]Run
 			&i.TriggeringWakeID,
 			&i.CancelRequestedAt,
 			&i.CancelReason,
+			&i.ChannelID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const historyRunsWide = `-- name: HistoryRunsWide :many
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id FROM runs
+WHERE (channel_id = ANY ($1::uuid[]) OR channel_id IS NULL)
+  AND state IN ('completed', 'failed', 'cancelled')
+  AND ($2::text IS NULL OR state = $2::text)
+  AND ($3::uuid IS NULL OR agent_id = $3::uuid)
+  AND ($4::timestamptz IS NULL
+       OR (finished_at, id) < ($4::timestamptz, $5::uuid))
+ORDER BY finished_at DESC, id DESC
+LIMIT $6
+`
+
+type HistoryRunsWideParams struct {
+	ChannelIds []pgtype.UUID
+	EndState   pgtype.Text
+	AgentID    pgtype.UUID
+	AfterAt    pgtype.Timestamptz
+	AfterID    pgtype.UUID
+	RowLimit   int32
+}
+
+// HistoryRuns for a caller who sees many channels (more than historyPerChannelMax, V3-79): the
+// finished runs of channel_ids plus the rows without a channel, read backwards over
+// runs_finished_idx in keyset order (finished_at DESC, id DESC) until row_limit rows match; with
+// most channels visible most rows match, so the scan stops early, where one batch per channel
+// would read channels times row_limit rows. The use case filters and authorizes every row as for
+// HistoryRuns (D-M2-05-9).
+func (q *Queries) HistoryRunsWide(ctx context.Context, arg HistoryRunsWideParams) ([]Run, error) {
+	rows, err := q.db.Query(ctx, historyRunsWide,
+		arg.ChannelIds,
+		arg.EndState,
+		arg.AgentID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Run
+	for rows.Next() {
+		var i Run
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.AgentID,
+			&i.AgentSessionID,
+			&i.TriggerKind,
+			&i.TriggeringMessageID,
+			&i.TriggeringCommandID,
+			&i.TriggeringInteractionID,
+			&i.TriggeredBy,
+			&i.State,
+			&i.StateReason,
+			&i.Version,
+			&i.BillingModeExpected,
+			&i.BillingModeUsed,
+			&i.BillingEvidence,
+			&i.InvocationJti,
+			&i.StartedJti,
+			&i.RenewedFromJti,
+			&i.DevEnvironmentID,
+			&i.Model,
+			&i.StatusLine,
+			&i.LastTextExcerpt,
+			&i.Plan,
+			&i.Metrics,
+			&i.CostMicros,
+			&i.Currency,
+			&i.CostIsEstimate,
+			&i.Summary,
+			&i.StallWarnedAt,
+			&i.QueuedAt,
+			&i.InvocationHeldUntil,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DurationMs,
+			&i.LastProgressAt,
+			&i.TriggeringWakeID,
+			&i.CancelRequestedAt,
+			&i.CancelReason,
+			&i.ChannelID,
 		); err != nil {
 			return nil, err
 		}
@@ -352,7 +499,7 @@ VALUES ($1, $2, $3, $4, $5,
     $10, 1, $11, $12, $13,
     $14)
 ON CONFLICT (thread_id) WHERE state IN ('queued', 'running', 'waiting_input') DO NOTHING
-RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason
+RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id
 `
 
 type InsertRunParams struct {
@@ -373,11 +520,14 @@ type InsertRunParams struct {
 }
 
 // SPDX-License-Identifier: Apache-2.0
-// runs (docs/spec/03-data-model.md section 4.8, M2-05). runs has no channel_id: every read
-// follows the visibility rule of docs/DECISIONS.md D-M2-05-9 (07 section 7.4 rule 1). It reads the
-// rows of one thread or run whose visibility the use case checked first, the active runs whose
-// threads the use case resolves through the chat port and filters by Scope, or (the gauge) all
-// active runs without a principal. tools/lint/sql_visibility.yaml lists each read.
+// runs (docs/spec/03-data-model.md section 4.8, M2-05). runs.channel_id is a copy of the channel
+// of the run's thread that runs keeps (V3-79), NULL until runs.channel_backfill filled it: every
+// read follows the visibility rule of docs/DECISIONS.md D-M2-05-9 as changed by V3-RUNS-BOUNDS
+// (07 section 7.4 rule 1). It reads the rows of one thread or run whose visibility the use case
+// checked first, the active or finished runs of the visible channels (plus the rows without a
+// channel) whose threads the use case resolves again through the chat port and filters by Scope,
+// or (the gauge) all active runs without a principal. tools/lint/sql_visibility.yaml lists each
+// read.
 // The conflict target names the predicate of runs_thread_active_key: a thread with an active run
 // gets no second one (R-DM-14), and no row comes back.
 // invocation_held_until is the release time of a held agent.invocation, NULL when not held (M3-07);
@@ -440,8 +590,26 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (Run, erro
 		&i.TriggeringWakeID,
 		&i.CancelRequestedAt,
 		&i.CancelReason,
+		&i.ChannelID,
 	)
 	return i, err
+}
+
+const moveRunsOfThread = `-- name: MoveRunsOfThread :exec
+UPDATE runs SET channel_id = $1 WHERE thread_id = $2
+`
+
+type MoveRunsOfThreadParams struct {
+	ChannelID pgtype.UUID
+	ThreadID  pgtype.UUID
+}
+
+// The subscriber of chat.ThreadMoved (V3-79): every run of the moved thread gets the target
+// channel in the transaction of the move, which holds the thread row FOR UPDATE; served by
+// runs_thread_queued_idx.
+func (q *Queries) MoveRunsOfThread(ctx context.Context, arg MoveRunsOfThreadParams) error {
+	_, err := q.db.Exec(ctx, moveRunsOfThread, arg.ChannelID, arg.ThreadID)
+	return err
 }
 
 const runningRunsOfAgent = `-- name: RunningRunsOfAgent :many
@@ -478,8 +646,47 @@ func (q *Queries) RunningRunsOfAgent(ctx context.Context, agentID pgtype.UUID) (
 	return items, nil
 }
 
+const runsWithoutChannel = `-- name: RunsWithoutChannel :many
+SELECT id, thread_id FROM runs
+WHERE channel_id IS NULL AND id > $1::uuid
+ORDER BY id
+LIMIT $2
+`
+
+type RunsWithoutChannelParams struct {
+	AfterID  pgtype.UUID
+	RowLimit int32
+}
+
+type RunsWithoutChannelRow struct {
+	ID       pgtype.UUID
+	ThreadID pgtype.UUID
+}
+
+// runs.channel_backfill (V3-79): the next page of runs without a channel in ascending id after
+// after_id, id and thread only, over runs_channel_missing_idx.
+func (q *Queries) RunsWithoutChannel(ctx context.Context, arg RunsWithoutChannelParams) ([]RunsWithoutChannelRow, error) {
+	rows, err := q.db.Query(ctx, runsWithoutChannel, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunsWithoutChannelRow
+	for rows.Next() {
+		var i RunsWithoutChannelRow
+		if err := rows.Scan(&i.ID, &i.ThreadID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const threadRuns = `-- name: ThreadRuns :many
-SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason FROM runs
+SELECT id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id FROM runs
 WHERE thread_id = $1
   AND ($2::timestamptz IS NULL
        OR (queued_at, id) < ($2::timestamptz, $3::uuid))
@@ -549,6 +756,7 @@ func (q *Queries) ThreadRuns(ctx context.Context, arg ThreadRunsParams) ([]Run, 
 			&i.TriggeringWakeID,
 			&i.CancelRequestedAt,
 			&i.CancelReason,
+			&i.ChannelID,
 		); err != nil {
 			return nil, err
 		}
@@ -590,7 +798,7 @@ SET state = $1::text,
     currency = COALESCE($12::text, currency),
     cost_is_estimate = COALESCE($13::boolean, cost_is_estimate)
 WHERE id = $14 AND state = $15::text AND version = $16
-RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason
+RETURNING id, thread_id, agent_id, agent_session_id, trigger_kind, triggering_message_id, triggering_command_id, triggering_interaction_id, triggered_by, state, state_reason, version, billing_mode_expected, billing_mode_used, billing_evidence, invocation_jti, started_jti, renewed_from_jti, dev_environment_id, model, status_line, last_text_excerpt, plan, metrics, cost_micros, currency, cost_is_estimate, summary, stall_warned_at, queued_at, invocation_held_until, started_at, finished_at, duration_ms, last_progress_at, triggering_wake_id, cancel_requested_at, cancel_reason, channel_id
 `
 
 type TransitionRunParams struct {
@@ -675,6 +883,7 @@ func (q *Queries) TransitionRun(ctx context.Context, arg TransitionRunParams) (R
 		&i.TriggeringWakeID,
 		&i.CancelRequestedAt,
 		&i.CancelReason,
+		&i.ChannelID,
 	)
 	return i, err
 }

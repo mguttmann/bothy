@@ -46,8 +46,9 @@ content_tables:
 # Categories: authorize_resolution (resolves a resource path for authorize), after_authorize
 # (loads a single resource after authorize allowed it), system_job (job without principal),
 # log_tail (the log tail reads every event; delivery checks authorize per receiver), thread_scope
-# (a list over a thread-scoped table without channel_id, such as runs: reads the active runs,
-# resolves their threads through the chat port, keeps only threads whose channel is in
+# (a list over a thread-scoped table without a trusted channel_id, such as runs, whose
+# channel_id is only a copy that may be NULL (V3-79): reads the runs of the visible channels plus
+# the rows without a channel, resolves their threads through the chat port, keeps only threads whose channel is in
 # Scope.ChannelIDs and authorizes each row; docs/DECISIONS.md D-M2-05-9), system_aggregate (a
 # statistics query of M6-05 that returns only counts, sums or durations: filtered by a set the
 # stats use case built from Scope in another way than the predicate, such as the threads of the
@@ -467,13 +468,19 @@ exceptions:
     reason: "asks whether the fixed operator of the one thread whose message the acceptance handles (09 3.4 step 4a) completed a run there; only the boolean leaves, never a row; runs has no channel_id, the thread was checked first (D-M2-05-9)"
   - query: runs.ThreadRuns
     category: after_authorize
-    reason: "the runs of the one thread listThreadRuns found visible through Scope(run.read); runs has no channel_id, and each row is authorized with run.read (D-M2-05-9)"
+    reason: "the runs of the one thread listThreadRuns found visible through Scope(run.read); runs.channel_id is only a copy (V3-79), and each row is authorized with run.read (D-M2-05-9)"
   - query: runs.ActiveRuns
     category: thread_scope
-    reason: "listActiveRuns and the snapshot read the active runs in batches, resolve their threads through chat.Threads.Locate, keep only threads whose channel is in Scope.ChannelIDs and authorize each row with run.read; runs has no channel_id (D-M2-05-9). The live frame of stats (M6-15) reads the same batches for the base frame of the node, which is never sent unfiltered: each receiver gets only the runs of the channels of its Scope after stats.read (docs/decisions.d/M6-15.md)"
+    reason: "listActiveRuns and the snapshot read the active runs of the channels of Scope(run.read) by runs.channel_id plus the runs whose channel runs.channel_backfill has not filled yet (NULL) in batches, resolve their threads through chat.Threads.Locate, keep only threads whose channel is in Scope.ChannelIDs and authorize each row with run.read; runs.channel_id is a copy kept by runs and never the only check (D-M2-05-9 as changed by V3-RUNS-BOUNDS, V3-79). The live frame of stats (M6-15) reads the same batches for the base frame of the node, which is never sent unfiltered: each receiver gets only the runs of the channels of its Scope after stats.read (docs/decisions.d/M6-15.md)"
   - query: runs.HistoryRuns
     category: thread_scope
-    reason: "listRunHistory reads the finished runs of the thread set the use case resolved through chat from the channels of Scope(run.read) (narrowed to one space), in batches, resolves each thread again through chat.Threads.Locate, keeps only threads whose channel is in Scope.ChannelIDs and authorizes each row with run.read; runs has no channel_id (D-M2-05-9, F-LAUFHISTORIE)"
+    reason: "listRunHistory reads the finished runs of the channels of Scope(run.read) (narrowed to one space) by runs.channel_id plus the runs whose channel is not filled yet (NULL), in batches, resolves each thread again through chat.Threads.Locate, keeps only threads whose channel is in Scope.ChannelIDs and authorizes each row with run.read; the NULL rows keep the query from carrying the bare predicate (D-M2-05-9 as changed by V3-RUNS-BOUNDS, V3-79, F-LAUFHISTORIE)"
+  - query: runs.HistoryRunsWide
+    category: thread_scope
+    reason: "listRunHistory for a caller who sees more than historyPerChannelMax channels: the finished runs of the channels of Scope(run.read) by runs.channel_id plus the runs whose channel is not filled yet (NULL), read in keyset order; every thread is resolved again through chat.Threads.Locate, only threads whose channel is in Scope.ChannelIDs stay and each row is authorized with run.read (D-M2-05-9 as changed by V3-RUNS-BOUNDS, V3-79)"
+  - query: runs.RunsWithoutChannel
+    category: system_job
+    reason: "runs.channel_backfill reads the ids and threads of the runs without a channel in keyset pages, without a principal, resolves the threads through chat and writes runs.channel_id; nothing leaves the server (V3-79, upgrade.md rule M7)"
   - query: runs.ActiveCounts
     category: system_job
     reason: "the gauge bothy.run.active of the worker counts the active runs per agent and state without a principal; only numbers, no content (M2-05)"

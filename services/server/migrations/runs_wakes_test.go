@@ -238,7 +238,7 @@ func TestMigration_WakesKeepExisting(t *testing.T) {
 		t.Fatalf("up: %v", err)
 	}
 	after := map[string]string{
-		"runs":     `SELECT string_agg((row_to_json(r)::jsonb - 'triggering_wake_id' - 'cancel_requested_at' - 'cancel_reason')::text, '|' ORDER BY id) FROM runs r`,
+		"runs":     `SELECT string_agg((row_to_json(r)::jsonb - 'triggering_wake_id' - 'cancel_requested_at' - 'cancel_reason' - 'channel_id')::text, '|' ORDER BY id) FROM runs r`,
 		"channels": `SELECT string_agg((row_to_json(c)::jsonb - 'allow_autonomous_runs')::text, '|' ORDER BY id) FROM channels c`,
 		"agents":   snapshots["agents"],
 	}

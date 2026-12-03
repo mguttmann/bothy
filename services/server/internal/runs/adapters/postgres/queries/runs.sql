@@ -1,9 +1,12 @@
 -- SPDX-License-Identifier: Apache-2.0
--- runs (docs/spec/03-data-model.md section 4.8, M2-05). runs has no channel_id: every read
--- follows the visibility rule of docs/DECISIONS.md D-M2-05-9 (07 section 7.4 rule 1). It reads the
--- rows of one thread or run whose visibility the use case checked first, the active runs whose
--- threads the use case resolves through the chat port and filters by Scope, or (the gauge) all
--- active runs without a principal. tools/lint/sql_visibility.yaml lists each read.
+-- runs (docs/spec/03-data-model.md section 4.8, M2-05). runs.channel_id is a copy of the channel
+-- of the run's thread that runs keeps (V3-79), NULL until runs.channel_backfill filled it: every
+-- read follows the visibility rule of docs/DECISIONS.md D-M2-05-9 as changed by V3-RUNS-BOUNDS
+-- (07 section 7.4 rule 1). It reads the rows of one thread or run whose visibility the use case
+-- checked first, the active or finished runs of the visible channels (plus the rows without a
+-- channel) whose threads the use case resolves again through the chat port and filters by Scope,
+-- or (the gauge) all active runs without a principal. tools/lint/sql_visibility.yaml lists each
+-- read.
 
 -- name: InsertRun :one
 -- The conflict target names the predicate of runs_thread_active_key: a thread with an active run
@@ -84,10 +87,13 @@ ORDER BY queued_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
 
 -- name: ActiveRuns :many
--- The active runs of all threads, optionally of one agent, in batches for "Running now"; the use
--- case keeps only rows whose thread is in its Scope and authorizes each (D-M2-05-9).
+-- The active runs, optionally of one agent, in batches for "Running now" and the snapshot: of the
+-- channels channel_ids plus the rows without a channel, or of all channels when channel_ids is
+-- NULL (the base frame of the live stream). The use case resolves every thread through chat
+-- again, keeps only rows whose channel is in its Scope and authorizes each (D-M2-05-9, V3-79).
 SELECT * FROM runs
 WHERE state IN ('queued', 'running', 'waiting_input')
+  AND (sqlc.narg(channel_ids)::uuid[] IS NULL OR channel_id = ANY (sqlc.narg(channel_ids)::uuid[]) OR channel_id IS NULL)
   AND (sqlc.narg(agent_id)::uuid IS NULL OR agent_id = sqlc.narg(agent_id)::uuid)
   AND (sqlc.narg(after_at)::timestamptz IS NULL
        OR (queued_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
@@ -95,12 +101,51 @@ ORDER BY queued_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
 
 -- name: HistoryRuns :many
--- The finished runs of the thread set the use case resolved from the channels of its Scope, newest
--- end first, in batches for the run history (listRunHistory, F-LAUFHISTORIE); keyset (finished_at
--- DESC, id DESC) over runs_finished_idx. The use case resolves every thread through chat again,
--- keeps only threads whose channel is in Scope.ChannelIDs and authorizes each row (D-M2-05-9).
+-- The finished runs of the visible channels channel_ids plus the rows without a channel, newest
+-- end first, in batches for the run history (listRunHistory, F-LAUFHISTORIE, V3-79), for a caller
+-- who sees at most historyPerChannelMax channels (HistoryRunsWide otherwise). Each
+-- channel reads at most row_limit rows in keyset order (finished_at DESC, id DESC) over
+-- runs_channel_finished_idx, the rows without a channel at most row_limit over runs_finished_idx,
+-- and the outer sort keeps row_limit of them: a page reads at most (channels + 1) * row_limit index
+-- rows, whatever the number of threads or runs of those channels. The use case resolves every thread through chat
+-- again, keeps only threads whose channel is in Scope.ChannelIDs and authorizes each row
+-- (D-M2-05-9).
+SELECT h.* FROM (
+    SELECT r.* FROM unnest(sqlc.arg(channel_ids)::uuid[]) AS c(channel_id)
+    CROSS JOIN LATERAL (
+        SELECT * FROM runs
+        WHERE runs.channel_id = c.channel_id
+          AND state IN ('completed', 'failed', 'cancelled')
+          AND (sqlc.narg(end_state)::text IS NULL OR state = sqlc.narg(end_state)::text)
+          AND (sqlc.narg(agent_id)::uuid IS NULL OR agent_id = sqlc.narg(agent_id)::uuid)
+          AND (sqlc.narg(after_at)::timestamptz IS NULL
+               OR (finished_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+        ORDER BY finished_at DESC, id DESC
+        LIMIT sqlc.arg(row_limit)
+    ) AS r
+    UNION ALL
+    (SELECT * FROM runs
+     WHERE channel_id IS NULL
+       AND state IN ('completed', 'failed', 'cancelled')
+       AND (sqlc.narg(end_state)::text IS NULL OR state = sqlc.narg(end_state)::text)
+       AND (sqlc.narg(agent_id)::uuid IS NULL OR agent_id = sqlc.narg(agent_id)::uuid)
+       AND (sqlc.narg(after_at)::timestamptz IS NULL
+            OR (finished_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+     ORDER BY finished_at DESC, id DESC
+     LIMIT sqlc.arg(row_limit))
+) AS h
+ORDER BY h.finished_at DESC, h.id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: HistoryRunsWide :many
+-- HistoryRuns for a caller who sees many channels (more than historyPerChannelMax, V3-79): the
+-- finished runs of channel_ids plus the rows without a channel, read backwards over
+-- runs_finished_idx in keyset order (finished_at DESC, id DESC) until row_limit rows match; with
+-- most channels visible most rows match, so the scan stops early, where one batch per channel
+-- would read channels times row_limit rows. The use case filters and authorizes every row as for
+-- HistoryRuns (D-M2-05-9).
 SELECT * FROM runs
-WHERE thread_id = ANY (sqlc.arg(thread_ids)::uuid[])
+WHERE (channel_id = ANY (sqlc.arg(channel_ids)::uuid[]) OR channel_id IS NULL)
   AND state IN ('completed', 'failed', 'cancelled')
   AND (sqlc.narg(end_state)::text IS NULL OR state = sqlc.narg(end_state)::text)
   AND (sqlc.narg(agent_id)::uuid IS NULL OR agent_id = sqlc.narg(agent_id)::uuid)
@@ -123,3 +168,25 @@ GROUP BY agent_id, state;
 SELECT id, thread_id FROM runs
 WHERE agent_id = sqlc.arg(agent_id) AND state = 'running'
 ORDER BY id;
+
+-- name: MoveRunsOfThread :exec
+-- The subscriber of chat.ThreadMoved (V3-79): every run of the moved thread gets the target
+-- channel in the transaction of the move, which holds the thread row FOR UPDATE; served by
+-- runs_thread_queued_idx.
+UPDATE runs SET channel_id = sqlc.arg(channel_id) WHERE thread_id = sqlc.arg(thread_id);
+
+-- name: RunsWithoutChannel :many
+-- runs.channel_backfill (V3-79): the next page of runs without a channel in ascending id after
+-- after_id, id and thread only, over runs_channel_missing_idx.
+SELECT id, thread_id FROM runs
+WHERE channel_id IS NULL AND id > sqlc.arg(after_id)::uuid
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
+
+-- name: FillRunChannels :execrows
+-- runs.channel_backfill (V3-79): sets the channel of each run of run_ids to the channel at the
+-- same position of channel_ids, only where it is still NULL, so a concurrent thread.move that
+-- already wrote the new channel wins.
+UPDATE runs r SET channel_id = v.channel_id
+FROM (SELECT unnest(sqlc.arg(run_ids)::uuid[]) AS id, unnest(sqlc.arg(channel_ids)::uuid[]) AS channel_id) AS v
+WHERE r.id = v.id AND r.channel_id IS NULL;

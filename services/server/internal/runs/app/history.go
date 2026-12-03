@@ -19,11 +19,10 @@ import (
 const listRunHistory = "runs.history"
 
 // HistoryPlaces is the part of chat.Structure the run history reads (F-LAUFHISTORIE): the
-// channels of a space and every thread of channels. It never authorizes; the use case passes
-// only channels of the caller's Scope.
+// channels of a space. It never authorizes; the use case passes only channels of the caller's
+// Scope. The threads of the channels are no longer read: runs filters by runs.channel_id (V3-79).
 type HistoryPlaces interface {
 	ChannelIDsOfSpace(ctx context.Context, spaceID ids.ID) ([]ids.ID, error)
-	ThreadIDsOfChannels(ctx context.Context, channelIDs []ids.ID) ([]ids.ID, error)
 }
 
 // HistoryChats is the part of chat.StatsSource that names the chats of the run history: the
@@ -44,10 +43,11 @@ var endStates = []string{"completed", "failed", "cancelled"}
 
 // ListHistory implements runs.Reads (listRunHistory, docs/spec/25-visualization.md 6.7): the
 // pipeline of ListActive over the finished runs. run.overview.read on the instance and
-// Scope(run.read) come first; the visible channels, narrowed to the channels of q.SpaceID, are
-// resolved to their threads through chat, the repository reads the finished runs of those threads
-// in batches by finished_at descending, and every row is resolved again through chat.Locate, kept
-// when its channel is visible and authorized with run.read in filter mode until the page is full.
+// Scope(run.read) come first; the repository reads the finished runs of the visible channels,
+// narrowed to the channels of q.SpaceID, plus the runs without a channel by runs.channel_id
+// (V3-79) in batches by finished_at descending, and every row is resolved again through
+// chat.Locate, kept when its channel is visible and authorized with run.read in filter mode until
+// the page is full.
 // run.read on a run is the read right on its thread, so the entry names its chat (25 4 rule 6).
 func (s *reads) ListHistory(ctx context.Context, q runs.HistoryQuery) (runs.HistoryPage, error) {
 	a := caller(ctx)
@@ -61,12 +61,12 @@ func (s *reads) ListHistory(ctx context.Context, q runs.HistoryQuery) (runs.Hist
 		return runs.HistoryPage{}, err
 	}
 	out := runs.HistoryPage{Items: []runs.HistoryEntry{}}
-	visible, threads, err := s.historyThreads(ctx, sc.ChannelIDs, q.SpaceID)
-	if err != nil || len(threads) == 0 {
+	visible, err := s.historyChannels(ctx, sc.ChannelIDs, q.SpaceID)
+	if err != nil || len(visible) == 0 {
 		return out, err
 	}
 	read := func(after *RunKey, n int) ([]RunRow, error) {
-		return s.d.Repo.HistoryRuns(ctx, HistoryRead{ThreadIDs: threads, AgentID: q.AgentID, State: q.State, After: after, Limit: n})
+		return s.d.Repo.HistoryRuns(ctx, HistoryRead{ChannelIDs: visible, AgentID: q.AgentID, State: q.State, After: after, Limit: n})
 	}
 	kept, next, err := s.fill(ctx, a, s.pageSize(q.Limit), after, read, s.locate(ctx), visible)
 	if err != nil {
@@ -98,17 +98,6 @@ func (s *reads) historyScope(ctx context.Context, a actor.Actor, q runs.HistoryQ
 		return authorize.Scope{}, errs.New(errs.CodeValidationFailed, "runs: the history lists only ended runs")
 	}
 	return s.d.Authorizer.Scope(ctx, a, authorize.ActionRunRead)
-}
-
-// historyThreads returns the visible channels, narrowed to spaceID unless it is zero, and their
-// threads; both empty when nothing is visible.
-func (s *reads) historyThreads(ctx context.Context, scope []ids.ID, spaceID ids.ID) (visible, threads []ids.ID, err error) {
-	visible, err = s.historyChannels(ctx, scope, spaceID)
-	if err != nil || len(visible) == 0 {
-		return nil, nil, err
-	}
-	threads, err = s.d.History.ThreadIDsOfChannels(ctx, visible)
-	return visible, threads, err
 }
 
 // historyCursor decodes the history cursor; nil for none. Errors: 400 cursor_invalid.

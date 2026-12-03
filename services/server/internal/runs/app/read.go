@@ -179,8 +179,9 @@ func (s *reads) ListByThread(ctx context.Context, q runs.ThreadRunsQuery) (runs.
 }
 
 // ListActive implements runs.Reads (listActiveRuns, M2-05, D-M2-05-11): run.overview.read on
-// the instance, Scope(run.read), then batches of active runs in keyset order whose threads are
-// resolved through chat, kept when the channel is visible and run.read allows each in filter mode,
+// the instance, Scope(run.read), then batches of the active runs of the visible channels and of
+// the runs without a channel (runs.channel_id, V3-79) in keyset order whose threads are resolved
+// through chat, kept when the channel is visible and run.read allows each in filter mode,
 // until the page is full. next_cursor is the last examined row when the page is full and another
 // row exists. An unknown or invisible agent_id gives an empty page.
 func (s *reads) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.RunSummaryPage, error) {
@@ -207,7 +208,7 @@ func (s *reads) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.Ru
 		return out, nil
 	}
 	read := func(after *RunKey, n int) ([]RunRow, error) {
-		return s.d.Repo.ActiveRuns(ctx, ActiveRunsRead{AgentID: q.AgentID, After: after, Limit: n})
+		return s.d.Repo.ActiveRuns(ctx, ActiveRunsRead{AgentID: q.AgentID, ChannelIDs: sc.ChannelIDs, After: after, Limit: n})
 	}
 	kept, next, err := s.fill(ctx, a, limit, after, read, s.locate(ctx), sc.ChannelIDs)
 	if err != nil {
@@ -225,7 +226,8 @@ func (s *reads) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.Ru
 }
 
 // ActiveForActor implements runs.Reads: the pipeline of ListActive without paging and without
-// run.overview.read (the snapshot checked sync.snapshot.read).
+// run.overview.read (the snapshot checked sync.snapshot.read); it reads only the active runs of the
+// visible channels and the runs without a channel (V3-79).
 func (s *reads) ActiveForActor(ctx context.Context) ([]runs.RunSummary, error) {
 	a := caller(ctx)
 	sc, err := s.d.Authorizer.Scope(ctx, a, authorize.ActionRunRead)
@@ -236,7 +238,7 @@ func (s *reads) ActiveForActor(ctx context.Context) ([]runs.RunSummary, error) {
 		return []runs.RunSummary{}, nil
 	}
 	read := func(after *RunKey, n int) ([]RunRow, error) {
-		return s.d.Repo.ActiveRuns(ctx, ActiveRunsRead{After: after, Limit: n})
+		return s.d.Repo.ActiveRuns(ctx, ActiveRunsRead{ChannelIDs: sc.ChannelIDs, After: after, Limit: n})
 	}
 	kept, _, err := s.fill(ctx, a, 0, nil, read, s.locate(ctx), sc.ChannelIDs)
 	if err != nil {

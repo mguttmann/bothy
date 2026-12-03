@@ -55,7 +55,7 @@ func writesInCatalogue(action string) bool {
 }
 
 // maintenanceRuns implements httpserver.RunningRuns over the port of runs and the threads of
-// chat, which give each running run the channel of its thread (runs has no channel_id,
+// chat, which give each running run the channel of its thread (runs has no trusted channel_id,
 // D-M2-05-9).
 type maintenanceRuns struct {
 	runs    runs.RunningRuns

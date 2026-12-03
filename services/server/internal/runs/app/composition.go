@@ -14,6 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/clock"
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
+	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/measure"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/runs"
@@ -109,11 +110,14 @@ type lifecycleDeps struct {
 // cancel, the stall check, the patch and the answers with run_id.
 type runLifecycle struct {
 	*core
-	d   lifecycleDeps
-	acc *acceptance
-	crd *cards
-	dlv *delivery
-	wk  *wakeOps
+	d lifecycleDeps
+	// backfillAfter is the id runs.channel_backfill stopped after on this node (zero: from the
+	// start), so runs whose thread no longer resolves do not hold back the newer ones (V3-79).
+	backfillAfter atomic.Pointer[ids.ID]
+	acc           *acceptance
+	crd           *cards
+	dlv           *delivery
+	wk            *wakeOps
 }
 
 // deliveryDeps are the collaborators of the delivery check.

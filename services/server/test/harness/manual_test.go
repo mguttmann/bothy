@@ -114,12 +114,12 @@ func TestRunDueJobs_RunsOnlyDueJobsOfKind(t *testing.T) {
 func TestRunDueJobs_PeriodicKindRunsOnce(t *testing.T) {
 	t.Parallel()
 	s, _ := startBehindProxy(t, nil)
-	for _, kind := range []string{"runs.stall_check", "instance.key_rotation"} {
+	for _, kind := range []string{"runs.stall_check", "runs.channel_backfill", "instance.key_rotation"} {
 		if n := s.RunDueJobs(t, kind); n != 1 {
 			t.Fatalf("%s ran %d times", kind, n)
 		}
 	}
-	if got := ManualJobKinds(); len(got) != 4 {
+	if got := ManualJobKinds(); len(got) != 5 {
 		t.Fatalf("manual kinds %v", got)
 	}
 }

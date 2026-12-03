@@ -78,6 +78,7 @@ type Run struct {
 	TriggeringWakeID        pgtype.UUID
 	CancelRequestedAt       pgtype.Timestamptz
 	CancelReason            pgtype.Text
+	ChannelID               pgtype.UUID
 }
 
 type RunAutonomy struct {

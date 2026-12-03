@@ -44,6 +44,10 @@ type repo struct {
 	mu    sync.Mutex
 	runs  []app.RunRow
 	steps []app.StepRow
+	// histories are the inputs of HistoryRuns and actives those of ActiveRuns, in call order
+	// (V3-79).
+	histories []app.HistoryRead
+	actives   []app.ActiveRunsRead
 	// answerLocks counts LockRunForAnswer (M2-19).
 	answerLocks int
 	// patches counts the stored patches (WritePatch).
@@ -600,18 +604,90 @@ func (r *repo) ThreadRuns(_ context.Context, q app.ThreadRunsRead) ([]app.RunRow
 	return r.keyset(func(x app.RunRow) bool { return x.ThreadID == q.ThreadID }, q.After, q.Limit), nil
 }
 
+// ActiveRuns implements app.Repository like adapters/postgres: the active runs of q.ChannelIDs and
+// the runs without a channel (every channel for nil) in keyset order.
 func (r *repo) ActiveRuns(_ context.Context, q app.ActiveRunsRead) ([]app.RunRow, error) {
-	return r.keyset(func(x app.RunRow) bool { return x.State.Active() && (q.AgentID.IsZero() || x.AgentID == q.AgentID) }, q.After, q.Limit), nil
+	r.mu.Lock()
+	r.actives = append(r.actives, q)
+	r.mu.Unlock()
+	return r.keyset(func(x app.RunRow) bool {
+		return x.State.Active() && (q.AgentID.IsZero() || x.AgentID == q.AgentID) && inChannels(x, q.ChannelIDs, q.ChannelIDs == nil)
+	}, q.After, q.Limit), nil
 }
 
-// HistoryRuns implements app.Repository like adapters/postgres: the finished runs of the thread
-// set in (finished_at DESC, id DESC) order after q.After.
+// inChannels reports whether the run is in one of channels or has no channel; all keeps every run.
+func inChannels(x app.RunRow, channels []ids.ID, all bool) bool {
+	return all || x.ChannelID.IsZero() || slices.Contains(channels, x.ChannelID)
+}
+
+// historyReads returns the inputs of HistoryRuns so far.
+func (r *repo) historyReads() []app.HistoryRead {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.histories)
+}
+
+// activeReads returns the inputs of ActiveRuns so far.
+func (r *repo) activeReads() []app.ActiveRunsRead {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.actives)
+}
+
+// MoveRunsOfThread implements app.Repository like adapters/postgres.
+func (r *repo) MoveRunsOfThread(_ context.Context, threadID, channelID ids.ID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.runs {
+		if r.runs[i].ThreadID == threadID {
+			r.runs[i].ChannelID = channelID
+		}
+	}
+	return nil
+}
+
+// RunsWithoutChannel implements app.Repository like adapters/postgres: ascending id after afterID.
+func (r *repo) RunsWithoutChannel(_ context.Context, afterID ids.ID, limit int) ([]app.RunThread, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []app.RunThread
+	for _, x := range r.runs {
+		if x.ChannelID.IsZero() && bytes.Compare(x.ID[:], afterID[:]) > 0 {
+			out = append(out, app.RunThread{ID: x.ID, ThreadID: x.ThreadID})
+		}
+	}
+	slices.SortFunc(out, func(a, b app.RunThread) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// FillRunChannels implements app.Repository like adapters/postgres: only NULL columns change.
+func (r *repo) FillRunChannels(_ context.Context, fills []app.RunChannel) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var n int64
+	for _, f := range fills {
+		for i := range r.runs {
+			if r.runs[i].ID == f.ID && r.runs[i].ChannelID.IsZero() {
+				r.runs[i].ChannelID = f.ChannelID
+				n++
+			}
+		}
+	}
+	return n, nil
+}
+
+// HistoryRuns implements app.Repository like adapters/postgres: the finished runs of the channels
+// and the finished runs without a channel in (finished_at DESC, id DESC) order after q.After.
 func (r *repo) HistoryRuns(_ context.Context, q app.HistoryRead) ([]app.RunRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.histories = append(r.histories, q)
 	var all []app.RunRow
 	for _, x := range r.runs {
-		if x.State.Ended() && slices.Contains(q.ThreadIDs, x.ThreadID) && (q.AgentID.IsZero() || x.AgentID == q.AgentID) &&
+		if x.State.Ended() && inChannels(x, q.ChannelIDs, false) && (q.AgentID.IsZero() || x.AgentID == q.AgentID) &&
 			(q.State == "" || string(x.State) == q.State) {
 			all = append(all, x)
 		}

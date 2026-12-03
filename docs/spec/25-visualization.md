@@ -478,8 +478,9 @@ section 1 do not apply to it.
   the triggering message" (only with `triggering_message_id`; `/t/{thread_id}?m={message_id}` in
   the apps; the console shows "Open in the app").
 - **Data.** `listRunHistory` (`GET /api/v1/run-history`, `run.overview.read`): the pipeline of
-  `listActiveRuns` (Scope of `run.read`, the threads of the visible channels through chat,
-  `run.read` per row in filter mode) over the finished runs, keyset `finished_at` descending, then
+  `listActiveRuns` (Scope of `run.read`, the runs of the visible channels by `runs.channel_id` plus
+  the runs whose copy is still NULL, each thread resolved through chat, `run.read` per row in filter
+  mode; V3-79) over the finished runs, keyset `finished_at` descending, then
   ID; filters `space_id`, `agent_id`, `state`; each entry with space, model, metrics and chat
   (`StatsRunChat`). The detail reads `getRun`. A new operation instead of a filter on
   `listActiveRuns`, whose order, schema and meaning ("Running now") stay unchanged.

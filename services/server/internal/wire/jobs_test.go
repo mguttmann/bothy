@@ -149,17 +149,19 @@ func TestWire_JobsAndSubscriptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"runs.cancel_timeout", "runs.stall_check"} {
+	for _, kind := range []string{"runs.cancel_timeout", "runs.stall_check", "runs.channel_backfill"} {
 		if q, ok := reg.Queue(kind); !ok || q != jobs.QueueMaintenance {
 			t.Fatalf("%s: queue = %q, %v", kind, q, ok)
 		}
 	}
-	found := false
-	for _, p := range reg.Periodic() {
-		found = found || p.Args.Kind() == "runs.stall_check" && p.Interval == 90*time.Second && p.RunOnStart
-	}
-	if !found {
-		t.Fatalf("periodic jobs %+v lack runs.stall_check every 90s", reg.Periodic())
+	for _, kind := range []string{"runs.stall_check", "runs.channel_backfill"} {
+		found := false
+		for _, p := range reg.Periodic() {
+			found = found || p.Args.Kind() == kind && p.Interval == 90*time.Second && p.RunOnStart
+		}
+		if !found {
+			t.Fatalf("periodic jobs %+v lack %s every 90s", reg.Periodic(), kind)
+		}
 	}
 	for _, p := range reg.Periodic() {
 		if p.Args.Kind() == "runs.cancel_timeout" {

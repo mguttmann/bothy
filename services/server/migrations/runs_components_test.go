@@ -106,6 +106,8 @@ func TestMigration_ComponentsAndInteractions(t *testing.T) {
 	wantIIdx := []string{
 		"CREATE INDEX interactions_component_id_idx ON public.interactions USING btree (component_id)",
 		"CREATE INDEX interactions_open_state_idx ON public.interactions USING btree (state) WHERE (state = ANY (ARRAY['received'::text, 'dispatched'::text]))",
+		// The paged privacy export (V3-80).
+		"CREATE INDEX interactions_principal_created_idx ON public.interactions USING btree (principal_id, created_at, id)",
 		"CREATE UNIQUE INDEX interactions_pkey ON public.interactions USING btree (id)",
 		"CREATE UNIQUE INDEX interactions_principal_id_client_interaction_id_key ON public.interactions USING btree (principal_id, client_interaction_id)",
 	}

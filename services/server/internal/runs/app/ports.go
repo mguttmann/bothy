@@ -18,6 +18,10 @@ import (
 // which HasDuration marks, and the JSON columns, which hold the stored object ("{}" at least).
 type RunRow struct {
 	ID, ThreadID, AgentID ids.ID
+	// ChannelID is runs.channel_id, the copy of the channel of the thread that runs keeps for the
+	// list reads (V3-79); zero for NULL (not filled by runs.channel_backfill yet). It is a filter
+	// hint only: every read resolves the thread through chat again.
+	ChannelID ids.ID
 	// AgentSessionID is runs.agent_session_id: the agent_sessions row the run attached at its
 	// start or at the first agent_session.report (M2-12); zero for NULL, always for a guest run.
 	AgentSessionID ids.ID
@@ -211,17 +215,31 @@ type LiveFacts struct {
 type ActiveRunsRead struct {
 	// AgentID keeps one agent; zero for all.
 	AgentID ids.ID
+	// ChannelIDs keeps the runs of these channels plus the runs without a channel (V3-79); nil
+	// reads every channel (the base frame of the live stream), an empty non-nil list only the runs
+	// without a channel.
+	ChannelIDs []ids.ID
 	// After is the keyset position the batch starts after; nil for the first batch.
 	After *RunKey
 	Limit int
 }
 
+// RunThread is a run and its thread (Repository.RunsWithoutChannel, V3-79).
+type RunThread struct {
+	ID, ThreadID ids.ID
+}
+
+// RunChannel is the channel runs.channel_backfill found for a run (Repository.FillRunChannels).
+type RunChannel struct {
+	ID, ChannelID ids.ID
+}
+
 // HistoryRead is the input of Repository.HistoryRuns (F-LAUFHISTORIE): the finished runs of
-// ThreadIDs, optionally of one agent and one end state.
+// ChannelIDs plus the runs without a channel (V3-79), optionally of one agent and one end state.
 type HistoryRead struct {
-	// ThreadIDs are the threads the use case resolved from the channels of its Scope; empty reads
-	// nothing.
-	ThreadIDs []ids.ID
+	// ChannelIDs are the visible channels of the caller's Scope, narrowed to one space; empty
+	// reads nothing.
+	ChannelIDs []ids.ID
 	// AgentID keeps one agent; zero for all.
 	AgentID ids.ID
 	// State keeps completed, failed or cancelled; "" for all three.
@@ -303,11 +321,21 @@ type Repository interface {
 	// ThreadRuns reads the runs of one thread in keyset order (queued_at DESC, id DESC).
 	ThreadRuns(ctx context.Context, q ThreadRunsRead) ([]RunRow, error)
 	// ActiveRuns reads the runs in queued, running or waiting_input in keyset order (queued_at
-	// DESC, id DESC), optionally of one agent.
+	// DESC, id DESC), optionally of one agent and of some channels (V3-79).
 	ActiveRuns(ctx context.Context, q ActiveRunsRead) ([]RunRow, error)
-	// HistoryRuns reads the finished runs of q.ThreadIDs in keyset order (finished_at DESC, id
-	// DESC), optionally of one agent and one end state (listRunHistory, F-LAUFHISTORIE).
+	// HistoryRuns reads the finished runs of q.ChannelIDs and the finished runs without a channel
+	// in keyset order (finished_at DESC, id DESC), optionally of one agent and one end state
+	// (listRunHistory, F-LAUFHISTORIE, V3-79).
 	HistoryRuns(ctx context.Context, q HistoryRead) ([]RunRow, error)
+	// MoveRunsOfThread sets runs.channel_id of every run of threadID to channelID (chat.ThreadMoved,
+	// in the transaction of the move; V3-79).
+	MoveRunsOfThread(ctx context.Context, threadID, channelID ids.ID) error
+	// RunsWithoutChannel reads the next page of runs without a channel in ascending id after
+	// afterID (zero for the first), at most limit, with their threads (runs.channel_backfill).
+	RunsWithoutChannel(ctx context.Context, afterID ids.ID, limit int) ([]RunThread, error)
+	// FillRunChannels sets the channel of each run of fills where it is still NULL and returns the
+	// number of rows it changed (runs.channel_backfill).
+	FillRunChannels(ctx context.Context, fills []RunChannel) (int64, error)
 	// ActiveCounts groups the active runs by agent and state for the gauge bothy.run.active.
 	ActiveCounts(ctx context.Context) ([]ActiveCount, error)
 	// RunningOfAgent reads the runs of agentID in state running in ascending id, never nil

@@ -257,6 +257,9 @@ func txnSub[E any](reason string, handler func(ctx context.Context, ev E) error)
 func txnSubscriptions(m *Modules) []txnSubscription {
 	return []txnSubscription{
 		txnSub("messaging.MessagePosted -> sync: drafts with clear_draft (M1-61)", m.SyncSubscribers.OnMessagePosted),
+		// Before messaging, so the move locks thread, runs, then messages: the lock order of a run
+		// transition, which holds its run row before it updates the triggering message (V3-79).
+		txnSub("chat.ThreadMoved -> runs: the copies runs.channel_id (V3-79)", m.RunsAcceptor.OnThreadMoved),
 		txnSub("chat.ThreadMoved -> messaging: the copies of channel_id (M1-62)", m.MessagingSubscribers.OnThreadMoved),
 		txnSub("chat.ThreadMoved -> sync: the copies of channel_id (M1-62)", m.SyncSubscribers.OnThreadMoved),
 		// After messaging and sync, so the move locks thread, messages, the rows of sync, then

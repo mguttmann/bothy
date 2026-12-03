@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
@@ -27,13 +28,19 @@ import (
 // like the status line of a run.
 type PersonalData struct {
 	pool *pg.Pool
+	// page is the number of rows of one keyset read of Export.
+	page int
 }
+
+// exportPage is the page of the keyset reads of Export (V3-80): the memory of an export holds at
+// most this many runs or interactions, whatever the person triggered.
+const exportPage = 500
 
 // Compile-time check: PersonalData is a participant of kernel/personaldata.
 var _ personaldata.Participant = (*PersonalData)(nil)
 
 // NewPersonalData returns the participant over pool, the pool of the role bothy_app.
-func NewPersonalData(pool *pg.Pool) *PersonalData { return &PersonalData{pool: pool} }
+func NewPersonalData(pool *pg.Pool) *PersonalData { return &PersonalData{pool: pool, page: exportPage} }
 
 // Module returns "runs".
 func (*PersonalData) Module() string { return tableRuns }
@@ -91,41 +98,66 @@ type exportInteraction struct {
 
 // Export implements personaldata.Participant: one line per run of e.Subject into runs.jsonl and
 // one line per own interaction into interactions.jsonl, oldest first, read in one read-only
-// snapshot. Errors: those of the storage and of w; a stored metrics object that is no JSON
-// object.
+// snapshot in keyset pages of p.page rows, each page written before the next is read, so the
+// memory stays bounded by the page (V3-80). Errors: those of the storage and of w; a stored
+// metrics object that is no JSON object.
 func (p *PersonalData) Export(ctx context.Context, e personaldata.Export, w personaldata.Writer) error {
-	var runs []sqlcgen.PersonalDataRunsRow
-	var inters []sqlcgen.PersonalDataInteractionsRow
-	err := pg.ReadSnapshot(ctx, p.pool, func(ctx context.Context, q pg.DBTX) error {
-		var err error
-		if runs, err = sqlcgen.New(q).PersonalDataRuns(ctx, pg.UUID(e.Subject)); err != nil {
+	return pg.ReadSnapshot(ctx, p.pool, func(ctx context.Context, q pg.DBTX) error {
+		if err := p.exportRuns(ctx, sqlcgen.New(q), e.Subject, w); err != nil {
 			return err
 		}
-		inters, err = sqlcgen.New(q).PersonalDataInteractions(ctx, pg.UUID(e.Subject))
-		return err
+		return p.exportInteractions(ctx, sqlcgen.New(q), e.Subject, w)
 	})
-	if err != nil {
-		return err
-	}
-	for _, r := range runs {
-		line, err := runLine(r)
+}
+
+// exportRuns writes the runs of subject page by page.
+func (p *PersonalData) exportRuns(ctx context.Context, q *sqlcgen.Queries, subject ids.ID, w personaldata.Writer) error {
+	arg := sqlcgen.PersonalDataRunsParams{Subject: pg.UUID(subject), RowLimit: int32(min(p.page, math.MaxInt32))} //nolint:gosec // G115: bounded by min
+	for {
+		rows, err := q.PersonalDataRuns(ctx, arg)
 		if err != nil {
 			return err
 		}
-		if err := w.Line(personaldata.FileRuns, line); err != nil {
+		for _, r := range rows {
+			line, err := runLine(r)
+			if err != nil {
+				return err
+			}
+			if err := w.Line(personaldata.FileRuns, line); err != nil {
+				return err
+			}
+		}
+		if len(rows) < p.page {
+			return nil
+		}
+		last := rows[len(rows)-1]
+		arg.AfterAt, arg.AfterID = last.QueuedAt, last.ID
+	}
+}
+
+// exportInteractions writes the interactions of subject page by page.
+func (p *PersonalData) exportInteractions(ctx context.Context, q *sqlcgen.Queries, subject ids.ID, w personaldata.Writer) error {
+	arg := sqlcgen.PersonalDataInteractionsParams{Subject: pg.UUID(subject), RowLimit: int32(min(p.page, math.MaxInt32))} //nolint:gosec // G115: bounded by min
+	for {
+		rows, err := q.PersonalDataInteractions(ctx, arg)
+		if err != nil {
 			return err
 		}
-	}
-	for _, r := range inters {
-		line := exportInteraction{
-			ID: pg.IDOf(r.ID), ComponentID: pg.IDOf(r.ComponentID), MessageID: pg.IDOf(r.MessageID),
-			State: r.State, CreatedAt: pg.TimeOf(r.CreatedAt), Values: r.Values,
+		for _, r := range rows {
+			line := exportInteraction{
+				ID: pg.IDOf(r.ID), ComponentID: pg.IDOf(r.ComponentID), MessageID: pg.IDOf(r.MessageID),
+				State: r.State, CreatedAt: pg.TimeOf(r.CreatedAt), Values: r.Values,
+			}
+			if err := w.Line(personaldata.FileInteractions, line); err != nil {
+				return err
+			}
 		}
-		if err := w.Line(personaldata.FileInteractions, line); err != nil {
-			return err
+		if len(rows) < p.page {
+			return nil
 		}
+		last := rows[len(rows)-1]
+		arg.AfterAt, arg.AfterID = last.CreatedAt, last.ID
 	}
-	return nil
 }
 
 // runLine converts a stored run into its line. Errors: metrics that are no JSON object.
