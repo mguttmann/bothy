@@ -13,7 +13,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // The trigger kinds of 03 runs.trigger_kind that Open accepts.
@@ -110,15 +111,15 @@ func (e *ConcurrentChangeError) Unwrap() error {
 type TransitionCmd struct {
 	RunID ids.ID
 	// From and Version are the state and version the caller read.
-	From    domain.State
+	From    lifecycle.State
 	Version int64
 	// To is the new state; Reason the reason of failed and cancelled (09 5.2).
-	To     domain.State
+	To     lifecycle.State
 	Reason string
 	// SetBy is the setter of the reason: the server, or the adapter (failed with the reason rules
-	// of 09 5.2, cancelled with a reason of a cancel request, M2-09 design note 6 c, or with
+	// of 09 5.2, cancelled with a reason of a cancel request, M2-09, or with
 	// adapter_stopped, D-AR-1).
-	SetBy domain.Setter
+	SetBy lifecycle.Setter
 	// Store are the columns the same swap stores (M2-09); the zero value stores none.
 	Store TransitionStore
 }
@@ -148,7 +149,7 @@ type CostColumns struct {
 	IsEstimate bool
 }
 
-// Open writes a new run in queued in the caller's unit of work (brief note 5): the run row (ON
+// Open writes a new run in queued in the caller's unit of work: the run row (ON
 // CONFLICT on the active run of the thread DO NOTHING), the live box anchor in the run's thread,
 // run.state_changed, with a triggering message trigger_state received, and the job
 // runs.queued_expiry at queued_at + run.queued_max_age (M2-08). The lock order is
@@ -161,7 +162,7 @@ type CostColumns struct {
 //
 //	sum, err := svc.Open(ctx, app.OpenCmd{ThreadID: t, AgentID: lotse, TriggeredBy: alex, TriggeringMessageID: m,
 //		TriggerKind: "message", BillingModeExpected: "organization"})
-func (s *Service) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error) {
+func (s *runLifecycle) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error) {
 	if err := needUnit(ctx, "Open"); err != nil {
 		return runs.RunSummary{}, err
 	}
@@ -174,7 +175,7 @@ func (s *Service) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error
 		TriggeringMessageID: cmd.TriggeringMessageID, TriggeringCommandID: cmd.TriggeringCommandID,
 		TriggeringInteractionID: cmd.TriggeringInteractionID, TriggeringWakeID: cmd.TriggeringWakeID,
 		BillingModeExpected: cmd.BillingModeExpected, InvocationJTI: ids.New(), QueuedAt: s.now(),
-		InvocationHeldUntil: cmd.InvocationHeldUntil, StateReason: domain.HeldReason(cmd.InvocationHeldUntil),
+		InvocationHeldUntil: cmd.InvocationHeldUntil, StateReason: lifecycle.HeldReason(cmd.InvocationHeldUntil),
 	})
 	if err != nil {
 		return runs.RunSummary{}, err
@@ -190,15 +191,15 @@ func (s *Service) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error
 		return runs.RunSummary{}, err
 	}
 	sum := summary(row, info.ChannelID, 0)
-	change := domain.TriggerOnOpen()
-	trigger := domain.TriggerStateNone
+	change := lifecycle.TriggerOnOpen()
+	trig := trigger.TriggerStateNone
 	if !row.TriggeringMessageID.IsZero() {
-		trigger = change.State
+		trig = change.State
 	}
-	if err := s.emitStateChanged(ctx, info.SpaceID, sum, row.TriggeringMessageID, trigger); err != nil {
+	if err := s.emitStateChanged(ctx, info.SpaceID, sum, row.TriggeringMessageID, trig); err != nil {
 		return runs.RunSummary{}, err
 	}
-	if trigger != domain.TriggerStateNone {
+	if trig != trigger.TriggerStateNone {
 		if err := s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{MessageID: row.TriggeringMessageID, State: string(change.State)}); err != nil {
 			return runs.RunSummary{}, err
 		}
@@ -207,22 +208,22 @@ func (s *Service) Open(ctx context.Context, cmd OpenCmd) (runs.RunSummary, error
 }
 
 // afterOpen schedules runs.queued_expiry of the new run row: it fails with agent_unavailable when
-// nobody starts it within run.queued_max_age (M2-08 design note 11), every run of Open gets the
+// nobody starts it within run.queued_max_age (M2-08), every run of Open gets the
 // job. A run of the person that is not a wake run also ends the person's chain of autonomous
 // inputs in the thread (03 run_autonomy, 09 5.8.6), in the transaction that creates it.
-func (s *Service) afterOpen(ctx context.Context, row RunRow) error {
-	if err := s.scheduleExpiry(ctx, row); err != nil {
+func (s *runLifecycle) afterOpen(ctx context.Context, row RunRow) error {
+	if err := s.dlv.scheduleExpiry(ctx, row); err != nil {
 		return err
 	}
 	if row.TriggerKind == triggerKindWake {
 		return nil
 	}
-	return s.resetAutonomy(ctx, row.ThreadID, row.TriggeredBy)
+	return s.wk.resetAutonomy(ctx, row.ThreadID, row.TriggeredBy)
 }
 
 // activeExists returns the ActiveRunExistsError of a thread whose insert met the partial unique
 // index: the active run is read in a new statement, which sees the committed winner.
-func (s *Service) activeExists(ctx context.Context, threadID ids.ID) error {
+func (s *runLifecycle) activeExists(ctx context.Context, threadID ids.ID) error {
 	active, found, err := s.d.Repo.ActiveRunOfThread(ctx, threadID)
 	if err != nil {
 		return err
@@ -239,7 +240,7 @@ func (s *Service) activeExists(ctx context.Context, threadID ids.ID) error {
 }
 
 // summarize returns the summary of one row with the channel of its thread now and its steps.
-func (s *Service) summarize(ctx context.Context, r RunRow) (runs.RunSummary, error) {
+func (s *runLifecycle) summarize(ctx context.Context, r RunRow) (runs.RunSummary, error) {
 	info, err := s.d.Threads.Info(ctx, r.ThreadID)
 	if err != nil {
 		return runs.RunSummary{}, err
@@ -251,26 +252,26 @@ func (s *Service) summarize(ctx context.Context, r RunRow) (runs.RunSummary, err
 	return summary(r, info.ChannelID, counts[r.ID]), nil
 }
 
-// Transition changes the state of a run in the caller's unit of work (brief note 5): the pair must
+// Transition changes the state of a run in the caller's unit of work: the pair must
 // be one of 03 runs, the reason one of 09 5.2 for its setter, then one compare-and-swap UPDATE on
 // state and version, the status step of a replaced adapter reason, run.state_changed and the
 // trigger_state of the triggering message as 09 6 maps it. The metrics are recorded after the
 // commit of the outermost unit (txn.AfterCommit), so a vetoed unit records nothing.
 //
 // Errors: 409 invalid_state_transition for a pair 03 does not allow (nothing written);
-// domain.ErrReasonRequired for an adapter failed without a reason; not_found for an unknown run;
+// lifecycle.ErrReasonRequired for an adapter failed without a reason; not_found for an unknown run;
 // *ConcurrentChangeError when state or version no longer match; internal outside a unit of work or
 // for a reason that does not fit the state or its setter.
 //
 // Example:
 //
-//	t, err := svc.Transition(ctx, app.TransitionCmd{RunID: id, From: domain.StateQueued, Version: 1,
-//		To: domain.StateRunning, SetBy: domain.SetterAdapter})
-func (s *Service) Transition(ctx context.Context, cmd TransitionCmd) (Transitioned, error) {
+//	t, err := svc.Transition(ctx, app.TransitionCmd{RunID: id, From: lifecycle.StateQueued, Version: 1,
+//		To: lifecycle.StateRunning, SetBy: lifecycle.SetterAdapter})
+func (s *runLifecycle) Transition(ctx context.Context, cmd TransitionCmd) (Transitioned, error) {
 	if err := needUnit(ctx, "Transition"); err != nil {
 		return Transitioned{}, err
 	}
-	if !domain.CanTransition(cmd.From, cmd.To) {
+	if !lifecycle.CanTransition(cmd.From, cmd.To) {
 		return Transitioned{}, errs.New(errs.CodeInvalidStateTransition, fmt.Sprintf("a run cannot go from %s to %s", cmd.From, cmd.To))
 	}
 	reason, original, err := s.reasonOf(cmd)
@@ -294,7 +295,7 @@ func (s *Service) Transition(ctx context.Context, cmd TransitionCmd) (Transition
 		return Transitioned{}, s.lostSwap(ctx, cmd.RunID)
 	}
 	if original != "" {
-		detail, err := encode(domain.OriginalReasonDetail(original, s.cfg.StepDetailMaxBytes))
+		detail, err := encode(lifecycle.OriginalReasonDetail(original, s.cfg.StepDetailMaxBytes))
 		if err != nil {
 			return Transitioned{}, err
 		}
@@ -310,19 +311,19 @@ func (s *Service) Transition(ctx context.Context, cmd TransitionCmd) (Transition
 
 // reasonOf validates the reason of cmd for its setter and returns the stored reason and, for a
 // replaced adapter reason, the original code.
-func (s *Service) reasonOf(cmd TransitionCmd) (reason, original string, err error) {
+func (s *runLifecycle) reasonOf(cmd TransitionCmd) (reason, original string, err error) {
 	switch {
-	case cmd.SetBy == domain.SetterServer:
-		return cmd.Reason, "", domain.ValidateServerReason(cmd.To, cmd.Reason)
-	case cmd.SetBy == domain.SetterAdapter && cmd.To == domain.StateFailed:
-		return domain.NormalizeAdapterReason(cmd.Reason)
-	case cmd.SetBy == domain.SetterAdapter && cmd.Reason == "" && !cmd.To.Ended():
+	case cmd.SetBy == lifecycle.SetterServer:
+		return cmd.Reason, "", lifecycle.ValidateServerReason(cmd.To, cmd.Reason)
+	case cmd.SetBy == lifecycle.SetterAdapter && cmd.To == lifecycle.StateFailed:
+		return lifecycle.NormalizeAdapterReason(cmd.Reason)
+	case cmd.SetBy == lifecycle.SetterAdapter && cmd.Reason == "" && !cmd.To.Ended():
 		// running and waiting_input carry no reason (09 5.2).
 		return "", "", nil
-	case cmd.SetBy == domain.SetterAdapter && cmd.To == domain.StateCompleted && cmd.Reason == "":
+	case cmd.SetBy == lifecycle.SetterAdapter && cmd.To == lifecycle.StateCompleted && cmd.Reason == "":
 		return "", "", nil
-	case cmd.SetBy == domain.SetterAdapter && cmd.To == domain.StateCancelled && slices.Contains(domain.AdapterCancelReasons(), cmd.Reason):
-		// The adapter confirms a cancel request with its reason (M2-09 design note 6 c), or
+	case cmd.SetBy == lifecycle.SetterAdapter && cmd.To == lifecycle.StateCancelled && slices.Contains(lifecycle.AdapterCancelReasons(), cmd.Reason):
+		// The adapter confirms a cancel request with its reason (M2-09), or
 		// reports its own orderly stop (D-AR-1).
 		return cmd.Reason, "", nil
 	}
@@ -330,7 +331,7 @@ func (s *Service) reasonOf(cmd TransitionCmd) (reason, original string, err erro
 }
 
 // lostSwap tells a missing run from a concurrent change after a compare-and-swap without effect.
-func (s *Service) lostSwap(ctx context.Context, id ids.ID) error {
+func (s *runLifecycle) lostSwap(ctx context.Context, id ids.ID) error {
 	cur, found, err := s.d.Repo.Run(ctx, id)
 	if err != nil {
 		return err
@@ -347,7 +348,7 @@ func (s *Service) lostSwap(ctx context.Context, id ids.ID) error {
 
 // afterTransition appends run.state_changed and the trigger state of the changed row, registers the
 // metrics for after the commit and returns the result.
-func (s *Service) afterTransition(ctx context.Context, from domain.State, row RunRow) (Transitioned, error) {
+func (s *runLifecycle) afterTransition(ctx context.Context, from lifecycle.State, row RunRow) (Transitioned, error) {
 	info, err := s.d.Threads.Info(ctx, row.ThreadID)
 	if err != nil {
 		return Transitioned{}, err
@@ -357,15 +358,15 @@ func (s *Service) afterTransition(ctx context.Context, from domain.State, row Ru
 		return Transitioned{}, err
 	}
 	sum := summary(row, info.ChannelID, counts[row.ID])
-	change, ok := domain.TriggerOnTransition(from, row.State, row.StateReason)
-	trigger := domain.TriggerStateNone
+	change, ok := lifecycle.TriggerOnTransition(from, row.State, row.StateReason)
+	trig := trigger.TriggerStateNone
 	if ok && !row.TriggeringMessageID.IsZero() {
-		trigger = change.State
+		trig = change.State
 	}
-	if err := s.emitStateChanged(ctx, info.SpaceID, sum, row.TriggeringMessageID, trigger); err != nil {
+	if err := s.emitStateChanged(ctx, info.SpaceID, sum, row.TriggeringMessageID, trig); err != nil {
 		return Transitioned{}, err
 	}
-	if trigger != domain.TriggerStateNone {
+	if trig != trigger.TriggerStateNone {
 		if err := s.d.Messages.SetTriggerState(ctx, messaging.SetTriggerStateCmd{
 			MessageID: row.TriggeringMessageID, State: string(change.State), Reason: change.Reason,
 		}); err != nil {
@@ -373,7 +374,7 @@ func (s *Service) afterTransition(ctx context.Context, from domain.State, row Ru
 		}
 	}
 	t := Transitioned{Run: sum, From: from, To: row.State, Started: !row.StartedAt.IsZero()}
-	if from == domain.StateQueued {
+	if from == lifecycle.StateQueued {
 		t.QueuedFor = durationBetween(row.QueuedAt, s.changedAt(row))
 	}
 	if row.State.Ended() && t.Started {
@@ -391,8 +392,8 @@ func (s *Service) afterTransition(ctx context.Context, from domain.State, row Ru
 }
 
 // changedAt is the time the row left queued: started_at for a start, finished_at for an end.
-func (s *Service) changedAt(row RunRow) time.Time {
-	if row.State == domain.StateRunning && !row.StartedAt.IsZero() {
+func (s *runLifecycle) changedAt(row RunRow) time.Time {
+	if row.State == lifecycle.StateRunning && !row.StartedAt.IsZero() {
 		return row.StartedAt
 	}
 	if !row.FinishedAt.IsZero() {
@@ -410,7 +411,7 @@ func durationBetween(a, b time.Time) time.Duration {
 }
 
 // handleOf returns the handle of the agent for bothy.agent.handle; "" when it is unknown.
-func (s *Service) handleOf(ctx context.Context, agentID ids.ID) (string, error) {
+func (s *runLifecycle) handleOf(ctx context.Context, agentID ids.ID) (string, error) {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{agentID})
 	if err != nil {
 		return "", err

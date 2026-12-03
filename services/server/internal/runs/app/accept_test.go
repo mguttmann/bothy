@@ -12,7 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // writes are the journal entries that change something.
@@ -102,7 +102,7 @@ func TestAccept_Outcomes(t *testing.T) {
 		}
 		r := w.repo.runs[0]
 		if r.ThreadID != w.thread || r.AgentID != w.lotse || r.TriggeredBy != w.alex || r.TriggeringMessageID != ev.MessageID ||
-			r.State != domain.StateQueued || r.TriggerKind != "message" || r.BillingModeExpected != "organization" {
+			r.State != lifecycle.StateQueued || r.TriggerKind != "message" || r.BillingModeExpected != "organization" {
 			t.Fatalf("run %+v", r)
 		}
 		// The last event is agent.invocation (M2-08).

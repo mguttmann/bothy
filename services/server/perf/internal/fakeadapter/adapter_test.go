@@ -23,7 +23,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/textcheck"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/patch"
 	"github.com/OWNER/bothy/services/server/perf/internal/agentpath"
 )
 
@@ -409,13 +409,13 @@ func TestPatchOps_Allowed(t *testing.T) {
 	steps := 0
 	for k := range 1000 {
 		ops := g.Next()
-		raw := make([]domain.RawOp, len(ops))
+		raw := make([]patch.RawOp, len(ops))
 		for i, op := range ops {
 			v, err := json.Marshal(op.Value)
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw[i] = domain.RawOp{Op: op.Op, Path: op.Path, Value: v}
+			raw[i] = patch.RawOp{Op: op.Op, Path: op.Path, Value: v}
 			switch {
 			case op.Path == "/status_line":
 				if err := textcheck.DisplayText(op.Value.(string)); err != nil {
@@ -431,7 +431,7 @@ func TestPatchOps_Allowed(t *testing.T) {
 				}
 			}
 		}
-		if _, fieldErrs := domain.ParseOps(raw); len(fieldErrs) > 0 {
+		if _, fieldErrs := patch.ParseOps(raw); len(fieldErrs) > 0 {
 			t.Fatalf("patch %d: %+v", k, fieldErrs)
 		}
 	}

@@ -108,7 +108,7 @@ type SetRunCostTotalParams struct {
 }
 
 // Writes the reconciled cost columns of one run and raises version when one of them differs
-// (M2-28 design note 7; 03 runs: version rises with every stored change). The job billing.reconcile
+// (M2-28; 03 runs: version rises with every stored change). The job billing.reconcile
 // names the run by ID; it is a write, no read of content.
 func (q *Queries) SetRunCostTotal(ctx context.Context, arg SetRunCostTotalParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setRunCostTotal,

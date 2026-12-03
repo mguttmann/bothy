@@ -19,7 +19,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // errInjected is the infrastructure error the fault gate injects.
@@ -156,7 +157,7 @@ func (f gatedFollowups) LockFollowup(ctx context.Context, run, message ids.ID) (
 	return f.FollowupRepository.LockFollowup(ctx, run, message)
 }
 
-func (f gatedFollowups) SetFollowupStates(ctx context.Context, run ids.ID, list []ids.ID, st domain.FollowupState, at time.Time) error {
+func (f gatedFollowups) SetFollowupStates(ctx context.Context, run ids.ID, list []ids.ID, st lifecycle.FollowupState, at time.Time) error {
 	if err := f.g.hit(); err != nil {
 		return err
 	}
@@ -323,7 +324,7 @@ func TestFollowups_InfrastructureErrorsReachTheCaller(t *testing.T) {
 		{name: "acceptance with steer", setup: func(t *testing.T, w *world) func() error {
 			steer(w)
 			openThreadRun(t, w)
-			w.repo.runs[0].State = domain.StateRunning
+			w.repo.runs[0].State = lifecycle.StateRunning
 			ev := w.posted(w.thread)
 			return func() error { return w.post(ev) }
 		}},
@@ -437,9 +438,9 @@ func followupDelivery(t *testing.T, w *world, refused bool) func() error {
 		t.Fatal(err)
 	}
 	run := openThreadRun(t, w)
-	w.repo.runs[0].State = domain.StateRunning
+	w.repo.runs[0].State = lifecycle.StateRunning
 	m := addFollowup(t, w, run.ID, w.alex, 4)
-	p, err := domain.FollowupPayload(run.ID, w.thread, m)
+	p, err := token.FollowupPayload(run.ID, w.thread, m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +452,7 @@ func followupDelivery(t *testing.T, w *world, refused bool) func() error {
 			return decision{allowed: true}
 		}
 	}
-	in := runs.DeliveryInput{AgentID: w.lotse, Type: domain.EventAgentFollowup, ResourceKind: "run",
+	in := runs.DeliveryInput{AgentID: w.lotse, Type: token.EventAgentFollowup, ResourceKind: "run",
 		ResourceID: run.ID, Payload: p}
 	return func() error {
 		_, err := w.svc.Prepare(context.Background(), in)

@@ -9,6 +9,7 @@ import (
 	authzapp "github.com/OWNER/bothy/services/server/internal/authz/app"
 	chatapp "github.com/OWNER/bothy/services/server/internal/chat/app"
 	messagingapp "github.com/OWNER/bothy/services/server/internal/messaging/app"
+	"github.com/OWNER/bothy/services/server/internal/runs/adapters/runstest"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
 )
 
@@ -26,7 +27,8 @@ func TestWithContext_RequiresThreadOperators(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "operator of a thread") {
 		t.Fatalf("withContext = %v, want the refusal of the thread port", err)
 	}
-	if err := withContext(&out, az, RunsDeps{Messages: (*messagingapp.Service)(nil), Threads: (*chatapp.Service)(nil)}); err != nil || out.ThreadOperators == nil {
+	if err := withContext(&out, az, RunsDeps{Messages: (*messagingapp.Service)(nil), Threads: (*chatapp.Service)(nil),
+		Sessions: runstest.NoSessions{}}); err != nil || out.ThreadOperators == nil {
 		t.Fatalf("withContext with the chat use cases = %v, ThreadOperators set %v", err, out.ThreadOperators != nil)
 	}
 }

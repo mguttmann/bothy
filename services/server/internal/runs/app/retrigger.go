@@ -11,16 +11,16 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // retriggerable are the trigger_state_reason values of a failed message that retriggerMessage
 // decides again (09 3.8, F-PROJEKT-BEREIT): causes an owner can fix without the author writing
 // the message again.
 var retriggerable = map[string]bool{
-	string(domain.ReasonProjectNotReady):            true,
-	string(domain.ReasonOperatorCannotServeProject): true,
-	string(domain.ReasonOperatorNotInChannel):       true,
+	string(trigger.ReasonProjectNotReady):            true,
+	string(trigger.ReasonOperatorCannotServeProject): true,
+	string(trigger.ReasonOperatorNotInChannel):       true,
 }
 
 // Compile-time check: runs decides retriggerMessage for the handlers of messaging.
@@ -33,13 +33,13 @@ var _ messaging.Retriggers = (*Service)(nil)
 // the channel's effective operator when its fixed operator never completed a run in it (the
 // exception to R-DM-12), and the acceptance runs again as for a new message. The caller has
 // already read the message with message.read (getMessage), so an invisible message never gets here.
-func (s *Service) Retrigger(ctx context.Context, messageID ids.ID) error {
+func (s *acceptance) Retrigger(ctx context.Context, messageID ids.ID) error {
 	a := caller(ctx)
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error { return s.retriggerTx(ctx, a, messageID) })
 }
 
 // retriggerTx is Retrigger inside its unit of work.
-func (s *Service) retriggerTx(ctx context.Context, a actor.Actor, messageID ids.ID) error {
+func (s *acceptance) retriggerTx(ctx context.Context, a actor.Actor, messageID ids.ID) error {
 	m, err := s.d.Messages.TriggerMessageOf(ctx, messageID)
 	if err != nil {
 		return err
@@ -53,7 +53,7 @@ func (s *Service) retriggerTx(ctx context.Context, a actor.Actor, messageID ids.
 	if m, err = s.d.Messages.TriggerMessageOf(ctx, messageID); err != nil {
 		return err
 	}
-	if m.Deleted || m.TriggerState != string(domain.TriggerStateFailed) || !retriggerable[m.TriggerStateReason] {
+	if m.Deleted || m.TriggerState != string(trigger.TriggerStateFailed) || !retriggerable[m.TriggerStateReason] {
 		return errs.New(errs.CodeInvalidStateTransition,
 			"only a message that failed because the project or the thread operator was not ready can be triggered again")
 	}
@@ -75,7 +75,7 @@ func (s *Service) retriggerTx(ctx context.Context, a actor.Actor, messageID ids.
 // agent_invocation_denied; every other refusal is left to the acceptance, which writes it on the
 // message. The check is also the route's proof of agent.invoke when the acceptance decides
 // without one (no trigger, or a rejection before agent.invoke).
-func (s *Service) retriggerRight(ctx context.Context, a actor.Actor, m messaging.TriggerMessage) error {
+func (s *acceptance) retriggerRight(ctx context.Context, a actor.Actor, m messaging.TriggerMessage) error {
 	info, err := s.d.Threads.Info(ctx, m.ThreadID)
 	if err != nil {
 		return err
@@ -105,9 +105,9 @@ func (s *Service) retriggerRight(ctx context.Context, a actor.Actor, m messaging
 // repinOperator gives the thread the channel's effective operator when its fixed operator is
 // another agent that never completed a run in it (09 3.8): that operator has no session to keep
 // (R-DM-12), and step 4a would refuse every message for it.
-func (s *Service) repinOperator(ctx context.Context, threadID ids.ID) error {
+func (s *acceptance) repinOperator(ctx context.Context, threadID ids.ID) error {
 	info, err := s.d.Threads.Info(ctx, threadID)
-	if err != nil || info.Kind != string(domain.ThreadThread) || info.OperatorAgentID.IsZero() {
+	if err != nil || info.Kind != string(trigger.ThreadThread) || info.OperatorAgentID.IsZero() {
 		return err
 	}
 	ch, err := s.d.Channels.TriggerChannel(ctx, info.ChannelID)
@@ -117,9 +117,6 @@ func (s *Service) repinOperator(ctx context.Context, threadID ids.ID) error {
 	worked, err := s.d.Repo.CompletedRunOfAgent(ctx, info.ID, info.OperatorAgentID)
 	if err != nil || worked {
 		return err
-	}
-	if s.d.ThreadOperators == nil {
-		return errs.New(errs.CodeInternalError, "runs: no thread operator port bound")
 	}
 	_, err = s.d.ThreadOperators.RepinThreadOperator(ctx, info.ID)
 	return err

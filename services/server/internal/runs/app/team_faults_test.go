@@ -12,7 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // The team ports behind the fault gate: every call counts and the armed call fails.
@@ -50,7 +50,7 @@ func (r gatedTeamRepo) DeleteTeam(ctx context.Context, ch ids.ID) (bool, error) 
 	return r.TeamRepository.DeleteTeam(ctx, ch)
 }
 
-func (r gatedTeamRepo) SaveTeamBrake(ctx context.Context, ch ids.ID, b domain.TeamBrake, at time.Time) (app.TeamRow, error) {
+func (r gatedTeamRepo) SaveTeamBrake(ctx context.Context, ch ids.ID, b wake.TeamBrake, at time.Time) (app.TeamRow, error) {
 	if err := r.g.hit(); err != nil {
 		return app.TeamRow{}, err
 	}

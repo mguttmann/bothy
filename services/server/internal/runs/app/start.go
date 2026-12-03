@@ -11,11 +11,12 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // startResult is what one attempt of the unit of work of a start returns: the run and the replay
-// flag, or a refusal that commits with the failed run (an I3 mismatch, design note 3 d).
+// flag, or a refusal that commits with the failed run (an I3 mismatch).
 type startResult struct {
 	run       runs.Run
 	replay    bool
@@ -23,25 +24,25 @@ type startResult struct {
 	handle    string
 }
 
-// Start implements runs.Runs (startRun, run.start): queued -> running with the current invocation
-// token (M2-09 design note 3).
-func (s *Service) Start(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
-	return s.start(ctx, cmd, domain.StartOpStart)
+// Start implements runs.Lifecycle (startRun, run.start): queued -> running with the current invocation
+// token (M2-09).
+func (s *runLifecycle) Start(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
+	return s.start(ctx, cmd, token.StartOpStart)
 }
 
-// Resume implements runs.Runs (resumeRun, run.start): waiting_input -> running with the token of
-// the answer (M2-09 design note 3).
-func (s *Service) Resume(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
-	return s.start(ctx, cmd, domain.StartOpResume)
+// Resume implements runs.Lifecycle (resumeRun, run.start): waiting_input -> running with the token of
+// the answer (M2-09).
+func (s *runLifecycle) Resume(ctx context.Context, cmd runs.StartRun) (runs.StartResult, error) {
+	return s.start(ctx, cmd, token.StartOpResume)
 }
 
 // start runs one start or resume in one unit of work with the run row locked first: the token is
 // verified (signature, kid, typ, alg, iss, aud, run) without its expiry, StartVerdict decides
 // currency, expiry and endpoint, authorize decides run.start on the verdict and the mode facts, and
 // an allowed transition stores started_jti, the reported mode, the evidence and the model; a start
-// (not a resume) then attaches its agent session (M2-12 design note 10). An I3 mismatch fails the
+// (not a resume) then attaches its agent session (M2-12). An I3 mismatch fails the
 // run in the same unit, which commits, and then answers 409.
-func (s *Service) start(ctx context.Context, cmd runs.StartRun, op domain.StartOp) (runs.StartResult, error) {
+func (s *runLifecycle) start(ctx context.Context, cmd runs.StartRun, op token.StartOp) (runs.StartResult, error) {
 	v, err := s.verifier()
 	if err != nil {
 		return runs.StartResult{}, err
@@ -64,7 +65,7 @@ func (s *Service) start(ctx context.Context, cmd runs.StartRun, op domain.StartO
 }
 
 // startTx is start inside its unit of work.
-func (s *Service) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun, op domain.StartOp, v TokenVerifier) (startResult, error) {
+func (s *runLifecycle) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun, op token.StartOp, v TokenVerifier) (startResult, error) {
 	row, found, err := s.d.Repo.LockRun(ctx, cmd.RunID)
 	if err != nil {
 		return startResult{}, err
@@ -90,14 +91,14 @@ func (s *Service) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun,
 	}
 	//exhaustive:ignore // Every other next step after an allow is an internal error (default, fail closed).
 	switch check.Next {
-	case domain.NextReplay:
+	case token.NextReplay:
 		doc, err := s.documentOf(ctx, row)
 		return startResult{run: doc, replay: true}, err
-	case domain.NextAlreadyStarted:
+	case token.NextAlreadyStarted:
 		return startResult{}, errs.New(errs.CodeAlreadyStarted, "the run has already started or ended")
-	case domain.NextInvalidTransition:
+	case token.NextInvalidTransition:
 		return startResult{}, errs.New(errs.CodeInvalidStateTransition, "this endpoint does not perform the transition of the run's state")
-	case domain.NextTransition:
+	case token.NextTransition:
 	default:
 		// authorize allowed a verdict that is not valid: never start (fail closed).
 		return startResult{}, errs.New(errs.CodeInternalError, "runs: run.start allowed a token that is not valid")
@@ -107,15 +108,15 @@ func (s *Service) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun,
 		return startResult{}, err
 	}
 	t, err := s.Transition(ctx, TransitionCmd{
-		RunID: row.ID, From: row.State, Version: row.Version, To: domain.StateRunning, SetBy: domain.SetterAdapter,
+		RunID: row.ID, From: row.State, Version: row.Version, To: lifecycle.StateRunning, SetBy: lifecycle.SetterAdapter,
 		Store: TransitionStore{StartedJTI: claims.jti, BillingModeUsed: cmd.BillingModeUsed, Model: cmd.Model, BillingEvidence: evidence},
 	})
 	if err != nil {
 		return startResult{}, err
 	}
-	if op == domain.StartOpStart {
+	if op == token.StartOpStart {
 		// resumeRun keeps the row the run already has (09 9.1).
-		if err := s.attachOnStart(ctx, row, cmd); err != nil {
+		if err := s.acc.attachOnStart(ctx, row, cmd); err != nil {
 			return startResult{}, err
 		}
 	}
@@ -124,13 +125,10 @@ func (s *Service) startTx(ctx context.Context, a actor.Actor, cmd runs.StartRun,
 }
 
 // startValues validates the model of a start before the transition stores it (agents
-// Sessions.CheckStartModel, M2-12 design note 13; without Sessions it is not checked) and returns
-// the JSON of the billing evidence.
-func (s *Service) startValues(cmd runs.StartRun) ([]byte, error) {
-	if s.d.Sessions != nil {
-		if err := s.d.Sessions.CheckStartModel(cmd.Model); err != nil {
-			return nil, err
-		}
+// Sessions.CheckStartModel, M2-12) and returns the JSON of the billing evidence.
+func (s *runLifecycle) startValues(cmd runs.StartRun) ([]byte, error) {
+	if err := s.d.Sessions.CheckStartModel(cmd.Model); err != nil {
+		return nil, err
 	}
 	return evidenceJSON(cmd.BillingEvidence)
 }
@@ -138,9 +136,9 @@ func (s *Service) startValues(cmd runs.StartRun) ([]byte, error) {
 // startCheck verifies the token of a start and returns the verdict of StartVerdict; a token that
 // fails verification is VerdictInvalid. An unknown run gets VerdictInvalid, so authorize answers
 // not_found for it like for an invisible one.
-func (s *Service) startCheck(ctx context.Context, a actor.Actor, cmd runs.StartRun, op domain.StartOp, row RunRow, found bool,
-	v TokenVerifier) (domain.StartCheck, tokenClaims, error) {
-	invalid := domain.StartCheck{Verdict: domain.VerdictInvalid, Next: domain.NextDeny}
+func (s *runLifecycle) startCheck(ctx context.Context, a actor.Actor, cmd runs.StartRun, op token.StartOp, row RunRow, found bool,
+	v TokenVerifier) (token.StartCheck, tokenClaims, error) {
+	invalid := token.StartCheck{Verdict: token.VerdictInvalid, Next: token.NextDeny}
 	if !found {
 		return invalid, tokenClaims{}, nil
 	}
@@ -148,7 +146,7 @@ func (s *Service) startCheck(ctx context.Context, a actor.Actor, cmd runs.StartR
 	if err != nil || !ok {
 		return invalid, tokenClaims{}, err
 	}
-	check := domain.StartVerdict(domain.TokenClaims{JTI: c.jti, ExpiresAt: c.expiresAt}, tokenState(row), op, s.d.Clock.Now(), s.cfg.ClockLeeway)
+	check := token.StartVerdict(token.Claims{JTI: c.jti, ExpiresAt: c.expiresAt}, tokenState(row), op, s.d.Clock.Now(), s.cfg.ClockLeeway)
 	return check, c, nil
 }
 
@@ -157,17 +155,17 @@ type tokenClaims struct {
 	jti       ids.ID
 	expiresAt time.Time
 	toolClass string
-	claims    domain.InvocationClaims
+	claims    token.InvocationClaims
 }
 
 // verifyToken verifies token for the agent a and the run without its expiry (09 4.5, 4.5.1 step 1).
 // ok is false for every failed check (verdict invalid); the error is only a failure of the key
 // store or the instance row.
-func (s *Service) verifyToken(ctx context.Context, a actor.Actor, token string, runID ids.ID, v TokenVerifier) (tokenClaims, bool, error) {
-	if token == "" || a.ID.IsZero() {
+func (s *runLifecycle) verifyToken(ctx context.Context, a actor.Actor, tok string, runID ids.ID, v TokenVerifier) (tokenClaims, bool, error) {
+	if tok == "" || a.ID.IsZero() {
 		return tokenClaims{}, false, nil
 	}
-	c, err := v.Verify(ctx, token, VerifyInvocation{Audience: a.ID, RunID: runID, IgnoreExpiry: true})
+	c, err := v.Verify(ctx, tok, VerifyInvocation{Audience: a.ID, RunID: runID, IgnoreExpiry: true})
 	if fe, ok := errs.As(err); ok && fe.Code == errs.CodeInvocationTokenInvalid {
 		return tokenClaims{}, false, nil
 	}
@@ -182,27 +180,27 @@ func (s *Service) verifyToken(ctx context.Context, a actor.Actor, token string, 
 }
 
 // tokenState is the token columns of row for the verdicts.
-func tokenState(row RunRow) domain.RunTokenState {
-	return domain.RunTokenState{State: row.State, InvocationJTI: row.InvocationJTI, StartedJTI: row.StartedJTI, RenewedFromJTI: row.RenewedFromJTI}
+func tokenState(row RunRow) token.RunTokenState {
+	return token.RunTokenState{State: row.State, InvocationJTI: row.InvocationJTI, StartedJTI: row.StartedJTI, RenewedFromJTI: row.RenewedFromJTI}
 }
 
 // authzVerdict converts a verdict of the domain into the one of authorize.
-func authzVerdict(v domain.TokenVerdict) authorize.TokenVerdict {
+func authzVerdict(v token.Verdict) authorize.TokenVerdict {
 	switch v {
-	case domain.VerdictValid:
+	case token.VerdictValid:
 		return authorize.TokenValid
-	case domain.VerdictExpired:
+	case token.VerdictExpired:
 		return authorize.TokenExpired
-	case domain.VerdictSuperseded:
+	case token.VerdictSuperseded:
 		return authorize.TokenSuperseded
-	case domain.VerdictInvalid:
+	case token.VerdictInvalid:
 		return authorize.TokenInvalid
-	case domain.VerdictZero:
+	case token.VerdictZero:
 	}
 	return authorize.TokenVerdictZero
 }
 
-// agentResource describes a run for an agent-self action (design note 1): the thread as the path
+// agentResource describes a run for an agent-self action: the thread as the path
 // hint and the run's agent as owner, plus the token facts of run.start and run.token.renew.
 func agentResource(row RunRow, facts *authorize.TokenFacts) authorize.Resource {
 	return authorize.Resource{Kind: authorize.ResourceRun, ID: row.ID, ThreadID: row.ThreadID, OwnerID: row.AgentID, Token: facts}
@@ -212,7 +210,7 @@ func agentResource(row RunRow, facts *authorize.TokenFacts) authorize.Resource {
 // that cannot resolve, so it answers the same not_found as an invisible one (02 section 9.2); the
 // answer about the principal comes first (AZ-P4). It returns the decision for the caller to apply
 // when it is an allow or an invariant violation; every other denial is returned as its error.
-func (s *Service) authorizeAgent(ctx context.Context, a actor.Actor, act authorize.Action, row RunRow, found bool, id ids.ID,
+func (s *core) authorizeAgent(ctx context.Context, a actor.Actor, act authorize.Action, row RunRow, found bool, id ids.ID,
 	facts *authorize.TokenFacts) (authorize.Decision, error) {
 	res := agentResource(row, facts)
 	if !found {
@@ -231,15 +229,15 @@ func (s *Service) authorizeAgent(ctx context.Context, a actor.Actor, act authori
 	return d, nil
 }
 
-// refuseStart applies an I3 mismatch of run.start (design note 3 d, BR-06, AG-30): the run fails
+// refuseStart applies an I3 mismatch of run.start (BR-06, AG-30): the run fails
 // with the mismatch as its reason in this unit of work, which commits, and the 409 follows after
 // the commit. Any other invariant violation is returned at once.
-func (s *Service) refuseStart(ctx context.Context, row RunRow, d authorize.Decision) (startResult, error) {
+func (s *runLifecycle) refuseStart(ctx context.Context, row RunRow, d authorize.Decision) (startResult, error) {
 	reason := string(d.Reason)
-	if reason != domain.RunReasonBillingModeMismatch && reason != domain.RunReasonToolClassMismatch {
+	if reason != lifecycle.RunReasonBillingModeMismatch && reason != lifecycle.RunReasonToolClassMismatch {
 		return startResult{}, d.Err()
 	}
-	t, err := s.endRun(ctx, row, domain.StateFailed, reason, domain.SetterServer, TransitionStore{})
+	t, err := s.endRun(ctx, row, lifecycle.StateFailed, reason, lifecycle.SetterServer, TransitionStore{})
 	if err != nil {
 		return startResult{}, err
 	}
@@ -247,7 +245,7 @@ func (s *Service) refuseStart(ctx context.Context, row RunRow, d authorize.Decis
 }
 
 // documentOf returns the run document of row with its steps and the channel of its thread now.
-func (s *Service) documentOf(ctx context.Context, row RunRow) (runs.Run, error) {
+func (s *runLifecycle) documentOf(ctx context.Context, row RunRow) (runs.Run, error) {
 	info, err := s.d.Threads.Info(ctx, row.ThreadID)
 	if err != nil {
 		return runs.Run{}, err
@@ -266,7 +264,7 @@ func (s *Service) documentOf(ctx context.Context, row RunRow) (runs.Run, error) 
 }
 
 // documentByID reads the run id again in the unit of work and returns its document.
-func (s *Service) documentByID(ctx context.Context, id ids.ID) (runs.Run, error) {
+func (s *runLifecycle) documentByID(ctx context.Context, id ids.ID) (runs.Run, error) {
 	row, found, err := s.d.Repo.Run(ctx, id)
 	if err != nil {
 		return runs.Run{}, err

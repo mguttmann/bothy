@@ -2,6 +2,5 @@
 
 package app
 
-// Followups returns the follow-up service of the use cases for the tests; nil without a follow-up
-// repository.
+// Followups returns the follow-up service of the use cases for the tests.
 func (s *Service) Followups() *Followups { return s.fu }

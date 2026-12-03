@@ -17,7 +17,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // places is the fake app.HistoryPlaces over the thread map of the world: the channels of a space
@@ -97,7 +97,7 @@ func historyWorld(t *testing.T) (*world, *places, *chatNames) {
 
 // historyRun puts a run of agent in a new thread of channel in space that ended in state at t0
 // plus i minutes, with metrics and a model, and returns it.
-func (w *world) historyRun(channel, space, agent ids.ID, state domain.State, i int) app.RunRow {
+func (w *world) historyRun(channel, space, agent ids.ID, state lifecycle.State, i int) app.RunRow {
 	th := ids.New()
 	w.threads.mu.Lock()
 	w.threads.infos[th] = chat.ThreadInfo{ID: th, ChannelID: channel, SpaceID: space, ChannelKind: "text", Kind: "thread", State: "open"}
@@ -130,7 +130,7 @@ func TestListHistory_NewestEndFirstAcrossPages(t *testing.T) {
 		if i%2 == 0 {
 			ch = other
 		}
-		r := w.historyRun(ch, w.space, w.lotse, domain.StateCompleted, i)
+		r := w.historyRun(ch, w.space, w.lotse, lifecycle.StateCompleted, i)
 		if ch == w.channel {
 			visible = append(visible, r)
 		}
@@ -176,9 +176,9 @@ func TestListHistory_Filters(t *testing.T) {
 	w, _, _ := historyWorld(t)
 	otherSpace, otherChannel := ids.New(), ids.New()
 	w.authz.scope = append(w.authz.scope, otherChannel)
-	done := w.historyRun(w.channel, w.space, w.lotse, domain.StateCompleted, 1)
-	failed := w.historyRun(w.channel, w.space, w.texter, domain.StateFailed, 2)
-	elsewhere := w.historyRun(otherChannel, otherSpace, w.lotse, domain.StateCancelled, 3)
+	done := w.historyRun(w.channel, w.space, w.lotse, lifecycle.StateCompleted, 1)
+	failed := w.historyRun(w.channel, w.space, w.texter, lifecycle.StateFailed, 2)
+	elsewhere := w.historyRun(otherChannel, otherSpace, w.lotse, lifecycle.StateCancelled, 3)
 	ask := func(q runs.HistoryQuery) []ids.ID {
 		t.Helper()
 		page, err := w.svc.ListHistory(w.asAlex(), q)
@@ -224,8 +224,8 @@ func TestListHistory_Filters(t *testing.T) {
 func TestListHistory_Permissions(t *testing.T) {
 	t.Parallel()
 	w, p, _ := historyWorld(t)
-	keep := w.historyRun(w.channel, w.space, w.lotse, domain.StateCompleted, 1)
-	drop := w.historyRun(w.channel, w.space, w.lotse, domain.StateCompleted, 2)
+	keep := w.historyRun(w.channel, w.space, w.lotse, lifecycle.StateCompleted, 1)
+	drop := w.historyRun(w.channel, w.space, w.lotse, lifecycle.StateCompleted, 2)
 	w.authz.decide = func(act authorize.Action, _ bool, r authorize.Resource) decision {
 		if act == authorize.ActionRunRead && r.ID == drop.ID {
 			return decision{reason: "no_grant"}
@@ -259,8 +259,8 @@ func TestListHistory_Permissions(t *testing.T) {
 	}
 }
 
-// TestListHistory_NoChatSource: without a chat source the entries carry no chat; without the
-// places the list is an internal error, never an unfiltered read.
+// TestListHistory_NoChatSource: a chat source that names no chat leaves the entries without a
+// chat; the places are a required collaborator (TestNew_RefusesEveryMissingCollaborator).
 func TestListHistory_NoChatSource(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -272,17 +272,9 @@ func TestListHistory_NoChatSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.svc = svc
-	w.historyRun(w.channel, w.space, w.lotse, domain.StateCompleted, 1)
+	w.historyRun(w.channel, w.space, w.lotse, lifecycle.StateCompleted, 1)
 	page, err := w.svc.ListHistory(w.asAlex(), runs.HistoryQuery{})
 	if err != nil || len(page.Items) != 1 || page.Items[0].Chat != nil {
 		t.Fatalf("page %+v %v", page, err)
-	}
-	d.History = nil
-	bare, err := app.New(w.config(), d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := bare.ListHistory(w.asAlex(), runs.HistoryQuery{}); errs.KindOf(err) != errs.KindInternal {
-		t.Fatalf("without places %v", err)
 	}
 }

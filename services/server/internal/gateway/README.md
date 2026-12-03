@@ -310,14 +310,14 @@ coalescer `app.Coalescer` (`app/runpatches.go`), which `internal/wire` binds wit
 
 ### Op `run.update`
 
-The handler is `app/runupdate.go` over `Deps.Runs` (the `runs` use case `runs.Runs.Patch`, the
+The handler is `app/runupdate.go` over `Deps.Runs` (the `runs` use case `runs.Lifecycle.Patch`, the
 same as REST `patchRun`):
 
 1. `rl.agent_runtime` keyed by the agent before anything else; exhausted answers
    `error {op: "run.update", code: "rate_limited", detail: "retry_after=<seconds>", ref}`.
 2. The body `GatewayRunUpdate` is decoded strictly (`4002` on a malformed `d`); the values of the
    ops stay raw JSON (D-M2-10-17).
-3. `runs.Runs.Patch` with the actor of the connection authorizes `run.update` (agent-self, denials
+3. `runs.Lifecycle.Patch` with the actor of the connection authorizes `run.update` (agent-self, denials
    audited by authz) and applies the patch.
 
 A success sends no frame (asyncapi defines no reply; the adapter's next base is

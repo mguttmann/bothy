@@ -14,7 +14,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // session writes a current session row of agent in thread as bothy_owner (agents owns the table;
@@ -44,7 +44,7 @@ func TestSetRunSessionAndSessionUsed(t *testing.T) {
 	run := e.insert(t, newRun(w, w.thread, w.robin, time.Now()), true)
 	used, unused := e.session(t, w.thread, w.robin, "sess-1"), e.session(t, w.other, w.robin, "sess-2")
 	e.do(t, func(ctx context.Context) error { return e.repo.SetRunSession(ctx, run.ID, used) })
-	var got domain.State
+	var got lifecycle.State
 	e.do(t, func(ctx context.Context) error {
 		row, found, err := e.repo.Run(ctx, run.ID)
 		if err == nil && (!found || row.AgentSessionID != used || row.Version != run.Version) {
@@ -58,7 +58,7 @@ func TestSetRunSessionAndSessionUsed(t *testing.T) {
 		}
 		return err
 	})
-	if got != domain.StateQueued {
+	if got != lifecycle.StateQueued {
 		t.Fatalf("state %s", got)
 	}
 	e.exec(t, `UPDATE runs SET state = 'running', started_at = now(), version = version + 1 WHERE id = $1`, run.ID.String())
@@ -109,7 +109,7 @@ func TestRunSource_ActiveRun(t *testing.T) {
 		}
 		return err
 	})
-	e.transition(t, app.TransitionWrite{ID: run.ID, From: domain.StateQueued, Version: 1, To: domain.StateRunning, At: time.Now()}, true)
+	e.transition(t, app.TransitionWrite{ID: run.ID, From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning, At: time.Now()}, true)
 	locked := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan error, 1)
@@ -140,7 +140,7 @@ func TestRunSource_ActiveRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	e.transition(t, app.TransitionWrite{ID: run.ID, From: domain.StateRunning, Version: 2, To: domain.StateCompleted, At: time.Now()}, true)
+	e.transition(t, app.TransitionWrite{ID: run.ID, From: lifecycle.StateRunning, Version: 2, To: lifecycle.StateCompleted, At: time.Now()}, true)
 	e.do(t, func(ctx context.Context) error {
 		_, found, err := src.ActiveRun(ctx, w.thread)
 		if err == nil && found {

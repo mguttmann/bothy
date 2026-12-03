@@ -11,7 +11,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
 )
 
 // ownerKindApp is the owner kind of an app's command and the author kind of an app's card.
@@ -24,8 +24,9 @@ type appTarget struct {
 }
 
 // appCommandPlace checks the thread of the request against the channel before authorize (a given
-// thread_id must belong to the channel, else 404) and returns the target of design note 5 b.
-func (s *Service) appCommandPlace(ctx context.Context, channel, thread ids.ID) (appTarget, error) {
+// thread_id must belong to the channel, else 404) and returns the target
+// thread: the given thread, else the main thread of a text channel, else none in a forum (M2-25).
+func (s *cards) appCommandPlace(ctx context.Context, channel, thread ids.ID) (appTarget, error) {
 	ch, err := s.d.Channels.TriggerChannel(ctx, channel)
 	if errs.KindOf(err) == errs.KindNotFound {
 		return appTarget{}, invisible()
@@ -42,15 +43,15 @@ func (s *Service) appCommandPlace(ctx context.Context, channel, thread ids.ID) (
 			return appTarget{}, err
 		}
 	}
-	return appTarget{spaceID: ch.SpaceID, threadID: domain.AppCommandTarget(thread, ch.Kind, ch.MainThreadID)}, nil
+	return appTarget{spaceID: ch.SpaceID, threadID: components.AppCommandTarget(thread, ch.Kind, ch.MainThreadID)}, nil
 }
 
-// invokeAppCommand is the app branch of Invoke (brief M2-25 design note 5) inside its unit of
+// invokeAppCommand is the app branch of Invoke (M2-25) inside its unit of
 // work, which joins the unit of the idempotency stage: the target thread, command.invoke in
 // request mode with the app-owner guard (never agent.invoke, R-AZ-18), the option values, then
 // command.invoked with the app as audience and the job runs.app_dispatch. No run, no token, no
 // trigger state; control is passed through unchanged.
-func (s *Service) invokeAppCommand(ctx context.Context, c agents.Command, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
+func (s *cards) invokeAppCommand(ctx context.Context, c agents.Command, cmd runs.InvokeCommand) (runs.CommandInvocation, error) {
 	tg, err := s.appCommandPlace(ctx, cmd.ChannelID, cmd.ThreadID)
 	if err != nil {
 		return runs.CommandInvocation{}, err
@@ -62,7 +63,7 @@ func (s *Service) invokeAppCommand(ctx context.Context, c agents.Command, cmd ru
 	if !d.Allowed() {
 		return runs.CommandInvocation{}, mapInvocationDenial(d)
 	}
-	values, err := domain.ValidateOptionValues(optionDefs(c), optionValues(cmd.Options))
+	values, err := components.ValidateOptionValues(optionDefs(c), optionValues(cmd.Options))
 	if err != nil {
 		return runs.CommandInvocation{}, err
 	}
@@ -71,7 +72,7 @@ func (s *Service) invokeAppCommand(ctx context.Context, c agents.Command, cmd ru
 		return runs.CommandInvocation{}, err
 	}
 	inv := runs.CommandInvocation{InvocationID: ids.New(), CommandID: c.ID, ChannelID: cmd.ChannelID, ThreadID: tg.threadID}
-	p, err := domain.AppCommandInvokedPayload(domain.AppCommandInvokedInput{
+	p, err := components.AppCommandInvokedPayload(components.AppCommandInvokedInput{
 		InvocationID: inv.InvocationID, CommandID: c.ID, CommandName: c.Name, Control: c.Control, ChannelID: cmd.ChannelID,
 		ThreadID: tg.threadID, InvokedBy: invoker, Options: values,
 	})

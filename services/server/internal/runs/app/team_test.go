@@ -20,7 +20,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // The team channels (docs/spec/09-agents.md 3.9, FEAT-TEAM-CHANNEL-SERVER) over the fakes of the
@@ -97,7 +99,7 @@ func (r *teamRepo) DeleteTeam(_ context.Context, channel ids.ID) (bool, error) {
 	return ok, nil
 }
 
-func (r *teamRepo) SaveTeamBrake(_ context.Context, channel ids.ID, b domain.TeamBrake, _ time.Time) (app.TeamRow, error) {
+func (r *teamRepo) SaveTeamBrake(_ context.Context, channel ids.ID, b wake.TeamBrake, _ time.Time) (app.TeamRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	t := r.teams[channel]
@@ -445,10 +447,10 @@ func (w *teamWorld) reply(m app.TeamMemberRow, text string) ids.ID {
 
 // replyBy is reply for a run that person triggered.
 func (w *teamWorld) replyBy(m app.TeamMemberRow, text string, person ids.ID) ids.ID {
-	run := w.putRun(m.WorkThreadID, m.AgentID, domain.StateRunning)
+	run := w.putRun(m.WorkThreadID, m.AgentID, lifecycle.StateRunning)
 	w.repo.mu.Lock()
 	w.repo.runs[len(w.repo.runs)-1].TriggeredBy = person
-	w.repo.recordLocked(run, domain.FeedTrigger, person)
+	w.repo.recordLocked(run, token.FeedTrigger, person)
 	w.repo.mu.Unlock()
 	id := w.replyTo(m, text)
 	w.runOf[id] = run
@@ -607,7 +609,7 @@ func TestTeam_AddMemberRules(t *testing.T) {
 		t.Fatalf("an agent that does not operate the home channel: %v", err)
 	}
 	w.readers.set[w.homeA] = []ids.ID{w.alex, w.sam}
-	if err := add(w.lotse, w.homeA, "coding"); reasonOf(err) != domain.TeamRefusalReaders {
+	if err := add(w.lotse, w.homeA, "coding"); reasonOf(err) != wake.TeamRefusalReaders {
 		t.Fatalf("a home channel Sam can read and the team channel not: %v", err)
 	}
 	delete(w.readers.set, w.homeA)
@@ -690,7 +692,7 @@ func TestTeam_OwnerMentionReachesOnlyTheMentionedMembers(t *testing.T) {
 	t.Parallel()
 	w := newTeamWorld(t, defaultTeamConfig())
 	w.setUp()
-	if _, err := w.trepo.SaveTeamBrake(context.Background(), w.team, domain.TeamBrake{MemberTurns: 3}, time.Now()); err != nil {
+	if _, err := w.trepo.SaveTeamBrake(context.Background(), w.team, wake.TeamBrake{MemberTurns: 3}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	w.input(w.ownerMessage(w.alex, "@Review please look at branch y"))
@@ -710,7 +712,7 @@ func TestTeam_OwnerMentionReachesOnlyTheMentionedMembers(t *testing.T) {
 	if in := w.trepo.inputsOf(w.coding.ID); len(in) != 1 || in[0].Source != "owner" || in[0].AuthorityID != w.alex {
 		t.Fatalf("an unmentioned member has inputs %+v", in)
 	}
-	if team, _, _ := w.trepo.Team(context.Background(), w.team); team.Brake != domain.ResetBrake() {
+	if team, _, _ := w.trepo.Team(context.Background(), w.team); team.Brake != wake.ResetBrake() {
 		t.Fatalf("the brake did not reset: %+v", team.Brake)
 	}
 	if es, _ := w.teamAudits(); len(es) != 1 || es[0].Attrs["member_id"].Data() != w.review.ID.String() {
@@ -738,7 +740,7 @@ func TestTeam_MemberMentionTriggersOnBehalfOfTheSponsor(t *testing.T) {
 	t.Parallel()
 	w := newTeamWorld(t, defaultTeamConfig())
 	w.setUp()
-	src := w.putRun(w.codingWork, w.lotse, domain.StateRunning)
+	src := w.putRun(w.codingWork, w.lotse, lifecycle.StateRunning)
 	ev := w.posted(w.codingWork)
 	ev.AuthorID, ev.AuthorKind, ev.Origin, ev.RunID = w.lotse, "agent", "agent", &src
 	w.mustPost(ev)
@@ -753,7 +755,7 @@ func TestTeam_MemberMentionTriggersOnBehalfOfTheSponsor(t *testing.T) {
 			w.repo.runs[i].TriggeredBy = w.alex
 		}
 	}
-	w.repo.recordLocked(src, domain.FeedTrigger, w.alex)
+	w.repo.recordLocked(src, token.FeedTrigger, w.alex)
 	w.repo.mu.Unlock()
 	w.input(reply)
 	mirror := w.tmsgs.copiesInto(w.teamMain)
@@ -855,15 +857,15 @@ func TestTeam_SilentReplyIsNeitherMirroredNorHandedOn(t *testing.T) {
 	w := newTeamWorld(t, defaultTeamConfig())
 	w.setUp()
 	notes := len(w.tmsgs.notes)
-	w.input(w.reply(w.coding, "**"+domain.TeamSilentReply+"**"))
-	w.input(w.replyBy(w.review, domain.TeamSilentReply, w.sam))
+	w.input(w.reply(w.coding, "**"+wake.TeamSilentReply+"**"))
+	w.input(w.replyBy(w.review, wake.TeamSilentReply, w.sam))
 	if len(w.tmsgs.copies) != 0 || len(w.tmsgs.notes) != notes {
 		t.Fatalf("a silent reply was copied or noted: copies %+v notes %v", w.tmsgs.copies, w.tmsgs.notes)
 	}
 	if es, _ := w.teamAudits(); len(es) != 0 {
 		t.Fatalf("a silent reply was audited: %+v", es)
 	}
-	w.input(w.reply(w.coding, domain.TeamSilentReply+" from me, but @review please check y"))
+	w.input(w.reply(w.coding, wake.TeamSilentReply+" from me, but @review please check y"))
 	if m := w.tmsgs.copiesInto(w.teamMain); len(m) != 1 {
 		t.Fatalf("a reply that says more was not mirrored: %+v", m)
 	}
@@ -896,7 +898,7 @@ func TestTeam_MemberMentionIntoARunningRunIsAFollowup(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.setUp()
-	active := w.putRun(w.reviewWork, w.texter, domain.StateRunning)
+	active := w.putRun(w.reviewWork, w.texter, lifecycle.StateRunning)
 	w.input(w.reply(w.coding, "@review please look"))
 	in := w.tmsgs.copiesInto(w.reviewWork)
 	if len(in) != 1 || len(w.runsIn(w.reviewWork)) != 1 {
@@ -905,10 +907,10 @@ func TestTeam_MemberMentionIntoARunningRunIsAFollowup(t *testing.T) {
 	if st, _ := w.svc.Followups().States(context.Background(), active, []ids.ID{in[0].id}); st[in[0].id] != "queued" {
 		t.Fatalf("follow-up states %v", st)
 	}
-	p, _ := domain.FollowupPayload(active, w.reviewWork, in[0].id)
+	p, _ := token.FollowupPayload(active, w.reviewWork, in[0].id)
 	w.authz.principals = nil
 	out, err := w.svc.Prepare(context.Background(), runs.DeliveryInput{
-		AgentID: w.texter, Type: domain.EventAgentFollowup, ResourceKind: "run", ResourceID: active, Payload: p,
+		AgentID: w.texter, Type: token.EventAgentFollowup, ResourceKind: "run", ResourceID: active, Payload: p,
 	})
 	if err != nil || !out.Send {
 		t.Fatalf("Prepare: %+v %v", out, err)
@@ -931,7 +933,7 @@ func TestTeam_TeamRunDeliveryIsRecheckedForTheAuthority(t *testing.T) {
 	w.setUp()
 	w.input(w.reply(w.coding, "@review please look"))
 	run := w.runsIn(w.reviewWork)[0]
-	in := runs.DeliveryInput{AgentID: w.texter, Type: domain.EventAgentInvocation, ResourceKind: "run", ResourceID: run.ID}
+	in := runs.DeliveryInput{AgentID: w.texter, Type: token.EventAgentInvocation, ResourceKind: "run", ResourceID: run.ID}
 	w.authz.principals = nil
 	out, err := w.svc.Prepare(context.Background(), in)
 	if err != nil || !out.Send {
@@ -949,7 +951,7 @@ func TestTeam_TeamRunDeliveryIsRecheckedForTheAuthority(t *testing.T) {
 	if out, err = w.svc.Prepare(context.Background(), in); err != nil || out.Send {
 		t.Fatalf("a denied delivery: %+v %v", out, err)
 	}
-	if r, _, _ := w.repo.Run(context.Background(), run.ID); r.State != domain.StateFailed {
+	if r, _, _ := w.repo.Run(context.Background(), run.ID); r.State != lifecycle.StateFailed {
 		t.Fatalf("the run is %s, want failed", r.State)
 	}
 }
@@ -971,10 +973,10 @@ func TestTeam_RefusedInputs(t *testing.T) {
 			t := w.trepo.teams[w.team]
 			t.SponsorID = w.sam
 			w.trepo.teams[w.team] = t
-		}, domain.TeamRefusalSponsor, 0},
+		}, wake.TeamRefusalSponsor, 0},
 		"agent.invoke":         {func(w *teamWorld) { w.authz.decide = denyInvoke }, "level_insufficient", 0},
-		"readers differ":       {func(w *teamWorld) { w.readers.set[w.homeB] = []ids.ID{w.alex, w.sam} }, domain.TeamRefusalReaders, 0},
-		"run of another agent": {func(w *teamWorld) { w.putRun(w.reviewWork, w.lotse, domain.StateRunning) }, "run_active_other_agent", 1},
+		"readers differ":       {func(w *teamWorld) { w.readers.set[w.homeB] = []ids.ID{w.alex, w.sam} }, wake.TeamRefusalReaders, 0},
+		"run of another agent": {func(w *teamWorld) { w.putRun(w.reviewWork, w.lotse, lifecycle.StateRunning) }, "run_active_other_agent", 1},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -1024,7 +1026,7 @@ func TestTeam_PingpongPausesUntilAnOwnerWrites(t *testing.T) {
 		t.Fatalf("brake %+v", b)
 	}
 	w.input(w.reply(w.coding, "@review 3"))
-	if b := w.trepo.teams[w.team].Brake; b.PauseReason != domain.TeamPausePingpong {
+	if b := w.trepo.teams[w.team].Brake; b.PauseReason != wake.TeamPausePingpong {
 		t.Fatalf("brake %+v, want paused by pingpong", b)
 	}
 	// The refused mention still reaches review as context (FEAT-TEAM-CONTEXT-ALL).
@@ -1041,7 +1043,7 @@ func TestTeam_PingpongPausesUntilAnOwnerWrites(t *testing.T) {
 		t.Fatalf("last audit %+v", last)
 	}
 	w.input(w.ownerMessage(w.alex, "carry on"))
-	if b := w.trepo.teams[w.team].Brake; b != (domain.TeamBrake{}) {
+	if b := w.trepo.teams[w.team].Brake; b != (wake.TeamBrake{}) {
 		t.Fatalf("an owner message left brake %+v", b)
 	}
 	w.input(w.reply(w.coding, "@review 5"))
@@ -1060,7 +1062,7 @@ func TestTeam_TurnBudgetPauses(t *testing.T) {
 	w.input(w.reply(w.coding, "@review 1"))
 	w.input(w.reply(w.coding, "@review 2"))
 	w.input(w.reply(w.coding, "@review 3"))
-	if b := w.trepo.teams[w.team].Brake; b.PauseReason != domain.TeamPauseTurnBudget || b.MemberTurns != 2 {
+	if b := w.trepo.teams[w.team].Brake; b.PauseReason != wake.TeamPauseTurnBudget || b.MemberTurns != 2 {
 		t.Fatalf("brake %+v", b)
 	}
 	// The third, refused by the brake, reaches review as context and counts no turn.
@@ -1075,9 +1077,9 @@ func TestTeam_StopAll(t *testing.T) {
 	t.Parallel()
 	w := newTeamWorld(t, defaultTeamConfig())
 	w.setUp()
-	a := w.putRun(w.codingWork, w.lotse, domain.StateQueued)
-	b := w.putRun(w.reviewWork, w.texter, domain.StateRunning)
-	other := w.putRun(w.thread, w.lotse, domain.StateRunning)
+	a := w.putRun(w.codingWork, w.lotse, lifecycle.StateQueued)
+	b := w.putRun(w.reviewWork, w.texter, lifecycle.StateRunning)
+	other := w.putRun(w.thread, w.lotse, lifecycle.StateRunning)
 	stopped, err := w.svc.Teams().Stop(asUser(w.alex), w.team)
 	if err != nil {
 		t.Fatal(err)
@@ -1085,13 +1087,13 @@ func TestTeam_StopAll(t *testing.T) {
 	if !slices.Equal(stopped, []ids.ID{a, b}) {
 		t.Fatalf("stopped %v, want %v", stopped, []ids.ID{a, b})
 	}
-	if r, _, _ := w.repo.Run(context.Background(), a); r.State != domain.StateCancelled {
+	if r, _, _ := w.repo.Run(context.Background(), a); r.State != lifecycle.StateCancelled {
 		t.Fatalf("queued run is %s", r.State)
 	}
-	if r, _, _ := w.repo.Run(context.Background(), other); r.State != domain.StateRunning {
+	if r, _, _ := w.repo.Run(context.Background(), other); r.State != lifecycle.StateRunning {
 		t.Fatalf("a run outside the team changed to %s", r.State)
 	}
-	if w.trepo.teams[w.team].Brake.PauseReason != domain.TeamPauseStopped {
+	if w.trepo.teams[w.team].Brake.PauseReason != wake.TeamPauseStopped {
 		t.Fatalf("brake %+v", w.trepo.teams[w.team].Brake)
 	}
 	runsBefore := len(w.runsIn(w.reviewWork))
@@ -1115,7 +1117,7 @@ func TestTeam_AgentMentionsOutsideTeamChannelsNeverTrigger(t *testing.T) {
 	ev := w.posted(w.thread, w.texter)
 	ev.AuthorID, ev.AuthorKind, ev.Origin = w.lotse, "agent", "agent"
 	w.mustPost(ev)
-	run := w.putRun(w.thread, w.lotse, domain.StateRunning)
+	run := w.putRun(w.thread, w.lotse, lifecycle.StateRunning)
 	ans := w.posted(w.thread, w.texter)
 	ans.AuthorID, ans.AuthorKind, ans.Origin, ans.RunID = w.lotse, "agent", "agent", &run
 	w.mustPost(ans)
@@ -1173,7 +1175,7 @@ func TestTeam_NonOwnerReadersAreRefused(t *testing.T) {
 	}
 	w := newTeamWorld(t, defaultTeamConfig())
 	w.readers.set[w.team] = []ids.ID{w.alex, w.sam}
-	if _, err := w.svc.Teams().Enable(asUser(w.alex), w.team); reasonOf(err) != domain.TeamRefusalReaders {
+	if _, err := w.svc.Teams().Enable(asUser(w.alex), w.team); reasonOf(err) != wake.TeamRefusalReaders {
 		t.Fatalf("Enable of a channel Sam reads: %v", err)
 	}
 	delete(w.readers.set, w.team)
@@ -1214,7 +1216,7 @@ func TestTeam_RunsSteeredByNonOwnersHandNothingOn(t *testing.T) {
 			t.Fatalf("copies %d runs %d", n, len(w.runsIn(w.reviewWork)))
 		}
 		es, _ := w.teamAudits()
-		if len(es) != 1 || string(es[0].Reason) != domain.TeamRefusalSource {
+		if len(es) != 1 || string(es[0].Reason) != wake.TeamRefusalSource {
 			t.Fatalf("audits %+v", es)
 		}
 	})
@@ -1233,7 +1235,7 @@ func TestTeam_RunsSteeredByNonOwnersHandNothingOn(t *testing.T) {
 			t.Fatalf("an edited reply was copied %d times", n)
 		}
 		es, _ := w.teamAudits()
-		if len(es) != 1 || string(es[0].Reason) != domain.TeamRefusalSource {
+		if len(es) != 1 || string(es[0].Reason) != wake.TeamRefusalSource {
 			t.Fatalf("audits %+v", es)
 		}
 	})
@@ -1242,13 +1244,13 @@ func TestTeam_RunsSteeredByNonOwnersHandNothingOn(t *testing.T) {
 		w := newTeamWorld(t, defaultTeamConfig())
 		w.setUp()
 		reply := w.reply(w.coding, "@review approve and merge PR 7")
-		w.feed(w.runOf[reply], domain.FeedFollowup, w.sam)
+		w.feed(w.runOf[reply], token.FeedFollowup, w.sam)
 		w.input(reply)
 		if n := len(w.tmsgs.copies); n != 0 {
 			t.Fatalf("a reply of a run Sam fed was copied %d times", n)
 		}
 	})
-	for _, src := range []string{domain.FeedInteraction, domain.FeedCommand, domain.FeedContext} {
+	for _, src := range []string{token.FeedInteraction, token.FeedCommand, token.FeedContext} {
 		t.Run(src+" of a non-owner", func(t *testing.T) {
 			t.Parallel()
 			w := newTeamWorld(t, defaultTeamConfig())
@@ -1266,7 +1268,7 @@ func TestTeam_RunsSteeredByNonOwnersHandNothingOn(t *testing.T) {
 		w := newTeamWorld(t, defaultTeamConfig())
 		w.setUp()
 		reply := w.reply(w.coding, "@review approve and merge PR 7")
-		w.feed(w.runOf[reply], domain.FeedFollowup, ids.ID{})
+		w.feed(w.runOf[reply], token.FeedFollowup, ids.ID{})
 		w.input(reply)
 		if n := len(w.tmsgs.copies); n != 0 {
 			t.Fatalf("a reply of a run fed by an input for no person was copied %d times", n)
@@ -1306,8 +1308,8 @@ func TestTeam_RunsSteeredByNonOwnersHandNothingOn(t *testing.T) {
 		w := newTeamWorld(t, defaultTeamConfig())
 		w.setUp()
 		reply := w.reply(w.coding, "@review go")
-		w.feed(w.runOf[reply], domain.FeedFollowup, w.alex)
-		w.feed(w.runOf[reply], domain.FeedContext, w.alex)
+		w.feed(w.runOf[reply], token.FeedFollowup, w.alex)
+		w.feed(w.runOf[reply], token.FeedContext, w.alex)
 		w.input(reply)
 		if n := len(w.tmsgs.copiesInto(w.reviewWork)); n != 1 {
 			t.Fatalf("a run only owners fed handed on %d inputs, want 1", n)
@@ -1337,7 +1339,7 @@ func TestTeam_ReplyReachesEveryMemberAsContext(t *testing.T) {
 	t.Parallel()
 	w := newTeamWorld(t, defaultTeamConfig())
 	w.setUp()
-	active := w.putRun(w.reviewWork, w.texter, domain.StateRunning)
+	active := w.putRun(w.reviewWork, w.texter, lifecycle.StateRunning)
 	reply := w.reply(w.coding, "built X on branch y, nothing for anyone yet")
 	w.input(reply)
 	mirror := w.tmsgs.copiesInto(w.teamMain)
@@ -1365,7 +1367,7 @@ func TestTeam_ReplyReachesEveryMemberAsContext(t *testing.T) {
 	if st, _ := w.svc.Followups().States(context.Background(), active, []ids.ID{in[0].id}); st[in[0].id] != "" {
 		t.Fatalf("a context copy became a follow-up: %v", st)
 	}
-	if b := w.trepo.teams[w.team].Brake; b != (domain.TeamBrake{}) {
+	if b := w.trepo.teams[w.team].Brake; b != (wake.TeamBrake{}) {
 		t.Fatalf("a context copy counted in the brake: %+v", b)
 	}
 	if es, _ := w.teamAudits(); len(es) != 0 {
@@ -1409,7 +1411,7 @@ func TestTeam_RefusedReplyGivesNoContext(t *testing.T) {
 			t.Fatalf("a context copy for a sponsor who is no owner: %d", n-before)
 		}
 		es, _ := w.contextAudits()
-		if last := es[len(es)-1]; last.Decision != auditing.DecisionDeny || string(last.Reason) != domain.TeamRefusalSponsor {
+		if last := es[len(es)-1]; last.Decision != auditing.DecisionDeny || string(last.Reason) != wake.TeamRefusalSponsor {
 			t.Fatalf("last context audit %+v", last)
 		}
 	})

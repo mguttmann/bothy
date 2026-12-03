@@ -12,7 +12,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // open calls Open in a unit of work for thread.
@@ -69,28 +69,28 @@ func TestOpen_AtMostOneActivePerThread(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM messages WHERE kind = 'run' AND thread_id = $1`, th.String()); n != 1 {
 		t.Fatalf("%d anchors", n)
 	}
-	w.mustTransition(runs[0].ID, domain.StateQueued, domain.StateCancelled, 1, "user_cancelled", domain.SetterServer)
+	w.mustTransition(runs[0].ID, lifecycle.StateQueued, lifecycle.StateCancelled, 1, "user_cancelled", lifecycle.SetterServer)
 	if err := w.open(th); err != nil {
 		t.Fatalf("Open after the end: %v", err)
 	}
 }
 
 // runIn returns a run of the world brought into state s through allowed transitions.
-func (w *world) runIn(s domain.State) runRow {
+func (w *world) runIn(s lifecycle.State) runRow {
 	w.t.Helper()
 	r, _ := w.openRun()
-	path := map[domain.State][]domain.State{
-		domain.StateQueued:       nil,
-		domain.StateRunning:      {domain.StateRunning},
-		domain.StateWaitingInput: {domain.StateRunning, domain.StateWaitingInput},
-		domain.StateCompleted:    {domain.StateRunning, domain.StateCompleted},
-		domain.StateFailed:       {domain.StateFailed},
-		domain.StateCancelled:    {domain.StateCancelled},
+	path := map[lifecycle.State][]lifecycle.State{
+		lifecycle.StateQueued:       nil,
+		lifecycle.StateRunning:      {lifecycle.StateRunning},
+		lifecycle.StateWaitingInput: {lifecycle.StateRunning, lifecycle.StateWaitingInput},
+		lifecycle.StateCompleted:    {lifecycle.StateRunning, lifecycle.StateCompleted},
+		lifecycle.StateFailed:       {lifecycle.StateFailed},
+		lifecycle.StateCancelled:    {lifecycle.StateCancelled},
 	}[s]
-	from := domain.StateQueued
+	from := lifecycle.StateQueued
 	for i, to := range path {
-		reason := map[domain.State]string{domain.StateFailed: "stale", domain.StateCancelled: "user_cancelled"}[to]
-		w.mustTransition(r.ID, from, to, int64(i+1), reason, domain.SetterServer)
+		reason := map[lifecycle.State]string{lifecycle.StateFailed: "stale", lifecycle.StateCancelled: "user_cancelled"}[to]
+		w.mustTransition(r.ID, from, to, int64(i+1), reason, lifecycle.SetterServer)
 		from = to
 	}
 	r.State, r.Version = string(s), int64(len(path)+1)
@@ -102,15 +102,15 @@ func (w *world) runIn(s domain.State) runRow {
 func TestTransition_EveryDisallowedPairRejected(t *testing.T) {
 	t.Parallel()
 	w := runsWorld(t)
-	for _, from := range domain.States() {
+	for _, from := range lifecycle.States() {
 		r := w.runIn(from)
-		for _, to := range domain.States() {
-			if domain.CanTransition(from, to) {
+		for _, to := range lifecycle.States() {
+			if lifecycle.CanTransition(from, to) {
 				continue
 			}
 			events := w.eventCount()
-			reason := map[domain.State]string{domain.StateFailed: "stale", domain.StateCancelled: "user_cancelled"}[to]
-			err := w.transition(app.TransitionCmd{RunID: ids.MustParse(r.ID), From: from, Version: r.Version, To: to, Reason: reason, SetBy: domain.SetterServer})
+			reason := map[lifecycle.State]string{lifecycle.StateFailed: "stale", lifecycle.StateCancelled: "user_cancelled"}[to]
+			err := w.transition(app.TransitionCmd{RunID: ids.MustParse(r.ID), From: from, Version: r.Version, To: to, Reason: reason, SetBy: lifecycle.SetterServer})
 			if e, ok := errs.As(err); !ok || e.Code != errs.CodeInvalidStateTransition {
 				t.Fatalf("%s -> %s: %v", from, to, err)
 			}
@@ -138,8 +138,8 @@ func TestTransition_RaceOfTwoStartsOneWins(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			results[i] = w.transition(app.TransitionCmd{RunID: ids.MustParse(r.ID), From: domain.StateQueued, Version: 1, To: domain.StateRunning,
-				SetBy: domain.SetterServer})
+			results[i] = w.transition(app.TransitionCmd{RunID: ids.MustParse(r.ID), From: lifecycle.StateQueued, Version: 1, To: lifecycle.StateRunning,
+				SetBy: lifecycle.SetterServer})
 		}()
 	}
 	close(start)
@@ -177,25 +177,25 @@ func TestTransition_TriggerStatePerEndState(t *testing.T) {
 	t.Parallel()
 	w := runsWorld(t)
 	for _, c := range []struct {
-		to             domain.State
+		to             lifecycle.State
 		reason, st, re string
 	}{
-		{domain.StateCompleted, "", "done", ""},
-		{domain.StateFailed, "stale", "failed", "stale"},
-		{domain.StateCancelled, "user_cancelled", "cancelled", "user_cancelled"},
+		{lifecycle.StateCompleted, "", "done", ""},
+		{lifecycle.StateFailed, "stale", "failed", "stale"},
+		{lifecycle.StateCancelled, "user_cancelled", "cancelled", "user_cancelled"},
 	} {
 		r, msg := w.openRun()
-		w.mustTransition(r.ID, domain.StateQueued, domain.StateRunning, 1, "", domain.SetterServer)
+		w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateRunning, 1, "", lifecycle.SetterServer)
 		_, _, v := w.triggerOf(msg)
 		before := w.maxSeq()
-		w.mustTransition(r.ID, domain.StateRunning, domain.StateWaitingInput, 2, "", domain.SetterServer)
+		w.mustTransition(r.ID, lifecycle.StateRunning, lifecycle.StateWaitingInput, 2, "", lifecycle.SetterServer)
 		if _, _, v2 := w.triggerOf(msg); v2 != v || len(w.eventsAfter(before)) != 1 {
 			t.Fatalf("waiting_input changed the message: version %d -> %d, events %v", v, v2, types(w.eventsAfter(before)))
 		}
-		w.mustTransition(r.ID, domain.StateWaitingInput, domain.StateRunning, 3, "", domain.SetterServer)
+		w.mustTransition(r.ID, lifecycle.StateWaitingInput, lifecycle.StateRunning, 3, "", lifecycle.SetterServer)
 		_, _, v = w.triggerOf(msg)
 		before = w.maxSeq()
-		w.mustTransition(r.ID, domain.StateRunning, c.to, 4, c.reason, domain.SetterServer)
+		w.mustTransition(r.ID, lifecycle.StateRunning, c.to, 4, c.reason, lifecycle.SetterServer)
 		st, re, v2 := w.triggerOf(msg)
 		if st != c.st || re != c.re || v2 != v+1 {
 			t.Fatalf("%s: trigger %s %s version %d -> %d", c.to, st, re, v, v2)
@@ -218,7 +218,7 @@ func TestTransition_UnknownAdapterReasonBecomesAdapterError(t *testing.T) {
 		{"stale", "adapter_error", "stale"},
 	} {
 		r, _ := w.openRun()
-		w.mustTransition(r.ID, domain.StateQueued, domain.StateFailed, 1, c.in, domain.SetterAdapter)
+		w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateFailed, 1, c.in, lifecycle.SetterAdapter)
 		if got := w.runsWhere(`id = $1`, r.ID)[0]; got.Reason != c.stored {
 			t.Fatalf("%s: stored %s", c.in, got.Reason)
 		}
@@ -247,21 +247,21 @@ func TestTransition_EndStateTimes(t *testing.T) {
 			Scan(&started, &finished, &duration))
 		return started, finished, duration
 	}
-	never := w.runIn(domain.StateCancelled)
+	never := w.runIn(lifecycle.StateCancelled)
 	if s, f, d := times(never.ID); s.Unix() != 0 || f.Unix() == 0 || d != nil {
 		t.Fatalf("never started: %v %v %v", s, f, d)
 	}
 	r, _ := w.openRun()
-	w.mustTransition(r.ID, domain.StateQueued, domain.StateRunning, 1, "", domain.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateQueued, lifecycle.StateRunning, 1, "", lifecycle.SetterServer)
 	first, _, _ := times(r.ID)
 	w.clk.Advance(2 * time.Second)
-	w.mustTransition(r.ID, domain.StateRunning, domain.StateWaitingInput, 2, "", domain.SetterServer)
-	w.mustTransition(r.ID, domain.StateWaitingInput, domain.StateRunning, 3, "", domain.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateRunning, lifecycle.StateWaitingInput, 2, "", lifecycle.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateWaitingInput, lifecycle.StateRunning, 3, "", lifecycle.SetterServer)
 	if again, _, _ := times(r.ID); !again.Equal(first) {
 		t.Fatalf("started_at moved %v -> %v", first, again)
 	}
 	w.clk.Advance(time.Second)
-	w.mustTransition(r.ID, domain.StateRunning, domain.StateCompleted, 4, "", domain.SetterServer)
+	w.mustTransition(r.ID, lifecycle.StateRunning, lifecycle.StateCompleted, 4, "", lifecycle.SetterServer)
 	s, f, d := times(r.ID)
 	if f.IsZero() || d == nil || *d != f.Sub(s).Milliseconds() || *d != 3000 {
 		t.Fatalf("completed: %v %v %v", s, f, d)

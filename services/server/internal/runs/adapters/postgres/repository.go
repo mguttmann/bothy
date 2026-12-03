@@ -3,15 +3,16 @@
 // Package postgres is the PostgreSQL adapter of the runs module (M2-05): the sqlc queries of the
 // tables of runs (runs, run_steps, run_followups, message_components, interactions, run_wakes,
 // run_autonomy, the team tables, run_feeders and run_answers) in queries/, the generated code in
-// sqlcgen/ and Repository, which implements app.Repository and the other store ports of app over
-// them (docs/spec/03-data-model.md section 4.8). Only this package runs
-// SQL on them (03 principle 12). The tables have no channel_id; every read follows the visibility
-// rule of docs/DECISIONS.md D-M2-05-9, which tools/lint/sql_visibility.yaml records per query.
+// sqlcgen/ and one store type per store port of app over them: Runs, Bindings, Followups,
+// Components, Contexts, Stats, Wakes and Teams (docs/spec/03-data-model.md section 4.8). Only this
+// package runs SQL on them (03 principle 12). The tables have no channel_id; every read follows the
+// visibility rule of docs/DECISIONS.md D-M2-05-9, which tools/lint/sql_visibility.yaml records per
+// query.
 //
 // Example:
 //
-//	repo := postgres.NewRepository(pool)
-//	row, inserted, err := repo.InsertRun(ctx, app.NewRun{...}) // inside a unit of work
+//	runs := postgres.NewRuns(pool)
+//	row, inserted, err := runs.InsertRun(ctx, app.NewRun{...}) // inside a unit of work
 package postgres
 
 import (
@@ -29,33 +30,45 @@ import (
 	runsport "github.com/OWNER/bothy/services/server/internal/runs"
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
-// Repository implements app.Repository with the generated queries of sqlcgen. Reads join the
-// ambient transaction of ctx or use the pool; writes need the ambient transaction. It is safe for
-// concurrent use.
-type Repository struct {
+// store is what every store type of this package shares: the pool and the choice between the
+// ambient transaction and the pool. Reads join the ambient transaction of ctx or use the pool;
+// writes need the ambient transaction.
+type store struct {
 	pool *pg.Pool
 }
 
-// Compile-time check: Repository is the outgoing port of the run rows.
-var _ app.Repository = (*Repository)(nil)
+// Runs implements app.Repository: the rows of runs, run_steps, run_feeders and run_answers. It is
+// safe for concurrent use.
+type Runs struct{ store }
 
-// Compile-time check: Repository is the binding read of the acting-for resolution (M2-14).
-var _ app.RunBindings = (*Repository)(nil)
+// NewRuns returns the run store over pool, a pool of bothy_app.
+func NewRuns(pool *pg.Pool) *Runs { return &Runs{store{pool: pool}} }
 
-// NewRepository returns the repository over pool, a pool of bothy_app.
-func NewRepository(pool *pg.Pool) *Repository { return &Repository{pool: pool} }
+// Compile-time check: Runs is the outgoing port of the run rows.
+var _ app.Repository = (*Runs)(nil)
+
+// Bindings implements app.RunBindings, the binding read of the acting-for resolution (M2-14). It
+// is safe for concurrent use.
+type Bindings struct{ store }
+
+// NewBindings returns the binding read over pool, a pool of bothy_app.
+func NewBindings(pool *pg.Pool) *Bindings { return &Bindings{store{pool: pool}} }
+
+// Compile-time check: Bindings is the binding read of the acting-for resolution.
+var _ app.RunBindings = (*Bindings)(nil)
 
 // read returns the queries for a read: the ambient transaction of ctx or the pool.
-func (r *Repository) read(ctx context.Context) *sqlcgen.Queries {
+func (r *store) read(ctx context.Context) *sqlcgen.Queries {
 	return sqlcgen.New(pg.Querier(ctx, r.pool))
 }
 
 // write returns the queries for a write: only the ambient transaction of ctx, because every write
 // of a run belongs to the unit of work that appends its events.
-func (r *Repository) write(ctx context.Context) (*sqlcgen.Queries, error) {
+func (r *store) write(ctx context.Context) (*sqlcgen.Queries, error) {
 	tx, err := pg.Tx(ctx)
 	if err != nil {
 		return nil, err
@@ -66,7 +79,7 @@ func (r *Repository) write(ctx context.Context) (*sqlcgen.Queries, error) {
 // InsertRun implements app.Repository. The run starts in queued with version 1 and queued_at =
 // r.QueuedAt; no returned row means the thread has an active run (the ON CONFLICT of
 // runs_thread_active_key), which gives inserted false and no error.
-func (r *Repository) InsertRun(ctx context.Context, n app.NewRun) (app.RunRow, bool, error) {
+func (r *Runs) InsertRun(ctx context.Context, n app.NewRun) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err
@@ -83,34 +96,34 @@ func (r *Repository) InsertRun(ctx context.Context, n app.NewRun) (app.RunRow, b
 }
 
 // Run implements app.Repository.
-func (r *Repository) Run(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
+func (r *Runs) Run(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
 	row, err := r.read(ctx).GetRun(ctx, pg.UUID(id))
 	return one(row, err, "reading a run")
 }
 
-// RunBinding implements app.RunBindings (M2-14 Design note 3c and 3g): the binding columns of
+// RunBinding implements app.RunBindings (M2-14): the binding columns of
 // the run id, read on the pool and never in the ambient transaction, because the authentication
 // of a request runs before its unit of work and takes no lock. found is false for an unknown id.
-func (r *Repository) RunBinding(ctx context.Context, id ids.ID) (domain.RunBinding, bool, error) {
+func (r *Bindings) RunBinding(ctx context.Context, id ids.ID) (token.RunBinding, bool, error) {
 	row, err := sqlcgen.New(r.pool).GetRunBinding(ctx, pg.UUID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.RunBinding{}, false, nil
+		return token.RunBinding{}, false, nil
 	}
 	if err != nil {
-		return domain.RunBinding{}, false, mapError(err, "reading the binding of a run")
+		return token.RunBinding{}, false, mapError(err, "reading the binding of a run")
 	}
-	return domain.RunBinding{ID: pg.IDOf(row.ID), AgentID: pg.IDOf(row.AgentID), TriggeredBy: pg.IDOf(row.TriggeredBy),
+	return token.RunBinding{ID: pg.IDOf(row.ID), AgentID: pg.IDOf(row.AgentID), TriggeredBy: pg.IDOf(row.TriggeredBy),
 		ThreadID: pg.IDOf(row.ThreadID), State: row.State}, true, nil
 }
 
 // ActiveRunOfThread implements app.Repository.
-func (r *Repository) ActiveRunOfThread(ctx context.Context, threadID ids.ID) (app.RunRow, bool, error) {
+func (r *Runs) ActiveRunOfThread(ctx context.Context, threadID ids.ID) (app.RunRow, bool, error) {
 	row, err := r.read(ctx).ActiveRunOfThread(ctx, pg.UUID(threadID))
 	return one(row, err, "reading the active run of a thread")
 }
 
 // CompletedRunOfAgent implements app.Repository: whether the agent completed a run in the thread.
-func (r *Repository) CompletedRunOfAgent(ctx context.Context, threadID, agentID ids.ID) (bool, error) {
+func (r *Runs) CompletedRunOfAgent(ctx context.Context, threadID, agentID ids.ID) (bool, error) {
 	ok, err := r.read(ctx).CompletedRunOfAgent(ctx, sqlcgen.CompletedRunOfAgentParams{ThreadID: pg.UUID(threadID), AgentID: pg.UUID(agentID)})
 	if err != nil {
 		return false, mapError(err, "reading the completed runs of an agent in a thread")
@@ -120,7 +133,7 @@ func (r *Repository) CompletedRunOfAgent(ctx context.Context, threadID, agentID 
 
 // TransitionRun implements app.Repository: the compare-and-swap on state and version. No row
 // with the id, w.From and w.Version gives changed false and no error; the row is then unchanged.
-func (r *Repository) TransitionRun(ctx context.Context, w app.TransitionWrite) (app.RunRow, bool, error) {
+func (r *Runs) TransitionRun(ctx context.Context, w app.TransitionWrite) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err
@@ -142,7 +155,7 @@ func (r *Repository) TransitionRun(ctx context.Context, w app.TransitionWrite) (
 
 // LockRun implements app.Repository: the row of id with its row lock for the rest of the unit of
 // work (SELECT ... FOR UPDATE). Errors: internal outside a unit of work.
-func (r *Repository) LockRun(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
+func (r *Runs) LockRun(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err
@@ -154,24 +167,24 @@ func (r *Repository) LockRun(ctx context.Context, id ids.ID) (app.RunRow, bool, 
 // LockRunForAnswer implements app.Repository (M2-19): thread, agent and state of the run id with
 // a shared row lock (FOR SHARE) for the rest of the unit of work. Errors: internal outside a unit
 // of work.
-func (r *Repository) LockRunForAnswer(ctx context.Context, id ids.ID) (domain.AnswerRun, bool, error) {
+func (r *Runs) LockRunForAnswer(ctx context.Context, id ids.ID) (lifecycle.AnswerRun, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
-		return domain.AnswerRun{}, false, err
+		return lifecycle.AnswerRun{}, false, err
 	}
 	row, err := q.LockRunForAnswer(ctx, pg.UUID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.AnswerRun{}, false, nil
+		return lifecycle.AnswerRun{}, false, nil
 	}
 	if err != nil {
-		return domain.AnswerRun{}, false, mapError(err, "locking a run for an answer")
+		return lifecycle.AnswerRun{}, false, mapError(err, "locking a run for an answer")
 	}
-	return domain.AnswerRun{ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), State: domain.State(row.State)}, true, nil
+	return lifecycle.AnswerRun{ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), State: lifecycle.State(row.State)}, true, nil
 }
 
 // RecordDelivery implements app.Repository: the columns of an allowed delivery and version + 1.
 // Errors: not_found for an unknown run, internal outside a unit of work.
-func (r *Repository) RecordDelivery(ctx context.Context, w app.DeliveryWrite) (app.RunRow, error) {
+func (r *Runs) RecordDelivery(ctx context.Context, w app.DeliveryWrite) (app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, err
@@ -188,7 +201,7 @@ func (r *Repository) RecordDelivery(ctx context.Context, w app.DeliveryWrite) (a
 }
 
 // LockActiveRunsByStarter implements app.Repository. Errors: internal outside a unit of work.
-func (r *Repository) LockActiveRunsByStarter(ctx context.Context, principalIDs []ids.ID) ([]app.RunRow, error) {
+func (r *Runs) LockActiveRunsByStarter(ctx context.Context, principalIDs []ids.ID) ([]app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -199,7 +212,7 @@ func (r *Repository) LockActiveRunsByStarter(ctx context.Context, principalIDs [
 }
 
 // LockActiveRunsByThreads implements app.Repository. Errors: internal outside a unit of work.
-func (r *Repository) LockActiveRunsByThreads(ctx context.Context, threadIDs []ids.ID) ([]app.RunRow, error) {
+func (r *Runs) LockActiveRunsByThreads(ctx context.Context, threadIDs []ids.ID) ([]app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -211,7 +224,7 @@ func (r *Repository) LockActiveRunsByThreads(ctx context.Context, threadIDs []id
 
 // LockQueuedRunsOfAgent implements app.Repository: the queued runs of the agent, locked in
 // ascending id (09 5.2.1). Errors: internal outside a unit of work.
-func (r *Repository) LockQueuedRunsOfAgent(ctx context.Context, agentID ids.ID) ([]app.RunRow, error) {
+func (r *Runs) LockQueuedRunsOfAgent(ctx context.Context, agentID ids.ID) ([]app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -223,7 +236,7 @@ func (r *Repository) LockQueuedRunsOfAgent(ctx context.Context, agentID ids.ID) 
 // SetQueuedReason implements app.Repository: the wait reason of a queued run ("" stores NULL)
 // with one version step; found is false when the run is no longer queued (09 5.2.1). Errors:
 // internal outside a unit of work.
-func (r *Repository) SetQueuedReason(ctx context.Context, id ids.ID, reason string) (app.RunRow, bool, error) {
+func (r *Runs) SetQueuedReason(ctx context.Context, id ids.ID, reason string) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err
@@ -233,7 +246,7 @@ func (r *Repository) SetQueuedReason(ctx context.Context, id ids.ID, reason stri
 }
 
 // LockActiveRunsByAgent implements app.Repository. Errors: internal outside a unit of work.
-func (r *Repository) LockActiveRunsByAgent(ctx context.Context, agentID ids.ID) ([]app.RunRow, error) {
+func (r *Runs) LockActiveRunsByAgent(ctx context.Context, agentID ids.ID) ([]app.RunRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -243,7 +256,7 @@ func (r *Repository) LockActiveRunsByAgent(ctx context.Context, agentID ids.ID) 
 }
 
 // OrphanCandidates implements app.Repository.
-func (r *Repository) OrphanCandidates(ctx context.Context, afterID ids.ID, limit int) ([]app.StallCandidate, error) {
+func (r *Runs) OrphanCandidates(ctx context.Context, afterID ids.ID, limit int) ([]app.StallCandidate, error) {
 	n, err := rowLimit(limit)
 	if err != nil {
 		return nil, err
@@ -256,7 +269,7 @@ func (r *Repository) OrphanCandidates(ctx context.Context, afterID ids.ID, limit
 	for i, row := range rows {
 		out[i] = app.StallCandidate{
 			ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), TriggeredBy: pg.IDOf(row.TriggeredBy),
-			State: domain.State(row.State), Version: row.Version, QueuedAt: pg.TimeOf(row.QueuedAt), StartedAt: pg.TimeOf(row.StartedAt),
+			State: lifecycle.State(row.State), Version: row.Version, QueuedAt: pg.TimeOf(row.QueuedAt), StartedAt: pg.TimeOf(row.StartedAt),
 			StallWarnedAt: pg.TimeOf(row.StallWarnedAt), LastProgressAt: pg.TimeOf(row.LastProgressAt),
 			CancelRequestedAt: pg.TimeOf(row.CancelRequestedAt),
 		}
@@ -265,7 +278,7 @@ func (r *Repository) OrphanCandidates(ctx context.Context, afterID ids.ID, limit
 }
 
 // OverdueQueuedRuns implements app.Repository.
-func (r *Repository) OverdueQueuedRuns(ctx context.Context, q app.OverdueQueued) ([]ids.ID, error) {
+func (r *Runs) OverdueQueuedRuns(ctx context.Context, q app.OverdueQueued) ([]ids.ID, error) {
 	n, err := rowLimit(q.Limit)
 	if err != nil {
 		return nil, err
@@ -290,7 +303,7 @@ func idList(rows []pgtype.UUID, err error, what string) ([]ids.ID, error) {
 
 // RequestCancel implements app.Repository with the query RequestRunCancel. Errors: internal
 // outside a unit of work.
-func (r *Repository) RequestCancel(ctx context.Context, id ids.ID, at time.Time, reason string) (app.RunRow, bool, error) {
+func (r *Runs) RequestCancel(ctx context.Context, id ids.ID, at time.Time, reason string) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err
@@ -301,7 +314,7 @@ func (r *Repository) RequestCancel(ctx context.Context, id ids.ID, at time.Time,
 
 // MarkRunStalled implements app.Repository with the compare-and-swap of the query MarkRunStalled.
 // Errors: internal outside a unit of work.
-func (r *Repository) MarkRunStalled(ctx context.Context, m app.StallMark) (app.RunRow, bool, error) {
+func (r *Runs) MarkRunStalled(ctx context.Context, m app.StallMark) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err
@@ -314,7 +327,7 @@ func (r *Repository) MarkRunStalled(ctx context.Context, m app.StallMark) (app.R
 
 // SetRunSession implements app.Repository: runs.agent_session_id only. Errors: not_found for an
 // unknown run, internal outside a unit of work.
-func (r *Repository) SetRunSession(ctx context.Context, runID, sessionID ids.ID) error {
+func (r *Runs) SetRunSession(ctx context.Context, runID, sessionID ids.ID) error {
 	q, err := r.write(ctx)
 	if err != nil {
 		return err
@@ -331,7 +344,7 @@ func (r *Repository) SetRunSession(ctx context.Context, runID, sessionID ids.ID)
 
 // SetCostTotal implements app.Repository: the reconciled cost columns of one run, version + 1
 // only when a value differs. Errors: internal outside a unit of work.
-func (r *Repository) SetCostTotal(ctx context.Context, t billing.RunCostTotal) (bool, error) {
+func (r *Runs) SetCostTotal(ctx context.Context, t billing.RunCostTotal) (bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return false, err
@@ -345,7 +358,7 @@ func (r *Repository) SetCostTotal(ctx context.Context, t billing.RunCostTotal) (
 }
 
 // SessionUsed implements app.Repository.
-func (r *Repository) SessionUsed(ctx context.Context, threadID, sessionID ids.ID) (bool, error) {
+func (r *Runs) SessionUsed(ctx context.Context, threadID, sessionID ids.ID) (bool, error) {
 	used, err := r.read(ctx).SessionUsed(ctx, sqlcgen.SessionUsedParams{ThreadID: pg.UUID(threadID), SessionID: pg.UUID(sessionID)})
 	if err != nil {
 		return false, mapError(err, "reading whether a run used a session")
@@ -355,7 +368,7 @@ func (r *Repository) SessionUsed(ctx context.Context, threadID, sessionID ids.ID
 
 // AppendStep implements app.Repository. A nil or empty Detail stores "{}"; StartedAt is the time of
 // the use case's clock.
-func (r *Repository) AppendStep(ctx context.Context, s app.StepRow) (app.StepRow, error) {
+func (r *Runs) AppendStep(ctx context.Context, s app.StepRow) (app.StepRow, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.StepRow{}, err
@@ -376,7 +389,7 @@ func (r *Repository) AppendStep(ctx context.Context, s app.StepRow) (app.StepRow
 }
 
 // StepCounts implements app.Repository in one statement; an empty runIDs reads nothing.
-func (r *Repository) StepCounts(ctx context.Context, runIDs []ids.ID) (map[ids.ID]int, error) {
+func (r *Runs) StepCounts(ctx context.Context, runIDs []ids.ID) (map[ids.ID]int, error) {
 	out := make(map[ids.ID]int, len(runIDs))
 	if len(runIDs) == 0 {
 		return out, nil
@@ -393,7 +406,7 @@ func (r *Repository) StepCounts(ctx context.Context, runIDs []ids.ID) (map[ids.I
 }
 
 // LiveFacts implements app.Repository: one statement for the whole batch (M6-15).
-func (r *Repository) LiveFacts(ctx context.Context, runIDs []ids.ID) (map[ids.ID]app.LiveFacts, error) {
+func (r *Runs) LiveFacts(ctx context.Context, runIDs []ids.ID) (map[ids.ID]app.LiveFacts, error) {
 	out := make(map[ids.ID]app.LiveFacts, len(runIDs))
 	if len(runIDs) == 0 {
 		return out, nil
@@ -411,7 +424,7 @@ func (r *Repository) LiveFacts(ctx context.Context, runIDs []ids.ID) (map[ids.ID
 
 // LiveSteps implements app.Repository: one statement for the whole batch
 // (docs/design/topology-agent-tree.md 3).
-func (r *Repository) LiveSteps(ctx context.Context, runIDs []ids.ID) (map[ids.ID][]runsport.LiveStep, error) {
+func (r *Runs) LiveSteps(ctx context.Context, runIDs []ids.ID) (map[ids.ID][]runsport.LiveStep, error) {
 	out := make(map[ids.ID][]runsport.LiveStep, len(runIDs))
 	if len(runIDs) == 0 {
 		return out, nil
@@ -430,7 +443,7 @@ func (r *Repository) LiveSteps(ctx context.Context, runIDs []ids.ID) (map[ids.ID
 }
 
 // Steps implements app.Repository.
-func (r *Repository) Steps(ctx context.Context, s app.StepsRead) ([]app.StepRow, error) {
+func (r *Runs) Steps(ctx context.Context, s app.StepsRead) ([]app.StepRow, error) {
 	limit, err := rowLimit(s.Limit)
 	if err != nil {
 		return nil, err
@@ -442,13 +455,13 @@ func (r *Repository) Steps(ctx context.Context, s app.StepsRead) ([]app.StepRow,
 }
 
 // AllSteps implements app.Repository.
-func (r *Repository) AllSteps(ctx context.Context, runID ids.ID) ([]app.StepRow, error) {
+func (r *Runs) AllSteps(ctx context.Context, runID ids.ID) ([]app.StepRow, error) {
 	rows, err := r.read(ctx).AllSteps(ctx, pg.UUID(runID))
 	return steps(rows, err, "reading all run steps")
 }
 
 // ThreadRuns implements app.Repository.
-func (r *Repository) ThreadRuns(ctx context.Context, t app.ThreadRunsRead) ([]app.RunRow, error) {
+func (r *Runs) ThreadRuns(ctx context.Context, t app.ThreadRunsRead) ([]app.RunRow, error) {
 	limit, err := rowLimit(t.Limit)
 	if err != nil {
 		return nil, err
@@ -461,7 +474,7 @@ func (r *Repository) ThreadRuns(ctx context.Context, t app.ThreadRunsRead) ([]ap
 }
 
 // ActiveRuns implements app.Repository.
-func (r *Repository) ActiveRuns(ctx context.Context, a app.ActiveRunsRead) ([]app.RunRow, error) {
+func (r *Runs) ActiveRuns(ctx context.Context, a app.ActiveRunsRead) ([]app.RunRow, error) {
 	limit, err := rowLimit(a.Limit)
 	if err != nil {
 		return nil, err
@@ -474,7 +487,7 @@ func (r *Repository) ActiveRuns(ctx context.Context, a app.ActiveRunsRead) ([]ap
 }
 
 // HistoryRuns implements app.Repository.
-func (r *Repository) HistoryRuns(ctx context.Context, q app.HistoryRead) ([]app.RunRow, error) {
+func (r *Runs) HistoryRuns(ctx context.Context, q app.HistoryRead) ([]app.RunRow, error) {
 	limit, err := rowLimit(q.Limit)
 	if err != nil {
 		return nil, err
@@ -495,20 +508,20 @@ func (r *Repository) HistoryRuns(ctx context.Context, q app.HistoryRead) ([]app.
 }
 
 // ActiveCounts implements app.Repository.
-func (r *Repository) ActiveCounts(ctx context.Context) ([]app.ActiveCount, error) {
+func (r *Runs) ActiveCounts(ctx context.Context) ([]app.ActiveCount, error) {
 	rows, err := r.read(ctx).ActiveCounts(ctx)
 	if err != nil {
 		return nil, mapError(err, "counting the active runs")
 	}
 	out := make([]app.ActiveCount, len(rows))
 	for i, row := range rows {
-		out[i] = app.ActiveCount{AgentID: pg.IDOf(row.AgentID), State: domain.State(row.State), Count: row.Active}
+		out[i] = app.ActiveCount{AgentID: pg.IDOf(row.AgentID), State: lifecycle.State(row.State), Count: row.Active}
 	}
 	return out, nil
 }
 
 // RunningOfAgent implements app.Repository.
-func (r *Repository) RunningOfAgent(ctx context.Context, agentID ids.ID) ([]runsport.RunningRun, error) {
+func (r *Runs) RunningOfAgent(ctx context.Context, agentID ids.ID) ([]runsport.RunningRun, error) {
 	rows, err := r.read(ctx).RunningRunsOfAgent(ctx, pg.UUID(agentID))
 	if err != nil {
 		return nil, mapError(err, "reading the running runs of an agent")
@@ -581,7 +594,7 @@ func toRun(row sqlcgen.Run) app.RunRow {
 		ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), AgentSessionID: pg.IDOf(row.AgentSessionID),
 		TriggerKind: row.TriggerKind, TriggeringMessageID: pg.IDOf(row.TriggeringMessageID),
 		TriggeringCommandID: pg.IDOf(row.TriggeringCommandID), TriggeringInteractionID: pg.IDOf(row.TriggeringInteractionID),
-		TriggeringWakeID: pg.IDOf(row.TriggeringWakeID), TriggeredBy: pg.IDOf(row.TriggeredBy), State: domain.State(row.State), StateReason: row.StateReason.String,
+		TriggeringWakeID: pg.IDOf(row.TriggeringWakeID), TriggeredBy: pg.IDOf(row.TriggeredBy), State: lifecycle.State(row.State), StateReason: row.StateReason.String,
 		Version: row.Version, BillingModeExpected: row.BillingModeExpected, BillingModeUsed: row.BillingModeUsed.String,
 		InvocationJTI: pg.IDOf(row.InvocationJti), RenewedFromJTI: pg.IDOf(row.RenewedFromJti), StartedJTI: pg.IDOf(row.StartedJti),
 		BillingEvidence: row.BillingEvidence, Model: row.Model.String, StatusLine: row.StatusLine.String,

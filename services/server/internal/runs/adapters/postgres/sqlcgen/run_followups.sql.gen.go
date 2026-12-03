@@ -97,7 +97,7 @@ WHERE thread_id = $1 AND state IN ('queued', 'running', 'waiting_input')
 FOR UPDATE
 `
 
-// The active run of a thread with its row lock (M2-11 design note 3 a): a run that ended while
+// The active run of a thread with its row lock (M2-11): a run that ended while
 // the statement waited no longer matches and is not returned.
 func (q *Queries) LockActiveRunOfThread(ctx context.Context, threadID pgtype.UUID) (Run, error) {
 	row := q.db.QueryRow(ctx, lockActiveRunOfThread, threadID)

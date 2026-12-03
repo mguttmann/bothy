@@ -89,7 +89,7 @@ type Runs struct {
 	// inserter (BindJobs). nil until BindWakes.
 	Wakes *runsjobs.WakeScheduler
 	// wakeRepo is the repository of the wake-ups, the source of bothy.run.wake.pending.
-	wakeRepo *runspg.Repository
+	wakeRepo *runspg.Wakes
 	// Teams schedules runs.team_input (FEAT-TEAM-CHANNEL-SERVER); BindTeams creates it and the jobs
 	// step binds its inserter (BindJobs). nil until BindTeams.
 	Teams *runsjobs.TeamScheduler
@@ -126,7 +126,7 @@ func (r *Runs) BindWakes(cfg runsapp.WakeConfig, pool *pg.Pool, d WakeDeps) erro
 		return err
 	}
 	sched := &runsjobs.WakeScheduler{}
-	repo := runspg.NewRepository(pool)
+	repo := runspg.NewWakes(pool)
 	if err := r.Service.BindWakes(cfg, runsapp.WakeDeps{Repo: repo, Schedule: sched, Notes: d.Notes, Owners: d.Owners, Metrics: m}); err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ type TeamDeps struct {
 func (r *Runs) BindTeams(cfg runsapp.TeamConfig, pool *pg.Pool, d TeamDeps) error {
 	sched := &runsjobs.TeamScheduler{}
 	if err := r.Service.BindTeams(cfg, runsapp.TeamDeps{
-		Repo: runspg.NewRepository(pool), Messages: d.Messages, Readers: d.Readers, Owners: d.Owners, Schedule: sched,
+		Repo: runspg.NewTeams(pool), Messages: d.Messages, Readers: d.Readers, Owners: d.Owners, Schedule: sched,
 	}); err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ type RunsDeps struct {
 	// Measure is the own measurement of the process (M6-13); nil records nothing.
 	Measure measure.Recorder
 	// Versions reads the permission version a delivery check pins; Audit writes the audit entry
-	// of a denial at delivery (M2-08). Without them the delivery refuses with an internal error.
+	// of a denial at delivery (M2-08). Both are required.
 	Versions runsapp.PermissionVersions
 	Audit    runsapp.AuditRecorder
 	// Expiry schedules runs.queued_expiry; nil means the scheduler over the job runtime of the
@@ -207,9 +207,9 @@ type RunsDeps struct {
 	// of the agents module over pool.
 	Heartbeats runsapp.HeartbeatReader
 	// Components is the source of the components that messaging received (M2-15); NewRuns binds
-	// it to the new use cases. With it the components are on: Cards (the card port of messaging)
-	// and ThreadLocks (the thread lock of chat) are required. Without it (a test world without
-	// cards) runs has no components.
+	// it to the new use cases, and a world without it receives no cards from messaging. Cards (the
+	// card port of messaging) and ThreadLocks (the thread lock of chat) default to Messages and
+	// Threads when those implement them; NewRuns refuses when neither brings them.
 	Components  *messagingsource.Source
 	Cards       runsapp.CardMessages
 	ThreadLocks runsapp.ThreadLocker
@@ -217,20 +217,21 @@ type RunsDeps struct {
 	// job runtime of the process (Runs.BindJobs).
 	ComponentExpiry runsapp.ComponentExpiryScheduler
 	// Files answers whether the attachments of a triggering message are final and where a file
-	// is attached (M3-07); the server passes the files module. nil holds no invocation.
+	// is attached (M3-07); the server passes the files module, a test world without files
+	// runstest.NoFiles. Required.
 	Files files.Attachments
 	// Holds schedules runs.invocation_hold_timeout (M3-07); nil means the scheduler over the job
 	// runtime of the process (Runs.BindJobs).
 	Holds runsapp.HoldScheduler
 	// Transcripts answers the transcription mode of the author of a voice message (M3-09); the
-	// server passes the files module. nil means mode off (a test world without files).
+	// server passes the files module, a test world without voice runstest.VoiceOff. Required.
 	Transcripts runsapp.VoiceModes
 	// Sessions decides the session of every operator invocation and attaches it at the start
-	// (agents, M2-12); nil gives every operator run session_mode new without a row (a test world
-	// without the sessions). The process always sets it (buildRuns).
+	// (agents, M2-12); it also reads the session row of a run. The process passes the agent
+	// sessions, a test world without them runstest.NoSessions. Required.
 	Sessions agents.Sessions
-	// Costs books the cost reports of finishRun (billing, M2-22); nil makes a finish with costs an
-	// internal error (a test world without billing). The process always sets it (startRuns).
+	// Costs books the cost reports of finishRun (billing, M2-22); the process passes the billing
+	// module, a test world without billing runstest.NoCosts. Required.
 	Costs billing.Costs
 	// AppDispatches schedules runs.app_dispatch (M2-25); nil means the scheduler over the job
 	// runtime of the process (Runs.BindJobs).
@@ -283,28 +284,47 @@ func NewRuns(cfg runsapp.Config, pool *pg.Pool, uow txn.UnitOfWork, az authorize
 	if err != nil {
 		return nil, err
 	}
-	repo := runspg.NewRepository(pool)
 	// The chat names of the run history (F-LAUFHISTORIE): the statistics reader of chat names the
 	// channel and thread of each run the use case already authorized.
 	chats, err := chatapp.NewStats(chatpg.NewRepository(pool))
 	if err != nil {
 		return nil, err
 	}
+	steps, err := stepMetrics(d.Metrics)
+	if err != nil {
+		return nil, err
+	}
+	clk, log = orSystemClock(clk), orDefaultLog(log)
 	deps := runsapp.Deps{
-		Repo: repo, UoW: uow, Authorizer: az, Events: d.Events, Messages: d.Messages, Threads: d.Threads,
+		Repo: runspg.NewRuns(pool), UoW: uow, Authorizer: az, Events: d.Events, Messages: d.Messages, Threads: d.Threads,
 		Channels: d.Channels, Agents: d.Agents, Cursors: runshttp.Cursors{}, Errors: counter, Log: log, Clock: clk, Metrics: d.Metrics,
 		Versions: d.Versions, Audit: d.Audit, Telemetry: telemetry, Expiry: d.Expiry, CancelTimeouts: d.CancelTimeouts,
-		Heartbeats: d.Heartbeats, Mismatches: mismatches, FollowupRows: repo, Steps: stepMetrics(d.Metrics), Sessions: d.Sessions, Costs: d.Costs,
-		ContextRows: repo,
-		Files:       d.Files, Holds: d.Holds, Uncorrelated: synctelemetry.Uncorrelated, Measure: d.Measure, Transcripts: d.Transcripts,
-		AppDispatches: d.AppDispatches, Chats: chats,
+		Heartbeats: d.Heartbeats, Mismatches: mismatches, FollowupRows: runspg.NewFollowups(pool), Steps: steps, Sessions: d.Sessions,
+		Costs: d.Costs, ContextRows: runspg.NewContexts(pool), Files: d.Files, Holds: d.Holds, Uncorrelated: synctelemetry.Uncorrelated,
+		Measure: measure.OrNop(d.Measure), Transcripts: d.Transcripts, AppDispatches: d.AppDispatches, Chats: chats,
 	}
-	svc, components, err := newRunsService(cfg, deps, d, repo)
+	svc, components, err := newRunsService(cfg, deps, d, runspg.NewComponents(pool))
 	if err != nil {
 		return nil, err
 	}
 	return &Runs{log: log, Service: svc, Handlers: runshttp.New(svc), CommandHandlers: runshttp.NewCommandExec(svc), Expiry: sched,
 		CancelTimeouts: cancels, ComponentExpiry: components, Holds: holds, AppDispatches: dispatches}, nil
+}
+
+// orSystemClock returns clk, clock.System() for nil.
+func orSystemClock(clk clock.Clock) clock.Clock {
+	if clk == nil {
+		return clock.System()
+	}
+	return clk
+}
+
+// orDefaultLog returns log, slog.Default() for nil.
+func orDefaultLog(log *slog.Logger) *slog.Logger {
+	if log == nil {
+		return slog.Default()
+	}
+	return log
 }
 
 // runsSchedulers are the job schedulers NewRuns creates for the deps that bring none; the jobs
@@ -344,7 +364,7 @@ func defaultSchedulers(d *RunsDeps) runsSchedulers {
 // (componentDeps) and the run-context collaborators (withContext, M2-13) and binds the component
 // source of messaging to them (M2-15). It returns the scheduler of runs.component_expiry that
 // BindJobs binds (nil when there is none to bind).
-func newRunsService(cfg runsapp.Config, deps runsapp.Deps, d RunsDeps, repo *runspg.Repository) (*runsapp.Service,
+func newRunsService(cfg runsapp.Config, deps runsapp.Deps, d RunsDeps, repo *runspg.Components) (*runsapp.Service,
 	*runsjobs.ComponentScheduler, error) {
 	if err := withContext(&deps, deps.Authorizer, d); err != nil {
 		return nil, nil, err
@@ -365,32 +385,38 @@ func newRunsService(cfg runsapp.Config, deps runsapp.Deps, d RunsDeps, repo *run
 	return svc, components, nil
 }
 
-// componentDeps sets the component collaborators of deps when d carries the component source of
-// messaging (M2-15) and returns the scheduler of runs.component_expiry that BindJobs binds (nil
-// when d brings its own or the components are off). Errors: the source without the card port of
-// messaging or the thread lock of chat.
-func componentDeps(deps *runsapp.Deps, d RunsDeps, repo *runspg.Repository) (*runsjobs.ComponentScheduler, error) {
-	if d.Components == nil {
-		return nil, nil
+// componentDeps sets the component collaborators of deps (M2-15): the store over the pool, the
+// card port of messaging (d.Cards, else the messaging port when it is one), the thread lock of chat
+// (d.ThreadLocks, else the thread port when it is one) and the scheduler of
+// runs.component_expiry, which it returns for BindJobs when d brings none. Errors: a card port or a
+// thread lock that is missing.
+func componentDeps(deps *runsapp.Deps, d RunsDeps, repo *runspg.Components) (*runsjobs.ComponentScheduler, error) {
+	cards, locks := d.Cards, d.ThreadLocks
+	if cards == nil {
+		cards, _ = d.Messages.(runsapp.CardMessages)
 	}
-	if d.Cards == nil || d.ThreadLocks == nil {
+	if locks == nil {
+		locks, _ = d.Threads.(runsapp.ThreadLocker)
+	}
+	if cards == nil || locks == nil {
 		return nil, errors.New("wire: the components of runs need the card port of messaging and the thread lock of chat")
 	}
 	var sched *runsjobs.ComponentScheduler
-	if d.ComponentExpiry == nil {
+	expiry := d.ComponentExpiry
+	if expiry == nil {
 		sched = &runsjobs.ComponentScheduler{}
-		d.ComponentExpiry = sched
+		expiry = sched
 	}
-	deps.Components, deps.Cards, deps.ThreadLocks, deps.ComponentExpiry = repo, d.Cards, d.ThreadLocks, d.ComponentExpiry
+	deps.Components, deps.Cards, deps.ThreadLocks, deps.ComponentExpiry = repo, cards, locks, expiry
 	return sched, nil
 }
 
 // withContext adds the collaborators of the run context to deps (M2-13): the context reads of the
 // messaging use cases behind d.Messages, the TriggerHolders of the authz Authorizer az (02 section
 // 4.5, kernel/authorize) and the session-row read of the agent sessions d.Sessions. Each is taken
-// from the value the process already wires, so no second instance exists. Errors: a collaborator
-// that does not implement its port, so getRunContext never runs with a silently missing part. A
-// world without sessions (d.Sessions nil) has no session-row read either.
+// from the value the process already wires, so no second instance exists; the places of the run
+// history and the threads of a read-only channel come from the thread port. Errors: a collaborator
+// that does not implement its port, so no use case runs with a silently missing part.
 func withContext(out *runsapp.Deps, az authorize.Authorizer, d RunsDeps) error {
 	cm, ok := d.Messages.(runsapp.ContextMessages)
 	if !ok {
@@ -409,8 +435,19 @@ func withContext(out *runsapp.Deps, az authorize.Authorizer, d RunsDeps) error {
 		return errors.New("wire: the thread port of runs does not change the operator of a thread")
 	}
 	out.ThreadOperators = ops
+	// The places of the run history and the threads of a channel that became read-only come from
+	// the chat use cases behind d.Threads as well (F-LAUFHISTORIE, M8-03).
+	places, ok := d.Threads.(runsapp.HistoryPlaces)
+	if !ok {
+		return errors.New("wire: the thread port of runs does not answer the places of the run history")
+	}
+	threads, ok := d.Threads.(runsapp.ChannelThreads)
+	if !ok {
+		return errors.New("wire: the thread port of runs does not name the threads of a channel")
+	}
+	out.History, out.ChannelThreads = places, threads
 	if d.Sessions == nil {
-		return nil
+		return errors.New("wire: the runs module needs the agent sessions")
 	}
 	rs, ok := d.Sessions.(agents.RunSessions)
 	if !ok {
@@ -421,12 +458,13 @@ func withContext(out *runsapp.Deps, az authorize.Authorizer, d RunsDeps) error {
 }
 
 // stepMetrics returns m as the counter of bothy.run.steps when it is one (runs/adapters/otelmetrics
-// is), nil otherwise (a test world that brings its own transition metrics counts no steps).
-func stepMetrics(m runsapp.Metrics) runsapp.StepMetrics {
+// is), else the counter of otelmetrics on the global meter provider (a test world that brings its
+// own transition metrics). Errors: those of the meter.
+func stepMetrics(m runsapp.Metrics) (runsapp.StepMetrics, error) {
 	if sm, ok := m.(runsapp.StepMetrics); ok {
-		return sm
+		return sm, nil
 	}
-	return nil
+	return runsmetrics.New(nil)
 }
 
 // BindJobs gives the schedulers of runs.queued_expiry, runs.cancel_timeout,
@@ -504,7 +542,7 @@ func (r *Runs) ActingForSource(pool *pg.Pool) (*runsactingfor.Source, error) {
 	if r.Invocations == nil {
 		return nil, errors.New("wire: the acting-for source needs the invocation tokens (BindInvocationTokens)")
 	}
-	uc, err := runsapp.NewActingFor(r.Invocations, runspg.NewRepository(pool))
+	uc, err := runsapp.NewActingFor(r.Invocations, runspg.NewBindings(pool))
 	if err != nil {
 		return nil, err
 	}

@@ -13,10 +13,9 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/adapters/postgres/sqlcgen"
 )
 
-// RunSource implements the declared source agents.RunSource over runs (02 section 4.4; M2-12
-// design note 2): agents may not use runs, so a report of agent_session.report finds the active
-// run of its thread through it, and internal/wire wires it into the agents use cases. It is safe
-// for concurrent use.
+// RunSource implements the declared source agents.RunSource over runs (02 section 4.4; M2-12):
+// agents may not use runs, so a report of agent_session.report finds the active run of its thread
+// through it, and internal/wire wires it into the agents use cases. It is safe for concurrent use.
 type RunSource struct {
 	pool *pg.Pool
 }

@@ -20,7 +20,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // Metrics holds the instruments of the committed run transitions and booked costs.
@@ -64,10 +64,10 @@ func New(mp metric.MeterProvider) (*Metrics, error) {
 }
 
 // outcomes maps the target of a transition out of queued to bothy.outcome.
-var outcomes = map[domain.State]string{
-	domain.StateRunning:   "started",
-	domain.StateFailed:    "failed",
-	domain.StateCancelled: "cancelled",
+var outcomes = map[lifecycle.State]string{
+	lifecycle.StateRunning:   "started",
+	lifecycle.StateFailed:    "failed",
+	lifecycle.StateCancelled: "cancelled",
 }
 
 // RunTransitioned implements app.Metrics: bothy.run.start.latency when the run left queued (the
@@ -76,7 +76,7 @@ var outcomes = map[domain.State]string{
 // end state, with bothy.reason only for failed and cancelled. Every other transition records
 // nothing.
 func (m *Metrics) RunTransitioned(ctx context.Context, t app.Transitioned) {
-	if t.From == domain.StateQueued {
+	if t.From == lifecycle.StateQueued {
 		mode := t.Run.BillingModeUsed
 		if mode == "" {
 			mode = t.Run.BillingModeExpected
@@ -90,14 +90,14 @@ func (m *Metrics) RunTransitioned(ctx context.Context, t app.Transitioned) {
 		m.duration.RecordDuration(ctx, t.Ran, t.AgentHandle, string(t.To))
 	}
 	reason := ""
-	if t.To != domain.StateCompleted {
+	if t.To != lifecycle.StateCompleted {
 		reason = t.Run.StateReason
 	}
 	m.finished.Add(ctx, 1, t.AgentHandle, string(t.To), reason)
 }
 
 // StepAdded implements app.StepMetrics: bothy.run.steps with bothy.agent.handle and
-// bothy.step.kind, never an id, a value or a text (M2-10 design note 13).
+// bothy.step.kind, never an id, a value or a text (M2-10).
 func (m *Metrics) StepAdded(ctx context.Context, agentHandle, kind string) {
 	m.steps.Add(ctx, 1, agentHandle, kind)
 }

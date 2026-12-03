@@ -11,7 +11,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/platform/otel/metrics"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // Wakes holds the counters of the wake-ups (signals.md 4.3, AR-04): bothy.run.wake.ended and
@@ -38,7 +38,7 @@ func NewWakes(mp metric.MeterProvider) (*Wakes, error) {
 }
 
 // WakeEnded implements app.WakeMetrics: one end with the end state and the wake-up's reason.
-func (w *Wakes) WakeEnded(ctx context.Context, state domain.WakeState, reason domain.WakeReason) {
+func (w *Wakes) WakeEnded(ctx context.Context, state wake.State, reason wake.Reason) {
 	w.ended.Add(ctx, 1, string(state), string(reason))
 }
 
@@ -49,7 +49,7 @@ func (w *Wakes) AutonomyCapReached(ctx context.Context, code string) {
 
 // PendingSource counts the pending wake-ups for the gauge (the runs repository).
 type PendingSource interface {
-	PendingWakeCounts(ctx context.Context) (map[domain.WakeKind]int64, error)
+	PendingWakeCounts(ctx context.Context) (map[wake.Kind]int64, error)
 }
 
 // RegisterWakePendingGauge registers bothy.run.wake.pending on mp (nil means the global

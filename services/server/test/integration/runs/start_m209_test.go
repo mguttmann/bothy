@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // TestStartRun_HappyPath: a delivered run starts with its token: 200 Run in running, the start
@@ -43,7 +44,7 @@ func TestStartRun_HappyPath(t *testing.T) {
 		t.Fatalf("run.state_changed %d", c)
 	}
 	last := w.metrics.list[len(w.metrics.list)-1]
-	if last.From != domain.StateQueued || last.To != domain.StateRunning || last.QueuedFor <= 0 {
+	if last.From != lifecycle.StateQueued || last.To != lifecycle.StateRunning || last.QueuedFor <= 0 {
 		t.Fatalf("metrics %+v", last)
 	}
 	w.noTokenAnywhere(t1)
@@ -239,7 +240,7 @@ func TestResumeAndStartEndpoints(t *testing.T) {
 func (w *world) followupToken(r runRow) string {
 	w.t.Helper()
 	msg := w.post("alex", ids.MustParse(r.Thread), "Here is the answer")
-	p, err := domain.FollowupPayload(ids.MustParse(r.ID), ids.MustParse(r.Thread), ids.MustParse(msg["id"].(string)))
+	p, err := token.FollowupPayload(ids.MustParse(r.ID), ids.MustParse(r.Thread), ids.MustParse(msg["id"].(string)))
 	must(w.t, err)
 	out, err := w.runs.Prepare(context.Background(), deliveryInput(w.lotse, r.ID, "agent.followup", p))
 	must(w.t, err)
@@ -276,7 +277,7 @@ func TestAG28_SlowStartRenewAndRestart(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Idempotent-Replay") != "true" {
 		t.Fatalf("replay %d %s", resp.StatusCode, resp.Body)
 	}
-	if n := countTransitions(w, r.ID, domain.StateRunning); n != 1 {
+	if n := countTransitions(w, r.ID, lifecycle.StateRunning); n != 1 {
 		t.Fatalf("%d transitions to running", n)
 	}
 	w.noTokenAnywhere(t1, t2, t3)
@@ -354,7 +355,7 @@ func TestAG32_LostRenewAnswer(t *testing.T) {
 	if got := w.lifecycle(r.ID); got.Renewed != "" {
 		t.Fatalf("renewed_from_jti after the start: %+v", got)
 	}
-	if n := countTransitions(w, r.ID, domain.StateRunning); n != 1 {
+	if n := countTransitions(w, r.ID, lifecycle.StateRunning); n != 1 {
 		t.Fatalf("%d starts", n)
 	}
 	w.want(w.renew("lotse", r.ID, t1), http.StatusConflict, "already_started")
@@ -384,7 +385,7 @@ func TestConcurrency_ParallelStarts(t *testing.T) {
 			t.Fatalf("codes %v", codes)
 		}
 	}
-	if n := countTransitions(w, r.ID, domain.StateRunning); n != 1 {
+	if n := countTransitions(w, r.ID, lifecycle.StateRunning); n != 1 {
 		t.Fatalf("%d transitions", n)
 	}
 	r2, _ := w.openRun()
@@ -421,7 +422,7 @@ func countType(list []logEvent, typ string) int {
 }
 
 // countTransitions counts the recorded transitions of run to state.
-func countTransitions(w *world, run string, to domain.State) int {
+func countTransitions(w *world, run string, to lifecycle.State) int {
 	w.metrics.mu.Lock()
 	defer w.metrics.mu.Unlock()
 	n := 0

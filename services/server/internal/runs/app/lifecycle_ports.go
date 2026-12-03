@@ -9,18 +9,18 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/agents"
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // TokenVerifier verifies an invocation token presented at startRun, resumeRun and
 // renewInvocationToken (InvocationTokens.Verify, M2-06). The tokens bound with BindTokens
 // implement it.
 type TokenVerifier interface {
-	Verify(ctx context.Context, token string, v VerifyInvocation) (domain.InvocationClaims, error)
+	Verify(ctx context.Context, tok string, v VerifyInvocation) (token.InvocationClaims, error)
 }
 
 // CancelTimeoutScheduler inserts the job runs.cancel_timeout of a run in the unit of work of ctx,
-// to run at or after at (M2-09 design note 7 h); adapters/jobs implements it over
+// to run at or after at (M2-09); adapters/jobs implements it over
 // jobs.Inserter.InsertTx.
 type CancelTimeoutScheduler interface {
 	Schedule(ctx context.Context, runID ids.ID, at time.Time) error
@@ -38,15 +38,9 @@ type MismatchCounter interface {
 	BillingModeMismatch(ctx context.Context, agentHandle string)
 }
 
-// noMismatches counts nothing.
-type noMismatches struct{}
-
-// BillingModeMismatch implements MismatchCounter without effect.
-func (noMismatches) BillingModeMismatch(context.Context, string) {}
-
 // verifier returns the bound token verifier. Errors: internal before BindTokens or for an issuer
 // that cannot verify.
-func (s *Service) verifier() (TokenVerifier, error) {
+func (s *core) verifier() (TokenVerifier, error) {
 	box := s.tokens.Load()
 	if box == nil {
 		return nil, errs.New(errs.CodeInternalError, "runs: the invocation tokens are not bound")

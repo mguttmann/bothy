@@ -43,7 +43,7 @@ type stepKey struct {
 	Ordinal int `json:"o"`
 }
 
-// runResource describes a run for authorize (brief note 8): its thread as the path hint and the
+// runResource describes a run for authorize: its thread as the path hint and the
 // person who triggered it as owner; authz resolves the thread's path at decision time.
 func runResource(r RunRow) authorize.Resource {
 	return authorize.Resource{Kind: authorize.ResourceRun, ID: r.ID, ThreadID: r.ThreadID, OwnerID: r.TriggeredBy}
@@ -51,7 +51,7 @@ func runResource(r RunRow) authorize.Resource {
 
 // pageSize returns the page size of a request: api.page_size_default for none, capped at
 // api.page_size_max.
-func (s *Service) pageSize(limit int) int {
+func (s *core) pageSize(limit int) int {
 	if limit <= 0 {
 		return s.cfg.PageSizeDefault
 	}
@@ -61,7 +61,7 @@ func (s *Service) pageSize(limit int) int {
 // readRun loads the run id and authorizes run.read on it. An unknown run is checked against a
 // path that cannot resolve (its id as thread hint), so it costs about the same as an invisible
 // one and answers the same not_found value (02 section 9.2, AZ-P4).
-func (s *Service) readRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow, error) {
+func (s *reads) readRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow, error) {
 	row, found, err := s.d.Repo.Run(ctx, id)
 	if err != nil {
 		return RunRow{}, err
@@ -85,19 +85,19 @@ func (s *Service) readRun(ctx context.Context, a actor.Actor, id ids.ID) (RunRow
 	return row, nil
 }
 
-// Get implements runs.Runs (getRun, brief note 8): run.read on the run, then the document with
+// Get implements runs.Reads (getRun): run.read on the run, then the document with
 // all steps and the channel of its thread now.
-func (s *Service) Get(ctx context.Context, runID ids.ID) (runs.Run, error) {
+func (s *reads) Get(ctx context.Context, runID ids.ID) (runs.Run, error) {
 	row, err := s.readRun(ctx, caller(ctx), runID)
 	if err != nil {
 		return runs.Run{}, err
 	}
-	return s.documentOf(ctx, row)
+	return s.life.documentOf(ctx, row)
 }
 
-// ListSteps implements runs.Runs (listRunSteps): the checks of Get, then a keyset page by ordinal
+// ListSteps implements runs.Reads (listRunSteps): the checks of Get, then a keyset page by ordinal
 // with a cursor bound to the run and the principal.
-func (s *Service) ListSteps(ctx context.Context, q runs.RunStepsQuery) (runs.RunStepPage, error) {
+func (s *reads) ListSteps(ctx context.Context, q runs.RunStepsQuery) (runs.RunStepPage, error) {
 	a := caller(ctx)
 	row, err := s.readRun(ctx, a, q.RunID)
 	if err != nil {
@@ -131,11 +131,11 @@ func (s *Service) ListSteps(ctx context.Context, q runs.RunStepsQuery) (runs.Run
 	return out, nil
 }
 
-// ListByThread implements runs.Runs (listThreadRuns, brief note 8): Scope(run.read) proves the
+// ListByThread implements runs.Reads (listThreadRuns): Scope(run.read) proves the
 // route action (02 section 9.3); a thread whose channel is not visible gives the same not_found as
 // an unknown one; then the runs of the thread newest first, each checked with run.read in filter
 // mode.
-func (s *Service) ListByThread(ctx context.Context, q runs.ThreadRunsQuery) (runs.RunSummaryPage, error) {
+func (s *reads) ListByThread(ctx context.Context, q runs.ThreadRunsQuery) (runs.RunSummaryPage, error) {
 	a := caller(ctx)
 	sc, err := s.d.Authorizer.Scope(ctx, a, authorize.ActionRunRead)
 	if err != nil {
@@ -178,12 +178,12 @@ func (s *Service) ListByThread(ctx context.Context, q runs.ThreadRunsQuery) (run
 	return out, nil
 }
 
-// ListActive implements runs.Runs (listActiveRuns, brief note 8, D-M2-05-11): run.overview.read on
+// ListActive implements runs.Reads (listActiveRuns, M2-05, D-M2-05-11): run.overview.read on
 // the instance, Scope(run.read), then batches of active runs in keyset order whose threads are
 // resolved through chat, kept when the channel is visible and run.read allows each in filter mode,
 // until the page is full. next_cursor is the last examined row when the page is full and another
 // row exists. An unknown or invisible agent_id gives an empty page.
-func (s *Service) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.RunSummaryPage, error) {
+func (s *reads) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.RunSummaryPage, error) {
 	a := caller(ctx)
 	d, err := s.d.Authorizer.Authorize(ctx, a, authorize.ActionRunOverviewRead, authorize.Resource{Kind: authorize.ResourceInstance})
 	if err != nil {
@@ -224,9 +224,9 @@ func (s *Service) ListActive(ctx context.Context, q runs.ActiveRunsQuery) (runs.
 	return out, nil
 }
 
-// ActiveForActor implements runs.Runs: the pipeline of ListActive without paging and without
-// run.overview.read (the snapshot checked sync.snapshot.read, brief note 9).
-func (s *Service) ActiveForActor(ctx context.Context) ([]runs.RunSummary, error) {
+// ActiveForActor implements runs.Reads: the pipeline of ListActive without paging and without
+// run.overview.read (the snapshot checked sync.snapshot.read).
+func (s *reads) ActiveForActor(ctx context.Context) ([]runs.RunSummary, error) {
 	a := caller(ctx)
 	sc, err := s.d.Authorizer.Scope(ctx, a, authorize.ActionRunRead)
 	if err != nil {
@@ -246,7 +246,7 @@ func (s *Service) ActiveForActor(ctx context.Context) ([]runs.RunSummary, error)
 }
 
 // runCursor decodes the run list cursor s; nil for none. Errors: 400 cursor_invalid.
-func (s *Service) runCursor(list string, binding []byte, cursor string) (*RunKey, error) {
+func (s *reads) runCursor(list string, binding []byte, cursor string) (*RunKey, error) {
 	if cursor == "" {
 		return nil, nil
 	}
@@ -267,7 +267,7 @@ type located struct {
 }
 
 // locate returns the resolver of the threads of a batch through chat.Threads.Locate.
-func (s *Service) locate(ctx context.Context) func([]RunRow) (map[ids.ID]chat.ThreadInfo, error) {
+func (s *reads) locate(ctx context.Context) func([]RunRow) (map[ids.ID]chat.ThreadInfo, error) {
 	return func(rows []RunRow) (map[ids.ID]chat.ThreadInfo, error) {
 		want := make([]ids.ID, 0, len(rows))
 		for _, r := range rows {
@@ -291,7 +291,7 @@ func (s *Service) locate(ctx context.Context) func([]RunRow) (map[ids.ID]chat.Th
 // means no paging) through read, keeps the rows whose thread resolves into a visible channel and
 // that run.read allows in filter mode, and stops when limit rows are kept or no rows remain. next
 // is the keyset of the last examined row when the page is full and another row exists.
-func (s *Service) fill(ctx context.Context, a actor.Actor, limit int, after *RunKey, read func(*RunKey, int) ([]RunRow, error),
+func (s *reads) fill(ctx context.Context, a actor.Actor, limit int, after *RunKey, read func(*RunKey, int) ([]RunRow, error),
 	resolve func([]RunRow) (map[ids.ID]chat.ThreadInfo, error), visible []ids.ID) ([]located, *RunKey, error) {
 	batch := limit
 	if batch <= 0 {
@@ -328,7 +328,7 @@ func keyOf(r RunRow) *RunKey {
 
 // scan adds the rows of one batch that pass keep to kept. at is the index of the row that filled
 // the page (limit above 0), -1 when the page is not full.
-func (s *Service) scan(ctx context.Context, a actor.Actor, rows []RunRow, infos map[ids.ID]chat.ThreadInfo, visible []ids.ID,
+func (s *reads) scan(ctx context.Context, a actor.Actor, rows []RunRow, infos map[ids.ID]chat.ThreadInfo, visible []ids.ID,
 	kept []located, limit int) ([]located, int, error) {
 	for i, r := range rows {
 		k, ok, err := s.keep(ctx, a, r, infos, visible)
@@ -348,7 +348,7 @@ func (s *Service) scan(ctx context.Context, a actor.Actor, rows []RunRow, infos 
 
 // keep decides one row of a list: its thread must resolve into a visible channel, and run.read
 // must allow it in filter mode; a refusal after the channel filter is a filter mismatch.
-func (s *Service) keep(ctx context.Context, a actor.Actor, r RunRow, infos map[ids.ID]chat.ThreadInfo, visible []ids.ID) (located, bool, error) {
+func (s *reads) keep(ctx context.Context, a actor.Actor, r RunRow, infos map[ids.ID]chat.ThreadInfo, visible []ids.ID) (located, bool, error) {
 	info, ok := infos[r.ThreadID]
 	if !ok {
 		return located{}, false, nil
@@ -368,7 +368,7 @@ func (s *Service) keep(ctx context.Context, a actor.Actor, r RunRow, infos map[i
 }
 
 // full ends a full page: the cursor is the last examined row when another row follows it.
-func (s *Service) full(kept []located, rest []RunRow, after *RunKey, read func(*RunKey, int) ([]RunRow, error)) ([]located, *RunKey, error) {
+func (s *reads) full(kept []located, rest []RunRow, after *RunKey, read func(*RunKey, int) ([]RunRow, error)) ([]located, *RunKey, error) {
 	more, err := s.more(rest, after, read)
 	if err != nil || !more {
 		return kept, nil, err
@@ -377,7 +377,7 @@ func (s *Service) full(kept []located, rest []RunRow, after *RunKey, read func(*
 }
 
 // more reports whether a row follows the position after: one of rest, else one more read.
-func (s *Service) more(rest []RunRow, after *RunKey, read func(*RunKey, int) ([]RunRow, error)) (bool, error) {
+func (s *reads) more(rest []RunRow, after *RunKey, read func(*RunKey, int) ([]RunRow, error)) (bool, error) {
 	if len(rest) > 0 {
 		return true, nil
 	}
@@ -386,7 +386,7 @@ func (s *Service) more(rest []RunRow, after *RunKey, read func(*RunKey, int) ([]
 }
 
 // summaries converts the kept rows, with the step counts of the page in one statement.
-func (s *Service) summaries(ctx context.Context, kept []located) ([]runs.RunSummary, error) {
+func (s *reads) summaries(ctx context.Context, kept []located) ([]runs.RunSummary, error) {
 	out := make([]runs.RunSummary, 0, len(kept))
 	if len(kept) == 0 {
 		return out, nil
@@ -407,7 +407,7 @@ func (s *Service) summaries(ctx context.Context, kept []located) ([]runs.RunSumm
 
 // filterMismatch logs and counts a run the channel filter kept and run.read refused: only the
 // action and the reason, never an id.
-func (s *Service) filterMismatch(ctx context.Context) {
+func (s *reads) filterMismatch(ctx context.Context) {
 	s.d.Log.LogAttrs(ctx, slog.LevelError, msgFilterMismatch,
 		slog.String(keyAction, string(authorize.ActionRunRead)), slog.String(keyReason, reasonFilterMismatch))
 	s.d.Errors.CountError(ctx, reasonFilterMismatch)

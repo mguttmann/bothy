@@ -14,23 +14,25 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // bindings is app.RunBindings over a map, with a counter of reads and an optional error.
 type bindings struct {
 	mu    sync.Mutex
-	rows  map[ids.ID]domain.RunBinding
+	rows  map[ids.ID]token.RunBinding
 	reads int
 	err   error
 }
 
-func (b *bindings) RunBinding(_ context.Context, id ids.ID) (domain.RunBinding, bool, error) {
+func (b *bindings) RunBinding(_ context.Context, id ids.ID) (token.RunBinding, bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.reads++
 	if b.err != nil {
-		return domain.RunBinding{}, false, b.err
+		return token.RunBinding{}, false, b.err
 	}
 	row, ok := b.rows[id]
 	return row, ok, nil
@@ -42,22 +44,22 @@ type spyVerifier struct {
 	mu     sync.Mutex
 	next   app.TokenVerifier
 	calls  []app.VerifyInvocation
-	claims *domain.InvocationClaims
+	claims *token.InvocationClaims
 	err    error
 }
 
-func (s *spyVerifier) Verify(ctx context.Context, token string, v app.VerifyInvocation) (domain.InvocationClaims, error) {
+func (s *spyVerifier) Verify(ctx context.Context, tokx string, v app.VerifyInvocation) (token.InvocationClaims, error) {
 	s.mu.Lock()
 	s.calls = append(s.calls, v)
 	claims, err := s.claims, s.err
 	s.mu.Unlock()
 	if err != nil {
-		return domain.InvocationClaims{}, err
+		return token.InvocationClaims{}, err
 	}
 	if claims != nil {
 		return *claims, nil
 	}
-	return s.next.Verify(ctx, token, v)
+	return s.next.Verify(ctx, tokx, v)
 }
 
 // actingForEnv is the use case over the real InvocationTokens of newInvEnv, a spy around them
@@ -67,15 +69,15 @@ type actingForEnv struct {
 	uc   *app.ActingFor
 	spy  *spyVerifier
 	runs *bindings
-	g    domain.InvocationGrant
+	g    token.InvocationGrant
 }
 
 func newActingForEnv(t *testing.T) *actingForEnv {
 	t.Helper()
 	e := &actingForEnv{invEnv: newInvEnv(t), g: invGrant()}
 	e.spy = &spyVerifier{next: e.svc}
-	e.runs = &bindings{rows: map[ids.ID]domain.RunBinding{e.g.RunID: {ID: e.g.RunID, AgentID: e.g.AgentID,
-		TriggeredBy: e.g.TriggeredBy, ThreadID: e.g.ThreadID, State: string(domain.StateRunning)}}}
+	e.runs = &bindings{rows: map[ids.ID]token.RunBinding{e.g.RunID: {ID: e.g.RunID, AgentID: e.g.AgentID,
+		TriggeredBy: e.g.TriggeredBy, ThreadID: e.g.ThreadID, State: string(lifecycle.StateRunning)}}}
 	uc, err := app.NewActingFor(e.spy, e.runs)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +87,7 @@ func newActingForEnv(t *testing.T) *actingForEnv {
 }
 
 // issue signs a token for g and returns the compact JWS and its jti.
-func (e *actingForEnv) issue(t *testing.T, g domain.InvocationGrant) (string, ids.ID) {
+func (e *actingForEnv) issue(t *testing.T, g token.InvocationGrant) (string, ids.ID) {
 	t.Helper()
 	got, err := e.svc.Issue(context.Background(), g)
 	if err != nil {
@@ -114,7 +116,7 @@ func TestResolveActingFor(t *testing.T) {
 	e := newActingForEnv(t)
 	agent := e.g.AgentID
 	tok, jti := e.issue(t, e.g)
-	bound := domain.ActingForResult{Status: domain.ActingForBound, UserID: e.g.TriggeredBy, RunID: e.g.RunID,
+	bound := token.ActingForResult{Status: token.ActingForBound, UserID: e.g.TriggeredBy, RunID: e.g.RunID,
 		ThreadID: e.g.ThreadID, JTI: jti.String()}
 
 	got, err := e.uc.ResolveActingFor(ctx, agent, tok)
@@ -136,7 +138,7 @@ func TestResolveActingFor(t *testing.T) {
 	other.AgentID = ids.New()
 	otherTok, _ := e.issue(t, other)
 	auto := e.g
-	auto.TriggerKind, auto.RunID, auto.MessageID, auto.CommandID = domain.TriggerAutocomplete, ids.ID{}, ids.ID{}, ids.New()
+	auto.TriggerKind, auto.RunID, auto.MessageID, auto.CommandID = trigger.TriggerAutocomplete, ids.ID{}, ids.ID{}, ids.New()
 	autoTok, _ := e.issue(t, auto)
 	refused := map[string]string{
 		"bad signature": parts[0] + "." + parts[1] + "." + string(sig),
@@ -153,7 +155,7 @@ func TestResolveActingFor(t *testing.T) {
 	reads := e.runs.reads
 	for name, tk := range refused {
 		got, err := e.uc.ResolveActingFor(ctx, agent, tk)
-		if err != nil || got != (domain.ActingForResult{Status: domain.ActingForInvalid}) {
+		if err != nil || got != (token.ActingForResult{Status: token.ActingForInvalid}) {
 			t.Errorf("%s: %+v, %v; want invalid without an error", name, got, err)
 		}
 	}
@@ -186,18 +188,18 @@ func TestResolveActingFor(t *testing.T) {
 	// The run ended: run_inactive with the same IDs. An unknown run: invalid.
 	e.runs.mu.Lock()
 	row := e.runs.rows[e.g.RunID]
-	row.State = string(domain.StateCompleted)
+	row.State = string(lifecycle.StateCompleted)
 	e.runs.rows[e.g.RunID] = row
 	e.runs.mu.Unlock()
 	inactive := bound
-	inactive.Status = domain.ActingForRunInactive
+	inactive.Status = token.ActingForRunInactive
 	if got, err = e.uc.ResolveActingFor(ctx, agent, tok); err != nil || got != inactive {
 		t.Errorf("ended run: %+v, %v; want %+v", got, err, inactive)
 	}
 	e.runs.mu.Lock()
 	delete(e.runs.rows, e.g.RunID)
 	e.runs.mu.Unlock()
-	if got, err = e.uc.ResolveActingFor(ctx, agent, tok); err != nil || got != (domain.ActingForResult{Status: domain.ActingForInvalid}) {
+	if got, err = e.uc.ResolveActingFor(ctx, agent, tok); err != nil || got != (token.ActingForResult{Status: token.ActingForInvalid}) {
 		t.Errorf("unknown run: %+v, %v; want invalid", got, err)
 	}
 }
@@ -213,14 +215,14 @@ func TestResolveActingFor_Errors(t *testing.T) {
 
 	e.spy.err = errs.New(errs.CodeUnavailable, "instance: key store unavailable")
 	got, err := e.uc.ResolveActingFor(ctx, e.g.AgentID, tok)
-	if errs.KindOf(err) != errs.KindUnavailable || got != (domain.ActingForResult{}) {
+	if errs.KindOf(err) != errs.KindUnavailable || got != (token.ActingForResult{}) {
 		t.Errorf("key store failure: %+v, %v; want the unavailable error and a zero result", got, err)
 	}
 	e.spy.err = nil
 
 	e.runs.err = errs.New(errs.CodeInternalError, "runs: reading the binding of a run failed")
 	got, err = e.uc.ResolveActingFor(ctx, e.g.AgentID, tok)
-	if errs.KindOf(err) != errs.KindInternal || got != (domain.ActingForResult{}) {
+	if errs.KindOf(err) != errs.KindInternal || got != (token.ActingForResult{}) {
 		t.Errorf("run read failure: %+v, %v; want the internal error and a zero result", got, err)
 	}
 	if err != nil && strings.Contains(err.Error(), strings.Split(tok, ".")[1]) {
@@ -229,10 +231,10 @@ func TestResolveActingFor_Errors(t *testing.T) {
 	e.runs.err = nil
 
 	reads := e.runs.reads
-	e.spy.claims = &domain.InvocationClaims{Aud: e.g.AgentID.String(), Sub: e.g.TriggeredBy.String(), RunID: "not-a-run",
+	e.spy.claims = &token.InvocationClaims{Aud: e.g.AgentID.String(), Sub: e.g.TriggeredBy.String(), RunID: "not-a-run",
 		ThreadID: e.g.ThreadID.String(), Jti: ids.New().String()}
 	got, err = e.uc.ResolveActingFor(ctx, e.g.AgentID, tok)
-	if err != nil || got != (domain.ActingForResult{Status: domain.ActingForInvalid}) || e.runs.reads != reads {
+	if err != nil || got != (token.ActingForResult{Status: token.ActingForInvalid}) || e.runs.reads != reads {
 		t.Errorf("run_id that does not parse: %+v, %v, %d reads; want invalid without a read", got, err, e.runs.reads-reads)
 	}
 }

@@ -12,7 +12,7 @@ import (
 // Compile-time check: Service serves the delivery reads of the gateway.
 var _ runs.LiveBox = (*Service)(nil)
 
-// Documents implements runs.LiveBox (M2-10 design note 10): the documents of the active runs of
+// Documents implements runs.LiveBox (M2-10): the documents of the active runs of
 // threadIDs, each built by the projection getRun answers with. It does not authorize: the gateway
 // checked gateway.focus per thread and admits every recipient with run.read before it sends (07
 // section 7.4 rule 1, exception "loading a resource that has already been checked"). The reads
@@ -20,7 +20,7 @@ var _ runs.LiveBox = (*Service)(nil)
 // it started, so a patch that commits between the read of the run row and the read of its steps
 // can pair version N with the steps of N+1. The run.updated of that patch follows and corrects
 // the client's document.
-func (s *Service) Documents(ctx context.Context, threadIDs []ids.ID) ([]runs.Run, error) {
+func (s *reads) Documents(ctx context.Context, threadIDs []ids.ID) ([]runs.Run, error) {
 	if len(threadIDs) == 0 {
 		return nil, nil
 	}
@@ -32,7 +32,7 @@ func (s *Service) Documents(ctx context.Context, threadIDs []ids.ID) ([]runs.Run
 			return err
 		}
 		for _, row := range rows {
-			doc, err := s.documentOf(ctx, row)
+			doc, err := s.life.documentOf(ctx, row)
 			if err != nil {
 				return err
 			}
@@ -48,7 +48,7 @@ func (s *Service) Documents(ctx context.Context, threadIDs []ids.ID) ([]runs.Run
 
 // Document implements runs.LiveBox: the document of runID while the run is active; false for an
 // unknown or ended run. Like Documents it does not authorize.
-func (s *Service) Document(ctx context.Context, runID ids.ID) (runs.Run, bool, error) {
+func (s *reads) Document(ctx context.Context, runID ids.ID) (runs.Run, bool, error) {
 	var doc runs.Run
 	var active bool
 	err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
@@ -57,7 +57,7 @@ func (s *Service) Document(ctx context.Context, runID ids.ID) (runs.Run, bool, e
 			active = false
 			return err
 		}
-		doc, err = s.documentOf(ctx, row)
+		doc, err = s.life.documentOf(ctx, row)
 		active = err == nil
 		return err
 	})

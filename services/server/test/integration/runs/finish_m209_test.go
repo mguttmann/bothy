@@ -20,7 +20,7 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/platform/testkit"
 	runsapp "github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
 // started opens, delivers and starts a run of Lotse for Alex and returns it with its token.
@@ -76,7 +76,7 @@ func TestFinishRun(t *testing.T) {
 		t.Fatalf("trigger_state %s", st)
 	}
 	last := w.metrics.list[len(w.metrics.list)-1]
-	if last.To != domain.StateCompleted || last.Ran <= 0 {
+	if last.To != lifecycle.StateCompleted || last.Ran <= 0 {
 		t.Fatalf("metrics %+v", last)
 	}
 	seq := w.maxSeq()

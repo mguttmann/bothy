@@ -18,8 +18,15 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
 
-// Compile-time check: Repository answers the statistics reads of the app (M6-05).
-var _ app.StatsReader = (*Repository)(nil)
+// Stats implements app.StatsReader: the statistics reads of runs (M6-05). It is safe for
+// concurrent use.
+type Stats struct{ store }
+
+// NewStats returns the statistics reads over pool, a pool of bothy_app.
+func NewStats(pool *pg.Pool) *Stats { return &Stats{store{pool: pool}} }
+
+// Compile-time check: Stats is the outgoing port of the statistics reads.
+var _ app.StatsReader = (*Stats)(nil)
 
 // customPlans runs every statement as an unnamed statement (pgx.QueryExecModeDescribeExec), which
 // PostgreSQL plans with the values of the call. The statistics reads take the thread set of the
@@ -45,13 +52,13 @@ func (c customPlans) QueryRow(ctx context.Context, sql string, args ...any) pgx.
 }
 
 // statsRead returns the queries of the statistics reads: like read, with a plan per call.
-func (r *Repository) statsRead(ctx context.Context) *sqlcgen.Queries {
+func (r *Stats) statsRead(ctx context.Context) *sqlcgen.Queries {
 	return sqlcgen.New(customPlans{db: pg.Querier(ctx, r.pool)})
 }
 
 // RunStats implements app.StatsReader with the statements RunStateStats and RunDurationStats
 // (M6-05): the counts per end state and failure reason, then the duration percentiles.
-func (r *Repository) RunStats(ctx context.Context, q runsport.StatsQuery) ([]runsport.StatsValue, error) {
+func (r *Stats) RunStats(ctx context.Context, q runsport.StatsQuery) ([]runsport.StatsValue, error) {
 	threads, groups, agent := pg.UUIDs(q.ThreadIDs), pg.UUIDs(q.GroupIDs), pg.NullableUUID(q.AgentID)
 	db := r.statsRead(ctx)
 	states, err := db.RunStateStats(ctx, sqlcgen.RunStateStatsParams{Granularity: q.Granularity, TimeZone: q.TimeZone, ByAgent: q.ByAgent,
@@ -95,7 +102,7 @@ func (r *Repository) RunStats(ctx context.Context, q runsport.StatsQuery) ([]run
 
 // ToolStats implements app.StatsReader with the statement ToolStats (M6-05). The median is absent
 // for a bucket without a finished call.
-func (r *Repository) ToolStats(ctx context.Context, q runsport.StatsQuery) ([]runsport.StatsValue, error) {
+func (r *Stats) ToolStats(ctx context.Context, q runsport.StatsQuery) ([]runsport.StatsValue, error) {
 	rows, err := r.statsRead(ctx).ToolStats(ctx, sqlcgen.ToolStatsParams{Granularity: q.Granularity, TimeZone: q.TimeZone,
 		ThreadIds: pg.UUIDs(q.ThreadIDs), FromAt: pg.Timestamptz(q.From), ToAt: pg.Timestamptz(q.To), AgentID: pg.NullableUUID(q.AgentID)})
 	if err != nil {
@@ -116,7 +123,7 @@ func (r *Repository) ToolStats(ctx context.Context, q runsport.StatsQuery) ([]ru
 }
 
 // TimelineRuns implements app.StatsReader with the statement TimelineRuns (M6-14).
-func (r *Repository) TimelineRuns(ctx context.Context, q runsport.TimelineQuery) ([]runsport.TimelineRun, error) {
+func (r *Stats) TimelineRuns(ctx context.Context, q runsport.TimelineQuery) ([]runsport.TimelineRun, error) {
 	rows, err := r.statsRead(ctx).TimelineRuns(ctx, sqlcgen.TimelineRunsParams{ThreadIds: pg.UUIDs(q.ThreadIDs), FromAt: pg.Timestamptz(q.From),
 		ToAt: pg.Timestamptz(q.To), MaxRows: int32(min(q.Limit, math.MaxInt32))}) //nolint:gosec // G115: bounded by min above
 	if err != nil {
@@ -131,7 +138,7 @@ func (r *Repository) TimelineRuns(ctx context.Context, q runsport.TimelineQuery)
 }
 
 // TimelineAgents implements app.StatsReader with the statement TimelineAgents (M6-14).
-func (r *Repository) TimelineAgents(ctx context.Context, q runsport.TimelineQuery) ([]ids.ID, error) {
+func (r *Stats) TimelineAgents(ctx context.Context, q runsport.TimelineQuery) ([]ids.ID, error) {
 	rows, err := r.statsRead(ctx).TimelineAgents(ctx, sqlcgen.TimelineAgentsParams{ThreadIds: pg.UUIDs(q.ThreadIDs), FromAt: pg.Timestamptz(q.From),
 		ToAt: pg.Timestamptz(q.To)})
 	if err != nil {

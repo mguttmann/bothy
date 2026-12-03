@@ -19,7 +19,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/messaging"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // teamHook is the part of the acceptance for team channels (09 3.9.3, 3.9.4), inside the unit of
@@ -27,7 +28,7 @@ import (
 // work thread schedule the job runs.team_input, which does the copying after the commit; it reports
 // whether the message lies in a team channel, where 3.4 decides nothing. Without bound team
 // channels nothing is a team message.
-func (s *Service) teamHook(ctx context.Context, ev messaging.MessagePosted) (bool, error) {
+func (s *teamOps) teamHook(ctx context.Context, ev messaging.MessagePosted) (bool, error) {
 	b := s.teams.Load()
 	if b == nil || ev.Kind != kindText {
 		team, err := s.isTeamChannel(ctx, b, ev.ChannelID)
@@ -51,7 +52,7 @@ func (s *Service) teamHook(ctx context.Context, ev messaging.MessagePosted) (boo
 }
 
 // isTeamChannel reports whether the channel is a team channel; false without bound team channels.
-func (s *Service) isTeamChannel(ctx context.Context, b *teamBox, channelID ids.ID) (bool, error) {
+func (s *teamOps) isTeamChannel(ctx context.Context, b *teamBox, channelID ids.ID) (bool, error) {
 	if b == nil {
 		return false, nil
 	}
@@ -66,7 +67,7 @@ func (s *Service) isTeamChannel(ctx context.Context, b *teamBox, channelID ids.I
 // message, a team that is gone and a message that is neither are nothing; a repeated job changes
 // nothing (team_mirrors, team_inputs). Business refusals post notes and audit entries; only
 // infrastructure errors return an error, which makes the job retry.
-func (s *Service) TeamInput(ctx context.Context, messageID ids.ID) error {
+func (s *teamOps) TeamInput(ctx context.Context, messageID ids.ID) error {
 	b, err := s.teamBox()
 	if err != nil {
 		return err
@@ -108,7 +109,7 @@ type teamSource struct {
 // FIX-TEAM-CHANNEL-NOISE): a message that mentions members goes only to them, one that mentions no
 // member to every member; the brake resets, every recipient gets a follow-up or a new team run. A
 // message of a person who is not an active owner is nothing.
-func (s *Service) ownerInput(ctx context.Context, b *teamBox, m messaging.TriggerMessage) error {
+func (s *teamOps) ownerInput(ctx context.Context, b *teamBox, m messaging.TriggerMessage) error {
 	team, found, err := b.d.Repo.LockTeam(ctx, m.ChannelID)
 	if err != nil || !found {
 		return err
@@ -116,8 +117,8 @@ func (s *Service) ownerInput(ctx context.Context, b *teamBox, m messaging.Trigge
 	if ready, err := s.ownerReady(ctx, b, m); err != nil || !ready {
 		return err
 	}
-	if team.Brake != domain.ResetBrake() {
-		if team, err = b.d.Repo.SaveTeamBrake(ctx, team.ChannelID, domain.ResetBrake(), s.now()); err != nil {
+	if team.Brake != wake.ResetBrake() {
+		if team, err = b.d.Repo.SaveTeamBrake(ctx, team.ChannelID, wake.ResetBrake(), s.now()); err != nil {
 			return err
 		}
 	}
@@ -126,8 +127,8 @@ func (s *Service) ownerInput(ctx context.Context, b *teamBox, m messaging.Trigge
 		return err
 	}
 	src := teamSource{
-		message: m.ID, version: m.Version, author: m.Author.ID, authority: m.Author.ID, kind: domain.TeamSourceOwner,
-		mentioned: domain.MentionedHandles(m.ContentMD),
+		message: m.ID, version: m.Version, author: m.Author.ID, authority: m.Author.ID, kind: wake.TeamSourceOwner,
+		mentioned: wake.MentionedHandles(m.ContentMD),
 	}
 	for _, member := range addressedMembers(members, src.mentioned) {
 		if _, err := s.teamDeliver(ctx, b, team, member, members, &src); err != nil {
@@ -146,7 +147,7 @@ func (s *Service) ownerInput(ctx context.Context, b *teamBox, m messaging.Trigge
 
 // ownerReady reports whether an owner's message is copied now: its author is an active owner and
 // its files do not hold it (waitForFiles).
-func (s *Service) ownerReady(ctx context.Context, b *teamBox, m messaging.TriggerMessage) (bool, error) {
+func (s *teamOps) ownerReady(ctx context.Context, b *teamBox, m messaging.TriggerMessage) (bool, error) {
 	owner, err := b.d.Owners.IsActiveOwner(ctx, m.Author.ID)
 	if err != nil || !owner {
 		return false, err
@@ -169,8 +170,8 @@ const msgTeamFilesNotFinal = "runs: a team input was copied before its files wer
 // job is scheduled again teamFilesRecheck later and reports wait, so nothing is copied now. A
 // message without attachments, one whose files are final (or only a transcript is pending) and one
 // older than file.invocation_hold_max go on; the last logs one Info line.
-func (s *Service) waitForFiles(ctx context.Context, b *teamBox, m messaging.TriggerMessage) (bool, error) {
-	if !m.HasAttachments || s.d.Files == nil {
+func (s *teamOps) waitForFiles(ctx context.Context, b *teamBox, m messaging.TriggerMessage) (bool, error) {
+	if !m.HasAttachments {
 		return false, nil
 	}
 	reason, err := s.d.Files.Pending(ctx, m.ID)
@@ -203,14 +204,14 @@ func addressedMembers(members []TeamMemberRow, mentioned []string) []TeamMemberR
 // memberReply mirrors a member's final reply into the main thread of the team channel and hands
 // it to every member it mentions (09 3.9.4), each through the brake and the checks of 3.9.5, with
 // the sponsor as authority.
-func (s *Service) memberReply(ctx context.Context, b *teamBox, m messaging.TriggerMessage, member TeamMemberRow) error {
+func (s *teamOps) memberReply(ctx context.Context, b *teamBox, m messaging.TriggerMessage, member TeamMemberRow) error {
 	mirrored, err := b.d.Repo.TeamMirrored(ctx, m.ID)
 	if err != nil || mirrored {
 		return err
 	}
 	// A member with nothing to add says so with the silent reply: it is neither mirrored nor
 	// handed on, so it posts and starts nothing (FIX-TEAM-CHANNEL-NOISE).
-	if domain.IsSilentTeamReply(m.ContentMD) {
+	if wake.IsSilentTeamReply(m.ContentMD) {
 		return nil
 	}
 	if wait, err := s.waitForFiles(ctx, b, m); err != nil || wait {
@@ -228,7 +229,7 @@ func (s *Service) memberReply(ctx context.Context, b *teamBox, m messaging.Trigg
 	// (red team round 8), so an edited reply speaks for no person, as in a run context.
 	if !owned || m.Edited {
 		return s.refuseInput(ctx, b, team, member,
-			&teamSource{authority: team.SponsorID, kind: domain.TeamSourceMember, member: &member}, domain.TeamRefusalSource, "")
+			&teamSource{authority: team.SponsorID, kind: wake.TeamSourceMember, member: &member}, wake.TeamRefusalSource, "")
 	}
 	copied, ok, err := s.mirrorReply(ctx, b, team, m, member)
 	if err != nil || !ok {
@@ -247,7 +248,7 @@ func (s *Service) memberReply(ctx context.Context, b *teamBox, m messaging.Trigg
 // written when an input is stored or delivered and never shrinks, so neither deleting a message,
 // a card or an interaction nor revoking a grant takes a person out of it; a run without its
 // trigger row predates the record and is refused (fail closed).
-func (s *Service) ownerRun(ctx context.Context, b *teamBox, messageID ids.ID, member TeamMemberRow) (bool, error) {
+func (s *teamOps) ownerRun(ctx context.Context, b *teamBox, messageID ids.ID, member TeamMemberRow) (bool, error) {
 	runID, linked, err := s.d.Repo.AnswerRun(ctx, messageID)
 	if err != nil || !linked {
 		return false, err
@@ -268,7 +269,7 @@ func (s *Service) ownerRun(ctx context.Context, b *teamBox, messageID ids.ID, me
 		if ok, err := b.d.Owners.IsActiveOwner(ctx, f.PrincipalID); err != nil || !ok {
 			return false, err
 		}
-		triggered = triggered || f.Source == domain.FeedTrigger
+		triggered = triggered || f.Source == token.FeedTrigger
 	}
 	return triggered, nil
 }
@@ -276,7 +277,7 @@ func (s *Service) ownerRun(ctx context.Context, b *teamBox, messageID ids.ID, me
 // mirrorReply copies the reply into the main thread of the team channel as the member's agent and
 // records the mirror; ok is false for an archived team channel or one whose readers are not only
 // owners, which is refused with a note and an audit entry.
-func (s *Service) mirrorReply(ctx context.Context, b *teamBox, team TeamRow, m messaging.TriggerMessage, member TeamMemberRow) (messaging.Copied, bool, error) {
+func (s *teamOps) mirrorReply(ctx context.Context, b *teamBox, team TeamRow, m messaging.TriggerMessage, member TeamMemberRow) (messaging.Copied, bool, error) {
 	ch, err := s.d.Channels.TriggerChannel(ctx, team.ChannelID)
 	if err != nil || ch.MainThreadID.IsZero() || ch.Archived {
 		return messaging.Copied{}, false, err
@@ -287,7 +288,7 @@ func (s *Service) mirrorReply(ctx context.Context, b *teamBox, team TeamRow, m m
 	}
 	if !same {
 		return messaging.Copied{}, false, s.refuseInput(ctx, b, team, member,
-			&teamSource{authority: team.SponsorID, kind: domain.TeamSourceMember, member: &member}, domain.TeamRefusalReaders, "")
+			&teamSource{authority: team.SponsorID, kind: wake.TeamSourceMember, member: &member}, wake.TeamRefusalReaders, "")
 	}
 	copied, err := b.d.Messages.CopyMessage(ctx, messaging.CopyCmd{
 		SourceMessageID: m.ID, SourceVersion: m.Version, ThreadID: ch.MainThreadID, AuthorID: member.AgentID, TeamHandle: member.Handle,
@@ -303,7 +304,7 @@ func (s *Service) mirrorReply(ctx context.Context, b *teamBox, team TeamRow, m m
 
 // handOn gives the mirrored reply to every other member it mentions, in the order of the first
 // mention.
-func (s *Service) handOn(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, copied messaging.Copied) error {
+func (s *teamOps) handOn(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, copied messaging.Copied) error {
 	members, err := b.d.Repo.TeamMembers(ctx, team.ChannelID)
 	if err != nil {
 		return err
@@ -313,8 +314,8 @@ func (s *Service) handOn(ctx context.Context, b *teamBox, team TeamRow, member T
 		byHandle[x.Handle] = x
 	}
 	src := teamSource{
-		message: copied.ID, version: copied.Version, author: member.AgentID, authority: team.SponsorID, kind: domain.TeamSourceMember, member: &member,
-		mentioned: domain.MentionedHandles(copied.ContentMD), parsed: true,
+		message: copied.ID, version: copied.Version, author: member.AgentID, authority: team.SponsorID, kind: wake.TeamSourceMember, member: &member,
+		mentioned: wake.MentionedHandles(copied.ContentMD), parsed: true,
 	}
 	for _, h := range src.mentioned {
 		target, ok := byHandle[h]
@@ -345,7 +346,7 @@ func (s *Service) handOn(ctx context.Context, b *teamBox, team TeamRow, member T
 // that already has an input of the source is nothing; the checks of 3.9.5 points 1 to 3 still
 // apply, and a refusal is audited (stage team_context) without a note, so a member whose home
 // channel is archived never blocks the mirror or the inputs of the others.
-func (s *Service) contextInput(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource) error {
+func (s *teamOps) contextInput(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource) error {
 	done, err := b.d.Repo.TeamInputDelivered(ctx, src.message, member.ID)
 	if err != nil || done {
 		return err
@@ -362,7 +363,7 @@ func (s *Service) contextInput(ctx context.Context, b *teamBox, team TeamRow, me
 
 // contextRefusal applies the checks of 09 3.9.5 points 1 to 3 to a context input for member: an
 // active run of another agent does not refuse it. A refusal is audited and returned.
-func (s *Service) contextRefusal(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource) (string, error) {
+func (s *teamOps) contextRefusal(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource) (string, error) {
 	reason, _, err := s.teamRefusal(ctx, b, team, member, src)
 	if err != nil || reason == "" || reason == string(auditing.ReasonRunActiveOtherAgent) {
 		return "", err
@@ -372,7 +373,7 @@ func (s *Service) contextRefusal(ctx context.Context, b *teamBox, team TeamRow, 
 
 // copyContext copies the source into the member's work thread and records the input; a source that
 // already reached the member is nothing.
-func (s *Service) copyContext(ctx context.Context, b *teamBox, member TeamMemberRow, src *teamSource) error {
+func (s *teamOps) copyContext(ctx context.Context, b *teamBox, member TeamMemberRow, src *teamSource) error {
 	done, err := b.d.Repo.TeamInputDelivered(ctx, src.message, member.ID)
 	if err != nil || done {
 		return err
@@ -399,10 +400,7 @@ func (s *Service) copyContext(ctx context.Context, b *teamBox, member TeamMember
 
 // auditContextInput writes the audit entry of a context input: as auditTeamInput, with stage
 // team_context.
-func (s *Service) auditContextInput(ctx context.Context, team TeamRow, member TeamMemberRow, src *teamSource, reason string) error {
-	if s.d.Audit == nil {
-		return errs.New(errs.CodeInternalError, "runs: the team channels have no audit recorder")
-	}
+func (s *teamOps) auditContextInput(ctx context.Context, team TeamRow, member TeamMemberRow, src *teamSource, reason string) error {
 	e := auditing.Entry{
 		Action: string(authorize.ActionAgentInvoke), Decision: auditing.DecisionAllow, ResourceKind: resourceThread, ResourceID: member.WorkThreadID,
 		Attrs: auditing.Attrs{
@@ -422,9 +420,9 @@ func (s *Service) auditContextInput(ctx context.Context, team TeamRow, member Te
 // memberInput passes one member input through the brake (09 3.9.6) and delivers it; the brake
 // state is stored when the input was delivered or the brake paused the channel. It returns the team
 // row after the input.
-func (s *Service) memberInput(ctx context.Context, b *teamBox, team TeamRow, target TeamMemberRow, members []TeamMemberRow,
+func (s *teamOps) memberInput(ctx context.Context, b *teamBox, team TeamRow, target TeamMemberRow, members []TeamMemberRow,
 	src *teamSource) (TeamRow, error) {
-	next, reason := domain.NextBrake(team.Brake, src.member.ID, target.ID, b.cfg.limits())
+	next, reason := wake.NextBrake(team.Brake, src.member.ID, target.ID, b.cfg.limits())
 	if reason != "" {
 		return s.brakeRefusal(ctx, b, team, target, src, next, reason)
 	}
@@ -438,7 +436,7 @@ func (s *Service) memberInput(ctx context.Context, b *teamBox, team TeamRow, tar
 // brakeRefusal refuses a member input the brake stopped: a channel that pauses now stores the
 // pause, posts one note naming the pair and audits the pause; every refused input is audited with
 // team_paused and the pause reason.
-func (s *Service) brakeRefusal(ctx context.Context, b *teamBox, team TeamRow, target TeamMemberRow, src *teamSource, next domain.TeamBrake,
+func (s *teamOps) brakeRefusal(ctx context.Context, b *teamBox, team TeamRow, target TeamMemberRow, src *teamSource, next wake.TeamBrake,
 	reason string) (TeamRow, error) {
 	if team.Brake.PauseReason == "" {
 		var err error
@@ -460,9 +458,9 @@ func (s *Service) brakeRefusal(ctx context.Context, b *teamBox, team TeamRow, ta
 // pauseNote is the text of the note of a pause of the brake (09 3.9.6).
 func pauseNote(reason, from, to string) string {
 	switch reason {
-	case domain.TeamPausePingpong:
+	case wake.TeamPausePingpong:
 		return "Team paused: @" + from + " and @" + to + " kept handing work back and forth (team.pingpong_max). An owner message resumes the team."
-	case domain.TeamPauseTurnBudget:
+	case wake.TeamPauseTurnBudget:
 		return "Team paused: the members triggered each other team.turn_budget times since an owner last wrote. An owner message resumes the team."
 	}
 	return "Team paused (" + reason + "). An owner message resumes the team."
@@ -470,11 +468,8 @@ func pauseNote(reason, from, to string) string {
 
 // teamFollowUp stores the team input message as a follow-up of the member's active run, held
 // while the run holds a computer session and the authority is not its triggering person (07 SR13).
-func (s *Service) teamFollowUp(ctx context.Context, message ids.ID, active RunRow, authority ids.ID) error {
-	if s.fu == nil {
-		return errs.New(errs.CodeInternalError, "runs: a team input into a running run needs the follow-ups")
-	}
-	held, err := s.heldForComputer(ctx, active, authority)
+func (s *teamOps) teamFollowUp(ctx context.Context, message ids.ID, active RunRow, authority ids.ID) error {
+	held, err := s.fu.heldForComputer(ctx, active, authority)
 	if err != nil {
 		return err
 	}
@@ -486,7 +481,7 @@ func (s *Service) teamFollowUp(ctx context.Context, message ids.ID, active RunRo
 // then the copy goes into the work thread, the input is recorded and becomes a follow-up of the
 // member's active run or a new team run. A source that already reached the member is nothing. It
 // reports whether the input was delivered; a refusal posts a note and is audited.
-func (s *Service) teamDeliver(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, members []TeamMemberRow,
+func (s *teamOps) teamDeliver(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, members []TeamMemberRow,
 	src *teamSource) (bool, error) {
 	done, err := b.d.Repo.TeamInputDelivered(ctx, src.message, member.ID)
 	if err != nil || done {
@@ -529,20 +524,20 @@ func (s *Service) teamDeliver(ctx context.Context, b *teamBox, team TeamRow, mem
 
 // teamRefusal applies the checks of 09 3.9.5 to an input for member and returns the reason of a
 // refusal ("" to deliver) and the member's active run in the work thread, locked (nil for none).
-func (s *Service) teamRefusal(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource) (string, *RunRow, error) {
+func (s *teamOps) teamRefusal(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource) (string, *RunRow, error) {
 	owner, err := b.d.Owners.IsActiveOwner(ctx, src.authority)
 	if err != nil {
 		return "", nil, err
 	}
 	if !owner {
-		return domain.TeamRefusalSponsor, nil, nil
+		return wake.TeamRefusalSponsor, nil, nil
 	}
 	same, err := s.sameReaders(ctx, b, team.ChannelID, member.HomeChannelID)
 	if err != nil {
 		return "", nil, err
 	}
 	if !same {
-		return domain.TeamRefusalReaders, nil, nil
+		return wake.TeamRefusalReaders, nil, nil
 	}
 	row, found, err := s.d.Repo.LockActiveRunOfThread(ctx, member.WorkThreadID)
 	if err != nil {
@@ -553,7 +548,7 @@ func (s *Service) teamRefusal(ctx context.Context, b *teamBox, team TeamRow, mem
 	if found {
 		activeAgent, active = row.AgentID, &row
 	}
-	denial, err := s.wakeInvokeDenial(ctx, member.AgentID, member.WorkThreadID, src.authority, activeAgent)
+	denial, err := s.wk.wakeInvokeDenial(ctx, member.AgentID, member.WorkThreadID, src.authority, activeAgent)
 	if err != nil || denial != "" {
 		return denial, nil, err
 	}
@@ -565,8 +560,8 @@ func (s *Service) teamRefusal(ctx context.Context, b *teamBox, team TeamRow, mem
 
 // refuseInput writes the refusal of an input: a note in the team channel naming the member and the
 // reason, and the audit entry.
-func (s *Service) refuseInput(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource, reason, detail string) error {
-	if err := s.teamNote(ctx, b, team.ChannelID, member.AgentID, domain.TeamRefusalNote(member.Handle, reason)); err != nil {
+func (s *teamOps) refuseInput(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow, src *teamSource, reason, detail string) error {
+	if err := s.teamNote(ctx, b, team.ChannelID, member.AgentID, wake.TeamRefusalNote(member.Handle, reason)); err != nil {
 		return err
 	}
 	return s.auditTeamInput(ctx, team, member, src, reason, detail)
@@ -575,10 +570,7 @@ func (s *Service) refuseInput(ctx context.Context, b *teamBox, team TeamRow, mem
 // auditTeamInput writes the audit entry of a team input (09 3.9.5): agent.invoke with stage team,
 // decision allow or deny with the reason, the check principal of the authority as the actor, the
 // work thread as the resource.
-func (s *Service) auditTeamInput(ctx context.Context, team TeamRow, member TeamMemberRow, src *teamSource, reason, pause string) error {
-	if s.d.Audit == nil {
-		return errs.New(errs.CodeInternalError, "runs: the team channels have no audit recorder")
-	}
+func (s *teamOps) auditTeamInput(ctx context.Context, team TeamRow, member TeamMemberRow, src *teamSource, reason, pause string) error {
 	attrs := auditing.Attrs{
 		attrStage: auditing.Code(stageTeam), attrTeamChannelID: auditing.ID(team.ChannelID), attrMemberID: auditing.ID(member.ID),
 		attrAgentID: auditing.ID(member.AgentID), attrSource: auditing.Code(src.kind),
@@ -603,7 +595,7 @@ func (s *Service) auditTeamInput(ctx context.Context, team TeamRow, member TeamM
 // trigger_kind team, the authority as triggered_by, the input as triggering message, and
 // agent.invocation with the team facts. Another run that won the thread meanwhile is a conflict;
 // the job retries.
-func (s *Service) openTeamRun(ctx context.Context, member TeamMemberRow, members []TeamMemberRow, in TeamInputRow, src *teamSource) error {
+func (s *teamOps) openTeamRun(ctx context.Context, member TeamMemberRow, members []TeamMemberRow, in TeamInputRow, src *teamSource) error {
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{member.AgentID})
 	if err != nil {
 		return err
@@ -614,7 +606,7 @@ func (s *Service) openTeamRun(ctx context.Context, member TeamMemberRow, members
 	if a, ok := actor.FromContext(ctx); !ok || a.ID.IsZero() {
 		ctx = actor.WithActor(ctx, actor.Actor{ID: member.AgentID, Kind: actor.KindAgent})
 	}
-	sum, err := s.Open(ctx, OpenCmd{
+	sum, err := s.life.Open(ctx, OpenCmd{
 		ThreadID: member.WorkThreadID, AgentID: member.AgentID, TriggeredBy: in.AuthorityID, TriggeringMessageID: in.MessageID,
 		TriggerKind: triggerKindTeam, BillingModeExpected: mode,
 	})
@@ -629,8 +621,8 @@ func (s *Service) openTeamRun(ctx context.Context, member TeamMemberRow, members
 }
 
 // teamFacts returns the team facts of the invocation of an input for member.
-func teamFacts(member TeamMemberRow, members []TeamMemberRow, src *teamSource) domain.TeamFacts {
-	f := domain.TeamFacts{ChannelID: member.ChannelID, MemberID: member.ID, Handle: member.Handle, Source: src.kind}
+func teamFacts(member TeamMemberRow, members []TeamMemberRow, src *teamSource) token.TeamFacts {
+	f := token.TeamFacts{ChannelID: member.ChannelID, MemberID: member.ID, Handle: member.Handle, Source: src.kind}
 	if src.member != nil {
 		f.SourceHandle = src.member.Handle
 	}
@@ -640,7 +632,7 @@ func teamFacts(member TeamMemberRow, members []TeamMemberRow, src *teamSource) d
 		}
 	}
 	for _, m := range members {
-		f.Members = append(f.Members, domain.TeamMemberFacts{MemberID: m.ID, AgentID: m.AgentID, HomeChannelID: m.HomeChannelID, Handle: m.Handle})
+		f.Members = append(f.Members, token.TeamMemberFacts{MemberID: m.ID, AgentID: m.AgentID, HomeChannelID: m.HomeChannelID, Handle: m.Handle})
 	}
 	return f
 }
@@ -648,7 +640,7 @@ func teamFacts(member TeamMemberRow, members []TeamMemberRow, src *teamSource) d
 // emitTeamInvocation appends agent.invocation of the team run sum (09 3.9.9): audience the agent,
 // receive action agent.events.consume, resource the run, the payload with trigger_kind team, the
 // input as message_id, the authority as triggered_by, the team facts and the session of the run.
-func (s *Service) emitTeamInvocation(ctx context.Context, sum runs.RunSummary, message ids.ID, mode string, team domain.TeamFacts) error {
+func (s *teamOps) emitTeamInvocation(ctx context.Context, sum runs.RunSummary, message ids.ID, mode string, team token.TeamFacts) error {
 	info, err := s.d.Threads.Info(ctx, sum.ThreadID)
 	if err != nil {
 		return err
@@ -665,14 +657,14 @@ func (s *Service) emitTeamInvocation(ctx context.Context, sum runs.RunSummary, m
 	if !ok {
 		return errs.New(errs.CodeInternalError, "runs: the authority of a team run is unknown")
 	}
-	session, err := s.invocationSession(ctx, sum, operatorOf(info, ch))
+	session, err := s.acc.invocationSession(ctx, sum, operatorOf(info, ch))
 	if err != nil {
 		return err
 	}
-	p, err := domain.InvocationPayload(domain.InvocationPayloadInput{
+	p, err := token.InvocationPayload(token.InvocationPayloadInput{
 		RunID: sum.ID, ThreadID: sum.ThreadID, ChannelID: info.ChannelID, SpaceID: info.SpaceID, MessageID: message, TriggerKind: triggerKindTeam,
 		Team: &team,
-		TriggeredBy: domain.PrincipalRefPayload{
+		TriggeredBy: token.PrincipalRefPayload{
 			ID: ref.ID.String(), Kind: ref.Kind, Handle: ref.Handle, DisplayName: ref.DisplayName, AvatarFileID: optionalID(ref.AvatarFileID),
 		},
 		BillingMode: mode, SettingsVersion: ch.SettingsVersion,
@@ -690,7 +682,7 @@ func (s *Service) emitTeamInvocation(ctx context.Context, sum runs.RunSummary, m
 
 // teamInputOf returns the input row of a message; found is false without bound team channels or
 // for a message that is no input.
-func (s *Service) teamInputOf(ctx context.Context, messageID ids.ID) (TeamInputRow, bool, error) {
+func (s *teamOps) teamInputOf(ctx context.Context, messageID ids.ID) (TeamInputRow, bool, error) {
 	b := s.teams.Load()
 	if b == nil || messageID.IsZero() {
 		return TeamInputRow{}, false, nil
@@ -702,15 +694,15 @@ func (s *Service) teamInputOf(ctx context.Context, messageID ids.ID) (TeamInputR
 // authority of the input (runs.triggered_by), the triggering object the input, origin human and the
 // agent counted as addressed, as for a wake run; never the author of the input, which may be
 // another member's agent. A run whose input was deleted cannot carry a valid token and is gone.
-func resolveInvocationTeam(s *Service, ctx context.Context, run RunRow, _ runs.DeliveryInput) (trigger, error) {
+func resolveInvocationTeam(s *delivery, ctx context.Context, run RunRow, _ runs.DeliveryInput) (deliveryTrigger, error) {
 	if run.TriggeringMessageID.IsZero() {
-		return trigger{gone: true}, nil
+		return deliveryTrigger{gone: true}, nil
 	}
 	m, err := s.d.Messages.TriggerMessageOf(ctx, run.TriggeringMessageID)
 	if err != nil {
-		return trigger{}, err
+		return deliveryTrigger{}, err
 	}
-	return trigger{
+	return deliveryTrigger{
 		person: run.TriggeredBy, object: m.ID, message: m.ID, human: m.Origin == originHuman, origin: originHuman, mentions: true,
 		state: m.TriggerState,
 	}, nil
@@ -718,8 +710,8 @@ func resolveInvocationTeam(s *Service, ctx context.Context, run RunRow, _ runs.D
 
 // teamFollowupTrigger returns the trigger of a follow-up whose message is a team input: the
 // authority recorded for the input, origin human, the agent counted as addressed (09 3.9.5).
-func teamFollowupTrigger(in TeamInputRow, m messaging.TriggerMessage) trigger {
-	return trigger{
+func teamFollowupTrigger(in TeamInputRow, m messaging.TriggerMessage) deliveryTrigger {
+	return deliveryTrigger{
 		person: in.AuthorityID, object: m.ID, message: m.ID, human: m.Origin == originHuman, origin: originHuman, mentions: true,
 		state: m.TriggerState,
 	}
@@ -729,7 +721,7 @@ func teamFollowupTrigger(in TeamInputRow, m messaging.TriggerMessage) trigger {
 // team input in (09 3.9.5, section 7): a team run with the input's authority and the team facts of
 // the member now. A work thread that is no longer a member's (the member was removed) starts the
 // team run without facts of other members.
-func (s *Service) followOnTeamRun(ctx context.Context, ended runs.RunSummary, in TeamInputRow, mode string) (runs.RunSummary, error) {
+func (s *teamOps) followOnTeamRun(ctx context.Context, ended runs.RunSummary, in TeamInputRow, mode string) (runs.RunSummary, error) {
 	b, err := s.teamBox()
 	if err != nil {
 		return runs.RunSummary{}, err
@@ -753,7 +745,7 @@ func (s *Service) followOnTeamRun(ctx context.Context, ended runs.RunSummary, in
 			src.member = &members[i]
 		}
 	}
-	sum, err := s.Open(ctx, OpenCmd{
+	sum, err := s.life.Open(ctx, OpenCmd{
 		ThreadID: ended.ThreadID, AgentID: ended.AgentID, TriggeredBy: in.AuthorityID, TriggeringMessageID: in.MessageID,
 		TriggerKind: triggerKindTeam, BillingModeExpected: mode,
 	})
@@ -780,7 +772,7 @@ const teamHistoryPages = 10
 // as authority. A system note, a text of anyone else, an edited mirror and a reply that was refused
 // (never mirrored) are skipped and never count towards the cap. A refusal of the checks of 3.9.5
 // skips the whole history, audited.
-func (s *Service) backfillHistory(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow) error {
+func (s *teamOps) backfillHistory(ctx context.Context, b *teamBox, team TeamRow, member TeamMemberRow) error {
 	ch, err := s.d.Channels.TriggerChannel(ctx, team.ChannelID)
 	if err != nil || ch.MainThreadID.IsZero() {
 		return err
@@ -805,7 +797,7 @@ func (s *Service) backfillHistory(ctx context.Context, b *teamBox, team TeamRow,
 // historySources reads the main thread page by page, newest first, at most teamHistoryPages
 // pages, and returns the newest teamHistoryMax messages a new member may get among them, newest
 // first; read is false for a thread without any person's text message or mirror.
-func (s *Service) historySources(ctx context.Context, b *teamBox, team TeamRow, thread ids.ID) ([]*teamSource, bool, error) {
+func (s *teamOps) historySources(ctx context.Context, b *teamBox, team TeamRow, thread ids.ID) ([]*teamSource, bool, error) {
 	var picked []*teamSource
 	owners := map[ids.ID]bool{}
 	read := false
@@ -829,7 +821,7 @@ func (s *Service) historySources(ctx context.Context, b *teamBox, team TeamRow, 
 
 // pickHistory appends the messages of one page a new member may get to picked, up to
 // teamHistoryMax.
-func (s *Service) pickHistory(ctx context.Context, b *teamBox, team TeamRow, rows []TeamHistoryRow, owners map[ids.ID]bool, picked []*teamSource) ([]*teamSource, error) {
+func (s *teamOps) pickHistory(ctx context.Context, b *teamBox, team TeamRow, rows []TeamHistoryRow, owners map[ids.ID]bool, picked []*teamSource) ([]*teamSource, error) {
 	for _, r := range rows {
 		if len(picked) == teamHistoryMax {
 			break
@@ -848,11 +840,11 @@ func (s *Service) pickHistory(ctx context.Context, b *teamBox, team TeamRow, row
 // historySource returns the source of one message of the history (backfillHistory); ok is false
 // for a message no member may get: a person who is no active owner, an edited mirror, anything
 // else that is no mirror. owners caches whether an author is an active owner.
-func (s *Service) historySource(ctx context.Context, b *teamBox, team TeamRow, r TeamHistoryRow, owners map[ids.ID]bool) (*teamSource, bool, error) {
-	src := &teamSource{message: r.MessageID, version: r.Version, author: r.AuthorID, authority: team.SponsorID, kind: domain.TeamSourceOwner}
+func (s *teamOps) historySource(ctx context.Context, b *teamBox, team TeamRow, r TeamHistoryRow, owners map[ids.ID]bool) (*teamSource, bool, error) {
+	src := &teamSource{message: r.MessageID, version: r.Version, author: r.AuthorID, authority: team.SponsorID, kind: wake.TeamSourceOwner}
 	switch {
 	case r.Mirror && !r.Edited && r.Origin == originAgent:
-		src.kind, src.member = domain.TeamSourceMember, &TeamMemberRow{ID: r.MirrorMemberID}
+		src.kind, src.member = wake.TeamSourceMember, &TeamMemberRow{ID: r.MirrorMemberID}
 		members, err := b.d.Repo.TeamMembers(ctx, team.ChannelID)
 		if err != nil {
 			return nil, false, err

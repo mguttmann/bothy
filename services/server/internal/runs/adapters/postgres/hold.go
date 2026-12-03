@@ -12,7 +12,7 @@ import (
 
 // LockHeldRunsOfMessage implements app.Repository: the held queued runs of the message, locked in
 // ascending id (queries/hold.sql). Errors: internal outside a unit of work.
-func (r *Repository) LockHeldRunsOfMessage(ctx context.Context, messageID ids.ID) ([]ids.ID, error) {
+func (r *Runs) LockHeldRunsOfMessage(ctx context.Context, messageID ids.ID) ([]ids.ID, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return nil, err
@@ -31,7 +31,7 @@ func (r *Repository) LockHeldRunsOfMessage(ctx context.Context, messageID ids.ID
 // ReleaseHeldInvocation implements app.Repository: invocation_held_until = NULL, the wait reason
 // invocation_held cleared and version + 1 for a queued held run; released is false when no row
 // matched. Errors: internal outside a unit of work.
-func (r *Repository) ReleaseHeldInvocation(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
+func (r *Runs) ReleaseHeldInvocation(ctx context.Context, id ids.ID) (app.RunRow, bool, error) {
 	q, err := r.write(ctx)
 	if err != nil {
 		return app.RunRow{}, false, err

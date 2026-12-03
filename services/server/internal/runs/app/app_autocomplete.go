@@ -13,10 +13,11 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/field"
 )
 
-// askApp is the app branch of Autocomplete after the check (brief M2-25 design note 10): the
+// askApp is the app branch of Autocomplete after the check (M2-25): the
 // payload and the open request as for an agent, without a token (04 section 2.2), then the way of
 // the app. The interaction address is asked with the earlier of the end of the person's wait and
 // now plus app.interaction_timeout as its deadline: an answer gives the choices, 202 keeps waiting
@@ -24,7 +25,7 @@ import (
 // once. The gateway way hands the request to one live connection of the app (M2-17 relay, empty
 // token); an inactive app gets an empty list at once. The use case holds no transaction, so the
 // request may run inside the person's request (02 section 8.5 concerns transactions).
-func (s *Service) askApp(ctx context.Context, b *autocompleteBox, c agents.Command, q runs.AutocompleteQuery, space, target ids.ID) (
+func (s *cards) askApp(ctx context.Context, b *autocompleteBox, c agents.Command, q runs.AutocompleteQuery, space, target ids.ID) (
 	runs.AutocompleteResult, error) {
 	d, err := s.appDispatcher()
 	if err != nil {
@@ -40,7 +41,7 @@ func (s *Service) askApp(ctx context.Context, b *autocompleteBox, c agents.Comma
 	now := s.d.Clock.Now().UTC()
 	reqID := ids.New()
 	expires := now.Add(b.cfg.Timeout)
-	payload, err := domain.AutocompletePayload(domain.AutocompletePayloadInput{
+	payload, err := components.AutocompletePayload(components.AutocompletePayloadInput{
 		RequestID: reqID, CommandID: c.ID, ChannelID: q.ChannelID, ThreadID: target, UserID: caller(ctx).ID, Option: q.Option, Value: q.Value,
 		Options: optionValues(q.Options), ExpiresAt: expires,
 	})
@@ -48,7 +49,7 @@ func (s *Service) askApp(ctx context.Context, b *autocompleteBox, c agents.Comma
 		return runs.AutocompleteResult{}, errs.Wrap(errs.CodeInternalError, err, "runs: the payload of command.autocomplete_requested")
 	}
 	if len(payload) >= s.cfg.EventPayloadMaxBytes {
-		return runs.AutocompleteResult{}, domain.AutocompleteOptionError("", domain.FieldTooLong, "the request does not fit sync.event_payload_max_bytes")
+		return runs.AutocompleteResult{}, components.AutocompleteOptionError("", field.TooLong, "the request does not fit sync.event_payload_max_bytes")
 	}
 	ev := eventlog.EphemeralEvent{
 		Type: string(authorize.EventCommandAutocompleteRequested), SchemaVersion: 1,
@@ -58,7 +59,7 @@ func (s *Service) askApp(ctx context.Context, b *autocompleteBox, c agents.Comma
 		Payload: json.RawMessage(payload),
 	}
 	e := &openRequest{owner: c.OwnerPrincipalID, command: c.ID, channel: q.ChannelID, thread: target,
-		req: domain.NewAutocompleteRequest(expires), done: make(chan struct{})}
+		req: components.NewAutocompleteRequest(expires), done: make(chan struct{})}
 	b.mu.Lock()
 	b.open[reqID] = e
 	b.mu.Unlock()
@@ -105,7 +106,7 @@ func (b *autocompleteBox) settleAsk(ctx context.Context, e *openRequest, out run
 		}
 		state, choices := e.req.State(), e.req.Choices()
 		b.mu.Unlock()
-		if state == domain.AutocompleteAnswered {
+		if state == components.AutocompleteAnswered {
 			return runs.AutocompleteResult{Choices: toChoices(choices)}, nil
 		}
 		return emptyResult(), nil
@@ -118,7 +119,7 @@ func (b *autocompleteBox) settleAsk(ctx context.Context, e *openRequest, out run
 	}
 	state, choices := e.req.State(), e.req.Choices()
 	b.mu.Unlock()
-	if state == domain.AutocompleteAnswered {
+	if state == components.AutocompleteAnswered {
 		return runs.AutocompleteResult{Choices: toChoices(choices)}, nil
 	}
 	return emptyResult(), nil

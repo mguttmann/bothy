@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/token"
 )
 
 // TestRunFeeders_EveryInputPathIsRecorded (FEAT-TEAM-CHANNEL-SERVER, 03 run_feeders, 09 3.9.4):
@@ -22,13 +22,13 @@ func TestRunFeeders_EveryInputPathIsRecorded(t *testing.T) {
 		heldBy string
 	}
 	paths := map[string]path{
-		domain.FeedTrigger: {run: func(t *testing.T) {
+		token.FeedTrigger: {run: func(t *testing.T) {
 			w := newTeamWorld(t)
 			w.setUp()
 			r := w.ownerRunOfCoding()
 			w.wantFeeders(r.ID, w.owner.String()+"/trigger")
 		}},
-		domain.FeedFollowup: {run: func(t *testing.T) {
+		token.FeedFollowup: {run: func(t *testing.T) {
 			w := newTeamWorld(t)
 			w.setUp()
 			g := w.samGrant()
@@ -38,7 +38,7 @@ func TestRunFeeders_EveryInputPathIsRecorded(t *testing.T) {
 			w.revoke(g)
 			w.wantFeeders(r.ID, w.owner.String()+"/trigger", w.sam.String()+"/followup")
 		}},
-		domain.FeedInteraction: {run: func(t *testing.T) {
+		token.FeedInteraction: {run: func(t *testing.T) {
 			w := newTeamWorld(t)
 			w.setUp()
 			g := w.samGrant()
@@ -49,7 +49,7 @@ func TestRunFeeders_EveryInputPathIsRecorded(t *testing.T) {
 			w.revoke(g)
 			w.wantFeeders(r.ID, w.owner.String()+"/trigger", w.sam.String()+"/interaction")
 		}},
-		domain.FeedContext: {run: func(t *testing.T) {
+		token.FeedContext: {run: func(t *testing.T) {
 			w := newTeamWorld(t)
 			w.setUp()
 			g := w.samGrant()
@@ -60,10 +60,10 @@ func TestRunFeeders_EveryInputPathIsRecorded(t *testing.T) {
 			w.revoke(g)
 			w.wantFeeders(r.ID, w.owner.String()+"/context", w.owner.String()+"/trigger", w.sam.String()+"/context")
 		}},
-		domain.FeedCommand:   {heldBy: "internal/runs/app TestPrepare_RecordsTheFeederOfEveryAllowedDelivery"},
-		domain.FeedWakeInput: {heldBy: "TestWake_CheckFireAndWakeInput"},
+		token.FeedCommand:   {heldBy: "internal/runs/app TestPrepare_RecordsTheFeederOfEveryAllowedDelivery"},
+		token.FeedWakeInput: {heldBy: "TestWake_CheckFireAndWakeInput"},
 	}
-	for _, src := range domain.FeedSources() {
+	for _, src := range token.FeedSources() {
 		p, ok := paths[src]
 		if !ok {
 			t.Fatalf("the source %s of run_feeders has no case: add one that stores the input and reads the record", src)
@@ -76,8 +76,8 @@ func TestRunFeeders_EveryInputPathIsRecorded(t *testing.T) {
 		}
 		t.Run(src, p.run)
 	}
-	if len(paths) != len(domain.FeedSources()) {
-		t.Fatalf("cases %d for %d sources", len(paths), len(domain.FeedSources()))
+	if len(paths) != len(token.FeedSources()) {
+		t.Fatalf("cases %d for %d sources", len(paths), len(token.FeedSources()))
 	}
 }
 

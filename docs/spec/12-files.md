@@ -1267,7 +1267,7 @@ The window depends on why the attachments are not final (`files.Attachments.Pend
 attachment is not final in the sense of section 2 the run waits at most
 `file.invocation_hold_max`; when every attachment is final but a transcript is still `pending`
 (only mode `service` sets it, 8.2) it waits at most `voice.transcript_hold_max`
-(`runs/domain.HoldWindow`). The release on `files.FileFinalized` happens only when no attachment is
+(`runs/domain/lifecycle.HoldWindow`). The release on `files.FileFinalized` happens only when no attachment is
 pending for either reason; the release by the job writes the invocation with the transcript still
 `pending`. The follow-on run of deferred follow-ups uses the same window (docs/decisions.d/M3-09.md
 D-M3-09-16).

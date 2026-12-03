@@ -5,6 +5,8 @@ package wire
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	gatewaypg "github.com/OWNER/bothy/services/server/internal/gateway/adapters/postgres"
 	gatewayapp "github.com/OWNER/bothy/services/server/internal/gateway/app"
@@ -28,7 +30,8 @@ type runsState struct {
 const moduleRuns = "runs"
 
 // runsWiring wires the runs module into the start step chat, after messaging, binds its
-// acting-for source into identity at the start of step sessions (SR9, M2-14), and wires its jobs
+// acting-for source into identity at the start of step sessions (SR9, M2-14), checks at the end of
+// the step routes that every part bound after the build is bound (checkRunsBound), and wires its jobs
 // runs.queued_expiry (M2-08), runs.cancel_timeout and runs.stall_check (M2-09) and
 // runs.component_expiry (M2-15), runs.invocation_hold_timeout (M3-07) and runs.app_dispatch
 // (M2-25).
@@ -38,6 +41,9 @@ func runsWiring() moduleWiring {
 		parts: []part{
 			{order: 1320, restore: restoreRuns, step: moduleChat, start: (*server).startRuns},
 			{order: 1890, restore: restoreRuns, step: stepSessions, start: (*server).bindActingFor},
+			// After the routes, where the gateway binds the autocompletion and the publisher: every
+			// part of runs that a later step binds must be bound (V3-RUNS-STRUCTURE).
+			{order: 2010, restore: restoreSkips, step: "routes", start: (*server).checkRunsBound},
 		},
 		handlers: func(s *server, h *Handlers) { s.runs.fillHandlers(h) },
 		jobs: func(s *server, m *JobModules) error {
@@ -224,5 +230,30 @@ func (s *server) bindActingFor(context.Context) error {
 		return err
 	}
 	id.BindActingFor(src)
+	return nil
+}
+
+// checkRunsBound refuses to finish the start while a part of runs that a later step binds is
+// missing (runsapp.Service.Unbound): the invocation tokens, the command register, the app
+// dispatcher, the publisher of run.updated, the wake-ups, the team channels and the computer
+// sessions in every serving role, and the autocompletion where the process serves the gateway,
+// whose hub relays it. So a miswiring fails the start instead of answering internal_error later.
+func (s *server) checkRunsBound(context.Context) error {
+	s.mu.Lock()
+	rn, gw := s.runs, s.gateway
+	s.mu.Unlock()
+	if rn == nil || rn.Service == nil {
+		return errors.New("wire: the runs module was not built")
+	}
+	var missing []string
+	for _, name := range rn.Service.Unbound() {
+		if name == "autocomplete" && (gw == nil || gw.Hub == nil) {
+			continue
+		}
+		missing = append(missing, name)
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("wire: the runs module is missing bindings: %s", strings.Join(missing, ", "))
+	}
 	return nil
 }

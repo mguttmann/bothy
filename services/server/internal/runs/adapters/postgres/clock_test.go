@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // TestRepository_WritesTheTimeOfTheUseCase: the follow-up statements and the autonomy counts store
@@ -36,7 +37,7 @@ func TestRepository_WritesTheTimeOfTheUseCase(t *testing.T) {
 		if err := e.repo.InsertFollowup(ctx, a.ID, w.msg); err != nil {
 			return err
 		}
-		return e.repo.SetFollowupStates(ctx, a.ID, list, domain.FollowupDeferred, t0)
+		return e.repo.SetFollowupStates(ctx, a.ID, list, lifecycle.FollowupDeferred, t0)
 	})
 	if got := at(`SELECT updated_at FROM run_followups WHERE message_id = $1`, w.msg.String()); !got.Equal(t0) {
 		t.Errorf("SetFollowupStates stored %v, want %v", got, t0)
@@ -48,7 +49,7 @@ func TestRepository_WritesTheTimeOfTheUseCase(t *testing.T) {
 	}
 	t2 := t1.Add(time.Hour)
 	e.do(t, func(ctx context.Context) error {
-		return e.repo.SaveAutonomy(ctx, w.thread, w.alex, domain.Autonomy{Chain: 1}, t2)
+		return e.repo.SaveAutonomy(ctx, w.thread, w.alex, wake.Autonomy{Chain: 1}, t2)
 	})
 	if got := at(`SELECT updated_at FROM run_autonomy WHERE thread_id = $1`, w.thread.String()); !got.Equal(t2) {
 		t.Errorf("SaveAutonomy stored %v, want %v", got, t2)

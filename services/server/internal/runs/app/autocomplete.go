@@ -17,7 +17,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/eventlog"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/components"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/field"
 )
 
 // AutocompleteConfig holds the keys of autocompletion (09 section 21), bound in internal/wire
@@ -29,7 +30,7 @@ type AutocompleteConfig struct {
 	// MaxChoices is command.autocomplete_max_choices, the most choices of one answer.
 	MaxChoices int `config:"command.autocomplete_max_choices"`
 	// InteractionTimeout is app.interaction_timeout: an app asked through its interaction address
-	// answers within it, and never later than the end of the person's wait (M2-25 design note 10).
+	// answers within it, and never later than the end of the person's wait (M2-25).
 	InteractionTimeout time.Duration `config:"app.interaction_timeout"`
 }
 
@@ -43,7 +44,7 @@ type AutocompleteDeps struct {
 }
 
 // autocompleteBox is the bound autocompletion: configuration, relay, timer and the in-process
-// registry of open requests (design note 6). mu guards open and every request in it.
+// registry of open requests. mu guards open and every request in it.
 type autocompleteBox struct {
 	cfg   AutocompleteConfig
 	relay runs.AutocompleteRelay
@@ -58,7 +59,7 @@ type autocompleteBox struct {
 // forgets every request (04 section 9 point 4).
 type openRequest struct {
 	owner, command, channel, thread ids.ID
-	req                             domain.AutocompleteRequest
+	req                             components.AutocompleteRequest
 	done                            chan struct{}
 }
 
@@ -70,7 +71,7 @@ func runtimeTimer(d time.Duration) (<-chan time.Time, func()) {
 
 // BindAutocomplete sets the relay and the keys of autocompletion; internal/wire calls it once the
 // gateway exists. Errors: a nil relay, a timeout that is not positive or fewer than one choice.
-func (s *Service) BindAutocomplete(cfg AutocompleteConfig, d AutocompleteDeps) error {
+func (s *cards) BindAutocomplete(cfg AutocompleteConfig, d AutocompleteDeps) error {
 	if d.Relay == nil {
 		return errors.New("runs: BindAutocomplete needs the relay")
 	}
@@ -88,8 +89,8 @@ func (s *Service) BindAutocomplete(cfg AutocompleteConfig, d AutocompleteDeps) e
 // autocompleteState is the atomic holder of the bound autocompletion in Service.
 type autocompleteState = atomic.Pointer[autocompleteBox]
 
-// sweep forgets every request from its expires_at plus command.autocomplete_timeout on (design
-// note 6): every call of Autocomplete and AnswerAutocomplete sweeps, there is no goroutine.
+// sweep forgets every request from its expires_at plus command.autocomplete_timeout on: every call
+// of Autocomplete and AnswerAutocomplete sweeps, there is no goroutine.
 func (b *autocompleteBox) sweep(now time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -100,14 +101,14 @@ func (b *autocompleteBox) sweep(now time.Time) {
 	}
 }
 
-// Autocomplete implements runs.CommandExec (brief M2-17 design note 2). It holds no transaction and
+// Autocomplete implements runs.CommandExec (M2-17). It holds no transaction and
 // no lock across a call, writes nothing and appends no durable event: resolve the command, check
 // the thread, read the channel, decide command.autocomplete at the pinned permission version in
 // request mode, validate the query, answer at once for an app owner or without a target thread,
 // build the payload, issue the token, register the request, ask the relay and wait.
-func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (runs.AutocompleteResult, error) {
+func (s *cards) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (runs.AutocompleteResult, error) {
 	b, cmds, issuer := s.autocomplete.Load(), s.commands.Load(), s.tokens.Load()
-	if b == nil || cmds == nil || issuer == nil || s.d.Versions == nil {
+	if b == nil || cmds == nil || issuer == nil {
 		return runs.AutocompleteResult{}, errs.New(errs.CodeInternalError, "runs: Autocomplete without its relay, commands, tokens or versions")
 	}
 	b.sweep(s.d.Clock.Now())
@@ -119,7 +120,7 @@ func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (r
 	if err != nil {
 		return runs.AutocompleteResult{}, err
 	}
-	target := domain.AutocompleteTarget(q.ThreadID, ch.Kind, ch.MainThreadID)
+	target := components.AutocompleteTarget(q.ThreadID, ch.Kind, ch.MainThreadID)
 	v, err := s.d.Versions.PermissionVersion(ctx)
 	if err != nil {
 		return runs.AutocompleteResult{}, err
@@ -128,11 +129,11 @@ func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (r
 	if err := s.authorizeAutocomplete(ctx, c, q.ChannelID, target); err != nil {
 		return runs.AutocompleteResult{}, err
 	}
-	if err := domain.ValidateAutocompleteQuery(optionDefs(c), q.Option, optionValues(q.Options)); err != nil {
+	if err := components.ValidateAutocompleteQuery(optionDefs(c), q.Option, optionValues(q.Options)); err != nil {
 		return runs.AutocompleteResult{}, err
 	}
 	if c.OwnerKind == ownerKindApp {
-		// An app is asked over its way, without a token (M2-25 design note 10).
+		// An app is asked over its way, without a token (M2-25).
 		return s.askApp(ctx, b, c, q, ch.SpaceID, target)
 	}
 	if c.OwnerKind != ownerKindAgent || target.IsZero() {
@@ -146,7 +147,7 @@ func (s *Service) Autocomplete(ctx context.Context, q runs.AutocompleteQuery) (r
 // autocompletePlace checks the thread of the request against the channel, before authorize,
 // because contradictory path hints are an internal error there (M1-28), and reads the channel
 // facts. An unknown thread or channel, or a thread of another channel, is 404 like an unknown ID.
-func (s *Service) autocompletePlace(ctx context.Context, q runs.AutocompleteQuery) (chat.TriggerChannel, error) {
+func (s *cards) autocompletePlace(ctx context.Context, q runs.AutocompleteQuery) (chat.TriggerChannel, error) {
 	if !q.ThreadID.IsZero() {
 		info, err := s.d.Threads.Info(ctx, q.ThreadID)
 		if errs.KindOf(err) == errs.KindNotFound || err == nil && info.ChannelID != q.ChannelID {
@@ -164,9 +165,9 @@ func (s *Service) autocompletePlace(ctx context.Context, q runs.AutocompleteQuer
 }
 
 // authorizeAutocomplete decides command.autocomplete on the channel with the target thread as path
-// hint (design note 3), in request mode so authz audits every denial; a denial is mapped as for
+// hint, in request mode so authz audits every denial; a denial is mapped as for
 // invokeCommand (06 section 4 point 6).
-func (s *Service) authorizeAutocomplete(ctx context.Context, c agents.Command, channel, target ids.ID) error {
+func (s *cards) authorizeAutocomplete(ctx context.Context, c agents.Command, channel, target ids.ID) error {
 	r := authorize.Resource{
 		Kind: authorize.ResourceChannel, ID: channel, ThreadID: target,
 		Command: &authorize.CommandFacts{OwnerKind: c.OwnerKind, OwnerID: c.OwnerPrincipalID, RequiredLevel: c.RequiredLevel},
@@ -186,15 +187,15 @@ func (s *Service) authorizeAutocomplete(ctx context.Context, c agents.Command, c
 	return nil
 }
 
-// askOwner builds payload and token of an allowed request for an agent owner (design note 4),
-// registers it, asks the relay and waits (design notes 2 h to j).
-func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer TokenIssuer, c agents.Command, q runs.AutocompleteQuery,
+// askOwner builds payload and token of an allowed request for an agent owner,
+// registers it, asks the relay and waits.
+func (s *cards) askOwner(ctx context.Context, b *autocompleteBox, issuer TokenIssuer, c agents.Command, q runs.AutocompleteQuery,
 	space, target ids.ID, version int64) (runs.AutocompleteResult, error) {
 	person := caller(ctx).ID
 	now := s.d.Clock.Now().UTC()
 	reqID := ids.New()
 	expires := now.Add(b.cfg.Timeout)
-	payload, err := domain.AutocompletePayload(domain.AutocompletePayloadInput{
+	payload, err := components.AutocompletePayload(components.AutocompletePayloadInput{
 		RequestID: reqID, CommandID: c.ID, ChannelID: q.ChannelID, ThreadID: target, UserID: person, Option: q.Option, Value: q.Value,
 		Options: optionValues(q.Options), ExpiresAt: expires,
 	})
@@ -203,7 +204,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 	}
 	if len(payload) >= s.cfg.EventPayloadMaxBytes {
 		// Truncating a partial text makes no sense (04 section 2.2 rule 2; docs/DECISIONS.md D-M2-17).
-		return runs.AutocompleteResult{}, domain.AutocompleteOptionError("", domain.FieldTooLong, "the request does not fit sync.event_payload_max_bytes")
+		return runs.AutocompleteResult{}, components.AutocompleteOptionError("", field.TooLong, "the request does not fit sync.event_payload_max_bytes")
 	}
 	facts, err := s.d.Agents.RunFacts(ctx, []ids.ID{c.OwnerPrincipalID})
 	if err != nil {
@@ -213,7 +214,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 	if !ok {
 		return runs.AutocompleteResult{}, errs.New(errs.CodeInternalError, "runs: the owner of an allowed command is no agent")
 	}
-	tok, err := issuer.Issue(ctx, domain.AutocompleteGrant(domain.AutocompleteGrantInput{
+	tok, err := issuer.Issue(ctx, components.AutocompleteGrant(components.AutocompleteGrantInput{
 		AgentID: c.OwnerPrincipalID, TriggeredBy: person, CommandID: c.ID, ThreadID: target, ChannelID: q.ChannelID, SpaceID: space,
 		BillingMode: agent.BillingMode, ToolClass: agent.ToolClass, PermissionVersion: version,
 	}))
@@ -228,7 +229,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 		Payload: json.RawMessage(payload),
 	}
 	e := &openRequest{owner: c.OwnerPrincipalID, command: c.ID, channel: q.ChannelID, thread: target,
-		req: domain.NewAutocompleteRequest(expires), done: make(chan struct{})}
+		req: components.NewAutocompleteRequest(expires), done: make(chan struct{})}
 	b.mu.Lock()
 	b.open[reqID] = e
 	b.mu.Unlock()
@@ -247,7 +248,7 @@ func (s *Service) askOwner(ctx context.Context, b *autocompleteBox, issuer Token
 }
 
 // wait waits for the first accepted answer, the end of d (command.autocomplete_timeout, or what is
-// left of it) or the end of ctx (design note 6); every transition is a compare-and-swap under the
+// left of it) or the end of ctx; every transition is a compare-and-swap under the
 // mutex, so a timer that fires after an answer won returns the answer's choices.
 func (b *autocompleteBox) wait(ctx context.Context, e *openRequest, d time.Duration) (runs.AutocompleteResult, error) {
 	fire, stop := b.after(d)
@@ -266,7 +267,7 @@ func (b *autocompleteBox) wait(ctx context.Context, e *openRequest, d time.Durat
 	state, choices := e.req.State(), e.req.Choices()
 	b.mu.Unlock()
 	switch {
-	case state == domain.AutocompleteAnswered:
+	case state == components.AutocompleteAnswered:
 		return runs.AutocompleteResult{Choices: toChoices(choices)}, nil
 	case ctxEnded:
 		// The client is gone, http.request_timeout passed or the server stops: nothing is written.
@@ -275,12 +276,12 @@ func (b *autocompleteBox) wait(ctx context.Context, e *openRequest, d time.Durat
 	return emptyResult(), nil
 }
 
-// AnswerAutocomplete implements runs.CommandExec (brief M2-17 design note 7): find the request
+// AnswerAutocomplete implements runs.CommandExec (M2-17): find the request
 // (unknown or forgotten is 404 without authorize), decide command.autocomplete.respond in request
 // mode, validate the choices (the request stays open), then 410 for an expired request, nil
 // without effect for an answered one, and otherwise the compare-and-swap open -> answered that
 // wakes the waiter. No audit entry for an allowed answer; authz audits denials.
-func (s *Service) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAnswer) error {
+func (s *cards) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAnswer) error {
 	b := s.autocomplete.Load()
 	if b == nil {
 		return errs.New(errs.CodeInternalError, "runs: AnswerAutocomplete without its relay")
@@ -301,18 +302,18 @@ func (s *Service) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAns
 		return d.Err()
 	}
 	choices := fromChoices(a.Choices)
-	if err := domain.ValidateAutocompleteAnswer(choices, b.cfg.MaxChoices); err != nil {
+	if err := components.ValidateAutocompleteAnswer(choices, b.cfg.MaxChoices); err != nil {
 		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch e.req.State() {
-	case domain.AutocompleteExpired:
+	case components.AutocompleteExpired:
 		return errs.New(errs.CodeGone, "")
-	case domain.AutocompleteAnswered:
+	case components.AutocompleteAnswered:
 		// The first answer counts (06 section 7 point 3); a retry after a lost response is no error.
 		return nil
-	case domain.AutocompleteOpen:
+	case components.AutocompleteOpen:
 		if e.req.Answer(choices) {
 			close(e.done)
 		}
@@ -324,7 +325,7 @@ func (s *Service) AnswerAutocomplete(ctx context.Context, a runs.AutocompleteAns
 func emptyResult() runs.AutocompleteResult { return runs.AutocompleteResult{Choices: []runs.Choice{}} }
 
 // toChoices converts accepted choices; never nil.
-func toChoices(in []domain.Choice) []runs.Choice {
+func toChoices(in []components.Choice) []runs.Choice {
 	out := make([]runs.Choice, 0, len(in))
 	for _, c := range in {
 		out = append(out, runs.Choice(c))
@@ -333,10 +334,10 @@ func toChoices(in []domain.Choice) []runs.Choice {
 }
 
 // fromChoices converts submitted choices.
-func fromChoices(in []runs.Choice) []domain.Choice {
-	out := make([]domain.Choice, 0, len(in))
+func fromChoices(in []runs.Choice) []components.Choice {
+	out := make([]components.Choice, 0, len(in))
 	for _, c := range in {
-		out = append(out, domain.Choice(c))
+		out = append(out, components.Choice(c))
 	}
 	return out
 }

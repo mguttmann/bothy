@@ -8,7 +8,8 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/kernel/authorize"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
-	"github.com/OWNER/bothy/services/server/internal/runs/domain"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
 )
 
 // withChannelOperator sets the effective operator of the channel of w (zero: none).
@@ -41,7 +42,7 @@ func TestAccept_ThreadOperatorOutside(t *testing.T) {
 		withChannelOperator(w, ids.ID{})
 		denyChannelWrite(w)
 		w.mustPost(w.posted(w.thread))
-		failedWith(t, w, string(domain.ReasonOperatorNotInChannel))
+		failedWith(t, w, string(trigger.ReasonOperatorNotInChannel))
 		if w.j.count("authz:agent.invoke:request") != 0 {
 			t.Fatalf("a request-mode check for an operator outside the channel: %v", w.j.whats())
 		}
@@ -61,7 +62,7 @@ func TestAccept_ThreadOperatorOutside(t *testing.T) {
 		withChannelOperator(w, w.texter)
 		denyChannelWrite(w)
 		w.mustPost(w.posted(w.thread, w.lotse))
-		failedWith(t, w, string(domain.ReasonOperatorNotInChannel))
+		failedWith(t, w, string(trigger.ReasonOperatorNotInChannel))
 	})
 	t.Run("a person without trigger who did not mention it gets nothing", func(t *testing.T) {
 		t.Parallel()
@@ -88,10 +89,10 @@ func TestAccept_ThreadOperatorOutside(t *testing.T) {
 		withChannelOperator(w, ids.ID{})
 		denyChannelWrite(w)
 		w.repo.runs = append(w.repo.runs, app.RunRow{
-			ID: ids.New(), ThreadID: w.thread, AgentID: w.lotse, TriggerKind: "message", State: domain.StateCompleted, Version: 3,
+			ID: ids.New(), ThreadID: w.thread, AgentID: w.lotse, TriggerKind: "message", State: lifecycle.StateCompleted, Version: 3,
 		})
 		w.mustPost(w.posted(w.thread))
-		if len(w.repo.runs) != 2 || w.repo.runs[1].AgentID != w.lotse || w.repo.runs[1].State != domain.StateQueued {
+		if len(w.repo.runs) != 2 || w.repo.runs[1].AgentID != w.lotse || w.repo.runs[1].State != lifecycle.StateQueued {
 			t.Fatalf("runs %+v", w.repo.runs)
 		}
 	})
@@ -101,11 +102,11 @@ func TestAccept_ThreadOperatorOutside(t *testing.T) {
 		withChannelOperator(w, ids.ID{})
 		denyChannelWrite(w)
 		w.repo.runs = append(w.repo.runs, app.RunRow{
-			ID: ids.New(), ThreadID: w.thread, AgentID: w.lotse, TriggerKind: "message", State: domain.StateFailed, Version: 2,
+			ID: ids.New(), ThreadID: w.thread, AgentID: w.lotse, TriggerKind: "message", State: lifecycle.StateFailed, Version: 2,
 		})
 		w.mustPost(w.posted(w.thread))
 		got := w.triggers()
-		if len(got) != 1 || got[0].State != "failed" || got[0].Reason != string(domain.ReasonOperatorNotInChannel) || len(w.repo.runs) != 1 {
+		if len(got) != 1 || got[0].State != "failed" || got[0].Reason != string(trigger.ReasonOperatorNotInChannel) || len(w.repo.runs) != 1 {
 			t.Fatalf("trigger states %+v, runs %+v", got, w.repo.runs)
 		}
 	})
