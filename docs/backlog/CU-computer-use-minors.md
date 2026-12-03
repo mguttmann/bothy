@@ -209,3 +209,28 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - While a remote disable is pending, a click reported by a connected helper still sets the
       mirror on (not the record); the next hello switches it off again. `Snapshot` does not apply
       a pending disable.
+- CU-09 review (2026-12-02):
+    - `ComputerTools._bridge` holds one lock for all runs while a run's `bothy-computer-mcp`
+      starts (at most `hermes_adapter.computer_request_timeout`); the first call of another run
+      and `end_run` wait meanwhile. A lock per run would remove the wait.
+    - The switch of the thread's Hermes session by a compression in the middle of a turn
+      (`_compression_tip` in `platform.py`) is run against the pinned Hermes only as the API
+      probe of `tests/fake_hermes/test_computer_use.py`, not with a real compression.
+    - `ServerPlatform.computer_tool` (platform, thread, `session_id`, compression tip) has no test
+      in the repo; the red team's probe with stubbed Hermes modules showed every refusal and the
+      compression case (2026-12-02). A Fake-Hermes test with a subagent and a second thread would
+      hold it.
+    - Hermes' fallback paths may write a raw tool result with its image: the gateway transcript
+      write when the agent did not persist (`gateway/run_turn_persistence.py`) and the spool of a
+      broken session database (`gateway/shutdown_flush.py`); the adapter removes nothing there.
+    - The sweep of left request folders runs only with `hermes_adapter.computer_use` on; folders a
+      crash left stay when the key is switched off afterwards (their attach tokens are single use
+      and short-lived).
+    - ADR 0079 (consequences) still names the Hermes adapter as a later ticket; the ADR is history.
+    - After a compression `computer_tool` sets the thread's new session but leaves `_parents[thread]`
+      on the old parent; a `bind` run that compresses and then calls a computer tool could report
+      `bind_failed` `session_missing` (red team round 2, not reproduced end to end). Set
+      `_parents[thread]` to the recorded session first.
+    - `test_an_answer_that_is_no_json_is_a_failure_not_a_refusal` (`sdk/python/tests/test_computer.py`)
+      also passes on the code before the fix of `server_call`; no test throws a `ValueError` from
+      `call_detailed` and expects `request_failed` through `RequestFolder` (red team round 6).

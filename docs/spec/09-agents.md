@@ -3537,6 +3537,11 @@ name or an MCP server, gives `host`. The adapter's table names every toolset of 
 with its class and reason; a test fails when a pin update brings a toolset the table does not
 name. Reason: fail closed; a too high report only blocks starts whose token carries a lower class.
 
+Computer use (addendum of 2026-12-02, CU-09, [27-computer-use.md](27-computer-use.md) 10.6): the
+plugin registers the toolset `bothy_computer` with the computer tools of 27 7. It counts like any
+other unknown toolset (`host`) only with `hermes_adapter.computer_use`; without it Hermes never
+offers its tools and the adapter leaves it out of the class.
+
 ### 17.12 Background work
 
 Addendum of 2026-11-06 (FIX-hermes-hidden-background, R-AG-44,

@@ -7,6 +7,7 @@ from typing import Any
 
 class Persistence:
     sessions: Any
+    lineage: Any
     def __enter__(self) -> Persistence: ...
     def __exit__(self, *exc: object) -> None: ...
 
