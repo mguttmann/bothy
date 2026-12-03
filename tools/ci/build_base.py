@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The base commit that build-verify.yml measures the diff of a build branch from.
+"""The base commit that the plan of a build branch (build-verify.yml calls ci.yml) measures from.
 
 docs/quality/push-discipline.md, "Build branches": a build team pushes `build/<ticket>` and may
 push `build-base/<ticket>` right before it, pointing at the integration head the ticket branch
-was built on. The plan of build-verify.yml (tools/ci/components.py ci-plan) then runs the jobs of
-the files between the merge base of the pushed commit with that ref and the pushed commit, as a
-pull request on that head would show them. Without the ref, or without common history with it,
-the base is the merge base with `origin/main` as before; without any base every job runs.
+was built on. The plan of ci.yml in build-verify mode (tools/ci/components.py ci-plan) runs
+the jobs of the files between the merge base of the pushed commit with that ref and the pushed
+commit, as a pull request on that head would show them. Without the ref, or without common
+history with it, the base is the merge base with `origin/main` as before; without any base every
+job runs.
 
 The refs are read as `actions/checkout` with `fetch-depth: 0` leaves them: every branch of the
 repository under `refs/remotes/origin/`.

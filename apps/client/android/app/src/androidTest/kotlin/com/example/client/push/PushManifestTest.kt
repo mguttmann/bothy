@@ -17,6 +17,9 @@ import org.junit.runner.RunWith
  * receives `MESSAGING_EVENT`, also in the debug build of the device E2E (`e2ePush`, brief
  * M5-11), whose push backend is available without Firebase.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class PushManifestTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext

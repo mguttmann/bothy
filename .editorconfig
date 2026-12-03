@@ -24,3 +24,9 @@ trim_trailing_whitespace = false
 
 [*.{bat,cmd,ps1}]
 end_of_line = crlf
+
+
+[*.{kt,kts}]
+indent_size = 4
+ktlint_code_style = intellij_idea
+ktlint_standard_function-signature = disabled

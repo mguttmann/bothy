@@ -68,8 +68,7 @@ enum AccessibilityTextInput {
     }
     typealias LegacySetter = @convention(c) (AnyObject, Selector, AnyObject?, NSString) -> Void
     let legacy = legacySetter
-    let setLegacy: @convention(block) (NSTextView, AnyObject?, NSString) -> Void = {
-      view, value, attribute in
+    let setLegacy: @convention(block) (NSTextView, AnyObject?, NSString) -> Void = { view, value, attribute in
       switch attribute as String {
       case NSAccessibility.Attribute.selectedText.rawValue:
         view.perform(selectedTextSetter, with: value)

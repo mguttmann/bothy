@@ -44,6 +44,7 @@ object TextInputProbe {
             }
             when (call.method) {
                 "commitText" -> connection.commitText(call.argument<String>("text") ?: "", 1)
+
                 "compose" -> {
                     for (partial in call.argument<List<String>>("partials").orEmpty()) {
                         connection.setComposingText(partial, 1)
@@ -55,6 +56,7 @@ object TextInputProbe {
                         connection.finishComposingText()
                     }
                 }
+
                 "paste" -> {
                     val clipboard = activity.getSystemService(ClipboardManager::class.java)
                     clipboard.setPrimaryClip(
@@ -62,7 +64,9 @@ object TextInputProbe {
                     )
                     connection.performContextMenuAction(android.R.id.paste)
                 }
+
                 "text" -> Unit
+
                 else -> {
                     result.notImplemented()
                     return@setMethodCallHandler

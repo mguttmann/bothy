@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import workflow_steps
 import yaml
 
 REPO = Path(__file__).resolve().parents[3]
@@ -36,7 +37,6 @@ WORKFLOWS = REPO / ".github" / "workflows"
 # packages/*/android), the Android trial and the emulator jobs (they build the app).
 GRADLE_JOBS = {
     "ci.yml": ("test-apps", "mobile-trial-android", "apps-android-26", "apps-android-36"),
-    "build-verify.yml": ("test-apps", "mobile-trial-android", "apps-android-26", "apps-android-36"),
     "e2e-mobile.yml": ("android",),
 }
 # Jobs with a JDK that run no Gradle: the shared toolchain block installs it everywhere.
@@ -50,18 +50,13 @@ NO_GRADLE_JOBS = {
         "test-server-contract",
         "test-sdk-plugins",
     ),
-    "build-verify.yml": (
-        "static",
-        "test-tools",
-        "test-server",
-        "test-server-contract",
-        "test-sdk-plugins",
-        "docs",
-        "security",
-    ),
 }
 # Jobs that run Gradle without a cache: a release job restores nothing.
 UNCACHED_GRADLE_JOBS = {"release.yml": ("build-android",)}
+# Jobs that run Gradle without a cache but with the mirror: the CodeQL analysis trusts no state
+# written by another run, and its Kotlin entry builds the Android app in every pull request, so
+# it asks the mirror like the cached jobs (V3-CI-MANIFESTS).
+MIRRORED_UNCACHED_GRADLE_JOBS = {"codeql.yml": ("analyze",)}
 
 GRADLE_PATHS = ["~/.gradle/caches/modules-2", "~/.gradle/wrapper/dists"]
 GRADLE_KEY = (
@@ -85,6 +80,11 @@ def _jobs(workflow: str) -> dict[str, Any]:
     jobs = data["jobs"]
     assert isinstance(jobs, dict)
     return jobs
+
+
+def _steps(workflow: str, job: str) -> list[dict[str, Any]]:
+    """The job's steps with the local toolchain action expanded (tools/ci/workflow_steps.py)."""
+    return workflow_steps.job_steps(REPO, _jobs(workflow)[job])
 
 
 def _uses(step: dict[str, Any], action: str) -> bool:
@@ -113,7 +113,12 @@ def test_every_job_with_a_jdk_is_classified() -> None:
     """A new job with a JDK must say whether it runs Gradle, so it cannot miss the cache."""
     known = {
         (wf, job)
-        for table in (GRADLE_JOBS, NO_GRADLE_JOBS, UNCACHED_GRADLE_JOBS)
+        for table in (
+            GRADLE_JOBS,
+            NO_GRADLE_JOBS,
+            UNCACHED_GRADLE_JOBS,
+            MIRRORED_UNCACHED_GRADLE_JOBS,
+        )
         for wf, jobs in table.items()
         for job in jobs
     }
@@ -121,7 +126,7 @@ def test_every_job_with_a_jdk_is_classified() -> None:
         (path.name, job)
         for path in sorted(WORKFLOWS.glob("*.yml"))
         for job, spec in _jobs(path.name).items()
-        if any(_uses(s, "actions/setup-java") for s in spec.get("steps", []))
+        if any(_uses(s, "actions/setup-java") for s in workflow_steps.job_steps(REPO, spec))
     }
     assert found == known
 
@@ -130,7 +135,7 @@ def test_every_job_with_a_jdk_is_classified() -> None:
     ("workflow", "job"), [(wf, job) for wf, jobs in GRADLE_JOBS.items() for job in jobs]
 )
 def test_a_gradle_job_restores_its_own_gradle_cache(workflow: str, job: str) -> None:
-    steps = _jobs(workflow)[job]["steps"]
+    steps = _steps(workflow, job)
     caches = _gradle_caches(steps)
     assert len(caches) == 1, f"{workflow} {job}: one actions/cache step for Gradle"
     cache = steps[caches[0]]
@@ -151,13 +156,13 @@ def test_a_gradle_job_restores_its_own_gradle_cache(workflow: str, job: str) -> 
     ("workflow", "job"),
     [
         (wf, job)
-        for table in (NO_GRADLE_JOBS, UNCACHED_GRADLE_JOBS)
+        for table in (NO_GRADLE_JOBS, UNCACHED_GRADLE_JOBS, MIRRORED_UNCACHED_GRADLE_JOBS)
         for wf, jobs in table.items()
         for job in jobs
     ],
 )
 def test_other_jobs_restore_no_gradle_cache(workflow: str, job: str) -> None:
-    assert _gradle_caches(_jobs(workflow)[job]["steps"]) == []
+    assert _gradle_caches(_steps(workflow, job)) == []
 
 
 def test_the_key_covers_every_gradle_build_file() -> None:
@@ -189,7 +194,7 @@ def _mirror_steps(steps: list[dict[str, Any]]) -> list[int]:
     ("workflow", "job"), [(wf, job) for wf, jobs in GRADLE_JOBS.items() for job in jobs]
 )
 def test_a_gradle_job_asks_the_mirror_before_its_first_gradle_run(workflow: str, job: str) -> None:
-    steps = _jobs(workflow)[job]["steps"]
+    steps = _steps(workflow, job)
     [mirror] = _mirror_steps(steps)
     assert "$HOME/.gradle/init.d/" in steps[mirror]["run"]
     [cache] = _gradle_caches(steps)
@@ -213,7 +218,24 @@ def test_a_gradle_job_asks_the_mirror_before_its_first_gradle_run(workflow: str,
     ],
 )
 def test_other_jobs_install_no_mirror(workflow: str, job: str) -> None:
-    assert _mirror_steps(_jobs(workflow)[job]["steps"]) == []
+    assert _mirror_steps(_steps(workflow, job)) == []
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"),
+    [(wf, job) for wf, jobs in MIRRORED_UNCACHED_GRADLE_JOBS.items() for job in jobs],
+)
+def test_an_uncached_job_with_the_mirror_asks_it_before_its_gradle_build(
+    workflow: str, job: str
+) -> None:
+    steps = _jobs(workflow)[job]["steps"]
+    [mirror] = _mirror_steps(steps)
+    assert "$HOME/.gradle/init.d/" in steps[mirror]["run"]
+    [java] = [i for i, s in enumerate(steps) if _uses(s, "actions/setup-java")]
+    assert steps[mirror].get("if") == steps[java].get("if")
+    # The Gradle run of the CodeQL job is the Flutter build of the Android app.
+    gradle = next(i for i, s in enumerate(steps) if "flutter build apk" in str(s.get("run", "")))
+    assert java < mirror < gradle
 
 
 def test_every_build_of_the_tree_gets_maven_central_from_the_mirror() -> None:

@@ -380,6 +380,41 @@ def test_main_fails_on_empty_directory(tmp_path: Path) -> None:
     assert cr.main([str(tmp_path)]) == 2
 
 
+ACTION = """\
+name: toolchain
+description: x
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - shell: bash
+      run: make bootstrap-ci
+"""
+
+
+def test_a_composite_action_is_checked_for_pins(tmp_path: Path) -> None:
+    # The local composite actions next to the workflows (V3-82) pin their actions as workflows do.
+    assert cr.check_action("toolchain/action.yml", ACTION) == []
+    loose = ACTION.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7")
+    findings = cr.check_action("toolchain/action.yml", loose)
+    assert [f.rule for f in findings] == ["unpinned-action"]
+    assert cr.check_action("x/action.yml", "runs: {using: node24}\n")[0].rule == "invalid-yaml"
+
+
+def test_main_checks_the_actions_next_to_the_workflows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "workflows").mkdir()
+    (tmp_path / "workflows" / "ci.yml").write_text(ok_job())
+    (tmp_path / "actions" / "toolchain").mkdir(parents=True)
+    action = tmp_path / "actions" / "toolchain" / "action.yml"
+    action.write_text(ACTION.replace("@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "@v7"))
+    assert cr.main([str(tmp_path / "workflows")]) == 1
+    assert "toolchain/action.yml: step 1: unpinned-action" in capsys.readouterr().out
+    action.write_text(ACTION)
+    assert cr.main([str(tmp_path / "workflows")]) == 0
+
+
 def test_repository_workflows_pass() -> None:
     """The gate itself: the real workflow files satisfy the policy."""
     assert cr.main([str(REPO / ".github" / "workflows")]) == 0

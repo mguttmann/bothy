@@ -73,17 +73,13 @@ final class DeepLinkChannel {
 
 /// "Start at login" over the method channel `bothy/start_at_login` (docs/spec/
 /// 15-client-architecture.md 10.3, docs/DECISIONS.md D-M4-30-4): the login item of the app
-/// (`SMAppService.mainApp`, macOS 13 and later). The system keeps the value; on macOS 12 the
-/// channel reports `isSupported` false and the settings say so.
+/// (`SMAppService.mainApp`, macOS 13 and later, the deployment target of the app). The system
+/// keeps the value.
 enum LoginItemChannel {
   /// Connects the channel to the engine of the main window.
   static func attach(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "bothy/start_at_login", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
-      guard #available(macOS 13.0, *) else {
-        result(call.method == "isSupported" ? false : FlutterMethodNotImplemented)
-        return
-      }
       switch call.method {
       case "isSupported":
         result(true)

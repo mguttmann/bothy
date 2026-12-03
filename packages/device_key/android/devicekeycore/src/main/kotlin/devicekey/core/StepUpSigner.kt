@@ -74,6 +74,7 @@ class StepUpSigner(private val host: PromptHost, private val sdkInt: Int) {
             val result =
                 when (outcome) {
                     is PromptOutcome.Failed -> Result.failure(DeviceKeyException(outcome.code))
+
                     is PromptOutcome.Authenticated ->
                         runCatching {
                             outcome.signature.update(data)

@@ -79,16 +79,17 @@ for this public repository (ADR 0039):
    of the build branch is fine, it is no shared branch). The pre-push hook sees the build
    branch (`tools/hooks/build_push.py`) and runs only the fast gates: `denylist` with the
    private list, `gitleaks`, `commitlint`, `codegen-check` when a generator input changed and
-   `lint`, both for the components the diff against `origin/main` touches. It needs no review
+   `lint`, both for the components the diff against `origin/main` touches (`lint` of the apps
+   and Dart packages runs ktlint, so it needs a JDK 17, as CONTRIBUTING.md lists). It needs no review
    report (`tools/hooks/review_gate.py`). A ticket branch on an integration head pushes its
    base ref first ("Base ref" below).
-2. **Wait.** The push starts `.github/workflows/build-verify.yml`: every target of
-   `make gates` and the platform jobs of `ci.yml` (postgres image on both architectures,
-   apps on macOS, Windows and the Android emulators), split into parallel jobs, with the
-   Go, pub, npm and uv caches. A job that `ci.yml` has too keeps its time limit, its runner
-   and its make commands, and the supply chain job validates the Gradle wrappers as in
-   `ci.yml` (`tools/ci/tests/test_build_verify_workflow.py`,
-   `tools/ci/tests/test_gradle_wrapper_validation.py`). The job `build-verify-ok` sums them up; wait for it, for
+2. **Wait.** The push starts `.github/workflows/build-verify.yml`, which calls `ci.yml` with
+   `build-verify: true` (plan row V3-82): the jobs of the pull request CI with their limits,
+   runners and make commands, every target of `make gates` and the platform jobs (postgres
+   image on both architectures, apps on macOS, Windows and the Android emulators), with the
+   Go, pub, npm and uv caches. Without secrets the deny list runs with the generic rules and
+   `sonar` is skipped (`tools/ci/tests/test_build_verify_workflow.py`). The job
+   `build-verify-ok` sums the call up; wait for it, for
    example with `gh run watch <run-id> --exit-status` (the id from
    `gh run list --workflow build-verify.yml --branch build/<ticket> --limit 1`). A newer push
    to the same build branch cancels the older run.
@@ -113,7 +114,7 @@ git push origin <ticket-branch>:build/<ticket>
 
 The pre-push hook gives the base
 push the same fast gates as a build branch (`tools/hooks/build_push.py`), so its commits are
-scanned before they reach the remote. The plan of `build-verify.yml` then counts only the
+scanned before they reach the remote. The plan of the build branch run then counts only the
 files between the merge base of the pushed commit with `build-base/<ticket>` and the pushed
 commit (`tools/ci/build_base.py`), and runs the jobs they need. The base must be the commit
 the ticket branch was built on, an ancestor of it, so the jobs cover exactly the changes of

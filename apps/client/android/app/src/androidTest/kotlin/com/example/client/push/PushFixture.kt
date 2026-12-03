@@ -36,6 +36,7 @@ import javax.net.ssl.HttpsURLConnection
 class PushFixture : AutoCloseable {
     val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     val instance: String = UUID.randomUUID().toString()
+
     // Starts at the device's time, because the system drops a notification whose `when` lies
     // weeks back; from there only the test moves it.
     val clock = AtomicLong(System.currentTimeMillis())

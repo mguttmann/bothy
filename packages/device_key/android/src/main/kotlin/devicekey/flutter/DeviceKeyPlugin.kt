@@ -26,7 +26,9 @@ import kotlinx.coroutines.withContext
  * `FlutterFragmentActivity`); with another activity, or none, the step-up key reports
  * `not_available`. Every error leaves as a [FlutterError] with a stable code and a fixed text.
  */
-class DeviceKeyPlugin : FlutterPlugin, ActivityAware {
+class DeviceKeyPlugin :
+    FlutterPlugin,
+    ActivityAware {
     private var activity: FragmentActivity? = null
     private var api: HostApi? = null
 
@@ -92,6 +94,7 @@ internal class HostApi(private val core: DeviceKeyCore) : DeviceKeyHostApi {
             when (purpose) {
                 // A StrongBox signature can take a while; keep it off the platform thread.
                 KeyPurposeMessage.DPOP -> withContext(Dispatchers.Default) { core.signDpop(scope, data) }
+
                 // The prompt starts on the main thread, where Pigeon calls this method.
                 KeyPurposeMessage.STEP_UP ->
                     answered { core.sign(scope, KeyPurpose.STEP_UP, data, prompt?.let(::texts), it) }

@@ -2,18 +2,18 @@
 
 package com.example.client
 
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.text.Normalizer
-import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.text.Normalizer
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * One item of a share as the intent names it.

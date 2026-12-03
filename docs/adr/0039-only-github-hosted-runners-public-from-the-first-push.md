@@ -77,7 +77,8 @@ Supplementary rules:
 5. **Scan after the merge.** The only exceptions to "no `push` on branches" are
    `denylist-main.yml`: a `push` to exactly `main`, which checks the pushed commits against the
    private deny list (D-W-34), and `build-verify.yml`: a `push` to exactly `build/**`, which runs
-   every gate of `make gates` without secrets for a build team and is no required check
+   every gate of `make gates` without secrets for a build team (by calling `ci.yml`, V3-82) and
+   is no required check
    ([push-discipline.md](../quality/push-discipline.md#build-branches)).
 
 ### Consequences

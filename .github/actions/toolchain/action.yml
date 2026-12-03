@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The toolchain of the make jobs of ci.yml (plan row V3-82, docs/decisions.d/V3-CI-MANIFESTS.md):
+# uv, Node, Go, Flutter, the JDK and the Android SDK, the cache of the pinned binaries and the
+# hook environments, then `make bootstrap-ci`. A job checks out the repository first (a local
+# action is read from the working tree). Every action is pinned by its full commit SHA
+# (tools/ci/check_runners.py checks this file like a workflow); the versions are those of
+# docs/quality/toolchain.md, held by tools/ci/tests/test_ci_toolchains.py, which reads the steps
+# of this action in place of the job's (tools/ci/workflow_steps.py). Jobs name it with `./`, as
+# release.yml names ci.yml: actionlint 1.7.12 does not know the `$/` form yet.
+
+name: toolchain
+description: Install the toolchains of the make gates and run make bootstrap-ci.
+
+inputs:
+  jvm:
+    description: Install the JDK and the Android SDK for the JVM tests of the Android core ("true" or "false").
+    required: false
+    default: "true"
+  gradle-cache:
+    description: Restore Gradle's downloads, one cache per job, and take Maven Central from its mirror ("true" or "false").
+    required: false
+    default: "false"
+  binaries-cache:
+    description: Restore the pinned binaries and the hook environments ("true" or "false").
+    required: false
+    default: "true"
+  pub-get:
+    description: Resolve the Dart workspace from its lock file after installing Flutter ("true" or "false").
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      with:
+        version: "0.13.7"
+        enable-cache: true
+        cache-dependency-glob: tools/uv.lock
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: tools/node/package-lock.json
+    # One Go for every tracked module: all modules share the go and toolchain lines
+    # (tools/ci/tests/test_ci_toolchains.py, docs/DECISIONS-FOUNDATION.md D-M2-38-1).
+    - if: hashFiles('services/*/go.mod') != ''
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: ${{ hashFiles('services/server/go.mod') != '' && 'services/server/go.mod' || 'services/host/go.mod' }}
+        cache-dependency-path: services/*/go.sum
+    # Flutter for every tracked Dart package, pinned in the root pubspec.yaml of the Dart
+    # workspace (docs/decisions.d/M4-01.md D-M4-01-1).
+    - if: hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
+      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      with:
+        channel: stable
+        flutter-version-file: pubspec.yaml
+        cache: true
+    - if: inputs.pub-get == 'true' && hashFiles('apps/*/pubspec.yaml', 'packages/*/pubspec.yaml') != ''
+      shell: bash
+      run: flutter pub get --enforce-lockfile
+    # JDK and Android SDK for the JVM tests of the Android core that `make test` runs
+    # (brief M5-01; docs/decisions.d/M5-01.md D-M5-01-5).
+    - if: inputs.jvm == 'true' && hashFiles('packages/*/android/gradlew') != ''
+      uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      with:
+        distribution: temurin
+        java-version: "17"
+    # Gradle's downloads, one cache per job (Maven Central answered HTTP 429; docs/quality/gates.md,
+    # "Gradle downloads"; tools/ci/tests/test_gradle_downloads.py).
+    - if: inputs.gradle-cache == 'true' && hashFiles('packages/*/android/gradlew') != ''
+      name: Restore the Gradle dependency cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper/dists
+        key: gradle-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('apps/*/android/**/*.gradle.kts', 'apps/*/android/**/*.lockfile', 'apps/*/android/gradle/wrapper/gradle-wrapper.properties', 'packages/*/android/**/*.gradle.kts', 'packages/*/android/**/*.lockfile', 'packages/*/android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+    - if: inputs.gradle-cache == 'true' && hashFiles('packages/*/android/gradlew') != ''
+      name: Get Maven Central from its mirror in Gradle
+      shell: bash
+      run: install -D -m 0644 tools/ci/gradle/maven-central-mirror.init.gradle "$HOME/.gradle/init.d/maven-central-mirror.gradle"
+    - if: inputs.jvm == 'true' && hashFiles('packages/*/android/gradlew') != ''
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+    - if: inputs.binaries-cache == 'true'
+      name: Restore pinned binaries and hook environments
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .cache/tools
+          ~/.cache/pre-commit
+        key: gates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/bin/tools.lock.json', '.pre-commit-config.yaml') }}
+    - shell: bash
+      run: make bootstrap-ci

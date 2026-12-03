@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Split the Go tests of `make test` into shards and merge their coverage profiles again.
 
-The CI job `test (server)` runs as a matrix of shards (ci.yml, build-verify.yml): each shard runs
+The CI job `test (server)` runs as a matrix of shards (ci.yml): each shard runs
 `make test GO_TEST_SHARD=<i>/<n>`, which runs `go_shards.py test` for every Go module: it tests
 only the packages and package parts this script assigns to shard i, with the same flags as the
 single run (`-race -covermode=atomic -coverpkg=./...`). The job `test (server coverage)`

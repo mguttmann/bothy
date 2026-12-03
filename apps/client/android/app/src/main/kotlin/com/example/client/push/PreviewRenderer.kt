@@ -34,17 +34,17 @@ data class PushTexts(
             return PushTexts(
                 title = r.getString(R.string.push_title),
                 bodies =
-                    mapOf(
-                        "message" to r.getString(R.string.push_body_message),
-                        "mention" to r.getString(R.string.push_body_mention),
-                        "dm" to r.getString(R.string.push_body_dm),
-                        "run_done" to r.getString(R.string.push_body_run_done),
-                        "run_failed" to r.getString(R.string.push_body_run_failed),
-                        "input_needed" to r.getString(R.string.push_body_input_needed),
-                        "security" to r.getString(R.string.push_body_security),
-                        "admin" to r.getString(R.string.push_body_admin),
-                        "wake_ended" to r.getString(R.string.push_body_wake_ended),
-                    ),
+                mapOf(
+                    "message" to r.getString(R.string.push_body_message),
+                    "mention" to r.getString(R.string.push_body_mention),
+                    "dm" to r.getString(R.string.push_body_dm),
+                    "run_done" to r.getString(R.string.push_body_run_done),
+                    "run_failed" to r.getString(R.string.push_body_run_failed),
+                    "input_needed" to r.getString(R.string.push_body_input_needed),
+                    "security" to r.getString(R.string.push_body_security),
+                    "admin" to r.getString(R.string.push_body_admin),
+                    "wake_ended" to r.getString(R.string.push_body_wake_ended),
+                ),
                 notAvailable = r.getString(R.string.push_message_not_available),
                 titleFormat = r.getString(R.string.push_preview_title),
                 textFormat = r.getString(R.string.push_preview_text),

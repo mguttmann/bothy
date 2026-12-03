@@ -54,12 +54,13 @@ Flutter 3.47 is the current stable version (https://docs.flutter.dev/release/rel
 retrieved 2026-10-10 [verified]). Supported minimum versions according to
 https://docs.flutter.dev/reference/supported-platforms (retrieved 2026-10-10 [verified]): Android
 API 24, iOS 15, macOS 12, Windows 10 and 11.
+The product's own minimums are in the table below.
 
 | Target | Minimum version of the product | Reason |
 |---|---|---|
 | iOS | 15 | Flutter minimum |
 | Android | API 26 | `sentry_flutter` 10 requires API 26 (https://pub.dev/packages/sentry_flutter, retrieved 2026-10-10 [verified]) |
-| macOS | 12 | Flutter minimum |
+| macOS | 13 | Flutter 3.47 builds the code assets of the packages' build hooks (`sqlite3`, `objective_c`) for macOS 13 whatever the app's deployment target is (`targetMacOSVersion` in `packages/flutter_tools/lib/src/isolated/native_assets/macos/native_assets.dart` of the Flutter 3.47.7 SDK, https://github.com/flutter/flutter/issues/145104, retrieved 2026-12-03 [verified]; V3-CI-MANIFESTS/16) |
 | Windows | 10 version 2004 (build 19041) | Share Target with `ShareTargetActivatedEventArgs` and package identity for notifications require 10.0.19041 (https://learn.microsoft.com/windows/apps/develop/windows-integration/integrate-sharesheet-receive, https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps, retrieved 2026-10-10 [verified]) |
 | Web (console only) | current Chromium, Firefox, Safari versions | JavaScript build; Wasm usable only in Chromium (https://docs.flutter.dev/platform-integration/web/wasm, retrieved 2026-10-10 [verified]) |
 | Linux | not a target | not required; Flutter could do it later |

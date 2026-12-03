@@ -180,6 +180,7 @@ func runMemoryProbe(_ file: URL, staging folder: URL) throws -> ProbeFigures {
     probe.waitUntilExit()
     guard probe.terminationStatus == 0 else { throw FixtureError.cannotWrite("probe exit \(probe.terminationStatus)") }
     var values: [String: String] = [:]
+    // swiftlint:disable:next optional_data_string_conversion - the probe prints ASCII key=value pairs
     for pair in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace) {
         let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
         if parts.count == 2 { values[parts[0]] = parts[1] }
@@ -203,7 +204,8 @@ func megabytes(_ bytes: UInt64) -> String {
 
 /// Records every wait of the view model and holds it until the test opens the gate; an event,
 /// not a time. `reached(_:)` returns once the given number of waits has started.
-final class Gate {
+/// `@unchecked Sendable`: `lock` guards `isOpen`, `waiters`, `started` and `watchers`.
+final class Gate: @unchecked Sendable {
     private let lock = NSLock()
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -267,7 +269,8 @@ final class Gate {
 // MARK: Send and search
 
 /// A send that records the drafts and answers with `outcome`, optionally held by a gate.
-final class FakeSender: ShareSending {
+/// `@unchecked Sendable`: `lock` guards `drafts`; `outcome` is set before the send.
+final class FakeSender: ShareSending, @unchecked Sendable {
     private let lock = NSLock()
     private var drafts: [ShareDraft] = []
     var outcome: ShareOutcome
@@ -292,7 +295,8 @@ final class FakeSender: ShareSending {
 }
 
 /// A search that records its queries and answers from a table.
-final class FakeSearch: TargetSearching {
+/// `@unchecked Sendable`: `lock` guards `asked`.
+final class FakeSearch: TargetSearching, @unchecked Sendable {
     private let lock = NSLock()
     private var asked: [String] = []
     let answers: [String: [ShareTarget]]
@@ -318,6 +322,20 @@ final class FakeSearch: TargetSearching {
 
 // MARK: Attachments and staging
 
+/// A list that several tasks append to; the lock guards `items`.
+final class Recorded<Element: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [Element] = []
+
+    func append(_ item: Element) {
+        lock.withLock { items.append(item) }
+    }
+
+    var all: [Element] {
+        lock.withLock { items }
+    }
+}
+
 /// An attachment with fixed types and values; `file` is handed to `loadFile` as the system's
 /// temporary copy, which only exists during the handler.
 final class FakeAttachment: ShareAttachment {
@@ -325,8 +343,10 @@ final class FakeAttachment: ShareAttachment {
     let suggestedName: String?
     let file: URL?
     let value: ShareProvidedValue?
-    private(set) var fileLoads: [String] = []
-    private(set) var valueLoads: [String] = []
+    private let files = Recorded<String>()
+    private let values = Recorded<String>()
+    var fileLoads: [String] { files.all }
+    var valueLoads: [String] { values.all }
 
     init(types: [UTType], name: String? = nil, file: URL? = nil, value: ShareProvidedValue? = nil) {
         typeIdentifiers = types.map(\.identifier)
@@ -336,7 +356,7 @@ final class FakeAttachment: ShareAttachment {
     }
 
     func loadFile(forType type: String, _ handler: @escaping (Result<URL, Error>) -> Void) {
-        fileLoads.append(type)
+        files.append(type)
         guard let file else {
             handler(.failure(FixtureError.cannotWrite(type)))
             return
@@ -345,7 +365,7 @@ final class FakeAttachment: ShareAttachment {
     }
 
     func loadValue(forType type: String) async throws -> ShareProvidedValue {
-        valueLoads.append(type)
+        values.append(type)
         guard let value else { throw FixtureError.cannotWrite(type) }
         return value
     }
@@ -356,15 +376,18 @@ final class FakeAttachment: ShareAttachment {
 final class RecordingStaging: ShareStagingFileSystem {
     let live: LiveStagingFileSystem
     let root: URL
-    private(set) var folders: [URL] = []
-    private(set) var coordinated: [URL] = []
-    private(set) var chunks: [Int] = []
+    private let madeFolders = Recorded<URL>()
+    private let reads = Recorded<URL>()
+    private let written = Recorded<Int>()
+    var folders: [URL] { madeFolders.all }
+    var coordinated: [URL] { reads.all }
+    var chunks: [Int] { written.all }
 
     init(root: URL, chunkBytes: Int = LiveStagingFileSystem.defaultChunkBytes) {
         self.root = root
-        var made: [URL] = []
+        let made = Recorded<URL>()
         live = LiveStagingFileSystem(makeFolder: {
-            let folder = root.appendingPathComponent("ShareStaging/\(made.count + 1)", isDirectory: true)
+            let folder = root.appendingPathComponent("ShareStaging/\(made.all.count + 1)", isDirectory: true)
             made.append(folder)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             return folder
@@ -373,12 +396,12 @@ final class RecordingStaging: ShareStagingFileSystem {
 
     func makeFolder() throws -> URL {
         let folder = try live.makeFolder()
-        folders.append(folder)
+        madeFolders.append(folder)
         return folder
     }
 
     func coordinatedRead<T>(_ url: URL, _ body: (URL) throws -> T) throws -> T {
-        coordinated.append(url)
+        reads.append(url)
         return try live.coordinatedRead(url, body)
     }
 
@@ -387,7 +410,7 @@ final class RecordingStaging: ShareStagingFileSystem {
     }
 
     func write(_ data: Data, to destination: URL) throws {
-        try live.write(data, to: destination, observe: { self.chunks.append($0) })
+        try live.write(data, to: destination, observe: { [written] in written.append($0) })
     }
 
     func size(of url: URL) throws -> Int64 {
@@ -437,4 +460,5 @@ let testTemplates: [String: String] = [
     "SHARE_REFUSED": "Not sent: %1$@",
     "SHARE_REASON_STATUS": "error %1$@",
 ]
-let testStrings = ShareStrings(lookup: { testTemplates[$0] ?? $0 })
+// A computed value: ShareStrings holds a closure and is no Sendable constant in the Swift 6 mode.
+var testStrings: ShareStrings { ShareStrings(lookup: { testTemplates[$0] ?? $0 }) }

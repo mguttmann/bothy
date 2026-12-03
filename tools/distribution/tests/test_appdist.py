@@ -283,7 +283,7 @@ def test_appcast_entry_is_beta_with_phased_rollout(
     assert item.findtext("sparkle:shortVersionString", namespaces=ns) == "0.1.0"
     assert item.findtext("sparkle:channel", namespaces=ns) == "beta"
     assert item.findtext("sparkle:phasedRolloutInterval", namespaces=ns) == "86400"
-    assert item.findtext("sparkle:minimumSystemVersion", namespaces=ns) == "12.0"
+    assert item.findtext("sparkle:minimumSystemVersion", namespaces=ns) == "13.0"
     assert item.findtext("pubDate") == "Mon, 26 Oct 2026 12:00:00 +0000"
     enclosure = item.find("enclosure")
     assert enclosure is not None

@@ -150,7 +150,8 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
   func authenticate(url: String, callbackScheme: String) async throws -> String {
     guard let target = URL(string: url) else { throw failure("failed") }
     return try await withCheckedThrowingContinuation { continuation in
-      DispatchQueue.main.async {
+      // The start holds `self` until the session is set; the callback must not keep it alive.
+      DispatchQueue.main.async { [self] in
         let session = ASWebAuthenticationSession(
           url: target,
           callbackURLScheme: callbackScheme
@@ -296,6 +297,7 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
     var system = utsname()
     uname(&system)
     let machine = withUnsafeBytes(of: &system.machine) { raw in
+      // swiftlint:disable:next optional_data_string_conversion - uname names the machine in ASCII
       String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
     }
     let name = UIDevice.current.name

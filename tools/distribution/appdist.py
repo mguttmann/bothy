@@ -59,8 +59,8 @@ TEMPLATES = DIST_DIR / "templates"
 SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 APPINSTALLER_NS = "http://schemas.microsoft.com/appx/appinstaller/2018"
 # The oldest macOS and Windows the apps support (docs/spec/15-client-architecture.md 2: macOS
-# 12, Windows 10 2004); the MSIX names the version it was tested with as the newest.
-MINIMUM_MACOS = "12.0"
+# 13, Windows 10 2004); the MSIX names the version it was tested with as the newest.
+MINIMUM_MACOS = "13.0"
 MINIMUM_WINDOWS = "10.0.19041.0"
 MAX_WINDOWS_TESTED = "10.0.26100.0"
 # The channel of a new build; promotion removes it (18 5).

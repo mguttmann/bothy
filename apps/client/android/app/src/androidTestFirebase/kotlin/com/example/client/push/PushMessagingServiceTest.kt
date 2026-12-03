@@ -16,6 +16,9 @@ import org.junit.runner.RunWith
  * [RemoteMessage] passed as `onMessageReceived` gets it posts the placeholder at once and
  * schedules the fetch, without a network call.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class PushMessagingServiceTest {
     private val fixture = PushFixture()

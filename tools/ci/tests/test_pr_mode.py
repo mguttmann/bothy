@@ -168,3 +168,34 @@ def test_secret_jobs_follow_the_decision(job: str, condition: str) -> None:
 def test_gates_get_the_pull_request_author_from_the_event() -> None:
     [step] = [s for s in _jobs()["gates"]["steps"] if "commitlint" in str(s.get("run", ""))]
     assert step["env"]["PR_AUTHOR"] == "${{ github.event.pull_request.user.login }}"
+
+
+def test_a_build_branch_run_has_no_private_checks() -> None:
+    # build-verify.yml calls ci.yml without secrets (V3-82): the generic deny rules run and sonar
+    # is skipped, whoever pushed.
+    mode = pr_mode.decide(
+        event="push", repo="o/r", head_repo="", author="", actor="someone", build_verify=True
+    )
+    assert mode.private_checks is False
+    assert "build branch" in mode.note
+
+
+def test_build_verify_flag_writes_false(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert (
+        pr_mode.main(
+            [
+                "--event",
+                "push",
+                "--repo",
+                "o/r",
+                "--build-verify",
+                "true",
+                "--github-output",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    assert out.read_text(encoding="utf-8") == "private_checks=false\n"
+    assert pr_mode.main(["--event", "push", "--repo", "o/r", "--build-verify", "false"]) == 0

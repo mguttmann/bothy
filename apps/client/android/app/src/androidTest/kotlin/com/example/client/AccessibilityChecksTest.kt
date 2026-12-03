@@ -14,10 +14,10 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.Parameters
 import com.google.android.apps.common.testing.accessibility.framework.uielement.AccessibilityHierarchyAndroid
 import com.google.android.apps.common.testing.accessibility.framework.utils.contrast.BitmapImage
-import java.util.Locale
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Locale
 
 /**
  * The checks of the Accessibility Test Framework on the phone screens (brief M5-10 Design note
@@ -32,6 +32,9 @@ import org.junit.runner.RunWith
  *
  * It runs only in the build of the audit entry; tool/run_android_tests.sh leaves it out.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class AccessibilityChecksTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

@@ -332,11 +332,12 @@ open class ClientKitNotificationService: UNNotificationServiceExtension {
         self.processor = processor
         lock.unlock()
         // The system's content handler and the push's content may be used from any thread (the
-        // extension's contract); Swift cannot see that, so they cross into the task unchecked.
-        nonisolated(unsafe) let content = request.content
-        nonisolated(unsafe) let deliver = contentHandler
+        // extension's contract); Swift cannot see that, so they cross into the task unchecked, in
+        // a box: the Swift 6.2 compiler of the pinned Xcode refuses `nonisolated(unsafe)` locals
+        // captured by a `sending` closure (CI run 46780713891).
+        let handoff = UncheckedHandoff(content: request.content, deliver: contentHandler)
         Task {
-            await processor.process(content, deliver: deliver)
+            await processor.process(handoff.content, deliver: handoff.deliver)
         }
     }
 
@@ -347,4 +348,12 @@ open class ClientKitNotificationService: UNNotificationServiceExtension {
         lock.unlock()
         processor?.expire()
     }
+}
+
+/// The push's content and the system's content handler on their way into the task of
+/// `didReceive`; `@unchecked Sendable` because the extension's contract lets both be used from any
+/// thread.
+private struct UncheckedHandoff: @unchecked Sendable {
+    let content: UNNotificationContent
+    let deliver: (UNNotificationContent) -> Void
 }

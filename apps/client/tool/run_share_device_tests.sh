@@ -3,7 +3,7 @@
 #
 # Runs the patrol device tests of sharing (brief M5-06 Tests; platform-tests.json) against the
 # fake server of M4-17 inside the app:
-#   ios      on the first available iPhone simulator: the sample photo is added to Photos, the
+#   ios      on the named simulator of tools/ci/ios_simulator.sh: the sample photo is added to Photos, the
 #            app is built with CLIENTKIT_SIMULATOR_GROUPS=YES (the App Group and keychain group
 #            of an unsigned simulator build, docs/decisions.d/M5-06.md) and
 #            integration_test/share/share_image_from_photos_test.dart and share_offline_test.dart
@@ -37,11 +37,7 @@ ios)
     [ -z "${CI:-}" ] || exit 1
     exit 0
   fi
-  udid=$(xcrun simctl list devices available | sed -n 's/^ *iPhone[^(]*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
-  if [ -z "$udid" ]; then
-    echo "client share ios: no available iPhone simulator (xcrun simctl list devices available)" >&2
-    exit 1
-  fi
+  udid=$(sh ../../tools/ci/ios_simulator.sh "client share ios") || exit 1
   booted=0
   if ! xcrun simctl list devices | grep "$udid" | grep -q "(Booted)"; then
     xcrun simctl boot "$udid"

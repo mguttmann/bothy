@@ -286,8 +286,8 @@ lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint,
 	@# Every tracked shell script, by its name (*.sh) or its first line (tools/ci/shell_scripts.py);
 	@# each file's shebang selects the dialect.
 	sc=$(call tool,shellcheck) || exit 1; $(UVRUN) python tools/ci/shell_scripts.py --shellcheck "$$sc"
-	@if [ -n "$${GH_TOKEN:-}" ]; then $(UVRUN) zizmor --min-severity low .github/workflows; \
-	else echo "  zizmor: offline (set GH_TOKEN for the online audits)"; $(UVRUN) zizmor --offline --min-severity low .github/workflows; fi
+	@if [ -n "$${GH_TOKEN:-}" ]; then $(UVRUN) zizmor --min-severity low .github/workflows .github/actions; \
+	else echo "  zizmor: offline (set GH_TOKEN for the online audits)"; $(UVRUN) zizmor --offline --min-severity low .github/workflows .github/actions; fi
 	@# Pins are looked up in the repository root: the lookup command uses paths relative to it.
 	@if [ -z "$(GO_ON)" ]; then $(call skip,go-lint,no Go module selected); \
 	else gl=$(call tool,golangci-lint) || exit 1; \
@@ -299,6 +299,10 @@ lint: ## Linters: file hygiene hooks, ruff, bandit, Dockerfile pins, actionlint,
 	@if [ -z "$(DART_ON)" ]; then $(call skip,dart-lint,no Dart package selected); \
 	else $(FLUTTER) pub get --enforce-lockfile && $(FLUTTER) analyze --fatal-infos || exit 1; \
 	  for p in $(DART_PKGS); do if grep -q '^ *custom_lint:' $$p/pubspec.yaml; then (cd $$p && dart run custom_lint) || exit 1; fi; done; fi
+	@# The hand-written Kotlin and Swift of the Dart packages: pinned ktlint (needs a JDK 17) and
+	@# SwiftLint, rules in .editorconfig and .swiftlint.yml (plan row V3-81).
+	@if [ -z "$(DART_ON)" ]; then $(call skip,native-lint,no Dart package selected); \
+	else $(UVRUN) python tools/lint/native_lint.py $(DART_PKGS); fi
 	@# bandit skips the project's virtual environment, generated code (docs/DECISIONS.md M2-23/7)
 	@# and the tests of examples (docs/decisions.d/M2-37.md).
 	@if [ -z "$(PY_ON)" ]; then $(call skip,py-lint,no Python project selected); \

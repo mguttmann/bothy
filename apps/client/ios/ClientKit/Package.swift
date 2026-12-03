@@ -1,4 +1,4 @@
-// swift-tools-version:6.0
+// swift-tools-version:6.2
 // SPDX-License-Identifier: Apache-2.0
 //
 // ClientKit: what the native extensions of the app share (docs/adr/0056, brief M5-04 Design
@@ -13,17 +13,23 @@
 // ClientKit. Only the Share Extensions link it, so the runners and the Notification Service
 // Extensions stay free of SwiftUI.
 //
-// The library targets build with complete strict concurrency checking (finding client-native-13):
-// their types are Sendable where they cross tasks, and a data race the compiler can see is a
-// warning. They stay in the Swift 5 language mode because the Swift 6.0 compiler of Xcode 16 (the
-// CI images) and later compilers judge the same code differently in the Swift 6 mode; the Swift 6
-// mode follows the pinned Xcode of plan row V3-86.
+// Every target builds in the Swift 6 language mode (AUD-PKG-Q09/13, plan row V3-86): a data race
+// the compiler can see is an error. The compiler is the one of the pinned Xcode of every macOS CI
+// job (docs/quality/toolchain.md, "Supported runtimes and minimum platforms"). Every other warning
+// is an error too, except the use of a deprecated API, as in the app's Xcode projects
+// (`warningsAsErrors`, docs/decisions.d/V3-CI-MANIFESTS.md, V3-CI-MANIFESTS/7 and /17).
 
 import PackageDescription
 
+// A warning fails the build, a deprecation stays a warning (SE-0480, Swift 6.2).
+let warningsAsErrors: [SwiftSetting] = [
+    .treatAllWarnings(as: .error),
+    .treatWarning("DeprecatedDeclaration", as: .warning),
+]
+
 let package = Package(
     name: "ClientKit",
-    platforms: [.iOS(.v15), .macOS(.v12)],
+    platforms: [.iOS(.v15), .macOS(.v13)],
     products: [
         .library(name: "ClientKit", targets: ["ClientKit"]),
         .library(name: "ClientKitShare", targets: ["ClientKitShare"]),
@@ -35,18 +41,18 @@ let package = Package(
         .target(
             name: "ClientKit",
             dependencies: [.product(name: "DeviceKeyCore", package: "DeviceKeyCore")],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            swiftSettings: warningsAsErrors
         ),
         .target(
             name: "ClientKitShare",
             dependencies: ["ClientKit"],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ClientKitTests",
             dependencies: ["ClientKit"],
             exclude: ["Fixtures"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: warningsAsErrors
         ),
         // Loads one shared file through ClientKitShare in a process of its own and prints its
         // memory figures, so the memory tests measure nothing but that load.
@@ -54,13 +60,13 @@ let package = Package(
             name: "ShareMemoryProbe",
             dependencies: ["ClientKitShare"],
             path: "Tests/ShareMemoryProbe",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ClientKitShareTests",
             dependencies: ["ClientKitShare", "ClientKit", "ShareMemoryProbe"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: warningsAsErrors
         ),
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

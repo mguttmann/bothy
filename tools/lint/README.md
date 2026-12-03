@@ -11,6 +11,25 @@ comment line directly above, or, for a block of lines with the same suppression 
 line between, the reason of the first. Go holds the same rule with nolintlint
 (`require-explanation`). Generated code is skipped. Gate: `make lint`.
 
+## `native_lint.py` (plan row V3-81)
+
+The hand-written Kotlin (`*.kt`, `*.kts`) and Swift (`*.swift`) of the Dart packages that `make
+lint` passes (every member of the workspace) go through one pinned linter per language; the
+Pigeon output (`*.g.kt`, `*.g.swift`) and untracked files are skipped.
+
+- ktlint, run as `java -jar` with the JDK of `JAVA_HOME` or the `PATH` (17 or later). Rules: the
+  `[*.{kt,kts}]` section of the root `.editorconfig`. `java -jar <ktlint> --format <file>` fixes
+  most findings; the jar is `python tools/bin/fetch_tools.py path ktlint`.
+- SwiftLint with `--strict` (a warning fails too) and the root `.swiftlint.yml`, always with
+  `SWIFTLINT_DISABLE_SOURCEKIT=1`, so the Linux gates job and a Mac run the same rules.
+
+A finding is suppressed in the line, with the reason after the rule
+(`// swiftlint:disable:next force_try - the in-memory store of the tests does not fail`), or for
+a whole rule in the configuration file with its reason
+([decisions.d/V3-CI-MANIFESTS.md](../../docs/decisions.d/V3-CI-MANIFESTS.md)). Both binaries come
+from `tools/bin/tools.lock.json`, checked against their sha256. A language without a file prints
+`SKIP`; a missing JDK or a linter that cannot be fetched fails. Gate: `make lint`.
+
 ## `sql_visibility.py` (AZ-P12)
 
 07 "Query pattern" rule 1: every query over content, threads, channels, spaces, runs, files or

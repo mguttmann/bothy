@@ -58,6 +58,8 @@ same make target in GitHub Actions. All gate tools run in both places.
 | `osv-scanner` | `2.6.0` | vulnerabilities and licenses of all lock files | Apache-2.0 | one tool for Go, Dart, Python and npm |
 | `trivy` | `0.69.3` | misconfiguration and image vulnerabilities | Apache-2.0 | image scan at release; version see below |
 | `shellcheck` | `0.11.0` | static analysis of every tracked shell script (`make lint`; each in the dialect of its first line, `install.sh` as POSIX `sh`) | GPL-3.0-only | the standard shell linter the brief M7-29 names; a build tool only, nothing of it is shipped (like golangci-lint) |
+| `ktlint` | `1.8.0` | lint of the hand-written Kotlin and Gradle Kotlin scripts of the Dart packages (`make lint` through `tools/lint/native_lint.py`, rules in the `[*.{kt,kts}]` section of `.editorconfig`, code style `intellij_idea`); the release asset is one executable jar, run with the JDK 17 of `JAVA_HOME` or the `PATH` | MIT | plan row V3-81 names detekt or ktlint; ktlint is one checksum-pinned file that runs on the JDK the gates jobs already have, and `--format` fixes most of its findings |
+| `swiftlint` | `0.65.1` | lint of the hand-written Swift of the Dart packages (`make lint` through `tools/lint/native_lint.py`, `--strict`, rules in `.swiftlint.yml`); the portable macOS binary and the statically linked Linux binary (`swiftlint-static`) of the release, run with `SWIFTLINT_DISABLE_SOURCEKIT=1` so a Mac and the Linux gates job run the same rules | MIT | the Swift linter plan row V3-81 names; its static Linux build needs no Swift toolchain, so the gate runs in the Linux job without a macOS runner |
 | `debian` (container image) | `trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f` (digest of the multi-architecture index) | runs the tests of `install.sh` with `dash` and util-linux `script` (`INSTALL_TEST_IMAGE` in the `Makefile`, `make install-test`); base of the host image of the terminal conformance suite (`infra/compose/test/host/Dockerfile`, M2-48), whose APT sources point at the timestamp `20261015T000000Z` of `snapshot.debian.org` (`ARG SNAPSHOT`, with `Acquire::Check-Valid-Until` off because the `Release` files of a snapshot expire), so its package set is reproducible; after three failed attempts on the snapshot the build falls back to the current trixie packages of `deb.debian.org` (docs/decisions.d/FIX-apt-snapshot-retry.md) | DFSG (Debian) | the shell most Linux hosts run as `/bin/sh`; no second shell is installed on the build host |
 | `nginx/nginx-unprivileged` (container image) | the tag `BOTHY_NGINX_VERSION` of the example edge of M2-47 (`infra/compose/.env.example`, [configuration.md](../operations/configuration.md) 9) | the test-only TLS front `tls-front` of the terminal conformance suite for the instance origin (`infra/compose/test/compose.terminal.yaml`, M2-48) | BSD-2-Clause (nginx) | the same image and version as the example edge, so the suite adds no image of its own; it runs unprivileged and read-only |
 | `cosign` | `3.1.3` | signs and verifies the release images, binaries and `SHA256SUMS` (`release.yml`, `make release-trial`) | Apache-2.0 | the Sigstore signing tool of ADR 0036; with a key pair and a signing configuration without Rekor, Fulcio and timestamp service in the private phase (ADR 0062) |
@@ -113,11 +115,36 @@ Go and Flutter are not pinned gate tools; they come from the components themselv
   Chocolatey there (PL/60). The pure Dart packages use
   `flutter test` only as their test runner.
 
+## Supported runtimes and minimum platforms
+
+What the apps and services are built with and run on, as the workflows and projects pin it (plan
+row V3-86). `tools/ci/tests/test_ci_toolchains.py` (`test_the_runtime_table_names_the_pins`) fails
+when a row differs from its source, a row is missing or a row has no source. The rulings are in
+`docs/decisions.d/V3-CI-MANIFESTS.md`.
+
+| Runtime | Version | Source of the pin | Where it runs |
+|---|---|---|---|
+| Xcode | `26.3` | `DEVELOPER_DIR` of every job on a macOS runner, in every workflow (`test_every_macos_job_selects_the_pinned_xcode`); installed on the `macos-15` image (runner-images, `images/macos/macos-15-arm64-Readme.md`, image 20261123, retrieved 2026-12-02) and on `macos-26` | every macOS job |
+| iOS deployment target | `15.0` | `IPHONEOS_DEPLOYMENT_TARGET` of the client's Xcode projects and configurations, the `platforms` of ClientKit, `device_key` and DeviceKeyCore, all equal | `apps (iOS minimum)`; `tools/ci/check_min_os.py` checks that build |
+| iOS simulator of the tests | `iPhone 16 on iOS 26.2` | `IOS_SIMULATOR_DEVICE` and `IOS_SIMULATOR_RUNTIME` of `apps (iOS)`, the defaults of `tools/ci/ios_simulator.sh` | `apps (iOS)`; the runtime of the pinned Xcode |
+| iOS simulator of the minimum | `iPhone 16 on iOS 18.5` | `IOS_SIMULATOR_DEVICE` and `IOS_SIMULATOR_RUNTIME` of `apps (iOS minimum)`; the oldest runtime a hosted runner runs (iOS 15.0 refuses macOS 15 hosts, iOS 16 and 17 need an Apple developer sign-in; V3-CI-MANIFESTS/12) | `apps (iOS minimum)` |
+| macOS deployment target | `13.0` | `MACOSX_DEPLOYMENT_TARGET` of the client's Xcode projects and configurations, the `platforms` of ClientKit, `device_key` and DeviceKeyCore, all equal | checked on the build of `apps (macOS)` by `tools/ci/check_min_os.py`; no runner runs macOS 13 (V3-CI-MANIFESTS/12); 13.0 because Flutter builds the code assets of the build hooks for macOS 13 (V3-CI-MANIFESTS/16) |
+| macOS of the tests | `macos-15` | `runs-on` of `apps (macOS)`, the oldest macOS runner GitHub offers | `apps (macOS)` |
+| Android minSdk | `26` | `minSdk` of every Gradle module under `apps/` and `packages/` | `apps (Android API 26)` |
+| Android API levels of the tests | `26, 36` | `api-level` of the emulator jobs | `apps (Android API 26)`, `apps (Android API 36)` |
+| Node major version | `24` | `node-version` of every workflow; the major only (AUD-CG1/4) | every job with Node |
+| JDK major version (Temurin) | `17` | `java-version` of every workflow; the major only (AUD-CG1/4) | every job with Gradle |
+| Go | `1.27.4` | the `toolchain` line of the Go modules (section "Language toolchains") | every Go job |
+| Flutter | `3.47.7` | `environment.flutter` of the root `pubspec.yaml` (section "Language toolchains") | every Flutter job |
+| Swift language mode of ClientKit | `6` | `swiftLanguageModes` of `apps/client/ios/ClientKit/Package.swift` (AUD-PKG-Q09/13) | `apps (macOS)` (its tests), every Apple build of the client |
+
 ## GitHub Actions
 
 All pinned by full commit SHA; the comment names the release tag. The SHAs were
 looked up on 2026-10-10 with `git ls-remote` in the original repository (for annotated
-tags, the commit SHA behind the tag).
+tags, the commit SHA behind the tag). The table covers the workflows and the local composite
+action `.github/actions/toolchain`, which installs the toolchains of the make jobs of `ci.yml`
+(plan row V3-82; `tools/docs/tests/test_toolchain_doc.py` reads both).
 
 | Action | Version | For what |
 |---|---|---|
@@ -133,10 +160,10 @@ tags, the commit SHA behind the tag).
 | `docker/setup-buildx-action` | `v4.4.1` | Buildx with provenance and SBOM; tag only after the scan (`imagetools create`) |
 | `docker/login-action` | `v4.6.0` | login to ghcr.io |
 | `docker/build-push-action` | `v7.4.0` | build and push the server image (multi-arch by cross compilation in the Dockerfile, without QEMU) |
-| `subosito/flutter-action` | `v2.23.0` | Flutter for every Dart package (jobs `gates`, `sonar`, `apps (macOS)`, `apps (iOS)`, `apps (Windows)` and the Pages build), from `environment.flutter` of the root `pubspec.yaml` |
-| `actions/setup-java` | `v6.1.0` | Temurin 17 for the Gradle builds of the Android code (jobs `gates`, `sonar`, `apps (Android API 26)`, `apps (Android API 36)`, brief M5-01) |
-| `android-actions/setup-android` | `v4.0.4` | Android SDK for the JVM tests of the Android core in `make test` (jobs `gates`, `sonar`) |
-| `gradle/actions` | `v6.4.1` | `wrapper-validation` checks every tracked `gradle-wrapper.jar` against the checksums Gradle publishes (job `gates (security and supply chain)` of `ci.yml`, job `security and supply chain` of `build-verify.yml`) |
+| `subosito/flutter-action` | `v2.23.0` | Flutter for every Dart package (jobs `gates`, `sonar`, `apps (macOS)`, `apps (iOS)`, `apps (iOS minimum)`, `apps (Windows)` and the Pages build), from `environment.flutter` of the root `pubspec.yaml` |
+| `actions/setup-java` | `v6.1.0` | Temurin 17 for the Gradle builds of the Android code (the make jobs of `ci.yml` through `.github/actions/toolchain`, `apps (Android API 26)`, `apps (Android API 36)`, brief M5-01) |
+| `android-actions/setup-android` | `v4.0.4` | Android SDK for the JVM tests of the Android core in `make test` (the action `.github/actions/toolchain` of the make jobs of `ci.yml`) |
+| `gradle/actions` | `v6.4.1` | `wrapper-validation` checks every tracked `gradle-wrapper.jar` against the checksums Gradle publishes (job `gates (security and supply chain)` of `ci.yml`, which `build-verify.yml` calls) |
 | `reactivecircus/android-emulator-runner` | `v2.38.0` | Android emulators with API 26 and 36 for the instrumented tests (jobs `apps (Android API 26)` and `apps (Android API 36)`) |
 | `github/codeql-action` | `v4.38.3` | CodeQL and SARIF upload (public) |
 | `ossf/scorecard-action` | `v2.4.4` | OpenSSF Scorecard (public) |

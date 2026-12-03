@@ -14,6 +14,9 @@ import org.junit.runner.RunWith
  * the display name is cleaned like the server cleans it, and the name of the copy in the cache
  * always fits the file system.
  */
+// AndroidJUnit4 of androidx.test:runner is deprecated for the one of androidx.test.ext:junit,
+// which is no dependency of the app; the compile treats warnings as errors (V3-CI-MANIFESTS/6).
+@Suppress("DEPRECATION")
 @RunWith(AndroidJUnit4::class)
 class ShareNamesTest {
     @Test

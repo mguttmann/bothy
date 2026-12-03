@@ -37,6 +37,8 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        // A compiler warning fails the build (plan row V3-81).
+        allWarningsAsErrors = true
     }
 }
 
