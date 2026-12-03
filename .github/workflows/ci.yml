@@ -513,6 +513,11 @@ jobs:
       - uses: ./.github/actions/toolchain # zizmor: ignore[self-repository]
         with:
           gradle-cache: "true"
+      # Both lock files of the app's Android build against its release configurations, the
+      # second with the fake Firebase configuration, and every artifact against
+      # gradle/verification-metadata.xml (plan row V3-83, docs/quality/gates.md "Advisories").
+      - name: Android locks of the app
+        run: sh apps/client/tool/android_locks.sh
       - name: make test coverage
         env:
           # As every step that reaches `make test` (docs/quality/gates.md, "Individual gates").

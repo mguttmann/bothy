@@ -154,10 +154,15 @@ LOCK_NAMES := uv.lock package-lock.json pnpm-lock.yaml pubspec.lock go.mod
 # buildscript-gradle.lockfile). They also list what only the build and its tests resolve, so
 # `osv` and `licenses` read them through tools/ci/advisories.py and tools/ci/dep_licenses.py,
 # which judge the packages that ship (tools/ci/gradle_locks.py).
-# tools/ci/tests/test_lock_file_gates.py holds every tracked lock file to one of the two lists.
+# tools/ci/tests/test_lock_file_gates.py holds every tracked lock file to one of the lists (with
+# SWIFT_LOCKS below).
 GRADLE_LOCKS := '*.lockfile'
 # Those of the Dart members (the Android builds of the apps and plugins), for `licenses`.
 DART_GRADLE_LOCKS := 'apps/*.lockfile' 'packages/*.lockfile'
+# The Swift package locks of the Apple apps (plan row V3-84): `osv` reads them with the other
+# lock files; `licenses` does not, because deps.dev has no license data for Swift packages
+# (docs/decisions.d/V3-NATIVE-LOCKS.md).
+SWIFT_LOCKS := '*/Package.resolved'
 PRODUCT_SOURCES := $(shell git ls-files -- 'services/*.go' 'apps/*.dart' 'packages/*.dart' 'sdk/*.py' 'sdk/*.ts' 'plugins/*.py' 'plugins/*.ts' 2>/dev/null | head -n 1)
 # Go modules with performance targets (docs/spec/02-architecture.md "Performance targets", R-AR-20);
 # the host service has none (docs/spec/24-terminal.md), so `make perf` skips it
@@ -855,7 +860,7 @@ osv: ## Known vulnerabilities: every lock file (OSV-Scanner), Go call graphs (go
 	@# do not fail (tools/ci/advisories.py); without it the full scan, as on main and daily.
 	@# The Gradle lock files go through tools/ci/advisories.py in the full scan too: it fails for
 	@# the vulnerable packages that ship and counts the others (tools/ci/gradle_locks.py).
-	@locks=$$(git ls-files -- $(foreach n,$(LOCK_NAMES),'*$(n)')) || exit 1; \
+	@locks=$$(git ls-files -- $(foreach n,$(LOCK_NAMES),'*$(n)') $(SWIFT_LOCKS)) || exit 1; \
 	gradle=$$(git ls-files -- $(GRADLE_LOCKS)) || exit 1; \
 	if [ -n "$${OSV_BASE:-}" ]; then osv=$(call tool,osv-scanner) || exit 1; args=(); \
 	  for l in $$locks $$gradle; do args+=(--lock "$$l"); done; \

@@ -21,6 +21,16 @@ pluginManagement {
     }
 }
 
+// The plugins below resolve in the classpath of this settings script; the build scripts of the
+// root project and of :app have none of their own. It is locked in settings-gradle.lockfile, as
+// packages/device_key locks its build script classpath (plan row V3-83); `--write-locks` with the
+// command of app/build.gradle.kts writes it too.
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "9.1.0" apply false
