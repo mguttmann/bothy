@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 	"testing"
 
@@ -218,5 +219,75 @@ func TestCardsCutoff_OnlyGrows(t *testing.T) {
 	}
 	if err := s.DisableCards(context.Background(), app, second); err != nil || !repo.cutoff.IsZero() {
 		t.Fatalf("the second job left the cutoff %v: %v", repo.cutoff, err)
+	}
+}
+
+// retryingUnit is a unit of work whose first unit hits a failure after fn returned nil (a deadlock
+// in a phase before the commit): it rolls the cards of that attempt back and runs fn again, like
+// the retry of platform/pg.
+type retryingUnit struct {
+	countingUnit
+	cards   *pagedCards
+	retried bool
+}
+
+func (u *retryingUnit) Do(ctx context.Context, fn func(ctx context.Context) error, o ...txn.Option) error {
+	if !u.retried {
+		u.retried = true
+		snapshot := maps.Clone(u.cards.active)
+		if err := fn(ctx); err != nil {
+			return err
+		}
+		u.cards.active = snapshot
+	}
+	return u.countingUnit.Do(ctx, fn, o...)
+}
+
+// checkedCutoff fails the test when the cutoff is cleared while a card of the app below it is
+// still active.
+type checkedCutoff struct {
+	installations
+	t     *testing.T
+	app   ids.ID
+	cards *pagedCards
+}
+
+func (r *checkedCutoff) ClearCardsCutoff(ctx context.Context, appID, cutoff ids.ID) error {
+	for c, a := range r.cards.active {
+		if a == r.app && bytes.Compare(c[:], cutoff[:]) < 0 {
+			r.t.Errorf("the cutoff was cleared while card %v below it was active", c)
+		}
+	}
+	return r.installations.ClearCardsCutoff(ctx, appID, cutoff)
+}
+
+// TestDisableCards_RetryKeepsPage (V3-RUNS-BOUNDS): a retry of the unit of a page after fn
+// returned nil starts that page again from the cursor before it, so no page is skipped, the count
+// is the one of the committed attempts, and the cutoff is cleared only after every card below it
+// was disabled.
+func TestDisableCards_RetryKeepsPage(t *testing.T) {
+	t.Parallel()
+	app := ids.New()
+	cards := &pagedCards{batch: 2, active: map[ids.ID]ids.ID{}, units: map[int]bool{}}
+	for range 5 {
+		cards.active[ids.New()] = app
+	}
+	cutoff := ids.New()
+	unit := &retryingUnit{cards: cards}
+	cards.unit = &unit.countingUnit
+	repo := &checkedCutoff{installations: installations{cutoff: cutoff}, t: t, app: app, cards: cards}
+	s := &Service{d: Deps{UoW: unit, Repo: repo, Components: cards, Logger: discard}}
+	disabled, err := s.disableCards(context.Background(), app, cutoff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cards.active) != 0 {
+		t.Fatalf("%d cards below the cutoff stayed active after a retry", len(cards.active))
+	}
+	if disabled != 5 {
+		t.Fatalf("disabled %d, want 5 (the rolled back attempt does not count)", disabled)
+	}
+	if !repo.cutoff.IsZero() {
+		t.Fatal("the finished job kept its cutoff")
 	}
 }

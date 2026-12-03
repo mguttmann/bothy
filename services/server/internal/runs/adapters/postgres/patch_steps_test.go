@@ -26,6 +26,7 @@ func TestRepository_PatchStepsBounded(t *testing.T) {
 	var stepIDs []ids.ID
 	other := ids.New()
 	e.do(t, func(ctx context.Context) error {
+		stepIDs = stepIDs[:0] // a retried unit starts the list again
 		for i := range 50 {
 			id := ids.New()
 			stepIDs = append(stepIDs, id)

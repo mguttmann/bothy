@@ -143,19 +143,24 @@ func (s *Service) disableCards(ctx context.Context, appID, cutoffID ids.ID) (int
 	var after ids.ID
 	total := 0
 	for {
-		var last bool
+		// The unit of work retries fn after a deadlock or lock timeout, also one hit after fn
+		// returned (a phase before the commit): fn writes only its own attempt's results, and the
+		// cursor and the count take them after the commit, so a retry starts from the cursor of
+		// the last committed page and the rolled back attempt counts nothing.
+		var (
+			next ids.ID
+			n    int
+			last bool
+		)
 		err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
-			var (
-				n   int
-				err error
-			)
-			after, n, last, err = s.d.Components.DisableAuthoredPage(ctx, appID, after, cutoffID)
-			total += n
+			var err error
+			next, n, last, err = s.d.Components.DisableAuthoredPage(ctx, appID, after, cutoffID)
 			return err
 		})
 		if err != nil {
 			return total, err
 		}
+		after, total = next, total+n
 		if last {
 			break
 		}
