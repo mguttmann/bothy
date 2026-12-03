@@ -327,6 +327,9 @@ DISTRIBUTION_FILES = (
     "apps/client/windows/CMakeLists.txt",
     "apps/client/windows/runner/CMakeLists.txt",
     "apps/client/windows/runner/resources/app_icon.ico",
+    # The version resource the Windows trial checks against the branding (BRANDING-WIN-RC).
+    "apps/client/windows/runner/Runner.rc",
+    "apps/client/windows/runner/branding_default/branding.h",
     "apps/client/tool/branding_defines.dart",
     "apps/client/branding.example.yaml",
     # The file that names the version the app reports: the trials check it in the built app

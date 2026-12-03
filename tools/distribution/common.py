@@ -265,6 +265,18 @@ def branding_for(branding: Path, cfg: dict[str, Any], out: Path, platform: str) 
     return out
 
 
+def write_native_branding(run: Runner, branding: Path) -> None:
+    """Write the native branding files and dart_defines.json of `branding` into build/branding/.
+
+    Raises:
+        StepError: `tool/branding_defines.dart` fails.
+    """
+    run(
+        ["dart", "run", "tool/branding_defines.dart", "--input", _client_input(branding)],
+        cwd=CLIENT,
+    )
+
+
 @contextlib.contextmanager
 def branded_tree(run: Runner, branding: Path, release_branding: Path) -> Iterator[None]:
     """Write the native branding files of `release_branding`; restore those of `branding`.
@@ -279,15 +291,9 @@ def branded_tree(run: Runner, branding: Path, release_branding: Path) -> Iterato
     """
 
     def restore() -> None:
-        run(
-            ["dart", "run", "tool/branding_defines.dart", "--input", _client_input(branding)],
-            cwd=CLIENT,
-        )
+        write_native_branding(run, branding)
 
-    run(
-        ["dart", "run", "tool/branding_defines.dart", "--input", _client_input(release_branding)],
-        cwd=CLIENT,
-    )
+    write_native_branding(run, release_branding)
     try:
         yield
     except BaseException as err:

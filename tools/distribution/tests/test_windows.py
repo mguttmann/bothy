@@ -21,6 +21,7 @@ import appdist
 import common
 import pytest
 import windows
+import yaml
 from fakes import STALE_DART_CODE, FakeRun, dart_code, ok
 
 NS = {"m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10"}
@@ -168,8 +169,14 @@ def test_release_step(
     def makeappx(args: list[str], _: dict[str, Any]) -> None:
         Path(args[-1]).write_bytes(b"msix")
 
+    def version_info(args: list[str], _: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+        assert "VersionInfo" in args[-1]
+        assert str(client / "build" / "windows" / "x64" / "runner" / "Release") in args[-1]
+        return ok(f"{exe_name}\r\n{exe_name}\r\n")
+
     code: bytes | None = None
-    run = FakeRun({"flutter": flutter, "makeappx.exe": makeappx})
+    exe_name = "ExampleChat"
+    run = FakeRun({"flutter": flutter, "makeappx.exe": makeappx, "powershell.exe": version_info})
     branding = tmp_path / "branding.yaml"
     branding.write_text(
         "app_name: ExampleChat\nurl_scheme: chat-example\nbundle_id: com.example.chat\n"
@@ -193,6 +200,7 @@ def test_release_step(
         "dart",
         "flutter",
         "dart",
+        "powershell.exe",
         "makeappx.exe",
         "signtool.exe",
         "signtool.exe",
@@ -206,6 +214,20 @@ def test_release_step(
     with pytest.raises(common.StepError, match=r"app\.so: the Dart code of the build does not"):
         windows.release_step(run, plan, work)
     assert [Path(c[0]).name for c in run.calls[packed:]] == ["dart", "flutter", "dart"]
+
+    # A build whose version resource names the neutral default instead of the branding (the
+    # resource compiler took the tracked branding.h, BRANDING-WIN-RC) stops before packing too.
+    code = None
+    exe_name = "Neutral"
+    packed = len(run.calls)
+    with pytest.raises(common.StepError, match=r"client\.exe: the version resource names"):
+        windows.release_step(run, plan, work)
+    assert [Path(c[0]).name for c in run.calls[packed:]] == [
+        "dart",
+        "flutter",
+        "dart",
+        "powershell.exe",
+    ]
 
 
 def test_build_without_output_fails(
@@ -466,6 +488,10 @@ def test_trial_runs_two_builds_and_the_update_test(
     def release_step(run: Any, plan: windows.Plan, workdir: Path) -> windows.Release:
         built.append(plan.version.short)
         assert plan.cfg["windows"]["update_url"].startswith("http://127.0.0.1:")
+        # An app name that no tracked default holds (BRANDING-WIN-RC).
+        doc = yaml.safe_load(plan.branding.read_text("utf-8"))
+        assert doc["app_name"] == "ExampleChat Trial"
+        assert doc["url_scheme"] == "chat-example"
         plan.out.mkdir(parents=True)
         return windows.Release(plan.version, plan.out / "x.msix", plan.out / "beta.appinstaller")
 
@@ -476,6 +502,9 @@ def test_trial_runs_two_builds_and_the_update_test(
     assert built == list(windows.TRIAL_VERSIONS)
     assert "updated" in (tmp_path / "out" / "trial-windows.json").read_text("utf-8")
     assert any("Remove-AppxPackage" in s for s in run.scripts)
+    # build/branding/ goes back to the given branding after the builds.
+    tool_runs = [c for c in run.calls if c[:3] == ["dart", "run", "tool/branding_defines.dart"]]
+    assert [c[-1] for c in tool_runs] == ["branding.example.yaml"]
 
 
 def test_powershell_uses_the_module_path_of_windows_powershell() -> None:
