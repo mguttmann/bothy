@@ -25,3 +25,6 @@ Windows runner and `tools/distribution` reads and takes them along.
 - `_expectWindowsBrandingOrder` in `apps/client/test/tool/branding_defines_test.dart` reads only
   quoted `target_include_directories` entries with `PRIVATE`; another form of an include folder
   would pass unseen.
+- `cards.componentsReady` in `services/server/internal/runs/app/components.go` always returns
+  nil, so the error branch after it in `DisableAuthoredPage` (and in its other callers) is dead
+  code that no test can reach; drop the check or give it a real condition.

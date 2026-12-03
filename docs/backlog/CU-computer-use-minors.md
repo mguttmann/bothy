@@ -234,3 +234,7 @@ Collected minors without a reproduced harm; the next run in this area reads and 
     - `test_an_answer_that_is_no_json_is_a_failure_not_a_refusal` (`sdk/python/tests/test_computer.py`)
       also passes on the code before the fix of `server_call`; no test throws a `ValueError` from
       `call_detailed` and expects `request_failed` through `RequestFolder` (red team round 6).
+- Seen on a macOS host on 2026-12-03: the computer helper reads the accessibility permission
+  (TCC) only when it starts. After the owner granted it, the helper went on reporting it as
+  missing until it was restarted (`launchctl kickstart -k` of its launch agent); the helper
+  could check the permission again before an action, or the host could restart it.
