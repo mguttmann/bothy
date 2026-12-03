@@ -16,16 +16,12 @@
 // Every target builds in the Swift 6 language mode (AUD-PKG-Q09/13, plan row V3-86): a data race
 // the compiler can see is an error. The compiler is the one of the pinned Xcode of every macOS CI
 // job (docs/quality/toolchain.md, "Supported runtimes and minimum platforms"). Every other warning
-// is an error too, except the use of a deprecated API, as in the app's Xcode projects
-// (`warningsAsErrors`, docs/decisions.d/V3-CI-MANIFESTS.md, V3-CI-MANIFESTS/7 and /17).
+// fails the package's own test run (`run_tests.sh` passes the flags), except the use of a
+// deprecated API, as in the app's Xcode projects. The flags stand there, not in this manifest:
+// Xcode 26.3 passes `-suppress-warnings` to every Swift package of the app build and refuses the
+// flags of `treatAllWarnings` next to it (docs/decisions.d/V3-CI-MANIFESTS.md, /7 and /17).
 
 import PackageDescription
-
-// A warning fails the build, a deprecation stays a warning (SE-0480, Swift 6.2).
-let warningsAsErrors: [SwiftSetting] = [
-    .treatAllWarnings(as: .error),
-    .treatWarning("DeprecatedDeclaration", as: .warning),
-]
 
 let package = Package(
     name: "ClientKit",
@@ -40,32 +36,27 @@ let package = Package(
     targets: [
         .target(
             name: "ClientKit",
-            dependencies: [.product(name: "DeviceKeyCore", package: "DeviceKeyCore")],
-            swiftSettings: warningsAsErrors
+            dependencies: [.product(name: "DeviceKeyCore", package: "DeviceKeyCore")]
         ),
         .target(
             name: "ClientKitShare",
-            dependencies: ["ClientKit"],
-            swiftSettings: warningsAsErrors
+            dependencies: ["ClientKit"]
         ),
         .testTarget(
             name: "ClientKitTests",
             dependencies: ["ClientKit"],
-            exclude: ["Fixtures"],
-            swiftSettings: warningsAsErrors
+            exclude: ["Fixtures"]
         ),
         // Loads one shared file through ClientKitShare in a process of its own and prints its
         // memory figures, so the memory tests measure nothing but that load.
         .executableTarget(
             name: "ShareMemoryProbe",
             dependencies: ["ClientKitShare"],
-            path: "Tests/ShareMemoryProbe",
-            swiftSettings: warningsAsErrors
+            path: "Tests/ShareMemoryProbe"
         ),
         .testTarget(
             name: "ClientKitShareTests",
-            dependencies: ["ClientKitShare", "ClientKit", "ShareMemoryProbe"],
-            swiftSettings: warningsAsErrors
+            dependencies: ["ClientKitShare", "ClientKit", "ShareMemoryProbe"]
         ),
     ],
     swiftLanguageModes: [.v6]

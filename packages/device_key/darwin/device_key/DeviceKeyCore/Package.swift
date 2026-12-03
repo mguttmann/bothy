@@ -6,10 +6,10 @@
 // package, so the plugin and the extensions sign with one implementation (15 9).
 //
 // A warning fails the package's own test runs (`../../run_core_tests.sh`, `../../run_ios_sim_tests.sh`
-// pass the flags), not this manifest: Xcode builds the package as a dependency of ClientKit and of
-// the plugin and passes `-suppress-warnings` to it, which Xcode 26.3 refuses next to the flags of
-// `treatAllWarnings` (docs/decisions.d/V3-CI-MANIFESTS.md, V3-CI-MANIFESTS/17). The language mode
-// stays Swift 5, the mode of tools version 5.9 before.
+// pass the flags), not this manifest: Xcode 26.3 passes `-suppress-warnings` to every Swift
+// package of the app build and refuses the flags of `treatAllWarnings` next to it
+// (docs/decisions.d/V3-CI-MANIFESTS.md, V3-CI-MANIFESTS/17). The language mode stays Swift 5, the
+// mode of tools version 5.9 before.
 
 import PackageDescription
 
