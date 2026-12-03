@@ -7,9 +7,10 @@
 // of the same name, which the app extensions of M5 use directly; it sits inside this folder because
 // Flutter links the plugin package by a symbolic link, so a path that leaves the folder would break.
 //
-// A warning fails the build, a deprecation stays a warning (SE-0480, Swift 6.2), as in the app's
-// Xcode projects (docs/decisions.d/V3-CI-MANIFESTS.md, V3-CI-MANIFESTS/7 and /17). The language
-// mode stays Swift 5, the mode of tools version 5.9 before.
+// No warning settings here: Xcode builds this package as a dependency of Flutter's generated plugin
+// package and passes `-suppress-warnings` to it, which Xcode 26.3 refuses next to the flags of
+// `treatAllWarnings` (docs/decisions.d/V3-CI-MANIFESTS.md, V3-CI-MANIFESTS/17). The language mode
+// stays Swift 5, the mode of tools version 5.9 before.
 
 import PackageDescription
 
@@ -32,10 +33,6 @@ let package = Package(
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
                 .product(name: "DeviceKeyCore", package: "DeviceKeyCore"),
-            ],
-            swiftSettings: [
-                .treatAllWarnings(as: .error),
-                .treatWarning("DeprecatedDeclaration", as: .warning),
             ]
         ),
     ],

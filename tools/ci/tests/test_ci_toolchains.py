@@ -640,13 +640,26 @@ def test_the_built_apps_are_checked_against_the_deployment_targets() -> None:
         assert tests[system][-1] == check, system
 
 
-def test_the_swift_packages_treat_warnings_as_errors() -> None:
-    """Every target of the three Swift packages fails on a warning but a deprecation (V3-81).
+# The packages Xcode builds as a root (a local package of the Runner projects) and those it builds
+# only as a dependency (of ClientKit or of Flutter's generated plugin package). Xcode 26.3 passes
+# `-suppress-warnings` to a dependency and refuses it next to the flags of `treatAllWarnings`
+# ("conflicting options '-warnings-as-errors' and '-suppress-warnings'", CI run 47035550798).
+ROOT_PACKAGES = ("apps/client/ios/ClientKit/Package.swift",)
+DEPENDENCY_PACKAGES = (
+    "packages/device_key/darwin/device_key/Package.swift",
+    "packages/device_key/darwin/device_key/DeviceKeyCore/Package.swift",
+)
 
-    The Xcode projects do the same through OTHER_SWIFT_FLAGS (V3-CI-MANIFESTS/7); a package takes
-    its settings from its Package.swift (V3-CI-MANIFESTS/17).
+
+def test_the_swift_packages_treat_warnings_as_errors() -> None:
+    """Every target fails on a warning but a deprecation (V3-81), each where Xcode allows it.
+
+    The Xcode projects do this through OTHER_SWIFT_FLAGS (V3-CI-MANIFESTS/7); a root package takes
+    its settings from its Package.swift, a package Xcode builds only as a dependency gets the flags
+    in its own test scripts instead (V3-CI-MANIFESTS/17).
     """
-    for rel in APPLE_PACKAGES:
+    assert set(ROOT_PACKAGES) | set(DEPENDENCY_PACKAGES) == set(APPLE_PACKAGES)
+    for rel in ROOT_PACKAGES:
         text = (REPO / rel).read_text(encoding="utf-8")
         tools = re.match(r"// swift-tools-version: ?(\d+)\.(\d+)", text)
         assert tools, rel
@@ -659,6 +672,23 @@ def test_the_swift_packages_treat_warnings_as_errors() -> None:
         )
         assert targets, rel
         assert settings == len(targets), f"{rel}: {settings} of {len(targets)} targets"
+    for rel in DEPENDENCY_PACKAGES:
+        text = (REPO / rel).read_text(encoding="utf-8")
+        assert ".treatAllWarnings(" not in text, f"{rel}: Xcode 26.3 refuses it in a dependency"
+        assert ".treatWarning(" not in text, f"{rel}: Xcode 26.3 refuses it in a dependency"
+        assert "unsafeFlags" not in text, rel
+    darwin = REPO / "packages/device_key/darwin"
+    core = (darwin / "run_core_tests.sh").read_text(encoding="utf-8")
+    assert (
+        "set -- -Xswiftc -warnings-as-errors -Xswiftc -Wwarning -Xswiftc DeprecatedDeclaration"
+        ' "$@"' in core
+    )
+    assert core.count('"$@"') == 3, "every swift test call takes the flags"
+    sim = (darwin / "run_ios_sim_tests.sh").read_text(encoding="utf-8")
+    assert (
+        '"OTHER_SWIFT_FLAGS=\\$(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration"'
+        in sim
+    )
 
 
 _TABLE_ROW = re.compile(r"^\| (?P<name>[^|`]+?) \| `(?P<value>[^`]+)` \|", re.MULTILINE)
