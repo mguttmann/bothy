@@ -36,3 +36,13 @@ Collected, not fixed on their own; the next run in `.github/workflows`, `tools/c
   package, which gets no warning flags, and its manifest may not set them (V3-CI-MANIFESTS/17,
   RED-RUNS-2026-12-03B/1). A `swift build` of the package with the warning flags needs a stand-in
   for `../FlutterFramework`.
+- The iOS-only code of ClientKit's product `ClientKitShare` (the `os(iOS)` and `UIKit` parts of
+  `ClientKitShareViewController.swift` and `ShareItemLoader.swift`) fails on no warning: the iOS
+  app build compiles ClientKit with `-suppress-warnings`, and `run_tests.sh` passes the warning
+  flags to `swift test` on the Mac only. No test or run holds it (RED-RUNS-2026-12-03B/3); an
+  iOS `xcodebuild` of the package with the flags would.
+- `tools/ci/tests/test_gradle_verification.py` does not bound `also-trust` in
+  `apps/client/android/gradle/verification-metadata.xml`: any artifact may carry a second
+  trusted checksum without a failing test. Today one entry has it (the POM of the Kotlin JVM
+  plugin marker 2.2.20, RED-RUNS-2026-12-03B/2); an allow list of the artifacts that two
+  repositories serve differently would hold it.

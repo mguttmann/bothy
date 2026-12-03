@@ -14,3 +14,11 @@ vulnerabilities:
       go-jose 4.1.6. No Tempo release up to v3.1.1 (checked 2026-12-01) is built with it. Tempo
       is only on the internal network of the stack and publishes no port.
     expired_at: 2026-12-15
+  - id: GHSA-vf52-ppm4-c35w
+    statement: >-
+      Memory exhaustion before authentication in the zstd decoder of the gRPC and HTTP servers of
+      the OpenTelemetry Collector libraries (configgrpc and confighttp); fixed in 1.71.0,
+      published 2026-12-02. No Tempo release up to v3.1.1 (checked 2026-12-03) is built with it.
+      Tempo is only on the internal network of the stack and publishes no port; only the
+      collector of the stack sends to its OTLP receiver.
+    expired_at: 2026-12-17
