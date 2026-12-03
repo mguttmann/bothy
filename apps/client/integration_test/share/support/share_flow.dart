@@ -135,15 +135,14 @@ Future<void> _shareNewestPhoto(PatrolIntegrationTester $) async {
   final ios = $.platform.ios;
   await $.platform.mobile.pressHome();
   await ios.openPlatformApp(iosAppId: AppleApp.photos);
-  // Photos draws at its own pace: the welcome sheet and the notification prompt may appear at
-  // any point of the walk, so each round answers whichever is shown. Photos opens where it was
+  // Photos draws at its own pace: a welcome sheet, a tip and the notification prompt may appear
+  // at any point of the walk, so each round answers whichever is shown (a screen of Photos is
+  // read from the round's snapshot, photos_walk.dart: photosOverlayButton). Photos opens where it was
   // left: in the viewer of the sample after an earlier share of this test, or in the library,
   // maybe without photos on screen: a Library tab in some versions; on iOS 18 one scrolling view
   // (with the "Library" element all_photos_grid) that opens scrolled down to the collections,
   // below the grid, so the walk swipes it down towards the grid. The viewer may show the photo
-  // without its bars, so without the Share button; a tap in its middle shows them. A tip of
-  // Photos (TipView, "Sort by Recents") may cover the library in a popover; its Close button is
-  // tapped first.
+  // without its bars, so without the Share button; a tap in its middle shows them.
   //
   // Each round takes one snapshot of the tree Photos shows and tells PhotosWalk what it saw
   // (photos_walk.dart: readPhotosView, then when to tap a photo or the viewer, and that a walk
@@ -157,18 +156,11 @@ Future<void> _shareNewestPhoto(PatrolIntegrationTester $) async {
   final walk = PhotosWalk();
   var done = false;
   while (!done) {
-    var answered = await _optionalTap(
-      $,
-      const IOSSelector(label: 'Continue'),
-      photosApp,
-    );
-    if (await _optionalTap(
+    final answered = await _optionalTap(
       $,
       const IOSSelector(label: 'Don’t Allow'),
       'com.apple.springboard',
-    )) {
-      answered = true;
-    }
+    );
     final tree = await _photosTree(ios);
     if (tree != null) {
       final view = readPhotosView(tree, answeredPrompt: answered);
@@ -177,8 +169,8 @@ Future<void> _shareNewestPhoto(PatrolIntegrationTester $) async {
           case PhotosStep.tapShare:
             await ios.tapAt(view.share!, appId: photosApp);
             done = true;
-          case PhotosStep.closeTip:
-            await ios.tapAt(view.tipClose!, appId: photosApp);
+          case PhotosStep.dismissOverlay:
+            await ios.tapAt(view.dismiss!, appId: photosApp);
           case PhotosStep.tapPhoto:
             await ios.tapAt(view.newest!, appId: photosApp);
           case PhotosStep.showBars:
@@ -501,12 +493,15 @@ Future<void> pickAppInChooser(PatrolIntegrationTester $) => $.platform.android
 /// tap on it never lands), so until the app shows on screen, the walk swipes that row to the
 /// left at the height of a system app of the row, and taps the row's "More" (the list of all
 /// apps) when it shows there. Every tap goes to the center of an element seen on screen, never
-/// to an element of the photo viewer behind the sheet. Bounded by nativeWait; a failure names
-/// the steps.
+/// to an element of the photo viewer behind the sheet. A round that shows neither the app nor
+/// the row closes a screen Photos laid over itself and then taps Share again when the viewer
+/// shows it (photos_walk.dart: shareSheetStep). Bounded by nativeWait; a failure names the
+/// steps.
 Future<void> _tapAppInShareSheet(PatrolIntegrationTester $) async {
   final ios = $.platform.ios;
   final end = DateTime.now().add(nativeWait);
   final steps = <String, int>{};
+  var afterDismiss = false;
   while (true) {
     final size = await _screen(ios);
     if (size != null) {
@@ -534,6 +529,21 @@ Future<void> _tapAppInShareSheet(PatrolIntegrationTester $) async {
           appId: photosApp,
         );
         steps['swipe row'] = (steps['swipe row'] ?? 0) + 1;
+      } else {
+        final tree = await _photosTree(ios);
+        final view = tree == null ? null : readPhotosView(tree);
+        final step = view == null
+            ? null
+            : shareSheetStep(view, afterDismiss: afterDismiss);
+        if (step == PhotosStep.dismissOverlay) {
+          await ios.tapAt(view!.dismiss!, appId: photosApp);
+          afterDismiss = true;
+          steps['overlay'] = (steps['overlay'] ?? 0) + 1;
+        } else if (step == PhotosStep.tapShare) {
+          await ios.tapAt(view!.share!, appId: photosApp);
+          afterDismiss = false;
+          steps['share'] = (steps['share'] ?? 0) + 1;
+        }
       }
     }
     if (DateTime.now().isAfter(end)) {

@@ -9,3 +9,18 @@ vulnerabilities:
       image of SeaweedFS 4.56 (checked 2026-12-01) has the old packages; SeaweedFS is a Go program
       with its own TLS code, serves no QUIC and publishes no port in the stack.
     expired_at: 2026-12-15
+  - id: CVE-2026-107494
+    statement: >-
+      Denial of service through QUIC frames that OpenSSL queues without a bound (libcrypto3 and
+      libssl3 of Alpine 3.24 at 3.5.9-r1; fixed in 3.5.10-r0, a build newer than the image). The
+      newest image of SeaweedFS 4.56 (checked 2026-12-03, no newer release) has the old packages;
+      `weed` is a statically linked Go program that loads no OpenSSL library, serves no QUIC and
+      publishes no port in the stack.
+    expired_at: 2026-12-17
+  - id: CVE-2026-140044
+    statement: >-
+      Information disclosure through the httpd applet of BusyBox without a configured document root
+      (busybox, busybox-binsh and ssl_client 1.37.0-r31; fixed in 1.37.0-r32). The newest image of
+      SeaweedFS 4.56 (checked 2026-12-03) has the old packages; the stack runs `weed`, not the httpd
+      applet of BusyBox, which the image does not contain.
+    expired_at: 2026-12-17

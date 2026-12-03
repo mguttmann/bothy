@@ -66,26 +66,17 @@ PhotosView readPhotosView(PhotosElement root, {bool answeredPrompt = false}) {
     }
   }
 
-  // A tip of Photos (`TipView`, for example "Sort by Recents") covers the library, next to a
-  // `PopoverDismissRegion`, and while it shows, the tree holds nothing else (main run
-  // 46681351342). Its close button is a button "Close" within the frame of the tip; the tree
-  // dump does not show whether it is a child of the tip or of an unnamed container beside it.
-  final tipFrames = [
-    for (final e in all)
-      if (e.identifier == 'TipView') e.frame,
-  ];
-  Offset? tipClose;
-  for (final e in all) {
-    if (e.type != 'button' || e.label != 'Close') continue;
-    if (!tipFrames.any((t) => _contains(t, e.frame))) continue;
-    tipClose = _centerOnScreen(e.frame, screen);
-    if (tipClose != null) break;
-  }
+  // Photos covers itself with a screen of its own at any point of the walk, also after the tap
+  // on Share: a tip (`TipView`, "Sort by Recents") next to a `PopoverDismissRegion` (main run
+  // 46681351342), and a welcome sheet ("What's New in Photos", run 46812817352), in which
+  // the tree holds nothing else. Such a screen is read by its shape, not by its text
+  // (photosOverlayButton), so a new one of the same kind is closed too.
+  final dismiss = photosOverlayButton(all, screen);
 
   return PhotosView(
     answeredPrompt: answeredPrompt,
     share: share,
-    tipClose: tipClose,
+    dismiss: dismiss,
     viewer: all.any(
       (e) =>
           e.identifier == photosViewer &&
@@ -97,6 +88,60 @@ PhotosView readPhotosView(PhotosElement root, {bool answeredPrompt = false}) {
     libraryTab: has('LibraryTab'),
     libraryAbove: has('all_photos_grid'),
   );
+}
+
+/// The labels with which Photos and the system close a welcome or hint screen.
+const Set<String> photosDismissLabels = {
+  'Continue',
+  'Not Now',
+  'Got It',
+  'OK',
+  'Get Started',
+  'Skip',
+};
+
+/// The center of the button that closes a screen Photos lays over itself, as a fraction of
+/// [screen], or null when [all] (every element of one snapshot) shows none. In this order:
+/// the button "Close" within the frame of a tip (`TipView`); a button on screen with a label of
+/// [photosDismissLabels]; and the only button on screen of a snapshot that holds none of the
+/// walk's views (no viewer, no photo, no Share button and no library element), the shape of a
+/// welcome sheet whose label the walk does not know. Elements off screen never count.
+Offset? photosOverlayButton(List<PhotosElement> all, Rect screen) {
+  final buttons = [
+    for (final e in all)
+      if (e.type == 'button' && _centerOnScreen(e.frame, screen) != null) e,
+  ];
+  final tipFrames = [
+    for (final e in all)
+      if (e.identifier == 'TipView') e.frame,
+  ];
+  for (final e in buttons) {
+    if (e.label == 'Close' && tipFrames.any((t) => _contains(t, e.frame))) {
+      return _centerOnScreen(e.frame, screen);
+    }
+  }
+  for (final e in buttons) {
+    if (photosDismissLabels.contains(e.label)) {
+      return _centerOnScreen(e.frame, screen);
+    }
+  }
+  const walkIdentifiers = {
+    photosViewer,
+    'PXGGridLayout-Info',
+    'header.closeButton',
+    'LibraryTab',
+    'all_photos_grid',
+  };
+  final walkView = all.any(
+    (e) =>
+        walkIdentifiers.contains(e.identifier) ||
+        e.label == 'Share' ||
+        (e.type == 'image' && e.label.startsWith('Photo,')),
+  );
+  if (!walkView && buttons.length == 1) {
+    return _centerOnScreen(buttons.single.frame, screen);
+  }
+  return null;
 }
 
 /// Whether [inner] lies wholly within [outer].
@@ -130,7 +175,7 @@ class PhotosView {
   const PhotosView({
     this.answeredPrompt = false,
     this.share,
-    this.tipClose,
+    this.dismiss,
     this.viewer = false,
     this.newest,
     this.newestExists = false,
@@ -139,15 +184,15 @@ class PhotosView {
     this.libraryAbove = false,
   });
 
-  /// The round answered the welcome sheet of Photos or the notification prompt.
+  /// The round answered the notification prompt of the system.
   final bool answeredPrompt;
 
   /// The Share button of the photo viewer, when it lies wholly on screen.
   final Offset? share;
 
-  /// The close button of a tip of Photos (a button "Close" within the frame of a `TipView`),
-  /// when it lies wholly on screen.
-  final Offset? tipClose;
+  /// The button that closes a tip or a welcome sheet Photos lays over itself
+  /// ([photosOverlayButton]).
+  final Offset? dismiss;
 
   /// Whether Photos shows its viewer of one photo ([photosViewer]). Its Share button is on
   /// screen only while the viewer shows its bars; a tap on the photo shows or hides them.
@@ -175,8 +220,8 @@ enum PhotosStep {
   /// Tap the Share button; the walk is done.
   tapShare,
 
-  /// Tap the close button of a tip that covers Photos.
-  closeTip,
+  /// Tap the button that closes a tip or a welcome sheet covering Photos.
+  dismissOverlay,
 
   /// Tap the newest photo.
   tapPhoto,
@@ -238,12 +283,12 @@ class PhotosWalk {
 
   /// The steps of the round that saw [view], in order.
   List<PhotosStep> next(PhotosView view) {
-    if (view.share != null) return _take([PhotosStep.tapShare]);
-    if (view.tipClose != null) {
+    if (view.dismiss != null) {
       _seen = null;
       _bare = 0;
-      return _take([PhotosStep.closeTip]);
+      return _take([PhotosStep.dismissOverlay]);
     }
+    if (view.share != null) return _take([PhotosStep.tapShare]);
     if (view.viewer) {
       _seen = null;
       _idle = 0;
@@ -270,7 +315,7 @@ class PhotosWalk {
     _seen = null;
     if (view.newestExists) return _take([PhotosStep.swipeUp]);
     final out = [
-      if (steps.keys.every((s) => s == 'tip') && view.headerClose)
+      if (steps.keys.every((s) => s == 'overlay') && view.headerClose)
         PhotosStep.closeHeader,
       if (view.libraryTab) PhotosStep.libraryTab,
       if (view.libraryAbove) PhotosStep.swipeDown,
@@ -301,7 +346,7 @@ class PhotosWalk {
   }
 
   static const Map<PhotosStep, String> _names = {
-    PhotosStep.closeTip: 'tip',
+    PhotosStep.dismissOverlay: 'overlay',
     PhotosStep.tapPhoto: 'photo',
     PhotosStep.showBars: 'bars',
     PhotosStep.swipeUp: 'swipe up',
@@ -309,4 +354,15 @@ class PhotosWalk {
     PhotosStep.swipeDown: 'swipe down',
     PhotosStep.reopen: 'reopen',
   };
+}
+
+/// The step after the tap on Share in a round in which the share sheet shows neither the app nor
+/// its row of apps on screen: a screen Photos laid over itself is closed (the welcome sheet of
+/// run 46812817352 came after the tap on Share and covered the sheet until the bound), and when
+/// a round after such a close shows the viewer's Share button, the tap the screen took is
+/// repeated ([afterDismiss]). Else null: the sheet may still be on its way.
+PhotosStep? shareSheetStep(PhotosView view, {required bool afterDismiss}) {
+  if (view.dismiss != null) return PhotosStep.dismissOverlay;
+  if (afterDismiss && view.share != null) return PhotosStep.tapShare;
+  return null;
 }
