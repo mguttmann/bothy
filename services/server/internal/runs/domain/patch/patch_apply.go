@@ -419,7 +419,7 @@ func (a *applier) addStep(op Op) error {
 
 // maxOrdinal returns the highest ordinal of the run so far, 0 without steps.
 func (a *applier) maxOrdinal() int {
-	m := 0
+	m := a.base.MaxOrdinal
 	for _, s := range a.steps {
 		m = max(m, s.Ordinal)
 	}

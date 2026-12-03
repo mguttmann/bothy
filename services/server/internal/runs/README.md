@@ -574,8 +574,13 @@ removed so far). Running steps and parents stay, because `parent_step_id` cascad
 step added in the same patch may be removed too; its ops never reach clients. Without a candidate
 the first step `add` gives `limit_reached`. The normalized ops carry `remove /steps/<id>` per
 removed stored step and the `add` of the summary step or the `replace` of its `detail` (and of
-its `ordinal` when it moves lower). `Repository.PatchSteps` reads the steps under the lock with the
-detail of the summary steps only. Since M2-51 (09 5.3 addendum, R-DM-53, D-M2-51-3) there is one
+its `ordinal` when it moves lower). The use case reads only the steps a patch needs, under the lock
+and with the detail of the summary steps only (V3-80): a patch without a step `add` reads the steps
+its ops name (`Repository.PatchStepsByID`); a patch with adds reads the number of steps and the
+highest ordinal first (`PatchStepFacts`) and, while that number plus the adds stays within
+`run.max_steps_persisted`, only the named steps (the op ids and the parents of the adds), with
+`DocumentState.MaxOrdinal` carrying the highest ordinal; above it `Repository.PatchSteps` reads
+every stored step for the summarization (a patch never stores more than `run.max_steps_persisted`). Since M2-51 (09 5.3 addendum, R-DM-53, D-M2-51-3) there is one
 summary step per parent: a removed step goes into the summary step whose `parent_step_id` equals
 its own (the root counts as one parent), a new summary step carries that parent, and a finished
 step whose only child is its own summary step is removed with it, both counts moving into the

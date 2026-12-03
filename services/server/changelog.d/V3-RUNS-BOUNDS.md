@@ -8,3 +8,6 @@
 - The privacy export reads a person's runs and interactions in pages instead of all at once; the
   upgrade builds two indexes (`runs_triggered_by_idx`, `interactions_principal_created_idx`)
   concurrently.
+- A run patch reads only the steps it names (plus the step count and the highest ordinal when it
+  adds steps) instead of every step of the run; only a patch that pushes a run over
+  `run.max_steps_persisted` still reads all steps for the summarization.

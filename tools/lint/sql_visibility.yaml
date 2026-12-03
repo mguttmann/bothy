@@ -564,6 +564,12 @@ exceptions:
   - query: runs.PatchSteps
     category: after_authorize
     reason: "the steps of the one run whose run.update authorize allowed and whose row the patch locked; the details stay in the server apart from the summary step (M2-10)"
+  - query: runs.PatchStepFacts
+    category: after_authorize
+    reason: "the number of steps and the highest ordinal of the one run whose run.update authorize allowed and whose row the patch locked; only two numbers (V3-80)"
+  - query: runs.PatchStepsByID
+    category: after_authorize
+    reason: "the steps a patch names of the one run whose run.update authorize allowed and whose row the patch locked; the details stay in the server apart from the summary step (V3-80)"
   - query: runs.ActiveRunsOfThreads
     category: after_authorize
     reason: "the delivery reads of the live box: the active runs of threads the gateway checked with gateway.focus; every recipient passes run.read before a frame is sent (07 7.4 rule 1, loading a checked resource; M2-10)"

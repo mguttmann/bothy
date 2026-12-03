@@ -15,6 +15,24 @@ FROM run_steps
 WHERE run_id = sqlc.arg(run_id)
 ORDER BY ordinal;
 
+-- name: PatchStepFacts :one
+-- The number of steps of the locked run and its highest ordinal (0 without steps), over the
+-- unique index (run_id, ordinal): a patch that adds steps decides with them whether it can apply
+-- to the named steps alone (V3-80).
+SELECT count(*)::bigint AS step_count, COALESCE(max(ordinal), 0)::bigint AS max_ordinal
+FROM run_steps
+WHERE run_id = sqlc.arg(run_id);
+
+-- name: PatchStepsByID :many
+-- The steps of the locked run that a patch names, in ordinal order, with the detail rule of
+-- PatchSteps (V3-80); at most the number of ids.
+SELECT id, run_id, ordinal, parent_step_id, kind, name, title, status,
+    CASE WHEN kind = 'status' AND name = 'steps_summarized' AND detail ? 'summarized' THEN detail END::jsonb AS detail,
+    started_at, finished_at
+FROM run_steps
+WHERE run_id = sqlc.arg(run_id) AND id = ANY (sqlc.arg(ids)::uuid[])
+ORDER BY ordinal;
+
 -- name: PatchRun :one
 -- One version step per stored patch, whatever the number of ops (03 runs.version); a patch is
 -- movement, so the stall hint goes (ruling D-M2-10-2) and last_progress_at becomes the server
