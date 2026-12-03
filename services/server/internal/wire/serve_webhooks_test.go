@@ -61,4 +61,11 @@ func TestWebhookJobRegistration(t *testing.T) {
 	if err := jobs.ValidateArgsType(typ); err != nil {
 		t.Fatal(err)
 	}
+	// apps.cards_disable (V3-80) on the queue maintenance, also with IDs only.
+	if q, ok := reg.Queue(appsjobs.KindCardsDisable); !ok || q != jobs.QueueMaintenance {
+		t.Fatalf("cards_disable queue = %q, %v", q, ok)
+	}
+	if typ, ok := reg.ArgTypes()[appsjobs.KindCardsDisable]; !ok || typ != reflect.TypeFor[appsjobs.CardsDisable]() || jobs.ValidateArgsType(typ) != nil {
+		t.Fatalf("cards_disable argument type %v", typ)
+	}
 }

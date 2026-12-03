@@ -41,14 +41,24 @@ func (q *Queries) ActiveComponentMessagesOfRun(ctx context.Context, runID pgtype
 
 const activeUnboundComponentMessages = `-- name: ActiveUnboundComponentMessages :many
 SELECT DISTINCT message_id FROM message_components
-WHERE run_id IS NULL AND state = 'active'
+WHERE run_id IS NULL AND state = 'active' AND message_id > $1::uuid
+    AND message_id < $2::uuid
 ORDER BY message_id
+LIMIT $3
 `
 
-// The card messages with active components that belong to no run, ascending: the candidates of
-// DisableAuthoredBy when an app is suspended or uninstalled (an app card never has a run, M2-25).
-func (q *Queries) ActiveUnboundComponentMessages(ctx context.Context) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, activeUnboundComponentMessages)
+type ActiveUnboundComponentMessagesParams struct {
+	AfterID  pgtype.UUID
+	BeforeID pgtype.UUID
+	RowLimit int32
+}
+
+// One page of the card messages with active components that belong to no run, ascending after
+// after_id and below before_id (the cutoff of the job): the candidates of DisableAuthoredPage
+// when an app is suspended or uninstalled (an app card never has a run, M2-25; in pages since
+// V3-80).
+func (q *Queries) ActiveUnboundComponentMessages(ctx context.Context, arg ActiveUnboundComponentMessagesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, activeUnboundComponentMessages, arg.AfterID, arg.BeforeID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

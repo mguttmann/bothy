@@ -37,7 +37,7 @@ func appsWiring() moduleWiring {
 			if ap == nil {
 				return errors.New("wire: the jobs step needs the apps step")
 			}
-			m.Deliveries, m.DeliveriesTimeout = ap.Webhooks, ap.Webhooks.Lease()
+			m.Deliveries, m.DeliveriesTimeout, m.CardsDisable = ap.Webhooks, ap.Webhooks.Lease(), ap.Service
 			return m.registerRetention(appspg.NewRetention(s.currentPool(), ap.Webhooks), m.RetentionConfig.WebhookDeliveries)
 		},
 		bindJobs: func(s *server, ins jobs.Inserter) {

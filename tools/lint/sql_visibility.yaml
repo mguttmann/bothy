@@ -542,10 +542,10 @@ exceptions:
     reason: "the end of a run locks the active components of that run on one of its cards to disable them; nothing of the rows leaves the server except through message.updated (M2-15)"
   - query: runs.ActiveUnboundComponentMessages
     category: system_job
-    reason: "the suspension or uninstallation of an app reads the cards with active components without a run to keep those of the app; only message ids, no content (M2-25)"
+    reason: "the job apps.cards_disable after the suspension or uninstallation of an app reads one bounded page of the cards with active components without a run below the cutoff of the job to keep those of the app; only message ids, no content (M2-25, V3-80)"
   - query: runs.LockActiveComponentsOfMessage
     category: system_job
-    reason: "the suspension or uninstallation of an app locks the active components of one of its cards to disable them; nothing of the rows leaves the server except through message.updated (M2-25)"
+    reason: "the job apps.cards_disable after the suspension or uninstallation of an app locks the active components of one of its cards to disable them; nothing of the rows leaves the server except through message.updated (M2-25, V3-80)"
   - query: runs.LockRunShared
     category: after_authorize
     reason: "the share lock of the run of a new card of the author, whose message.create authorize allowed; the row is only compared with the author and the thread (M2-15)"

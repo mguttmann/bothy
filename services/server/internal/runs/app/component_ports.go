@@ -104,9 +104,10 @@ type ComponentRepository interface {
 	ActiveComponentMessagesOfRun(ctx context.Context, runID ids.ID) ([]ids.ID, error)
 	// LockActiveRunComponents locks the active components of runID on messageID in ascending id.
 	LockActiveRunComponents(ctx context.Context, runID, messageID ids.ID) ([]ComponentRow, error)
-	// ActiveUnboundComponentMessages returns the card messages with active components without a
-	// run, ascending (the candidates of DisableAuthoredBy, M2-25).
-	ActiveUnboundComponentMessages(ctx context.Context) ([]ids.ID, error)
+	// ActiveUnboundComponentMessages returns one page of the card messages with active components
+	// without a run, ascending after afterID (zero for the first) and below beforeID, at most limit
+	// (the candidates of DisableAuthoredPage, M2-25, V3-80).
+	ActiveUnboundComponentMessages(ctx context.Context, afterID, beforeID ids.ID, limit int) ([]ids.ID, error)
 	// LockActiveComponentsOfMessage locks the active components of messageID in ascending id.
 	LockActiveComponentsOfMessage(ctx context.Context, messageID ids.ID) ([]ComponentRow, error)
 	// DeleteComponentsOfMessage deletes the components of messageID (their interactions follow by

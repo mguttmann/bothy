@@ -84,15 +84,44 @@ func (s *Service) upgradeCommands(ctx context.Context, appID ids.ID, old, next d
 	return nil
 }
 
-// suspendParts disables the components of the app's cards (11 section 4.3); its commands are
-// hidden through the app-owner guard of authz because the installation is not active.
+// suspendParts schedules the job apps.cards_disable in the unit of the transition, which disables
+// the components of the app's cards after the commit in bounded pages (11 section 4.3, V3-80). The
+// job carries a cutoff, a new UUIDv7 drawn here: IDs are ordered by time, so every card the app
+// posted before the transition has a smaller message ID and every card it posts after a later
+// app.resume a greater one, which the job never touches. Until the job reached a card, its
+// components are already component_inactive because the installation is not active (09
+// "Components of apps"). Its commands are hidden through the app-owner guard of authz for the same
+// reason. The audit entry records that the disabling is scheduled (components_disable_scheduled),
+// not a count, which is unknown at the commit.
 func (s *Service) suspendParts(ctx context.Context, appID ids.ID, attrs auditing.Attrs) error {
-	n, err := s.d.Components.DisableAuthoredBy(ctx, appID)
-	if err != nil {
+	if err := s.d.CardsDisable.ScheduleCardsDisable(ctx, appID, ids.New()); err != nil {
 		return err
 	}
-	attrs[attrComponentsDisabled] = auditing.Int(int64(n))
+	attrs[attrComponentsDisableScheduled] = auditing.Bool(true)
 	return nil
+}
+
+// DisableCards is the use case of the job apps.cards_disable (V3-80): it disables the active
+// components of the app's cards whose message ID is below cutoffID, one page per unit of work
+// (runs DisableAuthoredPage), until the last page. It never stops early, also not when the app is
+// active again: after app.resume the cards of the suspension stay disabled until the app
+// reactivates them with updateComponent (11 section 4.3), and cards posted after the resume are
+// above the cutoff. It authorizes nothing: the owner action that scheduled it was authorized. Each
+// page commits on its own and only active components change, so a retry starts again and finds
+// the disabled cards done. Errors: those of the units of work; River retries the job.
+func (s *Service) DisableCards(ctx context.Context, appID, cutoffID ids.ID) error {
+	var after ids.ID
+	for {
+		var last bool
+		err := s.d.UoW.Do(ctx, func(ctx context.Context) error {
+			var err error
+			after, _, last, err = s.d.Components.DisableAuthoredPage(ctx, appID, after, cutoffID)
+			return err
+		})
+		if err != nil || last {
+			return err
+		}
+	}
 }
 
 // uninstallCommands removes every command of the app and disables the components of its cards (11

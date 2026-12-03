@@ -246,7 +246,7 @@ func (noComponents) ActiveComponentMessagesOfRun(context.Context, ids.ID) ([]ids
 func (noComponents) LockActiveRunComponents(context.Context, ids.ID, ids.ID) ([]app.ComponentRow, error) {
 	return nil, nil
 }
-func (noComponents) ActiveUnboundComponentMessages(context.Context) ([]ids.ID, error) {
+func (noComponents) ActiveUnboundComponentMessages(context.Context, ids.ID, ids.ID, int) ([]ids.ID, error) {
 	return nil, nil
 }
 func (noComponents) LockActiveComponentsOfMessage(context.Context, ids.ID) ([]app.ComponentRow, error) {

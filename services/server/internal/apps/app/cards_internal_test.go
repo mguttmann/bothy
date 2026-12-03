@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package app
+
+import (
+	"bytes"
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/OWNER/bothy/services/server/internal/apps/domain"
+	"github.com/OWNER/bothy/services/server/internal/kernel/auditing"
+	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
+	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
+)
+
+// countingUnit is a unit of work that counts its units and runs fn directly.
+type countingUnit struct{ units int }
+
+func (u *countingUnit) Do(ctx context.Context, fn func(ctx context.Context) error, _ ...txn.Option) error {
+	u.units++
+	return fn(ctx)
+}
+
+// pagedCards is the runs port over the active cards of apps: a page holds at most batch cards of
+// any author after the position and below the cutoff, like DisableAuthoredPage; it records the
+// unit of each disable and can make the installation active again after a number of pages.
+type pagedCards struct {
+	batch    int
+	active   map[ids.ID]ids.ID // card -> author
+	unit     *countingUnit
+	units    map[int]bool
+	resumeAt int // after this many pages the installation becomes active again; 0 never
+	pages    int
+	repo     *installations
+}
+
+func (p *pagedCards) DisableAuthoredPage(_ context.Context, author, after, before ids.ID) (ids.ID, int, bool, error) {
+	var cards []ids.ID
+	for c := range p.active {
+		if bytes.Compare(c[:], after[:]) > 0 && bytes.Compare(c[:], before[:]) < 0 {
+			cards = append(cards, c)
+		}
+	}
+	slices.SortFunc(cards, func(a, b ids.ID) int { return bytes.Compare(a[:], b[:]) })
+	if len(cards) > p.batch {
+		cards = cards[:p.batch]
+	}
+	p.pages++
+	if p.resumeAt > 0 && p.pages == p.resumeAt && p.repo != nil {
+		p.repo.state = domain.StateActive
+	}
+	if len(cards) == 0 {
+		return after, 0, true, nil
+	}
+	n := 0
+	for _, c := range cards {
+		if p.active[c] == author {
+			delete(p.active, c)
+			p.units[p.unit.units] = true
+			n++
+		}
+	}
+	return cards[len(cards)-1], n, len(cards) < p.batch, nil
+}
+
+// installations is the part of the repository a resume changes; DisableCards must not read it.
+type installations struct {
+	Repository
+	state domain.State
+}
+
+// recordingScheduler records the apps and cutoffs it scheduled apps.cards_disable for.
+type recordingScheduler struct{ apps, cutoffs []ids.ID }
+
+func (s *recordingScheduler) ScheduleCardsDisable(_ context.Context, appID, cutoffID ids.ID) error {
+	s.apps = append(s.apps, appID)
+	s.cutoffs = append(s.cutoffs, cutoffID)
+	return nil
+}
+
+// TestDisableCards_SeveralUnitsNoneLeft (V3-80): an app with more cards than one page is disabled
+// in several units of work up to the cutoff, the cards of another app stay, a card of the app
+// newer than the cutoff stays, and no older card of the app stays active.
+func TestDisableCards_SeveralUnitsNoneLeft(t *testing.T) {
+	t.Parallel()
+	app, other := ids.New(), ids.New()
+	unit := &countingUnit{}
+	cards := &pagedCards{batch: 3, active: map[ids.ID]ids.ID{}, unit: unit, units: map[int]bool{}}
+	for i := range 10 {
+		author := app
+		if i%3 == 0 {
+			author = other
+		}
+		cards.active[ids.New()] = author
+	}
+	cutoff := ids.New()
+	newer := ids.New() // a card the app posted after the cutoff (after a resume)
+	cards.active[newer] = app
+	s := &Service{d: Deps{UoW: unit, Components: cards}}
+	if err := s.DisableCards(context.Background(), app, cutoff); err != nil {
+		t.Fatal(err)
+	}
+	for c, a := range cards.active {
+		if a == app && c != newer {
+			t.Fatalf("card %v of the app below the cutoff stayed active", c)
+		}
+	}
+	if _, ok := cards.active[newer]; !ok {
+		t.Fatal("the card newer than the cutoff was disabled")
+	}
+	if len(cards.active) != 5 {
+		t.Fatalf("%d cards left, want the 4 of the other app and the newer one", len(cards.active))
+	}
+	if len(cards.units) < 2 {
+		t.Fatalf("the cards were disabled in %d units, want several", len(cards.units))
+	}
+}
+
+// TestDisableCards_ResumeDoesNotStop (V3-80): an app.resume while the job runs does not stop it;
+// it runs to the last page below the cutoff, so after the resume the cards it had not reached are
+// disabled too (11 section 4.3: they stay disabled until the app reactivates them).
+func TestDisableCards_ResumeDoesNotStop(t *testing.T) {
+	t.Parallel()
+	app := ids.New()
+	unit := &countingUnit{}
+	repo := &installations{state: domain.StateSuspended}
+	cards := &pagedCards{batch: 2, active: map[ids.ID]ids.ID{}, unit: unit, units: map[int]bool{}, repo: repo, resumeAt: 1}
+	for range 6 {
+		cards.active[ids.New()] = app
+	}
+	s := &Service{d: Deps{UoW: unit, Repo: repo, Components: cards}}
+	if err := s.DisableCards(context.Background(), app, ids.New()); err != nil {
+		t.Fatal(err)
+	}
+	if repo.state != domain.StateActive || len(cards.active) != 0 || cards.pages < 3 {
+		t.Fatalf("state %s, pages %d, active %d; want every card disabled after the resume", repo.state, cards.pages, len(cards.active))
+	}
+}
+
+// TestSuspendParts_SchedulesOnly (V3-80): the unit of app.suspend schedules the job with a cutoff
+// generated in the unit (newer than every card before it, older than every card after it) and
+// touches no card; the audit entry says so.
+func TestSuspendParts_SchedulesOnly(t *testing.T) {
+	t.Parallel()
+	app := ids.New()
+	before := ids.New()
+	sched := &recordingScheduler{}
+	cards := &pagedCards{batch: 2, active: map[ids.ID]ids.ID{before: app}, unit: &countingUnit{}, units: map[int]bool{}}
+	s := &Service{d: Deps{CardsDisable: sched, Components: cards}}
+	attrs := auditing.Attrs{}
+	if err := s.suspendParts(context.Background(), app, attrs); err != nil {
+		t.Fatal(err)
+	}
+	after := ids.New()
+	if !slices.Equal(sched.apps, []ids.ID{app}) || len(cards.active) != 1 || cards.pages != 0 {
+		t.Fatalf("scheduled %v, cards %d, pages %d", sched.apps, len(cards.active), cards.pages)
+	}
+	if c := sched.cutoffs[0]; bytes.Compare(c[:], before[:]) <= 0 || bytes.Compare(c[:], after[:]) >= 0 {
+		t.Fatalf("cutoff %v not between %v and %v", c, before, after)
+	}
+	if _, ok := attrs[attrComponentsDisableScheduled]; !ok {
+		t.Fatalf("audit attrs %v lack %s", attrs, attrComponentsDisableScheduled)
+	}
+}

@@ -148,8 +148,15 @@ type Commands interface {
 }
 
 // Components is the consumer port of runs for the components of an app's cards
-// (runs.Interactions.DisableAuthoredBy, M2-25 design note 11): app.suspend and app.uninstall
-// disable them; the messages stay.
+// (runs.Interactions.DisableAuthoredPage, M2-25 design note 11, V3-80): the job
+// apps.cards_disable after app.suspend and app.uninstall disables them page by page; the messages
+// stay.
 type Components interface {
-	DisableAuthoredBy(ctx context.Context, authorID ids.ID) (int, error)
+	DisableAuthoredPage(ctx context.Context, authorID, afterID, beforeID ids.ID) (next ids.ID, disabled int, last bool, err error)
+}
+
+// CardsScheduler inserts the job apps.cards_disable of an app with its cutoff in the ambient unit
+// of work (V3-80); adapters/jobs implements it over jobs.Inserter.InsertTx.
+type CardsScheduler interface {
+	ScheduleCardsDisable(ctx context.Context, appID, cutoffID ids.ID) error
 }

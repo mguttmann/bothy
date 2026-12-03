@@ -290,7 +290,7 @@ func egressConfig(t *testing.T, o Options, hooks, alt *Receiver, timeout time.Du
 func (w *World) newRuntime(role jobs.Role) *jobs.Runtime {
 	w.t.Helper()
 	reg := jobs.NewRegistry()
-	Must(w.t, appsjobs.Register(reg, w.apps.Webhooks, w.apps.Webhooks.Lease()))
+	Must(w.t, appsjobs.Register(reg, w.apps.Webhooks, w.apps.Webhooks.Lease(), w.apps.Service))
 	// Every queue of jobs.Queues() needs workers (jobs.Config.validate); delivery gets two.
 	mw := map[string]int{}
 	for _, q := range jobs.Queues() {

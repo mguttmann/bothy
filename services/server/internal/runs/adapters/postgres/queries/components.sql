@@ -79,11 +79,15 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: ActiveUnboundComponentMessages :many
--- The card messages with active components that belong to no run, ascending: the candidates of
--- DisableAuthoredBy when an app is suspended or uninstalled (an app card never has a run, M2-25).
+-- One page of the card messages with active components that belong to no run, ascending after
+-- after_id and below before_id (the cutoff of the job): the candidates of DisableAuthoredPage
+-- when an app is suspended or uninstalled (an app card never has a run, M2-25; in pages since
+-- V3-80).
 SELECT DISTINCT message_id FROM message_components
-WHERE run_id IS NULL AND state = 'active'
-ORDER BY message_id;
+WHERE run_id IS NULL AND state = 'active' AND message_id > sqlc.arg(after_id)::uuid
+    AND message_id < sqlc.arg(before_id)::uuid
+ORDER BY message_id
+LIMIT sqlc.arg(row_limit);
 
 -- name: LockActiveComponentsOfMessage :many
 SELECT * FROM message_components

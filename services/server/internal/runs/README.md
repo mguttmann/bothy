@@ -855,14 +855,17 @@ list at once. The use case holds no transaction, so the request to the app runs 
 person's request; the person never waits longer than `command.autocomplete_timeout`. The app
 answers with `command.autocomplete.respond` (app-self, `commands:write`).
 
-**`DisableAuthoredBy`** (`Interactions.DisableAuthoredBy(ctx, authorID)`,
-`app/components_authored.go`). `apps` calls it at `app.suspend` and `app.uninstall` inside its
-unit of work; it calls no `authorize`, because the owner action was authorized. It reads the cards
-with `active` components without a run (`run_id IS NULL`), keeps those whose author is `authorID`
+**`DisableAuthoredPage`** (`Interactions.DisableAuthoredPage(ctx, authorID, afterID, beforeID)`,
+`app/components_authored.go`, V3-80). The job `apps.cards_disable` of `apps` calls it after
+`app.suspend` and `app.uninstall`, one unit of work per page; it calls no `authorize`, because the
+owner action was authorized. It reads one page of at most `disableAuthoredBatch` cards with
+`active` components without a run (`run_id IS NULL`) after `afterID` and below `beforeID` (the
+cutoff of the job, so cards posted after it stay), keeps those whose author is `authorID`
 (one batched `messaging.Messages.Authors`, which reads only the author and checks nothing), then
 per card in ascending message id `LockCard`, the card's active components `FOR UPDATE` in
 ascending id, each `disabled` with `version + 1`, and one `ComponentsChanged` (one
-`message.updated`). It returns the number of disabled components. The locks follow the lock order
+`message.updated`). It returns the last examined card, the number of disabled components and
+whether the page was the last. The locks follow the lock order
 above, so a click racing it either wins or finds the component `disabled` (`409 component_used`).
 `app.resume` does not bring the components back.
 

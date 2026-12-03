@@ -11,3 +11,9 @@
 - A run patch reads only the steps it names (plus the step count and the highest ordinal when it
   adds steps) instead of every step of the run; only a patch that pushes a run over
   `run.max_steps_persisted` still reads all steps for the summarization.
+- Suspending or uninstalling an app no longer disables all of its card components in the one
+  transaction of the owner action: the new job `apps.cards_disable` disables them afterwards in
+  bounded pages, each in its own transaction, up to a cutoff taken at the suspension, so cards the
+  app posts after a later resume stay active. Until the job reaches a card its components are
+  already refused because the installation is not active. The audit entries of `app.suspend` and
+  `app.uninstall` carry `components_disable_scheduled` instead of the count `components_disabled`.
