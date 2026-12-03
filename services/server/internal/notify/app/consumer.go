@@ -46,12 +46,16 @@ type PushConfig struct {
 	// MaxConsecutiveFailures is push.max_consecutive_failures (03 section 9, 13 7.3): 0, the
 	// default, never deactivates a registration for transient failures.
 	MaxConsecutiveFailures int `config:"push.max_consecutive_failures"`
+	// FallbackPushAfter is notify.fallback_push_after (13 4.7): how long a hint of a fallback kind
+	// that went over the gateway waits for an acknowledgement before it becomes a push; zero sends
+	// no fallback push (at most once, D-M3-23-3).
+	FallbackPushAfter time.Duration `config:"notify.fallback_push_after"`
 }
 
 // validate refuses values the push path cannot work with.
 func (c PushConfig) validate() error {
 	switch {
-	case c.CoalesceWindow < 0, c.MobileDelay < 0, c.BadgeSyncMinInterval < 0:
+	case c.CoalesceWindow < 0, c.MobileDelay < 0, c.BadgeSyncMinInterval < 0, c.FallbackPushAfter < 0:
 		return errors.New("notify: the push windows must not be negative")
 	case c.MaxAge <= 0:
 		return errors.New("notify: push.max_age must be positive")
@@ -61,6 +65,9 @@ func (c PushConfig) validate() error {
 		return errors.New("notify: push.max_concurrent_requests must be at least 1")
 	case c.MaxConsecutiveFailures < 0:
 		return errors.New("notify: push.max_consecutive_failures must not be negative")
+	case c.FallbackPushAfter >= c.MaxAge:
+		// A fallback push due after push.max_age would always be dropped as expired (13 4.7).
+		return errors.New("notify: notify.fallback_push_after must be below push.max_age")
 	}
 	return nil
 }

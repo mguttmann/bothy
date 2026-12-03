@@ -867,6 +867,15 @@ final class FakeWorld {
   /// tests without hints see no extra frames.
   bool notifyOnMessages = false;
 
+  /// Whether the hints of the kinds with a fallback push (`mention`, `dm` in the fake) carry
+  /// `ack_requested` (13 4.7); off so tests without acknowledgements see the payload of 6.3.
+  /// The fake sends no push either way; it records the acknowledgements in [hintAcks].
+  bool requestHintAcks = false;
+
+  /// The `nid`s that a client acknowledged with `notification.ack`, in arrival order, each with
+  /// the person of the connection (13 4.7).
+  final List<({String userId, String nid})> hintAcks = [];
+
   /// The devices of a person that have an open, live gateway connection; the gateway sets
   /// it, without one no device has a route (13 4.6).
   Set<String> Function(String userId) connectedDevices = _noDevices;

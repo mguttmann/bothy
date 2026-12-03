@@ -3220,6 +3220,18 @@
       "doc": "Default of the personal setting notify.preview_mode: what a push preview shows."
     },
     {
+      "name": "notify.fallback_push_after",
+      "env": "BOTHY_NOTIFY__FALLBACK_PUSH_AFTER",
+      "kind": "duration",
+      "default": "5s",
+      "required": false,
+      "enum": [],
+      "min": "0s",
+      "max": "1m",
+      "chapter": "13-push-notifications.md",
+      "doc": "Wait for an acknowledgement of a gateway hint of mention, dm, run_done, run_failed or input_needed before it becomes a push; zero sends no fallback push."
+    },
+    {
       "name": "notify.mobile_delay_when_desktop_active",
       "env": "BOTHY_NOTIFY__MOBILE_DELAY_WHEN_DESKTOP_ACTIVE",
       "kind": "duration",

@@ -3,14 +3,16 @@
 // Package jobs is the job adapter of the notify module (docs/spec/02-architecture.md "Job catalogue",
 // brief M3-19 design notes 9, 11 and 16, brief M3-23 design note 4): the arguments and handlers of
 // notify.push_send, notify.gateway_send, notify.coalesce_window, notify.coalesce_flush,
-// notify.badge_sync and notify.badge_sync_hold (notify.push_send on the queue push, the others on
-// the queue delivery), the Scheduler of notify/app
+// notify.badge_sync, notify.badge_sync_hold, notify.fallback_push and notify.hint_ack
+// (notify.push_send on the queue push, the others on the queue delivery), the Scheduler of
+// notify/app
 // over platform/jobs, and the span push.send
 // around every provider request.
 package jobs
 
 import (
 	"context"
+	"slices"
 	stdsync "sync"
 	"time"
 
@@ -48,6 +50,11 @@ const (
 	// KindGatewaySend publishes notification.created of one hint to the live connections of its
 	// recipient (M3-23).
 	KindGatewaySend = "notify.gateway_send"
+	// KindFallbackPush sends the push of a gateway hint of a fallback kind that no client
+	// acknowledged in time (13 4.7).
+	KindFallbackPush = "notify.fallback_push"
+	// KindHintAck marks a gateway hint that a client of its recipient acknowledged (13 4.7).
+	KindHintAck = "notify.hint_ack"
 )
 
 // PushSend are the arguments of notify.push_send (design note 11 a): only IDs and int64. KindCode
@@ -90,10 +97,42 @@ type GatewaySend struct {
 	Quiet          int64  `json:"quiet"`
 	Count          int64  `json:"count"`
 	DueAtUnixMicro int64  `json:"due_at"`
+	// Fallback are the registrations of the fallback push of a hint of a fallback kind (13 4.7);
+	// omitted when empty, so a job inserted before V3-NOTIFY-FALLBACK has none.
+	Fallback []ids.ID `json:"fallback,omitempty"`
 }
 
 // Kind implements jobs.Args.
 func (GatewaySend) Kind() string { return KindGatewaySend }
+
+// FallbackPush are the arguments of notify.fallback_push (13 4.7): the hint of GatewaySend with
+// its fallback registrations, unique per hint and recipient (NotificationID and RecipientID), so
+// a retried notify.gateway_send inserts it once. Absent IDs are left out of the stored JSON.
+type FallbackPush struct {
+	NotificationID ids.ID   `json:"notification_id" river:"unique"`
+	RecipientID    ids.ID   `json:"recipient_id" river:"unique"`
+	ThreadID       ids.ID   `json:"thread_id,omitzero"`
+	MessageID      ids.ID   `json:"message_id,omitzero"`
+	TargetID       ids.ID   `json:"target_id,omitzero"`
+	KindCode       int64    `json:"kind"`
+	Quiet          int64    `json:"quiet"`
+	Count          int64    `json:"count"`
+	DueAtUnixMicro int64    `json:"due_at"`
+	Registrations  []ids.ID `json:"registrations"`
+}
+
+// Kind implements jobs.Args.
+func (FallbackPush) Kind() string { return KindFallbackPush }
+
+// HintAck are the arguments of the marker notify.hint_ack: one per hint and recipient, pending
+// until push.max_age after the acknowledgement; its existence is its meaning (13 4.7).
+type HintAck struct {
+	NotificationID ids.ID `json:"notification_id"`
+	RecipientID    ids.ID `json:"recipient_id"`
+}
+
+// Kind implements jobs.Args.
+func (HintAck) Kind() string { return KindHintAck }
 
 // CoalesceWindow are the arguments of notify.coalesce_window: one marker per (recipient, thread)
 // and window. EndUnixMicro is the window end; it is part of the arguments (beyond the brief's two
@@ -274,6 +313,66 @@ func (s *Scheduler) Hold(ctx context.Context, user ids.ID, at time.Time) error {
 	return err
 }
 
+// Fallback implements app.Scheduler: notify.fallback_push unique per hint and recipient at at.
+func (s *Scheduler) Fallback(ctx context.Context, job app.FallbackJob, at time.Time) error {
+	ins, err := s.inserter()
+	if err != nil {
+		return err
+	}
+	code, err := domain.KindCode(job.Kind)
+	if err != nil {
+		return err
+	}
+	_, err = ins.InsertUniqueTx(ctx, FallbackPush{
+		NotificationID: job.NotificationID, RecipientID: job.RecipientID, ThreadID: job.ThreadID, MessageID: job.MessageID,
+		TargetID: job.TargetID, KindCode: code, Quiet: boolCode(job.Quiet), Count: job.Count, DueAtUnixMicro: job.DueAt.UnixMicro(),
+		Registrations: slices.Clone(job.Registrations),
+	}, &jobs.InsertOptions{ScheduledAt: at})
+	return err
+}
+
+// Acknowledge implements app.Scheduler: the marker notify.hint_ack unique per hint and recipient,
+// pending until until.
+func (s *Scheduler) Acknowledge(ctx context.Context, nid, user ids.ID, until time.Time) error {
+	ins, err := s.inserter()
+	if err != nil {
+		return err
+	}
+	_, err = ins.InsertUniqueTx(ctx, HintAck{NotificationID: nid, RecipientID: user}, &jobs.InsertOptions{ScheduledAt: until})
+	return err
+}
+
+// Acknowledged implements app.Scheduler.
+func (s *Scheduler) Acknowledged(ctx context.Context, nid, user ids.ID) (bool, error) {
+	ins, err := s.inserter()
+	if err != nil {
+		return false, err
+	}
+	_, ok, err := ins.PendingTx(ctx, HintAck{NotificationID: nid, RecipientID: user})
+	return ok, err
+}
+
+// boolCode is 1 for true and 0 for false, the stored form of a flag.
+func boolCode(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// fallbackJob maps stored arguments back onto a FallbackJob.
+func fallbackJob(a FallbackPush) (app.FallbackJob, error) {
+	kind, err := domain.KindFromCode(a.KindCode)
+	if err != nil {
+		return app.FallbackJob{}, err
+	}
+	return app.FallbackJob{
+		NotificationID: a.NotificationID, RecipientID: a.RecipientID, ThreadID: a.ThreadID, MessageID: a.MessageID,
+		TargetID: a.TargetID, Kind: kind, Quiet: a.Quiet == 1, Count: a.Count, DueAt: time.UnixMicro(a.DueAtUnixMicro).UTC(),
+		Registrations: a.Registrations,
+	}, nil
+}
+
 // pushArgs maps a PushJob onto the stored arguments.
 func pushArgs(j app.PushJob) (PushSend, error) {
 	code, err := domain.KindCode(j.Kind)
@@ -317,6 +416,7 @@ func gatewayArgs(j app.GatewayJob) (GatewaySend, error) {
 	return GatewaySend{
 		NotificationID: j.NotificationID, RecipientID: j.RecipientID, ThreadID: j.ThreadID, MessageID: j.MessageID,
 		TargetID: j.TargetID, KindCode: code, Quiet: quiet, Count: j.Count, DueAtUnixMicro: j.DueAt.UnixMicro(),
+		Fallback: slices.Clone(j.Fallback),
 	}, nil
 }
 
@@ -329,6 +429,7 @@ func gatewayJob(a GatewaySend) (app.GatewayJob, error) {
 	return app.GatewayJob{
 		NotificationID: a.NotificationID, RecipientID: a.RecipientID, ThreadID: a.ThreadID, MessageID: a.MessageID,
 		TargetID: a.TargetID, Kind: kind, Quiet: a.Quiet == 1, Count: a.Count, DueAt: time.UnixMicro(a.DueAtUnixMicro).UTC(),
+		Fallback: a.Fallback,
 	}, nil
 }
 
@@ -336,12 +437,13 @@ func gatewayJob(a GatewaySend) (app.GatewayJob, error) {
 type UseCases interface {
 	Send(ctx context.Context, job app.PushJob) error
 	GatewaySend(ctx context.Context, job app.GatewayJob) error
+	Fallback(ctx context.Context, job app.FallbackJob) error
 	Flush(ctx context.Context, user, thread ids.ID, end time.Time) error
 	BadgeSync(ctx context.Context, user ids.ID, afterSeq int64) error
 }
 
-// Register registers the six job kinds of notify: notify.push_send on the queue push, the other
-// five on the queue delivery (02 12.2: they are part of push, so both queues keep running in
+// Register registers the eight job kinds of notify: notify.push_send on the queue push, the other
+// seven on the queue delivery (02 12.2: they are part of push, so both queues keep running in
 // maintenance mode). The provider sends have their own queue, so a provider that does not answer
 // holds only their workers, never those of the desktop hints, the flushes or webhooks
 // (srv-notify-6). uc may be nil where no job runs (a registry of a test); a job of such a
@@ -363,6 +465,12 @@ func Register(reg *jobs.Registry, uc UseCases) error {
 		return err
 	}
 	if err := jobs.Register[BadgeSync](reg, badgeHandler{uc}, o); err != nil {
+		return err
+	}
+	if err := jobs.Register[FallbackPush](reg, fallbackHandler{uc}, o); err != nil {
+		return err
+	}
+	if err := jobs.Register[HintAck](reg, nothing[HintAck]{}, o); err != nil {
 		return err
 	}
 	return jobs.Register[BadgeSyncHold](reg, nothing[BadgeSyncHold]{}, o)
@@ -401,6 +509,21 @@ func (h gatewayHandler) Work(ctx context.Context, job jobs.Job[GatewaySend]) err
 	return h.uc.GatewaySend(ctx, j)
 }
 
+// fallbackHandler runs notify.fallback_push.
+type fallbackHandler struct{ uc UseCases }
+
+// Work implements jobs.Handler.
+func (h fallbackHandler) Work(ctx context.Context, job jobs.Job[FallbackPush]) error {
+	if h.uc == nil {
+		return errNoUseCases
+	}
+	j, err := fallbackJob(job.Args)
+	if err != nil {
+		return err
+	}
+	return h.uc.Fallback(ctx, j)
+}
+
 // flushHandler runs notify.coalesce_flush.
 type flushHandler struct{ uc UseCases }
 
@@ -423,8 +546,8 @@ func (h badgeHandler) Work(ctx context.Context, job jobs.Job[BadgeSync]) error {
 	return h.uc.BadgeSync(ctx, job.Args.UserID, job.Args.AfterSeq)
 }
 
-// nothing is the handler of the markers notify.coalesce_window and notify.badge_sync_hold: their
-// existence is their meaning, so the run does nothing.
+// nothing is the handler of the markers notify.coalesce_window, notify.badge_sync_hold and
+// notify.hint_ack: their existence is their meaning, so the run does nothing.
 type nothing[A jobs.Args] struct{}
 
 // Work implements jobs.Handler.

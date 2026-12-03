@@ -253,6 +253,7 @@ import 'package:api_client/src/generated/model/gateway_heartbeat_ack.dart';
 import 'package:api_client/src/generated/model/gateway_hello.dart';
 import 'package:api_client/src/generated/model/gateway_identify.dart';
 import 'package:api_client/src/generated/model/gateway_info.dart';
+import 'package:api_client/src/generated/model/gateway_notification_ack.dart';
 import 'package:api_client/src/generated/model/gateway_ready.dart';
 import 'package:api_client/src/generated/model/gateway_reauth.dart';
 import 'package:api_client/src/generated/model/gateway_reauth_required.dart';
@@ -967,6 +968,7 @@ part 'serializers.g.dart';
   GatewayHello,
   GatewayIdentify,
   GatewayInfo,
+  GatewayNotificationAck,
   GatewayReady,
   GatewayReauth,
   GatewayReauthRequired,

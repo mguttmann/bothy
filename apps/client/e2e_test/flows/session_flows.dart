@@ -93,23 +93,15 @@ void sessionFlows(E2eContext c) {
       await app.signIn(await c.alexCode());
       window.send(DesktopWindowEvent.close);
       await app.until('hidden', () => window.calls.contains('hide'));
-      // The server learns the app's connection from gateway_presence, which every api process
-      // writes once per cluster.presence_flush_interval (M7-17); a message before that finds no
-      // route and gets no hint (13 4.6). So Sam writes again until the hint of one arrives.
-      var n = 0;
-      final watch = Stopwatch()..start();
-      while (!presenter.shown.any((t) => t.tag == 'thread:$post')) {
-        if (watch.elapsed >= patience) {
-          fail('no toast: ${app.device.transport.describe()}');
-        }
-        await tester.runAsync(
-          () => c.sam.post(post, 'Build is green $nonce ${n++}'),
-        );
-        await app.untilOr(
-          () => presenter.shown.any((t) => t.tag == 'thread:$post'),
-          const Duration(seconds: 3),
-        );
-      }
+      // The api process writes the app's connection into gateway_presence as soon as it goes
+      // live, not only at the next cluster.presence_flush_interval (13 4.6,
+      // V3-NOTIFY-FALLBACK), so the worker routes Sam's one message to the gateway.
+      await tester.runAsync(() => c.sam.post(post, 'Build is green $nonce'));
+      await app.until(
+        "the toast of Sam's one message",
+        () => presenter.shown.any((t) => t.tag == 'thread:$post'),
+        detail: () => app.device.transport.describe(),
+      );
       final toast = presenter.shown.firstWhere((t) => t.tag == 'thread:$post');
       // A click opens the thread of the message. The texts of the toast are not checked: a hint
       // that crosses from the worker to the api carries no preview fields, so the toast shows

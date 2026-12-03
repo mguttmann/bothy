@@ -241,7 +241,8 @@ func TestJobRegistryHasNotifyJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"notify.push_send", "notify.gateway_send", "notify.coalesce_window", "notify.coalesce_flush", "notify.badge_sync", "notify.badge_sync_hold"} {
+	for _, kind := range []string{"notify.push_send", "notify.gateway_send", "notify.coalesce_window", "notify.coalesce_flush", "notify.badge_sync", "notify.badge_sync_hold",
+		"notify.fallback_push", "notify.hint_ack"} {
 		want := jobs.QueueDelivery
 		if kind == "notify.push_send" {
 			want = jobs.QueuePush

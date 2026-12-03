@@ -72,7 +72,9 @@ enum HintKind {
 /// the waiting device of [HintKind.security], the grant or group of [HintKind.admin]).
 /// [quiet] means inside quiet hours: show without sound. [count] is 1, or the unread count
 /// of a bundled hint (13 4.5). The preview fields follow the recipient's
-/// `notify.preview_mode` (13 6.4) and are null when the server sent none.
+/// `notify.preview_mode` (13 6.4) and are null when the server sent none. [ackRequested]
+/// means the server pushes the hint unless a client acknowledges it in time (13 4.7); the
+/// engine acknowledges it on receipt while the app can show it ([SyncEngine.notifications]).
 ///
 /// [toString] names only [nid] and [kind]: logs never carry content.
 ///
@@ -98,13 +100,15 @@ final class NotificationCreated {
     this.senderDisplayName,
     this.excerpt,
     this.attachmentCount,
+    this.ackRequested = false,
   });
 
   /// Reads the `payload` of a `notification.created` envelope.
   ///
   /// Returns the hint; an unknown `kind` gives [HintKind.unknown]. Throws a
   /// [FormatException] when `nid`, `kind`, `quiet` or `count` is missing or of the wrong
-  /// type, when an optional member is of the wrong type, or when an ID is not a UUID.
+  /// type, when an optional member is of the wrong type, or when an ID is not a UUID. An
+  /// absent `ack_requested` is false.
   ///
   /// Example:
   /// ```dart
@@ -137,6 +141,7 @@ final class NotificationCreated {
       senderDisplayName: optStr(payload, 'sender_display_name'),
       excerpt: optStr(payload, 'excerpt'),
       attachmentCount: optInt(payload, 'attachment_count'),
+      ackRequested: optBool(payload, 'ack_requested') ?? false,
     );
   }
 
@@ -179,6 +184,10 @@ final class NotificationCreated {
 
   /// The number of attachments, or null.
   final int? attachmentCount;
+
+  /// The server pushes this hint with the same [nid] unless a client of the person
+  /// acknowledges it with `notification.ack` within `notify.fallback_push_after` (13 4.7).
+  final bool ackRequested;
 
   @override
   String toString() => 'NotificationCreated($nid, ${kind.code})';

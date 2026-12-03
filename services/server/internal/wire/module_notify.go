@@ -292,3 +292,18 @@ func (b pushBadge) For(ctx context.Context, user ids.ID) (int64, error) {
 	}
 	return push.Push.Badge().For(ctx, user)
 }
+
+// hintAcks gives the op notification.ack of the gateway the acknowledgement of the push path
+// (Push.Acknowledge, 13 4.7), which the jobs step builds after the gateway is mounted.
+type hintAcks struct{ s *server }
+
+// Acknowledge implements gatewayapp.HintAcknowledger.
+func (h hintAcks) Acknowledge(ctx context.Context, user, nid ids.ID) error {
+	h.s.mu.Lock()
+	push := h.s.push
+	h.s.mu.Unlock()
+	if push == nil {
+		return errNoPushPath
+	}
+	return push.Push.Acknowledge(ctx, user, nid)
+}

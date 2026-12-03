@@ -58,10 +58,28 @@ func (h *Hub) PublishEphemeral(ctx context.Context, ev eventlog.EphemeralEvent) 
 	if err != nil {
 		return err
 	}
+	ack := ackNID(ev.Type, payload)
 	for _, m := range h.ephemeralCandidates(admit, et) {
-		h.offerEphemeral(ctx, m, admit, entry)
+		h.offerEphemeral(ctx, m, admit, entry, ack)
 	}
 	return nil
+}
+
+// ackNID returns the nid of a notification.created with ack_requested from its encoded payload
+// (13 4.7), or the zero ID for any other event: a connection that is offered such a hint may
+// acknowledge it with notification.ack.
+func ackNID(eventType string, payload json.RawMessage) ids.ID {
+	if eventType != eventHint {
+		return ids.ID{}
+	}
+	var p struct {
+		NID          ids.ID `json:"nid"`
+		AckRequested bool   `json:"ack_requested"`
+	}
+	if json.Unmarshal(payload, &p) != nil || !p.AckRequested {
+		return ids.ID{}
+	}
+	return p.NID
 }
 
 // admitEvent returns the admission form of ev without its payload: type, time (now when ev has
@@ -236,8 +254,9 @@ func (h *Hub) ephemeralCandidates(ev sync.Event, et domain.EphemeralType) []*mem
 
 // offerEphemeral offers entry to m when m is live and admitted; otherwise, and when its queue is
 // full, the frame is dropped. A failed admission drops it too: the durable path closes or
-// revokes the connection on its next event.
-func (h *Hub) offerEphemeral(ctx context.Context, m *member, ev sync.Event, entry domain.Entry) {
+// revokes the connection on its next event. A queued hint whose nid ack is not zero may be
+// acknowledged by the connection (Connection.expectAck, 13 4.7).
+func (h *Hub) offerEphemeral(ctx context.Context, m *member, ev sync.Event, entry domain.Entry, ack ids.ID) {
 	if !h.live(m) {
 		return
 	}
@@ -248,9 +267,15 @@ func (h *Hub) offerEphemeral(ctx context.Context, m *member, ev sync.Event, entr
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.phase == domain.PhaseLive {
-		_ = m.c.conn.Offer(entry)
+	if m.phase != domain.PhaseLive {
+		return
 	}
+	// The nid is remembered before the frame is queued, so a client that acknowledges at once
+	// finds it; a frame the full queue drops leaves an entry nobody acknowledges (13 4.7).
+	if !ack.IsZero() {
+		m.c.expectAck(ack)
+	}
+	_ = m.c.conn.Offer(entry)
 }
 
 // live reports whether m is in phase live; an agent consumer connection only once its runner

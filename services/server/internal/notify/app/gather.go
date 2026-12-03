@@ -250,6 +250,9 @@ func (p *Push) apply(ctx context.Context, h Hint, f domain.RecipientFacts, d dom
 		return err
 	case domain.OutcomeSend:
 		h.Quiet, h.Count = d.Quiet, d.Count
+		if p.cfg.FallbackPushAfter > 0 {
+			h.Fallback = domain.FallbackRegistrations(f, d)
+		}
 		return p.send(ctx, h, d)
 	}
 	return internal("notify: a decision with an unknown outcome")

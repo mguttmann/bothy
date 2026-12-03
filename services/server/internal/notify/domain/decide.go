@@ -220,6 +220,33 @@ func decide(in RecipientFacts, flush bool, count int64) (Decision, error) {
 	return d, nil
 }
 
+// FallbackRegistrations returns the push registrations a fallback push of the hint decided by d
+// goes to (13 4.7): for a send of a kind with [Kind.Fallback], the registrations of every device
+// of in whose route is the gateway, in the order of in.Devices; nil for any other decision, kind
+// or route. The slice is a fresh copy; in and d are not mutated.
+//
+// Example:
+//
+//	regs := domain.FallbackRegistrations(facts, d) // the phone's registration when the phone was connected
+func FallbackRegistrations(in RecipientFacts, d Decision) []ids.ID {
+	if d.Outcome != OutcomeSend || !d.Kind.Fallback() {
+		return nil
+	}
+	gateway := make(map[ids.ID]bool, len(d.Routes))
+	for _, r := range d.Routes {
+		if r.Via == ViaGateway {
+			gateway[r.DeviceID] = true
+		}
+	}
+	var out []ids.ID
+	for _, dev := range in.Devices {
+		if gateway[dev.ID] {
+			out = append(out, dev.Registrations...)
+		}
+	}
+	return out
+}
+
 // skip returns d as none with the reason; an empty reason (an error path) gives the zero Decision.
 func skip(d Decision, reason SkipReason) Decision {
 	if reason == "" {

@@ -234,6 +234,11 @@ abstract interface class PushPlatform {
   /// Every end of the account of [instanceId]: deletes what the platform keeps for it.
   Future<void> forget(String instanceId);
 
+  /// The app showed the gateway hint [nid] itself (a local notification or an in-app banner):
+  /// a push of the same `nid`, the fallback push of 13 4.7 after a lost acknowledgement, shows
+  /// no second notification while the app process runs (in front on iOS and macOS).
+  Future<void> hintShown(String nid);
+
   /// The state D9 shows, read from the runner now; never asks the person and never throws.
   Future<PushStatus> status();
 }
@@ -345,6 +350,9 @@ abstract base class NativePush implements PushPlatform {
 
   /// Deletes what the runner keeps for [instanceId].
   Future<void> hostDeleteRegistration(String instanceId);
+
+  /// Tells the runner that the app showed the hint [nid] (13 4.7).
+  Future<void> hostHintShown(String nid);
 
   /// Writes the signed-in instance, `notify.preview_mode` and `client.push.fetch_timeout`.
   Future<void> hostWriteSettings(
@@ -461,6 +469,12 @@ abstract base class NativePush implements PushPlatform {
       'registration removal',
       () => hostDeleteRegistration(instanceId),
     );
+  }
+
+  @override
+  Future<void> hintShown(String nid) async {
+    if (!await _available()) return;
+    await _guard('shown hint', () => hostHintShown(nid));
   }
 
   @override

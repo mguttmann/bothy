@@ -165,6 +165,9 @@ type Hub struct {
 	attachSeq atomic.Uint64
 	// gone is called after Detach removed a connection (OnConnectionGone); nil calls nothing.
 	gone atomic.Pointer[func()]
+	// wentLive is called after a connection that is no agent consumer went live (OnConnectionLive);
+	// nil calls nothing.
+	wentLive atomic.Pointer[func()]
 
 	// lagMu guards the state of bothy.event.fanout.lag: the batches the tail announced (Known)
 	// that are not fully distributed, and the highest seq Dispatch distributed.
@@ -355,6 +358,18 @@ func (h *Hub) OnConnectionGone(fn func()) {
 		return
 	}
 	h.gone.Store(&fn)
+}
+
+// OnConnectionLive sets fn to be called each time a connection that is no agent consumer goes
+// live after its catch-up, outside the hub's locks; the presence writer uses it to write the row
+// of a new connection at once, so a hint decided right after the connect finds its gateway route
+// (V3-NOTIFY-FALLBACK). fn must not block. A later call replaces fn; nil removes it.
+func (h *Hub) OnConnectionLive(fn func()) {
+	if fn == nil {
+		h.wentLive.Store(nil)
+		return
+	}
+	h.wentLive.Store(&fn)
 }
 
 // Phases returns the number of registered connections in each delivery phase, for the gauge
@@ -698,6 +713,9 @@ func (h *Hub) flush(ctx context.Context, m *member) {
 			if lb != nil {
 				// The snapshots of the focus waited for catch-up (M2-10 design note 10).
 				lb.signal()
+			}
+			if fn := h.wentLive.Load(); fn != nil {
+				(*fn)()
 			}
 			return
 		}

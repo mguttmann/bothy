@@ -73,6 +73,12 @@ type Focus struct {
 	BackgroundThreadIDs []ids.ID `json:"background_thread_ids,omitempty"`
 }
 
+// NotificationAck is the body of notification.ack (schema GatewayNotificationAck): the client
+// received the hint with this nid (13 4.7).
+type NotificationAck struct {
+	NID ids.ID `json:"nid"`
+}
+
 // Typing is the body of typing.start and typing.stop (schema GatewayTyping).
 type Typing struct {
 	ThreadID ids.ID `json:"thread_id"`

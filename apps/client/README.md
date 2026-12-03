@@ -401,6 +401,10 @@ A tapped notification opens `/t/<thread>?m=<message>`; the runner is the notific
 delegate only for pushes and hands every other notification to the delegate it replaced, so the
 local notifications of the desktop keep working (D-M5-04-9). At start the app takes the extension's
 display counters into `client.push_display.duration` and `client.push.placeholder`.
+A gateway hint with `ack_requested` that the app showed itself (a local notification or an
+in-app banner) goes to the runner (`PushPlatform.hintShown`, `ShownHints` of ClientKit), and
+while the app is in front the runner presents no push of the same `nid`: the fallback push of a
+hint whose acknowledgement was lost shows once (13 4.7, V3-NOTIFY-FALLBACK/5).
 
 Entitlements and the shared container (docs/decisions.d/M5-04.md D-M5-04-1): App Groups and
 keychain sharing need a team signature, so only a signed build has push.
@@ -466,6 +470,9 @@ stored registration or disabled it with `repeated_failures`, as on iOS; logout c
 `unregisterPush`, and every end of the account deletes the store's entries and the shown
 push notifications. A tap opens `/t/<thread>?m=<message>`. At start the app takes the service's
 display counters into `client.push_display.duration` and `client.push.placeholder`.
+A gateway hint with `ack_requested` that the app showed as an in-app banner goes to the runner
+(`PushPlatform.hintShown`, `ShownHints`), and `PushReceiver` posts no notification for a push of
+the same `nid` while the app process runs (13 4.7, V3-NOTIFY-FALLBACK/5).
 
 Firebase configuration (D-M5-05-5, ADR 0072): push needs the instance operator's Firebase
 project as `android/app/google-services.json` in the build (from the operator's build branding;

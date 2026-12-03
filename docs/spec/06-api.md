@@ -1370,6 +1370,7 @@ Ops (action per 05, section 7):
 | `command.autocomplete_result` | Client to server | `command.autocomplete.respond` | `GatewayAutocompleteResult` |  |
 | `stats.subscribe` | Client to server | `stats.read` | `GatewayStatsSubscribe` |  |
 | `stats.unsubscribe` | Client to server | `stats.read` | `GatewayStatsUnsubscribe` |  |
+| `notification.ack` | Client to server | `gateway.connect` | `GatewayNotificationAck` |  |
 | `hello` | Server to client | `gateway.connect` | `GatewayHello` |  |
 | `ready` | Server to client | `gateway.connect` | `GatewayReady` |  |
 | `resumed` | Server to client | `gateway.connect` | `GatewayResumed` |  |

@@ -3415,6 +3415,11 @@ ws_ops:
   action: stats.read
   action_text: '`stats.read` on the instance or space respectively'
   row_group: stats
+- op: notification.ack
+  direction: client_to_server
+  action: gateway.connect
+  action_text: '`gateway.connect` (consumes nothing from `rl.gateway_connect`; counts only a hint the connection received,
+    13 4.7)'
 - op: hello
   direction: server_to_client
   action: gateway.connect

@@ -32529,6 +32529,14 @@ components:
           type: integer
           format: int64
           minimum: 0
+    GatewayNotificationAck:
+      type: object
+      additionalProperties: false
+      description: 'The client received the hint `notification.created` with this `nid` and can show it (13 4.7). Clients send it for every hint with `ack_requested`; it stops the push the server would send for that hint after `notify.fallback_push_after` (13 4.7). People only; only a hint with `ack_requested` that the same connection received counts, any other `nid` changes nothing.'
+      required: [nid]
+      properties:
+        nid:
+          $ref: '#/components/schemas/Uuid'
     GatewayRunUpdate:
       type: object
       additionalProperties: false
@@ -34259,7 +34267,7 @@ components:
           payload:
             $ref: '#/components/schemas/AgentInterviewRequestedPayload'
     NotificationCreatedEvent:
-      description: Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3).
+      description: Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3); a hint with `ack_requested` becomes a push when no client acknowledges it in time (13, 4.7).
       allOf:
       - $ref: '#/components/schemas/EventEnvelope'
       - type: object
@@ -34310,6 +34318,9 @@ components:
           type: string
           format: uri-reference
           description: Fetch ticket for the `small` variant of the first image.
+        ack_requested:
+          type: boolean
+          description: 'True when the server pushes this hint to the devices of the recipient that had a connection, unless a client of the recipient acknowledges it with the op `notification.ack` within `notify.fallback_push_after` (13 4.7). A client that can show the hint acknowledges it on receipt; the push carries the same `nid`. Absent means false.'
     NotificationKind:
       type: string
       enum: [message, mention, dm, run_done, run_failed, input_needed, security, admin, wake_ended]

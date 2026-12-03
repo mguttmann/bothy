@@ -102,6 +102,12 @@ class FakePushHost implements PushAppleHostApi {
     pending = [];
     return taken;
   }
+
+  /// The nids of the hints the app reported as shown (13 4.7).
+  final List<String> shownHints = [];
+
+  @override
+  Future<void> hintShown(String nid) async => shownHints.add(nid);
 }
 
 /// `registerPush` and `unregisterPush` that record their calls, and the server's state of each
@@ -231,4 +237,10 @@ class FakeAndroidPushHost implements PushAndroidHostApi {
     pending = [];
     return taken;
   }
+
+  /// The nids of the hints the app reported as shown (13 4.7).
+  final List<String> shownHints = [];
+
+  @override
+  Future<void> hintShown(String nid) async => shownHints.add(nid);
 }

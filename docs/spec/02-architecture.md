@@ -359,7 +359,7 @@ An event type has exactly one producing module. The receive action is in 05 sect
 | `runs` | `run.state_changed`, `agent.invocation`, `agent.followup`, `run.cancel_requested`, `interaction.created`, `command.invoked`, `run.wake_changed`, `agent.wake_input` | `run.updated`, `command.autocomplete_requested` | `run.update`, `command.autocomplete_result` |
 | `billing` | | | |
 | `sync` | `read_state.updated`, `draft.updated`, `draft.deleted`, `settings.updated` | | |
-| `notify` | `notification_pref.updated`, `quiet_hours.updated` | `notification.created` | |
+| `notify` | `notification_pref.updated`, `quiet_hours.updated` | `notification.created` | `notification.ack` |
 | `apps` | | | |
 | `status` | `status.updated` | | |
 | `privacy` | `gdpr.request_updated`, `gdpr.request_due` | | |
@@ -1049,7 +1049,7 @@ Rules of the frame (M2-01, [DECISIONS.md](../DECISIONS.md) D-M2-01-1 to D-M2-01-
 | `agent.presence_changed` | `agents` (heartbeat) | directly to the hub | `NOTIFY ephemeral` with agent ID and state |
 | Replacement of a device connection (`4017`, 04 section 6.1) | `gateway` (`identify`, `resume`) | directly to the older connection | `NOTIFY ephemeral` with device ID and gateway session |
 | `stats.live` | `stats` (builder of the node, one base frame per `stats.live_interval`) | filtered per subscribed connection and offered to that one connection | built on every node from its own subscriptions and the shared tables; no cross-node path (rates come from `stats_minutes`, the member `connections` is left out, 25 section 5.2) |
-| `notification.created` | `notify` (job `notify.gateway_send`) | directly to the hub (role `all`) | `NOTIFY ephemeral` with recipient, notification ID, kind code, `quiet`, `count` and the thread, message and target IDs; the node that holds a connection of the recipient builds the preview fields again (13 6.3) and sends the hint. A separate `worker` sends it this way in every `cluster.mode` (M7-17) |
+| `notification.created` | `notify` (job `notify.gateway_send`) | directly to the hub (role `all`) | `NOTIFY ephemeral` with recipient, notification ID, kind code, `quiet`, `count`, the thread, message and target IDs and `ack_requested` when true (13 4.7); the node that holds a connection of the recipient builds the preview fields again (13 6.3) and sends the hint. A separate `worker` sends it this way in every `cluster.mode` (M7-17) |
 
 Reason: R-Stack allows `LISTEN/NOTIFY` only as a wake-up signal without content. Run contents
 therefore do not go through `NOTIFY`; the receiving node reads them from the database. A single
@@ -1200,6 +1200,8 @@ maintenance` (`pg.UnitConfig.ReadOnly`).
 | `notify.coalesce_flush` | `notify` | consumer `push`: the first `message` hint collected in an open window inserts it unique, scheduled at the window end; it sends the unread count or nothing (13 4.5, M3-19) | `delivery` | 13 |
 | `notify.badge_sync` | `notify` | consumer `push`: a `read_state.updated` that lowers the badge number inserts it unique per person and time, now or at the end of a pending `notify.badge_sync_hold` (13 8, M3-19) | `delivery` | 13 |
 | `notify.badge_sync_hold` | `notify` | the job `notify.badge_sync`: inserted unique per person and end at now plus `notify.badge_sync_min_interval`; its handler does nothing (13 8, M3-19) | `delivery` | 13 |
+| `notify.fallback_push` | `notify` | the job `notify.gateway_send` of a hint with fallback registrations (a kind with a fallback push whose recipient had a device with a gateway route and a registration): inserted unique per hint and recipient at now plus `notify.fallback_push_after`; unless a client acknowledged the hint (`notify.hint_ack`), it inserts one `notify.push_send` of the same `nid` per registration (13 4.7, V3-NOTIFY-FALLBACK) | `delivery` | 13 |
+| `notify.hint_ack` | `notify` | the op `notification.ack` on an api node: inserted unique per hint and recipient at now plus `push.max_age`; its handler does nothing, its pending state stops `notify.fallback_push` (13 4.7, V3-NOTIFY-FALLBACK) | `delivery` | 13 |
 | `apps.webhook_deliver` | `apps` | one attempt of a subscription (args: the subscription only, M2-26): a round of the consumer `webhooks`, the chain after a finished delivery, a scheduled retry, the lease wake-up after twice `webhook.delivery_timeout` (the lease, also the River timeout of the kind), an owner resume or re-enable, `webhook_out.redeliver` and `app.resume`; jobs of one subscription serialize on its row lock | `delivery` | 11 |
 | `runs.cancel_timeout` | `runs` | scheduled with `InsertTx` per `run.cancel_requested` that does not end the run at once, at now plus `agent.cancel_grace` (args: the run only): a run still `queued`, `running` or `waiting_input` then ends `cancelled` with `cancel_timeout`; an ended run is left as it is (M2-09, D-M2-09-17) | `maintenance` | 09 |
 | `runs.stall_check` | `runs` | periodic, `agent.presence_timeout`: fails runs in `running` or `waiting_input` with `interrupted` or `stale` from the persisted heartbeat (09 section 5.5), never retried; `agent_unavailable` stays with `runs.queued_expiry` (M2-09, D-M2-09-19); sets `stall_warned_at` for runs in `running` without progress since `run.stall_after` (addendum of 2026-10-24, M2-51); reconciles the overdue deadlines of `runs.cancel_timeout`, `runs.queued_expiry`, `runs.invocation_hold_timeout` and `runs.wake_due` whose job may be lost (09 5.5, AUD-Q01/26) | `maintenance` | 09 |
@@ -1628,8 +1630,9 @@ Multiple nodes in detail (level 2):
   the new and changed connections only, all of them when its node row was missing and every 30
   flushes, the delete of ended ones, and the delete of every node row older than
   `cluster.presence_ttl` with the rows of that node; AUD-Q12), writes once
-  more when one of its connections ends, at most once per quarter of that interval (so a worker stops routing hints to a closed
-  connection without waiting for the interval, AUD-Q01/4), and deletes
+  more when one of its connections ends or goes live, at most once per quarter of that interval (so a worker stops routing hints to a closed
+  connection without waiting for the interval, AUD-Q01/4, and routes a hint decided right after a
+  connect to the gateway, V3-NOTIFY-FALLBACK), and deletes
   its rows on an orderly shutdown; the push decision of the `worker` (and of role `all` with
   `multi`) reads the table, ignoring the rows of a node whose node row is older than
   `cluster.presence_ttl`. A failed write is

@@ -23,7 +23,7 @@ func fullSignals() []domain.Signal {
 		{Kind: domain.SignalDevice, Node: n, DeviceID: ids.New(), SessionID: ids.New(), BindID: ids.New()},
 		{Kind: domain.SignalConsumer, Node: n, AgentID: ids.New(), SessionID: ids.New()},
 		{Kind: domain.SignalHint, Node: n, RecipientID: ids.New(), NotificationID: ids.New(), HintKind: "input_needed", ThreadID: ids.New(),
-			MessageID: ids.New(), TargetID: ids.New(), Quiet: true, Count: 9007199254740991},
+			MessageID: ids.New(), TargetID: ids.New(), Quiet: true, Count: 9007199254740991, AckRequested: true},
 		{Kind: domain.SignalHint, Node: n, RecipientID: ids.New(), NotificationID: ids.New(), HintKind: "security", TargetID: ids.New()},
 	}
 }
@@ -59,8 +59,26 @@ func TestSignal_HintCarriesQuietAndCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), `"quiet":false`) || !strings.Contains(string(b), `"count":0`) {
+	if !strings.Contains(string(b), `"quiet":false`) || !strings.Contains(string(b), `"count":0`) || strings.Contains(string(b), "ack_requested") {
 		t.Fatalf("%s", b)
+	}
+}
+
+// TestSignal_HintAckRequested (13 4.7): ack_requested is present only when true; a hint that
+// carries it false, or as no boolean, is malformed.
+func TestSignal_HintAckRequested(t *testing.T) {
+	t.Parallel()
+	s := domain.Signal{Kind: domain.SignalHint, Node: ids.New(), RecipientID: ids.New(), NotificationID: ids.New(), HintKind: "mention",
+		ThreadID: ids.New(), Count: 1, AckRequested: true}
+	b, err := domain.EncodeSignal(s)
+	if err != nil || !strings.Contains(string(b), `"ack_requested":true`) {
+		t.Fatalf("%s (%v)", b, err)
+	}
+	for _, v := range []string{"false", `"true"`, "1"} {
+		bad := strings.Replace(string(b), `"ack_requested":true`, `"ack_requested":`+v, 1)
+		if _, _, err := domain.DecodeSignal([]byte(bad)); !errors.Is(err, domain.ErrMalformedSignal) {
+			t.Errorf("ack_requested %s: %v", v, err)
+		}
 	}
 }
 
@@ -77,6 +95,7 @@ func TestSignal_EncodeRefuses(t *testing.T) {
 		"negative version": {Kind: domain.SignalRun, Node: n, RunID: ids.New(), ThreadID: ids.New(), Version: -1},
 		"negative count":   {Kind: domain.SignalHint, Node: n, RecipientID: ids.New(), NotificationID: ids.New(), HintKind: "message", Count: -1},
 		"quiet on typing":  {Kind: domain.SignalTyping, Node: n, ThreadID: ids.New(), PrincipalID: ids.New(), Quiet: true},
+		"ack on typing":    {Kind: domain.SignalTyping, Node: n, ThreadID: ids.New(), PrincipalID: ids.New(), AckRequested: true},
 	} {
 		if _, err := domain.EncodeSignal(s); !errors.Is(err, domain.ErrMalformedSignal) {
 			t.Errorf("%s: %v", name, err)

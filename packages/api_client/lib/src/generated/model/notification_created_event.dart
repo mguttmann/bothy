@@ -14,7 +14,7 @@ import 'package:built_value/serializer.dart';
 
 part 'notification_created_event.g.dart';
 
-/// Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3).
+/// Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3); a hint with `ack_requested` becomes a push when no client acknowledges it in time (13, 4.7).
 ///
 /// Properties:
 /// * [id] - UUIDv7 (RFC 9562), lowercase canonical form.

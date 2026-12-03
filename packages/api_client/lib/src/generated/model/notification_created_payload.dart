@@ -26,6 +26,7 @@ part 'notification_created_payload.g.dart';
 /// * [excerpt] - Plain text, at most `notify.preview_max_chars`; only with `notify.preview_mode = full`.
 /// * [attachmentCount]
 /// * [imageUrl] - Fetch ticket for the `small` variant of the first image.
+/// * [ackRequested] - True when the server pushes this hint to the devices of the recipient that had a connection, unless a client of the recipient acknowledges it with the op `notification.ack` within `notify.fallback_push_after` (13 4.7). A client that can show the hint acknowledges it on receipt; the push carries the same `nid`. Absent means false.
 @BuiltValue()
 abstract class NotificationCreatedPayload
     implements
@@ -80,6 +81,10 @@ abstract class NotificationCreatedPayload
   /// Fetch ticket for the `small` variant of the first image.
   @BuiltValueField(wireName: r'image_url')
   String? get imageUrl;
+
+  /// True when the server pushes this hint to the devices of the recipient that had a connection, unless a client of the recipient acknowledges it with the op `notification.ack` within `notify.fallback_push_after` (13 4.7). A client that can show the hint acknowledges it on receipt; the push carries the same `nid`. Absent means false.
+  @BuiltValueField(wireName: r'ack_requested')
+  bool? get ackRequested;
 
   NotificationCreatedPayload._();
 
@@ -199,6 +204,13 @@ class _$NotificationCreatedPayloadSerializer
       yield serializers.serialize(
         object.imageUrl,
         specifiedType: const FullType(String),
+      );
+    }
+    if (object.ackRequested != null) {
+      yield r'ack_requested';
+      yield serializers.serialize(
+        object.ackRequested,
+        specifiedType: const FullType(bool),
       );
     }
   }
@@ -335,6 +347,14 @@ class _$NotificationCreatedPayloadSerializer
           ) as String?;
           if (valueDes == null) continue;
           result.imageUrl = valueDes;
+          break;
+        case r'ack_requested':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(bool),
+          ) as bool?;
+          if (valueDes == null) continue;
+          result.ackRequested = valueDes;
           break;
         default:
           unhandled.add(key);

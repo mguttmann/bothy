@@ -11630,6 +11630,12 @@ type GatewayInfo struct {
 	Url string `json:"url"`
 }
 
+// GatewayNotificationAck The client received the hint `notification.created` with this `nid` and can show it (13 4.7). Clients send it for every hint with `ack_requested`; it stops the push the server would send for that hint after `notify.fallback_push_after` (13 4.7). People only; only a hint with `ack_requested` that the same connection received counts, any other `nid` changes nothing.
+type GatewayNotificationAck struct {
+	// Nid UUIDv7 (RFC 9562), lowercase canonical form.
+	Nid Uuid `json:"nid"`
+}
+
 // GatewayReady defines model for GatewayReady.
 type GatewayReady struct {
 	// DeviceId UUIDv7 (RFC 9562), lowercase canonical form.
@@ -14618,7 +14624,7 @@ type MovePosition struct {
 // NoiseFrame One binary WebSocket message carrying exactly one Noise message (at most 65535 bytes). After the handshake each transport message holds one frame `type (1 byte) || body` (24, 5.4). The relay never decrypts it.
 type NoiseFrame = openapi_types.File
 
-// NotificationCreatedEvent Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3).
+// NotificationCreatedEvent Ephemeral event `notification.created` (no `seq`, at most once), only to connections of the recipient instead of a push (13, 6.3); a hint with `ack_requested` becomes a push when no client acknowledges it in time (13, 4.7).
 type NotificationCreatedEvent struct {
 	Actor    *EventActor                       `json:"actor,omitempty"`
 	Audience *NotificationCreatedEventAudience `json:"audience,omitempty"`
@@ -14679,6 +14685,8 @@ type NotificationCreatedEventType string
 
 // NotificationCreatedPayload defines model for NotificationCreatedPayload.
 type NotificationCreatedPayload struct {
+	// AckRequested True when the server pushes this hint to the devices of the recipient that had a connection, unless a client of the recipient acknowledges it with the op `notification.ack` within `notify.fallback_push_after` (13 4.7). A client that can show the hint acknowledges it on receipt; the push carries the same `nid`. Absent means false.
+	AckRequested    *bool   `json:"ack_requested,omitempty"`
 	AttachmentCount *int    `json:"attachment_count,omitempty"`
 	ChannelName     *string `json:"channel_name,omitempty"`
 

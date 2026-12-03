@@ -48,7 +48,9 @@ final class NotificationRouter {
   /// messages of a thread as the engine counts them now; [navigate] opens an app path;
   /// [localChannelName] reads the channel name of a thread from the local database for the
   /// placeholder (01 10.2); [log] receives one line per notable step, never content, and is
-  /// the developer log of the app unless given.
+  /// the developer log of the app unless given; [onShown] receives every hint with
+  /// `ack_requested` the router showed, so the push of the same `nid` shows no second
+  /// notification (13 4.7).
   NotificationRouter({
     required this.presenter,
     required this.texts,
@@ -58,8 +60,10 @@ final class NotificationRouter {
     required this.navigate,
     Future<String?> Function(ThreadId thread)? localChannelName,
     void Function(String line)? log,
+    void Function(NotificationCreated n)? onShown,
   }) : _localChannelName = localChannelName ?? _noChannel,
-       _log = log ?? _developerLog;
+       _log = log ?? _developerLog,
+       _onShown = onShown ?? _nothingShown;
 
   /// Shows the toasts.
   final NotificationPresenter presenter;
@@ -81,6 +85,7 @@ final class NotificationRouter {
 
   final Future<String?> Function(ThreadId thread) _localChannelName;
   final void Function(String line) _log;
+  final void Function(NotificationCreated n) _onShown;
 
   /// The slots of threads this router filled and has not removed since, each with whether
   /// its thread had an unread message while the slot was filled: only then a count of zero
@@ -88,6 +93,7 @@ final class NotificationRouter {
   final Map<String, bool> _shown = {};
 
   static Future<String?> _noChannel(ThreadId _) async => null;
+  static void _nothingShown(NotificationCreated _) {}
   static void _developerLog(String line) =>
       developer.log(line, name: 'notifications');
 
@@ -152,6 +158,7 @@ final class NotificationRouter {
       silent: n.quiet,
       payload: target,
     );
+    if (n.ackRequested) _onShown(n);
   }
 
   /// The engine reported the counts of [thread]: removes the notification of its slot where

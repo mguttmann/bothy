@@ -281,6 +281,7 @@ export 'package:api_client/src/generated/model/gateway_heartbeat_ack.dart';
 export 'package:api_client/src/generated/model/gateway_hello.dart';
 export 'package:api_client/src/generated/model/gateway_identify.dart';
 export 'package:api_client/src/generated/model/gateway_info.dart';
+export 'package:api_client/src/generated/model/gateway_notification_ack.dart';
 export 'package:api_client/src/generated/model/gateway_ready.dart';
 export 'package:api_client/src/generated/model/gateway_reauth.dart';
 export 'package:api_client/src/generated/model/gateway_reauth_required.dart';

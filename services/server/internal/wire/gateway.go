@@ -157,6 +157,10 @@ type GatewayDeps struct {
 	// resyncs, slow_consumer_closes, sli.delivery_latency and sli.reconnect next to Metrics
 	// (gatewayapp.Measured); nil records nothing.
 	Measure measure.Recorder
+	// HintAcks records the acknowledgements of notification.ack (notify, 13 4.7); nil records
+	// none, so every hint with ack_requested becomes its fallback push. mountGateway passes
+	// hintAcks over the push path of the process.
+	HintAcks gatewayapp.HintAcknowledger
 }
 
 // LiveBoxRuns is what the gateway needs of runs for the live box: the patch use case and the
@@ -199,13 +203,13 @@ const (
 
 // GatewayOpClasses returns the rate-limit class of each enabled client op, for the contract tests
 // (TestGatewayOpRateClasses, the register test of G9): identify and resume consume
-// rl.gateway_connect in the handshake; heartbeat and reauth belong to that class but consume
-// nothing from it (05 section 3); focus, typing, stats.subscribe and stats.unsubscribe (M6-15) are
+// rl.gateway_connect in the handshake; heartbeat, reauth and notification.ack (13 4.7) belong to
+// that class but consume nothing from it (05 section 3); focus, typing, stats.subscribe and stats.unsubscribe (M6-15) are
 // counted by the gateway itself, ack and command.autocomplete_result by the agent limiter (M2-07,
 // INT-W42/4, M2-17).
 func GatewayOpClasses() map[string]string {
 	return map[string]string{"identify": gatewayClass, "resume": gatewayClass, "heartbeat": gatewayClass, "reauth": gatewayClass,
-		"focus": focusClass, "typing.start": typingClass, "typing.stop": typingClass, "ack": agentRuntimeClass,
+		"notification.ack": gatewayClass, "focus": focusClass, "typing.start": typingClass, "typing.stop": typingClass, "ack": agentRuntimeClass,
 		"command.autocomplete_result": agentRuntimeClass, "run.update": agentRuntimeClass,
 		"stats.subscribe": focusClass, "stats.unsubscribe": focusClass}
 }
@@ -277,7 +281,7 @@ func NewGateway(cfg GatewayConfig, d GatewayDeps) (*Gateway, error) {
 		Decoder: gatewayws.NewDecoder(schemas, check), Alarm: proofAlarm{alarm}, Clock: d.Clock, Log: orDiscard(d.Log),
 		Threads: d.Threads, OpLimiter: opLimiter{l: d.Limiter}, Publisher: publisher, Metrics: d.Metrics,
 		Consumers: engine, AgentLimiter: agentLimiter{l: d.Limiter}, Presence: d.Presence, Autocomplete: d.Autocomplete, Runs: patcher,
-		Cluster: signals, Live: liveOf(d.Live),
+		Cluster: signals, Live: liveOf(d.Live), HintAcks: d.HintAcks,
 	})
 	if err != nil {
 		return nil, err

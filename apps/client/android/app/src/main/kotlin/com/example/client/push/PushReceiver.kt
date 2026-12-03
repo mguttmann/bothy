@@ -12,6 +12,8 @@ package com.example.client.push
  * fetched, schedules the [PreviewWorker] of this `nid`. With `notify.preview_mode = none`, no
  * stored preview token for the instance or no written fetch timeout nothing is fetched and the
  * placeholder stays. A sync removes the cleared threads and sets the badge; it never fetches.
+ * A hint whose `nid` the app already showed as an in-app banner ([ShownHints], the fallback push
+ * of 13 4.7 after a lost acknowledgement) posts nothing.
  *
  * @param runtime the process's push runtime.
  */
@@ -33,6 +35,7 @@ class PushReceiver(private val runtime: PushRuntime) {
     }
 
     private fun onHint(hint: PushHint): Handled {
+        if (ShownHints.contains(hint.nid)) return Handled.SHOWN
         val store = runtime.store
         val receivedAt = runtime.clock()
         TagLocks.withLock(hint.tag) {
@@ -69,6 +72,9 @@ class PushReceiver(private val runtime: PushRuntime) {
 
         /** A sync was applied. */
         SYNCED,
+
+        /** The app already showed this `nid` as an in-app banner; nothing was posted. */
+        SHOWN,
     }
 
     private companion object {

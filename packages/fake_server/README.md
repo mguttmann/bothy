@@ -179,7 +179,10 @@ preference with `muted_until` in the future is `mute`. `notify(messageId)` picks
 connections of the recipient's active devices (13 4.6). `world.notifications` records the hints,
 `world.notificationSkips` the refusals (`level`, `no_route`); `world.quietHours` lists the people
 inside quiet hours (no quiet hour rules), and `world.notifyOnMessages` makes `createMessage`
-decide for every new message (off by default). Simplified: no runs, no bundling, no pushes.
+decide for every new message (off by default). `world.requestHintAcks` marks the hints of
+`mention` and `dm` with `ack_requested` (13 4.7), and the gateway records every
+`notification.ack` in `world.hintAcks` (no reply). Simplified: no runs, no bundling, no pushes,
+so no fallback push either.
 
 The live statistics (M6-16): `stats.subscribe` and `stats.unsubscribe` on the gateway with the
 denials of 25 5.1 (`forbidden`, `not_found`, `feature_disabled` when
