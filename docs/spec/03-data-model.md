@@ -1236,8 +1236,8 @@ purged_at IS NULL` for the purge. Retention: `content`.
 A move changes `channel_id`. It is allowed only for `kind = 'thread'` (the main thread belongs
 permanently to its channel, R-DM-11) and only when the effective operator of the target channel equals
 `operator_agent_id` (Baseline section 4). The same transaction changes the copies
-`messages.channel_id`, `message_attachments.channel_id`, `read_states.channel_id` and
-`drafts.channel_id` of this thread.
+`runs.channel_id` (V3-79), `messages.channel_id`, `message_attachments.channel_id`,
+`read_states.channel_id` and `drafts.channel_id` of this thread.
 `cost_entries` and `event_log` keep the channel at the time of the booking or of the event, respectively.
 Attached files follow their message ([05-actions.md](05-actions.md), section 2.2);
 `files.scope_channel_id` applies only before attaching and stays unchanged.
@@ -1695,6 +1695,7 @@ Purpose: one agent turn; at the same time the live box. Module: `runs`.
 |---|---|---|---|---|
 | `id` | `uuid` | no | | |
 | `thread_id` | `uuid` | no | | |
+| `channel_id` | `uuid` | yes | | copy of `threads.channel_id` of the run's thread that `runs` keeps for the list reads (V3-79): written for every run of a thread in the transaction of `thread.move`, and for the rows without one (new runs and the rows of before the column) by the periodic job `runs.channel_backfill`; NULL until filled. A filter hint only: the reads keep NULL rows and resolve every thread through `chat` again (07 7.4 rule 1) |
 | `agent_id` | `uuid` | no | | |
 | `agent_session_id` | `uuid` | yes | | set at start or at the first `agent_session.report`; NULL for guest runs |
 | `trigger_kind` | `text` | no | | `CHECK (trigger_kind IN ('message','command','interaction','wake','team'))`; `wake` is a run started by a wake-up ([09-agents.md](09-agents.md) 5.8, addendum of 2026-11-06, R-DM-60); `team` is a run of a team channel member started by an input in its work thread (09 3.9, addendum of 2026-11-21, R-DM-62) |
@@ -1747,7 +1748,9 @@ Unique: `invocation_jti`; partial index `(thread_id) WHERE state IN ('queued','r
 'waiting_input')` (at most one active run per thread, R-DM-14).
 Indexes: `(thread_id, queued_at DESC)` for the run history; `(state, agent_id) WHERE state
 IN ('queued','running','waiting_input')` for "Running now" and resumption;
-`(agent_id, finished_at DESC)` for statistics. Retention: `content`.
+`(agent_id, finished_at DESC)` for statistics; `(channel_id, finished_at DESC, id DESC) WHERE state
+IN ('completed','failed','cancelled')` for the run history by channel and `(id) WHERE channel_id IS
+NULL` for `runs.channel_backfill` (V3-79). Retention: `content`.
 
 State transitions (everything else is rejected): `queued -> running | failed | cancelled`;
 `running -> waiting_input | completed | failed | cancelled`; `waiting_input -> running |

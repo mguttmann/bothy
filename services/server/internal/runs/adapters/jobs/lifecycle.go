@@ -19,6 +19,8 @@ const (
 	KindCancelTimeout = "runs.cancel_timeout"
 	// KindStallCheck fails the runs whose adapter restarted or vanished (interrupted, stale).
 	KindStallCheck = "runs.stall_check"
+	// KindChannelBackfill fills runs.channel_id of the runs without a channel (V3-79).
+	KindChannelBackfill = "runs.channel_backfill"
 )
 
 // CancelTimeout are the arguments of runs.cancel_timeout: only the run (02 12.1: IDs only).
@@ -35,13 +37,22 @@ type StallCheck struct{}
 // Kind returns KindStallCheck.
 func (StallCheck) Kind() string { return KindStallCheck }
 
-// Lifecycle is the part of the use cases the two jobs run (app.Service).
+// ChannelBackfill are the arguments of runs.channel_backfill: none, the job reads the runs without a
+// channel itself.
+type ChannelBackfill struct{}
+
+// Kind returns KindChannelBackfill.
+func (ChannelBackfill) Kind() string { return KindChannelBackfill }
+
+// Lifecycle is the part of the use cases the lifecycle jobs run (app.Service).
 type Lifecycle interface {
 	// CancelTimeout ends the run cancelled with cancel_timeout when it is still active; an ended
 	// run is left as it is.
 	CancelTimeout(ctx context.Context, runID ids.ID) error
 	// StallCheck fails the interrupted and stale runs.
 	StallCheck(ctx context.Context) error
+	// ChannelBackfill fills runs.channel_id of a bounded number of runs without a channel.
+	ChannelBackfill(ctx context.Context) error
 }
 
 // CancelTimeoutHandler works runs.cancel_timeout once; the use case locks the run and is
@@ -65,9 +76,21 @@ func (h StallCheckHandler) Work(ctx context.Context, _ jobs.Job[StallCheck]) err
 	return h.Lifecycle.StallCheck(ctx)
 }
 
-// RegisterLifecycle adds both handlers on the queue maintenance and runs.stall_check as a
+// ChannelBackfillHandler works runs.channel_backfill once; the fill only writes NULL columns, so a
+// retry is safe.
+type ChannelBackfillHandler struct {
+	Lifecycle Lifecycle
+}
+
+// Work runs the backfill.
+func (h ChannelBackfillHandler) Work(ctx context.Context, _ jobs.Job[ChannelBackfill]) error {
+	return h.Lifecycle.ChannelBackfill(ctx)
+}
+
+// RegisterLifecycle adds the handlers on the queue maintenance and runs.stall_check as a
 // periodic job every interval (agent.presence_timeout, the window of interrupted; ruling
-// D-M2-09-19) that also runs once at the start of a worker. Every role builds the same registry;
+// D-M2-09-19) that also runs once at the start of a worker, and runs.channel_backfill as a
+// periodic job on the same interval (V3-79). Every role builds the same registry;
 // only worker and all work jobs. l may be nil only where no job runs. Errors: a non-positive
 // interval or a rejected registration.
 func RegisterLifecycle(reg *jobs.Registry, l Lifecycle, interval time.Duration) error {
@@ -79,6 +102,12 @@ func RegisterLifecycle(reg *jobs.Registry, l Lifecycle, interval time.Duration) 
 		return err
 	}
 	if err := jobs.Register[StallCheck](reg, StallCheckHandler{Lifecycle: l}, opts); err != nil {
+		return err
+	}
+	if err := jobs.Register[ChannelBackfill](reg, ChannelBackfillHandler{Lifecycle: l}, opts); err != nil {
+		return err
+	}
+	if err := reg.AddPeriodic(jobs.PeriodicJob{Args: ChannelBackfill{}, Interval: interval, RunOnStart: true}); err != nil {
 		return err
 	}
 	return reg.AddPeriodic(jobs.PeriodicJob{Args: StallCheck{}, Interval: interval, RunOnStart: true})

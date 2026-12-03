@@ -480,9 +480,12 @@ func (r *Runs) ActiveRuns(ctx context.Context, a app.ActiveRunsRead) ([]app.RunR
 		return nil, err
 	}
 	at, id := after(a.After)
-	rows, err := r.read(ctx).ActiveRuns(ctx, sqlcgen.ActiveRunsParams{
-		AgentID: pg.NullableUUID(a.AgentID), AfterAt: at, AfterID: id, RowLimit: limit,
-	})
+	p := sqlcgen.ActiveRunsParams{AgentID: pg.NullableUUID(a.AgentID), AfterAt: at, AfterID: id, RowLimit: limit}
+	if a.ChannelIDs != nil {
+		// A non-nil list, also an empty one, is the filter; nil (NULL) reads every channel.
+		p.ChannelIds = pg.UUIDs(a.ChannelIDs)
+	}
+	rows, err := r.read(ctx).ActiveRuns(ctx, p)
 	return runs(rows, err, "reading the active runs")
 }
 
@@ -492,19 +495,71 @@ func (r *Runs) HistoryRuns(ctx context.Context, q app.HistoryRead) ([]app.RunRow
 	if err != nil {
 		return nil, err
 	}
-	if len(q.ThreadIDs) == 0 {
+	if len(q.ChannelIDs) == 0 {
 		return []app.RunRow{}, nil
 	}
-	threads := pg.UUIDs(q.ThreadIDs)
-	p := sqlcgen.HistoryRunsParams{ThreadIds: threads, AgentID: pg.NullableUUID(q.AgentID), RowLimit: limit}
+	p := sqlcgen.HistoryRunsParams{ChannelIds: pg.UUIDs(q.ChannelIDs), AgentID: pg.NullableUUID(q.AgentID), RowLimit: limit}
 	if q.State != "" {
 		p.EndState = pgtype.Text{String: q.State, Valid: true}
 	}
 	if q.After != nil {
 		p.AfterAt, p.AfterID = ts(q.After.FinishedAt), pg.UUID(q.After.ID)
 	}
+	if len(q.ChannelIDs) > historyPerChannelMax {
+		rows, err := r.read(ctx).HistoryRunsWide(ctx, sqlcgen.HistoryRunsWideParams(p))
+		return runs(rows, err, "reading the run history")
+	}
 	rows, err := r.read(ctx).HistoryRuns(ctx, p)
 	return runs(rows, err, "reading the run history")
+}
+
+// historyPerChannelMax is the most visible channels for which HistoryRuns reads one keyset batch
+// per channel; above it HistoryRunsWide scans the finished runs in order, which stops early when
+// most channels are visible (V3-79, measured in TestRepository_HistoryLoad).
+const historyPerChannelMax = 64
+
+// MoveRunsOfThread implements app.Repository in the unit of work of the move.
+func (r *Runs) MoveRunsOfThread(ctx context.Context, threadID, channelID ids.ID) error {
+	q, err := r.write(ctx)
+	if err != nil {
+		return err
+	}
+	return mapError(q.MoveRunsOfThread(ctx, sqlcgen.MoveRunsOfThreadParams{ThreadID: pg.UUID(threadID), ChannelID: pg.UUID(channelID)}),
+		"moving the runs of a thread")
+}
+
+// RunsWithoutChannel implements app.Repository.
+func (r *Runs) RunsWithoutChannel(ctx context.Context, afterID ids.ID, limit int) ([]app.RunThread, error) {
+	n, err := rowLimit(limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.read(ctx).RunsWithoutChannel(ctx, sqlcgen.RunsWithoutChannelParams{AfterID: pg.UUID(afterID), RowLimit: n})
+	if err != nil {
+		return nil, mapError(err, "reading the runs without a channel")
+	}
+	out := make([]app.RunThread, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, app.RunThread{ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID)})
+	}
+	return out, nil
+}
+
+// FillRunChannels implements app.Repository.
+func (r *Runs) FillRunChannels(ctx context.Context, fills []app.RunChannel) (int64, error) {
+	if len(fills) == 0 {
+		return 0, nil
+	}
+	q, err := r.write(ctx)
+	if err != nil {
+		return 0, err
+	}
+	runIDs, channelIDs := make([]ids.ID, 0, len(fills)), make([]ids.ID, 0, len(fills))
+	for _, f := range fills {
+		runIDs, channelIDs = append(runIDs, f.ID), append(channelIDs, f.ChannelID)
+	}
+	n, err := q.FillRunChannels(ctx, sqlcgen.FillRunChannelsParams{RunIds: pg.UUIDs(runIDs), ChannelIds: pg.UUIDs(channelIDs)})
+	return n, mapError(err, "filling the channels of runs")
 }
 
 // ActiveCounts implements app.Repository.
@@ -591,8 +646,8 @@ func steps(rows []sqlcgen.RunStep, err error, what string) ([]app.StepRow, error
 // toRun converts a row of runs.
 func toRun(row sqlcgen.Run) app.RunRow {
 	return app.RunRow{
-		ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), AgentID: pg.IDOf(row.AgentID), AgentSessionID: pg.IDOf(row.AgentSessionID),
-		TriggerKind: row.TriggerKind, TriggeringMessageID: pg.IDOf(row.TriggeringMessageID),
+		ID: pg.IDOf(row.ID), ThreadID: pg.IDOf(row.ThreadID), ChannelID: pg.IDOf(row.ChannelID), AgentID: pg.IDOf(row.AgentID),
+		AgentSessionID: pg.IDOf(row.AgentSessionID), TriggerKind: row.TriggerKind, TriggeringMessageID: pg.IDOf(row.TriggeringMessageID),
 		TriggeringCommandID: pg.IDOf(row.TriggeringCommandID), TriggeringInteractionID: pg.IDOf(row.TriggeringInteractionID),
 		TriggeringWakeID: pg.IDOf(row.TriggeringWakeID), TriggeredBy: pg.IDOf(row.TriggeredBy), State: lifecycle.State(row.State), StateReason: row.StateReason.String,
 		Version: row.Version, BillingModeExpected: row.BillingModeExpected, BillingModeUsed: row.BillingModeUsed.String,

@@ -7,7 +7,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,12 +19,10 @@ import (
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/lifecycle"
 )
 
-// places is the fake app.HistoryPlaces over the thread map of the world: the channels of a space
-// and the threads of channels, as chat.Structure answers them.
+// places is the fake app.HistoryPlaces over the thread map of the world: the channels of a space,
+// as chat.Structure answers them.
 type places struct {
-	t     *threads
-	mu    sync.Mutex
-	calls int
+	t *threads
 }
 
 func (p *places) ChannelIDsOfSpace(_ context.Context, spaceID ids.ID) ([]ids.ID, error) {
@@ -41,10 +38,9 @@ func (p *places) ChannelIDsOfSpace(_ context.Context, spaceID ids.ID) ([]ids.ID,
 	return out, nil
 }
 
+// ThreadIDsOfChannels makes places the fake app.ChannelThreads too (M8-03); the history no longer
+// reads it (V3-79).
 func (p *places) ThreadIDsOfChannels(_ context.Context, channelIDs []ids.ID) ([]ids.ID, error) {
-	p.mu.Lock()
-	p.calls++
-	p.mu.Unlock()
 	p.t.mu.Lock()
 	defer p.t.mu.Unlock()
 	var out []ids.ID
@@ -80,7 +76,7 @@ func (c *chatNames) StatsRunChats(_ context.Context, channelIDs, threadIDs []ids
 }
 
 // historyWorld is the world with the history ports bound.
-func historyWorld(t *testing.T) (*world, *places, *chatNames) {
+func historyWorld(t *testing.T) (*world, *chatNames) {
 	t.Helper()
 	w := newWorld(t)
 	p := &places{t: w.threads}
@@ -92,7 +88,7 @@ func historyWorld(t *testing.T) (*world, *places, *chatNames) {
 		t.Fatal(err)
 	}
 	w.svc = svc
-	return w, p, c
+	return w, c
 }
 
 // historyRun puts a run of agent in a new thread of channel in space that ended in state at t0
@@ -104,7 +100,7 @@ func (w *world) historyRun(channel, space, agent ids.ID, state lifecycle.State, 
 	w.threads.mu.Unlock()
 	start := t0.Add(time.Duration(i) * time.Minute)
 	row := app.RunRow{
-		ID: ids.New(), ThreadID: th, AgentID: agent, TriggeredBy: w.alex, TriggerKind: "message", State: state, Version: 4,
+		ID: ids.New(), ThreadID: th, ChannelID: channel, AgentID: agent, TriggeredBy: w.alex, TriggerKind: "message", State: state, Version: 4,
 		BillingModeExpected: "personal", BillingModeUsed: "personal", Model: "model-large", Summary: "done",
 		Metrics: []byte(`{"tokens_in":1200,"tokens_out":300,"tokens_cache_read":9000,"tokens_cache_write":40,"subagents":7}`),
 		Plan:    []byte(`{}`), BillingEvidence: []byte(`{}`), CostMicros: 420000, Currency: "USD", CostIsEstimate: true,
@@ -122,7 +118,7 @@ func (w *world) historyRun(channel, space, agent ids.ID, state lifecycle.State, 
 // and repeats nothing.
 func TestListHistory_NewestEndFirstAcrossPages(t *testing.T) {
 	t.Parallel()
-	w, _, names := historyWorld(t)
+	w, names := historyWorld(t)
 	other := ids.New() // a channel outside the scope
 	var visible []app.RunRow
 	for i := 1; i <= 6; i++ {
@@ -173,7 +169,7 @@ func TestListHistory_NewestEndFirstAcrossPages(t *testing.T) {
 // empty page, an unknown state validation_failed.
 func TestListHistory_Filters(t *testing.T) {
 	t.Parallel()
-	w, _, _ := historyWorld(t)
+	w, _ := historyWorld(t)
 	otherSpace, otherChannel := ids.New(), ids.New()
 	w.authz.scope = append(w.authz.scope, otherChannel)
 	done := w.historyRun(w.channel, w.space, w.lotse, lifecycle.StateCompleted, 1)
@@ -223,7 +219,7 @@ func TestListHistory_Filters(t *testing.T) {
 // filter mode, and the log names no id.
 func TestListHistory_Permissions(t *testing.T) {
 	t.Parallel()
-	w, p, _ := historyWorld(t)
+	w, _ := historyWorld(t)
 	keep := w.historyRun(w.channel, w.space, w.lotse, lifecycle.StateCompleted, 1)
 	drop := w.historyRun(w.channel, w.space, w.lotse, lifecycle.StateCompleted, 2)
 	w.authz.decide = func(act authorize.Action, _ bool, r authorize.Resource) decision {
@@ -250,12 +246,12 @@ func TestListHistory_Permissions(t *testing.T) {
 	w.authz.decide = func(act authorize.Action, _ bool, _ authorize.Resource) decision {
 		return decision{allowed: act != authorize.ActionRunOverviewRead, reason: "no_grant"}
 	}
-	before := p.calls
+	before := len(w.repo.historyReads())
 	if _, err := w.svc.ListHistory(w.asAlex(), runs.HistoryQuery{}); errs.KindOf(err) != errs.KindForbidden {
 		t.Fatalf("without run.overview.read %v", err)
 	}
-	if p.calls != before {
-		t.Fatal("the threads were read before the check")
+	if len(w.repo.historyReads()) != before {
+		t.Fatal("the runs were read before the check")
 	}
 }
 

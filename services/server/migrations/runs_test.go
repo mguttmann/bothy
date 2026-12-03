@@ -73,6 +73,8 @@ func TestMigration_RunsAndRunSteps(t *testing.T) {
 		// 00129 (AUD-PKG-Q01-server-runs-agents, issue 1043): the stored cancel request.
 		{"cancel_requested_at", tz, true, ""},
 		{"cancel_reason", "text", true, ""},
+		// V3-79: the channel copy of the list reads, NULL until runs.channel_backfill filled it.
+		{"channel_id", "uuid", true, ""},
 	}
 	if got := principalColumns(t, conn, "runs"); !reflect.DeepEqual(got, wantRuns) {
 		t.Errorf("runs columns:\n got %+v\nwant %+v", got, wantRuns)
@@ -107,11 +109,17 @@ func TestMigration_RunsAndRunSteps(t *testing.T) {
 	active := "WHERE (state = ANY (ARRAY['queued'::text, 'running'::text, 'waiting_input'::text]))"
 	wantIdx := []string{
 		"CREATE INDEX runs_agent_finished_idx ON public.runs USING btree (agent_id, finished_at DESC)",
+		// The run history by channel and the runs without a channel (V3-79).
+		"CREATE INDEX runs_channel_finished_idx ON public.runs USING btree (channel_id, finished_at DESC, id DESC) " +
+			"WHERE (state = ANY (ARRAY['completed'::text, 'failed'::text, 'cancelled'::text]))",
+		"CREATE INDEX runs_channel_missing_idx ON public.runs USING btree (id) WHERE (channel_id IS NULL)",
 		// The run history (00092, F-LAUFHISTORIE).
 		"CREATE INDEX runs_finished_idx ON public.runs USING btree (finished_at DESC, id DESC) " +
 			"WHERE (state = ANY (ARRAY['completed'::text, 'failed'::text, 'cancelled'::text]))",
 		"CREATE INDEX runs_state_agent_active_idx ON public.runs USING btree (state, agent_id) " + active,
 		"CREATE INDEX runs_thread_queued_idx ON public.runs USING btree (thread_id, queued_at DESC)",
+		// The paged privacy export (V3-80).
+		"CREATE INDEX runs_triggered_by_idx ON public.runs USING btree (triggered_by, queued_at, id)",
 		// The answer and the deletion of an interaction (00122, audit finding srv-runs-core-4).
 		"CREATE INDEX runs_triggering_interaction_idx ON public.runs USING btree (triggering_interaction_id) " +
 			"WHERE (triggering_interaction_id IS NOT NULL)",

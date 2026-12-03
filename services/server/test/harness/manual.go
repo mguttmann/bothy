@@ -19,10 +19,10 @@ import (
 )
 
 // The job kinds of Options.ManualJobs: River runs no-ops for them, Server.RunDueJobs the real
-// handlers. runs.stall_check and instance.key_rotation are periodic and run once per call; the
-// others run per scheduled job.
+// handlers. runs.stall_check, runs.channel_backfill and instance.key_rotation are periodic and run
+// once per call; the others run per scheduled job.
 var manualKinds = []string{
-	runsjobs.KindQueuedExpiry, runsjobs.KindCancelTimeout, runsjobs.KindStallCheck, instancejobs.KindKeyRotation,
+	runsjobs.KindQueuedExpiry, runsjobs.KindCancelTimeout, runsjobs.KindStallCheck, runsjobs.KindChannelBackfill, instancejobs.KindKeyRotation,
 }
 
 // ManualJobKinds returns the job kinds RunDueJobs accepts.
@@ -74,6 +74,7 @@ type noJob struct{}
 func (noJob) ExpireQueued(context.Context, ids.ID) error  { return nil }
 func (noJob) CancelTimeout(context.Context, ids.ID) error { return nil }
 func (noJob) StallCheck(context.Context) error            { return nil }
+func (noJob) ChannelBackfill(context.Context) error       { return nil }
 func (noJob) RunRotation(context.Context) (int, error)    { return 0, nil }
 func (noJob) Run(context.Context) error                   { return nil }
 
@@ -100,6 +101,11 @@ func (s *Server) RunDueJobs(tb testing.TB, kind string) int {
 	switch kind {
 	case runsjobs.KindStallCheck:
 		if err := lifecycle.StallCheck(ctx); err != nil {
+			tb.Fatalf("harness: %s: %v", kind, err)
+		}
+		return 1
+	case runsjobs.KindChannelBackfill:
+		if err := lifecycle.ChannelBackfill(ctx); err != nil {
 			tb.Fatalf("harness: %s: %v", kind, err)
 		}
 		return 1

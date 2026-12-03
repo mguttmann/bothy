@@ -14,10 +14,16 @@ import (
 	runsjobs "github.com/OWNER/bothy/services/server/internal/runs/adapters/jobs"
 )
 
-// lifecycle records the calls of the two lifecycle jobs.
+// lifecycle records the calls of the lifecycle jobs.
 type lifecycle struct {
 	cancelled []ids.ID
 	stalls    int
+	backfills int
+}
+
+func (l *lifecycle) ChannelBackfill(context.Context) error {
+	l.backfills++
+	return nil
 }
 
 func (l *lifecycle) CancelTimeout(_ context.Context, id ids.ID) error {
@@ -30,7 +36,8 @@ func (l *lifecycle) StallCheck(context.Context) error {
 	return nil
 }
 
-// TestLifecycleJobs (M2-09): runs.cancel_timeout and runs.stall_check are on the queue
+// TestLifecycleJobs (M2-09, V3-79): runs.cancel_timeout, runs.stall_check and
+// runs.channel_backfill are on the queue
 // maintenance with arguments of IDs only, each handler runs its use case, a second registration
 // on the same registry and a non-positive interval are refused, and an unbound cancel scheduler
 // is an internal error.
@@ -41,12 +48,12 @@ func TestLifecycleJobs(t *testing.T) {
 	if err := runsjobs.RegisterLifecycle(reg, l, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{runsjobs.KindCancelTimeout, runsjobs.KindStallCheck} {
+	for _, kind := range []string{runsjobs.KindCancelTimeout, runsjobs.KindStallCheck, runsjobs.KindChannelBackfill} {
 		if q, ok := reg.Queue(kind); !ok || q != jobs.QueueMaintenance {
 			t.Fatalf("%s: queue %q %v", kind, q, ok)
 		}
 	}
-	for _, typ := range []reflect.Type{reflect.TypeFor[runsjobs.CancelTimeout](), reflect.TypeFor[runsjobs.StallCheck]()} {
+	for _, typ := range []reflect.Type{reflect.TypeFor[runsjobs.CancelTimeout](), reflect.TypeFor[runsjobs.StallCheck](), reflect.TypeFor[runsjobs.ChannelBackfill]()} {
 		if err := jobs.ValidateArgsType(typ); err != nil {
 			t.Fatal(err)
 		}
@@ -65,6 +72,9 @@ func TestLifecycleJobs(t *testing.T) {
 	}
 	if err := (runsjobs.StallCheckHandler{Lifecycle: l}).Work(ctx, jobs.Job[runsjobs.StallCheck]{}); err != nil || l.stalls != 1 {
 		t.Fatalf("stall check: %v %d", err, l.stalls)
+	}
+	if err := (runsjobs.ChannelBackfillHandler{Lifecycle: l}).Work(ctx, jobs.Job[runsjobs.ChannelBackfill]{}); err != nil || l.backfills != 1 {
+		t.Fatalf("channel backfill: %v %d", err, l.backfills)
 	}
 	var s runsjobs.CancelScheduler
 	if err := s.Schedule(ctx, run, time.Unix(0, 0)); errs.KindOf(err) != errs.KindInternal {

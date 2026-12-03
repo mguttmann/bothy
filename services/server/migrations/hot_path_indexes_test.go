@@ -18,7 +18,9 @@ import (
 // an interaction opened is found through its index (00122, audit finding srv-runs-core-4): the
 // answer of createInteraction and the foreign key check of a deleted interaction never read runs
 // whole. The catch-up and the backlog gauge of files.cleanup_pending read only the files marked
-// deleted (00123, audit findings srv-files-adapters-7 and srv-files-core-7).
+// deleted (00123, audit findings srv-files-adapters-7 and srv-files-core-7). The privacy export
+// reads the runs and interactions of a person in keyset pages over their indexes (00135 and
+// 00136, plan row V3-80), so no page reads the tables whole.
 //
 // The planner may not fall back to a sequential or bitmap scan here: on the empty tables of the
 // test it would otherwise prefer one whatever index exists. The grants and memberships carry a
@@ -57,6 +59,10 @@ func TestHotPathIndexes(t *testing.T) {
 	cleanup := "../internal/files/adapters/postgres/queries/cleanup.sql"
 	deleted := map[string]string{"sqlc.arg(after_time)": "'epoch'", "sqlc.arg(after_id)": "'00000000-0000-0000-0000-000000000000'",
 		"sqlc.arg(batch_size)": "100"}
+	personal := "../internal/runs/adapters/postgres/queries/personaldata.sql"
+	page := map[string]string{"@subject": "'00000000-0000-7000-8000-000000000001'::uuid",
+		"sqlc.narg(after_at)": "'2026-01-01T00:00:00Z'", "sqlc.narg(after_id)": "'00000000-0000-7000-8000-000000000002'",
+		"sqlc.arg(row_limit)": "500"}
 	for _, tc := range []struct {
 		file, query, kind string
 		args              map[string]string
@@ -69,6 +75,8 @@ func TestHotPathIndexes(t *testing.T) {
 		{"../internal/runs/adapters/postgres/queries/interactions.sql", "RunOfInteraction", ":one",
 			map[string]string{"sqlc.arg(interaction_id)": "'00000000-0000-7000-8000-000000000001'::uuid"}, "runs_triggering_interaction_idx"},
 		{cleanup, "DeletedRows", ":many", deleted, "files_deleted_at_idx"},
+		{personal, "PersonalDataRuns", ":many", page, "runs_triggered_by_idx"},
+		{personal, "PersonalDataInteractions", ":many", page, "interactions_principal_created_idx"},
 		{cleanup, "PurgeBacklog", ":one", nil, "files_deleted_at_idx"},
 	} {
 		nodes, indexes := planNodes(t, conn, namedQuery(t, tc.file, tc.query, tc.kind, tc.args))

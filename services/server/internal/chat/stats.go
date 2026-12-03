@@ -45,7 +45,7 @@ type StatsChannel struct {
 }
 
 // StatsThread is a thread with its current channel: the statistics resolve the runs of the visible
-// channels through their threads, because runs has no channel_id (docs/DECISIONS.md D-M2-05-9).
+// channels through their threads, because runs has no trusted channel_id (only a copy that may be NULL, V3-79; docs/DECISIONS.md D-M2-05-9).
 type StatsThread struct {
 	ThreadID, ChannelID ids.ID
 }

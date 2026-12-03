@@ -12,7 +12,7 @@ ORDER BY c.id;
 
 -- name: StatsThreads :many
 -- The threads of the channel set created before the end of the range, with their current channel:
--- the runs of these threads count for the statistics (runs has no channel_id, D-M2-05-9).
+-- the runs of these threads count for the statistics (runs has no trusted channel_id, D-M2-05-9, V3-79).
 SELECT t.id, t.channel_id
 FROM threads t
 WHERE t.channel_id = ANY (sqlc.arg(channel_ids)::uuid[]) AND t.created_at < sqlc.arg(before_at)

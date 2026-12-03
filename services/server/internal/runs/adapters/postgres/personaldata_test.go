@@ -225,6 +225,58 @@ func TestPersonalDataExport(t *testing.T) {
 	}
 }
 
+// TestPersonalDataExportPages (V3-80, issue 1067): the export reads the runs and interactions of
+// the person in keyset pages instead of one full list. With a page of two rows, seven runs and
+// seven interactions of Alex, three of each sharing one time, every row comes out exactly once,
+// oldest first and by id within the same time, and no row of Sam comes out.
+func TestPersonalDataExportPages(t *testing.T) {
+	t.Parallel()
+	p, exec, _ := pdEnv(t)
+	w := newPDWorld(t, exec)
+	postgres.SetExportPage(p, 2)
+	wantRuns := []ids.ID{w.alexRun}
+	wantInters := []ids.ID{w.alexInteraction}
+	for i := range 6 {
+		at := w.queued.Add(time.Duration(i/3+1) * time.Hour)
+		run, inter := ids.New(), ids.New()
+		exec(`INSERT INTO runs (id, thread_id, agent_id, trigger_kind, triggering_message_id, triggered_by, state,
+			billing_mode_expected, invocation_jti, queued_at, started_at, finished_at)
+			VALUES ($1, $2, $3, 'message', $4, $5, 'completed', 'organization', $6, $7, $7, $7)`,
+			run, w.thread, w.agent, w.alexMsg, w.alex, ids.New(), at)
+		exec(`INSERT INTO interactions (id, component_id, message_id, principal_id, client_interaction_id, "values", created_at)
+			VALUES ($1, $2, $3, $4, $1, '{"pick": "yes"}', $5)`, inter, w.component, w.alexMsg, w.alex, w.sub.Add(time.Duration(i/3+1)*time.Hour))
+		wantRuns = append(wantRuns, run)
+		wantInters = append(wantInters, inter)
+	}
+	byTimeThenID := func(list []ids.ID) {
+		head := list[1:]
+		for g := 0; g < len(head); g += 3 {
+			slices.SortFunc(head[g:g+3], func(a, b ids.ID) int { return bytes.Compare(a[:], b[:]) })
+		}
+	}
+	byTimeThenID(wantRuns)
+	byTimeThenID(wantInters)
+	mw := personaldata.NewMemoryWriter()
+	if err := p.Export(context.Background(), personaldata.Export{Subject: w.alex}, mw); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[personaldata.File][]ids.ID{personaldata.FileRuns: wantRuns, personaldata.FileInteractions: wantInters} {
+		var got []ids.ID
+		for _, raw := range mw.Lines[file] {
+			var line struct {
+				ID ids.ID `json:"id"`
+			}
+			if err := json.Unmarshal(raw, &line); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, line.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: ids %v, want %v", file, got, want)
+		}
+	}
+}
+
 // TestPersonalDataErase (M7-06, 20 sections 2 and 4.4): runs, run steps, follow-ups, components
 // and interactions go with their thread or message, so no step changes a row of the module, in
 // both content modes and on the repeated run after a crash.
