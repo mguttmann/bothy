@@ -55,6 +55,8 @@ type repo struct {
 	// fullStepReads counts PatchSteps, stepFactReads PatchStepFacts and namedStepRows the rows
 	// PatchStepsByID returned (V3-80).
 	fullStepReads, stepFactReads, namedStepRows int
+	// stepFactsErr, when set, is the error of PatchStepFacts.
+	stepFactsErr error
 	// locks counts the row locks (LockRun).
 	locks int
 	// feeders is run_feeders: InsertRun records the trigger as the database trigger of 00108 does;
@@ -798,6 +800,9 @@ func (r *repo) PatchStepFacts(_ context.Context, run ids.ID) (app.StepFacts, err
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.stepFactReads++
+	if r.stepFactsErr != nil {
+		return app.StepFacts{}, r.stepFactsErr
+	}
 	var f app.StepFacts
 	for _, st := range r.steps {
 		if st.RunID == run {

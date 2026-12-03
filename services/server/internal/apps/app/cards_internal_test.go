@@ -5,6 +5,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -289,5 +291,94 @@ func TestDisableCards_RetryKeepsPage(t *testing.T) {
 	}
 	if !repo.cutoff.IsZero() {
 		t.Fatal("the finished job kept its cutoff")
+	}
+}
+
+// failingScheduler refuses to schedule apps.cards_disable with err.
+type failingScheduler struct{ err error }
+
+func (s failingScheduler) ScheduleCardsDisable(context.Context, ids.ID, ids.ID) error { return s.err }
+
+// failingCutoff is a repository whose RaiseCardsCutoff fails with err.
+type failingCutoff struct {
+	installations
+	err error
+}
+
+func (r *failingCutoff) RaiseCardsCutoff(context.Context, ids.ID, ids.ID) error { return r.err }
+
+// TestSuspendParts_Errors (V3-80): a cutoff that cannot be stored schedules no job, and a job
+// that cannot be scheduled fails the transition; neither writes the audit attribute.
+func TestSuspendParts_Errors(t *testing.T) {
+	t.Parallel()
+	errDB := errors.New("database down")
+	app := ids.New()
+
+	sched := &recordingScheduler{}
+	s := &Service{d: Deps{CardsDisable: sched, Repo: &failingCutoff{err: errDB}}}
+	attrs := auditing.Attrs{}
+	if err := s.suspendParts(context.Background(), app, attrs); !errors.Is(err, errDB) {
+		t.Fatalf("cutoff failure: %v, want %v", err, errDB)
+	}
+	if len(sched.apps) != 0 || len(attrs) != 0 {
+		t.Fatalf("a failed cutoff scheduled %v and wrote attrs %v", sched.apps, attrs)
+	}
+
+	errJobs := errors.New("job runtime down")
+	repo := &installations{}
+	s = &Service{d: Deps{CardsDisable: failingScheduler{err: errJobs}, Repo: repo}}
+	if err := s.suspendParts(context.Background(), app, attrs); !errors.Is(err, errJobs) {
+		t.Fatalf("schedule failure: %v, want %v", err, errJobs)
+	}
+	if len(attrs) != 0 {
+		t.Fatalf("a failed schedule wrote attrs %v", attrs)
+	}
+}
+
+// failingPage disables the cards of the first page and fails the second.
+type failingPage struct {
+	pagedCards
+	err error
+}
+
+func (p *failingPage) DisableAuthoredPage(ctx context.Context, author, after, before ids.ID) (ids.ID, int, bool, error) {
+	if p.pages == 1 {
+		p.pages++
+		return ids.ID{}, 0, false, p.err
+	}
+	return p.pagedCards.DisableAuthoredPage(ctx, author, after, before)
+}
+
+// TestDisableCards_PageFails (V3-80): a page whose unit of work fails ends the job with that error
+// for River's retry, keeps the cutoff on the app, and logs one error line with the app and the
+// number of components the committed pages disabled, and no end line.
+func TestDisableCards_PageFails(t *testing.T) {
+	t.Parallel()
+	app := ids.New()
+	unit := &countingUnit{}
+	cards := &failingPage{pagedCards: pagedCards{batch: 2, active: map[ids.ID]ids.ID{}, unit: unit, units: map[int]bool{}}, err: errors.New("lock timeout")}
+	for range 5 {
+		cards.active[ids.New()] = app
+	}
+	cutoff := ids.New()
+	repo := &installations{cutoff: cutoff}
+	var buf bytes.Buffer
+	s := &Service{d: Deps{UoW: unit, Repo: repo, Components: cards, Logger: slog.New(slog.NewJSONHandler(&buf, nil))}}
+	if err := s.DisableCards(context.Background(), app, cutoff); !errors.Is(err, cards.err) {
+		t.Fatalf("DisableCards: %v, want %v", err, cards.err)
+	}
+	if repo.cutoff != cutoff {
+		t.Fatalf("the failed job changed the cutoff to %v", repo.cutoff)
+	}
+	if len(cards.active) != 3 {
+		t.Fatalf("%d cards active, want the 3 after the first page", len(cards.active))
+	}
+	var line map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
+		t.Fatalf("want exactly one JSON log line: %v: %s", err, buf.String())
+	}
+	if line["level"] != "ERROR" || line["msg"] != msgCardsDisableFailed || line[logKeyAppID] != app.String() ||
+		line[logKeyDisabled] != float64(2) || line[logKeyError] != "lock timeout" {
+		t.Fatalf("log line %v", line)
 	}
 }

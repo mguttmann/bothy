@@ -3,6 +3,7 @@
 package app_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/actor"
@@ -74,5 +75,28 @@ func TestPatchReadsOnlyTheNamedSteps(t *testing.T) {
 	}
 	if w.repo.fullStepReads != 1 {
 		t.Fatalf("the add over the limit read every step %d times", w.repo.fullStepReads)
+	}
+}
+
+// TestPatchStepFactsFails (V3-80): a patch that adds a step and cannot read the step facts of the
+// run fails with that error, reads no named step and writes no patch.
+func TestPatchStepFactsFails(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	run := w.runningRun()
+	w.stepsOf(run.ID, 1)
+	w.repo.mu.Lock()
+	w.repo.stepFactsErr = errInjected
+	patches := w.repo.patches
+	w.repo.mu.Unlock()
+	_, err := w.svc.Patch(as(w.lotse, actor.KindAgent), runs.PatchRun{RunID: run.ID, BaseVersion: 3,
+		Ops: []runs.PatchOp{op("add", "/steps/"+ids.New().String(), `{"kind":"tool_call","name":"grep"}`)}})
+	if !errors.Is(err, errInjected) {
+		t.Fatalf("Patch: %v, want %v", err, errInjected)
+	}
+	w.repo.mu.Lock()
+	defer w.repo.mu.Unlock()
+	if w.repo.stepFactReads != 1 || w.repo.namedStepRows != 0 || w.repo.fullStepReads != 0 || w.repo.patches != patches {
+		t.Fatalf("facts %d named rows %d full %d patches %d (before %d)", w.repo.stepFactReads, w.repo.namedStepRows, w.repo.fullStepReads, w.repo.patches, patches)
 	}
 }

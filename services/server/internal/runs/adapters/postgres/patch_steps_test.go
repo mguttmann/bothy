@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OWNER/bothy/services/server/internal/kernel/errs"
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/app"
 )
@@ -65,4 +66,46 @@ func TestRepository_PatchStepsBounded(t *testing.T) {
 		}
 		return err
 	})
+}
+
+// TestRepository_PatchStepsErrors (V3-80): PatchStepsByID refuses to run outside a unit of work,
+// the step reads of a patch return the error of a failed statement instead of a result, and the
+// page read of DisableAuthoredPage refuses a page without a valid limit.
+func TestRepository_PatchStepsErrors(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	run := ids.New()
+	named := []ids.ID{ids.New()}
+	if _, err := e.repo.PatchStepsByID(context.Background(), run, named); errs.KindOf(err) != errs.KindInternal {
+		t.Errorf("PatchStepsByID outside a unit of work: %v", err)
+	}
+	reads := map[string]func(ctx context.Context) error{
+		"PatchStepFacts": func(ctx context.Context) error {
+			_, err := e.repo.PatchStepFacts(ctx, run)
+			return err
+		},
+		"PatchStepsByID": func(ctx context.Context) error {
+			_, err := e.repo.PatchStepsByID(ctx, run, named)
+			return err
+		},
+	}
+	for name, f := range reads {
+		var got error
+		// The unit's own statements fail too once its context is cancelled; only the method's
+		// error counts here.
+		_ = e.uow.Do(context.Background(), func(ctx context.Context) error {
+			ctx, cancel := context.WithCancel(ctx)
+			cancel()
+			got = f(ctx)
+			return got
+		})
+		if errs.KindOf(got) != errs.KindInternal {
+			t.Errorf("%s with a failed statement: %v, want internal_error", name, got)
+		}
+	}
+	for _, limit := range []int{0, -1} {
+		if cards, err := e.repo.ActiveUnboundComponentMessages(context.Background(), ids.ID{}, ids.New(), limit); errs.KindOf(err) != errs.KindInternal || cards != nil {
+			t.Errorf("ActiveUnboundComponentMessages with limit %d: %v %v", limit, cards, err)
+		}
+	}
 }
