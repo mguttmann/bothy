@@ -63,7 +63,7 @@ class PendingRow extends StatelessWidget {
   final OutboxEntryView view;
 
   /// "Upload again" of a message the server refused because a file is no longer attachable
-  /// (`409 file_not_attachable`, V3-89), or null when it does not apply.
+  /// (`409 conflict` with `file_not_attachable`, V3-89), or null when it does not apply.
   final VoidCallback? onUploadAgain;
 
   /// The upload entries of the thread by attachment key (M4-22).
