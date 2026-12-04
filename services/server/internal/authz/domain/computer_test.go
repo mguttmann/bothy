@@ -39,7 +39,14 @@ func TestDecideComputer(t *testing.T) {
 		{"tool class write", func(f *domain.ComputerFacts) { f.ToolClass = "write" }, domain.OutcomeForbidden, domain.ReasonComputerToolClass, ""},
 		{"not an owner", func(f *domain.ComputerFacts) { f.PersonOwner = false }, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
 		{"wake run", func(f *domain.ComputerFacts) { f.TriggerKind = "wake" }, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
-		{"team run", func(f *domain.ComputerFacts) { f.TriggerKind = "team" }, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
+		{"team run of the owner's own input", func(f *domain.ComputerFacts) { f.TriggerKind = "team" }, domain.OutcomeAllow, "", ""},
+		{"team run of a member's input", func(f *domain.ComputerFacts) {
+			f.TriggerKind, f.TriggerOrigin, f.TriggerAuthorID = "team", "agent", f.AgentID
+		}, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
+		{"team run without a readable input", func(f *domain.ComputerFacts) {
+			f.TriggerKind, f.TriggerOrigin, f.TriggerAuthorID = "team", "", ids.ID{}
+		}, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
+		{"team run of another person's input", func(f *domain.ComputerFacts) { f.TriggerKind = "team"; f.TriggerAuthorID = sam }, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
 		{"interaction run", func(f *domain.ComputerFacts) { f.TriggerKind = "interaction" }, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
 		{"origin agent", func(f *domain.ComputerFacts) { f.TriggerOrigin = "agent" }, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},
 		{"message of another author", func(f *domain.ComputerFacts) { f.TriggerAuthorID = sam }, domain.OutcomeForbidden, domain.ReasonComputerNotOwnerRun, ""},

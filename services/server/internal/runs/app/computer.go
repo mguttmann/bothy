@@ -7,6 +7,7 @@ import (
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/runs/domain/trigger"
+	"github.com/OWNER/bothy/services/server/internal/runs/domain/wake"
 )
 
 // ComputerRunFacts are the facts of a run that the guard rule SR13 of computer use reads (07,
@@ -38,7 +39,7 @@ func (s *runLifecycle) ComputerFacts(ctx context.Context, runID ids.ID) (Compute
 	}
 	f := ComputerRunFacts{RunID: row.ID, ThreadID: row.ThreadID, AgentID: row.AgentID, TriggeredBy: row.TriggeredBy, Active: row.State.Active(),
 		TriggerKind: row.TriggerKind, TriggeringCommand: !row.TriggeringCommandID.IsZero()}
-	if row.TriggerKind == string(trigger.TriggerMessage) && !row.TriggeringMessageID.IsZero() {
+	if (row.TriggerKind == string(trigger.TriggerMessage) || row.TriggerKind == string(trigger.TriggerTeam)) && !row.TriggeringMessageID.IsZero() {
 		m, err := s.d.Messages.TriggerMessageOf(ctx, row.TriggeringMessageID)
 		if err != nil {
 			return ComputerRunFacts{}, false, err
@@ -57,5 +58,53 @@ func (s *runLifecycle) ComputerFacts(ctx context.Context, runID ids.ID) (Compute
 	if f.Feeders, err = s.d.Repo.Feeders(ctx, row.ID); err != nil {
 		return ComputerRunFacts{}, false, err
 	}
+	if row.TriggerKind == string(trigger.TriggerTeam) {
+		if f.Feeders, err = s.withMemberFeeders(ctx, row.ID, f.Feeders); err != nil {
+			return ComputerRunFacts{}, false, err
+		}
+	}
 	return f, true, nil
+}
+
+// withMemberFeeders appends to feeders one feeder without a person per follow-up of the team run
+// runID whose input is another member's reply (memberFollowups).
+func (s *runLifecycle) withMemberFeeders(ctx context.Context, runID ids.ID, feeders []Feeder) ([]Feeder, error) {
+	member, err := s.memberFollowups(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	for range member {
+		feeders = append(feeders, Feeder{Source: feedFollowup})
+	}
+	return feeders, nil
+}
+
+// feedFollowup is the run_feeders source of a follow-up.
+const feedFollowup = "followup"
+
+// memberFollowups returns the follow-ups of the team run runID whose input is another member's
+// reply (team_inputs.source member). run_feeders records such an input with the authority of the
+// team, so ComputerFacts adds one feeder without a person for each: an agent's input fails SR13
+// item 5 (red team finding of 2026-12-04). Without bound team channels or follow-up rows the run
+// counts as fed by a member (fail closed).
+func (s *runLifecycle) memberFollowups(ctx context.Context, runID ids.ID) ([]ids.ID, error) {
+	b := s.teams.Load()
+	if b == nil || s.fu == nil || s.fu.rows == nil {
+		return []ids.ID{runID}, nil
+	}
+	rows, err := s.fu.rows.RunFollowups(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	var out []ids.ID
+	for _, r := range rows {
+		in, found, err := b.d.Repo.TeamInput(ctx, r.MessageID)
+		if err != nil {
+			return nil, err
+		}
+		if found && in.Source == wake.TeamSourceMember {
+			out = append(out, r.MessageID)
+		}
+	}
+	return out, nil
 }
