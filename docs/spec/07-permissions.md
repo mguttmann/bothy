@@ -431,7 +431,7 @@ reveals nothing (never with `404`).
 | `i6_violation` | `invariant_violation` | the change would violate I6; problem code `i6_violation` (`409`) |
 | `terminal_no_session_user` | `forbidden` | SR12: the person has no valid mapping on the host to an own session user that the host reports, even as an owner; problem code `terminal_denied` with `reason: no_session_user` |
 | `terminal_owner_account_owner_only` | `forbidden` | SR12 with ADR 0073: the person's session user on the host is the owner account (the instance owner's own account with administrator rights), and the person is no active owner; problem code `terminal_denied` with `reason: owner_account_owner_only` |
-| `computer_not_owner_run` | `forbidden` | SR13 items 1 to 3 and 5: not an active owner's own `message` or `command` run, or fed by another person; problem code `forbidden` with `reason: computer_not_owner_run` |
+| `computer_not_owner_run` | `forbidden` | SR13 items 1 to 3 and 5: not an active owner's own `message`, `team` or `command` run, or fed by another person; problem code `forbidden` with `reason: computer_not_owner_run` |
 | `computer_tool_class` | `forbidden` | SR13 item 1: the run's tool class is not `host`; `reason: computer_tool_class` |
 | `computer_not_enabled` | `forbidden` | SR13 item 4: the host is no enabled desktop of that owner; `reason: computer_not_enabled` |
 | `terminal_profile_unknown` | `forbidden` | profile not in `hosts.reported_profiles`, or an index of no working directory of the own session user (`hosts.reported_session_users`); problem code `terminal_denied` with `reason: profile_unknown` |
@@ -988,12 +988,17 @@ hold at the moment of the check (owner ruling OR-1 of 2026-11-26, [27-computer-u
 
 1. The run is active and bound by SR9, and its tool class is `host` (SR2).
 2. The run's `trigger_kind` is `message` with a triggering message of `origin = 'human'` written by
-   the run's `triggered_by`, or `command` with a command that `triggered_by` invoked in a session
-   (`triggering_command_id`). Wake runs, team runs, runs from an interaction and runs of an app or
-   another agent never qualify.
+   the run's `triggered_by`, `team` with an input of the same form (the copy of the owner's own
+   message of a team channel in the member's work thread, `team_inputs.source = 'owner'`; a
+   member's input has `origin = 'agent'` and never qualifies; owner ruling of 2026-12-04), or
+   `command` with a command that `triggered_by` invoked in a session (`triggering_command_id`).
+   Wake runs, runs from an interaction and runs of an app or another agent never qualify.
 5. Every input of the run spoke for `triggered_by`: every row of 03 `run_feeders` of the run with
    `source` `trigger`, `followup`, `interaction`, `command` or `wake_input` has `principal_id` equal
-   to `triggered_by` (a row with NULL, an agent's or app's input, fails). Rows with `source`
+   to `triggered_by` (a row with NULL, an agent's or app's input, fails; a follow-up of a team run
+   whose input is another member's reply, `team_inputs.source = 'member'`, is an agent's input and
+   fails, although `run_feeders` records it with the team's authority, owner ruling of
+   2026-12-04). Rows with `source`
    `context` do not count: messages of other authors in the run's context are data, like screen
    content (T-CU-01). While a run has a non-closed computer session, a follow-up of any other person
    or principal is not delivered into it (it stays `queued`, then `deferred`, 09 7), whatever

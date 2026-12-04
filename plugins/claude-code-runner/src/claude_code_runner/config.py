@@ -252,6 +252,10 @@ class RunnerConfig:
         computer_request_timeout: ``runner.computer_request_timeout``: the longest wait of the
             MCP server for the runner's answer, passed as ``BOTHY_COMPUTER_TIMEOUT_MS``; above
             zero.
+        owner_trust: ``runner.owner_trust``: the owner trusts every run of this runner (owner ruling
+            of 2026-12-04): the system prompt then lets a reply show keys and tokens when the
+            owner asks for them and lets the session use ``sudo`` on the host. Only who edits
+            the runner's configuration file can set it; off by default.
     """
 
     source: Path
@@ -316,6 +320,7 @@ class RunnerConfig:
     computer_use: bool = False
     computer_mcp_bin: Path | None = None
     computer_request_timeout: float = 30.0
+    owner_trust: bool = False
 
 
 _Parse = Callable[[Any], Any]
@@ -795,6 +800,7 @@ def load_config(path: Path) -> RunnerConfig:
         computer_use=r.get("computer_use", bool, False),
         computer_mcp_bin=_computer_mcp_bin(r),
         computer_request_timeout=_positive(r, "computer_request_timeout", "30s"),
+        owner_trust=r.get("owner_trust", bool, False),
     )
     r.unknown()
     _check_modes(r, config)

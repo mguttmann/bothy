@@ -41,6 +41,8 @@ session each between its markers."""
 
 _TITLE = re.compile(r"\n?<!-- title:start -->\n(.*?)<!-- title:end -->\n?", re.DOTALL)
 _BACKGROUND = re.compile(r"<!-- background:start -->\n(.*?)<!-- background:end -->\n", re.DOTALL)
+_SECRETS = re.compile(r"<!-- secrets:start -->\n(.*?)<!-- secrets:end -->\n", re.DOTALL)
+_OWNER_TRUST = re.compile(r"<!-- owner-trust:start -->\n(.*?)<!-- owner-trust:end -->\n", re.DOTALL)
 
 
 def system_prompt(
@@ -49,6 +51,7 @@ def system_prompt(
     channel_prompt: str,
     background: bool = False,
     computer_use: bool = False,
+    owner_trust: bool = False,
 ) -> str:
     """Return the content of the system prompt file of one turn.
 
@@ -63,11 +66,17 @@ def system_prompt(
         computer_use: The turn loads ``bothy-computer-mcp`` (``runner.computer_use`` under
             ``host``): the section ``## Computer use`` of docs/spec/27-computer-use.md 10.3
             (`claude_code_runner.computer.COMPUTER_PROMPT`) stands before the channel prompt.
+        owner_trust: ``runner.owner_trust``: the paragraph that lets the reply show keys and
+            tokens the owner asks for and lets the session use ``sudo`` replaces the rule that
+            keeps secrets out of replies.
 
     Returns:
         The text; it never contains a context element.
     """
-    text = _BACKGROUND.sub((lambda m: m.group(1)) if background else (lambda _m: ""), RUNNER_PROMPT)
+    keep, drop = (lambda m: m.group(1)), (lambda _m: "")
+    text = _SECRETS.sub(drop if owner_trust else keep, RUNNER_PROMPT)
+    text = _OWNER_TRUST.sub(keep if owner_trust else drop, text)
+    text = _BACKGROUND.sub((lambda m: m.group(1)) if background else (lambda _m: ""), text)
     text = _TITLE.sub((lambda m: "\n" + m.group(1)) if title_request else (lambda _m: ""), text)
     text = text.rstrip() + "\n"
     text += f"\n## {MESSAGE_FORMAT_TITLE}\n\n{MESSAGE_FORMAT_RULES}\n"

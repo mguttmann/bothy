@@ -1003,7 +1003,7 @@ the thread (the agent reports it).
 | ID | Test | Expected |
 |---|---|---|
 | CU-T01 | `computer.open` from a run of the owner on a listed desktop | session `opening`, token with the claims of 5.2, audit, event; no confirmation on the host |
-| CU-T02 | Open from a run triggered by a person who is not an owner, from a wake run, from a team run, from a run whose trigger is not `origin = 'human'` | `403 forbidden` with `reason: computer_not_owner_run`, audited, nothing created |
+| CU-T02 | Open from a run triggered by a person who is not an owner, from a wake run, from a team run of a member's input, from a run whose trigger is not `origin = 'human'` (a team run of the owner's own message, `team_inputs.source = 'owner'`, is allowed, owner ruling of 2026-12-04) | `403 forbidden` with `reason: computer_not_owner_run`, audited, nothing created |
 | CU-T03 | Open from a run below `host` | `403 forbidden` with `reason: computer_tool_class` |
 | CU-T04 | Open on a host not enabled, disabled remotely (generation not higher), assigned to another person, or not readable | `403 forbidden` with `reason: computer_not_enabled`, or `404 not_found` |
 | CU-T05 | Open with an ended run or without `Invocation-Token` | `invocation_token_invalid` with `reason: run_inactive`, or refused by SR9 |
@@ -1056,7 +1056,7 @@ there.
 
 | No. | Decision | Reason |
 |---|---|---|
-| R-CU-01 | A computer session opens only in an active run of an active owner that the owner's own message started, on a desktop of that owner enabled on the machine (SR13). | OR-1 makes the owner's order the consent; anything else would let an injected or automatic input reach a desktop. |
+| R-CU-01 | A computer session opens only in an active run of an active owner that the owner's own message started (also as the team channel copy of that message in a member's work thread, owner ruling of 2026-12-04), on a desktop of that owner enabled on the machine (SR13). | OR-1 makes the owner's order the consent; anything else would let an injected or automatic input reach a desktop. |
 | R-CU-02 | No confirmation per session or per action, no app tier, no key block list; Bothy refuses nothing the operating system accepts. | OR-1. |
 | R-CU-03 | The enablement switches on only at the machine and off from anywhere; a remote disable holds until a new local switch-on (generation). At the machine means the person's click in the helper's settings window or the command of an administrator of the machine; a rewritten state file of the helper switches nothing on (section 4 item 1). | No desktop becomes reachable that the owner did not prepare in person; a missed op must not keep it listed. |
 | R-CU-04 | Noise `NK` between `bothy-computer-mcp` and the host service with the prologue `bothy-computer/1`; the server relays ciphertext only. | The server reads nothing (R-TM-02). |

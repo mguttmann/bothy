@@ -512,7 +512,13 @@ func (s *teamOps) teamDeliver(ctx context.Context, b *teamBox, team TeamRow, mem
 		return false, err
 	}
 	if active != nil {
-		err = s.teamFollowUp(ctx, copied.ID, *active, src.authority)
+		// Another member's reply is an agent's input: it never counts as the triggering person's
+		// own, so it waits while the run holds a computer session (07 SR13 item 5).
+		by := src.authority
+		if src.kind == wake.TeamSourceMember {
+			by = ids.ID{}
+		}
+		err = s.teamFollowUp(ctx, copied.ID, *active, by)
 	} else {
 		err = s.openTeamRun(ctx, member, members, in, src)
 	}

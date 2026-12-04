@@ -27,6 +27,7 @@ const (
 	toolClassHost      = "host"
 	triggerKindMessage = "message"
 	triggerKindCommand = "command"
+	triggerKindTeam    = "team"
 	originHumanValue   = "human"
 	feedContext        = "context"
 )
@@ -128,8 +129,10 @@ func DecideComputer(f ComputerFacts) (Decision, error) {
 // OwnRun reports SR13 items 2, 3 and 5 for the run of f:
 //
 //   - item 2: trigger_kind message with a triggering message of origin human written by
-//     triggered_by, or command with a triggering command (the command form; triggered_by is the
-//     person who invoked it);
+//     triggered_by, team with an input of the same form (the copy of the owner's own message in
+//     a member's work thread, team_inputs.source owner; a member's input has origin agent; owner
+//     ruling of 2026-12-04), or command with a triggering command (the command form;
+//     triggered_by is the person who invoked it);
 //   - item 3: triggered_by is an active owner (PersonOwner);
 //   - item 5: every row of run_feeders whose source is not context names triggered_by; a row
 //     with NULL fails. Rows with source context do not count (T-CU-01).
@@ -143,7 +146,7 @@ func OwnRun(f ComputerFacts) bool {
 		return false
 	}
 	switch f.TriggerKind {
-	case triggerKindMessage:
+	case triggerKindMessage, triggerKindTeam:
 		if f.TriggerOrigin != originHumanValue || f.TriggerAuthorID != f.TriggeredBy {
 			return false
 		}

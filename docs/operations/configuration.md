@@ -560,6 +560,7 @@ Source: [09-agents.md](../spec/09-agents.md), section 21.
 | `runner.wake_request_timeout` |  | Runner |  | `30s` | longest wait of `bothy-wake` for the runner's answer (18.19.8); not built yet (AR-05), the runner refuses the key as unknown |  |
 | `runner.attach_allowed_roots` |  | Runner |  | `["project", "thread_inbox", "runner_temp"]` | roots for answer attachments, by name only (18.10) |  |
 | `runner.attach_denied_patterns` |  | Runner |  | list in 18.10 | denied patterns for answer attachments; must contain the list of 18.10 |  |
+| `runner.owner_trust` |  | Runner |  | `false` | the owner trusts every run of this runner (owner ruling of 2026-12-04): the system prompt replaces the rule that keeps secrets out of replies with a paragraph that lets a reply show a key, a token or the content of a credential file the owner asks for and lets the session use `sudo` on the host; only who edits the runner's configuration file sets it |  |
 
 ### 10 Backend policy
 

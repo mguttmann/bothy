@@ -802,6 +802,14 @@ send ends no run (above). A run that ends `billing_mode_mismatch` in this mode f
 Switching the key off again needs no step: both modes continue the same sessions, and a turn
 record a background turn left is still settled at the next start.
 
+## Owner trust
+
+With `runner.owner_trust = true` (owner ruling of 2026-12-04) the system prompt replaces the rule
+that keeps secrets out of replies with a paragraph that lets a reply show a key, a token or the
+content of a credential file when the owner asks for it, and lets the session use `sudo` on the
+host (passwordless sudo itself is a setting of the host, not of the runner). Only who edits the
+runner's configuration file can set the key; without it the prompt is exactly as before.
+
 ## Computer use (docs/spec/27-computer-use.md 10, CU-06)
 
 With `runner.computer_use = true` every turn under tool class `host` can operate a desktop of the

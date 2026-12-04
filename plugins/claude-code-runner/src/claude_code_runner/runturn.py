@@ -1280,6 +1280,7 @@ class RunTurn:
                 title_request=self.title_request,
                 channel_prompt=self.state.channel_prompt,
                 computer_use=self.computer is not None,
+                owner_trust=self.cfg.owner_trust,
             )
         if attempt.hint:
             path = paths.system_prompt.with_name(f"{self.handle.run_id}.retry-prompt.md")
@@ -1299,6 +1300,7 @@ class RunTurn:
             channel_prompt=self.state.channel_prompt,
             background=True,
             computer_use=self.computer is not None,
+            owner_trust=self.cfg.owner_trust,
         )
         if attempt.hint:
             text = text.rstrip() + "\n\n## Retry\n\n" + RETRY_HINT + "\n"

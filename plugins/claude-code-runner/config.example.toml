@@ -146,6 +146,10 @@ tested_claude_code_pin = ""
 computer_use = false
 computer_mcp_bin = ""
 computer_request_timeout = "30s"
+# The owner trusts every run of this runner: the system prompt then lets a reply show a key or
+# token the owner asks for and lets the session use sudo on the host, instead of the rule that
+# keeps secrets out of replies. Only who edits this file can set it.
+owner_trust = false
 # Roots of answer attachments by name only; an operator may narrow the list, never widen it.
 attach_allowed_roots = ["project", "thread_inbox", "runner_temp"]
 # Denied names of answer attachments; must contain the list of 09 18.10, may add more.

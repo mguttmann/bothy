@@ -126,6 +126,11 @@ def test_the_paragraph_on_relayed_messages_is_only_in_a_background_session() -> 
     cut_from = RUNNER_PROMPT.index("<!-- background:start -->")
     cut_to = RUNNER_PROMPT.index("<!-- background:end -->") + len("<!-- background:end -->\n")
     without = RUNNER_PROMPT[:cut_from] + RUNNER_PROMPT[cut_to:]
+    without = without.replace("<!-- secrets:start -->\n", "").replace("<!-- secrets:end -->\n", "")
+    without = (
+        without.split("<!-- owner-trust:start -->")[0]
+        + without.split("<!-- owner-trust:end -->\n")[1]
+    )
     for title_request in (True, False):
         for channel_prompt in ("", "Be brief."):
             plain = system_prompt(title_request=title_request, channel_prompt=channel_prompt)
@@ -182,3 +187,21 @@ def test_computer_section_only_in_turns_with_the_tool() -> None:
         title_request=False, channel_prompt="", background=True, computer_use=True
     )
     assert background.rstrip().endswith(COMPUTER_PROMPT.rstrip())
+
+
+def test_owner_trust_replaces_the_secrets_rule_and_allows_sudo() -> None:
+    # Owner ruling of 2026-12-04: with runner.owner_trust a reply may show a key or token the owner
+    # asks for, and the session may use sudo; without it the prompt keeps the secrets rule.
+    for background in (False, True):
+        plain = system_prompt(title_request=False, channel_prompt="", background=background)
+        trusted = system_prompt(
+            title_request=False, channel_prompt="", background=background, owner_trust=True
+        )
+        for text in (plain, trusted):
+            assert "<!-- secrets:" not in text
+            assert "<!-- owner-trust:" not in text
+        assert "never print keys, tokens or the content of credential" in plain
+        assert "sudo" not in plain
+        assert "never print keys" not in trusted
+        assert "when the\n  owner asks for a key, a token" in trusted
+        assert "You may use `sudo` on the host" in trusted

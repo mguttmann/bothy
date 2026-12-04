@@ -512,11 +512,12 @@ func (f *Followups) moveRest(ctx context.Context, endedID ids.ID, sum runs.RunSu
 }
 
 // heldForComputer reports whether an input of by into run is held back by SR13 item 5 (07, CU-04):
-// the run has a computer session that is not closed and by is not the run's triggered_by. A
-// follow-up held back stays queued (deferred at the run's end); an interaction is refused.
+// the run has a computer session that is not closed and by is not the run's triggered_by (a zero
+// by, an agent's input, never is). A follow-up held back stays queued (deferred at the run's end);
+// an interaction is refused.
 func (s *Followups) heldForComputer(ctx context.Context, run RunRow, by ids.ID) (bool, error) {
 	c := s.computerSessions()
-	if c == nil || run.ID.IsZero() || by == run.TriggeredBy {
+	if c == nil || run.ID.IsZero() || (!by.IsZero() && by == run.TriggeredBy) {
 		return false, nil
 	}
 	return c.RunHoldsComputerSession(ctx, run.ID)

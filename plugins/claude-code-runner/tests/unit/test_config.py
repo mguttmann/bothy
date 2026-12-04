@@ -761,3 +761,11 @@ def test_computer_mcp_bin_refusals(tmp_path: Path) -> None:
                 'computer_request_timeout = "0s"\n',
             )
         )
+
+
+def test_owner_trust_is_off_by_default_and_read(tmp_path: Path) -> None:
+    """``runner.owner_trust`` (owner ruling of 2026-12-04): off unless the owner sets it."""
+    assert load_config(write(tmp_path)).owner_trust is False
+    assert load_config(write(tmp_path, "owner_trust = true\n")).owner_trust is True
+    with pytest.raises(ConfigError, match="owner_trust"):
+        load_config(write(tmp_path, 'owner_trust = "yes"\n'))
