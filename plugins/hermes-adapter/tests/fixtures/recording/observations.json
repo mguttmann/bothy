@@ -1,25 +1,118 @@
 {
   "credential_store_calls": {
+    "access_policy_default": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "access_policy_own": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "access_policy_upstream": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_interrupt": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_queue": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_queue_global": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_steer": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_steer_command": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_steer_global": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "credential_api_key_only": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
     "credential_both": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_login_file_only": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "credential_login_file_optout": [
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_none": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_oauth_only": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "credential_other_provider": [
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_per_turn": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "interrupt": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "interrupt_command": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_new": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume_admin": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume_missing": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume_same_thread": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "text_without_draft": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "tool_and_text": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "tool_without_progress": [
+      "systemctl --user",
+      "systemctl is-system-running"
     ]
   },
   "egress": [],
-  "inputs_sha256": "67095c13140b7607c25a783621130df7068f2ea36f4cf2df1748bdcc861e8170",
+  "inputs_sha256": "3d827cf460753a116995eae4f6d3e243165e22d9818dece6ad3d3257dd658a34",
   "pin": {
-    "commit": "1c4915270ca55f88af9e5777d30112b3e41afa7d",
+    "commit": "73e7634a62e56bad45bf9d2309bad6861b358e64",
     "tag": null
   },
   "plugin_discovery": {
@@ -325,7 +418,7 @@
       "holds": false
     }
   },
-  "recorded_on": "2026-12-03",
+  "recorded_on": "2026-12-08",
   "surface": {
     "base.MAX_MESSAGE_LENGTH": {
       "present": false
