@@ -2937,8 +2937,8 @@ Hermes is not part of the product. The adapter pins one release of Hermes; its t
 the pinned commit (16.1, fake Hermes), and the newest release is reached through the daily pin
 workflow, which records and tests it before the pin moves (D-HERMES-PIN-2). No workflow runs the
 tests against another version: `--hermes-version` of `plugins/hermes-adapter/tests/conftest.py`
-is a manual option, and its `latest` is the pinned release until the workflow proposes a newer
-one (D-HERMES-V1-1).
+is a manual option, and its `latest` (the newest upstream release tag) equals the pin until a
+newer release is tagged (D-HERMES-V1-1).
 
 ### 17.2 Package and registration
 

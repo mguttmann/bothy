@@ -156,7 +156,7 @@
       "method": "hook:on_session_end"
     }
   ],
-  "inputs_sha256": "c096bffac5797cfa4956ba878de25f1d92e281c00f1b4112a4b14d8a9dbb29d6",
+  "inputs_sha256": "738b7024ec7d4b384d593f01b8aa1ecfefc82d75ad1000c424560036dd6902d7",
   "model_requests": [
     {
       "credential": "none",
@@ -168,7 +168,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:59f2caea8f79707469ddc87108f0196437e565f1bf242df708f746b0b18b6c15:5082",
+        "sha256:40074335eabc9de99a86895bd43f743af0bff3d291d11ed1bf4300d08d742524:5082",
         "sha256:266d5c8789166e7a74817866b97360a713aee0852f2b0b617fe1125397f43594:40"
       ],
       "roles": [
