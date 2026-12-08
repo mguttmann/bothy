@@ -3,7 +3,19 @@
 Collected minors without a fix from the reviews of the pin updates; the next run in the Hermes
 adapter reads and takes them along.
 
-None open. The minor of the pin update to `1c4915270ca5` (import `approval.*` and
+Open, from the review and red team of HERMES-V1 (2026-12-08):
+
+- `tests/fake_hermes/test_platform_bounds.py`: the shim check compares the adapter's `tools.*`
+  imports with the same `tools.*` modules, which holds for any shim; it should also assert the
+  target module names in `out["shims"]` or compare against the new modules (D-HERMES-V1-5 says
+  "Hermes' own objects"). A manual probe on 2026-12-08 showed they are identical.
+- `tests/follow_release.py` `main()` writes the pin file before chapter 09; a failed second
+  write leaves only the pin changed (exit 1). Harmless in the workflow (fresh checkout, red job).
+- pytest's `tmp_path` still follows `TMPDIR`; `tests/unit/test_gateway_launcher.py` starts a
+  short process with `gateway run --force` in its argv there (no Hermes home). D-HERMES-V1-6
+  covers only `make_root`; no harm reproduced.
+
+Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
 is closed without a change by D-HERMES-V1-5 (docs/decisions.d/HERMES-V1.md): upstream keeps the
 old names, an older Hermes has only them, and a Fake-Hermes test shows that they give Hermes' own
