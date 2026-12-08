@@ -11,8 +11,9 @@
 
 - On a multiplexing Hermes `v1.0.0` gateway the heartbeat and the run start no longer fail with
   `UnscopedSecretError` (an unknown credential and a billing mode mismatch), and speech to text
-  no longer reads as off or fails to transcribe: the adapter binds the secret scope Hermes binds for its profile for the
-  reads it makes outside a turn, including env-only keys of the launch profile (D-HERMES-V1-7).
+  no longer reads as off or fails to transcribe: the adapter binds the secret scope Hermes binds
+  for its profile for the reads it makes outside a turn, including env-only keys of the launch
+  profile (D-HERMES-V1-7).
 
 ### Removed
 

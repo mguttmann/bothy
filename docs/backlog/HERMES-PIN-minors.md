@@ -26,6 +26,13 @@ Open, from the review and red team of HERMES-V1 (2026-12-08):
 - `tests/fake_hermes_kit.py` `_bare_env` sets no `HERMES_MANAGED_DIR`, so probe processes of other
   tests read the host's `/etc/hermes/config.yaml` (names only, no harm reproduced); the multiplex
   probe sets an empty one.
+- The multiplex probe checks `scope_after` in the reading thread; `asyncio.run` runs
+  `transcribe` in a context copy, so a scope left bound inside that task would not show there.
+  A red team probe (task concurrency, raise and cancel inside the scope) found no leak; the test
+  does not hold it.
+- D-HERMES-V1-7 gives "Hermes binds the turn's scope itself" as the reason for all calls that bind
+  nothing; for `skill_text` and the session reads the reason is that they read no secret (probe
+  for the launch profile), and `profile_scope` skips inside a bound secret scope anyway. Reword.
 
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
