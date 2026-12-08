@@ -355,7 +355,31 @@ p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
 # A multiplexing gateway (gateway.multiplex_profiles): a secret read without a profile scope
 # fails closed. The adapter's heartbeat reads the credential kind, the toolsets and speech to text,
 # and its connect the busy input mode, from its own loop, outside every turn, so it must bind its
-# profile's scope itself.
+# profile's scope itself. The speech to text client is a stub: nothing leaves the host.
+import asyncio, io, wave
+from types import SimpleNamespace
+import speech.transcription.cloud as cloud
+from gateway.run import GatewayRunner
+
+stt_keys = []
+
+
+def stub_client(api_key, base_url, file_path, label, run):
+    stt_keys.append(bool(api_key))
+    return {"success": True, "transcript": "probe transcript", "provider": "groq"}
+
+
+cloud._with_openai_client = stub_client
+runner = GatewayRunner.__new__(GatewayRunner)
+runner.config = SimpleNamespace(stt_enabled=True)
+p.gateway_runner = runner
+buf = io.BytesIO()
+with wave.open(buf, "wb") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(16000)
+    w.writeframes(bytes(3200))
+AUDIO = buf.getvalue()
 set_multiplex_active(True)
 out = {}
 
@@ -366,6 +390,8 @@ def read():
         ("toolsets", p.loaded_toolsets),
         ("voice", p.voice_input),
         ("busy", p.busy_input_mode),
+        ("media_limit", p.media_limit),
+        ("transcript", lambda: asyncio.run(p.transcribe(AUDIO, "a.wav", "audio/wav")).transcript),
     )
     for name, call in reads:
         try:
@@ -375,6 +401,7 @@ def read():
             out[name] = sorted(value) if name == "toolsets" else value
         except Exception as exc:
             out[name] = type(exc).__name__
+    out["stt_keys"] = stt_keys
     out["scope_after"] = current_secret_scope() is None
 
 
@@ -405,7 +432,15 @@ def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld, key_
         "display:\n  busy_input_mode: queue\n",
         encoding="utf-8",
     )
-    env = {**_bare_env(), "HOME": str(world.root / "probe-home"), "HERMES_HOME": str(home)}
+    # An empty managed scope: the machine's /etc/hermes must not reach the probe.
+    managed = world.root / f"multiplex-managed-{key_in}"
+    managed.mkdir(exist_ok=True)
+    env = {
+        **_bare_env(),
+        "HOME": str(world.root / "probe-home"),
+        "HERMES_HOME": str(home),
+        "HERMES_MANAGED_DIR": str(managed),
+    }
     if key_in == "environ":
         env.update(ANTHROPIC_API_KEY=key, GROQ_API_KEY=stt)
     out = subprocess.run(
@@ -418,6 +453,15 @@ def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld, key_
     )
     assert out.returncode == 0, out.stderr[-3000:]
     found = json.loads(out.stdout.strip().splitlines()[-1])
-    expected = {"credential": "api_key", "voice": True, "busy": "queue", "scope_after": True}
-    assert {k: v for k, v in found.items() if k != "toolsets"} == expected, found
+    expected = {
+        "credential": "api_key",
+        "voice": True,
+        "busy": "queue",
+        "transcript": "probe transcript",
+        "stt_keys": [True],
+        "scope_after": True,
+    }
+    varying = ("toolsets", "media_limit")
+    assert {k: v for k, v in found.items() if k not in varying} == expected, found
     assert isinstance(found["toolsets"], list), found
+    assert isinstance(found["media_limit"], int), found

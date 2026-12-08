@@ -1032,15 +1032,18 @@ class ServerPlatform(BasePlatformAdapter):
         if runner is None:
             return Transcription(None)
         ext = audio_cache_ext(name, mime_type)
-        path = await cache_audio_from_bytes_async(data, ext)
-        text, transcripts = await runner._enrich_message_with_transcription("", [path])
+        # Hermes reads the provider's key with get_secret (D-HERMES-V1-7).
+        with hermes_config.profile_scope(self._home):
+            path = await cache_audio_from_bytes_async(data, ext)
+            text, transcripts = await runner._enrich_message_with_transcription("", [path])
         if transcripts:
             return Transcription(str(transcripts[0]))
         return Transcription(None, str(text or ""))
 
     def media_limit(self) -> int:
         """Hermes's limit for incoming media (``gateway.max_inbound_media_bytes``, ``0``: none)."""
-        return max(0, int(get_inbound_media_max_bytes()))
+        with hermes_config.profile_scope(self._home):
+            return max(0, int(get_inbound_media_max_bytes()))
 
     async def cache_media(self, data: bytes, name: str, mime_type: str) -> InboundMedia | None:
         """Cache an attachment as Hermes's platforms do (``cache_media_bytes_async``, 17.6).
@@ -1048,7 +1051,8 @@ class ServerPlatform(BasePlatformAdapter):
         Images go into the image cache (``None`` when the bytes are no image), video and other
         files into theirs; the MIME type is the one Hermes records for the file.
         """
-        cached = await cache_media_bytes_async(data, filename=name, mime_type=mime_type)
+        with hermes_config.profile_scope(self._home):
+            cached = await cache_media_bytes_async(data, filename=name, mime_type=mime_type)
         if cached is None:
             return None
         return InboundMedia(str(cached.path), str(cached.media_type))

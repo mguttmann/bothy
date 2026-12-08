@@ -20,6 +20,12 @@ Open, from the review and red team of HERMES-V1 (2026-12-08):
   `current_home()` has the same source since before the fix.
 - `test_heartbeat_reads_work_on_a_multiplexing_gateway` covers the launch profile only, not a
   secondary profile home (stamped scope) nor the skip when a scope is already bound.
+- D-HERMES-V1-7 binds nothing for the calls that hand work to Hermes' runner (`start_turn`,
+  `run_command`, `skill_text`, session reads, `answer_card`, `resolve_callback`, background work);
+  no fault reproduced on a multiplexing gateway, not proven by a test either.
+- `tests/fake_hermes_kit.py` `_bare_env` sets no `HERMES_MANAGED_DIR`, so probe processes of other
+  tests read the host's `/etc/hermes/config.yaml` (names only, no harm reproduced); the multiplex
+  probe sets an empty one.
 
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
