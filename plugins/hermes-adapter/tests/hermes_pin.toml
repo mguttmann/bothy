@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Pinned Hermes Agent version of the recording (docs/spec/09-agents.md 17.1 and 17.10).
-# Rule D-HERMES-PIN-1 (docs/decisions.d/HERMES-PIN-MAIN.md): the newest commit of upstream main,
-# resolved with `git ls-remote`, without a release tag and without a minimum age. The workflow
-# .github/workflows/hermes-pin.yml proposes the next one once a day (D-HERMES-PIN-2) and records
-# again with `make -C plugins/hermes-adapter record`. The Python is one that Hermes' own lock
-# installs; it locks only 3.14 (D-HERMES-COMPAT-2).
+# Rule D-HERMES-V1-1 (docs/decisions.d/HERMES-V1.md): the newest release tag of upstream
+# (`v` and dot-separated numbers, D-HERMES-COMPAT-1), the commit the tag points to, resolved with
+# `git ls-remote`, without a minimum age; production runs that release without local patches.
+# The workflow .github/workflows/hermes-pin.yml proposes the next release once a day
+# (D-HERMES-PIN-2) and records again with `make -C plugins/hermes-adapter record`. The Python is
+# one that Hermes' own lock installs; it locks only 3.14 (D-HERMES-COMPAT-2).
 repository = "https://github.com/NousResearch/hermes-agent"
-commit = "1c4915270ca55f88af9e5777d30112b3e41afa7d"
+tag = "v1.0.0"
+commit = "2e0157dd930767521e3f9ed1a7f61a7b59a0576d"
 python = "3.14"
 install = "uv-lock"
 extras = ["anthropic"]
-recorded_on = 2026-12-03
+recorded_on = 2026-12-08

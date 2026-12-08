@@ -206,13 +206,15 @@ def make_root() -> Path:
     """A fresh temporary root outside the repository (``mktemp -d``).
 
     It is made in ``TMPDIR``; when that path is too long for the Unix sockets of the Hermes
-    homes (the default ``TMPDIR`` of macOS is), it is made in ``/tmp`` instead.
+    homes (the default ``TMPDIR`` of macOS is), or lies in the account home, it is made in
+    ``/tmp`` instead. The account home holds a host's live Hermes profiles and checkouts: a test
+    gateway with its home there looks like a live Hermes session (D-HERMES-V1-6).
 
     Raises:
         IntegrityError: The root would lie inside the repository.
     """
     root = Path(tempfile.mkdtemp(prefix="h")).resolve()
-    if not root_fits(root):
+    if not root_fits(root) or root.is_relative_to(account_home().resolve()):
         root.rmdir()
         root = Path(tempfile.mkdtemp(prefix="h", dir="/tmp")).resolve()
     if root.is_relative_to(REPO_ROOT):

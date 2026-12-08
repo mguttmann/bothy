@@ -1234,8 +1234,9 @@ and copy a block as it is. The reply must be written for that.
   an instruction that reaches the model whole, never inside the run context of 4.6 (whose parts
   carry trust marks and data blocks): the Hermes adapter on the user side of the turn, first,
   before the channel instructions and before the fixed note and the context, also for a command
-  run (17.6; carrier is the turn's user side, because a host may shorten the system text, as an
-  OAuth budget does; FIX-hermes-user-side-context); the Claude-Code-Runner in its
+  run (17.6; carrier is the turn's user side, which Hermes stores with the message and replays
+  whole, while a host or provider may shorten the system text; FIX-hermes-user-side-context,
+  D-HERMES-V1-3); the Claude-Code-Runner in its
   own section `## Message format` of the system prompt file, after the runner instructions and
   before the channel prompt, for a new, a resumed and a retried turn (18.2). The channel prompt
   follows, so an operator can add to the rules.
@@ -1247,7 +1248,7 @@ and copy a block as it is. The reply must be written for that.
 Evidence: `sdk/python/tests/test_message_format.py`, the Hermes adapter's
 `test_message_format_rules_on_the_user_side_of_every_turn`, Fake-Hermes
 `test_ag20_context_marks_unverified_content` and
-`test_oauth_budget_leaves_rules_channel_and_context_to_the_model`,
+`test_rules_channel_and_context_ride_the_user_side_of_the_oauth_request`,
 the runner's `test_message_format_rules_from_the_sdk_in_every_prompt` and scenario
 `test_session_new_then_resume_and_cost_difference`; the rendering of such a reply on every
 platform: `packages/design_system/test/components/markdown_agent_reply_test.dart` and the golden
@@ -2918,10 +2919,11 @@ plugin surfaces. Verified basis, retrieved 2026-10-10:
   named in the command reference (`/steer`): https://hermes-agent.nousresearch.com/docs/user-guide/cli
   [verified; `steer` measured in M2-32: it works through the global key and through `/steer`, the
   per-platform key is not read, 17.5 and 17.10 row `steer`]
-- Pinned version for tests: `plugins/hermes-adapter/tests/hermes_pin.toml`, the newest commit of
-  upstream `main` by its full SHA, without a release tag and without a minimum age
-  (D-HERMES-PIN-1). The workflow `hermes-pin.yml` proposes the next main commit once a day as one
-  pull request, recorded again and tested (D-HERMES-PIN-2). The recording of M2-32 proves the
+- Pinned version for tests: `plugins/hermes-adapter/tests/hermes_pin.toml`, the newest upstream
+  release tag and the full SHA of its commit, without a minimum age (D-HERMES-V1-1; the
+  installations run that release without local patches since `v1.0.0`). The workflow `hermes-pin.yml` proposes
+  the next release once a day as one pull request, recorded again and tested (D-HERMES-PIN-2).
+  The recording of M2-32 proves the
   mapping of this section against exactly the pinned commit (17.10). Hermes tagged its releases
   by date up to `v2026.9.24` and by version since October 2026 (`v0.22.x`); a version tag is
   always the newer release (D-HERMES-COMPAT-1).
@@ -2931,12 +2933,12 @@ plugin surfaces. Verified basis, retrieved 2026-10-10:
   the Fake-Hermes tests and the recording run on 3.14 and the adapter's own tests on 3.11
   (D-HERMES-COMPAT-2).
 
-Hermes is not part of the product. The adapter pins one commit of Hermes; its tests run against
-the pinned commit (16.1, fake Hermes), and the newest commit is reached through the daily pin
+Hermes is not part of the product. The adapter pins one release of Hermes; its tests run against
+the pinned commit (16.1, fake Hermes), and the newest release is reached through the daily pin
 workflow, which records and tests it before the pin moves (D-HERMES-PIN-2). No workflow runs the
 tests against another version: `--hermes-version` of `plugins/hermes-adapter/tests/conftest.py`
-is a manual option. While the pin follows upstream main, the newest release is older than the pin
-(D-HERMES-PIN-1).
+is a manual option, and its `latest` is the pinned release until the workflow proposes a newer
+one (D-HERMES-V1-1).
 
 ### 17.2 Package and registration
 
@@ -3241,10 +3243,12 @@ the triggering person, which is the event's text together with the transcripts o
 attachments. The event carries no ephemeral channel prompt: the adapter answers Hermes' plugin hook
 `pre_llm_call` with a `context`, which Hermes appends after the person's text at the time of the
 request and stores with the message (its `api_content`), so the stored text and the cached prefix
-stay stable. Reason (FIX-hermes-user-side-context): a host may shorten its system text; a budget on
-the Anthropic OAuth route (the setting `providers.anthropic.oauth_system_budget_chars`, which a
-host can carry as a patch) keeps the identity block and that many characters, so everything the adapter put in the system part never reached the
-model. The user side holds, in this order:
+stay stable. Reason (FIX-hermes-user-side-context, D-HERMES-V1-3): a host or provider may shorten
+or rewrite its system text, while the user side is sent whole and stored with the message, so a
+later turn replays exactly what the model saw. The finding was a host patch that cut the system
+text on the Anthropic OAuth route after a character budget; Hermes `v1.0.0` has no such budget,
+and the carrier stays for the reasons above. The user side holds, in
+this order:
 
 1. The format rules for replies of 4.11 (`bothy_sdk.message_format`), under the line
    "Message format of every reply in this chat:", on every turn, also of a command run.
@@ -3511,15 +3515,16 @@ A notice of background work that a turn started is no report: it belongs to the 
 Measured in M2-32 against Hermes Agent `v2026.9.24` (recorded on 2026-10-12), recorded again
 against `v0.22.5`, commit `bf0203a794a0`, on 2026-10-29 (D-HERMES-COMPAT-3), and against the main
 commit `a8b0bc15053c` (no release tag) on 2026-11-07 (D-HERMES-MAIN-1) and again on 2026-11-08
-(D-HERMES-PIN-1), and against the main commit `f7e2898aaefc` on 2026-11-18 (D-HAM-4), with a fake model (no costs). Since then the pin follows upstream main, and the
-daily workflow `hermes-pin.yml` records every newer main commit it proposes (D-HERMES-PIN-1,
+(D-HERMES-PIN-1), and against the main commit `f7e2898aaefc` on 2026-11-18 (D-HAM-4), with a fake model (no costs). The pin followed upstream main until
+2026-12-08 (D-HERMES-PIN-1); since then it follows the newest upstream release, and the daily
+workflow `hermes-pin.yml` records every newer release it proposes (D-HERMES-V1-1,
 D-HERMES-PIN-2). The table states the results
 of the current pin and names what changed; a row that names only `v0.22.5` holds unchanged for
 it, a row that names `a8b0bc15053c` holds unchanged since that commit. Evidence in
 `plugins/hermes-adapter/tests/fixtures/recording/`; `observations.json` computes the verdict of
 every row from the facts, and a test keeps table and evidence equal.
 
-Current pin: upstream main commit `1c4915270ca5`, recorded on 2026-12-03 (D-HERMES-PIN-1).
+Current pin: upstream release `v1.0.0` (commit `2e0157dd9307`), recorded on 2026-12-08 (D-HERMES-V1-1).
 
 | Item | Result | Evidence | Consequence |
 |---|---|---|---|

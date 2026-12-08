@@ -261,6 +261,30 @@ def test_make_root_falls_back_to_tmp_for_a_long_tmpdir(
         shutil.rmtree(root)
 
 
+def test_make_root_never_lies_in_the_account_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-HERMES-V1-6: a TMPDIR in the account home (a checkout's folder) gives a root in /tmp."""
+    import shutil
+    import tempfile
+
+    from hermes_harness import fixtures
+
+    home = tmp_path / "home"
+    inside = home / "t"
+    inside.mkdir(parents=True)
+    monkeypatch.setattr(fixtures, "account_home", lambda: home)
+    monkeypatch.setattr(fixtures, "root_fits", lambda _root: True)
+    monkeypatch.setattr(tempfile, "tempdir", str(inside))
+    root = fixtures.make_root()
+    try:
+        assert not root.is_relative_to(home.resolve())
+        assert root.parent in {Path("/tmp").resolve(), Path("/tmp")}
+        assert list(inside.iterdir()) == []
+    finally:
+        shutil.rmtree(root)
+
+
 def _scenario(point: str, config: dict[str, Any], *turns: ScriptTurn) -> Scenario:
     return Scenario(
         name="synthetic",

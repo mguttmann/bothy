@@ -13,7 +13,8 @@ Each probe runs `ServerPlatform` in the pinned Hermes without a gateway
 * #1308: the thread sources are bounded, a run's context leaves the process after the turn, and
   sessions past the store's retention leave the platform's maps.
 * #1165: every Hermes internal the adapter uses exists in the pinned version, and a missing one
-  is named.
+  is named; the old module names it imports (``tools.approval``, ``tools.clarify_gateway``,
+  ``tools.process_registry``, ``tools.slash_confirm``) give Hermes' own objects.
 """
 
 from __future__ import annotations
@@ -90,6 +91,20 @@ async def main():
     # 1165: the internals of the pinned version, and a Hermes without them.
     out["missing_pin"] = module.hermes_internals_missing(GatewayRunner, p)
     out["missing_none"] = module.hermes_internals_missing(None, SimpleNamespace())
+    # The old module names the adapter imports reach the objects Hermes uses itself (on a Hermes
+    # that moved them, through its compat shims): the same functions, the same registry.
+    import importlib
+    shims = {n: importlib.import_module(n) for n in (
+        "tools.approval", "tools.clarify_gateway", "tools.process_registry", "tools.slash_confirm")}
+    out["shims"] = {name: shim.__name__ for name, shim in shims.items()}
+    out["shims_bound"] = [
+        module.resolve_gateway_approval is shims["tools.approval"].resolve_gateway_approval,
+        module.resolve_gateway_clarify is shims["tools.clarify_gateway"].resolve_gateway_clarify,
+        module.get_clarify_timeout is shims["tools.clarify_gateway"].get_clarify_timeout,
+        module.process_registry is shims["tools.process_registry"].process_registry,
+        module.slash_confirm is shims["tools.slash_confirm"],
+        callable(module.slash_confirm.resolve),
+    ]
 
     # 1306: the restore wait ends; fail closed without the flag; a ready runner passes.
     for name, runner in (
@@ -291,6 +306,7 @@ def test_platform_waits_callbacks_state_and_internals(world: HermesWorld) -> Non
     out = _probe(world)
     # 1165
     assert out["missing_pin"] == []
+    assert out["shims_bound"] == [True] * 6, out["shims"]
     assert out["missing_none"] == [
         "GatewayRunner._startup_restore_in_progress",
         "GatewayRunner._session_key_for_source",

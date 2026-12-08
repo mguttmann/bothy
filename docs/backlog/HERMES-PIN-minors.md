@@ -1,12 +1,10 @@
 # Open minors of the Hermes pin updates
 
-Collected minors without a fix from the review of the pin update to Hermes Agent main
-`1c4915270ca5`; the next run in the Hermes adapter reads and takes them along.
+Collected minors without a fix from the reviews of the pin updates; the next run in the Hermes
+adapter reads and takes them along.
 
-- `platform.py` imports `tools.slash_confirm`, `tools.approval`, `tools.clarify_gateway` and
-  `tools.process_registry`. At the pin these are generated shims onto `approval.*` and
-  `terminal_backends.process_registry`; upstream `hermes_agent/compat/required_names.py` keeps the
-  names, so nothing breaks, but the adapter depends on the shims for these four modules. Importing
-  the new names first with a fallback, as for `agent.hook_output_spill`, would end that.
-- Spec 09 names `tools.process_registry` (17.12) and `tools.slash_confirm.resolve` by their old
-  names; they match the code, which uses the old names, and move with the item above.
+None open. The minor of the pin update to `1c4915270ca5` (import `approval.*` and
+`terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)
+is closed without a change by D-HERMES-V1-5 (docs/decisions.d/HERMES-V1.md): upstream keeps the
+old names, an older Hermes has only them, and a Fake-Hermes test shows that they give Hermes' own
+objects.
