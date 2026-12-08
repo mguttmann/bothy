@@ -334,3 +334,65 @@ def test_platform_waits_callbacks_state_and_internals(world: HermesWorld) -> Non
     assert out["later_context"] == {"context": "RULES"}
     assert out["sessions"] == [True]
     assert out["parents"] == 0
+
+
+_MULTIPLEX_PROBE = """
+import json, sys, threading, uuid
+from gateway.config import Platform, PlatformConfig
+from agent.secret_scope import current_secret_scope, set_multiplex_active
+import bothy_hermes_adapter.platform as module
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://example.invalid/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": "/nonexistent/token",
+}
+p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+# A multiplexing gateway (gateway.multiplex_profiles): a secret read without a profile scope
+# fails closed. The adapter's heartbeat reads the credential kind and the toolsets from its own
+# loop, outside every turn, so it must bind its profile's scope itself.
+set_multiplex_active(True)
+out = {}
+
+
+def read():
+    for name, call in (("credential", p.resolved_credential), ("toolsets", p.loaded_toolsets)):
+        try:
+            value = call()
+            out[name] = "ok" if name == "toolsets" else value.key_type
+        except Exception as exc:
+            out[name] = type(exc).__name__
+    out["scope_after"] = current_secret_scope() is None
+
+
+worker = threading.Thread(target=read)
+worker.start()
+worker.join()
+print(json.dumps(out))
+"""
+
+
+def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld) -> None:
+    """Live 2026-12-08: every heartbeat on v1.0.0 with multiplexing logged UnscopedSecretError,
+    the mode became unknown and every run was refused (billing_mode_mismatch)."""
+    home = world.root / "multiplex-home"
+    home.mkdir(parents=True, exist_ok=True)
+    # The key lives only in the profile's .env: an "api_key" answer proves the bound scope.
+    (home / ".env").write_text("ANTHROPIC_API_KEY=sk-ant-api03-probe\n", encoding="utf-8")
+    (home / "config.yaml").write_text(
+        "model:\n  provider: anthropic\n  default: claude-probe\n", encoding="utf-8"
+    )
+    out = subprocess.run(
+        [str(world.python), "-c", _MULTIPLEX_PROBE, "probe"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**_bare_env(), "HOME": str(world.root / "probe-home"), "HERMES_HOME": str(home)},
+        timeout=120,
+    )
+    assert out.returncode == 0, out.stderr[-3000:]
+    found = json.loads(out.stdout.strip().splitlines()[-1])
+    assert found == {"credential": "api_key", "toolsets": "ok", "scope_after": True}, found

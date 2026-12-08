@@ -45,6 +45,16 @@ from hermes_constants import (
 )
 
 try:
+    from agent.secret_scope import (
+        build_profile_secret_scope,
+        current_secret_scope,
+        reset_secret_scope,
+        set_secret_scope,
+    )
+except ImportError:  # a Hermes before profile-scoped secrets: nothing to bind
+    build_profile_secret_scope = None  # type: ignore[assignment]
+
+try:
     from agent.hook_output_spill import get_spill_config
 except ImportError:  # a Hermes before the module move of main 2a99d9c5d743 (compat/moves.py)
     from tools.hook_output_spill import (  # type: ignore[import-not-found,no-redef]
@@ -62,6 +72,7 @@ __all__ = [
     "env_defines",
     "hook_context_limit",
     "profile_home",
+    "profile_scope",
     "read_config",
     "remove_env",
     "resolved_credential",
@@ -161,6 +172,32 @@ def profile_home(home: Path) -> Iterator[None]:
         yield
     finally:
         reset_hermes_home_override(token)
+
+
+@contextlib.contextmanager
+def profile_scope(home: Path) -> Iterator[None]:
+    """Bind the profile's home and secret scope for a read outside a turn (D-HERMES-V1-7).
+
+    A multiplexing Hermes (``gateway.multiplex_profiles``) fails closed on a secret read without
+    a profile scope (``agent.secret_scope.UnscopedSecretError``); a turn has its scope, the
+    adapter's own loop (heartbeat, run start) has none. The block binds the profile's home and its
+    ``.env`` the way Hermes' own ``profile_env_scope`` does, unless a scope is already bound.
+
+    Args:
+        home: The Hermes home of the adapter's profile.
+
+    Yields:
+        Nothing.
+    """
+    if build_profile_secret_scope is None or current_secret_scope() is not None:
+        yield
+        return
+    with profile_home(home):
+        token = set_secret_scope(build_profile_secret_scope(home), profile_home=str(home))
+        try:
+            yield
+        finally:
+            reset_secret_scope(token)
 
 
 def current_home() -> Path:

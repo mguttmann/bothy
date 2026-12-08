@@ -306,6 +306,8 @@ class ServerPlatform(BasePlatformAdapter):
         """Validate the configuration; nothing connects yet."""
         super().__init__(config, Platform(platform_key))
         self.platform_key = platform_key
+        # The profile's Hermes home, bound again for reads outside a turn (D-HERMES-V1-7).
+        self._home = Path(get_hermes_home())
         self.settings: AdapterSettings | None = None
         self.config_error: str | None = None
         # The platform section's ``extra`` as Hermes handed it over (channel bindings and prompts).
@@ -1000,11 +1002,13 @@ class ServerPlatform(BasePlatformAdapter):
 
     def resolved_credential(self) -> ResolvedCredential:
         """The credential kind of the next turn (17.8), never its value."""
-        return hermes_config.resolved_credential()
+        with hermes_config.profile_scope(self._home):
+            return hermes_config.resolved_credential()
 
     def loaded_toolsets(self) -> frozenset[str]:
         """The toolsets Hermes enables for this platform."""
-        return hermes_config.enabled_toolsets(self.platform_key)
+        with hermes_config.profile_scope(self._home):
+            return hermes_config.enabled_toolsets(self.platform_key)
 
     def voice_input(self) -> bool:
         """Whether Hermes's speech to text is on and finds a provider (09 2.2, 13)."""
