@@ -211,12 +211,17 @@ def make_root() -> Path:
     gateway with its home there looks like a live Hermes session (D-HERMES-V1-6).
 
     Raises:
-        IntegrityError: The root would lie inside the repository.
+        IntegrityError: The root would lie inside the repository, or in the account home also in
+            ``/tmp``.
     """
+    home = account_home().resolve()
     root = Path(tempfile.mkdtemp(prefix="h")).resolve()
-    if not root_fits(root) or root.is_relative_to(account_home().resolve()):
+    if not root_fits(root) or root.is_relative_to(home):
         root.rmdir()
         root = Path(tempfile.mkdtemp(prefix="h", dir="/tmp")).resolve()
+    if root.is_relative_to(home) and home != Path("/"):
+        root.rmdir()
+        raise IntegrityError(f"{root}: the temporary root would lie in the account home {home}")
     if root.is_relative_to(REPO_ROOT):
         shutil.rmtree(root)
         raise IntegrityError(f"{root}: TMPDIR lies inside the repository")

@@ -540,7 +540,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "738b7024ec7d4b384d593f01b8aa1ecfefc82d75ad1000c424560036dd6902d7",
+  "inputs_sha256": "053bd9686397c5f43661b49582c23402bb7912e948d220bba8cd7acd61c174d9",
   "model_requests": [
     {
       "credential": "none",
@@ -552,7 +552,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:b538f1d27b663fc2803aeb7bd02bde1237d0aeb7c9ee327337f6525231947259:5082",
+        "sha256:0a67e2623a46fdb6d421aa1a272cff4e5c160c286e0163b48800bc107713fe2b:5082",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37"
       ],
       "roles": [
@@ -602,7 +602,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:b538f1d27b663fc2803aeb7bd02bde1237d0aeb7c9ee327337f6525231947259:5082",
+        "sha256:0a67e2623a46fdb6d421aa1a272cff4e5c160c286e0163b48800bc107713fe2b:5082",
         "sha256:354fffcff870d90b48e0469344c0dd645038ce983084ac81086eeb4f70266c04:37",
         "sha256:c41adaac7cd28913a340cf4fca202bbe0892719d798fdabd871e94bb3270ce3b:36"
       ],
@@ -631,7 +631,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:b538f1d27b663fc2803aeb7bd02bde1237d0aeb7c9ee327337f6525231947259:5082",
+        "sha256:0a67e2623a46fdb6d421aa1a272cff4e5c160c286e0163b48800bc107713fe2b:5082",
         "sha256:42069384d477d67e018da6d80538e858956d30482b09488a9daf31219f3da392:46"
       ],
       "roles": [

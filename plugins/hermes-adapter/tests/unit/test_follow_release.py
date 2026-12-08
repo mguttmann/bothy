@@ -209,14 +209,32 @@ def test_newest_release_fails_closed_when_git_fails(monkeypatch: pytest.MonkeyPa
         pytest.param(NEW_RELEASE, OLD_RELEASE, None, [], True, "", id="no-proposal"),
         pytest.param(OLD_RELEASE, NEW_RELEASE, None, [], False, "already", id="never-back"),
         pytest.param(NEW_RELEASE, Release("", OLD), None, [], True, "", id="from-main-era"),
-        pytest.param(NEW_RELEASE, OLD_RELEASE, OLD, [BOT_EMAIL], True, "", id="older-proposal"),
         pytest.param(
-            NEW_RELEASE, OLD_RELEASE, NEW, [BOT_EMAIL], False, "proposal", id="proposal-newest"
+            NEW_RELEASE, OLD_RELEASE, OLD_RELEASE, [BOT_EMAIL], True, "", id="older-proposal"
         ),
         pytest.param(
             NEW_RELEASE,
             OLD_RELEASE,
-            OLD,
+            NEW_RELEASE,
+            [BOT_EMAIL],
+            False,
+            "proposal",
+            id="proposal-newest",
+        ),
+        pytest.param(Release("v1.0.1", OLD), OLD_RELEASE, None, [], True, "", id="retagged-commit"),
+        pytest.param(
+            Release("v1.0.2", NEW),
+            OLD_RELEASE,
+            NEW_RELEASE,
+            [BOT_EMAIL],
+            True,
+            "",
+            id="retagged-proposal",
+        ),
+        pytest.param(
+            NEW_RELEASE,
+            OLD_RELEASE,
+            OLD_RELEASE,
             [BOT_EMAIL, "a@example.org"],
             False,
             "maintainer",
@@ -227,7 +245,7 @@ def test_newest_release_fails_closed_when_git_fails(monkeypatch: pytest.MonkeyPa
 def test_decide_proposes_only_a_newer_release_and_keeps_maintainer_work(
     newest: Release,
     pinned: Release,
-    proposal: str | None,
+    proposal: Release | None,
     authors: list[str],
     propose: bool,
     reason: str,

@@ -178,18 +178,19 @@ def newest_release(repository: str) -> Release:
 
 
 def decide(
-    *, newest: Release, pinned: Release, proposal: str | None, proposal_authors: list[str]
+    *, newest: Release, pinned: Release, proposal: Release | None, proposal_authors: list[str]
 ) -> Decision:
     """Propose ``newest`` only when it is newer than the pin and the open proposal is the bot's.
 
-    A release that does not rank above the pinned one never moves the pin (no step back).
+    A release that does not rank above the pinned one never moves the pin (no step back); a newer
+    tag on the pinned commit does move it, so the pin always names the newest tag.
     """
     newer = (release_rank(newest.tag) or (0, ())) > (release_rank(pinned.tag) or (0, ()))
-    if newest.commit == pinned.commit or not newer:
+    if newest == pinned or not newer:
         return Decision(False, f"main already pins the newest upstream release {pinned.tag}")
     if any(author != BOT_EMAIL for author in proposal_authors):
         return Decision(False, f"a maintainer works on the open proposal ({BRANCH}); left as is")
-    if proposal == newest.commit:
+    if proposal == newest:
         return Decision(False, f"the open proposal already names {newest.tag}")
     return Decision(True, f"propose upstream release {newest.tag} ({newest.commit[:12]})")
 
@@ -208,12 +209,12 @@ def _pinned(text: str) -> Release:
     return Release(tag.group(1) if tag else "", commit)
 
 
-def _proposal(root: Path, ref: str | None) -> tuple[str | None, list[str]]:
-    """Pinned commit and commit authors (beyond HEAD) of the open proposal ``ref``, if any."""
+def _proposal(root: Path, ref: str | None) -> tuple[Release | None, list[str]]:
+    """Pinned release and commit authors (beyond HEAD) of the open proposal ``ref``, if any."""
     if not ref or _git("rev-parse", "--verify", "-q", f"{ref}^{{commit}}", cwd=root).returncode:
         return None, []
     shown = _git("show", f"{ref}:{PIN_PATH}", cwd=root)
-    pinned = _pinned(shown.stdout).commit if shown.returncode == 0 else None
+    pinned = _pinned(shown.stdout) if shown.returncode == 0 else None
     log = _git("log", "--format=%ae%n%ce", f"HEAD..{ref}", cwd=root)
     if log.returncode != 0:
         raise FollowReleaseError(f"git log of {ref} failed: {log.stderr.strip()}")

@@ -56,7 +56,7 @@ installation.
 ## Installation into a Hermes profile
 
 The adapter runs on Python 3.11 and newer, in the Python of the profile's gateway; it is tested
-against the pinned upstream release of Hermes Agent (`tests/hermes_pin.toml`, `v1.0.0` since
+against the pinned upstream release of Hermes Agent (`tests/hermes_pin.toml`, a release tag since
 2026-12-08; the workflow `hermes-pin.yml` proposes the newest release once a day, D-HERMES-V1-1
 and D-HERMES-PIN-2), on Python 3.14, the only Python its lock installs. Older versions are not
 tested on every change: the adapter ran once against `v0.22.5` (D-HERMES-MAIN-7, 2026-11-07) and
