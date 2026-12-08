@@ -286,18 +286,24 @@ def test_make_root_never_lies_in_the_account_home(
 
 
 def test_make_root_refuses_when_tmp_lies_in_the_account_home(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import tempfile
 
     from hermes_harness import fixtures
     from hermes_harness.integrity import IntegrityError
 
+    # TMPDIR in that home too, wherever the caller's TMPDIR lies, so the fallback is reached.
+    inside = Path(tempfile.mkdtemp(dir="/tmp"))
     monkeypatch.setattr(fixtures, "account_home", lambda: Path("/tmp"))
     monkeypatch.setattr(fixtures, "root_fits", lambda _root: True)
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    with pytest.raises(IntegrityError):
-        fixtures.make_root()
+    monkeypatch.setattr(tempfile, "tempdir", str(inside))
+    try:
+        with pytest.raises(IntegrityError):
+            fixtures.make_root()
+        assert list(inside.iterdir()) == []
+    finally:
+        inside.rmdir()
 
 
 def _scenario(point: str, config: dict[str, Any], *turns: ScriptTurn) -> Scenario:
