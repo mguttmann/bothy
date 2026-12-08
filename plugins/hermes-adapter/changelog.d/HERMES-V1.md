@@ -7,6 +7,12 @@
 - The temporary root of the recording and the Fake-Hermes tests never lies in the account home,
   so a test gateway is never taken for a live Hermes session (D-HERMES-V1-6).
 
+### Fixed
+
+- On a multiplexing Hermes `v1.0.0` gateway the heartbeat and the run start no longer fail with
+  `UnscopedSecretError` (an unknown credential and a billing mode mismatch): the adapter binds
+  its profile's secret scope for the reads it makes outside a turn (D-HERMES-V1-7).
+
 ### Removed
 
 - The test reproduction of the host patch that cut the OAuth system text to 3000 characters; the
