@@ -402,6 +402,21 @@ def read():
         except Exception as exc:
             out[name] = type(exc).__name__
     out["stt_keys"] = stt_keys
+    # Inside a bound scope (a turn) the adapter binds nothing of its own.
+    from agent.secret_scope import reset_secret_scope, set_secret_scope
+
+    token = set_secret_scope({"PROBE": "turn"})
+    try:
+        p.loaded_toolsets()
+        out["nested"] = dict(current_secret_scope() or {})
+    finally:
+        reset_secret_scope(token)
+    # A Hermes without owner_secret_scope: the profile's own files, stamped with its home.
+    module.hermes_config._owner_scope = None
+    try:
+        out["fallback"] = p.resolved_credential().key_type
+    except Exception as exc:
+        out["fallback"] = type(exc).__name__
     out["scope_after"] = current_secret_scope() is None
 
 
@@ -440,6 +455,7 @@ def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld, key_
         "HOME": str(world.root / "probe-home"),
         "HERMES_HOME": str(home),
         "HERMES_MANAGED_DIR": str(managed),
+        "COVERAGE_PROCESS_START": str(world.coverage_rc),
     }
     if key_in == "environ":
         env.update(ANTHROPIC_API_KEY=key, GROQ_API_KEY=stt)
@@ -459,6 +475,9 @@ def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld, key_
         "busy": "queue",
         "transcript": "probe transcript",
         "stt_keys": [True],
+        "nested": {"PROBE": "turn"},
+        # The fallback reads the profile's files only: an env-only key is not among them.
+        "fallback": "api_key" if key_in == "dotenv" else "AuthError",
         "scope_after": True,
     }
     varying = ("toolsets", "media_limit")
