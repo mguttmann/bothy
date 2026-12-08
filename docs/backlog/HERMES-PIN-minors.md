@@ -14,6 +14,12 @@ Open, from the review and red team of HERMES-V1 (2026-12-08):
 - pytest's `tmp_path` still follows `TMPDIR`; `tests/unit/test_gateway_launcher.py` starts a
   short process with `gateway run --force` in its argv there (no Hermes home). D-HERMES-V1-6
   covers only `make_root`; no harm reproduced.
+- D-HERMES-V1-7: `ServerPlatform` takes its home from `get_hermes_home()` at construction. A
+  gateway launched under a named profile (`hermes -p x gateway`) may give its primary adapters the
+  default root in v1.0.0, so the bound scope would be the named profile's; traced in code only,
+  `current_home()` has the same source since before the fix.
+- `test_heartbeat_reads_work_on_a_multiplexing_gateway` covers the launch profile only, not a
+  secondary profile home (stamped scope) nor the skip when a scope is already bound.
 
 Closed: the minor of the pin update to `1c4915270ca5` (import `approval.*` and
 `terminal_backends.process_registry` before the old `tools.*` names, and the old names in spec 09)

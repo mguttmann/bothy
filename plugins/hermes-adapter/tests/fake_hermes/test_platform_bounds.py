@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import subprocess
 
+import pytest
 from fake_hermes_kit import HermesWorld, _bare_env
 
 _PROBE = """
@@ -352,17 +353,26 @@ EXTRA = {
 }
 p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
 # A multiplexing gateway (gateway.multiplex_profiles): a secret read without a profile scope
-# fails closed. The adapter's heartbeat reads the credential kind and the toolsets from its own
-# loop, outside every turn, so it must bind its profile's scope itself.
+# fails closed. The adapter's heartbeat reads the credential kind, the toolsets and speech to text,
+# and its connect the busy input mode, from its own loop, outside every turn, so it must bind its
+# profile's scope itself.
 set_multiplex_active(True)
 out = {}
 
 
 def read():
-    for name, call in (("credential", p.resolved_credential), ("toolsets", p.loaded_toolsets)):
+    reads = (
+        ("credential", p.resolved_credential),
+        ("toolsets", p.loaded_toolsets),
+        ("voice", p.voice_input),
+        ("busy", p.busy_input_mode),
+    )
+    for name, call in reads:
         try:
             value = call()
-            out[name] = "ok" if name == "toolsets" else value.key_type
+            if name == "credential":
+                value = value.key_type
+            out[name] = sorted(value) if name == "toolsets" else value
         except Exception as exc:
             out[name] = type(exc).__name__
     out["scope_after"] = current_secret_scope() is None
@@ -375,24 +385,39 @@ print(json.dumps(out))
 """
 
 
-def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld) -> None:
+@pytest.mark.parametrize("key_in", ["dotenv", "environ"])
+def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld, key_in: str) -> None:
     """Live 2026-12-08: every heartbeat on v1.0.0 with multiplexing logged UnscopedSecretError,
-    the mode became unknown and every run was refused (billing_mode_mismatch)."""
-    home = world.root / "multiplex-home"
+    the mode became unknown and every run was refused (billing_mode_mismatch).
+
+    The key lives only in the profile's ``.env`` or only in the process environment (an env-only
+    key of the launch profile, as with ``op run`` or a service manager): an ``api_key`` answer
+    proves the bound scope is the one Hermes binds for a turn of that profile.
+    """
+    home = world.root / f"multiplex-home-{key_in}"
     home.mkdir(parents=True, exist_ok=True)
-    # The key lives only in the profile's .env: an "api_key" answer proves the bound scope.
-    (home / ".env").write_text("ANTHROPIC_API_KEY=sk-ant-api03-probe\n", encoding="utf-8")
+    key, stt = "sk-ant-api03-probe", "probe-not-a-key"
+    keys = f"ANTHROPIC_API_KEY={key}\nGROQ_API_KEY={stt}\n"
+    (home / ".env").write_text(keys if key_in == "dotenv" else "", encoding="utf-8")
     (home / "config.yaml").write_text(
-        "model:\n  provider: anthropic\n  default: claude-probe\n", encoding="utf-8"
+        "model:\n  provider: anthropic\n  default: claude-probe\n"
+        "stt:\n  enabled: true\n  provider: groq\n"
+        "display:\n  busy_input_mode: queue\n",
+        encoding="utf-8",
     )
+    env = {**_bare_env(), "HOME": str(world.root / "probe-home"), "HERMES_HOME": str(home)}
+    if key_in == "environ":
+        env.update(ANTHROPIC_API_KEY=key, GROQ_API_KEY=stt)
     out = subprocess.run(
         [str(world.python), "-c", _MULTIPLEX_PROBE, "probe"],
         capture_output=True,
         text=True,
         check=False,
-        env={**_bare_env(), "HOME": str(world.root / "probe-home"), "HERMES_HOME": str(home)},
+        env=env,
         timeout=120,
     )
     assert out.returncode == 0, out.stderr[-3000:]
     found = json.loads(out.stdout.strip().splitlines()[-1])
-    assert found == {"credential": "api_key", "toolsets": "ok", "scope_after": True}, found
+    expected = {"credential": "api_key", "voice": True, "busy": "queue", "scope_after": True}
+    assert {k: v for k, v in found.items() if k != "toolsets"} == expected, found
+    assert isinstance(found["toolsets"], list), found

@@ -413,7 +413,7 @@ class ServerPlatform(BasePlatformAdapter):
             _LOG.error("the API token does not belong to an agent; not connected")
             return False
         state_dir = _state_dir(settings.platform_key)
-        busy = hermes_config.busy_input_mode()
+        busy = self.busy_input_mode()
         store = CallbackStore(state_dir / "hermes.sqlite3")
         self._store = store
         for thread, (session_id, parent) in (await store.sessions()).items():
@@ -1012,8 +1012,14 @@ class ServerPlatform(BasePlatformAdapter):
 
     def voice_input(self) -> bool:
         """Whether Hermes's speech to text is on and finds a provider (09 2.2, 13)."""
-        config = _load_stt_config()
-        return is_stt_enabled(config) and _get_provider(config) != "none"
+        with hermes_config.profile_scope(self._home):
+            config = _load_stt_config()
+            return is_stt_enabled(config) and _get_provider(config) != "none"
+
+    def busy_input_mode(self) -> str:
+        """Hermes's ``display.busy_input_mode``, read at connect outside a turn (D-HERMES-V1-7)."""
+        with hermes_config.profile_scope(self._home):
+            return hermes_config.busy_input_mode()
 
     async def transcribe(self, data: bytes, name: str, mime_type: str) -> Transcription:
         """Transcribe audio as Hermes does on its other platforms (09 13, 17.6).

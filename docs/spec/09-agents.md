@@ -3424,9 +3424,10 @@ value stays in this call and never leaves it. In M2-32 its answer matched in eve
 arrived at the fake endpoint (API key, OAuth, both, no login, login file of another tool, other
 provider, a switch between two turns). A contract test against the pinned version holds that
 (M2-33, RK-12, RK-13). If it returns nothing, `unknown` applies, and the run fails (fail closed).
-The adapter makes this read and the toolset read from its own loop (heartbeat, run start), outside
-every turn, so it binds its profile's home and secret scope for them itself (`agent.secret_scope`);
-a multiplexing gateway (`gateway.multiplex_profiles`) refuses a secret read without one
+The adapter makes this read, the toolset read and the speech to text read from its own loop
+(heartbeat, run start), outside every turn, so it binds the secret scope Hermes binds for a turn
+of its profile itself (`agent.secret_scope`, for the launch profile with its env-only keys); a
+multiplexing gateway (`gateway.multiplex_profiles`) refuses a secret read without one
 (D-HERMES-V1-7).
 
 Without a login of its own, Hermes also uses the login file of Claude Code

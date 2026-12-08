@@ -22,7 +22,7 @@ The stubs in ``typings/`` describe exactly the Hermes symbols this module and ``
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, Final
 
@@ -53,6 +53,14 @@ try:
     )
 except ImportError:  # a Hermes before profile-scoped secrets: nothing to bind
     build_profile_secret_scope = None  # type: ignore[assignment]
+
+try:  # what Hermes binds per home: the launch profile keeps its env-only keys (D-HERMES-V1-7)
+    from agent.secret_scope import _is_process_home
+    from tui_gateway.launch_profile_policy import owner_secret_scope
+
+    _owner_scope: Callable[[Path], dict[str, str]] | None = owner_secret_scope
+except ImportError:
+    _owner_scope = None
 
 try:
     from agent.hook_output_spill import get_spill_config
@@ -180,8 +188,10 @@ def profile_scope(home: Path) -> Iterator[None]:
 
     A multiplexing Hermes (``gateway.multiplex_profiles``) fails closed on a secret read without
     a profile scope (``agent.secret_scope.UnscopedSecretError``); a turn has its scope, the
-    adapter's own loop (heartbeat, run start) has none. The block binds the profile's home and its
-    ``.env`` the way Hermes' own ``profile_env_scope`` does, unless a scope is already bound.
+    adapter's own loop (heartbeat, run start) has none. The block binds the profile's home and the
+    secret mapping Hermes binds for a turn of that home (``owner_secret_scope``: for the process's
+    own profile the launch environment plus its ``.env``, for another profile its own files),
+    unless a scope is already bound.
 
     Args:
         home: The Hermes home of the adapter's profile.
@@ -192,8 +202,14 @@ def profile_scope(home: Path) -> Iterator[None]:
     if build_profile_secret_scope is None or current_secret_scope() is not None:
         yield
         return
+    if _owner_scope is not None:
+        secrets = _owner_scope(home)
+        # The process's own profile is bound unstamped, as Hermes binds it.
+        stamp = None if _is_process_home(home) else str(home)
+    else:
+        secrets, stamp = build_profile_secret_scope(home), str(home)
     with profile_home(home):
-        token = set_secret_scope(build_profile_secret_scope(home), profile_home=str(home))
+        token = set_secret_scope(secrets, profile_home=stamp)
         try:
             yield
         finally:
