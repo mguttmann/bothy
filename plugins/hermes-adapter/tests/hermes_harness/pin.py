@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The pinned Hermes Agent version (``tests/hermes_pin.toml``).
 
-The pin names the newest upstream main commit of Hermes Agent by its full SHA, without a
-release tag and without a minimum age (D-HERMES-PIN-1); the workflow ``hermes-pin.yml``
-proposes the next one once a day and records again (D-HERMES-PIN-2). The loader still reads an
-optional ``tag``, which ``tests/pin_rules.py`` refuses for the checked-in pin.
+The pin names the newest upstream release of Hermes Agent: its tag and the full SHA of the commit
+the tag points to, without a minimum age (D-HERMES-V1-1); the workflow ``hermes-pin.yml``
+proposes the next release once a day and records again (D-HERMES-PIN-2). The loader also reads a
+pin without ``tag``, which ``tests/pin_rules.py`` refuses for the checked-in pin.
 
 Example:
     >>> pin = load_pin(PIN_FILE)

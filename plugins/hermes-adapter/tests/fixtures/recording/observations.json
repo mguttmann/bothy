@@ -17,10 +17,10 @@
     ]
   },
   "egress": [],
-  "inputs_sha256": "67095c13140b7607c25a783621130df7068f2ea36f4cf2df1748bdcc861e8170",
+  "inputs_sha256": "053bd9686397c5f43661b49582c23402bb7912e948d220bba8cd7acd61c174d9",
   "pin": {
-    "commit": "1c4915270ca55f88af9e5777d30112b3e41afa7d",
-    "tag": null
+    "commit": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+    "tag": "v1.0.0"
   },
   "plugin_discovery": {
     "enabled_through": "plugins.enabled",
@@ -325,7 +325,7 @@
       "holds": false
     }
   },
-  "recorded_on": "2026-12-03",
+  "recorded_on": "2026-12-08",
   "surface": {
     "base.MAX_MESSAGE_LENGTH": {
       "present": false

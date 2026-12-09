@@ -22,7 +22,7 @@ The stubs in ``typings/`` describe exactly the Hermes symbols this module and ``
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, Final
 
@@ -45,6 +45,24 @@ from hermes_constants import (
 )
 
 try:
+    from agent.secret_scope import (
+        build_profile_secret_scope,
+        current_secret_scope,
+        reset_secret_scope,
+        set_secret_scope,
+    )
+except ImportError:  # a Hermes before profile-scoped secrets: nothing to bind
+    build_profile_secret_scope = None  # type: ignore[assignment]
+
+try:  # what Hermes binds per home: the launch profile keeps its env-only keys (D-HERMES-V1-7)
+    from agent.secret_scope import _is_process_home
+    from tui_gateway.launch_profile_policy import owner_secret_scope
+
+    _owner_scope: Callable[[Path], dict[str, str]] | None = owner_secret_scope
+except ImportError:
+    _owner_scope = None
+
+try:
     from agent.hook_output_spill import get_spill_config
 except ImportError:  # a Hermes before the module move of main 2a99d9c5d743 (compat/moves.py)
     from tools.hook_output_spill import (  # type: ignore[import-not-found,no-redef]
@@ -62,6 +80,7 @@ __all__ = [
     "env_defines",
     "hook_context_limit",
     "profile_home",
+    "profile_scope",
     "read_config",
     "remove_env",
     "resolved_credential",
@@ -161,6 +180,40 @@ def profile_home(home: Path) -> Iterator[None]:
         yield
     finally:
         reset_hermes_home_override(token)
+
+
+@contextlib.contextmanager
+def profile_scope(home: Path) -> Iterator[None]:
+    """Bind the profile's home and secret scope for a read outside a turn (D-HERMES-V1-7).
+
+    A multiplexing Hermes (``gateway.multiplex_profiles``) fails closed on a secret read without
+    a profile scope (``agent.secret_scope.UnscopedSecretError``); a turn has its scope, the
+    adapter's own loop (heartbeat, run start) has none. The block binds the profile's home and the
+    secret mapping Hermes binds for a turn of that home (``owner_secret_scope``: for the process's
+    own profile the launch environment plus its ``.env``, for another profile its own files),
+    unless a scope is already bound.
+
+    Args:
+        home: The Hermes home of the adapter's profile.
+
+    Yields:
+        Nothing.
+    """
+    if build_profile_secret_scope is None or current_secret_scope() is not None:
+        yield
+        return
+    if _owner_scope is not None:
+        secrets = _owner_scope(home)
+        # The process's own profile is bound unstamped, as Hermes binds it.
+        stamp = None if _is_process_home(home) else str(home)
+    else:
+        secrets, stamp = build_profile_secret_scope(home), str(home)
+    with profile_home(home):
+        token = set_secret_scope(secrets, profile_home=stamp)
+        try:
+            yield
+        finally:
+            reset_secret_scope(token)
 
 
 def current_home() -> Path:

@@ -380,8 +380,10 @@ async def test_session_title_and_bind_check_read_the_pinned_store(world: HermesW
     result = json.loads(runs[1].stdout.strip().splitlines()[-1])
     assert result["titles"] == {"titled": "Trip to Rome", "untitled": None, "missing": None}
     assert result["known"] == {"titled": True, "untitled": True, "missing": False}
-    if result["storage_interface"]:
-        assert result["hermes_state_loaded"] is False
+    # The pinned Hermes has the storage interface: the fallback to ``hermes_state`` (a stand-in
+    # with a deprecation warning since v1.0.0) must never be taken against it.
+    assert result["storage_interface"] is True
+    assert result["hermes_state_loaded"] is False
 
 
 _OLD_MODULE_NAMES = """

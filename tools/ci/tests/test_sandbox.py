@@ -186,7 +186,7 @@ def _lines(job: dict[str, Any]) -> list[str]:
 
 def test_upstream_code_runs_only_in_the_sandbox() -> None:
     """Every make, pytest and uv call of the job `record` but the repository's own bump."""
-    own = "uv run --no-project --python 3.14 plugins/hermes-adapter/tests/follow_main.py"
+    own = "uv run --no-project --python 3.14 plugins/hermes-adapter/tests/follow_release.py"
     starts = re.compile(r"(^|[;&|]\s*)(make|pytest|uv)\b")
     calls = [ln for ln in _lines(_record_job()) if starts.search(ln) and not ln.startswith(own)]
     assert calls == []

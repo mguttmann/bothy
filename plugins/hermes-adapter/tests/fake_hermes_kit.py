@@ -32,6 +32,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import follow_release
 import pytest
 import yaml
 from bothy_sdk.testing._patience import eventually
@@ -81,9 +82,6 @@ _NO_PLATFORM = "No messaging platforms enabled."
 #: is the sign the start loop goes by (docs/decisions.d/FIX-MAIN-RED-1705.md). The Fake-Hermes
 #: test ``test_pinned_hermes_names_a_tool_module_it_could_not_import`` holds the line to the pin.
 _TOOL_IMPORT_FAILED = "Could not import tool module"
-#: The first number of a date tag of Hermes (``v2026.9.24``) is a year; a version tag's
-#: (``v0.22.5``) is a major version far below it.
-_FIRST_CALENDAR_YEAR = 2000
 _CREDENTIAL_NAMES = {"anthropic_api_key": "ANTHROPIC_API_KEY", "anthropic_oauth": "ANTHROPIC_TOKEN"}
 
 
@@ -141,28 +139,11 @@ def newest_release(pin: HermesPin) -> HermesPin:
         check=True,
         env={**_bare_env(), "GIT_TERMINAL_PROMPT": "0"},
     ).stdout
-    commits: dict[str, str] = {}
-    for line in out.splitlines():
-        commit, _, ref = line.partition("\t")
-        tag = ref.removeprefix("refs/tags/")
-        if tag.endswith("^{}"):  # the commit an annotated tag points to wins
-            commits[tag[:-3]] = commit
-        else:
-            commits.setdefault(tag, commit)
-    tags = []
-    for tag, commit in commits.items():
-        numbers = tag.removeprefix("v").split(".")
-        if all(n.isdigit() for n in numbers):
-            version = tuple(int(n) for n in numbers)
-            # Hermes tagged its releases by date (v2026.9.24) until September 2026 and by
-            # version since then (v0.22.5, D-HERMES-COMPAT-1): every version tag is newer than
-            # every date tag, so the scheme ranks first and the numbers only within it.
-            scheme = 0 if version[0] >= _FIRST_CALENDAR_YEAR else 1
-            tags.append(((scheme, version), tag, commit))
-    if not tags:
-        raise AssertionError("no release tag found")
-    _, tag, commit = max(tags)
-    return dataclasses.replace(pin, tag=tag, commit=commit)
+    try:
+        newest = follow_release.newest_in(out)
+    except follow_release.FollowReleaseError as exc:
+        raise AssertionError(str(exc)) from None
+    return dataclasses.replace(pin, tag=newest.tag, commit=newest.commit)
 
 
 def _bare_env() -> dict[str, str]:
