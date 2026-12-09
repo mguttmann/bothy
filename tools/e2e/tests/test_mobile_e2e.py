@@ -10,6 +10,8 @@ and the teardown of everything the run started, also after a failing suite or st
 from __future__ import annotations
 
 import json
+import os
+import signal
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -327,6 +329,70 @@ def test_a_given_simulator_and_emulator_are_not_removed() -> None:
     assert not host.ran("xcrun", "simctl", "shutdown")
     assert not [p for p in host.procs if "-avd" in p.cmd]
     assert not host.ran("adb", "-s", "emulator-5554", "emu", "kill")
+
+
+# ---- the adb server and leftover device processes (FIX-no-adb-host) ---------------------------
+
+
+def _leftover_checks(host: FakeHost) -> list[list[str]]:
+    return [c for c in host.calls if len(c) > 1 and c[1] == str(mobile_e2e.DEVICE_LEFTOVERS)]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_an_android_run_ends_its_adb_server_and_checks_for_leftovers(fails: bool) -> None:
+    host = booting_host()
+    if fails:
+        host.answers.insert(0, ((str(mobile_e2e.REPO / "infra/compose/e2e.sh"),), 1, ""))
+    ports = iter(range(50001, 50100))
+    rc = mobile_e2e.run_outer(["android"], host, bind=lambda: next(ports))
+    assert rc == (1 if fails else 0)
+    emu_kill = next(i for i, c in enumerate(host.calls) if c[-2:] == ["emu", "kill"])
+    (kill_server,) = [i for i, c in enumerate(host.calls) if c == ["adb", "kill-server"]]
+    (check,) = _leftover_checks(host)
+    assert emu_kill < kill_server < host.calls.index(check)
+    assert check[2] == "--since"
+    assert float(check[3]) > 0
+    assert check[4:] == ["--root", str(mobile_e2e.REPO)]
+
+
+def test_an_adb_server_that_ran_before_the_run_is_left_running() -> None:
+    host = booting_host(free=lambda port: port != 5037)
+    ports = iter(range(50001, 50100))
+    assert mobile_e2e.run_outer(["android"], host, bind=lambda: next(ports)) == 0
+    assert not host.ran("adb", "kill-server")
+    assert _leftover_checks(host)
+
+
+def test_an_ios_run_does_not_touch_adb() -> None:
+    host = booting_host()
+    ports = iter(range(50001, 50100))
+    assert mobile_e2e.run_outer(["ios"], host, bind=lambda: next(ports)) == 0
+    assert not host.ran("adb")
+    assert _leftover_checks(host)
+
+
+def test_sigterm_still_ends_the_adb_server() -> None:
+    """The time limit of a run (SIGTERM) still runs the teardown."""
+    host = booting_host()
+
+    def stack(cmd: Sequence[str], env: dict[str, str] | None = None, log: Path | None = None):
+        if cmd and cmd[0].endswith("infra/compose/e2e.sh"):
+            os.kill(os.getpid(), signal.SIGTERM)
+        return FakeHost.run(host, cmd, env, log)
+
+    host.run = stack  # type: ignore[method-assign]
+    previous = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        mobile_e2e.install_signal_handlers()
+        ports = iter(range(50001, 50100))
+        with pytest.raises(SystemExit) as stop:
+            mobile_e2e.run_outer(["android"], host, bind=lambda: next(ports))
+    finally:
+        for s, handler in previous.items():
+            signal.signal(s, handler)
+    assert stop.value.code == 128 + signal.SIGTERM
+    assert host.ran("adb", "kill-server")
+    assert _leftover_checks(host)
 
 
 # ---- the inner part: relay and suite per platform -------------------------------------------

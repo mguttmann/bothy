@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import apps_platform
@@ -36,6 +39,10 @@ if calls <= int(os.environ.get("FAKE_LOAD_FAILURES", "0")):
     print('Failed to load "/w/x_test.dart": Failed to start Dart Development Service')
     print("0 tests passed, 1 failed.")
     sys.exit(1)
+if os.environ.get("FAKE_SIGTERM_PARENT"):
+    import signal
+    os.kill(os.getppid(), signal.SIGTERM)
+    time.sleep(5)
 sys.exit(int(os.environ.get("FAKE_EXIT_ON_" + sys.argv[-1].upper(), "0")))
 """
 
@@ -51,6 +58,34 @@ def fake_flutter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_LOG", str(log))
     return log
+
+
+@pytest.fixture(autouse=True)
+def leftover_checks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[float, Path]]:
+    """The leftover check of the teardown, recorded instead of reading the host's processes.
+
+    adb resolves only to the fake adb of a test (in tmp_path/bin), never to an adb of the host
+    on PATH or under ANDROID_HOME: its first command would start an adb server that outlives the
+    test, and `adb kill-server` would end one of the host (FIX-no-adb-host).
+    """
+    seen: list[tuple[float, Path]] = []
+    real_which = shutil.which
+
+    def which(name: str, mode: int = os.F_OK | os.X_OK, path: str | None = None) -> str | None:
+        found = real_which(name, mode, path)
+        if name == "adb" and found and Path(found).parent != tmp_path / "bin":
+            return None
+        return found
+
+    def find_adb(_env: object = None) -> str | None:
+        return which("adb")
+
+    monkeypatch.setattr(apps_platform.shutil, "which", which)
+    monkeypatch.setattr(apps_platform.device_leftovers, "find_adb", find_adb)
+    monkeypatch.setattr(
+        apps_platform, "check_leftovers", lambda since, root: seen.append((since, root))
+    )
+    return seen
 
 
 def _calls(log: Path) -> list[dict[str, object]]:
@@ -306,13 +341,80 @@ def test_android_runs_with_one_device(
     member = _android_member(root)
     # A device in another state (offline, unauthorized) is not a target.
     monkeypatch.setenv("FAKE_ADB_DEVICES", "emulator-5554,R58M1234:offline")
-    assert apps_platform.main(["--root", str(root), "--system", "macos"]) == 0
-    assert _calls(fake_adb) == [
-        {"args": ["test", "mac"], "cwd": str(member.resolve())},
-        {"args": ["test", "android"], "cwd": str(member.resolve())},
-    ]
+    assert apps_platform.main(["--root", str(root), "--system", "android"]) == 0
+    assert _calls(fake_adb) == [{"args": ["test", "android"], "cwd": str(member.resolve())}]
     out = capsys.readouterr().out
     assert "apps-platform packages/device_key android: 1 commands ok" in out
+
+
+@pytest.mark.parametrize("system", ["macos", "linux", None])
+def test_android_never_starts_adb_unless_requested(
+    tmp_path: Path,
+    fake_adb: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    system: str | None,
+) -> None:
+    """Without --system android no adb command runs: its first one starts an adb server that
+    outlives the run (FIX-no-adb-host), so a host run never asks adb, even with a device."""
+    root = tmp_path / "repo"
+    _android_member(root)
+    monkeypatch.setenv("FAKE_ADB_DEVICES", "emulator-5554")
+    monkeypatch.setattr(apps_platform.sys, "platform", "darwin")
+    argv = ["--root", str(root)] + (["--system", system] if system else [])
+    assert apps_platform.main(argv) == 0
+    assert _adb_calls(fake_adb) == []
+    assert {
+        "args": ["test", "android"],
+        "cwd": str((root / "packages/device_key").resolve()),
+    } not in (_calls(fake_adb))
+    out = capsys.readouterr().out
+    assert "SKIP apps-platform packages/device_key android: not requested (--system android)" in out
+
+
+@pytest.mark.parametrize(
+    ("devices", "code"), [("emulator-5554", 0), ("", 1), ("emulator-5554,emulator-5556", 1)]
+)
+def test_android_run_ends_the_adb_server(
+    tmp_path: Path,
+    fake_adb: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    leftover_checks: list[tuple[float, Path]],
+    devices: str,
+    code: int,
+) -> None:
+    """The adb server of an Android run ends with the run, also after a failure (FIX-no-adb-host),
+    and the teardown checks for leftover device processes of the run."""
+    root = tmp_path / "repo"
+    _android_member(root)
+    monkeypatch.setenv("FAKE_ADB_DEVICES", devices)
+    before = time.time()
+    assert apps_platform.main(["--root", str(root), "--system", "android"]) == code
+    assert _adb_calls(fake_adb)[-1] == "kill-server"
+    ((since, checked),) = leftover_checks
+    assert before - 1 <= since <= time.time()
+    assert checked == root
+
+
+def test_android_run_ends_the_adb_server_on_sigterm(
+    tmp_path: Path,
+    fake_adb: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    leftover_checks: list[tuple[float, Path]],
+) -> None:
+    """A run stopped by its time limit (SIGTERM) still ends its adb server."""
+    root = tmp_path / "repo"
+    _member(root, "packages/device_key", {"android": [["flutter", "test", "term"]]})
+    monkeypatch.setenv("FAKE_ADB_DEVICES", "emulator-5554")
+    # The fake flutter of this command sends SIGTERM to the runner (this test process).
+    monkeypatch.setenv("FAKE_SIGTERM_PARENT", "1")
+    before = signal.getsignal(signal.SIGTERM)
+    with pytest.raises(SystemExit) as stop:
+        apps_platform.main(["--root", str(root), "--system", "android"])
+    assert stop.value.code == 128 + signal.SIGTERM
+    assert _adb_calls(fake_adb)[-1] == "kill-server"
+    assert len(leftover_checks) == 1
+    assert signal.getsignal(signal.SIGTERM) == before
 
 
 def test_android_job_fails_without_device(
@@ -332,11 +434,15 @@ def test_android_job_fails_without_device(
 def test_android_skips_without_device_on_a_host(
     tmp_path: Path, fake_adb: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A local run for the host (no --system android) still skips the Android commands."""
+    """A local run for the host (no --system android) skips the Android commands unasked."""
     root = tmp_path / "repo"
     _android_member(root)
     assert apps_platform.main(["--root", str(root), "--system", "linux"]) == 0
-    assert "SKIP apps-platform packages/device_key android: no device" in capsys.readouterr().out
+    assert (
+        "SKIP apps-platform packages/device_key android: not requested (--system android)"
+        in capsys.readouterr().out
+    )
+    assert _adb_calls(fake_adb) == []
 
 
 @pytest.mark.parametrize("tests", [None, {"macos": [["flutter", "test", "mac"]]}])
@@ -366,6 +472,25 @@ def test_android_job_fails_without_device_in_ci(
     assert "packages/device_key android: no device" in capsys.readouterr().err
 
 
+def test_the_tests_never_end_an_adb_server_of_the_host(
+    tmp_path: Path, fake_flutter: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An adb of the host (on PATH or under ANDROID_HOME) is never called by these tests."""
+    sdk = tmp_path / "host-sdk"
+    (sdk / "platform-tools").mkdir(parents=True)
+    log = tmp_path / "host-adb.log"
+    adb = sdk / "platform-tools" / "adb"
+    adb.write_text(f'#!/bin/sh\necho "$*" >> {log}\n', encoding="utf-8")
+    adb.chmod(0o755)
+    monkeypatch.setenv("ANDROID_HOME", str(sdk))
+    monkeypatch.setenv("PATH", f"{os.environ['PATH']}{os.pathsep}{sdk / 'platform-tools'}")
+    root = tmp_path / "repo"
+    _android_member(root)
+    monkeypatch.setenv("FAKE_LOAD_FAILURES", "1")
+    apps_platform.main(["--root", str(root), "--system", "android"])
+    assert not log.exists(), log.read_text(encoding="utf-8")
+
+
 def test_android_skips_without_adb(
     tmp_path: Path,
     fake_flutter: Path,
@@ -374,9 +499,11 @@ def test_android_skips_without_adb(
 ) -> None:
     root = tmp_path / "repo"
     _android_member(root)
-    monkeypatch.setattr(apps_platform.shutil, "which", lambda name: None if name == "adb" else name)
-    assert apps_platform.main(["--root", str(root), "--system", "linux"]) == 0
-    assert "SKIP apps-platform packages/device_key android: no device" in capsys.readouterr().out
+    monkeypatch.setattr(
+        apps_platform.shutil, "which", lambda name, **_: None if name == "adb" else name
+    )
+    assert apps_platform.main(["--root", str(root), "--system", "android"]) == 1
+    assert "apps-platform packages/device_key android: no device" in capsys.readouterr().err
 
 
 def test_android_fails_with_two_devices(
@@ -814,7 +941,8 @@ def test_android_restarts_adb_and_waits_for_the_boot_before_each_attempt(
     # First attempt: the boot is reported at the third question; second attempt: at once.
     clear = "logcat -b all -c"
     dump = f"logcat -d -b main,system,crash -t {apps_platform.ANDROID_LOG_LINES} *:I"
-    assert calls == [*ready, boot, boot, boot, clear, dump, *ready, boot, clear]
+    # The run ends with its adb server (FIX-no-adb-host).
+    assert calls == [*ready, boot, boot, boot, clear, dump, *ready, boot, clear, "kill-server"]
     assert "apps-platform apps/client android: 1 commands ok" in capsys.readouterr().out
 
 
@@ -895,7 +1023,7 @@ def test_android_prints_the_device_log_of_a_failed_attempt(
     dump = f"logcat -d -b main,system,crash -t {apps_platform.ANDROID_LOG_LINES} *:I"
     ready = ["kill-server", "start-server"]
     # The failed first attempt prints its log; the passing second one does not.
-    assert calls == [*ready, clear, dump, *ready, clear]
+    assert calls == [*ready, clear, dump, *ready, clear, "kill-server"]
     out = capsys.readouterr().out
     assert out.count("F libc    : Fatal signal 6 (SIGABRT)") == 1
     assert "apps-platform apps/client android: device log of the failed attempt" in out
