@@ -42,8 +42,17 @@ if (-not $Helper -or -not $StartScript) { throw 'helper-start-task: -Helper and 
 
 try { $folder = $service.GetFolder($folderName) } catch { $folder = $root.CreateFolder($folderName, $null) }
 
-$sid = (New-Object System.Security.Principal.NTAccount('NT SERVICE', 'bothy-host')).Translate(
-    [System.Security.Principal.SecurityIdentifier]).Value
+# The SID of NT SERVICE\bothy-host, derived from the service name as Windows does (S-1-5-80 and the
+# SHA-1 of the upper-case name in UTF-16LE as five little-endian numbers), so it does not depend on
+# the service existing yet: a lookup of the name fails before InstallServices, which a first install
+# and a major upgrade reach only after this action.
+function Get-ServiceSid([string]$Name) {
+    $sha = [System.Security.Cryptography.SHA1]::Create()
+    $hash = $sha.ComputeHash([System.Text.Encoding]::Unicode.GetBytes($Name.ToUpperInvariant()))
+    $parts = for ($i = 0; $i -lt 20; $i += 4) { [BitConverter]::ToUInt32($hash, $i) }
+    'S-1-5-80-' + ($parts -join '-')
+}
+$sid = Get-ServiceSid 'bothy-host'
 # FA full access; GRGX read and execute (the right to run the task).
 $sddl = "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$sid)"
 

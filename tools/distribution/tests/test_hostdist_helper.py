@@ -872,5 +872,7 @@ def test_the_msi_registers_the_restart_task_of_the_host_service() -> None:
     assert f"WindowsHelperStartTask = `{task.group(1)}\\{task.group(2)}`" in host
     # The service account may read and run the task, nothing more; the system account runs it.
     assert "(A;;GRGX;;;$sid)" in script
-    assert "NTAccount('NT SERVICE', 'bothy-host')" in script
+    # Derived from the name, not looked up: before InstallServices the service does not exist yet.
+    assert "Get-ServiceSid 'bothy-host'" in script
+    assert "NTAccount" not in script
     assert "'S-1-5-18'" in script
