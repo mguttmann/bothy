@@ -16,7 +16,8 @@ Probes:
    it, and the image lands in the transcript ``<config>/projects/<folder>/<session>.jsonl`` and as
    a file under ``<config>/projects/<folder>/<session>/tool-results/``. After
    `remove_session_files` no file under the CLI's folders holds the image. The tool reaches the
-   model with its first request, not behind the tool search (``alwaysLoad``), and at the end of
+   model with its first request, not behind the tool search (``alwaysLoad``; in print mode only,
+   a background session still defers it, D-CU-speed-3-1), and at the end of
    the turn the server gets the end of stdin or SIGTERM and the time to close its session
    (decisions.d/CU-speed-3.md).
 2. Background mode (the CI job of ``make runner-real-cli``, ``ci_cli.py``): the same in a
@@ -155,6 +156,18 @@ def _check_loaded(script: _Script) -> None:
     assert tools[TOOL].get("defer_loading") is not True, tools[TOOL]
 
 
+def _check_deferred(script: _Script) -> None:
+    """A background session offers the tool behind the tool search despite ``alwaysLoad``.
+
+    Measured with CLI 2.1.332 and 2.1.337: a background session connects the server after its
+    first request and adds the tool as deferred (D-CU-speed-3-1). When this fails, the CLI honours
+    ``alwaysLoad`` in a background session: check with `_check_loaded` and update the ruling.
+    """
+    first = next(b for b in script.bodies if PROBE_WORD in json.dumps(b.get("messages")))
+    tools = {t.get("name") for t in first.get("tools") or [] if isinstance(t, Mapping)}
+    assert TOOL not in tools, sorted(tools)
+
+
 def _check_end(paths: ComputerPaths) -> None:
     """The server learns of the turn's end and may finish its work (D-CU-speed-3-3)."""
     end = paths.request_dir / image_mcp.END_FILE
@@ -269,7 +282,7 @@ def test_background_session_starts_the_server_and_its_files_go_after_stop_and_rm
             assert script.results, "the tool result never reached the API"
             _check_env(paths)
             _check_layout(place.config, entry.session_id)
-            _check_loaded(script)
+            _check_deferred(script)
             assert await place.stop(out.short_id)
             # The end of a background session (``claude stop``) gives the server the same
             # notice and time as the end of a print turn (D-CU-speed-3-3).

@@ -751,8 +751,9 @@ starts a `stdio` server from `--mcp-config` in a background session is a probe o
 
 The per-turn file `<runner.state_dir>/turns/<run_id>.computer.mcp.json` (mode `0600`, removed when
 the turn ends and swept at start) names one server `bothy_computer` with `type` `stdio`, the
-absolute path of `runner.computer_mcp_bin`, no arguments, `alwaysLoad` `true` (the CLI offers the
-tools from the first round instead of behind its tool search), and in `env` exactly
+absolute path of `runner.computer_mcp_bin`, no arguments, `alwaysLoad` `true` (in print mode the CLI offers the
+tools from the first round instead of behind its tool search; a background session still defers
+them, D-CU-speed-3-1), and in `env` exactly
 `BOTHY_COMPUTER_DIR` (the request folder of 10.2), `BOTHY_COMPUTER_NONCE` (the run's nonce),
 `BOTHY_COMPUTER_TIMEOUT_MS` (`runner.computer_request_timeout` in milliseconds),
 `BOTHY_COMPUTER_PINS` (the absolute path of the pin file of 10.4) and `BOTHY_COMPUTER_SERVER` (the

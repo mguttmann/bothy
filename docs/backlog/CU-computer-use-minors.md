@@ -302,3 +302,7 @@ Collected minors without a reproduced harm; the next run in this area reads and 
   reports `computer.ended`; the relay can end the session `connection_lost` first and the server then
   drops the later `done` with its counts and apps. The close at the end of a turn uses the same path
   as `bothy_computer_done`; reconcile a late host report or order the close after the report.
+- (11.12., CI of PR #1885) In background mode (the operator's `runner.launch_mode`) `alwaysLoad`
+  has no effect with CLI 2.1.332 and 2.1.337: the session connects `bothy_computer` after its first
+  request and defers the tool, so the `ToolSearch` round of D-CU-speed-3-1 stays there. Look for a
+  lever (a later CLI, a setting of the background session) and switch the probe to `_check_loaded`.

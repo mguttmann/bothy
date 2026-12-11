@@ -249,8 +249,9 @@ def mcp_document(  # noqa: PLR0913 - the five values of 10.1 and the optional CA
     Returns:
         ``{"mcpServers": {"bothy_computer": {...}}}`` with ``type`` ``stdio``, no arguments, the
         five variables of `ENV_NAMES`, `CA_FILE_ENV` when ``ca_file`` is given, `TIMING_LOG_ENV`
-        when ``timing_log`` is given, and ``alwaysLoad``: the CLI offers the tools from the first
-        round instead of behind its tool search (D-CU-speed-3-1).
+        when ``timing_log`` is given, and ``alwaysLoad``: in print mode the CLI offers the tools
+        from the first round instead of behind its tool search; a background session still
+        defers them (D-CU-speed-3-1).
     """
     env = computer.server_env(
         paths.request_dir, nonce, timeout, paths.pin_file, server_url, ca_file=ca_file
