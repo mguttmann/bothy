@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -96,7 +97,8 @@ func TestRunWritesTheTimingLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(logPath); err != nil || info.Mode().Perm() != 0o600 {
+	// The mode bits apply to Unix; on Windows the file inherits the ACL of its folder.
+	if info, err := os.Stat(logPath); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("mode %v: %v", info.Mode(), err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")

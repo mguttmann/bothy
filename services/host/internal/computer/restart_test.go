@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/OWNER/bothy/services/host/internal/clock/clocktest"
+	"github.com/OWNER/bothy/services/host/internal/platform/testkit"
 )
 
 // restartRig drives a Restarter with a fake clock; the helper connects only when told.
@@ -65,7 +66,7 @@ func (g *restartRig) log() string {
 // waitTimer waits until the restarter waits on a timer.
 func (g *restartRig) waitTimer() {
 	g.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := testkit.Deadline()
 	for g.clk.Pending() == 0 {
 		if time.Now().After(deadline) {
 			g.t.Fatal("the restarter does not wait")
@@ -77,7 +78,7 @@ func (g *restartRig) waitTimer() {
 // waitIdle waits until the attempts ended.
 func (g *restartRig) waitIdle() {
 	g.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := testkit.Deadline()
 	for {
 		g.r.mu.Lock()
 		running := g.r.running
@@ -95,7 +96,7 @@ func (g *restartRig) waitIdle() {
 // waitStarts waits until n starts ran.
 func (g *restartRig) waitStarts(n int32) {
 	g.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := testkit.Deadline()
 	for g.starts.Load() < n {
 		if time.Now().After(deadline) {
 			g.t.Fatalf("starts = %d, want %d", g.starts.Load(), n)
