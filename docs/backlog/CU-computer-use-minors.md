@@ -267,3 +267,21 @@ Collected minors without a reproduced harm; the next run in this area reads and 
 - (11.12., same red team, not reproduced) A `wait` with `until_change` ends 300 ms after the first
   change; a large change of the old page after the first look (a suggestion menu that closes
   slowly) could count as that change while the new page still loads. Watch the timing file.
+- (11.12., review and red team of 59e492e4a, FIX-CU-HELPER-CRASH) `Restarter`: a loss of the
+  helper between `Connected()` and the end of the loop (`running` still set) is dropped; the
+  helper then waits for the next login. Only a helper that ends right after connecting hits it.
+- (11.12., same) `computer_helper_restart` `result=ok` means `schtasks` accepted the run, not that
+  the helper started; the next `computer_helper_connected` shows that. Spec 27 9.2 and the
+  changelog could say so.
+- (11.12., same) A logoff counts as a loss: the attempts after it find nobody at the console and
+  use up the hour's cap (decided in FIX-CU-HELPER-CRASH/2).
+- (11.12., same) `bothy-host.wxs` has no rollback action for `RegisterHelperStartTask`: an
+  aborted install leaves the task (overwritten at the next install), an aborted uninstall loses it.
+- (11.12., same) The wiring EventGone to `Restarter` and `startHelperTask` in
+  `cmd/bothy-host/computer.go` has no test of its own, only the live check on the owner's Windows
+  computer.
+- (11.12., same) Spec 27 9.3 (install, places) does not name the scheduled task
+  `\bothy-host\computer-helper-start`; `docs/security/threat-model.md` does not name the new path
+  (the service account may run one fixed task as the system account).
+- (11.12., same) No CI step installs the MSI with `ADDLOCAL=ComputerHelper` on a machine without
+  bothy-host (first install); `host-platform.yml` installs without the feature first.
