@@ -151,6 +151,7 @@ from claude_code_runner.causes import (
 from claude_code_runner.commandline import HostedArgs, SessionChoice, build_argv, reported_model
 from claude_code_runner.computer import (
     ComputerPaths,
+    ComputerRequest,
     RequestFolder,
     mark_left,
     mcp_document,
@@ -314,6 +315,10 @@ def _stored_baseline(raw: object) -> dict[str, Any] | None:
     if not isinstance(ref, str) or not isinstance(currency, str):
         return None
     return {"ref": ref, "micros": micros, "currency": currency}
+
+
+_LIST_WAIT = 2.0
+"""Seconds the start of a run waits at most for the list of desktops (D-CU-speed-3-2)."""
 
 
 def _log(event: str, **ids: object) -> None:
@@ -681,6 +686,8 @@ class RunTurn:
         self.computer: RequestFolder | None = None
         """The run's request folder while it is served; ``None`` without the tool."""
         self._computer_task: asyncio.Task[None] | None = None
+        # The desktops listed at the start of the run for the prompt (D-CU-speed-3-2).
+        self._computer_desktops: list[dict[str, Any]] | None = None
         self._last_bg: BgSession | None = None
         """The run's latest background session, which the end of a computer run removes."""
 
@@ -701,6 +708,7 @@ class RunTurn:
         await self._open_turn()
         try:
             self._computer_start(adopt=False)
+            await self._computer_list()
             await self._drive(_Attempt(resume=self.session.resume), precheck=False)
         except asyncio.CancelledError:
             await self._on_cancelled()
@@ -968,6 +976,9 @@ class RunTurn:
                 self.cfg.computer_request_timeout,
                 self.cfg.server_url,
                 ca_file=runner_ca_file(os.environ),
+                timing_log=self._paths().stream.with_name(
+                    f"{self.handle.run_id}.computer-timing.jsonl"
+                ),
             )
             write_turn_file(paths, document)
         else:
@@ -977,6 +988,34 @@ class RunTurn:
             paths, nonce, call, poll=self.cfg.poll_interval, ids=self.ids, mark=self._computer_mark
         )
         self._computer_task = asyncio.ensure_future(self.computer.serve())
+
+    async def _computer_list(self) -> None:
+        """List the owner's desktops once for the prompt (D-CU-speed-3-2).
+
+        With the list in the section ``## Computer use`` the model opens a session in its first
+        round. Only a run a person triggered asks (a run of another agent or a system message has
+        no owner to ask for); a refusal, a failure or no answer within ``_LIST_WAIT`` leaves the
+        list out, and the model calls ``list_desktops`` as before.
+        """
+        if self.computer is None or self.state.context is None:
+            return
+        if not is_owner_trigger(self.state.context.trigger_message):
+            return
+        call = server_call(self.handle.client, self.handle.bound)
+        wait = min(_LIST_WAIT, self.cfg.computer_request_timeout)
+        try:
+            answer = await asyncio.wait_for(call(ComputerRequest("start", "list")), wait)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _log("computer_desktops_not_listed", **self.ids)
+            return
+        result = answer.get("result") if answer.get("ok") is True else None
+        items = result.get("items") if isinstance(result, dict) else None
+        if isinstance(items, list):
+            self._computer_desktops = [i for i in items if isinstance(i, dict)]
+        else:
+            _log("computer_desktops_not_listed", **self.ids)
 
     def _computer_mark(self) -> dict[str, str]:
         """What the mark of an open names: the session whose files hold the screenshots."""
@@ -1281,6 +1320,7 @@ class RunTurn:
                 channel_prompt=self.state.channel_prompt,
                 computer_use=self.computer is not None,
                 owner_trust=self.cfg.owner_trust,
+                computer_desktops=self._computer_desktops,
             )
         if attempt.hint:
             path = paths.system_prompt.with_name(f"{self.handle.run_id}.retry-prompt.md")
@@ -1301,6 +1341,7 @@ class RunTurn:
             background=True,
             computer_use=self.computer is not None,
             owner_trust=self.cfg.owner_trust,
+            computer_desktops=self._computer_desktops,
         )
         if attempt.hint:
             text = text.rstrip() + "\n\n## Retry\n\n" + RETRY_HINT + "\n"

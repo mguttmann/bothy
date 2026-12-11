@@ -63,6 +63,9 @@ type csession struct {
 	// carries the members screen and screens (feature screens, decisions.d/FIX-CU-MONITOR.md).
 	// Only the action worker reads and writes it.
 	screensOn bool
+	// lastGrid is the cell grid of the last screenshot sent to bothy-computer-mcp, the image
+	// before the next adaptive wait (quiet.go); only the action worker reads and writes it.
+	lastGrid *lumaGrid
 
 	mu          sync.Mutex
 	state       string

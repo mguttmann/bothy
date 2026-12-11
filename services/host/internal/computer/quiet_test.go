@@ -312,3 +312,90 @@ func TestQuietValuesOfTheSpec(t *testing.T) {
 		t.Errorf("cell %d, delta %d, share %d per mille; the spec says 8, 16, 2", quietCell, quietCellDelta, quietShare)
 	}
 }
+
+// TestQuietWaitAgainstTheImageBefore: the first look is also compared with the session's last
+// image before the action (decisions.d/CU-speed-3.md). A screen that already changed before the
+// first look ends quietFor after it instead of after the idle time; a screen that still changes
+// waits until it is quiet; an unchanged screen keeps the idle time.
+func TestQuietWaitAgainstTheImageBefore(t *testing.T) {
+	still, moved := testScreen(t, 100, false), testScreen(t, 700, false)
+	third := testScreenBlock(t, 400, true)
+	cases := []struct {
+		name     string
+		before   []byte
+		screenAt func(time.Duration) []byte
+		from, to time.Duration
+	}{
+		{name: "ready before the first look ends quietFor after it", before: still,
+			screenAt: func(time.Duration) []byte { return moved },
+			from:     quietFloor + quietFor, to: quietFloor + quietFor + 150*time.Millisecond},
+		{name: "a screen that still changes waits until it is quiet", before: still,
+			screenAt: func(d time.Duration) []byte {
+				if d < 250*time.Millisecond {
+					return moved
+				}
+				return third
+			}, from: 250*time.Millisecond + quietFor, to: 250*time.Millisecond + quietFor + 200*time.Millisecond},
+		{name: "an unchanged screen keeps the idle time", before: still,
+			screenAt: func(time.Duration) []byte { return still },
+			from:     quietIdleWait, to: quietIdleWait + 200*time.Millisecond},
+		{name: "without an image before the idle time stays", before: nil,
+			screenAt: func(time.Duration) []byte { return moved },
+			from:     quietIdleWait, to: quietIdleWait + 200*time.Millisecond},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := newVclock(t, 30*time.Millisecond, c.screenAt)
+			w := v.waiter()
+			if c.before != nil {
+				g := gridOf(t, c.before)
+				w.before = &g
+			}
+			o, end := w.run(5*time.Second, quietIdleWait)
+			if end != quietStable || len(o.img) == 0 || o.grid == nil {
+				t.Fatalf("end %d with %d image bytes, grid %v", end, len(o.img), o.grid != nil)
+			}
+			if got := v.elapsed(); got < c.from || got > c.to {
+				t.Errorf("took %v, want %v to %v", got, c.from, c.to)
+			}
+			if o.grid.differs(gridOf(t, o.img)) {
+				t.Error("the grid of the outcome is not that of its image")
+			}
+		})
+	}
+}
+
+// TestQuietInSessionAfterAChange: after a screenshot, a wait whose screen differs from that
+// screenshot at the first look ends quietFor later, far before the idle time.
+func TestQuietInSessionAfterAChange(t *testing.T) {
+	r := newRig(t)
+	fh := r.connect(hello())
+	still, moved := testScreen(t, 100, false), testScreen(t, 700, false)
+	fh.set(func(f *fakeHelper) { f.img, f.imgW, f.imgH = still, 1280, 832 })
+	r.waitState(func(s HelperState) bool { return s.Connected })
+	r.m.Open(context.Background(), openOp(sidA), r.n)
+	d, ok := r.handshake(sidA, nil)
+	if !ok {
+		t.Fatalf("handshake refused: %v", r.n.endedOf(sidA))
+	}
+	if st := d.state(); st.State != frame.StateActive {
+		t.Fatalf("first cu_state %+v", st)
+	}
+	if res, img, _ := d.send(actScreenshot, `{}`, false); res.Code != CodeOK || !bytes.Equal(img, still) {
+		t.Fatalf("screenshot %+v", res)
+	}
+	fh.set(func(f *fakeHelper) { f.img = moved })
+	start := time.Now()
+	res, img, _ := d.send(actWait, `{"duration_ms":5000}`, false)
+	took := time.Since(start)
+	if res.Code != CodeOK || !bytes.Equal(img, moved) || took < quietFloor+quietFor || took >= quietIdleWait {
+		t.Errorf("wait after a change: %+v with %d image bytes after %v", res, len(img), took)
+	}
+	// The image of that wait is the one before the next: an unchanged screen keeps the idle time.
+	start = time.Now()
+	if res, _, _ := d.send(actWait, `{"duration_ms":5000}`, false); res.Code != CodeOK || time.Since(start) < quietIdleWait {
+		t.Errorf("wait on an unchanged screen: %+v after %v", res, time.Since(start))
+	}
+	d.sendFrame(frame.Close())
+	r.n.waitEnded(t, sidA)
+}

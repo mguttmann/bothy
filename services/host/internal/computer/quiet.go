@@ -115,19 +115,23 @@ type quietWaiter struct {
 	look func() (outcome, bool)
 	// cost is the expected duration of one look; no look starts that would end after the limit.
 	cost func() time.Duration
+	// before is the grid of the session's last image before the action, nil when there is none:
+	// a first look that differs from it counts as a change (decisions.d/CU-speed-3.md).
+	before *lumaGrid
 }
 
 // run waits at most limit. It looks at the screen every quietEvery from quietFloor on and ends
 // quietStable when the screen stayed unchanged for quietFor after a change, or for idle since the
-// start when nothing changed at all; the outcome is then the last look. A failed look stops the
-// looking, and the wait runs to its limit as before.
+// start when nothing changed at all; the outcome is then the last look with its grid. A first
+// look that differs from before is a change already. A failed look stops the looking, and the
+// wait runs to its limit as before.
 func (w quietWaiter) run(limit, idle time.Duration) (outcome, quietEnd) {
 	start := w.now()
 	deadline := start.Add(limit)
 	if !w.sleep(min(quietFloor, limit)) {
 		return outcome{}, quietGone
 	}
-	q := quietState{seed: maphash.MakeSeed(), start: start, idle: idle}
+	q := quietState{seed: maphash.MakeSeed(), start: start, idle: idle, before: w.before}
 	for {
 		t := w.now()
 		if !t.Before(deadline) || t.Add(w.cost()).After(deadline) {
@@ -139,7 +143,10 @@ func (w quietWaiter) run(limit, idle time.Duration) (outcome, quietEnd) {
 			return outcome{}, w.rest(deadline)
 		case stable, !w.now().Before(deadline):
 			// A look that ended at or after the limit is the newest image; it is the result
-			// instead of one more capture.
+			// instead of one more capture. Its grid is the reference: equal to it, or it
+			// became the reference when it differed.
+			ref := q.ref
+			o.grid = &ref
 			return o, quietStable
 		}
 		clear(o.img)
@@ -175,9 +182,11 @@ type quietState struct {
 	start         time.Time
 	idle          time.Duration
 	seen, changed bool
-	ref           lumaGrid
-	refSum        uint64
-	refAt         time.Time
+	// before is the grid of the image before the action (quietWaiter.before).
+	before *lumaGrid
+	ref    lumaGrid
+	refSum uint64
+	refAt  time.Time
 }
 
 // see takes the look img that started at t and reports whether the screen is quiet now; false
@@ -194,6 +203,9 @@ func (q *quietState) see(t time.Time, img []byte) (stable, ok bool) {
 		return false, false
 	case !q.seen:
 		q.seen, q.ref, q.refSum, q.refAt = true, g, sum, t
+		// The screen changed between the image before and the first look: it ends quietFor
+		// after this look when it stays so, not after the idle time.
+		q.changed = q.before != nil && g.differs(*q.before)
 		return false, true
 	case g.differs(q.ref):
 		q.changed, q.ref, q.refSum, q.refAt = true, g, sum, t
@@ -227,7 +239,8 @@ func (s *csession) quiet(limit, idle time.Duration) (outcome, quietEnd) {
 			o := s.capture(nil, -1, nil)
 			return o, o.code == CodeOK
 		},
-		cost: func() time.Duration { return time.Duration(s.captureCost.Load()) },
+		cost:   func() time.Duration { return time.Duration(s.captureCost.Load()) },
+		before: s.lastGrid,
 	}
 	return w.run(limit, idle)
 }

@@ -174,6 +174,7 @@ type outcome struct {
 	cursor  *frame.Point
 	view    *frame.ScreenView // the monitor of the image or overview, from a helper that reports it
 	screens *frame.Screens    // the overview of screens
+	grid    *lumaGrid         // the cell grid of a screenshot an adaptive wait already decoded
 }
 
 // act runs one action and sends its result (27 6.4); the helper is asked only after every check
@@ -194,12 +195,28 @@ func (s *csession) act(a frame.Action) {
 		clear(o.img)
 		return
 	}
+	s.keepGrid(o)
 	r := frame.Result{Seq: a.Seq, Code: o.code, Width: o.width, Height: o.height, ScaleID: o.scaleID, App: s.frontApp(), Cursor: o.cursor}
 	if s.screensOn && o.code == CodeOK {
 		// Only a device that sent screens knows these members; an older one would refuse them.
 		r.Screen, r.Screens = o.view, o.screens
 	}
 	s.sendResult(r, o.img, o.format)
+}
+
+// keepGrid remembers the cell grid of a screenshot the result carries, the image before the next
+// adaptive wait (decisions.d/CU-speed-3.md); a zoom or a result without an image keeps the last.
+func (s *csession) keepGrid(o outcome) {
+	if o.code != CodeOK || o.format != formatJPEG || len(o.img) == 0 {
+		return
+	}
+	if o.grid != nil {
+		s.lastGrid = o.grid
+		return
+	}
+	if g, ok := lumaOf(o.img); ok {
+		s.lastGrid = &g
+	}
 }
 
 // run1 executes a and returns its outcome; quick drops the image of an input action and of wait

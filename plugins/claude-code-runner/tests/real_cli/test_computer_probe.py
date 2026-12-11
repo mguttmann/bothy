@@ -15,7 +15,10 @@ Probes:
    the five variables of 27 10.1, the model's call of ``mcp__bothy_computer__screenshot`` reaches
    it, and the image lands in the transcript ``<config>/projects/<folder>/<session>.jsonl`` and as
    a file under ``<config>/projects/<folder>/<session>/tool-results/``. After
-   `remove_session_files` no file under the CLI's folders holds the image.
+   `remove_session_files` no file under the CLI's folders holds the image. The tool reaches the
+   model with its first request, not behind the tool search (``alwaysLoad``), and at the end of
+   the turn the server gets the end of stdin or SIGTERM and the time to close its session
+   (decisions.d/CU-speed-3.md).
 2. Background mode (the CI job of ``make runner-real-cli``, ``ci_cli.py``): the same in a
    background session under ``host`` launched with the runner's argument list; after
    ``claude stop`` and ``claude rm`` and `remove_session_files` no file holds the image.
@@ -32,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
@@ -143,6 +147,27 @@ def _check_env(paths: ComputerPaths) -> None:
     assert received["BOTHY_COMPUTER_SERVER"] == SERVER
 
 
+def _check_loaded(script: _Script) -> None:
+    """The first request of the conversation offers the tool, not deferred (D-CU-speed-3-1)."""
+    first = next(b for b in script.bodies if PROBE_WORD in json.dumps(b.get("messages")))
+    tools = {t.get("name"): t for t in first.get("tools") or [] if isinstance(t, Mapping)}
+    assert TOOL in tools, sorted(tools)
+    assert tools[TOOL].get("defer_loading") is not True, tools[TOOL]
+
+
+def _check_end(paths: ComputerPaths) -> None:
+    """The server learns of the turn's end and may finish its work (D-CU-speed-3-3)."""
+    end = paths.request_dir / image_mcp.END_FILE
+    deadline = time.monotonic() + 3 * image_mcp.END_WORK + 2
+    while time.monotonic() < deadline and '"exit"' not in (end.read_text() if end.exists() else ""):
+        time.sleep(0.05)
+    events = [json.loads(x) for x in (end.read_text() if end.exists() else "").splitlines() if x]
+    names = [e["event"] for e in events]
+    assert names, "the server never learned of the end"
+    assert names[0] in ("eof", "sigint", "sigterm"), events
+    assert names[-1] == "exit", f"the CLI killed the server before it closed: {names}"
+
+
 def _check_layout(config: Path, session: str) -> None:
     """The layout of 27 16: the transcript and the session folder hold the image, nothing else
     of the configuration folder does."""
@@ -199,6 +224,8 @@ def test_print_mode_starts_the_server_and_its_files_go_with_the_session() -> Non
             assert script.results, "the tool result never reached the API"
             assert "image" in json.dumps(script.results)
             _check_env(paths)
+            _check_loaded(script)
+            _check_end(paths)
             config = root / "config"
             _check_layout(config, session)
             assert remove_session_files(config, session)

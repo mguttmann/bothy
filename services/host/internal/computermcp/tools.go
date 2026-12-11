@@ -336,7 +336,7 @@ func toolDefs() []toolDef {
 			Description: "Run a list of actions in order, each an object with action and its arguments. Put every step up to the next decision that needs a look at the screen into one batch, with the wait that follows it as the last item: for example key cmd+l, type the address, key Return, wait 1500; or a whole form: click the first field, type, key Tab, type, key Return, wait 1500. The last wait ends as soon as the screen is quiet; a wait before the last item waits its full time (for a program that starts: key to open it, wait 3000, then the steps in it). Only the last item waits for the screen to settle and returns the one image; the items before it run back to back without images. The first failure stops the batch.",
 			InputSchema: schema(map[string]any{"actions": map[string]any{keyType: typeArray, keyMinItems: 1,
 				keyItems: map[string]any{keyType: "object", "properties": item, "required": []string{argAction}, "additionalProperties": false}}}, "actions")},
-		toolDef{Name: toolDone, Title: "End the computer session", Description: "End the computer session of this run.", InputSchema: schema(nil)},
+		toolDef{Name: toolDone, Title: "End the computer session", Description: "End the computer session of this run now, to free the desktop before the turn ends. Not needed at the end: the session ends by itself with the turn.", InputSchema: schema(nil)},
 	)
 	return defs
 }

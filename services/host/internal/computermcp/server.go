@@ -559,10 +559,23 @@ func render(name string, r result, lines []string) callResult {
 	return out
 }
 
-// closeSession ends the reader and the connection of a live session without close; the server
-// sees the end of the connection (27 8.3 connection_lost).
-func (s *Server) closeSession() {
-	if s.sess != nil {
-		s.sess.close()
+// turnEndWait bounds the close of a live session when the server ends. At the end of a turn the
+// CLI sends SIGINT, SIGTERM 100 ms later and SIGKILL 500 ms after the SIGINT (2.1.337, read in
+// its code and measured by tests/real_cli/test_computer_probe.py of the runner), so the close
+// must be through before that.
+const turnEndWait = 400 * time.Millisecond
+
+// endAtTurnEnd ends a live session with close when the server ends (decisions.d/CU-speed-3.md),
+// at most turnEndWait (or the runner timeout when shorter), on a context that outlives ctx, which
+// a signal ends; then the reader and the connection close in any case.
+func (s *Server) endAtTurnEnd(ctx context.Context) {
+	if s.sess == nil {
+		return
 	}
+	if s.sess.ended == nil {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(turnEndWait, s.cfg.Timeout))
+		s.sess.done(dctx)
+		cancel()
+	}
+	s.sess.close()
 }

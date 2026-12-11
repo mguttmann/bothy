@@ -317,7 +317,10 @@ changed when more than 2 per mille of the cells change their mean by more than 1
 blinking caret, a small spinner or a ticking clock does not count. The wait ends when the screen stayed
 unchanged for 300 ms after a change, or, when nothing changed at all, 1.5 s after the start of a
 `wait` and 400 ms after the start of a settle; the image of the result is then the last of these
-screenshots. It ends at its limit (`duration_ms` or `computer.settle`), so a video, a game or
+screenshots. The first screenshot is also compared with the last image the session returned before
+the action (a `batch` item before the last returns none, so that is the image before the batch); when
+it differs, the screen counts as changed, and the wait ends 300 ms later unless it changes on
+([decisions.d/CU-speed-3.md](../decisions.d/CU-speed-3.md)). It ends at its limit (`duration_ms` or `computer.settle`), so a video, a game or
 another screen that never settles waits as long as a fixed wait would. No screenshot starts that
 would end after the limit by the duration of the previous one; one that still ends at or after
 the limit is the image of the result, without one more capture; a failed one stops the comparison
@@ -373,7 +376,7 @@ retrieved 2026-11-26 [unverified in detail]) where it has the action.
 | `open_session` | `desktop` (name or host ID; the description asks for the host ID of `list_desktops`); opens the session of this run (5.1) and returns the overview of `screens` (at a host with the feature) and its first screenshot; while paused, or when that screenshot fails, only the text with the reason |
 | `screens`, `screenshot`, `zoom`, `left_click`, `right_click`, `middle_click`, `double_click`, `triple_click`, `mouse_move`, `cursor_position`, `scroll`, `type`, `key`, `wait` | the actions of 6.4 with the same arguments |
 | `batch` | a list of actions run in order; the first failure stops it, every later item answers "Not executed: an earlier computer action in this turn failed."; every item before the last goes with `quick` (6.4), so only the last waits for the screen to settle (at most `computer.settle`) and returns the image; the result carries the last image any item returned (none when no item returned one, for example after a failed item) |
-| `done` | ends the session (`close`) |
+| `done` | ends the session (`close`); not needed at the end of a turn: when C1 ends (stdin closes or a signal) it ends a live session with `close` as well, at most 400 ms, so the session closes with `done` ([decisions.d/CU-speed-3.md](../decisions.d/CU-speed-3.md)) |
 
 Every result that carries an image starts with a text block: the width, height and `scale_id` of
 the image, its monitor and where the frontmost window is (6.5, at a host with the feature
@@ -728,7 +731,8 @@ starts a `stdio` server from `--mcp-config` in a background session is a probe o
 
 The per-turn file `<runner.state_dir>/turns/<run_id>.computer.mcp.json` (mode `0600`, removed when
 the turn ends and swept at start) names one server `bothy_computer` with `type` `stdio`, the
-absolute path of `runner.computer_mcp_bin`, no arguments, and in `env` exactly
+absolute path of `runner.computer_mcp_bin`, no arguments, `alwaysLoad` `true` (the CLI offers the
+tools from the first round instead of behind its tool search), and in `env` exactly
 `BOTHY_COMPUTER_DIR` (the request folder of 10.2), `BOTHY_COMPUTER_NONCE` (the run's nonce),
 `BOTHY_COMPUTER_TIMEOUT_MS` (`runner.computer_request_timeout` in milliseconds),
 `BOTHY_COMPUTER_PINS` (the absolute path of the pin file of 10.4) and `BOTHY_COMPUTER_SERVER` (the
@@ -736,7 +740,10 @@ value of `runner.server_url`, the origin that `attach_path` is relative to; D-CU
 optionally `BOTHY_COMPUTER_CA_FILE` (D-CU-06-12): the absolute path of the CA file the runner
 itself trusts (`SSL_CERT_FILE` of the runner's environment, set only when that is an existing
 file), whose certificates C1 adds to the system roots for the attach connection; without it C1
-trusts the system roots only. C1 refuses to start without any of the five, with a CA file that is
+trusts the system roots only, and optionally `BOTHY_COMPUTER_TIMING_LOG` (D-CU-speed-3-4): the
+absolute path `<runner.state_dir>/sessions/<session>/<run_id>.computer-timing.jsonl`, a file in the
+run's recording folder (09 18.2) that C1 appends the log line of every tool call to. C1 refuses to
+start without any of the five, with a CA file that is
 not absolute, cannot be read or holds no PEM certificate, and it refuses an `attach_path` that is
 not an absolute path of that origin.
 
@@ -778,12 +785,15 @@ instead of doing it; put every step up to the next decision that needs a look at
 one `batch` with its `wait` as the last item (only the last item waits and returns an image), for
 example a whole form with Tab between the fields; give the last `wait` the time the step usually
 needs (a screen that keeps moving waits all of it), and put a `wait` before the last item where the screen
-stays still before it is ready, since that one waits its full time; open the session with the host ID of `list_desktops` and use its
+stays still before it is ready, since that one waits its full time; open the session with the host ID of `list_desktops`, or right away with one of the owner's
+desktops the runner listed at the start of a run that a person triggered (name as a JSON string,
+host ID, platform, online, locked, busy; left out when that list fails within 2 s), and use its
 first screenshot and the automatic image instead of extra screenshots; open pages by their address
 (a search address with the words); prefer keys to the pointer in every program (cmd+L or ctrl+L,
 cmd+F or ctrl+F, Tab and shift+Tab, Return, Escape, the program's shortcuts and menus, Page_Down or
 space); report a locked screen, a secure desktop or an
-operating system refusal in the thread with what the owner can do; end with `done`.
+operating system refusal in the thread with what the owner can do; the session ends by itself with
+the turn, so `done` is only needed to free the desktop earlier.
 This guides the model; it locks nothing (OR-1).
 
 ### 10.4 Key pinning
@@ -819,8 +829,10 @@ session from the answers it relayed (an `open` answered `ok`) and keeps a mark i
 folder, so a runner that adopts the run knows it too; a failure leaves a mark per thread, and the
 thread's next run tries again and names it in its status line (D-CU-06-4).
 
-`bothy-computer-mcp` writes nothing to disk except the pin file and its request files, and logs only
-action kinds, codes and durations.
+`bothy-computer-mcp` writes nothing to disk except the pin file, its request files and the timing
+file of 10.1, and logs only action kinds, codes and durations: one JSON line per tool call with the
+time, the tool, the code and `duration_ms`, on stderr and in the timing file; never an argument (no
+coordinate, text, key or desktop name).
 
 ### 10.6 Hermes adapter (CU-09)
 
@@ -1020,7 +1032,7 @@ the thread (the agent reports it).
 | CU-T16 | Stop by the indicator, by `computer.stop`, by `computer.device.disable`, by the local switch, by `done`, by the run's end, by a lost owner role, by a host disable, by a lost connection, by a helper crash | the reason of 8.3 in the same transaction, relay closed, `computer.close` sent, no key or button pressed in the fake engine after each |
 | CU-T17 | Attach a second time, attach after `exp`, attach after the run ended | refused and audited |
 | CU-T18 | Sentinel: an image with a known byte pattern through the whole path | the pattern is in no database row, log line, audit entry, event or telemetry export of the server |
-| CU-T19 | MCP conformance of `bothy-computer-mcp` with a fake host: image blocks, the data line, `batch` stopping at the first failure with the fixed text, `quick` on every `batch` item before the last and none for a host without the feature, the first screenshot of `open_session`, nothing written to disk except pins and requests | as described |
+| CU-T19 | MCP conformance of `bothy-computer-mcp` with a fake host: image blocks, the data line, `batch` stopping at the first failure with the fixed text, `quick` on every `batch` item before the last and none for a host without the feature, the first screenshot of `open_session`, nothing written to disk except pins, requests and the timing file, whose lines carry no argument; a live session closed with `close` when stdin ends or a signal comes | as described |
 | CU-T20 | Key pinning: first open stores; same generation other key; higher generation other key | stored; `host_key_mismatch`; replaced with `pin_changed` |
 | CU-T21 | Runner: the computer MCP file only under `host` with `runner.computer_use`, mode `0600`, removed at turn end; the request folder refuses a wrong nonce; no token in the turn's environment or files | as described |
 | CU-T22 | Runner: end of a computer run against the recorded layout of the pinned CLI | transcript and tool result files of the session removed, the next run in a new session |

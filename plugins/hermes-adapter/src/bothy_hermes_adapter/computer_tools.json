@@ -576,7 +576,7 @@
       "title": "Run several actions"
     },
     {
-      "description": "End the computer session of this run.",
+      "description": "End the computer session of this run now, to free the desktop before the turn ends. Not needed at the end: the session ends by itself with the turn.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},
