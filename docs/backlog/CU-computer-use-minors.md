@@ -253,3 +253,11 @@ Collected minors without a reproduced harm; the next run in this area reads and 
       in the CLI's code without a retrieval date.
     - The integration test of a host-reported `done` does not tie the close of C1 to the audit
       end to end (the chain is covered by its parts: C1 close, host done, server audit).
+- (11.12., review of a42f9eb94, `until_change`) A page that paints within about 150 ms of the last
+  input of a batch is already the first look of a `wait` with `until_change`, so the wait runs to
+  `duration_ms` (measured: 4.01 s for 4000 against 0.41 s for the plain wait); the image is right.
+  Watch the timing file (D-CU-speed-3-4) for such waits before changing the rule.
+- (11.12., same review) No test pins the reset of `inputSince` in `keepGrid`: a standalone `wait`
+  with `until_change` after an action that returned an image would run to its limit without it.
+- (11.12., same review) `TestWaitUntilChange` checks the member left out at an older host only for a
+  single `wait`, not for a `batch` item (same `prepare` path).
