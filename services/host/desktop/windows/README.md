@@ -89,7 +89,10 @@ enablement and generation, show and hide, real and injected Esc (CU-T14), the sh
 `invalid_action` for unknown names and actions outside a session. Every case of the shared stop
 contract vectors `services/host/testdata/computer/stop-vectors.json` (path passed as
 `STOP_VECTORS_PATH`) runs against the `Controller` too. Run one test with
-`helper_core_tests <name>`, list them with `helper_core_tests --list`. The native behaviour on a
+`helper_core_tests <name>`, list them with `helper_core_tests --list`. On Windows `helper_win32_tests`
+(registered as `win32.<name>`) checks Win32 parts against the running system: the Authenticode
+signer of a catalog-signed program (`cmd.exe`), of an embedded signature and of an unsigned file
+(FIX-CU-HELPER-CRASH). The native behaviour on a
 real desktop is checked by the CI jobs of `host-platform.yml`, not here.
 
 ## Signing and packages
