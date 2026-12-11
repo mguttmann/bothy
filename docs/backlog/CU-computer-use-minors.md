@@ -288,3 +288,17 @@ Collected minors without a reproduced harm; the next run in this area reads and 
 - (11.12., delta red team of 62bdc9c3f) `test_the_msi_registers_the_restart_task_of_the_host_service`
   checks the text of `Get-ServiceSid`, not the derivation; a check of the known SID of `bothy-host`
   (S-1-5-80-1849796343-...) against the algorithm would pin it.
+- (11.12., CodeRabbit on PR #1885, CU-speed-3, not reproduced) The runner names the timing log under
+  the provisional background session ID; when `_take_session_id` renames that folder, C1 cannot open
+  the file and only the timing lines of that run are lost (the server still serves).
+- (11.12., same) `TestRunWritesTheTimingLog` looks for `417` and `233` in the whole log, so a
+  timestamp or `duration_ms` holding those digits fails it without a leak; check the argument
+  members only.
+- (11.12., same) `quiet.go`: when a look differs below the tolerance the result carries the newest
+  image with the older reference grid, which `keepGrid` keeps as the next baseline.
+- (11.12., same) `helper-start-task.ps1 -Remove` ignores a failed `DeleteTask` and the MSI action
+  has `Return="ignore"`; a leftover task is not reported.
+- (11.12., same, not reproduced, older than CU-speed-3) The host closes the data stream before it
+  reports `computer.ended`; the relay can end the session `connection_lost` first and the server then
+  drops the later `done` with its counts and apps. The close at the end of a turn uses the same path
+  as `bothy_computer_done`; reconcile a late host report or order the close after the report.
