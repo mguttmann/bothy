@@ -261,3 +261,9 @@ Collected minors without a reproduced harm; the next run in this area reads and 
   with `until_change` after an action that returned an image would run to its limit without it.
 - (11.12., same review) `TestWaitUntilChange` checks the member left out at an older host only for a
   single `wait`, not for a `batch` item (same `prepare` path).
+- (11.12., red team of fccb01b14) The Hermes adapter's `computer_tools.json` offers `until_change`
+  to the model whatever `bothy-computer-mcp` binary Hermes runs; an older binary answers it with
+  `invalid_action` (the same holds for `monitor`). Update the binary with the copy.
+- (11.12., same red team, not reproduced) A `wait` with `until_change` ends 300 ms after the first
+  change; a large change of the old page after the first look (a suggestion menu that closes
+  slowly) could count as that change while the new page still loads. Watch the timing file.
