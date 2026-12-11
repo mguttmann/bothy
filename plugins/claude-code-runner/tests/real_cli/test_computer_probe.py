@@ -269,7 +269,11 @@ def test_background_session_starts_the_server_and_its_files_go_after_stop_and_rm
             assert script.results, "the tool result never reached the API"
             _check_env(paths)
             _check_layout(place.config, entry.session_id)
+            _check_loaded(script)
             assert await place.stop(out.short_id)
+            # The end of a background session (``claude stop``) gives the server the same
+            # notice and time as the end of a print turn (D-CU-speed-3-3).
+            _check_end(paths)
             await place.cli.remove(out.short_id)
             assert remove_session_files(place.config, entry.session_id)
             assert _holders(place.config, place.root / "home") == []

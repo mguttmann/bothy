@@ -238,3 +238,18 @@ Collected minors without a reproduced harm; the next run in this area reads and 
   (TCC) only when it starts. After the owner granted it, the helper went on reporting it as
   missing until it was restarted (`launchctl kickstart -k` of its launch agent); the helper
   could check the permission again before an action, or the host could restart it.
+- CU-speed-3 (review of 9db24546d, 11.12.):
+    - The Hermes adapter's prompt (`bothy_hermes_adapter/computer.py`) still asks for
+      `bothy_computer_done` at the end, while the shared tool text says the session ends by itself;
+      whether the adapter's end of C1 gives it the time to close is not shown.
+    - The runner lists the desktops before every host turn a person triggered, also one that
+      needs no desktop (one server call, at most 2 s).
+    - Only the success path of the runner's desktop list is tested (not refusal, timeout,
+      non-person trigger).
+    - `keepGrid` decodes a screenshot (2 to 38 ms) before its result is sent.
+    - A reference image of another size (another monitor) counts as a change, so such a wait
+      can end 300 ms after its first look; D-CU-speed-3-5 does not name the monitor case.
+    - Spec 10.1 and D-CU-speed-3-3 state CLI behaviour (`alwaysLoad`, the signal sequence) read
+      in the CLI's code without a retrieval date.
+    - The integration test of a host-reported `done` does not tie the close of C1 to the audit
+      end to end (the chain is covered by its parts: C1 close, host done, server audit).

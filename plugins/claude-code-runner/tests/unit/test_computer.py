@@ -677,3 +677,10 @@ async def test_the_mark_of_an_open_names_the_session(tmp_path: Path) -> None:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+
+
+def test_the_wait_for_the_desktop_list_is_that_of_the_spec() -> None:
+    """27 10.3 and D-CU-speed-3-2 name 2 s; a change here changes them in the same change."""
+    from claude_code_runner import runturn
+
+    assert runturn._LIST_WAIT == 2.0

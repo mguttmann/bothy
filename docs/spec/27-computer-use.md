@@ -159,7 +159,8 @@ flowchart LR
 
 1. The owner writes in a thread, from any client, for example "do X on the Mac". The run that
    follows is the owner's run under tool class `host`.
-2. The agent calls `list_desktops`, then `open_session` with a desktop name or host ID.
+2. The agent calls `open_session` with a desktop name or host ID, from `list_desktops` or from the
+   desktops the runner wrote into the prompt (10.3).
 3. C1 creates an ephemeral X25519 key and asks the runner (section 10.2) to open with the host ID
    and `client_ephemeral_key_hash` (SHA-256 of its ephemeral public key, base64url, as in 24 5.3).
 4. The runner calls `POST /api/v1/computer/sessions` with the run's agent token, its DPoP proof and

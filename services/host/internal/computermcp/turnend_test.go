@@ -66,3 +66,11 @@ func TestTurnEndWithoutSessionSendsNothing(t *testing.T) {
 		t.Errorf("%d frames after done", len(r.host.frames)-n)
 	}
 }
+
+// TestTurnEndWaitOfTheSpec pins the bound that docs/spec/27-computer-use.md 7 and D-CU-speed-3-3
+// name; it must stay below the CLI's SIGKILL 500 ms after its SIGINT.
+func TestTurnEndWaitOfTheSpec(t *testing.T) {
+	if turnEndWait != 400*time.Millisecond {
+		t.Errorf("turnEndWait is %v, the spec says 400ms", turnEndWait)
+	}
+}
