@@ -345,6 +345,10 @@ func (s *Server) prepare(sess *session, action string, raw json.RawMessage) (ste
 	if !sess.screens && (action == actScreens || a.Monitor != nil) {
 		return step{}, fmt.Errorf("this desktop's host does not offer the choice of a monitor yet (an older version); screenshots show the monitor of the frontmost window")
 	}
+	if !sess.untilChange {
+		// An older host refuses the member; its wait is a plain wait (D-CU-speed-3-6).
+		delete(args, argUntilChange)
+	}
 	if usesScale(action) && a.ScaleID == nil {
 		if sess.lastScale == 0 {
 			return step{}, fmt.Errorf("%s needs a scale_id: take a screenshot first", action)

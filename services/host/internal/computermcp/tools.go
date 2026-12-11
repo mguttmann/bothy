@@ -92,8 +92,11 @@ const (
 	argKeys       = "keys"
 	argRepeat     = "repeat"
 	argDurationMS = "duration_ms"
-	argAction     = "action"
-	argMonitor    = "monitor"
+	// argUntilChange is the member of wait of D-CU-speed-3-6, sent only to a host with the
+	// feature until_change.
+	argUntilChange = "until_change"
+	argAction      = "action"
+	argMonitor     = "monitor"
 )
 
 // argRule is the members an action takes and the ones it needs (27 6.4); scale_id is never
@@ -116,7 +119,7 @@ var argRules = map[string]argRule{
 	actScroll:         {allowed: []string{argAmount, argCoordinate, argDirection, argScaleID}, required: []string{argAmount, argCoordinate, argDirection}},
 	actType:           {allowed: []string{argText}, required: []string{argText}},
 	actKey:            {allowed: []string{argKeys, argRepeat}, required: []string{argKeys}},
-	actWait:           {allowed: []string{argDurationMS}, required: []string{argDurationMS}},
+	actWait:           {allowed: []string{argDurationMS, argUntilChange}, required: []string{argDurationMS}},
 }
 
 var (
@@ -126,17 +129,18 @@ var (
 
 // actionArgs are the decoded arguments of an action.
 type actionArgs struct {
-	Coordinate []int64  `json:"coordinate"`
-	Region     []int64  `json:"region"`
-	ScaleID    *int64   `json:"scale_id"`
-	Modifiers  []string `json:"modifiers"`
-	Direction  string   `json:"direction"`
-	Amount     int64    `json:"amount"`
-	Text       string   `json:"text"`
-	Keys       string   `json:"keys"`
-	Repeat     *int64   `json:"repeat"`
-	DurationMS int64    `json:"duration_ms"`
-	Monitor    *int64   `json:"monitor"`
+	Coordinate  []int64  `json:"coordinate"`
+	Region      []int64  `json:"region"`
+	ScaleID     *int64   `json:"scale_id"`
+	Modifiers   []string `json:"modifiers"`
+	Direction   string   `json:"direction"`
+	Amount      int64    `json:"amount"`
+	Text        string   `json:"text"`
+	Keys        string   `json:"keys"`
+	Repeat      *int64   `json:"repeat"`
+	DurationMS  int64    `json:"duration_ms"`
+	UntilChange bool     `json:"until_change"`
+	Monitor     *int64   `json:"monitor"`
 }
 
 // parseAction checks the arguments of action against 27 6.4 and returns the members to send. A
@@ -244,6 +248,7 @@ const (
 	keyMinItems    = "minItems"
 	keyMinimum     = "minimum"
 	typeArray      = "array"
+	typeBoolean    = "boolean"
 	typeInteger    = "integer"
 	typeString     = "string"
 )
@@ -284,6 +289,8 @@ var argSchemas = map[string]map[string]any{
 	argKeys:       {keyType: typeString, keyMinLength: 1, keyDescription: "a key or combination, for example cmd+shift+t, Return or F5"},
 	argRepeat:     {keyType: typeInteger, keyMinimum: 1, keyDescription: "how often to press; the host caps it"},
 	argDurationMS: {keyType: typeInteger, keyMinimum: 0, keyDescription: "the longest wait in milliseconds; as the last item it ends earlier once the screen is quiet, before it the full time; the host caps it"},
+	argUntilChange: {keyType: typeBoolean,
+		keyDescription: "true for a step that loads a new page or window: the wait first waits for the screen to change, then until it is quiet; without a change it runs to duration_ms"},
 	argMonitor: {keyType: typeInteger, keyMinimum: 0,
 		keyDescription: "the monitor number from screens: shows that monitor and keeps it for the following images and actions; 0 follows the frontmost window again"},
 }
@@ -302,8 +309,8 @@ var actionDescriptions = map[string]string{
 	actCursorPosition: "Return the position of the pointer in pixels of the last screenshot.",
 	actScroll:         "Scroll at a point. To move through a page, Page_Down or space with key is often faster.",
 	actType:           "Type text. To open a page, type its full address (a search page with the search words in its address) into the address bar instead of clicking through a start page.",
-	actKey:            "Press and release a key or a key combination. Prefer keys to the pointer in every program: cmd+l (ctrl+l on Windows) for the address bar, cmd+f (ctrl+f) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to close a dialog or menu, the program's own shortcuts (alt opens the menu bar on Windows), Page_Down or space to scroll. Never use keys that move a window to another monitor (win+shift+left or right) unless the owner asked for exactly that; choose the monitor with screenshot monitor instead.",
-	actWait:           "Wait until the screen is quiet, at most duration_ms, then take a screenshot. It ends about 0.3 s after the screen stopped changing (1.5 s when nothing changes at all); a screen that keeps moving (a video, an animation) waits the full duration_ms. Give the time the step usually needs, for example 1500 for a page, more only for a step you expect to be slow. After an action that loads something, put the wait last into the same batch instead of calling it alone. A wait before the last item of a batch waits its full time: use it where the screen can stay still before it is ready, for example while a program starts, before the steps that need it.",
+	actKey:            "Press and release a key or a key combination. Prefer keys to the pointer in every program: cmd+l (ctrl+l on Windows) for the address bar, cmd+f (ctrl+f) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to close a dialog or menu, the program's own shortcuts (alt opens the menu bar on Windows), Page_Down or space to scroll. Never use keys that move a window to another monitor (win+shift+left or right) unless the owner asked for exactly that; choose the monitor with screenshot monitor instead. To start an app with cmd+space (Spotlight) or win (Start), type its name in the language of the desktop's system, which the menus in the screenshot show (an English macOS names it Calculator, not Rechner), and read the top hit in the image before you press Return.",
+	actWait:           "Wait until the screen is quiet, at most duration_ms, then take a screenshot. It ends about 0.3 s after the screen stopped changing (1.5 s when nothing changes at all); a screen that keeps moving (a video, an animation) waits the full duration_ms. Give the time the step usually needs, for example 1500 for a page, more only for a step you expect to be slow. After an action that loads something, put the wait last into the same batch instead of calling it alone. A wait before the last item of a batch waits its full time: use it where the screen can stay still before it is ready, for example while a program starts, before the steps that need it. For a step that loads a new page or window (a search or a form sent with Return, a link), set until_change: the wait then first waits for the screen to change, so an old page that stays while the new one loads does not end it, then until it is quiet; when nothing changes it runs to duration_ms, so give the time the load may take, for example 3000.",
 }
 
 // actionSchema returns the input schema of an action tool.
@@ -333,7 +340,7 @@ func toolDefs() []toolDef {
 	}
 	defs = append(defs,
 		toolDef{Name: toolBatch, Title: "Run several actions",
-			Description: "Run a list of actions in order, each an object with action and its arguments. Put every step up to the next decision that needs a look at the screen into one batch, with the wait that follows it as the last item: for example key cmd+l, type the address, key Return, wait 1500; or a whole form: click the first field, type, key Tab, type, key Return, wait 1500. The last wait ends as soon as the screen is quiet; a wait before the last item waits its full time (for a program that starts: key to open it, wait 3000, then the steps in it). Only the last item waits for the screen to settle and returns the one image; the items before it run back to back without images. The first failure stops the batch.",
+			Description: "Run a list of actions in order, each an object with action and its arguments. Put every step up to the next decision that needs a look at the screen into one batch, with the wait that follows it as the last item: for example key cmd+l, type the address, key Return, wait 1500; or a whole form: click the first field, type, key Tab, type, key Return, wait 1500. When the step loads a new page or window, give the last wait until_change true. The last wait ends as soon as the screen is quiet; a wait before the last item waits its full time (for a program that starts: key to open it, wait 3000, then the steps in it). Only the last item waits for the screen to settle and returns the one image; the items before it run back to back without images. The first failure stops the batch.",
 			InputSchema: schema(map[string]any{"actions": map[string]any{keyType: typeArray, keyMinItems: 1,
 				keyItems: map[string]any{keyType: "object", "properties": item, "required": []string{argAction}, "additionalProperties": false}}}, "actions")},
 		toolDef{Name: toolDone, Title: "End the computer session", Description: "End the computer session of this run now, to free the desktop before the turn ends. Not needed at the end: the session ends by itself with the turn.", InputSchema: schema(nil)},

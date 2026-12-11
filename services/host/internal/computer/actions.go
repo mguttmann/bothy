@@ -56,7 +56,7 @@ var allowedArgs = map[string][]string{
 	actScroll:         {argCoordinate, argScaleID, "direction", "amount"},
 	actType:           {"text"},
 	actKey:            {"keys", "repeat"},
-	actWait:           {"duration_ms"},
+	actWait:           {"duration_ms", "until_change"},
 	actScreens:        {},
 }
 
@@ -92,7 +92,9 @@ type args struct {
 	Keys       string   `json:"keys"`
 	Repeat     *int64   `json:"repeat"`
 	DurationMs int64    `json:"duration_ms"`
-	Monitor    *int64   `json:"monitor"`
+	// UntilChange makes a wait without quick wait for a change first (quiet.go, D-CU-speed-3-6).
+	UntilChange bool   `json:"until_change"`
+	Monitor     *int64 `json:"monitor"`
 }
 
 // parseArgs decodes and checks the arguments of action; false means invalid_action.
@@ -211,11 +213,11 @@ func (s *csession) keepGrid(o outcome) {
 		return
 	}
 	if o.grid != nil {
-		s.lastGrid = o.grid
+		s.lastGrid, s.inputSince = o.grid, false
 		return
 	}
 	if g, ok := lumaOf(o.img); ok {
-		s.lastGrid = &g
+		s.lastGrid, s.inputSince = &g, false
 	}
 }
 
@@ -247,7 +249,7 @@ func (s *csession) run1(a frame.Action) outcome {
 			s.sleep(d)
 			return outcome{code: CodeOK}
 		}
-		o, end := s.quiet(d, quietIdleWait)
+		o, end := s.quiet(d, quietIdleWait, ar.UntilChange)
 		switch end {
 		case quietGone:
 			return outcome{code: CodeOK}
@@ -281,6 +283,9 @@ func (s *csession) input(action string, ar args, quick bool) outcome {
 		return outcome{code: CodeScreenLocked}
 	}
 	d.Seq = s.m.c.Helper.NextSeq()
+	// Input may change the screen from here on: the last image is no longer the one before the
+	// next wait with until_change (quiet.go).
+	s.inputSince = true
 	r, err := s.m.c.Helper.Request(s.ctx, d.Seq, d)
 	if err != nil {
 		return outcome{code: CodeOSRefused}
@@ -294,7 +299,7 @@ func (s *csession) input(action string, ar args, quick bool) outcome {
 		s.sleep(min(settle, quickPause))
 		return outcome{code: CodeOK}
 	}
-	o, end := s.quiet(settle, quietIdleSettle)
+	o, end := s.quiet(settle, quietIdleSettle, false)
 	switch end {
 	case quietGone:
 		return outcome{code: CodeOK}

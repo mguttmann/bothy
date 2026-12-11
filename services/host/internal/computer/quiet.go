@@ -118,20 +118,23 @@ type quietWaiter struct {
 	// before is the grid of the session's last image before the action, nil when there is none:
 	// a first look that differs from it counts as a change (decisions.d/CU-speed-3.md).
 	before *lumaGrid
+	// untilChange: the wait does not end on a screen that never changed; it waits for a change
+	// up to its limit, then until the screen is quiet (D-CU-speed-3-6).
+	untilChange bool
 }
 
 // run waits at most limit. It looks at the screen every quietEvery from quietFloor on and ends
 // quietStable when the screen stayed unchanged for quietFor after a change, or for idle since the
-// start when nothing changed at all; the outcome is then the last look with its grid. A first
-// look that differs from before is a change already. A failed look stops the looking, and the
-// wait runs to its limit as before.
+// start when nothing changed at all (never with untilChange); the outcome is then the last look
+// with its grid. A first look that differs from before is a change already. A failed look stops
+// the looking, and the wait runs to its limit as before.
 func (w quietWaiter) run(limit, idle time.Duration) (outcome, quietEnd) {
 	start := w.now()
 	deadline := start.Add(limit)
 	if !w.sleep(min(quietFloor, limit)) {
 		return outcome{}, quietGone
 	}
-	q := quietState{seed: maphash.MakeSeed(), start: start, idle: idle, before: w.before}
+	q := quietState{seed: maphash.MakeSeed(), start: start, idle: idle, before: w.before, untilChange: w.untilChange}
 	for {
 		t := w.now()
 		if !t.Before(deadline) || t.Add(w.cost()).After(deadline) {
@@ -182,6 +185,8 @@ type quietState struct {
 	start         time.Time
 	idle          time.Duration
 	seen, changed bool
+	// untilChange: no end by the idle time (quietWaiter.untilChange).
+	untilChange bool
 	// before is the grid of the image before the action (quietWaiter.before).
 	before *lumaGrid
 	ref    lumaGrid
@@ -219,7 +224,7 @@ func (q *quietState) quietAt(t time.Time) bool {
 	if q.changed {
 		return t.Sub(q.refAt) >= quietFor
 	}
-	return t.Sub(q.start) >= q.idle
+	return !q.untilChange && t.Sub(q.start) >= q.idle
 }
 
 // rest sleeps until deadline and reports quietCapped, or quietGone when the session ended.
@@ -230,8 +235,15 @@ func (w quietWaiter) rest(deadline time.Time) quietEnd {
 	return quietCapped
 }
 
-// quiet runs the adaptive wait of the session with the given limit and idle time.
-func (s *csession) quiet(limit, idle time.Duration) (outcome, quietEnd) {
+// quiet runs the adaptive wait of the session with the given limit and idle time. untilChange
+// waits for a change first; the session's last image counts as the image before only when no
+// input came after it, since a batch's earlier items (typed words) would count as the change
+// while a page still loads (D-CU-speed-3-6).
+func (s *csession) quiet(limit, idle time.Duration, untilChange bool) (outcome, quietEnd) {
+	before := s.lastGrid
+	if untilChange && s.inputSince {
+		before = nil
+	}
 	w := quietWaiter{
 		now:   s.m.c.Clock.Now,
 		sleep: s.sleep,
@@ -239,8 +251,9 @@ func (s *csession) quiet(limit, idle time.Duration) (outcome, quietEnd) {
 			o := s.capture(nil, -1, nil)
 			return o, o.code == CodeOK
 		},
-		cost:   func() time.Duration { return time.Duration(s.captureCost.Load()) },
-		before: s.lastGrid,
+		cost:        func() time.Duration { return time.Duration(s.captureCost.Load()) },
+		before:      before,
+		untilChange: untilChange,
 	}
 	return w.run(limit, idle)
 }

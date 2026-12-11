@@ -524,6 +524,13 @@ def test_prompt_section_names_the_rules_of_10_3() -> None:
         "secure desktop",
         "ends by itself when the turn ends",
         "right away",
+        # D-CU-speed-3-6: a step that loads a page waits for the change first.
+        "`until_change`",
+        "the old page while the new one loads",
+        # D-CU-speed-3-7: apps start under their name in the system's language.
+        "in the language of the desktop's system",
+        "Calculator, not Rechner",
+        "read the top hit",
     ):
         assert phrase in text, phrase
     # No hint toward long limits: a screen that never settles waits the whole limit.

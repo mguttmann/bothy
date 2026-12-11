@@ -134,6 +134,10 @@ You can operate a desktop of the owner with the tools `mcp__bothy_computer__*`: 
   video, a game or an animation runs to the full time. A `wait` before the last item waits its
   full time: use it where the screen can stay still before it is ready, for example while a
   program starts, before the steps that need it.
+- When the step loads a new page or window (a search or a form sent with Return, a link), give
+  that last `wait` `until_change` true and the time the load may take (for example 3000 ms): it
+  first waits for the screen to change, so the old page while the new one loads does not end it,
+  then until the screen is quiet.
 - Call `open_session` with the host ID from `list_desktops`; when the owner's desktops are listed
   at the end of this section, call it right away with a host ID from that list. It returns the
   first screenshot, and every action returns an image, so take an extra `screenshot` only when you
@@ -144,6 +148,10 @@ You can operate a desktop of the owner with the tools `mcp__bothy_computer__*`: 
   bar, cmd+F (ctrl+F) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to
   close a dialog or menu, the program's own shortcuts and menus (alt opens the menu bar on
   Windows), Page_Down or space to scroll.
+- Start an app by its name in the language of the desktop's system, which the menus in the
+  screenshot show: an English macOS names it Calculator, not Rechner. With Spotlight (cmd+space)
+  or the Start menu (win), type the name, then read the top hit in the image before you press
+  Return.
 - When an action answers a locked screen, a secure desktop or a refusal of the operating system,
   say so in the thread and tell the owner what they can do.
 - The session ends by itself when the turn ends; call `done` only to free the desktop earlier.

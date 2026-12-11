@@ -98,6 +98,9 @@ type session struct {
 	// screens is set when message 2 names the feature screens: the action screens and the argument
 	// monitor of screenshot exist (decisions.d/FIX-CU-MONITOR.md).
 	screens bool
+	// untilChange is set when message 2 names the feature until_change; an older host refuses the
+	// member, so C1 leaves it out there and the wait runs as a plain wait.
+	untilChange bool
 }
 
 // attachParams is what attach needs: the grant, the initiator built from the ephemeral key whose
@@ -141,7 +144,8 @@ func attach(ctx context.Context, p attachParams) (*session, error) {
 		return nil, err
 	}
 	s := &session{id: p.grant.SessionID, hostID: p.hostID, desktop: p.desktop, ws: ws, tr: tr, in: make(chan inbound, inboundBuffer),
-		platform: p2.Platform, quick: slices.Contains(p2.Features, featureQuick), screens: slices.Contains(p2.Features, featureScreens)}
+		platform: p2.Platform, quick: slices.Contains(p2.Features, featureQuick), screens: slices.Contains(p2.Features, featureScreens),
+		untilChange: slices.Contains(p2.Features, featureUntilChange)}
 	rctx, rcancel := context.WithCancel(context.WithoutCancel(ctx))
 	s.cancel = rcancel
 	go s.read(rctx)
@@ -202,6 +206,10 @@ const featureQuick = "quick"
 // featureScreens is the feature of message 2 for the action screens, the argument monitor of
 // screenshot and the members screen and screens of cu_result (decisions.d/FIX-CU-MONITOR.md).
 const featureScreens = "screens"
+
+// featureUntilChange is the feature of message 2 for the member until_change of wait
+// (decisions.d/CU-speed-3.md D-CU-speed-3-6).
+const featureUntilChange = "until_change"
 
 // message2 is the payload of message 2 as C1 reads it; an older host names no features.
 type message2 struct {

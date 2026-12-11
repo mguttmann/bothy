@@ -185,8 +185,8 @@ flowchart LR
    `computer.attach` (section 5.4) and pairs both sides in the relay like 24 6.1 steps 5 and 6.
 9. C1 sends Noise message 1 with the token as payload; the host checks it (section 5.3) and answers
    with message 2 (`{"v":1,"host_version":...,"platform":...,"features":[...]}`; `features` names
-   what the host understands beyond version 1, today `quick` of 6.4 and `screens` of 6.5; an
-   older host leaves it out, and C1 then sends no `quick`, no action `screens` and no `monitor`), then sends `cu_state` (6.3). The
+   what the host understands beyond version 1, today `quick` and `until_change` of 6.4 and `screens` of 6.5; an
+   older host leaves it out, and C1 then sends no `quick`, no `until_change`, no action `screens` and no `monitor`), then sends `cu_state` (6.3). The
    host service reports `computer.started`; the server sets `state = 'active'` or `'paused'`.
    Without both sides paired and the handshake done within `computer.open_timeout` the session ends
    `open_failed` with `open_timeout`.
@@ -300,7 +300,7 @@ kind, and every other type, a wrong direction or a wrong content ends the sessio
 | `scroll` | `coordinate`, `direction` (`up`, `down`, `left`, `right`), `amount` (1 up to `computer.scroll_amount_max`) | scroll at the point |
 | `type` | `text` | the text as Unicode input, whatever the keyboard layout |
 | `key` | `keys` (for example `cmd+shift+t`, `Return`, `F5`), optional `repeat` up to `computer.key_repeat_max` | press and release; every key and combination passes |
-| `wait` | `duration_ms` up to `computer.wait_max` | wait until the screen is quiet, at most `duration_ms`, then an image |
+| `wait` | `duration_ms` up to `computer.wait_max`, optional `until_change` (boolean) | wait until the screen is quiet, at most `duration_ms`, then an image; with `until_change` first until the screen changed |
 
 Every action other than `cursor_position` that changes the screen returns an image once the
 screen is quiet, at the latest after `computer.settle`, when `computer.auto_screenshot` is on. An
@@ -321,7 +321,12 @@ unchanged for 300 ms after a change, or, when nothing changed at all, 1.5 s afte
 screenshots. The first screenshot is also compared with the last image the session returned before
 the action (a `batch` item before the last returns none, so that is the image before the batch); when
 it differs, the screen counts as changed, and the wait ends 300 ms later unless it changes on
-([decisions.d/CU-speed-3.md](../decisions.d/CU-speed-3.md)). It ends at its limit (`duration_ms` or `computer.settle`), so a video, a game or
+([decisions.d/CU-speed-3.md](../decisions.d/CU-speed-3.md)). A `wait` with `until_change` (for a
+step that loads a new page or window) has no idle end: it waits for a change, then until the screen
+stayed unchanged for 300 ms; its first screenshot counts as a change against the last image only
+when no input was injected after that image, since the earlier items of a batch (typed words) would
+otherwise count while the old page still stands (D-CU-speed-3-6). The host names the feature
+`until_change` in message 2; C1 leaves the member out at a host without it. It ends at its limit (`duration_ms` or `computer.settle`), so a video, a game or
 another screen that never settles waits as long as a fixed wait would. No screenshot starts that
 would end after the limit by the duration of the previous one; one that still ends at or after
 the limit is the image of the result, without one more capture; a failed one stops the comparison
@@ -394,7 +399,11 @@ shortcuts, Page_Down). They also say: look at
 the overview first and choose the monitor of the app with `screenshot` `monitor`; never move a
 window to another monitor (`win+shift+left` or `right`, dragging a window) unless the owner asked
 for exactly that. At a host without the feature `screens`, C1 refuses `screens` and `monitor`
-with `invalid_action` before it sends anything.
+with `invalid_action` before it sends anything. The descriptions of `wait` and `batch` ask for
+`until_change` on the last `wait` of a step that loads a new page or window, and the description
+of `key` asks to start an app under its name in the language of the desktop's system (shown by
+the menus of the screenshot) and to read the top hit of Spotlight or the Start menu before Return
+(D-CU-speed-3-6, D-CU-speed-3-7).
 
 Build details of CU-05 (rulings in [decisions.d/CU-05.md](../decisions.d/CU-05.md)):
 
@@ -786,13 +795,15 @@ instead of doing it; put every step up to the next decision that needs a look at
 one `batch` with its `wait` as the last item (only the last item waits and returns an image), for
 example a whole form with Tab between the fields; give the last `wait` the time the step usually
 needs (a screen that keeps moving waits all of it), and put a `wait` before the last item where the screen
-stays still before it is ready, since that one waits its full time; open the session with the host ID of `list_desktops`, or right away with one of the owner's
+stays still before it is ready, since that one waits its full time; give that last `wait`
+`until_change` for a step that loads a new page or window; open the session with the host ID of `list_desktops`, or right away with one of the owner's
 desktops the runner listed at the start of a run that a person triggered (name as a JSON string,
 host ID, platform, online, locked, busy; left out when that list fails within 2 s), and use its
 first screenshot and the automatic image instead of extra screenshots; open pages by their address
 (a search address with the words); prefer keys to the pointer in every program (cmd+L or ctrl+L,
 cmd+F or ctrl+F, Tab and shift+Tab, Return, Escape, the program's shortcuts and menus, Page_Down or
-space); report a locked screen, a secure desktop or an
+space); start an app under its name in the language of the desktop's system and read the top hit
+of Spotlight or the Start menu before Return; report a locked screen, a secure desktop or an
 operating system refusal in the thread with what the owner can do; the session ends by itself with
 the turn, so `done` is only needed to free the desktop earlier.
 This guides the model; it locks nothing (OR-1).

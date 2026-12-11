@@ -45,7 +45,9 @@ pins that monitor, 0 follows the frontmost window), `zoom`,
 every item before the last goes with `quick`, so only the last waits for the screen to settle and
 returns an image) and `done`. A standalone `wait`, the last `wait` of a batch and the settle end
 as soon as the screen is quiet, at most after about `duration_ms` or `computer.settle`; a `wait`
-before the last item keeps its full time (27 6.4). `open_session` returns the overview of `screens` and the first screenshot of an active
+before the last item keeps its full time (27 6.4). `wait` with `until_change` true first waits for
+the screen to change, for a step that loads a page (D-CU-speed-3-6); C1 sends the member only to a
+host that names the feature `until_change` and leaves it out at an older one. `open_session` returns the overview of `screens` and the first screenshot of an active
 session. `screens` and `monitor` need a host that names the feature `screens`
 (decisions.d/FIX-CU-MONITOR.md); at an older host they answer `invalid_action` without sending. A
 result is one text block (the code, the image's width, height and `scale_id`, its monitor and where
