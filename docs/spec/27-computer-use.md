@@ -483,7 +483,8 @@ limit on actions (D-CU-01-8).
    server answers with `computer.close` (24 6.2).
 2. The helper drops pending input, releases every pressed key and mouse button, hides the indicator
    and stops keeping the display awake; it does the same when its channel to C3 breaks and when it
-   starts (a helper that crashed leaves nothing pressed after its restart).
+   starts (a helper that crashed leaves nothing pressed after its restart: macOS through the
+   LaunchAgent, Windows through the host service, section 9.2).
 3. Revocations reach computer sessions through the in-transaction subscriptions of the module of
    24 8.3 (M2-46): `authorize.AccessChanged` (lost owner role) and `identity.SessionEnded` with
    `user_disabled`; `identity.DeviceRevoked` ends nothing, because no device holds the session. The
@@ -508,7 +509,8 @@ session on the same host is no conflict.
   Apple Development identity, and not notarized (D-CU-01-29, D-CU-02-22); its designated
   requirement is `identifier "<bundle ID>" and anchor apple generic and certificate
   leaf[subject.OU] = "<team>"`, so a renewed certificate of the same team keeps the grants; registered as a LaunchAgent in the GUI domain of
-  the user; the usage texts stand in the helper's `Info.plist`.
+  the user, whose `KeepAlive` restarts the helper after a crash; the usage texts stand in the
+  helper's `Info.plist`.
 - Capture: ScreenCaptureKit (`SCScreenshotManager`, macOS 14 or later), the indicator window
   excluded with `SCContentFilter`. Input: `CGEvent`. App identity:
   `AXUIElementCopyElementAtPosition`, then the process ID, then the bundle ID and team ID.
@@ -539,7 +541,15 @@ session on the same host is no conflict.
   self-signed certificate trusted only on the owner's Windows computer (D-CU-01-29), installed
   under `Program Files` (a condition of `uiAccess`), started at login in the interactive session
   (the host MSI writes the start entry); the host service keeps its normal mode, no owner account
-  mode is needed.
+  mode is needed. Windows has no service manager for a program in the person's session, so the
+  host service starts the helper again after its connection broke (a crash, an end by hand): it
+  runs the scheduled task `\bothy-host\computer-helper-start` of the MSI, which starts
+  `start-computer-helper.ps1` as the system account (a uiAccess token of the console session, the
+  install's start); its own account may run that task and nothing else. It waits 5 s, 30 s,
+  2 min, 5 min and 10 min before the attempts, starts nothing when a helper connected meanwhile,
+  and starts at most five times an hour, logging `computer_helper_restart` with the attempt and
+  the result and `computer_helper_restart_capped` at the cap; then the next login or the Start
+  menu entry starts it ([FIX-CU-HELPER-CRASH](../decisions.d/FIX-CU-HELPER-CRASH.md)).
 - Capture: DXGI Desktop Duplication (or `Windows.Graphics.Capture` if the probe of 16 prefers it),
   the indicator excluded with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`. Input:
   `SendInput`, Unicode text with `KEYEVENTF_UNICODE`. App identity: `WindowFromPoint`, then the

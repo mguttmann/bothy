@@ -29,6 +29,7 @@ SET_SCRIPT = hostdist.INFRA / "set-computer-use.sh"
 SET_SCRIPT_PS1 = hostdist.INFRA / "windows" / "set-computer-use.ps1"
 START_SCRIPT_PS1 = hostdist.INFRA / "windows" / "start-computer-helper.ps1"
 START_SCRIPT_SH = hostdist.INFRA / "macos" / "start-computer-helper.sh"
+TASK_SCRIPT_PS1 = hostdist.INFRA / "windows" / "helper-start-task.ps1"
 TEAM = "TEAM123456"
 DR = (
     'designated => identifier "com.example.bothy-computer-helper" and anchor apple generic and '
@@ -626,7 +627,9 @@ def test_helper_package_windows(
     assert f"HelperPath={helper}" in defines
     assert f"HelperScript={SET_SCRIPT_PS1}" in defines
     assert f"HelperStartScript={START_SCRIPT_PS1}" in defines
+    assert f"HelperTaskScript={TASK_SCRIPT_PS1}" in defines
     assert START_SCRIPT_PS1.is_file()
+    assert TASK_SCRIPT_PS1.is_file()
     signed = [c[-1] for c in run.calls if c[:2] == ["signtool.exe", "sign"]]
     if thumbprint:
         assert signed == [str(tmp_path / "work" / "msi-bin" / "bothy-host.exe"), str(msi)]
@@ -646,6 +649,7 @@ def test_the_msi_has_the_helper_only_with_its_define() -> None:
         "bothy-computer-helper.exe",
         "set-computer-use.ps1",
         "start-computer-helper.ps1",
+        "helper-start-task.ps1",
     ):
         assert part in block
         assert part not in outside
@@ -692,7 +696,7 @@ def test_the_msi_starts_the_helper_after_install() -> None:
     ):
         assert attr in action.group(0)
     assert re.search(
-        r'<Custom Action="StartComputerHelper" After="SetComputerUse" '
+        r'<Custom Action="StartComputerHelper" After="RegisterHelperStartTask" '
         r'Condition="&amp;ComputerHelper=3" />',
         wxs,
     )
@@ -825,3 +829,48 @@ def test_helper_sign_macos_needs_a_team(tmp_path: Path) -> None:
         hostdist.helper_sign_macos(
             run, app=tmp_path / "a.app", identity="X", requirement_file=tmp_path / "r"
         )
+
+
+def test_the_msi_registers_the_restart_task_of_the_host_service() -> None:
+    """After a crash nothing restarted the helper on Windows (FIX-CU-HELPER-CRASH): the MSI
+    registers the task the host service runs to start it again, as the system account with the
+    account of the host service allowed to run it only, and deletes the task again when the
+    feature leaves."""
+    wxs = (hostdist.INFRA / "windows" / "bothy-host.wxs").read_text(encoding="utf-8")
+    register = re.search(r'<CustomAction Id="RegisterHelperStartTask"[^>]*/>', wxs)
+    remove = re.search(r'<CustomAction Id="RemoveHelperStartTask"[^>]*/>', wxs)
+    assert register
+    assert remove
+    for attr in (
+        'Execute="deferred"',
+        'Impersonate="no"',
+        "helper-start-task.ps1",
+        "-Helper",
+        "-StartScript",
+    ):
+        assert attr in register.group(0)
+    for attr in ('Execute="deferred"', 'Impersonate="no"', "-Remove"):
+        assert attr in remove.group(0)
+    assert re.search(
+        r'<Custom Action="RegisterHelperStartTask" After="SetComputerUse" '
+        r'Condition="&amp;ComputerHelper=3" />',
+        wxs,
+    )
+    assert re.search(r'<Custom Action="StartComputerHelper" After="RegisterHelperStartTask" ', wxs)
+    assert re.search(
+        r'<Custom Action="RemoveHelperStartTask" Before="RemoveFiles" '
+        r'Condition="\(&amp;ComputerHelper=2\)',
+        wxs,
+    )
+    script = TASK_SCRIPT_PS1.read_text(encoding="utf-8")
+    task = re.search(r"\$folderName = '([^']+)'\s*\n\$taskName = '([^']+)'", script)
+    assert task
+    host = (hostdist.REPO / "services" / "host" / "internal" / "computer" / "restart.go").read_text(
+        encoding="utf-8"
+    )
+    # The task the host service runs is the task the script registers.
+    assert f"WindowsHelperStartTask = `{task.group(1)}\\{task.group(2)}`" in host
+    # The service account may read and run the task, nothing more; the system account runs it.
+    assert "(A;;GRGX;;;$sid)" in script
+    assert "NTAccount('NT SERVICE', 'bothy-host')" in script
+    assert "'S-1-5-18'" in script
