@@ -285,3 +285,6 @@ Collected minors without a reproduced harm; the next run in this area reads and 
   (the service account may run one fixed task as the system account).
 - (11.12., same) No CI step installs the MSI with `ADDLOCAL=ComputerHelper` on a machine without
   bothy-host (first install); `host-platform.yml` installs without the feature first.
+- (11.12., delta red team of 62bdc9c3f) `test_the_msi_registers_the_restart_task_of_the_host_service`
+  checks the text of `Get-ServiceSid`, not the derivation; a check of the known SID of `bothy-host`
+  (S-1-5-80-1849796343-...) against the algorithm would pin it.
