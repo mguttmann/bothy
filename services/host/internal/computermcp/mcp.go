@@ -64,11 +64,12 @@ type rpcError struct {
 
 // Serve reads newline-delimited JSON-RPC messages from in and writes one answer line per request
 // to out (the stdio transport), until in ends or ctx is done. Requests run one at a time.
-// Notifications get no answer. At the end a live session is closed without close, so the server
-// ends it with connection_lost. The error is that of reading in or writing out; EOF is a clean
-// end.
+// Notifications get no answer. At the end (the turn ended: stdin closed or a signal) a live
+// session ends with close, as by the tool done, so the host and the server record done
+// (decisions.d/CU-speed-3.md); when that does not finish within turnEndWait the connection just
+// closes (connection_lost). The error is that of reading in or writing out; EOF is a clean end.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	defer s.closeSession()
+	defer s.endAtTurnEnd(ctx)
 	lines := make(chan []byte)
 	readErr := make(chan error, 1)
 	go readLines(ctx, in, lines, readErr)

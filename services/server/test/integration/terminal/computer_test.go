@@ -301,6 +301,21 @@ func TestComputerSessions(t *testing.T) {
 		w.hostA.connect(enabled(3))
 	})
 
+	// CU-speed-3: bothy-computer-mcp ends a live session with close at the end of a turn, the host
+	// reports done, and the audit holds done with the counts and apps (decisions.d/CU-speed-3.md).
+	t.Run("a close at the end of a turn is audited as done", func(t *testing.T) {
+		r := w.newRun(w.owner, w.runner, w.desk, "do T")
+		g := w.open(r, w.hostA)
+		w.hostA.send("computer.ended", map[string]any{"session_id": g.SessionID, "close_reason": "done",
+			"action_counts": map[string]any{"key": 3, "wait": 1}, "apps": []any{map[string]any{"id": "com.example.Browser", "name": "Browser", "signer": "ABCDE12345"}}, "paused_ms": 0})
+		w.waitClosed(g.SessionID, "done", "")
+		d := w.terminateAudit(g.SessionID)
+		if d["close_reason"] != "done" || d["duration_ms"] == nil || !strings.Contains(asJSON(d["action_counts"]), "key:3") ||
+			!strings.Contains(asJSON(d["apps"]), "com.example.browser:abcde12345") {
+			t.Fatalf("computer.terminate %v", d)
+		}
+	})
+
 	t.Run("open timeout through the sweep", func(t *testing.T) {
 		r := w.newRun(w.owner, w.runner, w.desk, "do R and never attach")
 		g := w.open(r, w.hostA)

@@ -41,13 +41,16 @@
     <!-- The computer helper (docs/spec/27-computer-use.md 9.2 and 9.3, docs/decisions.d/CU-02.md
          D-CU-02-10), only in the package built on the owner's machine with
          -d HelperPath=<bothy-computer-helper.exe> -d HelperScript=<set-computer-use.ps1>
-         -d HelperStartScript=<start-computer-helper.ps1> (hostdist.py helper-package-windows); the release MSI carries none of it (D-CU-01-29).
+         -d HelperStartScript=<start-computer-helper.ps1> -d HelperTaskScript=<helper-start-task.ps1>
+         (hostdist.py helper-package-windows); the release MSI carries none of it (D-CU-01-29).
          The feature is off unless selected (ADDLOCAL=ComputerHelper): the helper goes to
          %ProgramFiles%\bothy-host next to bothy-host.exe (uiAccess needs a protected folder; D-CU-03-7), its start entry
          to the Run key of the machine, its Start menu entry "Computer Helper", set-computer-use.ps1 sets host_service.computer_use
          in the configuration file as the system account, and start-computer-helper.ps1 starts the
-         helper in the session of the person at the console. An uninstall removes helper and start
-         entry; the key stays in the configuration like every other key. -->
+         helper in the session of the person at the console. helper-start-task.ps1 registers the
+         scheduled task \bothy-host\computer-helper-start, which the host service runs to start the
+         helper again after its connection broke (FIX-CU-HELPER-CRASH). An uninstall removes helper,
+         start entry and task; the key stays in the configuration like every other key. -->
     <?ifdef HelperPath?>
     <DirectoryRef Id="INSTALLFOLDER">
       <Component Id="HelperExe" Bitness="always64">
@@ -58,6 +61,9 @@
       </Component>
       <Component Id="HelperStartScript" Bitness="always64">
         <File Id="HelperStartScriptFile" Name="start-computer-helper.ps1" Source="$(var.HelperStartScript)" KeyPath="yes" />
+      </Component>
+      <Component Id="HelperTaskScript" Bitness="always64">
+        <File Id="HelperTaskScriptFile" Name="helper-start-task.ps1" Source="$(var.HelperTaskScript)" KeyPath="yes" />
       </Component>
       <Component Id="HelperStartEntry" Bitness="always64">
         <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run"
@@ -81,6 +87,7 @@
       <ComponentRef Id="HelperExe" />
       <ComponentRef Id="HelperConfigScript" />
       <ComponentRef Id="HelperStartScript" />
+      <ComponentRef Id="HelperTaskScript" />
       <ComponentRef Id="HelperStartEntry" />
       <ComponentRef Id="HelperShortcut" />
     </Feature>
@@ -91,9 +98,17 @@
          fails the install. -->
     <CustomAction Id="StartComputerHelper" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
                   ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]start-computer-helper.ps1&quot; -Helper &quot;[INSTALLFOLDER]bothy-computer-helper.exe&quot;" />
+    <!-- RegisterHelperStartTask registers the task the host service runs after the helper's connection
+         broke; RemoveHelperStartTask deletes it while the script is still installed. -->
+    <CustomAction Id="RegisterHelperStartTask" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]helper-start-task.ps1&quot; -Helper &quot;[INSTALLFOLDER]bothy-computer-helper.exe&quot; -StartScript &quot;[INSTALLFOLDER]start-computer-helper.ps1&quot;" />
+    <CustomAction Id="RemoveHelperStartTask" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]helper-start-task.ps1&quot; -Remove" />
     <InstallExecuteSequence>
+      <Custom Action="RemoveHelperStartTask" Before="RemoveFiles" Condition="(&amp;ComputerHelper=2) AND (!ComputerHelper=3)" />
       <Custom Action="SetComputerUse" After="InstallFiles" Condition="&amp;ComputerHelper=3" />
-      <Custom Action="StartComputerHelper" After="SetComputerUse" Condition="&amp;ComputerHelper=3" />
+      <Custom Action="RegisterHelperStartTask" After="SetComputerUse" Condition="&amp;ComputerHelper=3" />
+      <Custom Action="StartComputerHelper" After="RegisterHelperStartTask" Condition="&amp;ComputerHelper=3" />
     </InstallExecuteSequence>
     <?endif?>
   </Package>

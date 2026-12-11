@@ -312,3 +312,189 @@ func TestQuietValuesOfTheSpec(t *testing.T) {
 		t.Errorf("cell %d, delta %d, share %d per mille; the spec says 8, 16, 2", quietCell, quietCellDelta, quietShare)
 	}
 }
+
+// TestQuietWaitAgainstTheImageBefore: the first look is also compared with the session's last
+// image before the action (decisions.d/CU-speed-3.md). A screen that already changed before the
+// first look ends quietFor after it instead of after the idle time; a screen that still changes
+// waits until it is quiet; an unchanged screen keeps the idle time.
+func TestQuietWaitAgainstTheImageBefore(t *testing.T) {
+	still, moved := testScreen(t, 100, false), testScreen(t, 700, false)
+	third := testScreenBlock(t, 400, true)
+	cases := []struct {
+		name     string
+		before   []byte
+		screenAt func(time.Duration) []byte
+		from, to time.Duration
+	}{
+		{name: "ready before the first look ends quietFor after it", before: still,
+			screenAt: func(time.Duration) []byte { return moved },
+			from:     quietFloor + quietFor, to: quietFloor + quietFor + 150*time.Millisecond},
+		{name: "a screen that still changes waits until it is quiet", before: still,
+			screenAt: func(d time.Duration) []byte {
+				if d < 250*time.Millisecond {
+					return moved
+				}
+				return third
+			}, from: 250*time.Millisecond + quietFor, to: 250*time.Millisecond + quietFor + 200*time.Millisecond},
+		{name: "an unchanged screen keeps the idle time", before: still,
+			screenAt: func(time.Duration) []byte { return still },
+			from:     quietIdleWait, to: quietIdleWait + 200*time.Millisecond},
+		{name: "without an image before the idle time stays", before: nil,
+			screenAt: func(time.Duration) []byte { return moved },
+			from:     quietIdleWait, to: quietIdleWait + 200*time.Millisecond},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := newVclock(t, 30*time.Millisecond, c.screenAt)
+			w := v.waiter()
+			if c.before != nil {
+				g := gridOf(t, c.before)
+				w.before = &g
+			}
+			o, end := w.run(5*time.Second, quietIdleWait)
+			if end != quietStable || len(o.img) == 0 || o.grid == nil {
+				t.Fatalf("end %d with %d image bytes, grid %v", end, len(o.img), o.grid != nil)
+			}
+			if got := v.elapsed(); got < c.from || got > c.to {
+				t.Errorf("took %v, want %v to %v", got, c.from, c.to)
+			}
+			if o.grid.differs(gridOf(t, o.img)) {
+				t.Error("the grid of the outcome is not that of its image")
+			}
+		})
+	}
+}
+
+// TestQuietInSessionAfterAChange: after a screenshot, a wait whose screen differs from that
+// screenshot at the first look ends quietFor later, far before the idle time.
+func TestQuietInSessionAfterAChange(t *testing.T) {
+	r := newRig(t)
+	fh := r.connect(hello())
+	still, moved := testScreen(t, 100, false), testScreen(t, 700, false)
+	fh.set(func(f *fakeHelper) { f.img, f.imgW, f.imgH = still, 1280, 832 })
+	r.waitState(func(s HelperState) bool { return s.Connected })
+	r.m.Open(context.Background(), openOp(sidA), r.n)
+	d, ok := r.handshake(sidA, nil)
+	if !ok {
+		t.Fatalf("handshake refused: %v", r.n.endedOf(sidA))
+	}
+	if st := d.state(); st.State != frame.StateActive {
+		t.Fatalf("first cu_state %+v", st)
+	}
+	if res, img, _ := d.send(actScreenshot, `{}`, false); res.Code != CodeOK || !bytes.Equal(img, still) {
+		t.Fatalf("screenshot %+v", res)
+	}
+	fh.set(func(f *fakeHelper) { f.img = moved })
+	start := time.Now()
+	res, img, _ := d.send(actWait, `{"duration_ms":5000}`, false)
+	took := time.Since(start)
+	if res.Code != CodeOK || !bytes.Equal(img, moved) || took < quietFloor+quietFor || took >= quietIdleWait {
+		t.Errorf("wait after a change: %+v with %d image bytes after %v", res, len(img), took)
+	}
+	// The image of that wait is the one before the next: an unchanged screen keeps the idle time.
+	start = time.Now()
+	if res, _, _ := d.send(actWait, `{"duration_ms":5000}`, false); res.Code != CodeOK || time.Since(start) < quietIdleWait {
+		t.Errorf("wait on an unchanged screen: %+v after %v", res, time.Since(start))
+	}
+	d.sendFrame(frame.Close())
+	r.n.waitEnded(t, sidA)
+}
+
+// TestQuietWaitUntilChange: a wait with until_change ends only after the screen changed and then
+// stayed quiet for quietFor; with no change it runs to its limit instead of ending after the idle
+// time (decisions.d/CU-speed-3.md D-CU-speed-3-6). A first look that differs from the image before
+// counts as the change only when the waiter got that image (no input since it).
+func TestQuietWaitUntilChange(t *testing.T) {
+	still, moved := testScreen(t, 100, false), testScreen(t, 700, false)
+	cases := []struct {
+		name     string
+		before   []byte
+		screenAt func(time.Duration) []byte
+		end      quietEnd
+		from, to time.Duration
+	}{
+		{name: "an unchanged screen runs to the limit", screenAt: func(time.Duration) []byte { return still },
+			end: quietCapped, from: 3 * time.Second, to: 3 * time.Second},
+		{name: "a page that paints late ends quietFor after it", screenAt: func(d time.Duration) []byte {
+			if d < 1800*time.Millisecond {
+				return still
+			}
+			return moved
+		}, end: quietStable, from: 1800*time.Millisecond + quietFor, to: 1800*time.Millisecond + quietFor + 250*time.Millisecond},
+		{name: "a change against the image before ends quietFor after the first look", before: still,
+			screenAt: func(time.Duration) []byte { return moved },
+			end:      quietStable, from: quietFloor + quietFor, to: quietFloor + quietFor + 150*time.Millisecond},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := newVclock(t, 30*time.Millisecond, c.screenAt)
+			w := v.waiter()
+			w.untilChange = true
+			if c.before != nil {
+				g := gridOf(t, c.before)
+				w.before = &g
+			}
+			o, end := w.run(3*time.Second, quietIdleWait)
+			if end != c.end {
+				t.Fatalf("end %d, want %d", end, c.end)
+			}
+			if got := v.elapsed(); got < c.from || got > c.to {
+				t.Errorf("took %v, want %v to %v", got, c.from, c.to)
+			}
+			if c.end == quietStable && !bytes.Equal(o.img, moved) {
+				t.Error("the outcome is not the changed screen")
+			}
+		})
+	}
+}
+
+// TestQuietInSessionPageLoad is the case seen live on 2026-12-11: a batch types a search and
+// presses Return, and the browser keeps the page with the typed words until the new page paints.
+// The plain last wait compares its first look with the image before the batch, takes the typed
+// words for the change and ends on the old page (D-CU-speed-3-5). With until_change the image
+// before the batch does not count, since input came after it, and the wait ends on the new page.
+func TestQuietInSessionPageLoad(t *testing.T) {
+	r := newRig(t)
+	fh := r.connect(hello())
+	start, typed, results := testScreenBlock(t, 120, false), testScreenBlock(t, 120, true), testScreen(t, 700, false)
+	fh.set(func(f *fakeHelper) { f.img, f.imgW, f.imgH = start, 1280, 832 })
+	r.waitState(func(s HelperState) bool { return s.Connected })
+	r.m.Open(context.Background(), openOp(sidA), r.n)
+	d, ok := r.handshake(sidA, nil)
+	if !ok {
+		t.Fatalf("handshake refused: %v", r.n.endedOf(sidA))
+	}
+	if st := d.state(); st.State != frame.StateActive {
+		t.Fatalf("first cu_state %+v", st)
+	}
+	const paint = 1200 * time.Millisecond
+	search := func(wait string) ([]byte, time.Duration) {
+		fh.set(func(f *fakeHelper) { f.img = start })
+		if res, img, _ := d.send(actScreenshot, `{}`, false); res.Code != CodeOK || !bytes.Equal(img, start) {
+			t.Fatalf("screenshot %+v", res)
+		}
+		if res, _, _ := d.send(actType, `{"text":"weather"}`, true); res.Code != CodeOK {
+			t.Fatalf("type %+v", res)
+		}
+		fh.set(func(f *fakeHelper) { f.img = typed })
+		if res, _, _ := d.send(actKey, `{"keys":"Return"}`, true); res.Code != CodeOK {
+			t.Fatalf("key %+v", res)
+		}
+		began := time.Now()
+		page := time.AfterFunc(paint, func() { fh.set(func(f *fakeHelper) { f.img = results }) })
+		defer page.Stop()
+		res, img, _ := d.send(actWait, wait, false)
+		if res.Code != CodeOK {
+			t.Fatalf("wait %+v", res)
+		}
+		return img, time.Since(began)
+	}
+	if img, took := search(`{"duration_ms":4000}`); !bytes.Equal(img, typed) || took >= paint {
+		t.Errorf("plain wait: %d image bytes after %v, want the old page before %v", len(img), took, paint)
+	}
+	if img, took := search(`{"duration_ms":4000,"until_change":true}`); !bytes.Equal(img, results) || took < paint+quietFor {
+		t.Errorf("wait with until_change: %d image bytes after %v, want the new page", len(img), took)
+	}
+	d.sendFrame(frame.Close())
+	r.n.waitEnded(t, sidA)
+}

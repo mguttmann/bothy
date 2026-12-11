@@ -487,7 +487,8 @@ func (r *rig) handshake(sid string, edit func(map[string]any)) (*device, bool) {
 		}
 		var p2 map[string]any
 		if json.Unmarshal(p, &p2) != nil || p2["v"] != float64(1) || p2["platform"] != "macos" || p2["host_version"] != "1.0.0" ||
-			!slices.Contains(asSlice(p2["features"]), any("quick")) || !slices.Contains(asSlice(p2["features"]), any("screens")) {
+			!slices.Contains(asSlice(p2["features"]), any("quick")) || !slices.Contains(asSlice(p2["features"]), any("screens")) ||
+			!slices.Contains(asSlice(p2["features"]), any("until_change")) {
 			r.t.Errorf("message 2 payload %s", p)
 		}
 		return &device{t: r.t, s: s, tr: tr}, true

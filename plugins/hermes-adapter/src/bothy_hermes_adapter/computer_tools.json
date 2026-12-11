@@ -408,7 +408,7 @@
       "title": "type"
     },
     {
-      "description": "Press and release a key or a key combination. Prefer keys to the pointer in every program: cmd+l (ctrl+l on Windows) for the address bar, cmd+f (ctrl+f) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to close a dialog or menu, the program's own shortcuts (alt opens the menu bar on Windows), Page_Down or space to scroll. Never use keys that move a window to another monitor (win+shift+left or right) unless the owner asked for exactly that; choose the monitor with screenshot monitor instead.",
+      "description": "Press and release a key or a key combination. Prefer keys to the pointer in every program: cmd+l (ctrl+l on Windows) for the address bar, cmd+f (ctrl+f) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to close a dialog or menu, the program's own shortcuts (alt opens the menu bar on Windows), Page_Down or space to scroll. Never use keys that move a window to another monitor (win+shift+left or right) unless the owner asked for exactly that; choose the monitor with screenshot monitor instead. To start an app with cmd+space (Spotlight) or win (Start), type its name in the language of the desktop's system, which the menus in the screenshot show (an English macOS names it Calculator, not Rechner), and read the top hit in the image before you press Return.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -432,7 +432,7 @@
       "title": "key"
     },
     {
-      "description": "Wait until the screen is quiet, at most duration_ms, then take a screenshot. It ends about 0.3 s after the screen stopped changing (1.5 s when nothing changes at all); a screen that keeps moving (a video, an animation) waits the full duration_ms. Give the time the step usually needs, for example 1500 for a page, more only for a step you expect to be slow. After an action that loads something, put the wait last into the same batch instead of calling it alone. A wait before the last item of a batch waits its full time: use it where the screen can stay still before it is ready, for example while a program starts, before the steps that need it.",
+      "description": "Wait until the screen is quiet, at most duration_ms, then take a screenshot. It ends about 0.3 s after the screen stopped changing (1.5 s when nothing changes at all); a screen that keeps moving (a video, an animation) waits the full duration_ms. Give the time the step usually needs, for example 1500 for a page, more only for a step you expect to be slow. After an action that loads something, put the wait last into the same batch instead of calling it alone. A wait before the last item of a batch waits its full time: use it where the screen can stay still before it is ready, for example while a program starts, before the steps that need it. For a step that loads a new page or window (a search or a form sent with Return, a link), set until_change: the wait then first waits for the screen to change, so an old page that stays while the new one loads does not end it, then until it is quiet; when nothing changes it runs to duration_ms, so give the time the load may take, for example 3000.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -440,6 +440,10 @@
             "description": "the longest wait in milliseconds; as the last item it ends earlier once the screen is quiet, before it the full time; the host caps it",
             "minimum": 0,
             "type": "integer"
+          },
+          "until_change": {
+            "description": "true for a step that loads a new page or window: the wait first waits for the screen to change, then until it is quiet; without a change it runs to duration_ms",
+            "type": "boolean"
           }
         },
         "required": [
@@ -451,7 +455,7 @@
       "title": "wait"
     },
     {
-      "description": "Run a list of actions in order, each an object with action and its arguments. Put every step up to the next decision that needs a look at the screen into one batch, with the wait that follows it as the last item: for example key cmd+l, type the address, key Return, wait 1500; or a whole form: click the first field, type, key Tab, type, key Return, wait 1500. The last wait ends as soon as the screen is quiet; a wait before the last item waits its full time (for a program that starts: key to open it, wait 3000, then the steps in it). Only the last item waits for the screen to settle and returns the one image; the items before it run back to back without images. The first failure stops the batch.",
+      "description": "Run a list of actions in order, each an object with action and its arguments. Put every step up to the next decision that needs a look at the screen into one batch, with the wait that follows it as the last item: for example key cmd+l, type the address, key Return, wait 1500; or a whole form: click the first field, type, key Tab, type, key Return, wait 1500. When the step loads a new page or window, give the last wait until_change true. The last wait ends as soon as the screen is quiet; a wait before the last item waits its full time (for a program that starts: key to open it, wait 3000, then the steps in it). Only the last item waits for the screen to settle and returns the one image; the items before it run back to back without images. The first failure stops the batch.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -556,6 +560,10 @@
                   "description": "text typed as Unicode input, whatever the keyboard layout",
                   "minLength": 1,
                   "type": "string"
+                },
+                "until_change": {
+                  "description": "true for a step that loads a new page or window: the wait first waits for the screen to change, then until it is quiet; without a change it runs to duration_ms",
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -576,7 +584,7 @@
       "title": "Run several actions"
     },
     {
-      "description": "End the computer session of this run.",
+      "description": "End the computer session of this run now, to free the desktop before the turn ends. Not needed at the end: the session ends by itself with the turn.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},

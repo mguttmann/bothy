@@ -27,7 +27,11 @@ struct FileHandle {
 };
 
 // Runs WinVerifyTrust for an embedded signature or for a catalog member, without network access.
-bool verify(WINTRUST_DATA& data) {
+// With `subject` set, a signature that verifies also yields the simple display name of its signer's
+// certificate, read from the provider data of the verification while its state is still open
+// (FIX-CU-HELPER-CRASH): the same way for an embedded signature and for a catalog, whose file
+// CryptQueryObject reports as a CTL without a message.
+bool verify(WINTRUST_DATA& data, std::string* subject = nullptr) {
   GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
   data.cbStruct = sizeof data;
   data.dwUIChoice = WTD_UI_NONE;
@@ -35,19 +39,32 @@ bool verify(WINTRUST_DATA& data) {
   data.dwStateAction = WTD_STATEACTION_VERIFY;
   data.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL | WTD_REVOCATION_CHECK_NONE;
   LONG status = WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
+  if (status == ERROR_SUCCESS && subject != nullptr && data.hWVTStateData != nullptr) {
+    CRYPT_PROVIDER_DATA* prov = WTHelperProvDataFromStateData(data.hWVTStateData);
+    CRYPT_PROVIDER_SGNR* signer = prov != nullptr ? WTHelperGetProvSignerFromChain(prov, 0, FALSE, 0) : nullptr;
+    CRYPT_PROVIDER_CERT* cert = signer != nullptr && signer->csCertChain > 0 && signer->pasCertChain != nullptr
+                                    ? signer->pasCertChain
+                                    : nullptr;
+    if (cert != nullptr && cert->pCert != nullptr) {
+      wchar_t name[512];
+      DWORD n = CertGetNameStringW(cert->pCert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, name,
+                                   static_cast<DWORD>(sizeof name / sizeof name[0]));
+      if (n > 1) *subject = to_utf8(std::wstring(name, n - 1));
+    }
+  }
   data.dwStateAction = WTD_STATEACTION_CLOSE;
   WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
   return status == ERROR_SUCCESS;
 }
 
-bool verify_embedded(const std::wstring& path) {
+bool verify_embedded(const std::wstring& path, std::string* subject = nullptr) {
   WINTRUST_FILE_INFO file{};
   file.cbStruct = sizeof file;
   file.pcwszFilePath = path.c_str();
   WINTRUST_DATA data{};
   data.dwUnionChoice = WTD_CHOICE_FILE;
   data.pFile = &file;
-  return verify(data);
+  return verify(data, subject);
 }
 
 // Finds the system catalog that lists the file; returns its path, or an empty string.
@@ -83,7 +100,8 @@ std::wstring catalog_for(const std::wstring& path, std::wstring& member_tag) {
   return result;
 }
 
-bool verify_catalog(const std::wstring& path, const std::wstring& catalog, const std::wstring& tag) {
+bool verify_catalog(const std::wstring& path, const std::wstring& catalog, const std::wstring& tag,
+                    std::string* subject = nullptr) {
   WINTRUST_CATALOG_INFO cat{};
   cat.cbStruct = sizeof cat;
   cat.pcwszCatalogFilePath = catalog.c_str();
@@ -92,43 +110,7 @@ bool verify_catalog(const std::wstring& path, const std::wstring& catalog, const
   WINTRUST_DATA data{};
   data.dwUnionChoice = WTD_CHOICE_CATALOG;
   data.pCatalog = &cat;
-  return verify(data);
-}
-
-// The subject of the first signer of a signed file or catalog.
-std::string subject_of(const std::wstring& signed_file) {
-  HCERTSTORE store = nullptr;
-  HCRYPTMSG msg = nullptr;
-  DWORD encoding = 0, content = 0, format = 0;
-  if (!CryptQueryObject(CERT_QUERY_OBJECT_FILE, signed_file.c_str(),
-                        CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED | CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED |
-                            CERT_QUERY_CONTENT_FLAG_CTL,
-                        CERT_QUERY_FORMAT_FLAG_BINARY, 0, &encoding, &content, &format, &store, &msg,
-                        nullptr))
-    return {};
-  std::string subject;
-  DWORD size = 0;
-  if (CryptMsgGetParam(msg, CMSG_SIGNER_INFO_PARAM, 0, nullptr, &size) && size != 0) {
-    std::unique_ptr<BYTE[]> buf(new BYTE[size]);
-    if (CryptMsgGetParam(msg, CMSG_SIGNER_INFO_PARAM, 0, buf.get(), &size)) {
-      auto* signer = reinterpret_cast<CMSG_SIGNER_INFO*>(buf.get());
-      CERT_INFO wanted{};
-      wanted.Issuer = signer->Issuer;
-      wanted.SerialNumber = signer->SerialNumber;
-      PCCERT_CONTEXT cert = CertFindCertificateInStore(
-          store, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, 0, CERT_FIND_SUBJECT_CERT, &wanted, nullptr);
-      if (cert != nullptr) {
-        wchar_t name[512];
-        DWORD n = CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, name,
-                                     static_cast<DWORD>(sizeof name / sizeof name[0]));
-        if (n > 1) subject = to_utf8(std::wstring(name, n - 1));
-        CertFreeCertificateContext(cert);
-      }
-    }
-  }
-  CryptMsgClose(msg);
-  CertCloseStore(store, 0);
-  return subject;
+  return verify(data, subject);
 }
 
 }  // namespace
@@ -141,10 +123,12 @@ bool signature_verifies(const std::wstring& path) {
 }
 
 std::string signer_subject(const std::wstring& path) {
-  if (verify_embedded(path)) return subject_of(path);
+  std::string subject;
+  if (verify_embedded(path, &subject)) return subject;
+  subject.clear();
   std::wstring tag;
   std::wstring catalog = catalog_for(path, tag);
-  if (!catalog.empty() && verify_catalog(path, catalog, tag)) return subject_of(catalog);
+  if (!catalog.empty() && verify_catalog(path, catalog, tag, &subject)) return subject;
   return {};
 }
 

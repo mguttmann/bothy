@@ -63,6 +63,12 @@ type csession struct {
 	// carries the members screen and screens (feature screens, decisions.d/FIX-CU-MONITOR.md).
 	// Only the action worker reads and writes it.
 	screensOn bool
+	// lastGrid is the cell grid of the last screenshot sent to bothy-computer-mcp, the image
+	// before the next adaptive wait (quiet.go); only the action worker reads and writes it.
+	lastGrid *lumaGrid
+	// inputSince is set when input was injected after the image of lastGrid; a wait with
+	// until_change then does not compare with it (D-CU-speed-3-6). Only the action worker uses it.
+	inputSince bool
 
 	mu          sync.Mutex
 	state       string
@@ -183,7 +189,7 @@ type payload2 struct {
 }
 
 // hostFeatures are the features of payload2.
-var hostFeatures = []string{"quick", "screens"}
+var hostFeatures = []string{"quick", "screens", "until_change"}
 
 // handshake runs the steps 0 to 11 of 27 5.3 and writes message 2; it returns the claims and the
 // transport, or the close detail of the first failing step.

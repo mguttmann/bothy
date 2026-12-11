@@ -175,7 +175,7 @@ def test_the_paragraph_trusts_only_a_valid_owner_code() -> None:
 
 def test_computer_section_only_in_turns_with_the_tool() -> None:
     """27 10.3: an own section ``## Computer use``, only with the tool, before the channel's."""
-    from claude_code_runner.computer import COMPUTER_PROMPT
+    from claude_code_runner.computer import COMPUTER_PROMPT, computer_prompt
 
     without = system_prompt(title_request=False, channel_prompt="Be brief.")
     assert "## Computer use" not in without
@@ -187,6 +187,18 @@ def test_computer_section_only_in_turns_with_the_tool() -> None:
         title_request=False, channel_prompt="", background=True, computer_use=True
     )
     assert background.rstrip().endswith(COMPUTER_PROMPT.rstrip())
+    # The desktops the runner listed at the start follow the section (D-CU-speed-3-2).
+    desktops = [
+        {"host_id": "h-1", "name": "Desk", "platform": "macos", "online": True, "locked": False}
+    ]
+    listed = system_prompt(
+        title_request=False, channel_prompt="", computer_use=True, computer_desktops=desktops
+    )
+    assert listed.rstrip().endswith(computer_prompt(desktops).rstrip())
+    assert '- "Desk": host ID h-1, macos, online' in listed
+    assert "host ID h-1" not in system_prompt(
+        title_request=False, channel_prompt="", computer_desktops=desktops
+    )
 
 
 def test_owner_trust_replaces_the_secrets_rule_and_allows_sudo() -> None:

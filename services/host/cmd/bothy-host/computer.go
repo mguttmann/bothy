@@ -4,8 +4,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/OWNER/bothy/services/host/internal/buildinfo"
@@ -21,12 +23,22 @@ import (
 	"github.com/OWNER/bothy/services/host/internal/state"
 )
 
+// helperTaskTimeout bounds one run of schtasks.exe; the task itself runs on without it.
+const helperTaskTimeout = 30 * time.Second
+
+// errHelperTask is a run of the helper's start task that schtasks.exe refused or did not finish.
+var errHelperTask = errors.New("computer: the helper start task did not run")
+
 // computerWiring holds the computer sessions of run (docs/spec/27-computer-use.md, C3): the helper
 // channel and the manager. It exists only with host_service.computer_use.
 type computerWiring struct {
 	helper *computer.Helper
 	mgr    *computer.Manager
 	cl     *control.Client
+	// restart starts the helper again after its connection broke (Windows only, nil elsewhere:
+	// the LaunchAgent of macOS restarts it); ctx is the service's, set by start.
+	restart *computer.Restarter
+	ctx     context.Context
 }
 
 // wireComputers returns the computer manager of a paired host with host_service.computer_use
@@ -90,7 +102,14 @@ func newComputer(c *config.Config, st *state.Dir, log *slog.Logger, env doctor.E
 			if cw.mgr != nil {
 				cw.mgr.HelperEvent(e)
 			}
+			if e.Kind == computer.EventGone && cw.restart != nil && cw.ctx != nil {
+				cw.restart.Gone(cw.ctx)
+			}
 		}})
+	if sys.goos == hostos.Windows {
+		cw.restart = computer.NewRestarter(computer.RestartOptions{Start: startHelperTask(sys.getenv("SystemRoot")),
+			Connected: func() bool { return cw.helper.State().Connected }, Clock: clock.Real(), Log: log})
+	}
 	cw.mgr = computer.NewManager(computer.Config{HostID: p.HostID, NoiseKey: nk, HostVersion: buildinfo.Version,
 		Platform: buildinfo.Platform(), Signature: buildSignature(), Helper: cw.helper, Clock: clock.Real(), Log: log,
 		Dial: func(ctx context.Context, path, sid string) (computer.Stream, error) {
@@ -187,8 +206,28 @@ func (cw *computerWiring) start(ctx context.Context) func() {
 			// No computer use: nothing to end.
 		}
 	}
+	cw.ctx = ctx
 	go func() { _ = cw.helper.Serve(ctx) }()
 	return cw.mgr.Shutdown
+}
+
+// startHelperTask returns the start of the helper on Windows: it runs the scheduled task the MSI
+// registered (computer.WindowsHelperStartTask), which runs start-computer-helper.ps1 as the system
+// account with a uiAccess token of the console session, the same start as the install's; the
+// host service's own account may only run that task (FIX-CU-HELPER-CRASH).
+func startHelperTask(systemRoot string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		out, err := hostos.ExecRunner{}.Run(ctx, hostos.Cmd{Path: filepath.Join(systemRoot, "System32", "schtasks.exe"),
+			Args: []string{"/run", "/tn", computer.WindowsHelperStartTask}, Env: []string{"SystemRoot=" + systemRoot},
+			Timeout: helperTaskTimeout})
+		switch {
+		case err != nil:
+			return err
+		case out.TimedOut || out.ExitCode != 0:
+			return errHelperTask
+		}
+		return nil
+	}
 }
 
 // computerDoctor returns the section computer of bothy-host doctor (27 9.3) for c, with the state

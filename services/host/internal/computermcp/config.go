@@ -18,7 +18,7 @@ import (
 
 // Environment variables of the per-turn MCP file (docs/spec/27-computer-use.md 10.1). The runner
 // sets these; nothing else reaches the process (D-CU-05-2 adds EnvServer, D-CU-06-12 the optional
-// EnvCAFile).
+// EnvCAFile, D-CU-speed-3-4 the optional EnvTimingLog).
 const (
 	// EnvDir is the request folder of the run (27 10.2 item 1).
 	EnvDir = "BOTHY_COMPUTER_DIR"
@@ -33,6 +33,10 @@ const (
 	// EnvCAFile is optional: the absolute path of a PEM bundle whose certificates the attach
 	// connection trusts next to the system roots, the CA file of the runner (D-CU-06-12).
 	EnvCAFile = "BOTHY_COMPUTER_CA_FILE"
+	// EnvTimingLog is optional: the absolute path of a file the log line of every tool call (the
+	// tool, the code, the duration) is appended to, in the runner's recording folder
+	// (D-CU-speed-3-4).
+	EnvTimingLog = "BOTHY_COMPUTER_TIMING_LOG"
 )
 
 // Config is the configuration of one server process.
@@ -49,6 +53,8 @@ type Config struct {
 	Version string
 	// Log receives action kinds, codes and durations only; nil discards.
 	Log *slog.Logger
+	// TimingLog is the cleaned EnvTimingLog, empty without it; main appends the lines of Log to it.
+	TimingLog string
 	// Random is the source of the ephemeral keys and request IDs; nil means crypto/rand.
 	Random io.Reader
 	// HTTPClient dials the attach connection; nil means a client with RootCAs.
@@ -63,7 +69,8 @@ var errConfig = errors.New("computermcp: configuration")
 
 // ConfigFromEnv reads the variables through getenv (os.Getenv in production). EnvCAFile is
 // optional: when set it must be an absolute path of a readable PEM file with at least one
-// certificate, which joins the system roots. Every other variable is required: the folders and the pin file as absolute paths, the timeout as a
+// certificate, which joins the system roots. EnvTimingLog is optional and must be an absolute
+// path when set. Every other variable is required: the folders and the pin file as absolute paths, the timeout as a
 // positive number of milliseconds, the server as an https origin without path, query or user
 // (http only for the host 127.0.0.1, like runner.server_url). The error names the variable and
 // wraps errConfig; it never quotes the nonce.
@@ -107,7 +114,21 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	if cfg.RootCAs, err = rootsOf(getenv(EnvCAFile)); err != nil {
 		return bad(EnvCAFile, err.Error())
 	}
+	if cfg.TimingLog, err = optionalPath(getenv(EnvTimingLog)); err != nil {
+		return bad(EnvTimingLog, err.Error())
+	}
 	return cfg, nil
+}
+
+// optionalPath returns "" for an empty value, else the cleaned path, which must be absolute.
+func optionalPath(v string) (string, error) {
+	if v == "" {
+		return "", nil
+	}
+	if !filepath.IsAbs(v) {
+		return "", errors.New("must be an absolute path")
+	}
+	return filepath.Clean(v), nil
 }
 
 // rootsOf returns nil for an empty path (the system roots), else the system roots plus the
