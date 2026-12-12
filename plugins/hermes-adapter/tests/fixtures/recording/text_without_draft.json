@@ -172,7 +172,7 @@
       "method": "on_processing_complete"
     }
   ],
-  "inputs_sha256": "053bd9686397c5f43661b49582c23402bb7912e948d220bba8cd7acd61c174d9",
+  "inputs_sha256": "02eb5f979167cf888972c294836ce12c2d21e88947ead8aced1bb84b984c9485",
   "model_requests": [
     {
       "credential": "none",
@@ -184,7 +184,7 @@
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:531d515a56ef5aeef3e4fdb069553f6185921bfb713a01c8f26c9b69b51a6dda:5082",
+        "sha256:ec7a622a9651a69dc1f8fdea960f6d724d4baaf52e65ac4a5de7f3a3f836f3aa:5007",
         "sha256:266d5c8789166e7a74817866b97360a713aee0852f2b0b617fe1125397f43594:40"
       ],
       "roles": [
@@ -310,8 +310,8 @@
     }
   ],
   "pin": {
-    "commit": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
-    "tag": "v1.0.0"
+    "commit": "750c82d8c6ea29fe0d431cd71d4baef86692eb64",
+    "tag": "v1.0.2"
   },
   "scenario": "text_without_draft"
 }

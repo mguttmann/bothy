@@ -1,26 +1,119 @@
 {
   "credential_store_calls": {
+    "access_policy_default": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "access_policy_own": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "access_policy_upstream": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_interrupt": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_queue": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_queue_global": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_steer": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_steer_command": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "busy_steer_global": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "credential_api_key_only": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
     "credential_both": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_login_file_only": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "credential_login_file_optout": [
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_none": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_oauth_only": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "credential_other_provider": [
+      "systemctl --user",
+      "systemctl is-system-running"
     ],
     "credential_per_turn": [
-      "security find-generic-password"
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "interrupt": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "interrupt_command": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_new": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume_admin": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume_missing": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "session_resume_same_thread": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "text_without_draft": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "tool_and_text": [
+      "systemctl --user",
+      "systemctl is-system-running"
+    ],
+    "tool_without_progress": [
+      "systemctl --user",
+      "systemctl is-system-running"
     ]
   },
   "egress": [],
-  "inputs_sha256": "053bd9686397c5f43661b49582c23402bb7912e948d220bba8cd7acd61c174d9",
+  "inputs_sha256": "02eb5f979167cf888972c294836ce12c2d21e88947ead8aced1bb84b984c9485",
   "pin": {
-    "commit": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
-    "tag": "v1.0.0"
+    "commit": "750c82d8c6ea29fe0d431cd71d4baef86692eb64",
+    "tag": "v1.0.2"
   },
   "plugin_discovery": {
     "enabled_through": "plugins.enabled",
@@ -325,7 +418,7 @@
       "holds": false
     }
   },
-  "recorded_on": "2026-12-08",
+  "recorded_on": "2026-12-12",
   "surface": {
     "base.MAX_MESSAGE_LENGTH": {
       "present": false
@@ -402,13 +495,7 @@
       "present": true
     },
     "base.format_tool_event": {
-      "kind": "method",
-      "params": [
-        "event",
-        "mode",
-        "preview_max_len"
-      ],
-      "present": true
+      "present": false
     },
     "base.get_chat_info": {
       "kind": "method",
@@ -449,12 +536,7 @@
       "present": true
     },
     "base.render_message_event": {
-      "kind": "method",
-      "params": [
-        "event",
-        "sink"
-      ],
-      "present": true
+      "present": false
     },
     "base.send": {
       "kind": "method",
