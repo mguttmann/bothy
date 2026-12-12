@@ -3529,7 +3529,7 @@ it, a row that names `a8b0bc15053c` holds unchanged since that commit. Evidence 
 `plugins/hermes-adapter/tests/fixtures/recording/`; `observations.json` computes the verdict of
 every row from the facts, and a test keeps table and evidence equal.
 
-Current pin: upstream release `v1.0.0` (commit `2e0157dd9307`), recorded on 2026-12-08 (D-HERMES-V1-1).
+Current pin: upstream release `v1.0.2` (commit `750c82d8c6ea`), recorded on 2026-12-12 (D-HERMES-V1-1).
 
 | Item | Result | Evidence | Consequence |
 |---|---|---|---|
