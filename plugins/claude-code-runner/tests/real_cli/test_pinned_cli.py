@@ -3,9 +3,10 @@
 
 Collected only behind the switch of this folder (``CLAUDE_CODE_RUNNER_REAL_CLI=1``, see
 ``tests/conftest.py``); with the switch on and no CLI installed it fails, it never skips. It
-starts no session, uses no credential and calls no model: it prints the version and reads the
-bytes of the CLI's files (design note 14). ``CLAUDE_CODE_RUNNER_CLAUDE_BIN`` names the program
-(default ``claude``), looked up in the cleaned ``PATH`` like the runner does.
+uses no credential and calls no model: it prints the version and reads the bytes of the CLI's
+files (design note 14), where a name counts in its UTF-8 or its UTF-16 form.
+``CLAUDE_CODE_RUNNER_CLAUDE_BIN`` names the program (default ``claude``), looked up in the
+cleaned ``PATH`` like the runner does.
 
 A change of the pin runs this file against the new CLI: the version probe reports ``online``,
 the recorded stream field table equals a fresh read of the CLI's file (``record.py`` writes it),
@@ -15,6 +16,11 @@ runs it against a newer CLI with ``CLAUDE_CODE_RUNNER_TESTED_VERSION`` set to th
 and ``check-config`` take it with the configuration entry the chain writes. Its field table may
 name members the recording does not know, never lose one it knows; of the task types it may
 lose only those the runner does not map (FIX-RUNNER-CONTRACT-TOLERANT).
+
+A precompiled CLI (2.1.339 and later) holds no message schema in its file. Against it the field
+test holds every recorded name against the file and runs the recorded turn again, one print
+session against the local stand-in for the API (no login, no model call), which must write
+every member the turn wrote at the pin (FIX-RUNNER-PRECOMPILED-CLI).
 """
 
 from __future__ import annotations
@@ -27,7 +33,16 @@ import warnings
 from pathlib import Path
 
 import pytest
-from real_cli.record import RECORDING, cli_bytes, expected_version, field_changes, read_fields
+from real_cli.record import (
+    RECORDING,
+    cli_bytes,
+    expected_version,
+    field_changes,
+    named,
+    precompiled,
+    precompiled_changes,
+    read_fields,
+)
 
 from claude_code_runner.__main__ import main
 from claude_code_runner.environment import clean_path, find_program
@@ -189,14 +204,14 @@ def test_pinned_cli_knows_error_texts_and_events(data: bytes) -> None:
     version = parse_version(out.stdout)
     assert version is not None
     assert ".".join(map(str, version)) == expected_version()
-    missing = [e.fragment for e in ERROR_TEXTS if e.fragment.encode() not in data]
+    missing = [e.fragment for e in ERROR_TEXTS if not named(data, e.fragment)]
     assert missing == []
-    absent = [t for t in (*READ_TOKENS, *FACT_TOKENS) if t.encode() not in data]
+    absent = [t for t in (*READ_TOKENS, *FACT_TOKENS) if not named(data, t)]
     assert absent == []
 
 
 def test_pinned_cli_knows_the_names_of_background_mode(data: bytes) -> None:
-    absent = [t for t in BACKGROUND_TOKENS if t.encode() not in data]
+    absent = [t for t in BACKGROUND_TOKENS if not named(data, t)]
     assert absent == []
 
 
@@ -241,18 +256,28 @@ def test_check_config_reports_the_pinned_cli_ok(
 
 
 @pytest.mark.filterwarnings("default:stream members the recording does not know:UserWarning")
-@pytest.mark.filterwarnings("default:task types the runner does not map:UserWarning")
+@pytest.mark.filterwarnings("default:recorded names the runner does not read:UserWarning")
 def test_recorded_stream_fields_equal_the_installed_cli(data: bytes) -> None:
     """The field table of the recording is the one the installed CLI's file holds.
 
     At the pin the table is equal: the schema members, then what only the recorded turn wrote.
     A tested newer CLI (``CLAUDE_CODE_RUNNER_TESTED_VERSION``) keeps every recorded schema member
     and the values the test compares (task status, command states, workflow type); members it
-    adds and recorded task types it drops that the runner does not map (``READ_TASK_TYPES``)
-    are named in a warning (FIX-RUNNER-CONTRACT-TOLERANT).
+    adds, recorded task types it drops that the runner does not map (``READ_TASK_TYPES``) and
+    recorded members it drops that the runner never reads (``UNREAD_GONE``) are named in a
+    warning (FIX-RUNNER-CONTRACT-TOLERANT, FIX-RUNNER-PRECOMPILED-CLI). A precompiled CLI,
+    whose file holds no schema, is held the same way by the names in its file and a fresh run of
+    the recorded turn (FIX-RUNNER-PRECOMPILED-CLI); the pin is never such a build
+    (``record.py`` refuses one).
     """
     path = RECORDING / f"stream_fields_{PINNED_CLAUDE_CODE_VERSION}.json"
     recorded = json.loads(path.read_text("utf-8"))
+    if precompiled(data):
+        assert expected_version() != PINNED_CLAUDE_CODE_VERSION
+        lost, added, dropped = precompiled_changes(_program(), data, recorded)
+        assert lost == []
+        _warn(added, dropped)
+        return
     fresh = read_fields(data)
     lost, added, dropped = field_changes(recorded, fresh)
     assert lost == []
@@ -265,12 +290,17 @@ def test_recorded_stream_fields_equal_the_installed_cli(data: bytes) -> None:
         }
         assert (added, dropped) == ([], [])
     else:
-        if added:
-            known = f"stream members the recording does not know: {', '.join(added)}"
-            warnings.warn(known, UserWarning, stacklevel=1)
-        if dropped:
-            gone = f"task types the runner does not map, no longer named: {', '.join(dropped)}"
-            warnings.warn(gone, UserWarning, stacklevel=1)
+        _warn(added, dropped)
+
+
+def _warn(added: list[str], dropped: list[str]) -> None:
+    """Name what a tested newer CLI adds and the unread recorded names it no longer has."""
+    if added:
+        known = f"stream members the recording does not know: {', '.join(added)}"
+        warnings.warn(known, UserWarning, stacklevel=2)
+    if dropped:
+        gone = f"recorded names the runner does not read, no longer named: {', '.join(dropped)}"
+        warnings.warn(gone, UserWarning, stacklevel=2)
 
 
 def test_every_text_of_the_too_old_pattern_is_recognised(data: bytes) -> None:

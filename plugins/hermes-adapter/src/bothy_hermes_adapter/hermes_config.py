@@ -55,7 +55,12 @@ except ImportError:  # a Hermes before profile-scoped secrets: nothing to bind
     build_profile_secret_scope = None  # type: ignore[assignment]
 
 try:  # what Hermes binds per home: the launch profile keeps its env-only keys (D-HERMES-V1-7)
-    from agent.secret_scope import _is_process_home
+    try:  # moved out of agent.secret_scope in v1.0.1 (D-HERMES-V1-8)
+        from hermes_cli.profile_env import is_process_home as _is_process_home
+    except ImportError:  # v1.0.0
+        from agent.secret_scope import (  # type: ignore[attr-defined,no-redef]
+            _is_process_home,
+        )
     from tui_gateway.launch_profile_policy import owner_secret_scope
 
     _owner_scope: Callable[[Path], dict[str, str]] | None = owner_secret_scope
@@ -79,6 +84,7 @@ __all__ = [
     "enabled_toolsets",
     "env_defines",
     "hook_context_limit",
+    "owner_scope_missing",
     "profile_home",
     "profile_scope",
     "read_config",
@@ -95,6 +101,19 @@ OAUTH_VARIABLES: Final = ("ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
 """The OAuth variables of the profile environment (M2-32 record, 10 10.1)."""
 
 _KEYLESS: Final = frozenset({"", "no-key-required"})
+
+
+def owner_scope_missing() -> bool:
+    """Whether Hermes has profile-scoped secrets but the adapter could not bind its owner scope.
+
+    `profile_scope` then binds the profile's files only, and an env-only key of the launch profile
+    reads as missing (the billing mode outage of 2026-12-08); the platform names it as a missing
+    internal at connect (D-HERMES-V1-8).
+
+    Returns:
+        True when ``agent.secret_scope`` exists and the owner scope binding does not.
+    """
+    return build_profile_secret_scope is not None and _owner_scope is None
 
 
 def resolved_credential() -> ResolvedCredential:

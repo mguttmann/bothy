@@ -4,12 +4,14 @@
 The pinned version runs every top-level ``delegate_task`` in the background and starts a turn of
 its own with the result, past the platform's ``handle_message``. These scenarios hold that the
 run covers that work: it stays running with a ``subagent`` step, the result turn runs inside it,
-stop interrupts the delegation, and a turn without a run can call no tool.
+and stop interrupts the delegation, whose late result starts no turn.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import sqlite3
 from typing import Any
 
 import pytest
@@ -158,18 +160,22 @@ async def test_clicked_card_then_delegation_keeps_the_run_and_ends_with_costs(
         assert [s["status"] for s in _steps(rig, run_id, "subagent")] == ["completed"]
 
 
-async def test_stop_interrupts_the_delegation_and_no_tool_runs_without_a_run(
+async def test_stop_interrupts_the_delegation_and_its_late_result_starts_no_turn(
     world: HermesWorld,
 ) -> None:
+    """17.12 points 6 and 7: stop interrupts the delegation, and its late result wakes nobody.
+
+    Since ``v1.0.5`` (upstream 32609941d7, "retain late outcomes without promising retries or
+    waking a stopped session") Hermes records the outcome of a delegation a session stop
+    interrupted with the delivery ``dropped`` and starts no turn with it; before, it ran a turn
+    without a run whose tool call ``pre_tool_call`` refused (D-HERMES-V1-9).
+    """
     script = [
         BoundTurn(tool_calls=(DELEGATE,), requires_tool="delegate_task"),
         BoundTurn(text=(STARTED,), paced=True, requires_tool="delegate_task"),
         BoundTurn(text=("Partial count.",), hold="child", without_tool="delegate_task"),
-        BoundTurn(tool_calls=(TODO,), requires_tool="delegate_task"),
-        BoundTurn(text=("Nothing more.",), paced=True, requires_tool="delegate_task"),
     ]
-    texts = [TOOL_REFUSED]
-    async with hermes_rig(world, script, profile=PROFILE, tool_class="host", texts=texts) as rig:
+    async with hermes_rig(world, script, profile=PROFILE, tool_class="host") as rig:
         triggered = await rig.fake.trigger("Count the boats with a team.", session_mode="new")
         try:
             await asyncio.to_thread(rig.model.wait_held, "child")
@@ -185,21 +191,34 @@ async def test_stop_interrupts_the_delegation_and_no_tool_runs_without_a_run(
             "the interrupt of the delegation",
         )
         rig.model.release("child")
-        # Hermes reports the interrupted delegation in a turn of its own, without a run: its tool
-        # call is refused, and its text is a report without a run.
+        # Hermes records the interrupted unit's outcome and withholds it: no turn follows.
         try:
             await rig.until(
-                lambda: any(m["content_md"] == "Nothing more." for m in rig.fake.messages),
-                "the answer of the turn without a run",
+                lambda: _delegations(rig) and all(d[0] != "running" for d in _delegations(rig)),
+                "the recorded outcome of the delegation",
             )
         except AssertionError:
             raise AssertionError(gateway_log(rig) + _hermes_log(rig)[-6000:]) from None
-        refused = [
-            r for r in rig.model_requests() if TOOL_REFUSED in (r.get("scenario_texts") or [])
-        ]
-        assert refused, gateway_log(rig)
-        late = next(m for m in rig.fake.messages if m["content_md"] == "Nothing more.")
-        assert late.get("run_id") is None
+        assert [d[1] for d in _delegations(rig)] == ["dropped"], _delegations(rig)
+        assert [(m["content_md"], m["run_id"]) for m in rig.fake.messages] == [
+            (STARTED, str(triggered.run_id))
+        ], gateway_log(rig)
+        # The parent asked the model twice (the delegation, its answer), never with the result.
+        parent = [r for r in rig.model_requests() if "delegate_task" in (r.get("tools") or [])]
+        assert len(parent) == 2, rig.model_requests()
+
+
+def _delegations(rig: HermesRig) -> list[tuple[str, str]]:
+    """``(state, delivery_state)`` of each async delegation in Hermes' own store."""
+    db = rig.home / "state.db"
+    if not db.exists():
+        return []
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
+            rows = conn.execute("SELECT state, delivery_state FROM async_delegations").fetchall()
+    except sqlite3.OperationalError:  # busy or not created yet: look again
+        return []
+    return [(str(state), str(delivery)) for state, delivery in rows]
 
 
 async def test_background_process_is_a_job_of_the_run(world: HermesWorld) -> None:

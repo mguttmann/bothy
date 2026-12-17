@@ -61,3 +61,16 @@ Left as minors in the review of pull request 1834 (CodeRabbit):
 - 01 6.9 could name the runner's restart as a second trigger of a new attempt besides
   `runner.provision_retry_after`; the ten-interval bound of the trash check cache is a fixed
   value, not a configuration key.
+
+Left as minors in the review of pull request 1892 (CodeRabbit), for the next run in
+`tests/real_cli/record.py`:
+
+- `turn_changes` collects the members of a task's `usage` across `task_progress` and
+  `task_notification` together, so a member that a newer CLI drops from only one of the two
+  (such as `total_tokens` of the notification, whose usage the runner keeps) is not reported as a
+  loss. Tracking the members per subtype would report it; the pinned recording has the member in
+  both.
+- The member sets are unions per message type, so a member that one message of a type drops while
+  another message of that type keeps it (such as `description` of a workflow `task_started`, which
+  the runner uses as the step title) is not reported as a loss. Comparing corresponding messages
+  would report it.
