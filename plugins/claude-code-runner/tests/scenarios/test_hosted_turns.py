@@ -384,11 +384,11 @@ async def test_a_definition_change_is_applied_before_the_next_turn(world: Hostin
     (agent / ".mcp.json").write_text('{"mcpServers": {}}')  # planted by the turn
     changed = _definition(world, backend.agent_id, instructions="Answer in one line.\n")
     backend.fake.set_definition(changed)
-    # The event alone rewrites the folders.
+    # The event alone rewrites the folders; CLAUDE.md is written first, the manifest after it.
+    manifest = control / "plugin" / ".claude-plugin" / "plugin.json"
     await world.until(lambda: (agent / "CLAUDE.md").read_text() == "Answer in one line.\n")
+    await world.until(lambda: json.loads(manifest.read_text())["version"] == "2")
     assert not (agent / ".mcp.json").exists()
-    manifest = json.loads((control / "plugin" / ".claude-plugin" / "plugin.json").read_text())
-    assert manifest["version"] == "2"
     second = await backend.fake.trigger("Again")
     assert await _ended(world, backend, second.run_id) == "completed"
     assert "--plugin-dir" in world.turns()[1]["argv"]

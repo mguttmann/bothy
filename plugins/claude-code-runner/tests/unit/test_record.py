@@ -368,3 +368,127 @@ def test_a_background_recording_is_written_without_the_recording_host(
     meta = json.loads(written["meta.json"])
     assert meta["after_turn"] == {"new_post": ["idle"]}
     assert meta["cli_version"] == record.PINNED_CLAUDE_CODE_VERSION
+
+
+# ---- a precompiled CLI (FIX-RUNNER-PRECOMPILED-CLI) ------------------------------------------
+
+# The string table of a precompiled build: names run together, no JavaScript source, and a
+# string with a character beyond Latin-1 only in its UTF-16 form.
+PRECOMPILED = (
+    b"\x00task_startedtask_progresstask_updatedtask_notificationbackground_tasks_changed"
+    b"api_retrycommand_lifecycletool_progresscwdapiKeySourcemodelcompletedfailedqueuedstarted"
+    b"task_idtask_typetotal_tokenslocal_agentlocal_workflowagentId\x00"
+    + "Send files to another session \u2014 a peer".encode("utf-16-le")
+)
+
+
+def test_a_name_counts_in_its_utf8_or_its_utf16_form() -> None:
+    assert record.named(PRECOMPILED, "apiKeySource")
+    assert record.named(PRECOMPILED, "Send files to another session")
+    assert not record.named(PRECOMPILED, "batch_tool_uses")
+
+
+def test_a_file_with_the_names_but_no_source_is_precompiled() -> None:
+    assert record.precompiled(PRECOMPILED)
+    assert not record.precompiled(_cli_file_with_all_schemas())
+    # A source build names the discriminators as string literals; one is enough to tell.
+    assert not record.precompiled(PRECOMPILED + b'case"task_started":')
+    # A file without the names of the stream messages is no CLI of this kind at all.
+    assert not record.precompiled(b"\x00cwdmodel\x00")
+
+
+def test_every_recorded_name_must_stay_in_a_precompiled_file() -> None:
+    assert record.name_changes(RECORDED, PRECOMPILED + b"extra_written") == ([], [])
+    lost, dropped = record.name_changes(RECORDED, PRECOMPILED.replace(b"apiKeySource", b""))
+    assert (lost, dropped) == (["system/init: apiKeySource", "system/init: extra_written"], [])
+
+
+def test_a_lost_name_the_runner_never_reads_is_dropped_not_lost() -> None:
+    recorded = RECORDED | {
+        "messages": {"system/init": ["cwd"], "assistant": ["batch_tool_uses"]},
+        "task_types": ["local_agent", "local_memory_import", "local_workflow"],
+    }
+    lost, dropped = record.name_changes(recorded, PRECOMPILED)
+    assert lost == []
+    assert dropped == ["assistant: batch_tool_uses", "task_types: local_memory_import"]
+    fresh = _table(["cwd"]) | {"messages": {"system/init": ["cwd"], "assistant": []}}
+    lost, _, dropped = record.field_changes(recorded | {"task_types": fresh["task_types"]}, fresh)
+    assert (lost, dropped) == ([], ["assistant: batch_tool_uses"])
+
+
+def test_the_runner_reads_no_member_it_takes_as_gone() -> None:
+    source = Path(__file__).resolve().parents[2] / "src"
+    text = "".join(p.read_text("utf-8") for p in sorted(source.rglob("*.py")))
+    named = [m for members in record.UNREAD_GONE.values() for m in members if m in text]
+    assert named == []
+
+
+def _turn(**changes: Any) -> list[dict[str, Any]]:
+    """A recorded turn: the messages and values `turn_changes` compares."""
+    turn: list[dict[str, Any]] = [
+        {"type": "system", "subtype": "init", "cwd": "/w", "model": "m", "uuid": "u"},
+        {
+            "type": "system",
+            "subtype": "task_started",
+            "task_id": "w1",
+            "task_type": "local_workflow",
+        },
+        {"type": "system", "subtype": "task_started", "task_id": "b1", "task_type": "local_agent"},
+        {
+            "type": "system",
+            "subtype": "task_progress",
+            "task_id": "w1",
+            "usage": {"total_tokens": 1},
+            "workflow_progress": [{"type": "workflow_agent", "agentId": "a"}],
+        },
+        {"type": "system", "subtype": "task_notification", "task_id": "w1", "status": "completed"},
+        {"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "w1"}]},
+        {"type": "command_lifecycle", "command_uuid": "c", "state": "queued"},
+    ]
+    for index, message in changes.items():
+        turn[int(index[1:])] = message
+    return turn
+
+
+def test_the_same_turn_of_a_precompiled_cli_loses_nothing() -> None:
+    fresh = _turn(m0={"type": "system", "subtype": "init", "cwd": "/w", "model": "m", "new": 1})
+    assert record.turn_changes(RECORDED, _turn(), fresh) == ([], ["system/init: new"], [])
+
+
+def test_a_turn_without_a_written_member_or_message_fails() -> None:
+    fresh = _turn(m0={"type": "system", "subtype": "init", "cwd": "/w"})
+    lost, _, _ = record.turn_changes(RECORDED, _turn(), fresh)
+    assert lost == ["system/init: model"]
+    fresh = [m for m in _turn() if m.get("type") != "command_lifecycle"]
+    lost, _, _ = record.turn_changes(RECORDED, _turn(), fresh)
+    assert lost == ["command_lifecycle: the message"]
+
+
+def test_a_turn_without_a_nested_member_fails() -> None:
+    progress = {"type": "system", "subtype": "task_progress", "task_id": "w1", "usage": {}}
+    lost, _, _ = record.turn_changes(RECORDED, _turn(), _turn(m3=progress))
+    assert lost == [
+        "system/task_progress: workflow_progress",
+        "workflow_agent: agentId",
+        "workflow_agent: type",
+        "usage: total_tokens",
+    ]
+    tasks = {"type": "system", "subtype": "background_tasks_changed", "tasks": [{"id": "w1"}]}
+    lost, added, _ = record.turn_changes(RECORDED, _turn(), _turn(m5=tasks))
+    assert (lost, added) == (["background_task: task_id"], ["background_task: id"])
+
+
+def test_a_status_or_command_state_the_table_does_not_list_fails() -> None:
+    ended = {"type": "system", "subtype": "task_notification", "task_id": "w1", "status": "killed"}
+    state = {"type": "command_lifecycle", "command_uuid": "c", "state": "parked"}
+    lost, _, _ = record.turn_changes(RECORDED, _turn(), _turn(m4=ended, m6=state))
+    assert lost == [
+        "task_status: 'killed' is not recorded",
+        "command_states: 'parked' is not recorded",
+    ]
+
+
+def test_a_turn_that_no_longer_starts_a_mapped_task_type_fails() -> None:
+    started = {"type": "system", "subtype": "task_started", "task_id": "b1", "task_type": "remote"}
+    lost, added, dropped = record.turn_changes(RECORDED, _turn(), _turn(m2=started))
+    assert (lost, added, dropped) == (["task_types: local_agent"], ["task_types: remote"], [])

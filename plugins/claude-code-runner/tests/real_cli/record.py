@@ -13,6 +13,8 @@ Free: no login, no credential and no model call. The CLI runs against the local 
 the API on loopback (``stand_in.py``) with an empty ``HOME`` and its own ``CLAUDE_CONFIG_DIR``,
 in a temporary working folder that has no ``CLAUDE.md`` and no ``.claude`` above it. The program
 refuses a CLI whose version is not `PINNED_CLAUDE_CODE_VERSION`: move the pin first, then record.
+It also refuses a precompiled CLI (2.1.339 and later), whose file holds no message schema; the
+contract tests hold such a CLI against the recordings of the pin by `precompiled_changes`.
 
 What it writes (``<v>`` is the pinned version), and what reads it:
 
@@ -297,6 +299,10 @@ READ_TASK_TYPES = ("local_agent", WORKFLOW_TASK_TYPE)
 ``test_livebox.py``); every other type becomes a ``background_job`` step, so a newer CLI may
 drop it (CONTRACT-TOLERANT-3). Named here, not imported from the runner: the update chain runs
 these tests on the code of an older runner."""
+UNREAD_GONE = {"assistant": ("batch_tool_uses",)}
+"""Recorded schema members a newer CLI no longer has and the runner never reads, per message
+(FIX-RUNNER-PRECOMPILED-CLI-3): such a member is dropped, not lost. Each entry is a ruling read
+against the runner's code; ``tests/unit/test_record.py`` holds that the runner names none."""
 
 
 def field_changes(
@@ -316,7 +322,8 @@ def field_changes(
         fresh: `read_fields` of the CLI under test.
 
     Returns:
-        The losses, the additions and the dropped task types the runner does not map, each as
+        The losses, the additions and the dropped names (task types the runner does not map,
+        `UNREAD_GONE`), each as
         ``"<table>: <member>"``; only losses fail.
     """
     lost: list[str] = []
@@ -329,7 +336,10 @@ def field_changes(
             lost.append(f"{name}: the message schema")
             continue
         skip = set(written_only.get(name, ()))
-        lost += [f"{name}: {m}" for m in known if m not in now and m not in skip]
+        for m in known:
+            if m not in now and m not in skip:
+                gone = m in UNREAD_GONE.get(name, ())
+                (dropped if gone else lost).append(f"{name}: {m}")
         added += [f"{name}: {m}" for m in now if m not in known]
     for key, value in fresh.items():
         if key == "messages":
@@ -662,6 +672,194 @@ def record_agent_tree(program: Path, root: Path) -> list[str]:
     return [x.replace(flags[1], SESSION) for x in cli.lines()]
 
 
+# ---- a precompiled CLI: no message schema in its file ---------------------------------------
+
+_DISCRIMINATORS = (
+    "task_started",
+    "task_progress",
+    "task_updated",
+    "task_notification",
+    "background_tasks_changed",
+    "api_retry",
+    "command_lifecycle",
+    "tool_progress",
+)
+"""The type and subtype values of `SCHEMAS` that no other code of the CLI's file spells."""
+
+
+def named(data: bytes, name: str) -> bool:
+    """Tell whether the CLI's file names ``name``, as UTF-8 or as UTF-16.
+
+    A precompiled build keeps a string with a character beyond Latin-1 (a dash, a quote mark)
+    only in its UTF-16 form, where a source build also has it in the UTF-8 text of its source.
+    """
+    return name.encode() in data or name.encode("utf-16-le") in data
+
+
+def precompiled(data: bytes) -> bool:
+    """Tell whether the CLI's file is a precompiled build (Claude Code 2.1.339 and later).
+
+    Such a build holds the CLI's code compiled, with a table of its strings, but no JavaScript
+    source: it names every discriminator of the stream messages, never as a string literal of
+    source, so `read_fields` finds no message schema in it.
+    """
+    return all(named(data, n) for n in _DISCRIMINATORS) and not any(
+        b'"' + n.encode() + b'"' in data for n in _DISCRIMINATORS
+    )
+
+
+def name_changes(recorded: Mapping[str, Any], data: bytes) -> tuple[list[str], list[str]]:
+    """Return the names of the recorded field table that a precompiled CLI's file no longer has.
+
+    Without a schema in the file this is the check of every recorded member and value, also of
+    those the recorded turn does not write: a name that left the file left the CLI.
+
+    Args:
+        recorded: ``stream_fields_<pin>.json``.
+        data: The bytes of the CLI under test.
+
+    Returns:
+        The losses and the dropped names (task types the runner does not map, `UNREAD_GONE`),
+        each as ``"<table>: <name>"``.
+    """
+    lost: list[str] = []
+    dropped: list[str] = []
+    for name, members in recorded["messages"].items():
+        for m in members:
+            if not named(data, m):
+                gone = m in UNREAD_GONE.get(name, ())
+                (dropped if gone else lost).append(f"{name}: {m}")
+    for key in ("background_task", "usage", "task_status", "command_states", "workflow_agent"):
+        lost += [f"{key}: {m}" for m in recorded[key] if not named(data, m)]
+    for task_type in recorded["task_types"]:
+        if not named(data, task_type):
+            unread = task_type not in READ_TASK_TYPES
+            (dropped if unread else lost).append(f"task_types: {task_type}")
+    if not named(data, recorded["workflow_task_type"]):
+        lost.append(f"workflow_task_type: {recorded['workflow_task_type']}")
+    return lost, dropped
+
+
+def _turn_values(messages: list[dict[str, Any]]) -> dict[str, set[str]]:
+    """Return what a turn wrote besides the message members: nested members and values."""
+    found: dict[str, set[str]] = {
+        "background_task": set(),
+        "usage": set(),
+        "task_status": set(),
+        "command_states": set(),
+        "task_types": set(),
+    }
+    for message in messages:
+        subtype = message.get("subtype")
+        if subtype == "background_tasks_changed":
+            for entry in message.get("tasks") or []:
+                if isinstance(entry, dict):
+                    found["background_task"].update(entry)
+        if subtype in ("task_progress", "task_notification") and isinstance(
+            message.get("usage"), dict
+        ):
+            found["usage"].update(message["usage"])
+        if subtype == "task_notification" and isinstance(message.get("status"), str):
+            found["task_status"].add(message["status"])
+        if message.get("type") == "command_lifecycle" and isinstance(message.get("state"), str):
+            found["command_states"].add(message["state"])
+        if subtype == "task_started" and isinstance(message.get("task_type"), str):
+            found["task_types"].add(message["task_type"])
+    return found
+
+
+def turn_changes(
+    recorded: Mapping[str, Any],
+    recorded_turn: list[dict[str, Any]],
+    fresh_turn: list[dict[str, Any]],
+) -> tuple[list[str], list[str], list[str]]:
+    """Compare the recorded turn of the pin with the same turn of a precompiled CLI.
+
+    The turn is the scenario of `record_agent_tree`, run against the stand-in. Every message
+    the recorded turn wrote must come again with every member it had there, and so must every
+    member of a workflow agent entry, of a background task entry and of a task's ``usage``. A
+    task status or command state the field table does not list fails (the runner maps each
+    value, 09 18.4); a task type the recorded turn started that the fresh one does not is lost
+    when the runner maps it (`READ_TASK_TYPES`) and dropped otherwise.
+
+    Args:
+        recorded: ``stream_fields_<pin>.json``.
+        recorded_turn: The messages of ``agent_tree_<pin>.jsonl``.
+        fresh_turn: The messages of the same turn of the CLI under test.
+
+    Returns:
+        The losses, the additions and the dropped task types, each as ``"<table>: <member>"``;
+        only losses fail.
+    """
+    lost: list[str] = []
+    added: list[str] = []
+    dropped: list[str] = []
+    old, new = written_members(recorded_turn), written_members(fresh_turn)
+    for name, members in sorted(old["messages"].items()):
+        now = new["messages"].get(name)
+        if now is None:
+            lost.append(f"{name}: the message")
+            continue
+        lost += [f"{name}: {m}" for m in sorted(members - now)]
+        added += [f"{name}: {m}" for m in sorted(now - members)]
+    added += [
+        f"{name}: the message" for name in sorted(set(new["messages"]) - set(old["messages"]))
+    ]
+    lost += [
+        f"workflow_agent: {m}" for m in old["workflow_agent"] if m not in new["workflow_agent"]
+    ]
+    added += [
+        f"workflow_agent: {m}" for m in new["workflow_agent"] if m not in old["workflow_agent"]
+    ]
+    was, now_values = _turn_values(recorded_turn), _turn_values(fresh_turn)
+    for key in ("background_task", "usage"):
+        lost += [f"{key}: {m}" for m in sorted(was[key] - now_values[key])]
+        added += [f"{key}: {m}" for m in sorted(now_values[key] - was[key])]
+    for key in ("task_status", "command_states"):
+        lost += [
+            f"{key}: {v!r} is not recorded" for v in sorted(now_values[key] - set(recorded[key]))
+        ]
+    for task_type in sorted(was["task_types"] - now_values["task_types"]):
+        (lost if task_type in READ_TASK_TYPES else dropped).append(f"task_types: {task_type}")
+    added += [
+        f"task_types: {t}" for t in sorted(now_values["task_types"] - set(recorded["task_types"]))
+    ]
+    return lost, added, dropped
+
+
+def _as_recorded(message: dict[str, Any]) -> dict[str, Any]:
+    """Return a message of a fresh turn as the recording keeps it (`Cleaner`: ``system/init``)."""
+    if message.get("type") == "system" and message.get("subtype") == "init":
+        return {k: message[k] for k in _INIT_MEMBERS if k in message}
+    return message
+
+
+def precompiled_changes(
+    program: Path, data: bytes, recorded: Mapping[str, Any]
+) -> tuple[list[str], list[str], list[str]]:
+    """Hold a precompiled CLI against the recordings of the pin (FIX-RUNNER-PRECOMPILED-CLI).
+
+    Its file holds no message schema, so the field table is held in two parts: every recorded
+    name must still be in the file (`name_changes`), and the recorded turn run again against the
+    stand-in must write what it wrote at the pin (`turn_changes`). Free like the recording: no
+    login, no credential and no model call.
+
+    Returns:
+        The losses, the additions and the dropped task types, as `field_changes` does.
+    """
+    turn = RECORDING / f"agent_tree_{PINNED_CLAUDE_CODE_VERSION}.jsonl"
+    recorded_turn = [json.loads(x) for x in turn.read_text("utf-8").splitlines()]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "tree"
+        if found := private_ancestors(root / "work"):
+            raise RuntimeError(f"the temporary folder lies below {found[0].parent}")
+        root.mkdir()
+        fresh_turn = [_as_recorded(json.loads(x)) for x in record_agent_tree(program, root)]
+    lost, dropped = name_changes(recorded, data)
+    turn_lost, added, turn_dropped = turn_changes(recorded, recorded_turn, fresh_turn)
+    return lost + turn_lost, added, dropped + turn_dropped
+
+
 # ---- cleaning and writing -------------------------------------------------------------------
 
 
@@ -864,6 +1062,12 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(
                 f"record: the CLI is {version or 'unreadable'}, the pin is "
                 f"{PINNED_CLAUDE_CODE_VERSION}; move the pin first"
+            )
+        if precompiled(cli_bytes(program)):
+            raise SystemExit(
+                f"record: Claude Code {version} is a precompiled build; its file holds no message "
+                "schema, so stream_fields_<v>.json cannot be recorded from it "
+                "(FIX-RUNNER-PRECOMPILED-CLI)"
             )
         today = datetime.now(UTC).date().isoformat()
         pin = PINNED_CLAUDE_CODE_VERSION
