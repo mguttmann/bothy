@@ -157,7 +157,9 @@ class TestApp {
   Future<void> tap(String key, {bool settle = true}) =>
       tapWhenEnabled(tester, find.byKey(ValueKey(key)), settle: settle);
 
-  /// E1: types the fake's address and connects; waits for E2.
+  /// E1: types the fake's address and connects; waits for E2. A connect that never reaches
+  /// E2 fails with what the onboarding shows and the app's diagnostic entries, so a run on a
+  /// hosted device says whether "Connect" still runs or ended on E1 with an error.
   Future<void> connect() async {
     await waitFor(find.byKey(const ValueKey('e1.address')));
     await tester.enterText(
@@ -165,7 +167,23 @@ class TestApp {
       fake.server.baseUri.toString(),
     );
     await tester.tap(find.byKey(const ValueKey('e1.connect')));
-    await waitFor(find.byKey(const ValueKey('screen.e2')));
+    try {
+      await waitFor(find.byKey(const ValueKey('screen.e2')));
+    } on TestFailure catch (e) {
+      fail('$e\n${await describeOnboarding()}');
+    }
+  }
+
+  /// The onboarding state and the app's diagnostic entries, for the message of a failed wait.
+  Future<String> describeOnboarding() async {
+    final s = state;
+    final entries = await fake.ports.diagnostics.entries();
+    return [
+      'onboarding: step ${s.step.name}, server status ${s.serverStatus.name}, '
+          'busy ${s.busy}, services ${s.services == null ? 'none' : 'open'}',
+      'diagnostics (${entries.length}):',
+      for (final entry in entries) '  $entry',
+    ].join('\n');
   }
 
   /// E2: password and one-time code as Alex.
