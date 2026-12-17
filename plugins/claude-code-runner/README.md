@@ -1309,7 +1309,11 @@ no login of the developer is touched. The real CLI runs only behind switches:
   same file checks that the runner's version probe reports the installed CLI `online` and
   `check-config` prints `runtime ok` for it, that the
   recorded stream field table equals a fresh read of the CLI's file, and that every text of the
-  CLI's own "too old" pattern is one the runner recognises. The
+  CLI's own "too old" pattern is one the runner recognises. A name counts in the file in its
+  UTF-8 or its UTF-16 form. Claude Code 2.1.339 and later ship precompiled, without the message
+  schemas in their file: against such a CLI the field test holds every recorded name against
+  the file and runs the recorded agent turn again against the stand-in, which must write every
+  member it wrote at the pin (FIX-RUNNER-PRECOMPILED-CLI). The
   pinned CLI can be installed into a temporary folder from the npm package of the platform
   (`@anthropic-ai/claude-code-<platform>` at the pinned version) without a login.
   `test_named_pipe.py` runs the pinned CLI with a named pipe as stdin against a local stand-in for
@@ -1389,7 +1393,8 @@ outputs of the control commands, the transcripts of the background scenarios wit
 streams and the member table; `--only background` records this folder alone) and
 `tests/real_cli/captured/api_errors_<v>.jsonl`; remove the files of the old version, give the `fixture_meta` lines of `tests/fake_claude/fixtures` the new version
 and the fixture `cli_too_old.jsonl` the captured text. The program refuses a CLI that is not the
-pinned version and a temporary folder that lies below a `CLAUDE.md` or a `.claude` folder (the
+pinned version, a precompiled CLI (2.1.339 and later: its file holds no message schema to read
+the field table from) and a temporary folder that lies below a `CLAUDE.md` or a `.claude` folder (the
 CLI would read a developer's own instructions there; point `TMPDIR` at a folder outside the home
 folder then). `tests/unit/test_record.py` holds, without a CLI, what keeps a recording free of
 the recording host, the reader of the message schemas and the bound wait for the end of a
@@ -1429,9 +1434,10 @@ tested_claude_code_pin = "<PINNED_CLAUDE_CODE_VERSION of the running code>"
 
 The field table of the subset is a floor there: members the new CLI adds pass and are named
 in a warning, and so do recorded task types it no longer names that the runner does not map
-(any besides `local_agent` and `local_workflow`); a recorded schema member it lost, a lost
-mapped task type, a changed status or command state value or a changed workflow type fails
-(FIX-RUNNER-CONTRACT-TOLERANT).
+(any besides `local_agent` and `local_workflow`) and recorded members a newer CLI dropped that
+the runner never reads (`UNREAD_GONE` of `tests/real_cli/record.py`); a recorded schema member it
+lost, a lost mapped task type, a changed status or command state value or a changed workflow
+type fails (FIX-RUNNER-CONTRACT-TOLERANT, FIX-RUNNER-PRECOMPILED-CLI).
 
 The probe then reports the CLI `online`, `check-config` prints `runtime ok`, and background
 mode runs on it. Every other version stays `runtime_version_untested` and fails background
