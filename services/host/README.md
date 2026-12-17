@@ -97,7 +97,11 @@ HD10, the signing requirement of the build; the peer is the process the connecti
 audit token with its PID version, Windows the client process handle held from the accept; checked
 again after `hello` and before every session); a refused peer is closed and logged with
 `computer_peer_refused` and the step that refused it under `reason` (27 9.4); an admitted helper
-is logged with `computer_helper_connected`, its end with `computer_helper_gone`. The helper's `hello` and `state` become the `report` object `computer`;
+is logged with `computer_helper_connected`, its end with `computer_helper_gone`. On Windows the host
+service then starts the helper again through the MSI's scheduled task
+`\bothy-host\computer-helper-start` (waits of 5 s to 10 min, at most five starts an hour, logged
+with `computer_helper_restart` and `computer_helper_restart_capped`; 27 9.2, FIX-CU-HELPER-CRASH);
+macOS has the LaunchAgent's `KeepAlive`. The helper's `hello` and `state` become the `report` object `computer`;
 without the key nothing listens and the report carries no object `computer` (the server reads it as
 `helper: absent`).
 

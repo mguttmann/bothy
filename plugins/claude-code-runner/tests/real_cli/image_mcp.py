@@ -11,7 +11,11 @@ the image.
 
 When it gets ``BOTHY_COMPUTER_DIR`` (the request folder of 27 10.2), the server writes the names
 and values of the variables `RECORDED` it received into ``probe-env.json`` there (JSON), so a
-probe sees the ``env`` of the MCP file reach the server. It writes nothing else to disk.
+probe sees the ``env`` of the MCP file reach the server, and how its process ended into
+``probe-end.json`` (`END_FILE`): one line per event, ``eof`` when stdin ended or the signal
+(``sigint``, ``sigterm``, ``sighup``), then ``exit`` once it worked `END_WORK` seconds, the time
+a real server needs to close its session (decisions.d/CU-speed-3.md). It writes nothing else to
+disk.
 
 Usage (by the CLI): ``python3 -I image_mcp.py``.
 """
@@ -21,8 +25,10 @@ from __future__ import annotations
 import base64
 import json
 import os
+import signal
 import struct
 import sys
+import time
 import zlib
 from pathlib import Path
 from typing import Any
@@ -41,6 +47,13 @@ RECORDED = (
 
 ENV_FILE = "probe-env.json"
 """The file in the request folder with the variables the server received."""
+
+END_FILE = "probe-end.json"
+"""The file in the request folder with the events of the server's end."""
+
+END_WORK = 0.3
+"""Seconds the server works after the end of stdin or a signal before it exits; less than the
+bound of bothy-computer-mcp (``turnEndWait``, 400 ms), which the CLI's grace exceeds."""
 
 TOOL = {
     "name": "screenshot",
@@ -130,12 +143,39 @@ def _answer(message: dict[str, Any]) -> None:
         sys.stdout.flush()
 
 
+def _record_end(event: str) -> None:
+    folder = os.environ.get("BOTHY_COMPUTER_DIR")
+    if folder:
+        with (Path(folder) / END_FILE).open("a", encoding="utf-8") as out:
+            out.write(json.dumps({"event": event, "at": time.time()}) + "\n")
+
+
+_ENDING: list[str] = []
+
+
+def _end(event: str) -> None:
+    _record_end(event)
+    if _ENDING:
+        return  # a later signal while the first end works
+    _ENDING.append(event)
+    time.sleep(END_WORK)
+    _record_end("exit")
+    os._exit(0)
+
+
 def main() -> int:
     """Serve requests on stdin until it ends."""
     _record_env()
+    for sig, name in (
+        (signal.SIGTERM, "sigterm"),
+        (signal.SIGINT, "sigint"),
+        (signal.SIGHUP, "sighup"),
+    ):
+        signal.signal(sig, lambda *_, n=name: _end(n))
     for line in sys.stdin:
         if line.strip():
             _answer(json.loads(line))
+    _end("eof")
     return 0
 
 

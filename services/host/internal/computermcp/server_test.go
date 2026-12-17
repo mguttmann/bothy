@@ -34,7 +34,7 @@ var wantTools = map[string]struct{ props, required []string }{
 	"scroll":          {props: []string{"amount", "coordinate", "direction", "scale_id"}, required: []string{"amount", "coordinate", "direction"}},
 	"type":            {props: []string{"text"}, required: []string{"text"}},
 	"key":             {props: []string{"keys", "repeat"}, required: []string{"keys"}},
-	"wait":            {props: []string{"duration_ms"}, required: []string{"duration_ms"}},
+	"wait":            {props: []string{"duration_ms", "until_change"}, required: []string{"duration_ms"}},
 	"batch":           {props: []string{"actions"}, required: []string{"actions"}},
 	"done":            {},
 }
@@ -103,6 +103,9 @@ func TestToolsListEqualsChapter27(t *testing.T) {
 		{actWait, "A wait before the last item of a batch waits its full time"},
 		{actWait, "a screen that keeps moving (a video, an animation) waits the full duration_ms"},
 		{actWait, "for example 1500 for a page"},
+		{actWait, "until_change"},
+		{toolBatch, "until_change"},
+		{actKey, "in the language of the desktop's system"},
 	} {
 		if !strings.Contains(desc[c.name], c.phrase) {
 			t.Errorf("description of %s lacks %q", c.name, c.phrase)
@@ -732,6 +735,54 @@ func TestInvalidArguments(t *testing.T) {
 		t.Errorf("host got %d actions", n)
 	}
 	r.stop()
+}
+
+// TestWaitUntilChange: until_change of wait (D-CU-speed-3-6) goes to a host that names the feature
+// until_change, alone and as a batch item; an older host gets the wait without it, and a value
+// other than a boolean is refused before anything is sent.
+func TestWaitUntilChange(t *testing.T) {
+	r := newRig(t)
+	r.host.features = []string{"quick", "until_change"}
+	r.initialize()
+	r.open()
+	if res := r.call("wait", map[string]any{"duration_ms": 3000, "until_change": true}); res.IsError {
+		t.Fatalf("wait: %s", res.text())
+	}
+	if res := r.call("batch", map[string]any{"actions": []any{
+		map[string]any{"action": "key", "keys": "Return"},
+		map[string]any{"action": "wait", "duration_ms": 3000, "until_change": true},
+	}}); res.IsError {
+		t.Fatalf("batch: %s", res.text())
+	}
+	if res := r.call("wait", map[string]any{"duration_ms": 3000, "until_change": "yes"}); !res.IsError || !strings.HasPrefix(res.text(), "invalid_action") {
+		t.Errorf("until_change as text: %q", res.text())
+	}
+	if res := r.call("key", map[string]any{"keys": "Return", "until_change": true}); !res.IsError || !strings.HasPrefix(res.text(), "invalid_action") {
+		t.Errorf("until_change on key: %q", res.text())
+	}
+	var waits []string
+	for _, a := range r.host.received() {
+		if a.Action == "wait" {
+			waits = append(waits, string(a.Args))
+		}
+	}
+	if len(waits) != 2 || !strings.Contains(waits[0], `"until_change":true`) || !strings.Contains(waits[1], `"until_change":true`) {
+		t.Errorf("waits at the host %v", waits)
+	}
+	r.stop()
+
+	old := newRig(t)
+	old.initialize()
+	old.open()
+	if res := old.call("wait", map[string]any{"duration_ms": 3000, "until_change": true}); res.IsError {
+		t.Fatalf("wait at an older host: %s", res.text())
+	}
+	for _, a := range old.host.received() {
+		if a.Action == "wait" && strings.Contains(string(a.Args), "until_change") {
+			t.Errorf("an older host got until_change: %s", a.Args)
+		}
+	}
+	old.stop()
 }
 
 // TestClickBeforeAnyImage: a coordinate without a scale_id and without an image is refused; the

@@ -23,4 +23,10 @@ for value in "$ttl" "$leeway"; do
 	esac
 done
 export ID_T16_ACCESS_TOKEN_TTL_S="$ttl" ID_T16_CLOCK_LEEWAY_S="$leeway"
-E2E_OVERLAY="$overlay" exec "$root/infra/compose/e2e.sh" "$root/apps/client/tool/id_t16_suite.sh"
+# patrol's device discovery asks adb also for an iOS simulator, and the first adb command starts
+# an adb server in a session of its own: the leftover check ends what the run left
+# (tools/ci/device_leftovers.py, FIX-no-adb-host), also after a failure or INT, TERM or HUP.
+since="$(date +%s)"
+trap 'python3 "$root/tools/ci/device_leftovers.py" --since "$since" --root "$root"' EXIT
+trap 'exit 1' INT TERM HUP
+E2E_OVERLAY="$overlay" "$root/infra/compose/e2e.sh" "$root/apps/client/tool/id_t16_suite.sh"

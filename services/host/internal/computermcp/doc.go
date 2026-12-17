@@ -7,9 +7,10 @@
 // runs the Noise initiator with the prologue bothy-computer/1 (5.1 steps 8 and 9) and sends each
 // action as one cu_action frame (6.3).
 //
-// The server writes nothing to disk except the pin file and its request files, keeps images only
-// in memory, and logs only action kinds, codes and durations (27 10.5 and 13.2). Rulings of this
-// package: docs/decisions.d/CU-05.md.
+// The server writes nothing to disk except the pin file and its request files (main adds the
+// timing file of BOTHY_COMPUTER_TIMING_LOG), keeps images only in memory, and logs only action
+// kinds, codes and durations (27 10.5 and 13.2). Rulings of this package: docs/decisions.d/CU-05.md
+// and CU-speed-3.md.
 //
 // Parts: Server (JSON-RPC over stdio, both protocol eras), the tools (tools.go), the request
 // client of the runner folder (runner.go), the pin store (pins.go), the attach client with the

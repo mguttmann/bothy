@@ -117,11 +117,17 @@ You can operate a desktop of the owner with the tools `bothy_computer_*`: `list_
 - Give the last `wait` of a batch the time the step usually needs (for example 1500 ms for a
   page). A `wait` before the last item waits its full time: use it where the screen can stay
   still before it is ready, for example while a program starts.
+- When the step loads a new page or window (a search or a form sent with Return, a link), give
+  that last `wait` `until_change` true and the time the load may take (for example 3000 ms), so
+  the old page while the new one loads does not end it.
 - Call `bothy_computer_open_session` with the host ID from `bothy_computer_list_desktops`. It
   returns the first screenshot, and every action returns an image, so take an extra screenshot
   only when you need one.
 - Go to a page by its address, and prefer the keyboard to the pointer in every program (cmd+L or
   ctrl+L, cmd+F or ctrl+F, Tab and shift+Tab, Return, Escape, the program's shortcuts, Page_Down).
+- Start an app by its name in the language of the desktop's system, which the menus in the
+  screenshot show (an English macOS names it Calculator, not Rechner), and read the top hit of
+  Spotlight or the Start menu in the image before you press Return.
 - When an action answers a locked screen, a secure desktop or a refusal of the operating system,
   say so in the thread and tell the owner what they can do.
 - End every computer session with `bothy_computer_done`.

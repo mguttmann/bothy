@@ -11,11 +11,15 @@ and Android code needs a device or emulator, so a member that has them lists the
 Each command is an argument list without a shell. On a host this script runs the commands for
 its own system in the member folder, in order, and stops at the first failure; for the other
 desktop system it prints a SKIP line. The system `android` is no host (brief M5-01, Design note
-5): its commands run when `adb devices` lists exactly one device or emulator, on any host; without
-one they print `SKIP ... android: no device`, and with two or more the run fails, because the
-target would be a guess. `--system android` runs only the Android commands, and there a missing
-device or a run in which no Android command ran fails (R-QA-02: a missing precondition is an
-error, never a skip), so the emulator jobs cannot pass without a test. The system `ios`
+5): its commands run only with `--system android`, on any host, when `adb devices` lists exactly
+one device or emulator; a missing device or a run in which no Android command ran fails (R-QA-02:
+a missing precondition is an error, never a skip), so the emulator jobs cannot pass without a
+test, and with two or more the run fails, because the target would be a guess. Without
+`--system android` they print `SKIP ... android: not requested (--system android)` and no adb
+command runs: the first one starts an adb server that outlives the run (FIX-no-adb-host). An
+Android run ends its adb server with `adb kill-server` in its teardown, also after a failure or a
+SIGTERM or SIGHUP (the time limit of a job), and every run ends the `adb`, `flutter_tester` and
+emulator processes it started (tools/ci/device_leftovers.py). The system `ios`
 (the iOS simulator) is no host either: its commands need a macOS host with Xcode and run with
 `--system ios`, or on a Mac without `--system` after the `macos` ones; `--system macos` skips them
 (PL/44). The system `ios-minimum` holds the commands for the simulator of the oldest iOS version
@@ -72,6 +76,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import device_leftovers
 import native_assets
 
 SYSTEMS = ("macos", "windows", "android", "ios", "ios-minimum")
@@ -351,30 +356,39 @@ def _execute(argv: list[str], folder: Path) -> Outcome:
     reader.start()
     outcome = Outcome(code=0)
     last: float | None = None
-    while True:
-        try:
-            line = lines.get(timeout=SILENCE_SECONDS if last is None else 1.0)
-        except queue.Empty:
-            if proc.poll() is not None:
+    try:
+        while True:
+            try:
+                line = lines.get(timeout=SILENCE_SECONDS if last is None else 1.0)
+            except queue.Empty:
+                if proc.poll() is not None:
+                    break
+                limit = (
+                    APP_START_SILENCE_SECONDS
+                    if APP_STARTING.match(outcome.last_line)
+                    else SILENCE_SECONDS
+                )
+                if last is not None and time.monotonic() - last >= limit:
+                    outcome.stalled = True
+                    outcome.silence = limit
+                    _stop_tree(proc)
+                    break
+                continue
+            if line is None:
                 break
-            limit = (
-                APP_START_SILENCE_SECONDS
-                if APP_STARTING.match(outcome.last_line)
-                else SILENCE_SECONDS
-            )
-            if last is not None and time.monotonic() - last >= limit:
-                outcome.stalled = True
-                outcome.silence = limit
-                _stop_tree(proc)
-                break
-            continue
-        if line is None:
-            break
-        last = time.monotonic()
-        _emit(line)
-        outcome.native_failed = outcome.native_failed or NATIVE_ASSETS_FAILED in line
-        outcome.load_failed = outcome.load_failed or LOAD_FAILED in line
-        outcome.last_line = line
+            last = time.monotonic()
+            _emit(line)
+            outcome.native_failed = outcome.native_failed or NATIVE_ASSETS_FAILED in line
+            outcome.load_failed = outcome.load_failed or LOAD_FAILED in line
+            outcome.last_line = line
+    except BaseException:
+        # SIGTERM or SIGHUP of the run (SystemExit) or Ctrl-C: the command and its tree end too.
+        _stop_tree(proc)
+        proc.wait()
+        reader.join(timeout=5)
+        if not reader.is_alive() and proc.stdout is not None:
+            proc.stdout.close()
+        raise
     outcome.code = proc.wait()
     # A process the command started and that left its group may still hold the output open;
     # then the reader stays behind and the pipe is left to the end of this script.
@@ -511,12 +525,39 @@ def _simulators(
     return bool(tests[IOS_MINIMUM])
 
 
+# The leftover check of the teardown; the tests replace it.
+check_leftovers = device_leftovers.check
+
+
+def _terminate(signum: int, _frame: object) -> None:
+    """Turn SIGTERM and SIGHUP into SystemExit, so the teardown of main runs."""
+    raise SystemExit(128 + signum)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Command line entry point; see the module documentation."""
     parser = argparse.ArgumentParser(description="Run the platform tests of the host system.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--system", choices=[*SYSTEMS, "linux"], default=None)
     args = parser.parse_args(argv)
+    since = time.time()
+    names = ("SIGTERM", "SIGHUP")
+    signals = [getattr(signal, n) for n in names if hasattr(signal, n)]
+    previous = {s: signal.signal(s, _terminate) for s in signals}
+    try:
+        return _main(args)
+    finally:
+        # android_ready restarts the adb server before each attempt, so the server that runs now
+        # is the run's own: it ends with the run (FIX-no-adb-host).
+        if args.system == ANDROID:
+            device_leftovers.end_adb_server()
+        check_leftovers(since, args.root)
+        for s, handler in previous.items():
+            signal.signal(s, handler)
+
+
+def _main(args: argparse.Namespace) -> int:
+    """The run of main without its teardown."""
     host = host_system()
     system = args.system or host or sys.platform
     files = _members(args.root)
@@ -557,23 +598,23 @@ def main(argv: list[str] | None = None) -> int:
         minimum_ran = minimum_ran or simulators
         if ANDROID not in tests or system in (IOS, IOS_MINIMUM):
             continue
+        if system != ANDROID:
+            print(f"SKIP apps-platform {name} {ANDROID}: not requested (--system android)")
+            continue
         if devices is None:
             devices = android_devices()
-        if devices == 0 and system == ANDROID:
+        if devices == 0:
             print(f"apps-platform {name} {ANDROID}: no device", file=sys.stderr)
             return 1
-        if devices == 0:
-            print(f"SKIP apps-platform {name} {ANDROID}: no device")
-        elif devices > 1:
+        if devices > 1:
             print(
                 f"apps-platform {name} {ANDROID}: {devices} devices attached; attach exactly one",
                 file=sys.stderr,
             )
             return 1
-        elif not _run(name, folder, ANDROID, tests[ANDROID], args.root):
+        if not _run(name, folder, ANDROID, tests[ANDROID], args.root):
             return 1
-        else:
-            android_ran = android_ran or bool(tests[ANDROID])
+        android_ran = android_ran or bool(tests[ANDROID])
     if system == ANDROID and not android_ran:
         print("apps-platform android: no Android command ran", file=sys.stderr)
         return 1

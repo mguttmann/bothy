@@ -306,6 +306,8 @@ class ServerPlatform(BasePlatformAdapter):
         """Validate the configuration; nothing connects yet."""
         super().__init__(config, Platform(platform_key))
         self.platform_key = platform_key
+        # The profile's Hermes home, bound again for reads outside a turn (D-HERMES-V1-7).
+        self._home = Path(get_hermes_home())
         self.settings: AdapterSettings | None = None
         self.config_error: str | None = None
         # The platform section's ``extra`` as Hermes handed it over (channel bindings and prompts).
@@ -411,7 +413,7 @@ class ServerPlatform(BasePlatformAdapter):
             _LOG.error("the API token does not belong to an agent; not connected")
             return False
         state_dir = _state_dir(settings.platform_key)
-        busy = hermes_config.busy_input_mode()
+        busy = self.busy_input_mode()
         store = CallbackStore(state_dir / "hermes.sqlite3")
         self._store = store
         for thread, (session_id, parent) in (await store.sessions()).items():
@@ -1000,16 +1002,24 @@ class ServerPlatform(BasePlatformAdapter):
 
     def resolved_credential(self) -> ResolvedCredential:
         """The credential kind of the next turn (17.8), never its value."""
-        return hermes_config.resolved_credential()
+        with hermes_config.profile_scope(self._home):
+            return hermes_config.resolved_credential()
 
     def loaded_toolsets(self) -> frozenset[str]:
         """The toolsets Hermes enables for this platform."""
-        return hermes_config.enabled_toolsets(self.platform_key)
+        with hermes_config.profile_scope(self._home):
+            return hermes_config.enabled_toolsets(self.platform_key)
 
     def voice_input(self) -> bool:
         """Whether Hermes's speech to text is on and finds a provider (09 2.2, 13)."""
-        config = _load_stt_config()
-        return is_stt_enabled(config) and _get_provider(config) != "none"
+        with hermes_config.profile_scope(self._home):
+            config = _load_stt_config()
+            return is_stt_enabled(config) and _get_provider(config) != "none"
+
+    def busy_input_mode(self) -> str:
+        """Hermes's ``display.busy_input_mode``, read at connect outside a turn (D-HERMES-V1-7)."""
+        with hermes_config.profile_scope(self._home):
+            return hermes_config.busy_input_mode()
 
     async def transcribe(self, data: bytes, name: str, mime_type: str) -> Transcription:
         """Transcribe audio as Hermes does on its other platforms (09 13, 17.6).
@@ -1022,15 +1032,18 @@ class ServerPlatform(BasePlatformAdapter):
         if runner is None:
             return Transcription(None)
         ext = audio_cache_ext(name, mime_type)
-        path = await cache_audio_from_bytes_async(data, ext)
-        text, transcripts = await runner._enrich_message_with_transcription("", [path])
+        # Hermes reads the provider's key with get_secret (D-HERMES-V1-7).
+        with hermes_config.profile_scope(self._home):
+            path = await cache_audio_from_bytes_async(data, ext)
+            text, transcripts = await runner._enrich_message_with_transcription("", [path])
         if transcripts:
             return Transcription(str(transcripts[0]))
         return Transcription(None, str(text or ""))
 
     def media_limit(self) -> int:
         """Hermes's limit for incoming media (``gateway.max_inbound_media_bytes``, ``0``: none)."""
-        return max(0, int(get_inbound_media_max_bytes()))
+        with hermes_config.profile_scope(self._home):
+            return max(0, int(get_inbound_media_max_bytes()))
 
     async def cache_media(self, data: bytes, name: str, mime_type: str) -> InboundMedia | None:
         """Cache an attachment as Hermes's platforms do (``cache_media_bytes_async``, 17.6).
@@ -1038,7 +1051,8 @@ class ServerPlatform(BasePlatformAdapter):
         Images go into the image cache (``None`` when the bytes are no image), video and other
         files into theirs; the MIME type is the one Hermes records for the file.
         """
-        cached = await cache_media_bytes_async(data, filename=name, mime_type=mime_type)
+        with hermes_config.profile_scope(self._home):
+            cached = await cache_media_bytes_async(data, filename=name, mime_type=mime_type)
         if cached is None:
             return None
         return InboundMedia(str(cached.path), str(cached.media_type))

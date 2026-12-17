@@ -191,7 +191,7 @@ TOOLS_SOURCE_TESTS := ci/tests/test_product_name_places.py docs/tests/test_confi
         runners-check release-pins install-options tofu-check tofu-vm-test templates-check commitlint fragments-check changelog-preview \
         review labels-check labels-sync tools-lock release-build release-prep release-trial scancode install-test clean \
         codegen-check arch register-check migrations-lint migrations-lock sql-visibility flag-check perf bench-search ops-check signal-check \
-        print-image image image-test postgres-image postgres-image-test apps-platform runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
+        print-image image image-test postgres-image postgres-image-test apps-platform device-leftovers runner-test contract-test e2e-desktop e2e-mobile perf-desktop \
         e2e-desktop-terminal perf-desktop-terminal terminal-stack demo demo-e2e showcase
 
 help: ## Show the targets
@@ -620,7 +620,13 @@ perf: ## Load and chaos tests against the performance targets (end of a mileston
 	@# profile build on an attached physical device on any host; only a reference device of its
 	@# list counts, any other device ends "not proven" and fails here (ADR 0063: it does not end
 	@# green). Without a physical device the script prints its own SKIP line.
-	@if [ -n "$(DART_ON)" ]; then for p in $(DART_PKGS); do \
+	@# Its `flutter devices` starts an adb server that outlives the run, so the leftover check ends
+	@# the adb, flutter_tester and emulator processes the step started, also after a failure or a
+	@# signal (FIX-no-adb-host).
+	@if [ -n "$(DART_ON)" ]; then since=$$(date +%s); \
+	  trap '$(UVRUN) python tools/ci/device_leftovers.py --since '"$$since"' --root "$(CURDIR)"' EXIT; \
+	  trap 'exit 1' INT TERM HUP; \
+	  for p in $(DART_PKGS); do \
 	    if [ -f $$p/tool/mobile_perf.sh ]; then bash $$p/tool/mobile_perf.sh || exit 1; fi; done; fi
 
 bench-search: ## The search load test perf/search alone, by hand (make perf runs it too; not a gate, P-07)
@@ -1196,8 +1202,15 @@ runner-test: ## Tests of the header-only code of the Windows runners with the ho
 	else for t in $(RUNNER_TESTS); do sh $$t || exit 1; done; fi
 
 # ---- platform tests of the apps (not part of `gates`: they need a desktop session or a device) -
-apps-platform: ## Platform tests of the members on this host and an attached Android device (platform-tests.json; CI jobs apps-macos, apps-ios, apps-windows, apps-android)
-	$(UVRUN) python tools/ci/apps_platform.py
+apps-platform: ## Platform tests of the members on this host (platform-tests.json; the Android ones only with APPS_PLATFORM_SYSTEM=android; CI jobs apps-macos, apps-ios, apps-windows, apps-android)
+	$(UVRUN) python tools/ci/apps_platform.py $(if $(APPS_PLATFORM_SYSTEM),--system $(APPS_PLATFORM_SYSTEM))
+
+# A run's teardown (an agent run, a script): adb, flutter_tester and emulator processes that the
+# run started (since SINCE, in its process group or with a cwd inside ROOT) end, others are listed
+# (FIX-no-adb-host, docs/quality/gates.md).
+device-leftovers: ## Report leftover adb, flutter_tester and emulator processes and end those of the run (SINCE=<epoch seconds of the run start>, ROOT=<its tree>, default this tree)
+	@test -n "$(SINCE)" || { echo "device-leftovers: set SINCE to the start of the run (date +%s)" >&2; exit 2; }
+	$(UVRUN) python tools/ci/device_leftovers.py --since "$(SINCE)" --root "$(or $(ROOT),$(CURDIR))"
 
 terminal-stack: ## The app's terminal against the terminal stack of M2-48 with a host container, then the phone run on TERMINAL_STACK_DEVICE (an iOS simulator or Android emulator; a SKIP line without one) (needs Go and Docker; not a gate, briefs M4-36, M5-12)
 	@rc=0; $(UVRUN) python tools/ci/terminal_stack.py || rc=1; \

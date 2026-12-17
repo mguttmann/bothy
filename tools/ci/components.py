@@ -166,7 +166,7 @@ GATE_COMPONENT_INPUT_PREFIXES: dict[str, tuple[str, ...]] = {
     "plugins": (
         "design/build/ts/",
         "sdk/python/src/",
-        # The pin tests of the Hermes adapter look up the ruling of a pin without a release tag
+        # The pin tests of the Hermes adapter look up the ruling of the pin (the newest release tag)
         # in the Hermes decision files (plugins/hermes-adapter/tests/pin_rules.py).
         "docs/decisions.d/HERMES-",
     ),

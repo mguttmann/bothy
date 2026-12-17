@@ -16,9 +16,11 @@ and assigned to Alex): the runner starts the helper, waits for its connection fi
 ``mobile_e2e_suite.sh <platform> terminal`` per platform and then tells the helper to stop and
 waits until it removed the stack, the host container among it, also after a failing suite. This
 script stops the relays, the emulator it started (by serial and PID) and shuts down and deletes
-the simulator it created (by UDID), also after a failure. The logs of each suite and relay go
-to ``MOBILE_E2E_LOG_DIR`` (default ``build/e2e-mobile``); the suites and the relay print no
-message content and no token.
+the simulator it created (by UDID), also after a failure or a SIGTERM or SIGHUP; it ends the adb
+server with ``adb kill-server`` unless one listened before the run, and reports leftover adb,
+flutter_tester and emulator processes and ends those it started (FIX-no-adb-host). The logs of
+each suite and relay go to ``MOBILE_E2E_LOG_DIR`` (default ``build/e2e-mobile``); the suites
+and the relay print no message content and no token.
 
 Inputs (environment):
     MOBILE_E2E_PLATFORMS       platforms to run, default ``ios android``
@@ -46,6 +48,7 @@ import os
 import platform as pyplatform
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -58,6 +61,8 @@ from typing import IO, Protocol
 
 REPO = Path(__file__).resolve().parents[2]
 E2E_SH = REPO / "infra" / "compose" / "e2e.sh"
+# The leftover check of the teardown (FIX-no-adb-host).
+DEVICE_LEFTOVERS = REPO / "tools" / "ci" / "device_leftovers.py"
 OVERLAY = REPO / "infra" / "compose" / "test" / "compose.e2e-mobile.yaml"
 SUITE = REPO / "apps" / "client" / "tool" / "mobile_e2e_suite.sh"
 RELAY = Path(__file__).resolve().parent / "push_relay.py"
@@ -88,6 +93,8 @@ BUILD = "api fakepush"
 # The dynamic port range of RFC 6335. Fixed ports of other services on the host lie below it; the
 # kernel's ephemeral range of some hosts starts lower, so a port outside it is not taken.
 DYNAMIC_PORTS = range(49152, 65536)
+# The port of the adb server unless ANDROID_ADB_SERVER_PORT names another one.
+ADB_PORT = 5037
 # The console ports of the Android emulator are even numbers in this range (adb scans it).
 CONSOLE_PORTS = range(5554, 5684, 2)
 DEFAULT_BOOT_TIMEOUT_S = 900
@@ -485,6 +492,25 @@ def _quiet(host: Host, cmd: Sequence[str]) -> None:
         print(f"e2e-mobile: cleanup step failed ({' '.join(cmd[:3])}, exit {rc})", flush=True)
 
 
+def _check_leftovers(host: Host, since: float) -> None:
+    """Report adb, flutter_tester and emulator processes; end those this run started."""
+    _, out = host.run(
+        [sys.executable, str(DEVICE_LEFTOVERS), "--since", f"{since:.0f}", "--root", str(REPO)]
+    )
+    print(out, end="", flush=True)
+
+
+def _terminate(signum: int, _frame: object) -> None:
+    """Turn SIGTERM and SIGHUP into SystemExit, so the teardown of run_outer runs."""
+    raise SystemExit(128 + signum)
+
+
+def install_signal_handlers() -> None:
+    """End the run on SIGTERM and SIGHUP (a time limit) like on Ctrl-C, with its teardown."""
+    signal.signal(signal.SIGTERM, _terminate)
+    signal.signal(signal.SIGHUP, _terminate)
+
+
 def _log_dir(host: Host) -> Path:
     d = Path(host.env.get("MOBILE_E2E_LOG_DIR") or REPO / "build" / "e2e-mobile")
     d.mkdir(parents=True, exist_ok=True)
@@ -496,6 +522,7 @@ def run_outer(platforms: Sequence[str], host: Host, bind: Callable[[], int] = _k
 
     Returns the exit code of the run.
     """
+    since = time.time()
     ready, skips = preflight(platforms, host)
     for line in skips:
         print(line, flush=True)
@@ -514,7 +541,7 @@ def run_outer(platforms: Sequence[str], host: Host, bind: Callable[[], int] = _k
             flush=True,
         )
         return 2
-    cleanups: list[Callable[[], None]] = []
+    cleanups: list[Callable[[], None]] = [lambda: _check_leftovers(host, since)]
     try:
         env = dict(host.env)
         # patrol, the suite and the relay call adb by name; the SDK's copy may be off PATH.
@@ -522,6 +549,11 @@ def run_outer(platforms: Sequence[str], host: Host, bind: Callable[[], int] = _k
         if adb and "/" in adb:
             env["PATH"] = os.pathsep.join([str(Path(adb).parent), env.get("PATH", "")])
         if "android" in ready:
+            # The first adb command starts an adb server that outlives the run unless the run
+            # ends it; one that ran before the run is someone else's and stays (FIX-no-adb-host).
+            adb_port = int(host.env.get("ANDROID_ADB_SERVER_PORT") or ADB_PORT)
+            if host.port_free(adb_port):
+                cleanups.append(lambda: _quiet(host, ["adb", "kill-server"]))
             env["MOBILE_E2E_SERIAL"] = start_android(host, cleanups)
         if "ios" in ready:
             env["MOBILE_E2E_UDID"] = start_ios(host, cleanups)
@@ -705,6 +737,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as err:
         print(f"e2e-mobile: {err}", file=sys.stderr)
         return 2
+    install_signal_handlers()
     return run_outer(platforms, host)
 
 
