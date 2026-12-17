@@ -80,6 +80,7 @@ versions run as in CI. Setup once per clone: `make bootstrap`.
 | `bin/tofu_providers.py` | offline provider mirror of the OpenTofu gates | `install-options`, `tofu-check` | `bin/tests/` |
 | `ci/android_sdk.py` | install the emulator packages of an Android CI job with retries | CI jobs `apps-android-*`, workflow `e2e-mobile.yml` | `ci/tests/` |
 | `ci/apps_platform.py` | platform tests of the apps and packages | `apps-platform` | `ci/tests/` |
+| `ci/device_leftovers.py` | leftover adb, flutter_tester and emulator processes of a run: lists them, ends only those the run started, and ends a run's adb server (FIX-no-adb-host) | `device-leftovers`, `perf`, `ci/apps_platform.py`, `e2e/mobile_e2e.py`, `showcase/capture.py` | `ci/tests/test_device_leftovers.py` |
 | `ci/check_extension_links.py` | the app extensions of the Apple builds link no Flutter framework | `apps-platform` | `ci/tests/` |
 | `ci/check_min_os.py` | no Mach-O file of a built Apple app asks for a newer system than the deployment target, and the executable is built for exactly that (V3-86) | `apps-platform` | `ci/tests/` |
 | `ci/dart_sdk_denylist.py` | no Dart package depends on an OpenTelemetry or analytics SDK | `licenses` | `ci/tests/` |

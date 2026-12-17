@@ -1318,6 +1318,8 @@ def helper_package_windows(
             f"HelperScript={INFRA / 'windows' / 'set-computer-use.ps1'}",
             "-d",
             f"HelperStartScript={INFRA / 'windows' / 'start-computer-helper.ps1'}",
+            "-d",
+            f"HelperTaskScript={INFRA / 'windows' / 'helper-start-task.ps1'}",
             "-o",
             msi,
         ]

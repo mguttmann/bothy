@@ -13,7 +13,8 @@ Each probe runs `ServerPlatform` in the pinned Hermes without a gateway
 * #1308: the thread sources are bounded, a run's context leaves the process after the turn, and
   sessions past the store's retention leave the platform's maps.
 * #1165: every Hermes internal the adapter uses exists in the pinned version, and a missing one
-  is named.
+  is named; the old module names it imports (``tools.approval``, ``tools.clarify_gateway``,
+  ``tools.process_registry``, ``tools.slash_confirm``) give Hermes' own objects.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from __future__ import annotations
 import json
 import subprocess
 
+import pytest
 from fake_hermes_kit import HermesWorld, _bare_env
 
 _PROBE = """
@@ -90,6 +92,20 @@ async def main():
     # 1165: the internals of the pinned version, and a Hermes without them.
     out["missing_pin"] = module.hermes_internals_missing(GatewayRunner, p)
     out["missing_none"] = module.hermes_internals_missing(None, SimpleNamespace())
+    # The old module names the adapter imports reach the objects Hermes uses itself (on a Hermes
+    # that moved them, through its compat shims): the same functions, the same registry.
+    import importlib
+    shims = {n: importlib.import_module(n) for n in (
+        "tools.approval", "tools.clarify_gateway", "tools.process_registry", "tools.slash_confirm")}
+    out["shims"] = {name: shim.__name__ for name, shim in shims.items()}
+    out["shims_bound"] = [
+        module.resolve_gateway_approval is shims["tools.approval"].resolve_gateway_approval,
+        module.resolve_gateway_clarify is shims["tools.clarify_gateway"].resolve_gateway_clarify,
+        module.get_clarify_timeout is shims["tools.clarify_gateway"].get_clarify_timeout,
+        module.process_registry is shims["tools.process_registry"].process_registry,
+        module.slash_confirm is shims["tools.slash_confirm"],
+        callable(module.slash_confirm.resolve),
+    ]
 
     # 1306: the restore wait ends; fail closed without the flag; a ready runner passes.
     for name, runner in (
@@ -291,6 +307,7 @@ def test_platform_waits_callbacks_state_and_internals(world: HermesWorld) -> Non
     out = _probe(world)
     # 1165
     assert out["missing_pin"] == []
+    assert out["shims_bound"] == [True] * 6, out["shims"]
     assert out["missing_none"] == [
         "GatewayRunner._startup_restore_in_progress",
         "GatewayRunner._session_key_for_source",
@@ -318,3 +335,152 @@ def test_platform_waits_callbacks_state_and_internals(world: HermesWorld) -> Non
     assert out["later_context"] == {"context": "RULES"}
     assert out["sessions"] == [True]
     assert out["parents"] == 0
+
+
+_MULTIPLEX_PROBE = """
+import json, sys, threading, uuid
+from gateway.config import Platform, PlatformConfig
+from agent.secret_scope import current_secret_scope, set_multiplex_active
+import bothy_hermes_adapter.platform as module
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://example.invalid/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": "/nonexistent/token",
+}
+p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+# A multiplexing gateway (gateway.multiplex_profiles): a secret read without a profile scope
+# fails closed. The adapter's heartbeat reads the credential kind, the toolsets and speech to text,
+# and its connect the busy input mode, from its own loop, outside every turn, so it must bind its
+# profile's scope itself. The speech to text client is a stub: nothing leaves the host.
+import asyncio, io, wave
+from types import SimpleNamespace
+import speech.transcription.cloud as cloud
+from gateway.run import GatewayRunner
+
+stt_keys = []
+
+
+def stub_client(api_key, base_url, file_path, label, run):
+    stt_keys.append(bool(api_key))
+    return {"success": True, "transcript": "probe transcript", "provider": "groq"}
+
+
+cloud._with_openai_client = stub_client
+runner = GatewayRunner.__new__(GatewayRunner)
+runner.config = SimpleNamespace(stt_enabled=True)
+p.gateway_runner = runner
+buf = io.BytesIO()
+with wave.open(buf, "wb") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(16000)
+    w.writeframes(bytes(3200))
+AUDIO = buf.getvalue()
+set_multiplex_active(True)
+out = {}
+
+
+def read():
+    reads = (
+        ("credential", p.resolved_credential),
+        ("toolsets", p.loaded_toolsets),
+        ("voice", p.voice_input),
+        ("busy", p.busy_input_mode),
+        ("media_limit", p.media_limit),
+        ("transcript", lambda: asyncio.run(p.transcribe(AUDIO, "a.wav", "audio/wav")).transcript),
+    )
+    for name, call in reads:
+        try:
+            value = call()
+            if name == "credential":
+                value = value.key_type
+            out[name] = sorted(value) if name == "toolsets" else value
+        except Exception as exc:
+            out[name] = type(exc).__name__
+    out["stt_keys"] = stt_keys
+    # Inside a bound scope (a turn) the adapter binds nothing of its own.
+    from agent.secret_scope import reset_secret_scope, set_secret_scope
+
+    token = set_secret_scope({"PROBE": "turn"})
+    try:
+        p.loaded_toolsets()
+        out["nested"] = dict(current_secret_scope() or {})
+    finally:
+        reset_secret_scope(token)
+    # A Hermes without owner_secret_scope: the profile's own files, stamped with its home.
+    module.hermes_config._owner_scope = None
+    try:
+        out["fallback"] = p.resolved_credential().key_type
+    except Exception as exc:
+        out["fallback"] = type(exc).__name__
+    out["scope_after"] = current_secret_scope() is None
+
+
+worker = threading.Thread(target=read)
+worker.start()
+worker.join()
+print(json.dumps(out))
+"""
+
+
+@pytest.mark.parametrize("key_in", ["dotenv", "environ"])
+def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld, key_in: str) -> None:
+    """Live 2026-12-08: every heartbeat on v1.0.0 with multiplexing logged UnscopedSecretError,
+    the mode became unknown and every run was refused (billing_mode_mismatch).
+
+    The key lives only in the profile's ``.env`` or only in the process environment (an env-only
+    key of the launch profile, as with ``op run`` or a service manager): an ``api_key`` answer
+    proves the bound scope is the one Hermes binds for a turn of that profile.
+    """
+    home = world.root / f"multiplex-home-{key_in}"
+    home.mkdir(parents=True, exist_ok=True)
+    key, stt = "sk-ant-api03-probe", "probe-not-a-key"
+    keys = f"ANTHROPIC_API_KEY={key}\nGROQ_API_KEY={stt}\n"
+    (home / ".env").write_text(keys if key_in == "dotenv" else "", encoding="utf-8")
+    (home / "config.yaml").write_text(
+        "model:\n  provider: anthropic\n  default: claude-probe\n"
+        "stt:\n  enabled: true\n  provider: groq\n"
+        "display:\n  busy_input_mode: queue\n",
+        encoding="utf-8",
+    )
+    # An empty managed scope: the machine's /etc/hermes must not reach the probe.
+    managed = world.root / f"multiplex-managed-{key_in}"
+    managed.mkdir(exist_ok=True)
+    env = {
+        **_bare_env(),
+        "HOME": str(world.root / "probe-home"),
+        "HERMES_HOME": str(home),
+        "HERMES_MANAGED_DIR": str(managed),
+        "COVERAGE_PROCESS_START": str(world.coverage_rc),
+    }
+    if key_in == "environ":
+        env.update(ANTHROPIC_API_KEY=key, GROQ_API_KEY=stt)
+    out = subprocess.run(
+        [str(world.python), "-c", _MULTIPLEX_PROBE, "probe"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        timeout=120,
+    )
+    assert out.returncode == 0, out.stderr[-3000:]
+    found = json.loads(out.stdout.strip().splitlines()[-1])
+    expected = {
+        "credential": "api_key",
+        "voice": True,
+        "busy": "queue",
+        "transcript": "probe transcript",
+        "stt_keys": [True],
+        "nested": {"PROBE": "turn"},
+        # The fallback reads the profile's files only: an env-only key is not among them.
+        "fallback": "api_key" if key_in == "dotenv" else "AuthError",
+        "scope_after": True,
+    }
+    varying = ("toolsets", "media_limit")
+    assert {k: v for k, v in found.items() if k not in varying} == expected, found
+    assert isinstance(found["toolsets"], list), found
+    assert isinstance(found["media_limit"], int), found

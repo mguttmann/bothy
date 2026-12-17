@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OWNER/bothy/services/server/internal/kernel/ids"
 	"github.com/OWNER/bothy/services/server/internal/kernel/txn"
@@ -237,7 +238,9 @@ func TestListEventsResync(t *testing.T) {
 	e.resync(t, 0, "&epoch="+ids.New().String(), "epoch_changed")
 	e.resync(t, head+5, "&epoch="+ids.New().String(), "epoch_changed")
 	// The first partition holds events older than sync.event_retention: the maintenance drops it.
-	e.SQL(`UPDATE event_log SET occurred_at = now() - interval '90 days' WHERE seq < $1`, partitionSize+1)
+	// The age counts from the world's clock, as the maintenance's cutoff does, not from the
+	// database's now(): that one moves on with the real date past the fixed clock.
+	e.SQL(`UPDATE event_log SET occurred_at = $2 WHERE seq < $1`, partitionSize+1, e.Clock.Now().Add(-90*24*time.Hour))
 	if _, err := e.Maintenance.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}

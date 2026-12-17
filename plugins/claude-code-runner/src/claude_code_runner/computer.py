@@ -21,7 +21,8 @@ server for it. This module holds every part of that contract that is not the tur
   transcript and the tool result files of the thread's Claude Code session in the CLI's
   configuration folder, in the layout the probe of 27 16 recorded for the pinned CLI; a failure
   leaves a mark per thread (`mark_left`, `take_left`) that the next run of the thread names;
-* the system prompt section ``## Computer use`` of 10.3 (`COMPUTER_PROMPT`).
+* the system prompt section ``## Computer use`` of 10.3 (`COMPUTER_PROMPT`), with the desktops
+  the runner listed at the start of the run (`computer_prompt`).
 
 The request folder follows the pattern of ``bothy-wake`` (09 18.19.8), which is not built yet;
 `RequestFolder` takes the operation as a function, so a later wake folder can share it (ruling
@@ -42,7 +43,7 @@ import json
 import logging
 import shutil
 import stat
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -71,10 +72,12 @@ __all__ = [
     "FAILED_ANSWER",
     "REFUSED_ANSWER",
     "SERVER_NAME",
+    "TIMING_LOG_ENV",
     "ComputerPaths",
     "ComputerRequest",
     "RequestFolder",
     "answer_of_problem",
+    "computer_prompt",
     "mark_left",
     "mcp_document",
     "new_nonce",
@@ -102,6 +105,9 @@ ENV_NAMES = computer.ENV_NAMES
 CA_FILE_ENV = computer.CA_FILE_ENV
 """The optional sixth variable (27 10.1, D-CU-06-12)."""
 
+TIMING_LOG_ENV = "BOTHY_COMPUTER_TIMING_LOG"
+"""The optional variable of the file C1 appends its timing lines to (27 10.1, D-CU-speed-3-4)."""
+
 
 def runner_ca_file(environ: Mapping[str, str]) -> str | None:
     """Return the CA file the runner itself trusts (`bothy_sdk.computer.ca_file_of`)."""
@@ -128,20 +134,67 @@ You can operate a desktop of the owner with the tools `mcp__bothy_computer__*`: 
   video, a game or an animation runs to the full time. A `wait` before the last item waits its
   full time: use it where the screen can stay still before it is ready, for example while a
   program starts, before the steps that need it.
-- Call `open_session` with the host ID from `list_desktops`. It returns the first screenshot, and
-  every action returns an image, so take an extra `screenshot` only when you need one.
+- When the step loads a new page or window (a search or a form sent with Return, a link), give
+  that last `wait` `until_change` true and the time the load may take (for example 3000 ms): it
+  first waits for the screen to change, so the old page while the new one loads does not end it,
+  then until the screen is quiet.
+- Call `open_session` with the host ID from `list_desktops`; when the owner's desktops are listed
+  at the end of this section, call it right away with a host ID from that list. It returns the
+  first screenshot, and every action returns an image, so take an extra `screenshot` only when you
+  need one.
 - Go to a page by its address: type a search address with the search words (for example
   `https://www.example.com/search?q=...`) instead of clicking through a start page.
 - Prefer the keyboard to the pointer in every program: cmd+L (ctrl+L on Windows) for the address
   bar, cmd+F (ctrl+F) to find text, Tab and shift+Tab between fields, Return to confirm, Escape to
   close a dialog or menu, the program's own shortcuts and menus (alt opens the menu bar on
   Windows), Page_Down or space to scroll.
+- Start an app by its name in the language of the desktop's system, which the menus in the
+  screenshot show: an English macOS names it Calculator, not Rechner. With Spotlight (cmd+space)
+  or the Start menu (win), type the name, then read the top hit in the image before you press
+  Return.
 - When an action answers a locked screen, a secure desktop or a refusal of the operating system,
   say so in the thread and tell the owner what they can do.
-- End every computer session with `done`.
+- The session ends by itself when the turn ends; call `done` only to free the desktop earlier.
 """
 """The section of the system prompt file of a turn with the tool (27 10.3). It guides the model;
 it locks nothing (OR-1)."""
+
+_DESKTOP_KEYS = ("host_id", "name", "platform")
+
+
+def computer_prompt(desktops: Sequence[Mapping[str, Any]] | None) -> str:
+    """Return `COMPUTER_PROMPT` with the desktops the runner listed at the start of the run.
+
+    With them the model opens a session in its first round instead of calling ``list_desktops``
+    first (D-CU-speed-3-2). A name is the owner's text, so it is written as a JSON string and
+    cannot start a line of its own; an item without the members of 27 12.2 is left out.
+
+    Args:
+        desktops: The ``items`` of ``computer.desktops.list``, or ``None`` when the list failed.
+
+    Returns:
+        The section; without a usable desktop exactly `COMPUTER_PROMPT`.
+
+    Examples:
+        >>> computer_prompt(None) == COMPUTER_PROMPT
+        True
+    """
+    lines = []
+    for item in desktops or ():
+        if not all(isinstance(item.get(k), str) for k in _DESKTOP_KEYS):
+            continue
+        state = ["online" if item.get("online") is True else "offline"]
+        state += [k for k in ("locked", "busy") if item.get(k) is True]
+        name = json.dumps(item["name"], ensure_ascii=False)
+        lines.append(f"- {name}: host ID {item['host_id']}, {item['platform']}, {', '.join(state)}")
+    if not lines:
+        return COMPUTER_PROMPT
+    return (
+        COMPUTER_PROMPT
+        + "\nThe owner's desktops when this run started (the state may have changed since):\n\n"
+        + "\n".join(lines)
+        + "\n"
+    )
 
 
 @dataclass(frozen=True)
@@ -180,6 +233,7 @@ def mcp_document(  # noqa: PLR0913 - the five values of 10.1 and the optional CA
     server_url: str,
     *,
     ca_file: str | None = None,
+    timing_log: Path | None = None,
 ) -> dict[str, Any]:
     """Return the per-turn MCP file of 27 10.1.
 
@@ -190,15 +244,27 @@ def mcp_document(  # noqa: PLR0913 - the five values of 10.1 and the optional CA
         timeout: ``runner.computer_request_timeout`` in seconds.
         server_url: ``runner.server_url``, the origin ``attach_path`` is relative to.
         ca_file: The runner's CA file (`runner_ca_file`) or ``None``.
+        timing_log: The file C1 appends its timing lines to (`TIMING_LOG_ENV`) or ``None``.
 
     Returns:
         ``{"mcpServers": {"bothy_computer": {...}}}`` with ``type`` ``stdio``, no arguments, the
-        five variables of `ENV_NAMES` and `CA_FILE_ENV` when ``ca_file`` is given.
+        five variables of `ENV_NAMES`, `CA_FILE_ENV` when ``ca_file`` is given, `TIMING_LOG_ENV`
+        when ``timing_log`` is given, and ``alwaysLoad``: in print mode the CLI offers the tools
+        from the first round instead of behind its tool search; a background session still
+        defers them (D-CU-speed-3-1).
     """
     env = computer.server_env(
         paths.request_dir, nonce, timeout, paths.pin_file, server_url, ca_file=ca_file
     )
-    server = {"type": "stdio", "command": str(mcp_bin), "args": [], "env": env}
+    if timing_log is not None:
+        env[TIMING_LOG_ENV] = str(timing_log)
+    server = {
+        "type": "stdio",
+        "command": str(mcp_bin),
+        "args": [],
+        "env": env,
+        "alwaysLoad": True,
+    }
     return {"mcpServers": {SERVER_NAME: server}}
 
 

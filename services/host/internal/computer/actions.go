@@ -56,7 +56,7 @@ var allowedArgs = map[string][]string{
 	actScroll:         {argCoordinate, argScaleID, "direction", "amount"},
 	actType:           {"text"},
 	actKey:            {"keys", "repeat"},
-	actWait:           {"duration_ms"},
+	actWait:           {"duration_ms", "until_change"},
 	actScreens:        {},
 }
 
@@ -92,7 +92,9 @@ type args struct {
 	Keys       string   `json:"keys"`
 	Repeat     *int64   `json:"repeat"`
 	DurationMs int64    `json:"duration_ms"`
-	Monitor    *int64   `json:"monitor"`
+	// UntilChange makes a wait without quick wait for a change first (quiet.go, D-CU-speed-3-6).
+	UntilChange bool   `json:"until_change"`
+	Monitor     *int64 `json:"monitor"`
 }
 
 // parseArgs decodes and checks the arguments of action; false means invalid_action.
@@ -174,6 +176,7 @@ type outcome struct {
 	cursor  *frame.Point
 	view    *frame.ScreenView // the monitor of the image or overview, from a helper that reports it
 	screens *frame.Screens    // the overview of screens
+	grid    *lumaGrid         // the cell grid of a screenshot an adaptive wait already decoded
 }
 
 // act runs one action and sends its result (27 6.4); the helper is asked only after every check
@@ -194,12 +197,28 @@ func (s *csession) act(a frame.Action) {
 		clear(o.img)
 		return
 	}
+	s.keepGrid(o)
 	r := frame.Result{Seq: a.Seq, Code: o.code, Width: o.width, Height: o.height, ScaleID: o.scaleID, App: s.frontApp(), Cursor: o.cursor}
 	if s.screensOn && o.code == CodeOK {
 		// Only a device that sent screens knows these members; an older one would refuse them.
 		r.Screen, r.Screens = o.view, o.screens
 	}
 	s.sendResult(r, o.img, o.format)
+}
+
+// keepGrid remembers the cell grid of a screenshot the result carries, the image before the next
+// adaptive wait (decisions.d/CU-speed-3.md); a zoom or a result without an image keeps the last.
+func (s *csession) keepGrid(o outcome) {
+	if o.code != CodeOK || o.format != formatJPEG || len(o.img) == 0 {
+		return
+	}
+	if o.grid != nil {
+		s.lastGrid, s.inputSince = o.grid, false
+		return
+	}
+	if g, ok := lumaOf(o.img); ok {
+		s.lastGrid, s.inputSince = &g, false
+	}
 }
 
 // run1 executes a and returns its outcome; quick drops the image of an input action and of wait
@@ -230,7 +249,7 @@ func (s *csession) run1(a frame.Action) outcome {
 			s.sleep(d)
 			return outcome{code: CodeOK}
 		}
-		o, end := s.quiet(d, quietIdleWait)
+		o, end := s.quiet(d, quietIdleWait, ar.UntilChange)
 		switch end {
 		case quietGone:
 			return outcome{code: CodeOK}
@@ -264,6 +283,9 @@ func (s *csession) input(action string, ar args, quick bool) outcome {
 		return outcome{code: CodeScreenLocked}
 	}
 	d.Seq = s.m.c.Helper.NextSeq()
+	// Input may change the screen from here on: the last image is no longer the one before the
+	// next wait with until_change (quiet.go).
+	s.inputSince = true
 	r, err := s.m.c.Helper.Request(s.ctx, d.Seq, d)
 	if err != nil {
 		return outcome{code: CodeOSRefused}
@@ -277,7 +299,7 @@ func (s *csession) input(action string, ar args, quick bool) outcome {
 		s.sleep(min(settle, quickPause))
 		return outcome{code: CodeOK}
 	}
-	o, end := s.quiet(settle, quietIdleSettle)
+	o, end := s.quiet(settle, quietIdleSettle, false)
 	switch end {
 	case quietGone:
 		return outcome{code: CodeOK}

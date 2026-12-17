@@ -409,7 +409,8 @@ M7.
 
 Tests (D-M5-03-7): the widget and golden tests of `test/phone/` (system back, the channels, the
 adapters, the Android tap target guideline) and `test/goldens/phone/android_*` run on every host.
-With exactly one device or emulator attached, `make apps-platform` runs
+With exactly one device or emulator attached, `make apps-platform APPS_PLATFORM_SYSTEM=android`
+(FNAH/1) runs
 `tool/run_android_tests.sh`: the phone integration tests (`integration_test/phone_suite_test.dart`,
 the same files as on the iPhone simulator, system back instead of the edge swipe; they run as the
 instrumented test `PhoneSuiteTest` in a build with the suite as its entry point, not with

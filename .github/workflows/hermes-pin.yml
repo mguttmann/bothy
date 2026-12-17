@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Daily proposal of the newest upstream main commit of Hermes Agent as the adapter's pin
-# (docs/decisions.d/HERMES-PIN-MAIN.md, D-HERMES-PIN-1 and D-HERMES-PIN-2). Two jobs:
+# Daily proposal of the newest upstream release of Hermes Agent as the adapter's pin
+# (docs/decisions.d/HERMES-V1.md, D-HERMES-V1-1, and HERMES-PIN-MAIN.md, D-HERMES-PIN-2). Two jobs:
 # "record" may only read; it rewrites plugins/hermes-adapter/tests/hermes_pin.toml and the
 # "Current pin" line of spec 09 17.10, records again and runs the component's tests against the
 # new pin. That runs unreviewed upstream code without a cooldown, in a run on main, whose cache
@@ -12,10 +12,10 @@
 # component's folder. No token of the run is in its reach, neither for the repository nor for
 # the cache. What it leaves in that folder is untrusted: the job copies only regular fixture
 # JSON files out of it and runs nothing from it. "propose" runs no upstream
-# code: it rewrites pin and line again with the repository's own follow_main.py, takes only the
+# code: it rewrites pin and line again with the repository's own follow_release.py, takes only the
 # fixture JSON files from the first job, commits without hooks and force-pushes one bundled
 # proposal branch with one pull request. It never replaces a proposal that a maintainer has
-# committed to, and does nothing while main or the proposal already names the head.
+# committed to, and does nothing while main or the proposal already names the newest release.
 # A pull request that this token opens starts no workflow, so ci.yml runs on it once a
 # maintainer closes and reopens it or edits it (D-HERMES-PIN-4).
 
@@ -34,11 +34,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BRANCH: bot/hermes-main-pin
+  BRANCH: bot/hermes-release-pin
 
 jobs:
   record:
-    name: hermes-pin (record and test the newest upstream main commit)
+    name: hermes-pin (record and test the newest upstream release)
     if: github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -46,6 +46,7 @@ jobs:
       contents: read
     outputs:
       propose: ${{ steps.bump.outputs.propose }}
+      tag: ${{ steps.bump.outputs.tag }}
       commit: ${{ steps.bump.outputs.commit }}
       record: ${{ steps.record.outcome }}
       test: ${{ steps.test.outcome }}
@@ -67,11 +68,11 @@ jobs:
             echo "ref=origin/$BRANCH" >> "$GITHUB_OUTPUT"
           fi
       - id: bump
-        name: Bump the pin to the upstream main head
+        name: Bump the pin to the newest upstream release
         env:
           PROPOSAL: ${{ steps.proposal.outputs.ref }}
         run: |
-          uv run --no-project --python 3.14 plugins/hermes-adapter/tests/follow_main.py \
+          uv run --no-project --python 3.14 plugins/hermes-adapter/tests/follow_release.py \
             bump --root . ${PROPOSAL:+--proposal "$PROPOSAL"} --github-output "$GITHUB_OUTPUT"
       # Upstream code from here on, only inside the sandbox; the second call finds the uv
       # cache and the Python of the first in the shared home.
@@ -121,7 +122,7 @@ jobs:
           retention-days: 1
 
   propose:
-    name: hermes-pin (propose the newest upstream main commit)
+    name: hermes-pin (propose the newest upstream release)
     needs: record
     if: (github.event.repository.visibility == 'public' || (github.event_name == 'schedule' && vars.BOTHY_VISIBILITY == 'public')) && needs.record.outputs.propose == 'true'
     runs-on: ubuntu-24.04
@@ -147,13 +148,14 @@ jobs:
             echo "sha=$(git rev-parse "origin/$BRANCH")" >> "$GITHUB_OUTPUT"
           fi
       - id: bump
-        name: Bump the pin to the recorded commit
+        name: Bump the pin to the recorded release
         env:
           PROPOSAL: ${{ steps.proposal.outputs.ref }}
+          TAG: ${{ needs.record.outputs.tag }}
           COMMIT: ${{ needs.record.outputs.commit }}
         run: |
-          uv run --no-project --python 3.14 plugins/hermes-adapter/tests/follow_main.py \
-            bump --root . --commit "$COMMIT" ${PROPOSAL:+--proposal "$PROPOSAL"} \
+          uv run --no-project --python 3.14 plugins/hermes-adapter/tests/follow_release.py \
+            bump --root . --tag "$TAG" --commit "$COMMIT" ${PROPOSAL:+--proposal "$PROPOSAL"} \
             --github-output "$GITHUB_OUTPUT"
       - name: Fetch the fixtures of the recording
         if: steps.bump.outputs.propose == 'true'
@@ -182,6 +184,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          TAG: ${{ steps.bump.outputs.tag }}
           COMMIT: ${{ steps.bump.outputs.commit }}
           SHORT: ${{ steps.bump.outputs.short }}
           EXPECTED: ${{ steps.proposal.outputs.sha }}
@@ -189,7 +192,7 @@ jobs:
           TEST: ${{ needs.record.outputs.test }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          title="chore(deps): follow Hermes Agent main to $SHORT"
+          title="chore(deps): follow Hermes Agent release $TAG ($SHORT)"
           git add -A -- plugins/hermes-adapter/tests/hermes_pin.toml \
             plugins/hermes-adapter/tests/fixtures/recording docs/spec/09-agents.md
           git -c core.hooksPath=/dev/null -c user.name='github-actions[bot]' \
@@ -197,7 +200,7 @@ jobs:
             commit -q -s -F - <<EOF
           $title
 
-          Pin upstream main commit $COMMIT (D-HERMES-PIN-1).
+          Pin upstream release $TAG, commit $COMMIT (D-HERMES-V1-1).
           Recording: $RECORD. Tests of plugins/hermes-adapter: $TEST.
           EOF
           gh auth setup-git
@@ -205,15 +208,15 @@ jobs:
             origin "HEAD:refs/heads/$BRANCH"
           body=$(mktemp)
           cat > "$body" <<EOF
-          Proposes upstream Hermes Agent main commit \`$COMMIT\` as the pin of the Hermes adapter
-          (docs/decisions.d/HERMES-PIN-MAIN.md, D-HERMES-PIN-1). Written by run $RUN_ID of the workflow hermes-pin.
+          Proposes upstream Hermes Agent release \`$TAG\` (commit \`$COMMIT\`) as the pin of the Hermes
+          adapter (docs/decisions.d/HERMES-V1.md, D-HERMES-V1-1). Written by run $RUN_ID of the workflow hermes-pin.
 
           - \`make -C plugins/hermes-adapter record\`: $RECORD
           - \`make -C plugins/hermes-adapter test\`: $TEST
 
           When a step failed, adapt this branch (fixtures, the verdicts of spec 09 17.10, stubs);
           the workflow never replaces a branch with a commit of anyone else. A newer upstream
-          commit replaces this proposal while only the workflow wrote it.
+          release replaces this proposal while only the workflow wrote it.
 
           This pull request was opened with the workflow token, so ci.yml starts only when a
           maintainer closes and reopens it or edits its title or body (D-HERMES-PIN-4).

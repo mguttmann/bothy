@@ -89,7 +89,10 @@ enablement and generation, show and hide, real and injected Esc (CU-T14), the sh
 `invalid_action` for unknown names and actions outside a session. Every case of the shared stop
 contract vectors `services/host/testdata/computer/stop-vectors.json` (path passed as
 `STOP_VECTORS_PATH`) runs against the `Controller` too. Run one test with
-`helper_core_tests <name>`, list them with `helper_core_tests --list`. The native behaviour on a
+`helper_core_tests <name>`, list them with `helper_core_tests --list`. On Windows `helper_win32_tests`
+(registered as `win32.<name>`) checks Win32 parts against the running system: the Authenticode
+signer of a catalog-signed program (`cmd.exe`), of an embedded signature and of an unsigned file
+(FIX-CU-HELPER-CRASH). The native behaviour on a
 real desktop is checked by the CI jobs of `host-platform.yml`, not here.
 
 ## Signing and packages
@@ -100,5 +103,7 @@ The helper is never published (D-CU-01-29). On the owner's Windows computer the 
 (`helper-sign-windows`), and build the host MSI with the optional feature `ComputerHelper`
 (`helper-package-windows`), which installs the helper under `%ProgramFiles%\bothy-host\`,
 writes its start entry at login and its Start menu entry "Computer Helper" (starts the helper with
-`--settings`, which opens the settings window) and sets `host_service.computer_use`. A build without a signature
+`--settings`, which opens the settings window), registers the scheduled task through which the host
+service starts the helper again after a crash (`helper-start-task.ps1`, FIX-CU-HELPER-CRASH) and
+sets `host_service.computer_use`. A build without a signature
 that verifies reports `signature: development` in `hello`.

@@ -62,6 +62,9 @@ from typing import Any
 import manifest
 import media
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import device_leftovers
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = "tools/showcase/capture.py"
 DEMO_SH = Path("infra/compose/demo.sh")
@@ -502,6 +505,9 @@ class Emulator:
 
     serial: str
     started: subprocess.Popen[bytes] | None = None
+    # Whether the adb server is the run's own: none ran before the run's first adb command,
+    # which starts one that outlives the run unless the run ends it (FIX-no-adb-host).
+    adb_server_ours: bool = False
 
     def adb(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         """Run adb against this emulator."""
@@ -510,22 +516,28 @@ class Emulator:
         )
 
     def stop(self) -> None:
-        """Stop the emulator if the run started it."""
-        if self.started is None:
-            return
-        self.adb("emu", "kill", check=False)
-        try:
-            self.started.wait(timeout=120)
-        except subprocess.TimeoutExpired:
-            self.started.terminate()
-            self.started.wait(timeout=60)
+        """Stop the emulator if the run started it, then the run's own adb server."""
+        if self.started is not None:
+            self.adb("emu", "kill", check=False)
+            try:
+                self.started.wait(timeout=120)
+            except subprocess.TimeoutExpired:
+                self.started.terminate()
+                self.started.wait(timeout=60)
+        self.end_adb_server()
+
+    def end_adb_server(self) -> None:
+        """`adb kill-server` when the adb server is the run's own."""
+        if self.adb_server_ours:
+            device_leftovers.end_adb_server(say=say)
 
 
 def start_emulator(work: Path) -> Emulator:
     """Return the emulator of SHOWCASE_ANDROID_SERIAL, or start the AVD of SHOWCASE_AVD."""
+    ours = not device_leftovers.adb_server_listening()
     serial = os.environ.get("SHOWCASE_ANDROID_SERIAL")
     if serial:
-        return Emulator(serial)
+        return Emulator(serial, adb_server_ours=ours)
     if shutil.which("emulator") is None or shutil.which("adb") is None:
         raise PreconditionError(
             "android: emulator and adb are not on PATH; add the Android SDK's emulator and "
@@ -560,7 +572,7 @@ def start_emulator(work: Path) -> Emulator:
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-    emu = Emulator(f"emulator-{port}", proc)
+    emu = Emulator(f"emulator-{port}", proc, adb_server_ours=ours)
 
     def booted() -> bool:
         if proc.poll() is not None:
@@ -574,6 +586,7 @@ def start_emulator(work: Path) -> Emulator:
         # It runs in a session of its own, so nothing else ends it: a failed or interrupted
         # boot stops it here.
         end_process(proc)
+        emu.end_adb_server()
         raise
     return emu
 
@@ -975,6 +988,10 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return parser.parse_args(list(argv))
 
 
+# The leftover check at the end of a run (device_leftovers.py); a seam of the tests.
+check_leftovers = device_leftovers.check
+
+
 def _terminate(signum: int, _frame: object) -> None:
     """Turn SIGTERM and SIGHUP into SystemExit, so every `finally` of the run cleans up."""
     raise SystemExit(128 + signum)
@@ -995,6 +1012,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     install_signal_handlers()
     args = parse_args(sys.argv[1:] if argv is None else argv)
     platforms = [p.strip() for p in args.platform.split(",") if p.strip()]
+    since = time.time()
     try:
         preflight(args.root, platforms, args.allow_dirty)
         filed = capture(args.root, platforms, args.seed)
@@ -1004,6 +1022,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (StepError, subprocess.CalledProcessError, manifest.ManifestError) as exc:
         say(f"FAILED: {exc}")
         return 1
+    finally:
+        # `flutter drive -d <device>` asks adb also for an iOS simulator, and the first adb
+        # command starts an adb server in a session of its own (FIX-no-adb-host).
+        check_leftovers(since, args.root.resolve(), say=say)
     for name in filed:
         print(name)
     return 0

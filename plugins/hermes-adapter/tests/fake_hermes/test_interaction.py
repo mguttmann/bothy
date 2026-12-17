@@ -15,7 +15,6 @@ from bothy_sdk.testing.fakeserver import ContextFile, ContextMessage
 from bothy_sdk.testing.faults import Fault
 from fake_hermes_kit import HermesRig, HermesWorld, Profile, gateway_log, hermes_rig
 from hermes_harness.fake_model import ScriptTurn
-from oauth_budget import trim
 
 from bothy_hermes_adapter.context_format import FORMAT_HEADING, SYSTEM_NOTE
 
@@ -304,15 +303,15 @@ async def test_ag20_context_marks_unverified_content(world: HermesWorld) -> None
         assert json.dumps(bodies[0]).count(attachment) == 1
 
 
-async def test_oauth_budget_leaves_rules_channel_and_context_to_the_model(
+async def test_rules_channel_and_context_ride_the_user_side_of_the_oauth_request(
     world: HermesWorld,
 ) -> None:
-    """D-FHUSC-6: the request of Hermes' own builder on the OAuth route, trimmed as a host does.
+    """D-FHUSC-1 to 3: the request of Hermes' own builder on the OAuth route.
 
-    The pinned Hermes builds the request with ``build_anthropic_kwargs(..., is_oauth=True)``; a
-    host's budget then keeps the identity block and 3000 characters of the system text
-    (`oauth_budget.trim`). The format rules, the operator's channel prompt and the context stand
-    on the user side and reach the model whole; the context fits Hermes' spill limit, newest first.
+    The pinned Hermes builds the request with ``build_anthropic_kwargs(..., is_oauth=True)``. The
+    format rules, the operator's channel prompt and the context stand on the user side of the
+    turn, not in the system text, and reach the model whole; the context fits Hermes' spill
+    limit, newest first.
     """
     operator = "OPERATOR-PROMPT-MARKER: answer as the help desk of this forum."
     history = tuple(
@@ -332,8 +331,7 @@ async def test_oauth_budget_leaves_rules_channel_and_context_to_the_model(
         assert used
         assert {str(r["credential"]) for r in used if r.get("tools")} == {"oauth"}
         body = next(b for b in rig.model.raw if b.get("tools"))
-        sent = trim(body.get("system"))
-        system = "\n".join(_texts(sent))
+        system = "\n".join(_texts(body.get("system")))
         users = [m for m in body.get("messages") or [] if m.get("role") == "user"]
         user = "\n".join(_texts(users[-1].get("content")))
         for part in (FORMAT_HEADING, MESSAGE_FORMAT_RULES, operator, SYSTEM_NOTE, "Sam note 39"):

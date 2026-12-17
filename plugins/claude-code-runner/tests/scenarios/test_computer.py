@@ -185,6 +185,14 @@ async def test_a_host_turn_serves_computer_use_and_removes_the_screenshots(
     assert env["BOTHY_COMPUTER_TIMEOUT_MS"] == "12000"
     assert env["BOTHY_COMPUTER_SERVER"] == world.fake.origin
     assert env["BOTHY_COMPUTER_PINS"] == str(world.state / "computer" / "pins.json")
+    # The tools load with the turn, and C1's timing lines go to the run's recording folder; the
+    # desktops listed at the start stand in the prompt (decisions.d/CU-speed-3.md).
+    assert server["alwaysLoad"] is True
+    timing = Path(env["BOTHY_COMPUTER_TIMING_LOG"])
+    assert timing.name == f"{run.run_id}.computer-timing.jsonl"
+    assert timing.parent.parent == world.state / "sessions"
+    assert timing.parent.is_dir()
+    assert f'- "Desk": host ID {HOST}, linux, online' in turn["system_prompt"]
     # The command line of 27 10.1: the file directly after --permission-prompts none.
     argv = turn["argv"]
     at = argv.index("--permission-prompts")
@@ -218,9 +226,10 @@ async def test_a_host_turn_serves_computer_use_and_removes_the_screenshots(
     )
     assert opened["ok"] is True
     assert opened["result"]["token"] == GRANT_TOKEN
-    # Both calls carried the agent token and the run's invocation token.
+    # Every call carried the agent token and the run's invocation token; the first list is the
+    # runner's own for the prompt (D-CU-speed-3-2).
     seen = [op for op, _ in computer_server["seen"]]
-    assert seen == ["listComputerDesktops", "openComputerSession"]
+    assert seen == ["listComputerDesktops", "listComputerDesktops", "openComputerSession"]
     for _, headers in computer_server["seen"]:
         assert headers.get("Authorization")
         assert headers.get("Invocation-Token")

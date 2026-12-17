@@ -4,10 +4,23 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 import terminal_stack
+
+
+@pytest.fixture(autouse=True)
+def leftover_checks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[float, Path]]:
+    """Record the leftover checks instead of asking the host's process table."""
+    calls: list[tuple[float, Path]] = []
+    monkeypatch.setattr(
+        terminal_stack, "check_leftovers", lambda since, root: calls.append((since, root))
+    )
+    return calls
 
 
 class _Helper:
@@ -35,6 +48,7 @@ def _run(
     helper_rc: int,
     dart_rc: int,
     mode: str | None = None,
+    on_test: Callable[[], None] | None = None,
 ) -> tuple[int, dict[str, object]]:
     seen: dict[str, object] = {}
 
@@ -48,6 +62,8 @@ def _run(
         seen["dart"] = args
         seen["dart_cwd"] = cwd
         seen["terminal_stack"] = env["TERMINAL_STACK"]
+        if on_test:
+            on_test()
         return dart_rc
 
     monkeypatch.setattr(terminal_stack.subprocess, "Popen", popen)
@@ -145,3 +161,44 @@ def test_the_phone_run_without_a_device_prints_a_skip_line_and_starts_no_stack(
     assert rc == 0
     assert started == []
     assert capsys.readouterr().out.startswith("SKIP terminal-stack phone:")
+
+
+@pytest.mark.parametrize(("write", "dart_rc"), [(True, 0), (True, 1), (False, 0)])
+def test_every_run_ends_with_the_leftover_check(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    leftover_checks: list[tuple[float, Path]],
+    write: bool,
+    dart_rc: int,
+) -> None:
+    """`flutter drive -d <device>` of the phone run asks adb (FIX-no-adb-host)."""
+    _run(monkeypatch, tmp_path, write=write, helper_rc=0, dart_rc=dart_rc, mode="phone")
+    assert [root for _, root in leftover_checks] == [tmp_path.resolve()]
+
+
+def test_sigterm_still_removes_the_stack_and_checks_for_leftovers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, leftover_checks: list[tuple[float, Path]]
+) -> None:
+    stops: list[str] = []
+    real_touch = Path.touch
+
+    def touch(self: Path, *args: object, **kwargs: object) -> None:
+        stops.append(self.name)
+        real_touch(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "touch", touch)
+    previous = signal.getsignal(signal.SIGTERM)
+    with pytest.raises(SystemExit) as ended:
+        _run(
+            monkeypatch,
+            tmp_path,
+            write=True,
+            helper_rc=0,
+            dart_rc=0,
+            mode="phone",
+            on_test=lambda: os.kill(os.getpid(), signal.SIGTERM),
+        )
+    assert ended.value.code == 128 + signal.SIGTERM
+    assert stops == ["connection.json.stop"]
+    assert len(leftover_checks) == 1
+    assert signal.getsignal(signal.SIGTERM) is previous

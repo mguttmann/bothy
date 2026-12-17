@@ -112,6 +112,25 @@ if(WIN32 AND NOT HELPER_CORE_ONLY)
   target_link_libraries(bothy-computer-helper PRIVATE helper_core
     user32 gdi32 d3d11 dxgi windowscodecs ole32 oleaut32 shell32 shlwapi wintrust crypt32
     wtsapi32 version advapi32 dwmapi)
+  if(HELPER_BUILD_TESTS)
+    # Tests of Win32 parts against the running Windows (FIX-CU-HELPER-CRASH), one CTest test per
+    # CHECK_TEST like the core tests.
+    add_executable(helper_win32_tests test/main.cpp test/test_signature_win32.cpp
+      src/win32/signature.cpp src/win32/wide.cpp)
+    target_include_directories(helper_win32_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/win32)
+    target_compile_definitions(helper_win32_tests PRIVATE
+      UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000008)
+    target_compile_options(helper_win32_tests PRIVATE ${HELPER_WARNINGS})
+    target_link_libraries(helper_win32_tests PRIVATE helper_core wintrust crypt32)
+    if(NOT MSVC)
+      target_link_options(helper_win32_tests PRIVATE -static)
+    endif()
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/test/test_signature_win32.cpp" lines REGEX "^CHECK_TEST\\(")
+    foreach(line IN LISTS lines)
+      string(REGEX REPLACE "^CHECK_TEST\\(([A-Za-z0-9_]+)\\).*$" "\\1" name "${line}")
+      add_test(NAME win32.${name} COMMAND helper_win32_tests ${name})
+    endforeach()
+  endif()
   if(MSVC)
     # The manifest comes from resources.rc; the linker must not add a second one.
     target_link_options(bothy-computer-helper PRIVATE /MANIFEST:NO)

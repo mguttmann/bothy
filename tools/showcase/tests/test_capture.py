@@ -177,9 +177,30 @@ def test_preflight_refuses_unknown_platforms_and_a_dirty_tree(tmp_path: Path) ->
     assert capture.dirty_paths(tmp_path) == ["x.txt"]
 
 
-def test_main_exit_code_2_for_a_precondition(capsys) -> None:
+def test_main_exit_code_2_for_a_precondition(capsys, monkeypatch) -> None:
+    monkeypatch.setattr(capture, "check_leftovers", lambda *_a, **_k: 0)
     assert capture.main(["--platform", "vax", "--allow-dirty"]) == 2
     assert "PLATFORM" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("outcome", ["filed", "step error", "precondition"])
+def test_main_ends_with_the_leftover_check(monkeypatch, tmp_path: Path, outcome: str) -> None:
+    """`flutter drive -d <device>` asks adb, also for an iOS simulator (FIX-no-adb-host)."""
+    checks: list[Path] = []
+    monkeypatch.setattr(capture, "check_leftovers", lambda _since, root, **_k: checks.append(root))
+    monkeypatch.setattr(capture, "install_signal_handlers", lambda: None)
+    monkeypatch.setattr(capture, "preflight", lambda *_a: None)
+
+    def run(*_a: object) -> list[str]:
+        if outcome == "step error":
+            raise capture.StepError("drive failed")
+        if outcome == "precondition":
+            raise capture.PreconditionError("no device")
+        return []
+
+    monkeypatch.setattr(capture, "capture", run)
+    capture.main(["--platform", "ios", "--root", str(tmp_path)])
+    assert checks == [tmp_path.resolve()]
 
 
 def test_totp_matches_the_rfc_vector() -> None:
@@ -219,10 +240,13 @@ def test_a_failed_boot_stops_the_emulator(tmp_path: Path, monkeypatch) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "emulator").write_text("#!/bin/sh\nexec sleep 100000\n", encoding="utf-8")
-    (bin_dir / "adb").write_text("#!/bin/sh\necho 0\n", encoding="utf-8")
+    adb_log = tmp_path / "adb.log"
+    (bin_dir / "adb").write_text(f'#!/bin/sh\necho "$*" >> {adb_log}\necho 0\n', encoding="utf-8")
     for tool in ("emulator", "adb"):
         (bin_dir / tool).chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    # No adb server ran before the run, so the one its boot polling started is the run's own.
+    monkeypatch.setattr(capture.device_leftovers, "adb_server_listening", lambda: False)
     monkeypatch.setenv("SHOWCASE_AVD", "fake")
     monkeypatch.delenv("SHOWCASE_ANDROID_SERIAL", raising=False)
     started: list[subprocess.Popen[bytes]] = []
@@ -240,8 +264,26 @@ def test_a_failed_boot_stops_the_emulator(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(capture, "until", no_boot)
     with pytest.raises(capture.StepError, match="emulator to boot"):
         capture.start_emulator(tmp_path)
-    assert len(started) == 1
-    assert started[0].poll() is not None
+    (emulator,) = [p for p in started if "-avd" in p.args]
+    assert emulator.poll() is not None
+    # ... nor the adb server it started (FIX-no-adb-host).
+    assert adb_log.read_text(encoding="utf-8").splitlines()[-1] == "kill-server"
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_the_run_ends_only_its_own_adb_server(tmp_path: Path, monkeypatch, ours: bool) -> None:
+    """An adb server that ran before the run (a given emulator) is left; the run's own ends."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    adb_log = tmp_path / "adb.log"
+    (bin_dir / "adb").write_text(f'#!/bin/sh\necho "$*" >> {adb_log}\n', encoding="utf-8")
+    (bin_dir / "adb").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setattr(capture.device_leftovers, "adb_server_listening", lambda: not ours)
+    monkeypatch.setenv("SHOWCASE_ANDROID_SERIAL", "emulator-5554")
+    capture.start_emulator(tmp_path).stop()
+    calls = adb_log.read_text(encoding="utf-8").splitlines() if adb_log.exists() else []
+    assert calls == (["kill-server"] if ours else [])
 
 
 def test_sigterm_and_sighup_end_the_run_through_its_finally_blocks() -> None:
