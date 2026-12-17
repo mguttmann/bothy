@@ -6,8 +6,8 @@
 
 * the user side (`UserSideContext`), which the platform returns as the ``context`` of Hermes'
   ``pre_llm_call`` hook, so Hermes appends it after the person's text and stores it with the
-  message (D-FHUSC-1). A host may shorten its system text (an OAuth budget keeps only a few
-  thousand characters), so nothing the model must see goes there. In this order: the format
+  message (D-FHUSC-1), so a later turn replays it whole; a host or provider may shorten its
+  system text, so nothing the model must see goes there (D-HERMES-V1-3). In this order: the format
   rules for replies of `bothy_sdk.message_format` (09 4.11), the channel instructions (the channel
   prompt and the channel's skills, set by a person with ``manage``, and the profile's
   ``channel_prompts`` entry), then a fixed note for the model and the context rendered by

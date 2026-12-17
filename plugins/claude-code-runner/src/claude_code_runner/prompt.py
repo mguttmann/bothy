@@ -23,13 +23,14 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from importlib import resources
+from typing import Any
 
 from bothy_sdk.context import RenderedContext
 from bothy_sdk.message_format import MESSAGE_FORMAT_RULES, MESSAGE_FORMAT_TITLE
 
-from claude_code_runner.computer import COMPUTER_PROMPT
+from claude_code_runner.computer import computer_prompt
 
 __all__ = ["RUNNER_PROMPT", "context_items", "system_prompt", "user_line"]
 
@@ -45,13 +46,14 @@ _SECRETS = re.compile(r"<!-- secrets:start -->\n(.*?)<!-- secrets:end -->\n", re
 _OWNER_TRUST = re.compile(r"<!-- owner-trust:start -->\n(.*?)<!-- owner-trust:end -->\n", re.DOTALL)
 
 
-def system_prompt(
+def system_prompt(  # noqa: PLR0913 - the parts of the prompt, all keywords
     *,
     title_request: bool,
     channel_prompt: str,
     background: bool = False,
     computer_use: bool = False,
     owner_trust: bool = False,
+    computer_desktops: Sequence[Mapping[str, Any]] | None = None,
 ) -> str:
     """Return the content of the system prompt file of one turn.
 
@@ -69,6 +71,8 @@ def system_prompt(
         owner_trust: ``runner.owner_trust``: the paragraph that lets the reply show keys and
             tokens the owner asks for and lets the session use ``sudo`` replaces the rule that
             keeps secrets out of replies.
+        computer_desktops: The desktops the runner listed at the start of the run; with
+            ``computer_use`` they end the section ``## Computer use`` (`computer_prompt`).
 
     Returns:
         The text; it never contains a context element.
@@ -81,7 +85,7 @@ def system_prompt(
     text = text.rstrip() + "\n"
     text += f"\n## {MESSAGE_FORMAT_TITLE}\n\n{MESSAGE_FORMAT_RULES}\n"
     if computer_use:
-        text += "\n" + COMPUTER_PROMPT
+        text += "\n" + computer_prompt(computer_desktops)
     if channel_prompt.strip():
         text += "\n## Channel prompt\n\n" + channel_prompt.strip() + "\n"
     return text

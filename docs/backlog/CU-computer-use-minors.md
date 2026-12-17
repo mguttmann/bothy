@@ -238,3 +238,71 @@ Collected minors without a reproduced harm; the next run in this area reads and 
   (TCC) only when it starts. After the owner granted it, the helper went on reporting it as
   missing until it was restarted (`launchctl kickstart -k` of its launch agent); the helper
   could check the permission again before an action, or the host could restart it.
+- CU-speed-3 (review of 9db24546d, 11.12.):
+    - The Hermes adapter's prompt (`bothy_hermes_adapter/computer.py`) still asks for
+      `bothy_computer_done` at the end, while the shared tool text says the session ends by itself;
+      whether the adapter's end of C1 gives it the time to close is not shown.
+    - The runner lists the desktops before every host turn a person triggered, also one that
+      needs no desktop (one server call, at most 2 s).
+    - Only the success path of the runner's desktop list is tested (not refusal, timeout,
+      non-person trigger).
+    - `keepGrid` decodes a screenshot (2 to 38 ms) before its result is sent.
+    - A reference image of another size (another monitor) counts as a change, so such a wait
+      can end 300 ms after its first look; D-CU-speed-3-5 does not name the monitor case.
+    - Spec 10.1 and D-CU-speed-3-3 state CLI behaviour (`alwaysLoad`, the signal sequence) read
+      in the CLI's code without a retrieval date.
+    - The integration test of a host-reported `done` does not tie the close of C1 to the audit
+      end to end (the chain is covered by its parts: C1 close, host done, server audit).
+- (11.12., review of a42f9eb94, `until_change`) A page that paints within about 150 ms of the last
+  input of a batch is already the first look of a `wait` with `until_change`, so the wait runs to
+  `duration_ms` (measured: 4.01 s for 4000 against 0.41 s for the plain wait); the image is right.
+  Watch the timing file (D-CU-speed-3-4) for such waits before changing the rule.
+- (11.12., same review) No test pins the reset of `inputSince` in `keepGrid`: a standalone `wait`
+  with `until_change` after an action that returned an image would run to its limit without it.
+- (11.12., same review) `TestWaitUntilChange` checks the member left out at an older host only for a
+  single `wait`, not for a `batch` item (same `prepare` path).
+- (11.12., red team of fccb01b14) The Hermes adapter's `computer_tools.json` offers `until_change`
+  to the model whatever `bothy-computer-mcp` binary Hermes runs; an older binary answers it with
+  `invalid_action` (the same holds for `monitor`). Update the binary with the copy.
+- (11.12., same red team, not reproduced) A `wait` with `until_change` ends 300 ms after the first
+  change; a large change of the old page after the first look (a suggestion menu that closes
+  slowly) could count as that change while the new page still loads. Watch the timing file.
+- (11.12., review and red team of 59e492e4a, FIX-CU-HELPER-CRASH) `Restarter`: a loss of the
+  helper between `Connected()` and the end of the loop (`running` still set) is dropped; the
+  helper then waits for the next login. Only a helper that ends right after connecting hits it.
+- (11.12., same) `computer_helper_restart` `result=ok` means `schtasks` accepted the run, not that
+  the helper started; the next `computer_helper_connected` shows that. Spec 27 9.2 and the
+  changelog could say so.
+- (11.12., same) A logoff counts as a loss: the attempts after it find nobody at the console and
+  use up the hour's cap (decided in FIX-CU-HELPER-CRASH/2).
+- (11.12., same) `bothy-host.wxs` has no rollback action for `RegisterHelperStartTask`: an
+  aborted install leaves the task (overwritten at the next install), an aborted uninstall loses it.
+- (11.12., same) The wiring EventGone to `Restarter` and `startHelperTask` in
+  `cmd/bothy-host/computer.go` has no test of its own, only the live check on the owner's Windows
+  computer.
+- (11.12., same) Spec 27 9.3 (install, places) does not name the scheduled task
+  `\bothy-host\computer-helper-start`; `docs/security/threat-model.md` does not name the new path
+  (the service account may run one fixed task as the system account).
+- (11.12., same) No CI step installs the MSI with `ADDLOCAL=ComputerHelper` on a machine without
+  bothy-host (first install); `host-platform.yml` installs without the feature first.
+- (11.12., delta red team of 62bdc9c3f) `test_the_msi_registers_the_restart_task_of_the_host_service`
+  checks the text of `Get-ServiceSid`, not the derivation; a check of the known SID of `bothy-host`
+  (S-1-5-80-1849796343-...) against the algorithm would pin it.
+- (11.12., CodeRabbit on PR #1885, CU-speed-3, not reproduced) The runner names the timing log under
+  the provisional background session ID; when `_take_session_id` renames that folder, C1 cannot open
+  the file and only the timing lines of that run are lost (the server still serves).
+- (11.12., same) `TestRunWritesTheTimingLog` looks for `417` and `233` in the whole log, so a
+  timestamp or `duration_ms` holding those digits fails it without a leak; check the argument
+  members only.
+- (11.12., same) `quiet.go`: when a look differs below the tolerance the result carries the newest
+  image with the older reference grid, which `keepGrid` keeps as the next baseline.
+- (11.12., same) `helper-start-task.ps1 -Remove` ignores a failed `DeleteTask` and the MSI action
+  has `Return="ignore"`; a leftover task is not reported.
+- (11.12., same, not reproduced, older than CU-speed-3) The host closes the data stream before it
+  reports `computer.ended`; the relay can end the session `connection_lost` first and the server then
+  drops the later `done` with its counts and apps. The close at the end of a turn uses the same path
+  as `bothy_computer_done`; reconcile a late host report or order the close after the report.
+- (11.12., CI of PR #1885) In background mode (the operator's `runner.launch_mode`) `alwaysLoad`
+  has no effect with CLI 2.1.332 and 2.1.337: the session connects `bothy_computer` after its first
+  request and defers the tool, so the `ToolSearch` round of D-CU-speed-3-1 stays there. Look for a
+  lever (a later CLI, a setting of the background session) and switch the probe to `_check_loaded`.

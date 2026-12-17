@@ -21,6 +21,11 @@ Modes:
          helper's perf world (a paired host assigned to Alex, enrollment codes from the control
          endpoint); without TERMINAL_STACK_DEVICE it prints a SKIP line and starts no stack
 
+Flutter's device discovery (`flutter drive -d <device>` of the phone run) asks adb, which starts an
+adb server in a session of its own; at the end the run checks for adb, flutter_tester and emulator
+processes it left (`device_leftovers.py`, FIX-no-adb-host) and ends only those. SIGTERM and
+SIGHUP end the run like an error, so the stack is removed and the check runs.
+
 It needs Go and a Docker engine (the helper's preflight fails with its message on a host without
 one) and the pinned Flutter SDK. Not part of `make gates`: the stack takes many minutes.
 
@@ -33,11 +38,14 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+import device_leftovers
 
 # How often the script looks for the connection file while the helper starts the stack.
 POLL_SECONDS = 2.0
@@ -52,14 +60,36 @@ MODES: dict[str, tuple[str, list[str]]] = {
 }
 
 
+# The leftover check at the end of a run; a seam of the tests.
+check_leftovers = device_leftovers.check
+
+
+def _terminate(signum: int, _frame: object) -> None:
+    """Turn SIGTERM and SIGHUP into SystemExit, so the `finally` of the run cleans up."""
+    raise SystemExit(128 + signum)
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Runs the helper and the Dart test; returns the exit code."""
+    """Runs the helper and the Dart test, then the leftover check; returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=".", help="repository root")
     parser.add_argument("--mode", choices=sorted(MODES), default="stack", help="what to run")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
-    if args.mode == "phone" and not os.environ.get("TERMINAL_STACK_DEVICE"):
+    since = time.time()
+    signals = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    previous = {s: signal.signal(s, _terminate) for s in signals}
+    try:
+        return _run(root, args.mode)
+    finally:
+        for s, handler in previous.items():
+            signal.signal(s, handler)
+        check_leftovers(since, root)
+
+
+def _run(root: Path, mode: str) -> int:
+    """Starts the stack, runs the test of `mode` against it and removes the stack."""
+    if mode == "phone" and not os.environ.get("TERMINAL_STACK_DEVICE"):
         print(
             "SKIP terminal-stack phone: TERMINAL_STACK_DEVICE names no iOS simulator or "
             "Android emulator"
@@ -67,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     work = Path(tempfile.mkdtemp(prefix="terminal-stack-"))
     out = work / "connection.json"
-    helper_mode, command = MODES[args.mode]
+    helper_mode, command = MODES[mode]
     env = {
         **os.environ,
         "BOTHY_CLIENTSTACK_OUT": str(out),

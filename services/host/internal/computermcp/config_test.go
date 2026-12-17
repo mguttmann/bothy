@@ -39,6 +39,7 @@ func TestConfigFromEnv(t *testing.T) {
 		"http elsewhere":   {EnvServer, "http://bothy.example.com"},
 		"other scheme":     {EnvServer, "ftp://bothy.example.com"},
 		"server with path": {EnvServer, "https://bothy.example.com/x?y=1"},
+		"relative timing":  {EnvTimingLog, "timing.jsonl"},
 	} {
 		m := map[string]string{}
 		for k, v := range base {
@@ -56,6 +57,13 @@ func TestConfigFromEnv(t *testing.T) {
 	m[EnvServer] = "http://127.0.0.1:8443"
 	if _, err := ConfigFromEnv(get(m)); err != nil {
 		t.Errorf("http on 127.0.0.1: %v", err)
+	}
+	if cfg.TimingLog != "" {
+		t.Errorf("timing log without the variable: %q", cfg.TimingLog)
+	}
+	m[EnvTimingLog] = dir + "/sessions/../timing.jsonl"
+	if cfg, err := ConfigFromEnv(get(m)); err != nil || cfg.TimingLog != dir+"/timing.jsonl" {
+		t.Errorf("timing log %q: %v", cfg.TimingLog, err)
 	}
 }
 

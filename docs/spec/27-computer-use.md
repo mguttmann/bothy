@@ -159,7 +159,8 @@ flowchart LR
 
 1. The owner writes in a thread, from any client, for example "do X on the Mac". The run that
    follows is the owner's run under tool class `host`.
-2. The agent calls `list_desktops`, then `open_session` with a desktop name or host ID.
+2. The agent calls `open_session` with a desktop name or host ID, from `list_desktops` or from the
+   desktops the runner wrote into the prompt (10.3).
 3. C1 creates an ephemeral X25519 key and asks the runner (section 10.2) to open with the host ID
    and `client_ephemeral_key_hash` (SHA-256 of its ephemeral public key, base64url, as in 24 5.3).
 4. The runner calls `POST /api/v1/computer/sessions` with the run's agent token, its DPoP proof and
@@ -184,8 +185,8 @@ flowchart LR
    `computer.attach` (section 5.4) and pairs both sides in the relay like 24 6.1 steps 5 and 6.
 9. C1 sends Noise message 1 with the token as payload; the host checks it (section 5.3) and answers
    with message 2 (`{"v":1,"host_version":...,"platform":...,"features":[...]}`; `features` names
-   what the host understands beyond version 1, today `quick` of 6.4 and `screens` of 6.5; an
-   older host leaves it out, and C1 then sends no `quick`, no action `screens` and no `monitor`), then sends `cu_state` (6.3). The
+   what the host understands beyond version 1, today `quick` and `until_change` of 6.4 and `screens` of 6.5; an
+   older host leaves it out, and C1 then sends no `quick`, no `until_change`, no action `screens` and no `monitor`), then sends `cu_state` (6.3). The
    host service reports `computer.started`; the server sets `state = 'active'` or `'paused'`.
    Without both sides paired and the handshake done within `computer.open_timeout` the session ends
    `open_failed` with `open_timeout`.
@@ -299,7 +300,7 @@ kind, and every other type, a wrong direction or a wrong content ends the sessio
 | `scroll` | `coordinate`, `direction` (`up`, `down`, `left`, `right`), `amount` (1 up to `computer.scroll_amount_max`) | scroll at the point |
 | `type` | `text` | the text as Unicode input, whatever the keyboard layout |
 | `key` | `keys` (for example `cmd+shift+t`, `Return`, `F5`), optional `repeat` up to `computer.key_repeat_max` | press and release; every key and combination passes |
-| `wait` | `duration_ms` up to `computer.wait_max` | wait until the screen is quiet, at most `duration_ms`, then an image |
+| `wait` | `duration_ms` up to `computer.wait_max`, optional `until_change` (boolean) | wait until the screen is quiet, at most `duration_ms`, then an image; with `until_change` first until the screen changed |
 
 Every action other than `cursor_position` that changes the screen returns an image once the
 screen is quiet, at the latest after `computer.settle`, when `computer.auto_screenshot` is on. An
@@ -317,7 +318,15 @@ changed when more than 2 per mille of the cells change their mean by more than 1
 blinking caret, a small spinner or a ticking clock does not count. The wait ends when the screen stayed
 unchanged for 300 ms after a change, or, when nothing changed at all, 1.5 s after the start of a
 `wait` and 400 ms after the start of a settle; the image of the result is then the last of these
-screenshots. It ends at its limit (`duration_ms` or `computer.settle`), so a video, a game or
+screenshots. The first screenshot is also compared with the last image the session returned before
+the action (a `batch` item before the last returns none, so that is the image before the batch); when
+it differs, the screen counts as changed, and the wait ends 300 ms later unless it changes on
+([decisions.d/CU-speed-3.md](../decisions.d/CU-speed-3.md)). A `wait` with `until_change` (for a
+step that loads a new page or window) has no idle end: it waits for a change, then until the screen
+stayed unchanged for 300 ms; its first screenshot counts as a change against the last image only
+when no input was injected after that image, since the earlier items of a batch (typed words) would
+otherwise count while the old page still stands (D-CU-speed-3-6). The host names the feature
+`until_change` in message 2; C1 leaves the member out at a host without it. It ends at its limit (`duration_ms` or `computer.settle`), so a video, a game or
 another screen that never settles waits as long as a fixed wait would. No screenshot starts that
 would end after the limit by the duration of the previous one; one that still ends at or after
 the limit is the image of the result, without one more capture; a failed one stops the comparison
@@ -373,7 +382,7 @@ retrieved 2026-11-26 [unverified in detail]) where it has the action.
 | `open_session` | `desktop` (name or host ID; the description asks for the host ID of `list_desktops`); opens the session of this run (5.1) and returns the overview of `screens` (at a host with the feature) and its first screenshot; while paused, or when that screenshot fails, only the text with the reason |
 | `screens`, `screenshot`, `zoom`, `left_click`, `right_click`, `middle_click`, `double_click`, `triple_click`, `mouse_move`, `cursor_position`, `scroll`, `type`, `key`, `wait` | the actions of 6.4 with the same arguments |
 | `batch` | a list of actions run in order; the first failure stops it, every later item answers "Not executed: an earlier computer action in this turn failed."; every item before the last goes with `quick` (6.4), so only the last waits for the screen to settle (at most `computer.settle`) and returns the image; the result carries the last image any item returned (none when no item returned one, for example after a failed item) |
-| `done` | ends the session (`close`) |
+| `done` | ends the session (`close`); not needed at the end of a turn: when C1 ends (stdin closes or a signal) it ends a live session with `close` as well, at most 400 ms, so the session closes with `done` ([decisions.d/CU-speed-3.md](../decisions.d/CU-speed-3.md)) |
 
 Every result that carries an image starts with a text block: the width, height and `scale_id` of
 the image, its monitor and where the frontmost window is (6.5, at a host with the feature
@@ -390,7 +399,11 @@ shortcuts, Page_Down). They also say: look at
 the overview first and choose the monitor of the app with `screenshot` `monitor`; never move a
 window to another monitor (`win+shift+left` or `right`, dragging a window) unless the owner asked
 for exactly that. At a host without the feature `screens`, C1 refuses `screens` and `monitor`
-with `invalid_action` before it sends anything.
+with `invalid_action` before it sends anything. The descriptions of `wait` and `batch` ask for
+`until_change` on the last `wait` of a step that loads a new page or window, and the description
+of `key` asks to start an app under its name in the language of the desktop's system (shown by
+the menus of the screenshot) and to read the top hit of Spotlight or the Start menu before Return
+(D-CU-speed-3-6, D-CU-speed-3-7).
 
 Build details of CU-05 (rulings in [decisions.d/CU-05.md](../decisions.d/CU-05.md)):
 
@@ -470,7 +483,8 @@ limit on actions (D-CU-01-8).
    server answers with `computer.close` (24 6.2).
 2. The helper drops pending input, releases every pressed key and mouse button, hides the indicator
    and stops keeping the display awake; it does the same when its channel to C3 breaks and when it
-   starts (a helper that crashed leaves nothing pressed after its restart).
+   starts (a helper that crashed leaves nothing pressed after its restart: macOS through the
+   LaunchAgent, Windows through the host service, section 9.2).
 3. Revocations reach computer sessions through the in-transaction subscriptions of the module of
    24 8.3 (M2-46): `authorize.AccessChanged` (lost owner role) and `identity.SessionEnded` with
    `user_disabled`; `identity.DeviceRevoked` ends nothing, because no device holds the session. The
@@ -495,7 +509,8 @@ session on the same host is no conflict.
   Apple Development identity, and not notarized (D-CU-01-29, D-CU-02-22); its designated
   requirement is `identifier "<bundle ID>" and anchor apple generic and certificate
   leaf[subject.OU] = "<team>"`, so a renewed certificate of the same team keeps the grants; registered as a LaunchAgent in the GUI domain of
-  the user; the usage texts stand in the helper's `Info.plist`.
+  the user, whose `KeepAlive` restarts the helper after a crash; the usage texts stand in the
+  helper's `Info.plist`.
 - Capture: ScreenCaptureKit (`SCScreenshotManager`, macOS 14 or later), the indicator window
   excluded with `SCContentFilter`. Input: `CGEvent`. App identity:
   `AXUIElementCopyElementAtPosition`, then the process ID, then the bundle ID and team ID.
@@ -526,7 +541,15 @@ session on the same host is no conflict.
   self-signed certificate trusted only on the owner's Windows computer (D-CU-01-29), installed
   under `Program Files` (a condition of `uiAccess`), started at login in the interactive session
   (the host MSI writes the start entry); the host service keeps its normal mode, no owner account
-  mode is needed.
+  mode is needed. Windows has no service manager for a program in the person's session, so the
+  host service starts the helper again after its connection broke (a crash, an end by hand): it
+  runs the scheduled task `\bothy-host\computer-helper-start` of the MSI, which starts
+  `start-computer-helper.ps1` as the system account (a uiAccess token of the console session, the
+  install's start); its own account may run that task and nothing else. It waits 5 s, 30 s,
+  2 min, 5 min and 10 min before the attempts, starts nothing when a helper connected meanwhile,
+  and starts at most five times an hour, logging `computer_helper_restart` with the attempt and
+  the result and `computer_helper_restart_capped` at the cap; then the next login or the Start
+  menu entry starts it ([FIX-CU-HELPER-CRASH](../decisions.d/FIX-CU-HELPER-CRASH.md)).
 - Capture: DXGI Desktop Duplication (or `Windows.Graphics.Capture` if the probe of 16 prefers it),
   the indicator excluded with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`. Input:
   `SendInput`, Unicode text with `KEYEVENTF_UNICODE`. App identity: `WindowFromPoint`, then the
@@ -728,7 +751,9 @@ starts a `stdio` server from `--mcp-config` in a background session is a probe o
 
 The per-turn file `<runner.state_dir>/turns/<run_id>.computer.mcp.json` (mode `0600`, removed when
 the turn ends and swept at start) names one server `bothy_computer` with `type` `stdio`, the
-absolute path of `runner.computer_mcp_bin`, no arguments, and in `env` exactly
+absolute path of `runner.computer_mcp_bin`, no arguments, `alwaysLoad` `true` (in print mode the CLI offers the
+tools from the first round instead of behind its tool search; a background session still defers
+them, D-CU-speed-3-1), and in `env` exactly
 `BOTHY_COMPUTER_DIR` (the request folder of 10.2), `BOTHY_COMPUTER_NONCE` (the run's nonce),
 `BOTHY_COMPUTER_TIMEOUT_MS` (`runner.computer_request_timeout` in milliseconds),
 `BOTHY_COMPUTER_PINS` (the absolute path of the pin file of 10.4) and `BOTHY_COMPUTER_SERVER` (the
@@ -736,7 +761,10 @@ value of `runner.server_url`, the origin that `attach_path` is relative to; D-CU
 optionally `BOTHY_COMPUTER_CA_FILE` (D-CU-06-12): the absolute path of the CA file the runner
 itself trusts (`SSL_CERT_FILE` of the runner's environment, set only when that is an existing
 file), whose certificates C1 adds to the system roots for the attach connection; without it C1
-trusts the system roots only. C1 refuses to start without any of the five, with a CA file that is
+trusts the system roots only, and optionally `BOTHY_COMPUTER_TIMING_LOG` (D-CU-speed-3-4): the
+absolute path `<runner.state_dir>/sessions/<session>/<run_id>.computer-timing.jsonl`, a file in the
+run's recording folder (09 18.2) that C1 appends the log line of every tool call to. C1 refuses to
+start without any of the five, with a CA file that is
 not absolute, cannot be read or holds no PEM certificate, and it refuses an `attach_path` that is
 not an absolute path of that origin.
 
@@ -778,12 +806,17 @@ instead of doing it; put every step up to the next decision that needs a look at
 one `batch` with its `wait` as the last item (only the last item waits and returns an image), for
 example a whole form with Tab between the fields; give the last `wait` the time the step usually
 needs (a screen that keeps moving waits all of it), and put a `wait` before the last item where the screen
-stays still before it is ready, since that one waits its full time; open the session with the host ID of `list_desktops` and use its
+stays still before it is ready, since that one waits its full time; give that last `wait`
+`until_change` for a step that loads a new page or window; open the session with the host ID of `list_desktops`, or right away with one of the owner's
+desktops the runner listed at the start of a run that a person triggered (name as a JSON string,
+host ID, platform, online, locked, busy; left out when that list fails within 2 s), and use its
 first screenshot and the automatic image instead of extra screenshots; open pages by their address
 (a search address with the words); prefer keys to the pointer in every program (cmd+L or ctrl+L,
 cmd+F or ctrl+F, Tab and shift+Tab, Return, Escape, the program's shortcuts and menus, Page_Down or
-space); report a locked screen, a secure desktop or an
-operating system refusal in the thread with what the owner can do; end with `done`.
+space); start an app under its name in the language of the desktop's system and read the top hit
+of Spotlight or the Start menu before Return; report a locked screen, a secure desktop or an
+operating system refusal in the thread with what the owner can do; the session ends by itself with
+the turn, so `done` is only needed to free the desktop earlier.
 This guides the model; it locks nothing (OR-1).
 
 ### 10.4 Key pinning
@@ -819,8 +852,10 @@ session from the answers it relayed (an `open` answered `ok`) and keeps a mark i
 folder, so a runner that adopts the run knows it too; a failure leaves a mark per thread, and the
 thread's next run tries again and names it in its status line (D-CU-06-4).
 
-`bothy-computer-mcp` writes nothing to disk except the pin file and its request files, and logs only
-action kinds, codes and durations.
+`bothy-computer-mcp` writes nothing to disk except the pin file, its request files and the timing
+file of 10.1, and logs only action kinds, codes and durations: one JSON line per tool call with the
+time, the tool, the code and `duration_ms`, on stderr and in the timing file; never an argument (no
+coordinate, text, key or desktop name).
 
 ### 10.6 Hermes adapter (CU-09)
 
@@ -1020,7 +1055,7 @@ the thread (the agent reports it).
 | CU-T16 | Stop by the indicator, by `computer.stop`, by `computer.device.disable`, by the local switch, by `done`, by the run's end, by a lost owner role, by a host disable, by a lost connection, by a helper crash | the reason of 8.3 in the same transaction, relay closed, `computer.close` sent, no key or button pressed in the fake engine after each |
 | CU-T17 | Attach a second time, attach after `exp`, attach after the run ended | refused and audited |
 | CU-T18 | Sentinel: an image with a known byte pattern through the whole path | the pattern is in no database row, log line, audit entry, event or telemetry export of the server |
-| CU-T19 | MCP conformance of `bothy-computer-mcp` with a fake host: image blocks, the data line, `batch` stopping at the first failure with the fixed text, `quick` on every `batch` item before the last and none for a host without the feature, the first screenshot of `open_session`, nothing written to disk except pins and requests | as described |
+| CU-T19 | MCP conformance of `bothy-computer-mcp` with a fake host: image blocks, the data line, `batch` stopping at the first failure with the fixed text, `quick` on every `batch` item before the last and none for a host without the feature, the first screenshot of `open_session`, nothing written to disk except pins, requests and the timing file, whose lines carry no argument; a live session closed with `close` when stdin ends or a signal comes | as described |
 | CU-T20 | Key pinning: first open stores; same generation other key; higher generation other key | stored; `host_key_mismatch`; replaced with `pin_changed` |
 | CU-T21 | Runner: the computer MCP file only under `host` with `runner.computer_use`, mode `0600`, removed at turn end; the request folder refuses a wrong nonce; no token in the turn's environment or files | as described |
 | CU-T22 | Runner: end of a computer run against the recorded layout of the pinned CLI | transcript and tool result files of the session removed, the next run in a new session |

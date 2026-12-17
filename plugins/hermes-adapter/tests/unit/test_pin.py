@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
-from follow_main import FOLLOW_MAIN, current_pin_sentence
+from follow_release import FOLLOW_RELEASE, current_pin_sentence
 from hermes_harness.pin import PIN_FILE, HermesPin, PinError, load_pin
 from pin_rules import pin_reference_problems, ruling_rows
 
@@ -41,8 +41,9 @@ def test_pin_file_is_complete_and_valid() -> None:
     assert re.fullmatch(r"3\.\d+", pin.python)
     assert pin.install in {"uv-lock", "requirements"}
     assert isinstance(pin.recorded_on, datetime.date)
-    # The pin follows upstream main and names no release tag (D-HERMES-PIN-1).
-    assert pin.tag is None
+    # The pin follows the newest upstream release and names its tag (D-HERMES-V1-1).
+    assert pin.tag is not None
+    assert re.fullmatch(r"v\d+(\.\d+)*", pin.tag)
     assert PIN_FILE.read_text(encoding="utf-8").startswith("# SPDX-License-Identifier: Apache-2.0")
 
 
@@ -61,9 +62,10 @@ def test_load_pin_reads_every_field(tmp_path: Path) -> None:
 
 COMMIT = "a8b0bc15053c1d71fb2bfea39007847c9e1c5673"
 DAY = datetime.date(2026, 11, 7)
-SENTENCE = current_pin_sentence(COMMIT, DAY)
+TAG = "v1.0.0"
+SENTENCE = current_pin_sentence(TAG, COMMIT, DAY)
 ROWS = {
-    FOLLOW_MAIN: f"| {FOLLOW_MAIN} | 2026-11-08 | The pin follows upstream main. | Owner. |",
+    FOLLOW_RELEASE: f"| {FOLLOW_RELEASE} | 2026-12-08 | The pin follows the release. | Owner. |",
     "D-X-2": "| D-X-2 | 2026-11-07 | Some other ruling. | Reason. |",
 }
 
@@ -83,27 +85,38 @@ def _pin(tag: str | None, day: datetime.date = DAY) -> HermesPin:
 @pytest.mark.parametrize(
     ("tag", "day", "pin_text", "intro", "rows", "ok"),
     [
-        pytest.param(None, DAY, f"# {FOLLOW_MAIN}", f"x\n\n{SENTENCE}\n", ROWS, True, id="main"),
-        pytest.param("v0.23.0", DAY, f"# {FOLLOW_MAIN}", SENTENCE, ROWS, False, id="tagged"),
         pytest.param(
-            None, DAY, f"# {FOLLOW_MAIN}", f"commit `{COMMIT[:12]}`", ROWS, False, id="no-sentence"
+            TAG, DAY, f"# {FOLLOW_RELEASE}", f"x\n\n{SENTENCE}\n", ROWS, True, id="release"
+        ),
+        pytest.param(None, DAY, f"# {FOLLOW_RELEASE}", SENTENCE, ROWS, False, id="untagged"),
+        pytest.param(
+            "v1.0.0+canary.1", DAY, f"# {FOLLOW_RELEASE}", SENTENCE, ROWS, False, id="canary"
         ),
         pytest.param(
-            None,
+            TAG,
+            DAY,
+            f"# {FOLLOW_RELEASE}",
+            f"commit `{COMMIT[:12]}`",
+            ROWS,
+            False,
+            id="no-sentence",
+        ),
+        pytest.param(
+            TAG,
             datetime.date(2026, 11, 8),
-            f"# {FOLLOW_MAIN}",
+            f"# {FOLLOW_RELEASE}",
             SENTENCE,
             ROWS,
             False,
             id="other-day",
         ),
-        pytest.param(None, DAY, "# D-X-2", SENTENCE, ROWS, False, id="no-ruling-in-pin"),
+        pytest.param(TAG, DAY, "# D-X-2", SENTENCE, ROWS, False, id="no-ruling-in-pin"),
         pytest.param(
-            None, DAY, f"# {FOLLOW_MAIN}", SENTENCE, {"D-X-2": ""}, False, id="ruling-missing"
+            TAG, DAY, f"# {FOLLOW_RELEASE}", SENTENCE, {"D-X-2": ""}, False, id="ruling-missing"
         ),
     ],
 )
-def test_pin_references_need_the_follow_main_ruling_and_the_current_pin_sentence(
+def test_pin_references_need_the_follow_release_ruling_and_the_current_pin_sentence(
     tag: str | None,
     day: datetime.date,
     pin_text: str,
@@ -119,7 +132,7 @@ def test_ruling_rows_find_the_rulings_of_the_hermes_decision_files() -> None:
     rows = ruling_rows()
     assert "bf0203a794a07aac3ff764972ab9087baa4e4f4e" in rows["D-HERMES-COMPAT-3"]
     assert "a8b0bc15053c1d71fb2bfea39007847c9e1c5673" in rows["D-HERMES-MAIN-1"]
-    assert "upstream main" in rows[FOLLOW_MAIN]
+    assert "newest release tag" in rows[FOLLOW_RELEASE]
     assert "D-M2-32-3" not in rows
 
 

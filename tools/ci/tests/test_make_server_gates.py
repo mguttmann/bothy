@@ -526,11 +526,64 @@ def test_perf_requires_the_perf_directory(fakes: Fakes) -> None:
     assert fakes.calls("go") == []
 
 
+# A fake flutter for the phone step of `make perf` (apps/client/tool/mobile_perf.sh): its
+# `flutter devices` starts what the real one starts through the Android SDK, an `adb` daemon in a
+# session of its own in the caller's directory (FIX-no-adb-host), and lists no device.
+_FAKE_FLUTTER = """#!{python}
+import os, subprocess, sys
+if sys.argv[1:2] == ["devices"]:
+    adb = os.path.join(os.environ["FAKE_ADB_DIR"], "adb")
+    proc = subprocess.Popen(
+        [adb, "300"],
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    with open(os.environ["FAKE_ADB_PID"], "w", encoding="utf-8") as fh:
+        fh.write(str(proc.pid))
+    print("[]")
+"""
+
+
+def _fake_phone_tools(fakes: Fakes) -> dict[str, str]:
+    """A fake flutter and dart on the fakes' PATH; returns the environment they need."""
+    adb_dir = fakes.root / "sdk"
+    adb_dir.mkdir()
+    (adb_dir / "adb").symlink_to(shutil.which("sleep") or "/bin/sleep")
+    flutter = fakes.bin / "flutter"
+    flutter.write_text(_FAKE_FLUTTER.format(python=sys.executable), encoding="utf-8")
+    flutter.chmod(0o755)
+    (fakes.bin / "dart").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (fakes.bin / "dart").chmod(0o755)
+    return {"FAKE_ADB_DIR": str(adb_dir), "FAKE_ADB_PID": str(fakes.root / "adb.pid")}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX sessions and signals")
+def test_perf_ends_the_adb_server_its_phone_step_started(fakes: Fakes) -> None:
+    """`flutter devices` of the phone step starts an adb server; `make perf` ends it."""
+    (fakes.module / "perf").mkdir()
+    env = _fake_phone_tools(fakes)
+    result = fakes.make("perf", "PERF_HOST=Linux", **env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    pid = int((fakes.root / "adb.pid").read_text(encoding="utf-8"))
+    alive = True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        alive = False
+    if alive:
+        os.kill(pid, 9)
+    assert not alive, result.stdout
+    assert f"device-leftovers: ended adb pid {pid} of this run" in result.stdout
+
+
 def test_perf_runs_the_tagged_load_tests(fakes: Fakes) -> None:
     (fakes.module / "perf").mkdir()
+    env = _fake_phone_tools(fakes)
     # PERF_HOST=Linux: on a Mac the Dart step of `make perf` (brief M6-12) would run the real
     # performance script of the harness.
-    result = fakes.make("perf", "PERF_TIMEOUT=7m", "PERF_HOST=Linux")
+    result = fakes.make("perf", "PERF_TIMEOUT=7m", "PERF_HOST=Linux", **env)
     assert result.returncode == 0, result.stderr
     assert "perf: targets hold only on perf.reference_profile" in result.stdout
     # M1-72: load and chaos tests one package after another, then the report of the results file.
@@ -549,7 +602,7 @@ def test_perf_runs_the_tagged_load_tests(fakes: Fakes) -> None:
     ]
     assert report["args"] == ["run", "./perf/internal/report/perfreport"]
     assert test["cwd"] == report["cwd"] == str(fakes.module.resolve())
-    assert fakes.make("perf", "PERF_HOST=Linux", FAKE_GO_EXIT="1").returncode != 0
+    assert fakes.make("perf", "PERF_HOST=Linux", FAKE_GO_EXIT="1", **env).returncode != 0
 
 
 def test_bench_search_runs_only_the_search_load_test(fakes: Fakes) -> None:

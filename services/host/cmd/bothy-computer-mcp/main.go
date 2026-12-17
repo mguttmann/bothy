@@ -5,8 +5,9 @@
 // runner starts it through the per-turn MCP file of a host turn (27 10.1) with exactly the
 // environment variables BOTHY_COMPUTER_DIR, BOTHY_COMPUTER_NONCE, BOTHY_COMPUTER_TIMEOUT_MS,
 // BOTHY_COMPUTER_PINS and BOTHY_COMPUTER_SERVER, and optionally BOTHY_COMPUTER_CA_FILE (the
-// runner's CA file, added to the system roots; D-CU-06-12); it reads JSON-RPC lines on stdin, answers on
-// stdout and logs only tool names, codes and durations as JSON lines on stderr.
+// runner's CA file, added to the system roots; D-CU-06-12) and BOTHY_COMPUTER_TIMING_LOG (a file
+// the log lines are appended to as well; D-CU-speed-3-4); it reads JSON-RPC lines on stdin,
+// answers on stdout and logs only tool names, codes and durations as JSON lines on stderr.
 //
 // Flags: --version prints the version and exits; --help prints the usage. Any other argument is
 // a usage error.
@@ -70,7 +71,19 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		return exitUsage
 	}
 	cfg.Version = buildinfo.Version
-	cfg.Log = slog.New(slog.NewJSONHandler(stderr, nil))
+	logTo := stderr
+	if cfg.TimingLog != "" {
+		// The same lines (tool, code, duration) in the runner's recording folder; without the
+		// file the server still serves (D-CU-speed-3-4).
+		f, err := os.OpenFile(cfg.TimingLog, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600) // #nosec G304 -- the runner names a file in its own state folder
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "bothy-computer-mcp: the timing log cannot be opened")
+		} else {
+			defer func() { _ = f.Close() }()
+			logTo = io.MultiWriter(stderr, f)
+		}
+	}
+	cfg.Log = slog.New(slog.NewJSONHandler(logTo, nil))
 	srv, err := computermcp.New(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
