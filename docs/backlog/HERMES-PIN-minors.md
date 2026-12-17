@@ -43,6 +43,11 @@ Open, from the review of the pin update to `v1.0.6` (2026-12-17):
   positive evidence; no flake risk.
 - `test_hermes_stubs_match_pinned_version` stops at the first symbol it cannot resolve, so a second
   stale stub (`format_tool_event` behind `_is_process_home`) showed only after the first was fixed.
+- Spec 09 17.1 row `render_message_event` says "the default behavior stays"; since `v1.0.1` the
+  base class has no such method, so there is no default either.
+- `docs/design/hermes-background-work.md` (decision 7, reason) still names the completion turn
+  after a stop; since `v1.0.5` Hermes starts none (D-HERMES-V1-9).
+- `hermes_config.owner_scope_missing` has no unit test, only the Fake-Hermes test against the pin.
 - The changelog fragment of `v1.0.6` does not name the changed recording observations (new
   observed subprocesses such as `systemctl --user`); no behaviour depends on them.
 
