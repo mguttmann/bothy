@@ -263,10 +263,12 @@ def test_recorded_stream_fields_equal_the_installed_cli(data: bytes) -> None:
     At the pin the table is equal: the schema members, then what only the recorded turn wrote.
     A tested newer CLI (``CLAUDE_CODE_RUNNER_TESTED_VERSION``) keeps every recorded schema member
     and the values the test compares (task status, command states, workflow type); members it
-    adds and recorded task types it drops that the runner does not map (``READ_TASK_TYPES``)
-    are named in a warning (FIX-RUNNER-CONTRACT-TOLERANT). A precompiled CLI, whose file holds
-    no schema, is held the same way by the names in its file and a fresh run of the recorded turn
-    (FIX-RUNNER-PRECOMPILED-CLI); the pin is never such a build (``record.py`` refuses one).
+    adds, recorded task types it drops that the runner does not map (``READ_TASK_TYPES``) and
+    recorded members it drops that the runner never reads (``UNREAD_GONE``) are named in a
+    warning (FIX-RUNNER-CONTRACT-TOLERANT, FIX-RUNNER-PRECOMPILED-CLI). A precompiled CLI,
+    whose file holds no schema, is held the same way by the names in its file and a fresh run of
+    the recorded turn (FIX-RUNNER-PRECOMPILED-CLI); the pin is never such a build
+    (``record.py`` refuses one).
     """
     path = RECORDING / f"stream_fields_{PINNED_CLAUDE_CODE_VERSION}.json"
     recorded = json.loads(path.read_text("utf-8"))

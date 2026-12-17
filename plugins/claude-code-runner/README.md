@@ -323,7 +323,11 @@ warning) but keeps every recorded schema member and the compared values (task st
 command states, workflow type)
 (D-FIX-RUNNER-CONTRACT-TOLERANT-1); of the recorded task types it keeps only the ones the runner
 maps (`local_agent`, `local_workflow`) and may drop the others, named in a warning
-(D-FIX-RUNNER-CONTRACT-TOLERANT-3).
+(D-FIX-RUNNER-CONTRACT-TOLERANT-3). A recorded member the runner never reads and `UNREAD_GONE` of
+`tests/real_cli/record.py` names may be dropped too, named in a warning
+(D-FIX-RUNNER-PRECOMPILED-CLI-3). Against a precompiled CLI the floor holds every recorded name in
+the file and the members the recorded turn wrote in a fresh run of that turn
+(D-FIX-RUNNER-PRECOMPILED-CLI-2).
 2.1.321 adds members the runner does not read (`run_id`, `parent_task_id` and `awaited` of a
 task, `wakeup_source` of a queued input, the cache write durations of `modelUsage`) and names the
 model in `system/init` and `modelUsage` without the selector in square brackets. 2.1.325 adds
