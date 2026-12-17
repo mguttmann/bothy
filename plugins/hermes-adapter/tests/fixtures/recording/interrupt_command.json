@@ -141,6 +141,10 @@
         "kwargs": [
           "completed",
           "failed",
+          "failure_attempts",
+          "failure_class",
+          "failure_resets_at",
+          "failure_retryable",
           "interrupted",
           "model",
           "platform",
@@ -156,7 +160,7 @@
       "method": "hook:on_session_end"
     }
   ],
-  "inputs_sha256": "053bd9686397c5f43661b49582c23402bb7912e948d220bba8cd7acd61c174d9",
+  "inputs_sha256": "b0ef55168ed2f862eb88ef3e54906a6419f904c22b0f3ac002198cdc1d145e78",
   "model_requests": [
     {
       "credential": "none",
@@ -164,11 +168,11 @@
       "scripted": false
     },
     {
-      "completed": true,
+      "completed": false,
       "credential": "none",
       "model": "fake-model",
       "other_texts": [
-        "sha256:33612b922c12a7e4f42e0228880c6c62e63fad8677379d071ebb5454cb4e6970:5082",
+        "sha256:6ab17536cded670715548f1e9d0cada536436038ecde170fdb3e4f3444ec83e8:5007",
         "sha256:266d5c8789166e7a74817866b97360a713aee0852f2b0b617fe1125397f43594:40"
       ],
       "roles": [
@@ -281,8 +285,8 @@
     }
   ],
   "pin": {
-    "commit": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
-    "tag": "v1.0.0"
+    "commit": "bfc3c81caa2837c53baa6930c3c9a458b1c0acc0",
+    "tag": "v1.0.6"
   },
   "scenario": "interrupt_command"
 }
