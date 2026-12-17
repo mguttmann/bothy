@@ -23,7 +23,7 @@ import json
 import subprocess
 
 import pytest
-from fake_hermes_kit import HermesWorld, _bare_env
+from fake_hermes_kit import HermesWorld, _bare_env, collect_coverage
 
 _PROBE = """
 import asyncio, json, sys, tempfile, uuid
@@ -529,3 +529,83 @@ def test_owner_scope_binding_is_bound_against_the_pin(world: HermesWorld) -> Non
     assert (out["owner_scope"], out["process_home"]) == (True, True), out
     assert out["missing"] == [], out
     assert out["missing_without"] == ["tui_gateway.launch_profile_policy.owner_secret_scope"], out
+
+
+_LAYOUT_PROBE = """
+import json, sys, uuid
+import hermes_cli.profile_env as profile_env
+import agent.secret_scope as secret_scope
+from tui_gateway.launch_profile_policy import owner_secret_scope
+from gateway.config import Platform, PlatformConfig
+from gateway.run import GatewayRunner
+
+LAYOUT, KEY = sys.argv[1], sys.argv[2]
+is_process_home = profile_env.is_process_home
+# Hermes' own modules keep the pin's bindings; only what the adapter imports is laid out older.
+del profile_env.is_process_home
+if LAYOUT == "v1.0.0":  # the function still lived in agent.secret_scope
+    secret_scope._is_process_home = is_process_home
+import bothy_hermes_adapter.platform as module
+profile_env.is_process_home = is_process_home
+
+Platform._add_pseudo_member(KEY)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://example.invalid/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": "/nonexistent/token",
+}
+p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+config = module.hermes_config
+print(json.dumps({
+    "owner_scope": config._owner_scope is owner_secret_scope,
+    "process_home": getattr(config, "_is_process_home", None) is is_process_home,
+    "scope_missing": config.owner_scope_missing(),
+    "missing": module.hermes_internals_missing(GatewayRunner, p),
+}))
+"""
+
+
+@pytest.mark.parametrize(
+    ("layout", "expected"),
+    [
+        (
+            "v1.0.0",
+            {"owner_scope": True, "process_home": True, "scope_missing": False, "missing": []},
+        ),
+        (
+            "neither",
+            {
+                "owner_scope": False,
+                "process_home": False,
+                "scope_missing": True,
+                "missing": ["tui_gateway.launch_profile_policy.owner_secret_scope"],
+            },
+        ),
+    ],
+)
+def test_owner_scope_binding_follows_the_hermes_layout(
+    world: HermesWorld, layout: str, expected: dict[str, object]
+) -> None:
+    """D-HERMES-V1-8: the adapter finds ``_is_process_home`` where the running Hermes keeps it.
+
+    ``v1.0.0`` has it as ``agent.secret_scope._is_process_home`` (before the move to
+    ``hermes_cli.profile_env.is_process_home`` in ``v1.0.1``): the adapter binds Hermes' owner
+    scope from there. A Hermes with secret scopes but the function in neither place leaves the
+    adapter without the binding, and the platform names it as a missing internal at connect.
+    """
+    out = subprocess.run(
+        [str(world.python), "-c", _LAYOUT_PROBE, layout, f"layout_{layout.replace('.', '_')}"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            **_bare_env(),
+            "HOME": str(world.root / "probe-home"),
+            "COVERAGE_PROCESS_START": str(world.coverage_rc),
+        },
+        timeout=120,
+    )
+    collect_coverage(world)
+    assert out.returncode == 0, out.stderr[-3000:]
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == expected, out.stdout
