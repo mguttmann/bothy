@@ -134,7 +134,7 @@ when a row differs from its source, a row is missing or a row has no source. The
 | Android API levels of the tests | `26, 36` | `api-level` of the emulator jobs | `apps (Android API 26)`, `apps (Android API 36)` |
 | Node major version | `24` | `node-version` of every workflow; the major only (AUD-CG1/4) | every job with Node |
 | JDK major version (Temurin) | `17` | `java-version` of every workflow; the major only (AUD-CG1/4) | every job with Gradle |
-| Go | `1.27.4` | the `toolchain` line of the Go modules (section "Language toolchains") | every Go job |
+| Go | `1.27.5` | the `toolchain` line of the Go modules (section "Language toolchains") | every Go job |
 | Flutter | `3.47.7` | `environment.flutter` of the root `pubspec.yaml` (section "Language toolchains") | every Flutter job |
 | Swift language mode of ClientKit | `6` | `swiftLanguageModes` of `apps/client/ios/ClientKit/Package.swift` (AUD-PKG-Q09/13) | `apps (macOS)` (its tests), every Apple build of the client |
 

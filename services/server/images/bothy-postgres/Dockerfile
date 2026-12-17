@@ -16,7 +16,7 @@
 # stage only copies. Base images are pinned by digest (SEC-SC-4, `make lint`); Renovate updates
 # the digests, and the golang tag follows the toolchain of services/server/go.mod.
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src/services/server
 COPY services/server/go.mod services/server/go.sum ./
@@ -56,7 +56,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # renovate comment), and the build fails until GOSU_COMMIT names the commit of that tag in the same
 # pull request. The entry point of the base image needs
 # gosu only when the container starts as root (bothy-postgres runs as 999).
-FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9 AS gosu
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS gosu
 ARG TARGETOS TARGETARCH
 # renovate: datasource=github-tags depName=tianon/gosu
 ARG GOSU_VERSION=1.20
