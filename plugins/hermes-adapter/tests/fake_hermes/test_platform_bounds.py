@@ -484,3 +484,48 @@ def test_heartbeat_reads_work_on_a_multiplexing_gateway(world: HermesWorld, key_
     assert {k: v for k, v in found.items() if k not in varying} == expected, found
     assert isinstance(found["toolsets"], list), found
     assert isinstance(found["media_limit"], int), found
+
+
+_OWNER_SCOPE_PROBE = """
+import json, sys, uuid
+from gateway.config import Platform, PlatformConfig
+from gateway.run import GatewayRunner
+import hermes_cli.profile_env as profile_env
+from tui_gateway.launch_profile_policy import owner_secret_scope
+import bothy_hermes_adapter.platform as module
+
+KEY = sys.argv[1]
+Platform._add_pseudo_member(KEY)
+EXTRA = {
+    "hermes_adapter.platform_key": KEY,
+    "hermes_adapter.server_url": "https://example.invalid/api/v1",
+    "hermes_adapter.instance_id": str(uuid.uuid4()),
+    "hermes_adapter.token_file": "/nonexistent/token",
+}
+p = module.ServerPlatform(PlatformConfig(enabled=True, extra=dict(EXTRA)), KEY)
+config = module.hermes_config
+out = {
+    "owner_scope": config._owner_scope is owner_secret_scope,
+    "process_home": getattr(config, "_is_process_home", None) is profile_env.is_process_home,
+    "missing": module.hermes_internals_missing(GatewayRunner, p),
+}
+# The silent fallback of 2026-12-17 (the import of the binding failed): it must be named.
+config._owner_scope = None
+out["missing_without"] = module.hermes_internals_missing(GatewayRunner, p)
+print(json.dumps(out))
+"""
+
+
+def test_owner_scope_binding_is_bound_against_the_pin(world: HermesWorld) -> None:
+    """D-HERMES-V1-7: the adapter binds Hermes' own owner scope, never the files-only fallback.
+
+    Against ``v1.0.6`` the import of ``agent.secret_scope._is_process_home`` failed (the function
+    moved to ``hermes_cli.profile_env.is_process_home`` in ``v1.0.1``), so the adapter silently
+    bound the profile's files only: an env-only key of the launch profile read as missing, as in
+    the billing mode outage of 2026-12-08. A Hermes with secret scopes but without the binding is
+    named as a missing internal (a warning and ``runtime_version_untested`` in every heartbeat).
+    """
+    out = _probe(world, _OWNER_SCOPE_PROBE)
+    assert (out["owner_scope"], out["process_home"]) == (True, True), out
+    assert out["missing"] == [], out
+    assert out["missing_without"] == ["tui_gateway.launch_profile_policy.owner_secret_scope"], out
