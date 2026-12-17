@@ -60,7 +60,11 @@ class MessageEvent:
         inherit_channel_pin: bool = ...,
         edit_revision: str | None = ...,
         media_filenames: list[str] = ...,
+        voice_consult: bool = ...,
+        voice_text_mirror: bool = ...,
+        voice_reply_consumed: bool = ...,
         *,
         _received_at: float = ...,
         _mute_exempt: bool = ...,
+        _reply_private: bool | None = ...,
     ) -> None: ...

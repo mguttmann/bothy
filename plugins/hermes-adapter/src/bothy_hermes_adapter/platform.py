@@ -1727,6 +1727,8 @@ def hermes_internals_missing(runner_type: Any, adapter: Any) -> list[str]:
             found = False
         if not found:
             missing.append(f"{module}.{name}")
+    if hermes_config.owner_scope_missing():  # never a silent files-only scope (D-HERMES-V1-8)
+        missing.append("tui_gateway.launch_profile_policy.owner_secret_scope")
     return missing
 
 
