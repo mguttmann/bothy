@@ -1,7 +1,8 @@
 ### Changed
 
 - Tested against Hermes Agent `v1.0.6` (commit `bfc3c81caa28`, new pin). The distribution gained
-  the top-level modules `hermes_secret_port` and `storage_space`. After a stop, Hermes no longer
+  the top-level modules `hermes_secret_port` and `storage_space`, and its platform base class no
+  longer has the unused `format_tool_event` and `render_message_event`. After a stop, Hermes no longer
   starts a turn with the late result of the interrupted delegation (D-HERMES-V1-9). The command
   and toolset tables are unchanged.
 
