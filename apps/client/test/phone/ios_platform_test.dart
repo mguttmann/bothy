@@ -9,6 +9,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:auth/auth.dart'
+    show BackgroundTasks, NotSignedIn, refreshTaskName;
 import 'package:client/app/bootstrap.dart';
 import 'package:client/app/discovery.dart';
 import 'package:client/app/form_factor.dart';
@@ -43,6 +45,43 @@ class FakeIosApi extends Fake implements IosPlatformApi {
   Future<String> passkeyRegistration(String creationOptionsJson) async {
     assertions.add(creationOptionsJson);
     return jsonEncode({'id': 'def', 'type': 'public-key'});
+  }
+
+  /// Every begin and end of a background task, in order.
+  final List<String> tasks = [];
+
+  /// The identifier the next begin returns; 0 is `UIBackgroundTaskIdentifier.invalid`.
+  int nextTask = 7;
+
+  /// When set, every begin throws it.
+  Object? beginError;
+
+  @override
+  Future<int> beginBackgroundTask(String name) async {
+    final error = beginError;
+    if (error != null) throw error;
+    tasks.add('begin $name');
+    return nextTask;
+  }
+
+  @override
+  Future<void> endBackgroundTask(int id) async => tasks.add('end $id');
+}
+
+/// Background tasks that record their begin and end.
+class RecordingBackgroundTasks implements BackgroundTasks {
+  RecordingBackgroundTasks(this.events);
+
+  final List<String> events;
+
+  @override
+  Future<T> run<T>(String name, Future<T> Function() work) async {
+    events.add('begin $name');
+    try {
+      return await work();
+    } finally {
+      events.add('end $name');
+    }
   }
 }
 
@@ -220,6 +259,71 @@ void main() {
       KeychainAccessibility.first_unlock_this_device.name,
     );
     expect(FlutterSecureBackend.iosOptions.toMap()['synchronizable'], 'false');
+  });
+
+  group('IosBackgroundTasks', () {
+    test('the work runs between the begin and the end of one task', () async {
+      final api = FakeIosApi();
+      final tasks = IosBackgroundTasks(api: api, log: (_) {});
+      final result = await tasks.run('token refresh', () async {
+        api.tasks.add('work');
+        return 42;
+      });
+      expect(result, 42);
+      expect(api.tasks, ['begin token refresh', 'work', 'end 7']);
+    });
+
+    test('a failing work ends its task and keeps its error', () async {
+      final api = FakeIosApi();
+      final tasks = IosBackgroundTasks(api: api, log: (_) {});
+      await expectLater(
+        tasks.run<void>('token refresh', () async => throw StateError('x')),
+        throwsStateError,
+      );
+      expect(api.tasks, ['begin token refresh', 'end 7']);
+    });
+
+    test('without a task from the system the work still runs', () async {
+      final lines = <String>[];
+      final api = FakeIosApi()..nextTask = 0;
+      final tasks = IosBackgroundTasks(api: api, log: lines.add);
+      expect(await tasks.run('token refresh', () async => 'done'), 'done');
+      expect(api.tasks, ['begin token refresh']);
+      expect(lines, hasLength(1));
+    });
+
+    test('a failed begin is logged and the work still runs', () async {
+      final lines = <String>[];
+      final api = FakeIosApi()..beginError = PlatformException(code: 'failed');
+      final tasks = IosBackgroundTasks(api: api, log: lines.add);
+      expect(await tasks.run('token refresh', () async => 'done'), 'done');
+      expect(api.tasks, isEmpty);
+      expect(lines, hasLength(1));
+    });
+  });
+
+  test('the session of an instance refreshes inside a background task '
+      'of the ports', () async {
+    final root = await Directory.systemTemp.createTemp('background');
+    addTearDown(() => root.delete(recursive: true));
+    final events = <String>[];
+    final ports = testPorts(
+      dataRoot: root,
+      platform: 'ios',
+      backgroundTasks: RecordingBackgroundTasks(events),
+    );
+    final instance = InstanceInfo(
+      address: Uri.parse('https://chat.example.com'),
+      instanceId: '0193f2a7-0000-7000-8000-0000000000ac',
+      productName: 'Team Chat',
+    );
+    final services = await InstanceServices.open(ports, instance);
+    addTearDown(services.close);
+    await expectLater(
+      services.auth.refresh.refreshNow(),
+      throwsA(isA<NotSignedIn>()),
+    );
+    expect(events, ['begin $refreshTaskName', 'end $refreshTaskName']);
   });
 
   test('the platform decides the form factor', () {

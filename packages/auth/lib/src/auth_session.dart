@@ -58,7 +58,9 @@ final class AuthSession {
   ///
   /// [random] draws the PKCE verifier; it defaults to `Random.secure()`. [browser],
   /// [redirects] and [passkeys] are needed only by the flows that use them. [refreshDeadline]
-  /// is how long a caller waits for a refresh ([refreshCallerDeadline]).
+  /// is how long a caller waits for a refresh ([refreshCallerDeadline]). [backgroundTasks]
+  /// keeps the app running during each refresh (the iOS app's background task); the default
+  /// runs it as it is.
   AuthSession({
     required Uri serverUrl,
     required DeviceKeys keys,
@@ -74,6 +76,7 @@ final class AuthSession {
     PasskeyAuthenticator? passkeys,
     Random? random,
     Duration refreshDeadline = refreshCallerDeadline,
+    BackgroundTasks backgroundTasks = const NoBackgroundTasks(),
   }) : _core = SessionCore(
          serverUrl: serverUrl,
          keys: keys,
@@ -84,7 +87,11 @@ final class AuthSession {
        ) {
     // The proofs carry the server's time once a rejected proof named it (issue 1532).
     proofs = DpopProofFactory(keys.dpop, _core.nonces, _core.serverClock, ids);
-    refresh = RefreshCoordinator(_core, deadline: refreshDeadline);
+    refresh = RefreshCoordinator(
+      _core,
+      deadline: refreshDeadline,
+      backgroundTasks: backgroundTasks,
+    );
     stepUp = StepUpService(_core, stepUpPrompt, passkeys);
     login = LoginService(
       _core,

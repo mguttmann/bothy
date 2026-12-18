@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:api_client/api_client.dart';
 import 'package:auth/src/auth_events.dart';
 import 'package:auth/src/errors.dart';
+import 'package:auth/src/ports.dart';
 import 'package:auth/src/session_core.dart';
 import 'package:dio/dio.dart';
 
@@ -35,13 +36,19 @@ const Set<String> _rejectedCodes = {'unauthenticated', 'token_expired'};
 /// a second refresh with the same refresh token (which the server would take as reuse).
 const Duration refreshCallerDeadline = Duration(seconds: 60);
 
+/// The name of the background task of a refresh ([BackgroundTasks]).
+const String refreshTaskName = 'token refresh';
+
 /// Runs at most one refresh of the session's family at a time.
 ///
 /// Two refreshes with one refresh token would look like reuse to the server and revoke the
 /// family and the session (08 7.4); so every caller that needs a refresh while one runs
 /// awaits the same future. Order of one refresh: `refreshToken` with a proof of the DPoP key
 /// (the family's key, RFC 9449 5), write the new refresh token to the `SecretStore` and wait
-/// for the write, then publish the new access token (docs/DECISIONS.md D-M4-09-3).
+/// for the write, then publish the new access token (docs/DECISIONS.md D-M4-09-3). The whole
+/// refresh, from before its request until the write or the handling of its failure, runs in one
+/// task of [BackgroundTasks], so iOS does not suspend the app between the server's rotation and
+/// the write (docs/decisions.d/FIX-ios-refresh-suspend.md).
 ///
 /// Example:
 /// ```dart
@@ -50,9 +57,14 @@ const Duration refreshCallerDeadline = Duration(seconds: 60);
 /// ```
 final class RefreshCoordinator {
   /// Internal: created by the session over its [SessionCore].
-  RefreshCoordinator(this._core, {this.deadline = refreshCallerDeadline});
+  RefreshCoordinator(
+    this._core, {
+    this.deadline = refreshCallerDeadline,
+    BackgroundTasks backgroundTasks = const NoBackgroundTasks(),
+  }) : _background = backgroundTasks;
 
   final SessionCore _core;
+  final BackgroundTasks _background;
 
   /// How long one caller waits for a refresh ([refreshCallerDeadline]).
   final Duration deadline;
@@ -83,7 +95,10 @@ final class RefreshCoordinator {
   Future<String> refreshNow() {
     var next = _inflight;
     if (next == null) {
-      final started = _run();
+      // The session of this call, taken before the task begins: one that ends while the
+      // platform begins the task must not be refreshed for the session that replaced it.
+      final generation = _core.generation;
+      final started = _background.run(refreshTaskName, () => _run(generation));
       next = _inflight = started;
       // Clear the slot when this refresh ends, whichever way; a later caller starts a new one.
       unawaited(
@@ -101,8 +116,10 @@ final class RefreshCoordinator {
     );
   }
 
-  Future<String> _run() async {
-    final generation = _core.generation;
+  Future<String> _run(int generation) async {
+    if (generation != _core.generation) {
+      throw const SessionEnded(SignOutReason.loggedOut);
+    }
     final refreshToken = await _core.secrets.read(_core.refreshTokenKey);
     if (refreshToken == null) throw const NotSignedIn();
     _core.log('refresh started');

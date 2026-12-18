@@ -276,6 +276,38 @@ final class IosPlatformApiImpl: NSObject, IosPlatformApi,
     Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000)
   }
 
+  // MARK: Background tasks (docs/decisions.d/FIX-ios-refresh-suspend.md)
+
+  /// The tasks begun and not yet ended; touched only on the main queue (the Pigeon handlers and
+  /// the expiration handler of UIKit run there).
+  private var backgroundTasks: Set<UIBackgroundTaskIdentifier> = []
+
+  /// Begins a background task. When the background time runs out the system calls the
+  /// expiration of every task, and each ends all tasks still open, so an app whose work outlives
+  /// the time is suspended instead of terminated.
+  func beginBackgroundTask(name: String) throws -> Int64 {
+    let id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+      self?.endAllBackgroundTasks()
+    }
+    if id != .invalid { backgroundTasks.insert(id) }
+    return Int64(id.rawValue)
+  }
+
+  /// Ends a background task; an ended or unknown one is no error.
+  func endBackgroundTask(id: Int64) throws {
+    let task = UIBackgroundTaskIdentifier(rawValue: Int(id))
+    guard backgroundTasks.remove(task) != nil else { return }
+    UIApplication.shared.endBackgroundTask(task)
+  }
+
+  private func endAllBackgroundTasks() {
+    let open = backgroundTasks
+    backgroundTasks.removeAll()
+    for task in open {
+      UIApplication.shared.endBackgroundTask(task)
+    }
+  }
+
   // MARK: Terminal (brief M5-12 Design notes 2 and 4)
 
   /// Whether the screen is recorded, mirrored or shown on another display now.

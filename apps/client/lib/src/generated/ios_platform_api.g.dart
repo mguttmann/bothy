@@ -296,6 +296,54 @@ class IosPlatformApi {
     );
     return pigeonVar_replyValue! as String;
   }
+
+  /// Begins a background task named [name] (`UIApplication.beginBackgroundTask`), so the
+  /// system does not suspend the app until [endBackgroundTask] or the end of the background
+  /// time, when the runner ends it by itself; returns its identifier, 0 when the system gives
+  /// none (`UIBackgroundTaskIdentifier.invalid`). A refresh of the session runs in one
+  /// (docs/decisions.d/FIX-ios-refresh-suspend.md).
+  Future<int> beginBackgroundTask(String name) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.client.IosPlatformApi.beginBackgroundTask$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[name],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as int;
+  }
+
+  /// Ends the background task [id] of [beginBackgroundTask]; an ended or unknown task is no
+  /// error.
+  Future<void> endBackgroundTask(int id) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.client.IosPlatformApi.endBackgroundTask$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[id],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
 }
 
 /// Calls from the iOS runner into the app.

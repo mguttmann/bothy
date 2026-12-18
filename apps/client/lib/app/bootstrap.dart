@@ -111,6 +111,7 @@ final class AppPorts {
     this.passkeyDomain,
     this.passkeysOfOrigin,
     this.protectFiles = _noProtection,
+    this.backgroundTasks = const NoBackgroundTasks(),
     this.clock = const SystemClock(),
     this.openDatabase = _openEncrypted,
     this.serverLogoutLimit = defaultServerLogoutLimit,
@@ -215,6 +216,11 @@ final class AppPorts {
   final FileProtector protectFiles;
 
   static Future<void> _noProtection(List<String> paths) async {}
+
+  /// Keeps the app running during each refresh of a session: a background task on iOS, which
+  /// suspends an app in the background, the no-op elsewhere
+  /// (docs/decisions.d/FIX-ios-refresh-suspend.md).
+  final BackgroundTasks backgroundTasks;
 
   /// The passkeys for [instance]: [passkeys], unless the build names a domain that cannot
   /// serve the instance's host (D-M5-02-5, D-M5-03-3).
@@ -455,6 +461,9 @@ AppPorts productionPorts({
         ? (origin) => WindowsPasskeys(origin: origin.toString())
         : null,
     protectFiles: ios == null ? AppPorts._noProtection : ios.protectFiles,
+    backgroundTasks: ios == null
+        ? const NoBackgroundTasks()
+        : IosBackgroundTasks(api: ios, log: log.sink('auth')),
     transport: IoGatewayTransport(),
     lifecycle: lifecycle,
     network: LifecycleNetworkStatus(lifecycle),
@@ -720,6 +729,7 @@ final class InstanceServices {
       browser: ports.browser,
       redirects: ports.redirects(),
       passkeys: ports.passkeysFor(instance),
+      backgroundTasks: ports.backgroundTasks,
     )..logHook = ports.diagnostics.sink('auth');
     // The terminal runs its own step-up after the warning of 24 8.4 and retries an attach once
     // (D-M4-35-8): its REST client has the DPoP and refresh interceptors of the session, but

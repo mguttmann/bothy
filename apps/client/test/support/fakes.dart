@@ -262,6 +262,7 @@ AppPorts testPorts({
   PasskeyAuthenticator? passkeys,
   String? passkeyDomain,
   FileProtector? protectFiles,
+  BackgroundTasks backgroundTasks = const NoBackgroundTasks(),
   AppLifecycle? lifecycle,
   BrowserLauncher? browser,
   RedirectReceiver Function()? redirects,
@@ -314,6 +315,7 @@ AppPorts testPorts({
   passkeys: passkeys,
   passkeyDomain: passkeyDomain,
   protectFiles: protectFiles ?? (_) async {},
+  backgroundTasks: backgroundTasks,
   clock: clock ?? const SystemClock(),
   openDatabase:
       openDatabase ??
