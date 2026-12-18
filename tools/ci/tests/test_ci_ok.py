@@ -122,7 +122,7 @@ def test_a_plan_without_conditional_jobs_accepts_their_skips() -> None:
         ("gates", "skipped"),
         ("gates-docs", "skipped"),
         ("gates-security", "failure"),
-        ("test-tools", "skipped"),
+        ("test-tools", "failure"),
         ("sonar", "failure"),
         ("sonar", "cancelled"),
         ("denylist", "failure"),
@@ -203,6 +203,68 @@ def test_exactly_one_deny_list_job_must_pass() -> None:
         "denylist: failure",
         "denylist-fork: skipped",
     ]
+
+
+# --- the lane of the Hermes adapter (docs/decisions.d/HERMES-FAST-UPDATE-CI.md) ----------------
+
+ADAPTER = "plugins/hermes-adapter/src/bothy_hermes_adapter/handler.py"
+
+
+def _ran(plan: components.CIPlan, base: dict[str, str]) -> dict[str, str]:
+    """The results of a run that started exactly the conditional jobs of `plan`."""
+    planned = set(plan.jobs)
+    results = {**base, **{j: "success" if j in planned else "skipped" for j in ALL}}
+    results.update({j: results[p] for j, p in ci_ok.FOLLOWS.items()})
+    return results
+
+
+@pytest.mark.parametrize("stage", ["full", "pr"])
+@pytest.mark.parametrize("green", [GREEN, GREEN_BUILD])
+def test_a_lane_run_passes_without_the_tools_tests(stage: str, green: dict[str, str]) -> None:
+    plan = components.ci_plan(files=[ADAPTER], public=True, stage=stage)
+    assert plan.jobs == ["test-hermes-adapter"]
+    results = _ran(plan, green)
+    assert results["test-tools"] == "skipped"
+    needed = ci_ok.parse_jobs(" ".join(plan.jobs))
+    assert ci_ok.check_needs(results, needed) == []
+    expected = green is GREEN
+    assert ci_ok.check_needs(results, needed, sonar_expected=expected) == []
+    # The adapter's suite is the one test job the lane needs.
+    for result in ("skipped", "failure", "cancelled"):
+        broken = {**results, "test-hermes-adapter": result}
+        want = "skipped, but the plan needs it" if result == "skipped" else result
+        assert ci_ok.check_needs(broken, needed) == [f"test-hermes-adapter: {want}"]
+    # A failed adapter suite skips sonar, which fails through that job alone.
+    failed = {**results, "test-hermes-adapter": "failure", "sonar": "skipped"}
+    assert ci_ok.check_needs(failed, needed, sonar_expected=True) == [
+        "test-hermes-adapter: failure"
+    ]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        [ADAPTER, "sdk/python/src/x.py"],
+        [ADAPTER, "docs/spec/09-agents.md"],
+        ["services/server/internal/chat/x.go"],
+        ["docs/decisions.d/M2-48.md"],
+        [],
+    ],
+)
+@pytest.mark.parametrize("stage", ["full", "pr", "queue"])
+def test_a_run_outside_the_lane_needs_the_tools_tests(files: list[str], stage: str) -> None:
+    plan = components.ci_plan(files=files, public=True, stage=stage)
+    assert "test-tools" in plan.jobs
+    assert "test-hermes-adapter" not in plan.jobs
+    needed = ci_ok.parse_jobs(" ".join(plan.jobs))
+    results = _ran(plan, GREEN)
+    assert ci_ok.check_needs(results, needed) == []
+    skipped = {**results, "test-tools": "skipped"}
+    assert ci_ok.check_needs(skipped, needed) == ["test-tools: skipped, but the plan needs it"]
+
+
+def test_sonar_waits_for_the_adapter_lane() -> None:
+    assert "test-hermes-adapter" in ci_ok.SONAR_NEEDS
 
 
 @pytest.mark.parametrize("job", ["plan", *sorted(components.CONDITIONAL_JOBS)])
