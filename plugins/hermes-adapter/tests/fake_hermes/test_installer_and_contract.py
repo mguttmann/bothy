@@ -105,7 +105,19 @@ def _stub_signatures() -> dict[str, dict[str, Any]]:
     return found
 
 
-def test_hermes_stubs_match_pinned_version(world: HermesWorld) -> None:
+def _only_adds(stub: dict[str, Any], real: dict[str, Any] | None) -> bool:
+    """Whether ``real`` keeps every parameter of ``stub`` and only adds some."""
+    if real is None or stub.get("property") or real.get("property"):
+        return stub == real
+    return (
+        real["params"][: len(stub["params"])] == stub["params"]
+        and set(stub["kwonly"]) <= set(real["kwonly"])
+        and (real["varkw"] or not stub["varkw"])
+        and real["async"] == stub["async"]
+    )
+
+
+def test_hermes_stubs_match_pinned_version(world: HermesWorld, pytestconfig: pytest.Config) -> None:
     stubs = _stub_signatures()
     script = (
         "import importlib, inspect, json\n"
@@ -134,6 +146,13 @@ def test_hermes_stubs_match_pinned_version(world: HermesWorld) -> None:
     )
     real = _run(world, script)
     differences = {k: (stubs[k], real.get(k)) for k in stubs if stubs[k] != real.get(k)}
+    pinned = pytestconfig.getoption("--hermes-version") == "pin" and not pytestconfig.getoption(
+        "--hermes-canary"
+    )
+    if not pinned:
+        # Another Hermes (hermes-compat's canary, --hermes-version=latest) may add parameters:
+        # stub drift, no break; the symbol check judges their defaults (D-HERMES-FAST-UPDATE-1).
+        differences = {k: v for k, v in differences.items() if not _only_adds(*v)}
     assert differences == {}
 
 

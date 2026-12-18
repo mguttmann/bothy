@@ -27,3 +27,10 @@ the Hermes adapter reads and takes them along.
 - The suite installs the canary with the pin's extras (`anthropic`), not the production ones.
 - `canary_pin` has no unit test of its own (the refusal of local changes, the commit).
 - On the suite's timeout only pytest ends; gateways it started may stay.
+- The pending error text of `hermes-compat` points at `<out>.suite.log`, which does not exist
+  when the suite never started (no `uv`, a failed lock sync, a canary with local changes); the
+  reason is on stderr or in `suite.error`.
+- The runbook's `suite` row does not say that `suite` is also absent when the suite never wrote
+  its verdict (the result is `error` then).
+- D-HERMES-FAST-UPDATE-9 does not list `test_a_suite_that_cannot_start_leaves_an_error_and_exit_2`
+  among its tests.
