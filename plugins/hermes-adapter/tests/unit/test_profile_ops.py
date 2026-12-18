@@ -172,6 +172,40 @@ def test_install_refuses_a_checkout_moved_to_another_commit(world: dict[str, Pat
     assert previous == OLD
 
 
+def test_install_refuses_a_moved_checkout_also_after_a_rollback(world: dict[str, Path]) -> None:
+    git = ["git", "-c", "user.name=Alex", "-c", "user.email=a@example.com"]
+    assert _install(world).returncode == 0  # checkout A
+    other = world["root"] / "other"
+    subprocess.run([*git, "clone", "-q", str(world["checkout"]), str(other)], check=True)
+    subprocess.run(
+        [*git, "-C", str(other), "commit", "-q", "--allow-empty", "-m", "b", "--no-gpg-sign"],
+        check=True,
+    )
+    head = subprocess.run(
+        ["git", "-C", str(other), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    b = _run(world, "install-profile", "--profile", "alex", "--path", str(other), "--commit", head)
+    assert b.returncode == 0, b.stdout + b.stderr
+    assert _run(world, "rollback-profile", "--profile", "alex").returncode == 0  # A is back
+    subprocess.run(
+        [
+            *git,
+            "-C",
+            str(world["checkout"]),
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "c",
+            "--no-gpg-sign",
+        ],
+        check=True,
+    )
+    moved = _install(world)
+    assert moved.returncode == 2, moved.stdout
+    assert "checkout of its own per commit" in moved.stderr
+
+
 def test_install_without_an_interpreter_skips_the_doctor_and_says_so(
     world: dict[str, Path],
 ) -> None:

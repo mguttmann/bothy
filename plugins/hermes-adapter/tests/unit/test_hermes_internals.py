@@ -10,6 +10,7 @@ at run time. Against the pinned Hermes: tests/fake_hermes/test_hermes_compat.py.
 from __future__ import annotations
 
 import ast
+import asyncio
 import json
 import logging
 import sys
@@ -163,6 +164,71 @@ def test_is_public_follows_hermes_rules(name: str, *, public: bool) -> None:
         }
     )
     assert hi.is_public(name, entries) is public
+
+
+def test_an_instance_attribute_is_found_in_the_init_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class WithTasks:
+        def __init__(self) -> None:
+            self._session_tasks: dict[str, object] = {}
+
+    class WithoutTasks:
+        def __init__(self) -> None:
+            self.other = 1
+
+    name = "gateway.platforms.base:BasePlatformAdapter._session_tasks"
+    _module(monkeypatch, "gateway.platforms.base", BasePlatformAdapter=WithTasks)
+    assert hi.resolve_optional(name) is True
+    _module(monkeypatch, "gateway.platforms.base", BasePlatformAdapter=WithoutTasks)
+    assert hi.resolve_optional(name) is None
+
+
+def test_the_accessors_behave_as_the_former_access_and_name_a_missing_symbol() -> None:
+    bare = types.SimpleNamespace()
+    assert hi.restore_in_progress(bare) is True  # not ready without the flag
+    assert (
+        hi.restore_in_progress(types.SimpleNamespace(_startup_restore_in_progress=False)) is False
+    )
+    assert hi.gateway_accepted(bare) is False  # dropped, fail closed
+    assert hi.gateway_accepted(types.SimpleNamespace(_gateway_accepted=True)) is True
+    with pytest.raises(
+        hi.HermesInternalMissingError, match=r"GatewayRunner\._session_key_for_source"
+    ):
+        hi.session_running(bare, "source")
+    with pytest.raises(hi.HermesInternalMissingError, match=r"BasePlatformAdapter\._session_tasks"):
+        hi.session_tasks(bare)
+    with pytest.raises(
+        hi.HermesInternalMissingError, match=r"GatewayRunner\._enrich_message_with_transcription"
+    ):
+        asyncio.run(hi.transcribe(bare, ["a.ogg"]))
+
+    async def enrich(text: str, paths: list[str]) -> tuple[str, list[str]]:
+        return text, [f"heard {paths[0]}"]
+
+    runner = types.SimpleNamespace(
+        _session_key_for_source=lambda source: f"key-{source}",
+        _is_session_running=lambda key: key == "key-a",
+        _enrich_message_with_transcription=enrich,
+    )
+    assert hi.session_running(runner, "a") is True
+    assert hi.session_running(runner, "b") is False
+    assert asyncio.run(hi.transcribe(runner, ["a.ogg"])) == ("", ["heard a.ogg"])
+    tasks: dict[str, object] = {}
+    assert hi.session_tasks(types.SimpleNamespace(_session_tasks=tasks)) is tasks
+
+
+def test_connect_missing_names_every_runtime_internal_without_hermes() -> None:
+    assert hi.connect_missing(None, types.SimpleNamespace()) == [
+        "GatewayRunner._startup_restore_in_progress",
+        "GatewayRunner._session_key_for_source",
+        "GatewayRunner._is_session_running",
+        "GatewayRunner._enrich_message_with_transcription",
+        "MessageEvent._gateway_accepted",
+        "BasePlatformAdapter._session_tasks",
+        "agent.skill_commands._load_skill_payload",
+        "agent.skill_commands._build_skill_message",
+    ]
 
 
 def test_tested_versions_hold_the_pin_and_the_oldest_kept_release() -> None:

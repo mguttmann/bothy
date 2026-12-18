@@ -1,27 +1,34 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 #
-# hermes-compat --canary <hermes checkout> --python <interpreter> --out <file>
+# hermes-compat --canary <hermes checkout> --python <interpreter> --out <file> [--no-suite]
 #
 # Checks this adapter against the Hermes checkout <hermes checkout>, with <interpreter> (the
-# Python of that checkout's environment, which has Hermes' dependencies). Read-only against the
-# checkout: the check runs isolated (python -I -B: no byte code, no user site, no PYTHONPATH)
-# with a throwaway HOME and HERMES_HOME, and starts no gateway. Writes the JSON report to <file>
-# and exits 0 ("result": "passt"), 1 (broken Hermes symbols listed) or 2 (usage or environment
-# error). Format and flow: docs/operations/hermes-update.md.
+# Python of that checkout's environment, which has Hermes' dependencies), in two steps:
+# 1. the symbol check, isolated (python -I -B: no byte code, no user site, no PYTHONPATH) with a
+#    throwaway HOME and HERMES_HOME, no gateway;
+# 2. when it passed, the adapter's test suite (unit tests and Fake-Hermes scenarios) in the
+#    adapter's development environment (uv), whose scenarios install the checkout's HEAD commit
+#    with <interpreter> into a throwaway directory and run real gateways (ops/hermes_suite.py).
+#    --no-suite skips it (the adapter's own tests of this command; never for an update).
+# Both only read the checkout. Writes the JSON report to <file> and exits 0 ("result":
+# "passt"), 1 (broken symbols or failed tests listed) or 2 (usage or environment error).
+# Format and flow: docs/operations/hermes-update.md.
 set -u
 
 usage() {
-  echo "usage: hermes-compat --canary <hermes checkout> --python <interpreter> --out <file>" >&2
+  echo "usage: hermes-compat --canary <hermes checkout> --python <interpreter> --out <file>" \
+    "[--no-suite]" >&2
   exit 2
 }
 
-canary="" python="" out=""
+canary="" python="" out="" suite=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --canary) [ $# -ge 2 ] || usage; canary=$2; shift 2 ;;
     --python) [ $# -ge 2 ] || usage; python=$2; shift 2 ;;
     --out) [ $# -ge 2 ] || usage; out=$2; shift 2 ;;
+    --no-suite) suite=0; shift ;;
     *) usage ;;
   esac
 done
@@ -36,3 +43,10 @@ mkdir "$scratch/hermes" || exit 2
 
 env -i PATH=/usr/bin:/bin HOME="$scratch" HERMES_HOME="$scratch/hermes" TMPDIR="$scratch" \
   LANG=C.UTF-8 "$python" -I -B "$here/hermes_compat.py" --canary "$canary" --out "$out"
+code=$?
+[ "$code" -eq 0 ] && [ "$suite" -eq 1 ] || exit "$code"
+
+uv=$(command -v uv) || { echo "hermes-compat: the test suite needs uv on PATH" >&2; exit 2; }
+# The suite builds its own throwaway Hermes homes; the caller's HERMES_HOME never reaches it.
+env -u HERMES_HOME PYTHONDONTWRITEBYTECODE=1 "$uv" run --locked --project "$here/.." \
+  python -B "$here/hermes_suite.py" --canary "$canary" --python "$python" --out "$out"

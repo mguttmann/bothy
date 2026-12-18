@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import inspect
 import json
 import logging
 from dataclasses import dataclass
@@ -42,13 +43,20 @@ __all__ = [
     "CONNECT_RUNNER_ATTRS",
     "INTERNALS",
     "TESTED_HERMES_VERSIONS",
+    "HermesInternalMissingError",
     "Internal",
+    "connect_missing",
     "fallbacks_used",
+    "gateway_accepted",
     "is_public",
     "missing",
     "plugin_api_entries",
     "resolve",
     "resolve_optional",
+    "restore_in_progress",
+    "session_running",
+    "session_tasks",
+    "transcribe",
 ]
 
 _LOG = logging.getLogger("bothy_hermes_adapter.hermes_internals")
@@ -69,6 +77,8 @@ class Internal:
         alternative: The name of another internal that stands in for this one when this one is
             missing (an older Hermes' store); `missing` names the pair only when both are gone.
         user: The adapter module that uses it.
+        instance: An attribute Hermes sets on each instance in ``__init__`` (``Class.attr``):
+            found when the class's ``__init__`` source assigns ``self.attr``.
     """
 
     name: str
@@ -76,6 +86,7 @@ class Internal:
     required: bool = True
     alternative: str | None = None
     user: str = "platform"
+    instance: bool = False
 
 
 def _i(name: str, *fallbacks: str, **kw: Any) -> Internal:
@@ -180,12 +191,14 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("agent.skill_commands:get_skill_commands"),
     _i("agent.skill_commands:build_skill_invocation_message"),
     _i("agent.skill_utils:get_disabled_skill_names"),
-    # Attributes the platform checks at connect (platform.hermes_internals_missing).
+    # Attributes the platform reads through the accessors below and checks at connect
+    # (`connect_missing`).
     _i("gateway.run:GatewayRunner._startup_restore_in_progress"),
     _i("gateway.run:GatewayRunner._session_key_for_source"),
     _i("gateway.run:GatewayRunner._is_session_running"),
     _i("gateway.run:GatewayRunner._enrich_message_with_transcription"),
     _i("gateway.platforms.event:MessageEvent._gateway_accepted"),
+    _i("gateway.platforms.base:BasePlatformAdapter._session_tasks", instance=True),
 )
 """Every Hermes symbol the adapter uses; a static test holds the type-only imports to it."""
 
@@ -222,12 +235,25 @@ def _lookup(spec: str) -> Any:
     return obj
 
 
+def _lookup_instance(spec: str) -> Any:
+    """``module:Class.attr`` set as ``self.attr`` in ``Class.__init__``: True, or `_ABSENT`."""
+    owner, _, attr = spec.rpartition(".")
+    cls = _lookup(owner)
+    if cls is _ABSENT:
+        return _ABSENT
+    try:
+        source = inspect.getsource(cls.__init__)
+    except (OSError, TypeError):
+        return _ABSENT
+    return True if f"self.{attr}" in source else _ABSENT
+
+
 def _find(name: str) -> tuple[str, Any] | None:
     internal = _BY_NAME.get(name)
     if internal is None:
         raise KeyError(f"{name} is not a declared Hermes internal (hermes_internals.INTERNALS)")
     for spec in (internal.name, *internal.fallbacks):
-        found = _lookup(spec)
+        found = _lookup_instance(spec) if internal.instance else _lookup(spec)
         if found is not _ABSENT:
             return spec, found
     return None
@@ -327,4 +353,92 @@ def missing() -> list[dict[str, Any]]:
                 "public": None if entries is None else is_public(internal.name, entries),
             }
         )
+    return found
+
+
+class HermesInternalMissingError(AttributeError):
+    """A Hermes object lacks an internal the adapter reads; the message names the symbol."""
+
+    def __init__(self, symbol: str) -> None:
+        """Name the missing ``symbol`` (``Class.attr``)."""
+        super().__init__(f"Hermes internal missing: {symbol}")
+        self.symbol = symbol
+
+
+def _attr(obj: Any, owner: str, name: str) -> Any:
+    found = getattr(obj, name, _ABSENT)
+    if found is _ABSENT:
+        raise HermesInternalMissingError(f"{owner}.{name}")
+    return found
+
+
+# Accessors of the internals Hermes keeps on its live objects (the gateway runner, the platform
+# adapter, an event). Each behaves as the former direct attribute access, with a message naming
+# the symbol when it is gone.
+
+
+def restore_in_progress(runner: Any) -> bool:
+    """``GatewayRunner._startup_restore_in_progress``; True (not ready) when Hermes lacks it."""
+    return bool(getattr(runner, "_startup_restore_in_progress", True))
+
+
+def session_running(runner: Any, source: Any) -> bool:
+    """Whether the runner's session of ``source`` runs a turn.
+
+    Through ``_session_key_for_source`` and ``_is_session_running``.
+
+    Raises:
+        HermesInternalMissingError: The runner lacks one of the two.
+    """
+    key = _attr(runner, "GatewayRunner", "_session_key_for_source")(source)
+    return bool(_attr(runner, "GatewayRunner", "_is_session_running")(key))
+
+
+async def transcribe(runner: Any, paths: list[str]) -> tuple[Any, list[Any]]:
+    """``GatewayRunner._enrich_message_with_transcription("", paths)``.
+
+    Raises:
+        HermesInternalMissingError: The runner lacks it.
+    """
+    enrich = _attr(runner, "GatewayRunner", "_enrich_message_with_transcription")
+    text, transcripts = await enrich("", paths)
+    return text, transcripts
+
+
+def session_tasks(adapter: Any) -> dict[Any, Any]:
+    """``BasePlatformAdapter._session_tasks``: the processing task Hermes keeps per session.
+
+    Raises:
+        HermesInternalMissingError: The adapter has no such dict.
+    """
+    tasks = getattr(adapter, "_session_tasks", None)
+    if not isinstance(tasks, dict):
+        raise HermesInternalMissingError("BasePlatformAdapter._session_tasks")
+    return tasks
+
+
+def gateway_accepted(event: Any) -> bool:
+    """``MessageEvent._gateway_accepted``; False (dropped, fail closed) when Hermes lacks it."""
+    return bool(getattr(event, "_gateway_accepted", False))
+
+
+def connect_missing(runner_type: Any, adapter: Any) -> list[str]:
+    """The internals of the accessors and the connect check this Hermes lacks (09 17.1).
+
+    Args:
+        runner_type: The class of the gateway runner (``None`` without a runner).
+        adapter: The platform adapter.
+    """
+    found = [
+        f"GatewayRunner.{name}"
+        for name in CONNECT_RUNNER_ATTRS
+        if runner_type is None or not hasattr(runner_type, name)
+    ]
+    if resolve_optional("gateway.platforms.event:MessageEvent._gateway_accepted") is None:
+        found.append("MessageEvent._gateway_accepted")
+    if not isinstance(getattr(adapter, "_session_tasks", None), dict):
+        found.append("BasePlatformAdapter._session_tasks")
+    for module, name in CONNECT_MODULE_NAMES:
+        if resolve_optional(f"{module}:{name}") is None:
+            found.append(f"{module}.{name}")
     return found

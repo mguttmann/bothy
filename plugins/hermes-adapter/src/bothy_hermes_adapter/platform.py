@@ -204,12 +204,6 @@ _INTERIM: Final = "interim text is shown as the run's progress"
 # How often the adapter looks at the gateway's startup restore before it connects; the wait ends
 # at `hermes_adapter.ready_timeout` (09 17.3).
 _READY_POLL_S: Final = 0.1
-# Hermes internals the adapter uses beyond the stubbed functions (09 17.1, 17.3): attributes and
-# methods of the gateway runner, the accepted flag of an event and the skill loader. A missing
-# one is named at connect and reported as ``runtime_version_untested`` (AUD-PKG-Q20/4). Declared
-# in hermes_internals with every other Hermes symbol.
-_RUNNER_INTERNALS: Final = _hi.CONNECT_RUNNER_ATTRS
-_MODULE_INTERNALS: Final = _hi.CONNECT_MODULE_NAMES
 FATAL_LOOP_FAILED: Final = "bothy_adapter_loop_failed"
 """Hermes' fatal error code of a platform whose SDK loop failed (retryable, 09 17.3)."""
 # Bytes of an approval card that are not the command: Hermes' header, fences, reason label,
@@ -533,7 +527,7 @@ class ServerPlatform(BasePlatformAdapter):
         deadline = asyncio.get_running_loop().time() + limit
         while not self._closing:  # a disconnect ends the wait (`_serve` then stops)
             runner = getattr(self, "gateway_runner", None)
-            if runner is not None and not getattr(runner, "_startup_restore_in_progress", True):
+            if runner is not None and not _hi.restore_in_progress(runner):
                 return
             if asyncio.get_running_loop().time() >= deadline:
                 _LOG.warning("Hermes not ready within hermes_adapter.ready_timeout; not connected")
@@ -663,14 +657,14 @@ class ServerPlatform(BasePlatformAdapter):
         future: asyncio.Future[TurnOutcome] = self._loop.create_future()
         self._turns[str(event.message_id)] = future
         key = self._event_session_key(event)
-        before = self._session_tasks.get(key)
+        before = _hi.session_tasks(self).get(key)
         try:
             await self.handle_message(event)
             # A Hermes without the accepted flag counts as having dropped the event (fail closed).
-            if not getattr(event, "_gateway_accepted", False) and not future.done():
+            if not _hi.gateway_accepted(event) and not future.done():
                 # Hermes dropped the event (busy lane, policy); no completion will come.
                 return TurnOutcome.FAILED
-            task = self._session_tasks.get(key)
+            task = _hi.session_tasks(self).get(key)
             if task is not None and task is not before and not future.done():
                 # The event's own processing task: Hermes main skips the processing hooks for a
                 # sender its allow list refuses, so the task can end without a completion
@@ -710,7 +704,7 @@ class ServerPlatform(BasePlatformAdapter):
     def _session_idle(self, thread_id: uuid.UUID) -> bool:
         """Whether Hermes surely runs nothing on the thread's session (unknown is not idle)."""
         key = self._session_key(thread_id)
-        task = self._session_tasks.get(key) if key is not None else None
+        task = _hi.session_tasks(self).get(key) if key is not None else None
         if task is not None and not task.done():
             return False
         return self.turn_running(thread_id) is False
@@ -872,7 +866,7 @@ class ServerPlatform(BasePlatformAdapter):
         (measured after ``/resume``, 09 17.4). The wait lasts at most
         ``hermes_adapter.turn_check_interval`` and then goes on with a warning.
         """
-        task = self._session_tasks.get(self._event_session_key(event))
+        task = _hi.session_tasks(self).get(self._event_session_key(event))
         if task is not None and not task.done() and task is not asyncio.current_task():
             interval = self.settings.turn_check_interval if self.settings else 30.0
             done, _ = await asyncio.wait({task}, timeout=interval)
@@ -953,7 +947,7 @@ class ServerPlatform(BasePlatformAdapter):
                 thread_id, command.text, user=(CONTROL_SENDER, "adapter"), message_id=message_id
             )
             await self._dispatch(event)
-            if getattr(event, "_gateway_accepted", False):
+            if _hi.gateway_accepted(event):
                 await self._command_settled(event)
             while own[1]:
                 # Only this command's confirmations; ``wait`` cancels none of them when the
@@ -1047,7 +1041,7 @@ class ServerPlatform(BasePlatformAdapter):
         # Hermes reads the provider's key with get_secret (D-HERMES-V1-7).
         with hermes_config.profile_scope(self._home):
             path = await cache_audio_from_bytes_async(data, ext)
-            text, transcripts = await runner._enrich_message_with_transcription("", [path])
+            text, transcripts = await _hi.transcribe(runner, [path])
         if transcripts:
             return Transcription(str(transcripts[0]))
         return Transcription(None, str(text or ""))
@@ -1113,7 +1107,7 @@ class ServerPlatform(BasePlatformAdapter):
     def _busy_with(self, thread_id: uuid.UUID) -> asyncio.Future[Any] | bool:
         """The session's running processing task, True for a taken running-turn slot, else False."""
         key = self._session_key(thread_id)
-        task = self._session_tasks.get(key) if key is not None else None
+        task = _hi.session_tasks(self).get(key) if key is not None else None
         if task is not None and not task.done() and task is not asyncio.current_task():
             return task  # type: ignore[no-any-return]
         return bool(self.turn_running(thread_id))
@@ -1132,8 +1126,7 @@ class ServerPlatform(BasePlatformAdapter):
         if runner is None or source is None:
             return None
         try:
-            key = runner._session_key_for_source(source)
-            return bool(runner._is_session_running(key))
+            return _hi.session_running(runner, source)
         except Exception as exc:  # a Hermes without these internals: the hooks alone decide
             _LOG.warning("thread %s: busy state not readable: %s", thread_id, type(exc).__name__)
             return None
@@ -1723,18 +1716,7 @@ def hermes_internals_missing(runner_type: Any, adapter: Any) -> list[str]:
     Returns:
         The missing names, empty when every one exists.
     """
-    missing = [
-        f"GatewayRunner.{name}"
-        for name in _RUNNER_INTERNALS
-        if runner_type is None or not hasattr(runner_type, name)
-    ]
-    if not hasattr(MessageEvent, "_gateway_accepted"):
-        missing.append("MessageEvent._gateway_accepted")
-    if not isinstance(getattr(adapter, "_session_tasks", None), dict):
-        missing.append("BasePlatformAdapter._session_tasks")
-    for module, name in _MODULE_INTERNALS:
-        if _hi.resolve_optional(f"{module}:{name}") is None:
-            missing.append(f"{module}.{name}")
+    missing = _hi.connect_missing(runner_type, adapter)
     if hermes_config.owner_scope_missing():  # never a silent files-only scope (D-HERMES-V1-8)
         missing.append("tui_gateway.launch_profile_policy.owner_secret_scope")
     return missing

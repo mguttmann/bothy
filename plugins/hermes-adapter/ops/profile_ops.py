@@ -189,7 +189,8 @@ def install(profile: str, path: Path, commit: str, key: str, python: str | None)
     wanted["first"]["bothy_hermes_adapter"] = str(checkout / ADAPTER_SRC)
     wanted["first"]["bothy_sdk"] = str(checkout / SDK_SRC)
     changed = wanted != current
-    installed = _read_json(plugin / STATE).get("commit") if (plugin / STATE).is_file() else None
+    state = _read_json(plugin / STATE) if (plugin / STATE).is_file() else {}
+    installed = state.get("commit")
     if not changed and isinstance(installed, str) and not _same_commit(installed, commit):
         # The checkout moved to another commit under the profile: a rollback would skip the
         # commit it ran (one checkout per commit, D-HERMES-FAST-UPDATE-5).
@@ -218,7 +219,12 @@ def install(profile: str, path: Path, commit: str, key: str, python: str | None)
     if changed:  # only now: a failed doctor keeps the older rollback target
         _write_json(plugin / PREVIOUS, current)
     # The time of the last successful call: check-profile reads the logs from here on.
-    _write_json(plugin / STATE, {"commit": commit, "path": str(checkout), "installed_at": _now()})
+    # The commit the rollback target ran, so a rollback records which commit is back.
+    before = state.get("commit") if changed else state.get("previous_commit")
+    record = {"commit": commit, "path": str(checkout), "installed_at": _now()}
+    if isinstance(before, str):
+        record["previous_commit"] = before
+    _write_json(plugin / STATE, record)
     return EXIT_OK
 
 
@@ -230,12 +236,18 @@ def rollback(profile: str, key: str) -> int:
         print(f"rollback-profile {profile}: no {PREVIOUS}: nothing to roll back to")
         return EXIT_FAILED
     previous = _read_json(plugin / PREVIOUS)
+    state = _read_json(plugin / STATE) if (plugin / STATE).is_file() else {}
     if _read_json(plugin / PACKAGES) == previous:
         print(f"rollback-profile {profile}: already at the previous packages.json")
+        commit = state.get("commit")
     else:
         _write_json(plugin / PACKAGES, previous)
         print(f"rollback-profile {profile}: previous packages.json is back; restart the gateway")
-    _write_json(plugin / STATE, {"rolled_back_at": _now(), "packages": previous})
+        commit = state.get("previous_commit")
+    record: dict[str, object] = {"rolled_back_at": _now(), "packages": previous}
+    if isinstance(commit, str):  # install-profile refuses this checkout once it moved on
+        record["commit"] = commit
+    _write_json(plugin / STATE, record)
     return EXIT_OK
 
 
