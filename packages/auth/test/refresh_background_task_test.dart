@@ -6,6 +6,8 @@
 // presents the rotated token after `auth.refresh_reuse_grace` and the server revokes the session
 // (08 7.4, RK-40).
 
+import 'dart:async';
+
 import 'package:auth/auth.dart';
 import 'package:test/test.dart';
 
@@ -87,5 +89,20 @@ void main() {
       'end token refresh',
     ]);
     expect(h.background!.running, 0);
+  });
+
+  test('a session that ends while the task begins is not refreshed for its '
+      'successor', () async {
+    refreshRoute();
+    final gate = h.background!.gate = Completer<void>();
+    final refresh = h.session.refresh.refreshNow();
+    await h.settle();
+    await h.session.sessionRevoked();
+    h.background!.gate = null;
+    await h.signIn(access: 'A5', refresh: 'R5');
+    gate.complete();
+    await expectLater(refresh, throwsA(isA<SessionEnded>()));
+    expect(h.server.to('/auth/token/refresh'), isEmpty);
+    expect(h.store.values.values, contains('R5'));
   });
 }

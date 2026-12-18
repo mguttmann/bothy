@@ -95,7 +95,10 @@ final class RefreshCoordinator {
   Future<String> refreshNow() {
     var next = _inflight;
     if (next == null) {
-      final started = _background.run(refreshTaskName, _run);
+      // The session of this call, taken before the task begins: one that ends while the
+      // platform begins the task must not be refreshed for the session that replaced it.
+      final generation = _core.generation;
+      final started = _background.run(refreshTaskName, () => _run(generation));
       next = _inflight = started;
       // Clear the slot when this refresh ends, whichever way; a later caller starts a new one.
       unawaited(
@@ -113,8 +116,10 @@ final class RefreshCoordinator {
     );
   }
 
-  Future<String> _run() async {
-    final generation = _core.generation;
+  Future<String> _run(int generation) async {
+    if (generation != _core.generation) {
+      throw const SessionEnded(SignOutReason.loggedOut);
+    }
     final refreshToken = await _core.secrets.read(_core.refreshTokenKey);
     if (refreshToken == null) throw const NotSignedIn();
     _core.log('refresh started');

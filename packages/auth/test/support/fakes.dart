@@ -239,9 +239,13 @@ class FakeBackgroundTasks implements BackgroundTasks {
   /// How many tasks run now.
   int running = 0;
 
+  /// When set, the begin waits for it before the work starts (a slow platform channel).
+  Completer<void>? gate;
+
   @override
   Future<T> run<T>(String name, Future<T> Function() work) async {
     log.add('begin $name');
+    await gate?.future;
     running++;
     try {
       return await work();
