@@ -69,6 +69,17 @@ abstract class IosPlatformApi {
   /// of device, such as `iPhone`, unless the app has the entitlement for the name the person
   /// gave it) with the hardware model identifier, for example `iPhone (iPhone15,2)`.
   String deviceName();
+
+  /// Begins a background task named [name] (`UIApplication.beginBackgroundTask`), so the
+  /// system does not suspend the app until [endBackgroundTask] or the end of the background
+  /// time, when the runner ends it by itself; returns its identifier, 0 when the system gives
+  /// none (`UIBackgroundTaskIdentifier.invalid`). A refresh of the session runs in one
+  /// (docs/decisions.d/FIX-ios-refresh-suspend.md).
+  int beginBackgroundTask(String name);
+
+  /// Ends the background task [id] of [beginBackgroundTask]; an ended or unknown task is no
+  /// error.
+  void endBackgroundTask(int id);
 }
 
 /// Calls from the iOS runner into the app.

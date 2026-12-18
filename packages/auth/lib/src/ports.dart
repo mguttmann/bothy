@@ -66,6 +66,32 @@ abstract interface class SecretStore {
   Future<void> delete(String key);
 }
 
+/// Keeps the app running while a piece of work that must not be cut off ends, for example on
+/// iOS through `UIApplication.beginBackgroundTask`.
+///
+/// The session runs every refresh in one task, from before its request until the new refresh
+/// token is stored or the refresh failed: the server rotates the token when it answers, so a
+/// suspension between the answer and the write leaves the rotated token in the store, and the
+/// next refresh presents it after `auth.refresh_reuse_grace` and ends the session (08 7.4,
+/// docs/decisions.d/FIX-ios-refresh-suspend.md).
+abstract interface class BackgroundTasks {
+  /// Runs [work] inside a background task named [name] and returns its result.
+  ///
+  /// The task begins before [work] starts and ends when it completes, also when it throws. A
+  /// platform that cannot begin the task still runs [work]; its error is never the caller's.
+  Future<T> run<T>(String name, Future<T> Function() work);
+}
+
+/// [BackgroundTasks] of a platform that does not suspend a running app (the desktops): runs the
+/// work as it is.
+final class NoBackgroundTasks implements BackgroundTasks {
+  /// Creates the no-op.
+  const NoBackgroundTasks();
+
+  @override
+  Future<T> run<T>(String name, Future<T> Function() work) => work();
+}
+
 /// Opens a URL in the system browser (ASWebAuthenticationSession, Custom Tabs, default
 /// browser), never in a web view (08 2.2 item 3, RFC 8252 8.12).
 abstract interface class BrowserLauncher {

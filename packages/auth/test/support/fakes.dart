@@ -227,6 +227,31 @@ class FakeSecretStore implements SecretStore {
   }
 }
 
+/// Background tasks that record their begin and end in a shared [log]
+/// (`begin <name>`, `end <name>`).
+class FakeBackgroundTasks implements BackgroundTasks {
+  /// Creates the tasks writing into [log].
+  FakeBackgroundTasks(this.log);
+
+  /// Shared log of operations.
+  final List<String> log;
+
+  /// How many tasks run now.
+  int running = 0;
+
+  @override
+  Future<T> run<T>(String name, Future<T> Function() work) async {
+    log.add('begin $name');
+    running++;
+    try {
+      return await work();
+    } finally {
+      running--;
+      log.add('end $name');
+    }
+  }
+}
+
 /// A clock the test moves; [delay] advances it at once and records the wait.
 class FakeClock implements Clock {
   /// Starts at [start].
@@ -450,8 +475,10 @@ class Harness {
     bool withStepUpKey = true,
     bool withPasskeys = true,
     Duration refreshDeadline = refreshCallerDeadline,
+    bool withBackgroundTasks = false,
   }) : clock = FakeClock(start ?? DateTime.utc(2026, 10, 15, 10)) {
     store = FakeSecretStore(log);
+    background = withBackgroundTasks ? FakeBackgroundTasks(log) : null;
     server.onSend = (r) => log.add('send ${r.path}');
     var counter = 0;
     session = AuthSession(
@@ -486,6 +513,7 @@ class Harness {
       passkeys: withPasskeys ? passkeys : null,
       random: Random(7),
       refreshDeadline: refreshDeadline,
+      backgroundTasks: background ?? const NoBackgroundTasks(),
     );
     session.events.listen(events.add);
   }
@@ -498,6 +526,9 @@ class Harness {
 
   /// The secret store.
   late final FakeSecretStore store;
+
+  /// The background tasks of the platform, when the harness was built with them.
+  late final FakeBackgroundTasks? background;
 
   /// The clock.
   final FakeClock clock;

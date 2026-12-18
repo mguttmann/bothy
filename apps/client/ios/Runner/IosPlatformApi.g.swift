@@ -143,6 +143,15 @@ protocol IosPlatformApi {
   /// of device, such as `iPhone`, unless the app has the entitlement for the name the person
   /// gave it) with the hardware model identifier, for example `iPhone (iPhone15,2)`.
   func deviceName() throws -> String
+  /// Begins a background task named [name] (`UIApplication.beginBackgroundTask`), so the
+  /// system does not suspend the app until [endBackgroundTask] or the end of the background
+  /// time, when the runner ends it by itself; returns its identifier, 0 when the system gives
+  /// none (`UIBackgroundTaskIdentifier.invalid`). A refresh of the session runs in one
+  /// (docs/decisions.d/FIX-ios-refresh-suspend.md).
+  func beginBackgroundTask(name: String) throws -> Int64
+  /// Ends the background task [id] of [beginBackgroundTask]; an ended or unknown task is no
+  /// error.
+  func endBackgroundTask(id: Int64) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -307,6 +316,43 @@ class IosPlatformApiSetup {
       }
     } else {
       deviceNameChannel.setMessageHandler(nil)
+    }
+    /// Begins a background task named [name] (`UIApplication.beginBackgroundTask`), so the
+    /// system does not suspend the app until [endBackgroundTask] or the end of the background
+    /// time, when the runner ends it by itself; returns its identifier, 0 when the system gives
+    /// none (`UIBackgroundTaskIdentifier.invalid`). A refresh of the session runs in one
+    /// (docs/decisions.d/FIX-ios-refresh-suspend.md).
+    let beginBackgroundTaskChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.client.IosPlatformApi.beginBackgroundTask\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      beginBackgroundTaskChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let nameArg = args[0] as! String
+        do {
+          let result = try api.beginBackgroundTask(name: nameArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      beginBackgroundTaskChannel.setMessageHandler(nil)
+    }
+    /// Ends the background task [id] of [beginBackgroundTask]; an ended or unknown task is no
+    /// error.
+    let endBackgroundTaskChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.client.IosPlatformApi.endBackgroundTask\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      endBackgroundTaskChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let idArg = args[0] as! Int64
+        do {
+          try api.endBackgroundTask(id: idArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      endBackgroundTaskChannel.setMessageHandler(nil)
     }
   }
 }

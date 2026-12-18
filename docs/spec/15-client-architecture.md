@@ -587,7 +587,12 @@ changes (docs/decisions.d/AUD-client-settings-01.md).
 - **DPoP:** proof per request (RFC 9449) with the device key, ES256 (section 9); the server nonce
   is taken over. Gateway proof in `identify` ([04](04-sync-protocol.md) R-SY-01).
 - **Refresh:** exactly one refresh per refresh family at a time (single flight); the new token is
-  stored before it is used. The Share Extension (iOS, macOS) must refresh by itself and
+  stored before it is used. The iOS app runs each refresh in a background task
+  (`UIApplication.beginBackgroundTask`, port `BackgroundTasks` of `packages/auth`), from before
+  the request until the new token is stored, so the system does not suspend the app between
+  the server's rotation and the write; otherwise the next refresh presents the rotated token
+  after `auth.refresh_reuse_grace` and the server revokes the session
+  (docs/decisions.d/FIX-ios-refresh-suspend.md, RK-40). The Share Extension (iOS, macOS) must refresh by itself and
   never shares the family of the app: the app creates a child session with its own family for it
   (`createExtensionSession`, [08](08-identity.md) section 7.4) and puts its tokens into the
   shared keychain group. If the child session is missing or revoked, the extension puts
