@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# hermes-compat --canary <hermes checkout> --python <interpreter> --out <file>
+#
+# Checks this adapter against the Hermes checkout <hermes checkout>, with <interpreter> (the
+# Python of that checkout's environment, which has Hermes' dependencies). Read-only against the
+# checkout: the check runs isolated (python -I -B: no byte code, no user site, no PYTHONPATH)
+# with a throwaway HOME and HERMES_HOME, and starts no gateway. Writes the JSON report to <file>
+# and exits 0 ("result": "passt"), 1 (broken Hermes symbols listed) or 2 (usage or environment
+# error). Format and flow: docs/operations/hermes-update.md.
+set -u
+
+usage() {
+  echo "usage: hermes-compat --canary <hermes checkout> --python <interpreter> --out <file>" >&2
+  exit 2
+}
+
+canary="" python="" out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --canary) [ $# -ge 2 ] || usage; canary=$2; shift 2 ;;
+    --python) [ $# -ge 2 ] || usage; python=$2; shift 2 ;;
+    --out) [ $# -ge 2 ] || usage; out=$2; shift 2 ;;
+    *) usage ;;
+  esac
+done
+[ -n "$canary" ] && [ -n "$python" ] && [ -n "$out" ] || usage
+[ -d "$canary" ] || { echo "hermes-compat: no directory: $canary" >&2; exit 2; }
+[ -x "$python" ] || { echo "hermes-compat: not an executable interpreter: $python" >&2; exit 2; }
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) || exit 2
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/hermes-compat.XXXXXX") || exit 2
+trap 'rm -rf "$scratch"' EXIT INT TERM
+mkdir "$scratch/hermes" || exit 2
+
+env -i PATH=/usr/bin:/bin HOME="$scratch" HERMES_HOME="$scratch/hermes" TMPDIR="$scratch" \
+  LANG=C.UTF-8 "$python" -I -B "$here/hermes_compat.py" --canary "$canary" --out "$out"

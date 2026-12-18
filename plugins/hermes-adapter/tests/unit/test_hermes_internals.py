@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The one place for Hermes internals (docs/decisions.d/HERMES-FAST-UPDATE.md, D-HERMES-FAST-UPDATE-2 to 4).
+
+Without Hermes: fallbacks, the loud reporting, `missing` with its alternatives, the public plugin
+API classification, the tested versions, and the static rule that every Hermes symbol the
+adapter names for the type checker is declared in `INTERNALS` and that no module imports Hermes
+at run time. Against the pinned Hermes: tests/fake_hermes/test_hermes_compat.py.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import logging
+import sys
+import types
+from pathlib import Path
+
+import pytest
+from hermes_harness.pin import PIN_FILE, load_pin
+from hermes_modules import HERMES_TOP_LEVEL
+
+import bothy_hermes_adapter
+from bothy_hermes_adapter import hermes_internals as hi
+
+PACKAGE = Path(bothy_hermes_adapter.__file__).resolve().parent
+
+
+@pytest.fixture(autouse=True)
+def _fresh_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hi, "_FALLBACKS", {})
+
+
+def _module(monkeypatch: pytest.MonkeyPatch, name: str, **attrs: object) -> types.ModuleType:
+    module = types.ModuleType(name)
+    for key, value in attrs.items():
+        setattr(module, key, value)
+    monkeypatch.setitem(sys.modules, name, module)
+    return module
+
+
+def _key(item: dict[str, object]) -> str:
+    return f"{item['module']}:{item['name']}" if item["name"] else str(item["module"])
+
+
+def test_resolve_takes_the_current_name_without_a_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def current() -> None: ...
+
+    _module(monkeypatch, "hermes_cli.profile_env", is_process_home=current)
+    with caplog.at_level(logging.WARNING):
+        assert hi.resolve_optional("hermes_cli.profile_env:is_process_home") is current
+    assert hi.fallbacks_used() == {}
+    assert caplog.records == []
+
+
+def test_resolve_falls_back_to_the_older_name_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def older() -> None: ...
+
+    _module(monkeypatch, "hermes_cli.profile_env")
+    _module(monkeypatch, "agent.secret_scope", _is_process_home=older)
+    with caplog.at_level(logging.WARNING):
+        assert hi.resolve_optional("hermes_cli.profile_env:is_process_home") is older
+    assert hi.fallbacks_used() == {
+        "hermes_cli.profile_env:is_process_home": "agent.secret_scope:_is_process_home"
+    }
+    assert [r.getMessage() for r in caplog.records] == [
+        "Hermes internal hermes_cli.profile_env:is_process_home found under its older name "
+        "agent.secret_scope:_is_process_home"
+    ]
+
+
+def test_resolve_of_a_missing_required_internal_raises_import_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _module(monkeypatch, "agent.hook_output_spill")
+    _module(monkeypatch, "tools.hook_output_spill")
+    with pytest.raises(ImportError, match=r"Hermes internal missing: agent\.hook_output_spill"):
+        hi.resolve("agent.hook_output_spill:get_spill_config")
+    assert hi.resolve_optional("agent.hook_output_spill:get_spill_config") is None
+
+
+def test_resolve_refuses_an_undeclared_name() -> None:
+    with pytest.raises(KeyError, match="not a declared Hermes internal"):
+        hi.resolve("gateway.run:GatewayRunner")
+
+
+def test_resolve_follows_attribute_paths_and_modules(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = type("GatewayRunner", (), {"_is_session_running": lambda self: True})
+    _module(monkeypatch, "gateway.run", GatewayRunner=runner)
+    assert hi.resolve("gateway.run:GatewayRunner._is_session_running") is not None
+    confirm = _module(monkeypatch, "tools.slash_confirm")
+    assert hi.resolve("tools.slash_confirm") is confirm
+
+
+def test_missing_names_every_internal_without_hermes() -> None:
+    # The unit tests run without Hermes: every declared internal is missing, each pair of
+    # alternatives once from each side.
+    found = hi.missing()
+    names = {_key(m) for m in found}
+    assert names == {i.name for i in hi.INTERNALS}
+    assert all(m["public"] is None for m in found)
+    kinds = {_key(m): m["reason"].split(";")[0] for m in found}
+    assert kinds["gateway.config:Platform"] == "required"
+    assert kinds["agent.secret_scope:set_secret_scope"] == "optional (degraded path)"
+
+
+def test_missing_counts_an_internal_with_its_alternative_present_as_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _module(monkeypatch, "hermes_state", SessionDB=object)
+    names = {_key(m) for m in hi.missing()}
+    assert "persistence_assembly:open_persistence" not in names
+    assert "persistence_assembly:profile_scope" not in names
+    assert "hermes_state:SessionDB" not in names
+
+
+def test_missing_marks_public_and_private_by_hermes_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    data = tmp_path / "hermes_cli" / "data"
+    data.mkdir(parents=True)
+    (tmp_path / "hermes_cli" / "__init__.py").write_text("", encoding="utf-8")
+    entries = ["gateway.config", "hermes_cli.config:load_config"]
+    (data / "plugin_api.json").write_text(
+        json.dumps({"groups": [{"entries": entries}]}), encoding="utf-8"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, "hermes_cli", raising=False)
+    found = {_key(m): m["public"] for m in hi.missing()}
+    assert found["gateway.config:Platform"] is True
+    assert found["hermes_cli.config:load_config"] is True
+    assert found["hermes_cli.config:save_config"] is False
+    assert found["gateway.run:GatewayRunner._is_session_running"] is False
+
+
+@pytest.mark.parametrize(
+    ("name", "public"),
+    [
+        ("gateway.config:Platform", True),
+        ("gateway.platforms._shared:platform_gate_env", True),
+        ("agent.secret_scope:set_secret_scope", True),
+        ("agent.secret_scope:_is_process_home", False),
+        ("hermes_cli.config:load_config", True),
+        ("hermes_cli.config:save_config", False),
+        ("gateway.platforms.event:MessageEvent._gateway_accepted", False),
+        ("tools.slash_confirm", False),
+        ("tools.approval", True),
+    ],
+)
+def test_is_public_follows_hermes_rules(name: str, *, public: bool) -> None:
+    entries = frozenset(
+        {
+            "gateway.config",
+            "gateway.platforms._shared",
+            "gateway.platforms.event",
+            "agent.secret_scope",
+            "hermes_cli.config:load_config",
+            "tools:approval",
+        }
+    )
+    assert hi.is_public(name, entries) is public
+
+
+def test_tested_versions_hold_the_pin_and_the_oldest_kept_release() -> None:
+    pin = load_pin(PIN_FILE)
+    assert pin.tag in hi.TESTED_HERMES_VERSIONS
+    assert "v1.0.0" in hi.TESTED_HERMES_VERSIONS  # the fallbacks of D-HERMES-V1-8
+
+
+def _hermes_imports(tree: ast.AST) -> tuple[set[str], set[str]]:
+    """Hermes names imported for the type checker, and Hermes modules imported at run time."""
+    typed: set[str] = set()
+    runtime: set[str] = set()
+    checked: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and getattr(node.test, "id", None) == "TYPE_CHECKING":
+            for inner in node.body:
+                for sub in ast.walk(inner):
+                    checked.add(id(sub))
+                    hermes = isinstance(sub, ast.ImportFrom) and bool(sub.module)
+                    if hermes and sub.module.split(".")[0] in HERMES_TOP_LEVEL:
+                        typed.update(f"{sub.module}:{a.name}" for a in sub.names)
+    for node in ast.walk(tree):
+        if id(node) in checked:
+            continue
+        if isinstance(node, ast.Import):
+            runtime.update(a.name for a in node.names if a.name.split(".")[0] in HERMES_TOP_LEVEL)
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and node.module
+            and node.module.split(".")[0] in HERMES_TOP_LEVEL
+        ):
+            runtime.add(node.module)
+    return typed, runtime
+
+
+def test_hermes_is_imported_only_for_the_type_checker_and_declared() -> None:
+    declared = {i.name for i in hi.INTERNALS}
+    declared |= {f.split(":")[0] + ":" + f.split(":")[1] for i in hi.INTERNALS for f in i.fallbacks}
+    for path in sorted(PACKAGE.glob("*.py")):
+        typed, runtime = _hermes_imports(ast.parse(path.read_text(encoding="utf-8")))
+        assert runtime == set(), path.name
+        # `from tools import slash_confirm` names the module tools.slash_confirm.
+        normal = {"tools.slash_confirm" if t == "tools:slash_confirm" else t for t in typed}
+        assert normal <= declared, (path.name, sorted(normal - declared))

@@ -64,12 +64,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
-import importlib
 import logging
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from bothy_sdk.adapter import AdapterConfig
 from bothy_sdk.auth import Credentials, FileDpopKey
@@ -77,45 +76,69 @@ from bothy_sdk.client import Client
 from bothy_sdk.errors import ProblemError
 from bothy_sdk.generated.api.me import get_me
 from bothy_sdk.generated.models import Me
-from gateway.config import Platform, PlatformConfig
-from gateway.platforms._shared import platform_gate_env
-from gateway.platforms.base import (
-    BasePlatformAdapter,
-    ExecApprovalPrompt,
-    SendResult,
-    cache_audio_from_bytes_async,
-    cache_media_bytes_async,
-    get_inbound_media_max_bytes,
-    resolve_channel_prompt,
-    resolve_channel_skills,
-)
-from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
-from gateway.session_context import get_session_env
-from hermes_cli import __version__ as hermes_version
-from hermes_constants import get_hermes_home
-from tools import slash_confirm
-from tools.approval import resolve_gateway_approval
-from tools.clarify_gateway import get_clarify_timeout, resolve_gateway_clarify
-from tools.process_registry import process_registry
 
-try:
+from bothy_hermes_adapter import hermes_internals as _hi
+
+# Every Hermes symbol comes through hermes_internals (its fallbacks and warnings); the imports
+# below are for the type checker only (docs/decisions.d/HERMES-FAST-UPDATE.md).
+if TYPE_CHECKING:
     from agent.subagents.background import (
         get_durable_delegation,
         interrupt_for_session,
         list_async_delegations,
     )
+    from gateway.config import Platform, PlatformConfig
+    from gateway.platforms._shared import platform_gate_env
+    from gateway.platforms.base import (
+        BasePlatformAdapter,
+        ExecApprovalPrompt,
+        SendResult,
+        cache_audio_from_bytes_async,
+        cache_media_bytes_async,
+        get_inbound_media_max_bytes,
+        resolve_channel_prompt,
+        resolve_channel_skills,
+    )
+    from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
+    from gateway.session_context import get_session_env
+    from hermes_cli import __version__ as hermes_version
+    from hermes_constants import get_hermes_home
     from speech.transcription.transcriber import _get_provider, _load_stt_config, is_stt_enabled
-except ImportError:  # a Hermes before the module moves of main 68a579f098e5 (compat/moves.py)
-    from tools.async_delegation import (  # type: ignore[import-not-found,no-redef]
-        get_durable_delegation,
-        interrupt_for_session,
-        list_async_delegations,
+    from tools import slash_confirm
+    from tools.approval import resolve_gateway_approval
+    from tools.clarify_gateway import get_clarify_timeout, resolve_gateway_clarify
+    from tools.process_registry import process_registry
+else:
+    Platform = _hi.resolve("gateway.config:Platform")
+    PlatformConfig = _hi.resolve("gateway.config:PlatformConfig")
+    platform_gate_env = _hi.resolve("gateway.platforms._shared:platform_gate_env")
+    BasePlatformAdapter = _hi.resolve("gateway.platforms.base:BasePlatformAdapter")
+    ExecApprovalPrompt = _hi.resolve("gateway.platforms.base:ExecApprovalPrompt")
+    SendResult = _hi.resolve("gateway.platforms.base:SendResult")
+    cache_audio_from_bytes_async = _hi.resolve(
+        "gateway.platforms.base:cache_audio_from_bytes_async"
     )
-    from tools.transcription_tools import (  # type: ignore[import-not-found,no-redef]
-        _get_provider,
-        _load_stt_config,
-        is_stt_enabled,
-    )
+    cache_media_bytes_async = _hi.resolve("gateway.platforms.base:cache_media_bytes_async")
+    get_inbound_media_max_bytes = _hi.resolve("gateway.platforms.base:get_inbound_media_max_bytes")
+    resolve_channel_prompt = _hi.resolve("gateway.platforms.base:resolve_channel_prompt")
+    resolve_channel_skills = _hi.resolve("gateway.platforms.base:resolve_channel_skills")
+    MessageEvent = _hi.resolve("gateway.platforms.event:MessageEvent")
+    MessageType = _hi.resolve("gateway.platforms.event:MessageType")
+    ProcessingOutcome = _hi.resolve("gateway.platforms.event:ProcessingOutcome")
+    get_session_env = _hi.resolve("gateway.session_context:get_session_env")
+    hermes_version = _hi.resolve("hermes_cli:__version__")
+    get_hermes_home = _hi.resolve("hermes_constants:get_hermes_home")
+    slash_confirm = _hi.resolve("tools.slash_confirm")
+    resolve_gateway_approval = _hi.resolve("tools.approval:resolve_gateway_approval")
+    get_clarify_timeout = _hi.resolve("tools.clarify_gateway:get_clarify_timeout")
+    resolve_gateway_clarify = _hi.resolve("tools.clarify_gateway:resolve_gateway_clarify")
+    process_registry = _hi.resolve("tools.process_registry:process_registry")
+    get_durable_delegation = _hi.resolve("agent.subagents.background:get_durable_delegation")
+    interrupt_for_session = _hi.resolve("agent.subagents.background:interrupt_for_session")
+    list_async_delegations = _hi.resolve("agent.subagents.background:list_async_delegations")
+    _get_provider = _hi.resolve("speech.transcription.transcriber:_get_provider")
+    _load_stt_config = _hi.resolve("speech.transcription.transcriber:_load_stt_config")
+    is_stt_enabled = _hi.resolve("speech.transcription.transcriber:is_stt_enabled")
 
 from bothy_hermes_adapter import __version__, cards, computer, hermes_config
 from bothy_hermes_adapter.config import (
@@ -183,17 +206,10 @@ _INTERIM: Final = "interim text is shown as the run's progress"
 _READY_POLL_S: Final = 0.1
 # Hermes internals the adapter uses beyond the stubbed functions (09 17.1, 17.3): attributes and
 # methods of the gateway runner, the accepted flag of an event and the skill loader. A missing
-# one is named at connect and reported as ``runtime_version_untested`` (AUD-PKG-Q20/4).
-_RUNNER_INTERNALS: Final = (
-    "_startup_restore_in_progress",
-    "_session_key_for_source",
-    "_is_session_running",
-    "_enrich_message_with_transcription",
-)
-_MODULE_INTERNALS: Final = (
-    ("agent.skill_commands", "_load_skill_payload"),
-    ("agent.skill_commands", "_build_skill_message"),
-)
+# one is named at connect and reported as ``runtime_version_untested`` (AUD-PKG-Q20/4). Declared
+# in hermes_internals with every other Hermes symbol.
+_RUNNER_INTERNALS: Final = _hi.CONNECT_RUNNER_ATTRS
+_MODULE_INTERNALS: Final = _hi.CONNECT_MODULE_NAMES
 FATAL_LOOP_FAILED: Final = "bothy_adapter_loop_failed"
 """Hermes' fatal error code of a platform whose SDK loop failed (retryable, 09 17.3)."""
 # Bytes of an approval card that are not the command: Hermes' header, fences, reason label,
@@ -214,15 +230,12 @@ def _stored_session(session_id: str, *, title_only: bool) -> tuple[bool, str | N
     Raises:
         Exception: The store cannot be read (the caller decides what that means).
     """
-    try:
-        from persistence_assembly import (  # noqa: PLC0415 - only for a bind or a title
-            open_persistence,
-            profile_scope,
-        )
-    except ImportError:
-        from hermes_state import SessionDB  # noqa: PLC0415 - Hermes before the storage interface
+    open_persistence = _hi.resolve_optional("persistence_assembly:open_persistence")
+    profile_scope = _hi.resolve_optional("persistence_assembly:profile_scope")
+    if open_persistence is None or profile_scope is None:
+        session_db = _hi.resolve("hermes_state:SessionDB")  # Hermes before the storage interface
 
-        with SessionDB() as db:
+        with session_db() as db:
             row = db.get_session(session_id)
         if row is None:
             return False, None
@@ -251,10 +264,8 @@ def _compression_tip(session_id: str) -> str | None:
         interface (the caller refuses then).
     """
     try:
-        from persistence_assembly import (  # noqa: PLC0415 - only for a computer call
-            open_persistence,
-            profile_scope,
-        )
+        open_persistence = _hi.resolve("persistence_assembly:open_persistence")
+        profile_scope = _hi.resolve("persistence_assembly:profile_scope")
 
         with open_persistence(profile_scope()) as store:
             tip = store.lineage.tip(session_id)
@@ -771,11 +782,9 @@ class ServerPlatform(BasePlatformAdapter):
         this platform: its admission registers the session's route before the turn touches it
         (docs/decisions.d/FEAT-hermes-channel-skills.md).
         """
-        from agent.skill_commands import (  # noqa: PLC0415 - Hermes' skill loader
-            _build_skill_message,
-            _load_skill_payload,
-        )
-        from agent.skill_utils import get_disabled_skill_names  # noqa: PLC0415
+        _build_skill_message = _hi.resolve("agent.skill_commands:_build_skill_message")
+        _load_skill_payload = _hi.resolve("agent.skill_commands:_load_skill_payload")
+        get_disabled_skill_names = _hi.resolve("agent.skill_utils:get_disabled_skill_names")
 
         names = resolve_channel_skills(self._extra(), str(turn.thread_id), str(turn.channel_id))
         # The load runs before Hermes sets the turn's session platform, so its loader cannot
@@ -960,8 +969,8 @@ class ServerPlatform(BasePlatformAdapter):
 
     def skill_commands(self) -> Mapping[str, str]:
         """Hermes' skill commands for this platform, without the skills it disables here."""
-        from agent.skill_commands import get_skill_commands  # noqa: PLC0415 - Hermes' skill scan
-        from agent.skill_utils import get_disabled_skill_names  # noqa: PLC0415
+        get_skill_commands = _hi.resolve("agent.skill_commands:get_skill_commands")
+        get_disabled_skill_names = _hi.resolve("agent.skill_utils:get_disabled_skill_names")
 
         disabled = get_disabled_skill_names(platform=self.platform_key)
         found: dict[str, str] = {}
@@ -973,12 +982,15 @@ class ServerPlatform(BasePlatformAdapter):
 
     def skill_text(self, name: str, text: str) -> str | None:
         """Hermes' own turn text for a skill command, as its gateway builds it for ``/<skill>``."""
-        # A module of Hermes, importable only inside Hermes.
-        from agent.skill_commands import build_skill_invocation_message  # noqa: PLC0415
+        # A function of Hermes, importable only inside Hermes.
+        build_skill_invocation_message = _hi.resolve(
+            "agent.skill_commands:build_skill_invocation_message"
+        )
 
         if name not in self.skill_commands():
             return None
-        return build_skill_invocation_message(f"/{name}", text)
+        message: str | None = build_skill_invocation_message(f"/{name}", text)
+        return message
 
     def current_session(self, thread_id: uuid.UUID) -> str | None:
         """The session ID Hermes last reported for the thread (hooks)."""
@@ -1721,11 +1733,7 @@ def hermes_internals_missing(runner_type: Any, adapter: Any) -> list[str]:
     if not isinstance(getattr(adapter, "_session_tasks", None), dict):
         missing.append("BasePlatformAdapter._session_tasks")
     for module, name in _MODULE_INTERNALS:
-        try:
-            found = hasattr(importlib.import_module(module), name)
-        except ImportError:
-            found = False
-        if not found:
+        if _hi.resolve_optional(f"{module}:{name}") is None:
             missing.append(f"{module}.{name}")
     if hermes_config.owner_scope_missing():  # never a silent files-only scope (D-HERMES-V1-8)
         missing.append("tui_gateway.launch_profile_policy.owner_secret_scope")

@@ -24,55 +24,75 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
-from agent.anthropic_credentials import anthropic_route_is_oauth
-from hermes_cli.auth import PROVIDER_REGISTRY
-from hermes_cli.config import (
-    load_config,
-    read_user_config_raw,
-    remove_env_value,
-    save_config,
-    save_env_value,
-)
-from hermes_cli.env_loader import load_hermes_dotenv
-from hermes_cli.runtime_provider import resolve_runtime_provider
-from hermes_cli.tools_config import _get_platform_tools
-from hermes_constants import (
-    get_hermes_home,
-    reset_hermes_home_override,
-    set_hermes_home_override,
-)
+from bothy_hermes_adapter import hermes_internals as _hi
 
-try:
+# Every Hermes symbol comes through hermes_internals (its fallbacks and warnings); the imports
+# below are for the type checker only (docs/decisions.d/HERMES-FAST-UPDATE.md).
+if TYPE_CHECKING:
+    from agent.anthropic_credentials import anthropic_route_is_oauth
+    from agent.hook_output_spill import get_spill_config
     from agent.secret_scope import (
         build_profile_secret_scope,
         current_secret_scope,
         reset_secret_scope,
         set_secret_scope,
     )
-except ImportError:  # a Hermes before profile-scoped secrets: nothing to bind
-    build_profile_secret_scope = None  # type: ignore[assignment]
-
-try:  # what Hermes binds per home: the launch profile keeps its env-only keys (D-HERMES-V1-7)
-    try:  # moved out of agent.secret_scope in v1.0.1 (D-HERMES-V1-8)
-        from hermes_cli.profile_env import is_process_home as _is_process_home
-    except ImportError:  # v1.0.0
-        from agent.secret_scope import (  # type: ignore[attr-defined,no-redef]
-            _is_process_home,
-        )
-    from tui_gateway.launch_profile_policy import owner_secret_scope
-
-    _owner_scope: Callable[[Path], dict[str, str]] | None = owner_secret_scope
-except ImportError:
-    _owner_scope = None
-
-try:
-    from agent.hook_output_spill import get_spill_config
-except ImportError:  # a Hermes before the module move of main 2a99d9c5d743 (compat/moves.py)
-    from tools.hook_output_spill import (  # type: ignore[import-not-found,no-redef]
-        get_spill_config,
+    from hermes_cli.auth import PROVIDER_REGISTRY
+    from hermes_cli.config import (
+        load_config,
+        read_user_config_raw,
+        remove_env_value,
+        save_config,
+        save_env_value,
     )
+    from hermes_cli.env_loader import load_hermes_dotenv
+    from hermes_cli.profile_env import is_process_home as _is_process_home
+    from hermes_cli.runtime_provider import resolve_runtime_provider
+    from hermes_cli.tools_config import _get_platform_tools
+    from hermes_constants import (
+        get_hermes_home,
+        reset_hermes_home_override,
+        set_hermes_home_override,
+    )
+
+    _owner_scope: Callable[[Path], dict[str, str]] | None
+else:
+    anthropic_route_is_oauth = _hi.resolve("agent.anthropic_credentials:anthropic_route_is_oauth")
+    PROVIDER_REGISTRY = _hi.resolve("hermes_cli.auth:PROVIDER_REGISTRY")
+    load_config = _hi.resolve("hermes_cli.config:load_config")
+    read_user_config_raw = _hi.resolve("hermes_cli.config:read_user_config_raw")
+    remove_env_value = _hi.resolve("hermes_cli.config:remove_env_value")
+    save_config = _hi.resolve("hermes_cli.config:save_config")
+    save_env_value = _hi.resolve("hermes_cli.config:save_env_value")
+    load_hermes_dotenv = _hi.resolve("hermes_cli.env_loader:load_hermes_dotenv")
+    resolve_runtime_provider = _hi.resolve("hermes_cli.runtime_provider:resolve_runtime_provider")
+    _get_platform_tools = _hi.resolve("hermes_cli.tools_config:_get_platform_tools")
+    get_hermes_home = _hi.resolve("hermes_constants:get_hermes_home")
+    reset_hermes_home_override = _hi.resolve("hermes_constants:reset_hermes_home_override")
+    set_hermes_home_override = _hi.resolve("hermes_constants:set_hermes_home_override")
+
+    # A Hermes before profile-scoped secrets has none of the four: nothing to bind. The four
+    # come from one module, so they are present or absent together.
+    build_profile_secret_scope = _hi.resolve_optional(
+        "agent.secret_scope:build_profile_secret_scope"
+    )
+    if build_profile_secret_scope is not None:
+        current_secret_scope = _hi.resolve("agent.secret_scope:current_secret_scope")
+        reset_secret_scope = _hi.resolve("agent.secret_scope:reset_secret_scope")
+        set_secret_scope = _hi.resolve("agent.secret_scope:set_secret_scope")
+
+    # What Hermes binds per home: the launch profile keeps its env-only keys (D-HERMES-V1-7);
+    # is_process_home moved out of agent.secret_scope in v1.0.1 (D-HERMES-V1-8). Both or none.
+    _is_process_home = _hi.resolve_optional("hermes_cli.profile_env:is_process_home")
+    _owner_scope = (
+        _hi.resolve_optional("tui_gateway.launch_profile_policy:owner_secret_scope")
+        if _is_process_home is not None
+        else None
+    )
+
+    get_spill_config = _hi.resolve("agent.hook_output_spill:get_spill_config")
 
 from bothy_hermes_adapter.runtime import ResolvedCredential
 

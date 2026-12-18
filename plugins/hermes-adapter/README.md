@@ -32,8 +32,10 @@ installation.
 | Path | Content |
 |---|---|
 | `src/bothy_hermes_adapter/entry.py` | the plugin entry (`make_register`); imports neither Hermes nor the SDK, so loading the plugin is fast and never races the gateway's own imports |
-| `src/bothy_hermes_adapter/platform.py` | the platform plugin (`ServerPlatform`); one of the two modules that import Hermes, imported when Hermes builds the adapter |
-| `src/bothy_hermes_adapter/hermes_config.py` | Hermes' own YAML reader and writer, the credential resolution, the enabled toolsets; the other module that imports Hermes |
+| `src/bothy_hermes_adapter/platform.py` | the platform plugin (`ServerPlatform`); one of the two modules that use Hermes, imported when Hermes builds the adapter |
+| `src/bothy_hermes_adapter/hermes_config.py` | Hermes' own YAML reader and writer, the credential resolution, the enabled toolsets; the other module that uses Hermes |
+| `src/bothy_hermes_adapter/hermes_internals.py` | every Hermes symbol the two use, with the older names of moved symbols, the missing ones and the tested Hermes releases; the two take Hermes only from here (D-HERMES-FAST-UPDATE-2) |
+| `tools/` | the Hermes update commands: `hermes-compat` (check against a Hermes checkout), `install-profile`, `rollback-profile`, `check-profile` ([runbook](../../docs/operations/hermes-update.md)) |
 | `src/bothy_hermes_adapter/runtime.py` | the protocol between the logic and Hermes (`Runtime`) |
 | `src/bothy_hermes_adapter/handler.py` | the runtime side of the SDK loop: start, turn, end, follow-ups, interactions |
 | `src/bothy_hermes_adapter/actual_mode.py`, `tool_class.py` | the actual billing mode (17.8) and the tool class (17.11) |
@@ -554,6 +556,13 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
   aborted upload, a refused attachment, the capabilities, transcripts and their submission,
   attachments of every kind passed to Hermes after the start, and the note for a pending or
   blocked scan, a refused download, a file over Hermes' limit and one Hermes refuses to cache.
+- The Hermes update commands: `tests/unit/test_hermes_internals.py` (fallbacks, warnings, the
+  missing symbols, the public flag, and that no module imports Hermes at run time),
+  `tests/unit/test_hermes_compat.py` (a fake checkout without internals, usage errors),
+  `tests/fake_hermes/test_hermes_compat.py` (`passt` against the pin, its checkout read-only) and
+  `tests/unit/test_profile_ops.py` (switch, doctor, rollback and log check on throwaway profiles).
+  Not proven: the switch on a real profile and a turn through a restarted production gateway
+  (no command sends a message, D-HERMES-FAST-UPDATE-7).
 - The recording of M2-32 has no scenario for files and voice: Hermes' calls are proven by the
   Fake-Hermes tests against the same pin (D-HERMES-MEDIA-5).
 - Not proven: the newest Hermes release (`pytest --hermes-version=latest` is a manual switch with
@@ -565,6 +574,12 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
   credential resolutions than the tested ones, the effect of the markers on a real model.
 
 ## The pin and its update
+
+Before a production Hermes moves to a new release, `tools/hermes-compat` checks the adapter
+against that release's checkout in seconds, and `install-profile`, `rollback-profile` and
+`check-profile` switch and check one profile; the flow and the commands are in
+[docs/operations/hermes-update.md](../../docs/operations/hermes-update.md). A moved Hermes symbol
+gets its older name as a fallback in `src/bothy_hermes_adapter/hermes_internals.py`.
 
 The pinned version is in `tests/hermes_pin.toml`. After a new pin: record again
 (`make -C plugins/hermes-adapter record`), review the diff in `tests/fixtures/recording/`,
