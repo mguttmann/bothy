@@ -5,7 +5,7 @@ Run by ``ops/hermes-compat`` in the adapter's own development environment (``uv 
 the symbol check passed. It runs the unit tests and the Fake-Hermes scenarios
 (``tests/unit``, ``tests/fake_hermes``) with ``--hermes-canary`` and ``--hermes-python``: the
 scenarios install the checkout's HEAD commit from its own lock with that interpreter into a
-throwaway directory and drive real Hermes gateways with the adapter against a fake Bothy
+throwaway directory and drive real Hermes gateways with the adapter against a fake
 server and a fake model. It adds a ``suite`` part to the report of ``--out`` and sets
 ``result`` to ``broken`` when a test fails (rulings: D-HERMES-FAST-UPDATE-9).
 
