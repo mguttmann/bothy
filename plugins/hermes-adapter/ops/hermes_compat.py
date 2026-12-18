@@ -229,6 +229,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="hermes-compat")
     parser.add_argument("--canary", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    # Set by ops/hermes-compat when the test suite follows: until it ends, the report says
+    # error, so a suite that never starts or crashes cannot leave a passing report behind.
+    parser.add_argument("--suite-follows", action="store_true")
     try:
         args = parser.parse_args(argv)
     except SystemExit:
@@ -252,8 +255,12 @@ def main(argv: list[str] | None = None) -> int:
         report.update(
             {"result": "error", "error": "".join(traceback.format_exception_only(exc)).strip()}
         )
+    written = report
+    if code == EXIT_OK and args.suite_follows:
+        pending = f"the test suite did not run through, see {args.out}.suite.log"
+        written = {**report, "result": "error", "error": pending, "symbol_check": RESULT_OK}
     try:
-        _write(args.out, report)
+        _write(args.out, written)
     except OSError as exc:
         print(f"hermes-compat: cannot write {args.out}: {exc}", file=sys.stderr)
         return EXIT_ERROR

@@ -45,6 +45,7 @@ __all__ = [
     "TESTED_HERMES_VERSIONS",
     "HermesInternalMissingError",
     "Internal",
+    "base_method",
     "connect_missing",
     "fallbacks_used",
     "gateway_accepted",
@@ -199,6 +200,14 @@ INTERNALS: Final[tuple[Internal, ...]] = (
     _i("gateway.run:GatewayRunner._enrich_message_with_transcription"),
     _i("gateway.platforms.event:MessageEvent._gateway_accepted"),
     _i("gateway.platforms.base:BasePlatformAdapter._session_tasks", instance=True),
+    # Methods of Hermes' platform base class the platform calls on itself (`base_method`);
+    # _mark_connected and _mark_disconnected are in Hermes' platform adapter guide.
+    _i("gateway.platforms.base:BasePlatformAdapter._event_session_key"),
+    _i("gateway.platforms.base:BasePlatformAdapter._set_fatal_error"),
+    _i("gateway.platforms.base:BasePlatformAdapter._notify_fatal_error"),
+    _i("gateway.platforms.base:BasePlatformAdapter._exec_approval_cmd_budget"),
+    _i("gateway.platforms.base:BasePlatformAdapter._mark_connected"),
+    _i("gateway.platforms.base:BasePlatformAdapter._mark_disconnected"),
 )
 """Every Hermes symbol the adapter uses; a static test holds the type-only imports to it."""
 
@@ -415,6 +424,17 @@ def session_tasks(adapter: Any) -> dict[Any, Any]:
     if not isinstance(tasks, dict):
         raise HermesInternalMissingError("BasePlatformAdapter._session_tasks")
     return tasks
+
+
+def base_method(obj: Any, name: str) -> Any:
+    """The method ``name`` of Hermes' platform base class, bound to ``obj``.
+
+    ``obj`` is the platform adapter, or ``super()`` inside one of its overrides.
+
+    Raises:
+        HermesInternalMissingError: This Hermes' base class lacks it.
+    """
+    return _attr(obj, "BasePlatformAdapter", name)
 
 
 def gateway_accepted(event: Any) -> bool:

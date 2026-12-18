@@ -60,7 +60,9 @@ Two steps, both read-only against the checkout:
 1. **Symbol check.** In `<interpreter>` with the checkout first on its path: every Hermes symbol
    the adapter declares (`hermes_internals.INTERNALS`) resolves, every stubbed signature
    matches, the adapter's platform module imports. No byte code, a throwaway `HOME` and
-   `HERMES_HOME`, no gateway; a few seconds.
+   `HERMES_HOME`, no gateway; a few seconds. Until the suite has written its verdict the report
+   says `error`, so a suite that cannot start (no `uv`, no lock sync, a crash) leaves `error`
+   and exit 2, never a passing report.
 2. **Test suite**, only after a passed symbol check: the adapter's unit tests and Fake-Hermes
    scenarios (`tests/unit`, `tests/fake_hermes`) in the adapter's development environment
    (`uv` on the `PATH`). The scenarios fetch the canary's HEAD commit from the checkout, install
@@ -82,7 +84,8 @@ The JSON report:
 | `hermes_canary`, `hermes_commit`, `hermes_version` | the checked Hermes |
 | `tested_versions`, `version_tested` | the releases the adapter was tested against, and whether the canary is one |
 | `fallbacks_used` | symbols found only under an older name |
-| `suite` | `ran`, `paths`, `exit_code`, `tests`, `skipped`, `failed` (test ids), `duration_s`, `log`; absent with `--no-suite` or a failed symbol check |
+| `symbol_check` | `passt` when the symbol check passed and the suite followed |
+| `suite` | `ran`, `paths`, `exit_code`, `tests`, `skipped`, `failed` (test ids), `duration_s`, `log`; `{ran: false, error, log}` when it could not start; absent with `--no-suite`, inside the suite (`HERMES_COMPAT_IN_SUITE`) or after a failed symbol check |
 | `error` | the reason of an `error` |
 
 ### install-profile

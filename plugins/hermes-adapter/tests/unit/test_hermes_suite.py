@@ -73,7 +73,9 @@ def test_the_suite_sets_the_verdict_of_the_report(
 ) -> None:
     module = _load()
     out = tmp_path / "bothy.json"
-    out.write_text(json.dumps({"result": "passt", "broken": []}), encoding="utf-8")
+    pending = {"result": "error", "error": "pending", "symbol_check": "passt", "broken": []}
+    out.write_text(json.dumps(pending), encoding="utf-8")
+    monkeypatch.setattr(module, "_dirty", lambda canary: False)
     monkeypatch.setattr(module, "run_suite", lambda canary, python, log: {**suite, "log": str(log)})
     assert module.main(["--canary", str(tmp_path), "--python", "py", "--out", str(out)]) == code
     report = json.loads(out.read_text(encoding="utf-8"))

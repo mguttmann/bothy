@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -116,3 +117,53 @@ def test_additive_signature_changes_do_not_break() -> None:
     assert not compat.additive(stub, real(["self", "x", "text"], ["_a"], ["x"]))  # moved
     assert not compat.additive(stub, real(["self", "text"], [], []))  # removed
     assert not compat.additive(stub, {**real(["self", "text"], ["_a"], []), "async": True})
+
+
+def test_a_passing_symbol_check_reports_error_until_the_suite_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    compat = _load()
+    monkeypatch.setattr(compat, "check", lambda canary: {"result": "passt", "stub_drift": []})
+    monkeypatch.setattr(sys, "path", list(sys.path))  # main puts the canary first
+    canary = _canary(tmp_path)
+    out = tmp_path / "bothy.json"
+    assert compat.main(["--canary", str(canary), "--out", str(out), "--suite-follows"]) == 0
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["result"] == "error"
+    assert report["symbol_check"] == "passt"
+    assert "test suite did not run through" in report["error"]
+
+
+def test_a_suite_that_cannot_start_leaves_an_error_and_exit_2(tmp_path: Path) -> None:
+    # The command with a symbol check that passes (a stub) and no uv on PATH.
+    ops = tmp_path / "plugins" / "hermes-adapter" / "ops"
+    ops.mkdir(parents=True)
+    shutil.copy2(COMMAND, ops / "hermes-compat")
+    (ops / "hermes_compat.py").write_text(
+        "import json, sys\n"
+        "out = sys.argv[sys.argv.index('--out') + 1]\n"
+        "assert '--suite-follows' in sys.argv\n"
+        "json.dump({'result': 'error', 'error': 'pending', 'symbol_check': 'passt'},"
+        " open(out, 'w'))\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "bothy.json"
+    result = subprocess.run(
+        [
+            str(ops / "hermes-compat"),
+            "--canary",
+            str(tmp_path),
+            "--python",
+            sys.executable,
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "needs uv" in result.stderr
+    assert json.loads(out.read_text(encoding="utf-8"))["result"] == "error"

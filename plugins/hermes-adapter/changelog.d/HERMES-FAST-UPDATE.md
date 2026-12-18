@@ -15,5 +15,5 @@
 - Every Hermes symbol the adapter uses is declared in one module, `hermes_internals`, with the
   older names of moved symbols as fallbacks; a symbol found only under an older name now logs a
   warning. The internals the adapter reads on Hermes' live objects (the gateway runner, the
-  platform adapter, an event) go through accessors of the same module, which name a missing
-  symbol. The adapter behaves as before (D-HERMES-FAST-UPDATE-2).
+  platform adapter, an event, the platform base class) go through accessors of the same module,
+  which name a missing symbol. The adapter behaves as before (D-HERMES-FAST-UPDATE-2).

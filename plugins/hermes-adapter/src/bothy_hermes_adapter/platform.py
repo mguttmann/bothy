@@ -558,12 +558,14 @@ class ServerPlatform(BasePlatformAdapter):
                 # Hermes reconnects a platform only after a fatal error it was told about; a
                 # loop that ended on a failure (discovery, keys, a defect) would otherwise
                 # leave the agent offline until the gateway restarts (09 17.3).
-                self._set_fatal_error(
+                _hi.base_method(self, "_set_fatal_error")(
                     FATAL_LOOP_FAILED, f"adapter loop failed: {type(exc).__name__}", retryable=True
                 )
                 # Not awaited here: Hermes' handler calls `disconnect`, which awaits the task
                 # that runs this method; it reports once this task has left `_serve`.
-                self._fatal_task = asyncio.ensure_future(self._notify_fatal_error())
+                self._fatal_task = asyncio.ensure_future(
+                    _hi.base_method(self, "_notify_fatal_error")()
+                )
         finally:
             if watch is not None:
                 watch.cancel()
@@ -656,7 +658,7 @@ class ServerPlatform(BasePlatformAdapter):
             return TurnOutcome.FAILED
         future: asyncio.Future[TurnOutcome] = self._loop.create_future()
         self._turns[str(event.message_id)] = future
-        key = self._event_session_key(event)
+        key = _hi.base_method(self, "_event_session_key")(event)
         before = _hi.session_tasks(self).get(key)
         try:
             await self.handle_message(event)
@@ -785,7 +787,7 @@ class ServerPlatform(BasePlatformAdapter):
         # apply ``skills.platform_disabled`` of this platform itself: the adapter does.
         disabled = get_disabled_skill_names(platform=self.platform_key) if names else set()
         parts: list[str] = []
-        task = self._event_session_key(event)
+        task = _hi.base_method(self, "_event_session_key")(event)
         for name in names or ():
             if name in disabled:
                 _LOG.warning("bound skill disabled on this platform: %s", name)
@@ -866,7 +868,7 @@ class ServerPlatform(BasePlatformAdapter):
         (measured after ``/resume``, 09 17.4). The wait lasts at most
         ``hermes_adapter.turn_check_interval`` and then goes on with a warning.
         """
-        task = _hi.session_tasks(self).get(self._event_session_key(event))
+        task = _hi.session_tasks(self).get(_hi.base_method(self, "_event_session_key")(event))
         if task is not None and not task.done() and task is not asyncio.current_task():
             interval = self.settings.turn_check_interval if self.settings else 30.0
             done, _ = await asyncio.wait({task}, timeout=interval)
@@ -1083,7 +1085,7 @@ class ServerPlatform(BasePlatformAdapter):
         if source is None:
             return None
         event = MessageEvent(text="", message_type=MessageType.TEXT, source=source)
-        return str(self._event_session_key(event))
+        return str(_hi.base_method(self, "_event_session_key")(event))
 
     async def session_free(self, thread_id: uuid.UUID) -> None:
         """Wait until no processing of Hermes runs on the thread's session (17.6).
@@ -1514,7 +1516,9 @@ class ServerPlatform(BasePlatformAdapter):
         limit = self.settings.max_message_bytes if self.settings else DEFAULT_MAX_MESSAGE_BYTES
         room = limit - len(description.encode("utf-8")) - _EA_CARD_RESERVE
         # Never below Hermes' own budget: a small message limit keeps Hermes' preview as before.
-        return max(super()._exec_approval_cmd_budget(description, smart_denied), room // 4)
+        budget = _hi.base_method(super(), "_exec_approval_cmd_budget")
+        hermes: int = budget(description, smart_denied)
+        return max(hermes, room // 4)
 
     async def _send_exec_approval_prompt(self, prompt: ExecApprovalPrompt) -> SendResult:
         """An approval as the card of 09 11.5 (``appr:<id>:<choice>``)."""

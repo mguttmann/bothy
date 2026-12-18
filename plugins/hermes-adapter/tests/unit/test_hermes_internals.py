@@ -214,6 +214,11 @@ def test_the_accessors_behave_as_the_former_access_and_name_a_missing_symbol() -
     assert hi.session_running(runner, "a") is True
     assert hi.session_running(runner, "b") is False
     assert asyncio.run(hi.transcribe(runner, ["a.ogg"])) == ("", ["heard a.ogg"])
+    with pytest.raises(
+        hi.HermesInternalMissingError, match=r"BasePlatformAdapter\._set_fatal_error"
+    ):
+        hi.base_method(bare, "_set_fatal_error")
+    assert hi.base_method(runner, "_is_session_running")("key-a") is True
     tasks: dict[str, object] = {}
     assert hi.session_tasks(types.SimpleNamespace(_session_tasks=tasks)) is tasks
 

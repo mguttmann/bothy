@@ -45,6 +45,26 @@ def failed_tests(junit: Path) -> tuple[int, int, list[str]]:
     return total, skipped, failed
 
 
+def _dirty(canary: Path) -> bool:
+    done = subprocess.run(  # nosec B603 B607 - fixed argument list, git from PATH
+        [
+            "git",
+            "--no-optional-locks",
+            "-C",
+            str(canary),
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise OSError(f"{canary}: git status failed: {done.stderr.strip()}")
+    return bool(done.stdout.strip())
+
+
 def run_suite(canary: Path, python: str, log: Path) -> dict[str, Any]:
     """Run the suite against ``canary`` and return the ``suite`` part of the report."""
     with tempfile.TemporaryDirectory(prefix="hermes-suite-") as scratch:
@@ -97,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
     report = json.loads(args.out.read_text(encoding="utf-8"))
     log = args.out.with_name(args.out.name + ".suite.log")
     try:
+        if _dirty(args.canary.resolve()):
+            raise OSError(f"{args.canary} has local changes: the suite installs its HEAD commit")
         suite = run_suite(args.canary.resolve(), args.python, log)
     except (OSError, subprocess.SubprocessError, ET.ParseError) as exc:
         suite = {"ran": False, "error": f"{type(exc).__name__}: {exc}", "log": str(log)}
@@ -112,8 +134,11 @@ def main(argv: list[str] | None = None) -> int:
         code = EXIT_ERROR
     elif suite["failed"]:
         report["result"] = "broken"
+        report.pop("error", None)
         code = EXIT_BROKEN
     else:
+        report["result"] = "passt"
+        report.pop("error", None)
         code = EXIT_OK
     tmp = args.out.with_name(args.out.name + ".tmp")
     tmp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")

@@ -15,3 +15,15 @@ the Hermes adapter reads and takes them along.
 - With `agent.secret_scope` present only in part, `hermes_config` now raises `ImportError` for the
   missing function at import, where before the whole scope was optional; no Hermes release ships
   such a partial module.
+- Without `bothy-deploy.json` (only the README installer ran, never `install-profile`) a
+  checkout moved to another commit still gets "already at"; a later rollback then honestly says
+  there is no `packages.json.previous`.
+- `check-profile` compares log times to the second: lines of the old gateway in the same second
+  as the new start line count for the new start.
+- An environment error during the suite's provisioning (no network) shows as failed tests, so
+  `hermes-compat` says `broken` rather than `error`.
+- `_lookup_instance` matches `self.<attr>` as a substring, so `self._session_tasks_lock` would
+  count for `_session_tasks`.
+- The suite installs the canary with the pin's extras (`anthropic`), not the production ones.
+- `canary_pin` has no unit test of its own (the refusal of local changes, the commit).
+- On the suite's timeout only pytest ends; gateways it started may stay.
