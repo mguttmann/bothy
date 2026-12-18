@@ -221,7 +221,7 @@ def _write(out: Path, report: dict[str, Any]) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f".{out.name}.tmp")
     tmp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.replace(out)
+    tmp.replace(out)  # NOSONAR - the operator's own --out (D-HERMES-FAST-UPDATE-10)
 
 
 def main(argv: list[str] | None = None) -> int:

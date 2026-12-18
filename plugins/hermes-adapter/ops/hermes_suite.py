@@ -85,7 +85,8 @@ def run_suite(canary: Path, python: str, log: Path) -> dict[str, Any]:
         ]
         started = time.monotonic()
         with log.open("w", encoding="utf-8") as handle:
-            done = subprocess.run(  # nosec B603 - fixed argument list
+            # The operator's own canary and interpreter (D-HERMES-FAST-UPDATE-10).
+            done = subprocess.run(  # nosec B603 - fixed argument list  # NOSONAR
                 command,
                 cwd=COMPONENT,
                 # The caller's PYTEST_ADDOPTS could select or skip tests (--collect-only).

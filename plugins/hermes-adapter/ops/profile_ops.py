@@ -156,7 +156,8 @@ def doctor(python: str, home: Path, packages: dict[str, Any]) -> list[str]:
     }
     with tempfile.TemporaryDirectory() as cwd:
         try:
-            out = subprocess.run(  # nosec B603 B607 - the doctor of the given interpreter, no shell
+            # PYTHONPATH from the profile's own packages.json (D-HERMES-FAST-UPDATE-10).
+            out = subprocess.run(  # nosec B603 B607 - the doctor, no shell  # NOSONAR
                 [python, "-m", "bothy_hermes_adapter", "check", "--profile-home", str(home)],
                 capture_output=True,
                 text=True,
