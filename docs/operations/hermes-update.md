@@ -1,7 +1,7 @@
 # Hermes update with the Hermes adapter
 
 How a Hermes Agent version update of an installation with the Hermes adapter
-(`plugins/hermes-adapter`) runs in about 30 minutes. Two sides work together: the **Hermes
+(`plugins/hermes-adapter`) runs on the owner's call, with the goal of about 30 minutes. Two sides work together: the **Hermes
 side** (whoever updates the Hermes installation and restarts its gateways, with its own
 runbook) and the **adapter side** (whoever maintains the adapter in this repository). Nothing
 runs on a schedule: the update starts when the owner calls it, and nothing else changes on
@@ -13,22 +13,24 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
 1. **Canary (Hermes side).** Check out the new Hermes release into a directory of its own (the
    canary) and create its environment the way the installation does. Hand over the canary path
    and the path of its Python.
-2. **Compatibility check (adapter side, a few seconds).** In a clean checkout of the adapter
-   commit that production runs or will run:
+2. **Compatibility check (adapter side; the test suite takes most of its time).** In a clean
+   checkout of the adapter commit that production runs or will run:
 
    ```sh
    plugins/hermes-adapter/ops/hermes-compat --canary <canary> --python <canary python> \
      --out <handoff dir>/bothy.json
    ```
 
-   Hand over `bothy.json` (adapter path, adapter commit, result).
+   Hand over `bothy.json` (adapter path, adapter commit, result). The canary must be a clean git
+   checkout: the test suite installs its HEAD commit.
 3. **Green (`"result": "passt"`, exit 0).** The Hermes side switches to the new release, and for
    each profile with the adapter: restart the gateway, then run `check-profile` (below). If the
    adapter commit changes in the same step, run `install-profile` before the restart. A failed
    `check-profile`: `rollback-profile`, restart, `check-profile` again, and the Hermes side
    decides whether Hermes goes back too.
 4. **Red (exit 1).** The report lists each broken Hermes symbol with module, name, reason and
-   whether Hermes publishes it (`public`). The adapter side fixes the adapter in
+   whether Hermes publishes it (`public`), or the failed tests of the suite (`suite.failed`,
+   with the log next to the report). The adapter side fixes the adapter in
    `plugins/hermes-adapter/src/bothy_hermes_adapter/hermes_internals.py` (usually a fallback
    name for a moved symbol) and its stubs, runs the compat check again until it passes, and
    lands the fix as a pull request that only touches the adapter: its CI runs the fast lane
@@ -51,12 +53,25 @@ restarts a gateway. The profile home is `$BOTHY_HERMES_PROFILES/<profile>`, by d
 
 ### hermes-compat
 
-`hermes-compat --canary <hermes checkout> --python <interpreter> --out <file>`
+`hermes-compat --canary <hermes checkout> --python <interpreter> --out <file> [--no-suite]`
 
-Checks, in `<interpreter>` with the checkout first on its path, that every Hermes symbol the
-adapter declares resolves, that every stubbed signature matches, and that the adapter's
-platform module imports. Read-only against the checkout (no byte code, a throwaway `HOME` and
-`HERMES_HOME`, no gateway). The JSON report:
+Two steps, both read-only against the checkout:
+
+1. **Symbol check.** In `<interpreter>` with the checkout first on its path: every Hermes symbol
+   the adapter declares (`hermes_internals.INTERNALS`) resolves, every stubbed signature
+   matches, the adapter's platform module imports. No byte code, a throwaway `HOME` and
+   `HERMES_HOME`, no gateway; a few seconds.
+2. **Test suite**, only after a passed symbol check: the adapter's unit tests and Fake-Hermes
+   scenarios (`tests/unit`, `tests/fake_hermes`) in the adapter's development environment
+   (`uv` on the `PATH`). The scenarios fetch the canary's HEAD commit from the checkout, install
+   it from the canary's own lock with `<interpreter>` into a throwaway directory (the canary's
+   own environment stays untouched, since the scenarios add the adapter to the environment
+   they run), and drive real gateways of that Hermes with the adapter against a fake Bothy
+   server and a fake model: text turns, voice, commands, approvals, sessions, the secret scope
+   and the error paths. The log is `<file>.suite.log`. `--no-suite` skips this step; it is for
+   the adapter's own tests of the command, never for an update decision.
+
+The JSON report:
 
 | Key | Content |
 |---|---|
@@ -67,6 +82,7 @@ platform module imports. Read-only against the checkout (no byte code, a throwaw
 | `hermes_canary`, `hermes_commit`, `hermes_version` | the checked Hermes |
 | `tested_versions`, `version_tested` | the releases the adapter was tested against, and whether the canary is one |
 | `fallbacks_used` | symbols found only under an older name |
+| `suite` | `ran`, `paths`, `exit_code`, `tests`, `skipped`, `failed` (test ids), `duration_s`, `log`; absent with `--no-suite` or a failed symbol check |
 | `error` | the reason of an `error` |
 
 ### install-profile
@@ -100,6 +116,29 @@ then fails (the gateway was not restarted). It then fails on any line since that
 names missing Hermes internals, a failed connect, `runtime_version_untested`, `not connected`,
 or an error of the adapter or the SDK, on a platform state other than `connected` in
 `gateway_state.json`, and, with an interpreter, on a problem of the install doctor.
+
+### What the suite catches and what it cannot
+
+It catches a change of Hermes' behaviour on a path a test of the adapter drives: a turn that no
+longer ends, a reply, approval or clarify card that no longer arrives, a changed session or
+command flow, voice that no longer reaches the turn, a secret that no longer resolves in the
+profile scope, an error text that is no longer sent. Example: Hermes v1.0.7 sends the error
+notice of a failed turn only to a sender the gateway's own authorization admits
+(`sender_may_see_activity`); the scenario of a failed model request shows whether a Bothy
+event still gets its notice.
+
+It cannot catch:
+
+- a path no test drives (a Hermes feature the adapter never touches in a scenario);
+- the live configuration of a profile (its `config.yaml`, `.env`, allow lists, enabled
+  toolsets), which the scenarios replace with their own;
+- the real speech-to-text provider and the real model provider (the scenarios use the local
+  fallback and a fake model);
+- the network and the real Bothy server (a fake server; the end-to-end tests against a real
+  server are not part of it);
+- load, timing and long-running effects (memory, reconnects over hours).
+
+`check-profile` after the restart covers the live side only as far as the logs show it.
 
 ## What is not covered
 

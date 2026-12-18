@@ -559,14 +559,16 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
 - The Hermes update commands: `tests/unit/test_hermes_internals.py` (fallbacks, warnings, the
   missing symbols, the public flag, and that no module imports Hermes at run time),
   `tests/unit/test_hermes_compat.py` (a fake checkout without internals, usage errors),
+  `tests/unit/test_hermes_suite.py` (the suite step's verdict from the test results),
   `tests/fake_hermes/test_hermes_compat.py` (`passt` against the pin, its checkout read-only) and
   `tests/unit/test_profile_ops.py` (switch, doctor, rollback and log check on throwaway profiles).
   Not proven: the switch on a real profile and a turn through a restarted production gateway
   (no command sends a message, D-HERMES-FAST-UPDATE-7).
 - The recording of M2-32 has no scenario for files and voice: Hermes' calls are proven by the
   Fake-Hermes tests against the same pin (D-HERMES-MEDIA-5).
-- Not proven: the newest Hermes release (`pytest --hermes-version=latest` is a manual switch with
-  an unpinned download, never part of `make check`; it takes the highest version tag and ranks
+- Not proven: the newest Hermes release (`pytest --hermes-version=latest`, or
+  `--hermes-canary <checkout> --hermes-python <interpreter>` for a local checkout's HEAD, is a
+  manual switch with an unpinned download, never part of `make check`; it takes the highest version tag and ranks
   every version tag above the date tags Hermes used before `v0.22`), the adapter against the real
   server, a send of a turn into another channel or thread (Hermes `v0.22` has no agent tool for
   it; the routing is the same as a report's), Hermes releases older than the pin (the adapter
@@ -576,7 +578,7 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
 ## The pin and its update
 
 Before a production Hermes moves to a new release, `ops/hermes-compat` checks the adapter
-against that release's checkout in seconds, and `install-profile`, `rollback-profile` and
+against that release's checkout (the symbols, then this suite with `--hermes-canary`), and `install-profile`, `rollback-profile` and
 `check-profile` switch and check one profile; the flow and the commands are in
 [docs/operations/hermes-update.md](../../docs/operations/hermes-update.md). A moved Hermes symbol
 gets its older name as a fallback in `src/bothy_hermes_adapter/hermes_internals.py`.
