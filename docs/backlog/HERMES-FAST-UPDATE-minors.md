@@ -34,3 +34,10 @@ the Hermes adapter reads and takes them along.
   its verdict (the result is `error` then).
 - D-HERMES-FAST-UPDATE-9 does not list `test_a_suite_that_cannot_start_leaves_an_error_and_exit_2`
   among its tests.
+- Neither `additive` nor the relaxed stub contract treats an added parameter of a method the
+  adapter overrides (`send`, `edit_message`, `connect`, `send_typing`, no `**kwargs`) as a break,
+  although Hermes passing the new argument would raise `TypeError`; only a scenario that makes
+  that call catches it.
+- With `--hermes-version=latest` no symbol check runs before the suite, so the relaxed stub
+  contract does not judge defaults there; its comment and D-HERMES-FAST-UPDATE-9 say the symbol
+  check does.
