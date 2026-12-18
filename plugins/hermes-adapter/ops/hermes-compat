@@ -44,6 +44,8 @@ mkdir "$scratch/hermes" || exit 2
 env -i PATH=/usr/bin:/bin HOME="$scratch" HERMES_HOME="$scratch/hermes" TMPDIR="$scratch" \
   LANG=C.UTF-8 "$python" -I -B "$here/hermes_compat.py" --canary "$canary" --out "$out"
 code=$?
+# Inside the suite (a test of this command) the suite never starts again.
+[ -z "${HERMES_COMPAT_IN_SUITE:-}" ] || suite=0
 [ "$code" -eq 0 ] && [ "$suite" -eq 1 ] || exit "$code"
 
 uv=$(command -v uv) || { echo "hermes-compat: the test suite needs uv on PATH" >&2; exit 2; }

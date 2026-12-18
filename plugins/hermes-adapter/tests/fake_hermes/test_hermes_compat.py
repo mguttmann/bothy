@@ -12,12 +12,15 @@ from __future__ import annotations
 import json
 import subprocess
 
+import pytest
 from fake_hermes_kit import COMPONENT, HermesWorld
 
 from bothy_hermes_adapter.hermes_internals import TESTED_HERMES_VERSIONS
 
 
-def test_compat_check_passes_against_the_pin(world: HermesWorld) -> None:
+def test_compat_check_passes_against_the_pin(
+    world: HermesWorld, pytestconfig: pytest.Config
+) -> None:
     out = world.root / "handoff" / "bothy.json"
     result = subprocess.run(
         [
@@ -28,6 +31,7 @@ def test_compat_check_passes_against_the_pin(world: HermesWorld) -> None:
             str(world.python),
             "--out",
             str(out),
+            "--no-suite",  # this test runs inside that suite
         ],
         capture_output=True,
         text=True,
@@ -38,6 +42,10 @@ def test_compat_check_passes_against_the_pin(world: HermesWorld) -> None:
     report = json.loads(out.read_text(encoding="utf-8"))
     assert report["result"] == "passt", report
     assert report["broken"] == []
-    assert report["stub_drift"] == []
-    assert report["fallbacks_used"] == {}
+    pinned = pytestconfig.getoption("--hermes-version") == "pin" and not pytestconfig.getoption(
+        "--hermes-canary"
+    )
+    if pinned:  # a newer Hermes may add keywords (stub drift) or rename (fallbacks)
+        assert report["stub_drift"] == []
+        assert report["fallbacks_used"] == {}
     assert report["tested_versions"] == list(TESTED_HERMES_VERSIONS)

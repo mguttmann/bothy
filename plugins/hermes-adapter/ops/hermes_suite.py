@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess  # nosec B404 - argument lists, never a shell
 import sys
 import tempfile
@@ -67,6 +68,7 @@ def run_suite(canary: Path, python: str, log: Path) -> dict[str, Any]:
             done = subprocess.run(  # nosec B603 - fixed argument list
                 command,
                 cwd=COMPONENT,
+                env={**os.environ, "HERMES_COMPAT_IN_SUITE": "1"},
                 stdout=handle,
                 stderr=subprocess.STDOUT,
                 timeout=SUITE_TIMEOUT_S,
