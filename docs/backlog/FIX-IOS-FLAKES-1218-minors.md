@@ -1,0 +1,15 @@
+# Open minors of FIX-IOS-FLAKES-1218
+
+Minors without a fix from the red team of the intermittent iOS integration fixes; the next run
+in the post list or the integration test support reads and takes them along.
+
+- `apps/client/lib/forum/post_list_column.dart`: when the height crosses the least height of
+  320, the LayoutBuilder swaps the tree, the list is built again and starts at the controller's
+  initial offset (a scrolled list goes back to the top, for example when a small phone turns to
+  landscape, if the channel page falls below 320 there; not checked).
+- The least height of 320 is a fixed value, the head is not measured; a head taller than 320 at
+  a large text scale would overflow again (hypothetical, the text scaling tests are green).
+- The fix of the missed tap on Connect (FIF/1) is proven by a widget test; a CI run that hit the
+  race with the fix in place has not been observed yet. Which page's Material covered Connect is
+  not known.
+- `docs/decisions.d/FIX-IOS-FLAKES-1218.md` line 10 is wrapped unevenly.
