@@ -153,6 +153,9 @@ class _PostListViewState extends State<PostListView> {
   /// How close to the end (in logical pixels) the next page starts to load.
   static const double _nearEnd = 400;
 
+  /// The least height of the column: the head with room for a few posts below it.
+  static const double _leastHeight = 320;
+
   // Opening a post builds the column again (another route); it starts where it was left.
   late final ScrollController _scroll = ScrollController(
     initialScrollOffset: widget.initialOffset,
@@ -208,7 +211,7 @@ class _PostListViewState extends State<PostListView> {
         onOpen: () => w.onOpenPost(item.thread.id),
       ),
     );
-    return Column(
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PostListHeader(
@@ -318,6 +321,15 @@ class _PostListViewState extends State<PostListView> {
           ),
         ),
       ],
+    );
+    // A height below the head (a phone page under a closing keyboard) scrolls the whole
+    // column at its least height instead of overflowing.
+    return LayoutBuilder(
+      builder: (context, box) => box.maxHeight >= _leastHeight
+          ? column
+          : SingleChildScrollView(
+              child: SizedBox(height: _leastHeight, child: column),
+            ),
     );
   }
 }
