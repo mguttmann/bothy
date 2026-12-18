@@ -293,6 +293,7 @@ def test_check_passes_a_connected_clean_start(world: dict[str, Path]) -> None:
         f"2026-12-18 10:00:03,000 ERROR gateway.run: {KEY} connect failed: refused",
         "2026-12-18 10:00:03,000 WARNING bothy_hermes_adapter: not connected",
         "2026-12-18 10:00:03,000 ERROR bothy_hermes_adapter.platform: ValueError in turn",
+        "2026-12-18 10:00:03,000 ERROR bothy_hermes_adapter.mirror: turned off for this process",
     ],
 )
 def test_check_fails_on_a_bad_log_line(world: dict[str, Path], line: str) -> None:
@@ -322,6 +323,14 @@ def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
     failed = _check(world)
     assert failed.returncode == 1
     assert "since the start at 2026-12-18 10:05:00" in failed.stdout
+    # Two starts in the same second: the connect belongs to the first one.
+    same_second = [
+        f"2026-12-18 10:05:00,100 {START}",
+        f"2026-12-18 10:05:00,200 {CONNECTED}",
+        f"2026-12-18 10:05:00,900 {START}",
+    ]
+    _logs(world, same_second)
+    assert _check(world).returncode == 1
     # No restart since --since at all: an old connected line does not pass.
     _logs(world, [f"2026-12-18 10:00:02,000 {CONNECTED}"])
     assert "no gateway start" in _check(world).stdout
@@ -330,6 +339,10 @@ def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
     assert _check(world).returncode == 1
     _state(world, "connected")
     assert _check(world, "--python", _doctor(world, PROBLEM)).returncode == 1
+    (world["profiles"] / "alex" / "gateway_state.json").unlink()
+    missing = _check(world)
+    assert missing.returncode == 1
+    assert "gateway_state.json is missing" in missing.stdout
 
 
 def test_check_starts_from_the_last_install_without_since(world: dict[str, Path]) -> None:

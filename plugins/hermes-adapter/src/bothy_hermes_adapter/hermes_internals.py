@@ -34,6 +34,7 @@ import importlib.util
 import inspect
 import json
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -254,7 +255,8 @@ def _lookup_instance(spec: str) -> Any:
         source = inspect.getsource(cls.__init__)
     except (OSError, TypeError):
         return _ABSENT
-    return True if f"self.{attr}" in source else _ABSENT
+    assigned = re.search(rf"self\.{re.escape(attr)}\s*(:[^=\n]*)?=(?!=)", source)
+    return True if assigned else _ABSENT
 
 
 def _find(name: str) -> tuple[str, Any] | None:

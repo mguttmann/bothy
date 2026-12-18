@@ -175,7 +175,8 @@ def test_an_instance_attribute_is_found_in_the_init_source(
 
     class WithoutTasks:
         def __init__(self) -> None:
-            self.other = 1
+            self._session_tasks_lock = 1
+            self.other = self._session_tasks_lock == 1
 
     name = "gateway.platforms.base:BasePlatformAdapter._session_tasks"
     _module(monkeypatch, "gateway.platforms.base", BasePlatformAdapter=WithTasks)

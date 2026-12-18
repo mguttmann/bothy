@@ -52,7 +52,11 @@ BAD_LINES = (
     "runtime_version_untested",
     "not connected",
 )
-_ADAPTER_ERROR = re.compile(r"bothy_(hermes_adapter|sdk)\S*.*(Error|Traceback)")
+# An error record of the adapter or the SDK (its level), or an exception they name.
+_ADAPTER_ERROR = re.compile(
+    r"\b(ERROR|CRITICAL) bothy_(hermes_adapter|sdk)\b"
+    r"|bothy_(hermes_adapter|sdk)\S*.*(Error|Traceback)"
+)
 DOCTOR_TIMEOUT_S = 120
 #: Hermes' log line at the start of a gateway (``gateway.run``).
 GATEWAY_START = "Starting Hermes Gateway"
@@ -296,9 +300,11 @@ def check(profile: str, key: str, since: str | None, wait_s: float, python: str 
     while True:
         # The newest gateway start since the base: the old connect of an earlier start counts
         # for nothing (a restart that did not come up must fail).
-        starts = [ln[:19] for ln in _lines_since(logs / "gateway.log", base) if GATEWAY_START in ln]
-        start = starts[-1] if starts else None
-        lines = _lines_since(logs / "gateway.log", start) if start else []
+        # By position, not by time: two starts in the same second stay apart.
+        since_base = _lines_since(logs / "gateway.log", base)
+        at = [i for i, ln in enumerate(since_base) if GATEWAY_START in ln]
+        start = since_base[at[-1]][:19] if at else None
+        lines = since_base[at[-1] :] if at else []
         if any(connected in line for line in lines) or time.monotonic() >= deadline:
             break
         time.sleep(2)
@@ -312,7 +318,9 @@ def check(profile: str, key: str, since: str | None, wait_s: float, python: str 
         if any(bad in line for bad in BAD_LINES) or _ADAPTER_ERROR.search(line):
             problems.append(f"log: {line[:300]}")
     state = home / "gateway_state.json"
-    if state.is_file():
+    if not state.is_file():
+        problems.append("gateway_state.json is missing")
+    else:
         platform = (_read_json(state).get("platforms") or {}).get(key) or {}
         if platform.get("state") != "connected":
             problems.append(f"gateway_state.json: platform {key} is {platform.get('state')!r}")

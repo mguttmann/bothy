@@ -41,3 +41,11 @@ the Hermes adapter reads and takes them along.
 - With `--hermes-version=latest` no symbol check runs before the suite, so the relaxed stub
   contract does not judge defaults there; its comment and D-HERMES-FAST-UPDATE-9 say the symbol
   check does.
+- The symbol check of `hermes-compat` records positional-only and positional-or-keyword
+  parameters alike and no defaults of the stubs, so a parameter turned positional-only or a
+  default removed from an existing parameter passes it (the suite catches it only where a
+  scenario makes that call); it also reads the real signature under the current name only, not
+  under a declared fallback name.
+- `install-profile` and `rollback-profile` write `packages.json` before the state file; an
+  `OSError` on the later write (a directory where `bothy-deploy.json` belongs) leaves the new
+  `packages.json` and ends with a traceback instead of exit 2.

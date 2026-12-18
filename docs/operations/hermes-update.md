@@ -13,6 +13,7 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
 1. **Canary (Hermes side).** Check out the new Hermes release into a directory of its own (the
    canary) and create its environment the way the installation does. Hand over the canary path
    and the path of its Python.
+
 2. **Compatibility check (adapter side; the test suite takes most of its time).** In a clean
    checkout of the adapter commit that production runs or will run:
 
@@ -23,11 +24,13 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
 
    Hand over `bothy.json` (adapter path, adapter commit, result). The canary must be a clean git
    checkout: the test suite installs its HEAD commit.
+
 3. **Green (`"result": "passt"`, exit 0).** The Hermes side switches to the new release, and for
    each profile with the adapter: restart the gateway, then run `check-profile` (below). If the
    adapter commit changes in the same step, run `install-profile` before the restart. A failed
    `check-profile`: `rollback-profile`, restart, `check-profile` again, and the Hermes side
    decides whether Hermes goes back too.
+
 4. **Red (exit 1).** The report lists each broken Hermes symbol with module, name, reason and
    whether Hermes publishes it (`public`), or the failed tests of the suite (`suite.failed`,
    with the log next to the report). The adapter side fixes the adapter in
@@ -38,6 +41,7 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
    `install-profile` with the new commit, and on with step 3. Hermes switches only after the
    adapter fix is installed; the adapter keeps the older names, so the fixed adapter also runs
    on the old Hermes.
+
 5. **Exit 2** of any command is a usage or environment error (a wrong path, an interpreter
    without the SDK's dependencies): fix the call, nothing was changed.
 
@@ -117,8 +121,8 @@ After the restart: takes the newest gateway start (`Starting Hermes Gateway`) in
 and waits up to `--wait` seconds (120) for the line `bothy connected` after it; no start since
 then fails (the gateway was not restarted). It then fails on any line since that start that
 names missing Hermes internals, a failed connect, `runtime_version_untested`, `not connected`,
-or an error of the adapter or the SDK, on a platform state other than `connected` in
-`gateway_state.json`, and, with an interpreter, on a problem of the install doctor.
+or an error of the adapter or the SDK (an `ERROR` record of their loggers or an exception they
+name), on a missing `gateway_state.json` or a platform state other than `connected` in it, and, with an interpreter, on a problem of the install doctor.
 
 ### What the suite catches and what it cannot
 

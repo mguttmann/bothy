@@ -61,6 +61,8 @@ def test_failed_tests_reads_failures_errors_and_skips(tmp_path: Path) -> None:
         ),
         ({"ran": True, "exit_code": 1, "failed": [], "tests": 0, "duration_s": 1}, 2, "error"),
         ({"ran": True, "exit_code": 4, "failed": [], "tests": 0, "duration_s": 1}, 2, "error"),
+        # PYTEST_ADDOPTS=--collect-only or an empty selection: no test ran, no verdict.
+        ({"ran": True, "exit_code": 0, "failed": [], "tests": 0, "duration_s": 1}, 2, "error"),
         ({"ran": False, "error": "OSError: x", "log": "l"}, 2, "error"),
     ],
 )

@@ -224,7 +224,8 @@ with the merge queue of `main`: the repository variable `BOTHY_MERGE_QUEUE` is `
 the ruleset "main merge queue" exists (`tools/ci/merge_queue.py apply` sets both, the ruleset
 first; `disable` takes the variable back first). Without it a pull request runs the full plan of
 its diff as described above (a pull request of only documentation runs no conditional job but
-`test (tools)`, D-CSMQ-7), and a maintainer squashes it by hand.
+`test (tools)`, D-CSMQ-7; the Hermes adapter's own rulings and backlog count as the adapter, so
+they run `test (Hermes adapter)`, D-HERMES-FAST-UPDATE-CI), and a maintainer squashes it by hand.
 
 1. **Pull request CI, the fast stage.** The plan runs `ci-plan --stage pr`: `gates`,
    `gates (docs and contracts)`, `gates (security and supply chain)`, `test (tools)` (but in the

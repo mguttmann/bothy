@@ -88,7 +88,11 @@ def run_suite(canary: Path, python: str, log: Path) -> dict[str, Any]:
             done = subprocess.run(  # nosec B603 - fixed argument list
                 command,
                 cwd=COMPONENT,
-                env={**os.environ, "HERMES_COMPAT_IN_SUITE": "1"},
+                # The caller's PYTEST_ADDOPTS could select or skip tests (--collect-only).
+                env={
+                    **{k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"},
+                    "HERMES_COMPAT_IN_SUITE": "1",
+                },
                 stdout=handle,
                 stderr=subprocess.STDOUT,
                 timeout=SUITE_TIMEOUT_S,
@@ -127,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         not suite["ran"]
         or suite["exit_code"] not in (0, 1)
         or (suite["exit_code"] == 1 and not suite["failed"])
+        or not suite["tests"]  # no test ran: no verdict
     ):
         # pytest itself could not run (usage, collection, interruption): no verdict.
         report["result"] = "error"
