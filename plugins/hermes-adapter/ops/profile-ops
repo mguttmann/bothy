@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# profile-ops install|rollback|check ...: runs tools/profile_ops.py with a Python 3.11 or newer
+# profile-ops install|rollback|check ...: runs ops/profile_ops.py with a Python 3.11 or newer
 # (BOTHY_OPS_PYTHON first, then python3.14 down to python3.11, then python3). Called by
 # install-profile, rollback-profile and check-profile (docs/operations/hermes-update.md).
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) || exit 2

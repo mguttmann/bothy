@@ -16,10 +16,11 @@ from pathlib import Path
 import pytest
 
 COMPONENT = Path(__file__).resolve().parents[2]
-TOOLS = COMPONENT / "tools"
+OPS = COMPONENT / "ops"
 #: The default platform key of the installer.
 KEY = "bothy"
 CONNECTED = f"INFO gateway.run: \u2713 {KEY} connected"
+START = "INFO gateway.run: Starting Hermes Gateway..."
 OLD = {
     "first": {
         "bothy_hermes_adapter": "/opt/old/plugins/hermes-adapter/src/bothy_hermes_adapter",
@@ -76,7 +77,7 @@ def _run(world: dict[str, Path], command: str, *args: str) -> subprocess.Complet
         "BOTHY_OPS_PYTHON": sys.executable,
     }
     return subprocess.run(
-        [str(TOOLS / command), *args], capture_output=True, text=True, env=env, check=False
+        [str(OPS / command), *args], capture_output=True, text=True, env=env, check=False
     )
 
 
@@ -124,6 +125,51 @@ def test_a_failed_doctor_puts_the_previous_state_back(world: dict[str, Path], do
     assert result.returncode == 1
     assert _packages(world) == OLD
     assert "previous packages.json is back" in result.stdout
+
+
+def test_a_failed_doctor_keeps_the_older_rollback_target(world: dict[str, Path]) -> None:
+    assert _install(world, "--python", _doctor(world, LOADABLE)).returncode == 0
+    installed = _packages(world)
+    other = world["root"] / "other"
+    subprocess.run(["git", "clone", "-q", str(world["checkout"]), str(other)], check=True)
+    commit = _commit(world)
+    result = _run(
+        world,
+        "install-profile",
+        "--profile",
+        "alex",
+        "--path",
+        str(other),
+        "--commit",
+        commit,
+        "--python",
+        _doctor(world, NOT_LOADABLE),
+    )
+    assert result.returncode == 1
+    assert _packages(world) == installed
+    previous = json.loads((world["plugin"] / "packages.json.previous").read_text(encoding="utf-8"))
+    assert previous == OLD
+
+
+def test_install_refuses_a_checkout_moved_to_another_commit(world: dict[str, Path]) -> None:
+    assert _install(world).returncode == 0
+    git = [
+        "git",
+        "-C",
+        str(world["checkout"]),
+        "-c",
+        "user.name=Alex",
+        "-c",
+        "user.email=a@example.com",
+    ]
+    subprocess.run(
+        [*git, "commit", "-q", "--allow-empty", "-m", "next", "--no-gpg-sign"], check=True
+    )
+    moved = _install(world)
+    assert moved.returncode == 2
+    assert "checkout of its own per commit" in moved.stderr
+    previous = json.loads((world["plugin"] / "packages.json.previous").read_text(encoding="utf-8"))
+    assert previous == OLD
 
 
 def test_install_without_an_interpreter_skips_the_doctor_and_says_so(
@@ -195,7 +241,8 @@ def test_check_passes_a_connected_clean_start(world: dict[str, Path]) -> None:
         world,
         [
             "2026-12-18 09:00:00,000 WARNING bothy_hermes_adapter: Hermes internals missing: x",
-            "2026-12-18 10:00:01,000 INFO gateway.run: Connecting...",
+            f"2026-12-18 10:00:01,000 {START}",
+            "2026-12-18 10:00:01,500 INFO gateway.run: Connecting...",
             f"2026-12-18 10:00:02,000 {CONNECTED} (degraded)",
         ],
     )
@@ -215,7 +262,9 @@ def test_check_passes_a_connected_clean_start(world: dict[str, Path]) -> None:
     ],
 )
 def test_check_fails_on_a_bad_log_line(world: dict[str, Path], line: str) -> None:
-    _logs(world, [f"2026-12-18 10:00:02,000 {CONNECTED}"], [line])
+    _logs(
+        world, [f"2026-12-18 10:00:01,000 {START}", f"2026-12-18 10:00:02,000 {CONNECTED}"], [line]
+    )
     _state(world, "connected")
     result = _check(world)
     assert result.returncode == 1
@@ -225,10 +274,24 @@ def test_check_fails_on_a_bad_log_line(world: dict[str, Path], line: str) -> Non
 def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
     world: dict[str, Path],
 ) -> None:
-    _logs(world, [f"2026-12-18 09:59:59,000 {CONNECTED}"])
+    _logs(world, [f"2026-12-18 09:59:58,000 {START}", f"2026-12-18 09:59:59,000 {CONNECTED}"])
     _state(world, "connected")
-    assert _check(world).returncode == 1  # the connect is older than --since
+    assert _check(world).returncode == 1  # the start and connect are older than --since
+    # A restart after --since that did not connect: the connect of the earlier start
+    # in between counts for nothing.
+    restarted = [
+        f"2026-12-18 10:00:01,000 {START}",
+        f"2026-12-18 10:00:02,000 {CONNECTED}",
+        f"2026-12-18 10:05:00,000 {START}",
+    ]
+    _logs(world, restarted)
+    failed = _check(world)
+    assert failed.returncode == 1
+    assert "since the start at 2026-12-18 10:05:00" in failed.stdout
+    # No restart since --since at all: an old connected line does not pass.
     _logs(world, [f"2026-12-18 10:00:02,000 {CONNECTED}"])
+    assert "no gateway start" in _check(world).stdout
+    _logs(world, [f"2026-12-18 10:00:01,000 {START}", f"2026-12-18 10:00:02,000 {CONNECTED}"])
     _state(world, "retrying")
     assert _check(world).returncode == 1
     _state(world, "connected")
@@ -237,7 +300,7 @@ def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
 
 def test_check_starts_from_the_last_install_without_since(world: dict[str, Path]) -> None:
     assert _install(world).returncode == 0
-    _logs(world, [f"2099-01-01 00:00:00,000 {CONNECTED}"])
+    _logs(world, [f"2099-01-01 00:00:00,000 {START}", f"2099-01-01 00:00:01,000 {CONNECTED}"])
     _state(world, "connected")
     assert _run(world, "check-profile", "--profile", "alex", "--wait", "0").returncode == 0
 

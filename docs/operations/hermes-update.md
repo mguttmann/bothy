@@ -17,7 +17,7 @@ either side in the same window. Rulings: `docs/decisions.d/HERMES-FAST-UPDATE.md
    commit that production runs or will run:
 
    ```sh
-   plugins/hermes-adapter/tools/hermes-compat --canary <canary> --python <canary python> \
+   plugins/hermes-adapter/ops/hermes-compat --canary <canary> --python <canary python> \
      --out <handoff dir>/bothy.json
    ```
 
@@ -44,7 +44,7 @@ no break, but the adapter's stubs and its pin follow in the next adapter change.
 
 ## Commands
 
-All commands are in `plugins/hermes-adapter/tools/` and need Python 3.11 or newer
+All commands are in `plugins/hermes-adapter/ops/` and need Python 3.11 or newer
 (`BOTHY_OPS_PYTHON` names one; otherwise the newest `python3.x` on the `PATH`). None of them
 restarts a gateway. The profile home is `$BOTHY_HERMES_PROFILES/<profile>`, by default
 `~/.hermes/profiles/<profile>`. Exit codes: 0 success, 1 failure, 2 usage or environment error.
@@ -77,7 +77,10 @@ Points the profile's adapter plugin at the source trees of `<adapter checkout>`,
 clean checkout of `<sha>`, and keeps the state before as `packages.json.previous`. With an
 interpreter (`--python` or `BOTHY_HERMES_PYTHON`, the Python of the profile's gateway) it runs
 the install doctor and puts the state before back when the doctor fails (exit 1). Idempotent: a
-second call with the same commit changes nothing. Restart the gateway afterwards.
+second call with the same commit changes nothing. Use one checkout per commit: a checkout that
+moved to another commit after its install is refused (exit 2), since a rollback would then skip
+the commit the gateway ran. `packages.json.previous` is written only after a passed doctor, so a
+failed install keeps the older rollback target. Restart the gateway afterwards.
 
 ### rollback-profile
 
@@ -90,12 +93,13 @@ Restart the gateway afterwards.
 
 `check-profile --profile <p> [--since 'YYYY-MM-DD HH:MM:SS'] [--wait <seconds>] [--python <interpreter>]`
 
-After the restart: waits up to `--wait` seconds (120) for the line `bothy connected` in the
-profile's `logs/gateway.log` since `--since` (default: the last `install-profile` or
-`rollback-profile`), then fails on any line since then that names missing Hermes internals, a
-failed connect, `runtime_version_untested`, `not connected`, or an error of the adapter or the
-SDK, on a platform state other than `connected` in `gateway_state.json`, and, with an
-interpreter, on a problem of the install doctor.
+After the restart: takes the newest gateway start (`Starting Hermes Gateway`) in the profile's
+`logs/gateway.log` since `--since` (default: the last `install-profile` or `rollback-profile`)
+and waits up to `--wait` seconds (120) for the line `bothy connected` after it; no start since
+then fails (the gateway was not restarted). It then fails on any line since that start that
+names missing Hermes internals, a failed connect, `runtime_version_untested`, `not connected`,
+or an error of the adapter or the SDK, on a platform state other than `connected` in
+`gateway_state.json`, and, with an interpreter, on a problem of the install doctor.
 
 ## What is not covered
 

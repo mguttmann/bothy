@@ -17,7 +17,7 @@ The classification is read from Hermes each time, never stored here, so it canno
 
 Loud reporting: a symbol found only under a fallback name logs a warning that names both names,
 and `missing` lists every declared symbol this Hermes lacks, with the reason, without importing
-the adapter's platform. `hermes-compat` (``tools/hermes_compat.py``) runs `missing` against a
+the adapter's platform. `hermes-compat` (``ops/hermes_compat.py``) runs `missing` against a
 Hermes checkout before an update; the platform keeps its own connect check
 (``platform.hermes_internals_missing``, 09 17.1), whose names `CONNECT_RUNNER_ATTRS` and
 `CONNECT_MODULE_NAMES` list.

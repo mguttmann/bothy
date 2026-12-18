@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compatibility check of this adapter against a Hermes checkout (``hermes-compat``).
 
-Run by ``tools/hermes-compat`` with the Python of the Hermes checkout's environment, isolated
+Run by ``ops/hermes-compat`` with the Python of the Hermes checkout's environment, isolated
 (``-I -B``: no user site, no ``PYTHONPATH``, no byte code written) and with a throwaway ``HOME``
 and ``HERMES_HOME``. It puts the checkout, the SDK and the adapter source trees first on
 ``sys.path`` and checks, without starting a gateway and without writing into the checkout:
@@ -23,7 +23,7 @@ import ast
 import importlib
 import inspect
 import json
-import subprocess
+import subprocess  # nosec B404 - argument lists, never a shell
 import sys
 import traceback
 from pathlib import Path
@@ -195,7 +195,7 @@ def git_describe(path: Path) -> str | None:
     Read-only: ``git describe`` refreshes no index with ``--no-optional-locks``.
     """
     try:
-        out = subprocess.run(
+        out = subprocess.run(  # nosec B603 B607 - fixed git argument list, no shell
             [
                 "git",
                 "--no-optional-locks",

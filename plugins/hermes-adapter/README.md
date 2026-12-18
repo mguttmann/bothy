@@ -35,7 +35,7 @@ installation.
 | `src/bothy_hermes_adapter/platform.py` | the platform plugin (`ServerPlatform`); one of the two modules that use Hermes, imported when Hermes builds the adapter |
 | `src/bothy_hermes_adapter/hermes_config.py` | Hermes' own YAML reader and writer, the credential resolution, the enabled toolsets; the other module that uses Hermes |
 | `src/bothy_hermes_adapter/hermes_internals.py` | every Hermes symbol the two use, with the older names of moved symbols, the missing ones and the tested Hermes releases; the two take Hermes only from here (D-HERMES-FAST-UPDATE-2) |
-| `tools/` | the Hermes update commands: `hermes-compat` (check against a Hermes checkout), `install-profile`, `rollback-profile`, `check-profile` ([runbook](../../docs/operations/hermes-update.md)) |
+| `ops/` | the Hermes update commands: `hermes-compat` (check against a Hermes checkout), `install-profile`, `rollback-profile`, `check-profile` ([runbook](../../docs/operations/hermes-update.md)) |
 | `src/bothy_hermes_adapter/runtime.py` | the protocol between the logic and Hermes (`Runtime`) |
 | `src/bothy_hermes_adapter/handler.py` | the runtime side of the SDK loop: start, turn, end, follow-ups, interactions |
 | `src/bothy_hermes_adapter/actual_mode.py`, `tool_class.py` | the actual billing mode (17.8) and the tool class (17.11) |
@@ -575,7 +575,7 @@ discovery or the first key fetch), the adapter reports a retryable fatal error
 
 ## The pin and its update
 
-Before a production Hermes moves to a new release, `tools/hermes-compat` checks the adapter
+Before a production Hermes moves to a new release, `ops/hermes-compat` checks the adapter
 against that release's checkout in seconds, and `install-profile`, `rollback-profile` and
 `check-profile` switch and check one profile; the flow and the commands are in
 [docs/operations/hermes-update.md](../../docs/operations/hermes-update.md). A moved Hermes symbol

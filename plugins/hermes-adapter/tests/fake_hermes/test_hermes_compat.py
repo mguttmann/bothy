@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``tools/hermes-compat`` against the pinned Hermes (D-HERMES-FAST-UPDATE-1 and 2).
+"""``ops/hermes-compat`` against the pinned Hermes (D-HERMES-FAST-UPDATE-1 and 2).
 
 The operator's command, with the pinned installation's Python and its read-only checkout as the
 canary: every declared Hermes internal resolves under its current name, every stub signature
@@ -21,7 +21,7 @@ def test_compat_check_passes_against_the_pin(world: HermesWorld) -> None:
     out = world.root / "handoff" / "bothy.json"
     result = subprocess.run(
         [
-            str(COMPONENT / "tools" / "hermes-compat"),
+            str(COMPONENT / "ops" / "hermes-compat"),
             "--canary",
             str(world.install.checkout),
             "--python",

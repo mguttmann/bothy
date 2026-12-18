@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``tools/hermes-compat`` against fake Hermes checkouts (D-HERMES-FAST-UPDATE-1).
+"""``ops/hermes-compat`` against fake Hermes checkouts (D-HERMES-FAST-UPDATE-1).
 
 The command is run as the operator runs it, with this test's interpreter as ``--python``: a
 checkout that lacks Hermes internals is reported broken (exit 1) with module, name, reason and
@@ -19,12 +19,12 @@ from types import ModuleType
 import pytest
 
 COMPONENT = Path(__file__).resolve().parents[2]
-COMMAND = COMPONENT / "tools" / "hermes-compat"
+COMMAND = COMPONENT / "ops" / "hermes-compat"
 
 
 def _load() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
-        "hermes_compat", COMPONENT / "tools" / "hermes_compat.py"
+        "hermes_compat", COMPONENT / "ops" / "hermes_compat.py"
     )
     assert spec is not None
     assert spec.loader is not None

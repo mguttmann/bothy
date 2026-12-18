@@ -11,8 +11,10 @@ The stable interface for an operator's update runbook (docs/operations/hermes-up
   ``BOTHY_HERMES_PYTHON``) and puts the previous state back when the doctor fails.
 * ``rollback-profile --profile P`` puts ``packages.json.previous`` back.
 * ``check-profile --profile P [--since T] [--wait S] [--python PY]`` reads the gateway logs after
-  the operator restarted the gateway: the platform connected, and no line names missing Hermes
-  internals, a failed connect, an untested runtime or a lost connection.
+  the operator restarted the gateway: the newest gateway start since ``T`` (default: the last
+  ``install-profile`` or ``rollback-profile``) connected the platform, and no line since that
+  start names missing Hermes internals, a failed connect, an untested runtime or a lost
+  connection.
 
 None of them restarts a gateway: the restart belongs to the operator's runbook. All are
 idempotent. Exit codes: 0 success, 1 failure (for ``install-profile``: the previous state is
@@ -27,7 +29,7 @@ import datetime as dt
 import json
 import os
 import re
-import subprocess
+import subprocess  # nosec B404 - argument lists, never a shell
 import sys
 import tempfile
 import time
@@ -52,6 +54,8 @@ BAD_LINES = (
 )
 _ADAPTER_ERROR = re.compile(r"bothy_(hermes_adapter|sdk)\S*.*(Error|Traceback)")
 DOCTOR_TIMEOUT_S = 120
+#: Hermes' log line at the start of a gateway (``gateway.run``).
+GATEWAY_START = "Starting Hermes Gateway"
 
 
 class OpsError(Exception):
@@ -78,7 +82,7 @@ def _plugin_dir(home: Path, key: str) -> Path:
 
 def _git(path: Path, *args: str) -> str:
     try:
-        out = subprocess.run(
+        out = subprocess.run(  # nosec B603 B607 - fixed git argument list, no shell
             ["git", "--no-optional-locks", "-C", str(path), *args],
             capture_output=True,
             text=True,
@@ -148,7 +152,7 @@ def doctor(python: str, home: Path, packages: dict[str, Any]) -> list[str]:
     }
     with tempfile.TemporaryDirectory() as cwd:
         try:
-            out = subprocess.run(
+            out = subprocess.run(  # nosec B603 B607 - the doctor of the given interpreter, no shell
                 [python, "-m", "bothy_hermes_adapter", "check", "--profile-home", str(home)],
                 capture_output=True,
                 text=True,
@@ -168,6 +172,10 @@ def doctor(python: str, home: Path, packages: dict[str, Any]) -> list[str]:
     return problems
 
 
+def _same_commit(a: str, b: str) -> bool:
+    return a.startswith(b) or b.startswith(a)
+
+
 def install(profile: str, path: Path, commit: str, key: str, python: str | None) -> int:
     """``install-profile``."""
     home = profile_home(profile)
@@ -181,8 +189,15 @@ def install(profile: str, path: Path, commit: str, key: str, python: str | None)
     wanted["first"]["bothy_hermes_adapter"] = str(checkout / ADAPTER_SRC)
     wanted["first"]["bothy_sdk"] = str(checkout / SDK_SRC)
     changed = wanted != current
+    installed = _read_json(plugin / STATE).get("commit") if (plugin / STATE).is_file() else None
+    if not changed and isinstance(installed, str) and not _same_commit(installed, commit):
+        # The checkout moved to another commit under the profile: a rollback would skip the
+        # commit it ran (one checkout per commit, D-HERMES-FAST-UPDATE-5).
+        raise OpsError(
+            f"{checkout} was installed at {installed} and is now at {commit}: "
+            "use a checkout of its own per commit"
+        )
     if changed:
-        _write_json(plugin / PREVIOUS, current)
         _write_json(plugin / PACKAGES, wanted)
         print(f"install-profile {profile}: packages.json points at {checkout} ({commit})")
     else:
@@ -200,6 +215,8 @@ def install(profile: str, path: Path, commit: str, key: str, python: str | None)
                 print(f"install-profile {profile}: doctor failed, previous packages.json is back")
             return EXIT_FAILED
         print(f"install-profile {profile}: doctor: adapter loadable, no problem")
+    if changed:  # only now: a failed doctor keeps the older rollback target
+        _write_json(plugin / PREVIOUS, current)
     # The time of the last successful call: check-profile reads the logs from here on.
     _write_json(plugin / STATE, {"commit": commit, "path": str(checkout), "installed_at": _now()})
     return EXIT_OK
@@ -260,19 +277,26 @@ def _lines_since(path: Path, since: str) -> list[str]:
 def check(profile: str, key: str, since: str | None, wait_s: float, python: str | None) -> int:
     """``check-profile``."""
     home = profile_home(profile)
-    start = _since(home, key, since)
+    base = _since(home, key, since)
     logs = home / "logs"
     connected = f"{key} connected"
     deadline = time.monotonic() + wait_s
     while True:
-        lines = _lines_since(logs / "gateway.log", start)
+        # The newest gateway start since the base: the old connect of an earlier start counts
+        # for nothing (a restart that did not come up must fail).
+        starts = [ln[:19] for ln in _lines_since(logs / "gateway.log", base) if GATEWAY_START in ln]
+        start = starts[-1] if starts else None
+        lines = _lines_since(logs / "gateway.log", start) if start else []
         if any(connected in line for line in lines) or time.monotonic() >= deadline:
             break
         time.sleep(2)
     problems: list[str] = []
-    if not any(connected in line for line in lines):
-        problems.append(f"no '{connected}' in logs/gateway.log since {start}")
-    for line in lines + _lines_since(logs / "gateway.error.log", start):
+    if start is None:
+        problems.append(f"no gateway start ('{GATEWAY_START}') in logs/gateway.log since {base}")
+    elif not any(connected in line for line in lines):
+        problems.append(f"no '{connected}' in logs/gateway.log since the start at {start}")
+    errors = _lines_since(logs / "gateway.error.log", start) if start else []
+    for line in lines + errors:
         if any(bad in line for bad in BAD_LINES) or _ADAPTER_ERROR.search(line):
             problems.append(f"log: {line[:300]}")
     state = home / "gateway_state.json"
@@ -288,7 +312,7 @@ def check(profile: str, key: str, since: str | None, wait_s: float, python: str 
         print(f"check-profile {profile}: {problem}")
     if problems:
         return EXIT_FAILED
-    print(f"check-profile {profile}: connected since {start}, no bad log line")
+    print(f"check-profile {profile}: connected after the start at {start}, no bad log line")
     return EXIT_OK
 
 
