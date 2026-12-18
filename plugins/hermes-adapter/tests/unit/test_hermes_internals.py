@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The one place for Hermes internals (docs/decisions.d/HERMES-FAST-UPDATE.md, D-HERMES-FAST-UPDATE-2 to 4).
+"""The one place for Hermes internals (D-HERMES-FAST-UPDATE-2 to 4).
 
 Without Hermes: fallbacks, the loud reporting, `missing` with its alternatives, the public plugin
 API classification, the tested versions, and the static rule that every Hermes symbol the

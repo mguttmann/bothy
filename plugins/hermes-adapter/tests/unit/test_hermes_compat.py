@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``tools/hermes-compat`` against fake Hermes checkouts (D-HERMES-FAST-UPDATE-1; the pin: fake_hermes).
+"""``tools/hermes-compat`` against fake Hermes checkouts (D-HERMES-FAST-UPDATE-1).
 
 The command is run as the operator runs it, with this test's interpreter as ``--python``: a
 checkout that lacks Hermes internals is reported broken (exit 1) with module, name, reason and

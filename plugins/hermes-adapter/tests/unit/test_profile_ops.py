@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``install-profile``, ``rollback-profile`` and ``check-profile`` on fake profiles (D-HERMES-FAST-UPDATE-5, 6).
+"""``install-profile``, ``rollback-profile`` and ``check-profile`` (D-HERMES-FAST-UPDATE-5, 6).
 
 Fixtures only: a throwaway profiles root (``BOTHY_HERMES_PROFILES``), a throwaway git checkout of
 the adapter, a fake doctor interpreter and gateway log files. No gateway is started or restarted.
@@ -17,6 +17,9 @@ import pytest
 
 COMPONENT = Path(__file__).resolve().parents[2]
 TOOLS = COMPONENT / "tools"
+#: The default platform key of the installer.
+KEY = "bothy"
+CONNECTED = f"INFO gateway.run: \u2713 {KEY} connected"
 OLD = {
     "first": {
         "bothy_hermes_adapter": "/opt/old/plugins/hermes-adapter/src/bothy_hermes_adapter",
@@ -192,8 +195,8 @@ def test_check_passes_a_connected_clean_start(world: dict[str, Path]) -> None:
         world,
         [
             "2026-12-18 09:00:00,000 WARNING bothy_hermes_adapter: Hermes internals missing: x",
-            "2026-12-18 10:00:01,000 INFO gateway.run: Connecting to bothy...",
-            "2026-12-18 10:00:02,000 INFO gateway.run: \u2713 bothy connected (degraded)",
+            "2026-12-18 10:00:01,000 INFO gateway.run: Connecting...",
+            f"2026-12-18 10:00:02,000 {CONNECTED} (degraded)",
         ],
     )
     _state(world, "connected")
@@ -206,13 +209,13 @@ def test_check_passes_a_connected_clean_start(world: dict[str, Path]) -> None:
     [
         "2026-12-18 10:00:03,000 WARNING bothy_hermes_adapter: Hermes internals missing: a",
         "2026-12-18 10:00:03,000 WARNING x: heartbeat runtime_version_untested",
-        "2026-12-18 10:00:03,000 ERROR gateway.run: bothy connect failed: refused",
+        f"2026-12-18 10:00:03,000 ERROR gateway.run: {KEY} connect failed: refused",
         "2026-12-18 10:00:03,000 WARNING bothy_hermes_adapter: not connected",
         "2026-12-18 10:00:03,000 ERROR bothy_hermes_adapter.platform: ValueError in turn",
     ],
 )
 def test_check_fails_on_a_bad_log_line(world: dict[str, Path], line: str) -> None:
-    _logs(world, ["2026-12-18 10:00:02,000 INFO gateway.run: \u2713 bothy connected"], [line])
+    _logs(world, [f"2026-12-18 10:00:02,000 {CONNECTED}"], [line])
     _state(world, "connected")
     result = _check(world)
     assert result.returncode == 1
@@ -222,10 +225,10 @@ def test_check_fails_on_a_bad_log_line(world: dict[str, Path], line: str) -> Non
 def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
     world: dict[str, Path],
 ) -> None:
-    _logs(world, ["2026-12-18 09:59:59,000 INFO gateway.run: \u2713 bothy connected"])
+    _logs(world, [f"2026-12-18 09:59:59,000 {CONNECTED}"])
     _state(world, "connected")
     assert _check(world).returncode == 1  # the connect is older than --since
-    _logs(world, ["2026-12-18 10:00:02,000 INFO gateway.run: \u2713 bothy connected"])
+    _logs(world, [f"2026-12-18 10:00:02,000 {CONNECTED}"])
     _state(world, "retrying")
     assert _check(world).returncode == 1
     _state(world, "connected")
@@ -234,7 +237,7 @@ def test_check_fails_without_a_connect_or_with_a_platform_not_connected(
 
 def test_check_starts_from_the_last_install_without_since(world: dict[str, Path]) -> None:
     assert _install(world).returncode == 0
-    _logs(world, ["2099-01-01 00:00:00,000 INFO gateway.run: \u2713 bothy connected"])
+    _logs(world, [f"2099-01-01 00:00:00,000 {CONNECTED}"])
     _state(world, "connected")
     assert _run(world, "check-profile", "--profile", "alex", "--wait", "0").returncode == 0
 
