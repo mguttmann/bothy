@@ -171,6 +171,52 @@ void main() {
   });
 
   testWidgets(
+    'a target that another view covers is tapped once it is uncovered',
+    (tester) async {
+      // The share device test on the hosted iOS simulator: the tap on E1's "Connect" derived the
+      // button's centre while another view lay over it ("would not hit test on the specified
+      // widget"), so Connect never ran and E2 never came (apps (iOS) on main, 2026-12-17).
+      var taps = 0;
+      var covered = true;
+      late StateSetter update;
+      final cover = Timer(const Duration(seconds: 2), () {
+        update(() => covered = false);
+      });
+      addTearDown(cover.cancel);
+      await _host(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                FilledButton(
+                  key: const ValueKey('covered'),
+                  onPressed: () => taps++,
+                  child: const Text('Connect'),
+                ),
+                if (covered)
+                  const Positioned.fill(
+                    child: Material(key: ValueKey('cover')),
+                  ),
+              ],
+            );
+          },
+        ),
+      );
+      expect(find.byKey(const ValueKey('cover')), findsOneWidget);
+      await tapWhenEnabled(
+        tester,
+        find.byKey(const ValueKey('covered')),
+        settle: false,
+      );
+      expect(find.byKey(const ValueKey('cover')), findsNothing);
+      expect(taps, 1);
+    },
+  );
+
+  testWidgets(
     'untilStill fails after the timeout for a target off the screen',
     (tester) async {
       await _host(

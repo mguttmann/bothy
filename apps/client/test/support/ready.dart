@@ -6,8 +6,12 @@
 // when `people.add` was tapped before the people list had loaded). [tapWhenEnabled] waits until
 // the target is shown and enabled. A page that is pushed slides in, and a tap during the slide
 // lands beside its target, often beyond the screen; [untilStill] waits until the target stands
-// still on the screen, and [tapWhenEnabled] does that before it taps.
+// still on the screen, and [tapWhenEnabled] does that before it taps. A view that lies over the
+// target (a page or sheet that is still in front, the onboarding of the hosted iOS simulator
+// before E1's "Connect") takes the tap instead; [untilStill] also waits until a hit test at the
+// target's centre reaches the target.
 
+import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -49,8 +53,9 @@ Future<void> tapWhenEnabled(
   }
 }
 
-/// Pumps until [finder]'s widget stands still with its centre on the screen, so a tap or a
-/// press at its centre lands on it; fails after [timeout] of pumping.
+/// Pumps until [finder]'s widget stands still with its centre on the screen and a hit test at
+/// that centre reaches it, so a tap or a press at its centre lands on it; fails after [timeout]
+/// of pumping.
 ///
 /// A pushed page slides in (on iOS from the right edge, `CupertinoPage`): its rows and buttons
 /// are found, and enabled, while the page is still moving, and a tap at a centre beyond the
@@ -68,14 +73,32 @@ Future<void> untilStill(
   Rect? last;
   while (true) {
     final now = tester.getRect(finder);
-    if (now == last && screen.contains(now.center)) return;
+    if (now == last && screen.contains(now.center) && _hits(tester, finder)) {
+      return;
+    }
     if (waited >= timeout) {
-      fail('timed out waiting for $finder to stand still on the screen ($now)');
+      fail(
+        'timed out waiting for $finder to stand still on the screen, '
+        'uncovered ($now)',
+      );
     }
     last = now;
     await tester.pump(step);
     waited += step;
   }
+}
+
+/// Whether a hit test at the centre of [finder]'s widget reaches its render object, the check
+/// a tap makes before it warns that it "would not hit test on the specified widget".
+bool _hits(WidgetTester tester, Finder finder) {
+  final target = tester.renderObject(finder);
+  final result = HitTestResult();
+  tester.binding.hitTestInView(
+    result,
+    tester.getCenter(finder),
+    tester.view.viewId,
+  );
+  return result.path.any((entry) => entry.target == target);
 }
 
 bool _enabled(Finder finder) {

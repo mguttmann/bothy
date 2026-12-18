@@ -464,4 +464,43 @@ void main() {
     semantics.dispose();
     await host.dispose(tester);
   });
+
+  // A phone page below a closing keyboard is laid out shorter than the head for a few frames
+  // (the run graph flow of M12 on iOS); the column scrolls as a whole then instead of
+  // overflowing.
+  testWidgets('a height below the head scrolls the whole column', (
+    tester,
+  ) async {
+    for (final height in [40.0, 120.0, 200.0]) {
+      await tester.pumpWidget(
+        hostScreen(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 390,
+              height: height,
+              child: PostListView(
+                forum: channel(1, kind: ChannelKind.forum),
+                filter: const PostListFilter(),
+                model: const PostListModel(open: [], done: []),
+                tags: const [],
+                names: const {},
+                now: t0,
+                doneCollapsed: true,
+                morePages: false,
+                onNewPost: () {},
+                onView: (_) {},
+                onTags: (_) {},
+                onSort: (_) {},
+                onToggleDone: (_) {},
+                onOpenPost: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: 'height $height');
+      expect(find.byKey(const ValueKey('postList.list')), findsOneWidget);
+    }
+  });
 }

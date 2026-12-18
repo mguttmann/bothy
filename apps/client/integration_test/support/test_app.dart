@@ -157,15 +157,35 @@ class TestApp {
   Future<void> tap(String key, {bool settle = true}) =>
       tapWhenEnabled(tester, find.byKey(ValueKey(key)), settle: settle);
 
-  /// E1: types the fake's address and connects; waits for E2.
+  /// E1: types the fake's address and connects; waits for E2. "Connect" is tapped once it can
+  /// take the tap ([tapWhenEnabled]): on the hosted iOS simulator a tap right after typing
+  /// once landed on another view, and Connect never ran. A connect that never reaches
+  /// E2 fails with what the onboarding shows and the app's diagnostic entries, so a run on a
+  /// hosted device says whether "Connect" still runs or ended on E1 with an error.
   Future<void> connect() async {
     await waitFor(find.byKey(const ValueKey('e1.address')));
     await tester.enterText(
       find.byKey(const ValueKey('e1.address')),
       fake.server.baseUri.toString(),
     );
-    await tester.tap(find.byKey(const ValueKey('e1.connect')));
-    await waitFor(find.byKey(const ValueKey('screen.e2')));
+    await tap('e1.connect', settle: false);
+    try {
+      await waitFor(find.byKey(const ValueKey('screen.e2')));
+    } on TestFailure catch (e) {
+      fail('$e\n${await describeOnboarding()}');
+    }
+  }
+
+  /// The onboarding state and the app's diagnostic entries, for the message of a failed wait.
+  Future<String> describeOnboarding() async {
+    final s = state;
+    final entries = await fake.ports.diagnostics.entries();
+    return [
+      'onboarding: step ${s.step.name}, server status ${s.serverStatus.name}, '
+          'busy ${s.busy}, services ${s.services == null ? 'none' : 'open'}',
+      'diagnostics (${entries.length}):',
+      for (final entry in entries) '  $entry',
+    ].join('\n');
   }
 
   /// E2: password and one-time code as Alex.
@@ -174,8 +194,7 @@ class TestApp {
       find.byKey(const ValueKey('e2.loginName')),
       WorldSeed.alexLogin,
     );
-    await tester.tap(find.byKey(const ValueKey('e2.password.open')));
-    await tester.pump();
+    await tap('e2.password.open', settle: false);
     await tester.enterText(
       find.byKey(const ValueKey('e2.password')),
       WorldSeed.password,
@@ -184,7 +203,7 @@ class TestApp {
       find.byKey(const ValueKey('e2.code')),
       WorldSeed.totp,
     );
-    await tester.tap(find.byKey(const ValueKey('e2.submit')));
+    await tap('e2.submit', settle: false);
   }
 
   /// Waits until the engine is live.

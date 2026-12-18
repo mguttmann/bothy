@@ -28,10 +28,12 @@ void main() {
   testWidgets('logout deletes every local datum and shows E7', (tester) async {
     final app = await signedIn(tester);
     try {
-      await tester.tap(find.byKey(const ValueKey('shell.logout')));
+      // Log out may still lie outside the window right after the sign-in: tap it once it
+      // stands still on the screen.
+      await app.tap('shell.logout', settle: false);
       // "Log out" asks once before it deletes the data of the device (AUD-PKG-P02/2).
       await app.waitFor(find.byKey(const ValueKey('logout.dialog')));
-      await tester.tap(find.byKey(const ValueKey('logout.confirm')));
+      await app.tap('logout.confirm', settle: false);
       await app.waitFor(find.byKey(const ValueKey('screen.e7')));
       expect(await app.fake.wiped(), isTrue);
       expect(app.fake.server.requestsOf('logout'), hasLength(1));
